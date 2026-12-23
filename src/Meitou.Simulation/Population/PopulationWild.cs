@@ -1118,9 +1118,9 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The Faithful unload's exception: the site's occupiers, and the squads a code mod's veto keeps (<see cref="VetoKeeps(World, Squad)"/>) with
-    /// the slave squads that obey those directly, are kept as with <see cref="KeepWild"/> (taken out of <paramref name="state"/>), the rest left to be
-    /// dropped. A slave squad of the site follows its master, as a refile's do (<c>RefileSlaves</c>), and is asked for itself only when its master
-    /// is not kept by a veto.
+    /// the slave squads that obey those, slaves of slaves too, are kept as with <see cref="KeepWild"/> (taken out of <paramref name="state"/>), the
+    /// rest left to be dropped. A slave squad of the site follows its master, as a refile's do (<c>RefileSlaves</c>), and is asked for itself only
+    /// when its master is not kept by a veto.
     /// </summary>
     void KeepOccupiers(World world, int site, SiteState state)
     {
@@ -1143,24 +1143,31 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Adds to <paramref name="kept"/> the squads of <paramref name="state"/> a veto keeps: first those that obey no squad of the site, then each
-    /// slave squad, kept unasked with a master kept so, else asked for itself.
+    /// Adds to <paramref name="kept"/> the squads of <paramref name="state"/> a veto keeps: first those that obey no squad of the site, then the
+    /// slave squads, masters before their own slaves: each kept unasked with a master kept so, else asked for itself.
     /// </summary>
     static void KeepVetoed(World world, SiteState state, SiteState kept)
     {
-        var masters = new List<int>();
+        var vetoed = new List<int>();
         var slaves = new List<Squad>();
         foreach (int id in state.Squads)
         {
             if (kept.Squads.Contains(id) || world.Squads.Find(id) is not { } squad) continue;
 
             if (state.Squads.Exists(m => m != id && ObeysMaster(world, squad, m))) slaves.Add(squad);
-            else if (VetoKeeps(world, squad)) masters.Add(id);
+            else if (VetoKeeps(world, squad)) vetoed.Add(id);
         }
 
-        kept.Squads.AddRange(masters);
-        foreach (var squad in slaves)
-            if (masters.Exists(m => ObeysMaster(world, squad, m)) || VetoKeeps(world, squad)) kept.Squads.Add(squad.Id);
+        while (slaves.Count > 0)
+        {
+            // One whose master's turn is over; the first when they all wait for one another.
+            int next = Math.Max(0, slaves.FindIndex(s => !slaves.Exists(m => m != s && ObeysMaster(world, s, m.Id))));
+            var squad = slaves[next];
+            slaves.RemoveAt(next);
+            if (vetoed.Exists(m => ObeysMaster(world, squad, m)) || VetoKeeps(world, squad)) vetoed.Add(squad.Id);
+        }
+
+        kept.Squads.AddRange(vetoed);
     }
 
     /// <summary>
@@ -1180,7 +1187,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SpawnKeptWild(World world, int site, SiteState state)
     {
-        if (!_keptWild.Remove(site, out var kept)) return;
+        if (!_keptWild.TryGetValue(site, out var kept)) return;
         foreach (var k in kept)
         {
             if (OffscreenHealing) RecoverStored(world, k.Stored);
@@ -1196,6 +1203,9 @@ public sealed partial class PopulationSystem
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
             setup.Complete();
         }
+
+        // Only now: slaves still to come are told the squad their master came back as (RepointSlaves).
+        _keptWild.Remove(site);
     }
 
     /// <summary>

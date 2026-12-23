@@ -1132,7 +1132,7 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   hunger, degeneration or death. Faithful: it comes back as it left.
 - **Wild squads stay** (`KeepWild`). Meitou: a wild site (sector or nest) that unloads keeps each squad with someone alive as a `StoredSquad`
   (nothing leaves a nest's pool) and makes them first, where they stood, when it loads; they count against the site like a save's wild
-  platoons (but not in the area tick's load while out of the world, so the loaded sectors still refill as the original's do), heal as above, and a save writes them as wild platoons. Faithful (the original): dropped, a nest paying for its hurt squads, and a
+  platoons (but not in the area tick's load while out of the world, so the loaded sectors still refill as the original's do), heal as above, and a save writes them as wild platoons, their dead too. Faithful (the original): dropped, a nest paying for its hurt squads, and a
   save's wild platoon despawned on leaving (the orphan timer); an occupier is kept either way ([occupation](#package-classes)), and so is a squad a
   code mod's veto keeps ([modding](modding.md#registration-surface), `WildSquadDropped`).
   **Observed** (headless, synthetic sectors and nests): Meitou keeps 12 squads and brings back a renamed character; Faithful remakes the
@@ -1143,7 +1143,8 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   limit traders and other squads passing through pile up in the sectors a player comes back to, #3324). A platoon in a zone without a sector (its
   biome group makes no homeless squads: Rebirth, Port South and Okran's Shield stand in such zones) counts against the nearest one. An occupier, a
   persistent platoon and a code mod's spawn are kept over the limit and take no place in it, and so are slaves, escaped ones too, while their
-  master is in the world or kept; slaves out of the world leave with a master the limit drops. A code
+  master is in the world or kept, slaves of slaves with them; slaves out of the world leave with a master the limit drops,
+  and theirs with them. A code
   mod's veto can keep any of those the limit drops (`WildSquadDropped`; a save's platoon, `PlatoonDespawned`), and what it keeps takes a place in
   the limit like any other squad. A nest's squads are bounded by its pool.
   A kept squad holds the town it is in and the hour it came in (`TownStay`, saved as `currenttown` / `towntime`), so a trader's stay of

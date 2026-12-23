@@ -932,23 +932,24 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   or it walks into an unloaded sector; with them on, as its sector unloads with more squads than it keeps or it walks into an unloaded sector that is
   full. It is asked member by member (`Character`, living or dead while in the world) until one is kept, and not for a squad nobody in lives. Kept,
   the site keeps the squad, as it keeps a town's occupier, and makes it again where it stood when it loads, asking no more until then (but for slaves
-  whose master is dropped meanwhile). The slave squads of the site that obey it directly are kept with it, unasked; one whose master is dropped is
-  asked for itself, and so is one of slaves of slaves that its sector's unload leaves over. With kept wild squads on, that takes in the slaves of a
-  dropped master that a wild site keeps out of the world already, who have no `CharacterId`: asked once, `Character` none and `Stored` the squad,
-  whose members a veto tells by `Cold.LastingId`. A kept squad that is not intact is not charged to its nest's pool and does not lower its faction's
+  whose master is dropped meanwhile). The slave squads of the site that obey it are kept with it, unasked, and so are theirs; one whose master is
+  dropped is asked for itself. With kept wild squads on, that takes in the slaves of a dropped master that a wild site keeps out of the world
+  already, who have no `CharacterId`: asked once, `Character` none and `Stored` the squad, whose members a veto tells by `Cold.LastingId`.
+  A kept squad that is not intact is not charged to its nest's pool and does not lower its faction's
   prosperity, as an intact one is not. One kept past the sector's count takes a place in it, so the next squads to leave there find it full: keep only
-  what you need. A save made while the site is unloaded holds a kept squad's living members, not its dead (as every squad a wild site keeps). After a
+  what you need. A save made while the site is unloaded holds a kept squad's members, living and dead (as every squad a wild site keeps). After a
   load a kept squad is a save's platoon, asked as one; as any platoon off screen it may meet an enemy, which `IOffscreenFightRule` decides, not
-  this veto.
+  this veto, and a nest's that lost most of its members is made afresh from its template as its nest loads, as the original's, unasked.
   **Observed** by a scratch run (not in the repo) of the roaming town without kept roamers: a veto keeping nothing keeps the hashes on
   1 and 4 threads; keeping `PlatoonDespawned` stores the leaving platoons' characters; keeping both kinds stops the orphan timer, the same
   hashes and asks on 1 and 4 threads; a throwing veto is asked once and hashed.
   `WildSquadDropped` **Verified** by `WildTests` (synthetic sectors and a nest): a Faithful unload keeps a vetoed squad (by a dead member too), with
   its slaves unasked, and it comes back where it stood; an unload and a refile past a full sector keep one; slaves are asked for as their master is
-  dropped, slaves of slaves and those out of the world too, and stay kept; a kept nest squad not intact is not charged to its pool; a squad nobody in
-  lives, and an unload within the sector's count, ask nothing; a veto keeping nothing gives the hash without one, kept wild squads on or off; a throw
+  dropped, those out of the world too, and stay kept; slaves of slaves go or stay with their master, and kept slaves obey the squad he comes back
+  as; a kept nest squad not intact is not charged to its pool; a squad nobody in lives, and an unload
+  within the sector's count, ask nothing; a veto keeping nothing gives the hash without one, kept wild squads on or off; a throw
   drops the squad, unless another veto keeps it; the same hash on 1 and 4 threads; kept squads in `KeptIds()`; saved either side of a load, it comes
-  back and is kept as a platoon, also loaded far from it, past the orphan timer (`IdOf`).
+  back, its dead with it, and is kept as a platoon, also loaded far from it, past the orphan timer (`IdOf`).
 - **Part maximum:** a registered system implementing `IPartMaxFilter` (`Meitou.Simulation.Bodies`) is asked `Max(World, in PartMaxAsk)` for each
   body part of each character at the start of its body step, before its medical tick: the tick, character, part index, its LOCATIONAL_DAMAGE id
   and `HealthPart.StoredMaxHp` (base x multiplier x scale - wear, the original's `HealthPartStatus::maxHealth` `FUN_140296c70`, **Verified**).

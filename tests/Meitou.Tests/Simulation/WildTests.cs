@@ -8,9 +8,12 @@ using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Crime;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
+using Meitou.Simulation.Trading;
 using Meitou.Tests.Save;
 using SimWorld = Meitou.Simulation.World;
 
@@ -243,6 +246,24 @@ public class WildTests
             foreach (var m in squad.Members) world.Characters.Place(m.Slot, spot, 0);
             population.Refile(world, squad.Id, from, to);
         }
+    }
+
+    /// <summary>
+    /// Leaves only the sector at <see cref="Sector2"/> loaded, with three squads in it: a master, his slaves and theirs (<c>Last</c>).
+    /// </summary>
+    static (int Site, Squad Last, Squad Middle, Squad Master) ChainAtSector2(SimWorld world, PopulationSystem population)
+    {
+        var loaded = LoadedSquads(world, population);
+        int site = population.WildSites.First(s => s.Kind == WildKind.Sector && s.Zone == new ZoneCoordinate(31, 32)).Index;
+        var own = SquadsAt(loaded, site);
+        var walker = loaded.First(x => x.Site != site);
+        Gather(world, population, [walker], site, own[0]);
+        Look(world, Sector2);
+        Assert.Equal(SiteStatus.Loaded, population.WildStatusOf(site));
+        Assert.Subset(population.WildSquadsOf(site).ToHashSet(), new HashSet<int> { own[0].Id, own[1].Id, walker.Squad.Id });
+        Enslave(world, own[0], own[1]);
+        Enslave(world, own[1], walker.Squad);
+        return (site, own[0], own[1], walker.Squad);
     }
 
     /// <summary>
@@ -645,36 +666,380 @@ public class WildTests
     }
 
     /// <summary>
-    /// With kept wild squads on, slaves of slaves: a sector that unloads keeps a master with his slaves, and the squad those own, whose turn came
-    /// first, is asked for before it goes. Catches a character a code mod keeps dropped unasked with what the unload leaves over.
+    /// With kept wild squads on, slaves of slaves whose turn comes first: a sector that unloads keeps them with their master, without a veto and
+    /// unasked with one, and drops them with him when it is full, asking for each. Catches the last squad of such a chain dropped though its master
+    /// is kept.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void An_unload_keeps_or_drops_slaves_of_slaves_with_their_master(bool room, bool asks)
+    {
+        var veto = new KeepsMarked();
+        var (world, population) = WildWorld(WildData(), 1, seed: room ? 3ul : 5, extra: asks ? [veto] : []);
+        using var __ = world;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population);
+
+        // The chain in the order the sector gets it: its last slaves first, their master last. Without room, the sector's own squads come before.
+        var (to, host) = room ? loaded[0] : loaded[^1];
+        var walkers = loaded.Where(x => x.Site != to).Take(room ? 2 : 3).ToArray();
+        Gather(world, population, walkers, to, host);
+        Squad[] chain = room ? [host, .. walkers.Select(x => x.Squad)] : [.. walkers.Select(x => x.Squad)];
+        Enslave(world, chain[0], chain[1]);
+        Enslave(world, chain[1], chain[2]);
+        var ids = Array.ConvertAll(chain, s => world.LastingIds.GetOrGive(s.Leader));
+        var members = Array.ConvertAll(chain, s => s.Members.ToArray());
+
+        Look(world, FarAway);
+
+        Assert.All(ids, id => Assert.Equal(room, KeepsId(population, to, id)));
+        if (asks) Assert.All(members, m => Assert.Equal(!room, AsksFor(veto, m).Count > 0));
+
+        Look(world, Origin);
+
+        Assert.All(ids, id => Assert.Equal(room, !world.LastingIds.Find(id).IsNone));
+        if (!room) return;
+
+        // Each obeys the squad its master came back as.
+        for (int i = 0; i < 2; i++)
+            Assert.Equal(SquadOf(world, ids[i + 1]).Id, world.Characters.Cold(world.LastingIds.Find(ids[i]).Slot)!.SlaveMaster);
+    }
+
+    /// <summary>
+    /// With kept wild squads on, a master and his slaves a sector keeps come back together, whichever it got first: the slaves obey the squad he came
+    /// back as. Catches slaves made after their master left with the id of the squad he was.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Kept_slaves_obey_the_squad_their_master_comes_back_as(bool masterFirst)
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population);
+        var (to, host) = loaded[0];
+        var walker = loaded.First(x => x.Site != to);
+        Gather(world, population, [walker], to, host);
+        var (master, slaves) = masterFirst ? (host, walker.Squad) : (walker.Squad, host);
+        Enslave(world, slaves, master);
+        var (masterId, slaveId) = (world.LastingIds.GetOrGive(master.Leader), world.LastingIds.GetOrGive(slaves.Leader));
+
+        Look(world, FarAway);
+        Look(world, Origin);
+
+        Assert.Equal(SquadOf(world, masterId).Id, world.Characters.Cold(world.LastingIds.Find(slaveId).Slot)!.SlaveMaster);
+    }
+
+    /// <summary>
+    /// A master and his slaves a sector keeps, saved there: after a load the slaves wait for the platoon he is in (the captive system, not in these
+    /// worlds, hands them to its squad). Catches a kept slave squad saved without its owner.
     /// </summary>
     [Fact]
-    public void An_unload_asks_for_the_slaves_of_slaves_it_leaves_over()
+    public void Kept_slaves_name_their_master_after_a_save_and_a_load()
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1, seed: 5);
+        using var __ = world;
+        world.RunTicks(300);
+
+        // The two nearest, so both load after the save's load too.
+        var near = LoadedSquads(world, population, faction: true).Select(x => x.Squad)
+            .OrderBy(s => world.Characters.Previous[s.Leader.Slot].Position.LengthSquared()).ToArray();
+        var (master, slaves) = (near[0], near[1]);
+        Enslave(world, slaves, master);
+        foreach (var m in slaves.Members) world.Characters.Cold(m.Slot)!.SlaveOwner = master.Faction;
+        var (masterId, slaveId) = (world.LastingIds.GetOrGive(master.Leader), world.LastingIds.GetOrGive(slaves.Leader));
+
+        Look(world, FarAway);
+
+        string root = SaveSamples.Temp("wild-slaves");
+        try
+        {
+            string folder = Path.Combine(root, QuickSave.Name);
+            SaveCapture.Capture(world, population.Data, new SaveClock(1, 13, 0)).Write(folder);
+            var (again, wild) = WildWorld(FactionWildData(), 1);
+            using var ___ = again;
+            SaveLoader.Load(again, SaveGame.Load(folder), wild.Data, new SaveLoadOptions { ApplyRelations = false });
+            again.RunTicks(300);
+            var slave = again.Characters.Cold(again.LastingIds.Find(slaveId).Slot)!;
+            Assert.Equal(1, slave.SlaveState);
+            Assert.Equal(SquadOf(again, masterId).Id, ArrestSystem.SavedOwnerPlatoon(again, slave)?.SquadId);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>
+    /// A master a veto keeps as he walks into an unloaded sector (Faithful) takes his slaves with him and theirs, unasked. Catches the last squad of
+    /// such a chain left behind without its master.
+    /// </summary>
+    [Fact]
+    public void A_refile_takes_the_slaves_of_slaves_of_a_kept_squad()
+    {
+        var veto = new KeepsMarked();
+        var (world, population) = WildWorld(WildData(), 1, extra: veto);
+        using var __ = world;
+        population.KeepWild = false;
+        world.RunTicks(300);
+        var (from, last, middle, master) = ChainAtSector2(world, population);
+        var lastMembers = last.Members.ToArray();
+        var ids = Array.ConvertAll(new[] { last, middle, master }, s => world.LastingIds.GetOrGive(s.Leader));
+        veto.Marked.Add(ids[2]);
+        int to = population.WildSites.First(s => s.Kind == WildKind.Sector && population.WildStatusOf(s.Index) != SiteStatus.Loaded).Index;
+
+        population.Refile(world, master.Id, from, to);
+
+        Assert.All(ids, id => Assert.True(KeepsId(population, to, id)));
+        Assert.Empty(AsksFor(veto, lastMembers));
+    }
+
+    /// <summary>
+    /// A master who walks into another loaded sector is filed there with his slaves and theirs. Catches the last squad of such a chain left in the
+    /// old sector, to unload without its master.
+    /// </summary>
+    [Fact]
+    public void A_refile_files_the_slaves_of_slaves_with_their_master()
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population);
+        var (from, last) = loaded[0];
+        var walkers = TwoFromElsewhere(loaded, from);
+        Gather(world, population, walkers, from, last);
+        Enslave(world, last, walkers[0].Squad);
+        Enslave(world, walkers[0].Squad, walkers[1].Squad);
+
+        population.Refile(world, walkers[1].Squad.Id, from, walkers[1].Site);
+
+        Assert.All(new[] { last, walkers[0].Squad, walkers[1].Squad }, s => Assert.Contains(s.Id, population.WildSquadsOf(walkers[1].Site)));
+    }
+
+    /// <summary>
+    /// With kept wild squads on, a master dropped by a full sector takes his slaves and theirs with him wherever they are: all out of the world
+    /// already, or only the last. Catches the last squad of such a chain kept without its master.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_dropped_master_takes_the_slaves_of_slaves_out_of_the_world(bool middleOut)
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (from, last, middle, master) = ChainAtSector2(world, population);
+        var ids = Array.ConvertAll(new[] { last, middle, master }, s => world.LastingIds.GetOrGive(s.Leader));
+        int full = population.WildSites.First(
+            s => population.WildStatusOf(s.Index) != SiteStatus.Loaded && population.KeptWildOf(s.Index).Count > 0).Index;
+        population.Refile(world, last.Id, from, full);
+        if (middleOut) population.Refile(world, middle.Id, from, full);
+        Assert.Equal((true, middleOut), (KeepsId(population, full, ids[0]), KeepsId(population, full, ids[1])));
+
+        population.Refile(world, master.Id, from, full);
+
+        Assert.All(ids, id => Assert.False(KeepsId(population, full, id)));
+        Assert.All(ids, id => Assert.True(world.LastingIds.Find(id).IsNone));
+    }
+
+    /// <summary>
+    /// A squad holding slaves of a dropped master and of his slaves, whom a veto keeps, stays with those, unasked. Catches it asked for, and dropped,
+    /// for the master who goes.
+    /// </summary>
+    [Fact]
+    public void Slaves_of_two_masters_stay_with_the_one_a_veto_keeps()
     {
         var veto = new KeepsMarked();
         var (world, population) = WildWorld(WildData(), 1, extra: veto);
         using var __ = world;
         world.RunTicks(300);
+        var (from, last, middle, master) = ChainAtSector2(world, population);
+        world.Characters.Cold(last.Members[^1].Slot)!.SlaveMaster = master.Id;
+        var lastMembers = last.Members.ToArray();
+        var (lastId, middleId) = (world.LastingIds.GetOrGive(last.Leader), world.LastingIds.GetOrGive(middle.Leader));
+        veto.Marked.Add(middleId);
+        int full = population.WildSites.First(
+            s => population.WildStatusOf(s.Index) != SiteStatus.Loaded && population.KeptWildOf(s.Index).Count > 0).Index;
+
+        // Last in the list, so it goes with the squad the veto keeps.
+        population.Refile(world, last.Id, from, from);
+        population.Refile(world, master.Id, from, full);
+
+        Assert.True(KeepsId(population, full, middleId));
+        Assert.True(KeepsId(population, full, lastId));
+        Assert.Empty(AsksFor(veto, lastMembers));
+        Assert.DoesNotContain(veto.Asks, a => a.Stored is not null);
+    }
+
+    /// <summary>
+    /// With kept wild squads on, two squads that are slaves of each other: a sector's unload keeps both and ends. Catches squads no master's turn
+    /// takes dropped, or gone round for ever.
+    /// </summary>
+    [Fact]
+    public void An_unload_keeps_squads_that_are_slaves_of_each_other()
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
         var loaded = LoadedSquads(world, population);
-        var (to, last) = loaded[0];
-        var walkers = TwoFromElsewhere(loaded, to);
-        Gather(world, population, walkers, to, last);
-        var (middle, master) = (walkers[0].Squad, walkers[1].Squad);
-        Enslave(world, last, middle);
-        Enslave(world, middle, master);
-        var id = world.LastingIds.GetOrGive(last.Leader);
-        var middleId = world.LastingIds.GetOrGive(middle.Leader);
-        var masterId = world.LastingIds.GetOrGive(master.Leader);
-        veto.Marked.Add(id);
-        veto.Marked.Add(masterId);
-        var members = last.Members.ToArray();
+        var (to, one) = loaded[0];
+        var other = loaded.First(x => x.Site != to);
+        Gather(world, population, [other], to, one);
+        Enslave(world, one, other.Squad);
+        Enslave(world, other.Squad, one);
+        LastingId[] ids = [world.LastingIds.GetOrGive(one.Leader), world.LastingIds.GetOrGive(other.Squad.Leader)];
 
         Look(world, FarAway);
 
-        Assert.True(KeepsId(population, to, masterId));
-        Assert.True(KeepsId(population, to, middleId));
-        Assert.Equal(members[0], Assert.Single(AsksFor(veto, members)).Character);
-        Assert.True(KeepsId(population, to, id));
+        Assert.All(ids, id => Assert.True(KeepsId(population, to, id)));
+    }
+
+    /// <summary>
+    /// A Faithful unload keeps the slaves of the slaves of a squad a veto keeps, unasked, whichever comes first, and those of slaves kept for
+    /// themselves. Catches the last squad of such a chain dropped though its master is kept.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(1)]
+    public void A_faithful_unload_keeps_the_slaves_of_slaves_of_a_kept_squad(int marked)
+    {
+        var veto = new KeepsMarked();
+        var (world, population) = WildWorld(WildData(), 1, extra: veto);
+        using var __ = world;
+        population.KeepWild = false;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population);
+        var (to, first) = loaded[0];
+        var walkers = TwoFromElsewhere(loaded, to);
+        Gather(world, population, walkers, to, first);
+        Squad[] chain = [first, walkers[0].Squad, walkers[1].Squad];
+        Enslave(world, chain[0], chain[1]);
+        Enslave(world, chain[1], chain[2]);
+        var ids = Array.ConvertAll(chain, s => world.LastingIds.GetOrGive(s.Leader));
+        var last = chain[0].Members.ToArray();
+        veto.Marked.Add(ids[marked]);
+
+        Look(world, FarAway);
+
+        for (int i = 0; i < 3; i++) Assert.Equal(i <= marked, KeepsId(population, to, ids[i]));
+        Assert.Empty(AsksFor(veto, last));
+    }
+
+    /// <summary>
+    /// The dead of a squad an unloaded wild site keeps are saved with it, by the switch or a veto: after a load they lie where they did, dead, and
+    /// the squad's living are alive, one of them its leader; a second save, before the squad was in the world again, still holds them. Catches a
+    /// kept squad's dead lost by a save, and one written alive or as its squad's leader.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_kept_squads_dead_survive_a_save_and_a_load(bool keepWild)
+    {
+        var veto = new KeepsMarked();
+        var (world, population) = WildWorld(FactionWildData(), 1, extra: veto);
+        using var __ = world;
+        population.KeepWild = keepWild;
+        world.RunTicks(300);
+        var (site, squad) = LoadedSquads(world, population, faction: true).First(x => x.Squad.Members.Count >= 2);
+        var (deadId, livingId) = (world.LastingIds.GetOrGive(squad.Leader), world.LastingIds.GetOrGive(squad.Members.First(m => m != squad.Leader)));
+        veto.Marked.Add(livingId);
+        var fallen = world.Characters.Cold(squad.Leader.Slot)!;
+        fallen.DiedTick = world.Tick;
+        (fallen.Medical ??= MedicalState.Create(fallen.Race!, 50)).Kill();
+        int members = squad.Members.Count;
+
+        Look(world, FarAway);
+
+        var stored = Assert.Single(population.KeptWildOf(site), k => k.Stored.Dead.Any(m => m.Cold.LastingId == deadId)).Stored;
+        Assert.Equal(members, stored.Members.Count + stored.Dead.Count);
+        var lay = Assert.Single(stored.Dead).Position;
+
+        // As when it leaves the tick its leader dies: the save leads it by one of the living.
+        for (int i = 0; i < stored.Members.Count; i++) stored.Members[i] = stored.Members[i] with { Leader = false };
+        string root = SaveSamples.Temp("wild-dead");
+        try
+        {
+            string folder = Path.Combine(root, "one", QuickSave.Name), again = Path.Combine(root, "two", QuickSave.Name);
+            SaveCapture.Capture(world, population.Data, new SaveClock(1, 13, 0)).Write(folder);
+            LoadsItsDead(folder, FarAway, again);
+            LoadsItsDead(folder, Origin, null);
+            LoadsItsDead(again, Origin, null);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+
+        void LoadsItsDead(string folder, Vector3 at, string? next)
+        {
+            var (loaded, wild) = WildWorld(FactionWildData(), 1);
+            using var __ = loaded;
+            var save = SaveLoader.Load(loaded, SaveGame.Load(folder), wild.Data, new SaveLoadOptions { ApplyRelations = false });
+            var platoon = Assert.Single(loaded.Platoons.All, p => p.Saved?.Members.Any(m => loaded.LastingIds.IdOf(m) == deadId) == true);
+            Assert.Equal(members, platoon.Saved!.Members.Count);
+            Assert.True(platoon.Saved.Members.Single(m => loaded.LastingIds.IdOf(m) == deadId).IsDead);
+            Assert.False(platoon.Saved.Members.Single(m => m.Source.IsLeader).IsDead);
+            if (next is not null)
+            {
+                Look(loaded, at, 60);
+                Assert.Equal(PlatoonState.Unloaded, platoon.State);
+                SaveCapture.Capture(loaded, wild.Data, new SaveClock(1, 14, 0), save).Write(next);
+                return;
+            }
+
+            loaded.RunTicks(300);
+            var back = SquadOf(loaded, livingId);
+            var (dead, living) = (loaded.LastingIds.Find(deadId), loaded.LastingIds.Find(livingId));
+            Assert.Equal(members, back.Members.Count);
+            Assert.Contains(dead, back.Members);
+            Assert.True(loaded.Characters.Cold(dead.Slot)!.DiedTick >= 0);
+            Assert.True(loaded.Characters.Cold(living.Slot)!.DiedTick < 0);
+            Assert.NotEqual(dead, back.Leader);
+            Assert.InRange(Vector3.Distance(loaded.Characters.Next[dead.Slot].Position, lay), 0, 1);
+        }
+    }
+
+    /// <summary>
+    /// What the squads an unloaded wild site keeps carry, the dead too, is counted among the world's items (<see cref="ItemCensus"/>), and a shop's
+    /// replaced vendor among them is retired. Catches a blueprint a kept squad carries taken for lost, and a second vendor coming back.
+    /// </summary>
+    [Fact]
+    public void A_kept_squads_items_are_counted_and_its_replaced_vendor_retired()
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (site, squad) = LoadedSquads(world, population).First(x => x.Squad.Members.Count >= 2);
+        var ids = new List<LastingId>();
+        foreach (var m in squad.Members.ToArray())
+        {
+            var cold = world.Characters.Cold(m.Slot)!;
+            (cold.Inventory ??= new Inventory()).Items.Add(new ItemInstance { Record = "census-t" });
+            ids.Add(world.LastingIds.GetOrGive(m));
+        }
+
+        world.Characters.Cold(squad.Leader.Slot)!.DiedTick = world.Tick;
+        int held = squad.Members.Count;
+
+        Look(world, FarAway);
+
+        int counted = 0;
+        ItemCensus.Walk(world, item => counted += item.Record == "census-t" ? 1 : 0, _ => { });
+        Assert.Equal(held, counted);
+
+        foreach (var id in ids) ShopVendorRespawn.RetireStored(world, id);
+
+        var stored = Assert.Single(population.KeptWildOf(site), k => k.Stored.Members.Any(m => ids.Contains(m.Cold.LastingId))).Stored;
+        Assert.Single(stored.Dead);
+        Assert.All(stored.Members.Concat(stored.Dead), m => Assert.True(m.Cold.FormerVendor));
+
+        // The dead count in the state hash.
+        ulong hash = world.StateHash();
+        stored.Dead.Clear();
+        Assert.NotEqual(hash, world.StateHash());
     }
 
     /// <summary>

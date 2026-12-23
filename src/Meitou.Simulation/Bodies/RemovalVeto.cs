@@ -28,10 +28,10 @@ public enum RemovalKind : byte
     /// A wild squad (a sector's homeless squad or a nest's) leaves the world without being kept: as its site unloads, or it walks into an unloaded
     /// sector, with kept wild squads off or past the count a sector keeps with them on. Asked member by member (<see cref="RemovalAsk.Character"/>),
     /// living or dead while in the world, until one is kept, and not while nobody in it lives; kept, the site keeps the squad as it keeps a town's
-    /// occupier, with the slave squads that obey it directly, and it is not asked for again until it has been back in the world. A slave squad is
-    /// asked for itself as its master is dropped, and so is one of slaves of slaves that its sector's unload leaves over; with kept wild squads on,
-    /// also one a wild site keeps out of the world: asked once, by <see cref="RemovalAsk.Stored"/>. One kept past the sector's count takes a place in
-    /// it (the next squads to leave there find it full), so keep only the squads you need. A wild squad a save brought back is a platoon instead
+    /// occupier, with the slave squads that obey it and theirs, and it is not asked for again until it has been back in the world. A slave squad is
+    /// asked for itself as its master is dropped; with kept wild squads on, also one a wild site keeps out of the world: asked once, by
+    /// <see cref="RemovalAsk.Stored"/>. One kept past the sector's count takes a place in it (the next squads to leave there find it full), so keep
+    /// only the squads you need. A wild squad a save brought back is a platoon instead
     /// (<see cref="PlatoonDespawned"/>, <see cref="PlatoonOrphaned"/>). Asked serially.
     /// </summary>
     WildSquadDropped,

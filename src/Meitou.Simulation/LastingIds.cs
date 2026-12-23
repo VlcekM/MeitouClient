@@ -133,8 +133,7 @@ public sealed class LastingIds(World world)
     /// </summary>
     void AddStoredIds(HashSet<LastingId> kept)
     {
-        var squads = world.SystemOf<Population.PopulationSystem>()?.StoredSquads(world) ?? Population.PopulationSystem.PlatoonsStored(world);
-        foreach (var stored in squads) AddStoredIds(kept, stored);
+        foreach (var stored in Population.PopulationSystem.EveryStored(world)) AddStoredIds(kept, stored);
     }
 
     /// <summary>

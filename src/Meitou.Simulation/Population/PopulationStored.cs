@@ -267,9 +267,15 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Each platoon's stored squad (<see cref="StoredSquads"/> without the kept wild sites', for a world without the population).
+    /// <see cref="StoredSquads"/> of <paramref name="world"/>, whether or not it has the population (without it, only platoons store squads).
     /// </summary>
-    internal static IEnumerable<StoredSquad> PlatoonsStored(World world)
+    internal static IEnumerable<StoredSquad> EveryStored(World world) =>
+        world.SystemOf<PopulationSystem>()?.StoredSquads(world) ?? PlatoonsStored(world);
+
+    /// <summary>
+    /// Each platoon's stored squad (<see cref="StoredSquads"/> without the kept wild sites').
+    /// </summary>
+    static IEnumerable<StoredSquad> PlatoonsStored(World world)
     {
         foreach (var p in world.Platoons.All)
             if (p.Stored is { } stored) yield return stored;
