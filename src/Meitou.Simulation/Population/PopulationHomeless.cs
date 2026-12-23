@@ -441,8 +441,8 @@ public sealed partial class PopulationSystem
     /// Drops the slave squads out of the world that only <see cref="KeepWild"/> keeps and whose master is <paramref name="masterId"/>, a homeless
     /// squad its full sector did not keep (<see cref="SectorKeepsAnother"/>): a wild site's kept ones and platoons, as <see cref="RefileSlaves"/>
     /// drops those filed with it, and theirs. A code mod's veto keeps one (<see cref="VetoKeeps(World, StoredSquad)"/>); those of
-    /// <paramref name="stay"/>, kept as they left with him, are not asked for again. Its other slaves in the world stay there, as they may be in
-    /// view, and count as any squad when they leave.
+    /// <paramref name="stay"/>, kept as they left with him, are not asked for again, and one that has another master who remains stays with that one.
+    /// Its other slaves in the world stay there, as they may be in view, and count as any squad when they leave.
     /// </summary>
     void DropKeptSlaves(World world, int masterId, List<int>? stay = null)
     {
@@ -464,7 +464,7 @@ public sealed partial class PopulationSystem
             {
                 var stored = kept[i].Stored;
                 if (AiSystem.Occupies(_data.Ai, stored.Package) || !stored.Members.Any(m => Obeys(m.Cold))) continue;
-                if (stay?.Contains(stored.SquadId) == true || VetoKeeps(world, stored)) continue;
+                if (MasterRemains(world, stored) || stay?.Contains(stored.SquadId) == true || VetoKeeps(world, stored)) continue;
 
                 ReleaseUniques(world, stored);
                 NoteCarriedGone(world, stored);
@@ -480,7 +480,8 @@ public sealed partial class PopulationSystem
             if (p.State != PlatoonState.Unloaded || p.Pinned || p.ModSpawned || !HeldByWildSwitch(p) || OriginalKeeps(p)) continue;
 
             bool obeys = p.Stored?.Members.Any(m => Obeys(m.Cold)) == true || p.Saved?.Members.Any(m => Obeys(m.Cold)) == true;
-            if (!obeys || world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned)) continue;
+            if (!obeys || (p.Saved is { } sp ? MasterRemains(world, p, sp) : MasterRemains(world, p.Stored!, p.Id))) continue;
+            if (world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned)) continue;
 
             if ((p.Stored?.SquadId ?? p.Saved?.SquadId) is >= 0 and var squad) gone.Add(squad);
             Despawn(world, p);
@@ -506,17 +507,31 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Moves, keeps or drops any slave squads in <paramref name="from"/> whose living slaves obey master <paramref name="masterId"/> alongside it,
     /// and theirs with them; a slave squad that would be dropped is kept when a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>),
-    /// else those it has out of the world go too (<see cref="DropKeptSlaves"/>). Returns the ids of those kept (null: none).
+    /// else those it has out of the world go too (<see cref="DropKeptSlaves"/>). With <see cref="KeepWild"/> one that has another master who remains
+    /// (<see cref="MasterRemains(World, Squad)"/>) stays filed there when <paramref name="masterId"/> is dropped. Returns the ids of those kept
+    /// (null: none).
     /// </summary>
     List<int>? RefileSlaves(World world, int masterId, int from, int to, bool keep, bool loaded)
     {
-        List<int>? stay = null;
-        foreach (int sId in _wildStates![from].Squads.ToArray())
+        // Those with another master who remains wait for his turn: one filed here may be kept, and takes them.
+        int[] filed = _wildStates![from].Squads.ToArray();
+        List<int>? stay = null, waiting = null;
+        for (int i = 0; i < filed.Length + (waiting?.Count ?? 0); i++)
         {
+            bool waited = i >= filed.Length;
+            int sId = waited ? waiting![i - filed.Length] : filed[i];
             if (world.Squads.Find(sId) is not { } slaves || !ObeysMaster(world, slaves, masterId)) continue;
 
             // Gone already with other slaves of his.
-            if (!_wildStates[from].Squads.Remove(sId)) continue;
+            if (!_wildStates[from].Squads.Contains(sId)) continue;
+
+            if (!keep && !loaded && MasterRemains(world, slaves))
+            {
+                if (!waited) (waiting ??= []).Add(sId);
+                if (!waited || KeepWild) continue;
+            }
+
+            _wildStates[from].Squads.Remove(sId);
 
             _outsideSince.Remove(sId);
             if (loaded)

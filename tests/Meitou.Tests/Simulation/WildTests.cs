@@ -846,11 +846,15 @@ public class WildTests
     }
 
     /// <summary>
-    /// A squad holding slaves of a dropped master and of his slaves, whom a veto keeps, stays with those, unasked. Catches it asked for, and dropped,
-    /// for the master who goes.
+    /// A squad holding slaves of a dropped master and of his slaves, whom a veto keeps, stays with those, unasked, whichever the sector got first.
+    /// Catches it asked for, and dropped, for the master who goes.
     /// </summary>
-    [Fact]
-    public void Slaves_of_two_masters_stay_with_the_one_a_veto_keeps()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Slaves_of_two_masters_stay_with_the_one_a_veto_keeps(bool keepWild, bool lastFirst)
     {
         var veto = new KeepsMarked();
         var (world, population) = WildWorld(WildData(), 1, extra: veto);
@@ -863,15 +867,157 @@ public class WildTests
         veto.Marked.Add(middleId);
         int full = population.WildSites.First(
             s => population.WildStatusOf(s.Index) != SiteStatus.Loaded && population.KeptWildOf(s.Index).Count > 0).Index;
+        population.KeepWild = keepWild;
+        Assert.Equal(last.Id, population.WildSquadsOf(from)[0]);
+        if (!lastFirst) population.Refile(world, last.Id, from, from);
 
-        // Last in the list, so it goes with the squad the veto keeps.
-        population.Refile(world, last.Id, from, from);
         population.Refile(world, master.Id, from, full);
 
         Assert.True(KeepsId(population, full, middleId));
         Assert.True(KeepsId(population, full, lastId));
         Assert.Empty(AsksFor(veto, lastMembers));
         Assert.DoesNotContain(veto.Asks, a => a.Stored is not null);
+    }
+
+    /// <summary>
+    /// With kept wild squads on, the last squad of a chain a full sector drops is kept for itself, asked for once. Catches it asked for again among
+    /// the slaves out of the world.
+    /// </summary>
+    [Fact]
+    public void Slaves_of_slaves_a_veto_keeps_are_asked_for_once()
+    {
+        var veto = new KeepsMarked();
+        var (world, population) = WildWorld(WildData(), 1, extra: veto);
+        using var __ = world;
+        world.RunTicks(300);
+        var (from, last, middle, master) = ChainAtSector2(world, population);
+        var ids = Array.ConvertAll(new[] { last, middle, master }, s => world.LastingIds.GetOrGive(s.Leader));
+        veto.Marked.Add(ids[0]);
+        int full = population.WildSites.First(
+            s => population.WildStatusOf(s.Index) != SiteStatus.Loaded && population.KeptWildOf(s.Index).Count > 0).Index;
+
+        population.Refile(world, master.Id, from, full);
+
+        Assert.Equal([true, false, false], ids.Select(id => KeepsId(population, full, id)));
+        Assert.DoesNotContain(veto.Asks, a => a.Stored is { } gone && gone.Members.Exists(m => m.Cold.LastingId == ids[0]));
+    }
+
+    /// <summary>
+    /// A squad holding slaves of two masters, one of whom a full sector drops: with kept wild squads on it stays for the other, in the world or out,
+    /// and goes with him; in Faithful it goes with the first. Catches the slaves of a master who stays dropped with another.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Slaves_of_two_masters_go_with_the_last_of_them(bool keepWild, bool slavesOut)
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (from, other, slaves, master) = ChainAtSector2(world, population);
+        foreach (var m in other.Members) world.Characters.Cold(m.Slot)!.SlaveState = 0;
+        world.Characters.Cold(slaves.Members[^1].Slot)!.SlaveMaster = other.Id;
+        var slaveId = world.LastingIds.GetOrGive(slaves.Leader);
+        int full = population.WildSites.First(
+            s => population.WildStatusOf(s.Index) != SiteStatus.Loaded && population.KeptWildOf(s.Index).Count > 0).Index;
+        population.KeepWild = keepWild;
+        if (slavesOut) population.Refile(world, slaves.Id, from, full);
+
+        population.Refile(world, master.Id, from, full);
+
+        Assert.Equal(slavesOut, KeepsId(population, full, slaveId));
+        Assert.Equal(keepWild && !slavesOut, population.WildSquadsOf(from).Contains(slaves.Id));
+
+        population.Refile(world, other.Id, from, full);
+
+        Assert.False(KeepsId(population, full, slaveId));
+        Assert.True(world.LastingIds.Find(slaveId).IsNone);
+        Assert.DoesNotContain(slaves.Id, population.WildSquadsOf(from));
+    }
+
+    /// <summary>
+    /// A full sector's unload with a squad holding slaves of two masters, one kept and one dropped, in any order the sector got them: it stays with
+    /// the one kept. Catches it dropped with the other.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, 2)]
+    [InlineData(0, 2, 1)]
+    [InlineData(1, 0, 2)]
+    [InlineData(1, 2, 0)]
+    [InlineData(2, 0, 1)]
+    [InlineData(2, 1, 0)]
+    public void An_unload_keeps_slaves_of_two_masters_with_the_one_it_keeps(int kept, int dropped, int slave)
+    {
+        var veto = new KeepsMarked();
+        var (world, population) = WildWorld(WildData(), 1, seed: 5, extra: veto);
+        using var __ = world;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population);
+        var (to, host) = loaded[^1];
+        var walkers = loaded.Where(x => x.Site != to).Take(3).ToArray();
+        Gather(world, population, walkers, to, host);
+        var squads = Array.ConvertAll(walkers, x => x.Squad);
+        Enslave(world, squads[slave], squads[dropped]);
+        world.Characters.Cold(squads[slave].Members[^1].Slot)!.SlaveMaster = squads[kept].Id;
+        var ids = Array.ConvertAll(squads, s => world.LastingIds.GetOrGive(s.Leader));
+        var slaveMembers = squads[slave].Members.ToArray();
+        veto.Marked.Add(ids[kept]);
+
+        Look(world, FarAway);
+
+        Assert.Equal([true, false, true], new[] { kept, dropped, slave }.Select(i => KeepsId(population, to, ids[i])));
+        Assert.Empty(AsksFor(veto, slaveMembers));
+    }
+
+    /// <summary>
+    /// A save's homeless platoons in a full sector: slaves of two masters stay with the one a veto keeps, unasked, whichever leaves first. Catches a
+    /// platoon of slaves despawned with the other.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, 2)]
+    [InlineData(0, 2, 1)]
+    [InlineData(1, 2, 0)]
+    [InlineData(2, 1, 0)]
+    public void A_saves_slaves_of_two_masters_stay_with_the_one_kept(int first, int second, int slave)
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1, seed: 5);
+        using var __ = world;
+        world.RunTicks(300);
+        var loaded = LoadedSquads(world, population, faction: true);
+        var (to, host) = loaded.MinBy(x => world.Characters.Previous[x.Squad.Leader.Slot].Position.LengthSquared());
+        Gather(world, population, TwoFromElsewhere(loaded, to), to, host);
+        string root = SaveSamples.Temp("wild-two-masters");
+        try
+        {
+            string folder = Path.Combine(root, QuickSave.Name);
+            SaveCapture.Capture(world, population.Data, new SaveClock(1, 13, 0)).Write(folder);
+            var veto = new KeepsMarked();
+            var (again, wild) = WildWorld(FactionWildData(), 1, extra: veto);
+            using var ___ = again;
+            wild.OffscreenFights = false;
+            SaveLoader.Load(again, SaveGame.Load(folder), wild.Data, new SaveLoadOptions { ApplyRelations = false });
+            again.RunTicks(300);
+            var spot = world.Characters.Previous[host.Leader.Slot].Position;
+            bool Near(Squad s) => Vector3.Distance(again.Characters.Previous[s.Leader.Slot].Position, spot) < 1500;
+            var here = again.Platoons.All.Where(p => p is { State: PlatoonState.Loaded, Saved.Wild: WildKind.Sector }
+                && again.Squads.Find(p.SquadId) is { } s && Near(s)).ToArray();
+            Assert.True(here.Length >= 3, $"{here.Length} platoons at the spot");
+            var squads = Array.ConvertAll(here, p => again.Squads.Find(p.SquadId)!);
+            Enslave(again, squads[slave], squads[second]);
+            again.Characters.Cold(squads[slave].Members[^1].Slot)!.SlaveMaster = squads[first].Id;
+
+            veto.Marked.Add(again.LastingIds.GetOrGive(squads[first].Leader));
+
+            Look(again, FarAway);
+
+            Assert.Equal([true, false, true], new[] { first, second, slave }.Select(i => again.Platoons.All.Contains(here[i])));
+            Assert.DoesNotContain(veto.Asks, a => a.Platoon == here[slave].Id);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     /// <summary>

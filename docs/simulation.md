@@ -1144,7 +1144,7 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   biome group makes no homeless squads: Rebirth, Port South and Okran's Shield stand in such zones) counts against the nearest one. An occupier, a
   persistent platoon and a code mod's spawn are kept over the limit and take no place in it, and so are slaves, escaped ones too, while their
   master is in the world or kept, slaves of slaves with them; slaves out of the world leave with a master the limit drops,
-  and theirs with them. A code
+  and theirs with them, but for a squad that has slaves of another master too, who remains. A code
   mod's veto can keep any of those the limit drops (`WildSquadDropped`; a save's platoon, `PlatoonDespawned`), and what it keeps takes a place in
   the limit like any other squad. A nest's squads are bounded by its pool.
   A kept squad holds the town it is in and the hour it came in (`TownStay`, saved as `currenttown` / `towntime`), so a trader's stay of
