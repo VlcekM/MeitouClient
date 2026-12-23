@@ -239,6 +239,7 @@ sealed partial class InteriorView(GameHost host)
         HideClosedIn(objects, characters);
         if (host.ActiveObjects is { } drawn) HideInArriving(drawn, characters);
         host.GroundItemSync.UpdateGroundVisibility();
+        if (host.Player?.Markers?.Christmas is { } scene) scene.HideWrappedItems();
     }
 
     /// <summary>

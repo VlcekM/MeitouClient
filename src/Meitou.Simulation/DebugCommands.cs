@@ -1025,6 +1025,9 @@ static class DebugCheats
             case DebugPutItem put when data is not null:
                 Put(world, data, put);
                 break;
+            case DebugChristmas christmas:
+                christmas.Apply(world);
+                break;
             case DebugMoney money:
                 var payee = FactionOf(world, money);
                 payee.Money = Math.Max(0, payee.Money + money.Delta);

@@ -1419,6 +1419,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hoverOutline = new HoverOutlineRenderer(_ctx);
         _moveMarker = MarkerRenderer.Create(_ctx, host.Assets.Find);
         hud.Markers = _moveMarker;
+        if (_moveMarker is { } markers) markers.Christmas = new ChristmasScene(host, markers.Models);
         _navOverlay = new NavmeshOverlayRenderer(_ctx);
         host.DebugOverlays.NavOverlayRenderer = _navOverlay;
         // The shared frame draw owns the overlays after the post chain now.

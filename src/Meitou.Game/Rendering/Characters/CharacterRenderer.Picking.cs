@@ -80,6 +80,21 @@ internal sealed partial class CharacterRenderer
     }
 
     /// <summary>
+    /// Bind-space axes after skinning, anchored at the posed joint for seasonal costume meshes.
+    /// </summary>
+    internal Matrix4x4? CostumeFrame(long key, string bone)
+    {
+        if (BonePosition(key, bone) is not { } at) return null;
+
+        var s = _states[key];
+        if (s.Asset?.Appearance is not { Headless: false } || s.Asset.Rig.Handle(bone) is not int h) return null;
+
+        var frame = s.Bones[h] * s.World;
+        frame.Translation = at;
+        return frame;
+    }
+
+    /// <summary>
     /// The frame of the character <paramref name="key"/>'s <paramref name="bone"/> as last drawn in the world, moved by <paramref name="offset"/> and
     /// turned by <paramref name="turn"/> in the bone's frame (<see cref="BoneAnchor"/>; a code mod's effect, docs/modding.md "Visual effects"); null
     /// when it was not drawn in the world in the last update or has no such bone. Render thread, after <see cref="Update"/>.

@@ -877,6 +877,23 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 
 ### Dev console
 
+**Christmas special**
+
+**Observed** in a Wanderer start at The Hub and in `ChristmasScene`. Defaults on in December. In a local game the
+console saves explicit switches in `meitou.user.json` (`christmasParts`). The Meitou title scene follows the local
+setting. Multiplayer world switches belong to the server session (`WorldRules.Christmas`).
+
+- `christmas all on|off` or replace `all` with `hats`, `beards`, `belly`, `gifts`, `tree`, `snowman`, `lights` or `sleigh`.
+  Switching off the sleigh removes the ride. Enabling it alone leaves it unoccupied.
+- `christmas faction off|on` opts the issuing player's faction out of or back into costumes. Everyone starts opted in.
+- `sleigh spawn` assigns the world's one sleigh to the selected living player humanoid. Normal movement orders drive
+  it with the rider's speed and collision. The padded coat follows the rider's spine. `sleigh despawn` dismisses it.
+- **Observed** in `CommandGate` and `CommandTable`. Only the faction command is seat-accessible. The other controls
+  require admin access on a server. Rides and faction preferences clear with the world.
+- Gifts wrap dropped items visually. Their names and contents remain available for pickup.
+
+**Console controls**
+
 Meitou only (no original counterpart: the install's `controls.cfg` and changelog name no console or debug-menu key, only `editor_toggle`, so Insert and Ctrl+Backquote are Meitou's choice; the Metal host has it too, drawn at the framebuffer's pixel scale). Insert or Ctrl+Backquote opens a panel over the top of the screen (the backquote alone is the game's select-all); Esc or the same key closes it. While open it takes every key, as the debug menu does on a row with a typed field
 (opening it closes the menu). The input line has a caret (Left/Right/Home/End/Delete, Ctrl+V pastes), Enter runs, Up/Down walk the history, Tab completes a command name or, for `give`, `spawn` and `tp`, a record or town name (one match is filled in whole, several as far as they agree and listed),
 PageUp/PageDown scroll the last 100 output lines. Arguments with spaces are quoted. Every output line is also written to log.txt (`console  ...`). An unknown command or a bad argument prints an error line.

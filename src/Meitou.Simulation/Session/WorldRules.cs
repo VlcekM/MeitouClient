@@ -257,6 +257,11 @@ public sealed record WorldRules
     public bool Luckyren { get; init; }
 
     /// <summary>
+    /// Seasonal switches and rider, shared by all viewers.
+    /// </summary>
+    public ChristmasState Christmas { get; init; } = new();
+
+    /// <summary>
     /// <see cref="World.StorageLevelsApply"/>.
     /// </summary>
     public bool StorageLevelsApply { get; init; }
@@ -355,6 +360,7 @@ public sealed record WorldRules
         DropFromLoot = world.DropFromLoot,
         RotateItems = world.RotateItems,
         Luckyren = world.Luckyren,
+        Christmas = world.Christmas,
         StorageLevelsApply = world.StorageLevelsApply,
         LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,

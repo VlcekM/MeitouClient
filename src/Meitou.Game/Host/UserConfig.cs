@@ -1331,6 +1331,16 @@ sealed class UserConfig
     /// by default, not part of the all Faithful / all Meitou switches; docs/game/luckyren.md).
     /// </summary>
     public bool LuckyrenMode { get; set; }
+
+    /// <summary>
+    /// Local Christmas switches. A fresh profile follows December until changed.
+    /// </summary>
+    public int? ChristmasParts { get; set; }
+
+    /// <summary>
+    /// Initial decorations for the menu and local worlds.
+    /// </summary>
+    internal int ChristmasMask => ChristmasParts ?? (DateTime.Now.Month == 12 ? Simulation.ChristmasState.Part("all") : 0);
     /// <summary>
     /// Classic arcade big-head mode: enlarges every character's head (humans, custom races and animals) around the neck-head joint
     /// (Advanced settings; an easter egg, off by default; <see cref="Rendering.Characters.BigHeadMode"/>).

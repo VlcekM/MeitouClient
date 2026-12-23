@@ -384,6 +384,8 @@ public static class CommandTable
         new(275, typeof(Combat.SparCommand), CommandAccess.Seat),
         new(280, typeof(Items.SetItemDye), CommandAccess.Seat),
         new(286, typeof(Construction.SetTownAllyBuildAccess), CommandAccess.Seat),
+        new(287, typeof(DebugChristmas), CommandAccess.Debug),
+        new(288, typeof(ChristmasCostume), CommandAccess.Seat),
     ];
 
     /// <summary>

@@ -155,6 +155,17 @@ public sealed unsafe class MarkerRenderer : IDisposable
     readonly DeviceBuffer _vertices;
 
     /// <summary>
+    /// Seasonal meshes sharing the marker buffer.
+    /// </summary>
+    internal readonly ChristmasModels Models;
+
+    /// <summary>
+    /// Optional decorations for the current host.
+    /// </summary>
+    internal ChristmasScene? Christmas;
+
+
+    /// <summary>
     /// The vertex layout: position and normal, three floats each, 24 bytes a vertex.
     /// </summary>
     readonly VertexArrayBindings _vertexSource;
@@ -260,8 +271,9 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <summary>
     /// Makes the programs and pipelines, uploads the meshes' vertices and picks the sample count.
     /// </summary>
-    MarkerRenderer(IGpuContext gpu, float[] data, (int, int) marker, (int, int) arrow, (int, int) ring, (int, int) sphere)
+    MarkerRenderer(IGpuContext gpu, ChristmasModels models, float[] data, (int, int) marker, (int, int) arrow, (int, int) ring, (int, int) sphere)
     {
+        Models = models;
         this._gpu = gpu;
         this._marker = marker;
         this._arrow = arrow;
@@ -298,7 +310,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
     }
 
     /// <summary>
-    /// The markers from <c>position.mesh</c> and <c>arrow.mesh</c> (null when neither is readable; a missing one is not drawn).
+    /// The markers from <c>position.mesh</c> and <c>arrow.mesh</c> and the seasonal props. Missing markers are skipped.
     /// </summary>
     public static MarkerRenderer? Create(IGpuContext gpu, Func<string, string?> find)
     {
@@ -307,7 +319,8 @@ public sealed unsafe class MarkerRenderer : IDisposable
         var arrow = Append(data, find, "arrow.mesh", 1);
         var ring = Append(data, find, "rotate.mesh", 1);
         var sphere = Append(data, find, "unit_sphere.mesh", BlueNodeScale);
-        return data.Count == 0 ? null : new MarkerRenderer(gpu, [.. data], marker, arrow, ring, sphere);
+        var models = new ChristmasModels(data);
+        return new MarkerRenderer(gpu, models, [.. data], marker, arrow, ring, sphere);
     }
 
     /// <summary>
@@ -355,7 +368,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <summary>
     /// Whether anything is to be drawn this frame.
     /// </summary>
-    public bool Active => Strength > 0 && _marker.Count > 0 || (Arrows.Length > 0 || GhostArrows.Length > 0) && _arrow.Count > 0
+    public bool Active => Christmas?.Draws.Count > 0 || Strength > 0 && _marker.Count > 0 || (Arrows.Length > 0 || GhostArrows.Length > 0) && _arrow.Count > 0
         || Rotation && _ring.Count > 0 || BlueNodes.Length > 0 && _sphere.Count > 0;
 
     /// <summary>
@@ -431,6 +444,13 @@ public sealed unsafe class MarkerRenderer : IDisposable
         _bindings[0] = new GpuBufferBinding(_vertices.Handle, 0);
         _bindings[1] = new GpuBufferBinding(_vertices.Handle, 12);
         cmd.BindVertexBuffers(0, _bindings);
+        if (!hidden && Christmas is { } scene)
+        {
+            foreach (var draw in scene.Draws)
+                foreach (var surface in draw.Mesh)
+                    Draw(cmd, (surface.First, surface.Count), draw.At - eye, draw.Turn, surface.Paint, .36f);
+        }
+
         if (Strength > 0 && _marker.Count > 0)
         {
             var c = (hidden, Attack) switch

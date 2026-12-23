@@ -40,6 +40,11 @@ sealed class TitleScreen(GameHost host)
     TitleComposition? _titleComposition;
 
     /// <summary>
+    /// Ground anchor for decorations on the title stage.
+    /// </summary>
+    internal Vector3? ChristmasAnchor => _titleComposition?.Wanderer;
+
+    /// <summary>
     /// The road fight under the title; null when unavailable.
     /// </summary>
     internal TitleBattle? TitleBattle;

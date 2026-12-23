@@ -78,6 +78,11 @@ public interface IStateHashed
 public sealed record WorldSettings
 {
     /// <summary>
+    /// Initial decoration mask for a new session.
+    /// </summary>
+    public int ChristmasParts { get; init; }
+
+    /// <summary>
     /// The world seed; with the entity and the purpose it keys every random roll.
     /// </summary>
     public ulong Seed { get; init; }
@@ -155,6 +160,11 @@ public readonly record struct SaidLine(string Owner, string Text, bool Player)
 /// </summary>
 public sealed partial class World : IDisposable
 {
+    /// <summary>
+    /// The current session's seasonal decorations and mounted rider.
+    /// </summary>
+    internal ChristmasState Christmas { get; set; } = new();
+
     /// <summary>
     /// The systems in tick order.
     /// </summary>
@@ -252,6 +262,7 @@ public sealed partial class World : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(walkability);
         Settings = settings;
+        Christmas = new ChristmasState { Parts = settings.ChristmasParts };
         SetTickSeconds(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
