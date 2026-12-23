@@ -58,6 +58,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The towns built and ready to be taken in at the next tick.
     /// </summary>
     readonly ConcurrentQueue<BuiltTown> _built = new();
+
+    /// <summary>
+    /// Sorted staging list of built towns waiting to be committed (at most one per play tick to avoid multi-town spawn spikes).
+    /// </summary>
+    readonly List<BuiltTown> _readyTowns = [];
     /// <summary>
     /// The build thread's work queue (null: built on the tick's thread, <see cref="PopulationSettings.Background"/> off).
     /// </summary>
@@ -413,14 +418,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // A clan the commands founded or seated has its owner from this tick on.
         Leadership.Step(world);
 
-        var ready = new List<BuiltTown>();
-        while (_built.TryDequeue(out var b)) ready.Add(b);
-        ready.Sort(static (a, b) => a.Site.CompareTo(b.Site));
-        foreach (var b in ready)
+        while (_built.TryDequeue(out var b)) _readyTowns.Add(b);
+        if (_readyTowns.Count > 1) _readyTowns.Sort(static (a, b) => a.Site.CompareTo(b.Site));
+        int committed = 0;
+        for (int i = 0; i < _readyTowns.Count;)
         {
+            var b = _readyTowns[i];
             var state = _states[b.Site];
-            if (state.Status != SiteStatus.Loading || state.LoadId != b.LoadId) continue;   // no longer wanted
+            if (state.Status != SiteStatus.Loading || state.LoadId != b.LoadId)
+            {
+                _readyTowns.RemoveAt(i);
+                continue;   // no longer wanted
+            }
+
+            if (!_drainAll && committed >= 1) break;
+            _readyTowns.RemoveAt(i);
             CommitTown(world, b, state);
+            committed++;
         }
 
         if (_drainAll) { while (DrainRoamers(world)) { } while (DrainWild(world)) { } }

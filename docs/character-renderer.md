@@ -173,14 +173,15 @@ masks) draws forward. Needs Vulkan with ray query (meshes read by device address
   inventory-icon (`rtticons`) lighting paths; `_portraitProg` compiles without `CHAR_WORLD_ONLY` on first portrait/icon/editor draw. Both paths
   also select `LightingMode` (`Full` / `NoProbes` / `Lean`).
 
-### Depth prepass (Meitou, Metal)
+### Depth prepass (Meitou, forward draws)
 
-`CharacterPrepass` (`MEITOU_CHARACTER_PREPASS=0` draws without it), `CharacterRenderer.PrepassWanted`. Where the backend writes the colour
-program's depth itself (`IGpuServices.DiscardNeedsLateDepth`: Metal, [metal-backend](metal-backend.md)), no fragment is rejected before it is shaded, so
-every overlapping layer (a body under its armour, the squad behind) was shaded in full. The main view's colour pass (not the depth, motion and id passes or
-a portrait) draws first the characters' depth (`CharacterShaders.PrepassFragment`: the colour program's discards mirrored, no shading, the rasterizer's
-depth), then the colour program without the late depth, its depth test kept (less or equal) and no depth written: only what lies at the prepass's depth is
-shaded. The two pipelines' depths must be the same: the vertex program's position is `invariant` (MSL `[[position, invariant]]`, its library compiled with
+`CharacterPrepass` (`MEITOU_CHARACTER_PREPASS=0` draws without it), `CharacterRenderer.PrepassWanted`. Because `CharacterShaders.Fragment` contains
+`discard` (and on Metal writes depth itself via `IGpuServices.DiscardNeedsLateDepth`, [metal-backend](metal-backend.md)), hardware Early-Z cannot reject
+occluded character layers during forward rendering, so every overlapping layer (a body under its armour, a tight squad behind the front character) was shaded
+in full whenever the visibility buffer was off. The main view's forward colour pass (not the depth, motion, id, hover or portrait passes) draws first the
+characters' depth (`CharacterShaders.PrepassFragment`: the colour program's discards mirrored, no shading, the rasterizer's depth), then the colour program
+without the late depth, no depth written, and on Vulkan `layout(early_fragment_tests) in;` with depth `Equal` (`SceneCompare` on Metal): only what lies at
+the prepass's depth is shaded. The two pipelines' depths must be the same: the vertex program's position is `invariant` (MSL `[[position, invariant]]`, its library compiled with
 `preserveInvariance`). **Observed** (M6, Metal, 1080p High, paused): a depth bias of 4 units with slope 4 instead let heads through their helmets;
 without invariance a near-clipped plate dithered away, and with the prepass's depth written by its fragment program (`gl_FragCoord.z`) a skin-and-chain
 pair did. With both in place, prepass on against off in one launch (20 characters in open desert at (36282, -50663), 10:18, 7 views from zoom 15 to 689): at most 64 of 8.3 M pixels differ.
@@ -385,7 +386,7 @@ Under the loading warm-up the portraits are requested though the interface is hi
 `PreviewLook` (set from the world's options every frame): enhanced when Meitou's tone map, grade or
 temporal AA is on. The editor stage (stage light unclamped, fog distance -3, platform included) is
 drawn into RGBA16F at 2x each way with Meitou AA (1x past 16.6 Mpx); each portrait is drawn alone
-into a 1024 px RGBA16F square (4x its cell). `PreviewResolve` tone maps each sample, averages by
+into an RGBA16F square scaled with AA up to 2x its cell (512 px with AA, 256 px without). `PreviewResolve` tone maps each sample, averages by
 coverage (anti-aliased edges on the transparent background), grades and dithers into the 8-bit
 picture. Atlas cells are 256 px apart; enhanced portraits fill them (the original's 128 px were stretched to the
 squad bar's 120-230 px from 1080 to 4K lines and looked soft), faithful ones keep 128 px in the corner. Portraits keep the
@@ -393,8 +394,8 @@ original key light when `previewsun` is off. **Verified** in Kenshi's `rtt.compo
 Meitou places it so under the key light and the studio alike, whatever turns the live body (a leaning bed, a carrier's shoulder). Faithful
 keeps the original's direct 8-bit stage and 128 px key-lit portraits. Hide hats (Meitou, optional, `HiddenHatLooks`): a look is built again without its hat ARMOUR (`CharacterAppearance.WithoutHat`: hair, beard and the hat's `hide parts` show); On draws it in the world, Portraits only lists it hidden under draw key bit 53 and the portrait requests name that key (both loops).
 Studio (`previewsun`, Meitou, on by default; `CharacterRenderer.Studio`): enhanced previews are lit by a fixed sun instead of the key light, the same
-whatever the hour. Per view: the character's depth from the sun into a 2048 px map (an orthographic box round its sphere, the matrix relative to the
-sphere's centre), its depth from the camera, a horizon-based occlusion from that depth (8 directions of 6 steps out to an eighth of the sphere, a fixed
+whatever the hour. Per view: the character's depth from the sun into a 2048 px map (1024 px for portraits; an orthographic box round its sphere, the
+matrix relative to the sphere's centre), its sky visibility from 32 directions of 384 px tiles (12 directions of 192 px tiles for portraits), its depth from the camera, a horizon-based occlusion from that depth (8 directions of 6 steps out to an eighth of the sphere, a fixed
 4 x 4 turn the supersampling averages), then its colour in the shader's studio model (fog distance -4): a warm sun (shadowed, 4 x 4 compare, a
 normal and light offset of a texel or two), a cool sky over warm sand (the ground's bounce, `studioAmbient`: x2.75, 40 % of it staying however closed the point is, so a side the sun does not reach is dark, not black), the sky's visibility and the occlusion on the sky and bounce only.
 The sky's visibility is the large-scale occlusion the hybrid GI gives in the world (a hood over the face): the character's depth from 32 directions of a

@@ -35,7 +35,7 @@ static class HardwareProbe
         if (apple) return names[AppleTier(gpu, memoryMb)];
         if (integrated || videoMemoryMb < 3 * 1024 || memoryMb < 8 * 1024 || cores < 4) return names[QualityTiers.LowPreset];
 
-        int tier = GeForceTier(gpu) ?? (videoMemoryMb < 6 * 1024 ? QualityTiers.MediumPreset
+        int tier = GeForceTier(gpu) ?? RadeonTier(gpu) ?? (videoMemoryMb < 6 * 1024 ? QualityTiers.MediumPreset
             : videoMemoryMb < 12 * 1024 ? QualityTiers.HighPreset
             : videoMemoryMb < 24 * 1024 ? QualityTiers.UltraPreset
             : QualityTiers.ExtremePreset);
@@ -119,6 +119,44 @@ static class HardwareProbe
 
         var m = GeForceModel(gpu);
         return m.Success && int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) >= 40;
+    }
+
+    /// <summary>
+    /// A Radeon's tier by its model ("AMD Radeon RX 460 Graphics"), matching the classes the tiers are meant for; null for any other name (the
+    /// video memory decides).
+    /// </summary>
+    internal static int? RadeonTier(string gpu)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(gpu, @"RX\s*(\d{3,4})([MS])?\s*(XT|XTX|GRE)?",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!m.Success) return null;
+
+        int model = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        bool mobile = m.Groups[2].Success || gpu.Contains("Laptop", StringComparison.OrdinalIgnoreCase);
+        string suffix = m.Groups[3].Value;
+        bool xt = suffix.Equals("XT", StringComparison.OrdinalIgnoreCase) || suffix.Equals("XTX", StringComparison.OrdinalIgnoreCase);
+        bool gre = suffix.Equals("GRE", StringComparison.OrdinalIgnoreCase);
+        const int low = QualityTiers.LowPreset;
+        const int medium = QualityTiers.MediumPreset;
+        const int high = QualityTiers.HighPreset;
+        const int ultra = QualityTiers.UltraPreset;
+        int? tier = model switch
+        {
+            < 600 => low,                                     // Polaris RX 460-590
+            >= 5300 and <= 5500 => low,                       // RDNA 1 entry
+            >= 5600 and <= 5700 => medium,                    // RDNA 1 mid
+            >= 6400 and <= 6500 => low,                       // RDNA 2 entry
+            6600 or 6650 => medium,
+            6700 or 6750 => xt ? high : medium,
+            >= 6800 and <= 6950 => high,
+            7600 => medium,
+            7700 or 7800 => high,
+            7900 => gre ? high : ultra,
+            9060 => medium,
+            9070 => xt ? ultra : high,
+            _ => null,
+        };
+        return tier is { } t && mobile ? Math.Max(t - 1, low) : tier;
     }
 
     /// <summary>

@@ -599,11 +599,13 @@ internal sealed unsafe partial class CharacterRenderer
         var targets = Gpu.CurrentTargets();
         bool prepass = PrepassWanted;
         bool wantFeedback = !_motionPass && !_depthPass && !_visibilityPass && _portraitLive < 0 && _feedback is { ActiveThisFrame: true };
-        var prog = _motionPass ? _motionProg
+        var prog = _hoverMaskPass ? _hoverMaskProg
+            : _motionPass ? _motionProg
             : _depthPass ? _depthProg
             : _visibilityPass ? _visibility!.Ids(targets.Formats.ShadingRate)
             : ColourProg(prepass, wantFeedback);
-        string label = _motionPass ? "characters motion" : _depthPass ? "characters depth" : _visibilityPass ? "characters ids" : "characters";
+        string label = _hoverMaskPass ? "characters hover mask"
+            : _motionPass ? "characters motion" : _depthPass ? "characters depth" : _visibilityPass ? "characters ids" : "characters";
         var state = Gpu.CurrentState() with { Cull = CullMode.None };
 
         // The colour pass writes alpha 1 (the scene host masks it off for everything else): the SSAO character mask (PostProcess). The id pass
@@ -687,35 +689,45 @@ internal sealed unsafe partial class CharacterRenderer
         var key = (afterPrepass, feedback, lighting);
         if (_worldColourVariants.TryGetValue(key, out var prog)) return prog;
 
-        prog = MakeColour(lighting, afterPrepass ? false : Gpu.Shaders.DiscardNeedsLateDepth, feedback, worldOnly: true);
+        bool earlyDepth = afterPrepass && !Gpu.Shaders.DiscardNeedsLateDepth;
+        prog = MakeColour(lighting, afterPrepass ? false : Gpu.Shaders.DiscardNeedsLateDepth, feedback, worldOnly: true, earlyDepth: earlyDepth);
         _worldColourVariants[key] = prog;
         return prog;
     }
 
     /// <summary>
     /// A colour program for <paramref name="lighting"/>, with or without <see cref="CharacterShaders.Fragment"/>'s late depth, GPU texture mip
-    /// feedback and <c>CHAR_WORLD_ONLY</c>.
+    /// feedback, <c>CHAR_WORLD_ONLY</c>, and forced <c>early_fragment_tests</c> (when drawn after the depth prepass on Vulkan with depth writes off).
     /// </summary>
-    ReflectedProgram MakeColour(LightingMode lighting, bool lateDepth, bool feedback = false, bool worldOnly = true)
+    ReflectedProgram MakeColour(LightingMode lighting, bool lateDepth, bool feedback = false, bool worldOnly = true, bool earlyDepth = false)
     {
-        string text = CharacterShaders.Fragment(lateDepth, worldOnly);
-        string fragment = Gi.GiResolveShaders.WithAlbedo(LeanLighting.Define(text, lighting), inShader: true);
-        if (feedback) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
+        string fragment = ColourFragment(lighting, lateDepth, feedback, worldOnly, earlyDepth);
         string name = (worldOnly ? "characters" : "characters studio") + LeanLighting.Suffix(lighting) + (lateDepth ? "" : " after prepass")
             + (feedback ? " feedback" : "");
         GpuSetLayout[] extraSets = feedback ? [_feedback!.SetLayout] : [];
         return new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation, extraSets);
     }
 
+    /// <summary>
+    /// A colour variant's fragment text (<see cref="MakeColour"/>'s), also what <see cref="WorldShaderPrecompile"/> warms under the loading screen.
+    /// </summary>
+    internal static string ColourFragment(LightingMode lighting, bool lateDepth, bool feedback, bool worldOnly, bool earlyDepth)
+    {
+        string text = CharacterShaders.Fragment(lateDepth, worldOnly);
+        string fragment = Gi.GiResolveShaders.WithAlbedo(LeanLighting.Define(text, lighting), inShader: true);
+        if (feedback) return TextureFeedback.EnableShader(fragment, earlyDepth: earlyDepth);
+
+        return earlyDepth ? fragment.Insert(fragment.IndexOf('\n') + 1, "layout(early_fragment_tests) in;\n") : fragment;
+    }
+
     #region Depth prepass
 
     /// <summary>
-    /// The main view's colour pass draws a depth prepass first (docs/character-renderer.md "Depth prepass"): where the backend writes the depth itself
-    /// in the colour program (<see cref="IGpuServices.DiscardNeedsLateDepth"/>, Metal), no layer is hidden before it is shaded, and every overlapping
-    /// part (a body under its armour, the squad behind) was shaded in full. Not for the depth, motion and id passes or a portrait.
+    /// The main view's colour pass draws a depth prepass first (docs/character-renderer.md "Depth prepass"): <see cref="CharacterShaders.Fragment"/>
+    /// contains <c>discard</c> (and on Metal writes depth itself), which disables hardware Early-Z so overlapping body/armour layers and crowds behind
+    /// the front character would all be shaded in full whenever the visibility buffer is off. Not for the depth, motion, id, hover or portrait passes.
     /// </summary>
-    bool PrepassWanted => CharacterPrepass.Enabled && Gpu.Shaders.DiscardNeedsLateDepth && !_depthPass && !_motionPass && !_visibilityPass
-        && _portraitLive < 0;
+    bool PrepassWanted => CharacterPrepass.Enabled && !_depthPass && !_motionPass && !_visibilityPass && _portraitLive < 0;
 
     /// <summary>
     /// The prepass's program (made when first used).
@@ -729,12 +741,15 @@ internal sealed unsafe partial class CharacterRenderer
     static DrawState PrepassState(DrawState colour) => colour with { ColourMask = ColorMask.None };
 
     /// <summary>
-    /// The colour pass's state after the prepass: its depth test kept (less or equal: only what lies at the prepass's depth passes), no depth written.
+    /// The colour pass's state after the prepass: no depth written, and on Vulkan depth <see cref="DepthFunction.Equal"/> so hardware Early-Z rejects
+    /// both occluded layers and front cut-out pixels discarded by the prepass (Metal keeps the scene compare as tested in docs/character-renderer.md).
     /// No bias: the two pipelines' depths are the same (an invariant position, <see cref="CharacterShaders.Vertex"/>, and the rasterizer's depth in
     /// both; a pull of 4 units with slope let a head through its helmet, the prepass's depth written by its fragment program let a near-clipped plate
     /// dither away, **Observed**).
     /// </summary>
-    static DrawState ShadedState(DrawState colour) => colour with { DepthWrite = false };
+    DrawState ShadedState(DrawState colour) => Gpu.Shaders.DiscardNeedsLateDepth
+        ? colour with { DepthWrite = false }
+        : colour with { DepthWrite = false, Compare = DepthFunction.Equal };
 
     #endregion
 

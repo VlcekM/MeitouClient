@@ -641,44 +641,23 @@ static class Shaders
             else if (uAlphaSource == 3) alpha = base[uAlphaChannel];
             if (uAlphaThreshold > 0.0 && alpha < uAlphaThreshold) discard;
             #ifdef TEXTURE_FEEDBACK
-            vec2 fbUvDx = dFdxCoarse(uv);
-            vec2 fbUvDy = dFdyCoarse(uv);
-            #endif
-            float gloss = uAlphaSource == 1 || uAlphaSource == 3 ? 0.3 : base.a; // diffuse alpha is shininess (fcs.def)
-            vec3 albedo = uGreyChannel >= 0 ? vec3(base[uGreyChannel]) * uTint : base.rgb;
-            if (uUseVertexColour) albedo *= vColour.rgb;
-
-            vec3 geometricNormal = n;
-            atmoSurfaceNormal = geometricNormal;
-            if (uHasNormal && !uTriplanar && dot(vTangent.xyz, vTangent.xyz) > 1e-8)
-            {
-                vec3 t = normalize(vTangent.xyz - n * dot(n, vTangent.xyz));
-                vec3 b = cross(n, t) * vTangent.w;
-                vec3 tn = decodeNormal(nm);
-                n = normalize(t * tn.x + b * tn.y + n * tn.z);
-            }
-
-            #if !defined(NO_GROUND_BLEND) || defined(TEXTURE_FEEDBACK)
-            vec3 worldDx = dFdxCoarse(vWorld);
-            vec3 worldDy = dFdyCoarse(vWorld);
-            #endif
-            #ifdef TEXTURE_FEEDBACK
+            // Record feedback before normal/tangent transforms so the derivative VGPRs die early; uTriplanar is uniform per draw.
             if (frame.texFeedbackSeed > 0.5)
             {
+                vec2 fbDx = dFdxCoarse(uv);
+                vec2 fbDy = dFdyCoarse(uv);
+                if (uTriplanar)
+                {
+                    vec3 an = abs(n);
+                    vec3 wdX = dFdxCoarse(vWorld) * uTriplanarScale;
+                    vec3 wdY = dFdyCoarse(vWorld) * uTriplanarScale;
+                    if (an.x >= an.y && an.x >= an.z) { fbDx = wdX.zy * uTile; fbDy = wdY.zy * uTile; }
+                    else if (an.y >= an.z) { fbDx = wdX.xz * uTile; fbDy = wdY.xz * uTile; }
+                    else { fbDx = wdX.xy * uTile; fbDy = wdY.xy * uTile; }
+                }
                 int fbSeed = int(frame.texFeedbackSeed) - 1;
                 if ((((int(gl_FragCoord.x) + (fbSeed & 15)) | (int(gl_FragCoord.y) + (fbSeed >> 4))) & 15) == 0)
                 {
-                    vec2 fbDx = fbUvDx;
-                    vec2 fbDy = fbUvDy;
-                    if (uTriplanar)
-                    {
-                        vec3 an = abs(geometricNormal);
-                        vec3 wdX = worldDx * uTriplanarScale;
-                        vec3 wdY = worldDy * uTriplanarScale;
-                        if (an.x >= an.y && an.x >= an.z) { fbDx = wdX.zy * uTile; fbDy = wdY.zy * uTile; }
-                        else if (an.y >= an.z) { fbDx = wdX.xz * uTile; fbDy = wdY.xz * uTile; }
-                        else { fbDx = wdX.xy * uTile; fbDy = wdY.xy * uTile; }
-                    }
                     float fbA = length(fbDx);
                     float fbB = length(fbDy);
                     float fbHi = max(fbA, fbB);
@@ -701,6 +680,26 @@ static class Shaders
                     #endif
                 }
             }
+            #endif
+            float gloss = uAlphaSource == 1 || uAlphaSource == 3 ? 0.3 : base.a; // diffuse alpha is shininess (fcs.def)
+            vec3 albedo = uGreyChannel >= 0 ? vec3(base[uGreyChannel]) * uTint : base.rgb;
+            if (uUseVertexColour) albedo *= vColour.rgb;
+
+            vec3 geometricNormal = n;
+            atmoSurfaceNormal = geometricNormal;
+            if (uHasNormal && !uTriplanar && dot(vTangent.xyz, vTangent.xyz) > 1e-8)
+            {
+                vec3 t = normalize(vTangent.xyz - n * dot(n, vTangent.xyz));
+                vec3 b = cross(n, t) * vTangent.w;
+                vec3 tn = decodeNormal(nm);
+                n = normalize(t * tn.x + b * tn.y + n * tn.z);
+            }
+
+            #ifndef NO_GROUND_BLEND
+            vec3 worldDx = dFdxCoarse(vWorld);
+            vec3 worldDy = dFdyCoarse(vWorld);
+            vec3 normalDx = dFdxCoarse(geometricNormal);
+            vec3 normalDy = dFdyCoarse(geometricNormal);
             #endif
             // The weather's dust and wetness (objects.hlsl, triplanar.hlsl, foliage.hlsl; docs/formats/weather.md). uSurface: 1 DUST, 2 foliage shader (a fixed
             // absorbance), 4 no weather (an impostor bake), 8 interior (the dust of inside, no rain).

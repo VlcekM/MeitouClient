@@ -121,8 +121,13 @@ static class WorldShaderPrecompile
             LightingMode charLighting = LeanLighting.ModeFor(usesWetWorld: false);
             string cvs = CharacterShaders.Vertex();
             bool lateDepth = gpu.Shaders.DiscardNeedsLateDepth;
-            AddCharacterFragment(native, cvs, charLighting, lateDepth, fb);
-            if (lateDepth) AddCharacterFragment(native, cvs, charLighting, lateDepth: false, fb);
+            AddCharacterFragment(native, cvs, charLighting, lateDepth, earlyDepth: false, fb);
+            if (CharacterPrepass.Enabled)
+            {
+                // What the main view draws after its prepass (CharacterRenderer.ColourProg).
+                AddCharacterFragment(native, cvs, charLighting, lateDepth: false, earlyDepth: !lateDepth, fb);
+                native.Add((cvs, CharacterShaders.PrepassFragment()));
+            }
 
             if (gpu is GpuContext)
             {
@@ -137,11 +142,11 @@ static class WorldShaderPrecompile
     /// Appends one world character colour fragment variant (and its feedback twin when <paramref name="feedback"/> is enabled) to
     /// <paramref name="native"/>.
     /// </summary>
-    static void AddCharacterFragment(List<(string, string)> native, string vertex, LightingMode lighting, bool lateDepth, bool feedback)
+    static void AddCharacterFragment(List<(string, string)> native, string vertex, LightingMode lighting, bool lateDepth, bool earlyDepth,
+        bool feedback)
     {
-        string fs = GiResolveShaders.WithAlbedo(LeanLighting.Define(CharacterShaders.Fragment(lateDepth, worldOnly: true), lighting), inShader: true);
-        native.Add((vertex, fs));
-        if (feedback) native.Add((vertex, TextureFeedback.EnableShader(fs, earlyDepth: false)));
+        native.Add((vertex, CharacterRenderer.ColourFragment(lighting, lateDepth, feedback: false, worldOnly: true, earlyDepth)));
+        if (feedback) native.Add((vertex, CharacterRenderer.ColourFragment(lighting, lateDepth, feedback: true, worldOnly: true, earlyDepth)));
     }
 
     /// <summary>

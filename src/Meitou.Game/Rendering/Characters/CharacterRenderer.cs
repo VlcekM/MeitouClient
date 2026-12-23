@@ -61,6 +61,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     readonly ReflectedProgram _depthProg, _motionProg;
 
     /// <summary>
+    /// The silhouette program for normal hover-outline masks: same cut-out discards as <see cref="PrepassProg"/>, alpha 1, no lighting or shadows.
+    /// </summary>
+    readonly ReflectedProgram _hoverMaskProg;
+
+    /// <summary>
     /// World colour program variants by after-prepass, GPU texture feedback and lighting mode (<see cref="LightingMode"/>), made on first use.
     /// </summary>
     readonly Dictionary<(bool AfterPrepass, bool Feedback, LightingMode Lighting), ReflectedProgram> _worldColourVariants = [];
@@ -1209,6 +1214,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             CharacterShaders.InstanceLocation);
         _motionProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.MotionVertex(), CharacterShaders.MotionFragment(), "characters motion",
             CharacterShaders.InstanceLocation);
+        _hoverMaskProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.Vertex(), CharacterShaders.PrepassFragment(maskAlpha: true),
+            "characters hover mask", CharacterShaders.InstanceLocation);   // made here, not at the first hover: it would compile in that frame
         _content = new CharacterContent(gpu, install, db, assetLocator, rigs, _feedback);
         _skinScattering = new SkinScattering(gpu);
         if (gpu.Bindless is BindlessTable { Freed: { } freed }) _staleCheck = new StaleMaterialCheck(freed);
@@ -2550,6 +2557,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         foreach (var variant in _worldColourVariants.Values) variant.Dispose();
         _portraitProg?.Dispose();
         _prepassProg?.Dispose();
+        _hoverMaskProg.Dispose();
         _depthProg.Dispose();
         _motionProg.Dispose();
         _nativeFrame.Dispose();

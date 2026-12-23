@@ -22,6 +22,11 @@ internal sealed unsafe partial class CharacterRenderer
     readonly List<HoverMask> _hoverMasks = [];
 
     /// <summary>
+    /// The pass being drawn is a normal (non-through) hover silhouette mask: uses <see cref="_hoverMaskProg"/> instead of full character shading.
+    /// </summary>
+    bool _hoverMaskPass;
+
+    /// <summary>
     /// This frame's masks (empty when nothing is outlined).
     /// </summary>
     public IReadOnlyList<HoverMask> HoverMasks => _hoverMasks;
@@ -62,8 +67,10 @@ internal sealed unsafe partial class CharacterRenderer
             var projection = DepthConvention.Perspective(fieldOfView, width / (float)height, near, far);
 
             var target = PassTargets.Of(colourTarget, depthTarget);
-            for (int m = 0; m < members.Count; m++) DrawHoverMember(target, members[m], m == 0, view * projection, eye);
-            _hoverMasks.Add(new HoverMask(colourTarget, depthTarget, near, far, groups[g].Colour, spheres, Through: g >= hovered));
+            bool throughMask = g >= hovered;
+            for (int m = 0; m < members.Count; m++)
+                DrawHoverMember(target, members[m], m == 0, view * projection, eye, maskOnly: !throughMask);
+            _hoverMasks.Add(new HoverMask(colourTarget, depthTarget, near, far, groups[g].Colour, spheres, Through: throughMask));
         }
     }
 
@@ -130,9 +137,10 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// One character (live index <paramref name="index"/>) into the mask through the colour pass; the first clears it.
+    /// One character (live index <paramref name="index"/>) into the mask; the first clears it. Normal outlines (<paramref name="maskOnly"/>) use the
+    /// lightweight silhouette shader (alpha 1 + depth); through-wall masks keep the full colour pass so their RGB is available.
     /// </summary>
-    void DrawHoverMember(PassTargets target, int index, bool first, Matrix4x4 viewProjection, Vector3 eye)
+    void DrawHoverMember(PassTargets target, int index, bool first, Matrix4x4 viewProjection, Vector3 eye, bool maskOnly)
     {
         var cmd = Gpu.BeginNative("hover mask");
         var load = first ? LoadOp.Clear : LoadOp.Load;
@@ -141,12 +149,14 @@ internal sealed unsafe partial class CharacterRenderer
             target.Depth with { Load = load, DepthClear = DepthConvention.Clear }, target.Width, target.Height));
         Gpu.BeginHostPass(cmd, target, DrawState.SceneDepth(target.Formats));
         _portraitLive = index;
+        _hoverMaskPass = maskOnly;
         try
         {
             DrawView(new ViewConstants { ViewProjection = viewProjection, Eye = eye, LightDir = Vector3.UnitY }, eye, []);
         }
         finally
         {
+            _hoverMaskPass = false;
             _portraitLive = -1;
         }
         Gpu.EndHostPass(cmd);
