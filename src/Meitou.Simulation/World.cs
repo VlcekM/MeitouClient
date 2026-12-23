@@ -282,7 +282,7 @@ public sealed partial class World : IDisposable
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
             GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
-            CoalitionObservers, WarObservers, Furniture,
+            CoalitionObservers, WarObservers, Furniture, Shelters,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);

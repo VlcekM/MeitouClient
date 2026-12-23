@@ -540,7 +540,7 @@ public sealed partial class ProductionSystem
         var resolved = entry.Site;
 
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
-        m.Indoors = IsIndoors(m.Data, resolved);
+        SetCover(world, m, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
         if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Site) is { Rack: true } rack)
         {
@@ -551,7 +551,7 @@ public sealed partial class ProductionSystem
         }
         if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)
-            m.Rain = !m.Indoors && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
+            m.Rain = !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
 
         if (entry.PowerMode == 1) m.Power = 1;
         else if (entry.PowerMode == 2)
@@ -675,7 +675,8 @@ public sealed partial class ProductionSystem
         {
             if (b.Destroyed) continue;
 
-            if (Draw(world, b.RecordId, outdoors: true) is { } draw) draws.Add(new PseudoDraw(b.Key, draw, TownlessGetsBattery(world, b)));
+            if (Draw(world, b.RecordId, OpenToSky(world, b.Position)) is { } draw)
+                draws.Add(new PseudoDraw(b.Key, draw, TownlessGetsBattery(world, b)));
         }
     }
 
@@ -741,11 +742,15 @@ public sealed partial class ProductionSystem
         {
             if (b.Destroyed) continue;
 
-            if (own && Draw(world, b.BuildingId, outdoors: true) is { } draw) draws.Add(new PseudoDraw(b.Key, draw, LevelGetsBattery(world, site, b)));
+            if (own && Draw(world, b.BuildingId, OpenToSky(world, b.Position)) is { } draw)
+                draws.Add(new PseudoDraw(b.Key, draw, LevelGetsBattery(world, site, b)));
             if (pieces.Length == 0 || world.Fixtures.IsDestroyed(b)) continue;   // a ruin holds no layout objects (FUN_140557280)
 
             foreach (var item in pieces)
-                if (Draw(world, item.RecordId, item.Outdoors) is { } drawn) draws.Add(new PseudoDraw(item.Id, drawn, PieceGetsBattery(world, item)));
+            {
+                if (Draw(world, item.RecordId, item.Outdoors && OpenToSky(world, item.Position)) is { } drawn)
+                    draws.Add(new PseudoDraw(item.Id, drawn, PieceGetsBattery(world, item)));
+            }
         }
 
         AddTownlessDraws(world, -(index + 1), draws);
@@ -815,6 +820,12 @@ public sealed partial class ProductionSystem
 
         return data.IsLight && outdoors && world.Daytime ? 0 : MathF.Abs(data.PowerOutput);
     }
+
+    /// <summary>
+    /// Whether no code mod closes in the level object outside a building at <paramref name="at"/> (<see cref="Weather.Shelter.Enclosed"/>), so a
+    /// light there goes by the time of day.
+    /// </summary>
+    static bool OpenToSky(World world, Vector3 at) => !world.Shelters.Encloses(world, at);
 
     /// <summary>
     /// The mark before a town-less building's key among <see cref="_powerTowns"/>, apart from the sites' ids.
@@ -953,7 +964,7 @@ public sealed partial class ProductionSystem
         (m.PowerOn, m.Health) = piece is null ? NpcGeneratorState(world, town, b) : PieceGeneratorState(world, piece);
         if (m.Data.IsWind)
         {
-            m.WindSpeed = world.Weather?.At(m.Position.X, m.Position.Z) is { } here ? here.WindSpeed : 0;
+            m.WindSpeed = WindSpeedAt(world, m.Position) ?? 0;
             (m.Wind, m.WindRated) = (piece is null ? NpcWind(world, b) : PieceWind(world, piece), m.Data.PowerOutput);
         }
 
@@ -995,10 +1006,10 @@ public sealed partial class ProductionSystem
     (int Grid, string Record, bool Outdoors)? LevelObject(World world, string key)
     {
         if (LevelBuilding(world, key) is { } found)
-            return found.Building.Destroyed ? null : (-(found.Town + 1), found.Building.BuildingId, true);
+            return found.Building.Destroyed ? null : (-(found.Town + 1), found.Building.BuildingId, OpenToSky(world, found.Building.Position));
 
         if (world.SystemOf<PopulationSystem>()?.Data.Townless.FirstOrDefault(b => b.Key == key) is { Destroyed: false } townless)
-            return (TownlessGrid(world, townless), townless.RecordId, true);
+            return (TownlessGrid(world, townless), townless.RecordId, OpenToSky(world, townless.Position));
 
         if (key.IndexOfAny(['/', '@']) is not (> 0 and var end)) return null;
         if (LevelBuilding(world, key[..end]) is not { Building.Destroyed: false } house) return null;
@@ -1007,7 +1018,7 @@ public sealed partial class ProductionSystem
         if (key[end] == '@') return LevelSpot(world, key, house.Building) is { } spot ? (grid, spot.Record, spot.Outdoors) : null;
 
         var item = house.Building.LayoutBuildings.FirstOrDefault(i => i.Id == key);
-        return item is null ? null : (grid, item.RecordId, item.Outdoors);
+        return item is null ? null : (grid, item.RecordId, item.Outdoors && OpenToSky(world, item.Position));
     }
 
     /// <summary>
@@ -1201,11 +1212,15 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A rotor's wind share at <paramref name="at"/>'s weather region; zero without a rotor or weather.
     /// </summary>
-    static float WindAt(World world, (float Min, float Max)? rotor, Vector3 at)
-    {
-        var here = world.Weather?.At(at.X, at.Z);
-        return rotor is { } r && here is { } w ? RotorSpec.WindShare(w.WindSpeed, r.Min, r.Max) : 0;
-    }
+    static float WindAt(World world, (float Min, float Max)? rotor, Vector3 at) =>
+        rotor is { } r && WindSpeedAt(world, at) is { } wind ? RotorSpec.WindShare(wind, r.Min, r.Max) : 0;
+
+    /// <summary>
+    /// The wind speed at <paramref name="at"/>'s weather region; null without weather and where a code mod closes the place in
+    /// (<see cref="Weather.Shelter.Enclosed"/>).
+    /// </summary>
+    static float? WindSpeedAt(World world, Vector3 at) =>
+        world.Weather?.At(at.X, at.Z) is { } here && !world.Shelters.Encloses(world, at) ? here.WindSpeed : null;
 
     /// <summary>
     /// The rotor of a placed wind generator of <paramref name="record"/> at <paramref name="at"/> (its placement's seed picks the parts), read once
@@ -1300,7 +1315,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     float WindShare(World world, Machine m)
     {
-        m.WindSpeed = RegisteredSite(world, m) is { } site && world.Weather?.At(site.Position.X, site.Position.Z) is { } here ? here.WindSpeed : 0;
+        m.WindSpeed = RegisteredSite(world, m) is { } site ? WindSpeedAt(world, site.Position) ?? 0 : 0;
         return m.WindRotor is { } rotor ? RotorSpec.WindShare(m.WindSpeed, rotor.Min, rotor.Max) : 0;
     }
 

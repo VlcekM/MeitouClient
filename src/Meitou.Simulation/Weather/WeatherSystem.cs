@@ -21,8 +21,9 @@ namespace Meitou.Simulation.Weather;
 /// Protection is the sum of the worn pieces' <c>weather protection amount</c> for the kind. A player character that is hurt gets the status notice
 /// ("Acid!", "Dust Storm (N% protection)"..., <see cref="CharacterCold.WeatherNotice"/>, cleared at the start of each update as the original clears
 /// it), and any character that is hurt fires its dialogue event (61 acid feet, 62 acid rain, 63 acid water, 65 poison gas, 69 burning) at
-/// <see cref="Talk"/>. Acid rain is stopped by a shelter (<see cref="Sheltered"/>). Not modelled: the eye-shielding overlay animation, the smoke
-/// effect on a burnt character and the global switch at <c>DAT_142134690+0x2f0</c> that skips it all (<b>Unknown</b>).
+/// <see cref="Talk"/>. Acid rain is stopped by a shelter (<see cref="Sheltered"/>), and a code mod can shelter any place
+/// (<see cref="IShelterSource"/>). Not modelled: the eye-shielding overlay animation, the smoke effect on a burnt character and the global switch
+/// at <c>DAT_142134690+0x2f0</c> that skips it all (<b>Unknown</b>).
 /// </summary>
 public sealed class WeatherSystem(GameConstants constants) : ITickSystem
 {
@@ -256,7 +257,9 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         var at = next[i].Position;
         if (source.At(at.X, at.Z) is not { } here) return;
 
-        bool outdoors = world.Sight.Outdoors(i);
+        // A place a code mod closes in is as the inside of a building; under its roof alone only the region's weather is kept off.
+        var shelter = world.Sight.Inside(i) ? Shelter.None : world.Shelters.At(world, at);
+        bool outdoors = world.Sight.Outdoors(i) && shelter != Shelter.Enclosed;
 
         // The harm below scales with the step's time, so the code mods' damage taken (docs/modding.md "Modifiers") scales the time it is given.
         float harm = dt * MathF.Max(0, Bodies.ModifierTable.Apply(cold, Bodies.BodyNumber.DamageTaken, 1));
@@ -267,7 +270,7 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         // Local effects: the last unit of each kind that reaches the character (a later one replaces an earlier one's strength).
         if (outdoors && zones.Count > 0) LocalEffects(world, i, cold, medical, race, zones, at, harm, events);
 
-        RegionWeather(world, i, cold, medical, race, here, at, harm, events);
+        if (shelter == Shelter.None) RegionWeather(world, i, cold, medical, race, here, at, harm, events);
     }
 
     /// <summary>
