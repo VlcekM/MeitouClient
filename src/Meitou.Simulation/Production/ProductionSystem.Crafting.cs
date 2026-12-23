@@ -474,15 +474,23 @@ public sealed partial class ProductionSystem
     public IReadOnlyDictionary<string, CraftSmithView> SmithsView(World world) => _smiths.Of(world);
 
     /// <summary>
-    /// Every crafting bench's options by site: one list per bench record, made again when research unlocks change (<see cref="CraftOptionsCache"/>).
+    /// The options of the crafting stations the player's faction lists (<see cref="CraftStationsView(World)"/>), by site: one list per bench record, made
+    /// again when research unlocks change (<see cref="CraftOptionsCache"/>).
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> CraftsView(World world) => CraftsView(world, world.Players.Factions[0]);
 
     /// <summary>
-    /// <see cref="CraftsView(World)"/> for the options <paramref name="faction"/>'s research unlocked.
+    /// <see cref="CraftsView(World)"/> for the stations <paramref name="faction"/> lists and the options its research unlocked.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> CraftsView(World world, PlayerFaction faction) =>
-        CraftOptionsOf(faction).Of(world, faction.Research);
+        CraftsView(world, faction, CraftStationsView(world, faction));
+
+    /// <summary>
+    /// <see cref="CraftsView(World, PlayerFaction)"/> with the faction's <paramref name="stations"/> at hand.
+    /// </summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> CraftsView(World world, PlayerFaction faction,
+        IReadOnlyList<CraftStationView> stations) =>
+        CraftOptionsOf(faction).Of(world, faction.Research, stations);
 
     /// <summary>
     /// What a bench can craft, for its Craft tab: every option with its recipe and whether it can be queued now.

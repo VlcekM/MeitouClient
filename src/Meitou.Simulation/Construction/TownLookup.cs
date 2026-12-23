@@ -165,6 +165,9 @@ public static class TownLookup
         foreach (var site in world.Buildings.All)
         {
             if (site.Owner < 0 || site.Container is not null) continue;
+
+            // The plot's own outpost, its root's, before its record tests, which cost more: nearly every building stands in none or its owner's.
+            if (MemberTown(world, world.Buildings.TownRoot(site)) is not { } member || member.Owner == site.Owner) continue;
             if (PropertyScope.PlotRefOf(world, site.Id, site.Owner) is not { } plot || plot.Town <= 0) continue;
             if (world.Buildings.FindTown(plot.Town) is not { } town || town.Owner == site.Owner) continue;
 

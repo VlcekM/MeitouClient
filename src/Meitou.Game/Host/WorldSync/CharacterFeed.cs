@@ -61,13 +61,13 @@ sealed class CharacterFeed(GameHost host)
     /// <summary>
     /// The game seconds between the previous snapshot and the current one, which a looping clip's time is carried across
     /// (<see cref="CharacterPoseBlending.LayerTime"/>): a tick in a world of its own, a send's ticks on a replica (docs/replication.md "Transport
-    /// and fan-out"), none while the world stands.
+    /// and fan-out"; a loaded server's are longer, <see cref="ClockView.TickSeconds"/>), none while the world stands.
     /// </summary>
     float SnapshotSeconds()
     {
         long ticks = host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick;
 
-        return (float)(Math.Max(0, ticks) / SimulationClock.TickRate);
+        return Math.Max(0, ticks) * host.Session.CurrentSnapshot.Clock.TickSeconds;
     }
 
     /// <summary>

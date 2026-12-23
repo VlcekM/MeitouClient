@@ -877,9 +877,18 @@ public sealed partial class PopulationSystem : IStateHashed
         int owner = town is not null && _data.IsPlayerFaction(world, town.Owner) ? town.Owner : _data.PlayerFactionOf(world);
         if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.CountOf(world, site, owner);
 
-        return TownLevels.Count(_data.Db, world.Buildings.All
-            .Where(b => b.Owner == owner && Construction.TownLookup.MemberKey(world.Buildings, b) == number)
-            .Select(static b => b.Record));
+        return _levels.Count(RecordsIn(world, number, owner));
+    }
+
+    /// <summary>
+    /// The records of <paramref name="owner"/>'s buildings in outpost <paramref name="number"/>.
+    /// </summary>
+    static IEnumerable<string> RecordsIn(World world, int number, int owner)
+    {
+        foreach (var site in world.Buildings.OwnedBy(owner))
+        {
+            if (Construction.TownLookup.MemberKey(world.Buildings, site) == number) yield return site.Record;
+        }
     }
 
     /// <summary>

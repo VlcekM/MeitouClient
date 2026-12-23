@@ -110,7 +110,13 @@ public sealed class ReplicaAnimations
     /// <see cref="CharacterSnapshot.AnimationIntent"/> and no server-published layers, returning a snapshot with
     /// <see cref="CharacterSnapshot.Animations"/> populated (or <paramref name="current"/> unchanged when no character needs it).
     /// </summary>
-    public WorldSnapshot Take(WorldSnapshot current, WorldSnapshot previous)
+    public WorldSnapshot Take(WorldSnapshot current, WorldSnapshot previous) => Take(current, previous, static _ => null);
+
+    /// <summary>
+    /// <see cref="Take(WorldSnapshot, WorldSnapshot)"/> with the velocity a character is drawn moving at from <paramref name="drawn"/> (units per game
+    /// second), so its legs match the picture where that is not the server's own steps; null there: measured from the two frames.
+    /// </summary>
+    public WorldSnapshot Take(WorldSnapshot current, WorldSnapshot previous, Func<CharacterId, Vector3?> drawn)
     {
         if (current.Tick < _tick) Reset();
 
@@ -137,7 +143,8 @@ public sealed class ReplicaAnimations
             shadow.Seen = _stamp;
             before ??= previous.Characters.ToDictionary(static p => p.Id);
             var prevChar = before.GetValueOrDefault(c.Id);
-            StepShadow(shadow, c, prevChar, intent, current, ticks, tickSeconds);
+            var velocity = drawn(c.Id) ?? VelocityOf(shadow, c, prevChar, ticks * tickSeconds);
+            StepShadow(shadow, c, velocity, intent, current, ticks, tickSeconds);
 
             shown ??= [.. characters];
             var copy = shown[i].Copy();
@@ -150,16 +157,15 @@ public sealed class ReplicaAnimations
     }
 
     /// <summary>
-    /// Steps one character's shadow animation and refreshes its published layer list.
+    /// Steps one character's shadow animation, moving at <paramref name="velocity"/>, and refreshes its published layer list.
     /// </summary>
-    void StepShadow(Shadow shadow, CharacterSnapshot c, CharacterSnapshot? prevChar, AnimationIntent intent, WorldSnapshot current, int ticks,
+    void StepShadow(Shadow shadow, CharacterSnapshot c, Vector3 velocity, AnimationIntent intent, WorldSnapshot current, int ticks,
         float tickSeconds)
     {
         var a = shadow.Animation;
         int steps = ticks > 0 ? ticks : a.Count == 0 ? 1 : 0;
         if (steps > 0)
         {
-            var velocity = VelocityOf(shadow, c, prevChar, ticks * tickSeconds);
             bool inCombat = c.InCombat && !intent.Has(AnimationIntentFlags.Approaching);
             for (int k = 0; k < steps; k++)
             {

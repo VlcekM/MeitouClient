@@ -52,6 +52,11 @@ internal sealed class FactionViewCache(World world)
     readonly Dictionary<int, (int Heads, int Squads)> _counts = [];
 
     /// <summary>
+    /// Per-faction human member counts reused across publishes (<see cref="PlayerRoster.CountHumanMembers"/>).
+    /// </summary>
+    readonly Dictionary<PlayerFaction, int> _members = [];
+
+    /// <summary>
     /// How often the human factions, treaties, coalitions, or wars changed (<see cref="WorldSnapshot.FactionsRevision"/>).
     /// </summary>
     public long FactionsRevision { get; private set; }
@@ -64,6 +69,7 @@ internal sealed class FactionViewCache(World world)
         var relations = population?.Relations;
         var roster = world.Players;
         CountHeadsAndSquads(roster);
+        roster.CountHumanMembers(_members);
         bool coalSame = _coalitionVersion == roster.Coalitions.Version;
         bool warSame = _warVersion == roster.Wars.Version;
         if (HumansMatch(roster, relations) && TreatiesMatch(relations) && coalSame && warSame) return _humans;
@@ -208,7 +214,7 @@ internal sealed class FactionViewCache(World world)
         _counts.TryGetValue(faction.Index, out var entry);
         return new(faction.Index, relations?.FactionOf(faction.Index)?.Id ?? "", faction.FactionName, roster.IsOtherHuman(faction.Index))
         {
-            HumanMembers = roster.HumanMembersOf(faction),
+            HumanMembers = _members.GetValueOrDefault(faction),
             CappedHeads = entry.Heads,
             SquadCount = entry.Squads,
         };
@@ -230,7 +236,7 @@ internal sealed class FactionViewCache(World world)
             string id = relations?.FactionOf(faction.Index)?.Id ?? "";
             if (cur.Index != faction.Index || cur.Id != id || cur.Name != faction.FactionName
                 || cur.Clan != roster.IsOtherHuman(faction.Index)
-                || cur.HumanMembers != roster.HumanMembersOf(faction)
+                || cur.HumanMembers != _members.GetValueOrDefault(faction)
                 || cur.CappedHeads != entry.Heads || cur.SquadCount != entry.Squads)
             {
                 return false;

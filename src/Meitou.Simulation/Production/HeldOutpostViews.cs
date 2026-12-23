@@ -41,6 +41,11 @@ sealed class HeldOutpostViews
     (IReadOnlyList<OutpostSnapshot> Levels, IReadOnlyList<OutpostSnapshot> Outposts, IReadOnlyList<OutpostSnapshot> List)? _published;
 
     /// <summary>
+    /// Whether the last look found an outpost the faction holds a house in.
+    /// </summary>
+    internal bool HoldsAny => _held.Count > 0;
+
+    /// <summary>
     /// Whether this faction's look is due on <paramref name="world"/>'s current tick.
     /// </summary>
     internal bool NeedsLook(World world) => world.Tick - _lookedAt >= LookTicks || world.Tick < _lookedAt;

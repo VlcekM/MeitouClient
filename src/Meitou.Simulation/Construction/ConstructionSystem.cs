@@ -3322,11 +3322,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         // In multiplayer, tactical allies (permanent treaty allies and coalition mates) may also repair each other's gates, doors and damaged
         // buildings.
-        if (world.Players.Factions.Count > 1 && world.Players.Relations is { } rel)
+        if (world.Players.Factions.Count > 1 && world.Players.Relations is not null)
         {
-            foreach (var other in world.Players.Factions)
+            foreach (var other in world.Players.SideOf(owner))
             {
-                if (other.Index == owner || world.Offline.Frozen(other.Index) || !rel.IsTacticalAlly(owner, other.Index)) continue;
+                if (other.Index == owner || world.Offline.Frozen(other.Index)) continue;
 
                 var allySites = reg.OwnedBy(other.Index);
                 for (int i = 0; i < allySites.Count; i++)

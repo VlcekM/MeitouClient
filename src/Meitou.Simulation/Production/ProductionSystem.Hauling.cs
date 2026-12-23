@@ -731,7 +731,8 @@ public sealed partial class ProductionSystem
             !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record)) && world.Players.MayPick(fetcher, s, reach);
 
         return BestStore(world, fetcher, from.Position, Stored, overrideReach)
-            ?? NearestSite(world, fetcher, from.Position, float.MaxValue, world.Machines.Suppliers, IsMaker, Made);
+            ?? NearestSite(world, fetcher, from.Position, float.MaxValue,
+                _sourcesInReach.Near(world, SiteStamp(world), world.Machines.Suppliers, from.Position), IsMaker, Made);
     }
 
     /// <summary>
@@ -765,7 +766,7 @@ public sealed partial class ProductionSystem
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        var targets = world.Machines.PutTargets;
+        var targets = _putTargetsInReach.Near(world, SiteStamp(world), world.Machines.PutTargets, at);
         for (int k = 0; k < targets.Count; k++)
         {
             var s = targets[k];

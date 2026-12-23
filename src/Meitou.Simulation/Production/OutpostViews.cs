@@ -67,10 +67,16 @@ sealed class OutpostViews
     }
 
     /// <summary>
-    /// Town <paramref name="t"/>'s level, twin site and level figures.
+    /// Town <paramref name="t"/>'s level (<see cref="PopulationSystem.TownLevel"/>: an outpost's is its figures', which are counted once here), twin
+    /// site and level figures.
     /// </summary>
-    static (int Level, int Site, TownLevelCounts Counts) LevelOf(World world, PlayerTown t, PopulationSystem population) =>
-        (population.TownLevel(world, t.Number), population.TwinSite(t), population.LevelCountsOf(world, t.Number));
+    static (int Level, int Site, TownLevelCounts Counts) LevelOf(World world, PlayerTown t, PopulationSystem population)
+    {
+        int site = population.TwinSite(t);
+        var counts = population.LevelCountsOf(world, t.Number);
+
+        return (site >= 0 ? population.TownLevel(world, t.Number) : counts.Level, site, counts);
+    }
 
     /// <summary>
     /// The snapshot of town <paramref name="t"/>.

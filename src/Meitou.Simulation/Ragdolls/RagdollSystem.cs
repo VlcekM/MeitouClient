@@ -798,7 +798,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // 2. The step.
         Step(world, dt, stepDt);
         world.Profile.Part("rag step");
-        _proxies?.Step(world, env, dt, stepDt, _obstacles);
+        _proxies?.Step(world, env, dt, _obstacles);
         if (_proxies is not null) world.Profile.Part("rag proxy");
 
         // 3. Poses back, the whole body's position, freezing, publishing.

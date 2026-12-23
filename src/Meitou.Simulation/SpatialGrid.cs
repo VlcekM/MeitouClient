@@ -80,16 +80,26 @@ public sealed class SpatialGrid
     /// <summary>
     /// Sorts all living characters in <see cref="CharacterTable.Next"/> into their cells for post-movement slow-world neighbour queries.
     /// </summary>
-    internal void BuildNext(CharacterTable table)
-    {
-        var next = table.Next;
-        Reserve(next.Length);
-        _count = 0;
-        for (int slot = 0; slot < next.Length; slot++)
-        {
-            if (!next[slot].Alive) continue;
+    internal void BuildNext(CharacterTable table) => BuildLiving(table.Next);
 
-            var at = next[slot].Position;
+    /// <summary>
+    /// Sorts the living characters of <see cref="CharacterTable.Previous"/> into their cells between ticks, when the columns of
+    /// <see cref="Build"/> are not kept equal to it.
+    /// </summary>
+    internal void BuildPrevious(CharacterTable table) => BuildLiving(table.Previous);
+
+    /// <summary>
+    /// Sorts the living characters among <paramref name="rows"/> into their cells.
+    /// </summary>
+    void BuildLiving(ReadOnlySpan<CharacterHot> rows)
+    {
+        Reserve(rows.Length);
+        _count = 0;
+        for (int slot = 0; slot < rows.Length; slot++)
+        {
+            if (!rows[slot].Alive) continue;
+
+            var at = rows[slot].Position;
             _cells[_count] = CellOf(at.X, at.Z);
             _slots[_count] = slot;
             _count++;
@@ -98,7 +108,7 @@ public sealed class SpatialGrid
         SortByCellAndSlot(slotsAscending: true);
         for (int k = 0; k < _count; k++)
         {
-            var at = next[_slots[k]].Position;
+            var at = rows[_slots[k]].Position;
             (_x[k], _z[k]) = (at.X, at.Z);
         }
     }

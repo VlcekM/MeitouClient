@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
@@ -64,9 +65,13 @@ internal sealed class PlayerShopListings
     static List<PlayerShopListing> Make(World world, PopulationData data)
     {
         var list = new List<PlayerShopListing>();
+        var counters = CounterSites(world);
+        if (counters.Count == 0) return list;
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
         {
+            if (!counters.Contains(site)) continue;
             if (world.Players.Of(site.Owner) is not { Exists: true, Dissolved: false } owner) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is null) continue;
 
@@ -81,5 +86,19 @@ internal sealed class PlayerShopListings
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// The sites whose machine is a shop counter, whoever owns them.
+    /// </summary>
+    static HashSet<BuildSite> CounterSites(World world)
+    {
+        var sites = new HashSet<BuildSite>(ReferenceEqualityComparer.Instance);
+        foreach (var counter in world.Machines.Counters)
+        {
+            if (world.Buildings.Find(counter.Site) is { } site) sites.Add(site);
+        }
+
+        return sites;
     }
 }

@@ -259,6 +259,18 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Makes the unframed totals of <paramref name="faction"/>'s level towns on the tick thread, before <see cref="OwnedLevelTowns"/> runs on a
+    /// worker (<see cref="OwnedTownViews.Prepare"/>).
+    /// </summary>
+    void PrepareUnframedPower(World world, PlayerFaction faction)
+    {
+        var owned = world.Fixtures.OwnedProperties(faction.Index);
+        if (owned.Count == 0 || world.SystemOf<PopulationSystem>()?.Data is not { } data) return;
+
+        _ownedTowns[faction.Ordinal].Prepare(world, data, owned, _townPower, site => UnframedPower(world, site));
+    }
+
+    /// <summary>
     /// The totals of level town <paramref name="site"/> with no frame of its own: its generators' output and its draws' demand.
     /// </summary>
     TownPower UnframedPower(World world, int site) => new(NpcOutput(world, site), NpcDraws(world, site).Sum(d => d.Demand), 0, 0, 0, 0);
@@ -441,9 +453,9 @@ public sealed partial class ProductionSystem
         _powerPass.Clear();
         foreach (var m in world.Machines.All)
         {
-            if (world.Offline.FrozenSite(world, m.Site)) continue;
-
             var site = Site(world, m);
+            if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
+
             int town = PowerTownOf(world, m, site);
             byte powerMode = RegisterInGrid(m, site, town);
             _powerPass.Add(new PowerEntry(m, site, town, powerMode));

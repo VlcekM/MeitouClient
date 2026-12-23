@@ -99,6 +99,16 @@ public sealed class SimulationClock
     }
 
     /// <summary>
+    /// Ticks over a frame's budget that wait for the next frames (<see cref="FixedStepClock.MaxBacklog"/>): the overloaded server's, which runs one
+    /// tick a frame and makes up a long frame with the short ones after it.
+    /// </summary>
+    internal int MaxBacklog
+    {
+        get => _steps.MaxBacklog;
+        set => _steps.MaxBacklog = value;
+    }
+
+    /// <summary>
     /// Most ticks one frame may run at speed 1; the budget at speed s is this times s.
     /// </summary>
     public int MaxTicksPerFrame
@@ -274,7 +284,6 @@ public sealed class SimulationClock
 
         if (IsPaused)
         {
-            _steps.Advance(0);
             AchievedSpeed = _speed;
             return 0;
         }
