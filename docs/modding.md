@@ -878,11 +878,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   nothing is asked. Engine API, not in the original.
 - <a id="shelter"></a>**Shelter:** a registered system implementing `IShelterSource` (`Meitou.Simulation.Weather`) shelters places no building of the game
   covers (caves, tents, awnings): `ShelterAt(World, in ShelterAsk)` answers for a point (a character's feet, a building's position) `None`, `Roof`
-  (the region's weather does not reach a character, no rain on a farm or rain collector) or `Enclosed` (also no acid ground, burning or gas, no wind
-  for a generator, a light building works by day, and the weapon's indoors modifier in the fight and on the HUD). The most sheltered answer of all
+  (the region's weather does not reach a character or take a corpse's flies, no rain on a farm or rain collector)
+  or `Enclosed` (also no acid ground, burning or gas, no wind for a generator, a light building works by day, and the weapon's
+  indoors modifier in the fight and on the HUD). The most sheltered answer of all
   mods counts. It makes no building: `Sight.Inside`, floors, ownership, orders, sight and what is drawn (rain, lamps, a turning rotor) stay as they
   are, acid water still burns, and the game's own `is shelter` buildings keep stopping acid rain alone. Asked in the parallel phases for each
-  character and machine not in a building, every update: quick, thread-safe, a pure read of the ask and world state the tick has settled. A throw or
+  character and each light, farm, rain collector and wind generator not in a building, every update: quick, thread-safe,
+  a pure read of the ask and world state the tick has settled. A throw or
   an unknown answer is `None`; the source is still asked for the rest of that tick and not from the next, and the fault enters the state hash.
   Without a source nothing is asked. Engine API, not in the original.
 - **Combat reads** (`Meitou.Simulation.Combat` / `Bodies`; pure reads of the settled tick, any thread): `CombatSystem.AttackSkill(world, slot)`

@@ -9,6 +9,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Weather;
 using WorldLayout = Meitou.Data.World.WorldLayout;
 
 namespace Meitou.Simulation.Bodies;
@@ -1058,12 +1059,13 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// <summary>
     /// Corpse flies (<c>FUN_1405ccd90</c>, docs/game/character-stats.md "Corpses"): a corpse of a race that is not a robot gets them
     /// <see cref="FliesHours"/> after its death while the weather there acts on no one (<see cref="Meitou.Data.World.WeatherAffecting.None"/>) and
-    /// loses them while it does. A world without weather has none.
+    /// loses them while it does, unless a code mod shelters it (<see cref="IShelterSource"/>). A world without weather has none.
     /// </summary>
     static void Flies(World world, int slot, CharacterCold cold)
     {
         var at = world.Characters.Next[slot].Position;
-        bool calm = cold.Race is { IsRobot: false } && world.Weather?.At(at.X, at.Z) is { Affect: Data.World.WeatherAffecting.None };
+        bool calm = cold.Race is { IsRobot: false } && world.Weather?.At(at.X, at.Z) is { } here
+            && (here.Affect == Data.World.WeatherAffecting.None || world.Shelters.At(world, at) != Shelter.None);
         if (!calm) cold.HasFlies = false;
         else if (!cold.HasFlies && cold.DeadTicks(world.Tick) * world.TickSeconds > FliesHours * World.SecondsPerGameHour) cold.HasFlies = true;
     }

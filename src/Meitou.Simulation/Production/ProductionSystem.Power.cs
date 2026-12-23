@@ -675,7 +675,7 @@ public sealed partial class ProductionSystem
         {
             if (b.Destroyed) continue;
 
-            if (Draw(world, b.RecordId, OpenToSky(world, b.Position)) is { } draw)
+            if (Draw(world, b.RecordId, b.Position) is { } draw)
                 draws.Add(new PseudoDraw(b.Key, draw, TownlessGetsBattery(world, b)));
         }
     }
@@ -742,13 +742,13 @@ public sealed partial class ProductionSystem
         {
             if (b.Destroyed) continue;
 
-            if (own && Draw(world, b.BuildingId, OpenToSky(world, b.Position)) is { } draw)
+            if (own && Draw(world, b.BuildingId, b.Position) is { } draw)
                 draws.Add(new PseudoDraw(b.Key, draw, LevelGetsBattery(world, site, b)));
             if (pieces.Length == 0 || world.Fixtures.IsDestroyed(b)) continue;   // a ruin holds no layout objects (FUN_140557280)
 
             foreach (var item in pieces)
             {
-                if (Draw(world, item.RecordId, item.Outdoors && OpenToSky(world, item.Position)) is { } drawn)
+                if (Draw(world, item.RecordId, item.Outdoors ? item.Position : null) is { } drawn)
                     draws.Add(new PseudoDraw(item.Id, drawn, PieceGetsBattery(world, item)));
             }
         }
@@ -812,20 +812,16 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The draw of a level building or layout object of BUILDING <paramref name="record"/> on its frame: its <c>power output</c>'s size when it
-    /// has a functionality and draws, 0 for a light by day when <paramref name="outdoors"/> (LightBuilding slot 164); null when it draws nothing.
+    /// has a functionality and draws, 0 for a light by day (LightBuilding slot 164) standing <paramref name="outdoors"/> at that point, unless a code
+    /// mod closes it in (<see cref="Weather.Shelter.Enclosed"/>); null when it draws nothing.
     /// </summary>
-    float? Draw(World world, string record, bool outdoors)
+    float? Draw(World world, string record, Vector3? outdoors)
     {
         if (Data(record) is not { IsConsumer: true, Function: >= 0 } data) return null;
 
-        return data.IsLight && outdoors && world.Daytime ? 0 : MathF.Abs(data.PowerOutput);
+        bool unlit = data.IsLight && world.Daytime && outdoors is { } at && !world.Shelters.Encloses(world, at);
+        return unlit ? 0 : MathF.Abs(data.PowerOutput);
     }
-
-    /// <summary>
-    /// Whether no code mod closes in the level object outside a building at <paramref name="at"/> (<see cref="Weather.Shelter.Enclosed"/>), so a
-    /// light there goes by the time of day.
-    /// </summary>
-    static bool OpenToSky(World world, Vector3 at) => !world.Shelters.Encloses(world, at);
 
     /// <summary>
     /// The mark before a town-less building's key among <see cref="_powerTowns"/>, apart from the sites' ids.
@@ -999,26 +995,27 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The standing level object of <paramref name="key"/> with its grid (a level town's <c>-(index + 1)</c>, a town-less building's
-    /// <see cref="TownlessGrid"/>), its record and whether it stands outdoors; null for any other. It is a level building, a town-less one, an
+    /// <see cref="TownlessGrid"/>), its record and, outdoors, where it stands; null for any other. It is a level building, a town-less one, an
     /// object of a house's layout (<see cref="TownLayoutBuilding.Id"/>: the house's key and "/") or a house's bed or seat spot (the house's key and
     /// "@", <see cref="LevelSpot"/>).
     /// </summary>
-    (int Grid, string Record, bool Outdoors)? LevelObject(World world, string key)
+    (int Grid, string Record, Vector3? Outdoors)? LevelObject(World world, string key)
     {
         if (LevelBuilding(world, key) is { } found)
-            return found.Building.Destroyed ? null : (-(found.Town + 1), found.Building.BuildingId, OpenToSky(world, found.Building.Position));
+            return found.Building.Destroyed ? null : (-(found.Town + 1), found.Building.BuildingId, found.Building.Position);
 
         if (world.SystemOf<PopulationSystem>()?.Data.Townless.FirstOrDefault(b => b.Key == key) is { Destroyed: false } townless)
-            return (TownlessGrid(world, townless), townless.RecordId, OpenToSky(world, townless.Position));
+            return (TownlessGrid(world, townless), townless.RecordId, townless.Position);
 
         if (key.IndexOfAny(['/', '@']) is not (> 0 and var end)) return null;
         if (LevelBuilding(world, key[..end]) is not { Building.Destroyed: false } house) return null;
 
         int grid = -(house.Town + 1);
-        if (key[end] == '@') return LevelSpot(world, key, house.Building) is { } spot ? (grid, spot.Record, spot.Outdoors) : null;
+        if (key[end] == '@')
+            return LevelSpot(world, key, house.Building) is { } spot ? (grid, spot.Record, spot.Outdoors ? house.Building.Position : null) : null;
 
         var item = house.Building.LayoutBuildings.FirstOrDefault(i => i.Id == key);
-        return item is null ? null : (grid, item.RecordId, item.Outdoors && OpenToSky(world, item.Position));
+        return item is null ? null : (grid, item.RecordId, item.Outdoors ? item.Position : null);
     }
 
     /// <summary>
