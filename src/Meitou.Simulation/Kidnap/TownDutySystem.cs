@@ -622,9 +622,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// The town test of 273's desire (AI slot 60 <c>FUN_140597f20</c>, <b>Verified</b> by decompile): in a current town (status <c>+0x88</c>) the
     /// desire is 0 when the town is no Town (vfunc <c>0x268</c>, null for a TownBase), has no gates (<c>Town::hasGates</c>, <see cref="HasGates"/>),
-    /// or has its walls locked up (Town slot 96, <see cref="LockSystem.TownLockedUp"/>) and the member is of the player's faction; outside a town the
-    /// lift desire stands. The town builder (<c>FUN_140581770</c>, <b>Verified</b>) makes a TownBase only for a TOWN record of type 0 (a nest);
-    /// every other type, and every player town, is a Town.
+    /// or has its walls locked up (Town slot 96, <see cref="LockSystem.TownLockedUp"/>, <see cref="LockSystem.PlayerTownLockedUp"/>) and the member is
+    /// of the player's faction; outside a town the lift desire stands. The player's job 273 asks it too
+    /// (<c>ProductionSystem.FindTownIntruder</c>). The town builder (<c>FUN_140581770</c>, <b>Verified</b>) makes a TownBase only for a TOWN record
+    /// of type 0 (a nest); every other type, and every player town, is a Town.
     /// </summary>
     internal bool TownLets(World world, CharacterCold cold, CampaignTown town)
     {
@@ -632,8 +633,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (town.Site >= 0 && data.Sites[town.Site].Town.Type == Data.Gameplay.TownType.Nest) return false;
         if (!HasGates(world, town)) return false;
 
-        bool locked = town.Site >= 0 && LockSystem.TownLockedUp(world, data.Sites[town.Site]);
-        return !(locked && world.Players.IsPlayed(cold.Faction));
+        if (!world.Players.IsPlayed(cold.Faction)) return true;
+
+        return town.Site >= 0
+            ? !LockSystem.TownLockedUp(world, data.Sites[town.Site])
+            : !LockSystem.PlayerTownLockedUp(world, town.PlayerTown);
     }
 
     /// <summary>

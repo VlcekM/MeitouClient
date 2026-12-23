@@ -287,8 +287,8 @@ public sealed partial class ProductionSystem
         /// An intruder job of a character that carries a body with no carrying out under way (it was broken off, or the body was lifted otherwise):
         /// the desire of 224 / 274 is 2.0 for any carried character the carrier does not regard as friendly (<c>FUN_1405a13a0</c>, <b>Verified</b>),
         /// so the carrying out starts again from where the carrier stands (<see cref="CarryOutGoal"/>), unless a gate shuts its walk
-        /// (<see cref="CarryOutShut"/>). 274 does not run for a body in no town: its list A 164 (<c>FUN_140598fa0</c>, <b>Verified</b>) holds then, so
-        /// the carrier keeps it (#2001).
+        /// (<see cref="CarryOutShut"/>) or the last one found no way (<see cref="GivenUp"/>), when the jobs below it run. 274 does not run for a body in
+        /// no town: its list A 164 (<c>FUN_140598fa0</c>, <b>Verified</b>) holds then, so the carrier keeps it (#2001).
         /// </summary>
         DecisionCheck CarriedOut(World world, int slot, int k, CharacterCold cold, ErrandKind kind)
         {
@@ -296,6 +296,7 @@ public sealed partial class ProductionSystem
             if (!DeliveryReady(cold, kind)) return DecisionCheck.No("nothing to deliver to");
             if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { } body) return DecisionCheck.No("carrying");
             if (owner.Carry!.Friendly(cold, body)) return DecisionCheck.No("carrying a friend");
+            if (cold.IsIgnored(IgnoreKey.Of(cold.Carrying), world.Tick)) return DecisionCheck.No("no way out");
 
             if (owner.CarryOutGoal(world, slot, kind) is not { } goal) return DecisionCheck.No("in no town");
             if (CarryOutShut(world, slot, cold, kind, goal)) return DecisionCheck.No("shut out by a gate");
@@ -487,7 +488,7 @@ public sealed partial class ProductionSystem
             return;   // on its way
         }
 
-        if (GivenUp(world, i, e, wasWalking)) return;
+        if (GivenUp(world, i, cold, e, wasWalking)) return;
 
         StartErrandWalk(world, i, cold, e, goal);
     }
@@ -622,9 +623,12 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// A carrier standing short of its goal gives up: the order's walk that ended short (the path failed, which ends the order: the failed flag's
-    /// pop, <c>FUN_14050d080</c>), or a carry-out whose stand is over (<see cref="CarryOutOver"/>, the body let go). False when it walks on.
+    /// pop, <c>FUN_14050d080</c>), a carry-out whose walk failed (no way there), which keeps the body as the plan step's lost walk does
+    /// (<c>FUN_14050d970</c>, <b>Verified</b>; the NPC duty the same, <see cref="Kidnap.TownDutySystem"/>), so it is not put down inside to be
+    /// lifted again without end (#3457) and has the carrier ignore it for <see cref="ConstructionSystem.UnreachableSeconds"/> (<c>FUN_140796ed0</c>
+    /// on the task's target), or a carry-out whose stand is over (<see cref="CarryOutOver"/>, the body let go). False when it walks on.
     /// </summary>
-    bool GivenUp(World world, int i, Errand e, bool wasWalking)
+    bool GivenUp(World world, int i, CharacterCold cold, Errand e, bool wasWalking)
     {
         var id = world.Characters.IdOf(i);
         if (e.Ordered && wasWalking)
@@ -633,7 +637,15 @@ public sealed partial class ProductionSystem
             return true;
         }
 
-        if (e.Kind == ErrandKind.Corpse || !CarryOutOver(world, e, wasWalking)) return false;
+        if (e.Kind == ErrandKind.Corpse) return false;
+        if (wasWalking && cold.WalkEnd == WalkEnd.Failed)
+        {
+            _errands.Remove(id);   // the job starts the carrying out again once the ignore lapses (ErrandJobs.CarriedOut)
+            cold.Ignore(IgnoreKey.Of(e.Body), world.Tick + (long)MathF.Ceiling(ConstructionSystem.UnreachableSeconds / world.TickSeconds));
+            return true;
+        }
+
+        if (!CarryOutOver(world, e, wasWalking)) return false;
 
         Carry!.LetGo(world, i);   // the task's own unlink (FUN_1405ce1e0), not the put-down task
         _errands.Remove(id);
@@ -642,8 +654,9 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The update of <c>Task_TakeIntruderOutside</c> / <c>...OutsideTown</c> (slot 7 <c>FUN_1403356e0</c>, <b>Verified</b>), for a carrier that is
-    /// not moving: it drops the body when its walk is over (here: the walk this job started has ended, short of the goal or not) or when 5 game
-    /// minutes of clock have passed since it first stood still (the timer is zeroed while it moves).
+    /// not moving: it drops the body when its walk is over (here: the walk this job started has ended, short of the goal or not; a failed one is
+    /// a lost walk before that, <see cref="GivenUp"/>) or when 5 game minutes of clock have passed since it first stood still (the timer is zeroed
+    /// while it moves).
     /// </summary>
     static bool CarryOutOver(World world, Errand e, bool wasWalking)
     {
@@ -924,6 +937,8 @@ public sealed partial class ProductionSystem
     /// The finder of job 273 (<c>FUN_14099c250</c>, <b>Observed</b>): the carrier's current town is a town of the player's and a downed character,
     /// not carried or caged, has that same current town and stands inside its walls (<c>amInsideTownWalls</c>,
     /// <see cref="Kidnap.TownDutySystem.AmInsideTownWalls"/>; true without that system); no building is needed, so a body in a courtyard counts.
+    /// None in a town without gates or while all its gates are shut (<see cref="Kidnap.TownDutySystem.TownLets"/>, <b>Verified</b>): a body
+    /// carried to the exit point of a town without gates, its centre, is still inside and would be lifted again without end (#3457).
     /// </summary>
     (CharacterId Id, Vector2 Goal)? FindTownIntruder(World world, int slot, CharacterCold cold, LiftedBodies lifted)
     {
@@ -944,7 +959,10 @@ public sealed partial class ProductionSystem
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
         }
 
-        return best is { } found ? (found, OutsideTownGoal(world, town)) : null;
+        if (best is not { } found) return null;
+        if (walls is not null && !walls.TownLets(world, cold, Population.CampaignTown.OfPlayer(town.Number))) return null;
+
+        return (found, OutsideTownGoal(world, town));
     }
 
     /// <summary>
