@@ -11890,3 +11890,6 @@ msgstr "同盟の建築"
 
 msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
 msgstr "同盟勢力がこの拠点内で建築できるかを設定します（設置した建物は拠点の所有者のものになります）：オフ、同盟、連合。"
+
+msgid "Your characters are frozen and safe until you accept."
+msgstr "同意するまで、あなたのキャラクターは凍結され安全な状態に保たれます。"

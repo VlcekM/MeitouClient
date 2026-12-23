@@ -210,6 +210,20 @@ sealed class ServerRulesPrompt(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether the local player is a returning player whose characters are held frozen until the rules are accepted.
+    /// </summary>
+    internal bool ReturningPlayer =>
+        !ReadOnly
+        && player.Viewer.Starter.IsNone
+        && !player.Viewer.InCreation
+        && !player.Viewer.NobodyLeft;
+
+    /// <summary>
+    /// Notice shown to returning players explaining that their characters stay frozen and safe until they accept.
+    /// </summary>
+    internal static string FrozenNotice => Loc.Tr("Your characters are frozen and safe until you accept.");
+
+    /// <summary>
     /// The countdown or instruction text shown above the confirmation box.
     /// </summary>
     internal string StatusPrompt
@@ -365,9 +379,11 @@ sealed class ServerRulesPrompt(PlayerInterface player)
         b.Text["lbTitle"] = FrontendScreens.UpperCaption("Server rules");
         b.Text["lbRulesSubtitle"] = ReadOnly
             ? Loc.Tr("Type /rules in chat to view these rules again.")
-            : ReleasedCount < payload.Rules.Count
-                ? Loc.Tr("{1} / {2} rules shown", ReleasedCount, payload.Rules.Count)
-                : Loc.Tr("{1} / {2} rules checked", CheckedCount, payload.Rules.Count);
+            : ReturningPlayer
+                ? FrozenNotice
+                : ReleasedCount < payload.Rules.Count
+                    ? Loc.Tr("{1} / {2} rules shown", ReleasedCount, payload.Rules.Count)
+                    : Loc.Tr("{1} / {2} rules checked", CheckedCount, payload.Rules.Count);
 
         BindList(b, payload);
         BindDetailAndFooter(b, payload);

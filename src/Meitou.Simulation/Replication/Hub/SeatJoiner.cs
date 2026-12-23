@@ -142,13 +142,16 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// (<see cref="Factions.ClanMembership.DefaultName"/>); its id is a free one, never the player's identity (which every player would see). The
     /// host's connection on a world loaded from a save names the player faction instead, so the host plays the save's own party.
     /// </summary>
-    static void AskJoin(World world, HubClient client)
+    void AskJoin(World world, HubClient client)
     {
         if (client.JoinRequested) return;
 
         client.RecoverySince = 0;
         client.JoinRequested = true;
         string id = client.MemberId!;
+        if (rules.MustAccept(client)) world.Players.MarkAwaitingRules(id);
+        else world.Players.ClearAwaitingRules(id);
+
         string name = client.PlayerName!;
         string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
         string? clanId = client.IsHost && world.Start.FromSave ? PlayerFactionId(world) : null;
@@ -182,17 +185,18 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
             held = true;
         }
 
-        if (!held && !client.Announced) SeatAnnouncer.Joined(world, seat);
-        bool joining = !client.Announced;
-        client.Announced = true;
-
-        seat.Away = false;
-        world.SystemOf<Population.PopulationSystem>()?.WakeSleepers(world, seat.Faction);
-        world.ReturnDeparted();
-        Population.SessionCommands.EnsureCoopCreator(world);
-
-        // A server-side load re-seats existing clients without a new client loading screen.
-        if (joining && !OfflineProtection.Held(world, seat)) seat.LoadingView ??= new JoinHold(world, seat);
+        bool awaitingRules = rules.MustAccept(client);
+        if (awaitingRules)
+        {
+            seat.AwaitingRules = true;
+            seat.Away = true;
+            if (!OfflineProtection.Held(world, seat)) seat.LoadingView ??= new JoinHold(world, seat);
+        }
+        else
+        {
+            bool joining = !client.Announced;
+            EnterWorld(world, client, seat, announce: !held && !client.Announced, holdLoading: joining);
+        }
 
         client.Seat = seat;
         client.FactionIndex = seat.Faction.Index;
@@ -202,6 +206,38 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
         rules.Remind(client);
         moderation.Remind(client);
+    }
+
+    /// <summary>
+    /// Releases a seat held for server join rules acceptance into the live world: marks it present, wakes sleepers, returns departed characters,
+    /// selects a leader when none is selected yet, and requests a resync frame.
+    /// </summary>
+    internal static void ReleaseRules(World world, HubClient client, PlayerSeat seat)
+    {
+        seat.LoadingView = null;
+        EnterWorld(world, client, seat, announce: !client.Announced, holdLoading: false);
+        if (seat.Selection.Count == 0) Factions.SquadManagement.SelectLeader(world, seat);
+        client.NeedsResync = true;
+    }
+
+    /// <summary>
+    /// Brings <paramref name="seat"/> into the active world: clears awaiting-rules and away flags, wakes sleepers, returns departed characters, and
+    /// optionally announces arrival and sets <see cref="PlayerSeat.LoadingView"/>.
+    /// </summary>
+    static void EnterWorld(World world, HubClient client, PlayerSeat seat, bool announce, bool holdLoading)
+    {
+        seat.AwaitingRules = false;
+        world.Players.ClearAwaitingRules(seat.PlayerId);
+        if (announce) SeatAnnouncer.Joined(world, seat);
+        client.Announced = true;
+
+        seat.Away = false;
+        world.SystemOf<Population.PopulationSystem>()?.WakeSleepers(world, seat.Faction);
+        world.ReturnDeparted();
+        Population.SessionCommands.EnsureCoopCreator(world);
+
+        // A server-side load re-seats existing clients without a new client loading screen.
+        if (holdLoading && !OfflineProtection.Held(world, seat)) seat.LoadingView ??= new JoinHold(world, seat);
     }
 
     /// <summary>

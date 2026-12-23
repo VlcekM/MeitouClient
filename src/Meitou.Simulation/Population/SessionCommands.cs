@@ -108,8 +108,11 @@ static class SessionCommands
         var players = world.Players;
         var faction = players.Factions[0];
         var seat = players.AddSeat(faction, join.PlayerId, join.PlayerName);
-        population.WakeSleepers(world, faction);
-        world.Departures.Return(world);
+        if (!seat.AwaitingRules)
+        {
+            population.WakeSleepers(world, faction);
+            world.Departures.Return(world);
+        }
 
         bool hasInitialCreator = players.Seats.Any(s => s.Id > 0 && s.Faction == faction && s.OwnsFactionCreation && !s.Away);
         if (faction.InCreation && !hasInitialCreator)
@@ -178,7 +181,10 @@ static class SessionCommands
     /// </summary>
     static void SeatAsItStands(World world, PopulationSystem population, PlayerFaction faction, SeatJoinCommand join)
     {
-        SquadManagement.SelectLeader(world, world.Players.AddSeat(faction, join.PlayerId, join.PlayerName));
+        var seat = world.Players.AddSeat(faction, join.PlayerId, join.PlayerName);
+        SquadManagement.SelectLeader(world, seat);
+        if (seat.AwaitingRules) return;
+
         population.WakeSleepers(world, faction);
         world.Departures.Return(world);
     }

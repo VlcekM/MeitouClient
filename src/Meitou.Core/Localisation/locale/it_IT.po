@@ -11894,3 +11894,6 @@ msgstr "Costruzione alleata"
 
 msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
 msgstr "Controlla se gli alleati possono costruire dentro questo avamposto (le strutture posizionate appartengono al proprietario dell'avamposto): Disattivato, Alleato o Coalizione."
+
+msgid "Your characters are frozen and safe until you accept."
+msgstr "I tuoi personaggi restano congelati e al sicuro finché non accetti."

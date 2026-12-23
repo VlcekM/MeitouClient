@@ -5,6 +5,17 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.46.1
+
+### Multiplayer and dedicated servers
+
+- Joining players with unaccepted server rules keep their characters held out of the world and frozen until they accept, with a notice shown to returning players.
+- A faction's last player leaving no longer orders its independent squads to rest (#3454).
+
+### Modding
+
+- Added the `IShelterSource` mod hook so code mods can provide roofed or enclosed shelter for weather, combat, machines and lights (#3448).
+
 ## v0.46.0
 
 ### Multiplayer and dedicated servers

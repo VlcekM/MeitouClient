@@ -55,7 +55,7 @@ sealed class JoinHold
     /// </summary>
     internal void Hold(World world, PlayerSeat seat, HashSet<CharacterId> held)
     {
-        if (Stopwatch.GetElapsedTime(_start) >= Limit)
+        if (!seat.AwaitingRules && Stopwatch.GetElapsedTime(_start) >= Limit)
         {
             seat.LoadingView = null;
             return;

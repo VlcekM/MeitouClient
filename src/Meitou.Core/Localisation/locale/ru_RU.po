@@ -11898,3 +11898,6 @@ msgstr "Стройка союзников"
 
 msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
 msgstr "Определяет, могут ли союзники строить в этом форпосте (размещённые постройки принадлежат владельцу форпоста): Выкл, Союзник или Коалиция."
+
+msgid "Your characters are frozen and safe until you accept."
+msgstr "Ваши персонажи заморожены и в безопасности, пока вы не примете правила."

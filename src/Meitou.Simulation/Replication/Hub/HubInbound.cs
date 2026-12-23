@@ -69,6 +69,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
             clients.RemoveAt(i);
             connection.Dispose();
+            if (client.MemberId is { } memberId && !clients.Any(c => c.MemberId == memberId)) world.Players.ClearAwaitingRules(memberId);
             LeaveSeat(world, client, clients);
         }
     }
@@ -82,13 +83,14 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         if (client.Seat is not { } seat || rest.Any(c => c.Seat == seat)) return;
 
+        bool awaitingRules = seat.AwaitingRules;
+        seat.AwaitingRules = false;
         seat.ViewPosition = null;
         seat.LoadingView = null;
         seat.Away = true;
         Population.SessionCommands.EnsureCoopCreator(world);
         if (client.Announced) SeatAnnouncer.Left(world, seat);
-
-        AwayRest.Left(world, seat);
+        if (!awaitingRules) AwayRest.Left(world, seat);
     }
 
     /// <summary>
@@ -248,7 +250,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 WarningSeen(client);
                 break;
             case ClientMessage.RulesAccepted:
-                RulesAccepted(client);
+                RulesAccepted(world, client);
                 break;
             case ClientMessage.KeepAlive:
                 break;
@@ -391,7 +393,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void Command(World world, HubClient client)
     {
-        if (client.Seat is not { } seat) return;
+        if (client.Seat is not { } seat || seat.AwaitingRules) return;
 
         if (!wire.TryDecode(_reader, seat.Id, out var command, out _))
         {
@@ -426,7 +428,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
-        seat.LoadingView = null;
+        if (!seat.AwaitingRules) seat.LoadingView = null;
         seat.ViewPosition = view;
     }
 
@@ -440,7 +442,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (client.Seat is not { } seat) return;
 
         // The game first sends seat interest when the loading screen releases the session clock.
-        seat.LoadingView = null;
+        if (!seat.AwaitingRules) seat.LoadingView = null;
         if (message.View is { } view && IsInWorld(view)) seat.ViewPosition = view;
 
         var highlight = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : (Vector3?)null;
@@ -508,9 +510,10 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// The player accepted the server's join rules; one from a connection that does not play yet is a bad message.
+    /// The player accepted the server's join rules; one from a connection that does not play yet is a bad message. Releases the seat into the world
+    /// when it was held awaiting acceptance, or re-sends the latest rules when the server's rules changed in the meantime.
     /// </summary>
-    void RulesAccepted(HubClient client)
+    void RulesAccepted(World world, HubClient client)
     {
         string hash = _reader.ReadString() ?? "";
         if (client.Phase != ClientPhase.Active)
@@ -519,7 +522,17 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
-        rules.Accept(client, hash);
+        if (!rules.Accept(client, hash))
+        {
+            if (client.Seat is { AwaitingRules: true }) rules.Remind(client);
+            return;
+        }
+
+        if (client.Seat is { AwaitingRules: true } seat)
+        {
+            SeatJoiner.ReleaseRules(world, client, seat);
+            if (seat.ViewPosition is null) client.FallbackView = FirstCharacter(world, seat.Faction.Index);
+        }
     }
 
     /// <summary>

@@ -1663,9 +1663,11 @@ When `<data folder>/multiplayer/rules.txt` exists on the server and contains at 
 player's first join (or whenever the file changes its hash), the client opens the rules modal (`"server-rules"`, after any moderator warning and
 before the MOTD): rules appear sequentially with a 5-second reading pause before each next rule releases (and 5 seconds after the final rule),
 each rule must be individually checked, and once all reading intervals finish the player must type "I understand" (in their language or English)
-to enable Accept (or click Leave server to disconnect; Esc does not dismiss). Accepting sends `ClientMessage.RulesAccepted` with the hash,
-recorded per identity in `moderation.json` (`rulesAccepted[]`). `/rules` in chat reopens the server's rules read-only. Metal runtime is untested
-beyond compilation (`-p:MeitouMetal=true`).
+to enable Accept (or click Leave server to disconnect; Esc does not dismiss). Accepting sends `ClientMessage.RulesAccepted` with the hash, recorded per identity in `moderation.json` (`rulesAccepted[]`). While a joining
+player has not yet accepted the current rules, their seat stays away (`PlayerSeat.AwaitingRules`), departed characters do not return to the world,
+unattended non-departed characters stay held (`JoinHold` without the 2-minute timeout), and gameplay commands are ignored until acceptance; returning
+players see a note that their characters are frozen and safe until they accept. `/rules` in chat reopens the server's rules read-only. Metal runtime
+is untested beyond compilation (`-p:MeitouMetal=true`).
 
 ### Hosted rules
 

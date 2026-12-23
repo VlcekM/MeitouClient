@@ -158,7 +158,14 @@ internal sealed class MeitouServerRulesWindow
             float introH = canvas.Renderer.LineHeight(introPx);
             canvas.Renderer.DrawText(Loc.Tr("Please read and check each rule as it appears."), winR.X + pad, bodyTop, introPx,
                 canvas.Tokens.GreyedBright);
-            bodyTop += introH + 10f * s;
+            bodyTop += introH + 6f * s;
+            if (prompt.ReturningPlayer)
+            {
+                canvas.Renderer.DrawText(ServerRulesPrompt.FrozenNotice, winR.X + pad, bodyTop, introPx, canvas.Tokens.BrassLight);
+                bodyTop += introH + 6f * s;
+            }
+
+            bodyTop += 4f * s;
         }
 
         float bodyBottom = winR.Y + winR.Height - footH - 12f * s;

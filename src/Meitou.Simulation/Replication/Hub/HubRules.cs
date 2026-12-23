@@ -34,6 +34,13 @@ sealed class HubRules(string? file, HubReplies replies, HubModeration moderation
     bool _unreadable;
 
     /// <summary>
+    /// Whether <paramref name="client"/> must accept the server's current join rules before entering the world.
+    /// </summary>
+    public bool MustAccept(HubClient client) =>
+        Current() is { } snapshot
+        && (client.PlayerId is not { } playerId || !moderation.HasAcceptedRules(playerId, snapshot.Hash));
+
+    /// <summary>
     /// Sends the server's current rules (if any) to <paramref name="client"/> after seating, marking whether their identity already accepted this
     /// revision.
     /// </summary>
@@ -47,12 +54,15 @@ sealed class HubRules(string? file, HubReplies replies, HubModeration moderation
 
     /// <summary>
     /// Records that <paramref name="client"/> accepted the rules identified by <paramref name="hash"/> when it matches the server's current rules.
+    /// Returns true when the hash matches the current rules (or when no rules are configured).
     /// </summary>
-    public void Accept(HubClient client, string hash)
+    public bool Accept(HubClient client, string hash)
     {
-        if (Current() is not { } snapshot || !string.Equals(snapshot.Hash, hash, StringComparison.Ordinal)) return;
+        if (Current() is not { } snapshot) return true;
+        if (!string.Equals(snapshot.Hash, hash, StringComparison.Ordinal)) return false;
 
         moderation.AcceptRules(client, hash);
+        return true;
     }
 
     /// <summary>
