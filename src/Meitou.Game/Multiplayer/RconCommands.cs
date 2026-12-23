@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Host;
 using Meitou.Game.Host.Steamworks;
 using Meitou.Simulation;
@@ -266,20 +267,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         WriteJson(w =>
         {
             w.WriteStartArray();
-            foreach (var p in players)
-            {
-                w.WriteStartObject();
-                w.WriteNumber("seat", p.Seat);
-                w.WriteString("identity", p.PlayerId);
-                w.WriteString("name", p.Name);
-                w.WriteString("faction", p.Faction);
-                w.WriteNumber("ping", p.PingMs);
-                w.WriteBoolean("host", p.IsHost);
-                w.WriteBoolean("connected", p.Connected);
-                w.WriteBoolean("muted", p.Muted);
-                w.WriteEndObject();
-            }
-
+            foreach (var p in players) AgentModeration.WritePlayer(w, p);
             w.WriteEndArray();
         });
 
@@ -317,19 +305,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         WriteJson(w =>
         {
             w.WriteStartArray();
-            foreach (var ban in bans)
-            {
-                w.WriteStartObject();
-                w.WriteString("identity", ban.PlayerId);
-                w.WriteString("name", ban.Name);
-                if (ban.Ip is { Length: > 0 }) w.WriteString("ip", ban.Ip);
-                w.WriteString("reason", ban.Reason);
-                w.WriteString("by", ban.ByName);
-                w.WriteString("at", new DateTime(ban.AtUtcTicks, DateTimeKind.Utc));
-                if (ban.UntilUtcTicks > 0) w.WriteString("until", new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc));
-                w.WriteEndObject();
-            }
-
+            foreach (var ban in bans) AgentModeration.WriteBan(w, ban);
             w.WriteEndArray();
         });
 
