@@ -133,7 +133,7 @@ public static class OrderGiver
     /// The carrier of the player's character in <paramref name="id"/> when it is carried by one <paramref name="mayOrder"/> allows, else
     /// <paramref name="id"/>.
     /// </summary>
-    static CharacterId CarrierOf(CharacterTable table, CharacterId id, Func<CharacterId, bool> mayOrder)
+    internal static CharacterId CarrierOf(CharacterTable table, CharacterId id, Func<CharacterId, bool> mayOrder)
     {
         if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true, CarriedBy: { IsNone: false } carrier }) return id;
 
