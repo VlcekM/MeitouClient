@@ -311,7 +311,9 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A town made: <c>started</c>, and each resident squad's size (one with a home; bar squads are not counted) into the residents' desired and
-    /// current max (as the original's resident maker, <c>FUN_14057f820</c>).
+    /// current max (as the original's resident maker, <c>FUN_14057f820</c>). A town housing only templates that make nobody is made as well, with
+    /// both at 0: the original sets <c>started</c> once its resident set holds any platoon, an empty one counting (<c>FUN_1408f7a80</c>,
+    /// <b>Verified</b>), so its homes are never stocked a second time.
     /// </summary>
     void MadeTown(World world, int site, IEnumerable<int> sizes)
     {
