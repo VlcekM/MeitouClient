@@ -3605,7 +3605,7 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   (`HoldsAwaited`, `KeptForVendor`), saved with no characters it loads as a stand-in marked to be made afresh (`SaveLoader.AwaitsVendor`; else
   such a town platoon stays in the save unmade); either is made afresh once the day is up (the wait read from the save, `KeptShop`).
 - [RCON `respawnvendor`](dedicated-server.md#rcon) advances each eligible shop's wait by a day, starting it first for an off-duty vendor.
-  With `--squads`, a missing shop uses the building's current resident template. A pending request is keyed by town, building and template,
+  With `--squads`, a missing shop uses the template the building is the home of now (`FixtureRegistry.HomeTemplate`). A pending request is keyed by town, building and template,
   rechecked after the town places its residents and discarded on a server restart.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
 
@@ -3774,7 +3774,8 @@ loose-item slots and trader shops respawn by themselves and are not touched.
 - **Homes** (`Trading/HomeRefill`, `TradeSystem.RefillHomes`, each trade check, serial): a player's window opening on a town building's
   container starts the building's clock unless one runs; the option's hours later the building is filled again and the clock ends.
   - Filled again: every stock container is emptied of all but its unique items, whatever a player left there, then the template the building
-    carries (`FixtureRegistry.ResidentsTemplate`) rolls its vendor lists and spreads them as a home's first fill does, without its special
+    is the home of (`FixtureRegistry.HomeTemplate`: the one it carries, or the home's own when it
+    [carries a housemate's](game/factions-squads-towns.md#whose-template-a-home-carries)) rolls its vendor lists and spreads them as a home's first fill does, without its special
     items, for the faction owning the containers; the used containers holding something are locked again. No squad is needed: a home whose
     residents are dead fills too.
   - It waits while a player character is in or on the building, a player has one of its containers open, or one of its containers is not
@@ -3800,15 +3801,15 @@ A dedicated server's rule, off by default (`--unique-respawn <hours>`, `uniqueRe
 and stocks a template's special items on a first fill only. Engine rules (`Trading/UniqueRespawn`, one town a trade check in turn, serial):
 
 - Should hold: the artifacts a new game gives the town (`PopulationSystem.GivenArtifacts`; none while its own list is still to be given out),
-  and the `special items` / `special map items` of the template each building carries. Holds: the unique items in the stock containers of its
-  buildings that no human faction owns (not a bought or ruined one's). Units are counted over the whole town by kind (the record; a weapon's
+  and the `special items` / `special map items` of the template each building is the home of (`FixtureRegistry.HomeTemplate`). Holds: the
+  unique items in the stock containers of its buildings that no human faction owns (not a bought or ruined one's). Units are counted over the whole town by kind (the record; a weapon's
   model and maker too), the special items first, then the artifacts from the lowest level up; so a unit moved between the town's containers
   is not missing, and a kind short of units gets its lesser ones back.
 - A town is looked at only while loaded with every stock container registered and no trade open on one of its building shops.
 - The town's clock (`SitePools.UniquesSince`) starts at the look that first finds a unit missing and ends when none is. Once the option's
   hours old, and no player character is in or on one of those buildings nor has one of their containers open, each missing unit is made and
-  put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each carries
-  now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
+  put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each is
+  the home of now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
   shuffled one first. The containers holding something are locked. A unit no container takes is not made and is found missing again.
 - A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most.
 - Saved: the clock in the town's state ([save keys](formats/save.md)).

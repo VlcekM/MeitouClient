@@ -594,7 +594,10 @@ Meitou: [ground items](../simulation.md#items-and-eating).
     state, a town override's housing, then the template of each squad made from its template with that home (`StampResidents`: a remade squad
     `PopulationSystem.Regenerate`, a save's never-made one `MakeUnmade`). A save writes it under both keys and names the platoon of that template as
     `residents` (`WriteResidents`, `SaveCapture.NameResidents`). A new game's squads are all made at once, housemates first, so every home starts
-    with its own template.
+    with its own template. What fills a home's containers (the loot and unique respawn, a boss's return, the vendor respawn; all Meitou only)
+    asks for the home's own template instead, `FixtureRegistry.HomeTemplate`: the carried one, or for a housemate's the resident template of the
+    town that lists it in `housemates` (engine rule). Dust King Tower is such a home: `dust bandit HQ` holds its vendor lists, its housemates
+    `Dust Tower Guards` none.
 - **Squads** (`FUN_14057f820`): `housemates` (v0, or Rand(v0, v1) when v1 > 0) first, then the squad. All of them are made in one faction: the
   home template's `faction`, else the building's owner (the town's), so a housemate's own `faction` is never read (**Observed**, decompile: the
   faction is resolved once and every platoon is made by that faction's `FUN_1407f42f0`). UWE's faction-less `Theives Guild Plastic Surgeon` and

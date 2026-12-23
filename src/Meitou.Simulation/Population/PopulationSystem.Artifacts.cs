@@ -352,7 +352,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The server's unique respawn puts one unit of a town's artifact back (<see cref="Trading.UniqueRespawn"/>): made as the distribution makes
     /// it, for a building drawn by <paramref name="roll"/> among the first ones worth at least as much (the buildings by the template each
-    /// carries now, <see cref="Locks.FixtureRegistry.ResidentsTemplate"/>), into its first stock container, strongest lock first, that takes
+    /// is a home of now, <see cref="Locks.FixtureRegistry.HomeTemplate"/>), into its first stock container, strongest lock first, that takes
     /// it; nothing is cleared, and the container is locked. False when no building or container takes it: the unit is not made.
     /// </summary>
     internal bool PutBackArtifact(World world, int site, ArtifactStack s, ulong roll, Func<string, bool>? blocked = null)
@@ -362,7 +362,7 @@ public sealed partial class PopulationSystem
         _prices ??= PriceConstants.FromDatabase(_data.Db);
         uint value = (uint)Artifacts.ValueOf(_data.Db, s, _prices);
         var town = _data.Sites[site];
-        var (itemHomes, gearHomes) = ArtifactHomes(world, town, b => CarriedTemplate(world, b));
+        var (itemHomes, gearHomes) = ArtifactHomes(world, town, b => TemplateHoused(world, site, b));
         var homes = item.Type == FcsRecordType.Item ? itemHomes : gearHomes;
         int worth = homes.FindIndex(h => value > h.Base);
         int last = (worth < 0 ? homes.Count : worth) - 1;
@@ -381,10 +381,11 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The squad template a building carries now; null when it names none the data has.
+    /// The squad template a building of town <paramref name="site"/> is the home of now (<see cref="Locks.FixtureRegistry.HomeTemplate"/>); null
+    /// when it names none the data has.
     /// </summary>
-    SquadTemplate? CarriedTemplate(World world, TownBuilding b) =>
-        _data.Db.Find(world.Fixtures.ResidentsTemplate(b)) is { } r && Factions.SquadFactory.IsTemplate(r) ? SquadTemplate.From(r) : null;
+    SquadTemplate? TemplateHoused(World world, int site, TownBuilding b) =>
+        _data.Db.Find(world.Fixtures.HomeTemplate(_data, site, b)) is { } r && Factions.SquadFactory.IsTemplate(r) ? SquadTemplate.From(r) : null;
 
     /// <summary>
     /// The lists while any town has artifacts left (so worlds without hash as before).
