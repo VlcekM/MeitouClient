@@ -631,13 +631,13 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// The player's characters whose middle projects into the screen box from <paramref name="a"/> to <paramref name="b"/>, within the box-select
-    /// range.
+    /// range, but for those a mod shut away under a closed roof (<see cref="StealthView.ShutAway"/>).
     /// </summary>
     internal IReadOnlyList<CharacterId> InBox(Vector2 a, Vector2 b)
     {
         var list = new List<CharacterId>();
         foreach (var c in player.Session.CurrentSnapshot.Characters)
-            if (player.MaySelect(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
+            if (player.MaySelect(c) && BoxedAt(c, a, b) is not null && !player.StealthView.ShutAway(c, player.Where(c))) list.Add(c.Id);
 
         return list;
     }
