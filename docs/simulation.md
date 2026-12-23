@@ -1594,7 +1594,9 @@ actions. Zero stops a listing. Customers within 20 units buy or sell one unit pe
 character with an open inventory within 20 units of the counter that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
-buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
+buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
+The counter's Trade switch, prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
+[house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
 with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.
 
