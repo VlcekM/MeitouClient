@@ -295,7 +295,7 @@ public static partial class SaveCapture
 
                 writer.Write(site, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                     [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
-                    SnapshotOf(world, squad.Id), dead: dead, stay: Ai.TownStay.Of(squad), ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id,
+                    SnapshotOf(world, squad.Id), dead: dead, stay: Ai.TownStay.Of(squad), ai: AiSave.OfSquad(squad), squadId: squad.Id,
                     canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup);
             }
 
@@ -341,7 +341,7 @@ public static partial class SaveCapture
             writer.Write(null, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                 [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
                 SnapshotOf(world, squad.Id), persistent: true, dead: dead, stay: Ai.TownStay.Of(squad),
-                ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id, patrolGroup: squad.PatrolGroup);
+                ai: AiSave.OfSquad(squad), squadId: squad.Id, patrolGroup: squad.PatrolGroup);
         }
     }
 

@@ -1822,7 +1822,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Shop = squad.Shop,
         HomeFilled = squad.HomeFilled,
         Package = squad.Ai?.Current?.Id,
-        Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
+        Ai = Saving.AiSave.OfSquad(squad),
     };
 
     /// <summary>
