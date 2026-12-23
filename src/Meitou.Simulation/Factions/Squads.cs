@@ -336,6 +336,16 @@ public sealed class Squad
     /// </summary>
     public SortedDictionary<string, string> ModTags { get; } = new(StringComparer.Ordinal);
     /// <summary>
+    /// Whether a code mod set this player squad up (any of the settings only code mods give one, or a tag), so the game never removes it unasked.
+    /// </summary>
+    internal bool ModHeld => ModTags.Count > 0 || Autonomous || Uncounted || OwnPurse || Dormant || OwnOptions is not null || Shop is not null
+        || AssignedHome is not null || AssignedWork is not null;
+    /// <summary>
+    /// Whether this player squad has members (offline players' included) or is a code mod's (<see cref="ModHeld"/>): one that never makes way for a
+    /// squad joining its faction (<see cref="SquadManagement.SquadsInUse"/>).
+    /// </summary>
+    internal bool InUse => Members.Count > 0 || ModHeld;
+    /// <summary>
     /// A player squad a code mod gave its own purse (<see cref="SetSquadPurse"/>): its members pay an NPC-style purchase from <see cref="Money"/>
     /// instead of the player's money, and what a shop it owns earns stays in it (a shopkeeper keeping its takings). Meitou only; saved with its
     /// money, hashed while set.

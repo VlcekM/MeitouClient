@@ -172,6 +172,13 @@ public static class SquadManagement
     }
 
     /// <summary>
+    /// How many led squads of <paramref name="faction"/> are <see cref="Squad.InUse"/>: what a player joining it, or characters traded to it, must
+    /// find room beside under <c>max squads</c> (Meitou: an empty squad makes way for theirs, <see cref="MakeWay"/>). NEW SQUAD and recruiting
+    /// count every led squad, as the original.
+    /// </summary>
+    internal static int SquadsInUse(World world, PlayerFaction faction) => LedSquads(world, faction).Count(static s => s.InUse);
+
+    /// <summary>
     /// <see cref="LedSquads(World, PlayerFaction)"/> of every human faction, by faction index, from one pass over the squads (<see cref="SortOut"/>).
     /// </summary>
     static Dictionary<int, List<Squad>> LedSquadsByFaction(World world)
@@ -551,6 +558,37 @@ public static class SquadManagement
             return;
         }
 
+        Discard(world, faction, doomed);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="squad"/> of <paramref name="faction"/> when its last member just went to another faction (Meitou: a clan's squads are
+    /// made for the characters that join it and go with them). It stays when it has members, is the faction's last led squad, is one the players do
+    /// not lead, or is a code mod's (<see cref="Squad.ModHeld"/>).
+    /// </summary>
+    internal static void DiscardVacated(World world, PlayerFaction faction, Squad squad)
+    {
+        if (squad.InUse || Own(world, faction, squad.Id) is null || LedSquads(world, faction).Count == 1) return;
+
+        Discard(world, faction, squad);
+    }
+
+    /// <summary>
+    /// Removes the first empty squad of <paramref name="faction"/> when the one just made for characters who joined it takes it over its
+    /// <c>max squads</c> (Meitou: <see cref="SquadsInUse"/> let them in); nothing when every squad is in use.
+    /// </summary>
+    internal static void MakeWay(World world, PopulationData data, PlayerFaction faction)
+    {
+        var squads = LedSquads(world, faction);
+        if (squads.Count > MaxSquadsCap(world, data.Bodies.MaxSquads) && squads.Find(static s => !s.InUse) is { } empty) Discard(world, faction, empty);
+    }
+
+    /// <summary>
+    /// The one way to take an empty squad of a human faction out of the game while the faction lives on; never call <c>world.Squads.Remove</c>
+    /// for one directly. The caller has checked that it may go.
+    /// </summary>
+    static void Discard(World world, PlayerFaction faction, Squad doomed)
+    {
         // A shop a code mod gave it leaves its goods on the ground where it was made (it has no members); a purse goes to the faction's money.
         if (Trading.TradeSystem.GiveBack(world, doomed) is > 0 and var dropped)
             world.Post(faction, Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
