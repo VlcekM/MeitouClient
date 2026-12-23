@@ -200,11 +200,12 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (player.ItemComparisonDeltas)
         {
             bool prices = (item.Trade is null) == (wornTip.Trade is null);
-            lines = ItemComparison.WithDeltas(lines, wornLines, prices);
+            ItemComparison.AddDeltas(lines, wornLines, prices);
         }
 
         var first = PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
-        PlaceTooltip(controls, ItemComparison.EquippedLines(wornLines), TooltipKind.Inventory, first, "tooltip-compare");
+        wornLines.Insert(0, ItemComparison.EquippedHeading());
+        PlaceTooltip(controls, wornLines, TooltipKind.Inventory, first, "tooltip-compare");
     }
 
     /// <summary>
@@ -1127,6 +1128,12 @@ sealed class TooltipRuntime(PlayerInterface player)
         public bool Rotated { get; init; }
 
         /// <summary>
+        /// The section of its holder's inventory the item lies in (<see cref="InventoryItemView.Section"/>; "" a trader's stock), which tells
+        /// worn gear from carried.
+        /// </summary>
+        public string Section { get; init; } = "";
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -1153,6 +1160,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Width = v.Width,
                 Height = v.Height,
                 Rotated = v.Rotated,
+                Section = v.Section,
             };
 
         /// <summary>
@@ -1343,7 +1351,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// trading, the charges and the quality. A row's label carries a leading hyphen as the original's do (docs/game/ui-screens.md "Tooltips"). What
     /// Meitou has no data for is left out (listed there). <paramref name="mods"/> false leaves the code mods' lines off (the worn comparison panel).
     /// </summary>
-    internal IReadOnlyList<TooltipLine> ItemLines(ItemTip t, bool mods = true)
+    internal List<TooltipLine> ItemLines(ItemTip t, bool mods = true)
     {
         var record = ItemRecordOf?.Invoke(t.Record);
         var type = record?.Type;
