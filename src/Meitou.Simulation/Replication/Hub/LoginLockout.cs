@@ -20,14 +20,14 @@ sealed class LoginLockout
     static readonly TimeSpan LockFor = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How many addresses with wrong passwords are kept before the ones no longer locked out are forgotten.
+    /// How many addresses with wrong passwords are kept before some are forgotten (<see cref="Prune"/>), and how many are left then.
     /// </summary>
-    const int PruneAbove = 1024;
+    const int PruneAbove = 1024, PruneTo = 768;
 
     /// <summary>
-    /// The wrong passwords so far by address, and the clock until which the address is locked out (0: not locked).
+    /// The wrong passwords so far by address, the clock until which the address is locked out (0: not locked) and the clock of the last one.
     /// </summary>
-    readonly Dictionary<string, (int Failures, long LockedUntil)> _failures = [];
+    readonly Dictionary<string, (int Failures, long LockedUntil, long Last)> _failures = [];
 
     /// <summary>
     /// Whether <paramref name="address"/> is locked out now; a lock that ran out is forgotten with its count.
@@ -49,8 +49,9 @@ sealed class LoginLockout
         if (_failures.Count > PruneAbove) Prune();
 
         int failures = (_failures.TryGetValue(address, out var entry) ? entry.Failures : 0) + 1;
-        long lockedUntil = failures >= MaxFailures ? Stopwatch.GetTimestamp() + (long)(LockFor.TotalSeconds * Stopwatch.Frequency) : 0;
-        _failures[address] = (failures, lockedUntil);
+        long now = Stopwatch.GetTimestamp();
+        long lockedUntil = failures >= MaxFailures ? now + (long)(LockFor.TotalSeconds * Stopwatch.Frequency) : 0;
+        _failures[address] = (failures, lockedUntil, now);
     }
 
     /// <summary>
@@ -59,14 +60,16 @@ sealed class LoginLockout
     public void Forget(string address) => _failures.Remove(address);
 
     /// <summary>
-    /// Forgets the addresses that are not locked out now.
+    /// Forgets addresses until <see cref="PruneTo"/> are left: first those whose lock ran out, then those with the fewest wrong passwords, of these
+    /// the ones whose last lies furthest back. So an address that keeps guessing keeps its count, however many others are tried from. An address
+    /// locked out now is never forgotten, whatever that leaves.
     /// </summary>
     void Prune()
     {
         long now = Stopwatch.GetTimestamp();
-        foreach (var (address, entry) in _failures.ToList())
-        {
-            if (entry.LockedUntil <= now) _failures.Remove(address);
-        }
+        var first = _failures.Where(e => e.Value.LockedUntil <= now)
+            .OrderBy(e => e.Value.LockedUntil != 0 ? 0 : e.Value.Failures)
+            .ThenBy(e => e.Value.Last);
+        foreach (string address in first.Take(_failures.Count - PruneTo).Select(e => e.Key).ToList()) _failures.Remove(address);
     }
 }
