@@ -86,16 +86,18 @@ sealed class OfflineProtection
     public static bool Held(Player.PlayerSeat seat) => seat.Id > 0 && !seat.Starter.IsNone;
 
     /// <summary>
-    /// Whether a machine belongs to a suspended base (an inn-rented bed or chest follows its tenant's online presence instead of its landlord's).
+    /// Whether a machine stands in a hibernated building or belongs to a suspended base (an inn-rented bed or chest follows its tenant's
+    /// online presence instead of its landlord's).
     /// </summary>
-    public bool FrozenSite(World world, string id) => _freeze && FrozenSite(world, id, world.Buildings.Find(id));
+    public bool FrozenSite(World world, string id) =>
+        (_freeze || world.Buildings.HasHibernated) && FrozenSite(world, id, world.Buildings.Find(id));
 
     /// <summary>
     /// <see cref="FrozenSite(World, string)"/> with the registry's site of <paramref name="id"/> already looked up (null: the registry has none).
     /// </summary>
     internal bool FrozenSite(World world, string id, Construction.BuildSite? registered)
     {
-        if (world.Buildings.HasHibernated && world.Buildings.Find(id) is { Hibernated: true }) return true;
+        if (registered is { Hibernated: true }) return true;
         if (!_freeze) return false;
         if (world.Players.InnRentals.TenantOfSite(id) is >= 0 and var tenant) return Frozen(tenant);
 
