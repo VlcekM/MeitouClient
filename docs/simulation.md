@@ -1066,7 +1066,7 @@ original's table (CHARACTER → claimed, live character, state 1/0/2, player fla
   save already has them).
 - **Save**: CAMERA `usedUniques*` as the original (claimed entries; prisoners derived again). Handles are the written character's for player
   squads, else the loaded save's, else null (NPC handles are not tracked back from the writer).
-- **Return**: only under a server's [boss respawn](#boss-respawn-meitou-only), which erases a dead or held unique's entry and retires its old body.
+- **Return**: only under a server's [boss respawn](#boss-respawn-meitou-only), which erases a dead, held or unconscious unique's entry and retires its old body.
 - **Not built**, dead in the original: FACTION `special squads` (never spawned) and the `UniquePlatoon` missions that only they would run
   ([special squads](game/factions-squads-towns.md#unique-characters), **Verified**). Import is built ([save.md](formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
 
@@ -3643,19 +3643,20 @@ A dedicated server's rule, off by default (`--boss-respawn <hours>`, `bossRespaw
 ([unique characters](game/factions-squads-towns.md#unique-characters)). Engine rules (`Population/BossRespawn`, each population look, serial,
 after the unique states are refreshed):
 
-- Away: the unique's state is not alive (dead or imprisoned), the test the campaigns make of a `special leader` (`UniqueEntry.Away`). Its clock
-  (`UniqueEntry.AwaySince`) starts at the look that first finds it away and ends when it is alive again; a death while imprisoned does not
+- The timer covers death, imprisonment and unconsciousness. Campaigns still count only death and imprisonment (`UniqueEntry.Away`). The clock
+  (`UniqueEntry.AwaySince`) starts at the look that first finds any of these and ends when awake and free.
+  An unloaded unconscious NPC keeps its clock but must still be unconscious after offscreen healing on load. Death while imprisoned does not
   restart an NPC's clock, while a player's imprisoned recruit starts its clock only once dead.
-- Never timed while imprisoned: a unique belonging to a human player (`PlayersOwn`: the body in the world is a played faction's) and the uniques
+- Never timed while alive: a unique belonging to a human player (`PlayersOwn`: the body in the world is a played faction's) and the uniques
   of the templates' `prisoners` (imprisoned by the data); once dead, both are timed too (including recruited uniques). Never timed at all: a
   unique whose `unique replacement spawn` is itself. Both `CHARACTER` and `ANIMAL_CHARACTER` uniques (such as Great White Gorillo, King Gorillo
   and Southern Hive's King) return, with animal age rolled from the template's `animals` / `animals2` entry.
 - Due (away for the option's hours), in this order:
   - a town's own NPC squad in the world whose template names it (`leader` as leader, `choosefrom` as leader when it names none, else as member,
     `squad`, `squad2`, `animals` as leader when nothing precedes them else as member, `animals2`; not a campaign's, a mod's guest or a captive's
-    split-off squad): it is made there as the vendor respawn makes a vendor
-    (`AdoptSaved`, `SpawnResident` at a node of the home), leading the squad when its post is the leader's; a home with someone alive comes
-    first, and with no one alive in any (their dead lying) it waits for the squad to be made afresh with it instead of coming back alone;
+    split-off squad). Prefer a living squad in a loaded town. A captive can keep a squad active elsewhere, so wait for its town to load.
+    The unique returns to its home building, else a town guard node or town centre (`AdoptSaved`, `SpawnResident`), leading if its post is
+    the leader's. A wiped squad returns as a whole with its boss.
   - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone
     (a regenerating platoon releases its due uniques before rebuilding, `BeforeRegenerate`);
   - else a started non-player town whose current resident (including housemates) or bar templates name it (`TownHome`, covering solo recruit
@@ -3671,11 +3672,11 @@ after the unique states are refreshed):
   placed loot (`ItemSlots.ResetBuilding`: existing slot items despawned and slots refilled) and stock containers (`TradeSystem.ResetBossHome`:
   every item including uniques cleared, any `HomeRefill` clock ended, regular stock and special items refilled, and missing town artifacts
   restored via `UniqueRespawn.RestoreForBoss`) are reset, skipping player-owned, emptied, ruined, active shop or player-occupied buildings.
-- It counts as alive from its return (made, or its entry erased), not from the hour it is due: while it waits for its squad it is still dead
-  or held for world states, campaigns and dialogue. A town replaced meanwhile stays replaced, and a town's load checks its `override town`
+- World states, campaigns and dialogue count a dead or held unique as alive once it returns or its entry is erased.
+  A town replaced meanwhile stays replaced, and a town's load checks its `override town`
   list before its residents come in, so a unique whose absence replaces its own town loses its home unless the server also runs
   [no takeovers](#no-takeovers-meitou-only).
-- The old body, dead or held, in the world or out of it, is a unique no more (`CharacterCold.FormerUnique`): it stays where it is (a captive in
+- The old body, dead, held or unconscious, in the world or out of it, is a unique no more (`CharacterCold.FormerUnique`): it stays where it is (a captive in
   its cage, a corpse where it lies), the unique table neither binds nor releases it, and it never rejoins its squad; a living one still in the
   home squad is split off as a captive is (`SplitOffMember`). So a held unique exists twice from its return. A `unique replacement spawn`
   stand-in made meanwhile stays a member.
@@ -3686,7 +3687,7 @@ after the unique states are refreshed):
   (`SplitBodies`; a shop squad waiting for its vendor too), so a lone boss carried off does not hold its home in the world.
   Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
   rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
-  characters; with the option on, a load makes such a platoon whose template names a returning unique that is away or has no entry (the unique
+  characters; with the option on, a load makes such a platoon whose template names a returning unique that is timed, away or has no entry (the unique
   table is read before the platoons) a stand-in to be made afresh (`SaveLoader.AwaitsBoss`, as `AwaitsVendor`) instead of leaving it in the
   save, where the unique, once due, would find no home and its entry be erased with no squad left to make it (#2887).
 - Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)), and non-`FormerUnique`

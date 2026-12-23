@@ -107,7 +107,7 @@ public sealed record ServerScaling
     public int BossAttackSlots { get; init; } = 1;
 
     /// <summary>
-    /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
+    /// A unique character dead, imprisoned or unconscious for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
     /// docs/simulation.md "Boss respawn"); 0, the default: never, as in the game. From 0 to <see cref="MaxBossRespawnHours"/>.
     /// </summary>
     public float BossRespawnHours { get; init; }
