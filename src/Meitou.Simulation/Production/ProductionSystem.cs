@@ -278,8 +278,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Machines follow the sites: a complete player site gets one, and so does an unfinished fuel generator or battery (<see cref="Unfinished"/>);
-    /// a gone site loses its own (items dropped where it stood).
+    /// Machines follow the sites: a complete player site gets one, and so do an unfinished fuel generator or battery (<see cref="Unfinished"/>) and
+    /// a town's own power building (<see cref="GetsMachine"/>); a gone site loses its own (items dropped where it stood).
     /// </summary>
     void Sync(World world)
     {
@@ -289,8 +289,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             foreach (var site in reg.All)
             {
-                if (world.Players.IsPlayed(site.Owner) && site.WallParent is null && world.Machines.Find(site.Id) is null
-                    && Data(site.Record) is { } data)
+                if (site.WallParent is null && world.Machines.Find(site.Id) is null && Data(site.Record) is { } data
+                    && GetsMachine(world, site, data))
                 {
                     if (site.Complete) Ensure(world, site);
                     else if (PanelsUnfinished(data)) Unfinished(world, site);
@@ -326,6 +326,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             _sweep = true;
         }
     }
+
+    /// <summary>
+    /// Whether a site gets a machine without anybody using it: a human faction's always; one the level editor placed as a town's
+    /// (<see cref="BuildSite.TownBuilt"/>) when it is part of the power frame, which registers a building whatever its owner (the power switch
+    /// <c>FUN_1402973f0</c> and the registration <c>FUN_14092da80</c>, <b>Verified</b>). A town's consumer that holds goods is left out (engine
+    /// choice: the theft rules know the level data's town machines only, so its goods would be free to take).
+    /// </summary>
+    internal static bool GetsMachine(World world, BuildSite site, MachineData data) =>
+        world.Players.IsPlayed(site.Owner)
+        || site.TownBuilt && (data.IsGenerator || data.IsBattery || data.IsConsumer && !data.OpensInventory);
 
     /// <summary>
     /// The machines whose site now stands as another building (not a rock), with that site, and the machines whose site is gone
