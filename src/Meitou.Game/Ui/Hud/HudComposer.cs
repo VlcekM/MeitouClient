@@ -620,7 +620,7 @@ internal sealed class HudComposer : IDisposable
             modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours, squadStatusIcons, squadTwoRowNormal);
 
         _command.Draw(_canvas, player, command, width, height, baseScale,
-            runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
+            runSpeedLabels, modPills, new DockButtons(ModHost, ctx), cacheAllowed, themeHash);
 
         if (inspector.Visible) ChristmasLights.DrawDock(player, _canvas, _inspector.LastBounds, baseScale * inspector.Scale);
         if (command.Visible) ChristmasLights.DrawDock(player, _canvas, _command.LastBounds, baseScale * command.Scale);
