@@ -48,16 +48,32 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool InteriorTerrain { get; init; }
 
     /// <summary>
+    /// Walkable terrain with no render mask (the open-sided Metal Warehouse in the base game). Its trigger covers the aisle and walkways
+    /// but the roof alone does not hide characters there from outside (#3174).
+    /// </summary>
+    public bool UnmaskedTerrain => InteriorTerrain && MaskMeshes.Count == 0;
+
+    /// <summary>
     /// An <c>interior terrain</c> building with a mask mesh reaching under the terrain it stands in (the Ash Dome Ruins): its mask holds the ground
     /// the building is walked on (docs/render-interior-cut.md, "Interior terrain").
     /// </summary>
     public bool MaskHoldsGround { get; init; }
 
     /// <summary>
-    /// A building with a mask mesh whose <c>interior</c> list draws nothing, so its rooms' floors, ramps and inner walls are parts of its shell (the
-    /// Ash Dome, the Ash Dome Ruin, the Ancient Factory; <b>Verified</b>, a scan of the install's merged records: the only three).
+    /// A building with an interior mask whose <c>interior</c> list draws nothing, so its rooms' floors, ramps and inner walls are parts of its shell:
+    /// with a mask mesh the Ash Dome, the Ash Dome Ruin and the Ancient Factory; with a mask of collision alone the Dome Ruin (the south hive's
+    /// Hive Throne), the Metal Warehouse, the Cannibal Shack, the Ancient Lab Ramp and gateways (<b>Verified</b>, a scan of the install's merged
+    /// records).
     /// </summary>
     public bool ShellHoldsRooms { get; init; }
+
+    /// <summary>
+    /// A building whose <c>interior</c> list is empty or starts with a part that has neither a <c>phs or mesh</c> nor <c>parts</c>: the game gives
+    /// it no real interior (<c>FUN_140551660</c>, <b>Verified</b>; docs/game/pathfinding.md "Interior object and class"), and a body in it meets
+    /// the terrain (docs/game/ragdolls.md "Collision groups"). The Ash Dome Ruin, the Ancient Factory and the Metal Warehouse, whose floor the
+    /// terrain is, the Dome Ruin, the Cannibal Shack, the Ancient Lab Ramp and gateways; not the Ash Dome.
+    /// </summary>
+    public bool BlankInterior { get; init; }
 
     /// <summary>
     /// The building's node (position, rotation, <c>scale</c>) the mask meshes are placed with.
@@ -236,6 +252,10 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// Cached surface-cull test for <see cref="SurfaceCull"/> (zero per-frame allocation).
     /// </summary>
     Func<Vector3, float, bool>? _surfaceCull;
+    /// <summary>
+    /// Non-zero once <see cref="CoveredWhenReady"/> has queued <see cref="_floors"/> on a background worker.
+    /// </summary>
+    int _warmingCover;
 
     /// <summary>
     /// Margin above <see cref="YMax"/> kept when hiding the surface around this volume, world units.
@@ -270,6 +290,40 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// Whether <see cref="Covered"/> can tell: the building's floor collision is known.
     /// </summary>
     public bool KnowsCover => _floors is not null;
+
+    /// <summary>
+    /// Whether <see cref="CoveredWhenReady"/> answers for good: the building has no floor collision, or it is built.
+    /// </summary>
+    public bool CoverReady => _floors is null || _floors.IsValueCreated;
+
+    /// <summary>
+    /// Non-blocking <see cref="Covered"/> for render-thread culling: queues <see cref="_floors"/> on the thread pool when not yet built and returns
+    /// false until ready so zone streaming never stalls a frame on collision XML parsing.
+    /// </summary>
+    public bool CoveredWhenReady(Vector3 p, int maxFloor = int.MaxValue)
+    {
+        if (_floors is null) return false;
+        if (_floors.IsValueCreated) return _floors.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
+        if (Interlocked.Exchange(ref _warmingCover, 1) == 0)
+            ThreadPool.UnsafeQueueUserWorkItem(static s => WarmCover((Lazy<FloorSurfaces>)s!), _floors);
+        return false;
+    }
+
+    /// <summary>
+    /// Builds <paramref name="floors"/> on the pool. A failure is kept by the <see cref="Lazy{T}"/> for the first blocking reader, which reports it;
+    /// thrown from a pool thread it would end the game.
+    /// </summary>
+    static void WarmCover(Lazy<FloorSurfaces> floors)
+    {
+        try
+        {
+            _ = floors.Value;
+        }
+        catch (Exception)
+        {
+            // Kept by the Lazy.
+        }
+    }
 
     /// <summary>
     /// The height of the ceiling over <paramref name="p"/> (from <see cref="CoverClearance"/> up), or null when nothing is over it
@@ -350,10 +404,16 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// roof before the building (docs/game/ui-input.md "Character picking"; #1376), so the <see cref="MaskHit"/> met on the way to it is no wall.
     /// False while the building's collision is not known.
     /// </summary>
-    public bool InTheOpen(Vector3 origin, Vector3 direction, float distance)
+    public bool InTheOpen(Vector3 origin, Vector3 direction, float distance) => InTheOpen(origin, direction, distance, character: false);
+
+    /// <summary>
+    /// For a character over <see cref="UnmaskedTerrain"/> the ray alone decides, even under the canopy.
+    /// </summary>
+    public bool InTheOpen(Vector3 origin, Vector3 direction, float distance, bool character)
     {
         var at = origin + direction * distance;
-        if (_floors is null || !Contains(at) || Covered(at)) return false;
+        if (_floors is null || !Contains(at)) return false;
+        if (!(character && UnmaskedTerrain) && Covered(at)) return false;
 
         return _floors.Value.FirstHit(origin, direction, distance - StructureMargin) is null;
     }
@@ -440,11 +500,17 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// <summary>
     /// A movement pick on this building's collision at or below the viewed floor.
     /// </summary>
-    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
+    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        FloorMoveHit(origin, direction, floor, maxDistance) is { } hit ? (hit.Distance, hit.Position) : null;
+
+    /// <summary>
+    /// <see cref="MoveHit"/> with the floor of the part the destination lies on (<see cref="FloorSurfaces.FloorMoveHit"/>).
+    /// </summary>
+    public (float Distance, Vector3 Position, int Floor)? FloorMoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
     {
         if (_floors is null || !RayMeetsBounds(origin, direction, maxDistance)) return null;
 
-        return _floors.Value.MoveHit(origin, direction, floor, maxDistance);
+        return _floors.Value.FloorMoveHit(origin, direction, floor, maxDistance);
     }
 
     /// <summary>
@@ -457,15 +523,29 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// Where the ray first meets this building's collision at or below the viewed floor, when that is a face nobody stands on
     /// (<see cref="FloorSurfaces.FaceHit"/>). The footprint is not limited in height: a foundation reaches below the rooms.
     /// </summary>
-    public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
+    public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        RayMeetsCollision(origin, direction, maxDistance) ? _floors!.Value.FaceHit(origin, direction, floor, maxDistance) : null;
+
+    /// <summary>
+    /// Where the ray first meets any shown collision part of this building on floors up to <paramref name="floor"/> within
+    /// <paramref name="maxDistance"/> (<see cref="FloorSurfaces.FirstHit(Vector3, Vector3, int, float)"/>): walls, floors, stairs, roofs and slab
+    /// undersides. Null when none is met.
+    /// </summary>
+    public float? ShownHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        RayMeetsCollision(origin, direction, maxDistance) ? _floors!.Value.FirstHit(origin, direction, floor, maxDistance) : null;
+
+    /// <summary>
+    /// Whether this building has floor collision and the ray meets its footprint widened by <see cref="CollisionReach"/> within
+    /// <paramref name="maxDistance"/> (unbounded in height: foundations and outer walls reach outside the interior mask).
+    /// </summary>
+    bool RayMeetsCollision(Vector3 origin, Vector3 direction, float maxDistance)
     {
-        if (Footprint.Length < 3 || _floors is null) return null;
+        if (Footprint.Length < 3 || _floors is null) return false;
 
         var e = _edges;
         var min = new Vector3(e.Min.X - CollisionReach, float.MinValue, e.Min.Y - CollisionReach);
         var max = new Vector3(e.Max.X + CollisionReach, float.MaxValue, e.Max.Y + CollisionReach);
-        return FloorSurfaces.RayBox(origin, direction, min, max, maxDistance)
-            ? _floors.Value.FaceHit(origin, direction, floor, maxDistance) : null;
+        return FloorSurfaces.RayBox(origin, direction, min, max, maxDistance);
     }
 
     /// <summary>
@@ -519,7 +599,8 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             MaskMeshes = meshes,
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
-            ShellHoldsRooms = meshes.Count > 0 && !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
+            BlankInterior = !HasRealInterior(db, building),
+            ShellHoldsRooms = !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
             Node = node,
             _maskCorners = [.. corners],
             _pieces = [.. pieces],
@@ -543,6 +624,18 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public static InteriorVolume? For(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
         InteriorCollisions collision, bool gateways) =>
         For(db, building, placementId, position, rotation, collision, gateways, null, false);
+
+    /// <summary>
+    /// Whether the first part of <paramref name="building"/>'s <c>interior</c> list has a <c>phs or mesh</c> or <c>parts</c>: the game's test for a
+    /// real interior (<see cref="BlankInterior"/>), which its navmesh also takes the building's shapes by.
+    /// </summary>
+    public static bool HasRealInterior(GameDatabase db, GameRecord building)
+    {
+        var parts = building.GetReferences("interior");
+        if (parts.Count == 0 || db.Find(parts[0].TargetStringId) is not { } first) return false;
+
+        return first.GetPath("phs or mesh").Length > 0 || first.GetString("phs or mesh").Length > 0 || first.GetReferences("parts").Count > 0;
+    }
 
     /// <summary>
     /// Whether the part <paramref name="partId"/> or one of its <c>parts</c> (a few levels down) names a render mesh.
@@ -719,6 +812,32 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
+    /// The upward-facing render-mesh triangles of <paramref name="building"/>'s standable floor and stairs parts (same placement filter as
+    /// <see cref="For"/>, excluding roofs and passable parts): Kenshi's building collision slabs often sit 0.1–0.5 units above the drawn floor
+    /// planks, so procedural foot IK refines a collision floor hit onto the rendered surface when one lies just underneath it.
+    /// </summary>
+    public static FloorSurfaces ForVisual(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
+        InteriorCollisions collision, bool destroyed = false)
+    {
+        var result = new FloorSurfaces();
+        if (!WorldObjectLayout.HasStandableFloors(building)) return result;
+
+        var state = new BuildingState(destroyed) { WithInterior = !destroyed };
+        foreach (var p in WorldObjectLayout.Building(db, building, placementId, position, rotation, state))
+        {
+            var part = p.Source;
+            if (p.Owner != building || part.GetBool("passable") || part.GetBool("is unwalkable roof")) continue;
+
+            var tris = collision.RenderTriangles(p.MeshPath);
+            if (tris.Length < 3) continue;
+
+            result.AddVisualTriangles(tris, p.Transform, p.Floor, part.GetBool("is stairs"));
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// The surfaces of a map feature's collision (<c>features.dat</c>: a rock, a cliff block; collision group 14) placed with <paramref name="node"/>:
     /// one floor-0 part, its convex shapes' flat undersides left out as a building part's are.
     /// </summary>
@@ -789,11 +908,17 @@ public sealed partial class FloorSurfaces
         // under the building.
         var kept = new List<Vector3>(mesh.Indices.Length);
         var under = new List<Vector3>();
+        bool mirrored = node.GetDeterminant() < 0;
         for (int t = 0; t + 2 < mesh.Indices.Length; t += 3)
         {
             var a = Vector3.Transform(mesh.Vertices[mesh.Indices[t]], node);
             var b = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 1]], node);
             var c = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 2]], node);
+
+            // Mirroring turns the winding round: put back, the front stays the outside (engine choice: the original's handling was not read; one
+            // map feature of the base game is mirrored).
+            if (mirrored) (b, c) = (c, b);
+
             var normal = Vector3.Cross(b - a, c - a);
             bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * NormalYLimit(stairs);
             var list = underside ? under : kept;
@@ -804,6 +929,34 @@ public sealed partial class FloorSurfaces
 
         if (Of(floor, stairs, kept) is { } surface) (roof ? _roofs : _surfaces).Add(surface);
         if (Of(floor, false, under) is { } bottom) _undersides.Add(bottom);
+    }
+
+    /// <summary>
+    /// Adds the upward-facing walkable triangles of a part's render mesh transformed by <paramref name="transform"/>.
+    /// </summary>
+    void AddVisualTriangles(Vector3[] tris, Matrix4x4 transform, int floor, bool stairs)
+    {
+        float minNy = NormalYLimit(stairs);
+        bool mirrored = transform.GetDeterminant() < 0;
+        var kept = new List<Vector3>();
+
+        for (int t = 0; t + 2 < tris.Length; t += 3)
+        {
+            var a = Vector3.Transform(tris[t], transform);
+            var b = Vector3.Transform(tris[t + 1], transform);
+            var c = Vector3.Transform(tris[t + 2], transform);
+            if (mirrored) (b, c) = (c, b);
+
+            var normal = Vector3.Cross(b - a, c - a);
+            float len = normal.Length();
+            if (len <= 1e-6f || normal.Y < len * minNy) continue;
+
+            kept.Add(a);
+            kept.Add(b);
+            kept.Add(c);
+        }
+
+        if (Of(floor, stairs, kept) is { } surface) _surfaces.Add(surface);
     }
 
     /// <summary>
@@ -824,9 +977,10 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
-    /// The floor under <paramref name="feet"/>: a ray from <see cref="RayStart"/> above straight down, the highest hit. An ordinary part gives its
-    /// floor; stairs give the floor above theirs when the hit is in their top <see cref="StairsTop"/>, else their own (game: hits on stairs lower
-    /// down give nothing and the character keeps its floor; here, without a kept floor, their own). Nothing hit: 0.
+    /// The floor under <paramref name="feet"/>: a ray from <see cref="RayStart"/> above straight down, the highest hit on a face turned up (it goes
+    /// through a slab's underside, <see cref="FacesUp"/>). An ordinary part gives its floor; stairs give the floor above theirs when the hit is in
+    /// their top <see cref="StairsTop"/>, else their own (game: hits on stairs lower down give nothing and the character keeps its floor; here,
+    /// without a kept floor, their own). Nothing hit: 0.
     /// </summary>
     public int FloorAt(Vector3 feet) => SurfaceUnder(feet)?.Floor ?? 0;
 
@@ -843,7 +997,11 @@ public sealed partial class FloorSurfaces
             if (q.X < s.Min.X || q.Y < s.Min.Y || q.X > s.Max.X || q.Y > s.Max.Y || s.YMin > top) continue;
             foreach (int i in s.Grid.At(q))
             {
-                if (HeightAt(s.Corners[i], s.Corners[i + 1], s.Corners[i + 2], q) is not { } y || y > top || y <= best) continue;
+                var a = s.Corners[i];
+                var b = s.Corners[i + 1];
+                var c = s.Corners[i + 2];
+                if (!FacesUp(a, b, c) || HeightAt(a, b, c, q) is not { } y || y > top || y <= best) continue;
+
                 best = y;
                 floor = !s.Stairs ? s.Floor : StairsFloor(s, y);
             }

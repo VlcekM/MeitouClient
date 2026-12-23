@@ -68,7 +68,7 @@ public sealed class Squad
     int _faction = -1;
 
     /// <summary>
-    /// Moves the squad to another faction (<see cref="Defection.DefectSquad"/>, which updates what follows from it).
+    /// Moves the squad to another faction (<see cref="SquadRegistry.SetFaction"/>, the one caller).
     /// </summary>
     internal void SetFaction(int faction) => _faction = faction;
     /// <summary>
@@ -92,6 +92,11 @@ public sealed class Squad
     /// "Patrol task"), apart from its home; null while it does not patrol. Hashed, not saved: a load draws afresh, as the original's task start does.
     /// </summary>
     public Vector2? PatrolPoint { get; set; }
+    /// <summary>
+    /// The BIOME_GROUP (a position in the biome map's groups) whose sectors its patrol keeps to, set once (the platoon's <c>PatrolInfo</c> group,
+    /// saved as <c>map area sid</c>, docs/game/factions-squads-towns.md "Patrol task"); -1 until its first patrol.
+    /// </summary>
+    public int PatrolGroup { get; set; } = -1;
     /// <summary>
     /// The building the town gave it as its home (docs/game/factions-squads-towns.md "Town residents"), or the one a save names; the AI takes it as
     /// the squad's own home. Null: none (the AI picks one).
@@ -146,13 +151,46 @@ public sealed class Squad
     /// </summary>
     public bool SlaveCreated { get; set; }
     /// <summary>
+    /// Cached malnourished hunger floor computed once per squad (<see cref="Bodies.BodySystem.HungerFloor"/>); NaN until first computed.
+    /// </summary>
+    internal float MalnourishedFloor = float.NaN;
+
+    /// <summary>
+    /// Cached answer for <see cref="Ai.AiSystem"/>'s player-squad check, valid while <see cref="IsPlayersStamp"/> matches.
+    /// </summary>
+    internal bool IsPlayersCache;
+
+    /// <summary>
+    /// Stamp <c>(TableSquadVersion, PlayersVersion, SquadFaction, MemberCount)</c> for <see cref="IsPlayersCache"/>.
+    /// </summary>
+    internal (long SquadVersion, int PlayersVersion, int Faction, int Members) IsPlayersStamp = (-1, -1, -1, -1);
+
+    /// <summary>
+    /// Cached roster key for <see cref="Ai.AiSystem.Schedule"/> so mind attachment skips unchanged squads.
+    /// </summary>
+    internal (long SquadVersion, int MemberCount, bool HasBoard, bool IsPlayers) MindAttachStamp = (-1, -1, false, false);
+
+    /// <summary>
     /// The members.
     /// </summary>
     public List<CharacterId> Members { get; } = [];
     /// <summary>
     /// The member the others follow (the role-2 leader, else the first member); <see cref="CharacterId.None"/> when none is alive.
     /// </summary>
-    public CharacterId Leader { get; set; } = CharacterId.None;
+    public CharacterId Leader
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value.IsNone) LeaderCleared = true;
+        }
+    } = CharacterId.None;
+
+    /// <summary>
+    /// Set when <see cref="Leader"/> is explicitly cleared to <see cref="CharacterId.None"/> so <see cref="SquadRegistry.Refresh"/> knows to re-elect.
+    /// </summary>
+    internal bool LeaderCleared;
     /// <summary>
     /// The cached backup leader (the original's <c>backupLeader</c> <c>+0xa8</c>, found by <see cref="PopulationSystem"/>'s effective-leader rule
     /// when the leader is down or held); the platoon's place follows the effective leader. Not saved; hashed while set.
@@ -200,6 +238,16 @@ public sealed class Squad
     /// </summary>
     public Ai.Blackboard? Ai { get; set; }
     /// <summary>
+    /// A player's squad's board of its faction's <c>AI fallback</c> packages, whose running package's role lists its members weigh while it is not
+    /// autonomous (<see cref="Ai.AiSystem.PlayerSideBoard"/>); null when the faction lists none. Made from the data on the AI's schedule step, so
+    /// not saved or hashed.
+    /// </summary>
+    internal Ai.Blackboard? FallbackAi { get; set; }
+    /// <summary>
+    /// The faction <see cref="FallbackAi"/> was made for; -1 before it was made.
+    /// </summary>
+    internal int FallbackFaction { get; set; } = -1;
+    /// <summary>
     /// The requests filed on the squad's platoon blackboard for its members to weigh (<see cref="Ai.BoardRequests"/>); null until the first one.
     /// </summary>
     internal Ai.BoardRequests? Requests { get; set; }
@@ -215,7 +263,7 @@ public sealed class Squad
     /// The town a squad without a board is in (a player's: the original's player platoon runs its blackboard's town step too, <c>FUN_1402688d0</c>)
     /// and the game hour it came in, as <see cref="Ai.Blackboard.InTown"/> and <see cref="Ai.Blackboard.InTownSince"/> hold them for a squad with
     /// one; handed to its board when the AI attaches one and back when it drops it. Saved as <c>currenttown</c> / <c>towntime</c>, hashed while
-    /// set.
+    /// set. An NPC squad holds them only from its return to the world (<see cref="Ai.TownStay"/>) to its board.
     /// </summary>
     public CampaignTown StayTown { get; set; } = CampaignTown.None;
     /// <summary>
@@ -426,6 +474,12 @@ public sealed class SquadRegistry
     int _nextId;
 
     /// <summary>
+    /// Dense array snapshot of <see cref="_squads"/> in id order, rebuilt lazily after <see cref="Add"/> or <see cref="Remove"/> to avoid
+    /// red-black tree traversal on per-tick sweeps.
+    /// </summary>
+    Squad[]? _dense;
+
+    /// <summary>
     /// Whether any squad has had its own squad AI options this session (<see cref="Squad.OwnOptions"/>; set by <see cref="SquadManagement"/> and
     /// the save reader, never cleared): until then <see cref="AnyOwnOptions"/> answers without a pass. Derived, not saved or hashed.
     /// </summary>
@@ -437,14 +491,29 @@ public sealed class SquadRegistry
     public int Count => _squads.Count;
 
     /// <summary>
+    /// Dense array of all squads in id order, published with release semantics for safe parallel reads.
+    /// </summary>
+    Squad[] Dense()
+    {
+        if (Volatile.Read(ref _dense) is { } ready) return ready;
+
+        var built = new Squad[_squads.Count];
+        int i = 0;
+        foreach (var s in _squads.Values) built[i++] = s;
+        Volatile.Write(ref _dense, built);
+        return built;
+    }
+
+    /// <summary>
     /// Whether a squad's own squad AI options hold <paramref name="option"/>; a pass over the squads once any had their own.
     /// </summary>
     public bool AnyOwnOptions(Player.SquadAi option)
     {
         if (!OwnOptionsSeen) return false;
-        foreach (var squad in _squads.Values)
+        var all = Dense();
+        for (int i = 0; i < all.Length; i++)
         {
-            if (squad.OwnOptions is { } own && (own & option) != 0) return true;
+            if (all[i].OwnOptions is { } own && (own & option) != 0) return true;
         }
 
         return false;
@@ -452,7 +521,49 @@ public sealed class SquadRegistry
     /// <summary>
     /// The squads in id order.
     /// </summary>
-    public IEnumerable<Squad> All => _squads.Values;
+    public IEnumerable<Squad> All => Dense();
+
+    /// <summary>
+    /// The squads in id order without boxing the enumerator.
+    /// </summary>
+    internal Squad[] Values => Dense();
+
+    /// <summary>
+    /// The squads of each faction in id order, made on first use after a change; null: to be made.
+    /// </summary>
+    Dictionary<int, List<Squad>>? _byFaction;
+
+    /// <summary>
+    /// The squads of faction <paramref name="faction"/> in id order; safe for parallel reads.
+    /// </summary>
+    internal IReadOnlyList<Squad> OfFaction(int faction) =>
+        (Volatile.Read(ref _byFaction) ?? GroupByFaction()).TryGetValue(faction, out var own) ? own : [];
+
+    /// <summary>
+    /// Makes <see cref="_byFaction"/> and publishes it whole.
+    /// </summary>
+    Dictionary<int, List<Squad>> GroupByFaction()
+    {
+        var groups = new Dictionary<int, List<Squad>>();
+        foreach (var squad in Dense())
+        {
+            if (!groups.TryGetValue(squad.Faction, out var own)) groups[squad.Faction] = own = [];
+            own.Add(squad);
+        }
+
+        Volatile.Write(ref _byFaction, groups);
+        return groups;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="squad"/> to another faction (<see cref="Defection.DefectSquad"/>, which updates what follows from it).
+    /// </summary>
+    internal void SetFaction(Squad squad, int faction)
+    {
+        squad.SetFaction(faction);
+        Volatile.Write(ref _byFaction, null);
+    }
+
     /// <summary>
     /// The squad with id <paramref name="id"/>; null when there is none.
     /// </summary>
@@ -474,14 +585,45 @@ public sealed class SquadRegistry
     public int NextId() => _nextId++;
 
     /// <summary>
+    /// Monotonic version bumped whenever a squad is added or removed, invalidating <see cref="Refresh"/>'s quiet-tick skip.
+    /// </summary>
+    long _structureVersion;
+
+    /// <summary>
+    /// Last table/registry state stamped by <see cref="Refresh"/>: when none of these moved and no leader was cleared, the roster cannot have
+    /// changed.
+    /// </summary>
+    (long Removals, long Deaths, long SquadVersion, long Structure, int PlayerFaction) _refreshStamp = (-1, -1, -1, -1, int.MinValue);
+
+    /// <summary>
     /// Adds a squad, replacing one of the same id.
     /// </summary>
-    public void Add(Squad squad) => _squads[squad.Id] = _byId[squad.Id] = squad;
+    public void Add(Squad squad)
+    {
+        _squads[squad.Id] = _byId[squad.Id] = squad;
+        SquadsChanged();
+    }
+
+    /// <summary>
+    /// Drops the lists made from the squads, after one was added or removed.
+    /// </summary>
+    void SquadsChanged()
+    {
+        _structureVersion++;
+        Volatile.Write(ref _dense, null);
+        Volatile.Write(ref _byFaction, null);
+    }
 
     /// <summary>
     /// Removes a squad; false when it is not there.
     /// </summary>
-    public bool Remove(int id) => _byId.Remove(id) & _squads.Remove(id);
+    public bool Remove(int id)
+    {
+        bool removed = _byId.Remove(id) & _squads.Remove(id);
+        if (removed) SquadsChanged();
+
+        return removed;
+    }
 
     /// <summary>
     /// After deaths and removals: drops removed members, and picks a new leader (<see cref="Successor"/>) when the old one is gone, or, in a squad not
@@ -490,13 +632,61 @@ public sealed class SquadRegistry
     /// </summary>
     public void Refresh(CharacterTable table, int playerFaction)
     {
-        foreach (var squad in _squads.Values)
+        var stamp = (table.Removals, table.Deaths, table.SquadVersion, Structure: _structureVersion, PlayerFaction: playerFaction);
+        var all = Dense();
+        if (stamp == _refreshStamp)
         {
-            squad.Members.RemoveAll(m => !table.TryResolveKept(m, out _));
+            for (int i = 0; i < all.Length; i++)
+            {
+                var squad = all[i];
+                if (!squad.LeaderCleared) continue;
+                squad.LeaderCleared = false;
+                if (squad.Leader.IsNone) squad.Leader = Successor(squad.Members, table);
+            }
+
+            return;
+        }
+
+        bool prune = stamp.Removals != _refreshStamp.Removals || stamp.Structure != _refreshStamp.Structure;
+        _refreshStamp = stamp;
+        for (int i = 0; i < all.Length; i++)
+        {
+            var squad = all[i];
+            squad.LeaderCleared = false;
+            if (prune) PruneRemoved(squad.Members, table);
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
-                || squad.Faction != playerFaction && IsDead(table, slot) && squad.Members.Exists(m => !IsDead(table, m.Slot)))
+                || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))
                 squad.Leader = Successor(squad.Members, table);
         }
+    }
+
+    /// <summary>
+    /// Compacts <paramref name="members"/> in place, dropping any character no longer kept in <paramref name="table"/> without allocating a closure.
+    /// </summary>
+    static void PruneRemoved(List<CharacterId> members, CharacterTable table)
+    {
+        int kept = 0;
+        for (int i = 0; i < members.Count; i++)
+        {
+            var id = members[i];
+            if (!table.TryResolveKept(id, out _)) continue;
+
+            if (kept != i) members[kept] = id;
+            kept++;
+        }
+
+        if (kept < members.Count) members.RemoveRange(kept, members.Count - kept);
+    }
+
+    /// <summary>
+    /// Whether any member in <paramref name="members"/> is not marked dead in <paramref name="table"/>.
+    /// </summary>
+    static bool HasLivingMember(List<CharacterId> members, CharacterTable table)
+    {
+        for (int i = 0; i < members.Count; i++)
+            if (!IsDead(table, members[i].Slot)) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -623,13 +813,7 @@ public sealed class SquadRegistry
             hasher.Add(s.StaySince);
         }
 
-        if (s.SavedTown is not { } saved) return;
-
-        hasher.Add(0x54776E53);   // "TwnS"
-        hasher.Add(saved.Town.Type);
-        hasher.Add(saved.Town.C);
-        hasher.Add(saved.Town.Cs);
-        hasher.Add(saved.Since);
+        s.SavedTown?.Hash(ref hasher);
     }
 
     /// <summary>

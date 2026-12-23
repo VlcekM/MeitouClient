@@ -15,8 +15,9 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// Bottom-center native Meitou Squad dock.
 /// Supports Solid vs Frameless backgrounds, Tabs Top / Tabs Bottom / Stepper squad switchers, off-screen <see cref="SquadTabAlerts"/> combat pulses,
-/// live <c>PortraitAtlas</c> tiles (standard 68x60 up to 9 members, compact 60x52 multi-row grid with wheel scroll for large squads),
-/// click / Shift-click selection, double-click camera focus, and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
+/// live <c>PortraitAtlas</c> tiles (normal sizes kept across two rows when space allows, falling back to compact 62x52 multi-row grid with wheel scroll),
+/// click / Shift-click selection, double-click camera focus, a portrait dragged onto another to reorder the squad (<see cref="SquadDockDrag"/>),
+/// and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
 /// dock: it is the portrait's hold for the context menu, as on the classic bar (<c>PlayerInterface.PortraitRightDown</c>).
 /// </summary>
 internal sealed class SquadDock
@@ -54,6 +55,16 @@ internal sealed class SquadDock
     const float NeighbourGap = 8f;
 
     /// <summary>
+    /// Duration (seconds) over which a portrait's crimson hit flash decays after taking damage.
+    /// </summary>
+    const float HitFlashDuration = 0.55f;
+
+    /// <summary>
+    /// Minimum single-frame drop in <see cref="BodyStatus.WorstPart"/> or <see cref="BodyStatus.Blood"/> that triggers a portrait hit flash.
+    /// </summary>
+    const float HitDropThreshold = 0.004f;
+
+    /// <summary>
     /// Live screen-space bounding rectangle of the squad dock.
     /// </summary>
     public UiRect LastBounds { get; private set; }
@@ -69,9 +80,24 @@ internal sealed class SquadDock
     readonly List<(UiRect Rect, CharacterId Id)> _tiles = [];
 
     /// <summary>
+    /// Per-member health samples and decaying crimson hit flash (0..1) keyed by <see cref="CharacterId"/>.
+    /// </summary>
+    readonly Dictionary<CharacterId, (float WorstPart, float Blood, float Flash)> _hitFlashes = new(16);
+
+    /// <summary>
+    /// A portrait pressed or dragged onto another to reorder the squad.
+    /// </summary>
+    readonly SquadDockDrag _drag = new();
+
+    /// <summary>
     /// Stable retained-slice ID for the bottom-center squad dock.
     /// </summary>
     const ulong DockCacheId = 0xD0C3_0001UL;
+
+    /// <summary>
+    /// Portrait tile dimensions and spacing chosen for the current squad size and dock space.
+    /// </summary>
+    readonly record struct TileMetrics(float TileW, float FrameH, float CapH, float TileH, float TileGap, bool Compact);
 
     #endregion
 
@@ -85,11 +111,13 @@ internal sealed class SquadDock
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
-        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default)
+        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = false,
+        bool fitTwoRowNormal = true)
     {
         if (!placement.Visible)
         {
             _tiles.Clear();
+            _drag.Cancel();
             return;
         }
 
@@ -98,6 +126,7 @@ internal sealed class SquadDock
         if (squads.Count == 0 && members.Count == 0)
         {
             _tiles.Clear();
+            _drag.Cancel();
             LastBounds = default;
             return;
         }
@@ -105,13 +134,6 @@ internal sealed class SquadDock
         float prevScale = canvas.Scale;
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
-
-        bool large = members.Count > 9;
-        float tileW = members.Count <= 3 ? 112f : members.Count <= 5 ? 94f : large ? 62f : 74f;
-        float frameH = members.Count <= 3 ? 104f : members.Count <= 5 ? 86f : large ? 52f : (solidDock ? 64f : 68f);
-        float capH = members.Count <= 5 ? 18f : 16f;
-        float tileH = frameH + capH;
-        float tileGap = members.Count <= 3 ? (solidDock ? 10f : 14f) : members.Count <= 5 ? (solidDock ? 9f : 12f) : large ? 6f : (solidDock ? 7f : 10f);
 
         float padX = solidDock ? 10f : 2f;
         float padTop = solidDock ? 8f : 2f;
@@ -134,20 +156,30 @@ internal sealed class SquadDock
         }
 
         bool hasCustomW = placement.Width is { };
+        bool hasCustomH = placement.Height is { };
         var area = DefaultArea(placement, neighbours, viewportW, viewportH, baseScale);
-        float autoWidth = area is var (areaLeft, areaRight)
-            ? Math.Clamp((areaRight - areaLeft) / s - stepperW - stepperGap - padX * 2f, tileW, AutoGridWidth)
-            : AutoGridWidth;
-        float availWidth = hasCustomW
-            ? MathF.Max(tileW, Math.Clamp(placement.Width!.Value, MinLogicalWidth, MaxLogicalWidth) - stepperW - stepperGap - padX * 2f)
-            : autoWidth;
+        float rawAvailW = hasCustomW
+            ? Math.Clamp(placement.Width!.Value, MinLogicalWidth, MaxLogicalWidth) - stepperW - stepperGap - padX * 2f
+            : area is var (areaLeft, areaRight)
+                ? MathF.Min(AutoGridWidth, (areaRight - areaLeft) / s - stepperW - stepperGap - padX * 2f)
+                : AutoGridWidth;
+        float rawAvailH = hasCustomH
+            ? Math.Clamp(placement.Height!.Value, MinLogicalHeight, MaxLogicalHeight) - tabsH - tabsGap - padTop - padBot
+            : 0f;
+
+        var tiles = ResolveTileMetrics(members.Count, solidDock, fitTwoRowNormal, rawAvailW, hasCustomH, rawAvailH);
+        float tileW = tiles.TileW;
+        float frameH = tiles.FrameH;
+        float tileH = tiles.TileH;
+        float tileGap = tiles.TileGap;
+
+        float availWidth = MathF.Max(tileW, rawAvailW);
         int maxCols = Math.Max(1, (int)((availWidth + tileGap) / (tileW + tileGap)));
         int cols = hasCustomW
             ? Math.Clamp(members.Count, 1, maxCols)
-            : Math.Clamp(members.Count, 1, large ? Math.Min(11, maxCols) : Math.Min(9, maxCols));
+            : Math.Clamp(members.Count, 1, tiles.Compact ? Math.Min(11, maxCols) : maxCols);
         int totalRows = (members.Count + cols - 1) / cols;
 
-        bool hasCustomH = placement.Height is { };
         float customPlateH = hasCustomH
             ? MathF.Max(tileH + padTop + padBot, Math.Clamp(placement.Height!.Value, MinLogicalHeight, MaxLogicalHeight) - tabsH - tabsGap)
             : 0f;
@@ -174,9 +206,12 @@ internal sealed class SquadDock
         canvas.Input.RegisterHitArea(bounds);
         DrawOtherSelectorsNote(canvas, player, bounds, s);
 
+        var cam = player.Session.Camera.Current;
+        bool anyAlertAnim = UpdateMemberAlerts(members, cam.Eye, cam.Target, canvas.Motion.DeltaTime, canvas.Motion.Instant, showStatusIcons);
+
         var ptr = canvas.Input.Pointer;
         ulong squadScrollId = KitMotion.Id(0x210u);
-        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null
+        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null && !_drag.Active && !anyAlertAnim
             && !bounds.Contains(ptr.X, ptr.Y) && player.SquadTabAlerts.AlertingTabs().Count == 0;
         bool recording = false;
         if (canCache)
@@ -191,7 +226,8 @@ internal sealed class SquadDock
                 squads.Count, members.Count,
                 solidDock, tabMode, portraitEdgeMode);
             int h2 = HashCode.Combine(alignMode, vAlignMode, portraitAtlas.HasValue, atlasW, atlasH,
-                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize, player.PortraitBar.HighlightIdlePortraits);
+                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize,
+                HashCode.Combine(player.PortraitBar.HighlightIdlePortraits, showStatusIcons, fitTwoRowNormal));
             ulong hash = (uint)HashCode.Combine(h1, h2, bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -239,9 +275,9 @@ internal sealed class SquadDock
                     ? MathF.Max(0f, gridR.Height - contentH)
                     : MathF.Max(0f, (gridR.Height - contentH) * 0.5f);
 
-        var cam = player.Session.Camera.Current;
         int cellSize = player.PortraitBar.PortraitSize;
         var cells = player.PortraitBar.MemberCellsById();
+        _drag.Track(canvas.Input);
         for (int i = 0; i < members.Count; i++)
         {
             int col = i % cols;
@@ -270,31 +306,38 @@ internal sealed class SquadDock
             }
 
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
+            bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
             bool isCombat = m.CombatMode;
-            bool isIdle = player.PortraitBar.HighlightIdlePortraits && !isHurt && PortraitBar.IsIdle(m);
+            bool isUnderAttack = isHurt || isCombat || (!isDowned && m.Threatened);
+            bool isIdle = player.PortraitBar.HighlightIdlePortraits && !isUnderAttack && PortraitBar.IsIdle(m);
+            float hitFlash = _hitFlashes.TryGetValue(m.Id, out var flashState) ? flashState.Flash : 0f;
 
             string shownName = player.ShownName(m, ShownPlace.Squad);
-            bool inGrid = totalRows <= visibleRows || gridR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
-            string? portraitTip = i < 10 && inGrid
-                ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
-                : null;
+            bool inGrid = totalRows <= visibleRows || canvas.Input.PointerIn(gridR);
+            string? portraitTip = inGrid && canvas.Input.Hovers(tileR) ? PortraitTip(player, m, shownName, i) : null;
 
+            // The dragged member's tile stays in its place, faded, while a copy follows the pointer
+            ulong tileId = KitMotion.Id(0x220u, i);
+            bool dragged = _drag.Drags(m.Id);
+            if (dragged) canvas.Renderer.PushOpacity(0.35f);
             var (clicked, dbl, _) = canvas.PortraitTile(
-                KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
-                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle);
+                tileId, tileR, frameH * s, tex, uv, flipV: true,
+                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle,
+                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing, m.Body is { BeingEaten: true });
+            if (dragged) canvas.Renderer.PopOpacity();
 
-            drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
-            _tiles.Add((totalRows > visibleRows ? tileR.Intersect(gridR) : tileR, m.Id));
+            var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
+            var hitR = totalRows > visibleRows ? tileR.Intersect(gridR) : tileR;
+            drawPortraitOverlay?.Invoke(m, frameR);
+            _drag.DrawDropMark(canvas, m.Id, hitR, frameR);
+            _tiles.Add((hitR, m.Id));
 
-            if (dbl)
-            {
-                player.FocusMember(m.Id, false);
-            }
-            else if (clicked)
-            {
-                player.Select([m.Id], canvas.Input.ShiftHeld);
-            }
+            if (canvas.Input.LeftJustPressed && canvas.Input.ActiveId == tileId) _drag.Press(m.Id, canvas.Input.Pointer);
+            _drag.Picture(m.Id, tex, uv);
+
+            if (clicked || dbl) PressPortrait(canvas.Input, player, m, dbl);
         }
 
         if (totalRows > visibleRows)
@@ -304,7 +347,142 @@ internal sealed class SquadDock
         }
 
         if (recording) canvas.Renderer.EndDock();
+
+        EndDrag(canvas, player, new Vector2(tileW, frameH) * s);
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Chooses portrait tile metrics for <paramref name="memberCount"/>. When <paramref name="fitTwoRowNormal"/> is enabled and the squad exceeds
+    /// 9 members, keeps the normal <c>74x68</c> (<c>74x64</c> solid) tile size if all members fit within two rows of the available grid space
+    /// instead of shrinking to compact <c>62x52</c> tiles.
+    /// </summary>
+    static TileMetrics ResolveTileMetrics(int memberCount, bool solidDock, bool fitTwoRowNormal, float rawAvailW, bool hasCustomH, float rawAvailH)
+    {
+        if (memberCount <= 3)
+            return new(112f, 104f, 18f, 122f, solidDock ? 10f : 14f, Compact: false);
+
+        if (memberCount <= 5)
+            return new(94f, 86f, 18f, 104f, solidDock ? 9f : 12f, Compact: false);
+
+        float normalW = 74f;
+        float normalFrameH = solidDock ? 64f : 68f;
+        float normalCapH = 16f;
+        float normalTileH = normalFrameH + normalCapH;
+        float normalGap = solidDock ? 7f : 10f;
+
+        bool useNormal = memberCount <= 9
+            || (fitTwoRowNormal && FitsInTwoRows(memberCount, normalW, normalTileH, normalGap, rawAvailW, hasCustomH, rawAvailH));
+        if (useNormal)
+            return new(normalW, normalFrameH, normalCapH, normalTileH, normalGap, Compact: false);
+
+        return new(62f, 52f, 16f, 68f, 6f, Compact: true);
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="memberCount"/> tiles fit within two rows inside <paramref name="rawAvailW"/> and (when custom-sized)
+    /// <paramref name="rawAvailH"/>.
+    /// </summary>
+    static bool FitsInTwoRows(int memberCount, float tileW, float tileH, float tileGap, float rawAvailW, bool hasCustomH, float rawAvailH)
+    {
+        float availW = MathF.Max(tileW, rawAvailW);
+        int maxCols = Math.Max(1, (int)((availW + tileGap) / (tileW + tileGap)));
+        int rows = (memberCount + maxCols - 1) / maxCols;
+        if (rows > 2) return false;
+
+        if (!hasCustomH) return true;
+
+        float neededH = rows * tileH + Math.Max(0, rows - 1) * tileGap;
+        return rawAvailH >= neededH;
+    }
+
+    /// <summary>
+    /// The portrait's selection hotkey and the shortcut for opening a living member's inventory.
+    /// </summary>
+    static string PortraitTip(PlayerInterface player, CharacterSnapshot member, string name, int index)
+    {
+        string title = index < 10
+            ? HudHotkeyTips.Format(player.Session.Bindings, name, InputAction.SelectMember1 + index)!
+            : TooltipRuntime.TitleTag + name;
+
+        if (member.Body is { Dead: true }) return title;
+
+        return string.Concat(title, "\n", TooltipRuntime.MainTag, InventoryWindows.PortraitHint);
+    }
+
+    /// <summary>
+    /// Ctrl-click keeps the selection intact. Ordinary clicks select, Shift toggles and a double click focuses the camera.
+    /// </summary>
+    static void PressPortrait(KitInput input, PlayerInterface player, CharacterSnapshot member, bool doubleClick)
+    {
+        if (input.CtrlHeld && member.Body is not { Dead: true }) player.InventoryWindows.OpenPortraitInventory(member);
+        else if (doubleClick) player.FocusMember(member.Id, false);
+        else player.Select([member.Id], input.ShiftHeld, toggle: true);   // Shift toggles, as the squad bar's (FUN_140413cd0)
+    }
+
+    /// <summary>
+    /// Updates each squad member's hit-flash timer from health drops and returns whether any member has an active alert pulse or hit flash
+    /// (which prevents replaying a static cached dock slice).
+    /// </summary>
+    bool UpdateMemberAlerts(IReadOnlyList<CharacterSnapshot> members, Vector3 camEye, Vector3 camTarget, float dt, bool instant,
+        bool showStatusIcons)
+    {
+        bool anyActive = false;
+        for (int i = 0; i < members.Count; i++)
+        {
+            var m = members[i];
+            float flash = UpdateHitFlash(m, dt, instant);
+            bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
+            bool isUnconscious = m.Body is { Dead: false, Unconscious: true } or { Dead: false, Coma: true } || (m.Body is not { Dead: true } && m.InBed);
+            bool needsHealing = m.Body is { Dead: false } body && (body.NeedsAid || body.Bleeding > 0.001f);
+            bool isUnderAttack = m.CombatMode || PortraitBar.InDangerAway(m, camEye, camTarget) || (!isDowned && m.Threatened);
+            if (isUnderAttack || flash > 0f || (showStatusIcons && isUnconscious && !needsHealing && !instant)) anyActive = true;
+        }
+
+        return anyActive;
+    }
+
+    /// <summary>
+    /// Samples <paramref name="m"/>'s body health to trigger or decay its crimson portrait hit flash.
+    /// </summary>
+    float UpdateHitFlash(CharacterSnapshot m, float dt, bool instant)
+    {
+        if (m.Body is not { } body) return 0f;
+
+        if (!_hitFlashes.TryGetValue(m.Id, out var prev))
+        {
+            _hitFlashes[m.Id] = (body.WorstPart, body.Blood, 0f);
+            return 0f;
+        }
+
+        bool worstDropped = !float.IsNaN(body.WorstPart) && !float.IsNaN(prev.WorstPart)
+            && prev.WorstPart - body.WorstPart > HitDropThreshold;
+        bool bloodDropped = prev.Blood - body.Blood > HitDropThreshold;
+        float flash = worstDropped || bloodDropped
+            ? 1f
+            : instant
+                ? 0f
+                : MathF.Max(0f, prev.Flash - dt / HitFlashDuration);
+        _hitFlashes[m.Id] = (body.WorstPart, body.Blood, flash);
+        return flash;
+    }
+
+    /// <summary>
+    /// While the button is held draws the dragged portrait at the pointer (<paramref name="frame"/> sized); once let go drops it on the portrait
+    /// under the pointer (<see cref="SquadDockDrag.Release"/>).
+    /// </summary>
+    void EndDrag(KitCanvas canvas, PlayerInterface player, Vector2 frame)
+    {
+        if (!_drag.Active) return;
+
+        if (canvas.Input.LeftDown)
+        {
+            _drag.DrawGhost(canvas, frame);
+            return;
+        }
+
+        var target = canvas.Input.BlockedByWindow ? null : MemberAt(canvas.Input.Pointer);
+        _drag.Release(player, target, canvas.Input.ShiftHeld);
     }
 
     /// <summary>
@@ -337,9 +515,13 @@ internal sealed class SquadDock
 
     /// <summary>
     /// Forgets last frame's portrait tiles: called at the start of every HUD frame, so a frame that does not draw the dock (the HUD hidden) leaves
-    /// none for <see cref="MemberAt"/>.
+    /// none for <see cref="MemberAt"/>, and a portrait drag ends unmade.
     /// </summary>
-    public void ForgetTiles() => _tiles.Clear();
+    public void ForgetTiles()
+    {
+        _tiles.Clear();
+        _drag.Cancel();
+    }
 
     /// <summary>
     /// The free span (screen X, left and right) of a dock left in its default area (bottom-centre, not moved sideways, not resized) between the

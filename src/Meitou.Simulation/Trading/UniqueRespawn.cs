@@ -13,7 +13,7 @@ namespace Meitou.Simulation.Trading;
 /// <list type="bullet">
 /// <item>What a town should hold: the artifacts a new game gives it (<see cref="PopulationSystem.GivenArtifacts"/>), and the special items of
 /// the template each of its buildings carries (<see cref="ShopFiller.Specials"/>). What it holds: the unique items in the stock containers of
-/// its buildings that no human faction owns. Units are counted by kind (<see cref="Kind"/>) over the whole town, so one moved to another of
+/// its buildings that no human faction owns. Units are counted by kind (<see cref="ItemKind"/>) over the whole town, so one moved to another of
 /// its containers is not missing.</item>
 /// <item>The clock is the town's (<see cref="SitePools.UniquesSince"/>, saved): it starts at the look that first finds a unit missing and ends
 /// when none is. Once the option's hours old the missing units are made and put back, an artifact as the distribution places one
@@ -25,11 +25,6 @@ namespace Meitou.Simulation.Trading;
 /// </summary>
 internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
 {
-    /// <summary>
-    /// What makes two unique items units of one kind: the record, and a weapon's model and maker ("" for any other item).
-    /// </summary>
-    readonly record struct Kind(string Record, string Material, string Company);
-
     /// <summary>
     /// A town building with stock containers no human faction owns, and the special items its template gives it.
     /// </summary>
@@ -61,6 +56,32 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
         if (missing.Count == 0) pools.UniquesSince = -1;
         else if (pools.UniquesSince < 0) pools.UniquesSince = world.GameHours;
         else if (world.GameHours - pools.UniquesSince >= hours && PutBack(world, population, site, homes, missing)) pools.UniquesSince = -1;
+    }
+
+    /// <summary>
+    /// Restores missing town artifacts and <paramref name="home"/>'s missing special items immediately after a boss respawns and its home's
+    /// chests were cleared (skips any building a player is inside or has open).
+    /// </summary>
+    internal void RestoreForBoss(World world, int siteIndex, TownBuilding home)
+    {
+        if (siteIndex < 0 || siteIndex >= data.Sites.Count || world.SystemOf<PopulationSystem>() is not { } population) return;
+
+        var site = data.Sites[siteIndex];
+        if (population.StatusOf(site.Index) != SiteStatus.Loaded || HomesOf(world, site) is not { } homes) return;
+
+        var missing = Missing(world, population, site, homes);
+        if (missing.Count == 0) return;
+
+        ulong key = Rng.Mix(Rng.StableHash(site.InstanceId) ^ (ulong)(long)world.GameHours ^ (ulong)world.Tick);
+        var rng = new RandomStream(world.Seed, key, RngPurpose.Trade);
+        for (int i = 0; i < missing.Count; i++)
+        {
+            var lost = missing[i];
+            if (lost.Home is null)
+                population.PutBackArtifact(world, site.Index, lost.Artifact, Rng.Mix(key ^ (ulong)i), b => trade.PlayerAt(world, b));
+            else if (lost.Home.Building.Key == home.Key)
+                PutBackSpecial(world, lost, ref rng);
+        }
     }
 
     /// <summary>
@@ -97,7 +118,7 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
         {
             foreach (var special in home.Specials)
             {
-                int gone = special.Quantity - Take(held, KindOf(special), special.Quantity);
+                int gone = special.Quantity - Take(held, ItemKind.Of(special), special.Quantity);
                 if (gone > 0) missing.Add(new Lost(default, home, special.Record, gone));
             }
         }
@@ -114,14 +135,14 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
     /// <summary>
     /// The unique units in the homes' containers, by kind.
     /// </summary>
-    static Dictionary<Kind, int> Held(List<Home> homes)
+    static Dictionary<ItemKind, int> Held(List<Home> homes)
     {
-        var held = new Dictionary<Kind, int>();
+        var held = new Dictionary<ItemKind, int>();
         foreach (var item in homes.SelectMany(static h => h.Boxes).SelectMany(static b => b.Grid.Items))
         {
             if (!item.Unique) continue;
 
-            var kind = KindOf(item);
+            var kind = ItemKind.Of(item);
             held[kind] = held.GetValueOrDefault(kind) + item.Quantity;
         }
 
@@ -129,23 +150,14 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
     }
 
     /// <summary>
-    /// An item's kind.
-    /// </summary>
-    static Kind KindOf(ItemInstance item) => item.Type == FcsRecordType.Weapon
-        ? new Kind(item.Record, item.MaterialId, item.CompanyId)
-        : new Kind(item.Record, "", "");
-
-    /// <summary>
     /// The kind of an artifact entry's units.
     /// </summary>
-    Kind KindOf(ArtifactStack s) => data.Db.Find(s.Item)?.Type == FcsRecordType.Weapon
-        ? new Kind(s.Item, s.Part1, s.Part2)
-        : new Kind(s.Item, "", "");
+    ItemKind KindOf(ArtifactStack s) => ItemKind.Of(s.Item, data.Db.Find(s.Item)?.Type == FcsRecordType.Weapon, s.Part1, s.Part2);
 
     /// <summary>
     /// Takes up to <paramref name="units"/> of a kind out of the tally; returns how many it had.
     /// </summary>
-    static int Take(Dictionary<Kind, int> held, Kind kind, int units)
+    static int Take(Dictionary<ItemKind, int> held, ItemKind kind, int units)
     {
         int had = Math.Min(held.GetValueOrDefault(kind), units);
         if (had > 0) held[kind] -= had;

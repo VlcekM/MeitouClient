@@ -62,10 +62,21 @@ static class ModParityPrompt
     /// </summary>
     static void Show(PlayerInterface player, ModParityRefusal refusal)
     {
+        bool core = refusal.Differences.Any(d => d.IsCore);
+        string title = ModParityText.Title;
+
+        if (core) title = Loc.Tr("Kenshi game files differ").ToUpperInvariant();
+        else if (refusal.Differences.All(d => d.Kind == ModDifferenceKind.Config))
+            title = Loc.Tr("Settings").ToUpperInvariant();
+
         string body = ModParityText.Body(refusal);
+
         bool fetches = refusal.Plan.Downloads.Count > 0;
-        if (!refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList())) player.MessageBox(ModParityText.Title, body);
-        else player.Confirm(ModParityText.Title, body, () => Apply(player, refusal), fetches ? ModParityText.SyncButton : ModParityText.SwitchButton);
+        string button = fetches ? ModParityText.SyncButton : ModParityText.SwitchButton;
+        if (core || !refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList()))
+            player.MessageBox(title, body, large: true);
+        else
+            player.Confirm(title, body, () => Apply(player, refusal), button, large: true);
     }
 
     /// <summary>
@@ -114,7 +125,7 @@ static class ModParityPrompt
         string modsCfg = ModSession.WriteModsCfg(refusal.Server);
         if (s_fromTitle) Environment.SetEnvironmentVariable(GameRelaunch.ReturnToTitleVariable, "1");   // the relaunch passes .NET's environment
 
-        Relaunch.Request(Relaunch.ArgumentsForJoin(modsCfg, refusal.Address, refusal.PlayerId));
+        Relaunch.Request(Relaunch.ArgumentsForJoin(modsCfg, refusal.Join, refusal.PlayerId));
         Console.WriteLine($"mods      session mods.cfg {modsCfg}: {refusal.Server.ModFiles.Count()} mods in the server's order");
         player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
     }

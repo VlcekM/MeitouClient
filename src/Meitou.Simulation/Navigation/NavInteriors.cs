@@ -92,6 +92,7 @@ internal static class NavInteriors
                 interiors[k].Doorless, interiors[k].Key ?? $"interior {k}", log, hullDistance, uncarried);
         }
 
+        InteriorSeamWeld.Weld(vertices, polygons, links, exteriorCount, exterior.Vertices.Length);
         CarryKeep(new KeptSet(vertices, polygons, neighbours, links, areas, kept, exteriorCount, uncarried));
 
         var heights = new List<HeightGrid?>();
@@ -176,7 +177,8 @@ internal static class NavInteriors
 
     /// <summary>
     /// An interior is joined whatever its own pruning kept (it may have no seed: an Ancient Lab or Ash Dome without doors or nodes), to exterior
-    /// polygons the exterior's pruning kept (a doorless one also to ground it had not kept, a link CarryKeep does not cross), and the regions
+    /// polygons the exterior's pruning kept (a doorless one also to ground it had not kept, and a door whose exterior polygons are all pruned to
+    /// those: links CarryKeep does not cross), and the regions
     /// joined to a kept polygon are kept too (engine choice; the original connects these interiors, docs/game/pathfinding.md "Door joins").
     /// Between exterior polygons it stops at edges the seed flood does not pass (<see cref="SeedPruner.MinPortalWidth"/>).
     /// </summary>
@@ -223,6 +225,12 @@ internal static class NavInteriors
         p < m.ExteriorCount && SeedPruner.Narrow(m.Vertices, m.Polygons, m.Neighbours, p, k);
 
     /// <summary>
+    /// The polygons of <paramref name="polys"/> that the pruning cut off beside kept ground: not kept, with a kept neighbour (behind a narrow edge).
+    /// </summary>
+    static List<int> CutOff(IEnumerable<int> polys, List<bool> kept, List<int[]> neighbours) =>
+        [.. polys.Where(p => !kept[p] && neighbours[p].Any(n => n >= 0 && kept[n]))];
+
+    /// <summary>
     /// Links the door polygons of one interior (polygons [first, first + count)) to the exterior's door polygons of the same door, or a doorless one
     /// (and any separate doorless component of a doored interior) along its hull.
     /// </summary>
@@ -252,8 +260,9 @@ internal static class NavInteriors
 
             var ofDoor = Enumerable.Range(0, exteriorCount).Where(p => areas[p] == NavArea.Door && doorOf[p] == door).ToList();
             var outside = ofDoor.Where(p => kept[p]).ToList();
-            var cutOff = ofDoor.Where(p => !kept[p] && neighbours[p].Any(n => n >= 0 && kept[n])).ToList();
-            join.JoinDoor(inside, outside, cutOff, doorIds[door]);
+            var pruned = ofDoor.Where(p => !kept[p]).ToList();
+            var cutOff = CutOff(pruned, kept, neighbours);
+            join.JoinDoor(inside, outside, cutOff, pruned, doorIds[door]);
         }
 
         // A doorless interior (an open doorway): the hull cuts the exterior and the interior along the same line, so their edges meet there.
@@ -349,8 +358,8 @@ internal static class NavInteriors
 
     /// <summary>
     /// The combined mesh's lists <see cref="CarryKeep"/> reads; polygons from <paramref name="ExteriorCount"/> on are the interiors'.
-    /// <paramref name="Uncarried"/>: the hull-join links (<see cref="LinkKey"/>) a doorless interior or doorless lobe made to exterior ground its
-    /// pruning had not kept, which CarryKeep does not cross.
+    /// <paramref name="Uncarried"/>: the links (<see cref="LinkKey"/>) to exterior polygons the pruning had not kept that a doorless interior or
+    /// lobe made along its hull, or a door made to its own pruned exterior polygons; CarryKeep does not cross them.
     /// </summary>
     readonly record struct KeptSet(
         List<Vector3> Vertices,
@@ -380,10 +389,12 @@ internal static class NavInteriors
     {
         /// <summary>
         /// Links the interior's polygons of one door to the exterior: to the exterior's polygons of the same door, else to those the pruning cut
-        /// off (<paramref name="cutOff"/>: not kept, beside a kept polygon), else along the hull's edge round the doorway, else from the door's
-        /// approach. A step ends the search only when it links one of the door's polygons the interior's own pruning kept (<see cref="KeptOrAll"/>).
+        /// off (<paramref name="cutOff"/>: not kept, beside a kept polygon), else along the hull's edge round the doorway (and to the ground cut off
+        /// beside the kept ground there when the kept ground meets it under a portal's width), else from the door's approach, else, when the zone
+        /// keeps none of them, to the door's pruned exterior polygons (<paramref name="pruned"/>, <see cref="JoinFromNextZone"/>). A step ends the
+        /// search only when it links one of the door's polygons the interior's own pruning kept (<see cref="KeptOrAll"/>).
         /// </summary>
-        public void JoinDoor(List<int> inside, List<int> outside, List<int> cutOff, string doorId)
+        public void JoinDoor(List<int> inside, List<int> outside, List<int> cutOff, List<int> pruned, string doorId)
         {
             // An edge that faces several polygons links to all of them, so which edges are open is decided before any link is added.
             var openInside = inside.SelectMany(p => Enumerable.Range(0, polygons[p].Length).Where(e => Free(p, e)).Select(e => (p, e))).ToList();
@@ -415,7 +426,19 @@ internal static class NavInteriors
             lo -= new Vector2(JoinDistance);
             hi += new Vector2(JoinDistance);
             var near = Near(lo, hi);
-            if (Link(Doorway(inside, openInside, lo, hi), OpenEdges(near), $"{doorId} (doorway edge)", counted) + behind > 0) return;
+            var doorway = Doorway(inside, openInside, lo, hi);
+            int edge = Link(doorway, OpenEdges(near), $"{doorId} (doorway edge)", out float edgeWidth, counted);
+
+            // The kept ground can meet that edge under a portal's width while the rest of the ground outside it is cut off from it by narrow
+            // edges, the same split as a landing behind a narrow edge: so the ground in the box cut off beside the kept ground is joined too, and
+            // the carry keeps it (Observed, issue #2884: the L-House 13-rebirth-INGAME, zone 18.35, whose outside ground at its 16.6-long doorway
+            // edge was cut into a kept piece meeting it over 7.2 and two pieces behind edges of 8.2 and 4.5).
+            if (edge > 0 && edgeWidth < SeedPruner.MinPortalWidth)
+            {
+                var cutBeside = CutOff(Near(lo, hi, keptOnly: false).Where(q => areas[q] != NavArea.Door), kept, neighbours);
+                edge += Link(doorway, OpenEdges(cutBeside), $"{doorId} (doorway edge behind a narrow edge)", counted);
+            }
+            if (edge + behind > 0) return;
 
             // A raised sill reached by steps that cross the hull: the steps' upper part is the interior's (joined to the door polygons), the lower
             // part the exterior's, and the two meet on the hull's edge below the door (Observed: 29- and 27-rebirth-INGAME, zone 18.35). So the
@@ -433,11 +456,23 @@ internal static class NavInteriors
             int prunedLinks = LinkCount(inside) - linksBefore;
             float minOverlap = prunedLinks > 0 ? SeedPruner.MinPortalWidth : 0;
             if (Link(openApproach, OpenEdges(near), $"{doorId} (approach)", minOverlap: minOverlap) > 0) return;
+            if (outside.Count == 0 && JoinFromNextZone(openInside, pruned, doorId, counted, minOverlap) > 0) return;
 
             string joined = prunedLinks > 0 ? $"joins only door polygons its interior's pruning cut off ({prunedLinks / 2} links)" : "joins nothing";
             log?.Invoke($"    door {doorId} {joined}: {inside.Count} interior door polygons ({openInside.Count} open edges), " +
                 $"{outside.Count} exterior door polygons, {near.Count} kept exterior polygons in the approach box");
         }
+
+        /// <summary>
+        /// Links the door's interior edges to its exterior door polygons that the zone's own seeds prune (<paramref name="pruned"/>), for a door whose
+        /// outside the zone keeps none of: its approach can be kept only from the next zone (<see cref="ZoneKeptClosure"/>), as a porch whose foot
+        /// crosses the zone border. The closure spreads from its seeds over links, so once it keeps the porch it reaches the rooms; the build's carry
+        /// does not cross the link (uncarried), so the outside is kept only by the closure's own seeds. Over at least <paramref name="minOverlap"/>,
+        /// as the approach step. Returns the links counted as <see cref="Link(List{ValueTuple{int, int}}, List{ValueTuple{int, int}}, string,
+        /// HashSet{int}?, float, float, HashSet{long}?)"/> does.
+        /// </summary>
+        int JoinFromNextZone(List<(int, int)> openInside, List<int> pruned, string doorId, HashSet<int> counted, float minOverlap) =>
+            Link(openInside, OpenEdges(pruned), $"{doorId} (door kept from the next zone)", counted, minOverlap: minOverlap, uncarried: uncarried);
 
         /// <summary>
         /// Links a doorless interior's (or doorless interior lobe's) walkable <paramref name="inside"/> polygons to the exterior along its hull,
@@ -504,27 +539,43 @@ internal static class NavInteriors
         {
             var lo = new Vector2(float.MaxValue);
             var hi = new Vector2(float.MinValue);
-            foreach (int p in polys)
-            {
-                foreach (int i in polygons[p])
-                {
-                    lo = Vector2.Min(lo, new(v[i].X, v[i].Z));
-                    hi = Vector2.Max(hi, new(v[i].X, v[i].Z));
-                }
-            }
+            foreach (int p in polys) IncludePolygon(p, ref lo, ref hi);
 
             return (lo, hi);
         }
 
         /// <summary>
-        /// The walkable exterior polygons with a vertex in the plan box [<paramref name="lo"/>, <paramref name="hi"/>]: only those the exterior's
-        /// pruning kept, unless <paramref name="keptOnly"/> is false.
+        /// Extends a plan box to include the vertices of polygon <paramref name="p"/>.
+        /// </summary>
+        void IncludePolygon(int p, ref Vector2 lo, ref Vector2 hi)
+        {
+            foreach (int i in polygons[p])
+            {
+                var vertex = v[i];
+                var point = new Vector2(vertex.X, vertex.Z);
+                lo = Vector2.Min(lo, point);
+                hi = Vector2.Max(hi, point);
+            }
+        }
+
+        /// <summary>
+        /// Walkable exterior polygons whose plan bounds overlap the search box. A long landing edge can span a doorway with both ends outside
+        /// the box. <see cref="Facing"/> checks the edges themselves before a link is made.
         /// </summary>
         List<int> Near(Vector2 lo, Vector2 hi, bool keptOnly = true)
         {
-            return Enumerable.Range(0, exteriorCount)
-                .Where(q => (kept[q] || !keptOnly) && areas[q] != NavArea.Null && polygons[q].Any(i => InPlan(v[i], lo, hi)))
-                .ToList();
+            var near = new List<int>();
+            for (int q = 0; q < exteriorCount; q++)
+            {
+                if (areas[q] == NavArea.Null || keptOnly && !kept[q]) continue;
+
+                var min = new Vector2(float.MaxValue);
+                var max = new Vector2(float.MinValue);
+                IncludePolygon(q, ref min, ref max);
+                if (min.X <= hi.X && max.X >= lo.X && min.Y <= hi.Y && max.Y >= lo.Y) near.Add(q);
+            }
+
+            return near;
         }
 
         /// <summary>

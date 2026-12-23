@@ -9,7 +9,7 @@ public abstract record ClanCommand : SimCommand;
 /// <summary>
 /// The seat founds a clan named <paramref name="Name"/> (empty: its player's id) from its own living <paramref name="Characters"/> (none: its
 /// selection) and plays it: they leave their squads for a squad of the clan. Nothing is founded when none can leave; a faction shared with other
-/// seats keeps at least one character.
+/// seats keeps at least one character unless all its survivors came with the founding member.
 /// </summary>
 public sealed record ClanFoundCommand(string Name, IReadOnlyList<CharacterId> Characters) : ClanCommand;
 
@@ -32,7 +32,7 @@ public sealed record ClanDeclineCommand(int From = -1) : ClanCommand;
 
 /// <summary>
 /// The seat leaves the faction it shares with other seats to play a clan of its own, named <see cref="Name"/> (empty: after its player), taking
-/// its own living <paramref name="Characters"/> (none: characters in squads delegated to it, else its selection). A seat alone in its faction has
+/// its own living <paramref name="Characters"/> (none: those brought on joining, else delegated squads, then its selection). A seat alone has
 /// nothing to leave.
 /// </summary>
 public sealed record ClanLeaveCommand(IReadOnlyList<CharacterId> Characters) : ClanCommand
@@ -42,3 +42,13 @@ public sealed record ClanLeaveCommand(IReadOnlyList<CharacterId> Characters) : C
     /// </summary>
     public string Name { get; init; } = "";
 }
+
+/// <summary>
+/// The faction owner kicks the player of seat <paramref name="Member"/> out of the faction into a clan of their own.
+/// </summary>
+public sealed record ClanKickCommand(int Member) : ClanCommand;
+
+/// <summary>
+/// The seat withdraws its pending invitation to seat <paramref name="Invitee"/>.
+/// </summary>
+public sealed record ClanWithdrawInviteCommand(int Invitee) : ClanCommand;

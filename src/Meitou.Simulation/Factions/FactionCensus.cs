@@ -37,11 +37,17 @@ internal sealed class FactionCensus
     public int Capped { get; private set; }
 
     /// <summary>
+    /// The roster-wide count shared by every known-faction view in this capture.
+    /// </summary>
+    public int Dissolved { get; private init; }
+
+    /// <summary>
     /// The census of <paramref name="factions"/>, by faction.
     /// </summary>
     public static Dictionary<PlayerFaction, FactionCensus> Of(World world, IEnumerable<PlayerFaction> factions)
     {
-        var counted = factions.Distinct().ToDictionary(static f => f, static _ => new FactionCensus());
+        int dissolved = world.Players.Factions.Count(static f => f.Dissolved);
+        var counted = factions.Distinct().ToDictionary(static f => f, _ => new FactionCensus { Dissolved = dissolved });
 
         CountSquads(world, counted);
         CountHeads(world, counted);
@@ -54,18 +60,13 @@ internal sealed class FactionCensus
     /// </summary>
     static void CountSquads(World world, Dictionary<PlayerFaction, FactionCensus> counted)
     {
-        var byIndex = new Dictionary<int, (PlayerFaction Faction, FactionCensus Census)>();
+        var byIndex = new Dictionary<int, List<Squad>>();
         foreach (var (faction, census) in counted)
         {
-            if (faction.Exists) byIndex[faction.Index] = (faction, census);
+            if (faction.Exists) byIndex[faction.Index] = census.PlayerSquads;
         }
 
-        foreach (var squad in world.Squads.All)
-        {
-            if (byIndex.TryGetValue(squad.Faction, out var found) && SquadManagement.Mine(found.Faction, squad)) found.Census.PlayerSquads.Add(squad);
-        }
-
-        foreach (var census in counted.Values) SquadManagement.InOrder(census.PlayerSquads);
+        SquadManagement.SortOut(world, byIndex);
     }
 
     /// <summary>
@@ -73,9 +74,7 @@ internal sealed class FactionCensus
     /// </summary>
     static void CountHeads(World world, Dictionary<PlayerFaction, FactionCensus> counted)
     {
-        int length = world.Characters.Next.Length;
-
-        for (int i = 0; i < length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (SquadManagement.HeadOf(world, i, out var cold) is not { } faction || !counted.TryGetValue(faction, out var census)) continue;
 

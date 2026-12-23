@@ -1,0 +1,337 @@
+using System.Globalization;
+using Meitou.Data.Ui;
+using Meitou.Simulation;
+using Meitou.Simulation.Carrying;
+using Meitou.Simulation.Factions;
+
+namespace Meitou.Game.Ui;
+
+/// <summary>
+/// Formats pick-up offers, sparring challenges (<see cref="CarryOffers"/>), and Get dropped carried notices, sends their commands, and renders
+/// the Faithful HUD notification banners (Meitou HUD renders them via <c>HudBanners</c>).
+/// </summary>
+sealed class CarryOfferBanner(PlayerInterface player)
+{
+    #region State
+
+    /// <summary>
+    /// The Faithful banner's widget names (<see cref="Multiplayer.MultiplayerLayouts.CarryOfferBanner"/>).
+    /// </summary>
+    const string BannerRoot = "CarryOfferBanner",
+        BannerTitle = "CarryOfferTitle",
+        BannerDetail = "CarryOfferDetail",
+        BannerAcceptButton = "CarryOfferAcceptButton",
+        BannerDeclineButton = "CarryOfferDeclineButton";
+
+    /// <summary>
+    /// Vertical gap in relative screen height between stacked Faithful banners.
+    /// </summary>
+    internal const float FaithfulBannerGap = 0.008f;
+
+    /// <summary>
+    /// Maximum number of banners of each kind shown at once.
+    /// </summary>
+    const int MaxShown = 3;
+
+    /// <summary>
+    /// Offers whose Faithful banner has already chimed (keyed by carrier, target, expiry tick and kind so each chimes once).
+    /// </summary>
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _announced = [];
+
+    /// <summary>
+    /// Carried characters whose Faithful banner has already chimed (keyed by carried character and carrier).
+    /// </summary>
+    readonly HashSet<(CharacterId Carried, CharacterId Carrier)> _announcedCarried = [];
+
+    /// <summary>
+    /// Button click handlers registered during the latest Faithful HUD banner pass, keyed by emitted control name.
+    /// </summary>
+    readonly Dictionary<string, Action> _bannerActions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The Faithful banner's layout, expanded once.
+    /// </summary>
+    MyGuiLayout? _bannerLayout;
+
+    #endregion
+
+    #region Queries & commands
+
+    /// <summary>
+    /// Incoming invitations take priority over outgoing challenges in the limited banner space.
+    /// </summary>
+    internal IEnumerable<CarryOffer> Visible(WorldSnapshot snapshot)
+    {
+        int own = snapshot.Viewer.Faction;
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.TargetFaction == own && offer.Expires > snapshot.Tick) yield return offer;
+        }
+
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.Sparring && offer.CarrierFaction == own && offer.Expires > snapshot.Tick) yield return offer;
+        }
+    }
+
+    /// <summary>
+    /// The viewer's own characters carried by another human faction that the viewer may ask to drop them (<see cref="DiplomacySection.CanGetDropped"/>).
+    /// </summary>
+    internal static IEnumerable<(CharacterSnapshot Carried, CharacterSnapshot Carrier, int CarrierFaction)> CarriedTargets(WorldSnapshot snapshot)
+    {
+        foreach (var c in snapshot.Characters)
+        {
+            if (DiplomacySection.CanGetDropped(snapshot, c, out var carrier, out int carrierFaction))
+                yield return (c, carrier, carrierFaction);
+        }
+    }
+
+    /// <summary>
+    /// Fraction of a pick-up or sparring offer left on the server clock.
+    /// </summary>
+    internal float Remaining(WorldSnapshot snapshot, CarryOffer offer)
+    {
+        long ticks = CarryOffers.LifeTicks(player.Session.Simulation.TickSeconds);
+
+        return OfferCountdown.Fraction(offer.Expires, snapshot.Tick, ticks);
+    }
+
+    /// <summary>
+    /// The viewer's faction's open outgoing offer for <paramref name="target"/>, or null when none is open.
+    /// </summary>
+    internal CarryOffer? OutgoingFor(WorldSnapshot snapshot, CharacterId target, bool sparring = false)
+    {
+        int own = snapshot.Viewer.Faction;
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.Sparring == sparring && offer.CarrierFaction == own && offer.Target == target && offer.Expires > snapshot.Tick) return offer;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The requester can only withdraw. The recipient can also decline.
+    /// </summary>
+    internal static (string Action, bool CanDecline) Actions(WorldSnapshot snapshot, CarryOffer offer) =>
+        offer.CarrierFaction == snapshot.Viewer.Faction ? (Loc.Tr("Withdraw offer"), false) : (Loc.Tr("Accept"), true);
+
+    /// <summary>
+    /// Title and detail line for an <paramref name="offer"/> banner.
+    /// </summary>
+    internal (string Title, string Detail) Describe(WorldSnapshot snapshot, CarryOffer offer)
+    {
+        string carrier = CharacterName(snapshot, offer.Carrier, offer.CarrierName);
+        string target = CharacterName(snapshot, offer.Target, offer.TargetName);
+        if (offer.Sparring)
+        {
+            string title = offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending") : Loc.Tr("Spar until knockout");
+
+            return (title, Loc.Tr("{1} vs. {2}", carrier, target));
+        }
+
+        string? faction = player.ShownFactionName(offer.CarrierFaction);
+        string detail = string.IsNullOrEmpty(faction)
+            ? Loc.Tr("{1} wants to pick up {2}", carrier, target)
+            : Loc.Tr("{1} ({2}) wants to pick up {3}", carrier, faction, target);
+
+        return (Loc.Tr("Pick up offer"), detail);
+    }
+
+    /// <summary>
+    /// Title and detail line for a Get dropped banner when <paramref name="carried"/> is held by <paramref name="carrier"/>.
+    /// </summary>
+    internal (string Title, string Detail) DescribeCarried(CharacterSnapshot carried, CharacterSnapshot carrier, int carrierFaction)
+    {
+        string? faction = player.ShownFactionName(carrierFaction);
+        string detail = string.IsNullOrEmpty(faction)
+            ? Loc.Tr("{1} is carried by {2}", carried.Name, carrier.Name)
+            : Loc.Tr("{1} is carried by {2} ({3})", carried.Name, carrier.Name, faction);
+
+        return (Loc.Tr("Being carried"), detail);
+    }
+
+    /// <summary>
+    /// Sends <see cref="OfferPickUpCommand"/> for the viewer's selection to pick up <paramref name="target"/>.
+    /// </summary>
+    internal void Offer(CharacterId target) =>
+        player.Say(new OfferPickUpCommand([], target) { Tick = player.Session.CommandTick });
+
+    /// <summary>
+    /// Sends <see cref="ReleaseCarriedCommand"/> so <paramref name="carried"/>'s carrier drops it.
+    /// </summary>
+    internal void ReleaseCarried(CharacterId carried) =>
+        player.Say(new ReleaseCarriedCommand(carried) { Tick = player.Session.CommandTick });
+
+    /// <summary>
+    /// Withdraws a sent challenge or accepts an incoming offer.
+    /// </summary>
+    internal void Primary(CarryOffer offer)
+    {
+        if (offer.CarrierFaction == player.Session.CurrentSnapshot.Viewer.Faction) Decline(offer);
+        else Accept(offer);
+    }
+
+    /// <summary>
+    /// Accepts the displayed challenge or pick-up offer.
+    /// </summary>
+    void Accept(CarryOffer offer) =>
+        player.Say(offer.Sparring
+            ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, true, offer.Expires) { Tick = player.Session.CommandTick }
+            : new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+
+    /// <summary>
+    /// Declines or withdraws the displayed challenge or pick-up offer.
+    /// </summary>
+    internal void Decline(CarryOffer offer) =>
+        player.Say(offer.Sparring
+            ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, false, offer.Expires) { Tick = player.Session.CommandTick }
+            : new DeclinePickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+
+    /// <summary>
+    /// The live name of <paramref name="id"/> in <paramref name="snapshot"/>, falling back to <paramref name="fallback"/> when outside the stream.
+    /// </summary>
+    static string CharacterName(WorldSnapshot snapshot, CharacterId id, string fallback) =>
+        snapshot.Characters.FirstOrDefault(c => c.Id == id)?.Name is { Length: > 0 } live ? live : fallback;
+
+    #endregion
+
+    #region Faithful HUD banner
+
+    /// <summary>
+    /// Adds stacked Faithful HUD cards for open pick-up/sparring offers and carried characters eligible for Get dropped, advancing
+    /// <paramref name="nextY"/> after each card so banners never overlap.
+    /// </summary>
+    internal void AddBanner(List<UiControl> controls, ref float nextY)
+    {
+        _bannerActions.Clear();
+        var snapshot = player.Session.CurrentSnapshot;
+        if (_announced.Count > 0) _announced.RemoveWhere(k => k.Expires <= snapshot.Tick);
+
+        AddOfferBanners(controls, snapshot, ref nextY);
+        AddCarriedBanners(controls, snapshot, ref nextY);
+    }
+
+    /// <summary>
+    /// Emits up to <see cref="MaxShown"/> stacked Faithful offer cards starting at <paramref name="nextY"/>.
+    /// </summary>
+    void AddOfferBanners(List<UiControl> controls, WorldSnapshot snapshot, ref float nextY)
+    {
+        int index = 0;
+        foreach (var offer in Visible(snapshot))
+        {
+            if (index >= MaxShown) break;
+
+            if (_announced.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring))) player.InterfaceSounds.Sound("Thing_Complete");
+
+            var (title, detail) = Describe(snapshot, offer);
+            var (action, canDecline) = Actions(snapshot, offer);
+            float remaining = Remaining(snapshot, offer);
+            var captured = offer;
+            string tag = "offer" + index.ToString(CultureInfo.InvariantCulture);
+
+            EmitBannerCard(controls, ref nextY, tag, title, detail, action, canDecline, remaining,
+                () => Primary(captured), canDecline ? () => Decline(captured) : null);
+            index++;
+        }
+    }
+
+    /// <summary>
+    /// Emits up to <see cref="MaxShown"/> stacked Faithful Get dropped cards starting at <paramref name="nextY"/>.
+    /// </summary>
+    void AddCarriedBanners(List<UiControl> controls, WorldSnapshot snapshot, ref float nextY)
+    {
+        var active = new HashSet<(CharacterId Carried, CharacterId Carrier)>();
+        int index = 0;
+        foreach (var (carried, carrier, carrierFaction) in CarriedTargets(snapshot))
+        {
+            var key = (carried.Id, carried.CarriedBy);
+            active.Add(key);
+            if (index >= MaxShown) continue;
+
+            if (_announcedCarried.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+
+            var (title, detail) = DescribeCarried(carried, carrier, carrierFaction);
+            var id = carried.Id;
+            string tag = "drop" + index.ToString(CultureInfo.InvariantCulture);
+
+            EmitBannerCard(controls, ref nextY, tag, title, detail, Loc.Tr("Get dropped"), canDecline: false, remaining: 0,
+                () => ReleaseCarried(id), onDecline: null);
+            index++;
+        }
+
+        if (_announcedCarried.Count > 0) _announcedCarried.RemoveWhere(k => !active.Contains(k));
+    }
+
+    /// <summary>
+    /// Arranges one Faithful banner card at relative height <paramref name="nextY"/>, registers its button callbacks under unique names, and
+    /// advances <paramref name="nextY"/> past the card.
+    /// </summary>
+    void EmitBannerCard(List<UiControl> controls, ref float nextY, string tag, string title, string detail, string action, bool canDecline,
+        float remaining, Action onPrimary, Action? onDecline)
+    {
+        _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
+        var b = Bindings(title, detail, action, canDecline, nextY);
+        var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
+        string acceptName = BannerAcceptButton + "#" + tag;
+        string declineName = BannerDeclineButton + "#" + tag;
+        _bannerActions[acceptName] = onPrimary;
+        if (onDecline is not null) _bannerActions[declineName] = onDecline;
+
+        foreach (var c in arranged)
+        {
+            string name = c.Name switch
+            {
+                BannerAcceptButton => acceptName,
+                BannerDeclineButton => declineName,
+                _ => c.Name + "#" + tag,
+            };
+            controls.Add(c with { Name = name, Pickable = c.Name is BannerAcceptButton or BannerDeclineButton });
+            if (c.Name != BannerRoot || remaining <= 0) continue;
+
+            var r = c.Bounds;
+            var bar = new UiRect(r.X, r.Y + r.Height - 2, r.Width * remaining, 2);
+            ProgressLine.AddStrip(controls, player.UiResources, bar, "BannerCountdown#" + tag);
+        }
+
+        if (_bannerLayout.Find(BannerRoot) is { } root) nextY += root.Position.Height + FaithfulBannerGap;
+    }
+
+    /// <summary>
+    /// Binds one Faithful banner card's texts, vertical slot <paramref name="y"/>, and single- or two-button layout.
+    /// </summary>
+    UiBindings Bindings(string title, string detail, string action, bool canDecline, float y)
+    {
+        var b = new UiBindings();
+        if (_bannerLayout!.Find(BannerRoot) is { } root) b.RelativePositions[root] = root.Position with { Y = y };
+
+        b.Text[BannerTitle] = title;
+        b.Text[BannerDetail] = detail;
+        b.Text[BannerAcceptButton] = action;
+        if (!canDecline)
+        {
+            b.Hidden.Add(BannerDeclineButton);
+            if (_bannerLayout.Find(BannerAcceptButton) is { } button) b.RelativePositions[button] = button.Position with { Width = 0.37f };
+        }
+
+        b.Text[BannerDeclineButton] = Loc.Tr("Decline");
+        b.Properties[BannerTitle] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
+        b.Properties[BannerDetail] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
+
+        return b;
+    }
+
+    /// <summary>
+    /// Handles a click on any Faithful HUD offer or Get dropped card's action button; returns true when consumed.
+    /// </summary>
+    internal bool TryClickBanner(UiControl c)
+    {
+        if (!_bannerActions.TryGetValue(c.Name, out var action)) return false;
+
+        player.InterfaceSounds.Sound("General_Click");
+        action();
+        return true;
+    }
+
+    #endregion
+}

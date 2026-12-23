@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Meitou.Data.World;
 using Meitou.Simulation.Replication.Protocol;
@@ -10,14 +11,24 @@ namespace Meitou.Simulation.Replication.Hub;
 /// its faction's and seat's overlays. Runs on worker threads, one client on one thread at a time; it reads only the send's immutable segments, the
 /// client's baselines and the seat's atomically read view.
 /// </summary>
-sealed class FanOut(HubSettings settings, HubStats stats)
+sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler threads) : IDisposable
 {
     #region Run
 
     /// <summary>
+    /// Reusable worker scratch instances pooled across sends so each send avoids allocating fresh frame builders and hash sets.
+    /// </summary>
+    readonly ConcurrentBag<Worker> _workers = [];
+
+    /// <summary>
+    /// Cached parallel options for <see cref="Run"/>.
+    /// </summary>
+    readonly ParallelOptions _parallelOptions = threads.Options(settings.FanOutThreads);
+
+    /// <summary>
     /// Buffers one worker reuses across clients and the time it spent.
     /// </summary>
-    sealed class Worker : IDisposable
+    sealed class Worker
     {
         /// <summary>
         /// Rented only on sends with events.
@@ -60,13 +71,33 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         public double WorkMs { get; set; }
 
         /// <summary>
-        /// Gives the writers' buffers back.
+        /// Resets per-send state before returning to the pool.
+        /// </summary>
+        public void Reset()
+        {
+            WorkMs = 0;
+            Leaving.Clear();
+            Wanted.Clear();
+            EventZones.Clear();
+            Admitted.Clear();
+        }
+
+        /// <summary>
+        /// Returns rented writer buffers when the hub shuts down.
         /// </summary>
         public void Dispose()
         {
             Frame.Dispose();
             _eventWriter?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Returns every pooled worker's rented buffers on hub shutdown.
+    /// </summary>
+    public void Dispose()
+    {
+        while (_workers.TryTake(out var worker)) worker.Dispose();
     }
 
     /// <summary>
@@ -81,17 +112,22 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         var targets = catchUp ? clients.Where(c => IsBehind(c, send)).ToList() : clients;
         double workMs = 0;
         var gate = new object();
-        var options = new ParallelOptions { MaxDegreeOfParallelism = settings.FanOutThreads };
 
-        Parallel.ForEach(targets, options, () => new Worker(), (client, _, worker) => Serve(client, send, zones, events, catchUp, worker), worker =>
+        Parallel.ForEach(targets, _parallelOptions, RentWorker, (client, _, worker) => Serve(client, send, zones, events, catchUp, worker), worker =>
         {
             lock (gate) workMs += worker.WorkMs;
-            worker.Dispose();
+            worker.Reset();
+            _workers.Add(worker);
         });
 
         stats.FanOutWork.Add(workMs);
         stats.FanOutWall.Add(HubStats.MsSince(start));
     }
+
+    /// <summary>
+    /// Rents a pooled worker or creates a new one when the pool is empty.
+    /// </summary>
+    Worker RentWorker() => _workers.TryTake(out var worker) ? worker : new Worker();
 
     /// <summary>
     /// Whether <paramref name="client"/> lacks <paramref name="send"/>: it needs a resync, or its last frame was of an older send.

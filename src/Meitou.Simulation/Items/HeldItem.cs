@@ -121,7 +121,8 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
             => new(held.Item.Record, held.Item.Name, held.Item.MaterialId, held.Item.Type, held.Item.EquipmentSection, held.Item.Quantity,
         held.Item.Width, held.Item.Height, held.Item.ChargeFraction, held.From, held.Item.Contents?.Items.Count ?? -1)
     {
-        WornOnlyBy = held.Item.WornOnlyBy, WornNeverBy = held.Item.WornNeverBy, Colour = held.Item.ColourId, Rotated = held.Item.Rotated,
+        WornOnlyBy = held.Item.WornOnlyBy, WornNeverBy = held.Item.WornNeverBy, Colour = held.Item.ColourId,
+        DyeEnabled = held.Item.DyeEnabled, Rotated = held.Item.Rotated,
         AttachSlot = held.Item.AttachSlot, ModTag = held.Item.ModTag, Tags = held.Item.Tags,
     };
 
@@ -140,6 +141,11 @@ public sealed record HeldItemView(string Record, string Name, string Material, D
     /// The COLOR_DATA it is dyed with (<see cref="ItemInstance.ColourId"/>).
     /// </summary>
     public string Colour { get; init; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
     /// <summary>
     /// The held item's attach slot (<see cref="ItemInstance.AttachSlot"/>): the equipment sections of that type take it.
     /// </summary>

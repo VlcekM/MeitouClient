@@ -8,8 +8,8 @@ namespace Meitou.Game.Host.Cameras;
 /// The free camera (the game's <c>toggle_fps_camera</c>, docs/formats/camera.md: flies with a velocity, only kept a little above the ground, no
 /// ceiling found; Observed). Everything about its feel is an engine choice: the velocity follows the wished direction (along the view for forward and
 /// back, sideways, straight up and down) with an exponential response; the base speed (<see cref="CameraSettings.FreeSpeed"/>) is independent of
-/// height above the ground and multiplied by <see cref="SpeedScale"/> that the wheel sets as the game's does (in steps of a quarter doubling, so
-/// scrolling back always lands on 100%); the eye is kept <see cref="CameraSettings.FreeClearance"/> above the ground under it. The mouse and the
+/// height above the ground and multiplied by the wheel's <see cref="SpeedScale"/> and doubled while Shift is held.
+/// The eye is kept <see cref="CameraSettings.FreeClearance"/> above the ground under it. The mouse and the
 /// rotate and pitch keys turn the view, eased with <see cref="CameraSettings.FreeLookResponse"/> when <see cref="CameraSettings.Smoothing"/> is on;
 /// pitch is limited to +-1.5 radians as in the viewer.
 /// </summary>
@@ -20,13 +20,17 @@ public sealed class FreeCamera
     /// </summary>
     const float PitchLimit = 1.5f;
     /// <summary>
-    /// Wheel notches per doubling of <see cref="SpeedScale"/>.
+    /// Wheel notches per doubling below 1000%.
     /// </summary>
     const int StepsPerDoubling = 4;
     /// <summary>
-    /// The most notches either way from 100%: 16 is 1/16 to 16 times.
+    /// The first quarter-doubling past 10x lands on 10x instead. Five more half-doublings reach the 50x cap.
     /// </summary>
-    const int MaxSpeedStep = 16;
+    const int FastStep = 14, MaxSpeedStep = FastStep + 5;
+    /// <summary>
+    /// Four doublings below the base speed.
+    /// </summary>
+    const int MinSpeedStep = -4 * StepsPerDoubling;
     /// <summary>
     /// How long <see cref="SpeedShown"/> stays true after the last change, seconds.
     /// </summary>
@@ -41,7 +45,7 @@ public sealed class FreeCamera
     /// </summary>
     readonly CameraSettings _settings;
     /// <summary>
-    /// Whole wheel notches from 100%, between -<see cref="MaxSpeedStep"/> and <see cref="MaxSpeedStep"/>.
+    /// Whole wheel notches from 100%, between <see cref="MinSpeedStep"/> and <see cref="MaxSpeedStep"/>.
     /// </summary>
     int _speedStep;
     /// <summary>
@@ -131,9 +135,11 @@ public sealed class FreeCamera
     public Vector3 Forward => -new Vector3(MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch), MathF.Cos(Pitch) * MathF.Cos(Yaw));
 
     /// <summary>
-    /// The wheel's multiplier of <see cref="Speed"/>: 2^(notches / 4), exactly 1 at no notches.
+    /// The wheel's multiplier of <see cref="Speed"/> before Shift, with two notches per doubling above 1000%.
     /// </summary>
-    public float SpeedScale => MathF.Pow(2, _speedStep / (float)StepsPerDoubling);
+    public float SpeedScale => _speedStep < FastStep
+        ? MathF.Pow(2, _speedStep / (float)StepsPerDoubling)
+        : MathF.Min(50, 10 * MathF.Pow(2, (_speedStep - FastStep) / 2f));
     /// <summary>
     /// Whether the wheel changed <see cref="SpeedScale"/> within the last 3 seconds (the host shows it then).
     /// </summary>
@@ -244,15 +250,24 @@ public sealed class FreeCamera
         flat = flat.LengthSquared() < 1e-6f ? new Vector3(-MathF.Sin(Yaw), 0, -MathF.Cos(Yaw)) : Vector3.Normalize(flat);
         var side = Vector3.Cross(flat, Vector3.UnitY);
         var wish = f * fwd + side * right + Vector3.UnitY * up;
-        float factor = Photo is { } p
-            ? (a.Input.IsDown(Key.LeftShift) || a.Input.IsDown(Key.RightShift) ? p.FastFactor : 1)
-                * (a.Input.IsDown(Key.LeftControl) || a.Input.IsDown(Key.RightControl) ? p.SlowFactor : 1)
-            : SpeedScale;
-        var target = wish.LengthSquared() > 1e-6f ? Vector3.Normalize(wish) * Speed * factor : Vector3.Zero;
+        var target = wish.LengthSquared() > 1e-6f ? Vector3.Normalize(wish) * Speed * FlightFactor(a) : Vector3.Zero;
 
         Velocity = Vector3.Lerp(Velocity, target, 1 - MathF.Exp(-_settings.FreeResponse * dt));
         (_x, _y, _z) = (_x + (double)Velocity.X * dt, _y + (double)Velocity.Y * dt, _z + (double)Velocity.Z * dt);
         KeepAboveGround();
+    }
+
+    /// <summary>
+    /// Applies Shift after the wheel cap. Photo mode has its own fast and slow modifiers.
+    /// </summary>
+    float FlightFactor(ActionState a)
+    {
+        bool shift = a.Input.IsDown(Key.LeftShift) || a.Input.IsDown(Key.RightShift);
+        if (Photo is not { } photo) return SpeedScale * (shift ? 2 : 1);
+
+        bool control = a.Input.IsDown(Key.LeftControl) || a.Input.IsDown(Key.RightControl);
+
+        return (shift ? photo.FastFactor : 1) * (control ? photo.SlowFactor : 1);
     }
 
     /// <summary>
@@ -314,7 +329,7 @@ public sealed class FreeCamera
         if (notches == 0) return;
 
         _wheelRest -= notches;
-        _speedStep = Math.Clamp(_speedStep + notches, -MaxSpeedStep, MaxSpeedStep);
+        _speedStep = Math.Clamp(_speedStep + notches, MinSpeedStep, MaxSpeedStep);
         _speedShownLeft = SpeedShownSeconds;
     }
 

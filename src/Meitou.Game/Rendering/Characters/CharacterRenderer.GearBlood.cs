@@ -224,8 +224,7 @@ internal sealed partial class CharacterRenderer
         if (!GearBlood.Enabled) return;
 
         if (!_weaponBlood.TryGetValue(key, out var w)) _weaponBlood[key] = w = new WeaponBlood();
-        double now = SoakClock?.Invoke() ?? _poseSeconds;
-        StepWeaponBlood(w, now, false);
+        StepWeaponBlood(w, SoakNow, false);
         var fresh = new Vector3((colour >> 16 & 255) / 255f, (colour >> 8 & 255) / 255f, (colour & 255) / 255f);
         float gain = GearBlood.Gain(splash);
 
@@ -263,6 +262,24 @@ internal sealed partial class CharacterRenderer
     }
 
     /// <summary>
+    /// The blood on the live characters' weapons and worn items this frame: one after another, as both are kept in lists by key that a character may
+    /// enter or leave. Nothing to do while the switch is off and no stain is left to forget. After the pose jobs filled the characters in.
+    /// </summary>
+    void BloodyGear()
+    {
+        if (!GearBlood.Enabled && _wornStain.Count == 0) return;
+
+        for (int n = 0; n < _characterCount; n++)
+        {
+            ref var l = ref _live[n];
+            if (l.PortraitOnly) continue;
+
+            WeaponBloodOf(ref l);
+            WornStainOf(ref l);
+        }
+    }
+
+    /// <summary>
     /// The blood the character's worn items show this frame (<see cref="Live.WornBlood"/>): the stain they keep on each part. New blood from the
     /// wound under them soaks in over <see cref="GearBlood.SoakSeconds"/>; the stain stays when the wound heals, and washes off wading, in rain and
     /// with time. The body's own blood is not lowered: it is the wound's.
@@ -276,15 +293,14 @@ internal sealed partial class CharacterRenderer
             return;
         }
 
-        double now = SoakClock?.Invoke() ?? _poseSeconds;
         if (!_wornStain.TryGetValue(l.Key, out var stain))
         {
             if (l.Blood == 0) return;
-            _wornStain[l.Key] = stain = new WornStain { At = now };
+            _wornStain[l.Key] = stain = new WornStain { At = _soakSeconds };
         }
 
         float depth = 1.1f * (Meitou.Data.World.WorldWater.Height - l.World.Translation.Y);
-        StepWornStain(stain, l.Blood, now, depth > GearBlood.WadeReach);
+        StepWornStain(stain, l.Blood, _soakSeconds, depth > GearBlood.WadeReach);
         if (l.Blood == 0 && !stain.Any)
         {
             _wornStain.Remove(l.Key);
@@ -345,9 +361,8 @@ internal sealed partial class CharacterRenderer
         l.GearColour = l.GearAmounts = 0;
         if (!GearBlood.Enabled || !_weaponBlood.TryGetValue(l.Key, out var w)) return;
 
-        double now = SoakClock?.Invoke() ?? _poseSeconds;
         float depth = 1.1f * (Meitou.Data.World.WorldWater.Height - l.World.Translation.Y);
-        StepWeaponBlood(w, now, depth > GearBlood.WaterReach);
+        StepWeaponBlood(w, _soakSeconds, depth > GearBlood.WaterReach);
         if (w.Amount <= 0.004f)
         {
             _weaponBlood.Remove(l.Key);
@@ -366,7 +381,7 @@ internal sealed partial class CharacterRenderer
     public List<(long Key, float Amount, float Wet, Vector3 Colour, bool Back)> WeaponBloodNow()
     {
         var list = new List<(long, float, float, Vector3, bool)>();
-        double now = SoakClock?.Invoke() ?? _poseSeconds;
+        double now = SoakNow;
         foreach (var (key, w) in _weaponBlood)
         {
             StepWeaponBlood(w, now, false);
@@ -384,23 +399,27 @@ internal sealed partial class CharacterRenderer
         _weaponBlood[key] = new WeaponBlood { Amount = amount, Wet = wet, Colour = colour, Back = back, Restored = true };
 
     /// <summary>
-    /// The matrix an instance of <paramref name="part"/> is drawn with and its extra flags: a worn item that takes blood gets the body's amounts in
-    /// the matrix's w (as the body does), a weapon's blade its colour and amounts (in the low 16 bits of the w of rows 0 to 2: a glow takes
-    /// the high byte).
+    /// Puts the blood of a part that takes it into its draw row: a worn item gets the body's amounts in the matrix's w (as the body does), a
+    /// weapon's blade its colour and amounts (in the low 16 bits of the w of rows 0 to 2: a glow takes the high byte) and the flag for them.
     /// </summary>
-    static Matrix4x4 GearModel(AssetPart part, in Live l, Matrix4x4 model, ref uint flags)
+    static void PutGearBlood(in PartRow part, in Live l, ref CharInstance row)
     {
-        if (!GearBlood.Enabled || !part.Material.GearBlood) return model;
-        if (part.Shared) return WithBlood(model, l.WornBlood);
+        if (!GearBlood.Enabled || !part.Is(PartTraits.GearBlood)) return;
 
-        bool back = part.Shown is WeaponShown.BackDrawn or WeaponShown.BackSheathed;
-        if (l.GearAmounts == 0 || part.Shown != WeaponShown.Always && back != l.GearBack) return model;
+        if (part.Shared)
+        {
+            PutBlood(ref row.Model, l.WornBlood);
+            return;
+        }
 
-        flags |= CharacterShaders.WeaponBlood;
+        var weapon = part.Showing.Weapon;
+        bool back = weapon is WeaponShown.BackDrawn or WeaponShown.BackSheathed;
+        if (l.GearAmounts == 0 || weapon != WeaponShown.Always && back != l.GearBack) return;
+
+        row.Flags |= CharacterShaders.WeaponBlood;
         uint colour = (uint)l.GearColour;
-        model.M14 = colour & 0xFFFF;
-        model.M24 = l.GearAmounts;
-        model.M34 = colour >> 16;
-        return model;
+        row.Model.M14 = colour & 0xFFFF;
+        row.Model.M24 = l.GearAmounts;
+        row.Model.M34 = colour >> 16;
     }
 }

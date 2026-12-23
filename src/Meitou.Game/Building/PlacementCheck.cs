@@ -57,6 +57,11 @@ public sealed record QueuedGhost(
 public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor, string? Level = null, bool Owned = false)
 {
     /// <summary>
+    /// Horizontal reference of the supporting building for local snapping.
+    /// </summary>
+    internal BuildGrid Grid { get; init; } = BuildGrid.World;
+
+    /// <summary>
     /// A level building that is a ruin now.
     /// </summary>
     public bool Destroyed { get; init; }
@@ -70,6 +75,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     /// The height of the building's ceiling over the floor point, null when nothing is over it (what a <c>ceiling placement</c> ghost hangs from).
     /// </summary>
     public float? Ceiling { get; init; }
+
+    /// <summary>
+    /// Whether the building covers this floor point from above (<see cref="InteriorVolume.Covered"/>): true indoors, false on an open
+    /// roof or roofless deck. Defaults to true when unknown.
+    /// </summary>
+    public bool Covered { get; init; } = true;
 
     /// <summary>
     /// The floor surface's upward normal under the ghost's origin (the original's one indoor slope ray); null when it is not known.
@@ -94,6 +105,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     public Func<float, float, float?>? FloorY { get; init; }
 
     /// <summary>
+    /// The supporting floor surface directly under a world point (floors, stairs, or terrain for interior-terrain buildings); null when none or
+    /// unknown.
+    /// </summary>
+    internal Func<Vector3, float?>? SupportY { get; init; }
+
+    /// <summary>
     /// The parent the placed building records: the site's id, or the level building's instance id.
     /// </summary>
     public string Parent => Level ?? Building;
@@ -111,6 +128,11 @@ public readonly record struct ObjectSurface(Vector3 Normal, Vector3 Up);
 /// </summary>
 public sealed class PlacementServices
 {
+    /// <summary>
+    /// The supporting floor and structural collision of a queued or snapped preview's parent (site id or level instance id near the ghost).
+    /// </summary>
+    internal Func<string, Vector3, int, GhostFloor?> ParentFloor { get; init; } = (_, _, _) => null;
+
     /// <summary>
     /// The ground height at (x, z).
     /// </summary>
@@ -244,6 +266,11 @@ public sealed class PlacementServices
     /// The code mods' placement rules: the text of a mod's refusal of a ghost the game itself allows, else null. Null when no mod has a rule.
     /// </summary>
     public Func<PlacementQuery, string?>? Refuse { get; init; }
+
+    /// <summary>
+    /// Whether the server's <c>--no-road-building</c> rule blocks an exterior building at the X/Z point. Null when roads are unrestricted.
+    /// </summary>
+    public Func<Vector2, bool>? RoadBlocked { get; init; }
 }
 
 /// <summary>
@@ -355,7 +382,7 @@ public static class PlacementCheck
     /// How far above the floor and below its top the ghost's footprint is tested against the building's structure (engine choice): the floor it stands
     /// on and a ceiling it hangs from touch it there.
     /// </summary>
-    const float StructureClearance = 2;
+    internal const float StructureClearance = 2;
     /// <summary>
     /// How far a wall may reach into the ghost's footprint before it blocks (engine choice): furniture set flush against a wall stays placeable.
     /// </summary>
@@ -414,11 +441,14 @@ public static class PlacementCheck
     public static PlacementFailure Evaluate(PlacementQuery q) => Evaluate(q, out _);
 
     /// <summary>
-    /// Whether <paramref name="failure"/> keeps the ghost from standing: any reason but None, unless a mod's rule lifts it (never the town block).
+    /// Whether <paramref name="failure"/> keeps the ghost from standing: any reason but None, unless a mod's rule lifts it (never the town or road
+    /// block).
     /// </summary>
     static bool Refused(PlacementQuery q, PlacementFailure failure) =>
         failure != PlacementFailure.None
-        && (failure == PlacementFailure.TooCloseToTown || q.Services.Waive is not { } waive || !waive(q, failure));
+        && (failure is PlacementFailure.TooCloseToTown or PlacementFailure.TooCloseToRoad
+            || q.Services.Waive is not { } waive
+            || !waive(q, failure));
 
     /// <summary>
     /// The game's own first reason the ghost cannot stand, in the original's order (town, ownership, resources, incomplete site, the centre, inside
@@ -439,6 +469,9 @@ public static class PlacementCheck
         // A carrier's floor is the player's own wherever it stands (Meitou): no town's ground.
         var town = q.Carrier is null ? PlacementRules.TownBlock(b, at, q.Towns, q.PlayerFactionId, mayBuildIn) : PlacementFailure.None;
         if (Refused(q, town)) return town;
+
+        if (q.Carrier is null && PlacementRules.BlocksRoad(b, mayBuildIn) && q.Services.RoadBlocked?.Invoke(at) == true)
+            return PlacementFailure.TooCloseToRoad;
 
         var hull = Hull(q);
         // On a floor or a building's snap node: a level building we may build in, or a finished site.
@@ -461,8 +494,12 @@ public static class PlacementCheck
         if (parent is null && q.Carrier is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
             return PlacementFailure.MustBeInside;
 
-        // A rain collector may not stand on a building's floor; a roof or wall top (a raised surface outside the rooms) is outside.
-        if (q.On is not null && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
+        // A house stands on its own ground, never on or in another building (engine, #2547).
+        if (parent is not null && PlacementRules.IsHouse(b) && Refused(q, PlacementFailure.HouseOnBuilding))
+            return PlacementFailure.HouseOnBuilding;
+
+        // A rain collector may not stand on a covered indoor floor; an open roof or wall top is outside.
+        if (q.On is { Covered: true } && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
             return PlacementFailure.MustBeOutside;
 
         var overlap = HullBlock(q, hull, at, parent);
@@ -772,7 +809,7 @@ public static class PlacementCheck
     /// Whether <paramref name="cuts"/> finds something in the prism of <paramref name="hull"/> from <paramref name="bottom"/> to
     /// <paramref name="top"/>; false when it is not known or the prism is empty.
     /// </summary>
-    static bool Cuts(Func<FootprintPrism, float, bool>? cuts, Vector2[] hull, float bottom, float top) =>
+    internal static bool Cuts(Func<FootprintPrism, float, bool>? cuts, Vector2[] hull, float bottom, float top) =>
         cuts is not null && top > bottom && cuts(new FootprintPrism(hull, bottom, top), StructureTolerance);
 
     /// <summary>

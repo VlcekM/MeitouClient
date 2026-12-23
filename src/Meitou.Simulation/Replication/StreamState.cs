@@ -9,6 +9,17 @@ namespace Meitou.Simulation.Replication;
 internal sealed class StreamState : ReplicationStream
 {
     /// <summary>
+    /// Shared empty character delta bytes (zero leaves, zero records).
+    /// </summary>
+    static readonly byte[] EmptyCharacters = [0, 0];
+
+    /// <summary>
+    /// Scratch writer for assembling stream payloads, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static WireWriter? s_write;
+
+    /// <summary>
     /// The delta when there is a previous send. The first send uses the keyframe.
     /// </summary>
     readonly byte[]? _delta;
@@ -24,9 +35,23 @@ internal sealed class StreamState : ReplicationStream
     public ElementList?[] Collections { get; }
 
     /// <summary>
+    /// The value each member had (cleared once a newer send supersedes this one so slow clients holding this baseline do not pin old snapshots).
+    /// </summary>
+    object?[]? _values;
+
+    /// <summary>
     /// The value each member had (the object, for the next send to see it is the same one).
     /// </summary>
-    public object?[] Values { get; }
+    public object?[] Values => _values ?? [];
+
+    /// <summary>
+    /// Releases retained snapshot object references once this stream is no longer the immediate previous send.
+    /// </summary>
+    internal void DetachSources()
+    {
+        _values = null;
+        for (int i = 0; i < Sets.Length; i++) Sets[i].DetachSources();
+    }
 
     /// <summary>
     /// The value of each member's gate (a revision) when the bytes were made.
@@ -63,7 +88,7 @@ internal sealed class StreamState : ReplicationStream
         Lists = lists;
         Members = members.Bytes;
         Collections = members.Collections;
-        Values = members.Values;
+        _values = members.Values;
         GateValues = members.Gates;
         Sets = sets;
         Preamble = preamble;
@@ -112,7 +137,8 @@ internal sealed class StreamState : ReplicationStream
     byte[] MakeDelta(StreamState previous, Action<WireWriter, bool>? preamble, bool preambleChanged, bool rebased)
     {
         ulong mask = MembersMask(previous);
-        var setDeltas = new byte[Sets.Length + Lists.Length][];
+        int tailCount = Sets.Length + Lists.Length;
+        byte[][] setDeltas = tailCount > 0 ? new byte[tailCount][] : [];
         var collectionDeltas = CollectionDeltas(previous, mask);
         bool changed = mask != 0 || preambleChanged;
 
@@ -136,17 +162,20 @@ internal sealed class StreamState : ReplicationStream
     /// </summary>
     byte[]?[] CollectionDeltas(StreamState previous, ulong mask)
     {
-        var deltas = new byte[]?[Members.Length];
+        if (mask == 0) return [];
 
-        for (int i = 0; i < deltas.Length; i++)
+        byte[]?[]? deltas = null;
+
+        for (int i = 0; i < Members.Length; i++)
         {
             if ((mask & (1UL << i)) == 0 || Collections[i] is not { } elements) continue;
 
+            deltas ??= new byte[]?[Members.Length];
             deltas[i] = previous.Collections[i] is { } before ? elements.WriteDelta(before) : elements.WriteKeyframe();
             if (deltas[i]!.Length == 0) deltas[i] = elements.WriteUnchanged();
         }
 
-        return deltas;
+        return deltas ?? [];
     }
 
     /// <summary>
@@ -154,7 +183,8 @@ internal sealed class StreamState : ReplicationStream
     /// </summary>
     byte[] Write(bool keyframe, Action<WireWriter, bool>? preamble, ulong mask, byte[][] setDeltas, byte[]?[] collectionDeltas)
     {
-        using var w = new WireWriter(1024);
+        var w = s_write ??= new WireWriter(1024);
+        w.Reset();
         w.WriteByte(keyframe ? (byte)1 : (byte)0);
         preamble?.Invoke(w, keyframe);
         w.WriteVarUInt(mask);
@@ -167,7 +197,7 @@ internal sealed class StreamState : ReplicationStream
         for (int i = 0; i < Sets.Length; i++)
         {
             var bytes = keyframe ? CharSetCodec.WriteKeyframe(Sets[i]) : setDeltas[i];
-            w.WriteBytes(bytes.Length > 0 ? bytes : [0, 0]);
+            w.WriteBytes(bytes.Length > 0 ? bytes : EmptyCharacters);
         }
 
         for (int i = 0; i < Lists.Length; i++)

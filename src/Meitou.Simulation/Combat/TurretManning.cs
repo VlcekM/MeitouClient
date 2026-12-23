@@ -390,22 +390,23 @@ sealed class TurretManning
     {
         var table = world.Characters;
         foreach (var t in _turrets.Values) t.Manned = false;
-        for (int i = 0; i < table.HighWater; i++)
-            if (table.Cold(i) is { IsPlayer: true }) FindGunner(world, table, i);
-        for (int i = 0; i < table.HighWater; i++)
-            if (table.Cold(i) is { IsPlayer: false }) FindGunner(world, table, i);
+        foreach (int i in table.Slots(ColdColumn.Player))
+            if (table.Cold(i) is { IsPlayer: true } cold) FindGunner(world, table, i, cold);
+
+        // Include former gunners until their gun and hand have both cleared, even after they lose their AI post.
+        foreach (int i in table.Slots(ColdColumn.Turret))
+            if (table.Cold(i) is { IsPlayer: false } cold) FindGunner(world, table, i, cold);
     }
 
     /// <summary>
-    /// Sets the turret a character mans this tick (its <see cref="CharacterCold.Gunning"/>), creating the turret's state on its first manning.
+    /// Sets the turret character <paramref name="i"/> (<paramref name="cold"/>) mans this tick (its <see cref="CharacterCold.Gunning"/>), creating
+    /// the turret's state on its first manning.
     /// </summary>
-    void FindGunner(World world, CharacterTable table, int i)
+    void FindGunner(World world, CharacterTable table, int i, CharacterCold cold)
     {
-        var cold = table.Cold(i);
-        if (cold is null) return;
-
-        cold.Gunning = null;
-        if (table.Previous[i].Velocity.Length() > HandKeptBelow) cold.TurretHand = null;
+        cold.Gunning = cold.ModGun;
+        if (cold.TurretHand is not null && table.Previous[i].Velocity.LengthSquared() > HandKeptBelow * HandKeptBelow)
+            cold.TurretHand = null;
         if (!table.Next[i].Alive || Manning(world, i, cold) is not { } post) return;
 
         if (!_turrets.TryGetValue(post.Key, out var t))

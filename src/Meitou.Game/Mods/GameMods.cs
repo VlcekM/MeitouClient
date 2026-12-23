@@ -80,6 +80,19 @@ sealed class GameMods(GameHost host)
     /// The epoch of the world the mods' trails were kept for; a new world drops them.
     /// </summary>
     long _trailsFor;
+    /// <summary>
+    /// The epoch of the world the mods' terrain decals were queued for; a new world drops them.
+    /// </summary>
+    long _decalsFor = -1;
+    /// <summary>
+    /// The epoch of the world the mods' tracers were queued for; a new world drops them.
+    /// </summary>
+    long _tracersFor = -1;
+    /// <summary>
+    /// The epoch of the world and the <see cref="Simulation.WorldSnapshot.BuildingsRevision"/> the building event feed last diffed; a new world
+    /// seeds it again.
+    /// </summary>
+    (long Epoch, long Built) _buildingEventsAt = (-1, -1);
 
     /// <summary>
     /// The enabled mods' names and folders, in load order, read once (<see cref="EnabledModFolders"/>).
@@ -227,7 +240,7 @@ sealed class GameMods(GameHost host)
     {
         // The world's body options were made from the config before this, so settings taken in from a mod reach them here.
         _builtInNotices = BuiltInMods.Adopt(host.Config, host.Install);
-        Meitou.Game.Settings.BodyRates.Apply(host.Config, data.BodyOptions);
+        Meitou.Game.Settings.BodyRates.Apply(host.Config, data.BodyOptions, includeLimits: !host.GameOptions.Server);
 
         if (host.DataPhase?.Mods is { } prepared) StartPrepared(prepared, host.DataPhase.Enabled, db, data);
         else LoadMods(db, data);
@@ -279,6 +292,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
 
         // No mod was found with a data phase, so an entry that is one anyway has it where the scan cannot see it.
@@ -299,6 +313,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
         KeepModSettings(prepared);
     }
@@ -396,18 +411,19 @@ sealed class GameMods(GameHost host)
         Lua?.AttachUi(ui);
         if (Mods is null) return;
         Mods.RegisterUi((extension, folder, texts) => ui.RegisterUiExtension(extension, folder, texts));
-        if (ui.HudComposer is { } composer) Mods.RegisterMeitouUi(composer.ModHost);
+        ui.ConnectModHud(Mods.RegisterMeitouUi);
         Mods.AttachInterface(new Game.Ui.PlayerModInterface(ui));
         if (!Mods.Objects.IsEmpty) ui.ModObjects = Mods.Objects;
         if (Mods.ArrangesFactionList) ui.FactionWindow.ArrangeList = Mods.ArrangeFactionList;
         if (Mods.JobTypeTexts.Count > 0) ui.OrdersPanel.JobTypeTexts = Mods.JobTypeTexts;
         if (Mods.JobTypeLabels.Count > 0) ui.OrdersPanel.JobTypeLabels = Mods.JobTypeLabels;
+        if (Mods.StatsContent.Any) ui.ModStats = Mods.StatsContent;
         foreach (var notice in Mods.Notices) ui.Notice(notice, true);
     }
 
     /// <summary>
-    /// Once a frame before the draw, in both loops (after the blood, the trails and the wakes): the mods' hits, frames, projectiles, effects, trails
-    /// and glows, a pending write of their settings, and their faults' notices.
+    /// Once a frame before the draw, in both loops (after the blood, the trails and the wakes): the mods' hits, frames, projectiles, building events,
+    /// effects, trails, terrain decals, tracers and glows, a pending write of their settings, and their faults' notices.
     /// </summary>
     internal void UpdateModsFrame()
     {
@@ -415,8 +431,11 @@ sealed class GameMods(GameHost host)
         UpdateModHits();
         UpdateModFrames();
         UpdateModProjectiles();
+        UpdateModBuildingEvents();
         UpdateModEffects();
         UpdateModTrails();
+        UpdateModDecals();
+        UpdateModTracers();
         UpdateModGlows();
         WriteModSettings();
         UpdateModFaults();
@@ -511,6 +530,70 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
+    /// Once a frame: drains code mods' display-only terrain decals into <see cref="Effects.BloodDecals.DecalStore"/> (docs/modding.md "Terrain
+    /// decals"); without the store (the Blood setting off) they are dropped, so the queue does not stay full. A new world drops the old one's.
+    /// </summary>
+    void UpdateModDecals()
+    {
+        if (Mods is null) return;
+
+        var decals = Mods.Decals;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_decalsFor != epoch)
+        {
+            _decalsFor = epoch;
+            decals.Clear();
+        }
+        if (decals.Count == 0) return;
+
+        if (host.BloodDecals?.DecalStore is { } store) decals.Drain(store);
+        else decals.Clear();
+    }
+
+    /// <summary>
+    /// Once a frame, after the bolts' tracers: drains code mods' display-only tracer streaks into
+    /// <see cref="Rendering.Particles.ParticleRenderer.Tracers"/> (docs/modding.md "Tracers"); without the particles they are dropped, so the queue
+    /// does not stay full. A new world drops the old one's.
+    /// </summary>
+    void UpdateModTracers()
+    {
+        if (Mods is null) return;
+
+        var tracers = Mods.Tracers;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_tracersFor != epoch)
+        {
+            _tracersFor = epoch;
+            tracers.Clear();
+        }
+        if (tracers.Count == 0) return;
+
+        if (host.Gpu?.Particles is { } particles) tracers.Drain(particles.Tracers);
+        else tracers.Clear();
+    }
+
+    /// <summary>
+    /// Once a frame: diffs <see cref="Simulation.WorldSnapshot.Buildings"/> when <c>BuildingsRevision</c> changes and notifies
+    /// <see cref="ModContext.AddBuildingEventFeed"/> subscribers (docs/modding.md "Building event feed").
+    /// </summary>
+    void UpdateModBuildingEvents()
+    {
+        if (Mods is not { BuildingEvents.Any: true } mods || host.Session is not { } session) return;
+
+        var snapshot = session.CurrentSnapshot;
+        var at = (Epoch: session.Epoch, Built: snapshot.BuildingsRevision);
+        if (at.Epoch != _buildingEventsAt.Epoch)
+        {
+            mods.BuildingEvents.Reset();
+            _buildingEventsAt = (at.Epoch, -1);
+        }
+        if (at.Built == _buildingEventsAt.Built) return;
+
+        _buildingEventsAt = at;
+        mods.BuildingEvents.Advance(snapshot.Buildings);
+    }
+
+    /// <summary>
     /// Once a frame: ages the mods' glows by the game clock (pause and game speed hold and hasten them) and hands them to the character
     /// renderer by draw key (docs/modding.md "Glow"). Nothing without code mods; a new world drops the old world's glows.
     /// </summary>
@@ -520,15 +603,17 @@ sealed class GameMods(GameHost host)
 
         var glows = Mods.Glows;
         long epoch = host.Session?.Epoch ?? 0;
-        double now = host.Session?.Clock.GameSeconds ?? 0;
+        double now = host.Session?.ShownGameSeconds ?? 0;
         if (_glowsFor.Epoch != epoch)
         {
             _glowsFor = (epoch, now);
             glows.Clear();
+            Game.Rendering.Characters.CharacterSurfaceHooks.ClearValues();
         }
         glows.Advance((float)Math.Clamp(now - _glowsFor.Seconds, 0, 1));
         _glowsFor.Seconds = now;
         ShowGlows(glows);
+        ShowSurfaceValues();
     }
 
     /// <summary>
@@ -552,6 +637,22 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
+    /// Puts this frame's surface hook values (<c>CharacterSurface.SetValue</c>) into the character renderer's table, by draw key.
+    /// </summary>
+    void ShowSurfaceValues()
+    {
+        if (host.Gpu?.Characters is not { } crowd) return;
+
+        crowd.SurfaceValues.Clear();
+        foreach (var (key, value) in Game.Rendering.Characters.CharacterSurfaceHooks.Values)
+        {
+            long draw = host.Characters.DrawKey(key.Character);
+            if (!crowd.SurfaceValues.TryGetValue(draw, out var values)) crowd.SurfaceValues[draw] = values = [];
+            values[(key.Hook, key.Slot)] = value;
+        }
+    }
+
+    /// <summary>
     /// Once a frame: a notice for each mod system the world stopped after a fault (docs/modding.md "Tick systems") and one for each mod that
     /// failed anywhere as built for another version of the game (<see cref="Content.CodeModFaults.Tell"/>).
     /// </summary>
@@ -569,8 +670,7 @@ sealed class GameMods(GameHost host)
     /// This build's nearest game tag (<c>v*</c>, Meitou.Game.csproj) as a version for <c>gameVersion</c> ranges; null for a build without one (no git
     /// history), which passes every range.
     /// </summary>
-    internal static Content.CodeModVersion? RunningVersion() =>
-        Content.CodeModVersion.TryParse(BuildVersion.Tag.TrimStart('v'), out var version) ? version : null;
+    internal static Content.CodeModVersion? RunningVersion() => Content.CodeModVersion.OfTag(BuildVersion.Tag);
 
     /// <summary>
     /// The code mods running (none without code mods), tagged with this build's version.
@@ -578,12 +678,14 @@ sealed class GameMods(GameHost host)
     Content.CodeModEnvironment CurrentModEnvironment() => Mods?.Environment(BuildVersion.Tag) ?? new(BuildVersion.Tag, []);
 
     /// <summary>
-    /// The save data of the world's mod systems and the code mods running (<c>meitou-mods/environment.json</c>) into the save being captured; between
-    /// ticks. A game without code mods writes the environment only over a save that had one, so it then records that none run.
+    /// The save data of the world's mod systems and of the Lua mods, and the code mods running (<c>meitou-mods/environment.json</c>), into the save
+    /// being captured; between ticks. A game without code mods writes the environment only over a save that had one, so it then records that none
+    /// run.
     /// </summary>
     internal void CaptureModData(World world, Data.Save.SaveGame game)
     {
         Mods?.CaptureSaveData(world, game.ModData);
+        Lua?.CaptureSaveData(world, game.ModData);
         if (Mods is not null || game.ModEnvironment is not null || host.Saves.LoadedSave?.Source.ModEnvironment is not null)
             game.ModEnvironment = CurrentModEnvironment().ToJson();
     }
@@ -641,6 +743,7 @@ sealed class GameMods(GameHost host)
         {
             mods.Navigation.Nav ??= () => host.Nav;
             if (host.Session is WorldSession local) local.World.NavShapes = mods.Navigation;
+            host.Characters.Motions.Clear();
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }
@@ -674,6 +777,12 @@ sealed class GameMods(GameHost host)
     /// The save's mod data into the systems of the world just loaded from it; between ticks, before the first.
     /// </summary>
     internal void RestoreModData(World world, Data.Save.SaveGame save) => Mods?.RestoreSaveData(world, save.ModData);
+
+    /// <summary>
+    /// The save's Lua mod data to the Lua mods, once the world loaded from it is the session's: their scripts outlive a world, so a load that
+    /// fails must not reach them. Between ticks, before the first.
+    /// </summary>
+    internal void RestoreLuaData(World world, Data.Save.SaveGame save) => Lua?.RestoreSaveData(world, save.ModData);
 
     /// <summary>
     /// The squads of the world just loaded that a code mod made autonomous or kept out of the faction size count, when that mod is not running now

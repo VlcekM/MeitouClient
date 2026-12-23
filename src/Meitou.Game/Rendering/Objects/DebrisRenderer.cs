@@ -262,7 +262,10 @@ public sealed unsafe class DebrisRenderer : IDisposable
         _frame = new NativeFrame(gpu);
         string vertex = NativeShaders.Port(Vertex, NativeShaders.Map(NativeOwn), PushMembers);
         string fragment = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(Fragment, NativeShaders.Map(NativeOwn), PushMembers));
-        _program = new ReflectedProgram(gpu, _frame, vertex, fragment, "debris", FoliageShaders.InstanceLocation);
+        const string name = "debris";
+        bool lean = LeanLighting.AfterFault(gpu, name);
+        _program = new ReflectedProgram(gpu, _frame, vertex, LeanLighting.Define(fragment, lean), lean ? "debris lean" : name,
+            FoliageShaders.InstanceLocation);
 
         // The object layout (GpuVertex), its colour at 3 and tangent at 4.
         uint stride = GpuVertex.ObjectSize;
@@ -313,7 +316,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
     /// <summary>
     /// The loaded meshes by <see cref="Key"/>; null for a mesh that is missing or unreadable (not tried again).
     /// </summary>
-    readonly Dictionary<string, Mesh?> _meshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<MeshKey, Mesh?> _meshes = new(new MeshKeyComparer());
 
     /// <summary>
     /// The loaded textures by file name; null for one that is missing or unreadable.
@@ -339,9 +342,36 @@ public sealed unsafe class DebrisRenderer : IDisposable
     public Vector3? Centre(string mesh, LimbLook? limb = null) => Load(mesh, null, limb)?.Centre;
 
     /// <summary>
-    /// The mesh cache's key: the mesh name, and a severed limb's diffuse map after a bar (equal diffuse maps share a loaded mesh).
+    /// The mesh cache's key: the mesh name and a severed limb's diffuse map, null for any other piece (equal diffuse maps share a loaded mesh). A
+    /// value, not a joined string: the key is made for every piece every frame (20 MB/s with a thousand limbs lying about, #2528).
     /// </summary>
-    static string Key(string mesh, LimbLook? limb) => limb is null ? mesh : mesh + "|" + limb.Diffuse;
+    readonly record struct MeshKey(string Mesh, string? Diffuse);
+
+    /// <summary>
+    /// Compares <see cref="MeshKey"/>s by their names without case, as the files are found.
+    /// </summary>
+    sealed class MeshKeyComparer : IEqualityComparer<MeshKey>
+    {
+        /// <summary>
+        /// Whether both name the same mesh and diffuse map.
+        /// </summary>
+        public bool Equals(MeshKey a, MeshKey b) =>
+            string.Equals(a.Mesh, b.Mesh, StringComparison.OrdinalIgnoreCase) && string.Equals(a.Diffuse, b.Diffuse, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The hash of the two names without case.
+        /// </summary>
+        public int GetHashCode(MeshKey key)
+        {
+            var names = StringComparer.OrdinalIgnoreCase;
+            return HashCode.Combine(names.GetHashCode(key.Mesh), key.Diffuse is null ? 0 : names.GetHashCode(key.Diffuse));
+        }
+    }
+
+    /// <summary>
+    /// The mesh cache's key of a piece: its mesh, and the diffuse map of its limb look.
+    /// </summary>
+    static MeshKey Key(string mesh, LimbLook? limb) => new(mesh, limb?.Diffuse);
 
     /// <summary>
     /// The mesh for a piece, loaded on first use: read from the install (welded when <see cref="MeshWeld"/> is on) and built; a name with
@@ -349,7 +379,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
     /// </summary>
     Mesh? Load(string file, string? materialOf, LimbLook? limb = null)
     {
-        string key = Key(file, limb);
+        var key = Key(file, limb);
         if (_meshes.TryGetValue(key, out var known)) return known;
         Mesh? mesh = null;
         string? diffuse = null;
@@ -643,7 +673,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
         cmd.SetRaster(state.Cull, state.Front);
         cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
         cmd.SetDepthBias(false, 0, 0);
-        cmd.BindPipeline(_gpu.Pipelines.Get(state.Pipeline(_program.P, _layout, PrimitiveType.Triangles, targets.Formats, "debris")));
+        cmd.BindPipeline(_gpu.Pipelines.Get(state.Pipeline(_program.P, _layout, PrimitiveType.Triangles, targets.Formats, _program.P.Name)));
     }
 
     /// <summary>

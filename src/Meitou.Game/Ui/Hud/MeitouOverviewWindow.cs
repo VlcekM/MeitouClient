@@ -4,11 +4,12 @@ using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Tutorials;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
+using Meitou.Modding;
 
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Native Meitou UI floating Overview window (<c>1160 × 704</c> logical units, wider than the original 866px layout for readable Map, Faction,
+/// Native Meitou UI floating Overview window (<c>1160 × 854</c> logical units, wider than the original 866px layout for readable Map, Faction,
 /// node-based Research Tech Tree, Crafting, Squads, Dialogue, and AI views, and Clan in a session of several players). Features a draggable
 /// worn-parchment header, forged tab buttons synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth fade-and-glide open/close
 /// transitions on both Vulkan and Metal.
@@ -33,14 +34,14 @@ internal sealed class MeitouOverviewWindow
     const float HeadGap = 6f;
 
     /// <summary>
-    /// Logical rust body plate height.
+    /// Height used to position the header so the extra space extends downwards.
     /// </summary>
-    const float BodyHeight = 660f;
+    const float AnchorHeight = HeadHeight + HeadGap + 660f;
 
     /// <summary>
     /// Total logical window height.
     /// </summary>
-    const float LogicalHeight = HeadHeight + HeadGap + BodyHeight;
+    const float LogicalHeight = AnchorHeight + 150f;
 
     /// <summary>
     /// Opening and closing animation durations (seconds) and vertical glide distance in logical pixels.
@@ -105,19 +106,15 @@ internal sealed class MeitouOverviewWindow
     /// Draws the native Meitou Overview window when <c>"overview"</c> is open; returns <see langword="true"/> when drawn.
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale,
-        SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH)
+        SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH,
+        ModHudHost? modHost = null, MeitouHudContext? modContext = null)
     {
-        bool hidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.Build.Active
-            || player.HideHudForSettings;
-        if (hidden)
+        if (HudComposer.HardHidden(player))
         {
             _dragging = false;
             _openProgress = 0f;
             _marketTab.CloseDialog();
+            _techTab.CancelEdit(canvas.Input);
             return false;
         }
 
@@ -126,6 +123,7 @@ internal sealed class MeitouOverviewWindow
         {
             _dragging = false;
             _marketTab.CloseDialog();
+            _techTab.CancelEdit(canvas.Input);
         }
 
         _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
@@ -142,12 +140,14 @@ internal sealed class MeitouOverviewWindow
         MarketTab.KeepSelection(player);
         int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, MarketTab.Index);
         if (activeTab != MarketTab.Index) _marketTab.CloseDialog();
+        if (activeTab != TutorialPanel.ResearchTab) _techTab.CancelEdit(canvas.Input);
 
         bool marketModal = isOpen && activeTab == MarketTab.Index && _marketTab.HasOpenDialog;
         if (marketModal) canvas.Input.BlockedByWindow = true;
 
         float slideY = (1f - ease) * OpenSlidePx * s;
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        MeitouPanelHelpers.AdvanceHeaderDrag(canvas, s, ref _dragging, ref _dragOffset, _dragStartMouse, _dragStartOffset);
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY, canvas.Input.Pointer);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
 
         canvas.Renderer.PushOpacity(ease);
@@ -171,6 +171,13 @@ internal sealed class MeitouOverviewWindow
         canvas.Rule(bodyR.X + padX, ruleY, bodyR.Width - padX * 2f, soft: false);
 
         float contentY = ruleY + 8f * s;
+        if (modHost is { HasOverviewTabButtons: true } && modContext is not null)
+        {
+            var modBarR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, 28f * s);
+            float usedH = modHost.DrawOverviewTabButtons(canvas, modContext, activeTab, modBarR);
+            if (usedH > 0f) contentY += usedH + 6f * s;
+        }
+
         var contentR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, bodyR.Y + bodyR.Height - padY - contentY);
         DrawActiveTab(canvas, player, activeTab, contentR, s, portraitAtlas, portraitAtlasW, portraitAtlasH);
 
@@ -203,7 +210,7 @@ internal sealed class MeitouOverviewWindow
     /// <summary>
     /// Computes the clamped screen-space unified window rectangle, folded parchment header band, and inner body region.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY, Vector2 pointer)
     {
         float w = LogicalWidth * s;
         float h = LogicalHeight * s;
@@ -213,12 +220,14 @@ internal sealed class MeitouOverviewWindow
         float margin = 8f * s;
 
         float defaultX = (viewportW - w) * 0.5f;
-        float defaultY = MathF.Max(margin, (viewportH - h - 220f * s) * 0.45f);
+        float defaultY = MathF.Max(margin, (viewportH - (AnchorHeight + 220f) * s) * 0.45f);
         float maxX = MathF.Max(margin, viewportW - w - margin);
         float maxY = MathF.Max(margin, viewportH - headH - margin);
 
-        float x = MathF.Round(Math.Clamp(defaultX + _dragOffset.X * s, margin, maxX));
-        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY) + slideY);
+        var (x, baseY) = MeitouPanelHelpers.ClampDraggedPosition(
+            defaultX, defaultY, margin, maxX, margin, maxY, s,
+            pointer, _dragging, ref _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        float y = MathF.Round(baseY + slideY);
 
         var winR = new UiRect(x, y, w, h);
         var headR = new UiRect(x + insetX, y + insetTop, w - insetX * 2f, headH);
@@ -243,7 +252,9 @@ internal sealed class MeitouOverviewWindow
             return true;
         }
 
-        HandleHeaderDrag(canvas, new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height), s);
+        var dragArea = new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height);
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x7101u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse,
+            ref _dragStartOffset);
 
         float padX = 14f * s;
         string title = HeaderTitle(player, activeTab);
@@ -271,27 +282,6 @@ internal sealed class MeitouOverviewWindow
             if (Tabs[i].Index == activeTab) return Loc.Tr(Tabs[i].Label);
 
         return Loc.Tr("Map");
-    }
-
-    /// <summary>
-    /// Updates header drag state when grabbing the parchment title bar.
-    /// </summary>
-    void HandleHeaderDrag(KitCanvas canvas, UiRect dragArea, float s)
-    {
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7101u), dragArea, silent: true);
-        if (pressed && !_dragging)
-        {
-            _dragging = true;
-            _dragStartMouse = canvas.Input.Pointer;
-            _dragStartOffset = _dragOffset;
-        }
-
-        if (!_dragging) return;
-
-        if (canvas.Input.LeftDown)
-            _dragOffset = _dragStartOffset + (canvas.Input.Pointer - _dragStartMouse) / MathF.Max(s, 0.1f);
-        else
-            _dragging = false;
     }
 
     /// <summary>

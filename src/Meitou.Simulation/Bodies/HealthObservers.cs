@@ -143,7 +143,16 @@ sealed class HealthObservers : IHookHolder
         if (!Active) return;
 
         var table = world.Characters;
-        for (int slot = 0; slot < table.HighWater && Active; slot++) TellOne(world, slot);
+        foreach (int slot in table.Slots(ColdColumn.HealthDirty))
+        {
+            if (!Active) break;
+            if (table.Cold(slot) is { Medical: { } medical })
+            {
+                TellOne(world, slot);
+                if (medical.HasPartTracker) table.ClearColumnByte(ColdColumn.HealthDirty, slot);
+            }
+            else table.ClearColumnByte(ColdColumn.HealthDirty, slot);
+        }
     }
 
     /// <summary>

@@ -42,7 +42,8 @@ public sealed record UiCharacterLine(string Label, string? Value = null, float? 
 /// A status an extension gives a character (<see cref="UiRegistration.AddCharacterStatus"/>). With a <paramref name="Label"/>, a status of its own for
 /// a character the game gives none: shown in the HUD's bounty panel as the game shows "Slave" or "Kidnapped", the label in the Title colour and
 /// <paramref name="Value"/> (null or blank: none) in the Main colour beside it, with <paramref name="Tooltip"/> (null: none) over the panel. With an
-/// empty label (<see cref="Beside"/>), only a value beside a game status that has none of its own ("Slave", "Leader"); the tooltip is not used.
+/// empty label (<see cref="Beside(string?)"/>), only a value beside a game status that has none of its own ("Slave", "Leader"), next to the other
+/// extensions' values, with <paramref name="Tooltip"/> under the game status's own.
 /// </summary>
 public sealed record UiCharacterStatus(string Label, string? Value = null, string? Tooltip = null)
 {
@@ -50,6 +51,12 @@ public sealed record UiCharacterStatus(string Label, string? Value = null, strin
     /// A value shown beside a game status that has none of its own (an empty <see cref="Label"/>).
     /// </summary>
     public static UiCharacterStatus Beside(string? value) => new("", value);
+
+    /// <summary>
+    /// A value shown beside a game status that has none of its own, explained by <paramref name="tooltip"/> under the status's tooltip: a row per
+    /// line, a tab between a row's label and its value.
+    /// </summary>
+    public static UiCharacterStatus Beside(string? value, string? tooltip) => new("", value, tooltip);
 
     /// <summary>
     /// Whether it is only a value beside the game's status (its label is empty).
@@ -178,6 +185,21 @@ sealed class CharacterPanelHooks
     public const int MaxButtons = 9;
 
     /// <summary>
+    /// The most values the extensions together put beside a game status.
+    /// </summary>
+    public const int MaxStatusValues = 8;
+
+    /// <summary>
+    /// The characters the values beside a game status share on the status's row (a first value longer than this keeps the row to itself).
+    /// </summary>
+    public const int SharedStatusText = 24;
+
+    /// <summary>
+    /// What stands between two values on the status's row.
+    /// </summary>
+    const string ValueGap = "  ";
+
+    /// <summary>
     /// Wraps an extension's press (its owner, what it is, the press) so a throw is reported and a removed extension's press does nothing.
     /// </summary>
     internal delegate Action PressGuard(string owner, string what, Action press);
@@ -197,7 +219,7 @@ sealed class CharacterPanelHooks
     static readonly UiHookDiagnostic StatusValueDiagnostic = new("status values")
     {
         Cut = static () =>
-            new InvalidOperationException("The panel holds 1 status values of all extensions together; the rest are left out."),
+            new InvalidOperationException($"The panel holds {MaxStatusValues} status values of all extensions together; the rest are left out."),
     };
 
     /// <summary>
@@ -298,27 +320,72 @@ sealed class CharacterPanelHooks
         Collect(_buttons, context, MaxButtons, "job panel buttons", ValidButton, (owner, b) => ShownButton(owner, b, guard), report);
 
     /// <summary>
-    /// The value beside the game's status for <paramref name="context"/> (<see cref="First"/>): the first source's value-only status with a value,
-    /// on one line and cut; null for none.
+    /// The values beside the game's status for <paramref name="context"/> (<see cref="OfKind"/>): every source's value-only status with a value, on
+    /// one line and cut, the tooltip cut; at most <see cref="MaxStatusValues"/>.
     /// </summary>
-    public string? Status(UiCharacterContext context, Action<UiDiagnostic>? report) => First(context, own: false, report)?.Value;
+    public IReadOnlyList<UiCharacterStatus> StatusValues(UiCharacterContext context, Action<UiDiagnostic>? report) =>
+        Statuses(context, own: false, MaxStatusValues, report);
 
     /// <summary>
-    /// The status of an extension's own for <paramref name="context"/> (<see cref="First"/>): the first source's labelled status, label and value
+    /// The status of an extension's own for <paramref name="context"/> (<see cref="Statuses"/>): the first source's labelled status, label and value
     /// on one line and cut, a blank value none, the tooltip cut; null for none.
     /// </summary>
-    public UiCharacterStatus? OwnStatus(UiCharacterContext context, Action<UiDiagnostic>? report) => First(context, own: true, report);
+    public UiCharacterStatus? OwnStatus(UiCharacterContext context, Action<UiDiagnostic>? report) =>
+        Statuses(context, own: true, 1, report) is [var first, ..] ? first : null;
 
     /// <summary>
-    /// The first status of the kind asked for (<paramref name="own"/>: labelled, else a value beside the game's) the sources give for
-    /// <paramref name="context"/>, in registration order, as the panel shows it; a later source that also gives one is left out and reported once.
+    /// The text beside the game's status for the extensions' <paramref name="values"/> (<see cref="OnRow"/>); null for none.
+    /// </summary>
+    public static string? ValueText(IReadOnlyList<UiCharacterStatus> values)
+    {
+        int onRow = OnRow(values);
+        if (onRow == 0) return null;
+        if (onRow == 1) return values[0].Value;
+
+        return string.Join(
+            ValueGap,
+            values
+                .Take(onRow)
+                .Select(static v => v.Value));
+    }
+
+    /// <summary>
+    /// The rows the extensions' <paramref name="values"/> add under the game status's tooltip: each one with a tooltip, or without room on the
+    /// status's row, as the value in the Title colour, then its tooltip's lines in Main (a tab parts a line's label and value).
+    /// </summary>
+    public static List<(string Key, string Value)> ValueRows(IReadOnlyList<UiCharacterStatus> values)
+    {
+        if (values.Count == 0) return [];
+
+        var rows = new List<(string Key, string Value)>();
+        int onRow = OnRow(values);
+
+        for (int i = 0; i < values.Count; i++)
+        {
+            bool explained = !string.IsNullOrWhiteSpace(values[i].Tooltip);
+            if (!explained && i < onRow) continue;
+
+            rows.Add((TooltipRuntime.TitleTag + values[i].Value, ""));
+
+            if (!explained) continue;
+
+            string[] lines = values[i].Tooltip!.ReplaceLineEndings("\n").Split('\n');
+            rows.AddRange(lines.Select(TooltipRow));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// The first <paramref name="max"/> statuses of the kind asked for (<paramref name="own"/>: labelled, else values beside the game's) the sources
+    /// give for <paramref name="context"/>, in registration order, as the panel shows them; a later source's is left out and reported once.
     /// A value-only source is not asked for a labelled status; an answer of the other kind is passed over. A source that throws, or gives a label of
     /// blanks, is reported once under its own kind and dropped (a copy of the sources is walked, so a source may register or dispose).
     /// </summary>
-    UiCharacterStatus? First(UiCharacterContext context, bool own, Action<UiDiagnostic>? report)
+    List<UiCharacterStatus> Statuses(UiCharacterContext context, bool own, int max, Action<UiDiagnostic>? report)
     {
         var cutDiagnostic = own ? OwnStatusDiagnostic : StatusValueDiagnostic;
-        UiCharacterStatus? first = null;
+        var shown = new List<UiCharacterStatus>();
         UiHookSources.Walk(_statuses, static e => e.Owner,
             static e => e.ValueOnly ? StatusValueDiagnostic.Operation : OwnStatusDiagnostic.Operation,
             report, entry =>
@@ -330,12 +397,47 @@ sealed class CharacterPanelHooks
                     throw new InvalidOperationException("Invalid status: a label needs its text (an empty label gives a value only).");
 
                 if (!OfKind(status, own)) return;
-                if (first is null) first = ShownStatus(status!);
+                if (shown.Count < max) shown.Add(ShownStatus(status!));
                 else UiHookSources.ReportCut(_cut, entry.Owner, cutDiagnostic, report);
             });
 
-        return first;
+        return shown;
     }
+
+    /// <summary>
+    /// How many of <paramref name="values"/> the status's row shows: the first, then each next one while they share
+    /// <see cref="SharedStatusText"/> characters. The rest are named in the tooltip (<see cref="ValueRows"/>).
+    /// </summary>
+    static int OnRow(IReadOnlyList<UiCharacterStatus> values)
+    {
+        int count = 0;
+        int length = 0;
+
+        foreach (var status in values)
+        {
+            length += status.Value!.Length + (count > 0 ? ValueGap.Length : 0);
+            if (count > 0 && length > SharedStatusText) break;
+
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// A tooltip line's label and value (after its first tab; none without one), each in Main unless it starts with a colour tag of its own.
+    /// </summary>
+    static (string Key, string Value) TooltipRow(string line)
+    {
+        int tab = line.IndexOf('\t');
+        return tab < 0 ? (Toned(line), "") : (Toned(line[..tab]), Toned(line[(tab + 1)..]));
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> in Main unless it is empty or starts with a colour tag.
+    /// </summary>
+    static string Toned(string text) =>
+        text.Length == 0 || UiTooltips.SplitTag(text).Text.Length < text.Length ? text : TooltipRuntime.MainTag + text;
 
     /// <summary>
     /// Whether <paramref name="status"/> is one the query for <paramref name="own"/> statuses takes: labelled, or value-only with a value.
@@ -350,7 +452,7 @@ sealed class CharacterPanelHooks
     {
         string? value = string.IsNullOrWhiteSpace(status.Value) ? null : UiHost.OneLine(status.Value);
         string label = status.IsBeside ? "" : UiHost.OneLine(status.Label);
-        return new UiCharacterStatus(label, value, status.IsBeside ? null : Tooltip(status.Tooltip));
+        return new UiCharacterStatus(label, value, Tooltip(status.Tooltip));
     }
 
     /// <summary>

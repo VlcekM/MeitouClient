@@ -195,14 +195,14 @@ public class SnapshotCodecTests
     }
 
     /// <summary>
-    /// Once sneaking, the sneaker is in no zone chunk and in the revealed set of its own faction, and of the other when its looker has it
-    /// spotted, then without the tag.
+    /// Once sneaking, the sneaker is in no zone chunk and in the revealed set of its own faction, and of the other while a character of that
+    /// faction has it detected (<see cref="ReplicaScene.SecondDetects"/>), then without the tag.
     /// </summary>
     static void AssertSneaker(ReplicaScene scene, Meitou.Simulation.Player.PlayerSeat seat, StreamDecoder decoder, int tick, string where)
     {
         bool sneaking = tick >= 10;
         bool own = seat == scene.First;
-        bool shown = sneaking && (own || ReplicaScene.IsSpotted(tick));
+        bool shown = sneaking && (own || scene.SecondDetects());
 
         bool revealed = decoder.Revealed.ContainsKey(scene.Sneaker);
         Assert.True(revealed == shown, $"{where}: the sneaker is {(shown ? "missing from" : "in")} the revealed characters");

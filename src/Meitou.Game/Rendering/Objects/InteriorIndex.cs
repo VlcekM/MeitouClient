@@ -16,6 +16,12 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     internal const float Over = 200, Keep = 50;
 
     /// <summary>
+    /// How much nearer than a pick's hit a shown interior wall or floor has to be met to hide it, world units: a floor under a target or a wall it
+    /// stands flush against does not hide it (engine choice).
+    /// </summary>
+    const float ShownMargin = 0.05f;
+
+    /// <summary>
     /// Loaded rooms by full placement key, rebuilt whenever <paramref name="version"/> advances.
     /// </summary>
     readonly Dictionary<string, InteriorVolume> _byPlacement = new(StringComparer.Ordinal);
@@ -180,14 +186,14 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     }
 
     /// <summary>
-    /// The nearest loaded building's floor a ray meets on floors up to <paramref name="floor"/>, with the building; only
-    /// <paramref name="only"/>'s when set, and none of <paramref name="cutAway"/> (on a carrier cut away from view); the ruins' too when
-    /// <paramref name="ruins"/> (<see cref="ObjectStreamer.Zone.Ruins"/>). Null for none.
+    /// The nearest loaded building's floor a ray meets on floors up to <paramref name="floor"/>, with the building and the floor of the part met
+    /// (<see cref="InteriorVolume.FloorMoveHit"/>); only <paramref name="only"/>'s when set, and none of <paramref name="cutAway"/> (on a carrier
+    /// cut away from view); the ruins' too when <paramref name="ruins"/> (<see cref="ObjectStreamer.Zone.Ruins"/>). Null for none.
     /// </summary>
-    internal (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance, string? only,
-        IReadOnlySet<string> cutAway, bool ruins = false)
+    internal (Vector3 Position, InteriorVolume Room, int Floor)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance,
+        string? only, IReadOnlySet<string> cutAway, bool ruins = false)
     {
-        (Vector3, InteriorVolume)? best = null;
+        (Vector3, InteriorVolume, int)? best = null;
         foreach (var zone in zones.Values)
         {
             NearestFloor(zone.Interiors, origin, direction, floor, only, cutAway, ref maxDistance, ref best);
@@ -201,15 +207,15 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     /// and the new limit.
     /// </summary>
     static void NearestFloor(InteriorVolume[] rooms, Vector3 origin, Vector3 direction, int floor, string? only, IReadOnlySet<string> cutAway,
-        ref float maxDistance, ref (Vector3, InteriorVolume)? best)
+        ref float maxDistance, ref (Vector3, InteriorVolume, int)? best)
     {
         foreach (var room in rooms)
         {
             if (Skipped(room, only, cutAway)) continue;
-            if (room.MoveHit(origin, direction, floor, maxDistance) is not { } hit) continue;
+            if (room.FloorMoveHit(origin, direction, floor, maxDistance) is not { } hit) continue;
 
             maxDistance = hit.Distance;
-            best = (hit.Position, room);
+            best = (hit.Position, room, hit.Floor);
         }
     }
 
@@ -230,19 +236,22 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     }
 
     /// <summary>
-    /// The nearest distance along the ray at which it meets the collision of a building in <paramref name="view"/> on a floor it shows, within
-    /// <paramref name="maxDistance"/>: what lies beyond is not pointed at (game: the pick's walk ends at such a building's hit,
+    /// The nearest distance along the ray at which it meets any shown collision part (wall, floor, roof or underside) of a building in
+    /// <paramref name="view"/> on floors up to the viewed one (all floors when <paramref name="allFloors"/>), within <paramref name="maxDistance"/>
+    /// minus <see cref="ShownMargin"/>: what lies beyond is not pointed at (game: the pick's walk ends at such a building's hit,
     /// <c>FUN_140800250</c>). Null when none is in the way.
     /// </summary>
-    internal float? ShownHit(Vector3 origin, Vector3 direction, float maxDistance, IReadOnlyDictionary<string, int> view)
+    internal float? ShownHit(Vector3 origin, Vector3 direction, float maxDistance, IReadOnlyDictionary<string, int> view, bool allFloors = false)
     {
-        if (view.Count == 0) return null;
+        float limit = maxDistance - ShownMargin;
+        if (view.Count == 0 || limit <= 0) return null;
 
         float? best = null;
         foreach (var zone in zones.Values)
             foreach (var room in zone.Interiors)
-                if (view.TryGetValue(room.PlacementId, out int floor) && room.MoveHit(origin, direction, floor, best ?? maxDistance) is { } hit)
-                    best = hit.Distance;
+                if (view.TryGetValue(room.PlacementId, out int floor)
+                    && room.ShownHit(origin, direction, allFloors ? int.MaxValue : floor, best ?? limit) is { } hit)
+                    best = hit;
         return best;
     }
 

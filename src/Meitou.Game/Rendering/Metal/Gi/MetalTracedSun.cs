@@ -17,9 +17,9 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     #region State
 
     /// <summary>
-    /// The longest ray (<see cref="TracedSunPass"/>'s), within what the traced scene holds round the eye.
+    /// The longest solid ray (<see cref="TracedSunPass"/>'s), matching KenshiNative's 20,000-unit sun ray.
     /// </summary>
-    const float RayLength = 8000;
+    const float RayLength = 20000;
 
     /// <summary>
     /// The rays' mask, the filter's scratch, its result and the depth's planes, at the render size.
@@ -321,10 +321,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     /// </summary>
     void BindSampled(MTLComputeCommandEncoder e, MetalProgram program, int binding, GpuTexture texture)
     {
-        var (image, sampler) = ctx.Sampled(new SampledTexture(_nearest, texture.View()));
-        e.SetTexture(image, (ulong)binding);
-        int slot = program.SamplerSlot(binding);
-        if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
+        program.BindSampled(e, binding, ctx.Sampled(new SampledTexture(_nearest, texture.View())));
     }
 
     /// <summary>

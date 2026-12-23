@@ -88,17 +88,47 @@ public sealed class SaveBuilder
     #region Ids
 
     /// <summary>
-    /// The next number of a file: one more than the highest numeric id in it.
+    /// The next number of a file: one more than the highest numeric id in it, cached across incremental appends.
     /// </summary>
     public static int NextNumber(SaveFile file)
     {
         var records = CollectionsMarshal.AsSpan(file.Records);
-        if (records.Length == 0) return Math.Max(file.Data.NextId, 0) + 1;
+        if (records.Length == 0)
+        {
+            file.InvalidateRecordNumberCache();
+            file.HighestRecordNumber = 0;
+            return Math.Max(file.Data.NextId, 0) + 1;
+        }
 
-        int highest = file.Data.NextId;
-        foreach (var record in records) highest = Math.Max(highest, Math.Max(record.Id, SaveGame.NumberOf(record)));
+        long version = FcsRecord.IdMutationVersion;
+        int start;
+        int highest;
+        if (file.HighestRecordCount > 0 && records.Length >= file.HighestRecordCount
+            && file.HighestRecordVersion == version
+            && ReferenceEquals(records[0], file.HighestRecordHead)
+            && ReferenceEquals(records[file.HighestRecordCount - 1], file.HighestRecordTail))
+        {
+            start = file.HighestRecordCount;
+            highest = file.HighestRecordNumber;
+        }
+        else
+        {
+            start = 0;
+            highest = int.MinValue;
+        }
 
-        return highest + 1;
+        for (int i = start; i < records.Length; i++)
+        {
+            var record = records[i];
+            highest = Math.Max(highest, Math.Max(record.Id, SaveGame.NumberOf(record)));
+        }
+
+        file.HighestRecordNumber = highest;
+        file.HighestRecordCount = records.Length;
+        file.HighestRecordHead = records[0];
+        file.HighestRecordTail = records[^1];
+        file.HighestRecordVersion = version;
+        return Math.Max(file.Data.NextId, highest) + 1;
     }
 
     /// <summary>
@@ -410,7 +440,16 @@ public sealed class SaveBuilder
     /// done nothing; fill STATS, MEDICAL_STATE and CHARACTER_APPEARANCE afterwards.
     /// </summary>
     public SaveCharacter AddCharacter(SavePlatoon platoon, string recordId, string name, string ownerFactionId, Vector3 position, Quaternion rotation,
-        bool isLeader = false, int squadMemberType = 0, float age = 0.5f)
+        bool isLeader = false, int squadMemberType = 0, float age = 0.5f) =>
+        AddCharacter(platoon, recordId, name, ownerFactionId, position, rotation, Serial(), Serial(), isLeader, squadMemberType, age);
+
+    /// <summary>
+    /// <see cref="AddCharacter(SavePlatoon, string, string, string, Vector3, Quaternion, bool, int, float)"/> using pre-assigned
+    /// <paramref name="portraitSerial"/> and <paramref name="handleSerial"/> so distinct platoons can add characters concurrently without touching
+    /// this builder's serial counter.
+    /// </summary>
+    public SaveCharacter AddCharacter(SavePlatoon platoon, string recordId, string name, string ownerFactionId, Vector3 position, Quaternion rotation,
+        int portraitSerial, int handleSerial, bool isLeader = false, int squadMemberType = 0, float age = 0.5f)
     {
         var file = platoon.File ?? throw new InvalidOperationException("The platoon has no file.");
         var instance = new FcsInstance { Target = recordId, Position = position, Rotation = rotation };
@@ -425,9 +464,9 @@ public sealed class SaveBuilder
         c.Appearance = AddState(file, instance, FcsRecordType.CharacterAppearance);
 
         var g = c.GameState;
-        FillGameState(g, name, ownerFactionId, isLeader, squadMemberType, age);
+        FillGameState(g, name, ownerFactionId, isLeader, squadMemberType, age, portraitSerial);
         c.Ai!.Bools["jobs"] = true;
-        JoinPlatoon(platoon, file, c, g);
+        JoinPlatoon(platoon, file, c, g, handleSerial);
         return c;
     }
 
@@ -460,9 +499,9 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
-    /// The GAMESTATE_CHARACTER defaults of a character that has done nothing (its portrait serial is the next <see cref="Serial"/>).
+    /// The GAMESTATE_CHARACTER defaults of a character that has done nothing (using <paramref name="portraitSerial"/>).
     /// </summary>
-    void FillGameState(FcsRecord g, string name, string ownerFactionId, bool isLeader, int squadMemberType, float age)
+    static void FillGameState(FcsRecord g, string name, string ownerFactionId, bool isLeader, int squadMemberType, float age, int portraitSerial)
     {
         foreach (var k in new[] { "tn", "escap", "kidn", "carrying", "stealth" }) g.Bools[k] = false;
         g.Bools["is leader"] = isLeader;
@@ -474,7 +513,7 @@ public sealed class SaveBuilder
         g.Ints["floor"] = 0;
         g.Ints["slavestate"] = 0;
         g.Ints["in something"] = 0;
-        g.Ints["portrait_serial"] = Serial();
+        g.Ints["portrait_serial"] = portraitSerial;
         g.Ints["squad mem type"] = squadMemberType;
         g.Ints["personality"] = 0;
         foreach (var prefix in new[] { "TI town", "isindoors", "carrying", "in what", "slaver" }) Hand.Null.Write(g, prefix);
@@ -497,16 +536,16 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
-    /// Gives the character its handle (the platoon's container and serial, the next free slot from 1) and its instance a number, and adds it to the
-    /// platoon file's collection and the platoon.
+    /// Gives the character its handle (the platoon's container and serial, the next free slot from 1, and <paramref name="handleSerial"/>) and its
+    /// instance a number, and adds it to the platoon file's collection and the platoon.
     /// </summary>
-    void JoinPlatoon(SavePlatoon platoon, SaveFile file, SaveCharacter c, FcsRecord g)
+    static void JoinPlatoon(SavePlatoon platoon, SaveFile file, SaveCharacter c, FcsRecord g, int handleSerial)
     {
         var instance = c.Instance;
         var collection = platoon.Collection ?? throw new InvalidOperationException("The platoon file has no collection.");
         int slot = NextSlot(platoon);
         var ph = platoon.Handle;
-        new Hand((int)FcsRecordType.Character, ph.C, ph.Cs, slot, Serial()).Write(g, "handle");
+        new Hand((int)FcsRecordType.Character, ph.C, ph.Cs, slot, handleSerial).Write(g, "handle");
 
         int n = NextNumber(file);
         instance.Id = $"{n}--INGAME";

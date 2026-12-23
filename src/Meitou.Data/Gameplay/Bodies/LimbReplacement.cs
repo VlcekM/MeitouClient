@@ -155,6 +155,17 @@ public sealed record LimbReplacement
     };
 
     /// <summary>
+    /// Whether LIMB_REPLACEMENT record <paramref name="r"/> is a prosthetic a character can be made with: it has a <c>material</c> reference
+    /// (prosthetics do, stump records do not; <c>CharacterHuman::setupInventorySections</c>, <b>Verified</b>).
+    /// </summary>
+    public static bool IsProsthetic(GameRecord r) => r.GetReferences("material").Count > 0;
+
+    /// <summary>
+    /// The limb slot, 0 to 3, a LIMB_REPLACEMENT record <paramref name="r"/> is fitted to (its <c>slot</c> less <see cref="FirstSlot"/>).
+    /// </summary>
+    public static int LimbSlotOf(GameRecord r) => r.GetInt("slot") - FirstSlot;
+
+    /// <summary>
     /// The part's base HP with this limb fitted at quality <paramref name="t"/> (replaces the race's base HP for that slot): <c>HP</c> to <c>HP
     /// 1</c>, rounded to the nearest 5, half up (<b>Verified</b>, the limb item's setup <c>FUN_1400ce2d0</c> passes it to <c>FUN_1409b2310</c> with
     /// 5: floor((hp + 2.5) / 5) x 5; a Masterwork lifter arm's 193.5 is 195, #360).

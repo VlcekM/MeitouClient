@@ -1,0 +1,207 @@
+using System.Numerics;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Sky;
+using Meitou.Game.Rendering.Terrain;
+
+namespace Meitou.Game.Rendering.Overlays;
+
+/// <summary>
+/// Project the baked masks in prop space so detail follows each attachment without UV seams.
+/// </summary>
+sealed class ChristmasMaterial : IDisposable
+{
+    /// <summary>
+    /// Keep projection coordinates in Blender prop units and light in world space.
+    /// </summary>
+    const string Vertex = """
+        #version 330 core
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        uniform mat4 uViewProjection;
+        uniform mat4 uRotation;
+        uniform vec3 uOffset;
+        uniform vec3 uSun;
+        out vec3 vLocal;
+        out vec3 vWeight;
+        out vec2 vLight;
+        void main()
+        {
+            vec3 relative = uOffset + mat3(uRotation) * aPos;
+            gl_Position = uViewProjection * vec4(relative, 1.0);
+            vLocal = aPos;
+            vWeight = aNormal * aNormal;
+            vec3 n = normalize(mat3(uRotation) * aNormal);
+            float diffuse = max(dot(n, uSun), 0.0);
+            float highlight = max(dot(n, normalize(uSun - normalize(relative))), 0.0);
+            vLight = vec2(0.52 + 0.4 * diffuse + 0.11 * n.y, highlight);
+        }
+        """;
+
+    /// <summary>
+    /// Finishes 5 and 6 use the painted planks and raw deck grain. The remaining finishes share the weathering masks.
+    /// </summary>
+    const string Fragment = """
+        #version 330 core
+        in vec3 vLocal;
+        in vec3 vWeight;
+        in vec2 vLight;
+        uniform vec4 uPaint;
+        uniform sampler2D uMasks;
+        uniform sampler2D uSceneDepth;
+        uniform vec2 uDepthScale;
+        out vec4 fragColour;
+        """ + DepthConvention.Glsl + """
+        void main()
+        {
+            vec3 w = vWeight * vWeight;
+            w /= max(dot(w, vec3(1.0)), 0.0001);
+            vec3 p = vLocal * (uPaint.a == 3.0 ? 0.42 : 0.114);
+            // Wrap the horizontal seams around the corners. The deck runs lengthwise along the five 2.15-unit boards.
+            if (uPaint.a == 5.0) p = (vLocal - vec3(0.0, 1.89, 0.0)) / 16.0;
+            vec2 top = uPaint.a == 6.0 ? vec2(vLocal.z, vLocal.x / 2.15 + 0.5) / 16.0 : p.xz;
+            vec4 mask = texture(uMasks, p.zy) * w.x + texture(uMasks, top) * w.y + texture(uMasks, p.xy) * w.z;
+            float scene = texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy * uDepthScale), 0).r;
+            if (depthNearerThan(scene, gl_FragCoord.z)) discard;
+
+            vec3 base = uPaint.rgb;
+            float dust = mask.r - 0.5;
+            vec3 worn = mix(base, vec3(0.64, 0.51, 0.34), 0.16);
+            vec3 colour = mix(worn, vec3(0.44, 0.31, 0.19), mask.g * 0.67);
+            if (uPaint.a == 1.0)
+                colour = mix(worn, vec3(0.19, 0.22, 0.16), mask.g * 0.78) + pow(vLight.y, 18.0) * 0.38;
+            if (uPaint.a == 2.0)
+                colour = worn * (0.53 + mask.b * 0.93);
+            if (uPaint.a == 3.0)
+                colour = worn * (0.76 + mask.a * 0.48);
+            colour = (colour * (1.0 + dust * 0.59) + vec3(0.065, 0.045, 0.028)) * vLight.x;
+            if (uPaint.a == 5.0)
+            {
+                float grime = smoothstep(1.88, 2.62, vLocal.y);
+                colour = mask.rgb * (0.66 + 0.34 * grime) * vLight.x;
+            }
+            if (uPaint.a == 6.0)
+                colour = vec3(0.91, 0.55, 0.31) * mask.a * vLight.x;
+            if (uPaint.a == 7.0)
+            {
+                float tarnish = clamp(0.28 - dust * 0.85 + mask.g * 0.45, 0.0, 1.0);
+                vec3 metal = mix(base, vec3(0.22, 0.19, 0.13), tarnish);
+                colour = metal * vLight.x + vec3(0.64, 0.53, 0.34) * pow(vLight.y, 22.0) * (1.0 - tarnish);
+            }
+            fragColour = vec4(uPaint.a == 4.0 ? base : colour, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Pipelines for the marker targets and vertex layout.
+    /// </summary>
+    internal readonly NativeSegment Segment;
+
+    /// <summary>
+    /// Seasonal shader and its draw parameters.
+    /// </summary>
+    readonly LegacyProgram _program;
+
+    /// <summary>
+    /// Per-frame camera, light and resolution followed by the rigid placement and material.
+    /// </summary>
+    readonly UniformHandle _vp, _sun, _depthScale, _offset, _rotation, _paint;
+
+    /// <summary>
+    /// Scene depth for occlusion.
+    /// </summary>
+    readonly SamplerSlot _depth;
+
+    /// <summary>
+    /// The repeating detail map with a full mip chain.
+    /// </summary>
+    readonly GpuTexture _texture, _boards;
+
+    /// <summary>
+    /// Shared binding for the two repeating maps.
+    /// </summary>
+    readonly SamplerSlot _masks;
+
+    /// <summary>
+    /// Views with the same linear mip-filtering sampler.
+    /// </summary>
+    readonly SampledTexture _weathering, _timber;
+
+    /// <summary>
+    /// Prepare the tile views once for both backends.
+    /// </summary>
+    internal ChristmasMaterial(IGpuContext gpu, ChristmasModels models)
+    {
+        _program = LegacyProgram.Create(gpu, Vertex, Fragment, "Christmas");
+        Segment = new NativeSegment(gpu, _program, PrimitiveType.Triangles, "Christmas");
+        _vp = _program.Uniform("uViewProjection");
+        _sun = _program.Uniform("uSun");
+        _depthScale = _program.Uniform("uDepthScale");
+        _offset = _program.Uniform("uOffset");
+        _rotation = _program.Uniform("uRotation");
+        _paint = _program.Uniform("uPaint");
+        _depth = _program.Sampler("uSceneDepth");
+
+        _texture = Upload(gpu, models.Masks, ChristmasModels.Size, "Christmas weathering");
+        _boards = Upload(gpu, models.Boards, ChristmasModels.BoardSize, "Sleigh planks");
+        const TextureWrapMode wrap = TextureWrapMode.Repeat;
+        var sampler = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear,
+            wrap, wrap, wrap, false, DepthFunction.Lequal, false, 1, false, 0));
+        _masks = _program.Sampler("uMasks");
+        _weathering = new SampledTexture(sampler, _texture.View());
+        _timber = new SampledTexture(sampler, _boards.View());
+    }
+
+    /// <summary>
+    /// Average each channel independently as linear data.
+    /// </summary>
+    static GpuTexture Upload(IGpuContext gpu, byte[] masks, int size, string name)
+    {
+        var levels = TerrainTextures.Mips(masks, size);
+        using var batch = gpu.Uploads.Begin();
+        var texture = batch.Create(new TextureDesc(InternalFormat.Rgba8, size, size, levels.Length,
+            Use: TextureUse.Sampled | TextureUse.TransferDst, Name: name));
+
+        for (int i = 0; i < levels.Length; i++)
+        {
+            uint side = (uint)size >> i;
+            batch.Write(texture, i, 0, new PixelRect(0, 0, side, side), levels[i]);
+        }
+
+        return texture;
+    }
+
+    /// <summary>
+    /// Share the marker camera and scene depth.
+    /// </summary>
+    internal void Frame(Matrix4x4 vp, Vector3 sun, SampledTexture depth, float x, float y)
+    {
+        _program.Set(_vp, in vp);
+        _program.Set(_sun, sun);
+        _program.Set(_depthScale, x, y);
+        _program.Bind(_depth, depth);
+    }
+
+    /// <summary>
+    /// Draw one material group in the visible pass.
+    /// </summary>
+    internal void Draw(IGpuCommandList cmd, ChristmasModels.Surface surface, Vector3 relative, Matrix4x4 turn)
+    {
+        _program.Set(_offset, relative);
+        _program.Set(_rotation, in turn);
+        _program.Set(_paint, surface.Paint);
+        _program.Bind(_masks, surface.Paint.W is 5 or 6 ? _timber : _weathering);
+        _program.Flush(cmd);
+        cmd.Draw((uint)surface.Count, 1, (uint)surface.First, 0);
+    }
+
+    /// <summary>
+    /// Release the material resources with the marker renderer.
+    /// </summary>
+    public void Dispose()
+    {
+        _program.Dispose();
+        _texture.Dispose();
+        _boards.Dispose();
+    }
+}

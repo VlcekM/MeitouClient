@@ -15,7 +15,7 @@ horizon; do not darken night ambient or double-apply haze over the sky.
 Froxel injection samples cascaded sun visibility; integration/air scatter share a compute scan
 walking each column once, on both backends (the fragment passes looped over every nearer slice per cell: slices squared reads).
 **Verified** (Metal, with weather particles off, M6): the picture is bit-identical to the fragment passes';
-**Observed** (Metal System Trace, 1080p scene, High): integrate + scatter 0.36 + 0.86 ms became 0.12 ms for the kernel and its 1 x 1 sky pass. Distances and projection must match the scene depth's reconstruction (`depthViewZ`).
+**Observed** (Metal System Trace, 1080p scene, High): integrate + scatter 0.36 + 0.86 ms became 0.12 ms for the kernel (then with a 1 x 1 sky pass before it, since removed). Distances and projection must match the scene depth's reconstruction (`depthViewZ`).
 Prepared depth/shadow/global constants and barriers precede compute/apply. Half-resolution
 scene-layer integration needs depth-aware fallback at discontinuities.
 
@@ -31,6 +31,8 @@ geometry and colour/additive/alpha. A volume's sun share is the length-weighted 
 (near to `near + 0.7/density`) crosses: up to the slice count of reads per volume pixel. A few fixed depths instead stamp
 one copy of a shadow's outline per depth across the volume (**Observed** 2026-11-05: "slices" in a dust storm sphere; robot pit
 block, offscreen: four depths differ from a 32-depth reference by up to 21/255, the slice walk by up to 4/255).
+Past the water plane a volume's path counts as lit (`fogShadowEnd`): the volume runs on to the ground under it, or to the far
+clip through ground cut away under a building, where the grid holds only the terrain's own dark.
 Cloud cover reduces appropriate sun contribution. With `gihybrid`'s
 `clouds` part each sample also takes the cloud shadow (`InjectClouded`, one map read). Air layer is an engine near-ground term,
 separate from original distance haze, with day/key-light-dependent strength.

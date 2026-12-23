@@ -47,12 +47,6 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     /// original; not saved.
     /// </summary>
     public bool Attack { get; init; }
-
-    /// <summary>
-    /// Optional client routes for the server to validate. Only the hub's command message carries them.
-    /// </summary>
-    [Replication.WireIgnore]
-    internal IReadOnlyDictionary<CharacterId, byte[]>? Routes { get; init; }
 }
 
 /// <summary>
@@ -162,6 +156,21 @@ public sealed class CommandQueue
             return last;
         }
     }
+
+    /// <summary>
+    /// Whether any queued command matches <paramref name="predicate"/> (left in the queue).
+    /// </summary>
+    public bool AnyPending(Func<SimCommand, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        lock (_gate)
+        {
+            foreach (var (command, _) in _pending)
+                if (predicate(command)) return true;
+
+            return false;
+        }
+    }
 }
 
 /// <summary>
@@ -200,6 +209,11 @@ public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = n
 /// bound to the faction keep their binding.
 /// </summary>
 public sealed record SeatFactionCommand(string PlayerId, string FactionId) : SimCommand;
+
+/// <summary>
+/// The host makes a connected player the owner of the faction they still play. The member key survives seat renumbering.
+/// </summary>
+public sealed record RecoverOwnershipCommand(string Member, int Faction) : SimCommand;
 
 /// <summary>
 /// A seat asks for the game's clock (docs/replication.md "Replica session"; <b>Engine</b>): <paramref name="Paused"/> holds the game paused for as

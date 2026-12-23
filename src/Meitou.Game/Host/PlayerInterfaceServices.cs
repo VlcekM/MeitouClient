@@ -31,6 +31,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ConnectSaves(ui);
         ConnectMultiplayer(ui);
         ConnectInfoPanel(ui);
+        ConnectVoice(ui);
         ui.InventoryWindows.SplitStacks = host.Config.SplitStacks;
 
         // The region (BIOME_GROUP) under a point, for the biome banner.
@@ -40,6 +41,8 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.ModExtensions = () => host.Modding.WorldExtensions;
         ui.GameDb = () => host.Scene.Database;
         ui.Furniture.Rocks = () => host.PopData?.ResourceNodes;
+        ui.Frontend.RequestStartPreview = (record, kit, seed, yaw, w, h) => host.CustomStartPreview.Request(record, kit, seed, yaw, w, h);
+        ui.Frontend.DiagFaultWarningPending = Rendering.Gpu.Core.DeviceFault.Tracking && InteractiveStartupDialog();
 
         ConnectFactions(ui);
         ConnectBuildings(ui);
@@ -97,6 +100,25 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
+    /// Whether this run is an interactive graphical session that can show a startup dialog (not a screenshot, headless, no-GPU, hidden-window or
+    /// benchmark run).
+    /// </summary>
+    bool InteractiveStartupDialog() =>
+        host.WorldOptions.Screenshot is null
+        && !host.WorldOptions.Headless
+        && !host.WorldOptions.NoGpu
+        && !host.WorldOptions.HiddenWindow
+        && host.GameOptions.Benchmark is null
+        && host.GameOptions.PlayBench is null
+        && host.GameOptions.Sweep is null;
+
+    /// <summary>
+    /// The hash of this game's mod parity manifest for the server browser, which asks on its worker: the manifest is made from the game data in
+    /// play, as a join makes it (<see cref="Replica.ModParityLocal"/>); null while no game data is loaded.
+    /// </summary>
+    string? LocalModsHash() => host.Scene.Database is { } db ? Replica.ModParityLocal.Of(host.Install, db).Hash : null;
+
+    /// <summary>
     /// The Multiplayer window's remembered choices (kept in the config) and its joins in this game, the connection the host menu uses, and a notice the
     /// title shows.
     /// </summary>
@@ -105,6 +127,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.MultiplayerDialog.Settings = host.Config.Multiplayer ??= new();
         ui.MultiplayerDialog.SaveSettings = host.Config.Save;
         ui.MultiplayerDialog.Joins = host.Servers;
+        ui.MultiplayerDialog.Browser.LocalMods = LocalModsHash;
         ui.HostMenu.Connection = host.Replica;
         ui.Frontend.StartNotice = host.GameOptions.TitleNotice;
     }
@@ -124,6 +147,24 @@ sealed class PlayerInterfaceServices(GameHost host)
     void KeepInfoPanelState(bool extended)
     {
         host.Config.InfoPanelExtended = extended;
+        host.Config.Save();
+    }
+
+    /// <summary>
+    /// Connects proximity voice chat enablement to the user config so the chat-bar mute checkbox persists immediately.
+    /// </summary>
+    void ConnectVoice(PlayerInterface ui)
+    {
+        ui.Voice.SetInitialEnabled(host.Config.VoiceChatEnabled);
+        ui.Voice.EnabledChanged = KeepVoiceChatEnabled;
+    }
+
+    /// <summary>
+    /// Writes the proximity voice chat enabled state to the config at once.
+    /// </summary>
+    void KeepVoiceChatEnabled(bool enabled)
+    {
+        host.Config.VoiceChatEnabled = enabled;
         host.Config.Save();
     }
 
@@ -416,37 +457,73 @@ sealed class PlayerInterfaceServices(GameHost host)
     void ConnectWorldMap(PlayerInterface ui)
     {
         ui.WorldMap.MapTowns = () => host.PopData?.Sites ?? [];
+        ui.WorldMap.MapRoads = () => host.PopData?.Roads ?? host.Nav?.Walkability.Roads;
         ui.WorldMap.MapFactionOf = MapFactionOf;
-        ui.WorldMap.MapFactionId = faction => host.PopData is { } d && faction >= 0 && faction < d.Factions.Count ? d.Factions[faction].Id : null;
+        ui.WorldMap.MapFactionId = MapFactionIdOf;
         ui.WorldMap.MapItemTowns = record =>
         {
             if (host.PopData is not { } d || d.Db.Find(record) is not { Type: FcsRecordType.MapItem } map)
                 return null;
 
-            var revealed = MapItems.Reveals(d, map, host.Session.CurrentSnapshot.Towns, host.Session.CurrentSnapshot.Rules.Seed);
+            var snapshot = host.Session.CurrentSnapshot;
+            if (MapItems.ReadAgain(snapshot.Rules.LearnInPlace, snapshot.Viewer.MapsRead, map.StringId)) return [];
+
+            var revealed = MapItems.Reveals(d, map, snapshot.Towns, snapshot.Rules.Seed);
             return [.. revealed.Select(i => ShownText.Record(d.Sites[i].Town.Id, d.Sites[i].Town.Name))];
         };
         ui.WorldMap.IsResearch = record => host.PopData?.Db.Find(record) is { Type: FcsRecordType.Research };
     }
 
     /// <summary>
-    /// A town's faction on the map, with the player's standing towards it.
+    /// The string id of faction <paramref name="faction"/> (clans included, on both a host and a replica), or null when unknown.
+    /// </summary>
+    string? MapFactionIdOf(int faction)
+    {
+        var directory = host.Session.CurrentSnapshot.FactionDirectory;
+        if ((uint)faction < (uint)directory.Count && directory[faction].Id is { Length: > 0 } id) return id;
+
+        return host.PopData is { } d && d.Relations.Knows(faction) ? d.FactionRecord(faction).Id : null;
+    }
+
+    /// <summary>
+    /// A town's faction on the map, with the player's standing towards it (clans included, on both a host and a replica).
     /// </summary>
     MapFaction? MapFactionOf(string? id)
     {
-        if (host.PopData is not { } d || id is null || d.FactionIndex(id) is not (>= 0 and var town)) return null;
+        if (string.IsNullOrEmpty(id) || MapFactionIndex(id) is not { } found) return null;
 
-        var faction = d.Factions[town];
+        var (town, notReal) = found;
+        string name = host.Player.ShownFactionName(town) ?? "";
         if (Viewer.Faction is not (>= 0 and var mine))
-            return new MapFaction(d.ShownFactionName(town), 0, MapStanding.Neutral, faction.NotReal);
+            return new MapFaction(name, 0, MapStanding.Neutral, notReal);
 
         var shown = host.Player.StandingTo(town);
         float relation = shown.Value;
         var standing = town == mine ? MapStanding.Player
             : shown.Ally ? MapStanding.Ally
-            : relation < -30 ? MapStanding.Enemy
+            : shown.Hostile ? MapStanding.Enemy
             : MapStanding.Neutral;
-        return new MapFaction(d.ShownFactionName(town, FactionNameOf(town)), relation, standing, faction.NotReal);
+        return new MapFaction(name, relation, standing, notReal);
+    }
+
+    /// <summary>
+    /// The index of the faction with string id <paramref name="id"/> and whether it is not real: from the population data, else from the
+    /// snapshot's faction directory past the data's own factions (a replica's data does not know the clans founded on the server); null when
+    /// unknown.
+    /// </summary>
+    (int Index, bool NotReal)? MapFactionIndex(string id)
+    {
+        var d = host.PopData;
+        if (d is not null && d.FactionIndex(id) is >= 0 and var known) return (known, d.FactionRecord(known).NotReal);
+
+        var directory = host.Session.CurrentSnapshot.FactionDirectory;
+        int start = d is not null ? Math.Min(d.Factions.Count, directory.Count) : 0;
+        for (int i = start; i < directory.Count; i++)
+        {
+            if (directory[i].Id == id) return (i, directory[i].NotReal);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -463,7 +540,8 @@ sealed class PlayerInterfaceServices(GameHost host)
         // Kept per item with the shown text revision it was made at, since the race names in it are shown text.
         var specialFoodRaces = new ConcurrentDictionary<string, (int Revision, string Text)>(StringComparer.Ordinal);
         ui.TooltipRuntime.ItemRecordOf = id => host.PopData?.Db.Find(id);
-        ui.TooltipRuntime.RecordModsLine = record => host.PopData?.Db is { } db ? RecordModsText.Of(db, record) : "";
+        ui.TooltipRuntime.RecordModsLine = record =>
+            ui.ShowModInformation && host.PopData?.Db is { } db ? RecordModsText.Of(db, record) : "";
         ui.TooltipRuntime.SpecialFoodRaces = id =>
         {
             if (host.PopData is not { } d) return "";

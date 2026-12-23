@@ -3,7 +3,7 @@ namespace Meitou.Simulation.Replication.Protocol;
 /// <summary>
 /// One player of the server as the host's and the admins' list shows it (<see cref="QueryKind.HostPlayers"/>).
 /// </summary>
-/// <param name="Seat">The seat number (1 or more).</param>
+/// <param name="Seat">The remote seat number, or zero for a guest awaiting faction recovery.</param>
 /// <param name="PlayerId">The player's identity (docs/replication.md "Identity"): what a kick, a ban or the allowlist names. Only the host and the admins
 /// see it.</param>
 /// <param name="Faction">The name of the faction the seat plays (empty when it has none yet).</param>
@@ -35,17 +35,35 @@ public sealed record HostPlayer(int Seat, string PlayerId, string Faction, int P
 public sealed record HostBan(string PlayerId, string Name, string Reason, string ByName, long AtUtcTicks, long UntilUtcTicks)
 {
     /// <summary>
-    /// Whether the ban list's search <paramref name="search"/> finds this ban: empty finds every ban, else a part of the name, the identity, the reason
-    /// or who banned, in any case.
+    /// The banned IP address, or null for an identity-only ban (server-side; not sent over the game protocol).
+    /// </summary>
+    public string? Ip { get; init; }
+
+    /// <summary>
+    /// Whether the ban list's search <paramref name="search"/> finds this ban: empty finds every ban, else a part of the name, the identity, the IP,
+    /// the reason or who banned, in any case.
     /// </summary>
     public bool Matches(string search)
     {
         string text = search.Trim();
         if (text.Length == 0) return true;
 
-        return new[] { Name, PlayerId, Reason, ByName }.Any(field => field.Contains(text, StringComparison.OrdinalIgnoreCase));
+        return new[] { Name, PlayerId, Ip ?? "", Reason, ByName }.Any(field => field.Contains(text, StringComparison.OrdinalIgnoreCase));
     }
 }
+
+/// <summary>
+/// A warning as the host's and the admins' list shows it (<see cref="QueryKind.HostWarnings"/>), and as the warned player is shown it
+/// (<see cref="ServerMessage.Warning"/>, without the identity and the name).
+/// </summary>
+/// <param name="Id">The warning's number in the server's moderation file.</param>
+/// <param name="PlayerId">The warned identity.</param>
+/// <param name="Name">The name the player was known by when warned (empty when not known).</param>
+/// <param name="Reason">Why.</param>
+/// <param name="ByName">The name of who warned them.</param>
+/// <param name="AtUtcTicks">When (UTC ticks).</param>
+/// <param name="SeenUtcTicks">When the player confirmed it (UTC ticks); 0 while they have not.</param>
+public sealed record HostWarning(long Id, string PlayerId, string Name, string Reason, string ByName, long AtUtcTicks, long SeenUtcTicks);
 
 /// <summary>
 /// One save the server can load (<see cref="QueryKind.HostSaves"/>).
@@ -185,6 +203,46 @@ public static class HostAnswers
         }
 
         return bans;
+    }
+
+    /// <summary>
+    /// Writes the warnings list.
+    /// </summary>
+    public static void WriteWarnings(WireWriter writer, IReadOnlyList<HostWarning> warnings)
+    {
+        int count = Math.Min(warnings.Count, MaxEntries);
+        writer.WriteVarUInt((ulong)count);
+        for (int i = 0; i < count; i++)
+        {
+            var warning = warnings[i];
+            writer.WriteVarUInt((ulong)warning.Id);
+            writer.WriteString(warning.PlayerId);
+            writer.WriteString(warning.Name);
+            writer.WriteString(warning.Reason);
+            writer.WriteString(warning.ByName);
+            writer.WriteVarUInt((ulong)warning.AtUtcTicks);
+            writer.WriteVarUInt((ulong)warning.SeenUtcTicks);
+        }
+    }
+
+    /// <summary>
+    /// Reads the warnings list.
+    /// </summary>
+    public static List<HostWarning> ReadWarnings(WireReader reader)
+    {
+        int count = reader.ReadCount(32);
+        var warnings = new List<HostWarning>(count);
+        for (int i = 0; i < count; i++)
+        {
+            long id = (long)reader.ReadVarUInt();
+            string playerId = reader.ReadString() ?? "";
+            string name = reader.ReadString() ?? "";
+            string reason = reader.ReadString() ?? "";
+            string by = reader.ReadString() ?? "";
+            warnings.Add(new HostWarning(id, playerId, name, reason, by, (long)reader.ReadVarUInt(), (long)reader.ReadVarUInt()));
+        }
+
+        return warnings;
     }
 
     /// <summary>

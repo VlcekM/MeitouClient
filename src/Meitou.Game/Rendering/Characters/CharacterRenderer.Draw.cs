@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data;
+using Meitou.Data.Characters;
 using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
@@ -153,6 +154,12 @@ internal sealed unsafe partial class CharacterRenderer
     bool _depthPass, _motionPass;
 
     /// <summary>
+    /// The pass being drawn has last frame's matrices in its rows: the motion pass, and the id pass whose rows the motion is read from
+    /// (<see cref="CharacterVisibility.DrawMotion"/>).
+    /// </summary>
+    bool WithPrevious => _motionPass || _visibilityPass && Motion;
+
+    /// <summary>
     /// A view the placed parts are gathered for: its frustum, the shadow LOD floor and smallest caster radius (a depth view), and its batches.
     /// </summary>
     struct GatherView
@@ -208,7 +215,7 @@ internal sealed unsafe partial class CharacterRenderer
             FogColour = fogColour,
             FogDistance = fogDistance,
         };
-        _seeThroughMode = BlendSeeThrough ? 1u : 0u;
+        _seeThroughMode = BlendSeeThrough && !_seeThroughFaulted ? 1u : 0u;
         try
         {
             DrawView(view, eye, frustum, relative: relative);
@@ -220,6 +227,17 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     #region See-through items (the blended pass)
+
+    /// <summary>
+    /// The blended pass's pipeline name, also the name its driver fault is guarded under (<see cref="IGpuContext.GuardPipelines"/>).
+    /// </summary>
+    const string SeeThroughPipeline = "characters see-through";
+
+    /// <summary>
+    /// Whether the driver faulted making the blended pass's pipeline on an earlier run (#2596, as the buildings' see-through one did on an RTX 5050):
+    /// the see-through items are then dithered into the opaque scene, as with the blended pass off.
+    /// </summary>
+    readonly bool _seeThroughFaulted;
 
     /// <summary>
     /// The batch ids that have held a see-through item's part (<see cref="PartMaterial.SeeThrough"/>): the blended pass draws these batches of the
@@ -243,10 +261,10 @@ internal sealed unsafe partial class CharacterRenderer
     ViewConstants _blendedView;
 
     /// <summary>
-    /// The main colour pass's instance rows and storage bindings (bones, materials, morphs, previous bones), kept for the blended pass: the
-    /// frame's own allocations, alive until its jobs have run.
+    /// The main colour pass's instance rows and storage bindings (bones, materials, morphs, previous bones, bulge deltas), kept for the blended pass:
+    /// the frame's own allocations, alive until its jobs have run.
     /// </summary>
-    readonly GpuBufferBinding[] _blendedRows = new GpuBufferBinding[9], _blendedStorage = new GpuBufferBinding[4];
+    readonly GpuBufferBinding[] _blendedRows = new GpuBufferBinding[9], _blendedStorage = new GpuBufferBinding[5];
 
     /// <summary>
     /// The main colour pass's push block and how many instance rows it bound.
@@ -286,7 +304,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     public void PrepareSeeThroughPipeline(PassTargets targets)
     {
-        if (_seeThroughPrepared == (_colourProg.P, targets.Formats)) return;
+        if (_seeThroughFaulted || _seeThroughPrepared == (_colourProg.P, targets.Formats)) return;
 
         _seeThroughPrepared = (_colourProg.P, targets.Formats);
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
@@ -294,7 +312,7 @@ internal sealed unsafe partial class CharacterRenderer
         AddInstanceAttributes(attributes);
         var state = SeeThroughState(SceneHost.PassState(targets));
         Gpu.Pipelines.Get(state.Pipeline(_colourProg.P, _colourProg.Layout(attributes), PrimitiveType.Triangles, targets.Formats,
-            "characters see-through"));
+            SeeThroughPipeline));
     }
 
     /// <summary>
@@ -352,7 +370,7 @@ internal sealed unsafe partial class CharacterRenderer
         if (job.Draws.Length < _blended.Count) job.Draws = new DrawJob.Draw[Math.Max(_blended.Count, job.Draws.Length * 2)];
 
         foreach (var b in _blended) job.Draws[job.Count++] = BlendedDraw(b, state, targets.Formats);
-        Gpu.Record("characters see-through", job);
+        Gpu.Record(SeeThroughPipeline, job);
         _blended.Clear();
     }
 
@@ -453,7 +471,7 @@ internal sealed unsafe partial class CharacterRenderer
     public void DrawVisible(IWorldPostChain post, int stage, Matrix4x4 viewProjection, Vector3 eye, Vector4[] frustum, Vector3 light,
         Vector3 fogColour, float fogDistance, Matrix4x4 relative)
     {
-        _visibility ??= new CharacterVisibility((GpuContext)Gpu, _nativeFrame);
+        _visibility ??= new CharacterVisibility((GpuContext)Gpu, _nativeFrame, _feedback);
         _visibility.Open(post, stage);
         _visibilityPass = true;
         try
@@ -499,6 +517,22 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
+    /// The update's characters a shadow cascade may hold, added to the lists: their bounding spheres (xyz centre, w radius) and, where a
+    /// turning point is asked, their centres.
+    /// </summary>
+    public void MoverCasters(List<Vector4> spheres, List<Vector3> turns)
+    {
+        for (int i = 0; i < _liveCount; i++)
+        {
+            ref var l = ref _live[i];
+            if (l.PortraitOnly) continue;
+
+            spheres.Add(new Vector4(l.Centre, l.Radius));
+            turns.Add(l.Centre);
+        }
+    }
+
+    /// <summary>
     /// The shadow cascades about to be drawn this frame, gathered together from the update's placed parts (<paramref name="lodEye"/> is its eye;
     /// another eye gathers in each <see cref="DrawDepth"/>): one walk over the characters in parallel chunks, each character and part tested against
     /// every cascade, then each cascade's batches and instance rows filled in parallel. <see cref="DrawDepth"/> with a cascade's index then only
@@ -519,7 +553,7 @@ internal sealed unsafe partial class CharacterRenderer
             _depthViews[k] = new GatherView { Frustum = frustum, LodFloor = lodFloor, MinRadius = minRadius, Batches = vb };
         }
         int views = cascades.Length;
-        int chunkCount = Gather(_depthViews, views, depth: true, motion: false);
+        int chunkCount = Gather(_depthViews, views, depth: true);
         var gathered = _depthViews;
         OnJobs(views, _liveCount * views, k => AssignSlots(gathered[k].Batches));
         for (int k = 0; k < views; k++) AllocateRows(_depthViews[k].Batches);
@@ -537,22 +571,14 @@ internal sealed unsafe partial class CharacterRenderer
     {
         var cpu = Stopwatch.StartNew();
 
-        // Drawn relative to the view's eye (the vertex program adds it back for the shading): skinned in world floats, an animated vertex far from
-        // the origin (the Hub, tens of thousands of units out) rounds to a different step every frame and the character visibly jiggles.
-        // The view-projection for those positions is the caller's rotation-only one when it has it: FromOrigin can cancel the eye's coordinates
-        // exactly, but not the rounding already in a matrix built with them (about 0.004 units at 50000, a different error every frame: 0.3 px at the
-        // closest zoom, and as much noise in the velocity).
-        var origin = worldView.Eye;
-        var view = worldView;
-        view.ViewProjection = relative ?? FromOrigin(origin, worldView.ViewProjection);
-        view.PreviousViewProjection = previousRelative ?? FromOrigin(origin, worldView.PreviousViewProjection);
+        var view = FromEye(in worldView, relative, previousRelative);
         DrawCalls = 0;
         DrawnTriangles = 0;
         Array.Clear(LevelParts);
         Array.Clear(LevelTriangles);
 
         var vb = prepared ?? _mainView;
-        if (prepared is null) Collect(vb, eye, origin, frustum, lodFloor, minRadius);
+        if (prepared is null) Collect(vb, eye, worldView.Eye, frustum, lodFloor, minRadius);
         (DrawnCharacters, DrawnParts) = (vb.Characters, vb.Parts);
         if (!_depthPass && !_motionPass && _portraitLive < 0) (_countedFrustum, _countedFog) = (frustum, FogCull);
         if (vb.Active.Count > 0) RecordDraws(in view, vb);
@@ -570,19 +596,23 @@ internal sealed unsafe partial class CharacterRenderer
     {
         var targets = Gpu.CurrentTargets();
         bool prepass = PrepassWanted;
-        var prog = _motionPass ? _motionProg
+        bool wantFeedback = !_motionPass && !_depthPass && !_visibilityPass && _portraitLive < 0 && _feedback is { ActiveThisFrame: true };
+        var prog = _hoverMaskPass ? _hoverMaskProg
+            : _motionPass ? _motionProg
             : _depthPass ? _depthProg
             : _visibilityPass ? _visibility!.Ids(targets.Formats.ShadingRate)
-            : ColourProg(prepass);
-        string label = _motionPass ? "characters motion" : _depthPass ? "characters depth" : _visibilityPass ? "characters ids" : "characters";
+            : ColourProg(prepass, wantFeedback);
+        string label = _hoverMaskPass ? "characters hover mask"
+            : _motionPass ? "characters motion" : _depthPass ? "characters depth" : _visibilityPass ? "characters ids" : "characters";
         var state = Gpu.CurrentState() with { Cull = CullMode.None };
 
         // The colour pass writes alpha 1 (the scene host masks it off for everything else): the SSAO character mask (PostProcess). The id pass
         // writes all four channels of its targets.
         if (!_depthPass && !_motionPass) state = state with { ColourMask = DrawState.Rgba };
 
+        var morphs = _content.Morphs.Binding(Gpu.Frame);
         ReadOnlySpan<GpuBufferBinding> storage =
-            [_bones.Binding, _content.Materials.Binding(Gpu.Frame), _content.Morphs.Binding(Gpu.Frame), _previousBones.Binding];
+            [_bones.Binding, _content.Materials.Binding(Gpu.Frame), morphs, _previousBones.Binding, _content.Bulges.Binding(Gpu.Frame, morphs)];
         var frame = _nativeFrame.Prepare(in view, storage);
         var push = new CharacterPush { DepthIndex = _motionPass ? _motionDepth : 0, Fill = new(Fill, Chars2 ? SurfaceParts : 0),
             SkinLut = SkinShading ? _skinScattering.Index : 0, SeeThrough = _seeThroughMode };
@@ -594,7 +624,7 @@ internal sealed unsafe partial class CharacterRenderer
             state = ShadedState(state);
         }
 
-        var job = Job(vb, prog, state, targets, frame, push, label, count: true);
+        var job = Job(vb, prog, state, targets, frame, push, label, count: true, feedbackSet: wantFeedback ? _feedback!.Set : default);
         if (_visibilityPass) _visibility!.Keep(in view, in job.Push, storage, vb.Instances, vb.Active);
         if (_seeThroughMode == 1) HoldSeeThrough(job, vb, in view, storage);
         Gpu.Record(label, job);
@@ -606,12 +636,13 @@ internal sealed unsafe partial class CharacterRenderer
     /// the colour pass's (its prepass's too: the same vertex program). <paramref name="count"/>: the draws go into the view's statistics.
     /// </summary>
     DrawJob Job(ViewBatches vb, ReflectedProgram prog, DrawState state, PassTargets targets, FrameBinding frame, CharacterPush push, string label,
-        bool count)
+        bool count, GpuSet feedbackSet = default)
     {
         var active = vb.Active;
         var instances = vb.Instances;
         var job = _drawJobs.Rent();
-        (job.Owner, job.Targets, job.State, job.Program, job.Count, job.Frame, job.Push) = (this, targets, state, prog.P, 0, frame, push);
+        (job.Owner, job.Targets, job.State, job.Program, job.Count, job.Frame, job.Push, job.FeedbackSet) =
+            (this, targets, state, prog.P, 0, frame, push, feedbackSet);
         job.Cull = _depthPass ? CullMode.None : CullMode.Back;
         for (int a = 0; a < 9; a++) job.Rows[a] = new GpuBufferBinding(instances.Handle, instances.Offset + (ulong)(16 * a));
         job.RowCount = _motionPass ? 9 : 5;
@@ -641,39 +672,60 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// The world colour pass's program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/> (not for a portrait, lit by
-    /// its studio); <paramref name="afterPrepass"/>: the one without the late depth (<see cref="PrepassWanted"/>).
+    /// The colour pass's program: the portrait/studio/icon program while <see cref="_portraitLive"/> is set, else a world-only program
+    /// (<c>CHAR_WORLD_ONLY</c>) for this frame's <see cref="LeanLighting.Mode"/>; <paramref name="afterPrepass"/> selects the one without late depth
+    /// (<see cref="PrepassWanted"/>).
     /// </summary>
-    ReflectedProgram ColourProg(bool afterPrepass)
+    ReflectedProgram ColourProg(bool afterPrepass, bool feedback = false)
     {
-        bool lean = LeanLighting.Active && _portraitLive < 0;
-        if (afterPrepass && lean) return _colourEarlyLean ??= MakeColour(lean: true, lateDepth: false);
-        if (afterPrepass) return _colourEarly ??= MakeColour(lean: false, lateDepth: false);
-        if (!lean) return _colourProg;
+        if (_portraitLive >= 0)
+            return _portraitProg ??= MakeColour(LightingMode.Full, Gpu.Shaders.DiscardNeedsLateDepth, feedback: false, worldOnly: false);
 
-        return _colourLean ??= MakeColour(lean: true, Gpu.Shaders.DiscardNeedsLateDepth);
+        LightingMode lighting = LeanLighting.ModeFor(usesWetWorld: false);
+        if (!afterPrepass && !feedback && lighting == LightingMode.Full) return _colourProg;
+
+        var key = (afterPrepass, feedback, lighting);
+        if (_worldColourVariants.TryGetValue(key, out var prog)) return prog;
+
+        bool earlyDepth = afterPrepass && !Gpu.Shaders.DiscardNeedsLateDepth;
+        prog = MakeColour(lighting, afterPrepass ? false : Gpu.Shaders.DiscardNeedsLateDepth, feedback, worldOnly: true, earlyDepth: earlyDepth);
+        _worldColourVariants[key] = prog;
+        return prog;
     }
 
     /// <summary>
-    /// A colour program: lit lean (<see cref="LeanLighting"/>) or in full, with or without <see cref="CharacterShaders.Fragment"/>'s late depth.
+    /// A colour program for <paramref name="lighting"/>, with or without <see cref="CharacterShaders.Fragment"/>'s late depth, GPU texture mip
+    /// feedback, <c>CHAR_WORLD_ONLY</c>, and forced <c>early_fragment_tests</c> (when drawn after the depth prepass on Vulkan with depth writes off).
     /// </summary>
-    ReflectedProgram MakeColour(bool lean, bool lateDepth)
+    ReflectedProgram MakeColour(LightingMode lighting, bool lateDepth, bool feedback = false, bool worldOnly = true, bool earlyDepth = false)
     {
-        string text = CharacterShaders.Fragment(lateDepth);
-        string fragment = Gi.GiResolveShaders.WithAlbedo(lean ? LeanLighting.Define(text) : text, inShader: true);
-        string name = (lean ? "characters lean" : "characters") + (lateDepth ? "" : " after prepass");
-        return new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation);
+        string fragment = ColourFragment(lighting, lateDepth, feedback, worldOnly, earlyDepth);
+        string name = (worldOnly ? "characters" : "characters studio") + LeanLighting.Suffix(lighting) + (lateDepth ? "" : " after prepass")
+            + (feedback ? " feedback" : "");
+        GpuSetLayout[] extraSets = feedback ? [_feedback!.SetLayout] : [];
+        return new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation, extraSets);
+    }
+
+    /// <summary>
+    /// A colour variant's fragment text (<see cref="MakeColour"/>'s), also what <see cref="WorldShaderPrecompile"/> warms under the loading screen.
+    /// </summary>
+    internal static string ColourFragment(LightingMode lighting, bool lateDepth, bool feedback, bool worldOnly, bool earlyDepth)
+    {
+        string text = CharacterShaders.Fragment(lateDepth, worldOnly);
+        string fragment = Gi.GiResolveShaders.WithAlbedo(LeanLighting.Define(text, lighting), inShader: true);
+        if (feedback) return TextureFeedback.EnableShader(fragment, earlyDepth: earlyDepth);
+
+        return earlyDepth ? fragment.Insert(fragment.IndexOf('\n') + 1, "layout(early_fragment_tests) in;\n") : fragment;
     }
 
     #region Depth prepass
 
     /// <summary>
-    /// The main view's colour pass draws a depth prepass first (docs/character-renderer.md "Depth prepass"): where the backend writes the depth itself
-    /// in the colour program (<see cref="IGpuServices.DiscardNeedsLateDepth"/>, Metal), no layer is hidden before it is shaded, and every overlapping
-    /// part (a body under its armour, the squad behind) was shaded in full. Not for the depth, motion and id passes or a portrait.
+    /// The main view's colour pass draws a depth prepass first (docs/character-renderer.md "Depth prepass"): <see cref="CharacterShaders.Fragment"/>
+    /// contains <c>discard</c> (and on Metal writes depth itself), which disables hardware Early-Z so overlapping body/armour layers and crowds behind
+    /// the front character would all be shaded in full whenever the visibility buffer is off. Not for the depth, motion, id, hover or portrait passes.
     /// </summary>
-    bool PrepassWanted => CharacterPrepass.Enabled && Gpu.Shaders.DiscardNeedsLateDepth && !_depthPass && !_motionPass && !_visibilityPass
-        && _portraitLive < 0;
+    bool PrepassWanted => CharacterPrepass.Enabled && !_depthPass && !_motionPass && !_visibilityPass && _portraitLive < 0;
 
     /// <summary>
     /// The prepass's program (made when first used).
@@ -687,12 +739,15 @@ internal sealed unsafe partial class CharacterRenderer
     static DrawState PrepassState(DrawState colour) => colour with { ColourMask = ColorMask.None };
 
     /// <summary>
-    /// The colour pass's state after the prepass: its depth test kept (less or equal: only what lies at the prepass's depth passes), no depth written.
+    /// The colour pass's state after the prepass: no depth written, and on Vulkan depth <see cref="DepthFunction.Equal"/> so hardware Early-Z rejects
+    /// both occluded layers and front cut-out pixels discarded by the prepass (Metal keeps the scene compare as tested in docs/character-renderer.md).
     /// No bias: the two pipelines' depths are the same (an invariant position, <see cref="CharacterShaders.Vertex"/>, and the rasterizer's depth in
     /// both; a pull of 4 units with slope let a head through its helmet, the prepass's depth written by its fragment program let a near-clipped plate
     /// dither away, **Observed**).
     /// </summary>
-    static DrawState ShadedState(DrawState colour) => colour with { DepthWrite = false };
+    DrawState ShadedState(DrawState colour) => Gpu.Shaders.DiscardNeedsLateDepth
+        ? colour with { DepthWrite = false }
+        : colour with { DepthWrite = false, Compare = DepthFunction.Equal };
 
     #endregion
 
@@ -716,7 +771,7 @@ internal sealed unsafe partial class CharacterRenderer
     void Collect(ViewBatches vb, Vector3 eye, Vector3 origin, Vector4[] frustum, float lodFloor, float minRadius)
     {
         vb.Begin();
-        bool placed = _portraitLive < 0 && _partStamp == _updateStamp && origin == _partOrigin && eye == origin && (_partMotion || !_motionPass);
+        bool placed = _portraitLive < 0 && _partStamp == _updateStamp && origin == _partOrigin && eye == origin && (_partMotion || !WithPrevious);
         if (placed)
         {
             CollectPlaced(vb, frustum, lodFloor, minRadius);
@@ -748,7 +803,7 @@ internal sealed unsafe partial class CharacterRenderer
     void CollectPlaced(ViewBatches vb, Vector4[] frustum, float lodFloor, float minRadius)
     {
         _oneView[0] = new GatherView { Frustum = frustum, LodFloor = lodFloor, MinRadius = minRadius, Batches = vb };
-        Gather(_oneView, 1, _depthPass, _motionPass);
+        Gather(_oneView, 1, _depthPass);
         _oneView[0] = default;
         AssignSlots(vb);
         if (vb.Active.Count == 0) return;
@@ -757,14 +812,14 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Whether <paramref name="part"/> shows with the character's weapons as drawn now (the preview studio's drawn weapon counts too, photo mode's
-    /// hidden weapons too).
+    /// Whether a part of <paramref name="showing"/> shows with the character's weapons as drawn now (the preview studio's drawn weapon counts too,
+    /// photo mode's hidden weapons too).
     /// </summary>
-    static bool ShowsNow(AssetPart part, in Live l)
+    static bool ShowsNow(PartShowing showing, in Live l)
     {
         bool drawn = l.WeaponDrawn || PreviewStudio.DrawnWeapon != 0;
         bool back = l.BackDrawn || PreviewStudio.DrawnWeapon == 2;
-        return part.ShowsWith(drawn, l.RangedDrawn, l.Shots, back, l.WeaponsHidden);
+        return showing.With(drawn, l.RangedDrawn, l.Shots, back, l.WeaponsHidden);
     }
 
     /// <summary>
@@ -775,55 +830,47 @@ internal sealed unsafe partial class CharacterRenderer
         bool interior = _portraitLive < 0 && l.Interior;
         var world = Relative(l.World, origin);
         float worldScale = world.ScaleLength();
-        var parts = l.Asset.Parts;
-        for (int p = 0; p < parts.Count; p++)
+        foreach (ref readonly var part in l.Asset.Rows.AsSpan())
         {
-            var part = parts[p];
-            if (!ShowsNow(part, in l)) continue;
-            var model = part.Shared ? world : _attach[l.AttachBase + part.AttachIndex] * world;
+            if (!ShowsNow(part.Showing, in l)) continue;
+
+            var model = part.Shared ? world : _attach[l.AttachBase + part.Attach] * world;
             float modelScale = part.Shared ? worldScale : model.ScaleLength();
-            if (_depthPass && part.BoundsRadius * modelScale < minRadius) continue;
+            if (_depthPass && part.Radius * modelScale < minRadius) continue;
 
             // The model is relative to the view's eye (above), so the LOD eye is too: with the world eye every part far from the origin took its last
             // level.
-            var centre = Vector3.Transform(part.BoundsCentre, model);
+            var centre = Vector3.Transform(part.Centre, model);
             int level;
             if (!GeneratedLod)
-                level = FileLevel(part, MeshLod.Value(eye - origin, centre, part.FileRadius * modelScale));
+                level = FileLevel(in part, MeshLod.Value(eye - origin, centre, part.FileRadius * modelScale));
             else
             {
-                float value = MeshLod.Value(eye - origin, centre, part.BoundsRadius * modelScale,
+                float value = MeshLod.Value(eye - origin, centre, part.Radius * modelScale,
                     (_depthPass ? LodBias * ShadowLodBias : LodBias) * LensLod);
                 if (_depthPass)
-                    value = Math.Max(HairInShadow(part, l.Asset) ? value * CharacterContent.HairLodScale : value, lodFloor);
-                level = GeneratedLevel(part, value, _depthPass);
+                    value = Math.Max(part.Is(PartTraits.ShadowHair) ? value * CharacterContent.HairLodScale : value, lodFloor);
+                level = GeneratedLevel(in part, value, _depthPass);
             }
 
-            uint gearFlags = 0;
-            var instance = new CharInstance
-            {
-                Model = GlowModel(part, in l, part.IsBody ? WithBlood(model, l.Blood) : GearModel(part, in l, model, ref gearFlags),
-                    ref gearFlags),
-                BoneBase = (uint)l.BoneBase,
-                Material = (uint)part.Material.Slot,
-                Flags = (interior ? 1u : 0u) | l.Soak | HiddenFlags(part, l.Asset) | gearFlags,
-                MorphBase = part.Morphed ? l.Asset.MorphBase : 0,
-            };
-            _staleCheck?.Check(part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(_depthPass, _motionPass));
-            if (_motionPass)
+            var instance = new CharInstance { Model = model };
+            if (WithPrevious)
             {
                 var previousWorld = Relative(l.State.PreviousWorld, origin);
-                instance.PreviousModel = part.Shared ? previousWorld : l.State.PreviousAttach[part.AttachIndex] * previousWorld;
+                instance.PreviousModel = part.Shared ? previousWorld : l.State.PreviousAttach[part.Attach] * previousWorld;
             }
 
+            Dress(in part, in l, interior, ref instance);
+            _staleCheck?.Check(part.Part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(_depthPass, _motionPass));
+
             vb.Parts++;
-            var gps = part.Mesh.Parts;
-            for (int g = 0; g < gps.Count; g++)
+            var groups = part.Mesh.Parts;
+            for (int g = 0; g < groups.Count; g++)
             {
-                if (GroupLevel(gps[g], level) is not int lv) continue;
-                int id = BatchId(part, g, gps[g], lv, part.Material.DoubleSided);
-                if (part.Material.SeeThrough || part.Material.Overlay) NoteSeeThrough(id);
-                var batch = vb.Get(id, this);
+                if (GroupLevel(groups[g], level) is not int lv) continue;
+
+                instance.MorphBase = MorphBaseOf(l.Asset, in part, g);
+                var batch = vb.Get(BatchId(in part, groups[g], lv), this);
                 if (batch.Count == 0) vb.Active.Add(batch);
                 batch.Add(in instance);
             }
@@ -834,25 +881,19 @@ internal sealed unsafe partial class CharacterRenderer
     /// Faithful: the file's own level for its distance_sphere value (its stored radius, bias 1), the shadow passes as the picture (docs/characters.md
     /// "LOD of character meshes").
     /// </summary>
-    static int FileLevel(AssetPart part, float fileLod) =>
+    static int FileLevel(in PartRow part, float fileLod) =>
         part.FileDistances is { } fileLevels && MeshLod.Select(fileLevels, fileLod) is int f && f > 0 ? part.FileFirst + f - 1 : 0;
 
     /// <summary>
     /// The generated level for <paramref name="value"/>; in a shadow pass the body's shadow-only levels where it has them.
     /// </summary>
-    static int GeneratedLevel(AssetPart part, float value, bool depth)
+    static int GeneratedLevel(in PartRow part, float value, bool depth)
     {
         int level = MeshLod.Select(part.Mesh.Distances, value);
         if (depth && part.ShadowDistances is { } shadowLevels && MeshLod.Select(shadowLevels, value) is int s && s > 0)
             level = part.ShadowFirst + s - 1;
         return level;
     }
-
-    /// <summary>
-    /// In a shadow map hair is a silhouette, so it takes the rule's own distances there (its levels start CharacterContent.HairLodScale times farther
-    /// for the picture). Not on animals.
-    /// </summary>
-    static bool HairInShadow(AssetPart part, CharacterAsset asset) => part.Material.Shading == CharacterShaders.ShadeHair && !asset.Animal;
 
     /// <summary>
     /// The mesh group's level for <paramref name="level"/>: the nearest coarser-or-equal one it has indices for, null when it has none.
@@ -864,51 +905,30 @@ internal sealed unsafe partial class CharacterRenderer
         return gp.Count[lv] == 0 ? null : lv;
     }
 
-    /// <summary>
-    /// The instance flags of what the look hides on a part: the body's hidden limbs and parts, the part's hidden side, headless or head only.
-    /// </summary>
-    static uint HiddenFlags(AssetPart part, CharacterAsset asset)
-    {
-        uint flags = (uint)part.HideSide << 16;
-        if (asset.Appearance is not { } look) return flags;
-
-        // Headless and head only reach the worn items skinned to the body too: their head-bone vertices carry bit 14 (CharacterContent.MarkWorn).
-        if (part.IsBody || part.Shared)
-        {
-            if (look.Headless) flags |= CharacterShaders.Headless;
-            if (look.HeadOnly) flags |= CharacterShaders.HeadOnly;
-        }
-
-        if (!part.IsBody) return flags;
-        flags |= (uint)look.HiddenLimbs << 12 | (uint)(look.HiddenParts & 0x3FF) << 18;
-
-        // The body has no collapsed side: bits 16-17 are its hidden hands (CharacterContent.BodyMark).
-        flags |= (uint)(look.HiddenHands & 3) << 16;
-        return flags;
-    }
-
     // ------------------------------------------------------------------ parts placed once a frame
 
     /// <summary>
     /// One part of a character in range as <see cref="Update"/> placed it, relative to its eye (<see cref="CharacterRenderer._partOrigin"/>): the
-    /// colour, motion and shadow views are all drawn from that eye, so they share the matrices and the distance the levels are chosen by.
+    /// colour, motion and shadow views are all drawn from that eye, so they share the draw row and the distance the levels are chosen by.
     /// </summary>
     struct PartFrame
     {
         /// <summary>
-        /// The part's model matrix relative to the eye, and last frame's (with motion only).
+        /// The part's draw row. Its matrix, relative to the eye, and last frame's (with motion only) are there once it is placed; the rest from the
+        /// first view that gathers the character (<see cref="Dress(ref Live)"/>).
         /// </summary>
-        public Matrix4x4 Model, PreviousModel;
+        public CharInstance Instance;
         /// <summary>
         /// The model's largest axis scale.
         /// </summary>
         public float Scale;
         /// <summary>
-        /// The LOD values at bias 1 (<see cref="MeshLod.Value"/>): by the bounds radius (the generated levels) and by the file's radius (Faithful).
+        /// The LOD value at bias 1 (<see cref="MeshLod.Value"/>): by the bounds radius for the generated levels, by the file's radius for its own
+        /// (<see cref="GeneratedLod"/>).
         /// </summary>
-        public float Lod, FileLod;
+        public float Lod;
         /// <summary>
-        /// Shown with the character's weapon state (<see cref="AssetPart.ShowsWith"/>); the rest is not set when not.
+        /// Shown with the character's weapon state (<see cref="ShowsNow"/>) and not <see cref="PartTraits.Severed"/>; the rest is not set when not.
         /// </summary>
         public bool Shows;
     }
@@ -931,6 +951,17 @@ internal sealed unsafe partial class CharacterRenderer
     bool _partMotion;
 
     /// <summary>
+    /// Places <paramref name="l"/>'s parts for this update, once. Any thread, one at a time for a character.
+    /// </summary>
+    void Place(ref Live l)
+    {
+        if (l.Placed) return;
+
+        PlaceParts(in l, _partOrigin, _partMotion);
+        l.Placed = true;
+    }
+
+    /// <summary>
     /// Places <paramref name="l"/>'s parts relative to <paramref name="origin"/> (and last frame's too, for <paramref name="motion"/>). Any thread:
     /// writes its own entries only.
     /// </summary>
@@ -939,33 +970,65 @@ internal sealed unsafe partial class CharacterRenderer
         var world = Relative(l.World, origin);
         float worldScale = world.ScaleLength();
         var previousWorld = motion ? Relative(l.State.PreviousWorld, origin) : default;
-        var parts = l.Asset.Parts;
-        for (int p = 0; p < parts.Count; p++)
+        var rows = l.Asset.Rows;
+        for (int p = 0; p < rows.Length; p++)
         {
-            var part = parts[p];
+            ref readonly var part = ref rows[p];
             ref var f = ref _partFrames[l.PartBase + p];
-            f.Shows = ShowsNow(part, in l);
-            // Decapitation: a part on a head bone leaves the body with the head; the cut-off head keeps only those (skinned parts: their head
-            // vertices, by the shader).
-            if (f.Shows && !part.Shared && !part.IsBody && l.Asset.Appearance is { } look
-                && (look.Headless && part.OnHead || look.HeadOnly && !part.OnHead))
-            {
-                f.Shows = false;
-            }
-
+            f.Shows = !part.Is(PartTraits.Severed) && ShowsNow(part.Showing, in l);
             if (!f.Shows) continue;
-            f.Model = part.Shared ? world : _attach[l.AttachBase + part.AttachIndex] * world;
-            f.Scale = part.Shared ? worldScale : f.Model.ScaleLength();
-            var centre = Vector3.Transform(part.BoundsCentre, f.Model);
-            f.Lod = MeshLod.Value(Vector3.Zero, centre, part.BoundsRadius * f.Scale);
-            f.FileLod = MeshLod.Value(Vector3.Zero, centre, part.FileRadius * f.Scale);
-            if (motion)
-                f.PreviousModel = part.Shared ? previousWorld : l.State.PreviousAttach[part.AttachIndex] * previousWorld;
+
+            ref var model = ref f.Instance.Model;
+            model = part.Shared ? world : _attach[l.AttachBase + part.Attach] * world;
+            f.Scale = part.Shared ? worldScale : model.ScaleLength();
+            var centre = Vector3.Transform(part.Centre, model);
+            f.Lod = MeshLod.Value(Vector3.Zero, centre, (GeneratedLod ? part.Radius : part.FileRadius) * f.Scale);
+            f.Instance.PreviousModel = !motion ? default
+                : part.Shared ? previousWorld
+                : l.State.PreviousAttach[part.Attach] * previousWorld;
         }
     }
 
     /// <summary>
-    /// A batch's instance as one chunk of characters gathered it: the batch's id, its place there (set in character order) and the instance.
+    /// Completes the draw rows of <paramref name="l"/>'s placed parts, once an update: when the first view gathers it, as the materials' slots and
+    /// the blood on its gear are only known once every character is posed. Any thread, one at a time for a character.
+    /// </summary>
+    void Dress(ref Live l)
+    {
+        if (l.Dressed) return;
+
+        var rows = l.Asset.Rows;
+        for (int p = 0; p < rows.Length; p++)
+        {
+            ref var f = ref _partFrames[l.PartBase + p];
+            if (!f.Shows) continue;
+
+            Dress(in rows[p], in l, l.Interior, ref f.Instance);
+            _staleCheck?.Check(rows[p].Part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(_depthPass, _motionPass));
+        }
+
+        l.Dressed = true;
+    }
+
+    /// <summary>
+    /// Completes a draw row that holds the part's matrices: the palette, material and flags, and what travels in the matrices' w (blood, a glow, a
+    /// surface hook's value).
+    /// </summary>
+    static void Dress(in PartRow part, in Live l, bool interior, ref CharInstance row)
+    {
+        row.BoneBase = (uint)l.BoneBase;
+        row.Material = (uint)part.Material.Slot;
+        row.Flags = (interior ? 1u : 0u) | l.Soak | part.Hidden;
+        row.MorphBase = part.Is(PartTraits.Morphed) ? l.Asset.MorphBase : 0;
+
+        if (part.Is(PartTraits.BodyBlood)) PutBlood(ref row.Model, l.Blood);
+        else PutGearBlood(in part, in l, ref row);
+        PutGlow(part.Part, in l, ref row);
+        if (part.Is(PartTraits.Hooked)) PutSurfaceValue(part.Part, in l, ref row.PreviousModel);
+    }
+
+    /// <summary>
+    /// An instance as one chunk of characters gathered it.
     /// </summary>
     struct Gathered
     {
@@ -978,9 +1041,13 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public int Slot;
         /// <summary>
-        /// The instance row.
+        /// The placed part (<see cref="_partFrames"/>) whose draw row it takes.
         /// </summary>
-        public CharInstance Instance;
+        public int Part;
+        /// <summary>
+        /// The mesh group's morph base (<see cref="MorphBaseOf"/>), which may differ from the part's.
+        /// </summary>
+        public uint MorphBase;
     }
 
     /// <summary>
@@ -998,13 +1065,13 @@ internal sealed unsafe partial class CharacterRenderer
         public int Count, Characters, Parts;
 
         /// <summary>
-        /// Appends an instance of batch <paramref name="batch"/> (its slot is set later).
+        /// Appends the placed part <paramref name="part"/> to batch <paramref name="batch"/> (its slot is set later).
         /// </summary>
-        public void Add(int batch, in CharInstance instance)
+        public void Add(int batch, int part, uint morphBase)
         {
             if (Count == Items.Length) Array.Resize(ref Items, Count * 2);
             ref var g = ref Items[Count++];
-            (g.Batch, g.Instance) = (batch, instance);
+            (g.Batch, g.Part, g.MorphBase) = (batch, part, morphBase);
         }
     }
 
@@ -1021,16 +1088,12 @@ internal sealed unsafe partial class CharacterRenderer
     /// A reposed character's share of <see cref="JobWork"/>: its pose against a held palette's copy (engine choice, not measured).
     /// </summary>
     const int ReposeWork = 8;
-    /// <summary>
-    /// The mesh levels a part's batch cache holds (<see cref="AssetPart.Batches"/>); deeper ones are looked up.
-    /// </summary>
-    const int CachedLevels = 8;
 
     /// <summary>
     /// The views' instances from the placed parts (<see cref="PartFrame"/>): chunks of characters in parallel, each character culled and its parts'
     /// levels chosen for every view in turn. Returns the number of chunks; the views' batches are filled by <see cref="AssignSlots"/>.
     /// </summary>
-    int Gather(GatherView[] views, int viewCount, bool depth, bool motion)
+    int Gather(GatherView[] views, int viewCount, bool depth)
     {
         int count = (_liveCount + ChunkCharacters - 1) / ChunkCharacters;
         for (int k = 0; k < viewCount; k++)
@@ -1039,7 +1102,7 @@ internal sealed unsafe partial class CharacterRenderer
             while (chunks.Count < count) chunks.Add(new Chunk());
             views[k].Batches.ChunkCount = count;
         }
-        OnJobs(count, _liveCount * viewCount, c => GatherChunk(c, views, viewCount, depth, motion));
+        OnJobs(count, _liveCount * viewCount, c => GatherChunk(c, views, viewCount, depth));
         return count;
     }
 
@@ -1062,7 +1125,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// Chunk <paramref name="c"/>'s characters (<see cref="ChunkCharacters"/> each) into each view's chunk: culled per view, then their parts.
     /// </summary>
-    void GatherChunk(int c, GatherView[] views, int viewCount, bool depth, bool motion)
+    void GatherChunk(int c, GatherView[] views, int viewCount, bool depth)
     {
         int from = c * ChunkCharacters, to = Math.Min(_liveCount, (c + 1) * ChunkCharacters);
         for (int k = 0; k < viewCount; k++)
@@ -1079,12 +1142,11 @@ internal sealed unsafe partial class CharacterRenderer
             uint seen = SeenBy(in l, c, views, viewCount, depth);
             if (seen == 0) continue;
 
-            var parts = l.Asset.Parts;
-            for (int p = 0; p < parts.Count; p++)
-            {
-                ref readonly var f = ref _partFrames[l.PartBase + p];
-                if (f.Shows) GatherPart(in l, parts[p], in f, c, seen, views, viewCount, depth, motion, bias);
-            }
+            Place(ref l);
+            Dress(ref l);
+            var rows = l.Asset.Rows;
+            for (int p = 0; p < rows.Length; p++)
+                if (_partFrames[l.PartBase + p].Shows) GatherPart(l.Asset, in rows[p], l.PartBase + p, c, seen, views, viewCount, depth, bias);
         }
     }
 
@@ -1105,46 +1167,39 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// One placed part's instance, added to the chunk of every view in <paramref name="seen"/> at the level that view chooses.
+    /// The placed part <paramref name="index"/>, <paramref name="part"/> of <paramref name="asset"/>, added to the chunk of every view in
+    /// <paramref name="seen"/> at the level that view chooses.
     /// </summary>
-    void GatherPart(in Live l, AssetPart part, in PartFrame f, int c, uint seen, GatherView[] views, int viewCount, bool depth, bool motion,
-        float bias)
+    void GatherPart(CharacterAsset asset, in PartRow part, int index, int c, uint seen, GatherView[] views, int viewCount, bool depth, float bias)
     {
-        uint gearFlags = 0;
-        var instance = new CharInstance
-        {
-            Model = GlowModel(part, in l, part.IsBody ? WithBlood(f.Model, l.Blood) : GearModel(part, in l, f.Model, ref gearFlags),
-                ref gearFlags),
-            BoneBase = (uint)l.BoneBase,
-            Material = (uint)part.Material.Slot,
-            Flags = (l.Interior ? 1u : 0u) | l.Soak | HiddenFlags(part, l.Asset) | gearFlags,
-            MorphBase = part.Morphed ? l.Asset.MorphBase : 0,
-            PreviousModel = motion ? f.PreviousModel : default,
-        };
-        _staleCheck?.Check(part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(depth, motion));
+        ref readonly var f = ref _partFrames[index];
         float lod = f.Lod * bias;
-        if (depth && HairInShadow(part, l.Asset)) lod *= CharacterContent.HairLodScale;
+        if (depth && part.Is(PartTraits.ShadowHair)) lod *= CharacterContent.HairLodScale;
 
-        bool twoSided = part.Material.DoubleSided;
-        var gps = part.Mesh.Parts;
+        var groups = part.Mesh.Parts;
         for (int k = 0; k < viewCount; k++)
         {
             if ((seen & 1u << k) == 0) continue;
             ref readonly var v = ref views[k];
-            if (depth && part.BoundsRadius * f.Scale < v.MinRadius) continue;
-            int level = !GeneratedLod ? FileLevel(part, f.FileLod) : GeneratedLevel(part, depth ? Math.Max(lod, v.LodFloor) : lod, depth);
+            if (depth && part.Radius * f.Scale < v.MinRadius) continue;
 
+            int level = !GeneratedLod ? FileLevel(in part, f.Lod) : GeneratedLevel(in part, depth ? Math.Max(lod, v.LodFloor) : lod, depth);
             var chunk = v.Batches.Chunks[c];
             chunk.Parts++;
-            for (int g = 0; g < gps.Count; g++)
-            {
-                if (GroupLevel(gps[g], level) is not int lv) continue;
-
-                int id = BatchId(part, g, gps[g], lv, twoSided);
-                if (part.Material.SeeThrough || part.Material.Overlay) NoteSeeThrough(id);
-                chunk.Add(id, in instance);
-            }
+            for (int g = 0; g < groups.Count; g++)
+                if (GroupLevel(groups[g], level) is int lv) chunk.Add(BatchId(in part, groups[g], lv), index, MorphBaseOf(asset, in part, g));
         }
+    }
+
+    /// <summary>
+    /// The shader <c>MorphBase</c> for submesh <paramref name="group"/> of <paramref name="part"/> on <paramref name="asset"/>: its GPU bulge delta
+    /// base (bit 31 set) when bulged, otherwise the asset's face morph base when morphed, else 0.
+    /// </summary>
+    static uint MorphBaseOf(CharacterAsset asset, in PartRow part, int group)
+    {
+        if (asset.ActiveBulges is not null && part.Part.BulgeBases is { } bulges && (uint)group < (uint)bulges.Length) return bulges[group];
+
+        return part.Is(PartTraits.Morphed) ? asset.MorphBase : 0u;
     }
 
     /// <summary>
@@ -1193,33 +1248,35 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// The batch id of <paramref name="part"/>'s mesh part <paramref name="g"/> at level <paramref name="lv"/>: from the part's cache, else made or
-    /// found under the lock (any thread).
+    /// The batch id of <paramref name="part"/>'s mesh group <paramref name="group"/> at level <paramref name="lv"/>, noted when the blended pass
+    /// draws it again (any thread).
     /// </summary>
-    int BatchId(AssetPart part, int g, GpuObjectPart gp, int lv, bool twoSided)
+    int BatchId(in PartRow part, GpuObjectPart group, int lv)
     {
-        int slot = (g * CachedLevels + lv) * 2 + (twoSided ? 1 : 0);
-        if (lv < CachedLevels && part.Batches is { } cached && slot < cached.Length && cached[slot] > 0)
-            return cached[slot] - 1;
+        int id = BatchId(group, lv, part.Is(PartTraits.TwoSided));
+        if (part.Is(PartTraits.Blended)) NoteSeeThrough(id);
+        return id;
+    }
+
+    /// <summary>
+    /// The batch id of <paramref name="group"/> at level <paramref name="lv"/>: the one it keeps (<see cref="GpuObjectPart.CharacterBatches"/>), else
+    /// made or found under the lock (any thread).
+    /// </summary>
+    int BatchId(GpuObjectPart group, int lv, bool twoSided)
+    {
+        int slot = lv * 2 + (twoSided ? 1 : 0);
+        if (group.CharacterBatches is { } kept && kept[slot] > 0) return kept[slot] - 1;
+
         lock (_batchIds)
         {
-            var key = (gp, lv, twoSided);
+            var key = (group, lv, twoSided);
             if (!_batchIds.TryGetValue(key, out int id))
             {
                 _batchIds[key] = id = _batchKeys.Count;
                 _batchKeys.Add(key);
             }
-            if (lv < CachedLevels)
-            {
-                var cache = part.Batches;
-                if (cache is null || slot >= cache.Length)
-                {
-                    var grown = new int[part.Mesh.Parts.Count * CachedLevels * 2];
-                    cache?.CopyTo(grown, 0);
-                    part.Batches = cache = grown;
-                }
-                cache[slot] = id + 1;
-            }
+
+            (group.CharacterBatches ??= new int[group.Count.Length * 2])[slot] = id + 1;
             return id;
         }
     }
@@ -1231,12 +1288,28 @@ internal sealed unsafe partial class CharacterRenderer
     {
         var chunk = vb.Chunks[c];
         var byId = vb.ById;
-        byte* rows = (byte*)vb.Instances.Pointer;
-        for (int k = 0; k < chunk.Count; k++)
+        var rows = (CharInstance*)vb.Instances.Pointer;
+        foreach (ref readonly var g in chunk.Items.AsSpan(0, chunk.Count))
         {
-            ref var g = ref chunk.Items[k];
-            *(CharInstance*)(rows + (long)(byId[g.Batch]!.Offset + g.Slot) * CharInstance.Size) = g.Instance;
+            var row = rows + byId[g.Batch]!.Offset + g.Slot;
+            *row = _partFrames[g.Part].Instance;
+            row->MorphBase = g.MorphBase;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="worldView"/> for positions relative to its eye (the vertex program adds it back for the shading): skinned in world floats, an
+    /// animated vertex far from the origin (the Hub, tens of thousands of units out) rounds to a different step every frame and the character visibly
+    /// jiggles. The view-projections are the caller's rotation-only ones when it has them: <see cref="FromOrigin"/> can cancel the eye's coordinates
+    /// exactly, but not the rounding already in a matrix built with them (about 0.004 units at 50000, a different error every frame: 0.3 px at the
+    /// closest zoom, and as much noise in the velocity).
+    /// </summary>
+    static ViewConstants FromEye(in ViewConstants worldView, Matrix4x4? relative, Matrix4x4? previousRelative)
+    {
+        var view = worldView;
+        view.ViewProjection = relative ?? FromOrigin(worldView.Eye, worldView.ViewProjection);
+        view.PreviousViewProjection = previousRelative ?? FromOrigin(worldView.Eye, worldView.PreviousViewProjection);
+        return view;
     }
 
     /// <summary>
@@ -1317,18 +1390,30 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// The matrix with the body's blood amounts in the w of its four rows (the vertex program reads only their xyz): two parts a float, part 2j in
+    /// A part a code mod's surface hook runs on gets that mod's value for the wearer's slot (<see cref="SurfaceValues"/>, zero when none) in the
+    /// w of last frame's matrix rows, which the motion vectors do not read.
+    /// </summary>
+    static void PutSurfaceValue(AssetPart part, in Live l, ref Matrix4x4 previous)
+    {
+        Vector4 v = default;
+        AttachSlot? slot = part.IsBody ? null : part.Slot;
+        if (l.Surface is { } values && slot is { } s) values.TryGetValue((part.Material.SurfaceHook - 1, s), out v);
+        (previous.M14, previous.M24, previous.M34, previous.M44) = (v.X, v.Y, v.Z, v.W);
+    }
+
+    /// <summary>
+    /// Puts the body's blood amounts in the w of the matrix's four rows (the vertex program reads only their xyz): two parts a float, part 2j in
     /// the low byte and part 2j + 1 in the next of row j's w, as an exact integer (CharacterShaders: <c>vBloodAmount</c>).
     /// </summary>
-    static Matrix4x4 WithBlood(Matrix4x4 m, ulong blood)
+    static void PutBlood(ref Matrix4x4 m, ulong blood)
     {
-        if (blood == 0) return m;
+        if (blood == 0) return;
+
         static float Pair(ulong b, int j) => (float)((b >> (16 * j)) & 0xFFFF);
         m.M14 = Pair(blood, 0);
         m.M24 = Pair(blood, 1);
         m.M34 = Pair(blood, 2);
         m.M44 = Pair(blood, 3);
-        return m;
     }
 
     /// <summary>
@@ -1389,6 +1474,10 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public FrameBinding Frame;
         /// <summary>
+        /// Set-2 GPU texture mip feedback descriptor set when recording with a feedback colour program (default/null otherwise).
+        /// </summary>
+        public GpuSet FeedbackSet;
+        /// <summary>
         /// The face culling of single-sided draws (none for the depth passes).
         /// </summary>
         public CullMode Cull;
@@ -1423,6 +1512,7 @@ internal sealed unsafe partial class CharacterRenderer
             cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
             cmd.SetDepthBias(state.BiasEnable, state.BiasConstant, state.BiasSlope);
             NativeFrame.Record(cmd, Program, in Frame);
+            if (!FeedbackSet.IsNull) cmd.BindSets(Program, 2, [FeedbackSet], []);
             cmd.BindVertexBuffers(CharacterShaders.InstanceLocation, Rows.AsSpan(0, RowCount));
             var push = Push;
             cmd.PushConstants(Program, GpuStage.Vertex | GpuStage.Fragment, in push);
@@ -1446,6 +1536,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             Array.Clear(Draws, 0, Count);
             Count = 0;
+            FeedbackSet = default;
             Owner._drawJobs.Return(this);
         }
     }

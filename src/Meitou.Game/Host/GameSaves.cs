@@ -42,6 +42,16 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal string? SaveRequestedFolder, ReadingFolder;
     /// <summary>
+    /// A feedback save a server's player asked for (<see cref="Multiplayer.ServerHostActions.FeedbackSave"/>), taken by <see cref="HandleSaves"/>:
+    /// written into Folder as the form's own feedback save is; Written gets the write, or null when the world could not be saved.
+    /// </summary>
+    internal (string Folder, Action<Task?> Written)? FeedbackSaveRequested;
+    /// <summary>
+    /// A save a server's host asked for from its host menu (<see cref="Multiplayer.ServerHostActions"/>), taken by <see cref="HandleSaves"/>: written
+    /// into Folder as any save is; Written gets the write (true once the save is on disk), or null when nothing was written.
+    /// </summary>
+    internal (string Folder, Action<Task<bool>?> Written)? HostSaveRequested;
+    /// <summary>
     /// A request to load a chosen save folder, taken by <see cref="HandleSaves"/>, with the load window's "Reset squad positions" tick.
     /// </summary>
     internal (string Folder, bool ResetSquads)? LoadRequested;
@@ -49,6 +59,12 @@ sealed class GameSaves(GameHost host)
     /// A request to import a save folder into a new world with the given options, taken by <see cref="HandleSaves"/>.
     /// </summary>
     internal (string Folder, ImportOptions Options)? ImportRequested;
+
+    /// <summary>
+    /// How many seconds before a scheduled autosave a dedicated server begins preparing <see cref="PreparedBase"/> on a worker rather than holding a
+    /// duplicate save tree in Gen2 between saves.
+    /// </summary>
+    const double ServerPrepareLeadSeconds = 15;
 
     /// <summary>
     /// Once per frame, between ticks: the notices of the write worker, the requests of the keys, the autosave, a finished read. <paramref
@@ -60,7 +76,7 @@ sealed class GameSaves(GameHost host)
         PrintSavedLog();
         PlayTime.Advance(realDt);
         Autosave(realDt);
-        if (QuickSaveRequested)
+        if (!Busy() && QuickSaveRequested && !WaitForServerBase())
         {
             QuickSaveRequested = false;
             QuickSaveNow();
@@ -70,10 +86,20 @@ sealed class GameSaves(GameHost host)
             QuickLoadRequested = false;
             BeginQuickLoad();
         }
-        if (SaveRequestedFolder is { } to)
+        if (!Busy() && SaveRequestedFolder is { } to && !WaitForServerBase())
         {
             SaveRequestedFolder = null;
             QuickSaveNow(to);
+        }
+        if (!Busy() && FeedbackSaveRequested is { } feedback && !WaitForServerBase())
+        {
+            FeedbackSaveRequested = null;
+            feedback.Written(QuickSaveNow(feedback.Folder, feedback: true));
+        }
+        if (!Busy() && HostSaveRequested is { } hosted && !WaitForServerBase())
+        {
+            HostSaveRequested = null;
+            hosted.Written(QuickSaveNow(hosted.Folder));
         }
         if (LoadRequested is { } load)
         {
@@ -86,12 +112,50 @@ sealed class GameSaves(GameHost host)
             BeginImport(import.Folder, import.Options);
         }
 
-        // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen).
-        if (PreparedBase is null && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _) && host.LocalSession.World.Player.Exists)
-        {
-            var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
-            (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
-        }
+        // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen). Not
+        // while a save is written either (no save starts then): the copy and the write would hold their memory and the cores at once.
+        if (PreparedBase is null && ShouldPrepareBase())
+            StartPreparedBase();
+    }
+
+    /// <summary>
+    /// On dedicated servers, ensures <see cref="PreparedBase"/> is built asynchronously on a worker before running a save capture on the tick thread;
+    /// returns true while the request should stay queued waiting for the worker to finish.
+    /// </summary>
+    bool WaitForServerBase()
+    {
+        if (!host.GameOptions.Server || Busy() || !SavesAvailable(out _) || !host.LocalSession.World.Player.Exists) return false;
+
+        if (PreparedBase is not null && !ReferenceEquals(_preparedFor, LoadedSave)) PreparedBase = null;
+        if (PreparedBase is null) StartPreparedBase();
+
+        return !PreparedBase!.IsCompleted;
+    }
+
+    /// <summary>
+    /// Whether <see cref="PreparedBase"/> should be started ahead of time now. Dedicated servers only pre-clone shortly before a scheduled autosave
+    /// (or on demand when a save is requested) so a second full save tree is not retained in Gen2 continuously.
+    /// </summary>
+    bool ShouldPrepareBase()
+    {
+        if (Busy() || host.Transitions.Warming || host.Transitions.ActiveSceneLoad is not null || !SavesAvailable(out _)
+            || !host.LocalSession.World.Player.Exists)
+            return false;
+
+        if (!host.GameOptions.Server) return true;
+
+        return Gameplay.AutoSave && !host.Session.Simulation.IsPaused
+            && _autosaveSeconds >= Math.Max(0, Gameplay.AutoSaveMinutes * 60 - ServerPrepareLeadSeconds);
+    }
+
+    /// <summary>
+    /// Starts cloning the loaded save and pre-building visited zone files on a background worker into <see cref="PreparedBase"/>.
+    /// </summary>
+    void StartPreparedBase()
+    {
+        var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
+        var visited = host.LocalSession.World.VisitedZones.ToArray();
+        (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options, visited)), from);
     }
 
     /// <summary>
@@ -105,6 +169,8 @@ sealed class GameSaves(GameHost host)
 
         if (_autosaveDue)
         {
+            if (Busy() || WaitForServerBase()) return;
+
             _autosaveDue = false;
             host.Config.AutosaveIndex = (host.Config.AutosaveIndex + 1) % QuickSave.AutosaveSlots;
             host.Config.Save();
@@ -114,7 +180,7 @@ sealed class GameSaves(GameHost host)
         if (!Gameplay.AutoSave || host.Transitions.Covered || host.Session.Simulation.IsPaused || !SavesAvailable(out _) || !host.LocalSession.World.Player.Exists)
             return;
         _autosaveSeconds += realDt;
-        if (_autosaveSeconds < Gameplay.AutoSaveMinutes * 60 || Busy()) return;
+        if (_autosaveSeconds < Gameplay.AutoSaveMinutes * 60 || Busy() || RequestPending) return;
         _autosaveSeconds = 0;
         _autosaveDue = true;
         host.Player.Notice("Autosaving...");
@@ -140,6 +206,13 @@ sealed class GameSaves(GameHost host)
     /// Whether a save's write is still running or the host is covered (<see cref="SceneTransitions.Covered"/>).
     /// </summary>
     internal bool Busy() => SaveWrite is { IsCompleted: false } || host.Transitions.Covered;
+
+    /// <summary>
+    /// Whether a save, a load or an import is asked for and not yet taken by <see cref="HandleSaves"/>, which runs only the first of a frame's (the
+    /// others find it <see cref="Busy"/>): a request is refused while one is pending rather than accepted and then dropped.
+    /// </summary>
+    internal bool RequestPending => QuickSaveRequested || QuickLoadRequested || _autosaveDue || SaveRequestedFolder is not null
+        || FeedbackSaveRequested is not null || HostSaveRequested is not null || LoadRequested is not null || ImportRequested is not null;
 
     #endregion
 
@@ -216,31 +289,32 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Saves the world; a <paramref name="feedback"/> save (into a temporary folder for the feedback report) leaves the save in use alone, shows no
-    /// notice and fails its write task.
+    /// Saves the world: the write (<see cref="SaveWrite"/>; true once the save is on disk), or null when nothing is written (the notice says why). A
+    /// <paramref name="feedback"/> save (into a temporary folder for the feedback report) leaves the save in use alone, shows no notice, hides the
+    /// players' identities (<see cref="SaveIdentities.Hide"/>) and fails its write task.
     /// </summary>
-    internal void QuickSaveNow(string? destination = null, bool feedback = false)
+    internal Task<bool>? QuickSaveNow(string? destination = null, bool feedback = false)
     {
         if (!SavesAvailable(out string reason))
         {
             host.Player.Notice(reason, true);
-            return;
+            return null;
         }
         host.LocalSession.SettleAhead();   // a tick run ahead counts as run: the saved world and its clock agree
         var world = host.LocalSession.World;
         if (!world.Player.Exists)
         {
             host.Player.Notice("Nothing to save: no player squad (start a new game)", true);
-            return;
+            return null;
         }
         if (Busy())
         {
             host.Player.Notice("Save or load still in progress", true);
-            return;
+            return null;
         }
         var watch = Stopwatch.StartNew();
         PendingCapture pending;
-        bool ahead = PreparedBase is { IsCompletedSuccessfully: true } && ReferenceEquals(_preparedFor, LoadedSave);
+        bool ahead = PreparedBaseReady();
         try
         {
             pending = CaptureSave(world, ahead);
@@ -249,7 +323,7 @@ sealed class GameSaves(GameHost host)
         {
             Console.Error.WriteLine($"save      capture failed: {e}");
             host.Player.Notice(Loc.Tr("Save failed: {1}", e.Message), true);
-            return;
+            return null;
         }
         double captureMs = watch.Elapsed.TotalMilliseconds;
         string folder = destination ?? QuickSave.Folder();
@@ -264,7 +338,29 @@ sealed class GameSaves(GameHost host)
             screenshotTask = _pendingScreenshot.Task;
         }
 
-        SaveWrite = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
+        var write = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
+        SaveWrite = write;
+        return write;
+    }
+
+    /// <summary>
+    /// Whether the capture can start from <see cref="PreparedBase"/>: one made for the loaded save, made without error. One still being made is
+    /// waited for: it has the head start over a base made on the spot, which would copy the same save again on this thread.
+    /// </summary>
+    bool PreparedBaseReady()
+    {
+        if (PreparedBase is not { } prepared || !ReferenceEquals(_preparedFor, LoadedSave)) return false;
+
+        try
+        {
+            prepared.Wait();
+        }
+        catch (AggregateException)
+        {
+            /* a failed base is made on the spot */
+        }
+
+        return prepared.IsCompletedSuccessfully;
     }
 
     /// <summary>
@@ -374,9 +470,10 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Finalizes the captured records, attaches the preview screenshot when ready, writes the save and queues its result for the frame thread.
+    /// Finalizes the captured records, attaches the preview screenshot when ready, writes the save and queues its result for the frame thread; whether
+    /// the save was written.
     /// </summary>
-    void WriteSave(PendingCapture pending, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
+    bool WriteSave(PendingCapture pending, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
     {
         try
         {
@@ -385,10 +482,12 @@ sealed class GameSaves(GameHost host)
             game.UpdateDerived();
             if (screenshotTask is not null && screenshotTask.Wait(1500) && screenshotTask.Result is { Length: > 0 } png)
                 game.Screenshot = png;
+            if (feedback) SaveIdentities.Hide(game);   // a report is public: who plays is the host's and the admins' to know
             game.Write(folder);
             Console.WriteLine($"save      {folder}: captured in {captureMs:0.0} ms{(ahead ? "" : " (the base made on the spot)")}, "
                 + $"written in {written.ElapsedMilliseconds} ms");
             if (!feedback) _saveNotices.Enqueue(("Saved", false, folder));
+            return true;
         }
         catch (Exception e)
         {
@@ -396,6 +495,7 @@ sealed class GameSaves(GameHost host)
             if (feedback) throw;
 
             _saveNotices.Enqueue((Loc.Tr("Save failed: {1}", e.Message), true, null));
+            return false;
         }
     }
 
@@ -471,6 +571,7 @@ sealed class GameSaves(GameHost host)
         LoadedSave = null;
         LoadedFolder = null;
         PreparedBase = null;
+        _autosaveDue = false;
         SaveInUse = null;
         WorldEpoch++;
     }
@@ -601,7 +702,7 @@ sealed class GameSaves(GameHost host)
                 // A save older than 0.90.0 imports without the reset, buildings, research and dead-NPC ticks (the window's rule).
                 options = SaveImport.AllowedFor(options, save.Camera.Version);
                 var game = SaveImport.Filter(save, options, data, host.TownPlacements, host.SaveLevels);
-                settings.Write(game.Camera);
+                if (!host.GameOptions.Server) settings.Write(game.Camera);
                 return game;
             })),
             SceneTransitions.Stage("systems", () =>
@@ -646,6 +747,24 @@ sealed class GameSaves(GameHost host)
     /// The systems made ahead for the world a save loads into, with its population data and difficulty (<see cref="PrepareSystems"/>).
     /// </summary>
     internal sealed record PreparedSystems(StandardSystemSet Built, PopulationData Data, NewGameSettings Difficulty);
+
+    /// <summary>
+    /// Starts the weather of the world just loaded (<see cref="Rendering.Sky.WorldWeather.ForNewWorld"/>) with the regions the save holds
+    /// (docs/formats/save.md "BIOMES"), less those written with a weather that had not started yet
+    /// (<see cref="Rendering.Sky.WorldWeather.FilterFutureStartTimes"/>); a save without (an old Meitou one, an import) has the schedule rolled from
+    /// day 0.
+    /// </summary>
+    static void StartWeather(Rendering.Sky.WorldWeather weather, SaveGame save, SaveClock clock)
+    {
+        List<WeatherRegionSnapshot> savedRegions = save.Biomes is { } biomes ? SaveWeather.Read(biomes) : [];
+        var regions = Rendering.Sky.WorldWeather.FilterFutureStartTimes(savedRegions, clock.Day, clock.HourOfDay);
+        weather.ForNewWorld(regions, clock.Day, clock.HourOfDay);
+
+        if (regions.Count > 0) Console.WriteLine($"load      weather of {regions.Count} region(s) from the save");
+        if (savedRegions.Count <= regions.Count) return;
+
+        Console.WriteLine($"load      weather of {savedRegions.Count - regions.Count} region(s) started after the save's time: rolled again");
+    }
 
     /// <summary>
     /// The worker's hand-off of the save's hour to the sky arrival (<see cref="SceneTransitions"/>).
@@ -743,6 +862,7 @@ sealed class GameSaves(GameHost host)
         LoadedSave = loaded;
         LoadedFolder = ReadingFolder;
         PreparedBase = null;
+        _autosaveDue = false;
         WorldEpoch++;
         host.Modding.NoticeModChanges(read.Result);
         if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);
@@ -751,13 +871,11 @@ sealed class GameSaves(GameHost host)
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);
         host.Session.Clock.SetTime(loaded!.Clock.Day, loaded.Clock.HourOfDay);
-        // The regions' weather the save holds (docs/formats/save.md "BIOMES"); a save without (an old Meitou one) keeps the schedule rolled from day
-        // 0.
-        if (host.ActiveWeather is { } weather && read.Result.Biomes is { } biomes && SaveWeather.Read(biomes) is { Count: > 0 } regions)
-        {
-            weather.Restore(regions, loaded.Clock.Day, loaded.Clock.HourOfDay);
-            Console.WriteLine($"load      weather of {regions.Count} region(s) from the save");
-        }
+        // KenshiLua's load event follows PlayerInterface::loadFromSerialise, which loadGame alone calls: not a new game, not an import.
+        if (start == WorldStartKind.Load) host.Modding.RestoreLuaData(world, read.Result);
+
+        if (host.ActiveWeather is { } weather) StartWeather(weather, read.Result, loaded.Clock);
+
         host.PlayerSquad = world.Squads.Find(world.Player.Squad);
         foreach (var note in loaded.Notes) Console.WriteLine($"load      {note}");
         foreach (var problem in read.Result.Problems) Console.WriteLine($"load      save: {problem}");
@@ -986,7 +1104,8 @@ sealed class GameSaves(GameHost host)
     {
         if (save.PlayerFaction is not { } player) return null;
 
-        return save.Characters.FirstOrDefault(c => c.Platoon.FactionId == player.Id)?.Position;
+        return save.Characters.FirstOrDefault(c => c.Platoon.FactionId == player.Id)?.Position
+            ?? save.Clans?.Platoons.SelectMany(p => p.Characters).FirstOrDefault()?.Position;
     }
 
     /// <summary>
@@ -1087,7 +1206,7 @@ sealed class GameSaves(GameHost host)
         {
             (data.BodyOptions.Dismemberment, data.BodyOptions.Decapitation, data.BodyOptions.AdvancedRagdolls) =
                 (gameplay.Dismemberment, host.Config.Decapitation, host.Config.AdvancedRagdolls);
-            BodyRates.Apply(host.Config, data.BodyOptions);
+            BodyRates.Apply(host.Config, data.BodyOptions, includeLimits: !host.GameOptions.Server);
         }
 
         if (host.LocalWorld is not { } world) return;   // a replica's server has the world's settings
@@ -1148,10 +1267,11 @@ sealed class GameSaves(GameHost host)
             SynchronousPaths = !interactive || host.Duel.IsDuel,
             // The duel prints what its measured lap holds (MeasureLap).
             Combat = new Simulation.Combat.CombatOptions { SelfApproach = false, TickMedical = false, RecordLog = host.Duel.IsDuel,
-                AttackSlots = host.Config.AttackSlotsOption, StuckLimit = Gameplay.HarpoonLimit, LateDefences = host.Config.LateDefences,
+                AttackSlots = host.Config.AttackSlotsOption, StuckLimit = Gameplay.HarpoonLimit,
                 GunnerFacesBarrel = host.Config.FixGunnerFacing, PunchReachFix = host.Config.FixPunchReach,
                 AnimalMovesFix = host.Config.FixAnimalMoves, TurretAssault = host.Config.FixTurretAssault,
-                IndoorTargetsNeedSight = host.Config.FixIndoorShots, ArmOutKickFix = host.Config.FixArmOutKick },
+                IndoorTargetsNeedSight = host.Config.FixIndoorShots, GatesStopShots = host.Config.FixGateShots,
+                ArmOutKickFix = host.Config.FixArmOutKick },
             AnimalsPickUp = host.Config.AnimalsPickUp,
             AnimationLengths = host.AnimationLengths,
             AnimationLibrary = host.AnimationLibrary,

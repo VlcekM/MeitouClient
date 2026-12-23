@@ -93,19 +93,22 @@ public sealed record ModSkill(string Id, string Label, SkillColumn Column)
     /// <summary>
     /// Trains the skill by <paramref name="amount"/> on the game's curve (<see cref="CharacterStats.CoreGain"/>: full rate at 1, slower towards 101);
     /// returns the new level. A NaN level stays NaN, as a vanilla stat's does. The character's XP rate applies as to a vanilla stat
-    /// (<see cref="CharacterStats.XpRate"/>).
+    /// (<see cref="CharacterStats.XpRate"/>). The code mods' experience filters are asked as for a vanilla stat, the gain's skill being
+    /// <see cref="Stat"/> and its source <see cref="ExperienceSource.Other"/>.
     /// </summary>
-    public float Gain(CharacterStats stats, float amount) => Gain(stats, amount, CharacterStats.XpCap);
+    public float Gain(CharacterStats stats, float amount) => Gain(stats, amount, CharacterStats.XpCap, ExperienceSource.Other);
 
     /// <summary>
-    /// <see cref="Gain(CharacterStats, float)"/> with the curve's cap (<see cref="CharacterStats.Gain"/> passes its own).
+    /// <see cref="Gain(CharacterStats, float)"/> with the curve's cap and the gain's source (<see cref="CharacterStats.Gain"/> passes its own).
     /// </summary>
-    internal float Gain(CharacterStats stats, float amount, float cap)
+    internal float Gain(CharacterStats stats, float amount, float cap, ExperienceSource source)
     {
         float level = Level(stats);
         if (float.IsNaN(level)) return level;
 
-        float next = CharacterStats.CoreGain(level, stats.Rated(level, amount, cap), cap);
+        float rated = stats.Rated(level, amount, cap);
+        var (filtered, top) = Stat == StatsEnumerated.None ? (rated, cap) : stats.Filtered(Stat, level, rated, cap, source);
+        float next = CharacterStats.CoreGain(level, filtered, top);
         Set(stats, next);
         return next;
     }

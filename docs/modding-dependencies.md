@@ -143,8 +143,13 @@ static void UseVisitors(ModContext c) => c.Dependency<VisitorsMod>("settlement.v
 
 - A code mod's row reads "Requires ...", "Loads after ...", "Incompatible with ...", "Built for Meitou ..." and, as "Will not load:", each
   refusal of [Rules](#rules) (`CodeModChecks.Check`), plus a bad manifest. Rechecked
-  when a mod is toggled or moved; a preset, a save's list or Arrange rechecks once after all rows moved.
-- Preliminary: DLLs, the entry type and initialization are checked only at start. `gameVersion` is checked only by the game.
+  when a mod is toggled or moved, and when another version is picked or installed; a preset, a save's list or Arrange rechecks once after
+  all rows moved.
+- Judged as the version Play starts, from its `settings-schema.json`: `gameVersion` against the release it names (`gameVersion`, else
+  the install folder's name, which is the tag), `apiVersion` against the API range it names (`codeModApi`; the launcher's own for a schema
+  without it). So a launcher released before or after the game judges by the game's own terms. With no version installed, `gameVersion` is
+  left to the game, and the rows say "checked when the game starts".
+- Preliminary: DLLs, the entry type and initialization are checked only at start.
 - **Arrange**: one graph of every constraint between **enabled** mods: code `dependencies` (optional ones too), `loadAfter` and FCS `.mod`
   header `dependencies`. Each mod keeps its place unless a mod it needs comes later; that mod moves up to just before it (its own
   prerequisites first), so data overrides keep their order (`[A needs C, B, C]` gives `[C, A, B]`). Disabled mods add no constraint. The
@@ -153,7 +158,7 @@ static void UseVisitors(ModContext c) => c.Dependency<VisitorsMod>("settlement.v
 
 ## Compatibility
 
-- `ModApi.Version` is 9 and `ModApi.MinimumVersion` 1 (what each version added: [modding](modding.md#versioning)). API 1 and 2
+- `ModApi.Version` is 10 and `ModApi.MinimumVersion` 1 (what each version added: [modding](modding.md#versioning)). API 1 and 2
   manifests load as before; a mod naming a newer API than the game's is refused.
 - `CodeModManifest` keeps its API 1 four-parameter constructor and four-part `Deconstruct` beside the six-part ones. `ModApi.Version` is a
   `const`, so an API 1 DLL keeps the 1 it was compiled with.

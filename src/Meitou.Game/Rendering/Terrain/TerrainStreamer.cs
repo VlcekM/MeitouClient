@@ -234,6 +234,21 @@ public sealed class TerrainStreamer : IDisposable
     public float GroundUnderEye { get; set; } = float.NegativeInfinity;
 
     /// <summary>
+    /// Unit horizontal camera look direction on XZ (<see cref="TerrainTextures.EyeForward"/>; <see cref="Vector2.Zero"/> when unknown).
+    /// </summary>
+    public Vector2 EyeForward { get; set; }
+
+    /// <summary>
+    /// Unit horizontal direction from <paramref name="eye"/> toward <paramref name="target"/> on XZ, or <see cref="Vector2.Zero"/> when vertical.
+    /// </summary>
+    internal static Vector2 HorizontalForward(Vector3 eye, Vector3 target)
+    {
+        var xz = new Vector2(target.X - eye.X, target.Z - eye.Z);
+        float len = xz.Length();
+        return len > 1e-4f ? xz / len : Vector2.Zero;
+    }
+
+    /// <summary>
     /// Nothing is being read, uploaded or swapped (a standby's read is not waited for: a far squad member does not hold up the loading screen).
     /// </summary>
     public bool Idle => (_job is null || _jobStandby) && _refresh is null && _changed.Count == 0 && !_swapping && _uploads.Count == 0
@@ -261,6 +276,16 @@ public sealed class TerrainStreamer : IDisposable
         var watch = Stopwatch.StartNew();
         Update(eye, BudgetMs);
         LastUpdateMs = watch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// <see cref="Settle(Vector3, int)"/> with <see cref="EyeForward"/> pointed from <paramref name="eye"/> at <paramref name="target"/> first, so
+    /// the near tiers settle for what the camera faces.
+    /// </summary>
+    public void SettleFacing(Vector3 eye, Vector3 target)
+    {
+        EyeForward = HorizontalForward(eye, target);
+        Settle(eye);
     }
 
     /// <summary>
@@ -316,14 +341,25 @@ public sealed class TerrainStreamer : IDisposable
     void Update(Vector3 eye, double budgetMs)
     {
         _standbys.Trim();
-        FollowPatches();
+        bool originShifted = FollowPatches();
         ApplyFinishedJob();
         ApplyFinishedRefresh();
-        RequestWindow(eye);
-        if (_textures is not null) (_textures.GroundUnderEye, _textures.Guard, _textures.Areas) = (GroundUnderEye, Guard, Areas);
+        if (originShifted && _changed.Count > 0 && _job is null && _refresh is null && !_swapping && !_standbys.Uploading)
+        {
+            _originPending = false;
+            RunRefreshSync(eye);
+        }
+        else
+        {
+            if (originShifted && _changed.Count == 0 && _job is null && _refresh is null && !_swapping && !_standbys.Uploading)
+                _originPending = false;
+            RequestWindow(eye);
+        }
+        if (_textures is not null)
+            (_textures.GroundUnderEye, _textures.EyeForward, _textures.Guard, _textures.Areas) = (GroundUnderEye, EyeForward, Guard, Areas);
 
         _textures?.Update(eye, MaterialDistance, _uploads, Ahead, Kept);
-        _uploads.Run(budgetMs);
+        _uploads.Run(originShifted ? 1e9 : budgetMs);
     }
 
     /// <summary>
@@ -458,17 +494,70 @@ public sealed class TerrainStreamer : IDisposable
         TerrainHeightBounds.Patch? FineBounds);
 
     /// <summary>
-    /// Notes where the terrain patches in force changed since the drawn heights were read (<see cref="TerrainPatches.ChangedSince"/>), to be read
-    /// again; a standby being read meanwhile is not kept.
+    /// Last virtual zone origin seen from <see cref="TerrainEditLayer.Maps"/> (0, 0 in normal play), and whether a sync refresh is still pending.
     /// </summary>
-    void FollowPatches()
+    (int X, int Z) _originSeen;
+    bool _originPending;
+
+    /// <summary>
+    /// Notes where the terrain patches in force changed since the drawn heights were read (<see cref="TerrainPatches.ChangedSince"/>), to be read
+    /// again; a standby being read meanwhile is not kept. Returns true while an origin-shift sync refresh is pending.
+    /// </summary>
+    bool FollowPatches()
     {
+        var maps = _map.Edits?.Maps;
+        if (maps is not null && (maps.OriginZoneX, maps.OriginZoneZ) != _originSeen)
+        {
+            _originSeen = (maps.OriginZoneX, maps.OriginZoneZ);
+            _originPending = true;
+        }
+
         var current = _map.Edits?.Current ?? TerrainPatches.Empty;
-        if (ReferenceEquals(current, _patchesSeen)) return;
+        if (ReferenceEquals(current, _patchesSeen)) return _originPending;
 
         _changed.AddRange(current.ChangedSince(_patchesSeen));
         _patchesSeen = current;
         if (_job is not null && _jobStandby) _jobStale = true;
+        return _originPending;
+    }
+
+    /// <summary>
+    /// Synchronously refreshes changed height rectangles and queues the fine window upload on the wrap frame so heights stay in lockstep with an
+    /// origin shift.
+    /// </summary>
+    void RunRefreshSync(Vector3 eye)
+    {
+        var rectangles = _changed.ToArray();
+        _changed.Clear();
+        _standbys.DropAll();
+
+        bool moveWindow = NeedsWindow(_terrain.Fine, eye, out int column0, out int row0);
+        var fine = _terrain.Fine;
+        var drawn = !moveWindow && rectangles.Any(r => Touches(fine, r)) ? fine : null;
+        var refresh = ReadRefresh(rectangles, drawn);
+        _terrain.PatchCoarse(refresh.Areas, refresh.AreaBounds);
+
+        HeightWindow? window = refresh.Fine;
+        TerrainHeightBounds.Patch? bounds = refresh.FineBounds;
+        if (moveWindow)
+        {
+            window = _map.ReadWindow(column0, row0, _cells + 1, _cells + 1, _step);
+            bounds = _terrain.MeasureBounds(window);
+        }
+
+        if (window is null)
+        {
+            _terrain.GroundChanged(refresh.Rectangles);
+            return;
+        }
+
+        _swapping = true;
+        _terrain.BeginFineUpload(window, bounds!, _uploads, () =>
+        {
+            _swapping = false;
+            HeightWindows++;
+            _terrain.GroundChanged(refresh.Rectangles);
+        });
     }
 
     /// <summary>

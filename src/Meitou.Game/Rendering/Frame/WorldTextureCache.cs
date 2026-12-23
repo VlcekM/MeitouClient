@@ -167,6 +167,36 @@ public sealed class WorldTexture
     }
 
     /// <summary>
+    /// <see cref="OfferNow"/> by one of several threads at once, which also marks the texture used now. False when the cache has unloaded it: the
+    /// render thread is to read its <see cref="Key"/>, which loads it again.
+    /// </summary>
+    internal bool OfferShared(float need)
+    {
+        Lower(ref Need, need);
+        Lower(ref NeedPass, need);
+
+        // Written only when it changes: a crowd's characters share their textures, and a write takes the line from the other threads.
+        long now = FrameTick.Now;
+        if (LastUsed != now) LastUsed = now;
+        return State != Residency.Unloaded;
+    }
+
+    /// <summary>
+    /// Lowers <paramref name="value"/> to <paramref name="to"/> unless it is lower already, whatever other threads lower it to meanwhile.
+    /// </summary>
+    static void Lower(ref float value, float to)
+    {
+        float seen = Volatile.Read(ref value);
+        while (to < seen)
+        {
+            float held = Interlocked.CompareExchange(ref value, to, seen);
+            if (held == seen) return;
+
+            seen = held;
+        }
+    }
+
+    /// <summary>
     /// Where the texture is: loading, resident, unloaded (comes back when used) or missing.
     /// </summary>
     internal Residency State;
@@ -210,6 +240,12 @@ public sealed class WorldTexture
     /// Whether <see cref="IndexA"/> and <see cref="IndexB"/> are held.
     /// </summary>
     internal bool HasA, HasB;
+
+    /// <summary>
+    /// <see cref="TextureFeedback.Frames"/> count when this texture last became resident or registered a new bindless index, so feedback waits
+    /// for full screen coverage before treating zero demand as unseen.
+    /// </summary>
+    internal long FeedbackFrame;
 
     /// <summary>
     /// A texture's residency: loading (a decode or upload is running), resident, unloaded (by the cache; comes back when used) or missing (no file,
@@ -387,6 +423,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// Mip streaming (<see cref="MipStreaming"/>, <see cref="Rebalance"/>): what the owner says about the camera.
     /// </summary>
     public MipStreaming Mips { get; } = new();
+
+    /// <summary>
+    /// Optional GPU visibility and mip feedback buffer feeding <see cref="MipGovernor"/> when active.
+    /// </summary>
+    internal TextureFeedback? Feedback { get; set; }
 
     /// <summary>
     /// Resident images replaced by another (<see cref="BeginSwap"/>): one with more levels (finer, as something came near) or fewer (what nothing
@@ -717,6 +758,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         var view = t.Native.View(0, t.ViewLevels, 0, 1, t.ViewSwizzle);
         t.IndexA = _gpu.Bindless.Register(BindlessKind.Texture2D, new SampledTexture(sampler, view));
         (t.BiasA, t.HasA) = (bias, true);
+        t.FeedbackFrame = Feedback?.Frames ?? 0;
         return t.IndexA;
     }
 
@@ -734,7 +776,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// Starts loading <paramref name="t"/>: adopts a shared image of the same file when one fits, else decodes it on a streaming thread (<paramref
     /// name="replacing"/>: as a replacement while the old image is drawn; <paramref name="lean"/>: at most <see cref="LeanSize"/>).
     /// </summary>
-    internal void Start(WorldTexture t, bool replacing = false, bool lean = false)
+    internal void Start(WorldTexture t, bool replacing = false, bool lean = false, int targetDrop = -1)
     {
         string path = t.Path!, name = t.Name;
 
@@ -746,7 +788,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         t.QualityLevel = level;
         float need = t.KeepAllMips ? float.PositiveInfinity : t.Need;
         t.Lean = false;   // an image taken from another cache is not lean
-        if (!replacing && Shared(t, need, exact: false) is { } shared)
+        if (!replacing && Shared(t, need, exact: false, targetDrop) is { } shared)
         {
             Adopt(t, shared);
             return;
@@ -764,7 +806,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
             TextureData data;
             try
             {
-                data = Load(path, quality, need, enabled, perDistance, bias, extra, leanSize, cut, compact);
+                data = Load(path, quality, need, enabled, perDistance, bias, extra, leanSize, cut, compact, targetDrop);
             }
             catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
             {
@@ -799,7 +841,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// streaming would drop at <paramref name="need"/> (exactly as many when <paramref name="exact"/>), the one with the most dropped of those; null
     /// when none (or no <see cref="Share"/>).
     /// </summary>
-    internal TextureShare.Image? Shared(WorldTexture t, float need, bool exact)
+    internal TextureShare.Image? Shared(WorldTexture t, float need, bool exact, int targetDrop = -1)
     {
         if (Share is null) return null;
         int level = TextureQuality.LevelOf(Category);
@@ -807,7 +849,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
         foreach (var e in Share.Of(ShareKey(t)))
         {
             if (e.QualityLevel != level || e == t.Shared) continue;
-            int target = Math.Max(Mips.Drop(e.FileWidth, e.FileHeight, need), t.QualityDrop);
+            int target = targetDrop >= 0 ? Math.Max(targetDrop, t.QualityDrop)
+                : Math.Max(Mips.Drop(e.FileWidth, e.FileHeight, need), t.QualityDrop);
             if (exact ? e.Dropped == target : e.Dropped <= target && (best is null || e.Dropped > best.Dropped))
                 best = e;
         }
@@ -830,6 +873,91 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// Images taken from another cache instead of loaded (<see cref="Share"/>).
     /// </summary>
     public int Shares { get; private set; }
+
+    /// <summary>
+    /// Drops top mip levels of a resident texture <paramref name="t"/> GPU-to-GPU down to <paramref name="targetDropped"/> without re-reading or
+    /// decoding from disk: copies the existing mip tail into a smaller <see cref="GpuTexture"/> and swaps it in immediately. Returns false if the
+    /// texture cannot be coarsened on the GPU (the caller falls back to disk reload).
+    /// </summary>
+    internal bool TryCoarsenGpu(WorldTexture t, int targetDropped)
+    {
+        if (t.Native is not { } src || t.Path is null) return false;
+        int delta = targetDropped - t.Dropped;
+        if (delta <= 0 || src.Desc.Levels <= delta || (src.Desc.Use & TextureUse.TransferSrc) == 0) return false;
+
+        int newW = Math.Max(src.Desc.Width >> delta, 1);
+        int newH = Math.Max(src.Desc.Height >> delta, 1);
+        int newLevels = src.Desc.Levels - delta;
+        int viewLevels = Math.Clamp(t.ViewLevels - delta, 1, newLevels);
+        var swizzle = t.ViewSwizzle;
+        bool swizzled = t.Swizzled;
+
+        if (Share?.Of(ShareKey(t)).FirstOrDefault(o => o != t.Shared && o.QualityLevel == t.QualityLevel
+            && o.Dropped == targetDropped && o.ViewLevels == viewLevels) is { } existing)
+        {
+            Adopt(t, existing, replaced: true);
+            return true;
+        }
+
+        var dstDesc = src.Desc with { Width = newW, Height = newH, Levels = newLevels };
+        GpuTexture dst;
+        try
+        {
+            using var batch = _gpu.Uploads.Begin();
+            dst = batch.Create(dstDesc);
+            batch.Commands.CopyTextureMips(src, delta, dst, 0, newLevels);
+        }
+        catch (VulkanException)
+        {
+            return false;
+        }
+
+        long bytes = ChainBytes(dstDesc.Format, newW, newH, newLevels);
+        BeginSwap(t, targetDropped, droppable: true, t.FileWidth, t.FileHeight, replaced: true);
+        if (Share is not null)
+        {
+            t.Shared = new TextureShare.Image
+            {
+                Path = ShareKey(t),
+                Texture = dst,
+                ViewLevels = viewLevels,
+                ViewSwizzle = swizzle,
+                Swizzled = swizzled,
+                Bytes = bytes,
+                Dropped = targetDropped,
+                QualityLevel = t.QualityLevel,
+                FileWidth = t.FileWidth,
+                FileHeight = t.FileHeight,
+                Droppable = true,
+            };
+            Share.Add(t.Shared);
+        }
+        (t.Native, t.ViewLevels, t.ViewSwizzle) = (dst, viewLevels, swizzle);
+        Resident(t, bytes);
+        return true;
+    }
+
+    /// <summary>
+    /// Exact byte size of a 2D mip chain of <paramref name="levels"/> starting at <paramref name="width"/>×<paramref name="height"/> in
+    /// <paramref name="format"/> (block-compressed or RGBA8).
+    /// </summary>
+    static long ChainBytes(InternalFormat format, int width, int height, int levels)
+    {
+        int blockBytes = format switch
+        {
+            InternalFormat.CompressedRgbaS3TcDxt1Ext or InternalFormat.CompressedRedRgtc1 => 8,
+            InternalFormat.CompressedRgbaS3TcDxt3Ext or InternalFormat.CompressedRgbaS3TcDxt5Ext
+                or InternalFormat.CompressedRgRgtc2 or InternalFormat.CompressedRgbaBptcUnorm => 16,
+            _ => 0,
+        };
+        long total = 0;
+        for (int l = 0; l < levels; l++)
+        {
+            long w = Math.Max(width >> l, 1), h = Math.Max(height >> l, 1);
+            total += blockBytes > 0 ? ((w + 3) / 4) * ((h + 3) / 4) * blockBytes : w * h * 4;
+        }
+        return total;
+    }
 
     /// <summary>
     /// A loaded image becomes <paramref name="t"/>'s: when another user already holds the same file at the same levels (both loaded it at once), that
@@ -887,7 +1015,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
         int started = 0, ranSteps = 0;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         using var scope = _gpu.Uploads.Scope();   // the steps' slabs share one command buffer (one per slab filled the queue's 64)
-        if (!wait) _governor.Requalify();
+        if (!wait)
+        {
+            _governor.Requalify();
+            if (Feedback is { Active: true } fb && _governor.NeedsFeedbackRebalance(fb)) _governor.Rebalance();
+        }
         while (true)
         {
             if (_steps.Count > 0)
@@ -1062,7 +1194,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// </summary>
     /// <param name="leanSize">0, or the largest top side to keep (a lean load under the guard's pressure).</param>
     static TextureData Load(string path, int dropMips, float need, bool streaming, float perDistance, float bias, int extra, int leanSize = 0,
-        float cut = 0, bool compact = false)
+        float cut = 0, bool compact = false, int targetDrop = -1)
     {
         using var file = File.OpenHandle(Content.GameFiles.Resolve(path), FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
         Span<byte> magic = stackalloc byte[4];
@@ -1072,8 +1204,8 @@ public sealed unsafe class WorldTextureCache : IDisposable
             // them. Only the mips that are kept are read: a dropped top level is three quarters of the file, and was read, held and thrown away
             // (docs/renderer-native.md 8.14). The file's bytes are pooled (docs/engine.md, pooled buffers): an RGBA8 decode returns them here, a
             // stored upload after its last step.
-            var dds = DdsReader.ReadKept(file, w => TextureQuality.DropTopMips(w, Math.Max(Math.Max(dropMips, MipStreaming.Drop(w.Width, w.Height,
-                need, streaming, perDistance, bias, extra, compact)),
+            var dds = DdsReader.ReadKept(file, w => TextureQuality.DropTopMips(w, Math.Max(Math.Max(dropMips, targetDrop >= 0 ? targetDrop
+                : MipStreaming.Drop(w.Width, w.Height, need, streaming, perDistance, bias, extra, compact)),
                 LevelsAbove(w.Width, w.Height, leanSize))), out var whole, Data.BoundedBytePool.Streaming);
             bool handedOver = false;
             try
@@ -1134,13 +1266,13 @@ public sealed unsafe class WorldTextureCache : IDisposable
         if (data.Compressed is { } dds)
         {
             return new TextureDesc(FormatOf(dds.Format), dds.Width, dds.Height, FullChain(dds.Width, dds.Height),
-                    Use: TextureUse.Sampled | TextureUse.TransferDst, Name: name, Streamed: true);
+                    Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Streamed: true);
         }
 
         var levels = data.Rgba.Levels;
         var top = levels[0];
         return new TextureDesc(InternalFormat.Rgba8, top.Width, top.Height, FullChain(top.Width, top.Height),
-            Use: TextureUse.Sampled | TextureUse.TransferDst | (GeneratesMips(data.Rgba) ? TextureUse.TransferSrc : 0), Name: name, Streamed: true);
+            Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Streamed: true);
     }
 
     /// <summary>
@@ -1330,6 +1462,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         t.Dropped = dropped;
         t.FileWidth = fileWidth;
         t.FileHeight = fileHeight;
+        t.FeedbackFrame = Feedback?.Frames ?? 0;
     }
 
     /// <summary>

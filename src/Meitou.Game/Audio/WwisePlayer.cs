@@ -1100,7 +1100,7 @@ public sealed partial class WwisePlayer : IDisposable
         /// </summary>
         readonly WwiseAttenuation? _attenuation;
         /// <summary>
-        /// The game object's place and switches; null when it is not registered.
+        /// The game object's place, switches and gain; null when it is not registered.
         /// </summary>
         readonly GameObjectState? _objectState;
         /// <summary>
@@ -1181,8 +1181,8 @@ public sealed partial class WwisePlayer : IDisposable
                 _placed3D = true;
                 if (positioning.AttenuationId != 0 && player._objects.TryGetValue(positioning.AttenuationId, out var a))
                     _attenuation = a as WwiseAttenuation;
-                player._gameObjects.TryGetValue(GameObject, out _objectState);
             }
+            player._gameObjects.TryGetValue(GameObject, out _objectState);
             // The sends: the nearest node that sets user-defined sends (bit 2 overrides, bit 3 lists the buses) decides; a node that overrides with
             // no buses sends nowhere.
             var sender = _chain.Select(n => NodeOf(n)!).FirstOrDefault(n => (n.AuxBits & 0x0C) != 0);
@@ -1370,7 +1370,7 @@ public sealed partial class WwisePlayer : IDisposable
                 }
             }
             (_panLeft, _panRight) = Spatial.PanGains(pan);
-            _level = voiceGain * busGain;
+            _level = voiceGain * busGain * (_objectState?.Gain ?? 1);
             (this._dry, this._send) = (dry, send);
             _lowPassCoefficient = LowPassCoefficient(lowPass);
             _rate = (double)_voice.Clip.SampleRate / _player._outputRate * Math.Pow(2, cents / 1200.0);

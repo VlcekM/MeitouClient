@@ -215,6 +215,33 @@ internal sealed unsafe class GiProbes : IDisposable
     public int Rays { get; set; } = DefaultRays;
 
     /// <summary>
+    /// The "GI bounce intensity" row at start: the sun and lamps at a hit as they are. Above it, with the colour's saturation raised as
+    /// well, people and wood in shade over red ground glowed orange.
+    /// </summary>
+    public const float DefaultBounceIntensity = 1f;
+
+    /// <summary>
+    /// The "GI bounce saturation" row's start: the surface's own colour.
+    /// </summary>
+    public const float DefaultBounceSaturation = 1f;
+
+    /// <summary>
+    /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row; <c>sunLight.w</c> in the hit shaders).
+    /// </summary>
+    public float BounceIntensity { get; set; } = DefaultBounceIntensity;
+
+    /// <summary>
+    /// The saturation of the rays' hit colour (the "GI bounce saturation" row; <c>extra.z</c> in the hit shaders).
+    /// </summary>
+    public float BounceSaturation { get; set; } = DefaultBounceSaturation;
+
+    /// <summary>
+    /// The power the GI's rays are decoded by before they are summed (<c>extra.w</c>, <see cref="GiShaders"/>'s <c>giDecode</c>): the one the
+    /// composite shows the scene with.
+    /// </summary>
+    public const float LightPower = 2.2f;
+
+    /// <summary>
     /// The probes of the far cascade are traced and blended on one of every this many of their rounds, with the hysteresis of that many updates in
     /// one (1: every round; the bench's gi-far switch).
     /// </summary>
@@ -482,17 +509,58 @@ internal sealed unsafe class GiProbes : IDisposable
     }
 
     /// <summary>
+    /// Tracks sudden sun/hour jumps and fast time acceleration from <paramref name="sunLight"/> and <paramref name="lightDir"/>, returning the
+    /// per-frame hysteresis to use (normal <paramref name="baseHysteresis"/> when still or at 1x speed, lower during jumps/fast-forward) and setting
+    /// <paramref name="fast"/> when caches should trace every frame.
+    /// </summary>
+    internal static float AdaptiveHysteresis(float baseHysteresis, int phases, Vector3 sunLight, Vector3 lightDir, ref Vector3 lastSun,
+        ref Vector3 lastDir, ref int fastFrames, out bool fast)
+    {
+        bool had = lastDir.LengthSquared() > 0.5f;
+        float sunScale = MathF.Max(MathF.Max(sunLight.Length(), lastSun.Length()), 0.1f);
+        float sunStep = had ? Vector3.Distance(sunLight, lastSun) / sunScale : 0f;
+        float dirStep = had ? 1f - MathF.Max(Vector3.Dot(lightDir, lastDir), 0f) : 0f;
+        (lastSun, lastDir) = (sunLight, lightDir);
+
+        if (sunStep > 0.05f || dirStep > 0.002f) fastFrames = Math.Max(fastFrames, phases * 3);
+        if (fastFrames > 0)
+        {
+            fastFrames--;
+            fast = true;
+            return MathF.Min(baseHysteresis, 0.55f);
+        }
+
+        fast = sunStep > 0.003f || dirStep > 0.00004f;
+        return fast ? MathF.Min(baseHysteresis, 0.88f) : baseHysteresis;
+    }
+
+    /// <summary>
     /// The hysteresis of one update, the same for every ray count. <see cref="Hysteresis"/> is the per-frame figure for 64 rays; the memory is
     /// that of <see cref="DefaultRays"/>, which needs a longer one for the same noise: an exponential average of independent samples has a variance
     /// of (1 - h) / (1 + h) of one sample's, and a sample of n rays has the variance of 64 / n times that of 64 rays, so (1 - h) / (1 + h) is
     /// scaled by n / 64. More rays thus lower the noise (64: half the variance) and keep the response.
     /// </summary>
-    float UpdateHysteresis(int phases)
+    internal static float UpdateHysteresis(float perFrame, int phases)
     {
-        float h = MathF.Pow(Hysteresis, phases);
+        float h = MathF.Pow(perFrame, phases);
         float k = (1 - h) / (1 + h) * DefaultRays / MaxRays;
         return (1 - k) / (1 + k);
     }
+
+    /// <summary>
+    /// Last frame's sun light and direction, and remaining fast-converge frames after a sudden hour jump or time acceleration.
+    /// </summary>
+    Vector3 _lastSunLight, _lastLightDir;
+
+    /// <summary>
+    /// See <see cref="_lastSunLight"/>.
+    /// </summary>
+    int _fastFrames;
+
+    /// <summary>
+    /// Whether the sun or sky lighting is changing rapidly (hour jump or time acceleration), so probes and <see cref="GiCache"/> converge cleanly.
+    /// </summary>
+    internal bool LightingFast { get; private set; }
 
     /// <summary>
     /// The probe passes' uniform block, as the shaders' <c>Params</c> lays it out.
@@ -521,11 +589,11 @@ internal sealed unsafe class GiProbes : IDisposable
         public Matrix4x4 Rotation;
 
         /// <summary>
-        /// The traced scene's origin (w: the updates so far), the sun's light, the lighting direction, the atmosphere's maps, the objects' albedo (w:
-        /// a ground colour map present), the rays' lengths (x the near cascade's and the room grid's, y the far cascade's) with the sleep and hidden
-        /// periods, the lamps' grid and the far cascade's period (y).
+        /// The traced scene's origin (w: the updates so far), the sun's light, the lighting direction, the atmosphere's maps, the night ambient's
+        /// shape, the objects' albedo (w: a ground colour map present), the rays' lengths (x the near cascade's and the room grid's, y the far
+        /// cascade's) with the sleep and hidden periods, the lamps' grid and the far cascade's period (y).
         /// </summary>
-        public Vector4 Origin, SunLight, LightDir, Maps, Albedo, RayLength, LightGrid, Extra;
+        public Vector4 Origin, SunLight, LightDir, Maps, SkyShape, Albedo, RayLength, LightGrid, Extra;
 
         /// <summary>
         /// The clouds, their wind and the sun as the atmosphere publishes them, for a trace with the cloud shadows.
@@ -590,9 +658,15 @@ internal sealed unsafe class GiProbes : IDisposable
         constants = _lastConstants;
         if (!_updated) return false;
 
-        HitImages(images, _ctx.Globals.Texture("uWeatherGround")?.Invoke() ?? default, _lastLamps);
+        HitImages(images, GroundTexture(_ctx.Globals), _lastLamps);
         return true;
     }
+
+    /// <summary>
+    /// The ground colour map GI hits read: the colour-map-tinted ground (<c>uGiGround</c>) when published, else <c>uWeatherGround</c>.
+    /// </summary>
+    internal static SampledTexture GroundTexture(FrameGlobals g) =>
+        g.Texture("uGiGround")?.Invoke() is { IsNull: false } tinted ? tinted : g.Texture("uWeatherGround")?.Invoke() ?? default;
 
     /// <summary>
     /// Places each cascade's grid around <paramref name="eye"/> and the room grid around <paramref name="interiorFocus"/> when set, and samples the
@@ -684,10 +758,15 @@ internal sealed unsafe class GiProbes : IDisposable
     /// </summary>
     Transient WriteConstants(GiScene scene, FrameGlobals g, int phases, int phase, WorldLamps? lamps, out SampledTexture ground)
     {
+        var sunLight = Read<Vector3>(g, "uAtmoSunLight");
+        var lightDir = Read<Vector4>(g, "uAtmoLight");
+        float perFrame = AdaptiveHysteresis(Hysteresis, phases, sunLight, new Vector3(lightDir.X, lightDir.Y, lightDir.Z),
+            ref _lastSunLight, ref _lastLightDir, ref _fastFrames, out bool fast);
+        LightingFast = fast;
         var constants = new Constants
         {
             // The hysteresis per update, so that a probe settles in as many frames whatever the phases.
-            Params = new Vector4(1, phase, phases, UpdateHysteresis(phases)),
+            Params = new Vector4(1, phase, phases, UpdateHysteresis(perFrame, phases)),
             Grid0 = _grid[0],
             Grid1 = _grid[1],
             Grid2 = _grid[2],
@@ -696,17 +775,18 @@ internal sealed unsafe class GiProbes : IDisposable
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(scene.Origin, Updates),
-            SunLight = new Vector4(Read<Vector3>(g, "uAtmoSunLight"), 0),
-            LightDir = Read<Vector4>(g, "uAtmoLight"),
+            SunLight = new Vector4(sunLight, BounceIntensity),
+            LightDir = lightDir,
             Maps = Read<Vector4>(g, "uAtmoMaps"),
+            SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, 0, 0),
+            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, BounceSaturation, LightPower),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),
         };
-        ground = g.Texture("uWeatherGround")?.Invoke() ?? default;
+        ground = GroundTexture(g);
         constants.Albedo = new Vector4(ObjectAlbedo, ground.IsNull ? 0 : 1);
         (_lastConstants, _lastLamps) = (constants, lamps);
         return _ctx.Frame.Constants.Write<Constants>(new ReadOnlySpan<Constants>(&constants, 1), 256);
@@ -1052,84 +1132,144 @@ internal sealed unsafe class GiProbes : IDisposable
         cmd.EndLabel();
     }
 
-    /// <summary>
-    /// Rays a character's pixel gathers its indirect light with (<see cref="GiShaders.CharacterGather"/>): a block of <see cref="GatherBlock"/>
-    /// pixels a side shares 256 directions, a pixel taking every 64th. With 16 rays a pixel over blocks of 4 the same 256 cost four times as much
-    /// (14 ms of GPU on 36 characters a third of the screen wide at 2560 x 1440, against 4) for a picture no smoother; fewer directions a block
-    /// (8 or 4 rays over blocks of 4) striped a face.
-    /// </summary>
-    public const int GatherRays = 4;
+    #endregion
+
+    #region Characters' light
 
     /// <summary>
-    /// The side of the square of pixels of which one traces (<see cref="GiShaders.CharacterGather"/>); 1: every pixel. With 2 the block of
-    /// <see cref="GatherBlock"/> pixels holds 64 directions instead of 256: 3.5 ms for 7.5 in the save heavy-scene and the bar's zones within
-    /// 2 %, but patches on a face in a hood's shadow (the picture amplified 2.5 times), so not used.
+    /// The characters' light's programs (made on first use): the surfels' gather, the spread over the vertices, the pixels' lookup.
     /// </summary>
-    public const int GatherQuad = 1;
+    GpuProgram? _surfelGather;
 
     /// <summary>
-    /// World units: where a pixel is wider than this on a character, one pixel of each 2 x 2 gathers (<see cref="GiShaders.CharacterGather"/>);
-    /// 0: never. 0.03: a character under some 570 pixels tall at 1440 lines.
+    /// The spread's and the lookup's programs, made with <see cref="_surfelGather"/>.
     /// </summary>
-    public const float GatherSparse = 0.03f;
+    GpuProgram _lightExpand, _lightPixels;
 
     /// <summary>
-    /// How near a character's hidden surface must be for a ray's hit on it to take one more bounce (world units, as GLSL): a hood's lining, the inside
-    /// of an arm against a flank, lie within it. At 8 the neighbours in a crowd took it too, 5 ms more for the same picture.
+    /// The three programs' pipelines.
     /// </summary>
-    public const string GatherBehind = "3.0";
+    GpuComputePipeline _surfelGatherPipeline, _lightExpandPipeline, _lightPixelsPipeline;
 
     /// <summary>
-    /// The side of the block of pixels that shares one set of directions (<see cref="GiShaders.CharacterGather"/>, <c>CharacterOcclusionPass.Apply</c>).
+    /// The characters' gathered light (docs/render-gi.md "Characters"): this frame's due surfels gathered (<see cref="CharacterLightShaders.Gather"/>)
+    /// and spread over their parts' traced vertices (<see cref="CharacterLightShaders.Expand"/>), then each character pixel's light read at the
+    /// traced triangle under it into <paramref name="frame"/>'s hit target (<see cref="CharacterLightShaders.Pixels"/>). False when no probe trace
+    /// ran this frame (its constants and images are this frame's): nothing is written. <paramref name="screenContact"/>: GTAO draws the contact
+    /// between a character's pieces (<see cref="CharacterLightShaders.ContactStart"/>).
     /// </summary>
-    public const int GatherBlock = 8;
-
-    /// <summary>
-    /// The characters' gather's program (made on first use).
-    /// </summary>
-    GpuProgram? _gatherProgram;
-
-    /// <summary>
-    /// The pipeline of <see cref="_gatherProgram"/>.
-    /// </summary>
-    GpuComputePipeline _gatherPipeline;
-
-    /// <summary>
-    /// The program that pools the last frame's gather (<see cref="GiShaders.GatherPool"/>), made with <see cref="_gatherProgram"/>.
-    /// </summary>
-    GpuProgram _gatherPoolProgram;
-
-    /// <summary>
-    /// The pipeline of <see cref="_gatherPoolProgram"/>.
-    /// </summary>
-    GpuComputePipeline _gatherPoolPipeline;
-
-    /// <summary>
-    /// The characters' indirect light gathered into <paramref name="frame"/>'s hit target, a texel a pixel
-    /// (<see cref="GiShaders.CharacterGather"/>), with the reflections' bindings. False when no probe trace ran this frame (its constants and
-    /// images are this frame's): nothing is written.
-    /// </summary>
-    public bool TraceCharacterGather(CommandList cmd, GiScene scene, in ReflectionFrame frame, GpuTexture? last, GpuTexture pooled)
+    public bool TraceCharacterLight(CommandList cmd, GiScene scene, in ReflectionFrame frame, bool screenContact)
     {
         if (scene.Top is null || _traceFrame != _ctx.Frame.Number) return false;
 
-        if (_gatherProgram is null)
+        MakeLightPrograms();
+        cmd.BeginLabel("gi character light");
+        cmd.Barrier(BarrierBatch.Full);
+        if (scene.People is { } people && people.LightCounts.Slots > 0)
         {
-            (uint, DescriptorType)[] gatherBindings =
-                [.. ReflectBindings(), (19, DescriptorType.CombinedImageSampler), (20, DescriptorType.CombinedImageSampler)];
-            _gatherProgram = _ctx.Shaders.Compute(GiShaders.CharacterGather(GatherRays, GatherBehind, GatherBlock, GatherQuad), "gi character gather",
-                gatherBindings, GpuSetLayout.Bindless);
-            _gatherPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_gatherProgram.Value, "gi character gather"));
-            _gatherPoolProgram = _ctx.Shaders.Compute(GiShaders.GatherPool(GatherBlock), "gi character gather pool",
-                [(0, DescriptorType.CombinedImageSampler), (1, DescriptorType.CombinedImageSampler), (2, DescriptorType.StorageImage)]);
-            _gatherPoolPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_gatherPoolProgram, "gi character gather pool"));
+            GatherSurfels(cmd, scene, people, screenContact);
+            cmd.Barrier(BarrierBatch.Full);
+            ExpandLight(cmd, people);
+            cmd.Barrier(BarrierBatch.Full);
         }
-        var (program, pipeline) = (_gatherProgram.Value, _gatherPipeline);
+        LightPixels(cmd, scene, frame);
+        cmd.Barrier(BarrierBatch.Full);
+        cmd.EndLabel();
+        return true;
+    }
 
-        // The divisor's place in the camera block says whether the last frame's gather is there to read.
-        float interior = InteriorEnabled ? Math.Clamp(InteriorGain - 1, 0, 1) : 0;
-        var cameraInfo = WriteReflectionCamera(frame with { Divisor = last is null ? 0 : 1 }, interior, GatherSparse);
-        var top = scene.Top.Handle;
+    /// <summary>
+    /// The three programs and their pipelines (first use).
+    /// </summary>
+    void MakeLightPrograms()
+    {
+        if (_surfelGather is not null) return;
+
+        (uint, DescriptorType)[] gatherBindings =
+        [
+            (0, DescriptorType.AccelerationStructureKhr), (1, DescriptorType.StorageBuffer), (3, DescriptorType.UniformBuffer),
+            (4, DescriptorType.CombinedImageSampler), (5, DescriptorType.CombinedImageSampler), (6, DescriptorType.CombinedImageSampler),
+            (7, DescriptorType.CombinedImageSampler), (8, DescriptorType.CombinedImageSampler), (9, DescriptorType.CombinedImageSampler),
+            (10, DescriptorType.CombinedImageSampler), (11, DescriptorType.CombinedImageSampler), (12, DescriptorType.CombinedImageSampler),
+            (18, DescriptorType.CombinedImageSampler),
+            (19, DescriptorType.StorageBuffer), (20, DescriptorType.StorageBuffer), (21, DescriptorType.StorageBuffer),
+            (22, DescriptorType.StorageBuffer),
+        ];
+        _surfelGather = _ctx.Shaders.Compute(CharacterLightShaders.Gather, "gi character surfels", gatherBindings, GpuSetLayout.Bindless);
+        _surfelGatherPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_surfelGather.Value, "gi character surfels"));
+        _lightExpand = _ctx.Shaders.Compute(CharacterLightShaders.Expand, "gi character light spread", [(0, DescriptorType.StorageBuffer)]);
+        _lightExpandPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_lightExpand, "gi character light spread"));
+        _lightPixels = _ctx.Shaders.Compute(CharacterLightShaders.Pixels, "gi character light pixels", ReflectBindings(), GpuSetLayout.Bindless);
+        _lightPixelsPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_lightPixels, "gi character light pixels"));
+    }
+
+    /// <summary>
+    /// The due surfels' gather: the scene, the trace's constants and images, the lamps' tiles, this frame's palettes and morphs and the jobs.
+    /// </summary>
+    void GatherSurfels(CommandList cmd, GiScene scene, TracedCharacters people, bool screenContact)
+    {
+        var program = _surfelGather!.Value;
+        var jobs = _ctx.Frame.Constants.Write<CharacterLightShaders.GatherJob>(people.GatherJobs, 256);
+        var (bones, morphs, bulgeDeltas) = people.Palettes;
+        var top = scene.Top!.Handle;
+        var asWrite = AccelerationWrite(&top);
+        var records = new DescriptorBufferInfo(_ctx.Device.BufferAt(scene.Records.Buffer.Index), scene.Records.Offset, scene.Records.Size);
+        var constants = _traceConstants;
+        var images = stackalloc DescriptorImageInfo[9];
+        for (int i = 0; i < _traceImages.Length; i++) images[i] = _traceImages[i];
+        var tiles = TileImage;
+        var buffers = stackalloc DescriptorBufferInfo[4];
+        buffers[0] = new DescriptorBufferInfo(_ctx.Device.BufferAt(bones.Buffer.Index), bones.Offset, bones.Size);
+        buffers[1] = new DescriptorBufferInfo(_ctx.Device.BufferAt(morphs.Buffer.Index), morphs.Offset, morphs.Size);
+        buffers[2] = new DescriptorBufferInfo(_ctx.Device.BufferAt(jobs.Handle.Index), jobs.Offset,
+            (ulong)(people.GatherJobs.Length * sizeof(CharacterLightShaders.GatherJob)));
+        buffers[3] = new DescriptorBufferInfo(_ctx.Device.BufferAt(bulgeDeltas.Buffer.Index), bulgeDeltas.Offset, bulgeDeltas.Size);
+
+        var writes = stackalloc WriteDescriptorSet[17];
+        writes[0] = Acceleration(0, &asWrite);
+        writes[1] = Buffer(1, DescriptorType.StorageBuffer, &records);
+        writes[2] = Buffer(3, DescriptorType.UniformBuffer, &constants);
+        for (int i = 0; i < 9; i++) writes[3 + i] = Sampled((uint)(4 + i), &images[i]);
+        writes[12] = Sampled(18, &tiles);
+        for (int i = 0; i < 4; i++) writes[13 + i] = Buffer((uint)(19 + i), DescriptorType.StorageBuffer, &buffers[i]);
+
+        float fill = CharacterLightShaders.FillFor(InteriorEnabled, InteriorGain);
+        var push = new CharacterLightShaders.GatherPush
+        {
+            Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill, Contact = screenContact ? 1u : 0u,
+        };
+        var (x, y) = CharacterLightShaders.GatherGroups(people.LightCounts.Slots);
+        cmd.BindPipeline(_surfelGatherPipeline);
+        cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 17), GpuBindPoint.Compute);
+        cmd.BindBindlessTable(program, 1, GpuBindPoint.Compute);
+        cmd.PushConstants(program, GpuStage.Compute, in push);
+        cmd.Dispatch(x, y);
+    }
+
+    /// <summary>
+    /// The gathered light spread over the parts' traced vertices.
+    /// </summary>
+    void ExpandLight(CommandList cmd, TracedCharacters people)
+    {
+        var jobs = _ctx.Frame.Constants.Write<CharacterLightShaders.ExpandJob>(people.ExpandJobs, 256);
+        var info = new DescriptorBufferInfo(_ctx.Device.BufferAt(jobs.Handle.Index), jobs.Offset,
+            (ulong)(people.ExpandJobs.Length * sizeof(CharacterLightShaders.ExpandJob)));
+        var write = Buffer(0, DescriptorType.StorageBuffer, &info);
+        int total = people.LightCounts.Vertices;
+        var push = new CharacterLightShaders.ExpandPush { Jobs = (uint)people.ExpandJobs.Length, Total = (uint)total };
+        cmd.BindPipeline(_lightExpandPipeline);
+        cmd.PushDescriptors(_lightExpand, 0, new ReadOnlySpan<WriteDescriptorSet>(&write, 1), GpuBindPoint.Compute);
+        cmd.PushConstants(_lightExpand, GpuStage.Compute, in push);
+        cmd.Dispatch((uint)((total + 63) / 64));
+    }
+
+    /// <summary>
+    /// Each character pixel's light, with the reflections' bindings.
+    /// </summary>
+    void LightPixels(CommandList cmd, GiScene scene, in ReflectionFrame frame)
+    {
+        var cameraInfo = WriteReflectionCamera(frame);
+        var top = scene.Top!.Handle;
         var asWrite = AccelerationWrite(&top);
         var records = new DescriptorBufferInfo(_ctx.Device.BufferAt(scene.Records.Buffer.Index), scene.Records.Offset, scene.Records.Size);
         var constants = _traceConstants;
@@ -1139,31 +1279,9 @@ internal sealed unsafe class GiProbes : IDisposable
         images[9] = SampledImage(_nearest, frame.Surface);
         images[10] = SampledImage(_nearest, frame.Depth);
         var tiles = TileImage;
-        // Without a last frame the pooled target stands in (the shader reads neither then): a float image, as the sampler is; the surface is uint.
-        var before = SampledImage(_nearest, last ?? pooled);
-        var beforePooled = SampledImage(_nearest, pooled);
 
-        cmd.BeginLabel("gi character gather");
-        cmd.Barrier(BarrierBatch.Full);
-        if (last is not null)
-        {
-            // The last frame's gather, pooled once for every hit on a character (GiShaders.GatherPool).
-            var poolSurface = SampledImage(_nearest, frame.Surface);
-            var poolOut = new DescriptorImageInfo(default, _ctx.Device.ViewAt(pooled.View().Index), ImageLayout.General);
-            var poolWrites = stackalloc WriteDescriptorSet[3];
-            poolWrites[0] = Sampled(0, &before);
-            poolWrites[1] = Sampled(1, &poolSurface);
-            poolWrites[2] = Storage(2, &poolOut);
-            cmd.BindPipeline(_gatherPoolPipeline);
-            cmd.PushDescriptors(_gatherPoolProgram, 0, new ReadOnlySpan<WriteDescriptorSet>(poolWrites, 3), GpuBindPoint.Compute);
-            cmd.Dispatch((uint)((frame.Hit.Desc.Width + 7) / 8), (uint)((frame.Hit.Desc.Height + 7) / 8));
-            cmd.Barrier(BarrierBatch.Full);
-        }
-
-        var writes = stackalloc WriteDescriptorSet[19];
+        var writes = stackalloc WriteDescriptorSet[17];
         writes[16] = Sampled(18, &tiles);
-        writes[17] = Sampled(19, &before);
-        writes[18] = Sampled(20, &beforePooled);
         writes[0] = Acceleration(0, &asWrite);
         writes[1] = Buffer(1, DescriptorType.StorageBuffer, &records);
         writes[2] = Storage(2, &hit);
@@ -1171,28 +1289,29 @@ internal sealed unsafe class GiProbes : IDisposable
         for (int i = 0; i < 11; i++) writes[4 + i] = Sampled((uint)(4 + i), &images[i]);
         writes[15] = Buffer(15, DescriptorType.UniformBuffer, &cameraInfo);
 
-        cmd.BindPipeline(pipeline);
-        cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 19), GpuBindPoint.Compute);
-        cmd.BindBindlessTable(program, 1, GpuBindPoint.Compute);
+        cmd.BindPipeline(_lightPixelsPipeline);
+        cmd.PushDescriptors(_lightPixels, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 17), GpuBindPoint.Compute);
+        cmd.BindBindlessTable(_lightPixels, 1, GpuBindPoint.Compute);
         cmd.Dispatch((uint)((frame.Hit.Desc.Width + 7) / 8), (uint)((frame.Hit.Desc.Height + 7) / 8));
-        cmd.Barrier(BarrierBatch.Full);
-        cmd.EndLabel();
-        return true;
     }
+
+    #endregion
+
+    #region Screen rays' bindings
 
     /// <summary>
     /// <paramref name="frame"/>'s camera in the frame's constant ring, as the reflections' binding 15.
     /// </summary>
-    DescriptorBufferInfo WriteReflectionCamera(in ReflectionFrame frame, float fill = 0, float sparse = 0)
+    DescriptorBufferInfo WriteReflectionCamera(in ReflectionFrame frame)
     {
         var camera = new ReflectionCamera
         {
             Eye = new Vector4(frame.Eye, 0),
             Right = new Vector4(frame.Right, 0),
             Up = new Vector4(frame.Up, 0),
-            Back = new Vector4(frame.Back, sparse),   // w: the characters' gather's GatherSparse
+            Back = new Vector4(frame.Back, 0),
             View = new Vector4(frame.Tan, frame.Planes.X, frame.Planes.Y),
-            Sizes = new Vector4(frame.Width, frame.Height, frame.Divisor, fill),   // w: the rooms' fill, for the characters' gather alone
+            Sizes = new Vector4(frame.Width, frame.Height, frame.Divisor, 0),
         };
         var block = _ctx.Frame.Constants.Write<ReflectionCamera>(new ReadOnlySpan<ReflectionCamera>(&camera, 1), 256);
         return new DescriptorBufferInfo(_ctx.Device.BufferAt(block.Handle.Index), block.Offset, (ulong)sizeof(ReflectionCamera));
@@ -1354,6 +1473,12 @@ internal sealed unsafe class GiProbes : IDisposable
         foreach (var r in _relocators.Values) _ctx.Shaders.Dispose(r.Program);
         _ctx.Shaders.Dispose(_invalidateProgram);
         if (_reflectProgram is { } reflect) _ctx.Shaders.Dispose(reflect);
+        if (_surfelGather is { } surfels)
+        {
+            _ctx.Shaders.Dispose(surfels);
+            _ctx.Shaders.Dispose(_lightExpand);
+            _ctx.Shaders.Dispose(_lightPixels);
+        }
     }
 
     #endregion

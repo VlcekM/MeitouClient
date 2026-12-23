@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Host.Replica;
+using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
 using EngineKey = Meitou.Game.Host.Input.Key;
 
@@ -59,10 +60,10 @@ sealed class ChatBox(PlayerInterface player)
     /// <summary>
     /// The lines.
     /// </summary>
-    public ChatLog Log { get; } = new();
+    public ChatLog Log { get; } = new(text => player.MessageRoller.QueueNotice(text, false, null, announcement: true));
 
     /// <summary>
-    /// The pings: the sound and the panel's flash when a line names this player.
+    /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player.
     /// </summary>
     public ChatPings Pings { get; } = new();
 
@@ -145,14 +146,19 @@ sealed class ChatBox(PlayerInterface player)
     bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
 
     /// <summary>
-    /// Once a frame: the lines the server delivered, ringing a ping among them; typing ends when it no longer can (a window opened, the link went).
+    /// Once a frame: drops an unavailable active channel or view back to Global / All, takes the lines the server delivered, ringing a ping among
+    /// them; typing ends when it no longer can (a window opened, the link went). Off a server no tab stays unread.
     /// </summary>
     public void Poll()
     {
+        if (!IsChannelAvailable(Channel)) Channel = ChatChannel.Global;
+        if (ViewChannel is { } view && !IsChannelAvailable(view)) SetViewChannel(null);
+
         int before = Log.Received;
         Log.Poll(Connection);
         int arrived = Log.Received - before;
-        Pings.Check(Log.Lines, arrived, player.InterfaceSounds);
+        Pings.Check(Log.Lines, arrived, ViewChannel, player.InterfaceSounds);
+        if (!OnServer) Pings.Read(null);
 
         int arrivedVisible = CountNewMatching(arrived, ViewChannel);
         VisibleReceived += arrivedVisible;
@@ -162,12 +168,38 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Switches the chat window's visible channel (null: All). Picking a specific channel also sets it as the active sending channel.
+    /// Whether <paramref name="channel"/> is offered to this player now: Global and Local always, Faction only when another human belongs to the
+    /// viewer's faction, and Coalition only while the viewer's faction is in an active coalition.
+    /// </summary>
+    public bool IsChannelAvailable(ChatChannel channel)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        int faction = snapshot.Viewer.Faction;
+        return channel switch
+        {
+            ChatChannel.Faction => faction >= 0 && Ui.SquadPanel.HumanMembersOf(snapshot, faction) > 1,
+            ChatChannel.Coalition => faction >= 0 && Ui.DiplomacySection.CoalitionOf(snapshot, faction) is not null,
+            _ => true,
+        };
+    }
+
+    /// <summary>
+    /// Whether the channel filter tab <paramref name="tab"/> (null: All) is shown now.
+    /// </summary>
+    public bool IsTabVisible(ChatChannel? tab) => tab is null || IsChannelAvailable(tab.Value);
+
+    /// <summary>
+    /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel;
+    /// an unavailable channel falls back to All.
     /// </summary>
     public void SetViewChannel(ChatChannel? channel)
     {
+        if (channel is { } requested && !IsChannelAvailable(requested)) channel = null;
+
         ViewChannel = channel;
         if (channel is { } ch) Channel = ch;
+
+        Pings.Read(channel);
 
         _scroll = 0;
         _scrollLimit = null;
@@ -238,14 +270,16 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Starts typing when <paramref name="key"/> is the open chat key and nothing before the chat in the interface took it (asked after the windows'
-    /// own keys: Enter still presses a window's button). True when taken.
+    /// Starts typing when <paramref name="binding"/> (a key or a mouse button) is the open chat key and nothing before the chat in the interface took
+    /// it (asked after the windows' own keys: Enter still presses a window's button). True when taken.
     /// </summary>
-    public bool Open(EngineKey key)
+    public bool Open(Binding binding)
     {
-        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, key)) return false;
+        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, binding)) return false;
 
-        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, key != EngineKey.Enter, null);
+        // A printable key's character follows its key-down and is dropped; Enter and a mouse button send none.
+        bool swallow = !binding.IsMouse && binding.Key != EngineKey.Enter;
+        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, swallow, null);
         return true;
     }
 
@@ -294,12 +328,21 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// The next channel (the one before with <paramref name="backwards"/>): Global, Local, Faction.
+    /// The next available channel (the one before with <paramref name="backwards"/>), skipping Faction while alone and Coalition outside a coalition.
     /// </summary>
     void Cycle(bool backwards)
     {
-        const int channels = 3;
-        Channel = (ChatChannel)(((int)Channel + (backwards ? channels - 1 : 1)) % channels);
+        const int channels = 4;
+        int step = backwards ? channels - 1 : 1;
+        int start = (int)Channel;
+        for (int i = 1; i <= channels; i++)
+        {
+            var next = (ChatChannel)((start + step * i) % channels);
+            if (!IsChannelAvailable(next)) continue;
+
+            Channel = next;
+            return;
+        }
     }
 
     /// <summary>
@@ -335,14 +378,17 @@ sealed class ChatBox(PlayerInterface player)
 
     /// <summary>
     /// Sends the draft on the channel, its <c>@location</c>s filled in (<see cref="ChatLocation"/>), and ends typing; an empty draft just ends it, and a
-    /// local command is the player's own.
+    /// local command is the player's own. A quicksave or quickload command (<see cref="HubChat.IsQuickCommand"/>) is noted on the log first: its
+    /// answer comes back on the host-request channel, where the chat tells only the answers of the commands it sent.
     /// </summary>
     void Submit()
     {
         string text = Draft.Trim();
         Close();
         if (text.Length == 0 || Command(text)) return;
+        if (!IsChannelAvailable(Channel)) Channel = ChatChannel.Global;
 
+        if (Connection is not null && HubChat.IsQuickCommand(text, out var asked)) Log.AskedQuick(asked);
         Connection?.SendChat(Channel, ChatLocation.Fill(text, player.Session.Camera.Current.Target));
     }
 
@@ -360,6 +406,12 @@ sealed class ChatBox(PlayerInterface player)
         {
             case "/players":
                 player.Players.Open();
+                return true;
+            case "/motd":
+                if (!player.Motd.OpenFromChat()) Log.Notice(Loc.Tr("This server has no message of the day."));
+                return true;
+            case "/rules":
+                if (!player.RulesPrompt.OpenFromChat()) Log.Notice(Loc.Tr("This server has no rules."));
                 return true;
             case "/unstuck":
                 player.Frontend.RequestUnstuck();

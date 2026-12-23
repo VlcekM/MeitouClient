@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Aggro;
@@ -26,14 +27,16 @@ internal sealed class TownWatchFinders(PopulationData data)
     AggroSystem? _aggro;
 
     /// <summary>
-    /// The door planner of the ransack's way in (<see cref="EntryTo"/>).
+    /// Thread-local door planner of the ransack's way in (<see cref="EntryTo"/>) so workers in a server look round plan concurrently without sharing
+    /// mutable planner state.
     /// </summary>
-    readonly DoorPlan _doorPlan = new();
+    [ThreadStatic]
+    static DoorPlan? s_doorPlan;
 
     /// <summary>
     /// The function key of each BUILDING record the ransack finder weighed (<see cref="FunctionKeyOf"/>); derived from the data, not hashed.
     /// </summary>
-    readonly Dictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The shoo's stranger (goals 158 / 283): the stranger finder (<see cref="AiSystem.Stranger"/>, the one the states 108 / 141 ask) on the squad's
@@ -42,9 +45,13 @@ internal sealed class TownWatchFinders(PopulationData data)
     public CharacterId Stranger(World world, int slot, Squad squad, IReadOnlyList<TownDuty> duties)
     {
         if (Crime.CrimeSystem.HomeOf(squad) is not { } home) return CharacterId.None;
-        _aggro ??= world.Systems.OfType<AggroSystem>().FirstOrDefault();
-        return AiSystem.Stranger(world, _aggro, home, slot, duties);
+        return AiSystem.Stranger(world, Aggro(world), home, slot, duties);
     }
+
+    /// <summary>
+    /// The senses, resolved on first use; a server's look round resolves them before its workers ask (<see cref="Stranger"/> then writes nothing).
+    /// </summary>
+    internal AggroSystem? Aggro(World world) => _aggro ??= world.Systems.OfType<AggroSystem>().FirstOrDefault();
 
     /// <summary>
     /// <c>AI::findRandomBuildingInTown</c> (<c>FUN_1408cb510</c>, goal 216): the squad's town (<see cref="SquadTown"/>), a placed town or a player
@@ -80,7 +87,7 @@ internal sealed class TownWatchFinders(PopulationData data)
             if (Resolves(world, board.Destination)) return board.Destination;
         }
 
-        return AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
+        return AiSystem.HeldStatusTown(data, world, slot);
     }
 
     /// <summary>
@@ -113,6 +120,9 @@ internal sealed class TownWatchFinders(PopulationData data)
             return houses;
         }
 
+        // Engine choice: a nest's huts are left out. A house of no outpost has the number 0 too, so it must not be compared.
+        if (town.PlayerTown <= 0) return houses;
+
         foreach (var site in world.Buildings.All)
         {
             if (!site.Complete || site.Destroyed || FunctionKeyOf(site.Record) != Construction.TownRefit.Shell) continue;
@@ -137,7 +147,7 @@ internal sealed class TownWatchFinders(PopulationData data)
         if (_functionKeys.TryGetValue(record, out int key)) return key;
 
         var building = data.Db.Find(record) is { Type: Data.Fcs.FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
-        return _functionKeys[record] = Construction.ConstructionSystem.FunctionKey(data.Db, building, record);
+        return _functionKeys.GetOrAdd(record, Construction.ConstructionSystem.FunctionKey(data.Db, building, record));
     }
 
     /// <summary>
@@ -167,7 +177,7 @@ internal sealed class TownWatchFinders(PopulationData data)
     {
         if (world.Fixtures.HasOpenDoor(key)) return "";
         if (LockSystem.MainGateDoor(world, key) is not { } main) return "";
-        var entry = _doorPlan.PlansEntry(world, world.SystemOf<Combat.CombatSystem>(), slot, key, main.Door, main.Spot, locks);
+        var entry = (s_doorPlan ??= new DoorPlan()).PlansEntry(world, world.SystemOf<Combat.CombatSystem>(), slot, key, main.Door, main.Spot, locks);
         return entry switch { DoorPlan.Entry.Walk => "", DoorPlan.Entry.Bash => main.Door.Id, _ => null };
     }
 }

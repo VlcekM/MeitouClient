@@ -42,12 +42,14 @@ public sealed partial class MedicalState
 
     /// <summary>
     /// Gives <paramref name="amount"/> to the bandaged pool of the first part with room that the kit type treats (null: no kit, any part), moving on
-    /// only when a part fills (see <see cref="Treat"/>). A dead patient takes nothing.
+    /// only when a part fills (see <see cref="Treat"/>), and reassesses the collapse (<see cref="_reassessed"/>). A dead patient takes nothing.
     /// </summary>
     public float Bandage(float amount, bool? robotKit, RaceData race, out int touched)
     {
         touched = 0;
         if (Dead || amount <= 0) return 0;
+
+        _reassessed = true;
         float total = 0;
         foreach (var p in _parts)
         {
@@ -121,32 +123,57 @@ public sealed partial class MedicalState
     public (float Organic, float Robot) FirstAidNeeds(RaceData race, float capacity, float extraBloodLoss)
     {
         if (Dead) return (-0.1f, -0.1f);
-        float vitalOrganic = 100, anyOrganic = 100, vitalRobot = 100, anyRobot = 100;
-        foreach (var p in _parts)
+
+        var (organic, robot) = PartAidBase(race);
+        if (Bleeding > extraBloodLoss * 1.5f)
         {
-            float pct = 100f / p.MaxHp * (p.Flesh + p.Bandage);
-            if (!p.IsRobotic(race))
-            {
-                if (pct < vitalOrganic && p.IsVital) vitalOrganic = pct;
-                if (pct < anyOrganic) anyOrganic = pct;
-            }
-            else
-            {
-                if (pct < vitalRobot && p.IsVital) vitalRobot = pct;
-                if (pct < anyRobot) anyRobot = pct;
-            }
+            float blood = (2f - (Blood / capacity + 1f)) * (Bleeding - extraBloodLoss * 1.5f) * 10f;
+            if (!race.IsRobot && organic < blood && blood > 0.2) organic = blood;
+            if (race.IsRobot && robot < blood && blood > 0.2) robot = blood;
         }
-        static float Scaled(float v)
-        {
-            float x = (float)((double)v * 0.01);
-            return x > 0.999f ? 1 : x;
-        }
-        float blood = (2f - (Blood / capacity + 1f)) * MathF.Max(0, Bleeding - extraBloodLoss * 1.5f) * 10f;
-        float organic = MathF.Max((2f - (Scaled(anyOrganic) + 1f)) * 0.5f, 2f - (Scaled(vitalOrganic) + 1f));
-        float robot = MathF.Max((2f - (Scaled(anyRobot) + 1f)) * 0.5f, 2f - (Scaled(vitalRobot) + 1f));
-        if (!race.IsRobot && organic < blood && blood > 0.2) organic = blood;
-        if (race.IsRobot && robot < blood && blood > 0.2) robot = blood;
+
         return (organic, robot);
+    }
+
+    /// <summary>
+    /// The parts-only organic and robot aid need for <paramref name="race"/>, cached while no part's version changes.
+    /// </summary>
+    (float Organic, float Robot) PartAidBase(RaceData race)
+    {
+        int version = PartVersion();
+        lock (_summaryLock)
+        {
+            if (_aidBaseKnown && _aidBaseCache.Version == version && ReferenceEquals(_aidBaseCache.Race, race))
+                return (_aidBaseCache.Organic, _aidBaseCache.Robot);
+
+            float vitalOrganic = 100, anyOrganic = 100, vitalRobot = 100, anyRobot = 100;
+            foreach (var p in _parts)
+            {
+                float pct = 100f / p.MaxHp * (p.Flesh + p.Bandage);
+                if (!p.IsRobotic(race))
+                {
+                    if (pct < vitalOrganic && p.IsVital) vitalOrganic = pct;
+                    if (pct < anyOrganic) anyOrganic = pct;
+                }
+                else
+                {
+                    if (pct < vitalRobot && p.IsVital) vitalRobot = pct;
+                    if (pct < anyRobot) anyRobot = pct;
+                }
+            }
+
+            static float Scaled(float v)
+            {
+                float x = (float)((double)v * 0.01);
+                return x > 0.999f ? 1 : x;
+            }
+
+            float organic = MathF.Max((2f - (Scaled(anyOrganic) + 1f)) * 0.5f, 2f - (Scaled(vitalOrganic) + 1f));
+            float robot = MathF.Max((2f - (Scaled(anyRobot) + 1f)) * 0.5f, 2f - (Scaled(vitalRobot) + 1f));
+            _aidBaseCache = (version, race, organic, robot);
+            _aidBaseKnown = true;
+            return (organic, robot);
+        }
     }
 
     /// <summary>
@@ -225,11 +252,14 @@ public sealed partial class MedicalState
     /// <summary>
     /// One update of splinting (<c>FUN_140649d50</c>): with t = min(skill, kit quality) x 0.01, the first non-vital part (in part order) with h - s +
     /// rig &lt; 50, rig &lt; s + b and rig &lt; cap = 1 - trunc(t x -100) (float rounding: quality 20 caps at 20, 50 at 51) gets rig += the first aid
-    /// rate x dt, clamped to s + b and the cap. Returns the rig added (0: nothing left to splint).
+    /// rate x dt, clamped to s + b and the cap. Returns the rig added (0: nothing left to splint). Every update reassesses the collapse
+    /// (<see cref="_reassessed"/>).
     /// </summary>
     public float Splint(float dt, float skill, float kitQuality, in MedicalContext ctx)
     {
         if (Dead || ctx.Race.IsRobot) return 0;
+
+        _reassessed = true;
         float t = MathF.Min(skill, kitQuality) * 0.01f;
         // t in float, x -100 in double, back to float, truncated: quality 20 gives 20 (0.2f is just under 0.2)
         float cap = 1 - (int)(float)(t * -100.0);
@@ -253,6 +283,13 @@ public sealed partial class MedicalState
     public const float GameHoursPerSecond = 11f / 1200;
 
     /// <summary>
+    /// A treatment, a bite or the rack ran the collapse reassessment since the last <see cref="Tick"/> (first aid <c>FUN_140649a00</c>, splint
+    /// <c>FUN_140649d50</c>, bite <c>FUN_140650370</c>, rack <c>FUN_14029af90</c> call <c>FUN_140649320</c>, <b>Verified</b>): a knockout may end
+    /// off the periodic turn. Not saved.
+    /// </summary>
+    bool _reassessed;
+
+    /// <summary>
     /// Steps the character by <paramref name="dt"/> seconds of character time (real seconds x game speed, <c>FUN_140652000</c> and what it calls;
     /// docs/game/character-stats.md "Time"): every part degenerates or heals itself, heals, is repaired and recovers from stun; wounds clot and blood
     /// runs out or recovers; hunger falls or is refilled from the stomach (by the game clock, in hours); the KO timer counts down; blood loss,
@@ -263,10 +300,32 @@ public sealed partial class MedicalState
     {
         if (Dead || dt <= 0) return;
         if (EatenCountdown > 0) EatenCountdown--;
+        bool reassessed = _reassessed;
+        _reassessed = false;
         var c = ctx.Constants;
         float hours = dt * GameHoursPerSecond;
         float medicalTime = dt + MathF.Max(0, ctx.BudgetSeconds);
         LegKoPoint = KoPoint(c, ctx.Toughness);
+
+        if (ctx.RepairRate <= 0 && _wounds.Count == 0 && !Unconscious && !BloodKo && !Coma && !reassessed && PartsPristineAbove(LegKoPoint))
+        {
+            TickBloodPristine(medicalTime * ctx.BodyTimeScale, ctx);
+            TickHunger(hours, ctx);
+            CheckBlood(ctx, events);
+            if (Dead) return;
+
+            if (Hunger < 0 && EatenCountdown <= 0)
+            {
+                Die(DeathCause.Starvation, events);
+                return;
+            }
+
+            StarvationKo(hours, ctx, events);
+            if (Unconscious) TickUnconscious(medicalTime, vitalDown: false, freshStump: false, reassessed: false, ctx, events);
+            _legsWereDown = 0;
+            _posture = Standing ? PostureState.Normal : PostureState.Other;
+            return;
+        }
 
         var rates = PartTickRates(ctx, medicalTime);
         for (int i = 0; i < Parts.Count && !Dead; i++) TickPart(i, rates, ctx, events);
@@ -294,7 +353,7 @@ public sealed partial class MedicalState
         bool vitalDown = VitalPartsKeepDown(LegKoPoint);
         if (vitalDown && !Unconscious) ApplyKo(0, events);
 
-        if (Unconscious) TickUnconscious(medicalTime, vitalDown, freshStump, ctx, events);
+        if (Unconscious) TickUnconscious(medicalTime, vitalDown, freshStump, reassessed, ctx, events);
         bool legsDown = LegsDown;
         if (legsDown && _legsWereDown == 0) CollapseOnset = true;
         _legsWereDown = legsDown ? 1 : 0;
@@ -421,30 +480,69 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// An unconscious character's KO timer counts down; once out and allowed, it lies on playing dead or wakes.
+    /// An unconscious character's KO timer counts down; once out and allowed, the knockout ends on its periodic turn (or a treatment's
+    /// reassessment), and on a later periodic turn it lies on playing dead or gets up (docs/game/ragdolls.md "Staying low").
     /// </summary>
-    void TickUnconscious(float medicalTime, bool vitalDown, bool freshStump, in MedicalContext ctx, List<MedicalEvent>? events)
+    void TickUnconscious(
+        float medicalTime, bool vitalDown, bool freshStump, bool reassessed, in MedicalContext ctx, List<MedicalEvent>? events)
     {
         KoTimer -= medicalTime;
 
         // Blood under 0 keeps an unconscious character out (reassessCollapseMode), under -25 with a fresh stump; the blood-KO flag otherwise only
         // lowers the conscious threshold to -25 (CheckBlood). Hunger under StarvedBelow keeps it out too (the same rebuild's isHungerKO).
         bool mayWake = Blood >= (freshStump ? -25 : 0) && Hunger >= StarvedBelow;
-        if (KoTimer <= 0 && !vitalDown && mayWake && (ctx.PlayDead || ctx.GetUpUnasked))
+        if (KoTimer > 0 || vitalDown || !mayWake)
         {
-            // Awake but not safe to get up: it lies on, playing dead (posture 3), until it is (docs/game/ragdolls.md "Playing dead"). Not asked
-            // yet: it stays out until its look.
-            KoTimer = 0;
-            PlayingDead = ctx.PlayDead;
+            // Out again before it got up: the knocked-out byte is set again.
+            KnockoutOver = false;
+            return;
         }
-        else if (KoTimer <= 0 && !vitalDown && mayWake)
-        {
-            Unconscious = false;
-            PlayingDead = false;
-            KoTimer = 0;
-            events?.Add(new MedicalEvent(MedicalEventKind.WokeUp));
-        }
+
+        if (KnockoutOver) KoTimer = 0;
+        else if (!EndKnockout(reassessed, ctx)) return;
+
+        if (ctx.PeriodicTurn == false) return;
+
+        GetUpOrLieOn(ctx, events);
     }
+
+    /// <summary>
+    /// The knockout ends (<see cref="KnockoutOver"/>) in the character's periodic turn, whose medical step clears the knocked-out byte, or in a
+    /// treatment's, a bite's or the rack's reassessment (<c>FUN_140649320</c>, <b>Verified</b>). True when the character may get up in this same
+    /// step: only for a caller that keeps no periodic round; with one the get-up waits for the next periodic turn, whose posture block runs before
+    /// its medical step (<c>FUN_1405d00b0</c>, <b>Verified</b>).
+    /// </summary>
+    bool EndKnockout(bool reassessed, in MedicalContext ctx)
+    {
+        if (ctx.PeriodicTurn == false && !reassessed) return false;
+
+        KnockoutOver = true;
+        KoTimer = 0;
+        return ctx.PeriodicTurn is null;
+    }
+
+    /// <summary>
+    /// The get-up turn of a character whose knockout is over: not safe to get up, it lies on, playing dead (posture 3), until it is
+    /// (docs/game/ragdolls.md "Playing dead"); not asked yet, it stays out until its look; else it gets up.
+    /// </summary>
+    void GetUpOrLieOn(in MedicalContext ctx, List<MedicalEvent>? events)
+    {
+        if (ctx.PlayDead || ctx.GetUpUnasked)
+        {
+            PlayingDead = ctx.PlayDead;
+            return;
+        }
+
+        Unconscious = false;
+        PlayingDead = false;
+        KnockoutOver = false;
+        events?.Add(new MedicalEvent(MedicalEventKind.WokeUp));
+    }
+
+    /// <summary>
+    /// Counts down a knockout outside the active simulation. The next medical assessment decides whether the character can wake.
+    /// </summary>
+    internal void AdvanceKnockoutTimer(float seconds) => KoTimer = MathF.Max(0, KoTimer - seconds);
 
     /// <summary>
     /// Catches up <paramref name="hours"/> game hours spent off screen in one step (Meitou; the original changes nothing off screen,
@@ -458,7 +556,8 @@ public sealed partial class MedicalState
         if (Dead || hours <= 0) return;
         var c = ctx.Constants;
         float seconds = hours / GameHoursPerSecond;
-        KoTimer = MathF.Max(0, KoTimer - seconds);
+        AdvanceKnockoutTimer(seconds);
+
         foreach (var p in _parts)
         {
             float m = MathF.Max(p.MaxHp, 0.01f);
@@ -484,8 +583,23 @@ public sealed partial class MedicalState
         {
             Unconscious = false;
             PlayingDead = false;
+            KnockoutOver = false;
             KoTimer = 0;
         }
+    }
+
+    /// <summary>
+    /// Fast path of <see cref="TickBlood"/> when the character has no wounds and no stumps: skips wound and part loops while keeping blood cap and
+    /// recovery bit-identical.
+    /// </summary>
+    void TickBloodPristine(float dt, in MedicalContext ctx)
+    {
+        Bleeding = 0;
+        float cap = Capacity(ctx);
+        Blood = MathF.Min(Blood, cap);
+        if (Blood >= cap) return;
+
+        Blood = MathF.Min(cap, Blood + ctx.Constants.BloodRecoveryRate * dt * HealRate(ctx) * (ctx.Resting ? ctx.Constants.RestingHealRateMult : 1));
     }
 
     /// <summary>

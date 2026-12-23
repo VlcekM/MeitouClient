@@ -39,9 +39,10 @@ public static class SaveSurfaceDecals
     /// </summary>
     public static void Write(FcsRecord record, IEnumerable<SurfaceBloodDecal> decals)
     {
-        foreach (var key in record.Vector3S.Keys.Where(k => k.StartsWith(Centre, StringComparison.Ordinal)).ToList()) record.Vector3S.Remove(key);
-        foreach (var key in record.Vector4S.Keys.Where(k => k.StartsWith(Centre, StringComparison.Ordinal)).ToList()) record.Vector4S.Remove(key);
-        foreach (var key in record.Ints.Keys.Where(k => k.StartsWith(Centre, StringComparison.Ordinal)).ToList()) record.Ints.Remove(key);
+        Drop(record.Vector3S);
+        Drop(record.Vector4S);
+        Drop(record.Ints);
+
         int i = 0;
         foreach (var d in decals)
         {
@@ -51,5 +52,28 @@ public static class SaveSurfaceDecals
             record.Ints[Colour + i] = unchecked((int)d.Colour);
             i++;
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> is one of the marks' (every one starts with <see cref="Centre"/>).
+    /// </summary>
+    static bool IsMark(string key) => key.StartsWith(Centre, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Takes the marks' keys out of <paramref name="table"/>, the rest kept in their order: the table is made again in one pass, as removing
+    /// them one by one shifts every key after each (seconds per save with tens of thousands of marks, #2530).
+    /// </summary>
+    static void Drop<T>(OrderedDictionary<string, T> table)
+    {
+        if (!table.Keys.Any(IsMark)) return;
+
+        var kept = new List<KeyValuePair<string, T>>(table.Count);
+        foreach (var entry in table)
+        {
+            if (!IsMark(entry.Key)) kept.Add(entry);
+        }
+
+        table.Clear();
+        foreach (var (key, value) in kept) table.Add(key, value);
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -12,7 +13,9 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <param name="ByName">The name of who banned them.</param>
 /// <param name="At">When (UTC).</param>
 /// <param name="Until">When it ends (UTC); null for a ban for good.</param>
-sealed record BanRecord(string PlayerId, string Name, string Reason, string By, string ByName, DateTime At, DateTime? Until)
+/// <param name="Ip">The banned IP address, or null for an identity-only ban.</param>
+sealed record BanRecord(string PlayerId, string Name, string Reason, string By, string ByName, DateTime At, DateTime? Until,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ip = null)
 {
     /// <summary>
     /// Whether the ban is in force at <paramref name="now"/>.
@@ -31,8 +34,31 @@ sealed record BanRecord(string PlayerId, string Name, string Reason, string By, 
 sealed record MuteRecord(string PlayerId, string Name, string By, string ByName, DateTime At);
 
 /// <summary>
-/// The server's bans and mutes (docs/replication.md "Moderation"): kept in a JSON file of the server's own, apart from the world's saves, so a restart or a
-/// load keeps them. The file is read again whenever it changed, so the server's operator can edit it while the server runs. A file that cannot be read
+/// A warning as the moderation file keeps it: shown to the warned player until they confirm it, then kept for the moderators.
+/// </summary>
+/// <param name="Id">The warning's number, unique in the file (one more than the highest before it).</param>
+/// <param name="PlayerId">The warned identity.</param>
+/// <param name="Name">The name the player was known by when warned (empty when not known).</param>
+/// <param name="Reason">Why.</param>
+/// <param name="By">The identity of who warned them (<see cref="ModerationActor.ServerId"/>: the server's operator).</param>
+/// <param name="ByName">The name of who warned them.</param>
+/// <param name="At">When (UTC).</param>
+/// <param name="SeenAt">When the player confirmed it (UTC); null while they have not.</param>
+sealed record WarningRecord(long Id, string PlayerId, string Name, string Reason, string By, string ByName, DateTime At, DateTime? SeenAt);
+
+/// <summary>
+/// A player's acceptance of the server's join rules (<see cref="HubRules"/>): kept per identity so joining again skips the rules prompt until the
+/// rules file changes.
+/// </summary>
+/// <param name="PlayerId">The accepting player's identity.</param>
+/// <param name="Name">The name the player was known by when accepting.</param>
+/// <param name="Hash">The SHA-256 hex digest of the accepted rules list.</param>
+/// <param name="At">When the player accepted (UTC).</param>
+sealed record RulesAcceptanceRecord(string PlayerId, string Name, string Hash, DateTime At);
+
+/// <summary>
+/// The server's bans, mutes and warnings (docs/replication.md "Moderation"): kept in a JSON file of the server's own, apart from the world's saves, so a
+/// restart or a load keeps them. The file is read again whenever it changed, so the server's operator can edit it while the server runs. A file that cannot be read
 /// is never written over: <see cref="Readable"/> turns false and every change is refused until it can be read. Without a file (null) the lists live in
 /// memory for the run.
 /// </summary>
@@ -52,6 +78,16 @@ sealed class ModerationFile(string? path)
         /// The mutes.
         /// </summary>
         public List<MuteRecord> Mutes { get; set; } = [];
+
+        /// <summary>
+        /// The warnings, never dropped.
+        /// </summary>
+        public List<WarningRecord> Warnings { get; set; } = [];
+
+        /// <summary>
+        /// The players who accepted the server's join rules, one latest record per identity.
+        /// </summary>
+        public List<RulesAcceptanceRecord> RulesAccepted { get; set; } = [];
     }
 
     /// <summary>
@@ -94,10 +130,19 @@ sealed class ModerationFile(string? path)
     /// <summary>
     /// The ban of <paramref name="playerId"/> in force at <paramref name="now"/>; null when there is none (as last read: check <see cref="Readable"/>).
     /// </summary>
-    public BanRecord? BanOf(string playerId, DateTime now)
+    public BanRecord? BanOf(string playerId, DateTime now) => BanOf(playerId, null, now);
+
+    /// <summary>
+    /// The ban of <paramref name="playerId"/> or <paramref name="ip"/> in force at <paramref name="now"/>; null when there is none (as last read:
+    /// check <see cref="Readable"/>). An identity match wins over an IP match.
+    /// </summary>
+    public BanRecord? BanOf(string playerId, string? ip, DateTime now)
     {
         Refresh();
-        return _content.Bans.LastOrDefault(b => b.PlayerId == playerId && b.InForce(now));
+        if (_content.Bans.LastOrDefault(b => b.PlayerId == playerId && b.InForce(now)) is { } byId) return byId;
+        if (HubModeration.ParseBanIp(ip) is not { } targetIp) return null;
+
+        return _content.Bans.LastOrDefault(b => b.InForce(now) && HubModeration.ParseBanIp(b.Ip) == targetIp);
     }
 
     /// <summary>
@@ -139,6 +184,70 @@ sealed class ModerationFile(string? path)
     public bool Unmute(string playerId) => Change(c => c.Mutes.RemoveAll(m => m.PlayerId == playerId));
 
     /// <summary>
+    /// Every warning, the newest first.
+    /// </summary>
+    public IReadOnlyList<WarningRecord> Warnings()
+    {
+        Refresh();
+        return [.. _content.Warnings.OrderByDescending(w => w.At)];
+    }
+
+    /// <summary>
+    /// The warnings of <paramref name="playerId"/> they have not confirmed, the oldest first.
+    /// </summary>
+    public IReadOnlyList<WarningRecord> Unseen(string playerId)
+    {
+        Refresh();
+        return [.. _content.Warnings.Where(w => w.PlayerId == playerId && w.SeenAt is null).OrderBy(w => w.At)];
+    }
+
+    /// <summary>
+    /// Writes <paramref name="warning"/> under the next free number; the warning as written, or null when the file cannot be read or written.
+    /// </summary>
+    public WarningRecord? Warn(WarningRecord warning)
+    {
+        WarningRecord? written = null;
+        bool changed = Change(c =>
+        {
+            long next = c.Warnings.Count == 0 ? 1 : c.Warnings.Max(w => w.Id) + 1;
+            written = warning with { Id = next };
+            c.Warnings.Add(written);
+        });
+
+        return changed ? written : null;
+    }
+
+    /// <summary>
+    /// Marks the warning <paramref name="id"/> of <paramref name="playerId"/> confirmed at <paramref name="at"/>; false when it is not theirs, was
+    /// confirmed before, or the file cannot be read or written.
+    /// </summary>
+    public bool MarkSeen(string playerId, long id, DateTime at)
+    {
+        if (!Unseen(playerId).Any(w => w.Id == id)) return false;
+
+        return Change(c => c.Warnings = [.. c.Warnings.Select(w => w.Id == id ? w with { SeenAt = at } : w)]);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="playerId"/> has already accepted the server rules matching <paramref name="hash"/>.
+    /// </summary>
+    public bool HasAcceptedRules(string playerId, string hash)
+    {
+        Refresh();
+        return _content.RulesAccepted.Any(r => r.PlayerId == playerId && r.Hash == hash);
+    }
+
+    /// <summary>
+    /// Records that <paramref name="playerId"/> accepted the server rules <paramref name="hash"/> at <paramref name="at"/>, replacing any earlier
+    /// acceptance by that identity; false when the file cannot be read or written.
+    /// </summary>
+    public bool AcceptRules(string playerId, string name, string hash, DateTime at)
+    {
+        var record = new RulesAcceptanceRecord(playerId, name, hash, at);
+        return Change(c => c.RulesAccepted = [.. c.RulesAccepted.Where(r => r.PlayerId != playerId), record]);
+    }
+
+    /// <summary>
     /// Changes the lists as read now and writes them (the bans that ended dropped); false, with nothing changed, when the file cannot be read or written.
     /// </summary>
     bool Change(Action<Content> edit)
@@ -146,7 +255,13 @@ sealed class ModerationFile(string? path)
         Refresh();
         if (_unreadable) return false;
 
-        var changed = new Content { Bans = [.. _content.Bans], Mutes = [.. _content.Mutes] };
+        var changed = new Content
+        {
+            Bans = [.. _content.Bans],
+            Mutes = [.. _content.Mutes],
+            Warnings = [.. _content.Warnings],
+            RulesAccepted = [.. _content.RulesAccepted],
+        };
         edit(changed);
         changed.Bans.RemoveAll(b => !b.InForce(DateTime.UtcNow));
         if (path is not null && !Write(path, changed)) return false;
@@ -195,7 +310,13 @@ sealed class ModerationFile(string? path)
             if (_readAt == writtenAt && !_unreadable) return;
 
             var read = JsonSerializer.Deserialize<Content>(File.ReadAllText(path), Options) ?? throw new JsonException("the file is empty");
-            _content = new Content { Bans = [.. read.Bans ?? []], Mutes = [.. read.Mutes ?? []] };
+            _content = new Content
+            {
+                Bans = [.. read.Bans ?? []],
+                Mutes = [.. read.Mutes ?? []],
+                Warnings = [.. read.Warnings ?? []],
+                RulesAccepted = [.. read.RulesAccepted ?? []],
+            };
             (_readAt, _unreadable) = (writtenAt, false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

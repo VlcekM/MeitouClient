@@ -74,7 +74,7 @@ public sealed class ImpostorTextures : IDisposable
     /// <summary>
     /// The GPU bytes: the levels kept, of the maps.
     /// </summary>
-    public long Bytes { get; }
+    public long Bytes { get; private set; }
 
     /// <summary>
     /// The albedo map's texture.
@@ -278,6 +278,97 @@ public sealed class ImpostorTextures : IDisposable
     }
 
     /// <summary>
+    /// Returns the currently registered bindless 2D texture slot of the albedo map, if registered.
+    /// </summary>
+    internal bool TryGetAlbedoIndex(out uint index)
+    {
+        index = _registered ? _indices[0] : 0u;
+        return _registered;
+    }
+
+    /// <summary>
+    /// Drops top mip levels of both maps GPU-to-GPU down to <paramref name="skip"/> (albedo) and <paramref name="surfaceSkip"/> (normal) without
+    /// re-reading from the disk cache. Returns true when at least one map was coarsened and swapped in immediately.
+    /// </summary>
+    internal bool TryCoarsenGpu(int skip, int surfaceSkip)
+    {
+        if (!Complete) return false;
+
+        int[] targets = [Math.Clamp(skip, _skips[0], _levels - 1), Math.Clamp(surfaceSkip, _skips[1], _levels - 1)];
+        if (targets[0] <= _skips[0] && targets[1] <= _skips[1]) return false;
+
+        for (int i = 0; i < 2; i++)
+            if (targets[i] > _skips[i] && (_maps[i].Desc.Use & TextureUse.TransferSrc) == 0) return false;
+
+        var next = new GpuTexture?[2];
+        var old = new GpuTexture?[2];
+
+        try
+        {
+            using var batch = _gpu.Uploads.Begin();
+            for (int i = 0; i < 2; i++)
+            {
+                int delta = targets[i] - _skips[i];
+                if (delta <= 0) continue;
+
+                var src = _maps[i];
+                int newSize = Math.Max(src.Desc.Width >> delta, 1);
+                int newLevels = src.Desc.Levels - delta;
+                var dst = batch.Create(src.Desc with { Width = newSize, Height = newSize, Levels = newLevels });
+                batch.Commands.CopyTextureMips(src, delta, dst, 0, newLevels);
+                (next[i], old[i]) = (dst, src);
+            }
+        }
+        catch (Gpu.Core.VulkanException)
+        {
+            foreach (var t in next) t?.Dispose();
+            return false;
+        }
+
+        for (int i = 0; i < 2; i++)
+        {
+            if (next[i] is not { } dst) continue;
+
+            _maps[i] = dst;
+            _skips[i] = targets[i];
+        }
+
+        Bytes = MapBytes(_maps[0].Desc) + MapBytes(_maps[1].Desc);
+
+        if (_registered)
+        {
+            RenderJobs.AssertNotInJob();
+            foreach (var idx in _indices) _gpu.Bindless.Free(BindlessKind.Texture2D, idx);
+
+            var sampler = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear,
+                TextureWrapMode.ClampToEdge, TextureWrapMode.ClampToEdge, TextureWrapMode.ClampToEdge, false, DepthFunction.Lequal,
+                transparentBorder: false, anisotropy: 1, integerFormat: false, _indexBias));
+            for (int i = 0; i < 2; i++)
+                _indices[i] = _gpu.Bindless.Register(BindlessKind.Texture2D, new SampledTexture(sampler, _maps[i].View(0, LevelsOf(i))));
+        }
+
+        foreach (var prev in old) prev?.Dispose();
+        return true;
+    }
+
+    /// <summary>
+    /// Exact GPU byte size of one atlas map texture from its <see cref="TextureDesc"/>.
+    /// </summary>
+    static long MapBytes(TextureDesc desc)
+    {
+        var encoding = desc.Format switch
+        {
+            InternalFormat.CompressedRgbaS3TcDxt5Ext => ImpostorEncoding.Bc3,
+            InternalFormat.CompressedRgbaS3TcDxt1Ext => ImpostorEncoding.Bc1,
+            InternalFormat.CompressedRgRgtc2 => ImpostorEncoding.Bc5,
+            _ => ImpostorEncoding.Rgba8,
+        };
+        long total = 0;
+        for (int l = 0; l < desc.Levels; l++) total += ImpostorTexture.LevelBytes(encoding, Math.Max(desc.Width >> l, 1));
+        return total;
+    }
+
+    /// <summary>
     /// Frees the bindless entries and the textures.
     /// </summary>
     public void Dispose()
@@ -308,7 +399,8 @@ public sealed class ImpostorTextures : IDisposable
                 _ => InternalFormat.Rgba8,
             };
             int size = atlas.AtlasPixels >> skips[i];
-            descs[i] = new TextureDesc(format, size, size, atlas.Levels - skips[i], Name: AllocationName(Order[i]), Streamed: true);
+            descs[i] = new TextureDesc(format, size, size, atlas.Levels - skips[i],
+                Use: TextureUse.Sampled | TextureUse.TransferDst | TextureUse.TransferSrc, Name: AllocationName(Order[i]), Streamed: true);
         }
 
         return descs;

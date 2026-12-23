@@ -234,6 +234,12 @@ each frame (`GameHost.UpdateEmitters`, key = the building's instance id). **Engi
   classes): needs-power emitters of once-powered classes play as above; generators, wind generators (efficiency their wind share, each frame), battery banks (the town is assumed to produce power) and furnace-like machines needing no operators
   play; machines that need operators or town power (wells, mines, processors, stills, looms, silos, distillers, the Electrical Workbench) stay silent, since the NPC workers and town grids are not simulated. Level furniture
   that is a bench or generator follows the same rule through its own BUILDING record.
+- **Machine volume** (Meitou only). The Audio settings' Machine volume (`AudioSettings.Machine`, 0-100 %, default 100 %: the game's level) scales
+  every emitter whose AMBIENT_SOUND has `needs power` or a positive `efficiency multiplier`, dry and sent (`WorldEmitters.MachineGain` through
+  `WwisePlayer.SetObjectGain`, Meitou's own per-object gain, no Wwise call). In the base data those are the drills, wells, generators, batteries,
+  wind generators, processors, stills, looms, benches, lamp hum and ovens (`95397-sfx.mod`, `needs power` 0 and `efficiency multiplier` 0.6;
+  **Verified**, the 27 AMBIENT_SOUND records); effects, map features and foliage have both forced off, and the fires, water tanks, ceiling fan and
+  corpse flies have neither set, so they keep their level.
 - **Power switch.** The exe's `FarmBuilding::vfunc_161` (the machine panel's power button) flips `power on`, then sets the `Generator` switch to `On` / `Off` on the GUI object 110 and posts `UI_Generator`
   (**Verified**). Meitou: the building panel's power and battery toggles (`BuildingSelection.SiteAction`, `machine-power` / `machine-battery`) post it the same way before `SetMachinePower`.
 
@@ -265,7 +271,8 @@ on the building's object. **Unknown:** the
 idle behaviour of a manned turret without a target. **Meitou:** the simulation fires turrets and publishes who mans which turret and its aim point (`CharacterSnapshot.Turret`, outside the hash).
 `TurretAudio` keeps a display-only copy of each manned turret's parts within 4000 units (stretched by the Sound range, [hearing range](#hearing-range)), turned toward that aim point by the rule above in game time at efficiency 1 (`TurretSounds`, `TurretRig`),
 and posts the two events on an object of its own at the turret (a start beyond 3000 units from the eye is dropped; **engine choice**). The gun mesh turns with the simulation's angles ([render-objects](render-objects.md#turrets)). A shot
-(`SoundKind.TurretShot`) posts `Attack` with `Weapons` set from the gun's `shoot sound` on a pooled object at the muzzle (**engine choice**).
+(`SoundKind.TurretShot`) posts `Attack` with `Weapons` set from the gun's `shoot sound` on a pooled object at the muzzle (**engine choice**);
+a GUN_DATA's `meitou shoot sound` and code mods' filters can replace it ([shot sounds](modding.md#shot-sounds)).
 To hear it: a town under attack whose guards man their turrets, or a player character sent to a turret with an enemy in range.
 
 ### Weather
@@ -312,8 +319,9 @@ through one helper (`FUN_1405c9a70(char, event, maxSqDist)`): **dropped when the
   unarmed (robot race); blocked: `Parry` (`HtH_Impacts` for an unarmed non-robot attacker), nothing when the block is a dodge technique (the base game's `Dodge back` rows are flagged
   `is block` and `is dodge`; **Verified**: the outcome test `FUN_140665fa0` checks `is dodge` (+0x2d) first and returns 0, a dodge, before it looks at `is block`, and take-hit `FUN_1404394f0` posts nothing for 0); dodged: nothing; a bolt into a body: `Deflection` after `Armor_Worn` when armour covers the spot, else `Impact`. A bolt in the ground:
   `Impact` on a pooled object at the spot, `Impacts` = the ground's name (Stone for anything unnamed). `Attack` on a shooter.
-  **Where they are made:** a single player's host and a listen server's own seat take these impacts (Hit, Blocked, Down) from the simulation's sound events; a replica makes the same three itself from the
-  replicated animation layers and body state and the server does not send them to it, so the rules above are one set with two producers ([replication](replication.md#derived-effects-replica)).
+  **Meitou:** a CROSSBOW's `meitou shoot sound` and code mods' filters can replace a shot's sound ([shot sounds](modding.md#shot-sounds)).
+  **Where they are made:** single player and the listen server's own seat take Hit, Blocked and Down from the simulation. A replica receives Blocked from the
+  server and derives Hit and Down from animation layers and body state ([replication](replication.md#derived-effects-replica)).
 - **Voices** (`VO_Bank`, loaded explicitly). A person's `VO_Races` = RACE `sounds` (0..3: Human, Shek, Hive, Robot; other: Human) plus `_Male` / `_Female` unless single-gender; an animal's `Creature_VO` = RACE
   `sounds` less 4 indexing Beak, Bull, Cage, Dog, Duck, Gar, Goat, Gorillo, IronSpider, Leviathan, Pack, Spider, Turtle (below 4: Dog). A landed hit: **50 %** (`random & 8`) `VO_Get_Hit` (animals `VO_Creature_Take_Damage`).
   Animals only: `VO_Creature_Die` when they go down, `VO_Creature_Victory` for a melee striker whose blow beat the victim's whole squad (`FUN_1404394f0`, [squad defeat](game/factions-squads-towns.md), **Verified**), `VO_Creature_Alert` when a sense pass finds a threat to the animal or its faction where the pass before left none ([senses](game/perception.md#senses), **Verified** `FUN_14085a070`; not tied to a fight's start), `VO_Creature_Passive` on a 20 to 60 s timer (the first up to 100 s; **Verified** `FUN_1405cdf00`: nothing while the animal is down and the timer stays due; in combat mode the call is skipped but the timer still reschedules). People have no
@@ -371,8 +379,8 @@ it is outside the state hash. Overlay tiles for the ground load on a worker (6 k
 
 Building floors in Meitou (`BuildingFloors` in `Meitou.Game.Rendering.Objects`, `FloorSurfaces.HighestBelow`, `CharacterSounds.Floor`, `CharacterAudio`; display only, nothing reaches the simulation). For a moving character within the
 surface limit (120,000 squared; the exe has none for buildings, but footsteps sound only within 200 units), asked again after it moved a unit: the placed BUILDINGs (ruins on their `destroyed collision`, as the exe hits them) of the zones within 400 units (X/Z of the building's
-position) are listed on a worker; a building's floor collision (`FloorSurfaces.For`: ordinary and stairs parts, groups 9..12 and 15..18) is made on a worker when a character first comes within 400 units. The highest floor
-triangle under the feet and at most 20 above them is the hit, taken when within 4 units below the feet (engine choice: the sim stands on the navigation mesh); the highest across buildings wins. The character is "in a
+position) are listed on a worker; a building's floor collision (`FloorSurfaces.For`: ordinary and stairs parts, groups 9..12 and 15..18) is made on a worker when a character first comes within 400 units. The highest upward-facing
+floor triangle under the feet and at most 20 above them is the hit, taken when within 4 units below the feet (engine choice: the sim stands on the navigation mesh); the highest across buildings wins. The character is "in a
 building" when the renderer's indoor hull test (`InteriorAt`, margin 2) holds, else outdoors. A hit gives the building's `interior material` or `exterior material`; no hit, or the floors not made yet, leaves the terrain overlay
 (and a material past 8 changes nothing). Differences from the exe (**Observed**, engine choices): the terrain override above is not implemented (a floor slab at or just below the terrain, within the 4 units, gives the building's material where the exe may say terrain); buildings under construction count as finished (the exe shifts their parts to the passable groups until built); furniture (groups 19..22, in the indoor mask) is not
 a floor, and terrain showing through holes in an indoor floor falls to the overlay (the exe's indoor ray has no terrain bit); walkable foliage outdoors uses the overlay (the exe leaves the switch unchanged); a building
@@ -441,8 +449,9 @@ and MAP_ITEM by `inventory sound` (`Backpack`, `Building_Material`, `Fabric`, `F
 Hover; whether the editor's speed reset posts `Game_Speed_Normal`; what Wwise does for a NULL switch value.
 
 Meitou (`UiSounds` in `Meitou.Game.Audio`, `InterfaceSounds`, `UiAudio`): the host plays what `PlayerInterface.UiSound` receives. Hooks: `ExecuteUiAction` (HUD actions), `FaithfulAction` (the original screens' widgets),
-the commands `Say` sends (orders, item moves, trades, dialogue choices; `AddJob` and the Shift Medic / Rescue commands as `Permanent_Job`), and a poll in `Draw` for windows opening and closing, the title button under the pointer, the speed keys (F2 to F4, when the clock moves to a new speed without a button), a building of the player's finishing
+the commands `Say` sends (orders, item moves, dialogue choices; `AddJob` and the Shift Medic / Rescue commands as `Permanent_Job`), and a poll in `Draw` for windows opening and closing, the title button under the pointer, the speed keys (F2 to F4, when the clock moves to a new speed without a button), a building of the player's finishing
 (`Building_Complete`) and a research finished or a building unlocked by a blueprint (`Thing_Complete`, one a frame; the sim also queues `DismantleDone` for a finished dismantle and `BountyPaid` for a reward, played as `Thing_Complete` / `Bounty_Fulfilled`).
+A trade window plays `Sell_Item` for its seat once the deal completes (`TradeSystem.ReportDeal`), including a partial stack or a held item.
 The prospecting, research tab and biome sounds are posted where the exe posts them: the HUD's Prospect action when it gives the task (`Prospect_Click`), the results window opening (`Prospect_Results`, in the poll), a type list pick in the overview (`Research_Tab`),
 and the banner (`New_Biome`, `BiomeBanner`).
 `Building_Click`: selecting a building (`SetBuilding`, so a click on the one already selected sounds again) switches `Buildings_Click` by the BUILDING's `select sound` (`UiSounds.BuildingSound`) and posts nothing for 0. The switch values are the exe's table at
@@ -542,7 +551,7 @@ parametric EQ (`0x69`), compressor (`0x6C`) and one effect `0x6E` (Unknown).
   switch (`UserConfig.HearFromSelected`, default Camera) moves the listener, the distance limits and the building test to 160 units above the first selected
   character (the camera while none is); the orientation stays the camera's, so the pan matches the screen.
 - **Objects.** `WwisePlayer` registers an object on first use. A sound posted on an object remembers it; its position (`SetPosition`) is read each block
-  (lock-protected). Object 0 is the default object and is never placed. An object never placed is heard at the listener. `UnregisterObject` ends its sounds.
+  (lock-protected). Object 0 is the default object and is never placed. An object never placed is heard at the listener. `UnregisterObject` ends its sounds and drops its posts still waiting for a bank or a delay.
   `SetSwitch` and `SetParameter` take an object (0 = global); a value set on an object wins over the global one. An object-scoped Stop (scope 3) only stops
   sounds started on the posting object.
 - **Position.** A node whose positioning is game-defined (3D, no paths) is placed at its object. Distance and pan come from the object's offset in the
@@ -626,6 +635,14 @@ audio thread (`AudioOutput.Devices`).
 - **Names** (Verified, OpenAL Soft 1.23.1 on Windows, `alcGetString` printed for each enum): only `ALC_ALL_DEVICES_SPECIFIER` (0x1013, the list with
   no device, the output it plays on with the open one) and `ALC_DEFAULT_ALL_DEVICES_SPECIFIER` (0x1012) carry real names (`OpenAL Soft on
   Speakers (...)`); `ALC_DEVICE_SPECIFIER` and `ALC_DEFAULT_DEVICE_SPECIFIER` give `OpenAL Soft` for every output.
+- **PulseAudio's library on Linux** (Observed, OpenAL Soft 1.23.1 and 1.25.2 on Arch with systemd 262, with `ALSOFT_LOGLEVEL=2` and the
+  loader's `LD_DEBUG=files`): OpenAL Soft drops a backend whose library leaves a loader error (`dlerror`) behind, also when the load
+  worked. `libpulse.so.0` brings in `libsystemd.so.0`, whose start-up code leaves one (it looks up libc functions that are missing, such as
+  `keyctl`), so the PulseAudio backend is lost whenever nothing loaded libsystemd before: the sound then goes through ALSA or JACK, or
+  there is none (`audio     off: no audio output device`) where OpenAL's `drivers` setting names only `pulse`. On Wayland GLFW's start loads
+  libsystemd (libdecor's plugin), on the main thread while a worker opens the sound, so the result differs from one launch to the next.
+  `OpenAlBackend.Preload` (Core) therefore loads `libpulse.so.0` before every first OpenAL call (`AudioOutput`, `AudioCapture`, the
+  launcher's `VideoAudio`): with it loaded already, `AudioOutput.TryOpen` opens the output where it returned none.
 
 ### API for event sources
 

@@ -479,7 +479,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// A campaign town's name: the site's town name, the player town's, else the player faction's name.
     /// </summary>
-    string NameOf(World world, CampaignTown t)
+    internal string NameOf(World world, CampaignTown t)
     {
         if (t.Site >= 0) return _data.Sites[t.Site].Town.Name;
 
@@ -867,7 +867,9 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// The figures a player town's level is worked out from (<see cref="TownLevels.Count"/>), for the town panel's tier tooltip: an outpost's over its
     /// buildings of the player's faction (<see cref="TownLevel"/>'s), a placed town's twin's over what the next recalculation at the close of build
-    /// mode takes (<see cref="TownLevels.CountOf"/>), so they can be ahead of its kept level.
+    /// mode takes (<see cref="TownLevels.CountOf"/>), so they can be ahead of its kept level. An outpost's building is one whose town, else the town of
+    /// the building it stands in, is the outpost (<see cref="Construction.TownLookup.MemberKey"/>; the original's query takes the town of the
+    /// building's root object, <c>FUN_1400f6c20</c>), so furniture saved without a town of its own counts in its house's outpost (#3043).
     /// </summary>
     internal TownLevelCounts LevelCountsOf(World world, int number)
     {
@@ -875,9 +877,18 @@ public sealed partial class PopulationSystem : IStateHashed
         int owner = town is not null && _data.IsPlayerFaction(world, town.Owner) ? town.Owner : _data.PlayerFactionOf(world);
         if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.CountOf(world, site, owner);
 
-        return TownLevels.Count(_data.Db, world.Buildings.All
-            .Where(b => b.Town == number && b.Owner == owner)
-            .Select(static b => b.Record));
+        return _levels.Count(RecordsIn(world, number, owner));
+    }
+
+    /// <summary>
+    /// The records of <paramref name="owner"/>'s buildings in outpost <paramref name="number"/>.
+    /// </summary>
+    static IEnumerable<string> RecordsIn(World world, int number, int owner)
+    {
+        foreach (var site in world.Buildings.OwnedBy(owner))
+        {
+            if (Construction.TownLookup.MemberKey(world.Buildings, site) == number) yield return site.Record;
+        }
     }
 
     /// <summary>
@@ -1131,7 +1142,7 @@ public sealed partial class PopulationSystem : IStateHashed
         && squad.Members.Any(m => Living(world, m)) && SquadIntact(world, squad);
 
     /// <summary>
-    /// A loaded platoon for a drafted homeless squad (<see cref="LoadedPlatoon"/>), not yet linked or registered: homed at <paramref name="home"/>,
+    /// A loaded platoon for a drafted homeless squad (<see cref="SquadPlatoon"/>), not yet linked or registered: homed at <paramref name="home"/>,
     /// its home town, or for a home-less one the campaign's (engine stand-in: ours needs a home should it leave the world, and is written with it,
     /// <see cref="Saving.SaveCapture"/>), its package the one it runs.
     /// </summary>
@@ -1140,7 +1151,7 @@ public sealed partial class PopulationSystem : IStateHashed
         var template = SquadTemplate.From(_data.Db.Find(squad.TemplateId)!);
         var (package, job) = PlatoonJobs.For(_data.Ai, template, _data.FactionId(squad.Faction));
         var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
-        var p = LoadedPlatoon(world, squad, home, at, squad.Ai?.Current?.Id ?? package?.Id, null);
+        var p = SquadPlatoon(world, squad, home, at, squad.Ai?.Current?.Id ?? package?.Id, null, loaded: true);
         p.Job = job;
         p.Target = home;
         return p;
@@ -1735,7 +1746,7 @@ public sealed partial class PopulationSystem : IStateHashed
         // leader's 129 says the arrival line); without one the arrival line is said here (FUN_1409c70f0, Verified).
         if (c.DialogAnnouncement is not null)
         {
-            if (!LeaderDelivered(world, leader)) return false;
+            if (!LeaderDelivered(world, leader) && !NobodyToHear(world, inst)) return false;
         }
         else PostCampaign(world, inst, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
@@ -1763,6 +1774,14 @@ public sealed partial class PopulationSystem : IStateHashed
         var lead = EffectiveLeader(world, squad);
         return world.Characters.TryResolveNext(lead, out _) && talk.MessageDelivered(world, lead);
     }
+
+    /// <summary>
+    /// Whether nobody can hear the campaign's announcement (Meitou, a server's world): its enemy is a played faction with no player connected, so no
+    /// camera of it is there for the announcement (<see cref="CameraNearAnnouncement"/>). The campaign then goes on without it: waiting would keep
+    /// its faction's war manager, which starts nothing while it has a campaign, from every other clan for as long as that clan stays away (#2522).
+    /// </summary>
+    static bool NobodyToHear(World world, CampaignInstance inst) =>
+        world.Settings.Server is not null && world.Players.Of(inst.Enemy) is { } clan && world.Players.PresentSeatsOf(clan) == 0;
 
     /// <summary>
     /// The phase-0 arrival (<c>FUN_1409c70f0</c>): the lead platoon strictly inside 0.8 × the target's radius (<c>FUN_140926d50</c>); a nest marker,
@@ -2047,7 +2066,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// Whether a living player character is within <paramref name="range"/> of <paramref name="at"/>.
     /// </summary>
-    static bool PlayerNear(World world, Vector3 at, float range)
+    internal static bool PlayerNear(World world, Vector3 at, float range)
     {
         var prev = world.Characters.Previous;
         for (int i = 0; i < prev.Length; i++)
@@ -2529,11 +2548,18 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 h.Add(Rng.StableHash(k.TemplateId));
                 h.Add(k.Stored.Members.Count);
+                k.Stay?.Hash(ref h);
                 foreach (var m in k.Stored.Members)
                 {
                     h.Add(m.Position.X);
                     h.Add(m.Position.Z);
                 }
+
+                if (k.Stored.Dead.Count == 0) continue;
+
+                // Only for squads with dead, so worlds without them hash as before (as a stored platoon's).
+                h.Add(0x44656164);
+                h.Add(k.Stored.Dead.Count);
             }
         }
     }

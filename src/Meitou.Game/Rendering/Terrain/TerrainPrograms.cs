@@ -19,22 +19,28 @@ sealed class TerrainPrograms : IDisposable
     readonly GpuSetLayout[] _sets;
 
     /// <summary>
-    /// The colour sets made so far, by march (3 apart), relief quality, trails (6 apart), the simple material (12 apart) and the lean
-    /// lighting (24 apart, <see cref="Frame.LeanLighting"/>).
+    /// The colour sets made so far, by march, relief quality, trails, the simple material and the lighting mode (<see cref="Frame.LightingMode"/>).
     /// </summary>
-    readonly ColourSet?[] _colourSets = new ColourSet?[48];
+    readonly Dictionary<(bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting), ColourSet> _colourSets = [];
 
     /// <summary>
-    /// The resolved colour's programs (TerrainRenderer.Resolve) by parallax march, relief quality, trails, the simple material, the lean
-    /// lighting, normal maps, the part and whether the relief pass marched for it.
+    /// The resolved colour's programs (TerrainRenderer.Resolve) by parallax march, relief quality, trails, the simple material, the lighting mode,
+    /// normal maps, the part, whether the relief pass marched for it and whether rain puddles are compiled in.
     /// </summary>
-    readonly Dictionary<(bool March, int Quality, bool Trails, bool Simple, bool Lean, bool Normal, TerrainShaders.ResolvePart Part, bool ReliefRead),
-        TerrainProgram> _resolvePrograms = [];
+    readonly Dictionary<(bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting, bool Normal, TerrainShaders.ResolvePart Part,
+        bool ReliefRead, bool Puddles), TerrainProgram> _resolvePrograms = [];
 
     /// <summary>
-    /// The relief pass's programs (TerrainRenderer.Resolve) by relief quality, trails, the simple material and the lean lighting.
+    /// The relief pass's programs (TerrainRenderer.Resolve) by relief quality, trails, the simple material and the lighting mode.
     /// </summary>
-    readonly Dictionary<(int Quality, bool Trails, bool Simple, bool Lean), TerrainProgram> _reliefPrograms = [];
+    readonly Dictionary<(int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting), TerrainProgram> _reliefPrograms = [];
+
+    /// <summary>
+    /// The colour set and switches <see cref="PrecompileResolve"/> last compiled for: the resolve calls it every frame, and building every resolve
+    /// program's source again each time cost 7 ms of render thread and 66 MB of allocation a frame (RTX 4090), 15 ms on a laptop.
+    /// </summary>
+    (bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting, bool NormalMaps, bool ReliefTargets, bool Puddles)?
+        _precompiledResolve;
 
     /// <summary>
     /// Makes the depth and prepass programs, the colour set for the current relief, and the tessellated variants where the device has tessellation.
@@ -117,9 +123,9 @@ sealed class TerrainPrograms : IDisposable
     public TerrainProgram? PatchPrepassResolveCutTess { get; }
 
     /// <summary>
-    /// The parallax march, relief quality, trails, simple material and lean lighting of the colour set in use (<see cref="UseColour"/>).
+    /// The parallax march, relief quality, trails, simple material and lighting mode of the colour set in use (<see cref="UseColour"/>).
     /// </summary>
-    public (bool March, int Quality, bool Trails, bool Simple, bool Lean) ColourKey { get; private set; }
+    public (bool March, int Quality, bool Trails, bool Simple, Frame.LightingMode Lighting) ColourKey { get; private set; }
 
     /// <summary>
     /// The shadow casters' TERRAIN-mode meshes.
@@ -232,18 +238,18 @@ sealed class TerrainPrograms : IDisposable
 
     /// <summary>
     /// Draws with the colour set of <paramref name="march"/>, the relief <paramref name="quality"/>, <paramref name="simple"/> and
-    /// <paramref name="lean"/> (compiled in), made the first time it is asked for (at load the settings'; a change in play makes the other once, and
-    /// keeps it: switching back costs nothing).
+    /// <paramref name="lighting"/> (compiled in), made the first time it is asked for (at load the settings'; a change in play makes the other once,
+    /// and keeps it: switching back costs nothing).
     /// </summary>
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(PatchColour), nameof(PatchColourNoNormal), nameof(PatchColourCut),
         nameof(PatchColourCutNoNormal), nameof(MeshColour), nameof(MeshColourNoNormal), nameof(MeshSolid), nameof(MeshSolidNoNormal))]
-    public void UseColour(bool march, int quality, bool trails = false, bool simple = false, bool lean = false)
+    public void UseColour(bool march, int quality, bool trails = false, bool simple = false, Frame.LightingMode lighting = Frame.LightingMode.Full)
     {
         quality = Math.Clamp(quality, 0, 2);
-        ColourKey = (march, quality, trails, simple, lean);
+        ColourKey = (march, quality, trails, simple, lighting);
         var set = trails
-            ? _colourSets[SetIndex(march, quality, simple, lean) + 6] ??= MakeTrailed(march, quality, simple, lean)
-            : Plain(march, quality, simple, lean);
+            ? Trailed(march, quality, simple, lighting)
+            : Plain(march, quality, simple, lighting);
         (PatchColour, PatchColourNoNormal, PatchColourCut,
             PatchColourCutNoNormal) = (set.Patch, set.PatchNoNormal, set.PatchCut, set.PatchCutNoNormal);
         (MeshColour, MeshColourNoNormal, MeshSolid, MeshSolidNoNormal) = (set.Mesh, set.MeshNoNormal, set.MeshSolid, set.MeshSolidNoNormal);
@@ -251,13 +257,13 @@ sealed class TerrainPrograms : IDisposable
     }
 
     /// <summary>
-    /// The colour set of <paramref name="march"/>, <paramref name="quality"/>, <paramref name="simple"/> and <paramref name="lean"/>, compiled now.
-    /// The simple material
-    /// changes only the blended patches; the map features' meshes shade their one biome in full either way.
+    /// The colour set of <paramref name="march"/>, <paramref name="quality"/>, <paramref name="simple"/> and <paramref name="lighting"/>, compiled
+    /// now. The simple material changes only the blended patches; the map features' meshes shade their one biome in full either way.
     /// </summary>
-    ColourSet MakeColour(bool march, int quality, bool simple, bool lean)
+    ColourSet MakeColour(bool march, int quality, bool simple, Frame.LightingMode lighting)
     {
         bool tess = _gpu.HasTessellation;
+        PrecompileColour(_gpu, march, quality, simple, lighting);
         TerrainProgram Patch(string fragment, string name) => new(_gpu, _sets, TerrainShaders.PatchVertexNative(), fragment, name);
         TerrainProgram? PatchTess(string fragment, string name) => tess
             ? new(_gpu, _sets, TerrainShaders.PatchVertexTessNative(), fragment, name, TerrainShaders.PatchControlNative(),
@@ -269,9 +275,9 @@ sealed class TerrainPrograms : IDisposable
                 TerrainShaders.MeshEvaluationNative())
             : null;
         string Fragment(bool cut, bool normal) =>
-            TerrainShaders.FragmentNative(cut, march, normal ? null : false, quality, simple: simple, lean: lean);
-        string MeshFragment(bool normal) => TerrainShaders.MeshFragmentNative(march, normal ? null : false, quality, lean);
-        string MeshSolid(bool normal) => TerrainShaders.MeshFragmentSolidNative(march, normal ? null : false, quality, lean);
+            TerrainShaders.FragmentNative(cut, march, normal ? null : false, quality, trails: false, simple: simple, lighting: lighting);
+        string MeshFragment(bool normal) => TerrainShaders.MeshFragmentNative(march, normal ? null : false, quality, lighting);
+        string MeshSolid(bool normal) => TerrainShaders.MeshFragmentSolidNative(march, normal ? null : false, quality, lighting);
         return new ColourSet(march,
             Patch(Fragment(false, true), "terrain"),
             Patch(Fragment(false, false), "terrain no normal"),
@@ -289,16 +295,18 @@ sealed class TerrainPrograms : IDisposable
 
     /// <summary>
     /// The resolve's program for the colour set in use (<see cref="ColourKey"/>) and <paramref name="normalMaps"/>, made the first time;
-    /// <paramref name="reliefRead"/>: the relief pass marched for it (<see cref="ReliefProgram"/>).
+    /// <paramref name="reliefRead"/>: the relief pass marched for it (<see cref="ReliefProgram"/>); <paramref name="puddles"/>: whether rain
+    /// puddles are active (<c>TERRAIN_NO_PUDDLES</c> compiles them out in dry weather or with puddles off).
     /// </summary>
-    public TerrainProgram ResolveProgram(bool normalMaps, TerrainShaders.ResolvePart part = TerrainShaders.ResolvePart.Whole, bool reliefRead = false)
+    public TerrainProgram ResolveProgram(bool normalMaps, TerrainShaders.ResolvePart part = TerrainShaders.ResolvePart.Whole, bool reliefRead = false,
+        bool puddles = true)
     {
-        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lean, normalMaps, part, reliefRead);
+        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, part, reliefRead, puddles);
         if (_resolvePrograms.TryGetValue(key, out var p)) return p;
 
         bool? normal = normalMaps ? null : false;
-        var fragment = TerrainShaders.ResolveFragmentNative(key.March, normal, key.Quality, key.Trails, part, key.Simple, key.Lean, reliefRead,
-            rowsDown: !_gpu.RenderTargetsBottomUp);
+        var fragment = TerrainShaders.ResolveFragmentNative(key.March, normal, key.Quality, key.Trails, part, key.Simple, key.Lighting, reliefRead,
+            rowsDown: !_gpu.RenderTargetsBottomUp, feedback: _gpu.HasFragmentStoresAndAtomics, puddles: puddles);
         string name = part switch
         {
             TerrainShaders.ResolvePart.Near => "terrain resolve near",
@@ -313,32 +321,43 @@ sealed class TerrainPrograms : IDisposable
     /// </summary>
     public TerrainProgram ReliefProgram()
     {
-        var key = (ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lean);
+        var key = (ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting);
         if (_reliefPrograms.TryGetValue(key, out var p)) return p;
 
-        var fragment = TerrainShaders.ReliefFragmentNative(key.Quality, key.Trails, key.Simple, key.Lean, rowsDown: !_gpu.RenderTargetsBottomUp);
+        var fragment = TerrainShaders.ReliefFragmentNative(key.Quality, key.Trails, key.Simple, key.Lighting, rowsDown: !_gpu.RenderTargetsBottomUp);
         return _reliefPrograms[key] = new TerrainProgram(_gpu, _sets, TerrainShaders.ResolveVertexNative(), fragment, "terrain relief pass");
     }
 
     /// <summary>
-    /// The plain colour set of <paramref name="march"/>, <paramref name="quality"/>, <paramref name="simple"/> and <paramref name="lean"/>, made
-    /// the first time.
+    /// The plain colour set of <paramref name="march"/>, <paramref name="quality"/>, <paramref name="simple"/> and <paramref name="lighting"/>,
+    /// made the first time.
     /// </summary>
-    ColourSet Plain(bool march, int quality, bool simple, bool lean) =>
-        _colourSets[SetIndex(march, quality, simple, lean)] ??= MakeColour(march, quality, simple, lean);
+    ColourSet Plain(bool march, int quality, bool simple, Frame.LightingMode lighting)
+    {
+        var key = (march, quality, false, simple, lighting);
+        if (!_colourSets.TryGetValue(key, out var set)) _colourSets[key] = set = MakeColour(march, quality, simple, lighting);
+        return set;
+    }
 
     /// <summary>
-    /// The plain set's index in <see cref="_colourSets"/> (a trails set is 6 further).
+    /// The trailed colour set of <paramref name="march"/>, <paramref name="quality"/>, <paramref name="simple"/> and <paramref name="lighting"/>,
+    /// made the first time.
     /// </summary>
-    static int SetIndex(bool march, int quality, bool simple, bool lean) => (lean ? 24 : 0) + (simple ? 12 : 0) + (march ? 3 : 0) + quality;
+    ColourSet Trailed(bool march, int quality, bool simple, Frame.LightingMode lighting)
+    {
+        var key = (march, quality, true, simple, lighting);
+        if (!_colourSets.TryGetValue(key, out var set)) _colourSets[key] = set = MakeTrailed(march, quality, simple, lighting);
+        return set;
+    }
 
     /// <summary>
     /// The plain set with its patch programs built with the ground trails; the map features' meshes take no trails.
     /// </summary>
-    ColourSet MakeTrailed(bool march, int quality, bool simple, bool lean)
+    ColourSet MakeTrailed(bool march, int quality, bool simple, Frame.LightingMode lighting)
     {
-        string Fragment(bool cut, bool normal) => TerrainShaders.FragmentTrails(cut, march, normal, quality, simple, lean);
-        return Plain(march, quality, simple, lean) with
+        PrecompileTrailed(_gpu, march, quality, simple, lighting);
+        string Fragment(bool cut, bool normal) => TerrainShaders.FragmentTrails(cut, march, normal, quality, simple, lighting);
+        return Plain(march, quality, simple, lighting) with
         {
             Patch = TrailedPatch(Fragment(false, true), "terrain trails"),
             PatchNoNormal = TrailedPatch(Fragment(false, false), "terrain trails no normal"),
@@ -364,6 +383,216 @@ sealed class TerrainPrograms : IDisposable
         : null;
 
     /// <summary>
+    /// Compiles the SPIR-V of the constructor's initial programs (depth, prepass and initial colour set) in parallel so terrain setup does not stall
+    /// on sequential shaderc runs.
+    /// </summary>
+    internal static void PrecompileInitial(IGpuContext gpu, bool march, int quality, bool simple)
+    {
+        var plain = new List<(string, string)>();
+        var tess = new List<(string, string, string, string)>();
+        AddColourStages(gpu.HasTessellation, march, quality, simple, Frame.LightingMode.Full, plain, tess);
+        AddDepthPrepassStages(gpu.HasTessellation, plain, tess);
+        gpu.Shaders.PrecompileNative(plain);
+        if (tess.Count > 0) gpu.Shaders.PrecompileNativeTessellated(tess);
+    }
+
+    /// <summary>
+    /// Appends the active settings' colour, trails, resolve (both dry and, when <paramref name="wetWorld"/> is enabled, wet puddles) and relief
+    /// stage sources to <paramref name="plain"/> and <paramref name="tess"/>.
+    /// </summary>
+    internal static void CollectActive(IGpuContext gpu, bool march, int quality, bool trails, bool simple, Frame.LightingMode lighting,
+        bool normalMaps, bool reliefTargets, List<(string, string)> plain, List<(string, string, string, string)> tess, bool wetWorld = false)
+    {
+        quality = Math.Clamp(quality, 0, 2);
+        AddColourStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
+        if (trails) AddTrailedStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
+        AddResolveStages(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, puddles: false, plain);
+        if (wetWorld) AddResolveStages(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, puddles: true, plain);
+    }
+
+    /// <summary>
+    /// Compiles the SPIR-V of the active settings' colour, trails, resolve and relief programs in parallel ahead of the first drawn frame.
+    /// </summary>
+    internal static void PrecompileActive(IGpuContext gpu, bool march, int quality, bool trails, bool simple, Frame.LightingMode lighting,
+        bool normalMaps, bool reliefTargets, bool wetWorld = false)
+    {
+        var plain = new List<(string, string)>();
+        var tess = new List<(string, string, string, string)>();
+        CollectActive(gpu, march, quality, trails, simple, lighting, normalMaps, reliefTargets, plain, tess, wetWorld);
+        gpu.Shaders.PrecompileNative(plain);
+        if (tess.Count > 0) gpu.Shaders.PrecompileNativeTessellated(tess);
+    }
+
+    /// <summary>
+    /// Compiles the SPIR-V of every resolve (and relief) program for the active colour set in parallel before <see cref="ResolveProgram"/> runs,
+    /// including both dry and wet-puddle variants when <paramref name="wetWorld"/> is enabled so rain never compiles shaders mid-gameplay.
+    /// </summary>
+    internal void PrecompileResolve(bool normalMaps, bool reliefTargets, bool wetWorld)
+    {
+        var key = (ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, reliefTargets, wetWorld);
+        if (_precompiledResolve == key) return;
+
+        _precompiledResolve = key;
+        var plain = new List<(string, string)>();
+        AddResolveStages(_gpu, ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps, reliefTargets,
+            puddles: false, plain);
+        if (wetWorld)
+        {
+            AddResolveStages(_gpu, ColourKey.March, ColourKey.Quality, ColourKey.Trails, ColourKey.Simple, ColourKey.Lighting, normalMaps,
+                reliefTargets, puddles: true, plain);
+        }
+        _gpu.Shaders.PrecompileNative(plain);
+    }
+
+    /// <summary>
+    /// Precompiles the SPIR-V of one colour set in parallel.
+    /// </summary>
+    static void PrecompileColour(IGpuContext gpu, bool march, int quality, bool simple, Frame.LightingMode lighting)
+    {
+        var plain = new List<(string, string)>();
+        var tess = new List<(string, string, string, string)>();
+        AddColourStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
+        gpu.Shaders.PrecompileNative(plain);
+        if (tess.Count > 0) gpu.Shaders.PrecompileNativeTessellated(tess);
+    }
+
+    /// <summary>
+    /// Precompiles the SPIR-V of a trails colour set (including its base plain set) in parallel.
+    /// </summary>
+    static void PrecompileTrailed(IGpuContext gpu, bool march, int quality, bool simple, Frame.LightingMode lighting)
+    {
+        var plain = new List<(string, string)>();
+        var tess = new List<(string, string, string, string)>();
+        AddColourStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
+        AddTrailedStages(gpu.HasTessellation, march, quality, simple, lighting, plain, tess);
+        gpu.Shaders.PrecompileNative(plain);
+        if (tess.Count > 0) gpu.Shaders.PrecompileNativeTessellated(tess);
+    }
+
+    /// <summary>
+    /// Appends the depth and prepass stage sources used by <see cref="TerrainPrograms"/>'s constructor.
+    /// </summary>
+    static void AddDepthPrepassStages(bool hasTess, List<(string, string)> plain, List<(string, string, string, string)> tess)
+    {
+        string patchVs = TerrainShaders.PatchVertexNative();
+        string depthFs = TerrainShaders.DepthFragmentNative();
+        string prepassFs = TerrainShaders.PrepassFragmentNative();
+        string prepassCutFs = TerrainShaders.PrepassFragmentNative(interiorCut: true);
+        string resolvePreFs = TerrainShaders.PrepassResolveFragmentNative();
+        string resolvePreCutFs = TerrainShaders.PrepassResolveFragmentNative(interiorCut: true);
+
+        plain.Add((patchVs, depthFs));
+        plain.Add((patchVs, prepassFs));
+        plain.Add((patchVs, prepassCutFs));
+        plain.Add((patchVs, resolvePreFs));
+        plain.Add((patchVs, resolvePreCutFs));
+        plain.Add((TerrainShaders.MeshInstancedDepthVertexNative(), depthFs));
+
+        if (!hasTess) return;
+
+        string patchTessVs = TerrainShaders.PatchVertexTessNative();
+        string patchTc = TerrainShaders.PatchControlNative();
+        string patchTe = TerrainShaders.PatchEvaluationNative();
+        tess.Add((patchTessVs, patchTc, patchTe, prepassFs));
+        tess.Add((patchTessVs, patchTc, patchTe, prepassCutFs));
+        tess.Add((patchTessVs, patchTc, patchTe, resolvePreFs));
+        tess.Add((patchTessVs, patchTc, patchTe, resolvePreCutFs));
+        tess.Add((TerrainShaders.MeshVertexTessNative(), TerrainShaders.MeshControlNative(), TerrainShaders.MeshEvaluationDepthNative(), depthFs));
+    }
+
+    /// <summary>
+    /// Appends the stage sources of <see cref="MakeColour"/> for the given flags.
+    /// </summary>
+    static void AddColourStages(bool hasTess, bool march, int quality, bool simple, Frame.LightingMode lighting, List<(string, string)> plain,
+        List<(string, string, string, string)> tess)
+    {
+        string patchVs = TerrainShaders.PatchVertexNative();
+        string meshVs = TerrainShaders.MeshVertexNative();
+        string fNormal = TerrainShaders.FragmentNative(false, march, null, quality, trails: false, simple: simple, lighting: lighting);
+        string fNoNormal = TerrainShaders.FragmentNative(false, march, false, quality, trails: false, simple: simple, lighting: lighting);
+        string fCutNormal = TerrainShaders.FragmentNative(true, march, null, quality, trails: false, simple: simple, lighting: lighting);
+        string fCutNoNormal = TerrainShaders.FragmentNative(true, march, false, quality, trails: false, simple: simple, lighting: lighting);
+        string mNormal = TerrainShaders.MeshFragmentNative(march, null, quality, lighting);
+        string mNoNormal = TerrainShaders.MeshFragmentNative(march, false, quality, lighting);
+        string msNormal = TerrainShaders.MeshFragmentSolidNative(march, null, quality, lighting);
+        string msNoNormal = TerrainShaders.MeshFragmentSolidNative(march, false, quality, lighting);
+
+        plain.Add((patchVs, fNormal));
+        plain.Add((patchVs, fNoNormal));
+        plain.Add((patchVs, fCutNormal));
+        plain.Add((patchVs, fCutNoNormal));
+        plain.Add((meshVs, mNormal));
+        plain.Add((meshVs, mNoNormal));
+        plain.Add((meshVs, msNormal));
+        plain.Add((meshVs, msNoNormal));
+
+        if (!hasTess) return;
+
+        string patchTessVs = TerrainShaders.PatchVertexTessNative();
+        string patchTc = TerrainShaders.PatchControlNative();
+        string patchTe = TerrainShaders.PatchEvaluationNative();
+        string meshTessVs = TerrainShaders.MeshVertexTessNative();
+        string meshTc = TerrainShaders.MeshControlNative();
+        string meshTe = TerrainShaders.MeshEvaluationNative();
+        tess.Add((patchTessVs, patchTc, patchTe, fNormal));
+        tess.Add((patchTessVs, patchTc, patchTe, fCutNormal));
+        tess.Add((meshTessVs, meshTc, meshTe, mNormal));
+        tess.Add((meshTessVs, meshTc, meshTe, msNormal));
+    }
+
+    /// <summary>
+    /// Appends the stage sources of <see cref="MakeTrailed"/> for the given flags.
+    /// </summary>
+    static void AddTrailedStages(bool hasTess, bool march, int quality, bool simple, Frame.LightingMode lighting, List<(string, string)> plain,
+        List<(string, string, string, string)> tess)
+    {
+        string patchVs = TerrainShaders.PatchVertexNative();
+        string fNormal = TerrainShaders.FragmentTrails(false, march, true, quality, simple, lighting);
+        string fNoNormal = TerrainShaders.FragmentTrails(false, march, false, quality, simple, lighting);
+        string fCutNormal = TerrainShaders.FragmentTrails(true, march, true, quality, simple, lighting);
+        string fCutNoNormal = TerrainShaders.FragmentTrails(true, march, false, quality, simple, lighting);
+
+        plain.Add((patchVs, fNormal));
+        plain.Add((patchVs, fNoNormal));
+        plain.Add((patchVs, fCutNormal));
+        plain.Add((patchVs, fCutNoNormal));
+
+        if (!hasTess) return;
+
+        string patchTessVs = TerrainShaders.PatchVertexTessNative();
+        string patchTc = TerrainShaders.PatchControlNative();
+        string patchTe = TerrainShaders.PatchEvaluationNative();
+        tess.Add((patchTessVs, patchTc, patchTe, fNormal));
+        tess.Add((patchTessVs, patchTc, patchTe, fCutNormal));
+    }
+
+    /// <summary>
+    /// Appends the resolve and relief pass stage sources used by <see cref="ResolveProgram"/> and <see cref="ReliefProgram"/>.
+    /// </summary>
+    static void AddResolveStages(IGpuContext gpu, bool march, int quality, bool trails, bool simple, Frame.LightingMode lighting, bool normalMaps,
+        bool reliefTargets, bool puddles, List<(string, string)> plain)
+    {
+        string vs = TerrainShaders.ResolveVertexNative();
+        bool rowsDown = !gpu.RenderTargetsBottomUp;
+        bool feedback = gpu.HasFragmentStoresAndAtomics;
+        bool? normal = normalMaps ? null : false;
+        bool reliefRead = march && reliefTargets;
+
+        if (reliefRead)
+            plain.Add((vs, TerrainShaders.ReliefFragmentNative(quality, trails, simple, lighting, rowsDown: rowsDown)));
+
+        plain.Add((vs, TerrainShaders.ResolveFragmentNative(march, normal, quality, trails, TerrainShaders.ResolvePart.Whole, simple, lighting,
+            reliefRead, rowsDown: rowsDown, feedback: feedback, puddles: puddles)));
+
+        if (!march || !TerrainResolveSplit.Enabled) return;
+
+        plain.Add((vs, TerrainShaders.ResolveFragmentNative(march, normal, quality, trails, TerrainShaders.ResolvePart.Far, simple, lighting,
+            reliefRead: false, rowsDown: rowsDown, feedback: feedback, puddles: puddles)));
+        plain.Add((vs, TerrainShaders.ResolveFragmentNative(march, normal, quality, trails, TerrainShaders.ResolvePart.Near, simple, lighting,
+            reliefRead, rowsDown: rowsDown, feedback: feedback, puddles: puddles)));
+    }
+
+    /// <summary>
     /// Frees every program and colour set.
     /// </summary>
     public void Dispose()
@@ -373,7 +602,7 @@ sealed class TerrainPrograms : IDisposable
         PatchPrepassResolveCutTess?.Dispose();
         foreach (var p in _resolvePrograms.Values) p.Dispose();
         foreach (var p in _reliefPrograms.Values) p.Dispose();
-        foreach (var set in _colourSets) set?.Dispose();
+        foreach (var set in _colourSets.Values) set.Dispose();
         PatchPrepassTess?.Dispose();
         PatchPrepassCutTess?.Dispose();
         MeshDepthTess?.Dispose();

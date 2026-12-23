@@ -86,6 +86,12 @@ public sealed class BuildSite
     /// drawn with its carrier; only a storage's inventory and a turret are used meanwhile. Set by the carrier's mod.
     /// </summary>
     public bool Stowed { get; set; }
+    /// <summary>
+    /// Meitou: parked off-map by a streaming or floating-origin mod (<see cref="BuildingRegistry.SetHibernated"/>). Retains its exact
+    /// <see cref="Id"/>, <see cref="Town"/>, <see cref="Parent"/> and machine storage across saves while staying out of rendering, navigation,
+    /// fixtures and gameplay loops.
+    /// </summary>
+    public bool Hibernated { get; internal set; }
 
     /// <summary>
     /// Moves it with the carrier that carries it (<see cref="BuildingRegistry.Move"/>).
@@ -139,8 +145,8 @@ public sealed class BuildSite
     public string? Container => Parent ?? MountedOn;
     /// <summary>
     /// The id of the wall this short piece, connector or wedge is attached to (the original's WallBuilding+0x368): work, deliveries and orders go to
-    /// that wall and its progress sets this one's (<see cref="ConstructionSystem.AttachWalls"/>). Rebuilt when placed or loaded; not saved, not
-    /// hashed.
+    /// that wall and its progress sets this one's (<see cref="ConstructionSystem.AttachWalls"/>). Rebuilt when placed, loaded or moved; not saved,
+    /// not hashed.
     /// </summary>
     public string? WallParent { get; set; }
     /// <summary>
@@ -172,7 +178,22 @@ public sealed class BuildSite
     /// <summary>
     /// The owning faction, a position in the world's faction list.
     /// </summary>
-    public int Owner { get; set; }
+    public int Owner
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+
+            field = value;
+            OwnerChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Invalidate the registry's owner groups even when a mod writes the public property directly.
+    /// </summary>
+    internal event Action? OwnerChanged;
     /// <summary>
     /// The material entries.
     /// </summary>
@@ -208,15 +229,41 @@ public sealed class BuildSite
     /// </summary>
     public string? ShopSign { get; set; }
     /// <summary>
-    /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle).
+    /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle). Kept in sync with
+    /// <see cref="EntryAccess"/>.
     /// </summary>
-    public bool Public { get; set; } = true;
+    public bool Public
+    {
+        get => EntryAccess == Data.Gameplay.AccessTier.Public;
+        set => EntryAccess = value ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
+    }
+
     /// <summary>
-    /// Marked for public use by its owner (<see cref="SetSitePublicUse"/>; save key <c>meitou public use</c>): characters of every faction work it,
-    /// haul to and from it and use its inventory and crafting queue as its owner's do (<see cref="Player.PlayerRoster.MayUse"/>). Engine setting, not
-    /// in the original; private by default.
+    /// Four-tier entry privacy of this building (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou entry access</c>).
     /// </summary>
-    public bool PublicUse { get; set; }
+    public Data.Gameplay.AccessTier EntryAccess { get; set; } = Data.Gameplay.AccessTier.Public;
+
+    /// <summary>
+    /// Marked for public use by its owner (<see cref="SetSitePublicUse"/>; save key <c>meitou public use</c>): kept in sync with
+    /// <see cref="UseAccess"/>.
+    /// </summary>
+    public bool PublicUse
+    {
+        get => UseAccess == Data.Gameplay.AccessTier.Public;
+        set => UseAccess = value ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
+    }
+
+    /// <summary>
+    /// Four-tier usage privacy of this storage or crafting station (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou use access</c>):
+    /// private by default.
+    /// </summary>
+    public Data.Gameplay.AccessTier UseAccess { get; set; } = Data.Gameplay.AccessTier.Private;
+
+    /// <summary>
+    /// Four-tier trade privacy of this shop counter (<see cref="Data.Gameplay.AccessTier"/>; save key <c>meitou trade access</c>): public by
+    /// default so enabled counters trade with everyone unless narrowed to Private, Ally, or Coalition.
+    /// </summary>
+    public Data.Gameplay.AccessTier TradeAccess { get; set; } = Data.Gameplay.AccessTier.Public;
     /// <summary>
     /// Being built up to a new record by an upgrade or downgrade: its doors stay meanwhile (the original keeps the door objects). Engine state, not
     /// saved; hashed while set.
@@ -292,6 +339,7 @@ public sealed class BuildSite
             h.Add(mount.Local);
             if (Stowed) h.Add(0x53746f77);
         }
+        if (Hibernated) h.Add(0x48696272);
         if (MountedOn is not null) { h.Add(0x4d6f756e); h.Add(Rng.StableHash(MountedOn)); }
         h.Add(Owner);
         h.Add(Progress);
@@ -308,7 +356,10 @@ public sealed class BuildSite
             h.Add(TownSiteIndex);
         }
         if (!Public) h.Add(0x50726976);
+        if (EntryAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition) { h.Add(0x45416363); h.Add((int)EntryAccess); }
         if (PublicUse) h.Add(0x50557365);
+        if (UseAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition) { h.Add(0x55416363); h.Add((int)UseAccess); }
+        if (TradeAccess != Data.Gameplay.AccessTier.Public) { h.Add(0x54416363); h.Add((int)TradeAccess); }
         if (Upgrading) h.Add(0x55706772);
         if (CustomName is not null) { h.Add(0x4e616d65); h.Add(Rng.StableHash(CustomName)); }
         h.Add(Materials.Length);
@@ -394,6 +445,12 @@ public sealed class PlayerTown
     /// to <see cref="OutpostTradeVisibility.Everyone"/>.
     /// </summary>
     public OutpostTradeVisibility TradeVisibility { get; set; } = OutpostTradeVisibility.Everyone;
+
+    /// <summary>
+    /// Controls whether allied factions may build inside this outpost in multiplayer (placed structures belong to this outpost's owner); defaults
+    /// to <see cref="OutpostBuildAccess.Off"/>.
+    /// </summary>
+    public OutpostBuildAccess AllyBuildAccess { get; set; } = OutpostBuildAccess.Off;
     /// <summary>
     /// The save's instance id of its town-list entry (null until a save has named it); bookkeeping for <c>Saving.BuildingSave</c>, not hashed.
     /// </summary>
@@ -423,6 +480,7 @@ public sealed class PlayerTown
     internal void GiveTo(int owner)
     {
         _owner = owner;
+        AllyBuildAccess = OutpostBuildAccess.Off;
         SaveInstance = null;
         SaveHandle = null;
     }
@@ -440,6 +498,11 @@ public sealed class PlayerTown
         if (PlacedRadius != 0) h.Add(PlacedRadius);
         if (Public) h.Add(1);
         if (TradeVisibility != OutpostTradeVisibility.Everyone) h.Add((int)TradeVisibility);
+        if (AllyBuildAccess != OutpostBuildAccess.Off)
+        {
+            h.Add(0x416C4264);
+            h.Add((int)AllyBuildAccess);
+        }
         foreach (var (mod, tag) in ModTags)
         {
             h.Add(Rng.StableHash(mod));
@@ -459,9 +522,40 @@ public enum OutpostTradeVisibility : byte
     Everyone = 0,
 
     /// <summary>
-    /// Visible only to the owning faction and allied player factions.
+    /// Visible only to the owning faction and permanent allied player factions.
     /// </summary>
     AlliesOnly = 1,
+
+    /// <summary>
+    /// Visible to the owning faction, permanent allies, and temporary coalition mates.
+    /// </summary>
+    Coalition = 2,
+
+    /// <summary>
+    /// Visible only to the owning faction (hidden from all other factions in the Market tab).
+    /// </summary>
+    Private = 3,
+}
+
+/// <summary>
+/// Who besides the owning faction may build inside a player outpost in multiplayer (structures placed by allies belong to the outpost owner).
+/// </summary>
+public enum OutpostBuildAccess : byte
+{
+    /// <summary>
+    /// Only the owning faction may build in the outpost (default).
+    /// </summary>
+    Off = 0,
+
+    /// <summary>
+    /// Permanent treaty allies may also build inside the outpost and its owner's buildings.
+    /// </summary>
+    Ally = 1,
+
+    /// <summary>
+    /// Permanent treaty allies and temporary coalition mates may also build inside the outpost and its owner's buildings.
+    /// </summary>
+    Coalition = 2,
 }
 
 /// <summary>
@@ -476,6 +570,11 @@ public sealed partial class BuildingRegistry
     /// The sites in creation order.
     /// </summary>
     readonly List<BuildSite> _sites = [];
+
+    /// <summary>
+    /// Ordered engineer candidates, rebuilt after transfers and removals. Registration may append sites during a search.
+    /// </summary>
+    volatile Dictionary<int, List<BuildSite>>? _byOwner;
     /// <summary>
     /// The player towns in creation order.
     /// </summary>
@@ -489,13 +588,9 @@ public sealed partial class BuildingRegistry
     /// </summary>
     readonly Dictionary<ZoneCoordinate, int> _counters = [];
     /// <summary>
-    /// The sites as last published for the host.
+    /// The sites as published for the host (<see cref="Published"/>).
     /// </summary>
-    IReadOnlyList<BuildingSnapshot> _published = [];
-    /// <summary>
-    /// The <see cref="Version"/> <see cref="_published"/> was made at (-1: never).
-    /// </summary>
-    long _publishedVersion = -1;
+    readonly SiteSnapshots _snapshots = new();
 
     /// <summary>
     /// The number of sites.
@@ -505,6 +600,40 @@ public sealed partial class BuildingRegistry
     /// The sites in creation order.
     /// </summary>
     public IReadOnlyList<BuildSite> All => _sites;
+
+    /// <summary>
+    /// Every building owned by a faction in registry order, including finished buildings with doors needing work.
+    /// </summary>
+    internal IReadOnlyList<BuildSite> OwnedBy(int owner)
+    {
+        var index = _byOwner;
+        if (index is null)
+        {
+            var groups = new Dictionary<int, List<BuildSite>>();
+            foreach (var site in _sites) IndexOwner(groups, site);
+
+            _byOwner = groups;
+            index = groups;
+        }
+
+        return index.TryGetValue(owner, out var owned) ? owned : [];
+    }
+
+    /// <summary>
+    /// Append to a building owner's ordered list.
+    /// </summary>
+    static void IndexOwner(Dictionary<int, List<BuildSite>> groups, BuildSite site)
+    {
+        if (!groups.TryGetValue(site.Owner, out var owned)) groups[site.Owner] = owned = [];
+
+        owned.Add(site);
+    }
+
+    /// <summary>
+    /// A transfer can place an old site anywhere in its new owner's list.
+    /// </summary>
+    void ForgetOwners() => _byOwner = null;
+
     /// <summary>
     /// The site with id <paramref name="id"/>; null when there is none.
     /// </summary>
@@ -522,7 +651,17 @@ public sealed partial class BuildingRegistry
     /// <summary>
     /// The player town numbered <paramref name="number"/>; null when there is none.
     /// </summary>
-    public PlayerTown? FindTown(int number) => number > 0 ? _towns.Find(t => t.Number == number) : null;
+    public PlayerTown? FindTown(int number)
+    {
+        if (number <= 0) return null;
+
+        foreach (var town in _towns)
+        {
+            if (town.Number == number) return town;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The highest town number ever given in this world; numbers of removed towns are never reused (the AI's campaign state holds them).
@@ -582,13 +721,23 @@ public sealed partial class BuildingRegistry
     public long Version { get; private set; }
 
     /// <summary>
+    /// Number of currently hibernated sites, keeping <see cref="IsTownHibernated"/> and <see cref="HasHibernated"/> O(1) when none are hibernated.
+    /// </summary>
+    int _hibernatedCount;
+
+    /// <summary>
+    /// Whether any site in this registry is currently hibernated off-map.
+    /// </summary>
+    public bool HasHibernated => _hibernatedCount > 0;
+
+    /// <summary>
     /// Sites that are not complete (the auto-job looks only while there are some).
     /// </summary>
     public bool AnyIncomplete
     {
         get
         {
-            foreach (var s in _sites) if (!s.Complete) return true;
+            foreach (var s in _sites) if (!s.Complete && !s.Hibernated) return true;
             return false;
         }
     }
@@ -600,7 +749,7 @@ public sealed partial class BuildingRegistry
     {
         get
         {
-            foreach (var s in _sites) if (s.NeedsWork) return true;
+            foreach (var s in _sites) if (!s.Hibernated && s.NeedsWork) return true;
             return false;
         }
     }
@@ -667,6 +816,10 @@ public sealed partial class BuildingRegistry
         ArgumentNullException.ThrowIfNull(site);
         if (!_byId.TryAdd(site.Id, site)) throw new InvalidOperationException($"site {site.Id} exists");
         _sites.Add(site);
+        if (site.Hibernated) _hibernatedCount++;
+        site.OwnerChanged += ForgetOwners;
+        if (_byOwner is { } groups) IndexOwner(groups, site);
+
         Reserve(site.Id);
         Revision++;
         Version++;
@@ -679,6 +832,10 @@ public sealed partial class BuildingRegistry
     {
         if (!_byId.Remove(site.Id)) return false;
         _sites.Remove(site);
+        if (site.Hibernated) _hibernatedCount--;
+        site.OwnerChanged -= ForgetOwners;
+        ForgetOwners();
+
         Revision++;
         Version++;
         return true;
@@ -705,6 +862,62 @@ public sealed partial class BuildingRegistry
     }
 
     /// <summary>
+    /// Parks <paramref name="site"/> off-map or wakes it without removing its id, town, parent or machine storage.
+    /// To move the site together with its machine and fixtures, use
+    /// <see cref="SetHibernated(World?, BuildSite, bool, Vector3?)"/>.
+    /// </summary>
+    public void SetHibernated(BuildSite site, bool hibernated) =>
+        SetHibernated(world: null, site, hibernated, position: null);
+
+    /// <summary>
+    /// Parks <paramref name="site"/> off-map or wakes it, updating its machine and fixture positions in <paramref name="world"/> when
+    /// <paramref name="position"/> is supplied. Serial phases only.
+    /// </summary>
+    public void SetHibernated(World? world, BuildSite site, bool hibernated, Vector3? position = null)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        if (position is { } pos)
+        {
+            if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z))
+                throw new ArgumentException("Position must be finite.", nameof(position));
+            site.MoveTo(pos, site.Rotation);
+            world?.Machines.Find(site.Id)?.MoveTo(pos);
+            world?.Fixtures.RelocateBuilding(site);
+            Moves++;
+        }
+
+        if (site.Hibernated == hibernated)
+        {
+            if (position is not null) Changed();
+            return;
+        }
+
+        site.Hibernated = hibernated;
+        _hibernatedCount += hibernated ? 1 : -1;
+        Changed();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="townNumber"/> has at least one non-destroyed member site and every such site is currently hibernated.
+    /// Returns false immediately when no sites are hibernated.
+    /// </summary>
+    public bool IsTownHibernated(int townNumber)
+    {
+        if (townNumber <= 0 || _hibernatedCount == 0) return false;
+
+        bool any = false;
+        foreach (var s in _sites)
+        {
+            if (s.Destroyed) continue;
+            if (s.Town != townNumber && TownRoot(s).Town != townNumber) continue;
+            if (!s.Hibernated) return false;
+            any = true;
+        }
+
+        return any;
+    }
+
+    /// <summary>
     /// Notes a change the host must act on (completed, turned back into a site, destroyed).
     /// </summary>
     public void Changed()
@@ -714,47 +927,26 @@ public sealed partial class BuildingRegistry
     }
 
     /// <summary>
-    /// The snapshots of every site, rebuilt only when something changed since the last call.
+    /// The snapshots of every site, made again only when <see cref="Version"/> moved since the last call, and then only for the sites that show
+    /// something else (<see cref="SiteSnapshots"/>).
     /// </summary>
-    internal IReadOnlyList<BuildingSnapshot> Published()
-    {
-        if (_publishedVersion == Version) return _published;
-        var list = new List<BuildingSnapshot>(_sites.Count);
-        foreach (var s in _sites)
-        {
-            var materials = new MaterialView[s.Materials.Length];
-            for (int i = 0; i < materials.Length; i++)
-                materials[i] = new MaterialView(s.Materials[i].Item, s.Materials[i].Required, s.Materials[i].Delivered);
-
-            list.Add(new BuildingSnapshot(s.Id, s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, materials,
-                s.Complete, s.Paused) { Dismantling = s.Dismantling, WallParent = s.WallParent, Public = s.Public, Outside = s.Outside,
-                TownName = TownNameOf(s), TownRecord = TownRoot(s).LevelTown?.Id, LevelPlacement = s.LevelPlacement,
-                Destroyed = s.Destroyed, Name = s.Name, CustomName = s.CustomName, TownBuilt = s.TownBuilt, PublicUse = s.PublicUse,
-                Carrier = s.Carried?.Carrier, CarriedAt = s.Carried?.Local ?? default, CarriedTurn = s.Carried?.Turn ?? Quaternion.Identity,
-                Stowed = s.Stowed });
-        }
-
-        _publishedVersion = Version;
-        return _published = list;
-    }
+    internal IReadOnlyList<BuildingSnapshot> Published(World world) => _snapshots.Of(world, this);
 
     /// <summary>
-    /// The name of the town <paramref name="site"/> shows (<see cref="TownRoot"/>'s): its level town's, else its player town's; null for none.
+    /// The name of the town a site whose <see cref="TownRoot"/> is <paramref name="root"/> shows: its level town's, else its player town's; null for
+    /// none.
     /// </summary>
-    string? TownNameOf(BuildSite site)
-    {
-        var root = TownRoot(site);
-        return root.LevelTown?.Name ?? FindTown(root.Town)?.Name;
-    }
+    internal string? TownNameOf(BuildSite root) => root.LevelTown?.Name ?? FindTown(root.Town)?.Name;
 
     /// <summary>
-    /// The site whose town <paramref name="site"/> belongs to: the root of its <see cref="BuildSite.Parent"/> chain among the sites (the building
-    /// furniture stands in), else itself (<c>FUN_1400f6c20</c>, <b>Verified</b>: the town of the root object), so furniture loaded without a town of
-    /// its own (a battery bank in a shack of the outpost) reads the shack's.
+    /// The site whose town <paramref name="site"/> belongs to: the root of its <see cref="BuildSite.Container"/> (<see cref="BuildSite.Parent"/>
+    /// or <see cref="BuildSite.MountedOn"/>) chain among the sites, else itself (<c>FUN_1400f6c20</c>, <b>Verified</b>: the town of the root
+    /// object), so interior furniture and mounted turrets loaded without a town of their own (a battery bank or lamp in a shack, a turret on a wall)
+    /// read the host building's.
     /// </summary>
     internal BuildSite TownRoot(BuildSite site)
     {
-        for (int guard = 0; guard < 64 && site.Parent is { } up && Find(up) is { } parent; guard++) site = parent;
+        for (int guard = 0; guard < 64 && site.Container is { } up && Find(up) is { } parent; guard++) site = parent;
         return site;
     }
 

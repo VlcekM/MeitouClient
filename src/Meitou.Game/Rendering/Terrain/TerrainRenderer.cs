@@ -169,9 +169,14 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly NativeFrame _nativeFrame;
 
     /// <summary>
-    /// The terrain constants set's layout (set 2: one uniform buffer, its offset given at bind).
+    /// The terrain constants set's layout (set 2: uniform buffer with dynamic offset at binding 0, visibility feedback storage buffer at binding 1).
     /// </summary>
     readonly GpuSetLayout _constantsLayout;
+
+    /// <summary>
+    /// GPU visibility feedback buffer and async readback ring driving dynamic near-tier promotion (<see cref="TerrainFeedback"/>).
+    /// </summary>
+    readonly TerrainFeedback _feedback;
 
     /// <summary>
     /// The native programs the patches and meshes draw with.
@@ -200,10 +205,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _quadtree = new TerrainQuadtree(fine.Spacing, GridCells, new WorldRenderOptions().TerrainLod);
         _spare = new TerrainQuadtree(fine.Spacing, GridCells, new WorldRenderOptions().TerrainLod);
         _fineBand = BandOf(fine);
+        _puddleHollow = new PuddleHollow(gpu);
         // The native programs (docs/renderer-native.md 7.1, step O), all made here so a draw never compiles.
         _nativeFrame = new NativeFrame(gpu);
         _uniformAlign = Math.Max(gpu.UniformBufferAlign, 16);
-        _constantsLayout = GpuSetLayout.Fixed([new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.All, 1, OffsetAtBind: true)]);
+        _constantsLayout = GpuSetLayout.Fixed([
+            new GpuSlot(0, GpuSlotKind.UniformBuffer, GpuStage.All, 1, OffsetAtBind: true),
+            new GpuSlot(1, GpuSlotKind.StorageBuffer, GpuStage.Fragment, 1),
+        ]);
+        _feedback = new TerrainFeedback(gpu);
         GpuSetLayout[] sets = [_nativeFrame.SetLayout, GpuSetLayout.Bindless, _constantsLayout];
         _programs = new TerrainPrograms(gpu, sets);
         _meshGroups = new TerrainMeshGroups(gpu);
@@ -231,6 +241,27 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
+    /// Appends the active terrain SPIR-V stage sources to <paramref name="plain"/> and <paramref name="tess"/> for batched precompilation.
+    /// </summary>
+    internal void CollectPrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets,
+        List<(string, string)> plain, List<(string, string, string, string)> tess, bool wetWorld = false)
+    {
+        bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
+        TerrainPrograms.CollectActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
+            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false), normalMaps, reliefTargets, plain, tess, wetWorld);
+    }
+
+    /// <summary>
+    /// Precompiles the SPIR-V stages for the active terrain settings in parallel so the first drawn frame does not stall on cold terrain shaders.
+    /// </summary>
+    internal void PrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets, bool wetWorld = false)
+    {
+        bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
+        TerrainPrograms.PrecompileActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
+            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false), normalMaps, reliefTargets, wetWorld);
+    }
+
+    /// <summary>
     /// Frees the buffers, the height textures, the textures it owns, the programs and the stand-ins.
     /// </summary>
     public void Dispose()
@@ -241,9 +272,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _coarseTexture.Dispose();
         _fineTexture.Dispose();
         foreach (var r in _retired) r.Texture.Dispose();
+        _puddleHollow.Dispose();
         if (_ownsTextures) _textures?.Dispose();
         _programs.Dispose();
         _rockBake.Dispose();
+        _feedback.Dispose();
         _gpu.Bindless.Free(BindlessKind.Texture2D, _standIn2D);
         _gpu.Bindless.Free(BindlessKind.Texture2DArray, _standInArray);
         _gpu.Bindless.Free(BindlessKind.UintTexture2D, _standInUInt);
@@ -331,6 +364,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly TerrainHeightBounds _bounds;
 
     /// <summary>
+    /// The terrain's conservative height bounds pyramid (for culling decal cells against the camera frustum).
+    /// </summary>
+    internal TerrainHeightBounds Bounds => _bounds;
+
+    /// <summary>
     /// The drawn fine window.
     /// </summary>
     HeightWindow _fine;
@@ -367,12 +405,18 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly List<(TerrainTexture Texture, int Frame)> _retired = [];
 
     /// <summary>
+    /// The wet world's puddle hollow baked round the eye (<see cref="UpdatePuddleHollow"/>).
+    /// </summary>
+    readonly PuddleHollow _puddleHollow;
+
+    /// <summary>
     /// Starts counting drawn nodes and triangles for a new frame (several views add up).
     /// </summary>
     public void BeginFrame()
     {
         (DrawnChunks, DrawnTriangles) = (0, 0);
         _frameNumber++;
+        _feedback.Poll(_textures);
         // A replaced window is let go a few frames after the swap (its image and bindless entry are freed after the frames in flight).
         for (int i = _retired.Count - 1; i >= 0; i--)
             if (_frameNumber - _retired[i].Frame >= 4)
@@ -380,6 +424,30 @@ public sealed unsafe class TerrainRenderer : IDisposable
                 _retired[i].Texture.Dispose();
                 _retired.RemoveAt(i);
             }
+    }
+
+    /// <summary>
+    /// Once a frame, before the frame's passes: keeps the puddle hollow table round <paramref name="eye"/> while <paramref name="wanted"/> (the wet
+    /// world's puddles can show).
+    /// </summary>
+    /// <summary>
+    /// Whether the wet-world switch is enabled (<see cref="UpdatePuddleHollow"/>): when true, both dry and wet resolve pipelines are pre-built under
+    /// the loading screen so rain starting never stalls gameplay.
+    /// </summary>
+    bool _wetWorldEnabled;
+
+    /// <summary>
+    /// Whether rain puddles are active this frame (<see cref="UpdatePuddleHollow"/>): dry weather or puddles off compiles them out of the resolve.
+    /// </summary>
+    bool _puddlesWanted;
+
+    internal void UpdatePuddleHollow(Vector3 eye, bool wanted, bool wetWorld = false)
+    {
+        _wetWorldEnabled = wetWorld || wanted;
+        _puddlesWanted = wanted;
+        var cells = new Vector4(_coarseSize - 1f, _coarseSize - 1f, _fine.Columns - 1f, _fine.Rows - 1f);
+        var heights = new PuddleHollow.Heights(_coarseTexture, _fineTexture, CoarseRect, FineRect, cells, _fineBand, _fine, _heightsVersion);
+        _puddleHollow.Update(eye, wanted, heights);
     }
 
     /// <summary>
@@ -460,9 +528,20 @@ public sealed unsafe class TerrainRenderer : IDisposable
     public float HeightAt(float x, float z) => Snapshot().HeightAt(x, z);
 
     /// <summary>
-    /// The height sources as they are now, for a worker thread (render thread only: the fine window is swapped there).
+    /// The last answer of <see cref="Snapshot"/>.
     /// </summary>
-    internal HeightSnapshot Snapshot() => new(_coarse, _coarseSize, _fine, _fineBand, _heightsVersion);
+    HeightSnapshot _snapshot;
+
+    /// <summary>
+    /// The height sources as they are now, for a worker thread (render thread only: the fine window is swapped there). Kept until they change:
+    /// the ground is asked for tens of thousands of times a frame in a crowd.
+    /// </summary>
+    internal ref readonly HeightSnapshot Snapshot()
+    {
+        if (!_snapshot.Reads(_coarse, _fine, _heightsVersion)) _snapshot = new HeightSnapshot(_coarse, _coarseSize, _fine, _fineBand, _heightsVersion);
+
+        return ref _snapshot;
+    }
 
     /// <summary>
     /// The whole-world raw heights as they are drawn now (<see cref="PatchCoarse"/> replaces them).
@@ -647,8 +726,39 @@ public sealed unsafe class TerrainRenderer : IDisposable
         g.PublishUniform("uFineCells", () => new Vector2(_fine.Columns - 1f, _fine.Rows - 1f));
         g.PublishUniform("uFineBand", () => _fineBand);
         g.PublishUniform("uHasFine", () => 1);
-        // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust").
+        // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust"); GI reads the tinted copy.
         g.Publish("uWeatherGround", () => _textures?.Textures.Ground is { } ground ? ground.Sampled() : default);
+        g.Publish("uGiGround", () => _textures?.GiGround is { } ground ? ground.Sampled() : default);
+        // The terrain's resident layer textures for world-space terrain-object blending (Shaders.MeshFragment).
+        g.PublishUniform("uGroundBlend", () => GroundBandShaders.Enabled ? 1f : 0f);
+        g.PublishUniform("uGroundRegion", () => _textures is { MapState: 2 } t ? t.Region : Vector4.Zero);
+        g.PublishUniform("uGroundCellGrid", () => _textures is { } t ? new Vector2(t.CellsX, t.CellsZ) : Vector2.Zero);
+        g.PublishUniform("uGroundFarLod", () => _textures?.Textures.FarLod ?? 0f);
+        g.Publish("uGroundDiffuse", () => _textures?.Textures.Diffuse is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseFar", () => _textures?.Textures.DiffuseFar is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormal", () => _textures?.Textures.Normal is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalFar", () => _textures?.Textures.NormalFar is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseMid", () => _textures?.Textures.DiffuseMid is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalMid", () => _textures?.Textures.NormalMid is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseHigh", () => _textures?.Textures.DiffuseHigh is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalHigh", () => _textures?.Textures.NormalHigh is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundParams", () => _textures?.Textures.Params is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundCells", () => _textures?.Textures.Cells is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundBlendMap", () => _textures?.Textures.BlendMap is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundOverlay", () => _textures?.Textures.Overlay is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundColourMap", () => _textures?.Textures.Colour is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundHeightArray", () => _textures?.Textures.Height is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundRelief", () => _textures?.Textures.Relief is { } tex ? tex.Sampled() : default);
+        g.PublishUniform("uGroundDisplace", () => new Vector4(
+            _textures is { HasBiomes: true, Textures.Height: not null } && (_frame.Options?.Textures ?? true)
+                && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null
+                ? GroundRelief.Depth : 0f,
+            GroundRelief.DisplaceDistance, GroundRelief.OverlayRelief, GroundRelief.BroadCut));
+        g.PublishUniform("uGroundReliefTune", () => new Vector4(
+            GroundRelief.TargetSlope, GroundRelief.ScaleFollow, GroundRelief.MaxDepth / GroundRelief.ReferenceDepth,
+            NormalFrame.Fix ? GroundRelief.TessDetail : -GroundRelief.TessDetail));
+        g.PublishUniform("uGroundCliff", () => new Vector4(
+            GroundRelief.CliffDisplaceDepth, GroundRelief.CliffDisplaceDistance, GroundRelief.CliffSlopeStart, GroundRelief.CliffScale));
     }
 
     #endregion
@@ -907,7 +1017,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         float cullBelow = float.NegativeInfinity, bool secondary = false, bool defer = false, Matrix4x4? relative = null)
     {
         _programs.UseColour(GroundRelief.ParallaxActive, GroundRelief.Quality, Trails is not null, TerrainSimpleShading.Enabled,
-            Rendering.Frame.LeanLighting.Active);
+            Rendering.Frame.LeanLighting.ModeFor(usesWetWorld: false));
         _current = secondary ? _spare : _quadtree;
         _current.SetRanges(options.TerrainLod);
         _frame = new Frame(viewProjection, eye, options, light, relative);
@@ -1068,6 +1178,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         (_latePending, _lateResolve) = (false, false);
         _frame = _lateFrame;
         PrepareConstants(material: true, patches: true);
+        _constants.CliffExtra.W = _feedback.NextSeed();
 
         // With the march in the program, the pixels it cannot reach are shaded by a program without it (ResolvePart), first; then the others by
         // the full one, within the picture's rectangle that holds them (none: not drawn).
@@ -1083,6 +1194,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
 
         var cmd = _gpu.BeginNative("terrain resolve");
         cmd.Order();   // the scene's passes wrote the depth and the targets
+        _feedback.RecordClear(cmd);
         var view = View();
         var binding = _nativeFrame.Prepare(in view);
         var constants = PrepareConstantsBinding();
@@ -1103,11 +1215,13 @@ public sealed unsafe class TerrainRenderer : IDisposable
             if (scissor is not { } rect) continue;
 
             cmd.SetScissor(rect);
-            var p = _programs.ResolveProgram(NormalMapsOn, part, reliefRead: relief && part != TerrainShaders.ResolvePart.Far);
+            var p = _programs.ResolveProgram(NormalMapsOn, part, reliefRead: relief && part != TerrainShaders.ResolvePart.Far,
+                puddles: _puddlesWanted);
             DrawOverPicture(cmd, p, state, targets.Formats, in binding, constants, "terrain resolve");
         }
         cmd.EndRendering();
         cmd.Order();
+        _feedback.RecordCopy(cmd);
         _gpu.EndNative(cmd);
     }
 
@@ -1155,22 +1269,36 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// <summary>
     /// Makes the programs and pipelines of every part the resolve can shade with the colour set in use, not only this view's: which parts a frame
     /// draws follows the camera's pitch and zoom (<see cref="Resolve"/>), and each one made the first time a turn needed it held that frame for
-    /// seconds with a cold driver cache (#1857). The first resolve, under the loading screen, makes them all.
+    /// seconds with a cold driver cache (#1857). The first resolve, under the loading screen, makes them all (both dry and wet-puddle variants while
+    /// <see cref="_wetWorldEnabled"/> is on so rain starting never creates pipelines mid-gameplay).
     /// </summary>
     void PrepareResolveParts(DrawState state, AttachmentFormats formats)
     {
         bool march = _programs.ColourKey.March;
         bool reliefRead = march && ReliefTargets is not null;
+        _programs.PrecompileResolve(NormalMapsOn, ReliefTargets is not null, _wetWorldEnabled);
 
         // The relief pass runs before any part that marches.
         if (march && ReliefTargets is { } relief)
             ResolvePipeline(_programs.ReliefProgram(), DrawState.For(relief.Formats, false), relief.Formats, "terrain relief pass");
 
-        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Whole, reliefRead), state, formats, "terrain resolve");
+        PrepareResolveForPuddles(state, formats, march, reliefRead, puddles: false);
+        if (_wetWorldEnabled) PrepareResolveForPuddles(state, formats, march, reliefRead, puddles: true);
+    }
+
+    /// <summary>
+    /// Builds the fullscreen resolve pipelines (Whole, and Far/Near when split) for one <paramref name="puddles"/> specialization.
+    /// </summary>
+    void PrepareResolveForPuddles(DrawState state, AttachmentFormats formats, bool march, bool reliefRead, bool puddles)
+    {
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Whole, reliefRead, puddles), state, formats,
+            "terrain resolve");
         if (!march || !TerrainResolveSplit.Enabled) return;
 
-        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Far), state, formats, "terrain resolve");
-        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Near, reliefRead), state, formats, "terrain resolve");
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Far, puddles: puddles), state, formats,
+            "terrain resolve");
+        ResolvePipeline(_programs.ResolveProgram(NormalMapsOn, TerrainShaders.ResolvePart.Near, reliefRead, puddles), state, formats,
+            "terrain resolve");
     }
 
     /// <summary>
@@ -1311,12 +1439,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
             var d = _patchDraws[i];
             float x0 = d.Push.Node.X, z0 = d.Push.Node.Y, s = d.Push.Node.Z;
             bool overlaps = false;
-            foreach (var (min, max) in boxes)
+            for (int b = 0; b < boxes.Count; b++)
+            {
+                var (min, max) = boxes[b];
                 if (x0 <= max.X && x0 + s >= min.X && z0 <= max.Y && z0 + s >= min.Y)
                 {
                     overlaps = true;
                     break;
                 }
+            }
             if (!overlaps)
             {
                 _patchDraws[kept++] = d;
@@ -1798,6 +1929,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// The layered material baked round the eye (docs/render-terrain.md "Material cache").
     /// </summary>
     readonly MaterialCache _materialCache;
+    (int X, int Z) _originSeen;
 
     /// <summary>
     /// The world rectangles whose drawn ground paint or biomes changed, taken from the textures for the material cache (reused).
@@ -1816,6 +1948,13 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// </summary>
     public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height)
     {
+        var maps = TerrainEditLayer.Shared.Maps;
+        if (_originSeen != (maps.OriginZoneX, maps.OriginZoneZ))
+        {
+            _originSeen = (maps.OriginZoneX, maps.OriginZoneZ);
+            _materialCache.OriginChanged();
+        }
+
         if (_textures?.TakePainted(_painted) == true)
         {
             foreach (var rect in _painted) _materialCache.GroundChanged(rect);
@@ -1925,6 +2064,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         {
             (c.ResolveG, c.ResolveDepth, c.ResolveInverse) = (inputs.G, inputs.Depth, fromClip);
             (c.ReliefA, c.ReliefB) = (inputs.ReliefA, inputs.ReliefB);
+            c.GroundSide = inputs.GroundSide;
         }
         _constants = c;
     }
@@ -1944,8 +2084,16 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HasFine = 1,
             HeightCoarse = Index(_coarseTexture, BindlessKind.Texture2D, _standIn2D),
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
+            PuddleHollowRect = _puddleHollow.Texture is null ? PuddleHollow.None : _puddleHollow.Rect,
+            PuddleHollow = Index(_puddleHollow.Texture, BindlessKind.Texture2D, _standIn2D),
             Diffuse = _standInArray,
             Normal = _standInArray,
+            DiffuseMid = _standInArray,
+            NormalMid = _standInArray,
+            DiffuseHigh = _standInArray,
+            NormalHigh = _standInArray,
+            DiffuseFar = _standInArray,
+            NormalFar = _standInArray,
             Height = _standInArray,
             Relief = _standIn2D,
             Blood = _standInArray,
@@ -2018,6 +2166,10 @@ public sealed unsafe class TerrainRenderer : IDisposable
         var set = t.Textures;
         c.Diffuse = Index(set.Diffuse, BindlessKind.Texture2DArray, _standInArray);
         c.Normal = Index(set.Normal, BindlessKind.Texture2DArray, _standInArray);
+        c.DiffuseMid = Index(set.DiffuseMid, BindlessKind.Texture2DArray, _standInArray);
+        c.NormalMid = Index(set.NormalMid, BindlessKind.Texture2DArray, _standInArray);
+        c.DiffuseHigh = Index(set.DiffuseHigh, BindlessKind.Texture2DArray, _standInArray);
+        c.NormalHigh = Index(set.NormalHigh, BindlessKind.Texture2DArray, _standInArray);
         c.DiffuseFar = Index(set.DiffuseFar, BindlessKind.Texture2DArray, _standInArray);
         c.NormalFar = Index(set.NormalFar, BindlessKind.Texture2DArray, _standInArray);
         c.FarLod = set.FarLod;
@@ -2045,7 +2197,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         bool cliffCarried = !patches || c.CliffDisplace.X > 0;
         c.CliffScale = GroundRelief.CliffScale * (cliffCarried ? 1 : GroundRelief.CliffMarchAlone);
         c.CliffExtra = new Vector4(cliffTess ? GroundRelief.CliffRidgeRefinePixels : 0,
-            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, 0, 0);
+            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, NormalFrame.Fix ? 1 : 0, 0);
         c.FieldTiles = Index(set.Field, BindlessKind.UintTexture2D, _standInUInt);
         if (patches && textured && t.FieldCount > 0)
             (c.FieldOrigin, c.FieldTile, c.FieldColumns, c.FieldCount) = (t.FieldOrigin, t.FieldTile, t.FieldColumns, t.FieldCount);
@@ -2103,9 +2255,12 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
-    /// A terrain set over <paramref name="buffer"/> (one <see cref="TerrainConstants"/>, its offset given at bind).
+    /// A terrain set over <paramref name="buffer"/> (dynamic <see cref="TerrainConstants"/> at binding 0 and visibility feedback buffer at binding 1).
     /// </summary>
-    GpuSet ConstantSet(GpuBuffer buffer) => _gpu.AllocateConstantSet(_constantsLayout, buffer, (ulong)sizeof(TerrainConstants));
+    GpuSet ConstantSet(GpuBuffer buffer) => _gpu.CreateSet(_constantsLayout, [
+        new GpuBinding(0, GpuBindingKind.UniformBuffer, Buffer: new GpuBufferBinding(buffer, 0, (ulong)sizeof(TerrainConstants))),
+        new GpuBinding(1, GpuBindingKind.StorageBuffer, Buffer: new GpuBufferBinding(_feedback.Buffer, 0, TerrainFeedback.Bytes)),
+    ]);
 
     #endregion
 
@@ -2686,6 +2841,10 @@ public sealed unsafe class TerrainRenderer : IDisposable
             var set = t.Textures;
             c.Diffuse = Index(set.Diffuse, BindlessKind.Texture2DArray, _standInArray);
             c.Normal = Index(set.Normal, BindlessKind.Texture2DArray, _standInArray);
+            c.DiffuseMid = Index(set.DiffuseMid, BindlessKind.Texture2DArray, _standInArray);
+            c.NormalMid = Index(set.NormalMid, BindlessKind.Texture2DArray, _standInArray);
+            c.DiffuseHigh = Index(set.DiffuseHigh, BindlessKind.Texture2DArray, _standInArray);
+            c.NormalHigh = Index(set.NormalHigh, BindlessKind.Texture2DArray, _standInArray);
             c.DiffuseFar = Index(set.DiffuseFar, BindlessKind.Texture2DArray, _standInArray);
             c.NormalFar = Index(set.NormalFar, BindlessKind.Texture2DArray, _standInArray);
             c.FarLod = set.FarLod;
@@ -2711,8 +2870,14 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HasFine = 1,
             HeightCoarse = Index(_coarseTexture, BindlessKind.Texture2D, _standIn2D),
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
+            PuddleHollowRect = PuddleHollow.None,
+            PuddleHollow = _standIn2D,
             Diffuse = _standInArray,
             Normal = _standInArray,
+            DiffuseMid = _standInArray,
+            NormalMid = _standInArray,
+            DiffuseHigh = _standInArray,
+            NormalHigh = _standInArray,
             DiffuseFar = _standInArray,
             NormalFar = _standInArray,
             Height = _standInArray,

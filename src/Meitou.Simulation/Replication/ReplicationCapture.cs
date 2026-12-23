@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Replication;
 /// <summary>
 /// What a server send reads of the world, taken at once on the thread that ticks it (docs/replication.md "Capture and encode"): the publish's
 /// <see cref="ReplicationParts"/> with every lazy part made (the public machines and their zones), the part of each faction and seat in play, the
-/// stealth masks, the sneakers each faction may see and the zones round each faction's characters. After <see cref="Take"/> the capture touches
+/// stealth masks and the faction membership of each prepared seat. After <see cref="Take"/> the capture touches
 /// the world no more, so
 /// <see cref="ReplicationSend.Encode(ReplicationCapture, ReplicationSend?, bool, Action{int, Action{int}})"/> may run beside the world's next ticks,
 /// as long as the snapshot ring still holds the publish's characters (<see cref="IsIntact"/>).
@@ -45,19 +45,9 @@ internal sealed class ReplicationCapture
     public IReadOnlyDictionary<int, SeatPart> Seats { get; }
 
     /// <summary>
-    /// The characters the seats of each faction in play select or inspect, by faction index (<see cref="ReplicationParts.DetailsOf"/>).
+    /// Seat membership by faction frozen on the world thread for the encoder.
     /// </summary>
-    public IReadOnlyDictionary<int, IReadOnlyList<CharacterSnapshot>> Details { get; }
-
-    /// <summary>
-    /// The sneakers each faction in play may see as public records, by faction index (<see cref="StealthMasks.SeenBy"/>).
-    /// </summary>
-    public IReadOnlyDictionary<int, List<CharacterSnapshot>> Revealed { get; }
-
-    /// <summary>
-    /// The keys of the zones round each faction's characters, by faction index (<see cref="ReplicationSend.OwnZones"/>).
-    /// </summary>
-    public Dictionary<int, int[]> OwnZones { get; }
+    readonly ILookup<int, SeatPart> _detailSeats;
 
     /// <summary>
     /// The world, weakly: a send of another world is not a previous one.
@@ -85,9 +75,8 @@ internal sealed class ReplicationCapture
         Masks = masks;
         Factions = factions;
         Seats = seats;
-        Revealed = factions.Keys.ToDictionary(static f => f, f => RevealedTo(masks, f));
-        Details = factions.Values.ToDictionary(static f => f.Faction.Index, f => parts.DetailsOf(f.Faction));
-        OwnZones = factions.Values.ToDictionary(static f => f.Faction.Index, f => ZonesAround(parts, f));
+
+        _detailSeats = parts.DetailSeats();
     }
 
     /// <summary>
@@ -101,12 +90,23 @@ internal sealed class ReplicationCapture
 
         parts.Freeze();
         parts.CountFactions(seats.Select(static s => s.Faction));
-        parts.PrepareSeats(seats);
+        var factions = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToArray();
 
-        var factions = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToDictionary(static f => f.Index, parts.FactionOf);
+        world.BeginWorkerBurst();
+        try
+        {
+            parts.PrepareSeats(seats);
+            parts.PrepareFactions(factions);
+        }
+        finally
+        {
+            world.EndWorkerBurst();
+        }
+
+        var factionParts = factions.ToDictionary(static f => f.Index, parts.FactionOf);
         var seatParts = seats.DistinctBy(static s => s.Id).ToDictionary(static s => s.Id, parts.SeatOf);
 
-        return new ReplicationCapture(world, parts, StealthMasks.Find(parts), factions, seatParts);
+        return new ReplicationCapture(world, parts, StealthMasks.Find(parts), factionParts, seatParts);
     }
 
     /// <summary>
@@ -122,13 +122,18 @@ internal sealed class ReplicationCapture
         world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
 
     /// <summary>
+    /// The selected and inspected characters of a captured faction. Runs beside the next tick.
+    /// </summary>
+    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction) => ReplicationParts.CollectDetails(_detailSeats[faction]);
+
+    /// <summary>
     /// The sneakers a faction may see: its side's whole, the ones only spotted without what is the sneaker's side's to know.
     /// </summary>
-    static List<CharacterSnapshot> RevealedTo(StealthMasks masks, int faction)
+    internal List<CharacterSnapshot> RevealedTo(int faction)
     {
         var list = new List<CharacterSnapshot>();
 
-        foreach (var (character, ownSide) in masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
+        foreach (var (character, ownSide) in Masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
 
         return list;
     }
@@ -136,7 +141,7 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The keys of the zones round the characters of <paramref name="faction"/> (the 3 x 3 block of each zone one of its squads' members stands in).
     /// </summary>
-    static int[] ZonesAround(ReplicationParts parts, FactionPart faction)
+    internal int[] ZonesAround(FactionPart faction)
     {
         var centres = new HashSet<int>();
 
@@ -144,7 +149,7 @@ internal sealed class ReplicationCapture
         {
             foreach (var member in squad.Members)
             {
-                if (parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
+                if (Parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
             }
         }
 

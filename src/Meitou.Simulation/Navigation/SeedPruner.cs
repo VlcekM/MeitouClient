@@ -213,8 +213,8 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Marks the polygons that a seed claims from <paramref name="below"/> under its height to <paramref name="above"/> over it; true when it finds
-    /// one (kept already or not).
+    /// Marks the polygons whose point nearest a seed lies within <paramref name="reach"/> of it in plan and from <paramref name="below"/> under its
+    /// height to <paramref name="above"/> over it; true when it finds one (kept already or not).
     /// </summary>
     static bool MatchWithin(ZoneNavMesh mesh, ZoneNavMesh.PointIndex ix, Vector3 seed, float reach, float below, float above, bool[] keep,
         Queue<int> queue)
@@ -228,7 +228,7 @@ internal static class SeedPruner
         {
             for (int x = cx0; x <= cx1; x++)
             {
-                foreach (int p in ix.Cells[z * ix.Columns + x])
+                foreach (int p in ix.CellAt(z * ix.Columns + x))
                 {
                     if (keep[p])
                     {
@@ -241,7 +241,8 @@ internal static class SeedPruner
 
                     if (mesh.DistanceXz(p, seed.X, seed.Z) > reach) continue;
 
-                    float y = mesh.HeightAt(p, Math.Clamp(seed.X, ix.Min[p].X, ix.Max[p].X), Math.Clamp(seed.Z, ix.Min[p].Y, ix.Max[p].Y));
+                    // Beside the polygon, its edge's own height: its height samples hold what lies beside it (a roof along a slanted parapet, #3279).
+                    float y = mesh.Contains(p, seed.X, seed.Z) ? mesh.HeightAt(p, seed.X, seed.Z) : NavWorld.OutlinePoint(mesh, p, seed).Y;
                     if (y - seed.Y > above || seed.Y - y > below) continue;
 
                     keep[p] = true;

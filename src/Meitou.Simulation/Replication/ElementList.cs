@@ -62,19 +62,39 @@ internal sealed class ElementList
     /// </summary>
     public static ElementList Encode(ElementShape shape, IReadOnlyList<object> elements, object? collection, ElementList? previous)
     {
-        var items = new byte[elements.Count][];
-        var sources = new object?[elements.Count];
-        var w = MemberEncoder.Scratch;
-        bool same = previous is not null && previous.Items.Length == items.Length;
-
-        for (int i = 0; i < items.Length; i++)
+        int count = elements.Count;
+        if (count == 0)
         {
-            sources[i] = shape.IdentifiesElements ? elements[i] : null;
-            items[i] = Reused(shape, previous, i, elements[i]) ?? EncodeElement(shape, w, previous, i, elements[i]);
-            same &= previous is not null && i < previous.Items.Length && ReferenceEquals(items[i], previous.Items[i]);
+            if (previous is { IsEmpty: true }) return previous;
+
+            return collection is null ? None : new ElementList([], [], collection);
         }
 
-        return same ? previous! : new ElementList(items, sources, collection);
+        var w = MemberEncoder.Scratch;
+        bool mayReuseAll = previous is not null && previous.Items.Length == count;
+        byte[][]? items = mayReuseAll ? null : new byte[count][];
+        object?[]? sources = mayReuseAll ? null : new object?[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            var element = elements[i];
+            var encoded = Reused(shape, previous, i, element) ?? EncodeElement(shape, w, previous, i, element);
+
+            if (items is null)
+            {
+                if (ReferenceEquals(encoded, previous!.Items[i])) continue;
+
+                items = new byte[count][];
+                sources = new object?[count];
+                Array.Copy(previous.Items, items, i);
+                Array.Copy(previous._sources, sources, i);
+            }
+
+            sources![i] = shape.IdentifiesElements ? element : null;
+            items[i] = encoded;
+        }
+
+        return items is null ? previous! : new ElementList(items, sources!, collection);
     }
 
     /// <summary>
@@ -88,20 +108,46 @@ internal sealed class ElementList
     }
 
     /// <summary>
-    /// Encodes one element, and takes the previous send's bytes of the place when they are the same.
+    /// Encodes one element, and takes the previous send's bytes of the place when they are the same (compared before they are copied out, so an
+    /// unchanged element allocates nothing).
     /// </summary>
     static byte[] EncodeElement(ElementShape shape, WireWriter w, ElementList? previous, int i, object element)
     {
         w.Reset();
         shape.Write(w, element);
-        var bytes = w.ToArray();
 
-        return previous is not null && i < previous.Items.Length && bytes.AsSpan().SequenceEqual(previous.Items[i]) ? previous.Items[i] : bytes;
+        bool same = previous is not null && i < previous.Items.Length && w.Written.SequenceEqual(previous.Items[i]);
+        return same ? previous!.Items[i] : w.ToArray();
     }
 
     #endregion
 
     #region Writing
+
+    /// <summary>
+    /// The places of a previous list by their bytes (<see cref="FillMovedSources"/>): one per thread, as the zones are encoded in parallel, and empty
+    /// between calls.
+    /// </summary>
+    [ThreadStatic]
+    static Dictionary<byte[], int>? s_where;
+
+    /// <summary>
+    /// The writer payloads are assembled in, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static WireWriter? s_write;
+
+    /// <summary>
+    /// Scratch indices of changed places for <see cref="WriteDelta"/>, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_changed;
+
+    /// <summary>
+    /// Scratch source indices in the previous list for <see cref="WriteDelta"/>, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_moved;
 
     /// <summary>
     /// The change from <paramref name="previous"/>; empty when there is none.
@@ -110,60 +156,89 @@ internal sealed class ElementList
     {
         if (ReferenceEquals(previous, this)) return [];
 
-        var changed = ChangedPlaces(previous);
+        var changed = s_changed ??= [];
+        FillChangedPlaces(previous, changed);
         if (changed.Count == 0 && Items.Length == previous.Items.Length) return [];
 
-        var moved = changed.Count == 0 ? null : MovedSources(previous, changed);
+        List<int>? moved = null;
+        if (changed.Count > 0)
+        {
+            moved = s_moved ??= [];
+            FillMovedSources(previous, changed, moved);
+        }
+
         return Write(changed, moved);
     }
 
     /// <summary>
     /// A payload that changes nothing (the list's length and no places).
     /// </summary>
-    public byte[] WriteUnchanged() => Write([], null);
+    public byte[] WriteUnchanged()
+    {
+        var w = s_write ??= new WireWriter(1024);
+        w.Reset();
+        w.WriteVarUInt((ulong)Items.Length);
+        w.WriteVarUInt(0);
+        return w.ToArray();
+    }
 
     /// <summary>
     /// The whole list.
     /// </summary>
-    public byte[] WriteKeyframe() => Write(Enumerable.Range(0, Items.Length).ToList(), null);
+    public byte[] WriteKeyframe()
+    {
+        var w = s_write ??= new WireWriter(1024);
+        w.Reset();
+        w.WriteVarUInt((ulong)Items.Length);
+        w.WriteVarUInt((ulong)Items.Length);
+
+        for (int i = 0; i < Items.Length; i++)
+        {
+            w.WriteVarUInt((ulong)i);
+            w.WriteVarUInt(0);
+            w.WriteBytes(Items[i]);
+        }
+
+        return w.ToArray();
+    }
 
     /// <summary>
-    /// The places whose bytes are not the previous list's at the same place.
+    /// Fills <paramref name="changed"/> with the places whose bytes are not the previous list's at the same place.
     /// </summary>
-    List<int> ChangedPlaces(ElementList previous)
+    void FillChangedPlaces(ElementList previous, List<int> changed)
     {
-        var changed = new List<int>();
+        changed.Clear();
 
         for (int i = 0; i < Items.Length; i++)
         {
             if (i >= previous.Items.Length || !ReferenceEquals(Items[i], previous.Items[i])) changed.Add(i);
         }
-
-        return changed;
     }
 
     /// <summary>
-    /// For each changed place the place of the previous list that holds the same bytes (-1: none does).
+    /// Fills <paramref name="moved"/> with, for each changed place, the place of the previous list that holds the same bytes (-1: none does).
     /// </summary>
-    int[] MovedSources(ElementList previous, List<int> changed)
+    void FillMovedSources(ElementList previous, List<int> changed, List<int> moved)
     {
-        var where = new Dictionary<byte[], int>(ByteContent.Instance);
+        var where = s_where ??= new Dictionary<byte[], int>(ByteContent.Instance);
+        where.Clear();
 
         for (int i = 0; i < previous.Items.Length; i++) where.TryAdd(previous.Items[i], i);
 
-        var moved = new int[changed.Count];
-        for (int k = 0; k < moved.Length; k++) moved[k] = where.GetValueOrDefault(Items[changed[k]], -1);
+        moved.Clear();
+        for (int k = 0; k < changed.Count; k++) moved.Add(where.GetValueOrDefault(Items[changed[k]], -1));
 
-        return moved;
+        where.Clear();   // it holds the previous list's arrays only for this call
     }
 
     /// <summary>
     /// Writes the length and the places in <paramref name="places"/>, the bytes of a place that <paramref name="moved"/> found in the list before as a
     /// reference to it.
     /// </summary>
-    byte[] Write(List<int> places, int[]? moved)
+    byte[] Write(List<int> places, List<int>? moved)
     {
-        using var w = new WireWriter(1024);
+        var w = s_write ??= new WireWriter(1024);
+        w.Reset();
         w.WriteVarUInt((ulong)Items.Length);
         w.WriteVarUInt((ulong)places.Count);
 

@@ -7,11 +7,7 @@ using Meitou.Game.Ui;
 namespace Meitou.Game.DevTools.Agents;
 
 /// <summary>
-/// The agent control channel (debug only, docs/procedures/todo-faster-ingame-agent-tests.md): with <c>--control-dir &lt;dir&gt;</c> (or
-/// MEITOU_CONTROL_DIR) the game polls <c>&lt;dir&gt;/cmd</c> on the game thread about four times a second; each line <c>&lt;id&gt; &lt;console
-/// command&gt;</c> is run by <see cref="DevConsole.Execute"/> (the console window need not be open), and one result line per command is appended to
-/// <c>&lt;dir&gt;/out</c> as one JSON object: <c>{"id":n,"ok":true,"data":..}</c> or <c>{"id":n,"ok":false,"error":"..","data":..}</c>; <c>data</c>
-/// is the command's structured result (state, ui-tree, ui-click candidates) or <c>{"text":".."}</c> with the printed lines joined by " | ".
+/// Local TCP control channel. Runs console commands on the game thread and returns one JSON line per command (docs/agent-playtest.md).
 /// <c>--exec</c> (or <c>--setup</c>) runs commands once, in order, after the world has loaded and settled; the first failing one stops the list and
 /// the run exits with code 3. Without the flag nothing here runs.
 /// </summary>
@@ -23,9 +19,14 @@ sealed class AgentChannel(GameHost host)
     internal bool InterfaceHidden;
 
     /// <summary>
-    /// The control directory (<c>--control-dir</c>, else <c>MEITOU_CONTROL_DIR</c>; null without one), and the <c>--exec</c> list not yet run.
+    /// The optional loopback listener.
     /// </summary>
-    internal string? ControlDir, ExecPending;
+    internal AgentSocket? Socket;
+
+    /// <summary>
+    /// Setup commands awaiting the world.
+    /// </summary>
+    internal string? ExecPending;
 
     /// <summary>
     /// When the world was first seen loaded (for the setup's settle wait), and the exit code the run ends with (0, or 3 when a setup command failed).
@@ -43,14 +44,9 @@ sealed class AgentChannel(GameHost host)
     internal int ControlExitCode;
 
     /// <summary>
-    /// The Stopwatch time of the next command file poll (every 0.25 s).
+    /// The Stopwatch time of the next event and wait poll (every 0.25 s).
     /// </summary>
     long _nextControlPoll;
-
-    /// <summary>
-    /// The last command file failure logged (null after a good read), so a file that keeps failing is logged once, not every poll.
-    /// </summary>
-    string? _controlReadError;
 
     /// <summary>
     /// The settings window of the interactive loop (null in the one-shot modes), for the console commands.
@@ -63,7 +59,7 @@ sealed class AgentChannel(GameHost host)
     internal string? ShotWaitId, ShotPath, CurrentControlId;
 
     /// <summary>
-    /// Structured result of the running control command (raw JSON), for the file channel; the console keeps its printed text.
+    /// Structured result of the running control command (raw JSON), for the TCP channel; the console keeps its printed text.
     /// </summary>
     internal string? ControlData;
 
@@ -140,30 +136,34 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Reads the control directory (made when missing) and the <c>--exec</c> list.
+    /// Starts local control for clients and hosted games. Dedicated servers use operator commands only.
     /// </summary>
     internal void InitControl()
     {
-        bool dedicated = host.GameOptions.Server && !host.GameOptions.StopWithHost;
-        ControlDir = dedicated ? null : host.GameOptions.ControlDir ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR");
-        if (string.IsNullOrEmpty(ControlDir)) ControlDir = null;
-        else Directory.CreateDirectory(ControlDir);
+        if (host.GameOptions.ControlPort is { } port)
+            Socket = Host.ListenFailure.Guard("control", port, () => new AgentSocket(port));
+
         ExecPending = host.GameOptions.Exec;
     }
 
     /// <summary>
-    /// Once per frame: while the agent's orders can run (the control directory, <c>--exec</c>, the open console) every selected character's grid
-    /// is published, as they read the whole selection's inventories (<see cref="Meitou.Simulation.Player.PlayerState.AllSelectedGrids"/>).
+    /// Whether the agent's orders can run: the TCP listener, <c>--exec</c> or the open console.
+    /// </summary>
+    internal bool OrdersCanRun => Socket is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+
+    /// <summary>
+    /// Once per frame: while the agent's orders can run (<see cref="OrdersCanRun"/>) every selected character's grid is published, as they read
+    /// the whole selection's inventories (<see cref="Meitou.Simulation.Player.PlayerState.AllSelectedGrids"/>).
     /// </summary>
     void WantSelectionGrids()
     {
         if (host.Session is not { } session) return;
 
-        session.AllSelectedGrids = ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+        session.AllSelectedGrids = OrdersCanRun;
     }
 
     /// <summary>
-    /// Once per frame: the one-shot <c>--exec</c> after the load, then the command file at most every 0.25 s.
+    /// Once per frame: the one-shot <c>--exec</c> after the load, then the socket and pending replies.
     /// </summary>
     internal void PollControl()
     {
@@ -186,8 +186,24 @@ sealed class AgentChannel(GameHost host)
         // a failed setup ends a screenshot run at once
         if (ControlExitCode != 0 && host.GameOptions.ShotAfter is not null) host.DevConsoleHost.ControlQuit = true;
         PumpAutoShot();
-        if (ControlDir is null) return;
+        if (Socket is null) return;
 
+        FinishSettledReplies();
+
+        if (Stopwatch.GetTimestamp() >= _nextControlPoll)
+        {
+            _nextControlPoll = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
+            ControlTick();
+        }
+
+        Socket.Poll(RunControlLine);
+    }
+
+    /// <summary>
+    /// Reports UI changes after the requested frames have elapsed.
+    /// </summary>
+    void FinishSettledReplies()
+    {
         for (int i = _controlSettles.Count - 1; i >= 0; i--)
         {
             var st = _controlSettles[i];
@@ -196,18 +212,6 @@ sealed class AgentChannel(GameHost host)
             ControlWrite(st.Id, true, st.Text, st.Data, ControlSnapshot() is var after
                 && (after.Screens != st.Before.Screens || after.Page != st.Before.Page));
         }
-        if (Stopwatch.GetTimestamp() < _nextControlPoll) return;
-
-        _nextControlPoll = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
-        ControlTick();
-        var lines = TakeControlLines()
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0);
-        foreach (string line in lines)
-        {
-            int space = line.IndexOf(' ');
-            RunControlLine(space < 0 ? line : line[..space], space < 0 ? "" : line[(space + 1)..].Trim());
-        }
     }
 
     /// <summary>
@@ -215,12 +219,12 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     void PumpAutoShot()
     {
-        if (_autoShotTimer && Stopwatch.GetTimestamp() >= _shotDueAt)
+        if (_autoShotTimer && ShotPath is null && Stopwatch.GetTimestamp() >= _shotDueAt)
         {
             _autoShotTimer = false;
             _autoShotAsked = true;
-            string path = Path.GetFullPath(host.GameOptions.ShotOut
-                ?? Path.Combine(ControlDir ?? Directory.GetCurrentDirectory(), ControlDir is null ? "meitou-shot.png" : "shot.png"));
+            string path = Path.GetFullPath(host.GameOptions.ShotOut ?? "meitou-shot.png");
+
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -239,65 +243,6 @@ sealed class AgentChannel(GameHost host)
                 host.ScreenshotRequested = true;
             }
         }
-    }
-
-    /// <summary>
-    /// Reads and deletes the command file: its lines, or none when there is no file or it cannot be read. A file the game may not read (another
-    /// user's with mode 0600, as root writes it into a server container's volume) is deleted unread: left in place it would fail every poll.
-    /// </summary>
-    string[] TakeControlLines()
-    {
-        string file = Path.Combine(ControlDir!, "cmd");
-        try
-        {
-            if (!File.Exists(file)) return [];
-
-            string[] lines = File.ReadAllLines(file);
-            File.Delete(file);
-            _controlReadError = null;
-            return lines;
-        }
-        catch (UnauthorizedAccessException e)
-        {
-            // each file dropped is logged; one that stays fails every poll, so that is logged once
-            if (DeleteUnreadable(file) is { } deleteError)
-                LogControlReadError($"control   cannot read {file} ({e.Message}); cannot delete it either: {deleteError}");
-            else
-                Console.WriteLine($"control   cannot read {file} ({e.Message}); deleted it unread");
-            return [];
-        }
-        catch (IOException e)
-        {
-            LogControlReadError($"control   cannot read {file}: {e.Message}");
-            return [];
-        }
-    }
-
-    /// <summary>
-    /// Deletes a command file the game may not read: null when it is gone, else why it stays (the folder does not let the game delete it).
-    /// </summary>
-    static string? DeleteUnreadable(string file)
-    {
-        try
-        {
-            File.Delete(file);
-            return null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return e.Message;
-        }
-    }
-
-    /// <summary>
-    /// Logs a command file failure unless it is the one logged last.
-    /// </summary>
-    void LogControlReadError(string message)
-    {
-        if (message == _controlReadError) return;
-
-        _controlReadError = message;
-        Console.WriteLine(message);
     }
 
     /// <summary>
@@ -321,9 +266,9 @@ sealed class AgentChannel(GameHost host)
             bool ok = RunControlLine("exec", part);
             if (ok && ControlReplyDeferred)
             {
-                if (ControlDir is null)
+                if (Socket is null)
                 {
-                    Console.WriteLine($"setup     '{part}' answers later and needs --control-dir to be waited on");
+                    Console.WriteLine($"setup     '{part}' answers later and needs --control-port to be waited on");
                     ok = false;
                 }
                 else
@@ -379,7 +324,12 @@ sealed class AgentChannel(GameHost host)
         ControlData = null;
         ControlReplyDeferred = false;
         var before = ControlSnapshot();
-        host.DevConsoleHost.DevConsole.Tap = (text, kind) => { output.Add(text); failed |= kind == DevConsole.Kind.Error; };
+        host.DevConsoleHost.DevConsole.Tap = (text, kind) =>
+        {
+            output.Add(text);
+            failed |= kind == DevConsole.Kind.Error;
+        };
+
         try
         {
             host.DevConsoleHost.DevConsole.Execute(command);
@@ -387,6 +337,7 @@ sealed class AgentChannel(GameHost host)
         finally
         {
             host.DevConsoleHost.DevConsole.Tap = null;
+            CurrentControlId = null;
         }
 
         string result = string.Join(" | ", output);
@@ -399,7 +350,7 @@ sealed class AgentChannel(GameHost host)
             return !failed;
         }
 
-        if (!failed && ControlDir is not null && (command.StartsWith("ui-click", StringComparison.Ordinal)
+        if (!failed && Socket is not null && (command.StartsWith("ui-click", StringComparison.Ordinal)
             || command.StartsWith("ui-open", StringComparison.Ordinal)))
             _controlSettles.Add(new ControlSettle(id, result, ControlData, before));   // reply after a few frames with "changed"
         else ControlWrite(id, !failed, result, ControlData);
@@ -414,7 +365,7 @@ sealed class AgentChannel(GameHost host)
     internal void PrintData(DevConsole con, string json)
     {
         ControlData = json;
-        con.Print(ControlDir is null ? json : $"{json.Length} bytes of JSON");
+        con.Print(Socket is null ? json : $"{json.Length} bytes of JSON");
     }
 
     /// <summary>
@@ -494,9 +445,9 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Appends event <paramref name="kind"/> to <c>out</c>: its sequence number, time and the data <paramref name="data"/> writes.
+    /// Broadcasts event <paramref name="kind"/>: its sequence number, time and the data <paramref name="data"/> writes.
     /// </summary>
-    void ControlEvent(string kind, Action<Utf8JsonWriter> data)
+    internal void ControlEvent(string kind, Action<Utf8JsonWriter> data)
     {
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
@@ -510,14 +461,8 @@ sealed class AgentChannel(GameHost host)
             w.WriteEndObject();
             w.WriteEndObject();
         }
-        try
-        {
-            File.AppendAllText(Path.Combine(ControlDir!, "out"), System.Text.Encoding.UTF8.GetString(stream.ToArray()) + "\n");
-        }
-        catch (IOException e)
-        {
-            Console.WriteLine($"control   cannot write out: {e.Message}");
-        }
+        stream.WriteByte((byte)'\n');
+        Socket?.Broadcast(stream.ToArray());
     }
 
     /// <summary>
@@ -552,7 +497,7 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Appends one reply object to out: id (a number when it is one), ok, data (the raw JSON given, else {"text":..}) and, on failure, error.
+    /// Sends one reply object: id (a number when it is one), ok, data (the raw JSON given, else {"text":..}) and, on failure, error.
     /// </summary>
     internal void ControlWrite(string id, bool ok, string text, string? dataJson = null, bool? changed = null)
     {
@@ -565,7 +510,8 @@ sealed class AgentChannel(GameHost host)
             _execWaitingFor = null;
             if (!ok) ExecFailed(waited);
         }
-        if (ControlDir is null) return;
+        if (Socket?.Destination(ref id) is not { } send) return;
+
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {
@@ -590,14 +536,8 @@ sealed class AgentChannel(GameHost host)
             if (changed is { } ch) w.WriteBoolean("changed", ch);
             w.WriteEndObject();
         }
-        try
-        {
-            File.AppendAllText(Path.Combine(ControlDir, "out"), System.Text.Encoding.UTF8.GetString(stream.ToArray()) + "\n");
-        }
-        catch (IOException e)
-        {
-            Console.WriteLine($"control   cannot write out: {e.Message}");
-        }
+        stream.WriteByte((byte)'\n');
+        send(stream.ToArray());
     }
 
     /// <summary>
@@ -798,7 +738,7 @@ sealed class AgentChannel(GameHost host)
         Add("release", "release <x> <y> [--button left|right]", "move the pointer to screen pixel x y and let a pointer button go there (over a "
             + "menu row it picks the row); as click's steps", ControlRelease);
 
-        Add("events", "events on|off", "switch the event lines in out on or off (default on)", ControlEventsCommand);
+        Add("events", "events on|off", "switch the event lines on or off (default on)", ControlEventsCommand);
 
         Add("wait-for", "wait-for <key>=<value> [timeout=<s>]", "reply when the condition holds (keys: screen, settings-page, loaded, widget, "
             + "no-widget, mode, camera-settled, selected=<n>, pos-near=<x>,<z>,<r>[,<id>]) or with error timeout after timeout real seconds "
@@ -830,6 +770,12 @@ sealed class AgentChannel(GameHost host)
         if (args.Count != 1)
         {
             con.Error("usage: screenshot <png path>");
+            return;
+        }
+
+        if (ShotPath is not null)
+        {
+            con.Error("screenshot already pending");
             return;
         }
 

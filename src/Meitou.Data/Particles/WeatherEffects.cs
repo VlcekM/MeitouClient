@@ -231,6 +231,15 @@ public sealed class WeatherEffectInput
     /// </summary>
     public Vector2 Wind { get; init; }
     /// <summary>
+    /// The unit wind direction in x and z. Kept when the speed is 0, as the weather's wind state keeps it.
+    /// </summary>
+    public Vector2 WindDirection { get; init; } = Vector2.UnitX;
+    /// <summary>
+    /// Whether this frame pushes the wind onto wind-affected effects: a new weather, or a wind change still interpolating
+    /// (docs/formats/weather.md "Wind on effects").
+    /// </summary>
+    public bool WindPush { get; init; }
+    /// <summary>
     /// Bumped by whoever fills the input when <see cref="Effects"/> changed (a new weather), so the groups are rebuilt.
     /// </summary>
     public int Version { get; init; }
@@ -279,7 +288,10 @@ public static class WeatherEffectAdapter
             if (db.Find(reference.TargetStringId) is { Type: FcsRecordType.Effect } effect)
                 entries.Add(new WeatherEffectEntry(
                     EffectRecord.From(effect, db), reference.Values.Value0, reference.Values.Value1, reference.Values.Value2));
-        return new WeatherEffectInput { Effects = entries, Strength = 1, Wind = new Vector2(weather.GetFloat("wind speed max"), 0) };
+        return new WeatherEffectInput
+        {
+            Effects = entries, Strength = 1, Wind = new Vector2(weather.GetFloat("wind speed max"), 0), WindDirection = Vector2.UnitX,
+        };
     }
 
     /// <summary>

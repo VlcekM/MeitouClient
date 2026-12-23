@@ -51,7 +51,7 @@ public sealed partial class CaptiveSystem
                 yield return s;
         }
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, Medical.Dead: false } c) continue;
             if (c.SlaveMaster == squad.Id && c.SquadId != squad.Id) yield return s;
@@ -159,10 +159,10 @@ public sealed partial class CaptiveSystem
         var at = table.Next[slot].Position;
         Fixture? best = null;
         float bestD = float.MaxValue;
+        SquadGoals? goals = null;
         foreach (var f in cages)
         {
-            if (world.Players.Of(f.Owner) is not null || !GatherCage(world, slot, cold, f, type, out var c))
-                continue;
+            if (world.Players.Of(f.Owner) is not null || !GatherCage(world, slot, cold, f, type, ref goals, out _)) continue;
 
             if (type == TaskType.GatherSlavesFromCagesIfFemaleOrBeast) return f;
             float d = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z));
@@ -173,14 +173,17 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="f"/> and its occupant pass the finder's tests of <paramref name="type"/>.
+    /// Whether <paramref name="f"/> and its occupant pass the finder's tests of <paramref name="type"/>. <paramref name="goals"/>: the squads' goal
+    /// list of the search under way, taken at the first cage 217 or 245 tests and kept for the next ones (the tests only read, so a list taken
+    /// again per cage would be the same one).
     /// </summary>
-    bool GatherCage(World world, int slot, CharacterCold cold, Fixture f, TaskType type, out CharacterCold c)
+    bool GatherCage(World world, int slot, CharacterCold cold, Fixture f, TaskType type, ref SquadGoals? goals, out CharacterCold c)
     {
         var table = world.Characters;
         c = cold;
         bool export = type == TaskType.GatherSlavesFromCagesIfItsAnExportTown, unholy = type == TaskType.GatherSlavesFromCagesIfFemaleOrBeast;
-        var goals = export || unholy ? SquadGoals.Of(world) : null;
+        if (export || unholy) goals ??= SquadGoals.Of(world);
+
         var asker = table.IdOf(slot);
 
         // Every caller of FUN_1408db510 skips a cage on the gatherer's give-up list (FUN_1405b0290): one it lost its walk to waits out the 20 s.
@@ -192,8 +195,9 @@ public sealed partial class CaptiveSystem
         c = table.Cold(s)!;
         if (Spared(cold, c)) return false;
 
-        // 217 (FUN_1408cc600): dropped for a down or crippled occupant, or one its squad mates' claims rule out.
-        bool unfit = c.IsPlayer || c.Medical is { Incapacitated: true } || CombatSystem.IsCrippled(c);
+        // 217 (FUN_1408cc600): dropped for a down or crippled occupant, or one its squad mates' claims rule out. A player character is
+        // taken too: the finder reads the player flag of the cage's owner only, never of the occupant (#2954).
+        bool unfit = c.Medical is { Incapacitated: true } || CombatSystem.IsCrippled(c);
         if (export) return !unfit && !ExportClaimed(goals!, asker, cold, f, table.IdOf(s));
 
         if (unholy) return c.Appearance is { Female: true } || c.Race?.StringId != cold.Race?.StringId;
@@ -243,7 +247,7 @@ public sealed partial class CaptiveSystem
                     if (!Walk(world, j, w, cage, out bool arrived)) return End(world, j, CaptiveEventKind.GaveUp);
                     if (!arrived) return true;
                     TaskStart.Stand(table, w);
-                    bool caged = world.Fixtures.Imprison(world, j.Worker, cage);
+                    bool caged = world.Fixtures.GetIn(world, j.Worker, cage);
                     if (caged) Note(world, CaptiveEventKind.Caged, j);
                     return End(world, j, caged ? null : CaptiveEventKind.GaveUp);
                 }

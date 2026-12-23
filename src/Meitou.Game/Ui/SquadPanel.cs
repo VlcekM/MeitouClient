@@ -87,6 +87,86 @@ sealed class SquadPanel(PlayerInterface player)
     public Func<Simulation.Bodies.BodyFactory?>? SquadLimits { get; set; }
 
     /// <summary>
+    /// The most characters the viewer's faction may hold, as the squads screens show it
+    /// (<see cref="SquadManagement.HeadCap(ServerScaling?, PlayerMode, int, int)"/>): on a server the server's cap from
+    /// <see cref="WorldSnapshot.Rules"/> (Co-op's <see cref="ServerScaling.CoopMaxFactionSize"/>, or Clans'
+    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human member, offline bound members included), else <c>max faction size</c>.
+    /// </summary>
+    internal int FactionHeadCap(WorldSnapshot snapshot) => FactionHeadCap(snapshot, snapshot.Viewer.Faction);
+
+    /// <summary>
+    /// The most characters the human faction <paramref name="factionIndex"/> may hold, with <paramref name="extraMembers"/> added to its member
+    /// count (e.g. +1 when previewing room for a player about to join that faction).
+    /// </summary>
+    internal int FactionHeadCap(WorldSnapshot snapshot, int factionIndex, int extraMembers = 0)
+    {
+        int maxFactionSize = SquadLimits?.Invoke()?.MaxFactionSize ?? Host.UserConfig.DefaultMaxFactionSize;
+        var server = ServerCaps(snapshot);
+        int humanMembers = HumanMembersOf(snapshot, factionIndex) + extraMembers;
+
+        return SquadManagement.HeadCap(server, snapshot.Viewer.Mode, humanMembers, maxFactionSize);
+    }
+
+    /// <summary>
+    /// Distinct human members of <paramref name="factionIndex"/> from <see cref="WorldSnapshot.HumanFactions"/> (falling back to seated remote
+    /// players when unset).
+    /// </summary>
+    internal static int HumanMembersOf(WorldSnapshot snapshot, int factionIndex)
+    {
+        foreach (var hf in snapshot.HumanFactions)
+        {
+            if (hf.Index == factionIndex && hf.HumanMembers > 0) return hf.HumanMembers;
+        }
+
+        return snapshot.Players.Count(seat => seat.Seat > 0 && seat.Faction == factionIndex);
+    }
+
+    /// <summary>
+    /// The most squads a player faction may create in <paramref name="snapshot"/>.
+    /// </summary>
+    internal int MaxSquadsCap(WorldSnapshot snapshot)
+    {
+        var limits = SquadLimits?.Invoke();
+        int localMax = player.Chat.OnServer
+            ? snapshot.Rules.Body?.MaxSquads ?? limits?.Constants.MaxSquads ?? Host.UserConfig.DefaultMaxSquads
+            : limits?.MaxSquads ?? Host.UserConfig.DefaultMaxSquads;
+
+        return SquadManagement.MaxSquadsCap(ServerCaps(snapshot), snapshot.Viewer.Mode, localMax);
+    }
+
+    /// <summary>
+    /// The most members one player squad may hold, as the squads screens show it
+    /// (<see cref="SquadManagement.SquadSizeCap(ServerScaling?, PlayerMode, int)"/>): on a Co-op server
+    /// <see cref="ServerScaling.CoopMaxSquadSize"/>, else the world's <c>max squad size</c>.
+    /// </summary>
+    internal int SquadSizeCap(WorldSnapshot snapshot)
+    {
+        var limits = SquadLimits?.Invoke();
+        int localSize = player.Chat.OnServer
+            ? snapshot.Rules.Body?.MaxSquadSize ?? limits?.Constants.MaxSquadSize ?? Host.UserConfig.DefaultMaxSquadSize
+            : limits?.MaxSquadSize ?? Host.UserConfig.DefaultMaxSquadSize;
+
+        return SquadManagement.SquadSizeCap(ServerCaps(snapshot), snapshot.Viewer.Mode, localSize);
+    }
+
+    /// <summary>
+    /// The server character/squad limits replicated in <paramref name="snapshot"/> when playing on a server; null in singleplayer.
+    /// </summary>
+    ServerScaling? ServerCaps(WorldSnapshot snapshot)
+    {
+        if (!player.Chat.OnServer) return null;
+
+        var rules = snapshot.Rules;
+        return ServerScaling.Default with
+        {
+            CharactersPerPlayer = rules.CharactersPerPlayer > 0 ? rules.CharactersPerPlayer : ServerScaling.DefaultCharactersPerPlayer,
+            CoopMaxFactionSize = rules.CoopMaxFactionSize > 0 ? rules.CoopMaxFactionSize : ServerScaling.DefaultCoopMaxFactionSize,
+            CoopMaxSquadSize = rules.CoopMaxSquadSize > 0 ? rules.CoopMaxSquadSize : ServerScaling.DefaultCoopMaxSquadSize,
+            CoopMaxSquads = rules.CoopMaxSquads > 0 ? rules.CoopMaxSquads : ServerScaling.DefaultCoopMaxSquads,
+        };
+    }
+
+    /// <summary>
     /// The overview is open on its Squads tab.
     /// </summary>
     internal bool SquadsShown => player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == SquadsTab;
@@ -139,8 +219,8 @@ sealed class SquadPanel(PlayerInterface player)
     /// </summary>
     internal void BindSquadsTab(UiBindings b)
     {
-        var limits = SquadLimits?.Invoke();
-        b.Text["FactionSizeText"] = $"{player.Session.CurrentSnapshot.CappedHeads}/{limits?.MaxFactionSize ?? 30}";
+        var snapshot = player.Session.CurrentSnapshot;
+        b.Text["FactionSizeText"] = $"{snapshot.CappedHeads}/{FactionHeadCap(snapshot)}";
         b.Text["NewSquadButton"] = "ADD SQUAD";
         b.Text["lbSquadsDismiss"] = "DISMISS";
         b.Actions["NewSquadButton"] = "squad-new";
@@ -159,8 +239,7 @@ sealed class SquadPanel(PlayerInterface player)
 
         var snapshot = player.Session.CurrentSnapshot;
         var squads = snapshot.PlayerSquads;
-        var limits = SquadLimits?.Invoke();
-        int maxSize = limits?.MaxSquadSize ?? 20;
+        int maxSize = SquadSizeCap(snapshot);
         var cells = player.PortraitBar.MemberCellsById();
 
         var byId = snapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
@@ -482,7 +561,7 @@ sealed class SquadPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The button let go over the squads screen: a portrait that did not move selects its character; one dragged onto a portrait goes in at its place
+    /// The button let go over the squads screen: a portrait that did not move selects its character (Shift toggles); one dragged onto a portrait goes in at its place
     /// (Shift: they swap), onto a squad box at its end, onto DRAG HERE TO DISMISS asks to dismiss it. A squad box dropped on another takes its place
     /// in the order.
     /// </summary>
@@ -501,7 +580,7 @@ sealed class SquadPanel(PlayerInterface player)
         {
             if (Vector2.Distance(drag.From, p) < PlayerInterface.DragThreshold)
             {
-                player.Select([drag.Character], shift);
+                player.Select([drag.Character], shift, toggle: true);
                 return;
             }
 
@@ -626,6 +705,7 @@ sealed class SquadPanel(PlayerInterface player)
     /// </summary>
     static readonly Dictionary<string, Data.Gameplay.Ai.TaskType> JobVerbs = new()
     {
+        ["Attack All"] = Data.Gameplay.Ai.TaskType.AttackEnemies,
         ["Attack Target"] = Data.Gameplay.Ai.TaskType.MeleeAttack,
         ["Attack Unprovoked"] = Data.Gameplay.Ai.TaskType.UnprovokedFocusedMeleeAttack,
         ["First Aid"] = Data.Gameplay.Ai.TaskType.FirstAidOrder,

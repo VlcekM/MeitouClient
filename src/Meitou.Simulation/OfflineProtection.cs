@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation;
@@ -26,9 +27,19 @@ sealed class OfflineProtection
     readonly HashSet<int> _held = [];
 
     /// <summary>
+    /// Individual characters held during cooperative creation or login, without freezing the rest of the shared faction.
+    /// </summary>
+    readonly HashSet<CharacterId> _heldCharacters = [];
+
+    /// <summary>
     /// Occupied character slots temporarily excluded from both tick buffers.
     /// </summary>
     readonly List<int> _slots = [];
+
+    /// <summary>
+    /// The slots suspended in the tick before (<see cref="Changes"/>).
+    /// </summary>
+    readonly List<int> _before = [];
 
     /// <summary>
     /// Whether to suspend offline characters and bases.
@@ -44,6 +55,17 @@ sealed class OfflineProtection
     /// Whether an offline clan's locked cages let other clans' player characters out (<see cref="ServerScaling.OfflineCagesOpen"/>).
     /// </summary>
     bool _cagesOpen;
+
+    /// <summary>
+    /// How many characters the last <see cref="Begin"/> left out of its tick (a host's figure).
+    /// </summary>
+    public int Suspended { get; private set; }
+
+    /// <summary>
+    /// How many times other characters were suspended than in the tick before: a pass waiting for a character to be in the world runs again when this
+    /// has changed, as at a spawn (<see cref="CharacterTable.Spawns"/>).
+    /// </summary>
+    internal long Changes { get; private set; }
 
     /// <summary>
     /// Whether the owner and its property are suspended.
@@ -64,14 +86,22 @@ sealed class OfflineProtection
     public static bool Held(Player.PlayerSeat seat) => seat.Id > 0 && !seat.Starter.IsNone;
 
     /// <summary>
-    /// Whether a machine belongs to a suspended base (an inn-rented bed or chest follows its tenant's online presence instead of its landlord's).
+    /// Whether a machine stands in a hibernated building or belongs to a suspended base (an inn-rented bed or chest follows its tenant's
+    /// online presence instead of its landlord's).
     /// </summary>
-    public bool FrozenSite(World world, string id)
+    public bool FrozenSite(World world, string id) =>
+        (_freeze || world.Buildings.HasHibernated) && FrozenSite(world, id, world.Buildings.Find(id));
+
+    /// <summary>
+    /// <see cref="FrozenSite(World, string)"/> with the registry's site of <paramref name="id"/> already looked up (null: the registry has none).
+    /// </summary>
+    internal bool FrozenSite(World world, string id, Construction.BuildSite? registered)
     {
+        if (registered is { Hibernated: true }) return true;
         if (!_freeze) return false;
         if (world.Players.InnRentals.TenantOfSite(id) is >= 0 and var tenant) return Frozen(tenant);
 
-        return world.Buildings.Find(id) is { } site && Frozen(site.Owner);
+        return registered is not null && Frozen(registered.Owner);
     }
 
     /// <summary>
@@ -98,19 +128,48 @@ sealed class OfflineProtection
         FindHeld(world);
         if (_freeze || _noRaids || _cagesOpen) FindOffline(world);
 
-        if (_held.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
+        if (_held.Count > 0 || _heldCharacters.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any)
+            Suspend(world.Characters, world.TickSeconds);
+
+        Suspended = _slots.Count;
+        CountChange();
     }
 
     /// <summary>
-    /// The clans of the seats <see cref="Held"/> now, plus the shared player faction while a new cooperative server waits for creation.
+    /// Counts this tick into <see cref="Changes"/> when it suspends other slots than the last one.
+    /// </summary>
+    void CountChange()
+    {
+        if (CollectionsMarshal.AsSpan(_slots).SequenceEqual(CollectionsMarshal.AsSpan(_before))) return;
+
+        Changes++;
+        _before.Clear();
+        _before.AddRange(_slots);
+    }
+
+    /// <summary>
+    /// The clans of the seats <see cref="Held"/> now, plus the shared player faction while a new cooperative server waits for initial creation, and
+    /// unconfirmed cooperative characters and characters waiting for a returning player's view.
     /// </summary>
     void FindHeld(World world)
     {
         _held.Clear();
+        _heldCharacters.Clear();
         if (world.Settings.Server is not null && world.Players.Factions[0].InCreation)
             _held.Add(world.Players.Factions[0].Index);
         foreach (var seat in world.Players.Seats)
-            if (Held(seat)) _held.Add(seat.Faction.Index);
+        {
+            seat.LoadingView?.Hold(world, seat, _heldCharacters);
+
+            if (seat.CreationMembers is { Length: > 0 } members && !seat.OwnsFactionCreation)
+            {
+                foreach (var id in members) _heldCharacters.Add(id);
+            }
+            else if (Held(seat))
+            {
+                _held.Add(seat.Faction.Index);
+            }
+        }
     }
 
     /// <summary>
@@ -132,19 +191,43 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// Suspends the living characters of frozen and held factions, and the departed ones.
+    /// Suspends frozen, held and departed characters. Only the knockout clock runs offline. Creation holds stop it too. Scans only player
+    /// characters, carried bodies, and explicitly held character ids rather than the whole character table.
     /// </summary>
-    void Suspend(CharacterTable table)
+    void Suspend(CharacterTable table, float seconds)
     {
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player)) TrySuspendSlot(table, i, seconds);
+        foreach (int i in table.Slots(ColdColumn.Carried)) TrySuspendSlot(table, i, seconds);
+        if (_heldCharacters.Count > 0)
         {
-            if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
-            if (!cold.Departed && !Frozen(cold.Faction) && !_held.Contains(cold.Faction)) continue;
-
-            _slots.Add(i);
-            table.Suspend(i);
+            foreach (var id in _heldCharacters)
+                if (table.TryResolveNext(id, out int i)) TrySuspendSlot(table, i, seconds);
         }
     }
+
+    /// <summary>
+    /// Suspends slot <paramref name="i"/> when alive and matching an offline, held, departed, or carried-by-suspended rule.
+    /// </summary>
+    void TrySuspendSlot(CharacterTable table, int i, float seconds)
+    {
+        if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) return;
+
+        bool held = _held.Contains(cold.Faction) || _heldCharacters.Contains(table.IdOf(i));
+        if (!held && !cold.Departed && !Frozen(cold.Faction) && !SuspendedCarrier(table, cold)) return;
+
+        if (!held && cold.Medical is { Dead: false, KnockedOut: true, KoTimer: > 0 } medical)
+            medical.AdvanceKnockoutTimer(seconds);
+
+        _slots.Add(i);
+        table.Suspend(i);
+    }
+
+    /// <summary>
+    /// Keep a carried NPC with its player even before offline departure. The carrier may already have been suspended this tick.
+    /// </summary>
+    bool SuspendedCarrier(CharacterTable table, CharacterCold body) =>
+        Population.OfflineDepartures.CarrierOf(table, body) is { } carrier
+        && (Frozen(carrier.Faction) || _held.Contains(carrier.Faction) || _heldCharacters.Contains(body.CarriedBy));
 
     /// <summary>
     /// Restores the suspended slots without advancing them.

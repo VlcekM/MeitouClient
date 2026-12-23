@@ -6,7 +6,8 @@ namespace Meitou.Simulation.Construction;
 /// The original's two-step snap of a point onto the navmesh (<b>Verified</b>, the closest-point wrapper <c>FUN_1403a2fa0</c> / <c>FUN_1403a2300</c>,
 /// docs/game/pathfinding.md "Refit snap"): the 3D closest point within a cube of the call's reach, then the nearest point kept the call's extent
 /// clear of the mesh's boundary. A town's centre is snapped with <see cref="Reach"/> and <see cref="Clearance"/>, a rock's walk point with its own
-/// (<c>getPosWithinChoppingRange</c>, docs/game/buildings-production.md "Work distance").
+/// (<c>getPosWithinChoppingRange</c>, docs/game/buildings-production.md "Work distance"), a prisoner leaving a cage with the hold clear's
+/// (docs/game/locks.md "Exit spot").
 /// </summary>
 static class RefitSnap
 {
@@ -39,6 +40,21 @@ static class RefitSnap
         if (first is null) return null;
 
         return Clear(faces, first.Value, extent) ?? first;
+    }
+
+    /// <summary>
+    /// <see cref="Snap(IReadOnlyList{SurfaceFace}, Vector3, float, float)"/> over the faces <paramref name="walk"/> knows round <paramref name="at"/>,
+    /// taken out to the cube plus the clearance step's largest box and its edge reach (5 extents), which may lie round a point found at the cube's
+    /// side. False when the walkability knows no faces there (a stand-in without a navmesh); <paramref name="snapped"/> is null then, and also when
+    /// no face lies within the reach.
+    /// </summary>
+    public static bool TrySnap(IWalkability walk, Vector3 at, float reach, float extent, out Vector3? snapped)
+    {
+        snapped = null;
+        if (Navigation.NavSurfaceFaces.ForSnap(walk, at, reach + 5 * extent) is not { } faces) return false;
+
+        snapped = Snap(faces, at, reach, extent);
+        return true;
     }
 
     #region Step 1
@@ -155,24 +171,84 @@ static class RefitSnap
     static Vector3? Nearest(List<SurfaceFace> near, List<(Vector2 A, Vector2 B)> edges, Vector3 start, float box, float extent)
     {
         int n = (int)(box / GridStep);
-        float bestDistance = float.MaxValue;
-        Vector3? best = null;
-        for (int i = -n; i <= n; i++)
+        if (near.Count == 0) return null;
+
+        var search = new ClearanceSearch(near, edges, start, extent);
+        search.Visit(-n, n, -n, n);
+        return search.Best;
+    }
+
+    /// <summary>
+    /// Subdivide the grid around the start. Reject a tile when even its closest sample loses or one edge excludes the entire tile.
+    /// </summary>
+    sealed class ClearanceSearch(List<SurfaceFace> faces, List<(Vector2 A, Vector2 B)> edges, Vector3 start, float extent)
+    {
+        /// <summary>
+        /// Squared grid distance and original scan order for equal distances.
+        /// </summary>
+        (int Distance, int X, int Z) _best = (int.MaxValue, 0, 0);
+
+        /// <summary>
+        /// The winning sample so far.
+        /// </summary>
+        public Vector3? Best { get; private set; }
+
+        /// <summary>
+        /// Search the half nearer the origin first along the longer axis.
+        /// </summary>
+        public void Visit(int left, int right, int low, int high)
         {
-            for (int j = -n; j <= n; j++)
+            int x = Math.Clamp(0, left, right);
+            int z = Math.Clamp(0, low, high);
+            var key = (x * x + z * z, x, z);
+            if (key.CompareTo(_best) >= 0) return;
+
+            if (left == right && low == high)
             {
-                float d = (i * i + j * j) * GridStep * GridStep;
-                if (d >= bestDistance) continue;
+                var p = Point(x, z);
+                if (!ClearOf(edges, p, extent) || !TryHeight(faces, p, start.Y, extent, out float y)) return;
 
-                var p = new Vector2(start.X + i * GridStep, start.Z + j * GridStep);
-                if (!ClearOf(edges, p, extent) || !TryHeight(near, p, start.Y, extent, out float y)) continue;
-
-                bestDistance = d;
-                best = new Vector3(p.X, y, p.Y);
+                _best = key;
+                Best = new Vector3(p.X, y, p.Y);
+                return;
             }
+
+            if (Blocked(left, right, low, high)) return;
+
+            if (right - left > high - low)
+            {
+                int mid = left + (right - left) / 2;
+                if (mid < 0) Visit(mid + 1, right, low, high);
+                Visit(left, mid, low, high);
+                if (mid >= 0) Visit(mid + 1, right, low, high);
+                return;
+            }
+
+            int split = low + (high - low) / 2;
+            if (split < 0) Visit(left, right, split + 1, high);
+            Visit(left, right, low, split);
+            if (split >= 0) Visit(left, right, split + 1, high);
         }
 
-        return best;
+        /// <summary>
+        /// World coordinates of a grid sample.
+        /// </summary>
+        Vector2 Point(int x, int z) => new(start.X + x * GridStep, start.Z + z * GridStep);
+
+        /// <summary>
+        /// The clearance capsule of a segment is convex. Leave a margin for rounding at world scale and test borderline samples individually.
+        /// </summary>
+        bool Blocked(int left, int right, int low, int high)
+        {
+            float limit = extent - 0.125f;
+            foreach (var (a, b) in edges)
+            {
+                if (SegmentDistance(Point(left, low), a, b) >= limit || SegmentDistance(Point(right, high), a, b) >= limit) continue;
+                if (SegmentDistance(Point(right, low), a, b) < limit && SegmentDistance(Point(left, high), a, b) < limit) return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>

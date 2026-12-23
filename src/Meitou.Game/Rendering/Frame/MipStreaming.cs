@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
@@ -93,11 +95,32 @@ public sealed class MipStreaming
     {
         if (!enabled || !float.IsFinite(need) || need <= 0) return 0;
 
-        int n = Math.Min(width, height);
         int minSize = compact ? WorldTextureCache.LeanSize : MinSize;
+        return DropLevels(width, height, need, pixelsPerDistance, bias, compact ? 1f : Margin, minSize, extra);
+    }
+
+    /// <summary>
+    /// Maximum top mip levels an off-screen texture at omnidirectional distance <paramref name="need"/> can drop while remaining sharp on the very
+    /// first frame of an instant 180° camera turn (uses a tighter 0.75-mip safety margin and 128-texel floor for far-away textures).
+    /// </summary>
+    internal int SpinSafeDrop(int width, int height, float need)
+    {
+        if (!Enabled || !float.IsFinite(need) || need <= 0) return 0;
+
+        const int spinMinSize = 128;
+        return DropLevels(width, height, need, PixelsPerDistance, Bias, Compact ? 0.5f : 0.75f, spinMinSize, Extra);
+    }
+
+    /// <summary>
+    /// The top levels a texture of <paramref name="width"/> x <paramref name="height"/> can drop when its finest sampled level is
+    /// <c>log2(need * pixelsPerDistance * N) + bias</c> less <paramref name="margin"/>, never leaving less than <paramref name="minSize"/>.
+    /// </summary>
+    static int DropLevels(int width, int height, float need, float pixelsPerDistance, float bias, float margin, int minSize, int extra)
+    {
+        int n = Math.Min(width, height);
         if (n <= minSize) return 0;
 
-        double level = Math.Log2((double)pixelsPerDistance * need * n) + Math.Min(bias, 0) - (compact ? 1f : Margin);
+        double level = Math.Log2((double)pixelsPerDistance * need * n) + Math.Min(bias, 0) - margin;
         int drop = (int)Math.Floor(level) + extra;
         int most = (int)Math.Log2(Math.Max(Math.Max(width, height), 1)) - (int)Math.Log2(minSize);
         return Math.Clamp(drop, 0, Math.Max(most, 0));

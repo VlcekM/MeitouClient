@@ -153,7 +153,7 @@ public sealed class BuildingFootprints
         _assets = new(() => new Data.Ogre.AssetLocator(install));
         this._db = db;
         this._levels = levels;
-        _collision = new CollisionCache(install);
+        _collision = CollisionCache.For(install);
     }
 
     /// <summary>
@@ -201,17 +201,7 @@ public sealed class BuildingFootprints
     public IReadOnlyList<Vector2[]> Obstacles(IEnumerable<BuildingPlacement> placements, WorldLevelData levels, Func<double, double,
             float> terrainHeight)
     {
-        var placed = new List<ResolvedBuilding>();
-        foreach (var b in placements)
-        {
-            if (b.TargetsZoneRecord || BuildingPlacements.Resolve(b, _db, levels, terrainHeight) is not { Destroyed: false } r)
-                continue;
-            var mode = (PathMode)r.Record.GetInt("path mode", (int)PathMode.Obstacle);
-            if (mode == PathMode.Ignore || r.Record.GetBool("is gateway") || mode == PathMode.Walkable && r.Record.GetBool("is feature"))
-                continue;
-            placed.Add(r);
-            _ = Request(r.Record.StringId);
-        }
+        var placed = Standing(placements, levels, terrainHeight, Obstructs);
         float agentHeight = new NavBuildSettings().AgentHeight;
         var result = new List<Vector2[]>(placed.Count);
         foreach (var r in placed)
@@ -219,6 +209,51 @@ public sealed class BuildingFootprints
                     && !((PathMode)r.Record.GetInt("path mode", (int)PathMode.Obstacle) == PathMode.Walkable && footprint.YMax < agentHeight))
                 result.Add(footprint.Place(r.Position, r.Placement.Rotation));
         return result;
+    }
+
+    /// <summary>
+    /// The placed footprints of the gateways (BUILDING <c>is gateway</c>, a wall's gate) that stand: the long-range grid's ways through the walls
+    /// beside them (<see cref="CoarseRoute"/>, the player's layer). Reads every record's footprint (on the pool) before it returns.
+    /// </summary>
+    public IReadOnlyList<Vector2[]> Gateways(IEnumerable<BuildingPlacement> placements, WorldLevelData levels, Func<double, double,
+            float> terrainHeight)
+    {
+        var placed = Standing(placements, levels, terrainHeight, record => record.GetBool("is gateway"));
+        var result = new List<Vector2[]>(placed.Count);
+        foreach (var r in placed)
+            if (Wait(r.Record.StringId) is { } footprint) result.Add(footprint.Place(r.Position, r.Placement.Rotation));
+
+        return result;
+    }
+
+    /// <summary>
+    /// Whether a building of <paramref name="record"/> is one of <see cref="Obstacles"/> by its record alone: not IGNORE <c>path mode</c>, not a
+    /// gateway, not a WALKABLE feature.
+    /// </summary>
+    static bool Obstructs(GameRecord record)
+    {
+        var mode = (PathMode)record.GetInt("path mode", (int)PathMode.Obstacle);
+        return mode != PathMode.Ignore && !record.GetBool("is gateway") && !(mode == PathMode.Walkable && record.GetBool("is feature"));
+    }
+
+    /// <summary>
+    /// The placements that stand (resolved and not destroyed; a placement targeting a zone record left out) whose record passes
+    /// <paramref name="keep"/>, each record's footprint asked for.
+    /// </summary>
+    List<ResolvedBuilding> Standing(IEnumerable<BuildingPlacement> placements, WorldLevelData levels, Func<double, double, float> terrainHeight,
+        Func<GameRecord, bool> keep)
+    {
+        var placed = new List<ResolvedBuilding>();
+        foreach (var b in placements)
+        {
+            if (b.TargetsZoneRecord || BuildingPlacements.Resolve(b, _db, levels, terrainHeight) is not { Destroyed: false } r || !keep(r.Record))
+                continue;
+
+            placed.Add(r);
+            _ = Request(r.Record.StringId);
+        }
+
+        return placed;
     }
 
     /// <summary>
@@ -511,8 +546,11 @@ public sealed class BuildingFootprints
                 for (int dx = -1; dx <= 1; dx++) zones.Add(new ZoneCoordinate(home.X + dx, home.Y + dz));
         }
         float lengthSquared = track.LengthSquared();
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool checkClear = !maps.Clear.IsEmpty;
         foreach (var zone in zones)
         {
+            if (checkClear && maps.ClearsBuildings(zone)) continue;
             if (!map.TryGetValue(zone, out var list)) continue;
             foreach (var b in list)
             {
@@ -545,10 +583,14 @@ public sealed class BuildingFootprints
         var map = Index();
         var home = WorldLayout.ZoneOf(centre.X, centre.Y);
         int span = (int)MathF.Ceiling(radius / WorldLayout.ZoneSize);
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool checkClear = !maps.Clear.IsEmpty;
         for (int dz = -span; dz <= span; dz++)
             for (int dx = -span; dx <= span; dx++)
             {
-                if (!map.TryGetValue(new ZoneCoordinate(home.X + dx, home.Y + dz), out var list)) continue;
+                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
+                if (checkClear && maps.ClearsBuildings(zone)) continue;
+                if (!map.TryGetValue(zone, out var list)) continue;
                 foreach (var b in list)
                 {
                     if (b.TargetsZoneRecord || b.Position == Vector3.Zero
@@ -572,11 +614,15 @@ public sealed class BuildingFootprints
         const float reach = 200;
         var home = WorldLayout.ZoneOf(centre.X, centre.Y);
         int span = (int)MathF.Ceiling((radius + reach) / WorldLayout.ZoneSize);
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool checkClear = !maps.Clear.IsEmpty;
         for (int dz = -span; dz <= span; dz++)
         {
             for (int dx = -span; dx <= span; dx++)
             {
-                if (!map.TryGetValue(new ZoneCoordinate(home.X + dx, home.Y + dz), out var list)) continue;
+                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
+                if (checkClear && maps.ClearsBuildings(zone)) continue;
+                if (!map.TryGetValue(zone, out var list)) continue;
 
                 foreach (var b in list)
                 {
@@ -633,10 +679,14 @@ public sealed class BuildingFootprints
         var map = Index();
         var home = WorldLayout.ZoneOf(centre.X, centre.Y);
         int span = (int)MathF.Ceiling(radius / WorldLayout.ZoneSize) + 1;
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool checkClear = !maps.Clear.IsEmpty;
         for (int dz = -span; dz <= span; dz++)
             for (int dx = -span; dx <= span; dx++)
             {
-                if (!map.TryGetValue(new ZoneCoordinate(home.X + dx, home.Y + dz), out var list)) continue;
+                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
+                if (checkClear && maps.ClearsBuildings(zone)) continue;
+                if (!map.TryGetValue(zone, out var list)) continue;
                 foreach (var b in list)
                     if (!b.TargetsZoneRecord && b.Position != Vector3.Zero
                             && Vector2.DistanceSquared(new Vector2(b.Position.X, b.Position.Z), centre) <= radius * radius)
@@ -649,7 +699,9 @@ public sealed class BuildingFootprints
     /// building by the zone its key names).
     /// </summary>
     public IEnumerable<BuildingPlacement> PlacementsIn(ZoneCoordinate zone) =>
-        Index().TryGetValue(zone, out var list) ? list.Where(b => !b.TargetsZoneRecord && b.Position != Vector3.Zero) : [];
+        !TerrainEditLayer.Shared.Maps.ClearsBuildings(zone) && Index().TryGetValue(zone, out var list)
+            ? list.Where(b => !b.TargetsZoneRecord && b.Position != Vector3.Zero)
+            : [];
 
     /// <summary>
     /// The footprints (those already read; the others are being read) of the level data's buildings with a placement within <paramref name="radius"/>
@@ -661,10 +713,14 @@ public sealed class BuildingFootprints
         const float reach = 200;   // a building's own extent beyond its placement point
         var home = WorldLayout.ZoneOf(centre.X, centre.Y);
         int span = (int)MathF.Ceiling((radius + reach) / WorldLayout.ZoneSize);
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool checkClear = !maps.Clear.IsEmpty;
         for (int dz = -span; dz <= span; dz++)
             for (int dx = -span; dx <= span; dx++)
             {
-                if (!map.TryGetValue(new ZoneCoordinate(home.X + dx, home.Y + dz), out var list)) continue;
+                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
+                if (checkClear && maps.ClearsBuildings(zone)) continue;
+                if (!map.TryGetValue(zone, out var list)) continue;
                 foreach (var b in list)
                 {
                     if (b.Position == Vector3.Zero

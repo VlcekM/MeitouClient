@@ -44,6 +44,11 @@ public sealed partial class World
     IReadOnlyList<string>? _publishedShownMachines;
 
     /// <summary>
+    /// Whether any remote seat's interest (shown machines, pointed character, highlight, selected grids) changed since the last paused publish.
+    /// </summary>
+    bool _seatInterestChanged;
+
+    /// <summary>
     /// The machines' views of the last publish with no storage shown (a server's world only; <see cref="NeutralMachines"/>).
     /// </summary>
     IReadOnlyList<Production.MachineSnapshot>? _publicMachines;
@@ -57,6 +62,27 @@ public sealed partial class World
     /// What marks the shown storages' items stolen for their owner (made at the first machine views).
     /// </summary>
     Production.StorageHolders? _storageHolders;
+
+    /// <summary>
+    /// True while handling interface, operator or held commands between ticks. Systems that also run per-tick work in Inputs must skip it here.
+    /// </summary>
+    public bool ApplyingPausedInputs { get; private set; }
+
+    /// <summary>
+    /// The batch of faction views being made for a send, which the views' makers share their common part in
+    /// (<see cref="Publishing.FactionViewBatch"/>).
+    /// </summary>
+    internal Publishing.FactionViewBatch ViewBatch { get; } = new();
+
+    /// <summary>
+    /// The market's settlement listings as last made and as last handed to each faction (<see cref="Trading.MarketListingCache"/>).
+    /// </summary>
+    internal Trading.MarketListingCache MarketViews { get; } = new();
+
+    /// <summary>
+    /// What the faction parts of one publish keep for the next (<see cref="Replication.FactionPartCache"/>).
+    /// </summary>
+    internal Replication.FactionPartCache FactionParts { get; } = new();
 
     /// <summary>
     /// Applies the interface's commands between ticks while paused, without advancing time or running simulation phases:
@@ -81,13 +107,16 @@ public sealed partial class World
             // publish again, as what its menu offers with a chance (stealth KO, kidnap) is published only for the character pointed at, selected or
             // inspected (#878), and a storage's items only for a shown machine.
             StateObservers.Loaded?.TellPending(this);
-            bool shownChanged = !ReferenceEquals(Player.ShownMachines, _publishedShownMachines);
-            bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
             bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
-            bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
             bool focusChanged = _production?.FocusZone(this) != _publishedFocusZone;
-            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged)
+            bool seat0Changed = !PublicOnlyPublish && (Player.Pointed != _publishedPointed
+                || Player.HighlightCentre != _publishedHighlight
+                || Player.AllSelectedGrids != _publishedAllGrids
+                || !ReferenceEquals(Player.ShownMachines, _publishedShownMachines));
+            if (seat0Changed || clockChanged || focusChanged || _seatInterestChanged)
+            {
                 PublishPaused();
+            }
             return;
         }
 
@@ -196,15 +225,20 @@ public sealed partial class World
     static bool IsInterfaceCommand(SimCommand c) =>
         c is OrderCommand or StopCommand or UnstuckCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
-            or SquadFormationCommand or RenameFactionCommand or SeenDiscoveriesCommand
-            or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob
+            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionColourCommand or ChristmasCostume
+            or SeenDiscoveriesCommand
+            or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob or Production.SetJobHaulReach
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
-            or Construction.SetSitePublicUse
+            or Construction.SetSitePublicUse or Construction.SetSiteAccessTier or Construction.SetTownAllyBuildAccess
+            or Production.SetStoragePriority or Production.SetStorageShopStock
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
+            or Items.SetItemDye
+            or Items.SetSlotHidden
             or Items.ArrangeInventory or Items.RotateItem or Items.ShowContainers
-            or Carrying.TakeLootItem or Carrying.PutLootItem or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
+            or Carrying.TakeLootItem or Carrying.PutLootItem or Carrying.OfferPickUpCommand or Carrying.AcceptPickUpOfferCommand
+            or Carrying.DeclinePickUpOfferCommand or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
             or Trading.BuyItem or Trading.SellItem or Trading.ReadBlueprint or Trading.ArrangeStock or Trading.CloseTrade or Dialogue.DialogueChoice
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite
@@ -212,13 +246,29 @@ public sealed partial class World
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
             or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
-            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch
+            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch or Ground.SetMapOrigin
             or Scripting.ScriptCommand;
 
     /// <summary>
     /// The paused step's inputs: the systems that take its commands, in system order (a mod's through its fault isolation).
     /// </summary>
     void RunPausedInputs(IReadOnlyList<SimCommand> due)
+    {
+        ApplyingPausedInputs = true;
+        try
+        {
+            DispatchPausedInputs(due);
+        }
+        finally
+        {
+            ApplyingPausedInputs = false;
+        }
+    }
+
+    /// <summary>
+    /// Hands commands to the systems that accept input between ticks.
+    /// </summary>
+    void DispatchPausedInputs(IReadOnlyList<SimCommand> due)
     {
         // The population takes only the host's session commands and the debug spawns here: the rest of its inputs (towns, roamers, the wild) waits
         // for a tick.
@@ -240,6 +290,18 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Refreshes the shared neutral <see cref="_publicMachines"/> cache on a server (O(1) when <see cref="Production.MachineRegistry.Version"/> is
+    /// unchanged), so <see cref="PublicOnlyPublish"/> keeps <see cref="NeutralMachines"/> current even without building seat 0's viewer snapshot.
+    /// </summary>
+    void RefreshPublicMachines()
+    {
+        if (_production is null || Settings.Server is null) return;
+
+        var holders = _storageHolders ??= new(this);
+        _publicMachines = Machines.Published(this, _production.Items, [], holders);
+    }
+
+    /// <summary>
     /// The machines' views for <paramref name="viewer"/>'s publish: the shown machines' storages with their items
     /// (<see cref="PlayerState.ShownMachines"/>, remembered for the first player's paused publish), their items stolen marked for the storage's owner.
     /// A server's world keeps the machines' view cache for the neutral views (<see cref="NeutralMachines"/>) and puts each viewer's shown storages
@@ -252,9 +314,9 @@ public sealed partial class World
         if (_production is null) return [];
 
         var holders = _storageHolders ??= new(this);
-        if (Settings.Server is null) return Machines.Published(_production.Items, shown, holders);
+        if (Settings.Server is null) return Machines.Published(this, _production.Items, shown, holders);
 
-        return ShownMachines(_publicMachines = Machines.Published(_production.Items, [], holders), shown);
+        return ShownMachines(_publicMachines = Machines.Published(this, _production.Items, [], holders), shown);
     }
 
     /// <summary>
@@ -267,12 +329,13 @@ public sealed partial class World
         if (_publicMachines is { } published && Settings.Server is not null) return published;
 
         var holders = _storageHolders ??= new(this);
-        return [.. Machines.All.Select(m => Production.MachineSnapshot.Of(m, _production.Items, false, holders))];
+        return [.. Machines.All.Select(m => Production.MachineSnapshot.Of(m, _production.Items, false, holders, m.HealingBonus(this)))];
     }
 
     /// <summary>
-    /// <paramref name="neutral"/> with the storages of the machines of the sites <paramref name="shown"/> filled in (built apart from the view
-    /// cache); the same list when none is shown.
+    /// <paramref name="neutral"/> with the storages of the machines of the sites <paramref name="shown"/> filled in; the same list when none is
+    /// shown. A shown view is kept apart from the neutral one's cache (<see cref="Production.Machine.ShownView"/>) and made again only when a value
+    /// it shows changed, so the seats that show one storage, and the sends that find it unchanged, get the same view.
     /// </summary>
     internal IReadOnlyList<Production.MachineSnapshot> ShownMachines(IReadOnlyList<Production.MachineSnapshot> neutral, IReadOnlyList<string> shown)
     {
@@ -280,17 +343,35 @@ public sealed partial class World
 
         var all = Machines.All;
         var holders = _storageHolders ??= new(this);
-        Production.MachineSnapshot[]? views = null;
+        List<(int Index, Production.MachineSnapshot View)>? replaced = null;
 
-        for (int i = 0; i < all.Count && i < neutral.Count; i++)
+        for (int s = 0; s < shown.Count; s++)
         {
-            if (!shown.Contains(all[i].Site)) continue;
+            if (Machines.Find(shown[s]) is not { } m) continue;
+            int i = m.ListIndex;
+            if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
-            views ??= [.. neutral];
-            views[i] = Production.MachineSnapshot.Of(all[i], _production.Items, true, holders);
+            Production.MachineSnapshot view;
+            lock (m) view = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
+            replaced ??= new List<(int, Production.MachineSnapshot)>(shown.Count);
+            bool updated = false;
+            for (int k = 0; k < replaced.Count; k++)
+            {
+                if (replaced[k].Index != i) continue;
+
+                replaced[k] = (i, view);
+                updated = true;
+                break;
+            }
+
+            if (!updated) replaced.Add((i, view));
         }
 
-        return views ?? neutral;
+        if (replaced is null) return neutral;
+
+        if (replaced.Count > 1) replaced.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+
+        return new Production.ShownMachineList(neutral, [.. replaced], null);
     }
 
     /// <summary>
@@ -306,10 +387,25 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Immediately departs unattended characters that may leave right now (<see cref="Population.OfflineDepartures.DepartImmediate"/>),
+    /// republishing the snapshot when any left so other clients stop seeing them at once.
+    /// </summary>
+    internal bool DepartOffline() =>
+        Settings.Server is { } server
+        && SystemOf<Population.PopulationSystem>() is { } pop
+        && Departures.DepartImmediate(this, pop.Data, server);
+
+    /// <summary>
+    /// Notes that a remote seat's published interest (shown machines, pointer, highlight, or selected grids) changed, so a paused server republishes.
+    /// </summary>
+    internal void MarkSeatInterestChanged() => _seatInterestChanged = true;
+
+    /// <summary>
     /// Publishes the snapshot between ticks while paused, keeping the previous one the renderer interpolates from.
     /// </summary>
     void PublishPaused()
     {
+        _seatInterestChanged = false;
         if (!Settings.PublishSnapshots) return;
 
         var (previous, buffer) = (PreviousSnapshot, _previousBuffer);

@@ -19,11 +19,11 @@ sealed class Decapitation(GameHost host)
     // Cut-off heads (Meitou decapitation, docs/game/character-stats.md "Decapitation (Meitou)"): drawn by the character renderer, not the
     // simulation's. When a character the renderer drew with its head last frame is listed headless, its head falls from where it was: the look's
     // CharacterAppearance.SeveredHead, holding the bones of that last frame (taken at once, Rendering.Characters.CharacterRenderer.HoldPose), placed
-    // by the body's placement then, turned about the head bone and dropped until it meets the ground or a body lying under it. The fall's clock
-    // starts once the head's look is ready (so it is seen falling), timed by the shown tick as the severed limbs are (still while paused). Not saved:
-    // a load or a new game clears them; past the dropped-items limit the oldest goes.
+    // by the body's placement then and carried by a rigid body of the head's size (HeadBody) until that rests on the ground or on a body lying
+    // under it. The fall's clock starts once the head's look is ready (so it is seen falling), timed by the shown tick as the severed limbs are
+    // (still while paused). Not saved: a load or a new game clears them; past the dropped-items limit the oldest goes.
     /// <summary>
-    /// One cut-off head: its draw key, look and pose, where and how it falls, and where it landed.
+    /// One cut-off head: its draw key, look and pose, and the body that carries it.
     /// </summary>
     sealed class FallingHead
     {
@@ -36,29 +36,17 @@ sealed class Decapitation(GameHost host)
         /// </summary>
         public required CharacterAppearance Look;
         /// <summary>
-        /// The body's placement and its head bone's place when it was cut.
+        /// The body's placement when it was cut.
         /// </summary>
         public required Matrix4x4 World;
         /// <summary>
-        /// Where the head bone was when it was cut, and the horizontal axis it turns about while falling.
+        /// Where the head bone and the head's weight (<see cref="HeadBody.Centre"/>) were when it was cut.
         /// </summary>
-        public required Vector3 Start, Axis;
+        public required Vector3 Start, Centre;
         /// <summary>
-        /// Where it drifts to across the ground (x, z).
+        /// The head as a falling body.
         /// </summary>
-        public required Vector2 Aside;
-        /// <summary>
-        /// The speed it is thrown with (units/s): the blow that cut it off's, as the body's ragdoll (<see cref="CharacterSnapshot.Knockdown"/>).
-        /// </summary>
-        public required Vector3 Velocity;
-        /// <summary>
-        /// The seconds its drop takes to the ground under where it was cut.
-        /// </summary>
-        public required float Flight;
-        /// <summary>
-        /// The tumble's speed in the air (radians/s): less after each landing.
-        /// </summary>
-        public required float Spin;
+        public required HeadBody Body;
         /// <summary>
         /// The body's blood amounts when it was cut, drawn on the head.
         /// </summary>
@@ -68,40 +56,36 @@ sealed class Decapitation(GameHost host)
         /// </summary>
         public double Tick = double.NaN;
         /// <summary>
-        /// The seconds of its fall stepped so far (<see cref="Step"/>).
+        /// The seconds of its fall stepped so far.
         /// </summary>
         public float Time;
-        /// <summary>
-        /// Where the head bone is now.
-        /// </summary>
-        public Vector3 At;
-        /// <summary>
-        /// Its speed now (units/s).
-        /// </summary>
-        public Vector3 Speed;
-        /// <summary>
-        /// How it is turned about the head bone.
-        /// </summary>
-        public Quaternion Turn = Quaternion.Identity;
-        /// <summary>
-        /// Whether its motion was set going (<see cref="At"/> and <see cref="Speed"/> from where and how it was cut).
-        /// </summary>
-        public bool Started;
-        /// <summary>
-        /// Whether it has come to rest.
-        /// </summary>
-        public bool Resting;
     }
 
     /// <summary>
-    /// A head on the ground: what a landing keeps of its fall's speed (below <see cref="BounceLeast"/> units/s it stays down) and takes of its speed
-    /// across the ground, how fast a rolling head slows (units/s2; a head is no ball), what a landing keeps of the tumble, and the speed it rests at.
+    /// The longest step of a head's motion, the most seconds caught up in one frame, and the seconds after which a head still moving (rolling down
+    /// a long slope) is left where it is.
     /// </summary>
-    const float Bounce = 0.32f, BounceLeast = 6, LandingGrip = 0.3f, RollSlowing = 28, TumbleKept = 0.5f, RestSpeed = 0.4f;
+    const float StepSeconds = 1f / 120, CatchUp = 0.25f, LongestFall = 12;
     /// <summary>
-    /// The longest step of a head's motion, and the most seconds caught up in one frame.
+    /// A head's ellipsoid in units of its height from the head bone to the crown (**Observed**: the extents of the human male body's head
+    /// vertices about its head bone, 0.45 / 0.59 / 0.56 of that height from ear to ear, to the crown and to the face, taken a little in, their
+    /// middle 0.35 up and 0.04 forward): its half sizes along the head's axes, and where its middle is from the head bone.
     /// </summary>
-    const float StepSeconds = 1f / 120, CatchUp = 0.25f;
+    static readonly Vector3 Half = new(0.42f, 0.55f, 0.52f), Middle = new(0, 0.35f, 0.04f);
+    /// <summary>
+    /// Where a head's weight is from its ellipsoid's middle, in the same units: toward the jaw and the face, and up to this much to a side
+    /// (engine choice: no head is even, and an even one can balance on an end).
+    /// </summary>
+    static readonly Vector3 Weight = new(0.033f, -0.028f, 0.033f);
+    /// <summary>
+    /// The head height of a rig without a crown bone (a human's), and how far a head's tumble axis is off level and off square to its flight
+    /// (the tangent of the most).
+    /// </summary>
+    const float HumanHead = 2.2f, Tilt = 0.45f;
+    /// <summary>
+    /// The ground's facing is taken from its heights this far to each side.
+    /// </summary>
+    const float SlopeSpan = 0.5f;
 
     /// <summary>
     /// The heads falling or lying, the oldest first; past the dropped-items limit the oldest goes.
@@ -117,7 +101,8 @@ sealed class Decapitation(GameHost host)
     /// </summary>
     long _headsEpoch = -1;
     /// <summary>
-    /// How far above what it lies on the head bone rests (about a head's half height).
+    /// About a head's half height: a head cut this near the ground has no drop, and a body's bone counts as under a falling head only when
+    /// it is this far below where the fall began.
     /// </summary>
     const float HeadRestHeight = 1.3f;
     /// <summary>
@@ -133,6 +118,11 @@ sealed class Decapitation(GameHost host)
     /// A bone this low over the ground is lying down (the head lands on it); a standing body's are higher and let it fall past.
     /// </summary>
     const float LyingBelow = 6;
+    /// <summary>
+    /// How far a head cut off a standing body drops (units). A head cut lower goes aside by the share of its reach that its own drop is of
+    /// this: the same reach over the short fall from a kneeling body's neck flung it at up to 27 units/s.
+    /// </summary>
+    const float StandingDrop = 15;
 
     /// <summary>
     /// A headless character listed this frame: its head falls if the renderer drew it with one in its last update.
@@ -143,14 +133,11 @@ sealed class Decapitation(GameHost host)
         long from = host.Characters.DrawKey(c.Id), key = from ^ (1L << 54);
         if (characters.LastDrawn(from, "Bip01 Head") is not ({ } world, { Headless: false } before, var start) || !characters.HoldPose(key, from))
             return;
+
         // A look, not the simulation's: no world roll.
         ulong roll = unchecked((ulong)from * 0x9E3779B97F4A7C15UL ^ (ulong)host.Session.ShownTick * 0xBF58476D1CE4E5B9UL);
         roll ^= roll >> 31;
-        float angle = (roll & 0xFFFF) / 65536f * MathF.Tau, reach = 3 + ((roll >> 16) & 0xFFFF) / 65536f * 4;
-        var thrown = c.Knockdown;
-        // Thrown: it tumbles over the way it flies, faster the faster it goes.
-        var flat = new Vector2(thrown.X, thrown.Z);
-        if (flat.LengthSquared() > 1) angle = MathF.Atan2(flat.Y, flat.X);
+        var body = Thrown(characters, from, start, c.Knockdown, roll);
         var head = new FallingHead
         {
             Key = key,
@@ -158,12 +145,8 @@ sealed class Decapitation(GameHost host)
             Look = before.SeveredHead(),
             World = world,
             Start = start,
-            Aside = new Vector2(start.X + MathF.Cos(angle) * reach, start.Z + MathF.Sin(angle) * reach),
-            Axis = new Vector3(-MathF.Sin(angle), 0, MathF.Cos(angle)),
-            Spin = 2.5f + ((roll >> 32) & 0xFFFF) / 65536f * 3 + flat.Length() * 0.1f,
-            Velocity = thrown,
-            Flight = MathF.Sqrt(2 * MathF.Max(start.Y - host.Session.Walkability.GroundHeight(start.X, start.Z, start.Y) - HeadRestHeight,
-                0) / Debris.FallGravity),
+            Centre = body.Centre,
+            Body = body,
             Blood = c.BloodAmounts,
         };
         _heads.Add(head);
@@ -173,7 +156,54 @@ sealed class Decapitation(GameHost host)
     }
 
     /// <summary>
-    /// The heads, each placed where its fall has it now: the head bone along the drop, the whole head turned about it until it lands.
+    /// The body of a head cut at <paramref name="start"/> (its head bone) by a blow that throws at <paramref name="thrown"/>: thrown with that
+    /// speed and 3 to 7 units aside over its drop (the share of it a drop under <see cref="StandingDrop"/> is), tumbling over the way it flies,
+    /// faster the faster it goes, about an axis a little off (<see cref="Tilt"/>).
+    /// </summary>
+    HeadBody Thrown(Rendering.Characters.CharacterRenderer characters, long from, Vector3 start, Vector3 thrown, ulong roll)
+    {
+        ulong more = unchecked(roll * 0xD6E8FEB86659FD93UL) ^ (roll >> 32);
+        float Roll(ulong bits, int shift) => ((bits >> shift) & 0xFFFF) / 65536f;
+
+        var (frame, height) = HeadFrame(characters, from, start);
+        float drop = MathF.Max(start.Y - host.Session.Walkability.GroundHeight(start.X, start.Z, start.Y) - HeadRestHeight, 0);
+        var flat = new Vector2(thrown.X, thrown.Z);
+        float angle = flat.LengthSquared() > 1 ? MathF.Atan2(flat.Y, flat.X) : Roll(roll, 0) * MathF.Tau;
+        var way = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+        float reach = (3 + Roll(roll, 16) * 4) * MathF.Min(drop / StandingDrop, 1);
+        float flight = MathF.Max(MathF.Sqrt(2 * drop / Debris.FallGravity), 0.2f);
+
+        var over = Vector3.Cross(Vector3.UnitY, way) + way * ((Roll(more, 0) * 2 - 1) * Tilt) + Vector3.UnitY * ((Roll(more, 16) * 2 - 1) * Tilt);
+        float spin = 2.5f + Roll(roll, 32) * 3 + flat.Length() * 0.1f;
+        var weight = Weight with { X = (Roll(more, 32) * 2 - 1) * Weight.X };
+        var middle = start + Vector3.Transform(Middle * height, frame);
+
+        return new HeadBody(middle, frame, Half * height, weight * height, thrown + way * (reach / flight), Vector3.Normalize(over) * spin);
+    }
+
+    /// <summary>
+    /// A head's own axes as it was last drawn (x from ear to ear, y to the crown, z to the face) and its height from the head bone to the
+    /// crown, from its crown bone and its jaw's end; a rig without them has the head upright, a human's height.
+    /// </summary>
+    static (Quaternion Frame, float Height) HeadFrame(Rendering.Characters.CharacterRenderer characters, long key, Vector3 head)
+    {
+        var up = characters.BonePosition(key, "Bip01 HeadNub") is { } nub && Vector3.DistanceSquared(nub, head) > 0.01f
+            ? nub - head
+            : Vector3.UnitY * HumanHead;
+        var crown = Vector3.Normalize(up);
+        var jaw = (characters.BonePosition(key, "Bip01 JawNub") ?? characters.BonePosition(key, "Bip01 Jaw") ?? head + Vector3.UnitZ) - head;
+        var face = jaw - crown * Vector3.Dot(jaw, crown);
+        if (face.LengthSquared() < 1e-4f) face = Vector3.Cross(crown, MathF.Abs(crown.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ);
+
+        face = Vector3.Normalize(face);
+        var side = Vector3.Cross(crown, face);
+        var axes = new Matrix4x4(side.X, side.Y, side.Z, 0, crown.X, crown.Y, crown.Z, 0, face.X, face.Y, face.Z, 0, 0, 0, 0, 1);
+
+        return (Quaternion.CreateFromRotationMatrix(axes), up.Length());
+    }
+
+    /// <summary>
+    /// The heads, each placed where its body has it now: the held pose turned as the body is, its head bone carried along.
     /// </summary>
     internal void AddHeads(CharacterDrawList list)
     {
@@ -188,7 +218,7 @@ sealed class Decapitation(GameHost host)
         UpdateSpurts();
         if (_heads.Count == 0 || host.ActiveCharacters is not { } characters) return;
 
-        double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
+        double clock = host.Session.ShownTickPosition;
         float tick = (float)host.Session.Simulation.TickSeconds;
         foreach (var h in _heads)
         {
@@ -197,84 +227,47 @@ sealed class Decapitation(GameHost host)
             float t = double.IsNaN(h.Tick) ? 0 : MathF.Max(0, (float)((clock - h.Tick) * tick));
             MoveHead(h, characters, t);
 
-            var world = h.World * Matrix4x4.CreateTranslation(-h.Start) * Matrix4x4.CreateFromQuaternion(h.Turn)
-                * Matrix4x4.CreateTranslation(h.At);
-            list.Add(new CharacterInstance(h.Key, h.Look, h.At, 0, []) { World = world, FreezeFrom = h.From, Blood = h.Blood });
+            var at = h.Body.Carried(h.Start, h.Centre);
+            var world = h.World * Matrix4x4.CreateTranslation(-h.Start) * Matrix4x4.CreateFromQuaternion(h.Body.Turn)
+                * Matrix4x4.CreateTranslation(at);
+            list.Add(new CharacterInstance(h.Key, h.Look, at, 0, []) { World = world, FreezeFrom = h.From, Blood = h.Blood });
         }
     }
 
     /// <summary>
-    /// Moves a head on to <paramref name="t"/> seconds into its fall, in steps of at most <see cref="StepSeconds"/> and catching up at most
-    /// <see cref="CatchUp"/>, over what lies under it at the frame's start; set going first from where and how it was cut.
+    /// Moves a head's body on to <paramref name="t"/> seconds into its fall, in steps of at most <see cref="StepSeconds"/> and catching up at
+    /// most <see cref="CatchUp"/>, over what lies under it at the frame's start. Engine choice (the decapitation is Meitou's): a body of its
+    /// own over that one surface, not one in the physics scene.
     /// </summary>
     void MoveHead(FallingHead h, Rendering.Characters.CharacterRenderer characters, float t)
     {
-        if (!h.Started)
+        var body = h.Body;
+        if (body.Resting || t <= h.Time) return;
+
+        if (t > LongestFall)
         {
-            // Thrown with the blow's speed, and aside over the time of its drop.
-            var aside = (h.Aside - new Vector2(h.Start.X, h.Start.Z)) / MathF.Max(h.Flight, 0.2f);
-            (h.At, h.Speed, h.Started) = (h.Start, h.Velocity + new Vector3(aside.X, 0, aside.Y), true);
+            body.Resting = true;
+            return;
         }
 
-        if (h.Resting || t <= h.Time) return;
-
         h.Time = MathF.Max(h.Time, t - CatchUp);
-        float floor = SurfaceUnder(characters, new Vector2(h.At.X, h.At.Z), h) + HeadRestHeight;
-        while (h.Time < t && !h.Resting)
+        var (floor, facing) = SurfaceUnder(characters, new Vector2(body.Centre.X, body.Centre.Z), h);
+        while (h.Time < t && !body.Resting)
         {
             float dt = MathF.Min(StepSeconds, t - h.Time);
-            Step(h, dt, floor);
+            body.Step(dt, floor, facing);
             h.Time += dt;
         }
     }
 
     /// <summary>
-    /// One step of a head's motion over what lies <paramref name="floor"/> high under it: it falls and tumbles; a landing throws it back up with a
-    /// share of its speed and takes some of its speed across the ground; on the ground it rolls the way it goes, turning as a ball of its size
-    /// would, slowing until it rests. Engine choice (the decapitation is Meitou's): a ball over a height, not a body in the physics scene.
+    /// The top of what lies at (x, z) under the falling head <paramref name="head"/> and the way it faces: the ground (the walkable surface
+    /// below where it was cut: terrain, floor) with its slope, or the highest bone of a body lying there (one within <see cref="LyingBelow"/> of
+    /// the ground, as the renderer drew it last frame) plus that bone's thickness, level. Only what is below where the fall began counts (a head
+    /// cut from a body already down starts among its bones), and never its own corpse's neck and head, where it was cut. Engine choice: the
+    /// bodies are spheres round their bones, not their meshes or ragdoll shapes.
     /// </summary>
-    static void Step(FallingHead h, float dt, float floor)
-    {
-        h.Speed.Y -= Debris.FallGravity * dt;
-        h.At += h.Speed * dt;
-        var across = new Vector2(h.Speed.X, h.Speed.Z);
-        bool down = h.At.Y <= floor;
-        if (down)
-        {
-            h.At.Y = floor;
-            if (h.Speed.Y < -BounceLeast)
-            {
-                h.Speed.Y *= -Bounce;
-                across *= 1 - LandingGrip;
-                h.Spin *= TumbleKept;
-            }
-            else
-            {
-                h.Speed.Y = 0;
-                float speed = across.Length(), slowed = MathF.Max(speed - RollSlowing * dt, 0);
-                across = speed > 1e-4f ? across * (slowed / speed) : Vector2.Zero;
-                if (slowed < RestSpeed) (across, h.Resting) = (Vector2.Zero, true);
-            }
-
-            (h.Speed.X, h.Speed.Z) = (across.X, across.Y);
-        }
-
-        // In the air it tumbles as it was cut; on the ground it turns about the axis across its way, by the ground it covers.
-        float rolling = across.Length();
-        var (axis, turn) = down && h.Speed.Y == 0
-            ? (rolling > 1e-4f ? new Vector3(across.Y, 0, -across.X) / rolling : h.Axis, rolling / HeadRestHeight * dt)
-            : (h.Axis, h.Spin * dt);
-        if (turn != 0) h.Turn = Quaternion.Normalize(Quaternion.Concatenate(h.Turn, Quaternion.CreateFromAxisAngle(axis, turn)));
-    }
-
-    /// <summary>
-    /// The top of what lies at (x, z) under the falling head <paramref name="head"/>: the ground (the walkable surface below where it was cut:
-    /// terrain, floor), or the highest bone of a body lying there (one within <see cref="LyingBelow"/> of the ground, as the renderer drew it last
-    /// frame) plus that bone's thickness. Only what is below where the fall began counts (a head cut from a body already down starts among its
-    /// bones), and never its own corpse's neck and head, where it was cut. Engine choice: the bodies are spheres round their bones, not their meshes
-    /// or ragdoll shapes.
-    /// </summary>
-    float SurfaceUnder(Rendering.Characters.CharacterRenderer characters, Vector2 at, FallingHead head)
+    (float Height, Vector3 Facing) SurfaceUnder(Rendering.Characters.CharacterRenderer characters, Vector2 at, FallingHead head)
     {
         float ground = host.Session.Walkability.GroundHeight(at.X, at.Y, head.Start.Y), top = ground;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
@@ -291,7 +284,22 @@ sealed class Decapitation(GameHost host)
                 if (surface + HeadRestHeight < head.Start.Y) top = MathF.Max(top, surface);
             }
         }
-        return top;
+
+        return top > ground ? (top, Vector3.UnitY) : (ground, Slope(at, head.Start.Y));
+    }
+
+    /// <summary>
+    /// The way the ground faces at (x, z), from its heights <see cref="SlopeSpan"/> to each side; up where it steps by more than a slope
+    /// does there (a floor's edge, a wall's foot).
+    /// </summary>
+    Vector3 Slope(Vector2 at, float from)
+    {
+        var walk = host.Session.Walkability;
+        float east = walk.GroundHeight(at.X + SlopeSpan, at.Y, from) - walk.GroundHeight(at.X - SlopeSpan, at.Y, from);
+        float north = walk.GroundHeight(at.X, at.Y + SlopeSpan, from) - walk.GroundHeight(at.X, at.Y - SlopeSpan, from);
+        if (MathF.Abs(east) > 2 * SlopeSpan || MathF.Abs(north) > 2 * SlopeSpan) return Vector3.UnitY;
+
+        return Vector3.Normalize(new Vector3(-east, 2 * SlopeSpan, -north));
     }
 
     #endregion
@@ -383,7 +391,7 @@ sealed class Decapitation(GameHost host)
     void UpdateSpurts()
     {
         if (_spurts.Count == 0) return;
-        double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
+        double clock = host.Session.ShownTickPosition;
         float tick = (float)host.Session.Simulation.TickSeconds;
         for (int i = _spurts.Count - 1; i >= 0; i--)
         {

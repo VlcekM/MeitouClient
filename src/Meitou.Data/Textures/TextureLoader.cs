@@ -53,7 +53,15 @@ public static class TextureLoader
     public static RgbaImage LoadImage(byte[] bytes)
     {
         StbImage.stbi_set_flip_vertically_on_load(0);
-        var image = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
-        return new RgbaImage(image.Width, image.Height, image.Data);
+
+        try
+        {
+            var image = ImageResult.FromMemory(bytes, ColorComponents.RedGreenBlueAlpha);
+            return new RgbaImage(image.Width, image.Height, image.Data);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidDataException(e.Message, e);
+        }
     }
 }

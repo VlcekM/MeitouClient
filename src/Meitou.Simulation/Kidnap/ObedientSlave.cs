@@ -112,7 +112,7 @@ public static class ObedientSlave
     /// </summary>
     static void ObeyAgain(CharacterCold cold)
     {
-        cold.Orders |= CharacterOrders.Jobs;
+        Orders.SetJobs(cold, true);
         DecisionSystem.Replan(cold);
     }
 

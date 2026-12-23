@@ -123,6 +123,21 @@ public sealed class SavedPlatoon
     /// </summary>
     public required SavePlatoon Source { get; init; }
     /// <summary>
+    /// Cached result of checking <see cref="Source"/>'s <c>separated</c> hand (0: unknown, 1: false, 2: true).
+    /// </summary>
+    byte _splitOff;
+    /// <summary>
+    /// Whether <see cref="Source"/>'s record holds a non-null <c>separated</c> hand (cached on first read).
+    /// </summary>
+    internal bool SplitOff
+    {
+        get
+        {
+            if (_splitOff == 0) _splitOff = Meitou.Data.Save.Hand.Read(Source.Record, "separated").IsNull ? (byte)1 : (byte)2;
+            return _splitOff == 2;
+        }
+    }
+    /// <summary>
     /// The save's platoon name.
     /// </summary>
     public string Name => Source.Name;
@@ -207,6 +222,11 @@ public sealed class SavedPlatoon
     /// </summary>
     bool _savedAiRead;
     /// <summary>
+    /// The clans' characters its contract names as mission target and employer, from the clans' sidecar, set when it is registered
+    /// (<see cref="SavedPopulation.Register"/>): the original's files cannot name a clan's character, so the record holds the null handle.
+    /// </summary>
+    internal (Hand Target, Hand Employer) ClanContract { get; set; } = (Hand.Null, Hand.Null);
+    /// <summary>
     /// What its squad remembered when it last left the world (<see cref="MemorySet"/>; else the record's keys are the memory, read when its squad is
     /// made).
     /// </summary>
@@ -224,7 +244,7 @@ public sealed class SavedPlatoon
     {
         if (Volatile.Read(ref _savedAiRead)) return _savedAi;
 
-        var read = AiSave.Read(Source.Record);
+        var read = AiSave.WithClanContract(AiSave.Read(Source.Record), ClanContract);
         _savedAi = read;
         Volatile.Write(ref _savedAiRead, true);
         return read;
@@ -292,6 +312,16 @@ public sealed class SavedPopulation
     /// </summary>
     public Dictionary<(int C, int I), CharacterId> Spawned { get; } = [];
     /// <summary>
+    /// Cross-file carries by full character handle, including serials.
+    /// </summary>
+    public IReadOnlyDictionary<Hand, (Hand Partner, bool Carrier)>? ClanCarries { get; set; }
+
+    /// <summary>
+    /// The member who brought each tagged character when accepting a faction invite.
+    /// </summary>
+    internal IReadOnlyDictionary<Hand, string>? JoinedWith { get; set; }
+
+    /// <summary>
     /// The clan-owned slaves the clans' sidecar names, by the slave's handle (container and slot): the owning clan's faction number and the owner
     /// character's handle (<see cref="ClanSave"/>; the original's files cannot name a clan).
     /// </summary>
@@ -300,6 +330,32 @@ public sealed class SavedPopulation
     /// What squads remember of the clans, by platoon record id, from the clans' sidecar: the rows are merged into the memory read from the platoon.
     /// </summary>
     public Dictionary<string, List<Dialogue.SquadMemoryData.FactionItem>> ClanMemory { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Per-clan dialogue locks held on NPCs, by character handle (container and slot), from the clans' sidecar.
+    /// </summary>
+    public Dictionary<(int C, int I), List<(int Ordinal, string Dialogue, bool Locked)>> ClanDialogueLocks { get; } = [];
+    /// <summary>
+    /// The contracts' mission targets and employers that are clans' characters, by platoon record id, from the clans' sidecar (the record's keys
+    /// hold the null handle).
+    /// </summary>
+    public Dictionary<string, (Hand Target, Hand Employer)> ClanContracts { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The clans' characters a platoon record's contract names as its mission target and employer (<see cref="ClanContracts"/>; null handles when
+    /// none).
+    /// </summary>
+    public (Hand Target, Hand Employer) ClanContractOf(FcsRecord platoon) =>
+        ClanContracts.GetValueOrDefault(platoon.StringId, (Hand.Null, Hand.Null));
+
+    /// <summary>
+    /// Keeps a save's NPC platoon the world made (<see cref="Platoons"/>, <see cref="ByName"/>), with the clans' characters its contract names.
+    /// </summary>
+    internal void Register(SavedPlatoon sp)
+    {
+        sp.ClanContract = ClanContractOf(sp.Source.Record);
+        Platoons.Add(sp);
+        ByName[sp.Name] = sp;
+    }
 
     /// <summary>
     /// The character a handle of the save names, when it is in the world (null otherwise).
@@ -360,6 +416,17 @@ public sealed class SavedPopulation
     }
 
     /// <summary>
+    /// Applies the per-clan dialogue locks saved in the clans' sidecar for <paramref name="sc"/> onto <paramref name="cold"/>.
+    /// </summary>
+    public void ApplyClanDialogueLocks(SaveCharacter sc, CharacterCold cold)
+    {
+        if (!ClanDialogueLocks.TryGetValue((sc.Handle.C, sc.Handle.I), out var locks)) return;
+
+        var map = cold.ClanDialogueLocks ??= new(Dialogue.DialogueSystem.ClanKeyComparer);
+        foreach (var (ordinal, dialogue, locked) in locks) map[(ordinal, dialogue)] = locked;
+    }
+
+    /// <summary>
     /// The save's nests in list order: the wild layout takes them before rolling more (empty: none, e.g. a Meitou save from before nests were
     /// written).
     /// </summary>
@@ -387,10 +454,23 @@ public sealed class SavedPopulation
     /// </summary>
     public Dictionary<(int C, int CS), int> TownSites { get; } = [];
     /// <summary>
-    /// Platoon handles (container and serial) to the world's platoon made for them, for the war states' <c>p&lt;i&gt;</c> and <c>leader
-    /// c&lt;i&gt;</c>.
+    /// Platoon handles (container and serial) to the world's platoon made for them, town and wild alike (<c>SaveLoader.AddPlatoon</c>); read
+    /// through <see cref="PlatoonOf(World, ValueTuple{int, int}, bool)"/>.
     /// </summary>
     public Dictionary<(int C, int CS), int> PlatoonIds { get; } = [];
+
+    /// <summary>
+    /// The world's platoon a save's platoon handle (container and serial) names; null when the load made none for it, or when it is a wild stand-in
+    /// and <paramref name="wild"/> is false (for what the live rules never let be wild: a campaign's member, a split's parent, a slave squad's
+    /// master). The one way to read a saved platoon handle; never index <see cref="PlatoonIds"/> directly.
+    /// </summary>
+    public Platoon? PlatoonOf(World world, (int C, int CS) key, bool wild = true) =>
+        PlatoonIds.TryGetValue(key, out int id) && world.Platoons.Find(id) is { } p && (wild || !p.Wild) ? p : null;
+
+    /// <summary>
+    /// <see cref="PlatoonOf(World, ValueTuple{int, int}, bool)"/> for a handle; null for a null handle.
+    /// </summary>
+    public Platoon? PlatoonOf(World world, Data.Save.Hand hand, bool wild = true) => hand.IsNull ? null : PlatoonOf(world, (hand.C, hand.Cs), wild);
     /// <summary>
     /// The player platoons' handles (container and serial) to the squad each was loaded as.
     /// </summary>
@@ -532,13 +612,16 @@ internal static class SavedCharacters
         // The shave the character will have (SlaveSave.Read): the saved one, else the record's when it has no state record.
         bool? shaved = sc.GameState is { } state ? state.Bools.GetValueOrDefault(SlaveSave.ShavedKey) : null;
 
-        if (sc.Inventory is not null && appearances is { } source && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial) is { } kit)
+        if (sc.Inventory is not null && appearances is { } source
+            && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, null) is { } kit)
         {
-            SavedKit.SetLimbs(kit, medical, data.Db);
+            SavedKit.SetLimbs(kit, medical, data.Db, null);
             look = source.Create(sc.RecordId, kit, shaved);
         }
 
-        look ??= appearances?.Create(sc.RecordId, ownerId.Length > 0 ? ownerId : null, serial);
+        look ??= record.Type == FcsRecordType.AnimalCharacter && race is not null
+            ? appearances?.Create(sc.RecordId, ownerId.Length > 0 ? ownerId : null, serial, null, race.StringId)
+            : appearances?.Create(sc.RecordId, ownerId.Length > 0 ? ownerId : null, serial);
 
         // With no saved items the look's clothes (rolled, or none for an empty INVENTORY_STATE) go on the saved body and face (the
         // CHARACTER_APPEARANCE holds the whole look).
@@ -549,7 +632,7 @@ internal static class SavedCharacters
 
             if (worn is not null)
             {
-                SavedKit.SetLimbs(worn, medical, data.Db);
+                SavedKit.SetLimbs(worn, medical, data.Db, null);
                 look = again.Create(sc.RecordId, worn, shaved) ?? look;
             }
         }
@@ -626,6 +709,7 @@ internal static class SavedCharacters
 
         // A look kept from before (a platoon back in the world) or rolled without a saved appearance shows the shave the character has.
         assembly.MatchShave(cold);
+        if (cold.HiddenSlots is { Count: > 0 }) assembly.RefreshLook(cold);
 
         // What it holds that was stolen (the save's `ownedby`).
         if (cold.Inventory is { } carried) context.NoteOwners(carried, faction, data);
@@ -681,14 +765,23 @@ internal static class SavedCharacters
         CrimeSave.Read(sc.GameState, cold);
         FormerVendorSave.Read(sc.GameState, cold);
         FormerUniqueSave.Read(sc.GameState, cold);
+        StrippedGearSave.Read(sc.GameState, cold);
         SlaveSave.Read(sc.GameState, cold, data);
+        cold.SetHiddenSlots(SavedKit.ReadHiddenSlots(sc.GameState));
         context.ApplyClanSlave(sc, cold);
+
+        if (cold.IsPlayer && context.JoinedWith?.GetValueOrDefault(sc.Handle) is { } member
+            && Factions.ClanMembership.FactionOfSavedMember(world, member)?.Index == cold.Faction)
+        {
+            cold.JoinedWith = member;
+        }
 
         // Without a state record the shave is the CHARACTER's own, as a new character's (CharacterAssembly.Attach).
         if (sc.GameState is null && data.Db.Find(sc.RecordId) is { Type: FcsRecordType.Character } made)
             cold.Shaved = made.GetBool("shaved");
 
         DialogueSave.Read(sc.GameState, cold);
+        context.ApplyClanDialogueLocks(sc, cold);
         if (cold.IsPlayer && sc.GameState is { } orders) Orders.Read(orders, cold);
 
         // The loader turns the saved toggles back on through setStandingOrder, and Hold's sets the hold point to where the character stands.
@@ -720,6 +813,12 @@ internal static class SavedCharacters
         {
             cold.Save.CarryPartner = Hand.Read(carry, "carrying");
             cold.Save.CarryIsCarrier = carry.Bools.GetValueOrDefault("carrying");
+
+            if (cold.Save.CarryPartner.IsNull && context.ClanCarries?.TryGetValue(sc.Handle, out var savedCarry) == true)
+            {
+                cold.Save.CarryPartner = savedCarry.Partner;
+                cold.Save.CarryIsCarrier = savedCarry.Carrier;
+            }
         }
     }
 

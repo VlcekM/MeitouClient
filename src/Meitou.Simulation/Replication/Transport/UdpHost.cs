@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using LiteNetLib;
+using Meitou.Online;
 
 namespace Meitou.Simulation.Replication.Transport;
 
@@ -67,7 +68,7 @@ sealed class UdpHost : IDisposable
     {
         _options = options;
         _accepting = accepting;
-        _manager = new NetManager(CreateListener());
+        _manager = new NetManager(CreateListener()) { UnconnectedMessagesEnabled = accepting };
         Configure(_manager, options);
     }
 
@@ -106,6 +107,7 @@ sealed class UdpHost : IDisposable
         listener.NetworkReceiveEvent += OnNetworkReceive;
         listener.DeliveryEvent += OnMessageDelivered;
         listener.NetworkLatencyUpdateEvent += OnLatencyUpdate;
+        listener.NetworkReceiveUnconnectedEvent += OnUnconnectedMessage;
         return listener;
     }
 
@@ -114,11 +116,27 @@ sealed class UdpHost : IDisposable
     #region Listening
 
     /// <summary>
-    /// Binds the sockets to <paramref name="port"/> (0: any free port) on every address and starts the library's threads.
+    /// Binds the sockets to <paramref name="port"/> (0: any free port) on <paramref name="bind"/> (a specific address,
+    /// <see cref="Transports.SpecificBind"/>; null: every address) and starts the library's threads. A bound host is IPv4 only: the library
+    /// always opens an IPv4 socket and says nothing when an IPv6 bind fails, so an IPv6 address is refused.
     /// </summary>
-    public void Listen(int port)
+    public void Listen(int port, IPAddress? bind)
     {
-        if (!_manager.Start(port)) throw new IOException($"cannot open UDP port {port}");
+        if (bind is { AddressFamily: AddressFamily.InterNetworkV6 }) throw new ArgumentException($"a UDP listener binds an IPv4 address, not {bind}");
+        if (Start(port, bind)) return;
+
+        throw new IOException(bind is null ? $"cannot open UDP port {port}" : $"cannot open UDP port {port} on {bind}");
+    }
+
+    /// <summary>
+    /// Starts the manager on <paramref name="port"/> at <paramref name="bind"/> (null: every address, IPv6 too); false when the port cannot be bound.
+    /// </summary>
+    bool Start(int port, IPAddress? bind)
+    {
+        if (bind is null) return _manager.Start(port);
+
+        _manager.IPv6Enabled = false;
+        return _manager.Start(bind, IPAddress.IPv6Any, port);
     }
 
     /// <summary>
@@ -147,6 +165,33 @@ sealed class UdpHost : IDisposable
 
     #endregion
 
+    #region Server query
+
+    /// <summary>
+    /// How many questions are answered.
+    /// </summary>
+    readonly QueryBudget _queryBudget = new();
+
+    /// <summary>
+    /// What a listener says of its server to anyone who asks without connecting (<see cref="ServerQuery"/>, docs/replication.md "Server list");
+    /// null, or a null answer: questions are not answered. Called on the library's threads.
+    /// </summary>
+    public Func<ServerInfo?>? Query { get; set; }
+
+    /// <summary>
+    /// A datagram from no peer: a server question is answered with what <see cref="Query"/> says, to the address it came from. The answer is never
+    /// longer than the question (<see cref="ServerQuery.PayloadBytes"/>).
+    /// </summary>
+    void OnUnconnectedMessage(IPEndPoint remote, NetPacketReader reader, UnconnectedMessageType type)
+    {
+        if (type != UnconnectedMessageType.BasicMessage || Query is not { } query) return;
+        if (!ServerQuery.TryReadRequest(reader.GetRemainingBytesSpan(), out ulong nonce) || !_queryBudget.Take(remote.Address)) return;
+
+        if (query() is { } info) _manager.SendUnconnectedMessage(ServerQuery.Reply(nonce, info), remote);
+    }
+
+    #endregion
+
     #region Connecting
 
     /// <summary>
@@ -156,10 +201,21 @@ sealed class UdpHost : IDisposable
     public async Task<UdpConnection> ConnectAsync(string host, int port, CancellationToken cancel)
     {
         var address = await Resolve(host, cancel).ConfigureAwait(false);
-        Listen(0);
+        Listen(0, ClientBind(address));
         _manager.Connect(new IPEndPoint(address, port), ConnectionKey);
 
         return await _connecting.Task.WaitAsync(_options.ConnectTimeout + TimeSpan.FromSeconds(1), cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Where a client's sockets bind to reach <paramref name="server"/>: the loopback address of its family for a server on this machine, so the
+    /// client opens nothing to the network (and Windows Firewall does not ask about it); null (every address) for any other server.
+    /// </summary>
+    static IPAddress? ClientBind(IPAddress server)
+    {
+        if (!IPAddress.IsLoopback(server)) return null;
+
+        return server.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
     }
 
     /// <summary>
@@ -167,7 +223,7 @@ sealed class UdpHost : IDisposable
     /// </summary>
     static async Task<IPAddress> Resolve(string host, CancellationToken cancel)
     {
-        if (IPAddress.TryParse(host, out var literal)) return literal;
+        if (IPAddress.TryParse(host, out var literal)) return literal.IsIPv4MappedToIPv6 ? literal.MapToIPv4() : literal;
 
         var addresses = await Dns.GetHostAddressesAsync(host, cancel).ConfigureAwait(false);
         return addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)

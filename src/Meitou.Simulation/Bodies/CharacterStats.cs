@@ -249,6 +249,29 @@ public sealed class CharacterStats
     }
 
     /// <summary>
+    /// Whether <paramref name="cached"/> matches <see cref="ToArray"/> element-by-element without allocating.
+    /// </summary>
+    internal bool MatchesStored(float[] cached) => cached.AsSpan().SequenceEqual(_values);
+
+    /// <summary>
+    /// Whether <paramref name="cached"/> matches <see cref="ToEffectiveArray"/> element-by-element without allocating.
+    /// </summary>
+    internal bool MatchesEffective(float[] cached)
+    {
+        if (cached.Length != _values.Length) return false;
+        if (_modifiers is null && _terms is not { AnyStat: true }) return cached.AsSpan().SequenceEqual(_values);
+        if (cached[0] != _values[0]) return false;
+
+        for (int i = 1; i < _values.Length; i++)
+        {
+            float expected = StatsInfo.StorageOf((StatsEnumerated)i) == (StatsEnumerated)i ? Value((StatsEnumerated)i) : _values[i];
+            if (cached[i] != expected) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// A copy of the stored values by stat number (no modifiers).
     /// </summary>
     public float[] ToArray() => (float[])_values.Clone();
@@ -288,13 +311,14 @@ public sealed class CharacterStats
     public float Gain(StatsEnumerated stat, float amount, float cap = XpCap) => Gain(stat, amount, cap, ExperienceSource.Other);
 
     /// <summary>
-    /// <see cref="Gain(StatsEnumerated, float, float)"/> for one of the game's own gains, which the code mods' experience filters see as
-    /// <paramref name="source"/>.
+    /// <see cref="Gain(StatsEnumerated, float, float)"/> as <paramref name="source"/>, which the code mods' experience filters see: the game's own
+    /// gains pass theirs, and a mod passes the one its gain is (<see cref="ExperienceSource.Work"/> for a cook at a stove, a trainer at a post).
+    /// Engine API, not in the original.
     /// </summary>
-    internal float Gain(StatsEnumerated stat, float amount, float cap, ExperienceSource source)
+    public float Gain(StatsEnumerated stat, float amount, float cap, ExperienceSource source)
     {
         var s = StatsInfo.StorageOf(stat);
-        if (s == StatsEnumerated.None) return Bodies.ModSkills.Of(stat)?.Gain(this, amount, cap) ?? 0;
+        if (s == StatsEnumerated.None) return Bodies.ModSkills.Of(stat)?.Gain(this, amount, cap, source) ?? 0;
         float value = _values[(int)s];
         if (float.IsNaN(value)) return value;
         var (filtered, top) = Filtered(stat, value, Rated(s, value, amount, cap), cap, source);
@@ -324,12 +348,13 @@ public sealed class CharacterStats
     }
 
     /// <summary>
-    /// A core gain's amount and curve top after the code mods' experience filters (<see cref="IExperienceFilter"/>), the amount held as
+    /// A core gain's amount and curve top (a code mod's skill's too, at its level) after the code mods' experience filters
+    /// (<see cref="IExperienceFilter"/>), the amount held as
     /// <see cref="Rated"/> holds the rate: to the core's limit, and with no raise for a stat at or past the top the filters left. Only an amount in
     /// the core's range (above 0, at most its limit) is asked: the core adds nothing for any other, and a filter cannot bring one back. The amount
     /// and cap themselves without a filter.
     /// </summary>
-    (float Amount, float Cap) Filtered(StatsEnumerated stat, float value, float amount, float cap, ExperienceSource source)
+    internal (float Amount, float Cap) Filtered(StatsEnumerated stat, float value, float amount, float cap, ExperienceSource source)
     {
         if (_xpWorld is null || !(amount > 0 && amount <= MaxCoreGain)) return (amount, cap);
 

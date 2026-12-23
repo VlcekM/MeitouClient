@@ -35,8 +35,9 @@ namespace Meitou.Game.DevTools;
 /// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
 /// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
 /// first selected: it adds it to the player's faction and active squad when it has a dialogue line that makes it join and the squad has room, then
-/// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the five debug switches (Gigachad mode, Auto heal,
-/// Move instantly, One-punch man mode, No stumbling; they apply to player characters, the hits they land or take, or player-issued moves) and Guard
+/// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the
+/// eight debug switches (Gigachad mode, Auto heal, Move instantly, One-punch man mode, No stumbling, 1s build, Free building, 1s craft; they apply
+/// to player characters, the hits they land or take, player-issued moves, their build and craft work, or their sites' materials) and Guard
 /// (<see cref="DebugGuard"/>: kills hostiles within 30 m of the lead and heals the player's characters; it switches itself off when a game loads).
 /// "Teleport on map" is a switch too: while on, a click on the open map sends the selected characters there. Clear bounties clears the selected
 /// characters' (else every player character's), all or one faction's.
@@ -154,11 +155,6 @@ sealed class DebugMenu(GameHost host)
         Recruit,
 
         /// <summary>
-        /// Opens the faction relations sub-view.
-        /// </summary>
-        FactionRelations,
-
-        /// <summary>
         /// Sets the targets' hunger to the typed HUD value.
         /// </summary>
         SetHunger,
@@ -172,6 +168,52 @@ sealed class DebugMenu(GameHost host)
         /// Resuscitates dead targets back to life and restores their squad and unique state.
         /// </summary>
         Resuscitate,
+
+        /// <summary>
+        /// Switches "1s build": a player character's build work finishes a site in a second.
+        /// </summary>
+        FastBuild,
+
+        /// <summary>
+        /// Switches "1s craft": a player character's work at a crafting bench makes an item in a second.
+        /// </summary>
+        FastCraft,
+
+        /// <summary>
+        /// Discovers every town on the map.
+        /// </summary>
+        DiscoverTowns,
+
+        /// <summary>
+        /// Switches "Free building": the faction's sites need no materials.
+        /// </summary>
+        FreeBuild,
+
+        /// <summary>
+        /// Removes eligible corpses and severed limbs on the ground.
+        /// </summary>
+        ClearCorpses,
+
+        /// <summary>
+        /// Switches "Hide player name": hides this admin seat's player name from overhead nametags and co-selector labels, and its clan's name
+        /// tags from other players.
+        /// </summary>
+        HideName,
+
+        /// <summary>
+        /// Switches "Control NPCs": allows this admin seat to select and issue orders to non-player characters, including hostile NPCs.
+        /// </summary>
+        ControlNpcs,
+
+        /// <summary>
+        /// Includes dead player characters in the next clear.
+        /// </summary>
+        IncludePlayerCorpses,
+
+        /// <summary>
+        /// Forces the world's weather to the picked WEATHER record, or returns to the region schedule.
+        /// </summary>
+        Weather,
     }
 
     /// <summary>
@@ -182,7 +224,8 @@ sealed class DebugMenu(GameHost host)
         "Teleport selected here", "Spawn NPC (hostile)", "Give item (name x5 q80)", "Money (+/- cats)", "Heal", "Heal fully (restore limbs)",
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
-            "Explode on click", "Recruit", "Faction relations", "Set hunger (1-300)", "Remove limb", "Resuscitate",
+            "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate", "1s build", "1s craft", "Discover all towns",
+            "Free building", "Clear corpses & limbs", "Hide player name", "Control NPCs", "    Include player corpses", "Weather",
     ];
 
     /// <summary>
@@ -198,7 +241,12 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     DebugCategory[] DebugCategories()
     {
-        var worldRows = new List<int> { (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc };
+        var worldRows = new List<int>
+        {
+            (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns,
+            (int)DebugRow.ClearCorpses, (int)DebugRow.IncludePlayerCorpses, (int)DebugRow.Weather,
+        };
+
         var tools = new List<int>();
         var overlays = new List<int>();
         if (DebugToolsOn && !OnServer)
@@ -210,6 +258,7 @@ sealed class DebugMenu(GameHost host)
                 int row = host.Modding.DebugRowCount + t;
                 switch (DebugTools[t].Section)
                 {
+                    case "Christmas": break;
                     case "World": worldRows.Add(row); break;
                     case "Overlays": overlays.Add(row); break;
                     default: tools.Add(row); break;
@@ -223,14 +272,24 @@ sealed class DebugMenu(GameHost host)
             new("Items", [], Open: OpenItemsWindow),
             new("Spawn", [], Open: OpenSpawnWindow),
             new("Research", [], Open: OpenResearchWindow),
-            new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations]),
+            new("Relations", [], Open: OpenRelationsWindow),
+            new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money]),
             new("World / Spawn", [.. worldRows]),
             new("Combat", [(int)DebugRow.Damage, (int)DebugRow.RemoveLimb, (int)DebugRow.ForceHits, (int)DebugRow.DamageMultiplier,
                 (int)DebugRow.ExplodeLevel, (int)DebugRow.Explode, (int)DebugRow.ExplodeClick]),
             new("Cheats", [(int)DebugRow.StatsTo1000, (int)DebugRow.OnePunch, (int)DebugRow.AutoHeal, (int)DebugRow.Heal,
                 (int)DebugRow.HealFully, (int)DebugRow.Resuscitate, (int)DebugRow.SetHunger, (int)DebugRow.Guard, (int)DebugRow.InstantMove,
-                (int)DebugRow.NoStumble, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
+                (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft, (int)DebugRow.HideName,
+                (int)DebugRow.ControlNpcs, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
+        if (host.Session.MayCheat && host.Config.ChristmasMask != 0 && host.Session.CurrentSnapshot.Rules.Christmas.Has(ChristmasState.Sleigh))
+        {
+            var rows = Enumerable.Range(0, DebugTools.Length)
+                .Where(i => DebugTools[i].Section == "Christmas")
+                .Select(i => host.Modding.DebugRowCount + i);
+            categories.Add(new(Loc.Tr("Christmas"), [.. rows]));
+        }
+
         if (OnServer) return ServerCategories(categories);
 
         if (host.Modding.DebugRowCount > DebugLabels.Length)
@@ -298,18 +357,24 @@ sealed class DebugMenu(GameHost host)
     internal readonly List<string> DebugFields = ["", "", "", "1000", "", "", "20", "", "1", "", "", ""];
 
     /// <summary>
+    /// Give Item matches for the original text, including any quantity and quality suffix.
+    /// </summary>
+    string[]? _itemMatches;
+
+    /// <summary>
+    /// Current position in the Give Item matches.
+    /// </summary>
+    int _itemMatch;
+
+    /// <summary>
     /// The record each typed name means, by whether a character is wanted and the text; null when none matches.
     /// </summary>
     readonly Dictionary<(bool Character, string Text), (string Id, string Name)?> _debugMatches = [];
 
     /// <summary>
-    /// The Faction relations row's sub-view: a faction, then its relation with every other one.
-    /// </summary>
-    readonly DebugRelationsEditor _relationsEditor = new(host);
-
-    /// <summary>
-    /// The menu is open; opening it shows the categories again. It only opens and shows with a game loaded to the world
-    /// (<see cref="DebugMenuAvailable"/>); a load between scenes closes it (<see cref="SceneTransitions.StartSceneLoad"/>), so it does not come back after one.
+    /// The menu is open; opening it shows the categories again (or the title scene switcher on the Meitou main menu). It only opens and shows with
+    /// a game loaded to the world or on the live title screen (<see cref="DebugMenuAvailable"/>); a load between scenes closes it
+    /// (<see cref="SceneTransitions.StartSceneLoad"/>), so it does not come back after one.
     /// </summary>
     internal bool DebugMenuOpen
     {
@@ -317,17 +382,46 @@ sealed class DebugMenu(GameHost host)
         set
         {
             _debugMenuOpen = value && DebugMenuAvailable;
-            if (!_debugMenuOpen) return;
+            if (!_debugMenuOpen)
+            {
+                _titleScenes.Reset();
+                return;
+            }
+            if (OnTitle)
+            {
+                _titleScenes.Open();
+                return;
+            }
             _category = -1;
             DebugParts = null;
         }
     }
 
     /// <summary>
-    /// The menu can be shown: a game is loaded to the world (not the title, not a loading screen). On a server's client it shows the admin login
-    /// (<see cref="DebugAdminLogin"/>) until the server makes the connection an admin's, then the cheats that run on the server.
+    /// The menu can be shown: a game is loaded to the world, or the Meitou main menu's live title screen is visible (not a loading screen). On a
+    /// server's client it shows the admin login (<see cref="DebugAdminLogin"/>) until the server makes the connection an admin's, then the cheats
+    /// that run on the server.
     /// </summary>
-    internal bool DebugMenuAvailable => !host.Player.TitleOpen && !host.Transitions.Covered;
+    internal bool DebugMenuAvailable => !host.Transitions.Covered && (!host.Player.TitleOpen || host.TitleScreen.TitleVisible);
+
+    /// <summary>
+    /// Whether the F10 menu is currently showing the main menu's title scene switcher.
+    /// </summary>
+    bool OnTitle => host.Player.TitleOpen && host.TitleScreen.TitleVisible;
+
+    /// <summary>
+    /// Closes an expanded popup inside the menu (such as the title scene dropdown) on an outside click; true when one was closed.
+    /// </summary>
+    internal bool ClosePopup() => OnTitle && _titleScenes.CloseDropdown();
+
+    /// <summary>
+    /// The debug menu key (F10, rebindable to a key or a mouse button): opens the menu, or closes it.
+    /// </summary>
+    internal void ToggleMenu()
+    {
+        DebugMenuOpen = !DebugMenuOpen;
+        DebugParts = null;
+    }
 
     /// <summary>
     /// Whether this game plays on a server (a replica, no world of its own): the cheats go to the server as an admin's commands, and the rows that need
@@ -336,15 +430,19 @@ sealed class DebugMenu(GameHost host)
     bool OnServer => host.Replica is not null;
 
     /// <summary>
-    /// The cheat rows that need what only a world in hand has (Force hits: the first target's body parts; Faction relations: the relation table), left
-    /// out on a server's client.
+    /// The cheat rows that need what only a world in hand has (Force hits: the first target's body parts), left out on a server's client.
     /// </summary>
-    static readonly HashSet<int> NeedsLocalWorld = [(int)DebugRow.ForceHits, (int)DebugRow.FactionRelations];
+    static readonly HashSet<int> NeedsLocalWorld = [(int)DebugRow.ForceHits];
 
     /// <summary>
     /// The admin login shown instead of the menu on a server's client that is not an admin.
     /// </summary>
     readonly DebugAdminLogin _login = new(host);
+
+    /// <summary>
+    /// The main menu's F10 title scene switcher.
+    /// </summary>
+    readonly TitleSceneMenu _titleScenes = new(host);
 
     /// <summary>
     /// The open flag behind <see cref="DebugMenuOpen"/>.
@@ -365,6 +463,11 @@ sealed class DebugMenu(GameHost host)
     /// The highlighted row of the open category.
     /// </summary>
     int _debugRow;
+
+    /// <summary>
+    /// One-use opt-in for the current visit to World.
+    /// </summary>
+    bool _includePlayerCorpses;
 
     /// <summary>
     /// The status line: the last action's result.
@@ -388,6 +491,7 @@ sealed class DebugMenu(GameHost host)
     {
         get
         {
+            if (OnTitle) return _titleScenes.CurrentLabel;
             var categories = DebugCategories();
             if (categories.Length == 0) return "";
             int at = _category >= 0 && _category < categories.Length ? _category : Math.Clamp(_categoryCursor, 0, categories.Length - 1);
@@ -398,7 +502,7 @@ sealed class DebugMenu(GameHost host)
     /// <summary>
     /// The status line (the photo and agent tools read it).
     /// </summary>
-    internal string DebugStatus => _login.Shown ? _login.Status : _debugStatus;
+    internal string DebugStatus => OnTitle ? _titleScenes.Status : _login.Shown ? _login.Status : _debugStatus;
 
     /// <summary>
     /// Whether the menu shows the admin login (a server's client that is not an admin) instead of the cheats.
@@ -407,7 +511,8 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// The open row's sub-list (Enter or Right opens it, Esc or Left closes it). Damage and Force hits: "Random" or "Off", then the first target's
-    /// parts as (template id, name); Clear bounties: "All factions", then each faction with a bounty as (faction index, name and total).
+    /// parts as (template id, name); Clear bounties: "All factions", then each faction with a bounty as (faction index, name and total); Weather:
+    /// "Auto (region schedule)", then the current region's season weathers and every other WEATHER record as (string id, name).
     /// </summary>
     internal (string? Id, string Name)[]? DebugParts;
 
@@ -481,11 +586,31 @@ sealed class DebugMenu(GameHost host)
     };
 
     /// <summary>
+    /// Admin-only seasonal vehicle management. The world independently validates the pilot and calendar.
+    /// </summary>
+    void SetSleigh(bool spawn)
+    {
+        if (!host.Session.MayCheat || host.Config.ChristmasMask == 0) return;
+
+        var rider = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Selected && c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone);
+        if (spawn && rider is null)
+        {
+            DebugFail(Loc.Tr("Select a conscious player character first."));
+            return;
+        }
+
+        if (spawn) host.Player.Follow = rider!.Id;
+        host.Session.Enqueue(new DebugChristmas("ride", spawn, rider?.Id) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
     /// The tool rows below the cheats: each opens a tool or switches an overlay; a new tool adds its row here (tools first, then the Overlays
     /// section).
     /// </summary>
     internal DebugTool[] DebugTools => _debugTools ??=
     [
+        new("Christmas", Loc.Tr("Spawn sleigh"), "", () => "", () => SetSleigh(true)),
+        new("Christmas", Loc.Tr("Despawn sleigh"), "", () => "", () => SetSleigh(false)),
         new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { }) { Step = DebugStepTime },
         new("Tools", "Pick & collision inspector...", "", () => "", () => { DebugMenuOpen = false; InspectorMenuOpen = true; }),
         new("Tools", "Interior editor...", "", () => "", host.InteriorEditorHost.OpenInteriorEditor),
@@ -556,15 +681,22 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// The "Teleport on map" switch, level-triggered: on, every left click on the open Map tab sends the selected characters (else the lead) to the
-    /// clicked spot, and the camera there, until it is switched off (the menu row, or the console's <c>tpmap</c>). The state is the interface's
-    /// (<see cref="WorldMap.MapPickSticky"/>); the map shows a hint with the last result while it is on.
+    /// clicked spot, and the camera there, until it is switched off (the menu row, or the console's <c>tpmap</c>) or another world is shown (a save
+    /// or a new game loaded, a server joined or left: <see cref="PlayerInterface.Reset"/>). The state is the interface's
+    /// (<see cref="WorldMap.MapPickSticky"/>); the map shows a hint with the last result while it is on. Switching it on is a cheat: a server's client
+    /// that is not an admin is refused, as <see cref="DebugApply"/> refuses it (<see cref="DebugFailed"/>); switching it off always works. Returns the
+    /// status line.
     /// </summary>
-    internal void SetMapTeleport(bool on)
+    internal string SetMapTeleport(bool on)
     {
+        DebugFailed = false;
+        if (on && !host.Session.MayCheat) return NotAdmin();
+
         if (on) host.Player.WorldMap.ArmMapPick(TeleportToMapPoint);
         else host.Player.WorldMap.DisarmMapPick();
         _mapTeleportNote = "";
         _debugStatus = on ? "map teleport on: close this menu, open the map, click a spot" : "map teleport off";
+        return _debugStatus;
     }
 
     /// <summary>
@@ -579,37 +711,46 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// Teleports the selected characters (else the lead) to the map point <paramref name="at"/> and centres the camera there, the result noted for
-    /// the map's hint.
+    /// the map's hint. A connection that may not cheat (<see cref="DebugApply"/>'s rule: an admin who logged out with the switch on) has the switch
+    /// switched off instead; then, and when there is nobody to send, nothing is sent and nothing reported.
     /// </summary>
     void TeleportToMapPoint(Vector3 at)
     {
-        var who = host.Player.AgentOrders.ControlOrderers();
-        string lead = "";
-        if (who.Count == 0)
+        if (!host.Session.MayCheat)
         {
-            // Nothing selected (a click in the world deselects): the switch still teleports, the lead.
-            if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is not { } first)
-            {
-                _mapTeleportNote = "no player character to teleport";
-                Note("Teleport on map: " + _mapTeleportNote);
-                return;
-            }
-            host.Session.Enqueue(new DebugTeleport([first.Id], at) { Tick = host.Session.CommandTick });
-            lead = $" (nothing selected: the lead, {first.Name})";
-            _debugStatus = _mapTeleportNote = $"teleported 1 to {at.X:0}, {at.Z:0}{lead}";
-            Note("Teleport on map: " + _mapTeleportNote);
+            host.Player.WorldMap.DisarmMapPick();
+            return;
         }
-        else
-        {
-            _debugStatus = DebugApplyNow(DebugRow.Teleport, "", at: at);
-            _mapTeleportNote = _debugStatus;
-            if (DebugFailed)
-            {
-                Note("Teleport on map: " + _mapTeleportNote);
-                return;
-            }
-        }
-        CentreCameraOn(at.X, at.Z);
+
+        bool sent = host.Player.AgentOrders.ControlOrderers().Count > 0 ? TeleportSelected(at) : TeleportLead(at);
+        if (sent) CentreCameraOn(at.X, at.Z);
+    }
+
+    /// <summary>
+    /// A map click with characters selected: <see cref="DebugApply"/>'s Teleport row to <paramref name="at"/>, the result noted for the map's hint;
+    /// whether it was sent.
+    /// </summary>
+    bool TeleportSelected(Vector3 at)
+    {
+        _debugStatus = _mapTeleportNote = DebugApplyNow(DebugRow.Teleport, "", at: at);
+        if (!DebugFailed) return true;
+
+        Note("Teleport on map: " + _mapTeleportNote);
+        return false;
+    }
+
+    /// <summary>
+    /// A map click with nothing selected (a click in the world deselects): the lead, the first player character, to <paramref name="at"/>, the
+    /// result noted for the map's hint; whether there was one to send.
+    /// </summary>
+    bool TeleportLead(Vector3 at)
+    {
+        if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is not { } lead) return false;
+
+        host.Session.Enqueue(new DebugTeleport([lead.Id], at) { Tick = host.Session.CommandTick });
+        _debugStatus = _mapTeleportNote = $"teleported 1 to {at.X:0}, {at.Z:0} (nothing selected: the lead, {lead.Name})";
+        Note("Teleport on map: " + _mapTeleportNote);
+        return true;
     }
 
     /// <summary>
@@ -807,15 +948,17 @@ sealed class DebugMenu(GameHost host)
         : (DebugRow)row is not (DebugRow.Teleport or DebugRow.Heal or DebugRow.HealFully or DebugRow.Resuscitate or DebugRow.RemoveLimb
             or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
             or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
-            or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FactionRelations));
+            or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FastBuild or DebugRow.FastCraft or DebugRow.DiscoverTowns
+            or DebugRow.FreeBuild or DebugRow.ClearCorpses or DebugRow.IncludePlayerCorpses or DebugRow.HideName or DebugRow.ControlNpcs
+            or DebugRow.Weather));
 
     /// <summary>
-    /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
-    /// client too, while Force hits and Clear bounties need the local world.
+    /// The rows that open a sub-list (body parts, bounties' factions, or weathers): Damage, Remove limb and Weather work on a server's client too,
+    /// while Force hits and Clear bounties need the local world.
     /// </summary>
     bool DebugPicksPart(int row) => !DebugIsTool(row) && (DebugRow)row switch
     {
-        DebugRow.Damage or DebugRow.RemoveLimb => true,
+        DebugRow.Damage or DebugRow.RemoveLimb or DebugRow.Weather => true,
         DebugRow.ForceHits or DebugRow.ClearBounties => !OnServer,
         _ => false,
     };
@@ -842,13 +985,14 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void Scroll(float wheel)
     {
-        int lines = -(int)MathF.Round(wheel) * ScrollLines;
-        if (lines == 0 || _login.Shown) return;
-        if (_relationsEditor.Open)
+        if (OnTitle)
         {
-            _relationsEditor.Scroll(lines);
+            _titleScenes.Scroll(wheel);
             return;
         }
+
+        int lines = -(int)MathF.Round(wheel) * ScrollLines;
+        if (lines == 0 || _login.Shown) return;
 
         if (DebugParts is { } parts)
         {
@@ -867,15 +1011,15 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// Whether the menu's selection takes typed text, so the menu must take every key: a row with a field (in a category or its part list) or the
-    /// faction relations' values. Otherwise it takes only <see cref="DebugMenuTakesKey"/> and the rest are the game's.
+    /// Whether the menu's selection takes typed text, so the menu must take every key: a row with a field (in a category or its part list).
+    /// Otherwise it takes only <see cref="DebugMenuTakesKey"/> and the rest are the game's.
     /// </summary>
     internal bool DebugMenuTakesText
     {
         get
         {
+            if (OnTitle) return false;
             if (_login.Shown) return true;
-            if (_relationsEditor.Open) return _relationsEditor.TakesText;
             return !DebugAtCategories && DebugHasField(_debugRow);
         }
     }
@@ -891,8 +1035,14 @@ sealed class DebugMenu(GameHost host)
     /// A key while the menu is open: at the categories Up and Down pick one and Enter or Right opens it; in a category the rows are walked, edited and
     /// applied, the tools switched, and Esc goes back; in a sub-list Up and Down pick and Enter applies.
     /// </summary>
-    internal void DebugMenuKey(EngineKey key)
+    internal void DebugMenuKey(EngineKey key, bool reverse = false)
     {
+        if (OnTitle)
+        {
+            _titleScenes.Key(key, () => DebugMenuOpen = false);
+            return;
+        }
+
         host.Modding.EnsureDebugFields();
         if (_login.Shown)
         {
@@ -900,11 +1050,13 @@ sealed class DebugMenu(GameHost host)
             return;
         }
 
-        if (_relationsEditor.Open)
+        if (key == EngineKey.Tab && !DebugAtCategories && (DebugRow)_debugRow == DebugRow.GiveItem)
         {
-            _relationsEditor.Key(key);
+            CycleItem(reverse);
             return;
         }
+
+        if (key is not (EngineKey.LeftShift or EngineKey.RightShift)) _itemMatches = null;
 
         if (DebugAtCategories) RootKey(key);
         else CategoryKey(key);
@@ -941,6 +1093,7 @@ sealed class DebugMenu(GameHost host)
     {
         var categories = DebugCategories();
         if (categories.Length == 0) return;
+        _includePlayerCorpses = false;
         _category = Math.Clamp(index, 0, categories.Length - 1);
         _categoryCursor = _category;
         if (categories[_category].Open is { } open)
@@ -1027,15 +1180,23 @@ sealed class DebugMenu(GameHost host)
                     + $"dmg {shown.Damage:0.#} (click: r={ExplodeLevels.Values(_explodeLevel, true).Radius:0.#}, "
                     + $"force {ExplodeLevels.Values(_explodeLevel, true).Force:0.#}, dmg {ExplodeLevels.Values(_explodeLevel, true).Damage:0.#})";
                 break;
-            case EngineKey.Enter or EngineKey.Right when !DebugIsTool(_debugRow) && _debugRow == (int)DebugRow.FactionRelations:
-                _debugStatus = _relationsEditor.Begin();
-                break;
             case EngineKey.Enter or EngineKey.Right when !DebugIsTool(_debugRow) && _debugRow == (int)DebugRow.Recruit:
                 RecruitAndEdit();
                 break;
             case EngineKey.Enter or EngineKey.Right when DebugPicksPart(_debugRow):
-                DebugParts = (DebugRow)_debugRow == DebugRow.ClearBounties ? DebugBountyList() : DebugPartList();
-                if (DebugParts is not null) _debugPart = Math.Min(_debugPart, DebugParts.Length - 1);
+                DebugParts = (DebugRow)_debugRow switch
+                {
+                    DebugRow.ClearBounties => DebugBountyList(),
+                    DebugRow.Weather => DebugWeatherList(),
+                    _ => DebugPartList(),
+                };
+                if (DebugParts is not null)
+                {
+                    _debugPart = (DebugRow)_debugRow == DebugRow.Weather
+                        ? ActiveWeatherPartIndex(DebugParts)
+                        : Math.Min(_debugPart, DebugParts.Length - 1);
+                }
+
                 break;
             case EngineKey.Escape:
                 CloseCategory();
@@ -1138,8 +1299,7 @@ sealed class DebugMenu(GameHost host)
                 ledgers.Add(ledger);
         }
         var factions = ledgers.SelectMany(l => l.Entries).GroupBy(e => e.Faction).OrderBy(g => g.Key)
-            .Select(g => ((string?)g.Key.ToString(CultureInfo.InvariantCulture),
-            $"{g.First().FactionName}   c.{g.Sum(e => e.Amount).ToString("N0", CultureInfo.InvariantCulture)}")).ToArray();
+            .Select(g => ((string?)g.Key.ToString(CultureInfo.InvariantCulture), BountyRow(g))).ToArray();
         if (factions.Length == 0)
         {
             _debugStatus = selected.Length > 0 ? "no bounties on the selected characters" : "no bounties on your characters";
@@ -1149,13 +1309,125 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
+    /// A Clear bounties row: the faction's name ("(no faction)" for the null key, <see cref="Simulation.Crime.BountyLedger.NoFaction"/>) and
+    /// its total.
+    /// </summary>
+    static string BountyRow(IGrouping<int, Simulation.Crime.BountyEntry> g)
+    {
+        string name = g.Key == Simulation.Crime.BountyLedger.NoFaction ? "(no faction)" : g.First().FactionName;
+        return $"{name}   c.{g.Sum(e => e.Amount).ToString("N0", CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>
+    /// The Weather sub-list: "Auto (region schedule)", then the current region's season weathers, then every other WEATHER record alphabetically.
+    /// </summary>
+    (string? Id, string Name)[]? DebugWeatherList()
+    {
+        var items = new List<(string? Id, string Name)> { (null, "Auto (region schedule)") };
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (host.ActiveWeather?.World is { } weatherWorld)
+        {
+            var here = host.Session.Camera.Current.Target;
+            var region = weatherWorld.CameraRegion ?? weatherWorld.RegionAt(here.X, here.Z);
+            foreach (var entry in region.Season.Season.Weathers)
+            {
+                if (entry.Weather.StringId.Length > 0 && entry.Weather.Name.Length > 0 && seen.Add(entry.Weather.StringId))
+                    items.Add((entry.Weather.StringId, $"{entry.Weather.Name} (region)"));
+            }
+
+            foreach (var w in weatherWorld.Data.Weathers
+                .Where(w => w.StringId.Length > 0 && w.Name.Length > 0 && !seen.Contains(w.StringId))
+                .OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(w => w.StringId, StringComparer.Ordinal))
+            {
+                if (seen.Add(w.StringId)) items.Add((w.StringId, w.Name));
+            }
+
+            return [.. items];
+        }
+
+        if (OnServer && host.Scene.Database is { } db)
+        {
+            foreach (var r in db.OfType(FcsRecordType.Weather)
+                .Where(r => r.StringId.Length > 0 && r.Name.Length > 0)
+                .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.StringId, StringComparer.Ordinal))
+            {
+                if (seen.Add(r.StringId)) items.Add((r.StringId, r.Name));
+            }
+
+            return [.. items];
+        }
+
+        _debugStatus = "no weather loaded";
+        return null;
+    }
+
+    /// <summary>
+    /// The StringId of the currently forced weather (admin override or launch <c>--weather</c>), or null when on the region schedule.
+    /// </summary>
+    string? ActiveForcedWeatherId() =>
+        host.Session.CurrentSnapshot.ForcedWeatherId ?? host.ActiveWeather?.World.ForcedWeather?.StringId;
+
+    /// <summary>
+    /// Whether a Weather sub-list entry <paramref name="id"/> (null for Auto) matches the currently active weather override state.
+    /// </summary>
+    bool IsActiveWeatherPart(string? id)
+    {
+        string? forcedId = ActiveForcedWeatherId();
+        return id is null ? forcedId is null : string.Equals(forcedId, id, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The index of the currently active entry in the Weather sub-list <paramref name="parts"/> (0 when none matches).
+    /// </summary>
+    int ActiveWeatherPartIndex((string? Id, string Name)[] parts)
+    {
+        int index = Array.FindIndex(parts, p => IsActiveWeatherPart(p.Id));
+        return index >= 0 ? index : 0;
+    }
+
+    /// <summary>
+    /// The display name of WEATHER record <paramref name="id"/>, or null when unknown.
+    /// </summary>
+    string? WeatherName(string id) =>
+        host.ActiveWeather?.World.Data.Weathers.FirstOrDefault(w => w.StringId == id)?.Name
+            ?? host.Scene.Database?.Find(id)?.Name;
+
+    /// <summary>
+    /// The Weather row's value text: the active weather name (noting when forced); <paramref name="forced"/> is true when a forced weather is active.
+    /// </summary>
+    string CurrentWeatherText(out bool forced)
+    {
+        if (host.Session.CurrentSnapshot.ForcedWeatherId is { } id)
+        {
+            forced = true;
+            return $"{WeatherName(id) ?? id} (forced)";
+        }
+
+        if (host.ActiveWeather is { } weather)
+        {
+            if (weather.World.ForcedWeather is { } localForced)
+            {
+                forced = true;
+                return $"{localForced.Name} (forced)";
+            }
+
+            forced = false;
+            return weather.State.Weather.Name;
+        }
+
+        forced = false;
+        return "n/a";
+    }
+
+    /// <summary>
     /// Types <paramref name="c"/> into the highlighted row's field (a row with one, not a control character).
     /// </summary>
     internal void DebugMenuText(char c)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown) _login.Type(c);
-        else if (_relationsEditor.Open) _relationsEditor.Type(c);
         else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c)) DebugFields[_debugRow] += c;
     }
 
@@ -1418,9 +1690,36 @@ sealed class DebugMenu(GameHost host)
             case DebugRow.UnlockResearch:
                 session.Enqueue(new DebugUnlockResearch { Tick = tick });
                 return "every research finished";
+            case DebugRow.DiscoverTowns:
+                session.Enqueue(new DebugDiscoverTowns { Tick = tick });
+                return "every town discovered";
+            case DebugRow.IncludePlayerCorpses:
+                _includePlayerCorpses = !_includePlayerCorpses;
+                return _includePlayerCorpses ? "next clear includes all loaded player corpses" : "player corpses excluded";
+            case DebugRow.ClearCorpses:
+                session.Enqueue(new DebugClearCorpses { Tick = tick, IncludePlayers = _includePlayerCorpses });
+                _includePlayerCorpses = false;
+                return "clearing corpses and severed limbs";
+            case DebugRow.Weather:
+                return DebugWeatherApply(tick, part);
             default:
                 return DebugSwitchApply(row, field, tick);
         }
+    }
+
+    /// <summary>
+    /// The Weather row: forces the world's weather to the picked WEATHER record, or returns to each region's schedule when
+    /// <paramref name="part"/> has no id.
+    /// </summary>
+    string DebugWeatherApply(long tick, (string? Id, string Name) part)
+    {
+        if (host.ActiveWeather is null && !OnServer) return DebugFail("no weather loaded");
+
+        host.Session.Enqueue(new DebugSetWeather(part.Id) { Tick = tick });
+        if (part.Id is null) return "weather: auto (region schedule)";
+
+        string name = WeatherName(part.Id) ?? part.Name;
+        return $"weather: {name}";
     }
 
     /// <summary>
@@ -1509,8 +1808,8 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
-    /// The faction-wide switch rows (stats 1000, auto heal, instant move, one punch, no stumbling): <paramref name="field"/> sets or toggles the
-    /// switch the seat's view shows and queues it; any other row returns an empty string.
+    /// The faction-wide switch rows (stats 1000, auto heal, instant move, one punch, no stumbling, 1s build, free building, 1s craft):
+    /// <paramref name="field"/> sets or toggles the switch the seat's view shows and queues it; any other row returns an empty string.
     /// </summary>
     private string DebugSwitchApply(DebugRow row, string field, long tick)
     {
@@ -1538,6 +1837,26 @@ sealed class DebugMenu(GameHost host)
                 bool stumbleOff = Toggled(field, view.NoStumble);
                 host.Session.Enqueue(new DebugNoStumble(stumbleOff) { Tick = tick });
                 return stumbleOff ? "no stumbling on: hits no longer stagger your characters" : "no stumbling off";
+            case DebugRow.FastBuild:
+                bool buildOn = Toggled(field, view.FastBuild);
+                host.Session.Enqueue(new DebugFastBuild(buildOn) { Tick = tick });
+                return buildOn ? "1s build on: a build takes a second of work, materials still needed" : "1s build off";
+            case DebugRow.FreeBuild:
+                bool freeOn = Toggled(field, view.FreeBuild);
+                host.Session.Enqueue(new DebugFreeBuild(freeOn) { Tick = tick });
+                return freeOn ? "free building on: your sites need no materials" : "free building off";
+            case DebugRow.FastCraft:
+                bool craftOn = Toggled(field, view.FastCraft);
+                host.Session.Enqueue(new DebugFastCraft(craftOn) { Tick = tick });
+                return craftOn ? "1s craft on: a craft takes a second of work, materials still needed" : "1s craft off";
+            case DebugRow.HideName:
+                bool hideOn = Toggled(field, view.HideName);
+                host.Session.Enqueue(new DebugHideName(hideOn) { Tick = tick });
+                return hideOn ? "player name and your clan's name tags hidden from other players" : "player name shown";
+            case DebugRow.ControlNpcs:
+                bool npcOn = Toggled(field, view.ControlNpcs);
+                host.Session.Enqueue(new DebugControlNpcs(npcOn) { Tick = tick });
+                return npcOn ? "control NPCs on: click or box-select any NPC to command it" : "control NPCs off";
         }
         return "";
     }
@@ -1625,6 +1944,15 @@ sealed class DebugMenu(GameHost host)
     {
         DebugMenuOpen = false;
         host.Player.ResearchWindow.Open();
+    }
+
+    /// <summary>
+    /// The Relations entry: the menu closes and the Faction relations window opens.
+    /// </summary>
+    void OpenRelationsWindow()
+    {
+        DebugMenuOpen = false;
+        host.Player.RelationsEditor.Open();
     }
 
     /// <summary>
@@ -1725,6 +2053,29 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
+    /// Cycles the original search in either direction until the field changes.
+    /// </summary>
+    void CycleItem(bool reverse)
+    {
+        string field = DebugFields[_debugRow];
+        if (_itemMatches is not { Length: > 0 } || _itemMatches[_itemMatch] != field)
+        {
+            string name = DebugItemField(field.TrimEnd()).Name;
+            string suffix = field[name.Length..];
+            var names = host.DevConsoleHost.ConsoleRecordNames(character: false);
+            var matches = DevConsoleHost.ConsoleMatch(names, name.Trim());
+            _itemMatches = [.. matches.Select(match => match + suffix)];
+            if (_itemMatches.Length == 0) return;
+
+            _itemMatch = reverse ? 0 : -1;
+        }
+
+        int count = _itemMatches.Length;
+        _itemMatch = (_itemMatch + (reverse ? -1 : 1) + count) % count;
+        DebugFields[_debugRow] = _itemMatches[_itemMatch];
+    }
+
+    /// <summary>
     /// "Katana x5 q80": the name, the quantity (1 without one, at most 1000) and the quality (0 without one, 0 to 100); the suffixes in either order.
     /// </summary>
     static (string Name, int Quantity, int Quality) DebugItemField(string field)
@@ -1783,20 +2134,20 @@ sealed class DebugMenu(GameHost host)
     /// Draws the menu at <paramref name="top"/> (on the left, or at the right with <paramref name="atRight"/>): at the categories their titles with how
     /// many switches inside are on, in a category its rows (scrolled to the highlighted one) with a back button, the selection, camera target and money,
     /// the hint with <paramref name="close"/> and the status. <paramref name="scale"/> is the framebuffer's pixels per point (2 on a Retina display):
-    /// the text and every size in the menu grow with it. While the faction relations sub-view is open it is drawn instead.
+    /// the text and every size in the menu grow with it.
     /// </summary>
     internal void DrawDebugMenu(DebugOverlay o, int width, int height, float top, string close = "F10", bool atRight = false, float scale = 1,
         DebugOverlay.OverlayPass? pass = null)
     {
-        if (_login.Shown)
+        if (OnTitle)
         {
-            _login.Draw(o, width, height, top, close, atRight, scale, pass);
+            _titleScenes.Draw(o, width, height, top, close, atRight, scale, pass);
             return;
         }
 
-        if (_relationsEditor.Open)
+        if (_login.Shown)
         {
-            _relationsEditor.Draw(o, width, height, top, scale, close, atRight, pass);
+            _login.Draw(o, width, height, top, close, atRight, scale, pass);
             return;
         }
 
@@ -1814,6 +2165,7 @@ sealed class DebugMenu(GameHost host)
         {
             DebugRow.ClearBounties => "a faction",
             DebugRow.RemoveLimb => "a limb",
+            DebugRow.Weather => "a weather",
             _ => "a part",
         };
         string hint = root
@@ -1878,8 +2230,8 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal bool DebugMenuContains(Vector2 at)
     {
+        if (OnTitle) return _titleScenes.Contains(at);
         if (_login.Shown) return _login.Contains(at);
-        if (_relationsEditor.Open) return _relationsEditor.Contains(at);
         return _panelRect is { } rect && Inside(rect, at);
     }
 
@@ -1890,14 +2242,14 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void DebugMenuClick(Vector2 at)
     {
-        host.Modding.EnsureDebugFields();
-        if (_login.Shown) return;   // the login has nothing to click
-
-        if (_relationsEditor.Open)
+        if (OnTitle)
         {
-            _relationsEditor.Click(at);
+            _titleScenes.Click(at);
             return;
         }
+
+        host.Modding.EnsureDebugFields();
+        if (_login.Shown) return;   // the login has nothing to click
 
         if (_backButton is { } back && Inside(back, at))
         {
@@ -1982,7 +2334,10 @@ sealed class DebugMenu(GameHost host)
             if (DebugPicksPart(i) && current && DebugParts is { } parts)
             {
                 for (int k = 0; k < parts.Length; k++)
-                    lines.Add(new((k == _debugPart ? "    > " : "      ") + parts[k].Name, k == _debugPart, false, i, k));
+                {
+                    bool activePart = (DebugRow)i == DebugRow.Weather && IsActiveWeatherPart(parts[k].Id);
+                    lines.Add(new((k == _debugPart ? "    > " : "      ") + parts[k].Name, k == _debugPart, activePart, i, k));
+                }
             }
         }
     }
@@ -2075,11 +2430,32 @@ sealed class DebugMenu(GameHost host)
                     value = OnOff(view.NoStumble);
                     rowOn = view.NoStumble;
                     break;
+                case DebugRow.FastBuild:
+                    value = OnOff(view.FastBuild);
+                    rowOn = view.FastBuild;
+                    break;
+                case DebugRow.FreeBuild:
+                    value = OnOff(view.FreeBuild);
+                    rowOn = view.FreeBuild;
+                    break;
+                case DebugRow.FastCraft:
+                    value = OnOff(view.FastCraft);
+                    rowOn = view.FastCraft;
+                    break;
+                case DebugRow.IncludePlayerCorpses:
+                    value = OnOff(_includePlayerCorpses);
+                    rowOn = _includePlayerCorpses;
+                    break;
+                case DebugRow.HideName:
+                    value = OnOff(view.HideName);
+                    rowOn = view.HideName;
+                    break;
+                case DebugRow.ControlNpcs:
+                    value = OnOff(view.ControlNpcs);
+                    rowOn = view.ControlNpcs;
+                    break;
                 case DebugRow.Recruit:
                     value = OnServer ? "Enter: recruit" : "Enter: recruit and edit";
-                    break;
-                case DebugRow.FactionRelations:
-                    value = "Enter: edit relations";
                     break;
                 case DebugRow.ExplodeClick:
                     rowOn = ExplodeClickOn;
@@ -2089,14 +2465,21 @@ sealed class DebugMenu(GameHost host)
                     rowOn = view.Guard;
                     value = view.Guard ? $"on, {view.GuardRadius:0.#} m{(view.GuardAnimals ? ", animals" : "")}" : "off";
                     break;
+                case DebugRow.Weather:
+                    value = CurrentWeatherText(out rowOn);
+                    break;
             }
         }
         if (DebugPicksPart(i) && current && DebugParts is null)
         {
             value += (value.Length > 0 ? "   " : "")
-                + ((DebugRow)i == DebugRow.ClearBounties ? "Enter/Right: pick the faction"
-                    : (DebugRow)i == DebugRow.RemoveLimb ? "Enter/Right: pick the limb"
-                    : "Enter/Right: pick the body part");
+                + ((DebugRow)i switch
+                {
+                    DebugRow.ClearBounties => "Enter/Right: pick the faction",
+                    DebugRow.RemoveLimb => "Enter/Right: pick the limb",
+                    DebugRow.Weather => "Enter/Right: pick the weather",
+                    _ => "Enter/Right: pick the body part",
+                });
         }
         return value;
     }

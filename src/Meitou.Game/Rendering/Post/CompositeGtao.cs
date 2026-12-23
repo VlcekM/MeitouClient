@@ -7,8 +7,7 @@ namespace Meitou.Game.Rendering.Post;
 /// <summary>
 /// GTAO in the shared composite (docs/render-post.md "GTAO"): Vulkan's programs (<see cref="GtaoShaders"/>) for the backend
 /// <see cref="PostComposite"/> serves. The depth packed with the characters' mark and its coarser levels, the horizon search into the occlusion's
-/// first target, and the apply that multiplies the scene by the blurred occlusion's coloured term. The blur between them is the composite's SSAO
-/// blur.
+/// first target, KenshiNative's blur, and the apply that multiplies the scene by the blurred occlusion's coloured term.
 /// </summary>
 sealed class CompositeGtao : IDisposable
 {
@@ -40,19 +39,39 @@ sealed class CompositeGtao : IDisposable
     readonly SampledTexture _point;
 
     /// <summary>
-    /// The pack and the depth filter, made on first use.
+    /// The packs ([0] without the surface target, [1] with it) and the depth filter, made on first use.
     /// </summary>
-    Program? _pack, _depthLevel;
+    readonly Program?[] _pack = new Program?[2];
 
     /// <summary>
-    /// The gathers and the applies, each made on first use: [0] without the surface target, [1] with it.
+    /// See <see cref="_pack"/>.
     /// </summary>
-    readonly Program?[] _gather = new Program?[2], _apply = new Program?[2];
+    Program? _depthLevel;
+
+    /// <summary>
+    /// The gathers (writing both the occlusion and the blur's guide), each made on first use: [0] without the surface target, [1] with it.
+    /// </summary>
+    readonly Program?[] _gather = new Program?[2];
+
+    /// <summary>
+    /// The apply, made on first use.
+    /// </summary>
+    Program? _apply;
+
+    /// <summary>
+    /// The blur, made on first use.
+    /// </summary>
+    Program? _blur;
 
     /// <summary>
     /// The gather's depth at the render size with its coarser levels (<see cref="GtaoShaders.Pack"/>).
     /// </summary>
     GpuTexture? _packed;
+
+    /// <summary>
+    /// The blur's guide at the occlusion's size: each texel's normal and view depth, written alongside the gather.
+    /// </summary>
+    GpuTexture? _guide;
 
     /// <summary>
     /// One program and its slots by name.
@@ -105,9 +124,14 @@ sealed class CompositeGtao : IDisposable
     /// <param name="FullSize">The occlusion's targets are at the render size (else half).</param>
     /// <param name="Noise">The noise's offset (moving over the frames with a temporal resolve to average them, still without).</param>
     /// <param name="Surface">
-    /// The GI resolve's surface target, with this frame's normals and albedos (null: the depth's normals, a constant albedo).
+    /// The GI resolve's surface target, with this frame's normals (null: the depth's normals).
     /// </param>
-    public readonly record struct Frame(int Slices, int Steps, bool FullSize, float Noise, GpuTexture? Surface);
+    /// <param name="ApplyKeepingSun">
+    /// Draws the occlusion (its argument, the blurred one at the gather's size) over the scene itself, keeping the sun written apart out of it, and
+    /// says whether it did (null, or false: the plain multiply, the sun darkened with the rest).
+    /// </param>
+    public readonly record struct Frame(int Slices, int Steps, bool FullSize, float Noise, GpuTexture? Surface,
+        Func<IGpuCommandList, GpuTexture, bool>? ApplyKeepingSun = null);
 
     /// <summary>
     /// The programs are made on first use.
@@ -135,22 +159,45 @@ sealed class CompositeGtao : IDisposable
         int h = scene.Desc.Height;
         EnsurePacked(w, h);
 
-        Pack(composite, cmd, scene, depth, i, w, h);
-        BuildLevels(composite, cmd, i, w, h);
+        Pack(composite, cmd, scene, depth, f.Surface, i, w, h);
+        BuildLevels(composite, cmd, i, w, h, f.FullSize);
         Search(composite, cmd, target, i, f, up, w, h);
     }
 
     /// <summary>
-    /// The blurred occlusion <paramref name="ao"/> multiplied onto <paramref name="scene"/>, upsampled by depth, with the multi-bounce colour.
+    /// KenshiNative's blur (<see cref="GtaoShaders.Blur"/>), from <paramref name="a"/> through <paramref name="b"/> back into
+    /// <paramref name="a"/>; the second pass takes the occlusion off the characters' pixels (the scene's alpha). <paramref name="up"/>: as
+    /// <see cref="Gather"/>'s.
     /// </summary>
-    public void Apply(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, GpuTexture ao, in PostComposite.SceneInputs i,
-        GpuTexture? surface)
+    public void Blur(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture a, GpuTexture b, in PostComposite.SceneInputs i,
+        in Frame f, Vector3 up)
     {
-        bool withSurface = surface is not null;
-        var p = _apply[withSurface ? 1 : 0] ??= new Program(_ctx, _vertex, GtaoShaders.Apply(withSurface), "post gtao apply");
+        var p = _blur ??= new Program(_ctx, _vertex, GtaoShaders.Blur, "post gtao blur");
+        var mask = p.P.Sampler("uMask");
+        float spacing = PostOptions.GtaoBlurSpacing(f.FullSize);
+        p.P.Bind(p.P.Sampler("uGuide"), _point with { View = _guide!.View() });
+
+        p.P.Bind(p.P.Sampler("uAo"), _point with { View = a.View() });
+        p.P.Bind(mask, _ctx.Dummy(p.P.SamplerInfo(mask)));
+        p.Set("uStep", spacing / a.Desc.Width, 0);
+        p.Set("uCharacterAo", 1);
+        composite.Fullscreen(cmd, p.P, b.Attachment(), b.Desc.Format, b.Desc.Width, b.Desc.Height);
+
+        p.P.Bind(p.P.Sampler("uAo"), _point with { View = b.View() });
+        p.P.Bind(mask, i.CharactersDrawn ? _point with { View = scene.View() } : _ctx.Dummy(p.P.SamplerInfo(mask)));
+        p.Set("uStep", 0, spacing / a.Desc.Height);
+        p.Set("uCharacterAo", i.CharactersDrawn ? PostOptions.SsaoCharacterStrength : 1f);
+        composite.Fullscreen(cmd, p.P, a.Attachment(), a.Desc.Format, a.Desc.Width, a.Desc.Height);
+    }
+
+    /// <summary>
+    /// The blurred occlusion <paramref name="ao"/> multiplied onto <paramref name="scene"/>, upsampled by depth.
+    /// </summary>
+    public void Apply(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, GpuTexture ao, in PostComposite.SceneInputs i)
+    {
+        var p = _apply ??= new Program(_ctx, _vertex, GtaoShaders.Apply, "post gtao apply");
         p.P.Bind(p.P.Sampler("uAo"), _point with { View = ao.View() });
         p.P.Bind(p.P.Sampler("uDepth"), _point with { View = depth.View() });
-        if (surface is not null) p.P.Bind(p.P.Sampler("uSurface"), _point with { View = surface.View() });
 
         int w = scene.Desc.Width;
         int h = scene.Desc.Height;
@@ -160,7 +207,7 @@ sealed class CompositeGtao : IDisposable
 
         // A half-size texel's gather read the depth texel past its centre (GtaoShaders' floor): a quarter of that texel.
         float shift = ao.Desc.Width < w ? 0.25f : 0f;
-        p.Set("uCurve", new Vector4(PostOptions.GtaoPower, PostOptions.GtaoStrength, PostOptions.GtaoAlbedo, shift));
+        p.Set("uCurve", new Vector4(PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift));
 
         var state = DrawState.For(new AttachmentFormats(scene.Desc.Format, InternalFormat.None), false) with
         {
@@ -171,13 +218,16 @@ sealed class CompositeGtao : IDisposable
     }
 
     /// <summary>
-    /// Each pixel's view depth, 0 on the sky, negative on a character's.
+    /// Each pixel's view depth, 0 on the sky, negative on a character's, and bit 0 set on the terrain-object blend's sand fillet.
     /// </summary>
-    void Pack(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in PostComposite.SceneInputs i, int w, int h)
+    void Pack(PostComposite composite, IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, GpuTexture? surface,
+        in PostComposite.SceneInputs i, int w, int h)
     {
-        var p = _pack ??= new Program(_ctx, _vertex, GtaoShaders.Pack, "post gtao pack");
+        bool withSurface = surface is not null;
+        var p = _pack[withSurface ? 1 : 0] ??= new Program(_ctx, _vertex, GtaoShaders.Pack(withSurface), "post gtao pack");
         p.P.Bind(p.P.Sampler("uDepth"), _point with { View = depth.View() });
         p.P.Bind(p.P.Sampler("uScene"), _point with { View = scene.View() });
+        if (surface is not null) p.P.Bind(p.P.Sampler("uSurface"), _point with { View = surface.View() });
         p.Set("uNearFar", i.Near, i.Far);
         composite.Fullscreen(cmd, p.P, _packed!.Attachment(), _packed.Desc.Format, w, h);
     }
@@ -185,10 +235,10 @@ sealed class CompositeGtao : IDisposable
     /// <summary>
     /// The packed depth's coarser levels, each from the one before (read through a view of that level alone, so no pass samples the level it writes).
     /// </summary>
-    void BuildLevels(PostComposite composite, IGpuCommandList cmd, in PostComposite.SceneInputs i, int w, int h)
+    void BuildLevels(PostComposite composite, IGpuCommandList cmd, in PostComposite.SceneInputs i, int w, int h, bool fullSize)
     {
         var p = _depthLevel ??= new Program(_ctx, _vertex, GtaoShaders.DepthLevel, "post gtao depth level");
-        p.Set("uReach", Reach(h));
+        p.Set("uReach", PostOptions.GtaoReach(h, fullSize));
         for (int m = 1; m <= Levels; m++)
         {
             int lw = Math.Max(w >> m, 1);
@@ -200,11 +250,12 @@ sealed class CompositeGtao : IDisposable
     }
 
     /// <summary>
-    /// The horizon search into <paramref name="target"/>.
+    /// The horizon search into <paramref name="target"/> and the blur's guide into <see cref="_guide"/>.
     /// </summary>
     void Search(PostComposite composite, IGpuCommandList cmd, GpuTexture target, in PostComposite.SceneInputs i, in Frame f, Vector3 up, int w,
         int h)
     {
+        EnsureGuide(target.Desc.Width, target.Desc.Height);
         bool withSurface = f.Surface is not null;
         var p = _gather[withSurface ? 1 : 0] ??= new Program(_ctx, _vertex, GtaoShaders.Gather(withSurface), "post gtao");
         p.P.Bind(p.P.Sampler("uPacked"), _point with { View = _packed!.View() });
@@ -213,12 +264,12 @@ sealed class CompositeGtao : IDisposable
         p.Set("uLevels", Levels, LevelOffset);
         p.Set("uCharacterOccluder", i.CharactersDrawn ? PostOptions.SsaoCharacterOccluder : 1f);
         SetView(p, i, up, w, h);
-        p.Set("uReach", Reach(h));
+        p.Set("uReach", PostOptions.GtaoReach(h, f.FullSize));
         p.Set("uMarch", new Vector4(f.Slices, f.Steps, PostOptions.GtaoThickness, f.Noise));
         p.Set("uFadeStart", PostOptions.SsaoFadeStart);
         p.Set("uFadeEnd", PostOptions.SsaoFadeEnd);
         p.P.ApplyGlobals();   // the atmosphere's and the fog volumes' uniforms, through the frame globals
-        composite.Fullscreen(cmd, p.P, target.Attachment(), target.Desc.Format, target.Desc.Width, target.Desc.Height);
+        composite.FullscreenBoth(cmd, p.P, target, _guide!, target.Desc.Width, target.Desc.Height);
     }
 
     /// <summary>
@@ -239,13 +290,6 @@ sealed class CompositeGtao : IDisposable
         p.Set("uWaterY", i.WaterHeight ?? float.MinValue);
     }
 
-    /// <summary>
-    /// The gather's reach as the gather and the depth filter read it: the radius in world units, the most and the least pixels, the full-weight
-    /// share.
-    /// </summary>
-    static Vector4 Reach(int height) =>
-        new(PostOptions.GtaoRadius, PostOptions.GtaoMaxPixels * height, PostOptions.GtaoMinPixels * height, PostOptions.GtaoFalloff);
-
     #endregion
 
     #region Targets
@@ -263,12 +307,25 @@ sealed class CompositeGtao : IDisposable
     }
 
     /// <summary>
-    /// Releases the programs and the packed depth.
+    /// The blur's guide at <paramref name="width"/> x <paramref name="height"/> (made again at a new size).
+    /// </summary>
+    void EnsureGuide(int width, int height)
+    {
+        if (_guide is { } made && made.Desc.Width == width && made.Desc.Height == height) return;
+
+        _guide?.Dispose();   // released after the frames in flight
+        _guide = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post gtao guide"));
+    }
+
+    /// <summary>
+    /// Releases the programs, the packed depth and the guide.
     /// </summary>
     public void Dispose()
     {
-        foreach (var p in (ReadOnlySpan<Program?>)[_pack, _depthLevel, .. _gather, .. _apply]) p?.P.Dispose();
+        foreach (var p in (ReadOnlySpan<Program?>)[.. _pack, _depthLevel, _blur, .. _gather, _apply]) p?.P.Dispose();
         _packed?.Dispose();
+        _guide?.Dispose();
     }
 
     #endregion

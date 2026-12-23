@@ -115,6 +115,36 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     long _standingAt = -1;
 
+    /// <summary>
+    /// Slots whose <see cref="Ai.AiMind.FleeRequest"/> was set during this tick's parallel think, drained in ascending slot order.
+    /// </summary>
+    readonly SlotMailbox _flightMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_flightMailbox"/>.
+    /// </summary>
+    readonly List<int> _flightRequests = [];
+
+    /// <summary>
+    /// Slots currently running an ordered 35 RunAway (<see cref="ContinueOrderedRuns"/>).
+    /// </summary>
+    readonly List<int> _orderedRunners = [];
+
+    /// <summary>
+    /// Ensures <see cref="_flightMailbox"/> has buckets for <paramref name="partitions"/> partitions before parallel think starts.
+    /// </summary>
+    internal void PrepareFlightMailbox(int partitions) => _flightMailbox.Prepare(partitions);
+
+    /// <summary>
+    /// Records that <paramref name="slot"/> in partition <paramref name="partitionIndex"/> requested a flight during parallel think.
+    /// </summary>
+    internal void PostFlightRequest(int partitionIndex, int slot) => _flightMailbox.Post(partitionIndex, slot);
+
+    /// <summary>
+    /// Records a flight request from a serial phase.
+    /// </summary>
+    internal void PostFlightRequestSerial(int slot) => _flightMailbox.PostSerial(slot);
+
     #endregion
 
     #region Tick
@@ -147,9 +177,12 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     void StartRequestedFlights(World world, CharacterTable table)
     {
-        for (int i = 0; i < table.HighWater; i++)
+        if (!_flightMailbox.Drain(_flightRequests)) return;
+
+        for (int k = 0; k < _flightRequests.Count; k++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { Ai.FleeRequest: not FleeAsk.None } asker) continue;
+            int i = _flightRequests[k];
+            if ((uint)i >= (uint)table.HighWater || !table.Next[i].Alive || table.Cold(i) is not { Ai.FleeRequest: not FleeAsk.None } asker) continue;
             var ask = asker.Ai!.FleeRequest;
             asker.Ai.FleeRequest = FleeAsk.None;
             // The player's characters included: Task_Runaway's start and update test no faction (FUN_14034b440, FUN_140336820), so an obeying
@@ -164,7 +197,7 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     void ContinueFlights(World world, CharacterTable table, bool check)
     {
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Fleeing))
         {
             ref var n = ref table.Next[i];
             if (!n.Alive || table.Cold(i) is not { Fleeing: true } cold) continue;
@@ -592,13 +625,19 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
         _standingBy.Clear();
         _enemiesOf.Clear();
         _standingFactions.Clear();
-        for (int i = 0; i < table.HighWater; i++)
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var factions = table.FactionColumn;
+        const byte mask = (byte)(PostureBits.HasMedical | PostureBits.Incapacitated);
+        const byte standing = (byte)PostureBits.HasMedical;
+        for (int i = 0; i < nextTask.Length; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { Medical.Incapacitated: false } c) continue;
-            if (!_standingBy.TryGetValue(c.Faction, out var l))
+            if (nextTask[i] == HotColumns.DeadTask || (posture[i] & mask) != standing) continue;
+            int faction = factions[i];
+            if (!_standingBy.TryGetValue(faction, out var l))
             {
-                _standingBy[c.Faction] = l = _spare.Count > 0 ? _spare.Pop() : [];
-                _standingFactions.Add(c.Faction);
+                _standingBy[faction] = l = _spare.Count > 0 ? _spare.Pop() : [];
+                _standingFactions.Add(faction);
             }
 
             l.Add(i);
@@ -611,10 +650,11 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     void Attacked(CharacterTable table)
     {
         _attacked.Clear();
-        for (int i = 0; i < table.HighWater; i++)
+        var next = table.Next;
+        foreach (int i in table.TaskSlots(CharacterTask.Attack))
         {
-            ref readonly var n = ref table.Next[i];
-            if (!n.Alive || n.Task != (byte)CharacterTask.Attack) continue;
+            ref readonly var n = ref next[i];
+            if (!n.Alive) continue;
             var st = combat.StateOf(new CharacterId(i, n.Generation));
             if (st.TargetSlot >= 0) _attacked.Add(st.TargetSlot);
         }
@@ -687,8 +727,11 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// <c>Task_Runaway</c>'s start: the first run from the enemies it senses (<see cref="EnemyRunPoint"/>; the order's target is not used), at full
     /// speed.
     /// </summary>
-    void IOrderOwner.Start(World world, int slot, OrderEntry order) =>
+    void IOrderOwner.Start(World world, int slot, OrderEntry order)
+    {
+        if (!_orderedRunners.Contains(slot)) _orderedRunners.Add(slot);
         TaskStart.Walk(world, slot, EnemyRunPoint(world, slot), SpeedMode.Free, Data.Gameplay.Ai.TaskType.RunAway, TaskSource.Order);
+    }
 
     /// <summary>
     /// The run has no end of its own: between two hops (the last one arrived, the next not yet started on this system's step) the started order still
@@ -703,10 +746,16 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     void ContinueOrderedRuns(World world, CharacterTable table)
     {
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (!table.Next[s].Alive || table.Cold(s) is not { } cold || !RunsOrder(cold)) continue;
+        if (_orderedRunners.Count == 0) return;
 
+        if (_orderedRunners.Count > 1) _orderedRunners.Sort();
+        int write = 0;
+        for (int k = 0; k < _orderedRunners.Count; k++)
+        {
+            int s = _orderedRunners[k];
+            if (s >= table.HighWater || !table.Next[s].Alive || table.Cold(s) is not { } cold || !RunsOrder(cold)) continue;
+
+            _orderedRunners[write++] = s;
             ref var n = ref table.Next[s];
             bool running = n.Task == (byte)CharacterTask.GoTo && cold.Running is { Row: Data.Gameplay.Ai.TaskType.RunAway };
             if (running && Vector2.DistanceSquared(new Vector2(n.Position.X, n.Position.Z), n.Goal) > Arrived * Arrived) continue;
@@ -714,6 +763,8 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
             var hop = RunPoint(world, table, s, RandomDirection(world, s, 1), Hop);
             TaskStart.Walk(world, s, hop, SpeedMode.Free, Data.Gameplay.Ai.TaskType.RunAway, TaskSource.Order);
         }
+
+        if (write < _orderedRunners.Count) _orderedRunners.RemoveRange(write, _orderedRunners.Count - write);
     }
 
     /// <summary>

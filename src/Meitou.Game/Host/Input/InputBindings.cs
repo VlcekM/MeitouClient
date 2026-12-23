@@ -354,6 +354,14 @@ public enum InputAction
     /// "Attack move").
     /// </summary>
     AttackMove,
+    /// <summary>
+    /// Meitou's own: held to transmit proximity voice chat in Push-to-Talk mode on a server (default V; docs/replication.md "Proximity voice chat").
+    /// </summary>
+    PushToTalk,
+    /// <summary>
+    /// Meitou's own: toggles local microphone mute for proximity voice chat on a server (unbound by default).
+    /// </summary>
+    ToggleVoiceMute,
 }
 
 /// <summary>
@@ -487,6 +495,11 @@ public sealed class InputBindings
     public IReadOnlyList<Binding> Get(InputAction action) => _map.TryGetValue(action, out var b) ? b : [];
 
     /// <summary>
+    /// Changes whenever the binding map is written, so a displayed overview can keep its index until the controls change.
+    /// </summary>
+    internal int Revision { get; private set; }
+
+    /// <summary>
     /// The one way to format an action's bindings for display (joined with <c>" / "</c>, empty when unbound); never join <see cref="Get"/> by hand.
     /// </summary>
     public string Format(InputAction action)
@@ -505,8 +518,17 @@ public sealed class InputBindings
     /// </summary>
     public void Set(InputAction action, params Binding[] bindings)
     {
-        _map[action] = bindings;
+        WriteBinding(action, bindings);
         if (action >= FirstModAction) _mod?.Touch(action);
+    }
+
+    /// <summary>
+    /// Writes a binding and invalidates the overview, without marking a mod action as changed by the player.
+    /// </summary>
+    void WriteBinding(InputAction action, Binding[] bindings)
+    {
+        _map[action] = bindings;
+        Revision++;
     }
 
     /// <summary>
@@ -526,7 +548,7 @@ public sealed class InputBindings
 
     /// <summary>
     /// Whether the settings keep <paramref name="binding"/> for themselves (Escape cancels a rebinding, F6 is the cinema's, the modifiers modify): no
-    /// action may take it there, and no code mod's action asks for it.
+    /// code mod's action may take it. The Controls page makes an exception for Highlight on Alt.
     /// </summary>
     public static bool Reserved(Binding binding) =>
         !binding.IsMouse
@@ -536,7 +558,7 @@ public sealed class InputBindings
     /// <summary>
     /// Whether the game takes <paramref name="binding"/> before the bindings see it, or the Controls page keeps it: Insert opens the console, Delete
     /// and Backspace unbind a row there (Backspace also restarts a duel or battle). A code mod's action never gets one by default or from a saved
-    /// entry. (The numpad divide key, the squad tour's, has no <see cref="Key"/>, so no binding can name it.)
+    /// entry. The squad tour yields to bindings on numpad divide.
     /// </summary>
     public static bool HostKey(Binding binding) =>
         !binding.IsMouse && (binding.Key is Key.Insert or Key.Delete or Key.Backspace || (binding.IsChord && HostChord(binding)));
@@ -616,16 +638,28 @@ public sealed class InputBindings
     /// Whether <paramref name="key"/> pressed with <paramref name="held"/> modifiers matches <paramref name="action"/> for synchronous key-down
     /// handlers: an exact chord binding always matches; a plain binding matches unless another action in the same key map claims that exact chord.
     /// </summary>
-    public bool Matches(InputAction action, Key key, KeyModifiers held)
+    public bool Matches(InputAction action, Key key, KeyModifiers held) => Matches(action, Binding.Of(key), held);
+
+    /// <summary>
+    /// Whether <paramref name="button"/> pressed with <paramref name="held"/> modifiers matches <paramref name="action"/> for synchronous
+    /// button-down handlers.
+    /// </summary>
+    public bool Matches(InputAction action, MouseButton button, KeyModifiers held) => Matches(action, Binding.Of(button), held);
+
+    /// <summary>
+    /// Whether <paramref name="binding"/> (key or mouse button) pressed with <paramref name="held"/> modifiers matches <paramref name="action"/>:
+    /// an exact chord binding always matches; a plain binding matches unless another action in the same key map claims that exact chord.
+    /// </summary>
+    public bool Matches(InputAction action, Binding binding, KeyModifiers held)
     {
         var list = Get(action);
-        if (held != KeyModifiers.None)
+        if (!binding.IsMouse && held != KeyModifiers.None)
         {
-            var chord = Binding.Of(key).With(held);
+            var chord = binding.With(held);
             if (list.Contains(chord)) return true;
             if (Holder(chord, action) is not null) return false;
         }
-        return list.Contains(Binding.Of(key));
+        return list.Contains(binding);
     }
 
     /// <summary>
@@ -679,7 +713,7 @@ public sealed class InputBindings
     /// </summary>
     public bool IsNumpadBound(Key key)
     {
-        if (key is < Key.Keypad0 or > Key.KeypadSubtract) return false;
+        if (key is < Key.Keypad0 or > Key.KeypadDivide) return false;
 
         var binding = Binding.Of(key);
         foreach (var (action, list) in _map)
@@ -713,10 +747,10 @@ public sealed class InputBindings
     /// </summary>
     void OverlayGameControls()
     {
-        foreach (var (action, bindings) in _game) _map[action] = bindings;
+        foreach (var (action, bindings) in _game) WriteBinding(action, bindings);
 
         foreach (var (action, alias) in MeitouAliases)
-            if (_game.ContainsKey(action) && !SameMap(action).Any(a => Get(a).Contains(alias))) _map[action] = [.. _map[action], alias];
+            if (_game.ContainsKey(action) && !SameMap(action).Any(a => Get(a).Contains(alias))) WriteBinding(action, [.. _map[action], alias]);
     }
 
     /// <summary>
@@ -842,6 +876,8 @@ public sealed class InputBindings
         Set(InputAction.OpenChat, Key.Enter);   // only on a server, with no modal window or focused text box, after a window's own Enter
         Set(InputAction.TogglePlayers, Key.O);   // only on a server, with no other modal window open or text box focused
         Set(InputAction.AttackMove, Key.X);   // Shift stays the queued move's, and a key holds one action (Highlight has Alt, Orbit the left Ctrl)
+        Set(InputAction.PushToTalk, Key.V);   // only on a server while not typing in chat or a text box
+        Set(InputAction.ToggleVoiceMute);   // unbound by default; rebindable in Controls
     }
 
     /// <summary>
@@ -870,7 +906,7 @@ public sealed class InputBindings
                     ok = false;
                 }
             }
-            if (ok) _map[action] = [.. list];
+            if (ok) WriteBinding(action, [.. list]);
         }
         return problems;
     }

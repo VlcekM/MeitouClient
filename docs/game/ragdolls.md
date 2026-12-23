@@ -37,9 +37,9 @@ the file allows).
 
 ## Collision groups
 
-A ragdoll's shapes get group **3**, or **4** while character slot 103 (`0x338`, `FUN_1405c8740`:
-true roughly when inside a building) is true; `FUN_1407d3c00` swaps it as that changes (not in carry
-mode). Groups 3/4 are also items ([collision](../formats/collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)).
+A ragdoll's shapes get group **3**, or **4** while character slot 103 (`0x338`, `FUN_1405c8740`, below) is true;
+`FUN_1407d3c00` swaps it as that changes (not in carry mode). Groups 3/4 are also items
+([collision](../formats/collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)).
 Pairs disabled in `FUN_1407dbee0` (third argument hidden on a few calls, assumed 0 like the rest):
 
 | Group | Does not collide with |
@@ -52,8 +52,24 @@ Pairs disabled in `FUN_1407dbee0` (third argument hidden on a few calls, assumed
 | 7 | every group 0–31 |
 | 28–31 | 0, 1, 3, 4, 14, 23–26, 6 (last pair's group assumed) |
 
-So ragdolls hit each other, items, building floors/stairs/furniture/roofs (9–22, 27), but not doors,
-foliage group 6 or passable parts. A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
+So ragdolls hit each other, items, building floors/stairs/furniture/roofs (9-22, 27), and (when outdoors, group 3) group 14: map features
+(`features.dat`), walkable foliage (`FOLIAGE_MESH` `walkable` true) and foliage-placed resource buildings (`building type`, **Verified** in
+`FUN_1406d2410` and `FUN_1407dbee0`), but not doors, non-walkable foliage group 6 or passable parts. Meitou separates building statics from
+exterior group-14 statics (`StaticTiles`, `ZoneGeometryGatherer.FeatureTriangles` and `ZoneGeometryGatherer.WalkableFoliageTriangles`) and sets
+`BodyTag.Indoors` (group 4) while a non-carried ragdoll's root is inside an intact room of a building with a real interior
+(`RagdollSystem.IsIndoors`), so indoor ragdolls and `RootProxies` collide only with building statics and skip terrain and exterior group-14 shapes
+poking through the interior.
+
+Slot 103 (**Verified**, decompile of `FUN_1405c8740`): true when the character's building (slot `0x1d8`) is no door (`+0x1a0`), stands in no other
+building (`+0x80`, `+0x238` and its own slot `0x1d8` empty) and has an interior object (`+0x1f0`) whose blank flag `+0x2c` is clear
+([interior object](pathfinding.md#generator-runtime-and-tool-time-navmesh-building)). So the terrain counts in a building with a blank interior.
+**Verified** (merged base game records with an `interior mask`): blank are the Ash Dome Ruin, the Ancient Factory and the Metal Warehouse
+(`interior terrain`: the terrain is their floor), the Dome Ruin and the Cannibal Shack, and the Ancient Lab Ramp has no `interior` list. The Ash
+Dome's `interior` part ("dummy interior to fix terrain collision inside building") draws nothing but has a `parts` entry, so its interior is real,
+and a body in it ignores the terrain that runs through its rooms (about 40 over the ground floor of the one at 94562, 94388). Meitou:
+`InteriorVolume.BlankInterior`; a building that stands in another is not modelled.
+
+A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
 body is left out of the movement avoidance list, so it blocks no walker
 ([pathfinding](pathfinding.md#bodies-in-the-way)).
 
@@ -151,7 +167,7 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
   dodge (no prone one exists). The attack pick (`FUN_1408876d0`) applies the same test (**Verified**: disassembly 1408877d4-1408877f9 rejects burden above the maximum, then the prone mismatch, whatever the burden; the decompile prints a spurious `<` or `==` split): a crawler
   attacks only with `ground attack L/R`. Nothing in the fight code ends a crawler's fight.
 - Speed (`FUN_140886460`, **Verified**): a final override after the water and sneak caps, 5.0 crippled, 7.0 at posture 1. The crippled flag
-  (medical +0x160) is set only by the medical tick, so nobody is crippled before their first one; being part of S, it reaches the mover through the periodic updates ([speed](pathfinding.md#speed-and-orders); Meitou: `Speed.Run`'s `CrawlSpeed`, `MedicalState.Crawling`, `TopSpeedDelay`).
+  (medical +0x160) is set only by the medical tick, so nobody is crippled before their first one; being part of S, it reaches the mover through the periodic updates ([speed](pathfinding.md#speed-and-orders); Meitou: `Speed.Run`'s `CrawlSpeed`, `MedicalState.Crippled`, `TopSpeedDelay`; a waker's, [below](#staying-low)).
 - The get-up task (65, `FUN_14033ca10` / `FUN_140334a20`, **Verified**) of a character with posture > 0 ends at
   once and sets posture 1 (voluntary crawl), which the medical tick does not turn back into 2. The planner's
   `isTargetDown` (`FUN_14099a5a0`, **Verified**) counts as down: no target, carried, unconscious, dead, in a bed or cage, or posture ≥ 2 (a non-character target is up); `iAmProne` is posture ≠ 0. Meitou: `ProductionSystem.TargetDown` (Staying close).
@@ -183,10 +199,27 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
   `FUN_140649320` makes none there, and furniture entry `FUN_140330600` releases the ragdoll. So a wake in a bed or a cage gives no 65 or 52, and the one-per-tick
   repeat ends when `Task_GetUp`'s start asks the ragdoll off. Meitou: `BodyOrders` gives the order once at the wake, none in a bed or a cage
   ([simulation](../simulation.md#order-queue)).
+  The KO byte (`+0x161`) is cleared by `reassessCollapseMode` (`FUN_140649320`) in the medical step of `FUN_1405d00b0` (`+0x458` slot `0x10`,
+  `FUN_14064da70`), which comes after this push and before the CharStats recompute of S (`+0x450` slot 8, `FUN_140883b70`) (**Verified**,
+  decompile and vtables; its other callers are first aid `FUN_140649a00`, splinting `FUN_140649d50`, the torture rack `FUN_14029af90` and a
+  bite `FUN_140650370`). **Observed** (1.0.65 harness, a town
+  with a periodic round of about 40 frames at 59 fps; the player's lone character, run speed 218, its KO timer poked to 5-15 s and a leg poked
+  below the KO point while out; four runs, one at speed 3): posture 4 held after the KO byte cleared, and task 52 started 25 to 36 frames later. The mover's
+  top speed (`+0x640` → `+0xb4`) read the crawl speed 5 before the get-up let go, and a move order clicked every few frames was taken at
+  the release and crawled at 4.4 to 4.8 from its first frame.
+  Meitou (`MedicalState.KnockoutOver`, `MedicalContext.PeriodicTurn`): the knockout ends in the body step of the character's periodic turn, or
+  in the step after a treatment, a bite or the rack reassessed it (`MedicalState.Bandage`, `Splint`, `BeingEaten`, `StretchLimbs`); S is
+  recomputed right after it (`TopSpeedDelay.AfterKnockout`; after a treatment's end too, engine choice), a crawl's with a leg down
+  (`MedicalState.Crippled`). The character lies on, still `Unconscious` to everyone (engine choice: the original's AI already runs as awake),
+  until its next periodic turn, whose mover copy takes that S before its body step gets it up or has it play dead; the get-up
+  (`RagdollSystem.Remask`), its order (`BodyOrders`), hold and events all follow from that wake. So a knockout lasts up to two periodic rounds
+  past its timer. `KnockoutOver` is not saved: a character saved in between loads knocked out with its timer spent and ends its knockout again
+  on its next periodic turn. A medical tick with no periodic round (the combat system's own, `CombatOptions.TickMedical`) ends the knockout
+  and wakes in one step.
 - The posture is not saved: neither the character writer (`FUN_1406280a0`) nor the medical writer (`FUN_14064ea50`) has a
   key for it; the health panel (`MedicalSystem::getMedicalGUIData`) shows "Staying low" for 1 and "Playing dead..." for 3.
 - Meitou: `MedicalState.StayingLow` (not saved), `MedicalState.Prone` (posture ≠ 0) read wherever posture ≠ 0 is; set on
-  waking in `CombatSystem.Act`, cleared by a leg down, a speed order, sneak off, Stand Up (`StandUpCommand`, `CharacterCold.StandingUp`: `squat T` backwards, see below), the melee alert (`Fighting`, `AI::underMeleeAttack`) and a caught thief's watcher (`CrimeSystem.Steal`).
+  waking in `CombatSystem.Act`, cleared by a leg down, a speed order, sneak off, Stand Up (`StandUpCommand`, `CharacterCold.StandingUp`: `squat T` backwards, see below), an immediate melee threat within 40 (`CombatSystem.StandFromThreat` over `ImmediateThreat`, matching `FUN_1405d00b0` reading `+0x2b0`; **Verified**: `AI::underMeleeAttack` `FUN_140999f00` calls `Character::setStealthMode(false)` `FUN_1405ca9a0`, which leaves posture 1 alone) and a caught thief's watcher (`CrimeSystem.Steal`).
 
 ### Playing dead
 
@@ -219,8 +252,8 @@ one's); that its Medic job then treats it where it lies is **Observed** (#870, t
   the blood ends a knockout on the tick it heals, which no window foresees: one whose senses faded (`SenseBlock.Faded`, not carried
   or a slave) is held down, unconscious, until its next look (`MedicalContext.GetUpUnasked`, engine choice), then asked; a player
   order standing it up grants the toughness (`BodySystem.GotUpByOrder`); animals never play dead, nor does one in a bed or a cage
-  (posture 3 is chosen only in the WHOLE branch, which never runs there, above; one playing dead when put in gets up; #1159). Rechecked every 15 ticks
-  (engine choice). `MedicalState.StandUp` ends it. Health header: `HudText.HealthWord`. The medic gates read it as awake
+  (posture 3 is chosen only in the WHOLE branch, which never runs there, above; one playing dead when put in gets up; #1159). Rechecked on each of
+  its periodic turns (`MedicalTimeBudget`), whose posture block chooses posture 3 (`FUN_1405d00b0`, **Verified**). `MedicalState.StandUp` ends it. Health header: `HudText.HealthWord`. The medic gates read it as awake
   (`FirstAidSystem.Awake`), and `BodySystem` keeps its treatment of itself.
 
 ## Bodies: kinematic or simulated
@@ -407,7 +440,7 @@ Driver `FUN_1405b8180` (AnimationClass), update `FUN_1407d3c00`:
 
 ## Water state of a ragdolled body
 
-**Verified** (decompile, `FUN_1405d00b0` Character::threadedUpdatePeriodic, `FUN_1405c7fd0`): every update, a ragdolled or carried character whose movement position differs from the body position (Character `+0x48`) casts a ray straight down from the body (raised by a constant) against the physics world; a hit above 0 is stored as the stand height `+0x698` (a miss keeps the last) and the body position is pushed into the movement. `FUN_1405c7fd0` reads `+0x698` for the water state (ground + 2 at or under the water level 100: 15 x size deep, 6 x size waist) and a carried body follows its carrier. Ray mask: `0x7de04` outdoors (location type 0xb) or when the building test passes (groups 2 terrain, 9-12 floors, 14 walkable foliage, 15-18 stairs), else `0x7f9e00` (groups 9-12 and 15-22: no terrain or foliage, furniture 19-22 included); ragdoll bodies (groups 28-31) collide with neither 6 nor 14. Meitou: `RagdollSystem.StandOn` takes the ragdoll environment's ground height (terrain or the building floor near the body) as the probe, `CharacterCold.StandHeight`, and sets `WaterState` for a non-carried whole-body ragdoll; the carried body's state is its carrier's in `WeatherSystem`. **Observed**: the two masks are folded into `IRagdollEnvironment.GroundHeight`; walkable foliage is not probed.
+**Verified** (decompile, `FUN_1405d00b0` Character::threadedUpdatePeriodic, `FUN_1405c7fd0`): every update, a ragdolled or carried character whose movement position differs from the body position (Character `+0x48`) casts a ray straight down from the body (raised by a constant) against the physics world; a hit above 0 is stored as the stand height `+0x698` (a miss keeps the last) and the body position is pushed into the movement. `FUN_1405c7fd0` reads `+0x698` for the water state (ground + 2 at or under the water level 100: 15 x size deep, 6 x size waist) and a carried body follows its carrier. Ray mask: `0x7de04` outdoors (location type 0xb) or when the building test passes (groups 2 terrain, 9-12 floors, 14 walkable foliage, 15-18 stairs), else `0x7f9e00` (groups 9-12 and 15-22: no terrain or foliage, furniture 19-22 included); placed items (groups 28-31) collide with neither 6 nor 14, whereas outdoor ragdolls (group 3) collide with group 14 (`FUN_1407dbee0`). Meitou: `RagdollSystem.StandOn` takes the ragdoll environment's ground height (terrain or the building floor near the body) as the probe, `CharacterCold.StandHeight`, and sets `WaterState` for a non-carried whole-body ragdoll; the carried body's state is its carrier's in `WeatherSystem`. **Observed**: the two masks are folded into `IRagdollEnvironment.GroundHeight`; walkable foliage is not probed.
 
 ## Sleep and limits
 

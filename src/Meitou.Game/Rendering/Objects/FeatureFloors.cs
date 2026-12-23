@@ -75,6 +75,35 @@ sealed class FeatureFloors(WorldObjects objects)
     }
 
     /// <summary>
+    /// Appends every ready feature collision surface whose horizontal reach overlaps the disc (<paramref name="centre"/>, <paramref name="radius"/>)
+    /// into <paramref name="into"/>, requesting the rest lazily.
+    /// </summary>
+    public void CollectNear(
+        Vector3 centre, float radius, List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual)> into)
+    {
+        var at = new Vector2(centre.X, centre.Z);
+        var centreZone = WorldLayout.ZoneOf(centre.X, centre.Z);
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                var zone = new ZoneCoordinate(centreZone.X + dx, centreZone.Y + dz);
+                if (!zone.IsInsideGrid) continue;
+
+                foreach (var feature in Listed(zone))
+                {
+                    var pos = new Vector2(feature.Position.X, feature.Position.Z);
+                    float limit = feature.Reach + radius;
+                    if (Vector2.DistanceSquared(pos, at) > limit * limit) continue;
+
+                    if (feature.Surfaces is { } surfaces) into.Add((pos, feature.Reach * feature.Reach, surfaces, null));
+                    else feature.Request();
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The height of <paramref name="feature"/>'s highest surface at the point at or under <paramref name="top"/>; null when the point is out of
     /// its reach, its surfaces are not made yet (asking for them) or none is there.
     /// </summary>
@@ -87,6 +116,14 @@ sealed class FeatureFloors(WorldObjects objects)
 
         feature.Request();
         return null;
+    }
+
+    /// <summary>
+    /// Drops cached feature floor listings for <paramref name="zones"/> when <c>MapKind.Clear</c> changes.
+    /// </summary>
+    internal void Invalidate(IEnumerable<ZoneCoordinate> zones)
+    {
+        foreach (var zone in zones) _zones.Remove(zone);
     }
 
     /// <summary>

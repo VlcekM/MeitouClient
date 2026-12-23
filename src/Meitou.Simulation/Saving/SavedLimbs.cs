@@ -56,6 +56,7 @@ static class SavedLimbs
                 Quality = item.Quality,
                 Charges = item.Charges,
                 Unique = item.Unique,
+                ModTag = item.ModTag,
                 Source = item.Source,
             };
         }

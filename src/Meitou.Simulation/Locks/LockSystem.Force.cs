@@ -101,7 +101,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.ForcingLock))
         {
             if (!next[s].Alive || table.Cold(s) is not { ForcingLock: { } id } c) continue;
             if (world.Fixtures.Find(id) is not { } f || f.Lock is not { EffectivelyLocked: true } || f.Kind == FixtureKind.Door && f.DoorBroken
@@ -129,12 +129,11 @@ public sealed partial class LockSystem
                 continue;
             }
 
-            StampCutWork(world, c, f.Clips.Lockpick);
+            StampCutWork(world, c);
             if (Picking.CutLock(world, s, f, world.TickSeconds, Crimes))
             {
                 c.ForcingLock = null;
-                world.EmitSound(SoundKind.Unlocked, s, next[s].Position);
-                if (c.IsPlayer) Say(world, c, "Shackles broken!");
+                Freed(world, s, c, f.Kind == FixtureKind.Cage ? f.Occupant : CharacterId.None, "Shackles broken!");
             }
         }
     }

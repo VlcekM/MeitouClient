@@ -123,6 +123,10 @@ internal static class SeedSalts
     /// </summary>
     public const ulong AiRehome = 0x504BUL;
     /// <summary>
+    /// The heading a floor sleeper lies down facing (<see cref="Ai.AiSystem"/>, under <see cref="RngPurpose.Think"/>; the tick is mixed in).
+    /// </summary>
+    public const ulong AiSleepFacing = 0x504CUL;
+    /// <summary>
     /// The package classes' rolls (<see cref="Ai.AiSystem"/>; the tick is mixed in): a trader's stay and its next town, a passing-by assault's wait.
     /// </summary>
     public const ulong AiTraderWait = 0x5046UL, AiTraderTown = 0x5047UL, AiAssaultWait = 0x5048UL;
@@ -178,4 +182,9 @@ internal static class SeedSalts
     /// A shop's new vendor (<c>PopulationSystem.SpawnResident</c>, the server's vendor respawn): the salt XORed into its look's and spot's key.
     /// </summary>
     public const ulong VendorRespawn = 0x5E4D0UL;
+
+    /// <summary>
+    /// A stripped NPC's new gear (<c>Population.NpcRedress</c>, the server's NPC redress): the salt XORed into its rolls' key.
+    /// </summary>
+    public const ulong NpcRedress = 0x4E5052UL;
 }

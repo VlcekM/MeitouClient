@@ -23,6 +23,11 @@ internal sealed class SpeedButtonTag
     const float FadeSeconds = 0.4f;
 
     /// <summary>
+    /// The tag's font size, horizontal/vertical padding, pointer height and gap from the button, at scale 1.
+    /// </summary>
+    const float FontSize = 11f, PadX = 6f, PadY = 2.5f, PointerHeight = 4f, Lift = 2f;
+
+    /// <summary>
     /// The speed seen last frame; NaN before the first, so the speed the game starts at raises no tag.
     /// </summary>
     double _lastSpeed = double.NaN;
@@ -86,16 +91,30 @@ internal sealed class SpeedButtonTag
     }
 
     /// <summary>
+    /// The rectangle that wraps <paramref name="buttonR"/> together with the tag drawn above (or below) it, so a hover tooltip anchored to the
+    /// button clears the tag instead of covering it.
+    /// </summary>
+    public static UiRect TooltipAnchor(KitCanvas canvas, UiRect buttonR, float s)
+    {
+        float h = MathF.Round(canvas.Renderer.LineHeight(FontSize * s) + PadY * 2f * s);
+        float extra = (Lift + PointerHeight) * s + h;
+        float aboveY = buttonR.Y - extra;
+        return aboveY < 0f
+            ? new UiRect(buttonR.X, buttonR.Y, buttonR.Width, buttonR.Height + extra)
+            : new UiRect(buttonR.X, aboveY, buttonR.Width, buttonR.Height + extra);
+    }
+
+    /// <summary>
     /// Draws a tag reading <paramref name="text"/> centred over <paramref name="buttonR"/>, its pointer down at the button, at
     /// <paramref name="opacity"/>; under the button, pointing up, where the screen's top edge leaves no room above.
     /// </summary>
     public static void Draw(KitCanvas canvas, UiRect buttonR, string text, float opacity, float s)
     {
-        float fontPx = 11f * s;
-        float padX = 6f * s;
-        float padY = 2.5f * s;
-        float pointerH = 4f * s;
-        float lift = 2f * s;
+        float fontPx = FontSize * s;
+        float padX = PadX * s;
+        float padY = PadY * s;
+        float pointerH = PointerHeight * s;
+        float lift = Lift * s;
         float w = MathF.Round(canvas.Renderer.MeasureText(text, fontPx) + padX * 2f);
         float h = MathF.Round(canvas.Renderer.LineHeight(fontPx) + padY * 2f);
         float centreX = buttonR.X + buttonR.Width * 0.5f;

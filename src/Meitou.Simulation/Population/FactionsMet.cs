@@ -66,14 +66,9 @@ internal sealed class FactionsMet
     struct Around
     {
         /// <summary>
-        /// The ground-plane position of every slot (<see cref="FactionsMet._positions"/>).
+        /// Character table read directly by the query (no whole-table pre-gather needed when few player characters are on their turn).
         /// </summary>
-        public Vector2[] Positions;
-
-        /// <summary>
-        /// The faction of every slot (<see cref="FactionsMet._factions"/>).
-        /// </summary>
-        public int[] Factions;
+        public CharacterTable Table;
 
         /// <summary>
         /// The point on the ground plane.
@@ -110,31 +105,21 @@ internal sealed class FactionsMet
         /// </summary>
         public static void Visit(int slot, ref Around state)
         {
-            float d2 = Vector2.DistanceSquared(state.At, state.Positions[slot]);
+            var pos = state.Table.Previous[slot].Position;
+            float d2 = Vector2.DistanceSquared(state.At, new Vector2(pos.X, pos.Z));
             if (d2 >= state.Reach2) return;
 
             if (d2 < state.Range2) state.InRange++;
 
-            int faction = state.Factions[slot];
+            int faction = state.Table.Cold(slot)?.Faction ?? -1;
             if (faction >= 0 && !state.Known.Contains(faction)) state.Unknown.Add((slot, d2, faction));
         }
     }
 
     /// <summary>
-    /// The characters in a job of the first pass (<see cref="Gather"/>).
+    /// Player character slots due on the current tick, collected before any parallel work so ticks with no due players return immediately.
     /// </summary>
-    const int SlotsPerGather = 512;
-
-    /// <summary>
-    /// The ground-plane position of every slot as of the last tick, gathered once for the pass: the grid query reads these in place of each
-    /// candidate's table entry.
-    /// </summary>
-    Vector2[] _positions = [];
-
-    /// <summary>
-    /// The faction of every slot (-1: none, or no character), gathered with <see cref="_positions"/>.
-    /// </summary>
-    int[] _factions = [];
+    readonly List<int> _dueSlots = [];
 
     /// <summary>
     /// The jobs' scratch, one per job of the pass (a job runs on one thread).
@@ -156,11 +141,6 @@ internal sealed class FactionsMet
     /// </summary>
     LockSystem? _locks;
 
-    /// <summary>
-    /// The turns' period and first slot of the pass.
-    /// </summary>
-    int _every, _first;
-
     #endregion
 
     #region Pass
@@ -172,47 +152,30 @@ internal sealed class FactionsMet
     {
         if (!world.Player.Exists) return;
 
+        int every = Math.Max(1, checkEveryTicks);
+        int first = (int)(world.Tick % every);
+        var table = world.Characters;
+        var prev = table.Previous;
+        _dueSlots.Clear();
+        foreach (int slot in table.Slots(ColdColumn.Player))
+        {
+            if (slot >= prev.Length || slot % every != first) continue;
+            if (!prev[slot].Alive || table.Cold(slot) is not { } cold || !PopulationSystem.MeetsFactions(cold)) continue;
+            if (world.Players.OfCharacter(cold) is not { InCreation: false }) continue;
+
+            _dueSlots.Add(slot);
+        }
+
+        if (_dueSlots.Count == 0) return;
+
         (_world, _fights, _locks) = (world, fights, locks);
-        _every = Math.Max(1, checkEveryTicks);
-        _first = (int)(world.Tick % _every);
-
-        int turns = Math.Max(0, (world.Characters.Previous.Length - _first + _every - 1) / _every);
-        int jobs = (turns + TurnsPerJob - 1) / TurnsPerJob;
+        int jobs = (_dueSlots.Count + TurnsPerJob - 1) / TurnsPerJob;
         if (_jobs.Length < jobs) PrepareJobs(jobs);
-
-        if (jobs > 0) GatherSlots(world);
 
         world.ParallelFor(jobs, World.ParallelFromJobs, Look);
         for (int j = 0; j < jobs; j++) Meet(_jobs[j]);
 
         _world = null;
-    }
-
-    /// <summary>
-    /// Gathers every slot's position and faction (the first, parallel pass): a character's look reads those of hundreds round it, which are a few
-    /// bytes each here and a cache line of two records each in the table.
-    /// </summary>
-    void GatherSlots(World world)
-    {
-        int length = world.Characters.HighWater;
-        if (_positions.Length < length) (_positions, _factions) = (new Vector2[length * 2], new int[length * 2]);
-
-        world.ParallelFor((length + SlotsPerGather - 1) / SlotsPerGather, World.ParallelFromJobs, GatherJob);
-    }
-
-    /// <summary>
-    /// Job <paramref name="j"/> of the first pass: the positions and factions of its slots.
-    /// </summary>
-    void GatherJob(int j)
-    {
-        var table = _world!.Characters;
-        var prev = table.Previous;
-        int end = Math.Min((j + 1) * SlotsPerGather, table.HighWater);
-        for (int s = j * SlotsPerGather; s < end; s++)
-        {
-            _positions[s] = new Vector2(prev[s].Position.X, prev[s].Position.Z);
-            _factions[s] = table.Cold(s)?.Faction ?? -1;
-        }
     }
 
     /// <summary>
@@ -238,22 +201,17 @@ internal sealed class FactionsMet
     #region Look
 
     /// <summary>
-    /// Job <paramref name="j"/>: the characters on turn <c>j * TurnsPerJob</c> and the next ones, each listing what its side has yet to meet.
+    /// Job <paramref name="j"/>: the due player characters in its slice, each listing what its side has yet to meet.
     /// </summary>
     void Look(int j)
     {
         var world = _world!;
         var job = _jobs[j];
         job.Meetings.Clear();
-        int length = world.Characters.Previous.Length;
-
-        for (int turn = j * TurnsPerJob, end = turn + TurnsPerJob; turn < end; turn++)
-        {
-            int i = _first + turn * _every;
-            if (i >= length) break;
-
-            LookFrom(world, job, i);
-        }
+        int start = j * TurnsPerJob;
+        int end = Math.Min(start + TurnsPerJob, _dueSlots.Count);
+        for (int k = start; k < end; k++)
+            LookFrom(world, job, _dueSlots[k]);
     }
 
     /// <summary>
@@ -298,10 +256,10 @@ internal sealed class FactionsMet
         job.Unknown.Clear();
         var gather = new Around
         {
-            Positions = _positions, Factions = _factions, At = at, Reach2 = reach * reach, Range2 = range * range, Known = side.KnownFactions,
+            Table = world.Characters, At = at, Reach2 = reach * reach, Range2 = range * range, Known = side.KnownFactions,
             Unknown = job.Unknown,
         };
-        world.Grid.Query(at.X, at.Y, reach, ref gather, Around.Visit);
+        world.Grid.QueryWithin(at.X, at.Y, reach, ref gather, Around.Visit);
         if (job.Unknown.Count == 0) return;
 
         if (gather.InRange >= CrowdCount) range = MathF.Max(range, CrowdReach);

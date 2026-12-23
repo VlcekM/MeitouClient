@@ -111,7 +111,8 @@ use every rendered triangle as collision or infer PhysX actor dynamics from appe
 
 Assignment order (`FUN_14055f6e0`:183-330, **Verified**; later tests win): 9 + floor for floors 0..3, else 9; `is unwalkable roof` 27; `is stairs` 15 + floor for floors 0..3, else unchanged; then `passable` or path mode IGNORE: 23 + object floor, else an owner that is `is exterior furniture` / `is interior furniture`: 19 + object floor (object floor 0..3, else 0). The floor is the part's own `building floor` (raw, not clamped), except that a furniture owner's base and stairs groups, and the passable / IGNORE and furniture groups always, use the placed object's floor (int +0xa4, loaded from `floornum` of the placed building's state, 0 without one; `FUN_140552b70`:48-57). Meitou: `BuildingShape.CollisionGroup` (the navmesh gatherer's, and the nest pieces' ground ray, [nest debris](zones.md#nest-debris-and-loot)).
 
-The character's ground ray (`FUN_14065f160`, **Verified**: from 20 units above the feet, straight down) uses mask `0x7de04` (groups 2, 9..12, 14, 15..18) outdoors and `0x7f9e00` (groups 9..12, 15..22) when the
+The character's ground ray (`FUN_14065f160`, **Verified**: from 20 units above the position of the movement's nav agent, or of the feet when
+it has none, straight down; the hit's height becomes the feet's) uses mask `0x7de04` (groups 2, 9..12, 14, 15..18) outdoors and `0x7f9e00` (groups 9..12, 15..22) when the
 character is in a building; the hit's group and BUILDING decide the footstep surface (`interior material` / `exterior material`, [audio](../audio.md#characters-footsteps-combat-voices)). No per-shape physics material is
 consulted (`FUN_14065df80` reads only the group and the hit object).
 
@@ -125,9 +126,9 @@ among the 46 classes whose slot is that function (`RootObjectBase`, the platoons
   parts and stairs, walkable foliage). A movement without a nav agent (`+0x320`) keeps the last.
   Meitou: a carried one is placed at its carrier; one in a bed or cage takes that fixture's floor (`SightMap.FloorOfFixture`: the floor its
   object stores, `Fixture.Floor`, an interior layout object's layout floor or a player's piece's site floor in the building it was placed in,
-  else the floor at its position), and the interior view hides it with its bed or cage (`InteriorView.CharacterAboveViewed`), so a sleeper whose
-  body lies past its bed's floor over a lower one stays hidden with the bed (#2305); any other the floor of the highest floor surface under its
-  feet (`InteriorVolume.FloorAt`).
+  else the floor at its position; a piece placed in a house is in the house, `SightMap.BuildingOfFixture`), and the interior view hides it
+  with its bed or cage (`InteriorView.CharacterAboveViewed`), so a sleeper whose body lies past its bed's floor over a lower one stays hidden
+  with the bed (#2305); any other the floor of the highest upward-facing floor surface under its feet (`InteriorVolume.FloorAt`).
 - A building's is its state's `floornum` (above). The factory (`createBuilding` `FUN_14057cc70`) writes the floor only when handed one of 0 or more: the
   level and save loader (`FUN_140583400`) and its four other callers that load or place data pass -1, a player's placement the build ghost's floor
   (`FUN_1404d72a0`).
@@ -141,10 +142,41 @@ among the 46 classes whose slot is that function (`RootObjectBase`, the platoons
 | PhysX type | Triangles |
 |---|---|
 | 2 box | its 8 corners and 12 triangles (PhysX utility functions) |
-| 3 capsule | a 16-sided prism around the capsule's axis: radius r, half length h/2 + r, no caps rounding (32 vertices) |
+| 3 capsule | a 16-sided tube around the capsule's axis: radius r, half length h/2 + r, no caps rounding; 32 vertices and 32 triangles, the sides only (both ends open) |
 | 5 convex | the hull (FUN_1403c0c00) |
 | 6 triangle mesh | the mesh's triangles (FUN_1403c0e80) |
 | 0 plane, 1 sphere, 7 height field | nothing |
+
+**Verified** for the capsule (`tile37.16.hkt` against `Vast_Centipede_Wreckage_COL.xml`, two capsules placed at scale 1 with a tilted rotation,
+probed every 20 units; `CollisionTriangulator`): one face of the original's tile lies on a side face of Meitou's prism to 0.1 over 94 samples, and
+beyond the upper capsule's end the tile holds the flat end's full-radius top (1546 against Meitou's 1549; a rounded cap would stand ~1386 there).
+So the ring, its phase, the half length h/2 + r and the placement order above are the original's. The `.bin` beside it holds the XML's numbers.
+The ends are open: the capsule branch grows the vertex and triangle arrays by 32 each and writes two triangles per side, sixteen times (**Verified**,
+`FUN_1403c1cf0`). The tile agrees (**Observed**, `tile37.16.hkt` against the gathered geometry, sampled every 8 units): where a closed prism's
+end disc would lie less than 18 over the sand the tile has faces on the sand, where a side does it has none. Meitou's navmesh takes the same open
+tube (`ZoneGeometryGatherer.AddShape`, `CollisionTriangulator.CapsuleTubeIndices`); `CollisionTriangulator` closes the ends with flat fans after the
+tube for its other users (ragdolls, picking, interior volumes). What the original builds from the tube: [pathfinding](../game/pathfinding.md), #2769 under "Map features".
+
+### Rays and back faces
+
+A ray meets a triangle mesh only on the front of a triangle, the side the normal (b - a) x (c - a) of its winding points to; one met from behind lets
+the ray through. PhysX answers back faces only for a shape flagged `NX_MESH_DOUBLE_SIDED`, and the game's rays pass no flag for it. **Verified**
+(the game's own `PhysXCore64.dll` and `PhysXCooking64.dll` called from a scratch program with the cursor ray's arguments, below: a quad answers from
+its front and not from behind, and from both sides with the flag; a box answers no ray from inside it). **Verified**: all 1686 triangle mesh shapes in
+the install's collision XMLs have the flag false, and the loader's callbacks (`FUN_1407e9860`, `FUN_1407e9bc0`) change no mesh flag. A mod's file that
+names no `meshFlags` gets the loader's default, 1, smooth sphere collisions alone (**Observed**: the value its writer `FUN_14021ef20` leaves out; the
+reader `FUN_140217250` changes it only when the element is there). The cursor's ray is `raycastAllShapes` with the hints shape and distance
+(`FUN_1409b37a0`), one hit a shape, so a mesh answers with its nearest front face. The axis map to world space is a rotation and keeps the winding.
+
+Meitou: `FloorSurfaces.RayFront`, for the rays of the pointer, the build ghost and the strategy camera on a building with rooms
+([building picking](../game/ui-input.md#building-picking-and-selection)), and `FloorSurfaces.FacesUp`, for the looks straight down: the
+[floor number](#floor-number), the footstep surface, the ground under the feet and the support under a use marker. So the underside of the slab
+overhead gives a point close under it no floor number. Traditional Japanese Buildings closes its rooms with a ceiling that
+belongs to floor 0 and faces down: the ray from above goes through it to the furniture and the floor (#3328). Not modelled: a file that sets the
+flag. Counted from either side: the looks straight up (`FloorSurfaces.LowestAbove`, what covers a point; `CeilingAbove`, what a ceiling ghost hangs
+from) and the pick of a building as a whole (`WorldPicking.RayMesh`), whose triangles have the navmesh's winding. A part placed with a mirroring
+scale keeps its front outside (engine choice, the original's handling was not read; one map feature of the base game, `4470-Newwworld.mod` in
+zone 11.6, is mirrored).
 
 ## Item physics
 

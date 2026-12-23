@@ -158,6 +158,61 @@ sealed class GameSettings
     }
 
     /// <summary>
+    /// Reads a string list under <c>multiplayer.<paramref name="key"/></c> (e.g. <c>favorites</c> or <c>pinned</c>).
+    /// </summary>
+    public List<string> GetMultiplayerStrings(string key) =>
+        _root["multiplayer"] is JsonObject mp && mp[key] is JsonArray list
+            ? [.. list.OfType<JsonValue>().Select(v => v.TryGetValue(out string? s) ? s : null).OfType<string>()]
+            : [];
+
+    /// <summary>
+    /// Writes a string list under <c>multiplayer.<paramref name="key"/></c>.
+    /// </summary>
+    public void SetMultiplayerStrings(string key, IEnumerable<string> values)
+    {
+        if (_root["multiplayer"] is not JsonObject mp) _root["multiplayer"] = mp = [];
+        mp[key] = new JsonArray([.. values.Select(v => (JsonNode)JsonValue.Create(v))]);
+    }
+
+    /// <summary>
+    /// Reads <c>multiplayer.recent</c> as a map from server address (case-insensitive) to last-joined UTC timestamp.
+    /// </summary>
+    public Dictionary<string, DateTime> GetMultiplayerRecent()
+    {
+        var map = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        if (_root["multiplayer"] is not JsonObject mp || mp["recent"] is not JsonArray list) return map;
+
+        foreach (var item in list.OfType<JsonObject>())
+        {
+            if (item["address"] is not JsonValue av || !av.TryGetValue(out string? addr) || string.IsNullOrEmpty(addr)) continue;
+            if (item["usedUtc"] is not JsonValue uv || !uv.TryGetValue(out DateTime utc)) continue;
+
+            map[addr] = utc;
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Records <paramref name="address"/> as just joined in <c>multiplayer.recent</c> (keeping at most 50 entries).
+    /// </summary>
+    public void RememberMultiplayerServer(string address)
+    {
+        if (_root["multiplayer"] is not JsonObject mp) _root["multiplayer"] = mp = [];
+        var existing = mp["recent"] as JsonArray ?? [];
+        var updated = new JsonArray((JsonNode)new JsonObject { ["address"] = address, ["usedUtc"] = DateTime.UtcNow });
+        foreach (var item in existing.OfType<JsonObject>())
+        {
+            if (updated.Count >= 50) break;
+            if (item["address"] is JsonValue av && av.TryGetValue(out string? a) && string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) continue;
+
+            updated.Add((JsonNode)item.DeepClone());
+        }
+
+        mp["recent"] = updated;
+    }
+
+    /// <summary>
     /// Removes a top-level key, so the game takes its default.
     /// </summary>
     public void Remove(string key) => _root.Remove(key);
@@ -173,12 +228,13 @@ sealed class GameSettings
     }
 
     /// <summary>
-    /// Writes the file; a new one gets <paramref name="version"/>, the layout the keys were written in.
+    /// Writes the file; a new one gets <paramref name="version"/>, the layout the keys were written in. An existing file without a version key
+    /// (layout 1) keeps it unset so the game still migrates the rest of its keys on next start.
     /// </summary>
     public bool Save(int version)
     {
         if (Problem is not null) return false;
-        _root["version"] ??= version;
+        if (!_exists) _root["version"] ??= version;
         Directory.CreateDirectory(LauncherConfig.DataDirectory);
 
         AtomicFile.Write(FilePath, WriteTree);

@@ -10,7 +10,7 @@ public static class CombatTuning
     /// <summary>
     /// Seconds a fighter waits after its attack by how its last blow ended (<b>Verified</b>, FUN_14060a2f0, docs/game/combat.md "Pacing"): 0.6 after
     /// a hit, 0.3 blocked, 0.2 dodged; a swing that finds nobody in its attack zone keeps the 0.5 s deciding set (+0x148). A hit that finds no
-    /// reaction clip still cancels the swing and waits <see cref="InterruptPause"/>.
+    /// reaction clip writes <see cref="InterruptPause"/> (0.2 s, <c>calculateDeadTime(4)</c>) into <c>+0x148</c> without cancelling the swing.
     /// </summary>
     public const float HitPause = 0.6f, BlockedPause = 0.3f, DodgedPause = 0.2f, MissedPause = 0.5f, InterruptPause = 0.2f;
 
@@ -121,6 +121,13 @@ public static class CombatTuning
     public const float AimLeadSeconds = 1.2f;
 
     /// <summary>
+    /// Where an attacker aims at a target with <paramref name="position"/> and <paramref name="velocity"/>: its position, led by
+    /// <see cref="AimLeadSeconds"/> while it is out of a fight (<paramref name="inCombat"/> false).
+    /// </summary>
+    internal static Vector3 Aim(Vector3 position, Vector3 velocity, bool inCombat) =>
+        inCombat ? position : position + velocity * AimLeadSeconds;
+
+    /// <summary>
     /// A running fighter stops this much farther out (<b>Verified</b> literal, <c>CircleStateAI</c> FUN_1402b3180).
     /// </summary>
     public const float RunningGap = 12;
@@ -146,11 +153,23 @@ public static class CombatTuning
     /// The gap a technique is chosen by (<b>Observed</b>, <c>FUN_1402b4570</c>; docs/game/combat.md "Attack technique choice"): the distance from the
     /// attacker to <paramref name="aim"/> less 1.5 x its own footprint x its size k and lerp(k, 0.45, 1) x the target's footprint, at least 0.
     /// </summary>
-    internal static float Gap(Vector3 from, Vector3 aim, CharacterCold? me, CharacterCold? target)
+    internal static float Gap(Vector3 from, Vector3 aim, CharacterCold? me, CharacterCold? target) =>
+        MathF.Max(0, Vector3.Distance(from, aim) - Radii(me, target));
+
+    /// <summary>
+    /// The part of the distance between two fighters their bodies take up (<see cref="Gap"/>).
+    /// </summary>
+    static float Radii(CharacterCold? me, CharacterCold? target)
     {
         float k = me?.Medical?.ScaleK ?? 1;
-        return MathF.Max(0, Vector3.Distance(from, aim) - 1.5f * Footprint(me) * k - WeaponStats.Lerp(k, 0.45f, 1) * Footprint(target));
+        return 1.5f * Footprint(me) * k + WeaponStats.Lerp(k, 0.45f, 1) * Footprint(target);
     }
+
+    /// <summary>
+    /// The longest distance between two fighters a swing of <paramref name="reach"/> starts at: the reach and the room of their bodies
+    /// (<see cref="Gap"/>).
+    /// </summary>
+    internal static float SwingDistance(float reach, CharacterCold? me, CharacterCold? target) => reach + Radii(me, target);
 
     /// <summary>
     /// The gap beyond the two radii a fighter walks in to (<b>Verified</b>, <c>FUN_14060cd20</c> after <c>FUN_1402ae320</c> subtracts

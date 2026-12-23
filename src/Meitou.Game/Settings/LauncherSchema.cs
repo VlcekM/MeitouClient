@@ -88,6 +88,19 @@ static class LauncherSchema
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 5 },   // anti-aliasing at DLSS
             Renderer = VulkanRenderer,
         },
+        Graphics(WorldFrame.FsrVersionSlider, 0, UpscaleOptions.FsrVersions.Length - 1, 1, 2) with   // at FSR 3.1, the options' default
+        {
+            Labels = [.. UpscaleOptions.FsrVersions.Select(f => f.Name)],
+            ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4 },   // anti-aliasing at FSR
+            Renderer = VulkanRenderer,
+        },
+        Graphics(WorldFrame.Fsr4VariantSlider, 0, UpscaleOptions.Fsr4Variants.Length - 1, 1, 0) with   // at the library's choice
+        {
+            Labels = [.. UpscaleOptions.Fsr4Variants.Select(f => f.Name)],
+            ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4,   // anti-aliasing at FSR
+                And = new() { Key = WorldFrame.FsrVersionSlider, Value = 2, Not = true } },   // not at FSR 3.1
+            Renderer = VulkanRenderer,
+        },
         Graphics(WorldFrame.SmaaQualitySlider, 0, PostOptions.MaxSmaaQuality, 1, 2) with
         {
             Labels = [.. LowMediumHigh, "Ultra"],
@@ -97,7 +110,7 @@ static class LauncherSchema
         // The render scale with an upscaler or none (plain scaling); FXAA and SMAA render at native size.
         Graphics(WorldFrame.UpscalerSliders[1], 0.33f, 1, 0.01f, Percent(UpscaleOptions.DefaultScale)) with
             { Scale = 100, Suffix = " %", Modes = RenderScaleModes(), ShownWhen = AntiAliasingNot(1, 2), Renderer = VulkanRenderer },
-        Graphics(WorldFrame.UpscalerSliders[2], 0, 1, 0.01f, 0.5f) with
+        Graphics(WorldFrame.UpscalerSliders[2], 0, 1, 0.01f, new UpscaleOptions().Sharpness) with
             { Format = "0.00", ShownWhen = AntiAliasingNot(0, 1, 2), Renderer = VulkanRenderer },   // the upscalers' sharpening
         // World
         Graphics(WorldFrame.ObjectDistanceSlider, 1000, 400000, 100, Enhancements.MeitouObjectDistance) with { Logarithmic = true },
@@ -110,16 +123,18 @@ static class LauncherSchema
         // Fewer pixels of error are finer: drawn mirrored, so right is more detail.
         Graphics(WorldFrame.TerrainErrorSlider, 4, 32, 0.1f, Enhancements.MeitouTerrainPixelError) with
             { Logarithmic = true, Format = "0.0", Suffix = " px", Reversed = true },
-        Multiplier(WorldFrame.FoliageDistanceSlider, 0.25f, 80, 1),
+        Multiplier(WorldFrame.FoliageDistanceSlider, 0.25f, 80, Rendering.Foliage.FoliageRenderer.DefaultRange),
         Multiplier(WorldFrame.FoliageLodSlider, 0.25f, 8, 1),
-        Graphics(WorldFrame.LargeFoliageRangeSlider, 1000, 120000, 50, 20000) with { Logarithmic = true },
-        Graphics(WorldFrame.MediumFoliageRangeSlider, 400, 80000, 50, 10000) with { Logarithmic = true },
-        Graphics(WorldFrame.SmallFoliageRangeSlider, 200, 40000, 50, 4000) with { Logarithmic = true },
-        Graphics(WorldFrame.ImpostorDistanceSlider, 500, 40000, 50, 5000) with { Logarithmic = true },
-        Graphics(WorldFrame.LargeImpostorDistanceSlider, 500, 40000, 50, 10000) with { Logarithmic = true },
+        Graphics(WorldFrame.LargeFoliageRangeSlider, 1000, 120000, 50, FoliageSizes.DefaultLargeRange) with { Logarithmic = true },
+        Graphics(WorldFrame.MediumFoliageRangeSlider, 400, 80000, 50, FoliageSizes.DefaultMediumRange) with { Logarithmic = true },
+        Graphics(WorldFrame.SmallFoliageRangeSlider, 200, 40000, 50, FoliageSizes.DefaultSmallRange) with { Logarithmic = true },
+        Graphics(WorldFrame.ImpostorDistanceSlider, 500, 40000, 50, Rendering.Foliage.FoliageRenderer.DefaultImpostorDistance) with
+            { Logarithmic = true },
+        Graphics(WorldFrame.LargeImpostorDistanceSlider, 500, 40000, 50, Rendering.Foliage.FoliageRenderer.DefaultLargeImpostorDistance) with
+            { Logarithmic = true },
         Graphics(WorldFrame.ImpostorBudgetSlider, 0, 2048, 16, 0) with
             { Suffix = " MB", OffBelow = WorldFrame.ImpostorBudgetFloor, OffText = "Automatic" },
-        Multiplier(WorldFrame.GrassDistanceSlider, 0.25f, 80, 1),
+        Multiplier(WorldFrame.GrassDistanceSlider, 0.25f, 80, Rendering.Foliage.FoliageRenderer.DefaultGrassRange),
         Graphics(WorldFrame.GrassDensitySlider, 0.1f, 2, 0.05f, 1) with { Format = "0.00", Suffix = "x" },
         Graphics(WorldFrame.NearTreeFadeDistanceSlider, Rendering.Foliage.FoliageNearFade.MinDistance / 10,
             Rendering.Foliage.FoliageNearFade.MaxDistance / 10, 1, Rendering.Foliage.FoliageNearFade.DefaultDistance / 10) with
@@ -127,20 +142,25 @@ static class LauncherSchema
         Graphics(WorldFrame.MaterialDistanceSlider, 2000, 100000, 500, 30000) with { Logarithmic = true },
         Graphics(WorldFrame.GroundReliefQualitySlider, 0, 2, 1, 2) with { Labels = LowMediumHigh },
         Graphics(WorldFrame.GroundReliefDepthSlider, 0, 80, 0.5f, 20) with { Format = "0.0", Suffix = " cm" },
-        Graphics(WorldFrame.GroundDisplaceDistanceSlider, 10, 200, 1, 50) with { Suffix = " m" },
+        Graphics(WorldFrame.GroundDisplaceDistanceSlider, 10, 200, 1, 100) with { Suffix = " m" },
         Graphics(WorldFrame.GroundParallaxDepthSlider, 10, 200, 5, 100) with { Suffix = " %" },
-        Graphics(WorldFrame.GroundParallaxDistanceSlider, 10, 150, 1, 50) with { Suffix = " m" },
+        Graphics(WorldFrame.GroundParallaxDistanceSlider, 10, 150, 1, 60) with { Suffix = " m" },
         Graphics(WorldFrame.BloodDrawsSlider, Rendering.Terrain.TerrainDecalRenderer.MinSurfaceDraws,
             Rendering.Terrain.TerrainDecalRenderer.MaxSurfaceDraws, 64, Rendering.Terrain.TerrainDecalRenderer.DefaultSurfaceDraws),
         // Water
-        Graphics(WorldFrame.WaterReflectionSlider, 0, 4, 1, 2) with { Labels = ["Off", "Landscape", "Characters", "Buildings", "Everything"] },
-        Multiplier(WorldFrame.ReflectionRangeSlider, 0.1f, 50, 0.6f),
+        Graphics(WorldFrame.WaterReflectionSlider, 0, 4, 1, 4) with { Labels = ["Off", "Landscape", "Characters", "Buildings", "Everything"] },
+        Multiplier(WorldFrame.ReflectionRangeSlider, 0.1f, 50, WorldGpuBuilder.ReflectionRange),
         Graphics(WorldFrame.ReflectionSamplesSlider, 0, 3, 1, 2) with { Labels = ["Off", "2x", "4x", "8x"] },
-        Graphics(WorldFrame.WaterGridSlider, 64, 1024, 64, WaterRenderer.DefaultGridSegments) with { Logarithmic = true },
-        Graphics(WorldFrame.WaterOceanSlider, 0, 2, 1, 2) with { Name = "Water wave resolution", Labels = ["64", "128", "256"] },
-        Multiplier(WorldFrame.WaterClaritySlider, 0.25f, 8, 0.5f),
-        Graphics(WorldFrame.FarWaterClaritySlider, 0, 1, 0.01f, 0.25f) with { Format = "0.00" },
-        Graphics(WorldFrame.WaterClearDistanceSlider, 1000, 100000, 100, 10000) with { Logarithmic = true },
+        // The Meitou water's own rows: shown while the water is Meitou (the Faithful water has no grid, wave maps or sea).
+        Graphics(WorldFrame.WaterGridSlider, 64, 1024, 64, WaterRenderer.DefaultGridSegments) with
+            { Logarithmic = true, ShownWhen = MeitouWater() },
+        Graphics(WorldFrame.WaterOceanSlider, 0, 1, 1, 1) with { Labels = ["128", "256"], ShownWhen = MeitouWater() },
+        Multiplier(WorldFrame.WaveScaleSlider, 0, WaveSet.MaxSeaScale, 1) with
+            { Step = 0.1f, Format = "0.0", ShownWhen = MeitouWater() },
+        Multiplier(WorldFrame.WaterClaritySlider, 0.25f, 8, 0.5f) with { ShownWhen = MeitouWater() },
+        Graphics(WorldFrame.FarWaterClaritySlider, 0, 1, 0.01f, 0.25f) with { Format = "0.00", ShownWhen = MeitouWater() },
+        Graphics(WorldFrame.WaterClearDistanceSlider, 1000, 100000, 100, 10000) with
+            { Logarithmic = true, ShownWhen = MeitouWater() },
         // Lighting: the technique choices first (WorldFrame.AddChoiceSliders), their defaults as a fresh WorldOptions' switches have them
         Graphics(WorldFrame.SunShadowsChoice, 0, 3, 1, ChoiceDefault(WorldFrame.SunShadowsChoice)) with
             { Labels = ["Off", "Faithful cascades", "Meitou cascades", "Traced (ray tracing)"] },
@@ -153,10 +173,17 @@ static class LauncherSchema
         Graphics(WorldFrame.ShadowMapSlider, 0, 2, 1, 2) with
             { Labels = [.. KenshiShadows.QualitySizes.Select((s, i) => $"{LowMediumHigh[i]} · {s}")] },
         Graphics(WorldFrame.ShadowFilterSlider, 0, 2, 1, 2) with { Labels = LowMediumHigh },
+        Graphics(WorldFrame.SunSizeSlider, 1, 8, 0.1f, 1) with { Format = "0.0", Suffix = "x", ShownWhen = SunTraced() },
         Graphics(WorldFrame.ShadowCascadesSlider, ShadowPass.MinCascadeSetting, ShadowPass.MaxCascadeSetting, 1, MeitouShadowFit.DefaultCascades),
         Graphics(WorldFrame.HazeStrengthSlider, 0, 3, 0.01f, Enhancements.MeitouHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.HazeDistanceSlider, 10000, 1000000, 1000, 250000) with { Logarithmic = true },
+        Graphics(WorldFrame.VolumetricHazeDayStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeDayStrength) with
+            { Format = "0.00", Suffix = "x", ShownWhen = VolumetricHazeOn() },
+        Graphics(WorldFrame.VolumetricHazeNightStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeNightStrength) with
+            { Format = "0.00", Suffix = "x", ShownWhen = VolumetricHazeOn() },
         Graphics(WorldFrame.PlanetshineStrengthSlider, 0, 200, 1, Enhancements.MeitouPlanetshineStrength),
+        Graphics(WorldFrame.GiBounceIntensitySlider, 0, 4, 0.05f, Rendering.Gi.GiProbes.DefaultBounceIntensity) with { Format = "0.00" },
+        Graphics(WorldFrame.GiBounceSaturationSlider, 0, 3, 0.05f, Rendering.Gi.GiProbes.DefaultBounceSaturation) with { Format = "0.00" },
         Graphics(WorldFrame.CloudHeightSlider, VolumetricClouds.MinBottom, VolumetricClouds.MaxBottom, 100, VolumetricClouds.Bottom) with
             { Logarithmic = true },
         Graphics(WorldFrame.HighCloudAmountSlider, 0, 100, 5, HighClouds.DefaultAmount),
@@ -164,7 +191,7 @@ static class LauncherSchema
         Graphics(WorldFrame.HighCirrusAmountSlider, 0, 100, 5, HighClouds.DefaultCirrusAmount),
         Graphics(WorldFrame.HighCirrusDensitySlider, 0, 100, 5, HighClouds.DefaultCirrusDensity),
         Graphics(WorldFrame.AmbientStrengthSlider, 0, 3, 0.05f, 1) with { Format = "0.00" },
-        Graphics(WorldFrame.NightAmbientStrengthSlider, 0, 5, 0.05f, 1) with { Format = "0.00" },
+        Graphics(WorldFrame.NightAmbientStrengthSlider, 0, 5, 0.05f, Rendering.Sky.SkyRenderer.DefaultNightAmbientStrength) with { Format = "0.00" },
         Graphics(WorldFrame.ShaftStrengthSlider, 0, 1, 0.05f, new PostOptions().ShaftStrength) with { Format = "0.00" },
         Graphics(WorldFrame.ShaftAirSlider, 0, 4, 0.05f, 1) with { Format = "0.00" },
         Multiplier(WorldFrame.ShaftAirDawnSlider, 0, 6, 1) with { Step = 0.1f, Format = "0.0" },
@@ -177,8 +204,12 @@ static class LauncherSchema
             Labels = ["Off", "Quarter resolution", "Half resolution", "Automatic", "Full resolution"],
         },
         Graphics(WorldFrame.ParticleSliders[1], 0.1f, 1, 0.05f, 1) with { Format = "0.00", Suffix = "x" },
-        Graphics(WorldFrame.ToneMapSlider, 1, 3, 1, 3) with { Labels = ["Shoulder", "ACES", "Hybrid"] },
-        Graphics(WorldFrame.ToneMixSlider, 0, 1, 0.05f, 0.75f) with { Format = "0.00" },
+        Graphics(WorldFrame.ToneMapSlider, 1, 4, 1, (int)ToneMapOperator.Hybrid) with { Labels = ["Shoulder", "ACES", "Hybrid", "AgX"] },
+        Graphics(WorldFrame.ToneMixSlider, 0, 1, 0.05f, 0.75f) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.ToneMapSlider, Value = (int)ToneMapOperator.Hybrid },
+        },
         Graphics(WorldFrame.GradingSlider, 0, 1, 1, 1) with { Name = "Colour grading", Labels = ["Off", "On"] },
         Graphics(WorldFrame.HeatHazeStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouHeatHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.NightGradeStrengthSlider, 0, 1, 0.05f, NightGrade.MeitouStrength) with { Format = "0.00" },
@@ -258,6 +289,16 @@ static class LauncherSchema
     }
 
     /// <summary>
+    /// The water switch on its Meitou side.
+    /// </summary>
+    static SettingCondition MeitouWater() => new() { Key = SettingsMenu.SwitchKey("Water"), Value = 1 };
+
+    /// <summary>
+    /// The volumetric haze switch on.
+    /// </summary>
+    static SettingCondition VolumetricHazeOn() => new() { Key = SettingsMenu.SwitchKey(WorldFrame.VolumetricHazeSwitch), Value = 1 };
+
+    /// <summary>
     /// The sun shadows' choice at its traced position (3): at none of 0, 1 and 2 (an older launcher, which knows no Not, shows the row).
     /// </summary>
     static SettingCondition SunTraced()
@@ -291,7 +332,10 @@ static class LauncherSchema
         // last).
         foreach (var e in WorldFrame.LiveSwitches(new WorldOptions(), () => null, () => null, () => null)
                      .Where(e => !LookPresets.HiddenSwitch(e.Name) && !WorldFrame.ChoiceDrivenSwitches.Contains(e.Name)))
-            yield return Switch(e.Name, e.Faithful is "off" or "none" ? "Off" : $"Faithful: {e.Faithful}", $"Meitou: {e.Meitou}", e.IsMeitou);
+            yield return Switch(e.Name,
+                e.Optional || e.Faithful is "off" or "none" ? "Off" : $"Faithful: {e.Faithful}",
+                e.Optional ? "On" : $"Meitou: {e.Meitou}",
+                e.IsMeitou);
 
         // The hybrid GI's parts (--gi-hybrid), on at start.
         yield return Switch(WorldFrame.GiRelocateSwitch, "Off", "On", true);
@@ -491,11 +535,15 @@ static class LauncherSchema
         var defaults = new UserConfig();
         var sliders = GraphicsSliders().ToList();
         var switches = Switches().ToList();
+        var presets = LauncherPresets.Create(switches, sliders);
+        ShowDefaultPreset(presets, [.. switches, .. sliders]);
         var display = DisplaySection(defaults, sliders);
         display.Groups = FeatureGrouping.LauncherGroups([.. display.Settings.Select(s => s.Key)]);
         return new SettingsSchema
         {
             SettingsVersion = UserConfig.CurrentVersion,
+            GameVersion = BuildVersion.Tag,
+            CodeModApi = Content.CodeModApiRange.Current,
             Renderers = OperatingSystem.IsMacOS() ? ["vulkan", "metal"] : ["vulkan"],
             // The game's Graphics sub-pages (the look tabs, then the quality tabs), each with its switches first, as in the settings menu.
             Sections =
@@ -526,9 +574,22 @@ static class LauncherSchema
                 Default = QualityTiers.DefaultPreset,
                 Keys = [.. QualityTiers.PresetKeys()],
                 Detect = Program.HardwareProbeFlag,
+                Values = presets,
             },
             Looks = Looks(switches, sliders),
         };
+    }
+
+    /// <summary>
+    /// The settings' start values as the default preset has them: a fresh start applies it.
+    /// </summary>
+    static void ShowDefaultPreset(List<SettingsPreset> presets, List<SettingDescription> settings)
+    {
+        var values = presets.First(p => p.Name == QualityTiers.DefaultPreset).Meitou;
+        foreach (var s in settings)
+        {
+            if (values.TryGetValue(s.Key, out float value)) s.Shown = value;
+        }
     }
 
     /// <summary>

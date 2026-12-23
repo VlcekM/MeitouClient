@@ -25,7 +25,8 @@ public enum SoundKind : byte
     /// </summary>
     BoltStuck,
     /// <summary>
-    /// A crossbow was fired: <c>Attack</c> on the shooter.
+    /// A crossbow was fired (<see cref="SoundEvent.Item"/> its CROSSBOW record): <c>Attack</c> on the shooter, unless the record's
+    /// <c>meitou shoot sound</c> or a code mod chooses another sound (docs/modding.md "Shot sounds").
     /// </summary>
     Shot,
     /// <summary>
@@ -68,7 +69,9 @@ public enum SoundKind : byte
     DismantleDone,
     /// <summary>
     /// A turret fired (<see cref="SoundEvent.Position"/> its muzzle, the subject its gunner, <see cref="SoundEvent.ShootSound"/> the gun's
-    /// <c>shoot sound</c>): <c>Attack</c> with the gun's <c>Weapons</c> switch on the turret (<c>FUN_14043a730</c>, <c>TurretBuilding::setup</c>).
+    /// <c>shoot sound</c>, <see cref="SoundEvent.Item"/> its GUN_DATA record; none for a code mod's bolt): <c>Attack</c> with the gun's
+    /// <c>Weapons</c> switch on the turret (<c>FUN_14043a730</c>, <c>TurretBuilding::setup</c>), unless the record's <c>meitou shoot sound</c> or a
+    /// code mod chooses another sound (docs/modding.md "Shot sounds").
     /// </summary>
     TurretShot,
     /// <summary>
@@ -115,6 +118,10 @@ public enum SoundKind : byte
     /// <see cref="SoundEvent.Subject"/> is the striker, <see cref="SoundEvent.Other"/> the victim.
     /// </summary>
     Victory,
+    /// <summary>
+    /// A trade window moved goods and money. The trading seat hears the interface's <c>Sell_Item</c> for <see cref="SoundEvent.Item"/>.
+    /// </summary>
+    Traded,
 }
 
 /// <summary>
@@ -238,7 +245,8 @@ public sealed class SoundHandle
 /// <param name="AttackerRobot">The attacker's race is a robot.</param>
 /// <param name="Armoured">A bolt: some armour covers the part it hit.</param>
 /// <param name="Fatal">A <see cref="SoundKind.Down"/> that is a death, not a knock-out.</param>
-/// <param name="Item">An item's record id (<see cref="SoundKind.ShacklesOn"/>: the shackles).</param>
+/// <param name="Item">A record id: the item's (<see cref="SoundKind.ShacklesOn"/>: the shackles), the CROSSBOW's (<see cref="SoundKind.Shot"/>) or
+/// the GUN_DATA's (<see cref="SoundKind.TurretShot"/>).</param>
 /// <param name="Armour">The subject's body armour <c>material type</c> (0 cloth .. 3 plate) when it happened
 /// (<see cref="SoundKind.FedToMachine"/>).</param>
 /// <param name="ShootSound">A turret gun's <c>shoot sound</c> (<c>GunSounds</c> 0..3; <see cref="SoundKind.TurretShot"/>).</param>
@@ -250,6 +258,11 @@ public readonly record struct SoundEvent(SoundKind Kind, CharacterId Subject, Ch
     /// A code mod's event (<see cref="SoundKind.Posted"/>, <see cref="SoundKind.PostedInterface"/>); null for the game's own kinds.
     /// </summary>
     public PostedSound? Posted { get; init; }
+
+    /// <summary>
+    /// The trading seat for <see cref="SoundKind.Traded"/>, used only to address the event before replication.
+    /// </summary>
+    internal int TradingSeat { get; init; }
 
     /// <summary>
     /// A code mod's handle on its event (<see cref="SoundHandle.Bind"/>); null for the game's own kinds.

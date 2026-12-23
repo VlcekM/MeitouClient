@@ -67,6 +67,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// </summary>
     public CrimeFactions Factions { get; } = new(relations);
     /// <summary>
+    /// Reused scratch list for nearby potential witnesses collected from <see cref="World.NextGrid"/> in <see cref="Witnesses"/>.
+    /// </summary>
+    readonly List<int> _nearWitnesses = [];
+
+    /// <summary>
     /// The faction relations the crime rules read.
     /// </summary>
     public FactionRelations Relations => Factions.Relations;
@@ -97,9 +102,17 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     public bool Friendly(int a, int b) => a == b || (Relations.Knows(a) && Relations.Knows(b) && Relations.IsAlly(a, b));
 
     /// <summary>
-    /// The character has an unclaimed bounty of <paramref name="faction"/> (what a police-like NPC of that faction attacks it for).
+    /// The bounty <paramref name="faction"/> has on the character (0: none), paid out already or not: the plain amount
+    /// (<c>FUN_140854080</c>, <see cref="BountyLedger.BookedAmount"/>), as the spotting (<c>FUN_140856f00</c>) and the Assault booking
+    /// (<c>FUN_140334070</c>) read it. The claim is read by the two payments alone (<b>Verified</b>, disassembly: the only callers of its test
+    /// <c>FUN_140854270</c>).
     /// </summary>
-    public bool IsWantedBy(CharacterCold c, int faction) => c.Bounties?.BookedFor(Factions.Relations, faction) is { Amount: > 0, Claimed: false };
+    public int BountyOf(CharacterCold c, int faction) => c.Bounties?.BookedAmount(Factions.Relations, faction) ?? 0;
+
+    /// <summary>
+    /// The character has a bounty of <paramref name="faction"/> (<see cref="BountyOf"/>).
+    /// </summary>
+    public bool IsWantedBy(CharacterCold c, int faction) => BountyOf(c, faction) > 0;
 
     #endregion
 
@@ -328,7 +341,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         if (table.Phase == TablePhase.Parallel || !table.TryResolveNext(character, out int slot)) return 0;
-        if (table.Cold(slot) is not { Bounties: { } ledger } c || ledger.Of(Factions.BookingOf(faction)) is not { } entry) return 0;
+        int key = Factions.BookingOf(faction);
+        if (key < 0 || table.Cold(slot) is not { Bounties: { } ledger } c || ledger.Of(key) is not { } entry) return 0;
 
         ClearBounty(world, slot, c, ledger, entry, CrimeEndReason.Pardoned);
         return entry.Amount;
@@ -337,7 +351,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// A mod's bounty on the character in <paramref name="slot"/>: <see cref="Raise"/> on <paramref name="faction"/>'s booking faction, reported as
     /// a booking with no crime, no witness and no victim (the character's pending crime, if any, is not this booking's). Null, changing nothing,
-    /// when the faction has no booking faction (the original's entry has a null key nothing reads).
+    /// when the faction has no booking faction: a mod's bounty never goes under the null key (<see cref="BountyLedger.NoFaction"/>).
     /// </summary>
     BountyEntry? AddBounty(World world, int slot, CharacterCold c, int faction, int amount)
     {
@@ -350,9 +364,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// Raises the character's ledger entry of booking faction <paramref name="key"/> (named <paramref name="name"/>) by <paramref name="amount"/>,
-    /// no higher than <see cref="int.MaxValue"/>, and stamps the time of its last raise (<c>FUN_140853e20</c>: added and stamped unconditionally, no
-    /// crime bit), as dialogue's assigned bounty and a mod's do. Returns the entry.
+    /// Raises the character's ledger entry of booking faction <paramref name="key"/> (named <paramref name="name"/>;
+    /// <see cref="BountyLedger.NoFaction"/> for the original's null key) by <paramref name="amount"/>, no higher than <see cref="int.MaxValue"/>,
+    /// and stamps the time of its last raise (<c>FUN_140853e20</c>: added and stamped unconditionally, no crime bit), as dialogue's assigned
+    /// bounty and a mod's do. Returns the entry.
     /// </summary>
     internal static BountyEntry Raise(World world, CharacterCold c, int key, string name, int amount)
     {
@@ -385,6 +400,82 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
+    /// Per-chunk active crime slots collected during the unified parallel slow-world pass.
+    /// </summary>
+    List<int>[] _crimeChunks = [];
+
+    /// <summary>
+    /// Tick for which <see cref="_crimeChunks"/> was populated (-1: none).
+    /// </summary>
+    long _crimeCollectedTick = -1;
+
+    /// <summary>
+    /// Number of chunks populated in <see cref="_crimeChunks"/>, and the sweep period used.
+    /// </summary>
+    int _crimeCollectedChunks, _crimeCollectEvery;
+
+    /// <summary>
+    /// Whether <see cref="SightSystem"/> is running for the active collect pass.
+    /// </summary>
+    bool _crimeCollectSightRunning;
+
+    /// <summary>
+    /// Prepares per-chunk buckets for the unified parallel slow-world collect pass.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int chunks)
+    {
+        _crimeCollectEvery = world.Every(Settings.SweepEveryTicks);
+        _crimeCollectSightRunning = SightSystem.Running(world);
+        _crimeCollectedChunks = chunks;
+        _crimeCollectedTick = world.Tick;
+        if (_crimeChunks.Length < chunks)
+        {
+            int old = _crimeChunks.Length;
+            Array.Resize(ref _crimeChunks, chunks);
+            for (int c = old; c < chunks; c++) _crimeChunks[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _crimeChunks[c].Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Scans slots in <c>[from, to)</c> on their sweep turn and collects those needing serial crime/witness work into
+    /// <see cref="_crimeChunks"/>[<paramref name="chunk"/>].
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int chunk, int from, int to)
+    {
+        int every = _crimeCollectEvery;
+        var table = world.Characters;
+        var next = table.Next;
+        var bucket = _crimeChunks[chunk];
+        bool sightRunning = _crimeCollectSightRunning;
+
+        for (int s = from; s < to; s++)
+        {
+            if (!world.RoutineTurn(s, every) || !next[s].Alive || table.Cold(s) is not { } c) continue;
+
+            if (NeedsCrimeStep(table, c, sightRunning)) bucket.Add(s);
+        }
+    }
+
+    /// <summary>
+    /// Fast read-only predicate deciding whether <paramref name="c"/> needs any serial work in <see cref="SweepOne"/>.
+    /// </summary>
+    static bool NeedsCrimeStep(CharacterTable table, CharacterCold c, bool sightRunning)
+    {
+        if (c.RecentlyWanted > 0 || c.SlaveState > 1) return true;
+        if (c.Medical is { Dead: true }) return false;
+        if (c.Bounties is not null && !c.IsImprisoned) return true;
+        if (c.Pending is not null) return true;
+        if (!c.CarriedBy.IsNone || c.IsImprisoned) return false;
+        if (!c.IsPlayer) return false;
+        if (!c.Carrying.IsNone && table.TryResolveNext(c.Carrying, out int body) && IsMindedBody(table.Cold(body)!)) return true;
+
+        return !sightRunning;
+    }
+
+    /// <summary>
     /// One sweep over the living characters on their turn: the recently wanted marker, the bounties' expiry and the pending crime's timer (none for
     /// the dead), then the witnesses of a pending crime, or for a player character of a kidnapping, a carried slave or premises.
     /// </summary>
@@ -393,40 +484,58 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var table = world.Characters;
         var next = table.Next;
         double hoursPerTick = world.TickSeconds * 11.0 / 1200.0;
-        for (int s = 0; s < table.HighWater; s++)
+        if (_crimeCollectedTick == world.Tick && _crimeCollectEvery == every)
         {
-            if (!next[s].Alive || !world.Turn(s, every) || table.Cold(s) is not { } c) continue;   // its turn (the far cadence, World.Turn)
-            if (c.RecentlyWanted > 0) c.RecentlyWanted = MathF.Max(0, c.RecentlyWanted - seconds);
-            Locks.FixtureRegistry.LayLow(world, c);
-            // The crime tick FUN_1405cbb80 is skipped for a dead character (FUN_1405d00b0): its bounties never expire and its pending crime stays
-            // frozen (no countdown, no witness search).
-            if (c.Medical is { Dead: true }) continue;
+            _crimeCollectedTick = -1;
+            for (int c = 0; c < _crimeCollectedChunks; c++)
+            {
+                var bucket = _crimeChunks[c];
+                for (int k = 0; k < bucket.Count; k++) SweepOne(world, table, next, bucket[k], seconds, every, hoursPerTick);
+            }
 
-            // paused while imprisoned (economy.md 11.3)
-            if (c.Bounties is { } ledger && !c.IsImprisoned) BountyBook.Expire(this, world, s, c, ledger, hoursPerTick, every);
-            if (c.Pending is { } p)
-            {
-                // Check, then subtract (FUN_1405cbb80 tail): cleared on the first call after the timer reached 0.
-                if (p.Timer <= 0)
-                {
-                    c.Pending = null;
-                    Lapsed(world, s, p, CrimeEndReason.TimerElapsed);
-                }
-                else p.Timer -= seconds;
-            }
-            // A carried or imprisoned suspect is not looked at (the game's witness function): a prisoner's crime runs out and its bounty shows.
-            if (!c.CarriedBy.IsNone || c.IsImprisoned) continue;
-            if (!c.IsPlayer)
-            {
-                if (c.Pending is not null) Witnesses(world, s, c, false, false, seconds, every);
-                continue;
-            }
-            bool carrying = !c.Carrying.IsNone && table.TryResolveNext(c.Carrying, out int body) && IsMindedBody(table.Cold(body)!);
-            // The sight pass sets trespassing itself (SightCrimes); without it the witnesses do.
-            bool premises = !SightSystem.Running(world) && PremisesOf(world, s) is not null;
-            if (c.Pending is null && !carrying && !premises) continue;
-            Witnesses(world, s, c, carrying, premises, seconds, every);
+            return;
         }
+
+        foreach (int s in world.SlowTurns(every)) SweepOne(world, table, next, s, seconds, every, hoursPerTick);
+    }
+
+    /// <summary>
+    /// Runs the crime timer, bounty expiry and witness pass for one character slot <paramref name="s"/>.
+    /// </summary>
+    void SweepOne(World world, CharacterTable table, Span<CharacterHot> next, int s, float seconds, int every, double hoursPerTick)
+    {
+        if (!next[s].Alive || table.Cold(s) is not { } c) return;
+
+        if (c.RecentlyWanted > 0) c.RecentlyWanted = MathF.Max(0, c.RecentlyWanted - seconds);
+        Locks.FixtureRegistry.LayLow(world, c);
+        // The crime tick FUN_1405cbb80 is skipped for a dead character (FUN_1405d00b0): its bounties never expire and its pending crime stays
+        // frozen (no countdown, no witness search).
+        if (c.Medical is { Dead: true }) return;
+
+        // paused while imprisoned (economy.md 11.3)
+        if (c.Bounties is { } ledger && !c.IsImprisoned) BountyBook.Expire(this, world, s, c, ledger, hoursPerTick, every);
+        if (c.Pending is { } p)
+        {
+            // Check, then subtract (FUN_1405cbb80 tail): cleared on the first call after the timer reached 0.
+            if (p.Timer <= 0)
+            {
+                c.Pending = null;
+                Lapsed(world, s, p, CrimeEndReason.TimerElapsed);
+            }
+            else p.Timer -= seconds;
+        }
+        // A carried or imprisoned suspect is not looked at (the game's witness function): a prisoner's crime runs out and its bounty shows.
+        if (!c.CarriedBy.IsNone || c.IsImprisoned) return;
+        if (!c.IsPlayer)
+        {
+            if (c.Pending is not null) Witnesses(world, s, c, false, false, seconds, every);
+            return;
+        }
+        bool carrying = !c.Carrying.IsNone && table.TryResolveNext(c.Carrying, out int body) && IsMindedBody(table.Cold(body)!);
+        // The sight pass sets trespassing itself (SightCrimes); without it the witnesses do.
+        bool premises = !SightSystem.Running(world) && PremisesOf(world, s) is not null;
+        if (c.Pending is null && !carrying && !premises) return;
+        Witnesses(world, s, c, carrying, premises, seconds, every);
     }
 
     /// <summary>
@@ -442,14 +551,19 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// Whether the witness has spotted the sneaking culprit: its spot meter, kept by <see cref="AggroSystem"/> for every looker, is full (without
     /// one, never).
     /// </summary>
-    internal bool Spotted(World world, int witness, CharacterId culprit)
+    internal bool Spotted(World world, int witness, CharacterId culprit) => Senses(world)?.Spotted(witness, culprit) == true;
+
+    /// <summary>
+    /// The senses, looked up on first use; a server's arrest look round looks them up before its workers ask (<see cref="Spotted"/> then writes
+    /// nothing).
+    /// </summary>
+    internal AggroSystem? Senses(World world)
     {
-        if (!_aggroLooked)
-        {
-            _aggroLooked = true;
-            _aggro = world.SystemOf<AggroSystem>();
-        }
-        return _aggro?.Spotted(witness, culprit) == true;
+        if (_aggroLooked) return _aggro;
+
+        _aggro = world.SystemOf<AggroSystem>();
+        _aggroLooked = true;
+        return _aggro;
     }
 
     /// <summary>
@@ -545,6 +659,9 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps the culprit on its threats list for the sweep's
     /// period <paramref name="every"/>, until the next sweep renews it.
     /// </summary>
+    /// <summary>
+    /// Searches nearby lookers around <paramref name="culprit"/> for witnesses of a pending crime, kidnapping, carried slave or premises entry.
+    /// </summary>
     void Witnesses(World world, int culprit, CharacterCold c, bool carrying, bool premises, float seconds, int every)
     {
         var table = world.Characters;
@@ -556,8 +673,14 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         int bodySlot = -1;
         CharacterCold? body = carrying && table.TryResolveNext(c.Carrying, out bodySlot) ? table.Cold(bodySlot) : null;
         var memory = premises ? world.SystemOf<Dialogue.DialogueSystem>()?.Memory : null;
-        for (int w = 0; w < table.HighWater; w++)
+        float maxRange = Settings.Sight * MathF.Max(1, table.MaxVisionRangeMult);
+        var near = _nearWitnesses;
+        near.Clear();
+        world.NextGrid().QueryWithin(at.X, at.Z, maxRange, ref near, static (int slot, ref List<int> dst) => dst.Add(slot));
+        near.Sort();
+        for (int k = 0; k < near.Count; k++)
         {
+            int w = near[k];
             if (w == culprit || !next[w].Alive || MayWitness(table, w, c) is not { } wc) continue;
             int wf = wc.Faction;
             float range = AggroSystem.RangeOf(wc, Settings.Sight);
@@ -631,7 +754,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (!Reacts(world, w, wc, culprit, c, p, friendly, cares, v, victim, until)) return;
         if (SlaveBurglary(world, w, wf, culprit, c, p.Code)) return;
 
-        if (friendly && Betrays(p.Code)) Betrayed(world, wc, culpritId, c.Faction, p.Code);
+        if (friendly && Betrays(p.Code)) Betrayed(world, w, wc, culpritId, c.Faction, p.Code);
         // The refresh (FUN_140851f40) skips a culprit that is down: a knocked-out culprit's crime runs out under its witnesses' eyes.
         if (!Bodies.CharacterFacts.Down(c))
         {
@@ -821,31 +944,59 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// What a witness's faction loses towards a culprit it regards as friendly that it sees commit a crime against its own faction (the witness
-    /// function's ally branch, <c>FUN_140854d10</c>: slot 4 of its table, -20 x 1, <b>Observed</b>; skipped there when the witness's platoon object
-    /// <c>+0x210</c> has <c>+0xa8</c> set, not modelled). Once per witness squad while its TEMP_ENEMY tag on the culprit lasts (<see cref="Betrayed"/>).
+    /// function's ally branch, <c>FUN_140854d10</c>: slot 4 of its table, -20 x 1, <b>Observed</b>; skipped while the witness's squad runs a
+    /// contract whose employer turned on it, <see cref="Ai.Blackboard.EmployerTurned"/>). Once per witness squad while its TEMP_ENEMY tag on the
+    /// culprit lasts (<see cref="Betrayed"/>).
     /// </summary>
     public const float BetrayalDelta = -20;
 
     /// <summary>
-    /// The witness function's ally branch (<c>FUN_140854d10</c>, <b>Verified</b>): the witness's squad drops TEMP_ALLY on the culprit and tags it
-    /// TEMP_ENEMY, so the squad no longer regards it as friendly (slot 126) and the branch does not run again on the next sweep, then its faction
-    /// loses <see cref="BetrayalDelta"/> towards the culprit's (not for a player witness: <c>PlayerFactionRelations::affectRelations</c> slot 4 is
-    /// empty). Without the tag every witness took 20 off on every sweep, and a town's allies went hostile to it within seconds of one of them hitting a
-    /// townsman (#948).
+    /// The witness function's ally branch (<c>FUN_140854d10</c>, <b>Verified</b>): the witness's squad drops TEMP_ALLY on the culprit, the
+    /// contract it runs hears of it (<see cref="TellContract"/>), and it tags the culprit TEMP_ENEMY, so the squad no longer regards it as friendly
+    /// (slot 126) and the branch does not run again on the next sweep, then its faction loses <see cref="BetrayalDelta"/>
+    /// towards the culprit's (not for a player witness: <c>PlayerFactionRelations::affectRelations</c> slot 4 is empty; nor when the contract's
+    /// employer turned on it). Without the tag every witness took 20 off on every sweep, and a town's allies went hostile to it within seconds of
+    /// one of them hitting a townsman (#948).
     /// </summary>
-    void Betrayed(World world, CharacterCold witness, CharacterId culprit, int culpritFaction, CrimeCode code)
+    void Betrayed(World world, int w, CharacterCold witness, CharacterId culprit, int culpritFaction, CrimeCode code)
     {
         if (witness.SquadId >= 0 && world.SystemOf<Dialogue.DialogueSystem>() is { } talk)
         {
             talk.Memory.ClearTempAlly(world, witness.SquadId, culprit);
+            TellContract(world, talk, w, witness, culprit, culpritFaction);
             talk.Memory.Flag(world, witness.SquadId, culprit, Dialogue.MemoryTag.TempEnemy);
         }
 
-        if (witness.IsPlayer) return;
+        if (witness.IsPlayer || witness.Ai?.Squad.Ai is { EmployerTurned: true }) return;
 
         var cause = new RelationCause(RelationCauseType.Crime, culprit);
         PlayerRelations.Add(world, Relations, witness.Faction, culpritFaction, BetrayalDelta, cause, $"a friend's crime witnessed ({code})");
     }
+
+    /// <summary>
+    /// The betrayal notice of the contract the witness's squad runs (package slot +0x40, <c>FUN_140289620</c>, the other classes'
+    /// <c>FUN_140285760</c>, <b>Verified</b>): a culprit of its employer's faction means the employer turned on it
+    /// (<see cref="Ai.Blackboard.NotifyBetrayal"/>). A hired ally or a base's defender then says event 31 at the culprit, cutting into what it says
+    /// (<c>FUN_140685730</c>), and its contract ends.
+    /// </summary>
+    static void TellContract(World world, Dialogue.DialogueSystem talk, int w, CharacterCold witness, CharacterId culprit, int culpritFaction)
+    {
+        if (witness.Ai?.Squad.Ai is not { Contract: not null } board || !world.Characters.TryResolveNext(board.MissionEmployer, out int employer)
+            || world.Characters.Cold(employer)?.Faction != culpritFaction)
+        {
+            return;
+        }
+
+        if (board.NotifyBetrayal()) talk.CutIn(world, w, culprit, Dialogue.DialogueSystem.Betrayal);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="witness"/>'s squad runs a contract whose employer turned on it (<see cref="Ai.Blackboard.EmployerTurned"/>) and
+    /// <paramref name="culprit"/> has a crime pending against its faction that reaches the witness function's ally branch, which tags the culprit
+    /// TEMP_ENEMY on every look (<c>FUN_140854d10</c>; <see cref="Betrayed"/>). Reads only, for the looks' parallel pass.
+    /// </summary>
+    internal static bool HoldsBetrayal(CharacterCold witness, CharacterCold culprit) =>
+        witness.Ai?.Squad.Ai is { EmployerTurned: true } && culprit.Pending is { } p && p.VictimFaction == witness.Faction && Betrays(p.Code);
 
     /// <summary>
     /// The crimes whose witness path reaches the ally branch: every code but Burglary, Looting, Trespassing, Crop Theft and Uniform Theft (their
@@ -913,9 +1064,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
         // A nest keeps no alarms: its alarm manager is null (TownBase::getAlarmMgr FUN_140951170) and every caller raises nothing then.
         if (town.Nest > 0) return;
-        if (t.IsPlayer && world.GameHours - _lastAlarmHours >= AlarmPostSeconds / World.SecondsPerGameHour)
+
+        double lastPost = _lastAlarmHours.GetValueOrDefault(t.Faction, double.NegativeInfinity);
+        if (t.IsPlayer && world.GameHours - lastPost >= AlarmPostSeconds / World.SecondsPerGameHour)
         {
-            _lastAlarmHours = world.GameHours;
+            _lastAlarmHours[t.Faction] = world.GameHours;
             world.CloseInventories(t.Faction);   // the raise queues system message 9, close all inventories, with the message (Verified)
             world.PostAbout(t, Loc.Tr("Alarm raised"));
         }
@@ -1045,7 +1198,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Mind))
         {
             if (!next[i].Alive || table.Cold(i) is not { Ai: { Behaviour: AiBehaviour.Investigate, Goal: { } goal } mind } cold
                 || !AiSystem.Holds(next[i], cold))
@@ -1175,9 +1328,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// </summary>
     public const float AlarmLife = 8;
     /// <summary>
-    /// The game hour "Alarm raised" was last posted at (<see cref="AlarmPostSeconds"/> apart).
+    /// The game hour "Alarm raised" was last posted at (<see cref="AlarmPostSeconds"/> apart), by the human faction it was posted to: one clan's
+    /// alarm does not hold back another's.
     /// </summary>
-    double _lastAlarmHours = double.NegativeInfinity;
+    readonly Dictionary<int, double> _lastAlarmHours = [];
 
     /// <summary>
     /// The dialogue event the witness says at the culprit (<c>FUN_140854d10</c>'s switch on the crime code, docs/game/dialogue.md "Event sources").
@@ -1282,7 +1436,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// The bounty lines of a character for the HUD (<see cref="BountyBook.Lines"/>).
+    /// The bounty lines of a character for the HUD (<see cref="BountyBook.Lines"/>); <paramref name="local"/> is the local key
+    /// (<see cref="LocalKey(World, int)"/>), by default none (-1: no line is local).
     /// </summary>
     public static IReadOnlyList<BountyLine> Lines(CharacterCold c, long tick, float tickSeconds, int local = -1) =>
         BountyBook.Lines(c, tick, tickSeconds, local);
@@ -1341,6 +1496,39 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     internal static CampaignTown StandingTown(World world, int slot) => StandingTown(world, slot, world.Characters.Next[slot].Position);
 
     /// <summary>
+    /// The one way to find the ledger key a booking or a bounty lookup for a character uses (the game's <c>FUN_140852010</c>, <b>Verified</b>): the
+    /// booking key (<see cref="CrimeFactions.BookingOf"/>) of its cage's owner while imprisoned in a cage that resolves, else of
+    /// <paramref name="faction"/> when one is given (0 or more), else of the owner of the town it stands in at <paramref name="at"/>
+    /// (<see cref="StandingTown(World, int, Vector3)"/>); the null key (<see cref="BountyLedger.NoFaction"/>) outside towns, in worlds without
+    /// towns or when that faction books no bounties. Never pick the cage, the faction or the town by hand. Pure: safe in parallel phases.
+    /// </summary>
+    internal static int KeyOf(World world, int slot, int faction, Vector3 at)
+    {
+        if (world.Characters.Cold(slot) is not { } c) return BountyLedger.NoFaction;
+
+        var data = TownData(world);
+        int owner = c.IsImprisoned && c.InWhat is { } cage && world.Fixtures.Find(cage) is { } f ? f.Owner
+            : faction >= 0 ? faction
+            : data is not null ? StandingTown(world, slot, at).Owner(world, data) : -1;
+        if (owner < 0) return BountyLedger.NoFaction;
+
+        int key = world.SystemOf<CrimeSystem>() is { } crimes ? crimes.Factions.BookingOf(owner)
+            : data is not null ? CrimeFactions.BookingKey(data.Relations, owner) : -1;
+        return key >= 0 ? key : BountyLedger.NoFaction;
+    }
+
+    /// <summary>
+    /// A character's local bounty key at <paramref name="at"/>: <see cref="KeyOf"/> asked with no faction (docs/game/ui-screens.md section 4).
+    /// Never compare a ledger entry with the town's faction itself.
+    /// </summary>
+    internal static int LocalKey(World world, int slot, Vector3 at) => KeyOf(world, slot, -1, at);
+
+    /// <summary>
+    /// <see cref="LocalKey(World, int, Vector3)"/> at the character's current position.
+    /// </summary>
+    internal static int LocalKey(World world, int slot) => LocalKey(world, slot, world.Characters.Next[slot].Position);
+
+    /// <summary>
     /// The town data the crime rules read towns from: the arrest system's, else the population's; null in worlds without towns.
     /// </summary>
     static PopulationData? TownData(World world) => world.SystemOf<ArrestSystem>()?.Towns ?? world.SystemOf<PopulationSystem>()?.Data;
@@ -1367,13 +1555,16 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// Removes <paramref name="entry"/> from the ledger of the character in <paramref name="slot"/> other than by expiry (a fine, a bail, a release,
     /// dialogue, the debug menu), the ledger going once empty, and reports it (<see cref="CrimeEventKind.Cleared"/>, with the entry's faction and
-    /// amount). Serial phases.
+    /// amount; not for the null key's, <see cref="BountyLedger.NoFaction"/>). Serial phases.
     /// </summary>
     internal static void ClearBounty(World world, int slot, CharacterCold c, BountyLedger ledger, BountyEntry entry,
         CrimeEndReason reason, CampaignTown? town = null)
     {
         ledger.Remove(entry);
         if (ledger.Count == 0 && ReferenceEquals(c.Bounties, ledger)) c.Bounties = null;
+
+        // The null key's entry was never booked, so its end is not reported either.
+        if (entry.Faction == BountyLedger.NoFaction) return;
 
         world.SystemOf<CrimeSystem>()?.Report(world, CrimeEventKind.Cleared, slot, CrimeCode.None, entry.Faction, entry.Amount, CharacterId.None,
             null, reason, town);

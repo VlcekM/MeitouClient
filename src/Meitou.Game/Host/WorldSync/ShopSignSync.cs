@@ -77,14 +77,22 @@ sealed class ShopSignSync(GameHost host)
     internal static string KeyOf(string building) => building + KeySuffix;
 
     /// <summary>
-    /// The runtime placement of shop <paramref name="building"/>'s <paramref name="sign"/>: its record at its spot, at its absolute height.
+    /// The runtime placement of shop <paramref name="building"/>'s <paramref name="sign"/>: its record at its spot, at its absolute height. It stores
+    /// its spot's floor of the shop building, so the floor view hides it above the viewed floor as a town's layout sign (#2524: a floor-2 sign stayed
+    /// drawn over the cut-away walls of floor 1); floor 0, the bottom one, is never hidden.
     /// </summary>
     static BuildingPlacement Placement(string building, Shown sign)
     {
         string key = KeyOf(building);
         var spot = sign.Spot;
         var zone = WorldLayout.ZoneOf(spot.Position.X, spot.Position.Z);
+        int? floor = spot.Floor > 0 ? spot.Floor : null;
 
-        return new(zone, key, sign.Sign, spot.Position, spot.Rotation, null, spot.Position.Y) { Key = key };
+        return new(zone, key, sign.Sign, spot.Position, spot.Rotation, null, spot.Position.Y)
+        {
+            Key = key,
+            ContainerId = floor is null ? null : building,
+            OwnFloor = floor,
+        };
     }
 }

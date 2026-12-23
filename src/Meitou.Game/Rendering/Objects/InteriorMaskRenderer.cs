@@ -355,8 +355,10 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
         var main = System.Text.RegularExpressions.Regex.Match(fragment, @"void\s+main\s*\(\s*\)\s*\{",
             System.Text.RegularExpressions.RegexOptions.RightToLeft);
         if (!main.Success) throw new InvalidOperationException("InteriorMaskRenderer.WithCut: no main() in the fragment text.");
-        return fragment.Insert(main.Index + main.Length, "\n" + Cut)
-            .Insert(main.Index, "uniform sampler2D uInteriorMask;\nuniform bool uInteriorCut;\n" + FrontGlsl);
+        string result = fragment.Insert(main.Index + main.Length, "\n" + Cut);
+        return fragment.Contains("uniform sampler2D uInteriorMask;", StringComparison.Ordinal)
+            ? result
+            : result.Insert(main.Index, "uniform sampler2D uInteriorMask;\nuniform bool uInteriorCut;\n" + FrontGlsl);
     }
 
     #endregion
@@ -627,12 +629,13 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     #endregion
 
     /// <summary>
-    /// Frees the target's bindless entry, the target and the mask meshes.
+    /// Frees the target's bindless entry, the target, the mask meshes and the program.
     /// </summary>
     public void Dispose()
     {
         if (_bindless is { } b) _gpu.Bindless.Free(BindlessKind.Texture2D, b.Index);
         _target?.Dispose();
         foreach (var m in _meshes.Values) m.Vertices?.Dispose();
+        _program.Dispose();
     }
 }

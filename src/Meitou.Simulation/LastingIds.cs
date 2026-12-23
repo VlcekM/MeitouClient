@@ -71,6 +71,14 @@ public sealed class LastingIds(World world)
     public CharacterId Find(LastingId id) => id.IsNone ? CharacterId.None : world.Characters.FindLasting(id);
 
     /// <summary>
+    /// The lasting id of a member of a save's NPC platoon (<see cref="Factions.Platoon.Saved"/>), made since the load or not, so a mod can tell which
+    /// of its characters a save's platoon off screen holds, as a stored squad's <see cref="CharacterCold.LastingId"/> tells (<c>Platoon.Stored</c>);
+    /// <see cref="LastingId.None"/> when it has none, its saved record no longer holds it (<see cref="SavedMember.Gone"/>) or it is in the world. A
+    /// pure read, safe in any phase of the tick, a parallel one included.
+    /// </summary>
+    public LastingId IdOf(SavedMember member) => member.Gone ? LastingId.None : ForSaved(member.Source);
+
+    /// <summary>
     /// Whether any id was given or loaded: only then are they hashed and saved.
     /// </summary>
     internal bool Any => _next > 0 || world.Characters.LastingCount > 0 || _bySave is { Count: > 0 };
@@ -120,17 +128,21 @@ public sealed class LastingIds(World world)
     }
 
     /// <summary>
-    /// The ids of the members, living and dead, of the squads stored off screen (<see cref="StoredSquad"/>).
+    /// The ids of the members, living and dead, of the squads stored off screen (<see cref="Factions.StoredSquad"/>): each platoon's, and those an
+    /// unloaded wild site keeps (<see cref="Population.PopulationSystem.StoredSquads"/>).
     /// </summary>
     void AddStoredIds(HashSet<LastingId> kept)
     {
-        foreach (var platoon in world.Platoons.All)
-        {
-            if (platoon.Stored is not { } stored) continue;
+        foreach (var stored in Population.PopulationSystem.EveryStored(world)) AddStoredIds(kept, stored);
+    }
 
-            foreach (var m in stored.Members.Concat(stored.Dead))
-                if (!m.Cold.LastingId.IsNone) kept.Add(m.Cold.LastingId);
-        }
+    /// <summary>
+    /// The ids of one stored squad's members, living and dead.
+    /// </summary>
+    static void AddStoredIds(HashSet<LastingId> kept, Factions.StoredSquad stored)
+    {
+        foreach (var m in stored.Members.Concat(stored.Dead))
+            if (!m.Cold.LastingId.IsNone) kept.Add(m.Cold.LastingId);
     }
 
     /// <summary>

@@ -69,9 +69,10 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// The host's test for where a ray enters a building seen from outside (its interior not shown), within a distance; null when none is in the way.
-    /// The flag says the target at that distance is drawn wherever it stands (a character), so one in the open on the building is not hidden.
+    /// The first flag says the target at that distance is drawn wherever it stands (a character), so one in the open on the building is not hidden;
+    /// the second that it is the player's own, so a building that holds it does not hide it.
     /// </summary>
-    public Func<Vector3, Vector3, float, bool, float?>? ClosedBuildingHit { get; set; }
+    public Func<Vector3, Vector3, float, bool, bool, float?>? ClosedBuildingHit { get; set; }
 
     /// <summary>
     /// The host's test for where a ray meets a shown floor or wall of a building in the interior view, within a distance; null when none is in the
@@ -392,9 +393,9 @@ sealed class WorldPicking(PlayerInterface player)
     #region Characters
 
     /// <summary>
-    /// The viewer's character under the pixel (capsule from the feet up, a little fatter with distance), if any; not another clan's.
+    /// The viewer's selectable character under the pixel (capsule from the feet up, a little fatter with distance), if any; not another clan's.
     /// </summary>
-    public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, player.IsViewers);
+    public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, player.MaySelect);
 
     /// <summary>
     /// A living character of anyone else's (another clan's too) under the pixel: what a right click attacks (hostility is not checked yet).
@@ -538,7 +539,7 @@ sealed class WorldPicking(PlayerInterface player)
         Seat,
 
         /// <summary>
-        /// A town building that is a machine (a farm, a mine).
+        /// A town building or a piece of a house's furniture that is a machine (a farm, a mine, a stove).
         /// </summary>
         TownMachine,
 
@@ -551,10 +552,10 @@ sealed class WorldPicking(PlayerInterface player)
     /// <summary>
     /// The right button's target under the pixel, with characters selected (docs/game/ui-input.md "Building picking and selection"): the nearest
     /// along the ray of a character with a quick order, a ground item, a container, a door, a rock, a town turret, a town machine (a farm by its
-    /// plot), a site that is an object (unfinished, a machine, storage, furnace or turret) and a code mod's object, as the original's pick walks its
-    /// hits nearest first. What a building seen from outside hides is left out (each helper's <see cref="PlayerInterface.Hidden"/> test, the
-    /// original's floor rule). A plain building is not a candidate: it takes the click only when nothing is (<see cref="BuildMode.SitePress"/>).
-    /// Hover and click share it, as in the original.
+    /// plot, a machine among a house's furniture), a site that is an object (unfinished, a machine, storage, furnace or turret) and
+    /// a code mod's object, as the original's pick walks its hits nearest first. What a building seen from outside hides is left out (each helper's
+    /// <see cref="PlayerInterface.Hidden"/> test, the original's floor rule). A plain building is not a candidate: it takes the click only when
+    /// nothing is (<see cref="BuildMode.SitePress"/>). Hover and click share it, as in the original.
     /// </summary>
     internal (Picked Kind, float T) PickAt(Vector2 p)
     {
@@ -636,7 +637,7 @@ sealed class WorldPicking(PlayerInterface player)
     {
         var list = new List<CharacterId>();
         foreach (var c in player.Session.CurrentSnapshot.Characters)
-            if (player.IsViewers(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
+            if (player.MaySelect(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
 
         return list;
     }
@@ -654,7 +655,7 @@ sealed class WorldPicking(PlayerInterface player)
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
             // not drawn: not picked, as a click needs a visible character
-            if (player.IsViewers(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
+            if (player.MaySelect(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
             if (BoxedAt(c, a, b) is not { } s || Vector2.Distance(s, centre) >= bestDistance || BoxObscured(c, s)) continue;
 
             (best, bestDistance) = (c.Id, Vector2.Distance(s, centre));
@@ -769,10 +770,13 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// Where the ray meets a building without collision (a farm) by its plot (<see cref="Building.PlacementServices.Plot"/>, an engine stand-in):
-    /// just before the ground, when the ground the ray meets at <paramref name="ground"/> lies inside the placed hull; null otherwise.
+    /// just before its supporting surface inside the placed hull. A plot built on another building rests at its placed height
+    /// <paramref name="floor"/>, which the ray can reach even when the terrain below is cut away.
     /// </summary>
-    internal static float? PlotT((Vector3 Origin, Vector3 Direction) ray, Vector2[] hull, float? ground)
+    internal static float? PlotT((Vector3 Origin, Vector3 Direction) ray, Vector2[] hull, float? ground, float? floor = null)
     {
+        const float beforeSurface = 0.01f;
+        if (floor is { } y) return BuildMode.RayPrism(ray.Origin, ray.Direction, hull, y, y) - beforeSurface;
         if (ground is not { } t) return null;
 
         var at = ray.Origin + ray.Direction * t;
@@ -789,7 +793,7 @@ sealed class WorldPicking(PlayerInterface player)
             else if (MathF.Sign(side) != sign) return null;
         }
 
-        return t - 0.01f;
+        return t - beforeSurface;
     }
 
     /// <summary>

@@ -61,7 +61,8 @@ sealed class AdminMap(string? path)
     internal IResult Image() => _png.Value is { } bytes ? Results.Bytes(bytes, "image/png") : Results.NotFound();
 
     /// <summary>
-    /// Use a mip near 2048 pixels when available so the browser can zoom into the map.
+    /// Use a mip near 2048 pixels when available so the browser can zoom into the map, dimmed here once (<see cref="Dim"/>) rather than by a CSS
+    /// filter the browser would apply again on every zoom step.
     /// </summary>
     static byte[]? Encode(string? file)
     {
@@ -72,9 +73,35 @@ sealed class AdminMap(string? path)
         while (level + 1 < texture.MipCount && texture.Surface(0, level).Width > 2048) level++;
 
         var image = DdsDecoder.Decode(texture, level: level);
+        Dim(image.Pixels);
         using var buffer = new MemoryStream();
         PngWriter.Write(buffer, image.Width, image.Height, image.Pixels);
 
         return buffer.ToArray();
     }
+
+    /// <summary>
+    /// The page's look of the map, as CSS <c>brightness(0.76) saturate(0.8)</c> computes it in sRGB: each channel drawn a fifth of the way to the
+    /// pixel's luminance (<c>saturate</c>'s Rec. 709 weights), then scaled by 0.76.
+    /// </summary>
+    static void Dim(byte[] rgba)
+    {
+        const float brightness = 0.76f;
+        const float saturation = 0.8f;
+        for (int i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            float r = rgba[i];
+            float g = rgba[i + 1];
+            float b = rgba[i + 2];
+            float grey = 0.213f * r + 0.715f * g + 0.072f * b;
+            rgba[i] = Channel(grey + saturation * (r - grey), brightness);
+            rgba[i + 1] = Channel(grey + saturation * (g - grey), brightness);
+            rgba[i + 2] = Channel(grey + saturation * (b - grey), brightness);
+        }
+    }
+
+    /// <summary>
+    /// One channel scaled by <paramref name="brightness"/>, rounded and clamped to a byte.
+    /// </summary>
+    static byte Channel(float value, float brightness) => (byte)Math.Clamp(MathF.Round(value * brightness), 0, 255);
 }

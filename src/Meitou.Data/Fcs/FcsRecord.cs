@@ -15,6 +15,27 @@ public sealed class FcsRecord
     // The tables are made when first asked for: most records use few of them, and a save makes a record for every item and character state.
 
     /// <summary>
+    /// Incremented when a record whose string id was already cached (<see cref="NumberMemoFor"/>) has its <see cref="Id"/> or <see cref="StringId"/>
+    /// mutated, invalidating <see cref="Save.SaveFile"/> highest-number caches.
+    /// </summary>
+    static long s_idMutationVersion;
+
+    /// <summary>
+    /// Current mutation version for cached record ids (<see cref="s_idMutationVersion"/>).
+    /// </summary>
+    internal static long IdMutationVersion => Volatile.Read(ref s_idMutationVersion);
+
+    /// <summary>
+    /// Backing field for <see cref="Id"/>.
+    /// </summary>
+    int _id;
+
+    /// <summary>
+    /// Backing field for <see cref="StringId"/>.
+    /// </summary>
+    string _stringId = "";
+
+    /// <summary>
     /// The table behind <see cref="Bools"/>; null until it is first asked for.
     /// </summary>
     OrderedDictionary<string, bool>? _bools;
@@ -82,7 +103,17 @@ public sealed class FcsRecord
     /// <summary>
     /// Numeric id; only meaningful in files older than format 7, where string ids didn't exist.
     /// </summary>
-    public int Id { get; set; }
+    public int Id
+    {
+        get => _id;
+        set
+        {
+            if (value == _id) return;
+
+            _id = value;
+            if (Volatile.Read(ref NumberMemoFor) is not null) Interlocked.Increment(ref s_idMutationVersion);
+        }
+    }
 
     /// <summary>
     /// The record's display name; a record with <see cref="IsRenamed"/> set renames the earlier one to it.
@@ -92,7 +123,17 @@ public sealed class FcsRecord
     /// <summary>
     /// Unique key, <c>"&lt;number&gt;-&lt;creating file&gt;"</c>, e.g. <c>1292-gamedata.base</c>.
     /// </summary>
-    public string StringId { get; set; } = "";
+    public string StringId
+    {
+        get => _stringId;
+        set
+        {
+            if (ReferenceEquals(value, _stringId)) return;
+
+            _stringId = value;
+            if (Volatile.Read(ref NumberMemoFor) is not null) Interlocked.Increment(ref s_idMutationVersion);
+        }
+    }
 
     /// <summary>
     /// The string id <see cref="NumberMemo"/> was worked out from (compared by reference: a string never changes).
@@ -129,7 +170,52 @@ public sealed class FcsRecord
     /// <summary>
     /// True if the record deletes the record with this string id (bool property <c>REMOVED</c>).
     /// </summary>
-    public bool IsRemoved => Bools.TryGetValue(RemovedKey, out var removed) && removed;
+    public bool IsRemoved => _bools is { } bools && bools.TryGetValue(RemovedKey, out var removed) && removed;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Bools"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, bool>? BoolsOrNull => _bools;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Floats"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, float>? FloatsOrNull => _floats;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Ints"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, int>? IntsOrNull => _ints;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Vector3S"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, Vector3>? Vector3SOrNull => _vector3S;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Vector4S"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, Vector4>? Vector4SOrNull => _vector4S;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Strings"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, string>? StringsOrNull => _strings;
+
+    /// <summary>
+    /// Direct backing table for <see cref="Filenames"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, string>? FilenamesOrNull => _filenames;
+
+    /// <summary>
+    /// Direct backing table for <see cref="References"/> without allocating when empty.
+    /// </summary>
+    internal OrderedDictionary<string, List<FcsReference>>? ReferencesOrNull => _references;
+
+    /// <summary>
+    /// Direct backing list for <see cref="Instances"/> without allocating when empty.
+    /// </summary>
+    internal List<FcsInstance>? InstancesOrNull => _instances;
 
     /// <summary>
     /// Bool fields by key, in file order (stored as a byte, 0 or 1).
@@ -187,6 +273,79 @@ public sealed class FcsRecord
     /// Other records placed inside this one (building interiors, towns, ...).
     /// </summary>
     public List<FcsInstance> Instances => _instances ?? Make(ref _instances);
+
+    /// <summary>
+    /// Deep-copies this record in memory, sharing immutable strings and allocating only the tables that hold entries.
+    /// </summary>
+    internal FcsRecord Clone()
+    {
+        var copy = new FcsRecord
+        {
+            ByteSize = ByteSize,
+            Type = Type,
+            Id = Id,
+            Name = Name,
+            StringId = StringId,
+            NumberMemoFor = NumberMemoFor,
+            NumberMemo = NumberMemo,
+            Flags = Flags,
+        };
+        if (_bools is { Count: > 0 } bools) copy._bools = CloneMap(bools);
+        if (_floats is { Count: > 0 } floats) copy._floats = CloneMap(floats);
+        if (_ints is { Count: > 0 } ints) copy._ints = CloneMap(ints);
+        if (_vector3S is { Count: > 0 } v3s) copy._vector3S = CloneMap(v3s);
+        if (_vector4S is { Count: > 0 } v4s) copy._vector4S = CloneMap(v4s);
+        if (_strings is { Count: > 0 } strings) copy._strings = CloneMap(strings);
+        if (_filenames is { Count: > 0 } filenames) copy._filenames = CloneMap(filenames);
+        if (_references is { Count: > 0 } references)
+        {
+            var refs = new OrderedDictionary<string, List<FcsReference>>(references.Count);
+            foreach (var (category, list) in references)
+            {
+                var cloned = new List<FcsReference>(list.Count);
+                cloned.AddRange(list);
+                refs.Add(category, cloned);
+            }
+
+            copy._references = refs;
+        }
+
+        if (_instances is { Count: > 0 } instances)
+        {
+            var list = new List<FcsInstance>(instances.Count);
+            foreach (var inst in instances)
+            {
+                var cloned = new FcsInstance
+                {
+                    Id = inst.Id,
+                    Target = inst.Target,
+                    Position = inst.Position,
+                    Rotation = inst.Rotation,
+                };
+                if (inst.States.Count > 0)
+                {
+                    cloned.States.EnsureCapacity(inst.States.Count);
+                    cloned.States.AddRange(inst.States);
+                }
+
+                list.Add(cloned);
+            }
+
+            copy._instances = list;
+        }
+
+        return copy;
+    }
+
+    /// <summary>
+    /// Copies <paramref name="source"/> into a new dictionary sized to its exact count, preserving key order.
+    /// </summary>
+    static OrderedDictionary<string, T> CloneMap<T>(OrderedDictionary<string, T> source)
+    {
+        var copy = new OrderedDictionary<string, T>(source.Count);
+        foreach (var (key, value) in source) copy.Add(key, value);
+        return copy;
+    }
 
     /// <summary>
     /// Makes the table <paramref name="table"/> holds when it is still null (one thread's table wins when several ask at once) and returns it.

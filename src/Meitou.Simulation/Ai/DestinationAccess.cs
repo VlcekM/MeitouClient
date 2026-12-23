@@ -32,11 +32,11 @@ public static class DestinationAccess
         if (world.Fixtures.HasOpenDoor(building)) return true;
 
         // 85 and 72 are registered 0x41, 78 0x45, 81 0x21, 285 and 76 0x55 (FUN_140319a60).
-        int category = Repertoire.Of(world, cold);
-        if ((category & 0x41) == 0) return false;
+        if (!TaskStart.Eligible(world, cold, TaskType.OpenDoor)) return false;
         if (!world.Fixtures.IsShut(building)) return true;
         if (world.SystemOf<LockSystem>() is not { } locks) return false;
 
+        int category = Repertoire.Of(world, cold);
         return locks.WayThrough(world, slot, building) switch
         {
             LockSystem.DoorWayKind.Unlock => (category & 0x45) != 0,

@@ -42,17 +42,20 @@ sealed class MachineViewCache
     /// published only while <paramref name="shown"/>, with their stolen marks for the storage's owner (<paramref name="holders"/>; null: none); an
     /// unshown storage is reused whatever its items, by its size and emptiness alone.
     /// </summary>
-    internal MachineSnapshot ViewOf(Machine m, ItemFactory items, bool shown, StorageHolders? holders = null)
+    internal MachineSnapshot ViewOf(World world, Machine m, ItemFactory items, bool shown, StorageHolders? holders = null)
     {
         _nextValues.Clear();
         _nextRefs.Clear();
         Record(m, shown, holders);
+
+        float? healing = m.HealingBonus(world);
+        if (healing is { } bonus) Real(bonus);
         if (_view is not null && _shownRevision == ShownText.Revision && Unchanged()) return _view;
 
         (_values, _nextValues) = (_nextValues, _values);
         (_refs, _nextRefs) = (_nextRefs, _refs);
         _shownRevision = ShownText.Revision;
-        return _view = MachineSnapshot.Of(m, items, shown, holders);
+        return _view = MachineSnapshot.Of(m, items, shown, holders, healing, _view?.Farm);
     }
 
     /// <summary>
@@ -127,6 +130,7 @@ sealed class MachineViewCache
         Flag(m.Broken);
         Number((int)m.PutPriority);
         Number((int)m.TakePriority);
+        Flag(m.ShopStock);
         Flag(m.Burning);
         Real(m.Metal);
         Real(m.Health);
@@ -250,8 +254,11 @@ sealed class MachineViewCache
         Ref(item.MaterialId);
         Ref(item.CompanyId);
         Ref(item.Crafter);
+        Ref(item.CrafterClan);
+        Ref(item.CrafterPlayers);
         Ref(item.Tags);
         Ref(item.ColourId);
+        Number(item.DyeEnabled switch { true => 1, false => 2, null => 0 });
         Number(item.X);
         Number(item.Y);
         Number(item.Width);

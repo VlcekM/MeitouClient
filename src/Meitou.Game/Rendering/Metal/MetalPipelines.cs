@@ -104,6 +104,7 @@ public sealed class MetalPipelines : IGpuPipelines
         var d = new MTLRenderPipelineDescriptor(new ObjectiveCClass(ObjectiveC.objc_getClass("MTLRenderPipelineDescriptor")).AllocInit());
         d.VertexFunction = program.VertexFunction;
         d.FragmentFunction = fragment;
+        d.Label = (NSString)$"{desc.Program.Name} | {desc.Name}";   // the pipeline's name in a GPU trace
         d.RasterSampleCount = (ulong)Math.Max(1, desc.Targets.Samples);
         d.IsAlphaToCoverageEnabled = desc.AlphaToCoverage;
 
@@ -139,6 +140,16 @@ public sealed class MetalPipelines : IGpuPipelines
             extra2.PixelFormat = MetalConventions.Pixel(desc.Targets.Extra2);
             extra2.WriteMask = MTLColorWriteMask.All;
             d.ColorAttachments.SetObject(extra2, 2);
+        }
+
+        // As Vulkan's (Pipelines.Create): only a program that writes the lamps' light apart may touch what is there.
+        bool writesLamps = program.Info.FragmentReflection?.Outputs.Any(o => o.Location == 3) == true;
+        if (desc.Targets.Extra3 != InternalFormat.None)
+        {
+            var extra3 = d.ColorAttachments.Object(3);
+            extra3.PixelFormat = MetalConventions.Pixel(desc.Targets.Extra3);
+            extra3.WriteMask = writesLamps ? MTLColorWriteMask.All : MTLColorWriteMask.None;
+            d.ColorAttachments.SetObject(extra3, 3);
         }
 
         if (desc.Targets.Depth != InternalFormat.None) d.DepthAttachmentPixelFormat = MetalConventions.Pixel(desc.Targets.Depth);

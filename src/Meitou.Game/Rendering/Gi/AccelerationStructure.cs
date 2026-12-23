@@ -181,10 +181,7 @@ public sealed unsafe class AccelerationStructure : IDisposable
         var ranges = stackalloc AccelerationStructureBuildRangeInfoKHR[Math.Max(n, 1)];
         var counts = stackalloc uint[Math.Max(n, 1)];
         FillBottom(geometries, geos, ranges, counts);
-        var preference = fastBuild
-            ? BuildAccelerationStructureFlagsKHR.PreferFastBuildBitKhr
-            : BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr;
-        var flags = preference | (updatable ? BuildAccelerationStructureFlagsKHR.AllowUpdateBitKhr : 0);
+        var flags = BuildFlags(fastBuild, updatable);
         if (compactable) flags |= BuildAccelerationStructureFlagsKHR.AllowCompactionBitKhr;
 
         var made = Build(device, cmd, AccelerationStructureTypeKHR.BottomLevelKhr, geos, (uint)n, ranges, counts, flags, name, scratch, updatable);
@@ -275,19 +272,30 @@ public sealed unsafe class AccelerationStructure : IDisposable
     /// </summary>
     internal static AccelerationStructure CreateTop(VulkanDevice device, uint maxInstances, string name, AccelerationStructureScratch? scratch)
     {
-        // Room for either build flavour (RebuildTop's fastTrace), updatable or not.
-        var update = BuildAccelerationStructureFlagsKHR.AllowUpdateBitKhr;
-        var sizes = TopSizes(device, maxInstances, BuildAccelerationStructureFlagsKHR.PreferFastBuildBitKhr | update);
-        var traceSizes = TopSizes(device, maxInstances, BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr | update);
-        sizes.AccelerationStructureSize = Math.Max(sizes.AccelerationStructureSize, traceSizes.AccelerationStructureSize);
-        var buildScratch = Math.Max(sizes.BuildScratchSize, traceSizes.BuildScratchSize);
-        sizes.BuildScratchSize = Math.Max(buildScratch, Math.Max(sizes.UpdateScratchSize, traceSizes.UpdateScratchSize));
-        var top = new AccelerationStructure(device, AccelerationStructureTypeKHR.TopLevelKhr, Math.Max(sizes.AccelerationStructureSize, 256),
-            name) { MaxInstances = maxInstances, _sharedScratch = scratch, _scratchSize = sizes.BuildScratchSize };
+        // Vulkan guarantees a size only for matching flags. Static builds can have different requirements from updatable ones.
+        ReadOnlySpan<bool> choices = [false, true];
+        ulong storageBytes = 256, scratchBytes = 0;
+        foreach (bool fastBuild in choices)
+        {
+            foreach (bool updatable in choices)
+            {
+                var sizes = TopSizes(device, maxInstances, BuildFlags(fastBuild, updatable));
+                storageBytes = Math.Max(storageBytes, sizes.AccelerationStructureSize);
+                scratchBytes = Math.Max(scratchBytes, sizes.BuildScratchSize);
+                if (updatable) scratchBytes = Math.Max(scratchBytes, sizes.UpdateScratchSize);
+            }
+        }
+
+        var top = new AccelerationStructure(device, AccelerationStructureTypeKHR.TopLevelKhr, storageBytes, name)
+        {
+            MaxInstances = maxInstances,
+            _sharedScratch = scratch,
+            _scratchSize = scratchBytes,
+        };
         if (scratch is not null) return top;
 
         var scratchUse = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.ShaderDeviceAddressBit;
-        top._scratch = device.Allocator.CreateBuffer(sizes.BuildScratchSize + device.ScratchAlignment, scratchUse, MemoryKind.DeviceLocal,
+        top._scratch = device.Allocator.CreateBuffer(scratchBytes + device.ScratchAlignment, scratchUse, MemoryKind.DeviceLocal,
             name + " scratch");
         return top;
     }
@@ -327,13 +335,11 @@ public sealed unsafe class AccelerationStructure : IDisposable
             throw new ArgumentOutOfRangeException(nameof(count), $"{count} instances, room for {MaxInstances}");
         var geo = TopGeometry(instancesAddress);
 
-        var flags = (fastTrace ? BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr : BuildAccelerationStructureFlagsKHR.PreferFastBuildBitKhr)
-            | (updatable || refit ? BuildAccelerationStructureFlagsKHR.AllowUpdateBitKhr : 0);
         var build = new AccelerationStructureBuildGeometryInfoKHR
         {
             SType = StructureType.AccelerationStructureBuildGeometryInfoKhr,
             Type = AccelerationStructureTypeKHR.TopLevelKhr,
-            Flags = flags,
+            Flags = BuildFlags(!fastTrace, updatable || refit),
             Mode = refit ? BuildAccelerationStructureModeKHR.UpdateKhr : BuildAccelerationStructureModeKHR.BuildKhr,
             GeometryCount = 1,
             PGeometries = &geo,
@@ -375,6 +381,18 @@ public sealed unsafe class AccelerationStructure : IDisposable
             },
         },
     };
+
+    /// <summary>
+    /// The build preference and update capability shared by size queries, builds and refits.
+    /// </summary>
+    static BuildAccelerationStructureFlagsKHR BuildFlags(bool fastBuild, bool updatable)
+    {
+        var preference = fastBuild
+            ? BuildAccelerationStructureFlagsKHR.PreferFastBuildBitKhr
+            : BuildAccelerationStructureFlagsKHR.PreferFastTraceBitKhr;
+
+        return preference | (updatable ? BuildAccelerationStructureFlagsKHR.AllowUpdateBitKhr : 0);
+    }
 
     /// <summary>
     /// Builds a new structure of <paramref name="type"/> over <paramref name="geos"/> into <paramref name="cmd"/>, with a scratch buffer for the
@@ -461,11 +479,13 @@ public sealed unsafe class AccelerationStructure : IDisposable
         var handle = Handle;
         var d = _device;
         var buffer = _storage;
-        _device.Frames.DeferDelete(() =>
+        bool inFrame = _device.Frames.InFrame;
+        long after = _device.Frames.DeferDeleteAfter(() =>
         {
             ext.DestroyAccelerationStructure(d.Device, handle, null);
             d.Allocator.Free(buffer);
         });
+        _device.AddressLog?.Released(ObjectType.Buffer, buffer.Buffer.Handle, after, inFrame);
     }
 
     /// <summary>

@@ -58,14 +58,35 @@ public static class ArmourTooltip
 
     /// <summary>
     /// One tooltip line: a label and a value (empty for a heading); <paramref name="Grade"/> is the grade of a <see cref="LineKind.Grade"/> line, and
-    /// -1 or 1 (a penalty or a bonus) for an <see cref="LineKind.Effect"/> line.
+    /// -1 or 1 (a penalty or a bonus) for an <see cref="LineKind.Effect"/> line. <see cref="Amount"/> is the printed number, for item comparison.
     /// </summary>
-    public readonly record struct Line(string Label, string Value, LineKind Kind = LineKind.Plain, int Grade = 0);
+    public readonly record struct Line(string Label, string Value, LineKind Kind = LineKind.Plain, int Grade = 0)
+    {
+        /// <summary>
+        /// The number the value prints; null for a heading or a line that is not a number.
+        /// </summary>
+        public float? Amount { get; init; }
+
+        /// <summary>
+        /// Decimal places of <see cref="Amount"/>.
+        /// </summary>
+        public int AmountDecimals { get; init; }
+
+        /// <summary>
+        /// The unit printed after <see cref="Amount"/> (<c>%</c>, <c>pts</c>, <c>x</c>); "" none.
+        /// </summary>
+        public string AmountSuffix { get; init; } = "";
+    }
 
     /// <summary>
     /// <paramref name="v"/> in the invariant culture with <paramref name="format"/> (up to two decimals by default).
     /// </summary>
     static string Number(float v, string format = "0.##") => v.ToString(format, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The decimal places of a <paramref name="printed"/> number (<see cref="Number"/>).
+    /// </summary>
+    static int DecimalsOf(string printed) => printed.IndexOf('.') is >= 0 and var dot ? printed.Length - dot - 1 : 0;
 
     /// <summary>
     /// A resistance as the original prints it: whole numbers, truncated (<b>Observed</b>: 61.75 % reads 61 %, 73.56 % reads 73 %, 85.5 pts reads 85
@@ -89,14 +110,16 @@ public static class ArmourTooltip
         var piece = ArmourPiece.Create(a, ArmourPiece.QualityOf(a, quality), ArmourPiece.Graded(a, quality));
         string material = a.Material == ArmourType.MetalPlate ? "Metal Plate" : a.Material.ToString();
         lines.Add(new($"[{a.Class} Armour Class]", $"[{material}]"));
-        lines.Add(new("-Blunt resistance", Percent(piece.BluntDefence), LineKind.Stat));
-        lines.Add(new("-Cut resistance", Percent(piece.CutDefence), LineKind.Stat));
+        lines.Add(Stat("-Blunt resistance", Percent(piece.BluntDefence), (int)(piece.BluntDefence * 100), "%"));
+        lines.Add(Stat("-Cut resistance", Percent(piece.CutDefence), (int)(piece.CutDefence * 100), "%"));
 
         // The efficiency line only appears below 100 per cent (<b>Observed</b>: the wiki's vanilla Legplates print 90 %, the same item with cut into
         // stun 0 prints none).
-        if (piece.CutIntoStun > 0) lines.Add(new("-Cut resistance efficiency", Percent(1 - piece.CutIntoStun), LineKind.Stat));
+        if (piece.CutIntoStun > 0)
+            lines.Add(Stat("-Cut resistance efficiency", Percent(1 - piece.CutIntoStun), (int)((1 - piece.CutIntoStun) * 100), "%"));
 
-        lines.Add(new("-Harpoon resistance", ((int)piece.PierceDefence).ToString(CultureInfo.InvariantCulture) + " pts", LineKind.Stat));
+        int harpoon = (int)piece.PierceDefence;
+        lines.Add(Stat("-Harpoon resistance", harpoon.ToString(CultureInfo.InvariantCulture) + " pts", harpoon, "pts"));
         return lines;
     }
 
@@ -156,7 +179,7 @@ public static class ArmourTooltip
         var parts = a.Coverage.Select(c => (Name: partName(c.PartStringId) ?? c.PartStringId, Part: partOf(c.PartStringId), c.Percent)).ToList();
         var known = parts.Where(p => p.Part is not null).OrderBy(p => p.Part!, BodyPartTemplate.PartOrder);
         foreach (var (name, _, percent) in known.Concat(parts.Where(p => p.Part is null)))
-            lines.Add(new("-" + name, percent + "%", LineKind.Stat));
+            lines.Add(Stat("-" + name, percent + "%", percent, "%"));
         return lines;
     }
 
@@ -171,7 +194,10 @@ public static class ArmourTooltip
         void Multiplier(string label, float mult, bool hideNearOne = false)
         {
             if (mult == 1 || hideNearOne && mult is >= 0.97f and <= 1f) return;
-            skills.Add(new("-" + label, Number(mult, "0.00") + "x", LineKind.Effect, mult < 1 ? -1 : 1));
+            skills.Add(new("-" + label, Number(mult, "0.00") + "x", LineKind.Effect, mult < 1 ? -1 : 1)
+            {
+                Amount = mult, AmountDecimals = 2, AmountSuffix = "x",
+            });
         }
 
         // Signed integer rows (FUN_14079f650): positive values carry a leading '+', 0 is skipped.
@@ -179,7 +205,7 @@ public static class ArmourTooltip
         {
             if (bonus == 0) return;
             string value = (bonus > 0 ? "+" : "") + bonus.ToString(CultureInfo.InvariantCulture);
-            skills.Add(new("-" + label, value, LineKind.Effect, bonus < 0 ? -1 : 1));
+            skills.Add(new("-" + label, value, LineKind.Effect, bonus < 0 ? -1 : 1) { Amount = bonus });
         }
 
         Multiplier("Stealth effect", ArmourPiece.StealthOf(a, t, graded));
@@ -192,7 +218,14 @@ public static class ArmourTooltip
         Multiplier("Assassination skill", a.AssassinationMult);
 
         if (a.FistInjuryMult < 1f)
-            skills.Add(new("-Fist protection", Number((1f - a.FistInjuryMult) * 100f) + "%", LineKind.Effect, 1));
+        {
+            float fist = (1f - a.FistInjuryMult) * 100f;
+            string printed = Number(fist);
+            skills.Add(new("-Fist protection", printed + "%", LineKind.Effect, 1)
+            {
+                Amount = fist, AmountDecimals = DecimalsOf(printed), AmountSuffix = "%",
+            });
+        }
 
         // Leg pieces (slot 6) zero both melee attack and defence bonuses in the armour loader (FUN_140898e90).
         int attack = a.Slot == 6 ? 0 : a.CombatAttackBonus;
@@ -208,4 +241,10 @@ public static class ArmourTooltip
         Bonus("Perception bonus", a.PerceptionBonus);
         return skills;
     }
+
+    /// <summary>
+    /// A statistic line whose printed number is <paramref name="amount"/>.
+    /// </summary>
+    static Line Stat(string label, string value, float amount, string suffix) =>
+        new(label, value, LineKind.Stat) { Amount = amount, AmountSuffix = suffix };
 }

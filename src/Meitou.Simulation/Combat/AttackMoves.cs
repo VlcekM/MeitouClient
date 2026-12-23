@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Combat;
@@ -117,7 +118,17 @@ public sealed class AttackMoves : ITickSystem, IStateHashed
         if (Vector2.Distance(Flat(table.Next[slot].Position), Flat(move.Point)) > ArriveReach) return;
         if (world.Players.OfCharacter(cold) is not { } faction || ClosestHostile(world, faction, anchor) is not { } target) return;
 
-        world.Defer(new AttackOrder([who], target) { Tick = world.Tick + 1, Picked = true, Cause = "an attack move" });
+        // A completed walk can leave the queue before this step. Never overwrite a newer group or bring one back after a speed change.
+        if (world.KeepGroupSpeedInCombat && cold.RunSpeed == SpeedMode.Group && cold.SpeedGroup < 0 && move.ArrivalGroup >= 0)
+            cold.SpeedGroup = move.ArrivalGroup;
+
+        world.Defer(new AttackOrder([who], target)
+        {
+            Tick = world.Tick + 1,
+            Picked = true,
+            FromAttackMove = true,
+            Cause = "an attack move",
+        });
     }
 
     /// <summary>

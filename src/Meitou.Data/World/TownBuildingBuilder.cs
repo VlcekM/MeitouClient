@@ -86,7 +86,7 @@ public sealed class TownBuildingBuilder
         if (BuildingPlacements.Resolve(b, _db, _levels, _terrainHeight) is not { } resolved) return null;
         var record = resolved.Record;
         if (record.GetBool("is node") || record.GetBool("is foliage")) return null;
-        var state = b.StateId is not null && _levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateIn(_levels);
         if (MemberOf(_towns, resolved.Position, record) is not { } town) return null;
 
         var functionality = FunctionOf(_db, record, _functions);
@@ -114,7 +114,7 @@ public sealed class TownBuildingBuilder
         var record = resolved.Record;
         if (record.GetBool("is node") || record.GetBool("is foliage") || MemberOf(_towns, resolved.Position, record) is not null) return null;
 
-        var state = b.StateId is not null && _levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateIn(_levels);
         return new TownlessBuilding(b.Key, record.StringId, resolved.Position, resolved.Destroyed, b.Zone, state);
     }
 

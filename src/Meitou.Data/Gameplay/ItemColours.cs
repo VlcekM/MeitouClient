@@ -5,6 +5,28 @@ using Meitou.Data.Fcs;
 namespace Meitou.Data.Gameplay;
 
 /// <summary>
+/// How player faction armour and backpacks marked <c>dont colorise</c> handle faction and character dyes
+/// (Advanced page "Dye all colourable player gear", server option <c>--dye-all-gear</c>).
+/// </summary>
+public enum GearDyeMode : byte
+{
+    /// <summary>
+    /// Honours the original <c>dont colorise</c> flag.
+    /// </summary>
+    Off = 0,
+
+    /// <summary>
+    /// Lets players enable dye on extra colourable gear individually, starting undyed.
+    /// </summary>
+    PerItem = 1,
+
+    /// <summary>
+    /// Dyes all colourable player gear by default.
+    /// </summary>
+    On = 2,
+}
+
+/// <summary>
 /// The colour scheme (COLOR_DATA) an item instance is dyed with (docs/characters.md "Clothing colours"): a new item takes its record's <c>color</c>,
 /// an item put on without one takes the wearer's scheme (its CHARACTER's <c>color</c>, else its faction's) and keeps it from then on.
 /// Also resolves synthetic custom schemes (<see cref="CustomPrefix"/>) used by Meitou's player faction colour picker.
@@ -27,6 +49,28 @@ public static class ItemColours
     /// as the original game does).
     /// </summary>
     public static bool ColouriseAll { get; set; }
+
+    /// <summary>
+    /// Expose the extra equipment dye buttons while leaving their default off.
+    /// </summary>
+    public static bool PerItem { get; set; }
+
+    /// <summary>
+    /// Applies <paramref name="mode"/> to <see cref="PerItem"/> and <see cref="ColouriseAll"/>.
+    /// </summary>
+    public static void ApplyMode(GearDyeMode mode)
+    {
+        PerItem = mode == GearDyeMode.PerItem;
+        ColouriseAll = mode == GearDyeMode.On;
+    }
+
+    /// <summary>
+    /// Equipment with a dye mask, including shirts whose colour map is on the vest layer.
+    /// </summary>
+    public static bool CanDye(GameDatabase db, GameRecord item, string material) =>
+        item.Type is FcsRecordType.Armour or FcsRecordType.Container &&
+        (ItemIcons.MaterialOf(db, item, material)?.GetPath("color map") is { Length: > 0 }
+            || item.GetPath("vest colormap").Length > 0 || item.GetPath("vest colormap female").Length > 0);
 
     /// <summary>
     /// Builds a synthetic COLOR_DATA string id for the primary (<paramref name="color1"/>) and secondary (<paramref name="color2"/>) 24-bit RGB

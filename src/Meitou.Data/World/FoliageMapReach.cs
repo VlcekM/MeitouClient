@@ -39,6 +39,7 @@ public static class FoliageMapReach
     /// </summary>
     public static bool Reaches(GroundMaps maps, ZoneCoordinate zone)
     {
+        if (maps.HasOrigin) return true;
         if (maps.Paint.IsEmpty && maps.Biome.IsEmpty) return false;
 
         var (p0, q0, p1, q1) = PaintWindow(zone);
@@ -52,14 +53,17 @@ public static class FoliageMapReach
     /// </summary>
     public static ulong Stamp(GroundMaps maps, ZoneCoordinate zone)
     {
-        if (maps.Paint.IsEmpty && maps.Biome.IsEmpty) return 0;
+        if (maps.Paint.IsEmpty && maps.Biome.IsEmpty && !maps.HasOrigin) return 0;
 
         var (p0, q0, p1, q1) = PaintWindow(zone);
         var (b0, c0, b1, c1) = BiomeCells(zone);
         ulong paint = maps.Paint.Stamp(p0, q0, p1, q1), biome = maps.Biome.Stamp(b0, c0, b1, c1);
-        if (paint == 0 && biome == 0) return 0;
+        if (paint == 0 && biome == 0 && !maps.HasOrigin) return 0;
 
-        return ((14695981039346656037 ^ paint) * 1099511628211 ^ biome) * 1099511628211;
+        ulong h = ((14695981039346656037 ^ paint) * 1099511628211 ^ biome) * 1099511628211;
+        if (maps.HasOrigin)
+            h = ((h ^ (ulong)(uint)maps.OriginZoneX) * 1099511628211 ^ (ulong)(uint)maps.OriginZoneZ) * 1099511628211;
+        return h;
     }
 
     /// <summary>
@@ -67,9 +71,16 @@ public static class FoliageMapReach
     /// </summary>
     public static IReadOnlyCollection<ZoneCoordinate> ChangedSince(GroundMaps maps, GroundMaps previous)
     {
-        if (ReferenceEquals(maps.Paint, previous.Paint) && ReferenceEquals(maps.Biome, previous.Biome)) return [];
+        bool originChanged = maps.OriginZoneX != previous.OriginZoneX || maps.OriginZoneZ != previous.OriginZoneZ;
+        if (!originChanged && ReferenceEquals(maps.Paint, previous.Paint) && ReferenceEquals(maps.Biome, previous.Biome)) return [];
 
         var zones = new HashSet<ZoneCoordinate>();
+        if (originChanged)
+        {
+            for (int x = 0; x < WorldLayout.ZoneCount; x++)
+                for (int z = 0; z < WorldLayout.ZoneCount; z++) zones.Add(new ZoneCoordinate(x, z));
+            return zones;
+        }
         foreach (var r in maps.Paint.ChangedSince(previous.Paint))
             AddZones(zones, r.Column0 - PaintHigh, r.Row0 - PaintHigh, r.Column1 + PaintLow, r.Row1 + PaintLow, PaintPerZone);
 

@@ -35,6 +35,11 @@ sealed class CharacterAudio(GameHost host)
     ModSoundPosts? _modPosts;
 
     /// <summary>
+    /// The crossbow, turret and mod bolt shots' sounds (docs/modding.md "Shot sounds"); made with <see cref="Sounds"/>.
+    /// </summary>
+    ShotSoundPlayer? _shots;
+
+    /// <summary>
     /// The characters' sound objects; null before the first frame with a database and the animations.
     /// </summary>
     internal CharacterSounds? Sounds;
@@ -234,6 +239,8 @@ sealed class CharacterAudio(GameHost host)
         _definitionLoops = [.. library.Definitions.Select(d => d.Loop)];
         _workEvents.Clear();
         Sounds = new CharacterSounds(sound.Player, _groundSurfaces) { Floor = FloorSurface, Puddle = host.Splashes.InPuddle };
+        _shots = new ShotSoundPlayer(host.Install, db, sound.Player, host.Modding?.Mods?.ShotSounds,
+            () => _modPosts ??= new ModSoundPosts(sound.Player));
         _fedBodies = new FedBodySounds(sound.Player);
     }
 
@@ -255,8 +262,9 @@ sealed class CharacterAudio(GameHost host)
     /// </summary>
     void UpdateCharacters(CharacterSounds sounds, GameDatabase db)
     {
+        long ticks = Math.Max(host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick, 1);
         float alpha = host.Session.SimulationAlpha;
-        float tick = (float)host.Session.Simulation.TickSeconds;
+        float span = (float)host.Session.Simulation.TickSeconds * ticks;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (c.Appearance is not { } look) continue;
@@ -267,14 +275,14 @@ sealed class CharacterAudio(GameHost host)
             {
                 position = Simulation.Session.Interp.Lerp(before.Position, c.Position, alpha);
                 yaw = Simulation.Session.Interp.LerpAngle(before.Yaw, c.Yaw, alpha);
-                speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / tick;
+                speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / span;
             }
 
             position += CharacterPoseBlending.CarriedOffset(c, yaw);
             if (!_soundProfiles.TryGetValue(look, out var profile))
                 _soundProfiles.Add(look, profile = CharacterSoundProfile.From(look, db));
             ulong key = SoundKey(c.Id);
-            FillSoundLayers(c, key);
+            FillSoundLayers(c, before, key, alpha, span);
             var loop = LoopOf(c);
             var layers = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_soundLayers);
             sounds.Update(key, profile, position, yaw, speed, layers, loop, c.Down, c.CombatMode);
@@ -334,7 +342,7 @@ sealed class CharacterAudio(GameHost host)
     /// The character's animation layers as sound layers: each with its record's events (its machine's added on the clip it works with) and how far
     /// through its clip it is.
     /// </summary>
-    void FillSoundLayers(CharacterSnapshot c, ulong key)
+    void FillSoundLayers(CharacterSnapshot c, CharacterSnapshot? before, ulong key, float alpha, float span)
     {
         _soundLayers.Clear();
         var work = WorkLayersOf(c, key);
@@ -345,7 +353,8 @@ sealed class CharacterAudio(GameHost host)
             var layer = c.Animations[k];
             bool known = (uint)layer.Definition < (uint)_definitionEvents!.Length;
             var events = !known ? null : Find(work, layer.Definition)?.Events ?? _definitionEvents[layer.Definition];
-            float fraction = ClipFraction(layer, known && _definitionLoops![layer.Definition]);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, span);
+            float fraction = ClipFraction(time, layer.Length, known && _definitionLoops![layer.Definition]);
             var weapons = events is null ? null : _definitionWeapons![layer.Definition];
             _soundLayers.Add(new SoundLayer(layer.Definition, events, fraction, layer.Weight, weapons));
         }
@@ -355,10 +364,15 @@ sealed class CharacterAudio(GameHost host)
     /// How far through its clip a layer is. A looping clip's fraction is wrapped into 0..1 so its events fire on every pass, as the exe's cursor
     /// does when the clip loops (<c>FUN_140064690</c>). A one-shot clip holds below its length.
     /// </summary>
-    internal static float ClipFraction(AnimationLayer layer, bool loops)
+    internal static float ClipFraction(AnimationLayer layer, bool loops) => ClipFraction(layer.Time, layer.Length, loops);
+
+    /// <summary>
+    /// <see cref="ClipFraction(AnimationLayer, bool)"/> at an interpolated clip <paramref name="time"/>.
+    /// </summary>
+    internal static float ClipFraction(float time, float length, bool loops)
     {
-        if (layer.Length <= 0) return 0;
-        float fraction = layer.Time / layer.Length;
+        if (length <= 0) return 0;
+        float fraction = time / length;
         return loops ? fraction - MathF.Floor(fraction) : fraction;
     }
 
@@ -502,11 +516,8 @@ sealed class CharacterAudio(GameHost host)
             case SoundKind.BoltStuck:
                 sounds.BoltStuck(e.Position, _groundSurfaces?.At(e.Position.X, e.Position.Z) ?? -1);
                 break;
-            case SoundKind.Shot:
-                sounds.Shot(subject);
-                break;
-            case SoundKind.TurretShot:
-                sounds.TurretShot(e.Position, e.ShootSound);
+            case SoundKind.Shot or SoundKind.TurretShot:
+                _shots!.Play(sounds, host.Modding?.Mods?.ShotSounds, in e, subject, eye);
                 break;
             case SoundKind.WallBroken:
                 sounds.WallBreak(e.Position, host.Config.FixDoorBreak);
@@ -544,6 +555,9 @@ sealed class CharacterAudio(GameHost host)
             case SoundKind.Inspected:
                 sounds.Job(subject, "Character_Inspect");
                 break;
+            case SoundKind.Traded:
+                host.Sound.Ui.Sounds?.Play(new UiSoundEvent("Sell_Item", Item: e.Item));
+                break;
             // Posted, with the price floater, only while the interface is shown (FUN_1409a14b0 tests the GUI's shown flag first).
             case SoundKind.NpcBought:
                 if (host.Player.UiVisible) sounds.Job(subject, "Sell_Item", CharacterSounds.FootstepLimit);
@@ -568,20 +582,11 @@ sealed class CharacterAudio(GameHost host)
     /// </summary>
     void PlayModSound(CharacterSounds sounds, in SoundEvent e, PostedSound posted, ulong subject, Vector3 eye)
     {
-        var (name, group, value) = (posted.Event, posted.SwitchGroup, posted.SwitchValue);
         if (_characterAudioFor is not { } audio) return;
         if (PlayingFor(e.Handle, audio.Player) is not { } playing) return;
 
         var posts = _modPosts ??= new ModSoundPosts(audio.Player);
-        if (posted.Loose)
-        {
-            PlayLooseSound(sounds, in e, posted, subject, eye, posts, playing);
-            return;
-        }
-        if (e.Kind == SoundKind.PostedInterface) posts.OnInterface(name, group, value, playing);
-        else if (e.Subject.IsNone) posts.At(e.Position, eye, name, group, value, playing);
-        else if (group is null) sounds.Job(subject, name, CharacterSounds.EventLimit, playing: playing);
-        else if (sounds.TryPlace(subject, out var at)) posts.At(at, eye, name, group, value, playing);
+        posts.Post(sounds, posted, e.Kind == SoundKind.PostedInterface, e.Subject.IsNone ? null : subject, e.Position, eye, playing);
     }
 
     /// <summary>
@@ -595,22 +600,6 @@ sealed class CharacterAudio(GameHost host)
         uint playing = player.NewPlaying();
         return handle.Bind(seconds => player.StopPlaying(playing, seconds)) ? playing : null;
     }
-
-    /// <summary>
-    /// A code mod's loose sound file (docs/modding.md "Sounds"): on the mods' interface object, or on a mods' pooled object at the character's place
-    /// or the point. A file that cannot be read as a short 16-bit PCM WAV is logged once and plays nothing.
-    /// </summary>
-    void PlayLooseSound(CharacterSounds sounds, in SoundEvent e, PostedSound posted, ulong subject, Vector3 eye, ModSoundPosts posts,
-        uint playing)
-    {
-        if (posts.Loose(posted.Event) is not { } pcm) return;
-
-        float db = 20 * MathF.Log10(Math.Clamp(posted.Volume, 1e-4f, 4));
-        if (e.Kind == SoundKind.PostedInterface) posts.LooseOnInterface(posted.Event, pcm, db, playing);
-        else if (e.Subject.IsNone) posts.LooseAt(e.Position, eye, posted.Event, pcm, db, playing);
-        else if (sounds.TryPlace(subject, out var at)) posts.LooseAt(at, eye, posted.Event, pcm, db, playing);
-    }
-
 
     #endregion
 }

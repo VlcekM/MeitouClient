@@ -261,6 +261,20 @@ public sealed unsafe class MetalDisplay : IDisposable
     }
 
     /// <summary>
+    /// Sizes the window so that its picture is <paramref name="width"/> by <paramref name="height"/> pixels (rounded up to whole points; a
+    /// Retina screen has 2 pixels a point): a headless run's window, which is never shown, is drawn at the size asked for.
+    /// </summary>
+    public void SizeInPixels(int width, int height)
+    {
+        var (points, pixels) = (Window.Size, Window.FramebufferSize);
+        if (points.X <= 0 || pixels.X <= points.X) return;
+
+        double scale = pixels.X / (double)points.X;
+        Window.Size = new Silk.NET.Maths.Vector2D<int>((int)Math.Ceiling(width / scale), (int)Math.Ceiling(height / scale));
+        SyncLayer();
+    }
+
+    /// <summary>
     /// Puts the window on screen in the state the run asks for, before anything is loaded (docs/metal-backend.md "The window on macOS"). In
     /// front it takes the focus, the one time the game does so by itself, and with <paramref name="fullScreen"/> goes into its Space as soon as
     /// it is on screen as a window (<see cref="EnterFullScreenOnceShown"/>). With <paramref name="behind"/> (--background) it is shown behind
@@ -585,6 +599,18 @@ public sealed unsafe class MetalDisplay : IDisposable
     long _noDrawableStamp;
 
     /// <summary>
+    /// The earliest time the next frame may be presented (Stopwatch ticks), while <see cref="PresentPeriod"/> spaces the presents.
+    /// </summary>
+    long _presentSlot;
+
+    /// <summary>
+    /// The least seconds between two presents: 0 presents every frame, infinity none. A frame that comes sooner is drawn and not presented, so
+    /// it takes no drawable: a window's compositor takes one drawable a refresh, and a loop that presents faster waits in
+    /// <c>nextDrawable</c> for it (docs/metal-backend.md "Present pacing").
+    /// </summary>
+    public double PresentPeriod { get; set; }
+
+    /// <summary>
     /// How long the last <see cref="TryNextDrawable"/> waited in <c>CAMetalLayer.nextDrawable</c> (ms). The trace
     /// separates this present/swapchain stall from the CPU time spent recording the frame.
     /// </summary>
@@ -611,6 +637,10 @@ public sealed unsafe class MetalDisplay : IDisposable
     /// </summary>
     public bool TryNextDrawable(out CAMetalDrawable drawable)
     {
+        drawable = default;
+        LastDrawableWaitMilliseconds = 0;
+        if (!PresentDue()) return false;
+
         long started = Stopwatch.GetTimestamp();
         drawable = Layer.NextDrawable;
         LastDrawableWaitMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -625,6 +655,23 @@ public sealed unsafe class MetalDisplay : IDisposable
         }
         drawable = default;
         return false;
+    }
+
+    /// <summary>
+    /// Whether this frame is presented under <see cref="PresentPeriod"/>. The slots keep the period's rhythm, so a loop a little faster than
+    /// the period presents nearly every frame; after a pause the next slot is at least half a period on.
+    /// </summary>
+    bool PresentDue()
+    {
+        if (PresentPeriod <= 0) return true;
+        if (double.IsPositiveInfinity(PresentPeriod)) return false;
+
+        long now = Stopwatch.GetTimestamp();
+        if (now < _presentSlot) return false;
+
+        long period = (long)(PresentPeriod * Stopwatch.Frequency);
+        _presentSlot = Math.Max(_presentSlot + period, now + period / 2);
+        return true;
     }
 
     /// <summary>

@@ -21,6 +21,11 @@ sealed class GameSound(GameHost host)
     internal AudioSystem? Audio;
 
     /// <summary>
+    /// Seasonal effects follow the mounted pilot.
+    /// </summary>
+    readonly SleighSounds _sleigh = new();
+
+    /// <summary>
     /// The characters' sounds.
     /// </summary>
     internal readonly CharacterAudio Characters = new(host);
@@ -136,7 +141,9 @@ sealed class GameSound(GameHost host)
         // The Audio settings' Hear from switch: the listener and every distance limit move to the first selected character's ears; the camera
         // keeps the orientation.
         var ears = host.Config.HearFromSelected && host.Player.SelectedPosition is { } lead ? lead + Vector3.UnitY * EarHeight : eye;
-        Audio.SetListener(ears, front, Vector3.Cross(right, front));
+        var up = Vector3.Cross(right, front);
+        Audio.SetListener(ears, front, up);
+        host.Player.Voice.Update(Audio, ears, front, up, target, eye, host.Config, host.Input.PushToTalkHeld());
         Audio.SetPaused(host.Session.Simulation.IsPaused);
         var weather = host.ActiveWeather;
         var clock = host.Session.Clock;
@@ -146,6 +153,7 @@ sealed class GameSound(GameHost host)
             eye.Y - host.ActiveGround(eye.X, eye.Z), realSeconds);
         World.Update(Audio, ears == eye ? target : ears, ears);
         Characters.Update(Audio, ears);
+        _sleigh.Update(host, Audio.Player, ears, realSeconds);
         Turrets.Update(Audio, ears, realSeconds);
         host.Modding.Mods?.Streams.Update(Audio, ears, realSeconds);
     }
@@ -169,6 +177,16 @@ sealed class GameSound(GameHost host)
     internal IReadOnlyList<string> AudioDevices() => Audio?.OutputDevices ?? [];
 
     /// <summary>
+    /// The microphones the Input device row offers; empty without sound.
+    /// </summary>
+    internal IReadOnlyList<string> AudioInputDevices() => Audio?.InputDevices ?? [];
+
+    /// <summary>
+    /// The Input device row changed in the settings menu: proximity voice capture reopens there.
+    /// </summary>
+    internal void AudioInputDeviceChanged() => host.Player?.Voice.UseInputDevice(host.Config.VoiceInputDevice);
+
+    /// <summary>
     /// A new game, load or import starts: the game posts <c>Create_or_Load_Game</c>, which fades the main theme out.
     /// </summary>
     internal void AudioGameStarts() => Audio?.Music.OnCreateOrLoadGame();
@@ -178,6 +196,7 @@ sealed class GameSound(GameHost host)
     /// </summary>
     internal void AudioMainMenu()
     {
+        host.Player?.Voice.Stop();
         if (Audio is null) return;
         Audio.SetPaused(false);
         Audio.Ambience.Silence();
@@ -193,6 +212,7 @@ sealed class GameSound(GameHost host)
     /// </summary>
     internal void DisposeAudio()
     {
+        host.Player?.Voice.Dispose();
         // A start still running (the window closed during loading) is waited for, so its device is released.
         if (_audioStart is { } pending)
         {

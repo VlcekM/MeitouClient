@@ -3,6 +3,7 @@ using Meitou.Data.Save;
 using Meitou.Game.Ui;
 using Meitou.Simulation.Saving;
 using EngineButton = Meitou.Game.Host.Input.MouseButton;
+using SilkKey = Silk.NET.Input.Key;
 
 namespace Meitou.Game.Host.Input;
 
@@ -14,7 +15,27 @@ namespace Meitou.Game.Host.Input;
 sealed class HostInput(GameHost host)
 {
     /// <summary>
-    /// Only a single-player session can use the local save browser and quicksave or quickload keys.
+    /// Only the free camera takes numpad shortcuts for the cinema and the squad tour.
+    /// </summary>
+    internal bool CameraKeyAllowed(SilkKey key) => host.Session.Camera.IsFree || key is < SilkKey.Keypad0 or > SilkKey.KeypadEqual;
+
+    /// <summary>
+    /// The squad tour uses numpad / only when a game, mod or active build binding does not claim that press.
+    /// </summary>
+    internal bool SquadTourKey(SilkKey key)
+    {
+        if (key != SilkKey.KeypadDivide || host.Duel.IsDuel || !CameraKeyAllowed(key)) return false;
+
+        var bindings = host.Session.Bindings;
+        const Key divide = Key.KeypadDivide;
+        var held = host.Player.HeldModifiers;
+        if (bindings.IsNumpadBound(divide) || bindings.HasChord(divide, held, buildMap: false)) return false;
+
+        return !host.Player.Build.OwnsBuildNumpad(divide) && !(host.Player.Build.Active && bindings.HasChord(divide, held, buildMap: true));
+    }
+
+    /// <summary>
+    /// Only a single-player session can use the local save browser and local save slots.
     /// </summary>
     internal bool CanUseLocalSaves() => host.Replica is null && !host.GameOptions.Server;
 
@@ -53,7 +74,7 @@ sealed class HostInput(GameHost host)
         else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
         else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
         else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
-        else if (e.Widget == "OptionsButton") return ScreenActionRest.Options;
+        else if (e.Widget is "OptionsButton" or "ExtrasButton") return ScreenActionRest.Options;
         else if (e.Widget == "ExitGameButton" || e.Action == "exit") return ScreenActionRest.Exit;
         return ScreenActionRest.None;
     }
@@ -75,23 +96,55 @@ sealed class HostInput(GameHost host)
     }
 
     /// <summary>
+    /// toggle_bar (F7, rebindable to a key or a mouse button): <paramref name="binding"/> pressed with <paramref name="held"/> hides or shows the
+    /// game's interface. True when taken. The caller keeps it from a field being edited.
+    /// </summary>
+    internal bool ToggleInterface(Binding binding, KeyModifiers held)
+    {
+        if (!host.Session.Bindings.Matches(InputAction.ToggleInterface, binding, held)) return false;
+
+        host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
+        Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="physical"/> is the Select or the Command button (<see cref="PlayerButton"/>): those are the interface's and the
+    /// world's clicks, never a host action's.
+    /// </summary>
+    internal bool ClickButton(EngineButton physical) => PlayerButton(physical) is EngineButton.Left or EngineButton.Right;
+
+    /// <summary>
     /// After a control tick, its game actions every loop takes: quicksave and quickload, the viewed floor's keys and the code mods' key actions.
     /// </summary>
     internal void TakeGameActions(ActionState actions)
     {
-        if (CanUseLocalSaves())
-        {
-            if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
-            if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
-        }
+        TakeSaveActions(actions);
 
         if (actions.Pressed(InputAction.EditHud) && host.Player?.NativeMeitouHud == true) host.Player.HudComposer?.ToggleEditMode();
+        if (actions.Pressed(InputAction.ToggleVoiceMute) && host.Player is { UiEditing: false } p) p.Voice.ToggleSelfMute();
 
         // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
         if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
         if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
 
         host.Modding.PressKeyActions(actions);
+    }
+
+    /// <summary>
+    /// The host's quicksave binding uses the server menu's slot. Quickload stays local to single player.
+    /// </summary>
+    void TakeSaveActions(ActionState actions)
+    {
+        bool save = actions.Pressed(InputAction.QuickSave);
+        if (!CanUseLocalSaves())
+        {
+            host.Player?.HostMenu.StepQuickSave(save);
+            return;
+        }
+
+        if (save) host.Saves.QuickSaveRequested = true;
+        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
     }
 
     /// <summary>
@@ -129,12 +182,14 @@ sealed class HostInput(GameHost host)
     bool Held(Key left, Key right) => host.Session.Input.IsHeld(Binding.Of(left)) || host.Session.Input.IsHeld(Binding.Of(right));
 
     /// <summary>
-    /// Routes mouse movement to a held building's adjustment or to the camera, shared by both window hosts and Linux's locked pointer.
+    /// Routes mouse movement to a held building's adjustment or to the camera, shared by both window hosts and the locked pointer. Movement while
+    /// nothing looks around (<see cref="MouseLook"/>) is dropped: summed up to the next control tick, it turned the camera once Orbit went down
+    /// within that tick (#3463).
     /// </summary>
     internal void AddMouseDelta(float dx, float dy)
     {
         if (BuildMouseHeld()) host.Player.Build.MoveWithMouse(dy, Held(Key.LeftAlt, Key.RightAlt), Held(Key.LeftShift, Key.RightShift));
-        else host.Session.Input.AddMouseDelta(dx, dy);
+        else if (MouseLook()) host.Session.Input.AddMouseDelta(dx, dy);
     }
 
     /// <summary>
@@ -142,6 +197,12 @@ sealed class HostInput(GameHost host)
     /// flag (docs/game/ui-input.md "Building picking and selection"). A held building takes the modifier for mouse adjustment first.
     /// </summary>
     internal bool HighlightHeld() => !BuildMouseHeld() && host.Session.Bindings.IsHeld(InputAction.Highlight, host.Session.Input);
+
+    /// <summary>
+    /// A key or button bound to Push to talk (default V) is held while not editing text or blocked by a modal window.
+    /// </summary>
+    internal bool PushToTalkHeld() => host.Player is { UiEditing: false, ModalOpen: false }
+        && host.Session.Bindings.IsHeld(InputAction.PushToTalk, host.Session.Input);
 
     /// <summary>
     /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own

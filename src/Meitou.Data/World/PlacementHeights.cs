@@ -10,7 +10,7 @@ namespace Meitou.Data.World;
 /// <c>world Y pos</c> plays no part. A child whose parent is not in the zone is left out.
 /// </summary>
 sealed class PlacementHeights(ZoneCoordinate zone, GameDatabase db, GameRecord list, Func<double, double, float> ground,
-    Dictionary<string, float> heights)
+    Dictionary<string, float> heights, Dictionary<string, (string Key, int Floor)> mounts)
 {
     /// <summary>
     /// The zone's placed buildings (not cleared, not at the origin), with their keys and GAMESTATE_BUILDING states.
@@ -71,9 +71,15 @@ sealed class PlacementHeights(ZoneCoordinate zone, GameDatabase db, GameRecord l
         var (key, instance, state) = _placed[i];
         if (heights.TryGetValue(key, out float known)) return known;
         if (!_visiting.Add(i)) return null;
-        float? parentY = ParentOf(state) is { } h && _byHandle.TryGetValue(h, out int parent) ? HeightOf(parent) : null;
+
+        int parent = ParentOf(state) is { } h ? _byHandle.GetValueOrDefault(h, -1) : -1;
+        float? parentY = parent >= 0 ? HeightOf(parent) : null;
         _visiting.Remove(i);
         if (parentY is not { } y) return null;
+
+        if (state is not null && state.Ints.TryGetValue("floornum", out int floor))
+            mounts[key] = (_placed[parent].Key, floor);
+
         return heights[key] = y + Above(instance, state);
     }
 

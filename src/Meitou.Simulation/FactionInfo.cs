@@ -55,13 +55,18 @@ public sealed partial class World
     /// town, <c>FUN_1402953f0</c>), "-Expires in:" and the time left, then a rule. One entry per hired squad (the original lists each hired
     /// character's package; Meitou's packages are the squad's).
     /// </summary>
-    public List<FactionInfoLine> ActiveContracts(Func<int, string?> factionName)
+    public List<FactionInfoLine> ActiveContracts(Func<int, string?> factionName) => ActiveContracts(factionName, Player.Seat.Faction);
+
+    /// <summary>
+    /// Contracts involving the viewing seat's faction.
+    /// </summary>
+    internal List<FactionInfoLine> ActiveContracts(Func<int, string?> factionName, Player.PlayerFaction faction)
     {
         var lines = new List<FactionInfoLine>();
         foreach (var squad in Squads.All)
         {
-            if (squad.Ai is not { Contract.Signal: HiredAllySignal or DefendBaseSignal } board || !Population.MapSquads.InvolvesPlayer(this, board))
-                continue;
+            if (squad.Ai is not { Contract.Signal: HiredAllySignal or DefendBaseSignal } board) continue;
+            if (!Population.MapSquads.InvolvesPlayer(this, board, faction)) continue;
 
             string title = board.Contract.Signal == HiredAllySignal ? "Bodyguard Contract" : "Base Defence Contract";
             lines.Add(new(FactionInfoKind.Name, title, factionName(squad.Faction) ?? ""));

@@ -1,0 +1,81 @@
+# Posts opened, closed, and reopened issues to a community-facing Discord channel as the Tinfist bot
+# (secret DISCORD_BOT_TOKEN, variable DISCORD_ISSUES_CHANNEL defaulting to #issue-tracker); skipped if the token is unset.
+name: Issue feed
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+
+permissions: {}
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post issue update to Discord
+        shell: pwsh
+        env:
+          BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          CHANNEL: ${{ vars.DISCORD_ISSUES_CHANNEL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $channel = ([string]$env:CHANNEL).Trim()
+          if (-not $channel) { $channel = '1582348834552545443' }
+          if (-not $env:BOT_TOKEN) {
+            'DISCORD_BOT_TOKEN not set; issue feed skipped.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $ev = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          $issue = $ev.issue
+          if (-not $issue) { exit 0 }
+
+          $action = [string]$ev.action
+          $reason = [string]$issue.state_reason
+          switch ($action) {
+            'opened' {
+              $icon  = [char]::ConvertFromUtf32(0x1F7E1)
+              $label = 'Issue opened'
+            }
+            'reopened' {
+              $icon  = [char]::ConvertFromUtf32(0x1F535)
+              $label = 'Issue reopened'
+            }
+            'closed' {
+              if ($reason -eq 'not_planned') {
+                $icon  = [char]::ConvertFromUtf32(0x26AA)
+                $label = 'Issue closed (not planned)'
+              } elseif ($reason -eq 'duplicate') {
+                $icon  = [char]::ConvertFromUtf32(0x26AA)
+                $label = 'Issue closed (duplicate)'
+              } else {
+                $icon  = [char]::ConvertFromUtf32(0x1F7E2)
+                $label = 'Issue closed (completed)'
+              }
+            }
+            default { exit 0 }
+          }
+
+          $rawTitle = ("#$($issue.number) $($issue.title)" -replace '[\r\n]+', ' ').Trim()
+          if ($rawTitle.Length -gt 200) {
+            $cut = 197
+            if ([char]::IsHighSurrogate($rawTitle[$cut - 1])) { $cut-- }
+            $rawTitle = $rawTitle.Substring(0, $cut) + '...'
+          }
+          $linkText = $rawTitle -replace '([\\\[\]*_~`|])', '\$1'
+          $url = ([string]$issue.html_url).Trim()
+
+          # Flag 4 (SUPPRESS_EMBEDS) keeps each update to one compact line without an unfurled GitHub card.
+          $payload = @{
+            content          = "$icon ${label}: [$linkText]($url)"
+            flags            = 4
+            allowed_mentions = @{ parse = @() }
+          } | ConvertTo-Json -Depth 5 -Compress
+
+          $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+          # Discord's Cloudflare answers a bot call with a browser-like User-Agent (pwsh's default) with 40333 "internal network error".
+          Invoke-RestMethod -Uri "https://discord.com/api/v10/channels/$channel/messages" `
+            -Method Post `
+            -Headers @{ Authorization = "Bot $env:BOT_TOKEN" } `
+            -UserAgent 'DiscordBot (https://github.com/VlcekM/MeitouClient, 1.0)' `
+            -ContentType 'application/json; charset=utf-8' `
+            -Body $bytes | Out-Null

@@ -34,8 +34,8 @@ const { title, description = 'MeitouClient: a .NET reimplementation of the Kensh
     <div class="mt-scene">
       {video && (
         <div class="bg" aria-hidden="true">
-          <video autoplay muted loop playsinline preload="auto" poster="/bgvideo.jpg">
-            <source src="/bgvideo.webm" type="video/webm" />
+          <video autoplay muted loop playsinline preload="auto" poster="/comparisons.jpg">
+            <source src="/enhanced.webm" type="video/webm" />
           </video>
         </div>
       )}
@@ -48,6 +48,7 @@ const { title, description = 'MeitouClient: a .NET reimplementation of the Kensh
           </div>
         )}
         <nav class="site-links" aria-label="Site navigation">
+          {video && <a class="gh" href="https://ko-fi.com/martinvlcek"><KofiIcon />Ko-fi</a>}
           <a class="gh" href="/benchmarks">Benchmarks</a>
           <a class="gh" href="https://discord.gg/DVAHH2n9DR">
             <DiscordIcon />
@@ -67,8 +68,8 @@ const { title, description = 'MeitouClient: a .NET reimplementation of the Kensh
         GPL-3.0-or-later · No game assets are distributed · Not affiliated with Lo-Fi Games
       </footer>
     </div>
-    {!kofiTop && <script is:inline src="https://storage.ko-fi.com/cdn/scripts/overlay-widget.js"></script>}
-    {!kofiTop && (
+    {!video && !kofiTop && <script is:inline src="https://storage.ko-fi.com/cdn/scripts/overlay-widget.js"></script>}
+    {!video && !kofiTop && (
       <script is:inline>
         kofiWidgetOverlay.draw('martinvlcek', {
           'type': 'floating-chat',
@@ -225,7 +226,7 @@ const { title, description = 'MeitouClient: a .NET reimplementation of the Kensh
   }
 
   /* Too narrow for the four links in a row: two rows of two. */
-  @media (max-width: 359px) {
+  @media (max-width: 390px) {
     .site-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>

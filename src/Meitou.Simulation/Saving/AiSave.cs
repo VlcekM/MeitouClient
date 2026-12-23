@@ -11,7 +11,8 @@ namespace Meitou.Simulation.Saving;
 /// none), <c>jobhr</c> (a float: the game hours it ends at) and <c>replacementAI</c> (the <c>change AI</c> package id, "" for the template's
 /// packages). The running package writes and reads its own hands (<c>FUN_140269640</c> / <c>FUN_140269790</c>, <b>Verified</b>): <c>mission
 /// target</c>, <c>mission town</c> and <c>mission employer</c>; the load starts the package first and then reads them over what the start set
-/// (<c>FUN_140272c20</c>).
+/// (<c>FUN_140272c20</c>). A clan's outpost, which has no handle, is written as the null handle with its instance id beside it
+/// (<see cref="ClanOutpostKeys"/>).
 /// </summary>
 public sealed record AiSave(string? Contract, double ContractEnd, string? Replacement)
 {
@@ -38,6 +39,11 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     public Hand MissionTownHand { get; init; } = Hand.Null;
 
     /// <summary>
+    /// The instance id of the clan outpost the save named as the mission town beside a null handle (<see cref="ClanOutpostKeys"/>); null for none.
+    /// </summary>
+    internal string? MissionOutpost { get; init; }
+
+    /// <summary>
     /// The blackboard's target town while the contract runs (a base defender's outpost; none for a bodyguard, whose start clears it), see
     /// <see cref="TargetTownHand"/>.
     /// </summary>
@@ -47,6 +53,11 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     /// The blackboard's target town as the save names it (the null handle: none, or only known as <see cref="TargetTown"/>).
     /// </summary>
     public Hand TargetTownHand { get; init; } = Hand.Null;
+
+    /// <summary>
+    /// The instance id of the clan outpost the save named as the target town beside a null handle (<see cref="ClanOutpostKeys"/>); null for none.
+    /// </summary>
+    internal string? TargetOutpost { get; init; }
 
     /// <summary>
     /// The contract's mission target as a character of the world (none: not known as one, see <see cref="TargetHand"/>).
@@ -67,6 +78,18 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     /// The contract's mission employer as the save names it (the null handle: none, or only known as <see cref="Employer"/>).
     /// </summary>
     public Hand EmployerHand { get; init; } = Hand.Null;
+
+    /// <summary>
+    /// Whether <see cref="TargetHand"/> is a clan's character the clans' sidecar named (<see cref="WithClanContract"/>): the original's files get
+    /// the null handle for it.
+    /// </summary>
+    internal bool ClanTarget { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="EmployerHand"/> is a clan's character the clans' sidecar named (<see cref="WithClanContract"/>): the original's files get
+    /// the null handle for it.
+    /// </summary>
+    internal bool ClanEmployer { get; init; }
 
     /// <summary>
     /// The mission target is the mission town (<c>Contract_DefendPlayerBase</c>, <see cref="Blackboard.AimMissionAtTown"/>): the town's hand is
@@ -125,6 +148,34 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     static bool CampaignOnly(int signal) => signal is 1 or 25 or 19 or 20 or 32 or 31;
 
     /// <summary>
+    /// The saved AI with the clans' characters its contract names (the clans' sidecar's <c>contracts</c> rows, docs/formats/save.md "Clans") put
+    /// where the record holds the null handle, as the original's files cannot name a clan's character. The one way to lay those rows over a
+    /// platoon record's contract; never set <see cref="TargetHand"/> or <see cref="EmployerHand"/> from the rows directly.
+    /// </summary>
+    internal static AiSave? WithClanContract(AiSave? read, (Hand Target, Hand Employer) clan)
+    {
+        if (read is not { Contract: not null }) return read;
+
+        bool target = read.TargetHand.IsNull && !clan.Target.IsNull;
+        bool employer = read.EmployerHand.IsNull && !clan.Employer.IsNull;
+        if (!target && !employer) return read;
+
+        return read with
+        {
+            TargetHand = target ? clan.Target : read.TargetHand,
+            EmployerHand = employer ? clan.Employer : read.EmployerHand,
+            ClanTarget = target,
+            ClanEmployer = employer,
+        };
+    }
+
+    /// <summary>
+    /// The AI a squad is saved with: its blackboard's (<see cref="Of(Blackboard?)"/>), else the save's it has not applied yet. The one way to read
+    /// it; never write <c>Of(squad.Ai) ?? squad.SavedAi</c> inline.
+    /// </summary>
+    internal static AiSave? OfSquad(Factions.Squad squad) => Of(squad.Ai) ?? squad.SavedAi;
+
+    /// <summary>
     /// What <paramref name="board"/> holds of it; null when it runs neither.
     /// </summary>
     public static AiSave? Of(Blackboard? board)
@@ -150,7 +201,13 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     /// employer are written as the save named them; the capture writes the handle of a <see cref="Target"/> or <see cref="Employer"/> over them
     /// once the character has one. The towns are written with <paramref name="townHand"/> (a town's save handle; null: as the save named them).
     /// </summary>
-    public static void Write(FcsRecord platoon, AiSave? ai, Func<CampaignTown, Hand>? townHand = null)
+    public static void Write(FcsRecord platoon, AiSave? ai, Func<CampaignTown, Hand>? townHand = null) => Write(platoon, ai, townHand, null);
+
+    /// <summary>
+    /// Writes as the overload above; with <paramref name="townOutpost"/> (a clan outpost's instance id, null for any other town) also the outpost
+    /// keys beside <c>mission town</c> and <c>target town</c> (<see cref="WriteOutposts"/>).
+    /// </summary>
+    internal static void Write(FcsRecord platoon, AiSave? ai, Func<CampaignTown, Hand>? townHand, Func<CampaignTown, string?>? townOutpost)
     {
         bool held = platoon.Strings.GetValueOrDefault(ContractKey) is { Length: > 0 };
         WriteMissionTown(platoon, ai, townHand, held);
@@ -164,10 +221,12 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
         WritePackages(platoon, ai?.Packages);
 
         WriteMissionTarget(platoon, ai, townHand, held);
+        if (townOutpost is not null) WriteOutposts(platoon, ai, townOutpost);
         if (ai?.Contract is null) return;
 
-        // The employer only once known; the target town while the contract runs (the null handle for a bodyguard's).
-        if (!ai.EmployerHand.IsNull) ai.EmployerHand.Write(platoon, EmployerKey);
+        // The employer only once known (a clan's character never: the clans' sidecar keeps it); the target town while the contract runs (the null
+        // handle for a bodyguard's).
+        if (!ai.EmployerHand.IsNull && !ai.ClanEmployer) ai.EmployerHand.Write(platoon, EmployerKey);
         WriteHand(platoon, TargetTownKey, TownHand(ai.TargetTown, ai.TargetTownHand, townHand));
     }
 
@@ -230,9 +289,27 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
             ? Hand.Null
             : ai.TargetIsTown
                 ? TownHand(ai.MissionTown, ai.MissionTownHand, townHand)
-                : ai.TargetHand;
+                : ai.ClanTarget ? Hand.Null : ai.TargetHand;
         WriteHand(platoon, TargetKey, target);
     }
+
+    /// <summary>
+    /// The outpost keys beside <c>mission town</c> and <c>target town</c> while a contract runs: a clan outpost's instance id, the one the save named
+    /// for a town known only by what the save named (a squad not in the world since the load); removed otherwise. <c>mission target</c> gets none:
+    /// the load reads it as a character only, and takes a base defender's town from <c>mission town</c>.
+    /// </summary>
+    static void WriteOutposts(FcsRecord platoon, AiSave? ai, Func<CampaignTown, string?> townOutpost)
+    {
+        var mission = ai?.Contract is null ? null : Outpost(ai.MissionTown, ai.MissionOutpost, townOutpost);
+        var target = ai?.Contract is null ? null : Outpost(ai.TargetTown, ai.TargetOutpost, townOutpost);
+        ClanOutpostKeys.Write(platoon, MissionTownKey, mission);
+        ClanOutpostKeys.Write(platoon, TargetTownKey, target);
+    }
+
+    /// <summary>
+    /// The outpost a town is written with: the world's town's by <paramref name="townOutpost"/>, else the one the save named.
+    /// </summary>
+    static string? Outpost(CampaignTown town, string? saved, Func<CampaignTown, string?> townOutpost) => town.IsNone ? saved : townOutpost(town);
 
     /// <summary>
     /// The handle a town is written with: the world's town by <paramref name="townHand"/>, else the handle the save named.
@@ -266,6 +343,8 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
             EmployerHand = HandOf(EmployerKey),
             MissionTownHand = HandOf(MissionTownKey),
             TargetTownHand = HandOf(TargetTownKey),
+            MissionOutpost = contract is null ? null : ClanOutpostKeys.Read(platoon, MissionTownKey),
+            TargetOutpost = contract is null ? null : ClanOutpostKeys.Read(platoon, TargetTownKey),
             AnyRange = anyRange,
             Phase = phase,
             Packages = replacement is null ? null : ReadPackages(platoon),
@@ -278,7 +357,15 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
     /// Unknown packages are skipped.
     /// </summary>
     public void Apply(Blackboard board, AiDatabase ai, IPackageRules rules, Func<Hand, CharacterId?>? characterOf = null,
-        Func<Hand, CampaignTown>? townOf = null)
+        Func<Hand, CampaignTown>? townOf = null) =>
+        Apply(board, ai, rules, characterOf, townOf, null);
+
+    /// <summary>
+    /// Puts it on a squad's new blackboard as the overload above; with <paramref name="world"/>, a town the save named as a clan outpost is that
+    /// outpost of the world (<see cref="SavedTown"/>).
+    /// </summary>
+    internal void Apply(Blackboard board, AiDatabase ai, IPackageRules rules, Func<Hand, CharacterId?>? characterOf, Func<Hand, CampaignTown>? townOf,
+        World? world)
     {
         if (PackagesOf(ai) is { } packages) board.ReplaceAll(packages, rules);
         else if (Replacement is not null && ai.Package(Replacement) is { } replacement) board.Replace(replacement, rules);
@@ -286,9 +373,28 @@ public sealed record AiSave(string? Contract, double ContractEnd, string? Replac
 
         var target = Target.IsNone ? characterOf?.Invoke(TargetHand) ?? CharacterId.None : Target;
         var employer = Employer.IsNone ? characterOf?.Invoke(EmployerHand) ?? CharacterId.None : Employer;
-        var town = MissionTown.IsNone ? townOf?.Invoke(MissionTownHand) ?? CampaignTown.None : MissionTown;
-        var targetTown = TargetTown.IsNone ? townOf?.Invoke(TargetTownHand) ?? CampaignTown.None : TargetTown;
+        var town = SavedTown(MissionTown, MissionTownHand, MissionOutpost, townOf, world);
+        var targetTown = SavedTown(TargetTown, TargetTownHand, TargetOutpost, townOf, world);
         board.ResumeContract(contract, ContractEnd, rules, target, AnyRange, employer, town, targetTown, Phase || CampaignOnly(contract.Signal));
+    }
+
+    /// <summary>
+    /// The contract's mission town: the one the squad was hired near, else the one its save names (<paramref name="townOf"/>: the town a saved
+    /// handle names), a clan outpost of <paramref name="world"/> too; none without either.
+    /// </summary>
+    internal CampaignTown MissionTownIn(World world, Func<Hand, CampaignTown>? townOf) =>
+        SavedTown(MissionTown, MissionTownHand, MissionOutpost, townOf, world);
+
+    /// <summary>
+    /// <paramref name="town"/> when known, else the town the saved <paramref name="hand"/> names, else (with <paramref name="world"/>) the clan
+    /// outpost <paramref name="outpost"/> names; none when none does.
+    /// </summary>
+    static CampaignTown SavedTown(CampaignTown town, Hand hand, string? outpost, Func<Hand, CampaignTown>? townOf, World? world)
+    {
+        if (!town.IsNone) return town;
+
+        var named = townOf?.Invoke(hand) ?? CampaignTown.None;
+        return world is null ? named : ClanOutpostKeys.TownOf(world, named, outpost);
     }
 
     /// <summary>

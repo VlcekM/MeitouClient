@@ -41,13 +41,15 @@ sealed class TownModLines(PlayerInterface player)
     int _shownFor;
 
     /// <summary>
-    /// Asks the mods for <paramref name="town"/>'s lines (none without a mod that adds any, or when the panel's layout cannot hold them) and grows
-    /// the panel's root upward to hold them.
+    /// Collects the built-in multiplayer town rows and mod lines for <paramref name="town"/> (none without any, or when the panel's layout cannot
+    /// hold them) and grows the panel's root upward to hold them.
     /// </summary>
     internal void Bind(UiBindings b, OutpostSnapshot town, bool owned)
     {
         Clear();
-        if (!player.HasModTownLines) return;
+        var snapshot = player.Session.CurrentSnapshot;
+        bool showAllyBuild = Hud.OutpostDock.ShowAllyBuild(player, snapshot, town);
+        if (!showAllyBuild && !player.HasModTownLines) return;
 
         var layout = player.FaithfulScreens.Layout(TownPanel.TownScreen);
         if (layout.Roots.Count == 0) return;
@@ -56,7 +58,10 @@ sealed class TownModLines(PlayerInterface player)
         var panel = root.Position.RelativeTo(new UiRect(0, 0, player.Width, player.Height), root.RealPosition);
         if (RowPitch(root, panel) is not { } pitch) return;
 
-        _shown = player.ModTownLines(town, owned, player.Session.CurrentSnapshot);
+        var lines = new List<UiTownLine>();
+        if (showAllyBuild) lines.Add(AllyBuildLine(town, owned));
+        if (player.HasModTownLines) lines.AddRange(player.ModTownLines(town, owned, snapshot));
+        _shown = lines;
         _shownFor = town.Number;
         _root = root.Name;
         if (_shown.Count == 0) return;
@@ -65,6 +70,23 @@ sealed class TownModLines(PlayerInterface player)
         float growth = pitch * _shown.Count;
         b.Positions[root.Name] = panel with { Y = panel.Y - growth, Height = panel.Height + growth };
         b.MadeSizes[root.Name] = (panel.Width, panel.Height);
+    }
+
+    /// <summary>
+    /// The Faithful town panel's cycling button row for <see cref="OutpostSnapshot.AllyBuildAccess"/>.
+    /// </summary>
+    UiTownLine AllyBuildLine(OutpostSnapshot town, bool owned)
+    {
+        var next = town.AllyBuildAccess switch
+        {
+            Simulation.Construction.OutpostBuildAccess.Off => Simulation.Construction.OutpostBuildAccess.Ally,
+            Simulation.Construction.OutpostBuildAccess.Ally => Simulation.Construction.OutpostBuildAccess.Coalition,
+            _ => Simulation.Construction.OutpostBuildAccess.Off,
+        };
+        Action? press = owned
+            ? () => player.Say(new Simulation.Construction.SetTownAllyBuildAccess(town.Number, next) { Tick = player.Session.CommandTick })
+            : null;
+        return new(Localisation.Loc.Tr("Ally building"), Hud.OutpostDock.AllyBuildLabel(town.AllyBuildAccess), Hud.OutpostDock.AllyBuildTip, press);
     }
 
     /// <summary>

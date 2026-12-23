@@ -65,6 +65,20 @@ public sealed class SaveClans
     public List<SaveBinding> Bindings { get; } = [];
 
     /// <summary>
+    /// Writes each player id in the bindings, then in the roles' owners and leaders, as <paramref name="hide"/> names it, for a save that leaves the
+    /// server (a feedback report): on a server the ids are the players' identities, which only the host and the admins see.
+    /// </summary>
+    public void HideIdentities(Func<string, string> hide)
+    {
+        for (int i = 0; i < Bindings.Count; i++) Bindings[i] = Bindings[i] with { PlayerId = hide(Bindings[i].PlayerId), Alias = null };
+        for (int i = 0; i < Roles.Count; i++)
+        {
+            var roles = Roles[i];
+            Roles[i] = roles with { Owner = roles.Owner is { } owner ? hide(owner) : null, Leaders = [.. roles.Leaders.Select(hide)] };
+        }
+    }
+
+    /// <summary>
     /// The slaves a clan owns: the original's files cannot name the clan or its characters, so each owner is kept here by the slave's handle.
     /// </summary>
     public List<SaveClanSlave> SlaveOwners { get; } = [];
@@ -81,9 +95,44 @@ public sealed class SaveClans
     public List<SaveFactionRoles> Roles { get; } = [];
 
     /// <summary>
+    /// The Haul to storage of each human faction whose setting is not the default Private, by faction id.
+    /// </summary>
+    public List<SaveHaulReach> HaulReaches { get; } = [];
+
+    /// <summary>
     /// Custom player-placed map pins saved with their sharing scope and owning faction/player.
     /// </summary>
     public List<SaveMapPin> Pins { get; } = [];
+
+    /// <summary>
+    /// Each end of a carry across the boundary between the original and clan platoon files.
+    /// </summary>
+    public Dictionary<Hand, (Hand Partner, bool Carrier)> Carries { get; } = [];
+
+    /// <summary>
+    /// Full character handles to the persistent player ids of the members who brought them into a faction.
+    /// </summary>
+    public Dictionary<Hand, string> JoinedWith { get; } = [];
+
+    /// <summary>
+    /// Per-clan dialogue locks set on NPCs in <c>FreeClans</c> mode (character handle, clan id, DIALOGUE string id and locked flag).
+    /// </summary>
+    public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
+
+    /// <summary>
+    /// The contracts whose mission target or employer is a clan's character, which the original's files cannot name, by platoon record id.
+    /// </summary>
+    public List<SaveClanContract> Contracts { get; } = [];
+
+    /// <summary>
+    /// Active temporary coalitions saved in <c>FreeClans</c> mode.
+    /// </summary>
+    public List<SaveCoalition> Coalitions { get; } = [];
+
+    /// <summary>
+    /// Active first-class N-to-N wars saved in <c>FreeClans</c> mode.
+    /// </summary>
+    public List<SaveActiveWar> Wars { get; } = [];
 
     #endregion
 
@@ -170,11 +219,11 @@ public sealed class SaveClans
     public SaveClans Clone()
     {
         var copy = ReadJson(WriteJson())!;
-        var squads = SaveFile.Read(SquadsFile().ToBytes());
+        var squads = SquadsFile().Copy();
         var byId = squads.Records.ToDictionary(r => r.StringId, StringComparer.Ordinal);
         foreach (var platoon in Platoons)
         {
-            var file = platoon.File is { } own ? SaveFile.Read(own.ToBytes()) : null;
+            var file = platoon.File?.Copy();
             var clone = new SavePlatoon(byId[platoon.Record.StringId], file);
             SaveGame.BuildCharacters(clone);
             copy.Platoons.Add(clone);
@@ -229,6 +278,7 @@ public sealed class SaveClans
         w.WriteBoolean("banditsLoot", clan.BanditsLoot);
         if (clan.Dissolved) w.WriteBoolean("dissolved", true);
         WriteIds(w, "known", clan.Known);
+        if (clan.MapsRead.Count > 0) WriteIds(w, "mapsRead", clan.MapsRead);
         w.WriteStartArray("towns");
         foreach (var town in clan.Towns) WriteTown(w, town);
         w.WriteEndArray();
@@ -339,6 +389,7 @@ public sealed class SaveClans
             Dissolved = item.TryGetProperty("dissolved", out var dissolved) && dissolved.ValueKind == JsonValueKind.True,
         };
         clan.Known.AddRange(Strings(item, "known"));
+        clan.MapsRead.AddRange(Strings(item, "mapsRead"));
         foreach (var town in Items(item, "towns"))
             if (Text(town, "instance") is { Length: > 0 } instance) clan.Towns.Add(new SaveClanTown(instance, Int(town, "flags") ?? 0));
 
@@ -468,6 +519,11 @@ public sealed class SaveClan
     public List<string> Known { get; } = [];
 
     /// <summary>
+    /// The MAP_ITEM ids the clan read under Learn in place (written only when not empty).
+    /// </summary>
+    public List<string> MapsRead { get; } = [];
+
+    /// <summary>
     /// What the clan knows of the placed towns, by instance id.
     /// </summary>
     public List<SaveClanTown> Towns { get; } = [];
@@ -511,6 +567,11 @@ public sealed class SaveClan
     /// The clan's claimed rocks and their machines, as the rock machine keys (<c>RockMachineSave</c>); null: none.
     /// </summary>
     public SaveKeys? Rocks { get; set; }
+
+    /// <summary>
+    /// The game hour each dialogue node with a repetition limit was last used for this clan in <c>FreeClans</c> mode (written only when not empty).
+    /// </summary>
+    public SortedDictionary<string, float> LineUses { get; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>

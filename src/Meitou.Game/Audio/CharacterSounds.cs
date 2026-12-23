@@ -744,6 +744,11 @@ public sealed class CharacterSounds
     static readonly string[] GunSounds = ["Crossbow", "Harpoon", "Crossbow_Turret", "Harpoon_Turret"];
 
     /// <summary>
+    /// The <c>Weapons</c> value of a gun's <c>shoot sound</c> (<see cref="GunSounds"/>); empty for a number outside them.
+    /// </summary>
+    public static string GunSwitch(int shootSound) => (uint)shootSound < GunSounds.Length ? GunSounds[shootSound] : "";
+
+    /// <summary>
     /// Whether the character has an object now (it is near enough to be heard).
     /// </summary>
     public bool Tracked(ulong key) => _entries.ContainsKey(key);
@@ -842,7 +847,7 @@ public sealed class CharacterSounds
         if (_player.HeardDistanceSquared(at, _camera) >= EventLimit) return;
         ulong id = NextPooled();
         _player.SetPosition(id, at);
-        _player.SetSwitch("Weapons", (uint)shootSound < GunSounds.Length ? GunSounds[shootSound] : "", id);
+        _player.SetSwitch("Weapons", GunSwitch(shootSound), id);
         _player.Post("Attack", id);
         Swings++;
     }

@@ -27,7 +27,7 @@ static class WorldCommandLine
           --yaw <deg> --pitch <deg> --distance <units>   camera around the point (defaults 30, 35, radius)
           --screenshot <out.png> --size <W>x<H>          render offscreen to a PNG and exit
           --monitor <n>                                  open the window on monitor n (1-based)
-          --headless                                     no window, swapchain or presentation: the interactive loop draws into an offscreen picture of --size (default 1920x1080), 30 fps unless --fps-limit; no sound; for the control channel (--control-dir) and its screenshot command; env MEITOU_HEADLESS=1
+          --headless                                     no window, swapchain or presentation: the interactive loop draws into an offscreen picture of --size (default 1920x1080), 30 fps unless --fps-limit; no sound; for the control channel (--control-port) and its screenshot command; env MEITOU_HEADLESS=1
           --no-gpu                                       no graphics device at all: the game, its mods, saves, interface controls and the control channel on the CPU alone (no window, picture or sound; --screenshot and the control channel's screenshot are refused); env MEITOU_NO_GPU=1
           --windowed                                     a bordered window: the --size asked, else maximized (default: borderless full screen; Alt+Enter toggles)
           --background                                   start behind the other windows without taking the focus (full screen waits until the window first gets the focus)
@@ -44,7 +44,7 @@ static class WorldCommandLine
           --time-speed <h/min>     the viewer's clock runs on, game hours per real minute (default 0: stopped; Tab slider)
           --no-water               leave out the water
           --water-grid <n>         the Meitou water grid's segments round the eye (default 1024; 256 lower detail)
-          --water-ocean <n>        the Meitou water's FFT size per cascade: 64, 128 or 256 (default 256; 128 for integrated GPUs, a quarter of the work)
+          --water-waves <n>        the Meitou water's wave resolution (texels a side of each of its four wave maps): 128 or 256 (default 256)
           --water-reflection <0..4> the game's `water reflection`: what the water mirrors: 0 nothing (sky colour; R toggles), 1 sky and terrain, 2 + characters, 3 + buildings and features, 4 + trees, bushes and rocks (default 4; the game's own default is 2; Tab slider)
           --reflection-samples <n> samples per texel of the half-resolution reflection target (default 4; 1 disables MSAA; the device may cap it)
           --texture-quality <0..4> the game's `texture resolution gimping`: 0 Maximum, 1 High, 2 Medium, 3 Low, 4 Fugly; each step drops the top mip of compressed textures as they load (default 0, full size; the game's own default is 1)
@@ -68,7 +68,7 @@ static class WorldCommandLine
           --no-vsync               start with vsync off (uncapped; Tab slider)
           --grass-density <x>      grass blades x this (0.1-2, default 1; Tab slider)
           --camera-code <hex>      start at a camera code (Ctrl+C in the viewer copies one), the world loaded round it
-          --faithful <all|ao,dither,haze,aa,shadows,range,impostors,reach,water,particles,lod,gi,tonemap,shafts,heathaze,night,planetshine,stars,nightgrade,clouds,cloudshadows,cloudfog,interiorgi,charlod,skin,interiorlamps,icons,blood,bloodsurfaces,footprints,parallax,displace,weld,tracers,fog,gihybrid,trails,contactfoam,gtao,lampshadows,ssr,lampwarmth,glass,exposure>   the game's look instead of Meitou's enhancements (default: all Meitou; --meitou <...> turns them back on; these ids also name the --ab switches)
+          --faithful <all|ao,dither,haze,aa,shadows,range,impostors,reach,water,particles,lod,gi,tonemap,shafts,heathaze,night,planetshine,stars,nightgrade,clouds,cloudshadows,cloudfog,interiorgi,charlod,skin,interiorlamps,dayfires,closedinteriors,icons,blood,bloodsurfaces,footprints,parallax,displace,weld,tracers,fog,gihybrid,trails,contactfoam,gtao,lampshadows,ssr,lampwarmth,glass,exposure,ik,volhaze>   the game's look instead of Meitou's enhancements (default: all Meitou; --meitou <...> turns them back on; these ids also name the --ab switches)
           --show-keys              start with the key list overlay open (toggle with F10)
           --play-shots             start flying the saved camera keys (the F2 timeline) on a loop
           --log-spikes             print a line for every frame whose GPU time, or render-thread time over 20 ms, is over 1.5 x its median: stage times (GPU, render thread) and what it uploaded or rebuilt
@@ -263,7 +263,10 @@ static class WorldCommandLine
             case "--grass-density": o.GrassDensity = Math.Clamp(r.Float(), 0.1f, 2); break;
             case "--no-water": o.NoWater = true; break;
             case "--water-grid": o.WaterGrid = Math.Clamp(r.Int(), 64, 1024); break;
-            case "--water-ocean": o.WaterOcean = r.Int() switch { <= 64 => 64, <= 128 => 128, _ => 256 }; break;
+            case "--water-waves": o.WaterOcean = WaveResolution(r.Int()); break;
+
+            // The option's name before the wind waves, when it also took 64: kept so a saved shortcut still starts the game.
+            case "--water-ocean": o.WaterOcean = r.Int() <= 128 ? 128 : 256; break;
             case "--water-reflection": o.WaterReflection = Math.Clamp(r.Int(), 0, 4); break;
             case "--reflection-samples":
                 {
@@ -319,6 +322,12 @@ static class WorldCommandLine
         }
         return true;
     }
+
+    /// <summary>
+    /// <c>--water-waves</c>'s value: 128 or 256.
+    /// </summary>
+    static int WaveResolution(int value) =>
+        value is 128 or 256 ? value : throw new ArgumentException($"--water-waves takes 128 or 256, not {value}");
 
     /// <summary>
     /// The <c>--action-log</c> value: off, squad or everyone.

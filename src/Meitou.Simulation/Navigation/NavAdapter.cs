@@ -70,6 +70,9 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     public bool LineOfSight(Vector3 from, Vector3 to) => nav.LineOfSight(from, to);
 
     /// <inheritdoc/>
+    public bool LineOfSight(Vector3 from, Vector3 to, float beside) => nav.LineOfSight(from, to, beside);
+
+    /// <inheritdoc/>
     public string? InteriorNear(Vector3 at, float reach) => nav.InteriorNear(at, reach);
 
     /// <inheritdoc/>
@@ -91,6 +94,40 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     {
         var agent = AgentFor(footprintRadius, water, roadPreference);
         var path = nav.FindPath(from, to, agent);
+        if (path.Found || agent.Radius <= NavAgent.SqueezeRadius) return path;
+
+        return nav.FindPath(from, to, agent with { Radius = NavAgent.SqueezeRadius });
+    }
+
+    /// <summary>
+    /// Continues a committed road route on the navmesh behind <paramref name="walk"/> from <paramref name="startIndex"/>, retrying at
+    /// <see cref="NavAgent.SqueezeRadius"/> when a wider walker finds none (as <see cref="FindPath(Vector3, Vector3, float, WaterCost, float)"/>
+    /// does) and returning null when <paramref name="walk"/> has no navmesh.
+    /// </summary>
+    internal static PathResult? ContinueRoad(IWalkability walk, Vector3 from, Vector3 to, RoadWaypoint[] waypoints, int startIndex,
+        RoadExitProof exitChecked, float footprintRadius, WaterCost water, float roadPreference)
+    {
+        if (NavmeshWalkability.Of(walk) is not { } nav) return null;
+
+        var agent = AgentFor(footprintRadius, water, roadPreference);
+        var path = nav.ContinueRoad(from, to, waypoints, startIndex, exitChecked, agent);
+        if (path.Found || agent.Radius <= NavAgent.SqueezeRadius) return path;
+
+        return nav.ContinueRoad(from, to, waypoints, startIndex, exitChecked, agent with { Radius = NavAgent.SqueezeRadius });
+    }
+
+    /// <summary>
+    /// Runs <see cref="NavmeshWalkability.FindPath(Vector3, Vector3, NavAgent, List{ValueTuple{Vector2, float}}?)"/> using a road route already found
+    /// during <see cref="ClientCorridor.Validate"/> so the road network is searched only once, retrying at <see cref="NavAgent.SqueezeRadius"/> on
+    /// failure for wider walkers.
+    /// </summary>
+    internal static PathResult? FindPathWithRoad(IWalkability walk, Vector3 from, Vector3 to, float footprintRadius, WaterCost water,
+        float roadPreference, List<(Vector2 Point, float Width)> roadVia)
+    {
+        if (NavmeshWalkability.Of(walk) is not { } nav) return null;
+
+        var agent = AgentFor(footprintRadius, water, roadPreference);
+        var path = nav.FindPath(from, to, agent, roadVia);
         if (path.Found || agent.Radius <= NavAgent.SqueezeRadius) return path;
 
         return nav.FindPath(from, to, agent with { Radius = NavAgent.SqueezeRadius });

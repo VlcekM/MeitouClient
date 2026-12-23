@@ -81,6 +81,17 @@ public sealed record GunData
     public int ShootSound { get; init; } = 3;
 
     /// <summary>
+    /// The field of a CROSSBOW or GUN_DATA record naming its own shot sound (docs/modding.md "Shot sounds"; Meitou only).
+    /// </summary>
+    public const string OwnShootSoundField = "meitou shoot sound";
+
+    /// <summary>
+    /// A CROSSBOW's or GUN_DATA's own shot sound as its record names it (<see cref="OwnShootSoundField"/>: a bank event, or a <c>.wav</c> path as
+    /// the record's other file paths), trimmed; null when absent or blank.
+    /// </summary>
+    public static string? OwnShootSound(GameRecord r) => WeaponData.Text(r, OwnShootSoundField);
+
+    /// <summary>
     /// Reads a GUN_DATA record with the fcs.def defaults named on each property.
     /// </summary>
     public static GunData From(GameRecord r)
@@ -315,11 +326,7 @@ public sealed record CrossbowData
     /// <summary>
     /// The target of the first entry of reference list <paramref name="list"/>; empty when the list has none.
     /// </summary>
-    static string FirstReference(GameRecord r, string list)
-    {
-        var refs = r.GetReferences(list);
-        return refs.Count > 0 ? refs[0].TargetStringId : "";
-    }
+    static string FirstReference(GameRecord r, string list) => r.FirstTarget(list) ?? "";
 
     /// <summary>
     /// Reads a CROSSBOW record (the level fields default to 0, <c>num shots</c> to at least 1).

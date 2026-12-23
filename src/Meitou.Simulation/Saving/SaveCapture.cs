@@ -92,16 +92,34 @@ public static partial class SaveCapture
     /// <see cref="Capture"/> (which changes it: one use). Reads <paramref name="data"/>'s relations and the loaded save, neither of which a running
     /// world changes.
     /// </summary>
-    public static SaveBuilder PrepareBase(PopulationData data, LoadedSave? loaded = null, SaveCaptureOptions? options = null)
+    public static SaveBuilder PrepareBase(PopulationData data, LoadedSave? loaded = null, SaveCaptureOptions? options = null) =>
+        PrepareBase(data, loaded, options, visitedZones: null);
+
+    /// <summary>
+    /// <see cref="PrepareBase(PopulationData, LoadedSave?, SaveCaptureOptions?)"/>, optionally pre-populating zone files for
+    /// <paramref name="visitedZones"/> on the calling worker so the capture tick does not have to build them from level data.
+    /// </summary>
+    internal static SaveBuilder PrepareBase(PopulationData data, LoadedSave? loaded, SaveCaptureOptions? options,
+        IReadOnlyCollection<ZoneCoordinate>? visitedZones)
     {
         ArgumentNullException.ThrowIfNull(data);
         options ??= new SaveCaptureOptions();
-        if (loaded is not null) return new SaveBuilder(CloneWithClanPlatoons(loaded.Source), options.Seed);
+        SaveBuilder builder;
+        if (loaded is not null)
+        {
+            builder = new SaveBuilder(CloneWithClanPlatoons(loaded.Source), options.Seed);
+        }
+        else
+        {
+            builder = new SaveBuilder(options.Seed);
+            AddFreshFactions(builder, data);
+            AddFreshTowns(builder, data, options);
+            builder.AddEmptyWorldState();
+        }
 
-        var builder = new SaveBuilder(options.Seed);
-        AddFreshFactions(builder, data);
-        AddFreshTowns(builder, data, options);
-        builder.AddEmptyWorldState();
+        if (visitedZones is { Count: > 0 } && options.Levels is not null)
+            ZoneSave.WriteVisited(builder.Game, visitedZones, data, options.Levels);
+
         return builder;
     }
 
@@ -155,9 +173,10 @@ public static partial class SaveCapture
         var builder = prepared ?? PrepareBase(data, loaded, options);
         var game = builder.Game;
         VariableSave.Strip(game);
+        world.BeginWorkerBurst();
         try
         {
-            var pass = s_memoryPass = new MemoryPass();
+            var pass = s_memoryPass = new MemoryPass { SavedCharacter = world.Saved is { } saved ? saved.CharacterOf : null };
             SavedKit.OwnerNotes = pass.Owners;
             SavedKit.Factions = data.Factions;
 
@@ -166,6 +185,7 @@ public static partial class SaveCapture
             WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
             var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
             pass.TownHands = TownHands(game, data, outposts);
+            pass.TownOutposts = t => ClanOutpostKeys.InstanceOf(world, data, t);
             var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
             var written = WritePlayerSquads(builder, world, data, loaded, options, clock, buildings, races);
             WriteSelection(game, world, written);
@@ -177,7 +197,6 @@ public static partial class SaveCapture
 
             // The war states name the campaign platoons by the handles they were just written with.
             WriteWars(game, world, data, loaded, fresh, outposts);
-            WriteSeparated(game, world, loaded, fresh);
 
             // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
             // or sector.
@@ -198,6 +217,7 @@ public static partial class SaveCapture
         {
             // A step that throws must not leave this thread's capture context to a later save or item write.
             ClearCaptureContext();
+            world.EndWorkerBurst();
         }
     }
 
@@ -212,7 +232,7 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The camera's view, the clock, money, mods, the squad AI settings, the dialogue line uses and the saved camera position.
+    /// The camera's view, the clock, money, mods, the squad AI settings, the maps read, the dialogue line uses and the saved camera position.
     /// </summary>
     static void WriteCamera(SaveGame game, World world, PopulationData data, SaveClock clock, SaveCaptureOptions options)
     {
@@ -231,6 +251,10 @@ public static partial class SaveCapture
         SquadAiKeys.Write(camera.Record, world.Player.SquadAi);
         camera.Record.Ints[SquadAiKeys.FormationKey] = SquadAiKeys.FormationOf(world, world.Player.Faction, data.Factions);
         camera.Record.Bools["bl"] = world.Player.BanditsLoot;
+        if (world.Player.Seat.Faction.MapsRead is { Count: > 0 } mapsRead)
+            camera.Record.Strings[SaveLoader.MapsReadKey] = string.Join('|', mapsRead);
+        else
+            camera.Record.Strings.Remove(SaveLoader.MapsReadKey);
         BedSave.Write(camera.Record, world);
         LineUseSave.Write(camera.Record, world, data.Dialogue);
         camera.Record.Strings[SaveLoader.SeedKey] = world.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -392,7 +416,7 @@ public static partial class SaveCapture
         /// <summary>
         /// The carry links to write once every character has a handle: a state record and the carried or carrying partner.
         /// </summary>
-        public readonly List<(FcsRecord State, CharacterId Partner)> Carries = [];
+        public readonly List<(FcsRecord State, Hand Character, CharacterId Partner)> Carries = [];
         /// <summary>
         /// The slaves' owner handles to write once every character has a handle: a state record and the owner character.
         /// </summary>
@@ -412,6 +436,11 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(CharacterCold Slave, CharacterId Owner)> ClanSlaves = [];
         /// <summary>
+        /// The characters written that hold per-clan dialogue locks (<see cref="CharacterCold.ClanDialogueLocks"/>), which the clans' sidecar keeps
+        /// (<see cref="ClanCaptureExtras.DialogueLocks"/>).
+        /// </summary>
+        public readonly List<CharacterCold> ClanDialogueLocks = [];
+        /// <summary>
         /// The handle each character written got, by its cold state (a stored member has no id).
         /// </summary>
         public readonly Dictionary<CharacterCold, Hand> ColdHandles = new(ReferenceEqualityComparer.Instance);
@@ -419,12 +448,12 @@ public static partial class SaveCapture
         /// The kept carry links of characters whose squad left the world carrying (<see cref="CharacterCold.CarryRelink"/>): a state record and the
         /// partner's cold state.
         /// </summary>
-        public readonly List<(FcsRecord State, CharacterCold Partner)> KeptCarries = [];
+        public readonly List<(FcsRecord State, Hand Character, CharacterCold Partner)> KeptCarries = [];
         /// <summary>
         /// The saved carry links not yet relinked (<see cref="SavedCharacterLink.CarryPartner"/>): written back only while the partner still exists
         /// in the save.
         /// </summary>
-        public readonly List<(FcsRecord State, Hand Partner)> PendingCarries = [];
+        public readonly List<(FcsRecord State, Hand Character, Hand Partner)> PendingCarries = [];
         /// <summary>
         /// The orders whose target character's handle is written once every character has one: the AI record, the key prefix and the target.
         /// </summary>
@@ -444,9 +473,102 @@ public static partial class SaveCapture
         /// </summary>
         public Func<CampaignTown, Hand>? TownHands { get; set; }
         /// <summary>
+        /// The instance id a clan's outpost is written with beside its null handle (<see cref="ClanOutpostKeys"/>); null for any other town, and until
+        /// the buildings are written.
+        /// </summary>
+        public Func<CampaignTown, string?>? TownOutposts { get; set; }
+        /// <summary>
+        /// The character of the world a handle of the loaded save names (<see cref="SavedPopulation.CharacterOf"/>); null when none does.
+        /// </summary>
+        public Func<Hand, CharacterId?>? SavedCharacter { get; init; }
+        /// <summary>
         /// The platoon records whose squad is in a nest, with the nest's wild site: their <c>currenttown</c> is written once the nests are.
         /// </summary>
         public readonly List<(FcsRecord Record, int Site)> NestTowns = [];
+        /// <summary>
+        /// Every squad's memory as <see cref="Dialogue.SquadMemory.Snapshots"/> gave it when the first squad's was asked (null until then): a capture
+        /// changes no memory, so one pass over it serves every squad (<see cref="SnapshotOf"/>).
+        /// </summary>
+        public Dictionary<int, SquadMemoryData>? Memories { get; set; }
+
+        /// <summary>
+        /// Creates a worker-local pass sharing read-only lookups (<see cref="TownHands"/>, <see cref="TownOutposts"/>, <see cref="SavedCharacter"/>,
+        /// <see cref="Memories"/>) with <paramref name="parent"/> so independent platoons can write concurrently and merge in deterministic order.
+        /// </summary>
+        public static MemoryPass CreateWorker(MemoryPass parent) => new()
+        {
+            TownHands = parent.TownHands,
+            TownOutposts = parent.TownOutposts,
+            SavedCharacter = parent.SavedCharacter,
+            Memories = parent.Memories,
+        };
+
+        /// <summary>
+        /// Appends everything collected in <paramref name="local"/> into this pass, preserving job order.
+        /// </summary>
+        public void MergeFrom(MemoryPass local)
+        {
+            foreach (var (id, hand) in local.Handles) Handles[id] = hand;
+            foreach (var (cold, hand) in local.ColdHandles) ColdHandles[cold] = hand;
+            if (local.Targets.Count > 0) Targets.AddRange(local.Targets);
+            if (local.Carries.Count > 0) Carries.AddRange(local.Carries);
+            if (local.Slavers.Count > 0) Slavers.AddRange(local.Slavers);
+            if (local.SlaveLists.Count > 0) SlaveLists.AddRange(local.SlaveLists);
+            if (local.Slaves.Count > 0) Slaves.AddRange(local.Slaves);
+            if (local.ClanSlaves.Count > 0) ClanSlaves.AddRange(local.ClanSlaves);
+            if (local.ClanDialogueLocks.Count > 0) ClanDialogueLocks.AddRange(local.ClanDialogueLocks);
+            if (local.KeptCarries.Count > 0) KeptCarries.AddRange(local.KeptCarries);
+            if (local.PendingCarries.Count > 0) PendingCarries.AddRange(local.PendingCarries);
+            if (local.OrderTargets.Count > 0) OrderTargets.AddRange(local.OrderTargets);
+            if (local.JobTargets.Count > 0) JobTargets.AddRange(local.JobTargets);
+            if (local.Owners.Count > 0) Owners.AddRange(local.Owners);
+            if (local.NestTowns.Count > 0) NestTowns.AddRange(local.NestTowns);
+        }
+    }
+
+    /// <summary>
+    /// Runs independent per-platoon save jobs in parallel on <paramref name="world"/>'s workers (or serially when there is at most one job or a
+    /// custom <see cref="SaveCaptureOptions.Bodies"/> callback is set), isolating thread-static capture state per job and merging results back in
+    /// exact job order.
+    /// </summary>
+    static void RunPlatoonJobs<TJob>(World world, PopulationData data, SaveCaptureOptions options, Dictionary<string, RaceData?> races,
+        IReadOnlyList<TJob> jobs, Action<TJob, Dictionary<string, RaceData?>> run)
+    {
+        if (jobs.Count == 0) return;
+
+        if (jobs.Count == 1 || options.Bodies is not null || s_memoryPass is not { } parentPass)
+        {
+            for (int i = 0; i < jobs.Count; i++) run(jobs[i], races);
+            return;
+        }
+
+        // Pre-populate read-only squad memory snapshots once before workers read them.
+        if (parentPass.Memories is null && MemoryOf(world) is { } memory) parentPass.Memories = memory.Snapshots();
+
+        var locals = new MemoryPass[jobs.Count];
+        world.ParallelFor(jobs.Count, i =>
+        {
+            var prevPass = s_memoryPass;
+            var prevOwners = SavedKit.OwnerNotes;
+            var prevFactions = SavedKit.Factions;
+            var local = MemoryPass.CreateWorker(parentPass);
+            locals[i] = local;
+            s_memoryPass = local;
+            SavedKit.OwnerNotes = local.Owners;
+            SavedKit.Factions = data.Factions;
+            try
+            {
+                run(jobs[i], new Dictionary<string, RaceData?>(StringComparer.Ordinal));
+            }
+            finally
+            {
+                s_memoryPass = prevPass;
+                SavedKit.OwnerNotes = prevOwners;
+                SavedKit.Factions = prevFactions;
+            }
+        });
+
+        for (int i = 0; i < locals.Length; i++) parentPass.MergeFrom(locals[i]);
     }
 
     /// <summary>
@@ -465,7 +587,7 @@ public static partial class SaveCapture
     {
         if (s_memoryPass is not { TownHands: { } hands } pass) return;
 
-        CurrentTownSave.Write(record, town, since, hands);
+        CurrentTownSave.Write(record, town, since, hands, pass.TownOutposts);
         if (town.Nest > 0) pass.NestTowns.Add((record, town.Nest - 1));
     }
 
@@ -508,6 +630,19 @@ public static partial class SaveCapture
     /// The squads' memories of the world's dialogue system; null without one.
     /// </summary>
     static Dialogue.SquadMemory? MemoryOf(World world) => world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+
+    /// <summary>
+    /// A squad's memory as the capture writes it (<see cref="Dialogue.SquadMemory.Snapshot"/>; null: none, or no memory): taken from the capture's
+    /// one pass over the memory (<see cref="MemoryPass.Memories"/>), else asked of the memory.
+    /// </summary>
+    static SquadMemoryData? SnapshotOf(World world, int squad)
+    {
+        if (squad < 0 || MemoryOf(world) is not { } memory) return null;
+        if (s_memoryPass is not { } pass) return memory.Snapshot(squad);
+
+        pass.Memories ??= memory.Snapshots();
+        return pass.Memories.GetValueOrDefault(squad);
+    }
 
     /// <summary>
     /// Puts a squad's memory (null: none, which clears the record's) on a platoon record once the capture has written every
@@ -841,10 +976,46 @@ public static partial class SaveCapture
     }
 
     /// <summary>
+    /// One character to write inside a parallel player/clan platoon job, with pre-assigned serials when the character is new.
+    /// </summary>
+    readonly record struct PlayerMemberJob(CharacterId Id, SaveCharacter? Existing, int PortraitSerial, int HandleSerial, bool IsLeader);
+
+    /// <summary>
+    /// One player or clan platoon queued for parallel member capture.
+    /// </summary>
+    sealed class PlayerPlatoonJob(SavePlatoon platoon, string factionId, int squadId, bool trackWritten, List<PlayerMemberJob> members)
+    {
+        /// <summary>
+        /// The target platoon record and file.
+        /// </summary>
+        public SavePlatoon Platoon { get; } = platoon;
+        /// <summary>
+        /// The owning faction id for new characters.
+        /// </summary>
+        public string FactionId { get; } = factionId;
+        /// <summary>
+        /// The squad id for slave-list recording.
+        /// </summary>
+        public int SquadId { get; } = squadId;
+        /// <summary>
+        /// Whether written characters are recorded in <see cref="Written"/> for player selection and uniques.
+        /// </summary>
+        public bool TrackWritten { get; } = trackWritten;
+        /// <summary>
+        /// Members to write in squad order.
+        /// </summary>
+        public List<PlayerMemberJob> Members { get; } = members;
+        /// <summary>
+        /// Written character handles in squad order (populated when <see cref="TrackWritten"/> is true).
+        /// </summary>
+        public SaveCharacter[]? Written { get; set; }
+    }
+
+    /// <summary>
     /// The player's squads in order, then any other squad holding characters of a loaded platoon, each as its platoon (the loaded one, else a new
     /// one) with its characters; the loaded characters and squads gone since are removed. Each clan's squads follow the same way
-    /// (<see cref="WriteSide"/>). Returns the player's characters written by id; a clan's are written into platoons that
-    /// <see cref="ClanSave.Finish"/> files out of the original's files.
+    /// (<see cref="PrepareSide"/>), then all player and clan platoons capture their members in parallel. Returns the player's characters written by
+    /// id; a clan's are written into platoons that <see cref="ClanSave.Finish"/> files out of the original's files.
     /// </summary>
     static Dictionary<CharacterId, SaveCharacter> WritePlayerSquads(
         SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
@@ -855,16 +1026,50 @@ public static partial class SaveCapture
         string playerFactionId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : FactionData.PlayerId;
         string playerFactionName = world.Player.FactionName ?? (data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Name : "Nameless");
         var playerState = game.Factions.FirstOrDefault(f => f.Id == playerFactionId);
+        var clanIds = ClanSave.ClanIds(data);
         var player = new SidePlatoons(world.Player.Faction, playerFactionId, playerFactionName, playerState,
-            false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), ClanSave.ClanIds(data));
-        WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
+            false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), clanIds);
+
+        // Every platoon added or removed from here on goes through the sides' writers, which keep the name index in step.
+        var names = new PlatoonNames(game);
+        var jobs = new List<PlayerPlatoonJob>();
+        PrepareSide(builder, world, data, player, names, trackWritten: true, jobs);
         game.Camera.Squads = SquadManagement.LedSquads(world).Count;
         game.Camera.Members = SquadManagement.FactionHeads(world);
 
         foreach (var clan in world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)))
         {
-            var side = ClanSide(world, data, loaded, clan);
-            WriteSide(builder, world, data, loaded, options, clock, buildings, races, side, []);
+            var side = ClanSide(world, data, loaded, clan, clanIds);
+            PrepareSide(builder, world, data, side, names, trackWritten: false, jobs);
+        }
+
+        RunPlatoonJobs(world, data, options, races, jobs, (job, workerRaces) =>
+        {
+            var inOrder = new List<SaveCharacter>(job.Members.Count);
+            var tracked = job.TrackWritten ? new SaveCharacter[job.Members.Count] : null;
+            for (int i = 0; i < job.Members.Count; i++)
+            {
+                var m = job.Members[i];
+                var sc = WriteCharacter(builder, world, data, options, clock, buildings, workerRaces, job.Platoon, m.Existing, m.Id,
+                    job.FactionId, m.IsLeader, orders: true, m.PortraitSerial, m.HandleSerial);
+                inOrder.Add(sc);
+                if (tracked is not null) tracked[i] = sc;
+            }
+
+            // The loader makes the squad's members in the file's order, so the file follows the squad's (a reorder on the squads screen).
+            SaveBuilder.OrderCharacters(job.Platoon, inOrder);
+
+            // The platoon's `imprisoned` is set only when it unloads (FUN_1407ef4b0), which these squads do not: the record keeps the save's value.
+            SetCharCount(job.Platoon);
+            NoteSlaves(job.Platoon.Record, job.SquadId);
+            job.Written = tracked;
+        });
+
+        foreach (var job in jobs)
+        {
+            if (job.Written is not { } tracked) continue;
+
+            for (int i = 0; i < job.Members.Count; i++) written[job.Members[i].Id] = tracked[i];
         }
 
         return written;
@@ -873,8 +1078,9 @@ public static partial class SaveCapture
     /// <summary>
     /// The platoons of a clan in a capture: named after the clan (as renamed), with none of the player faction's state, and only its own
     /// loaded platoons and spawned slots (passing every clan's would copy other clans' squads into this one and drop their original slots).
+    /// <paramref name="clanIds"/> is <see cref="ClanSave.ClanIds"/>.
     /// </summary>
-    static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan)
+    static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan, HashSet<string> clanIds)
     {
         var record = data.Relations.Record(clan.Index);
         List<LoadedPlatoon> clanLoaded = loaded is null
@@ -885,16 +1091,15 @@ public static partial class SaveCapture
             ? []
             : [.. loaded.ClanSpawnedSlots.Where(s => names.Contains(s.Platoon))];
         return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, spawned,
-            clanLoaded, SquadManagement.PlayerSquads(world, clan), ClanSave.ClanIds(data));
+            clanLoaded, SquadManagement.PlayerSquads(world, clan), clanIds);
     }
 
     /// <summary>
-    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id.
+    /// Prepares the platoons of one human faction (<paramref name="side"/>) serially on the tick thread: creates/removes platoons in
+    /// <c>quick.save</c>, removes gone characters, pre-assigns serials for new characters, and appends one <see cref="PlayerPlatoonJob"/> per platoon.
     /// </summary>
-    static void WriteSide(
-        SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
-        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, SidePlatoons side,
-        Dictionary<CharacterId, SaveCharacter> written)
+    static void PrepareSide(SaveBuilder builder, World world, PopulationData data, SidePlatoons side, PlatoonNames names, bool trackWritten,
+        List<PlayerPlatoonJob> jobs)
     {
         var table = world.Characters;
         var seen = new HashSet<(string Platoon, int Slot)>();
@@ -915,8 +1120,8 @@ public static partial class SaveCapture
 
             var alive = SideMembers(squad, table, side, data.Relations);
 
-            var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side);
-            var inOrder = new List<SaveCharacter>(alive.Count);
+            var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side, names);
+            var members = new List<PlayerMemberJob>(alive.Count);
             foreach (var id in alive)
             {
                 var cold = table.Cold(id.Slot)!;
@@ -927,21 +1132,16 @@ public static partial class SaveCapture
                     seen.Add((link.PlatoonName, link.Slot));
                 }
 
-                written[id] = WriteCharacter(
-                    builder, world, data, options, clock, buildings, races, platoon, sc, id, side.FactionId, squad.Leader == id, orders: true);
-                inOrder.Add(written[id]);
+                int portraitSerial = sc is null ? builder.Serial() : 0;
+                int handleSerial = sc is null ? builder.Serial() : 0;
+                members.Add(new PlayerMemberJob(id, sc, portraitSerial, handleSerial, squad.Leader == id));
             }
 
-            // The loader makes the squad's members in the file's order, so the file follows the squad's (a reorder on the squads screen).
-            SaveBuilder.OrderCharacters(platoon, inOrder);
-
-            // The platoon's `imprisoned` is set only when it unloads (FUN_1407ef4b0), which these squads do not: the record keeps the save's value.
-            SetCharCount(platoon);
-            NoteSlaves(platoon.Record, squad.Id);
+            jobs.Add(new PlayerPlatoonJob(platoon, side.FactionId, squad.Id, trackWritten, members));
         }
 
-        DropGone(builder, side.Spawned, seen);
-        DropDeleted(builder, world, side.Loaded, kept);
+        DropGone(builder, names, side.Spawned, seen);
+        DropDeleted(builder, world, names, side.Loaded, kept);
     }
 
     /// <summary>
@@ -987,22 +1187,27 @@ public static partial class SaveCapture
     /// carry the platoon with it), else a new one; placed at its first member, its memory noted, and named as the tabs show it.
     /// </summary>
     static SavePlatoon PlayerPlatoon(SaveBuilder builder, World world, Squad squad, List<CharacterId> alive, int index, HashSet<string> kept,
-        SidePlatoons side)
+        SidePlatoons side, PlatoonNames names)
     {
-        var game = builder.Game;
         var table = world.Characters;
         string? name = squad.SaveName
             ?? (index < 0 && !squad.Dead ? alive.Select(m => table.Cold(m.Slot)!.Save?.PlatoonName).FirstOrDefault(n => n is not null) : null);
-        var platoon = name is null || kept.Contains(name) ? null : game.Platoons.FirstOrDefault(p => p.Name == name && side.Owns(p));
+        var platoon = name is null || kept.Contains(name) ? null : names.First(name, side.Owns);
         var at = alive.Count > 0 ? table.Previous[alive[0].Slot].Position : squad.Position;
         if (platoon is null)
+        {
             platoon = builder.AddPlatoon(FreshName(builder, side.State, side.FactionName), side.FactionName, side.FactionId, squad.TemplateId, at);
+            names.Add(platoon);
+        }
         else
+        {
             platoon.Position = at;
+        }
 
         kept.Add(platoon.Name);
-        NoteMemory(platoon.Record, MemoryOf(world)?.Snapshot(squad.Id));
+        NoteMemory(platoon.Record, SnapshotOf(world, squad.Id));
         AutonomySave.Write(platoon.Record, squad);
+        if (squad.Autonomous) DeferContract(platoon.Record, AiSave.OfSquad(squad));
         FormationSave.Write(platoon.Record, squad);
         ModSquadSave.Write(platoon.Record, squad);
         SquadControlSave.Write(platoon.Record, world, squad);
@@ -1032,14 +1237,14 @@ public static partial class SaveCapture
     /// <summary>
     /// Characters of a loaded platoon that the world had and now has no more (killed, left the squad): gone from the file.
     /// </summary>
-    static void DropGone(SaveBuilder builder, HashSet<(string Platoon, int Slot)> spawned, HashSet<(string Platoon, int Slot)> seen)
+    static void DropGone(SaveBuilder builder, PlatoonNames names, HashSet<(string Platoon, int Slot)> spawned,
+        HashSet<(string Platoon, int Slot)> seen)
     {
-        var game = builder.Game;
         foreach (var (platoonName, slot) in spawned)
         {
             if (seen.Contains((platoonName, slot))) continue;
 
-            var platoon = game.Platoons.FirstOrDefault(p => p.Name == platoonName);
+            var platoon = names.First(platoonName);
             var sc = platoon?.Characters.FirstOrDefault(c => c.Handle.I == slot);
             if (platoon is not null && sc is not null) builder.RemoveCharacter(platoon, sc);
         }
@@ -1048,17 +1253,22 @@ public static partial class SaveCapture
     /// <summary>
     /// A loaded player squad removed since (DELETE on the squads screen): its platoon goes, as the original destroys it (FUN_1406ba9d0).
     /// </summary>
-    static void DropDeleted(SaveBuilder builder, World world, IReadOnlyList<LoadedPlatoon> loaded, HashSet<string> kept)
+    static void DropDeleted(SaveBuilder builder, World world, PlatoonNames names, IReadOnlyList<LoadedPlatoon> loaded, HashSet<string> kept)
     {
-        var game = builder.Game;
         foreach (var lp in loaded)
         {
-            if (!kept.Contains(lp.Platoon.Name) && world.Squads.Find(lp.Squad.Id) is null
-                && game.Platoons.FirstOrDefault(p => p.Name == lp.Platoon.Name) is { } gone)
-            {
-                builder.RemovePlatoon(gone);
-            }
+            if (!kept.Contains(lp.Platoon.Name) && world.Squads.Find(lp.Squad.Id) is null && names.First(lp.Platoon.Name) is { } gone)
+                RemovePlatoon(builder, names, gone);
         }
+    }
+
+    /// <summary>
+    /// Removes a platoon from the save (<see cref="SaveBuilder.RemovePlatoon"/>) and from <paramref name="names"/>.
+    /// </summary>
+    static void RemovePlatoon(SaveBuilder builder, PlatoonNames names, SavePlatoon platoon)
+    {
+        builder.RemovePlatoon(platoon);
+        names.Remove(platoon);
     }
 
     /// <summary>
@@ -1091,29 +1301,39 @@ public static partial class SaveCapture
     static SaveCharacter WriteCharacter(
         SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options, SaveClock clock,
         IReadOnlyDictionary<string, FcsRecord> buildings,
-        Dictionary<string, RaceData?> races, SavePlatoon platoon, SaveCharacter? sc, CharacterId id, string ownerFactionId, bool isLeader, bool orders)
+        Dictionary<string, RaceData?> races, SavePlatoon platoon, SaveCharacter? sc, CharacterId id, string ownerFactionId, bool isLeader, bool orders,
+        int? portraitSerial = null, int? handleSerial = null)
     {
         ref readonly var hot = ref world.Characters.Previous[id.Slot];
         return WriteCharacter(
             builder, world, data, options, clock, buildings, races, platoon, sc, world.Characters.Cold(id.Slot)!, hot.Position, hot.Yaw, id,
-            ownerFactionId,
-            isLeader, orders);
+            ownerFactionId, isLeader, orders, portraitSerial, handleSerial);
     }
 
     /// <summary>
     /// The same for a character as <paramref name="cold"/> standing at <paramref name="position"/> facing <paramref name="yaw"/>: one in the world
-    /// (<paramref name="id"/>) or a stored one (none).
+    /// (<paramref name="id"/>) or a stored one (none). When <paramref name="portraitSerial"/> and <paramref name="handleSerial"/> are supplied,
+    /// new character records are created without touching <paramref name="builder"/>'s shared serial counter.
     /// </summary>
     static SaveCharacter WriteCharacter(
         SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options, SaveClock clock,
         IReadOnlyDictionary<string, FcsRecord> buildings,
         Dictionary<string, RaceData?> races, SavePlatoon platoon, SaveCharacter? sc, CharacterCold cold, Vector3 position, float yaw, CharacterId id,
-        string ownerFactionId, bool isLeader, bool orders)
+        string ownerFactionId, bool isLeader, bool orders, int? portraitSerial = null, int? handleSerial = null)
     {
+        // The seasonal mount belongs to the session. A save must resume on walkable ground.
+        if (world.Christmas.Rider == id) position = world.Sleigh.LandingPoint(world, position);
+
         var hot = (Position: position, Yaw: yaw);
         bool isNew = sc is null;
-        sc ??= builder.AddCharacter(platoon, cold.RecordId, cold.Name, ownerFactionId, hot.Position, SaveRotation.OfYaw(hot.Yaw), isLeader: isLeader,
-            squadMemberType: cold.Role);
+        if (sc is null)
+        {
+            sc = portraitSerial is { } ps && handleSerial is { } hs
+                ? builder.AddCharacter(platoon, cold.RecordId, cold.Name, ownerFactionId, hot.Position, SaveRotation.OfYaw(hot.Yaw),
+                    ps, hs, isLeader: isLeader, squadMemberType: cold.Role)
+                : builder.AddCharacter(platoon, cold.RecordId, cold.Name, ownerFactionId, hot.Position, SaveRotation.OfYaw(hot.Yaw),
+                    isLeader: isLeader, squadMemberType: cold.Role);
+        }
 
         // The handle's own serial is "random" in the original, and the loader rolls a character's look from it: a character with a rolled look gets
         // the look's seed as its serial, so loading a save without its items (one written before inventories were) rolls the same face, hair and
@@ -1158,7 +1378,9 @@ public static partial class SaveCapture
         CrimeSave.Write(g, cold);
         FormerVendorSave.Write(g, cold);
         FormerUniqueSave.Write(g, cold);
+        StrippedGearSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
+        SavedKit.WriteHiddenSlots(g, cold);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
             s_memoryPass?.ClanSlaves.Add((cold, Kidnap.ObedientSlave.OwnerOf(world, cold) ?? CharacterId.None));
@@ -1168,6 +1390,7 @@ public static partial class SaveCapture
         // so the save changes no later roll. A stored character's (no id) keeps the record's.
         int? personality = id.IsNone ? null : Dialogue.Personality.Peek(world, data.Db, id, cold, data.FactionId(cold.Faction));
         DialogueSave.Write(g, cold, personality);
+        if (cold.ClanDialogueLocks is { Count: > 0 }) s_memoryPass?.ClanDialogueLocks.Add(cold);
         CorpseSave.Write(g, cold, clock, world.Tick, world.TickSeconds);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").
@@ -1200,9 +1423,9 @@ public static partial class SaveCapture
         bool keptCarrier = partner.IsNone && cold.CarryRelink is not null && cold.CarryRelinkIsCarrier;
         var pending = partner.IsNone && cold.CarryRelink is null && !isNew && link is { CarryPartner.IsNull: false } ? link : null;
         g.Bools["carrying"] = !cold.Carrying.IsNone || keptCarrier || pending is { CarryIsCarrier: true };
-        if (!partner.IsNone) s_memoryPass?.Carries.Add((g, partner));
-        else if (cold.CarryRelink is { } kept && s_memoryPass is { } keptPass) keptPass.KeptCarries.Add((g, kept));
-        else if (pending is not null && s_memoryPass is { } pendingPass) pendingPass.PendingCarries.Add((g, pending.CarryPartner));
+        if (!partner.IsNone) s_memoryPass?.Carries.Add((g, sc.Handle, partner));
+        else if (cold.CarryRelink is { } kept && s_memoryPass is { } keptPass) keptPass.KeptCarries.Add((g, sc.Handle, kept));
+        else if (pending is not null && s_memoryPass is { } pendingPass) pendingPass.PendingCarries.Add((g, sc.Handle, pending.CarryPartner));
         else Hand.Null.Write(g, "carrying");
 
         // A world without ragdolls (headless) keeps what was read; a stale pose is not used where the character no longer lies.
@@ -1238,17 +1461,38 @@ public static partial class SaveCapture
 
     /// <summary>
     /// Writes a squad's dialogue-given AI on its platoon record (<see cref="AiSave"/>): its towns as they were written
-    /// (<see cref="MemoryPass.TownHands"/>); the handles of its contract's mission target and employer once every character has one
-    /// (<see cref="MemoryPass.JobTargets"/>), one not saved keeps the handle the save named.
+    /// (<see cref="MemoryPass.TownHands"/>, a clan's outpost by <see cref="MemoryPass.TownOutposts"/>); the handles of its contract's mission target and employer once every character has one
+    /// (<see cref="MemoryPass.JobTargets"/>; an unloaded squad's, known only by the loaded save's handle, as the character it names), one not saved
+    /// keeps the handle the save named.
     /// </summary>
     static void WriteAi(FcsRecord platoon, AiSave? ai)
     {
-        AiSave.Write(platoon, ai, s_memoryPass?.TownHands);
-        if (ai is not { Contract: not null } contract) return;
-
-        if (!contract.Target.IsNone) s_memoryPass?.JobTargets.Add((platoon, AiSave.TargetKey, contract.Target));
-        if (!contract.Employer.IsNone) s_memoryPass?.JobTargets.Add((platoon, AiSave.EmployerKey, contract.Employer));
+        AiSave.Write(platoon, ai, s_memoryPass?.TownHands, s_memoryPass?.TownOutposts);
+        DeferContract(platoon, ai);
     }
+
+    /// <summary>
+    /// Holds back the handles of a contract's mission target and employer until every character has one (<see cref="MemoryPass.JobTargets"/>),
+    /// where a character of the other side gets the null handle and a row of the clans' sidecar.
+    /// </summary>
+    static void DeferContract(FcsRecord platoon, AiSave? ai)
+    {
+        if (ai is not { Contract: not null } contract || s_memoryPass is not { } pass) return;
+
+        var target = contract.TargetIsTown ? CharacterId.None : ContractCharacter(pass, contract.Target, contract.TargetHand);
+        var employer = ContractCharacter(pass, contract.Employer, contract.EmployerHand);
+        if (!target.IsNone) pass.JobTargets.Add((platoon, AiSave.TargetKey, target));
+        if (!employer.IsNone) pass.JobTargets.Add((platoon, AiSave.EmployerKey, employer));
+    }
+
+    /// <summary>
+    /// A contract's mission character: <paramref name="known"/> when set, else the character of the world the loaded save's character
+    /// <paramref name="hand"/> names (an unloaded squad's contract, read from the save); none for neither (a base defence's town handle included).
+    /// </summary>
+    static CharacterId ContractCharacter(MemoryPass pass, CharacterId known, Hand hand) =>
+        known.IsNone && hand is { IsNull: false, Type: (int)FcsRecordType.Character }
+            ? pass.SavedCharacter?.Invoke(hand) ?? CharacterId.None
+            : known;
 
     /// <summary>
     /// Whether an NPC is written with a record of its own in a new platoon: one the population made, or one made from a save's platoon it has left
@@ -1360,8 +1604,11 @@ public static partial class SaveCapture
         target.Ints["Age"] = 20;
         target.Vector3S["Skin Tone"] = new Vector3(0.5f, 0.5f, 0.5f);
         foreach (var k in new[] { "head", "idle stance", "beard", "hair style" }) target.Strings[k] = "";
-        if (db.Find(cold.RecordId) is { } record && CharacterAssembly.RaceId(record) is { } raceId)
-            target.References["race"] = [new FcsReference(raceId, 0, 0, 0)];
+        string? raceId = cold.BaseRace?.StringId
+            ?? cold.Race?.StringId
+            ?? cold.Appearance?.Race.StringId
+            ?? (db.Find(cold.RecordId) is { } record ? CharacterAssembly.RaceId(record) : null);
+        if (raceId is not null) target.References["race"] = [new FcsReference(raceId, 0, 0, 0)];
     }
 
     /// <summary>
@@ -1393,9 +1640,15 @@ public static partial class SaveCapture
     const int ZoneContainerSerial = 11111;
 
     /// <summary>
+    /// One touched or made-dead saved NPC platoon queued for parallel member capture.
+    /// </summary>
+    readonly record struct SavedNpcJob(SavePlatoon Platoon, SavedPlatoon Saved, Platoon? WorldPlatoon, Squad? Squad, bool IsMadeDead,
+        bool DeclaredDead, Vector3? UnloadedPos);
+
+    /// <summary>
     /// The save's NPC platoons (docs/simulation.md "Saves"): a stand-in that travelled gets its position and package; one whose characters were in
     /// the world gets them as they are (in the world now) or were (when it left): place, facing, body, kit, bounties; a character whose body is gone
-    /// leaves the file.
+    /// leaves the file. Independent platoons capture their members in parallel.
     /// </summary>
     static void WriteSavedNpcs(
         SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options, SaveClock clock,
@@ -1409,6 +1662,8 @@ public static partial class SaveCapture
         var byName = new Dictionary<string, SavePlatoon>(StringComparer.Ordinal);
         foreach (var x in game.Platoons) byName.TryAdd(x.Name, x);
 
+        var scheduled = new HashSet<SavePlatoon>(ReferenceEqualityComparer.Instance);
+        var jobs = new List<SavedNpcJob>();
         foreach (var sp in saved.Platoons)
         {
             if (!byName.TryGetValue(sp.Name, out var platoon)) continue;
@@ -1424,48 +1679,83 @@ public static partial class SaveCapture
             if (MadeDead(sp))
             {
                 bool held = sp.PlatoonId >= 0 && world.Platoons.Find(sp.PlatoonId) is { AwaitsLeave: true };
-                WriteMadeDead(builder, world, data, options, clock, buildings, races, platoon, sp, declared: !held);
+                if (scheduled.Add(platoon)) jobs.Add(new SavedNpcJob(platoon, sp, null, null, IsMadeDead: true, DeclaredDead: !held, null));
+                else WriteMadeDead(builder, world, data, options, clock, buildings, races, platoon, sp, declared: !held);
                 continue;
             }
 
             var p = sp.PlatoonId >= 0 ? world.Platoons.Find(sp.PlatoonId) : null;
             if (p is { Guest: true }) WriteGuest(builder.Game, world, data, platoon, p, sp.Anchor);
-            if (!sp.Touched) continue;   // a stand-in that travelled is written by WriteRoaming, a never-made one once made by WriteFreshNpcs
-            var squad = p is { State: PlatoonState.Loaded } ? world.Squads.Find(p.SquadId) : null;
-            if (squad is not null && table.TryResolveNext(squad.Leader, out int leaderSlot)) platoon.Position = table.Previous[leaderSlot].Position;
-
-            // A stand-in that travelled since its characters left (a hired squad on its way to its employer): its place, the characters where they
-            // left (FUN_140372ef0 writes the unloaded platoon's mover place, FUN_14036bad0 its records as they are).
-            if (p is { State: PlatoonState.Unloaded } && Vector2.DistanceSquared(p.Position, sp.Anchor) > 1) platoon.Position = Ground(world, p.Position);
-            if (p is not null) platoon.Money = (int)Math.Clamp(squad?.Money ?? p.Money, int.MinValue, int.MaxValue);
-            if (p is not null) WritePlatoonFaction(platoon, data, p.Faction);
-
-            // `imprisoned` as it was at the platoon's last unload, else the save's value (FUN_1407ef4b0).
-            if (p is not null && (p.Imprisoned || platoon.Record.Bools.ContainsKey("imprisoned"))) platoon.Record.Bools["imprisoned"] = p.Imprisoned;
-            if (p is not null && (p.Dead || platoon.Record.Bools.ContainsKey("dead"))) platoon.Record.Bools["dead"] = p.Dead;   // +0x1f0
-            if (p is not null) platoon.Record.Bools["intact"] = p.IntactFlag;   // +0x100
-            ShopSave.Write(platoon.Record, squad is not null ? squad.Shop : sp.Shop, world, data);
-            WriteAi(platoon.Record, squad is not null ? AiSave.Of(squad.Ai) ?? squad.SavedAi : sp.Ai);
-            bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
-            if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
-            if (squad is not null) WriteCurrentTown(platoon.Record, squad.Ai);
-            if (squad is not null) HomeLockSave.Write(platoon.Record, world, squad);
-            else if (p is not null) HomeLockSave.Write(platoon.Record, world, data, sp, p);
-
-            // A wild one the AI ran: its package, persistent while it occupies a town (as the original's occupation).
-            if (sp.Wild is not null && p is not null && (squad?.Ai?.Current?.Id ?? p.Package) is { } package)
+            if (!sp.Touched)
             {
-                platoon.Record.Strings["currentPackage"] = package;
-                platoon.Record.Bools["persistent"] = Ai.AiSystem.Occupies(data.Ai, package);
+                // Its record stays as loaded, so a clan's character its contract names keeps its row of the clans' sidecar.
+                if (sp.Ai is { ClanTarget: true } or { ClanEmployer: true }) DeferContract(platoon.Record, sp.Ai);
+                continue;   // a stand-in that travelled is written by WriteRoaming, a never-made one once made by WriteFreshNpcs
             }
 
-            if (p is not null) WriteMovedOut(builder.Game, world, data, platoon.Record, sp, p, squad);
-            if (squad is not null) NoteMemory(platoon.Record, MemoryOf(world)?.Snapshot(squad.Id));
-            else if (sp.MemorySet) NoteMemory(platoon.Record, sp.Memory);
-            WriteSavedMembers(builder, world, data, options, clock, buildings, races, platoon, sp, squad);
-            SetCharCount(platoon);
-            NoteSlaves(platoon.Record, squad?.Id ?? p?.Stored?.SquadId ?? sp.SquadId);
+            var squad = p is { State: PlatoonState.Loaded } ? world.Squads.Find(p.SquadId) : null;
+            Vector3? unloadedPos = p is { State: PlatoonState.Unloaded } && Vector2.DistanceSquared(p.Position, sp.Anchor) > 1
+                ? Ground(world, p.Position)
+                : null;
+            var job = new SavedNpcJob(platoon, sp, p, squad, IsMadeDead: false, DeclaredDead: false, unloadedPos);
+            if (scheduled.Add(platoon)) jobs.Add(job);
+            else WriteSavedNpcJob(builder, world, data, options, clock, buildings, races, table, job);
         }
+
+        RunPlatoonJobs(world, data, options, races, jobs, (job, workerRaces) =>
+            WriteSavedNpcJob(builder, world, data, options, clock, buildings, workerRaces, table, job));
+    }
+
+    /// <summary>
+    /// Writes one saved NPC platoon's metadata and members into its own platoon record and file.
+    /// </summary>
+    static void WriteSavedNpcJob(SaveBuilder builder, World world, PopulationData data, SaveCaptureOptions options, SaveClock clock,
+        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, CharacterTable table, SavedNpcJob job)
+    {
+        var platoon = job.Platoon;
+        var sp = job.Saved;
+        if (job.IsMadeDead)
+        {
+            WriteMadeDead(builder, world, data, options, clock, buildings, races, platoon, sp, declared: job.DeclaredDead);
+            return;
+        }
+
+        var p = job.WorldPlatoon;
+        var squad = job.Squad;
+        if (squad is not null && table.TryResolveNext(squad.Leader, out int leaderSlot)) platoon.Position = table.Previous[leaderSlot].Position;
+
+        // A stand-in that travelled since its characters left (a hired squad on its way to its employer): its place, the characters where they
+        // left (FUN_140372ef0 writes the unloaded platoon's mover place, FUN_14036bad0 its records as they are).
+        if (job.UnloadedPos is { } moved) platoon.Position = moved;
+        if (p is not null) platoon.Money = (int)Math.Clamp(squad?.Money ?? p.Money, int.MinValue, int.MaxValue);
+        if (p is not null) WritePlatoonFaction(platoon, data, p.Faction);
+
+        // `imprisoned` as it was at the platoon's last unload, else the save's value (FUN_1407ef4b0).
+        if (p is not null && (p.Imprisoned || platoon.Record.Bools.ContainsKey("imprisoned"))) platoon.Record.Bools["imprisoned"] = p.Imprisoned;
+        if (p is not null && (p.Dead || platoon.Record.Bools.ContainsKey("dead"))) platoon.Record.Bools["dead"] = p.Dead;   // +0x1f0
+        if (p is not null) platoon.Record.Bools["intact"] = p.IntactFlag;   // +0x100
+        ShopSave.Write(platoon.Record, squad is not null ? squad.Shop : sp.Shop, world, data);
+        WriteAi(platoon.Record, squad is not null ? AiSave.Of(squad.Ai) ?? squad.SavedAi : sp.Ai);
+        bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
+        if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
+        if (squad?.Ai is { } board) WriteCurrentTown(platoon.Record, board);
+        else if (p?.Stay is { } stay) WriteCurrentTown(platoon.Record, stay.Town, stay.Since);
+        if (squad is not null) HomeLockSave.Write(platoon.Record, world, squad);
+        else if (p is not null) HomeLockSave.Write(platoon.Record, world, data, sp, p);
+
+        // A wild one the AI ran: its package, persistent while it occupies a town (as the original's occupation).
+        if (sp.Wild is not null && p is not null && (squad?.Ai?.Current?.Id ?? p.Package) is { } package)
+        {
+            platoon.Record.Strings["currentPackage"] = package;
+            platoon.Record.Bools["persistent"] = Ai.AiSystem.Occupies(data.Ai, package);
+        }
+
+        if (p is not null) WriteMovedOut(builder.Game, world, data, platoon.Record, sp, p, squad);
+        if (squad is not null) NoteMemory(platoon.Record, SnapshotOf(world, squad.Id));
+        else if (sp.MemorySet) NoteMemory(platoon.Record, sp.Memory);
+        WriteSavedMembers(builder, world, data, options, clock, buildings, races, platoon, sp, squad);
+        SetCharCount(platoon);
+        NoteSlaves(platoon.Record, squad?.Id ?? p?.Stored?.SquadId ?? sp.SquadId);
     }
 
     /// <summary>
@@ -1736,22 +2026,6 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The <c>separated</c> hand of each platoon split off its squad since the world began (<see cref="Platoon.SeparatedFrom"/>): the handle the
-    /// platoon it was split from was just written with, null when the save does not hold that one. A save's own hands stay as they were read.
-    /// </summary>
-    static void WriteSeparated(SaveGame game, World world, LoadedSave? loaded, Dictionary<int, SavePlatoon> fresh)
-    {
-        var written = WrittenPlatoons(game, world, loaded, fresh);
-        foreach (var (id, sp) in written)
-        {
-            if (world.Platoons.Find(id) is not { SeparatedFrom: >= 0 } p) continue;
-
-            var parent = written.TryGetValue(p.SeparatedFrom, out var from) ? from.Handle : Hand.Null;
-            parent.Write(sp.Record, "separated");
-        }
-    }
-
-    /// <summary>
     /// The NPC squads the population made (a town's residents and bar squads, in the world or stored since their town unloaded, and roaming squads
     /// while they are in the world) as new platoons, so a save keeps them where they are: a new PLATOON with its <c>basetown</c>, <c>is resident</c>
     /// for a town's residents and the AI package running; its characters as new ones (look, kit, body). A saved never-made platoon, wild or of a
@@ -1831,6 +2105,22 @@ public static partial class SaveCapture
         readonly Dictionary<int, SavePlatoon> _written = [];
 
         /// <summary>
+        /// The handles of town squads written before their first unload, while they still have only a squad id.
+        /// </summary>
+        readonly Dictionary<int, Hand> _townSquads = [];
+
+        /// <summary>
+        /// One fresh NPC platoon's member write job queued for parallel execution, with serials already assigned on the tick thread.
+        /// </summary>
+        readonly record struct FreshMembersJob(SavePlatoon Platoon, FactionData Faction, List<FreshMember> Members, CharacterCold? Lead,
+            (int Portrait, int Handle)[] Serials);
+
+        /// <summary>
+        /// Queued member-writing jobs for all fresh platoons created in this pass.
+        /// </summary>
+        readonly List<FreshMembersJob> _memberJobs = [];
+
+        /// <summary>
         /// The save the world was loaded from (null: a new game), whose characterless roaming platoons keep their records once made.
         /// </summary>
         LoadedSave? _loaded;
@@ -1853,8 +2143,8 @@ public static partial class SaveCapture
         }
 
         /// <summary>
-        /// Writes the squads in the world, the stored ones and the campaign's and code mods' stand-ins; returns the platoons written by world
-        /// platoon id.
+        /// Writes the squads in the world, the stored ones and the campaign's and code mods' stand-ins, executing character writes in parallel
+        /// across platoons with pre-assigned serials; returns the platoons written by world platoon id.
         /// </summary>
         public Dictionary<int, SavePlatoon> Write(LoadedSave? loaded)
         {
@@ -1862,7 +2152,36 @@ public static partial class SaveCapture
             WriteWorldSquads();
             WriteStoredSquads();
             WriteStandIns(loaded);
+            RunPlatoonJobs(_world, _data, _options, _races, _memberJobs, (job, workerRaces) =>
+            {
+                WriteMembers(job.Platoon, job.Faction, job.Members, job.Lead, job.Serials, workerRaces);
+                SetCharCount(job.Platoon);
+            });
+            WriteSeparated();
+
             return _written;
+        }
+
+        /// <summary>
+        /// A split's <c>separated</c> hand names the parent's saved platoon even before its first unload. Leave a loaded hand alone unless the
+        /// world has a new link, and write a null hand if the parent is gone.
+        /// </summary>
+        void WriteSeparated()
+        {
+            var written = WrittenPlatoons(_game, _world, _loaded, _written);
+            foreach (var (id, sp) in written)
+            {
+                if (_world.Platoons.Find(id) is not { } p) continue;
+
+                Hand parent;
+                if (p.SeparatedFrom >= 0)
+                    parent = written.TryGetValue(p.SeparatedFrom, out var from) ? from.Handle : Hand.Null;
+                else if (p.SeparatedFromSquad >= 0)
+                    parent = _townSquads.GetValueOrDefault(p.SeparatedFromSquad, Hand.Null);
+                else continue;
+
+                parent.Write(sp.Record, "separated");
+            }
         }
 
         /// <summary>
@@ -1950,6 +2269,8 @@ public static partial class SaveCapture
                 var sp = WriteWorldSquad(squad, roamer, members, into, declared);
                 NoteSlaves(sp.Record, squad.Id);
                 if (roamer is not null) _written[roamer.Id] = sp;
+                else _townSquads[squad.Id] = sp.Handle;
+
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
             }
         }
@@ -2004,7 +2325,7 @@ public static partial class SaveCapture
             var written = WritePlatoon(
                 HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
-                members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: MemoryOf(_world)?.Snapshot(squad.Id),
+                members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: SnapshotOf(_world, squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
                 at: roamer is null ? default : Ground(_world, roamer.Position), into: into,
                 missionTown: squad.Ai is { } board && Ai.AiSystem.BoardMoves(board) && PopulationSystem.MissionSite(board) is >= 0 and var mission
@@ -2035,7 +2356,8 @@ public static partial class SaveCapture
                 // No one alive left: a declared-dead one is dropped, as the original's saver drops an unloaded dead platoon; another (a
                 // regenerating one) is written as usual with its dead, and a made never-made one keeps its record.
                 var into = Into(p);
-                if (stored.Members.Count == 0 && (p.Dead || into is null && stored.Dead.Count == 0))
+                bool keepsEmpty = !p.Dead && p.Regenerate && _world.VendorRespawn && stored.Shop is { VendorAway: true };
+                if (stored.Members.Count == 0 && (p.Dead || into is null && stored.Dead.Count == 0 && !keepsEmpty))
                 {
                     if (into is not null) _builder.RemovePlatoon(into);
                     continue;
@@ -2048,6 +2370,7 @@ public static partial class SaveCapture
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
+                if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay.Town, stay.Since);
                 WriteBaseTown(_written[p.Id].Record, p);
                 if (p.Guest) WriteGuestAnchor(_written[p.Id].Record, stored.Anchor);
                 if (p.Guest) _written[p.Id].Position = Ground(_world, p.Position);
@@ -2126,8 +2449,16 @@ public static partial class SaveCapture
             NoteMemory(record, memory);
 
             WriteMapArea(record, _data, lead.Position);
-            WriteMembers(platoon, faction, members, lead.Cold);
-            SetCharCount(platoon);
+            if (members.Count > 0)
+            {
+                var serials = new (int Portrait, int Handle)[members.Count];
+                for (int i = 0; i < members.Count; i++) serials[i] = (_builder.Serial(), _builder.Serial());
+                _memberJobs.Add(new FreshMembersJob(platoon, faction, members, lead.Cold, serials));
+            }
+            else
+            {
+                SetCharCount(platoon);
+            }
 
             return platoon;
         }
@@ -2225,17 +2556,19 @@ public static partial class SaveCapture
         }
 
         /// <summary>
-        /// Writes the platoon's characters as new ones, each owned by its own faction (else the platoon's).
+        /// Writes the platoon's characters as new ones using pre-assigned serials, each owned by its own faction (else the platoon's).
         /// </summary>
-        void WriteMembers(SavePlatoon platoon, FactionData faction, List<FreshMember> members, CharacterCold? lead)
+        void WriteMembers(SavePlatoon platoon, FactionData faction, List<FreshMember> members, CharacterCold? lead,
+            (int Portrait, int Handle)[] serials, Dictionary<string, RaceData?> races)
         {
-            foreach (var m in members)
+            for (int i = 0; i < members.Count; i++)
             {
+                var m = members[i];
                 int f = m.Cold.Faction;
                 string owner = f >= 0 && f < _data.Factions.Count ? _data.FactionRecord(f).Id : faction.Id;
                 WriteCharacter(
-                    _builder, _world, _data, _options, _clock, _buildings, _races, platoon, null, m.Cold, m.Position, m.Yaw, m.Id, owner,
-                    ReferenceEquals(m.Cold, lead), orders: false);
+                    _builder, _world, _data, _options, _clock, _buildings, races, platoon, null, m.Cold, m.Position, m.Yaw, m.Id, owner,
+                    ReferenceEquals(m.Cold, lead), orders: false, serials[i].Portrait, serials[i].Handle);
             }
         }
     }
@@ -2335,14 +2668,15 @@ public static partial class SaveCapture
     /// </summary>
     static void WriteRoaming(SaveBuilder builder, World world, LoadedSave loaded)
     {
+        var names = new PlatoonNames(builder.Game);
         foreach (var (id, name) in loaded.RoamingPlatoons)
         {
-            var platoon = builder.Game.Platoons.FirstOrDefault(x => x.Name == name);
+            var platoon = names.First(name);
             if (platoon is null) continue;
 
             if (world.Platoons.Find(id) is not { } p)
             {
-                if (!platoon.IsLoaded && platoon.Characters.Count == 0) builder.RemovePlatoon(platoon);
+                if (!platoon.IsLoaded && platoon.Characters.Count == 0) RemovePlatoon(builder, names, platoon);
                 continue;
             }
 
@@ -2498,8 +2832,13 @@ public static partial class SaveCapture
         static bool Away(string key) => key.StartsWith(UniqueCharacters.AwayKey, StringComparison.Ordinal);
         static bool Own(string key) => key.StartsWith(UniqueCharacters.OwnKey, StringComparison.Ordinal);
 
+        // The boss guards' keys too: both start with GuardsKey.
+        static bool Guards(string key) => key.StartsWith(UniqueCharacters.GuardsKey, StringComparison.Ordinal);
+
         foreach (string key in record.Floats.Keys.Where(Away).ToList()) record.Floats.Remove(key);
         foreach (string key in record.Bools.Keys.Where(Own).ToList()) record.Bools.Remove(key);
+        foreach (string key in record.Floats.Keys.Where(Guards).ToList()) record.Floats.Remove(key);
+        foreach (string key in record.Bools.Keys.Where(Guards).ToList()) record.Bools.Remove(key);
     }
 
     /// <summary>
@@ -2509,6 +2848,10 @@ public static partial class SaveCapture
     {
         if (e.AwaySince >= 0) record.Floats[UniqueCharacters.AwayKey + id] = (float)e.AwaySince;
         if (e.PlayersOwn) record.Bools[UniqueCharacters.OwnKey + id] = true;
+
+        // The boss guards' state: that they were boosted once, and the game hour they were found short (while they are).
+        if (e.GuardsBoosted) record.Bools[UniqueCharacters.GuardsKey + id] = true;
+        if (e.GuardsShortSince >= 0) record.Floats[UniqueCharacters.GuardsShortKey + id] = (float)e.GuardsShortSince;
     }
 
     /// <summary>

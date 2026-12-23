@@ -159,20 +159,38 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     DecalInstance[] _instances = new DecalInstance[256];
 
     /// <summary>
-    /// Each layer's cell, the cell version it shows, the rewrite it was cleared at and how many of the cell's appended decals it holds
-    /// since (<see cref="TerrainDecalStore.CellRewrite"/>).
+    /// How long a layer shows its pools at an old size before it is drawn whole for their growth (milliseconds; an engine choice: a pool grows by a
+    /// few centimetres in that time, and in a big fight one of a cell's thousands of decals grows every tick).
     /// </summary>
-    readonly (uint Key, int Version, int Rewrite, int Appended)[] _slots = new (uint, int, int, int)[MaxSlots];
+    const long GrowthHoldMs = 250;
 
     /// <summary>
-    /// This frame's near cells with their distance to the eye, nearest first.
+    /// What a layer shows: its cell, the cell's version (0: nothing yet), the rewrite and growth it was drawn whole at
+    /// (<see cref="TerrainDecalStore.CellRewrite"/>, <see cref="TerrainDecalStore.CellGrowth"/>), how many of the cell's appended decals it holds
+    /// since, and when it was last drawn whole (<see cref="Environment.TickCount64"/>).
     /// </summary>
-    readonly List<(float Distance, uint Key)> _near = [];
+    readonly record struct Slot(uint Key, int Version, int Rewrite, int Growth, int Appended, long Whole);
+
+    /// <summary>
+    /// What each layer shows.
+    /// </summary>
+    readonly Slot[] _slots = new Slot[MaxSlots];
+
+    /// <summary>
+    /// This frame's near cells with their visibility and distances to the camera target and eye, visible and nearest first.
+    /// </summary>
+    readonly List<(bool Visible, float FocusDistance, float EyeDistance, uint Key)> _near = [];
 
     /// <summary>
     /// The cells on a layer this frame (<see cref="Drawn"/>).
     /// </summary>
-    readonly HashSet<uint> _drawn = [];
+    HashSet<uint> _drawn = [];
+
+    /// <summary>
+    /// The cells that were on a layer the frame before: a cell not among them is new to the layers, and its decals are drawn as the game draws a
+    /// cell that gets a target (alpha at most the life left).
+    /// </summary>
+    HashSet<uint> _drawnBefore = [];
 
     /// <summary>
     /// Per near cell: its column, row and layer, for the colour shader.
@@ -261,11 +279,17 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     /// <summary>
     /// Picks the cells near <paramref name="eye"/> and draws the layers whose cell changed. Before the scene (outside a pass).
     /// </summary>
-    public void Record(TerrainDecalStore store, Vector3 eye)
+    public void Record(TerrainDecalStore store, Vector3 eye) => Record(store, eye, eye, null, null);
+
+    /// <summary>
+    /// Picks the cells within <see cref="Range"/> of <paramref name="eye"/> (prioritising those inside <paramref name="frustum"/> and nearest
+    /// <paramref name="focus"/>) and draws the layers whose cell changed. Before the scene (outside a pass).
+    /// </summary>
+    internal void Record(TerrainDecalStore store, Vector3 eye, Vector3 focus, Vector4[]? frustum, TerrainHeightBounds? bounds)
     {
         RegisterSprites();
         int resolution = Math.Clamp(Resolution, 64, 4096);
-        CollectNear(store, eye, resolution);
+        CollectNear(store, eye, focus, frustum, bounds, resolution);
         if (_near.Count > 0)
         {
             _lastNear = Environment.TickCount64;
@@ -277,6 +301,7 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
         }
 
         // A cell keeps its layer while it stays near; the others go to the layers left free.
+        (_drawnBefore, _drawn) = (_drawn, _drawnBefore);
         _drawn.Clear();
         Span<bool> taken = stackalloc bool[MaxSlots];
         Span<int> layerOf = stackalloc int[MaxSlots];
@@ -285,9 +310,10 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     }
 
     /// <summary>
-    /// Lists the cells within <see cref="Range"/> of the eye, nearest first, up to the layers the resolution allows.
+    /// Lists the cells within <see cref="Range"/> of <paramref name="eye"/>, visible cells and those nearest <paramref name="focus"/> first, up to
+    /// the layers the resolution allows.
     /// </summary>
-    void CollectNear(TerrainDecalStore store, Vector3 eye, int resolution)
+    void CollectNear(TerrainDecalStore store, Vector3 eye, Vector3 focus, Vector4[]? frustum, TerrainHeightBounds? bounds, int resolution)
     {
         _near.Clear();
         float range = MathF.Max(Range, 0);
@@ -297,9 +323,18 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
             float dx = MathF.Max(MathF.Max(x0 - eye.X, eye.X - (x0 + TerrainDecalCells.Size)), 0);
             float dz = MathF.Max(MathF.Max(z0 - eye.Z, eye.Z - (z0 + TerrainDecalCells.Size)), 0);
             float d = MathF.Sqrt(dx * dx + dz * dz);
-            if (d <= range) _near.Add((d, key));
+            if (d > range) continue;
+
+            float fx = MathF.Max(MathF.Max(x0 - focus.X, focus.X - (x0 + TerrainDecalCells.Size)), 0);
+            float fz = MathF.Max(MathF.Max(z0 - focus.Z, focus.Z - (z0 + TerrainDecalCells.Size)), 0);
+            float fd = MathF.Sqrt(fx * fx + fz * fz);
+            // Faithful: the game's nearest to the eye. Meitou: the cells in view first, then those nearest the camera target, so a cell behind
+            // the camera never takes the layer of one in front of it.
+            bool visible = !Meitou || frustum is null || CellVisible(frustum, bounds, x0, z0);
+            _near.Add((visible, Meitou ? fd : d, d, key));
         }
-        _near.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+
+        _near.Sort(CompareNear);
         long budget = _gpu.VideoMemoryBudget switch
         {
             > 0 and <= (6ul << 30) => 64L << 20,
@@ -309,6 +344,28 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
         long layerBytes = (long)resolution * resolution * 4;
         int limit = Meitou && !UnderPressure ? (int)Math.Clamp(budget / layerBytes / 8 * 8, FaithfulSlots, MaxSlots) : FaithfulSlots;
         if (_near.Count > limit) _near.RemoveRange(limit, _near.Count - limit);
+    }
+
+    /// <summary>
+    /// Whether the decal cell at (<paramref name="x0"/>, <paramref name="z0"/>) intersects <paramref name="frustum"/>.
+    /// </summary>
+    static bool CellVisible(Vector4[] frustum, TerrainHeightBounds? bounds, float x0, float z0)
+    {
+        var (lo, hi) = bounds is not null ? bounds.Range(x0, z0, TerrainDecalCells.Size) : (-1000f, WorldLayout.MaxHeight);
+        return WorldCamera.Intersects(frustum, new Vector3(x0, lo - 4, z0),
+            new Vector3(x0 + TerrainDecalCells.Size, hi + 4, z0 + TerrainDecalCells.Size));
+    }
+
+    /// <summary>
+    /// Orders candidate cells: those in view first, then nearest the camera target, then nearest the eye.
+    /// </summary>
+    static int CompareNear((bool Visible, float FocusDistance, float EyeDistance, uint Key) a,
+        (bool Visible, float FocusDistance, float EyeDistance, uint Key) b)
+    {
+        int vis = b.Visible.CompareTo(a.Visible);
+        if (vis != 0) return vis;
+        int byFocus = a.FocusDistance.CompareTo(b.FocusDistance);
+        return byFocus != 0 ? byFocus : a.EyeDistance.CompareTo(b.EyeDistance);
     }
 
     /// <summary>
@@ -376,7 +433,7 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
                 {
                     layerOf[i] = s;
                     taken[s] = true;
-                    _slots[s] = (_near[i].Key, 0, 0, 0);
+                    _slots[s] = new Slot(_near[i].Key, 0, 0, 0, 0, 0);
                     break;
                 }
         }
@@ -388,6 +445,7 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     void DrawChangedLayers(TerrainDecalStore store, Span<int> layerOf)
     {
         IGpuCommandList? cmd = null;
+        int grown = GrownCell(store, layerOf);
         _count = 0;
         for (int i = 0; i < _near.Count; i++)
         {
@@ -396,19 +454,9 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
             _drawn.Add(key);
             var (column, row) = TerrainDecalCells.Cell(key);
             _cells[_count++] = new Vector4(column, row, layer, 0);
-            int version = store.CellVersion(key);
-            if (_slots[layer].Version == version) continue;
-            cmd ??= _gpu.BeginNative("terrain decals");
-            // Only decals added since the layer was drawn: those drawn over it (a battle's cells change every few ticks); any gone: the layer cleared
-            // and drawn again.
-            int rewrite = store.CellRewrite(key);
-            var appended = store.Appended(key);
-            var slot = _slots[layer];
-            if (slot.Version != 0 && slot.Rewrite == rewrite && slot.Appended <= appended.Length)
-                DrawLayer(cmd, layer, store, appended[slot.Appended..], clear: false);
-            else DrawLayer(cmd, layer, store, store.In(key), clear: true);
-            _slots[layer] = (key, version, rewrite, appended.Length);
+            if (_slots[layer].Version != store.CellVersion(key) || i == grown) UpdateLayer(ref cmd, layer, store, key, i == grown);
         }
+
         if (cmd is not null)
         {
             cmd.Order();
@@ -419,14 +467,53 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     }
 
     /// <summary>
-    /// Clears <paramref name="layer"/> when <paramref name="clear"/> and draws <paramref name="decals"/> into it (<c>FUN_1408dec40</c>): a quad
-    /// centred on the decal's place in the cell, its sides the half sizes / 10240 in clip space along the rotation, the texture × the colour (its
-    /// alpha at most the life). The colour is alpha blended (red, green, blue only) and the alpha added, the game's separate blend; one instanced
-    /// draw in the decals' order.
+    /// The near cell whose layer is drawn whole this frame because its pools grew: of those in view, the one drawn whole the longest ago, at least
+    /// <see cref="GrowthHoldMs"/>; -1 for none. One a frame: a cell of a big fight holds thousands of decals.
     /// </summary>
-    void DrawLayer(IGpuCommandList cmd, int layer, TerrainDecalStore store, ReadOnlySpan<TerrainDecal> decals, bool clear)
+    int GrownCell(TerrainDecalStore store, ReadOnlySpan<int> layerOf)
     {
-        if (!clear && decals.IsEmpty) return;
+        int due = -1;
+        long oldest = Environment.TickCount64 - GrowthHoldMs;
+        for (int i = 0; i < _near.Count; i++)
+        {
+            ref readonly var slot = ref _slots[layerOf[i]];
+            if (!_near[i].Visible || slot.Version == 0 || slot.Whole > oldest || slot.Growth == store.CellGrowth(_near[i].Key)) continue;
+            (due, oldest) = (i, slot.Whole);
+        }
+
+        return due;
+    }
+
+    /// <summary>
+    /// Brings <paramref name="layer"/> up to its cell. Only decals added since it was drawn: those drawn over it (a battle's cells change every few
+    /// ticks); any gone, or <paramref name="grown"/>: the layer cleared and drawn again.
+    /// </summary>
+    void UpdateLayer(ref IGpuCommandList? cmd, int layer, TerrainDecalStore store, uint key, bool grown)
+    {
+        var slot = _slots[layer];
+        int rewrite = store.CellRewrite(key);
+        var appended = store.Appended(key);
+        bool whole = grown || slot.Version == 0 || slot.Rewrite != rewrite || slot.Appended > appended.Length;
+        var decals = whole ? store.In(key) : appended[slot.Appended..];
+        if (whole || !decals.IsEmpty)
+        {
+            cmd ??= _gpu.BeginNative("terrain decals");
+            DrawLayer(cmd, layer, store, decals, clear: whole, fresh: whole && !_drawnBefore.Contains(key));
+        }
+
+        var (growth, drawnWhole) = whole ? (store.CellGrowth(key), Environment.TickCount64) : (slot.Growth, slot.Whole);
+        _slots[layer] = new Slot(key, store.CellVersion(key), rewrite, growth, appended.Length, drawnWhole);
+    }
+
+    /// <summary>
+    /// Clears <paramref name="layer"/> when <paramref name="clear"/> and draws <paramref name="decals"/> into it (<c>FUN_1408dec40</c>): a quad
+    /// centred on the decal's place in the cell, its sides the half sizes / 10240 in clip space along the rotation, the texture × the colour. The
+    /// alpha is at most the life left when <paramref name="fresh"/> (the cell has just got its layer, as the game draws it); else the decal's own:
+    /// a drawn cell keeps its aged decals, so Meitou's own redraws (a pool grown, the array resized) must not erase them. The colour is alpha
+    /// blended (red, green, blue only) and the alpha added, the game's separate blend; one instanced draw in the decals' order.
+    /// </summary>
+    void DrawLayer(IGpuCommandList cmd, int layer, TerrainDecalStore store, ReadOnlySpan<TerrainDecal> decals, bool clear, bool fresh)
+    {
         if (_instances.Length < decals.Length)
             _instances = new DecalInstance[Math.Max(decals.Length, _instances.Length * 2)];
         int n = 0;
@@ -439,13 +526,14 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
             if (d.Variant >= indices.Length || indices[d.Variant] == uint.MaxValue) continue;
             float angle = d.Rotation / 1000f, s = MathF.Sin(angle), c = MathF.Cos(angle);
             uint abgr = d.Colour;
+            float alpha = (abgr >> 24) / 255f;
+            if (fresh) alpha = MathF.Min(alpha, store.LifeLeft(d));
             _instances[n++] = new DecalInstance
             {
                 Quad = new Vector4(d.LocalX * 2 / 1000f - 1, (d.LocalZ * 2 / 1000f - 1) * rowSign, d.HalfWidth / 10240f * s,
                         d.HalfWidth / 10240f * c * rowSign),
                 AxisH = new Vector2(d.HalfHeight / 10240f * c, -d.HalfHeight / 10240f * s * rowSign),
-                Colour = new Vector4((abgr & 0xFF) / 255f, (abgr >> 8 & 0xFF) / 255f, (abgr >> 16 & 0xFF) / 255f,
-                        MathF.Min((abgr >> 24) / 255f, store.LifeLeft(d))),
+                Colour = new Vector4((abgr & 0xFF) / 255f, (abgr >> 8 & 0xFF) / 255f, (abgr >> 16 & 0xFF) / 255f, alpha),
                 Sprite = indices[d.Variant],
             };
         }

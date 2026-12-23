@@ -4,10 +4,10 @@ using Meitou.Game.Rendering.Frame;
 namespace Meitou.Game.Settings;
 
 /// <summary>
-/// The look and its presets on the Graphics page (docs/native-ui.md "Settings"). The look tabs (Light, Sky, Colour, Water, Skin) belong to the look:
-/// Faithful (the game exactly as it ships) or Meitou, each plain or with a preset (the look plus the settings the preset changes). The quality tabs
-/// (Distances, Detail) belong to the quality tier. Presets are JSON files in a <c>presets</c> folder beside <c>meitou.user.json</c>; a share code is
-/// <c>MT1:</c> and the deflated JSON in base64.
+/// The look and its presets on the Graphics page (docs/native-ui.md "Settings"). The look tabs (Light, Sky, Colour, Water, Skin, Surfaces) belong
+/// to the look: Faithful (the game exactly as it ships) or Meitou, each plain or with a preset (the look plus the settings the preset changes). The
+/// quality tabs (Distances, Detail) belong to the quality tier. Presets are JSON files in a <c>presets</c> folder beside <c>meitou.user.json</c>; a
+/// share code is <c>MT1:</c> and the deflated JSON in base64.
 /// </summary>
 sealed class LookPresets(SettingsMenu menu)
 {
@@ -16,7 +16,7 @@ sealed class LookPresets(SettingsMenu menu)
     /// <summary>
     /// The roles <see cref="Role"/> gives the look's settings (the rest are quality settings, which the tier sets).
     /// </summary>
-    static readonly string[] LookRoles = ["Light", "Sky", "Colour", "Water", "Skin"];
+    static readonly string[] LookRoles = ["Light", "Sky", "Colour", "Water", "Skin", "Surfaces"];
 
     /// <summary>
     /// Switches that save memory or time and leave the picture as it is (welded tangents, billboards past the impostor distance, generated levels):
@@ -168,7 +168,8 @@ sealed class LookPresets(SettingsMenu menu)
     /// <summary>
     /// A slider under a feature's switch (a strength): the switch is its Faithful side, so Faithful leaves the slider as it is.
     /// </summary>
-    internal static bool UnderSwitch(string label) => FeatureGrouping.FeatureGroups.Any(g => g.Header is not null && g.Members.Contains(label));
+    internal static bool UnderSwitch(string label) =>
+        FeatureGrouping.FeatureGroups.Any(g => g.Header is not null && g.Members.Contains(label));
 
     /// <summary>
     /// The game's value a slider's label names ("Tone map (0 = game)"), if any.
@@ -326,15 +327,20 @@ sealed class LookPresets(SettingsMenu menu)
     /// </summary>
     static string ToggleRole(string label) => label switch
     {
-        "Interior lamps" or "Lamp warmth" => "Advanced",
-        "Anti-aliasing" or "Weather particles" => "Hidden",
-        "Shadows" or "Indirect light" or "Indoor GI" or "Ambient occlusion" or "Light shafts" or "Planetshine" => "Light",
-        "Haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust" => "Sky",
+        "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
+        "Anti-aliasing" or "Weather particles" or "Haze" => "Hidden",
+        "Shadows" or "Indirect light" or "Indoor GI" or "Ambient occlusion" or "Light shafts" or "Planetshine" or "PBR highlights"
+            or "Linear lighting" or "Light through grass" or "Fires by day" or "Soft grazing sun" => "Light",
+        WorldFrame.VolumetricHazeSwitch or "Night air" or "Night sky" or "Clouds" or "High Altitude Clouds" or "Cloud shadows"
+            or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust" => "Sky",
         "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" or WorldFrame.BloomSwitch
             or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch
             or WorldFrame.LetterboxSwitch => "Colour",
-        "Water" => "Water",
+        "Water" or "Water surface shadows" or "Physical water shading" or "Clouds in water reflections"
+            or "Optical wave caustics" or "Water algae and scum" or "Underwater view" => "Water",
         "Skin" => "Skin",
+        "Ground normal maps" or "Hair highlights" or "Cloth sheen" or "Skin sheen and glow" or "Eye catchlights"
+            or "Metal on characters" or "Polished armour" or "Metal on buildings" or "Glass bottles" => "Surfaces",
         "Draw distances" or "Foliage ranges" or "Far impostors" => "Distances",
         _ => "Detail",
     };
@@ -348,15 +354,21 @@ sealed class LookPresets(SettingsMenu menu)
         if (WorldFrame.ChoiceSliders.Contains(label)) return "Choice";
 
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
-        if (S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine")) return "Light";
+        if (S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine")
+            || label == WorldFrame.GiBounceIntensitySlider || label == WorldFrame.GiBounceSaturationSlider)
+            return "Light";
 
-        if (S("Haze") || S("Heat haze")) return "Sky";
+        if (S("Haze") || S("Volumetric haze") || S("Heat haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
+            || label == WorldFrame.SunSizeSlider || WorldFrame.HighCloudSliders.Contains(label))
+            return "Sky";
 
         if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure") || S("Bloom") || S("Depth of field") || S("Vignette")
             || S("Film grain") || S("Letterbox")) return "Colour";
 
-        if (label.Contains("clarity", StringComparison.Ordinal) || label.Contains("see-through", StringComparison.Ordinal))
-            return "Water";
+        if (label.Contains("clarity", StringComparison.Ordinal) || label.Contains("see-through", StringComparison.Ordinal)
+            || label == WorldFrame.WaveScaleSlider) return "Water";
+
+        if (label == WorldFrame.GroundParallaxDepthSlider) return "Surfaces";
 
         return IsDistanceSlider(label) ? "Distances" : "Detail";
     }
@@ -399,17 +411,20 @@ sealed class LookPresets(SettingsMenu menu)
             or "Hybrid GI" or WorldFrame.GiCacheSwitch or WorldFrame.TracedGrassSwitch or WorldFrame.SunShadowsChoice
             or WorldFrame.WaterReflectionSlider or "Ground parallax" or "Render scale (upscaler)" => "High impact",
         "Ambient occlusion" or "Ground-truth occlusion" or WorldFrame.GtaoQualitySlider or "Light shafts" or "Water" or "Clouds" or "Cloud shadows"
-            or "Ground trails" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
+            or "Ground trails" or "Ground blend" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
             or WorldFrame.ShadowDistanceSlider or WorldFrame.ShadowMapSlider or "Shadow filter 0-2 (Meitou; 0 low-end)" or "Blood on surfaces"
+            or "Moving shadows"
             or "Bloody footprints" or "Blood on weapons and gear" or "Water beads" or "Metal on buildings" or "Metal on characters"
-            or "Skin sheen and glow" or "Eye catchlights" or "Anti-aliasing: 0 off 1 FXAA 2 SMAA 3 TAA 4 FSR 5 DLSS" or "Draw distances"
+            or "Fires by day" or "Skin sheen and glow" or "Eye catchlights" or "Anti-aliasing: 0 off 1 FXAA 2 SMAA 3 TAA 4 FSR 5 DLSS" or "Draw distances"
             or WorldFrame.DepthOfFieldSwitch => "Medium impact",
         "Night air" or "Night sky" or "Skin" or "Rock smoothing (tessellation)" or "Cloud shadows in fog" or "Bloom strength (0 = game)" or "Lit dust"
             or WorldFrame.BloomSwitch or "Heat haze" or "Blood cells" or WorldFrame.BloodDrawsSlider or "Item icons" or "Fog" or "Bolt tracers"
-            or "Water contact foam, wakes and ripples" or "Light shafts air (0 = none)" or WorldFrame.ShaftQualitySlider
+            or "Water contact foam, wakes and ripples" or "Water surface shadows" or "Physical water shading"
+            or "Clouds in water reflections" or "Optical wave caustics" or "Water algae and scum" or "Underwater view"
+            or "Light shafts air (0 = none)" or WorldFrame.ShaftQualitySlider
             or WorldFrame.SmaaQualitySlider or WorldFrame.GiRaysSwitch or WorldFrame.ShadowCascadesSlider or "Reflection range x (game 0.6)"
             or WorldFrame.ReflectionSamplesSlider or "Hair highlights" or "Cloth sheen"
-            or "Lamp warmth" or "Soft grazing sun" or "Contact shadows" or "Glass bottles" or "Haze" or "Advanced materials" or "Mesh welding"
+            or "Lamp warmth" or "Soft grazing sun" or "Contact shadows" or "Glass bottles" or "Haze" or WorldFrame.VolumetricHazeSwitch or "Advanced materials" or "Mesh welding"
             or WorldFrame.FilteringSlider or WorldFrame.ObjectDistanceSlider or "Foliage draw distance x" or "Grass draw distance x"
             or "Large foliage range (F6 Meitou)" or "Medium foliage range" or "Small foliage range" or "Landmark distance (Meitou)"
             or "Distant towns (zones)" or "Object LOD distance x" or "Foliage LOD distance x (lod Meitou)" or WorldFrame.TerrainErrorSlider
@@ -417,8 +432,9 @@ sealed class LookPresets(SettingsMenu menu)
             or "Ground displacement distance (m)" or WorldFrame.MaterialDistanceSlider or "Character draw distance" or WorldFrame.GroundReliefQualitySlider
             or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch or WorldFrame.VignetteStrengthSlider or WorldFrame.GrainStrengthSlider
             or WorldFrame.LetterboxSwitch or WorldFrame.LetterboxAspectSlider
-            or "High Altitude Clouds" => "Low impact",
-        "Far impostors" or "Foliage levels" or "Character levels" or "Weather particles" or "Shadows" => "Faster with Meitou",
+            or "High Altitude Clouds" or "Interactive grass" => "Low impact",
+        "Far impostors" or "Foliage levels" or "Character levels" or "Weather particles" or "Shadows"
+            or "People in closed buildings" => "Faster with Meitou",
         _ when label == WorldFrame.ParticleSliders[0] || label == WorldFrame.ParticleSliders[1] => "Low impact",
         _ when IsLook(label, false) || IsLook(label, true) => "No impact",
         _ => null,

@@ -244,6 +244,24 @@ public static class ImpostorShaders
         // What the lighting needs. normal and position are in object space; coverage is the cut-out (cut at 0.5); the albedo is the colour
         // of the covered texels (the BC1 atlas is premultiplied by the sampler's filtering: transparent texels decode to black, alpha 0).
         struct ImpostorSurface { vec3 albedo; float coverage; vec3 normal; vec3 position; };
+        #ifdef TEXTURE_FEEDBACK
+        layout(std430, set = 2, binding = 0) buffer TexFeedback { uint need[4096]; } texFeedback;
+        float impostorFeedbackRho = 0.0;
+        void recordImpostorFeedback(uint albedoIdx)
+        {
+            if (frame.texFeedbackSeed > 0.5)
+            {
+                int fbSeed = int(frame.texFeedbackSeed) - 1;
+                if ((((int(gl_FragCoord.x) + (fbSeed & 15)) | (int(gl_FragCoord.y) + (fbSeed >> 4))) & 15) == 0)
+                {
+                    float fbUvLod = log2(max(impostorFeedbackRho, 1e-8));
+                    uint fbReq = uint(clamp(ceil((1.0 - fbUvLod) * 15.0), 1.0, 255.0));
+                    if (albedoIdx < 4096u && texFeedback.need[albedoIdx] < fbReq)
+                        atomicMax(texFeedback.need[albedoIdx], fbReq);
+                }
+            }
+        }
+        #endif
         // grid: frames per atlas side; centre, radius: the baked bounding sphere (object space); origin: the eye in object space; ray: from the
         // eye to this pixel's point on the billboard (object space, any length); cells and weights from impostorSelect (constant per instance);
         // pick: a dither value in [0, 1) to use one frame, or < 0 to blend the three. The position is on the frame's plane through the sphere's
@@ -259,6 +277,9 @@ public static class ImpostorShaders
             impostorBasis(dirA, rightA, upA);
             vec2 localA = impostorFrameUv(dirA, rightA, upA, centre, radius, origin, ray, 0.0, pointA) / grid;
             vec2 gx = dFdx(localA), gy = dFdy(localA);
+            #ifdef TEXTURE_FEEDBACK
+            impostorFeedbackRho = max(length(gx), length(gy));
+            #endif
             // pick >= 2 (the shadow casters) is the plain pick (pick - 2) of one frame per texel, without the vote below.
             bool plain = pick >= 2.0;
             if (plain) pick -= 2.0;
@@ -513,6 +534,9 @@ public static class ImpostorShaders
     /// The colour program's main, from the sampled surface on: the wetness, the mesh shader's lighting and the haze.
     /// </summary>
     const string FragmentLighting = """
+            #ifdef TEXTURE_FEEDBACK
+            recordImpostorFeedback(pc.albedo);
+            #endif
             mat4 model = mat4(vModel0, vModel1, vModel2, vModel3);
             vec3 world = (model * vec4(s.position, 1.0)).xyz;
             vec3 n = normalize(mat3(model) * s.normal);
@@ -521,7 +545,7 @@ public static class ImpostorShaders
             if (uImpostorDebug == 2) { fragColour = vec4(n * 0.5 + 0.5, 1.0); return; }
             // The weather's wetness (the atlas is baked dry): the far tree's absorbance is the foliage shader's 0.9 (a rock's, RockFragmentNative: the terrain's rule).
             vec3 albedo = s.albedo;
-            if (uWeatherWet.x > 0.0)
+            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
             {
                 float absorbance = 0.9;
                 vec4 wetSurface = vec4(albedo, gloss);
@@ -747,14 +771,41 @@ public static class ImpostorShaders
     /// <summary>
     /// <see cref="Fragment"/> in the native model.
     /// </summary>
-    public static string FragmentNative() =>
-        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(Fragment, NativeShaders.Map(NativeMap), PushMembers), inShader: true);
+    public static string FragmentNative() => FragmentNative(lean: false);
+
+    /// <summary>
+    /// <see cref="Fragment"/> in the native model; <paramref name="lean"/>: lit without the sun shadows and probe GI (<see cref="LeanLighting"/>).
+    /// </summary>
+    public static string FragmentNative(bool lean) => FragmentNative(lean ? LightingMode.Lean : LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="FragmentNative(bool)"/> with an explicit <see cref="LightingMode"/>.
+    /// </summary>
+    internal static string FragmentNative(LightingMode lighting) => LitNative(Fragment, lighting);
 
     /// <summary>
     /// <see cref="FragmentAfterPrepass"/> in the native model.
     /// </summary>
-    public static string FragmentAfterPrepassNative() =>
-        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(FragmentAfterPrepass, NativeShaders.Map(NativeMap), PushMembers), inShader: true);
+    public static string FragmentAfterPrepassNative() => FragmentAfterPrepassNative(lean: false);
+
+    /// <summary>
+    /// <see cref="FragmentAfterPrepass"/> in the native model; <paramref name="lean"/> as <see cref="FragmentNative(bool)"/>'s.
+    /// </summary>
+    public static string FragmentAfterPrepassNative(bool lean) => FragmentAfterPrepassNative(lean ? LightingMode.Lean : LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="FragmentAfterPrepassNative(bool)"/> with an explicit <see cref="LightingMode"/>.
+    /// </summary>
+    internal static string FragmentAfterPrepassNative(LightingMode lighting) => LitNative(FragmentAfterPrepass, lighting);
+
+    /// <summary>
+    /// A billboard's lit fragment text in the native model, with the surface outputs.
+    /// </summary>
+    static string LitNative(string fragment, LightingMode lighting)
+    {
+        string native = NativeShaders.Port(LeanLighting.Define(fragment, lighting), NativeShaders.Map(NativeMap), PushMembers);
+        return Gi.GiResolveShaders.WithAlbedo(native, inShader: true);
+    }
 
     /// <summary>
     /// <see cref="PrepassFragment"/> in the native model.
@@ -803,9 +854,19 @@ public static class ImpostorShaders
     /// and 100% (the ground and whole-world colour maps, as <c>TerrainShaders.Fragment</c> does it), per pixel from the eye's distance, before the
     /// lighting.
     /// </summary>
-    public static string RockFragmentNative()
+    public static string RockFragmentNative() => RockFragmentNative(lean: false);
+
+    /// <summary>
+    /// <see cref="RockFragmentNative()"/>; <paramref name="lean"/> as <see cref="FragmentNative(bool)"/>'s.
+    /// </summary>
+    public static string RockFragmentNative(bool lean) => RockFragmentNative(lean ? LightingMode.Lean : LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="RockFragmentNative(bool)"/> with an explicit <see cref="LightingMode"/>.
+    /// </summary>
+    internal static string RockFragmentNative(LightingMode lighting)
     {
-        string f = Fragment;
+        string f = LeanLighting.Define(Fragment, lighting);
         f = Replace(f, @"uniform\s+vec3\s+uLightDir\s*;", """
             uniform vec3 uLightDir;
             uniform sampler2D uRockGround;

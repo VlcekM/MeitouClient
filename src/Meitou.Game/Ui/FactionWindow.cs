@@ -122,6 +122,16 @@ sealed class FactionWindow(PlayerInterface player)
     float _relationsScroll;
 
     /// <summary>
+    /// Vertical offset of the faction information and coalition rosters in pixels.
+    /// </summary>
+    float _infoScroll;
+
+    /// <summary>
+    /// Wheel target for the faction information when its rows overflow.
+    /// </summary>
+    UiRect _infoView;
+
+    /// <summary>
     /// The overview is open on its Faction tab.
     /// </summary>
     bool FactionShown => player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == FactionTab;
@@ -135,6 +145,7 @@ sealed class FactionWindow(PlayerInterface player)
     {
         if (!FactionShown) return;
 
+        Diplomacy.OnOpenDeclareWar = null;
         var scale = player.UiScale;
         if (controls.FirstOrDefault(c => c.Name == "FactionInfoPanel") is { } info) AddFactionInfo(controls, info, scale);
         if (RelationsLineLayout is not { } layout || controls.FirstOrDefault(c => c.Name == "RelationsPanel") is not { } panel) return;
@@ -150,11 +161,18 @@ sealed class FactionWindow(PlayerInterface player)
         // The contracts clear the panel before their rows (FUN_1404927f0), so the Active Contracts heading written before them never shows.
         var (contracts, events) = FactionInfo?.Invoke() ?? ([], []);
         var lines = SelectedLines();
+        lines.AddRange(Diplomacy.CoalitionAndWarLines(player.Session.CurrentSnapshot));
         lines.AddRange(contracts.Select(InfoLine));
         lines.Add(new(Loc.Tr("---Upcoming Events---"), "", PlayerInterface.GreyColour));
         lines.AddRange(events.Select(InfoLine));
         // A DatapanelGUI's rows start 0.03 of its height down (AddDatapanel).
-        player.AddLines(controls, "FactionInfoPanel", lines, 20 * scale, player.StandardPixels, top: 0.03f * info.Bounds.Height);
+        float row = 20 * scale;
+        float top = 0.03f * info.Bounds.Height;
+        float overflow = Math.Max(0, top + lines.Count * row - info.Bounds.Height);
+        _infoView = overflow > 0 ? info.Bounds : default;
+        _infoScroll = Math.Clamp(_infoScroll, 0, overflow);
+
+        player.AddLines(controls, "FactionInfoPanel", lines, row, player.StandardPixels, top: top - _infoScroll, view: info.Bounds);
     }
 
     /// <summary>
@@ -296,12 +314,18 @@ sealed class FactionWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The wheel over the relations list scrolls it.
+    /// Scrolls the faction information or relations list under the pointer.
     /// </summary>
     internal bool FactionWheel(Vector2 p, float steps)
     {
         if (!FactionShown) return false;
         if (player.FaithfulScreens.HitTest(p) is not { Screen: "overview" } hit) return false;
+        if (_infoView.Contains(p.X, p.Y))
+        {
+            _infoScroll -= steps * 44 * player.UiScale;
+            return true;
+        }
+
         if (hit.Control.Name != "RelationsPanel" && !hit.Control.Properties.ContainsKey("FactionLine")) return false;
 
         _relationsScroll -= steps * 44 * player.UiScale;   // clamped when the list is laid out
@@ -321,6 +345,11 @@ sealed class FactionWindow(PlayerInterface player)
     /// The player faction selected in the faithful list, whose war and peace lines the info panel shows; -1 for none.
     /// </summary>
     int _selected = -1;
+
+    /// <summary>
+    /// Faction to reveal once the native relations list has applied its sorting and mod hooks.
+    /// </summary>
+    internal int InspectorTarget { get; set; } = -1;
 
     /// <summary>
     /// Whether the session has several players or player factions: the faction tab then lists every player faction.

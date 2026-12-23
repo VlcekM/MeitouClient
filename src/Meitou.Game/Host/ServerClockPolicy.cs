@@ -13,12 +13,12 @@ namespace Meitou.Game.Host;
 /// asked (one who asked nothing, or took the vote back, does not hold the others back), 1x while none asked, and paused while an admin holds pause
 /// (the hub takes the pause out of anyone else's request, <c>CommandGate</c>). An admin's forced request (Shift+click, <see cref="SetTimeScale.Forced"/>):
 /// in either mode the clock follows it over every vote. A seat that is away or still making its character asks for nothing, so a player who leaves
-/// does not keep the world paused. With <c>--release-normal-speed</c> (on by default), a seat's non-forced 1x vote is withdrawn after
+/// does not keep the world paused. With <c>--release-normal-speed on</c> (off by default), a seat's non-forced 1x vote is withdrawn after
 /// <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds while its faction is not in combat. With <c>--pause-when-empty</c> the clock stops
-/// while no player is connected, in either mode. An operator's clock (<see cref="Operator"/>) overrides all of it. Run once per loop frame, before
-/// the world's ticks.
+/// while no player is connected, in either mode. A speed the load leaves nothing of is stepped down (<see cref="LoadSpeedLimit"/>), an admin's
+/// forced one too. An operator's clock (<see cref="Operator"/>) overrides all of it. Run once per loop frame, before the world's ticks.
 /// </summary>
-sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = true)
+sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = false)
 {
     #region Policy
 
@@ -30,7 +30,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
     /// <summary>
     /// Longest single frame time counted towards <see cref="NormalSpeedTimeoutSeconds"/>, so a save or load hitch does not eat the window.
     /// </summary>
-    const double MaxTrackedFrameSeconds = 0.25;
+    internal const double MaxTrackedFrameSeconds = 0.25;
 
     /// <summary>
     /// The 1x vote tracked for a seat and how many unpaused seconds its faction has been out of combat since it was set or last fought.
@@ -68,22 +68,29 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
     bool _operatorHeld;
 
     /// <summary>
-    /// A server operator's clock (RCON <c>speed</c>, docs/dedicated-server.md "RCON"): followed over every vote, an admin's forced request and the
-    /// empty server's pause until set back to null. Not saved.
+    /// Steps the speed the seats set down while the server's load leaves nothing of it.
+    /// </summary>
+    readonly LoadSpeedLimit _load = new();
+
+    /// <summary>
+    /// A server operator's clock (RCON <c>speed</c>, docs/dedicated-server.md "RCON"): followed over every vote, an admin's forced request, the
+    /// empty server's pause and the load's limit until set back to null. Not saved.
     /// </summary>
     public PlayerSeat.ClockRequest? Operator { get; set; }
 
     /// <summary>
     /// Sets <paramref name="clock"/> from the present seats' requests in <paramref name="world"/> when they changed since the last call, first
-    /// withdrawing any non-forced 1x vote whose faction has been out of combat for <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds.
+    /// withdrawing any non-forced 1x vote whose faction has been out of combat for <see cref="NormalSpeedTimeoutSeconds"/> unpaused seconds; then
+    /// steps the speed down while a world tick of <paramref name="tickMs"/> (smoothed; 0: not measured) leaves nothing of it.
     /// </summary>
-    public void Apply(World world, SimulationClock clock, double dt = 0)
+    public void Apply(World world, SimulationClock clock, double dt = 0, double tickMs = 0)
     {
         if (Operator is { } held)
         {
             // Forgotten so the empty server's pause applies again once the operator lets go.
             _emptyPaused = false;
             _operatorHeld = true;
+            _load.Forget();
             Follow(held, clock);
             return;
         }
@@ -96,6 +103,8 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
 
         var wanted = Forced(world.Players) ?? (world.Players.Mode == PlayerMode.FreeClans ? Agreed(world.Players) : Combined(world.Players));
         Follow(wanted, clock);
+
+        _load.Apply(clock, tickMs, dt);
     }
 
     #endregion
@@ -110,6 +119,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
     {
         _operatorHeld = false;
         _applied = null;
+        _load.Forget();
         clock.SetSpeed(1);
     }
 
@@ -122,6 +132,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
 
         var previous = _applied;
         _applied = wanted;
+        _load.Forget();
         if (wanted is null) Release(previous, clock);
         else Set(wanted, clock);
     }
@@ -136,6 +147,7 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty, bool releaseNormalSpeed = tr
         if (empty == _emptyPaused) return empty;
 
         _emptyPaused = empty;
+        _load.Forget();
         if (empty)
         {
             _normalVotes.Clear();

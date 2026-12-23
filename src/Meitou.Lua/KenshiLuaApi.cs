@@ -58,11 +58,11 @@ end
 -- Common KenshiLua enums
 itemType = itemType or {
   BUILDING = 1, CHARACTER = 2, WEAPON = 3, ARMOUR = 4, ITEM = 5,
-  ANIMAL_CHARACTER = 6, CONTAINER = 7, TOWN = 8, DOOR = 9,
+  ANIMAL_CHARACTER = 6, CONTAINER = 7, TOWN = 8, DOOR = 9, RACE = 10,
 }
 SpecialTypes = SpecialTypes or { GATE = 1, DOOR = 2, WALL = 3, HOUSE = 4 }
 RobotLimbs = RobotLimbs or { LEFT_ARM = 0, RIGHT_ARM = 1, LEFT_LEG = 2, RIGHT_LEG = 3 }
-LimbState = LimbState or { LIMB_ORIGINAL = 0, LIMB_STUMP = 1, LIMB_CRUSHED = 2, LIMB_REPLACED = 3 }
+LimbState = LimbState or { LIMB_ORIGINAL = 0, LIMB_STUMP = 1, LIMB_REPLACED = 2, LIMB_CRUSHED = 3 }
 WaterState = WaterState or { NO_WATER = 0, SHALLOW = 1, DEEP = 2 }
 GroundType = GroundType or { SAND = 0, GRASS = 1, MUD = 2, DIRT = 3, ROCK = 4 }
 BuildingClassType = BuildingClassType or { NORMAL = 0, FARM = 1, WALL = 2, GATE = 3, HOUSE = 4 }
@@ -122,17 +122,54 @@ local TimeStampMT = {
   }
 }
 
-local BodyPartMT = {
-  __index = {
-    maxHealth = function(self) return self.max_hp or 100 end,
+local function __kl_wrap_body_part(raw, slot, gen)
+  local methods = {
+    maxHealth = function() return raw.max_hp or 100 end,
+    isRobotic = function() return raw.robotic == true end,
   }
+  return setmetatable({}, {
+    __index = function(_, k)
+      if k == "_maxHealth" then return raw.stored_max_hp or raw.max_hp or 100 end
+      local m = methods[k]
+      if m ~= nil then return m end
+      return raw[k]
+    end,
+    __newindex = function(_, k, v)
+      if k == "_maxHealth" and type(v) == "number" then
+        raw.stored_max_hp = v
+        raw.max_hp = v
+        if slot ~= nil then
+          __kl_med_set_part(slot, gen or 0, raw.part_index or 0, v, nil)
+        end
+      elseif k == "flesh" and type(v) == "number" then
+        raw.flesh = v
+        if slot ~= nil then
+          __kl_med_set_part(slot, gen or 0, raw.part_index or 0, nil, v)
+        end
+      else
+        raw[k] = v
+      end
+    end
+  })
+end
+
+local CharSetMT = {
+  __pairs = function(self)
+    local i = 0
+    return function()
+      i = i + 1
+      local v = self[i]
+      if v ~= nil then return v, true end
+      return nil
+    end
+  end
 }
 
 local HandleMT = {
   __index = {
     isValid = function(self)
       if self.building then return #tostring(self.building) > 0 end
-      return (self.slot or 0) > 0 or (self.gen or 0) > 0
+      return self.slot ~= nil and self.slot >= 0 and self.gen ~= nil
     end,
     toString = function(self)
       if self.building then return tostring(self.building) end
@@ -144,7 +181,7 @@ local HandleMT = {
     end,
     getBuilding = function(self)
       if not self.building then return nil end
-      local b = __kl_building_by_id(self.building)
+      local b = __kl_building_by_id(self.building, self.furniture == true)
       return b and __kl_wrap_building(b) or nil
     end,
   }
@@ -156,8 +193,19 @@ end
 
 function getRootObjectFactory()
   return {
-    create = function(_, data, pos) return { handle = setmetatable({ slot = 0, gen = 0 }, HandleMT), data = data, pos = pos } end,
-    createRandomCharacter = function() return nil end,
+    create = function(_, data, pos) return { handle = setmetatable({}, HandleMT), data = data, pos = pos } end,
+    createRandomCharacter = function(_, faction, pos, platoon, template, home, age)
+      if type(faction) ~= "table" or type(pos) ~= "table" then return nil end
+      if home ~= nil and (type(home) ~= "table" or not (home.building or home.id)) then return nil end
+      if platoon ~= nil and (type(platoon) ~= "table" or platoon.squad_id == nil) then return nil end
+      if template ~= nil and (type(template) ~= "table" or not (template.stringID or template.id)) then return nil end
+      if age == nil then age = 0 end
+      local record = template and (template.stringID or template.id)
+      local homeId = home and (home.building or home.id)
+      local slot, gen = __kl_spawn_character(faction.id, platoon and platoon.squad_id, record, pos.x, pos.y, pos.z, age, homeId)
+      if slot == nil then return nil end
+      return { handle = setmetatable({ slot = slot, gen = gen }, HandleMT) }
+    end,
   }
 end
 
@@ -193,19 +241,40 @@ local ItemMT = {
 
 local CharMethods = {
   getName            = function(self) return self.name end,
+  setName            = function(self, name)
+    if __kl_char_rename(self.slot, self.gen, name) then self.name = name end
+  end,
+  isSlave            = function(self) return self.slave_state end,
+  isKidnapped        = function(self) return self.kidnapped end,
+  isPrisonerFreeToGo = function(self) return self.free_to_go end,
   getPos             = function(self) return { x = self.x, y = self.y, z = self.z } end,
   getPosition        = function(self) return { x = self.x, y = self.y, z = self.z } end,
   getFaction         = function(self) return __kl_make_faction(self.faction, self.is_player) end,
   isPlayerCharacter  = function(self) return self.is_player == true end,
-  isUnconscious      = function(self) return self.unconcious == true or self.down == true end,
-  isUnconcious       = function(self) return self.unconcious == true or self.down == true end,
-  isLiterallyUnconciousNotPretending = function(self) return self.unconcious == true or self.down == true end,
+  isUnconscious      = function(self) return self.unconcious == true end,
+  isUnconcious       = function(self) return self.unconcious == true end,
+  isLiterallyUnconciousNotPretending = function(self) return self.unconcious == true end,
   isDead             = function(self) return self.dead == true end,
   isCrippled         = function(self) return false end,
   isFleeing          = function(self) return false end,
   isAnimal           = function(self)
     if self.is_animal == true then return { age = self.age or 1.0 } end
     return false
+  end,
+  isFemale           = function(self) return self.is_female == true end,
+  isHuman            = function(self) return self.is_human ~= false end,
+  setRace            = function(self, target)
+    local tid = type(target) == "table" and (target.stringID or target.id) or tostring(target or "")
+    if #tid == 0 then return false end
+    rawset(self, "race_string_id", tid)
+    if type(target) == "table" and type(target.name) == "string" and #target.name > 0 then
+      rawset(self, "race_id", target.name)
+    end
+    local cached = rawget(self, "_appearance")
+    if cached and cached.appearanceData and cached.appearanceData._lists then
+      cached.appearanceData._lists["race"] = { tid }
+    end
+    return __kl_char_set_race(self.slot, self.gen or 0, tid)
   end,
   isEnemy            = function(self, other)
     if type(other) ~= "table" or other.slot == nil or self.slot == nil then return false end
@@ -221,11 +290,66 @@ local CharMethods = {
   getOrientation     = function(self) return { w = 1, x = 0, y = 0, z = 0 } end,
   getGameData        = function(self) return { id = self.template_id or self.name, stringID = self.template_id or "", name = self.name } end,
   getCharBody        = function(self) return { getPosition = function() return self:getPosition() end } end,
-  getPlatoon         = function(self) return { getSquadSize = function() return 1 end, getCharactersInArea = function() return {} end } end,
-  getAppearance      = function(self)
-    if not self._appearance then self._appearance = { appearanceData = { fdata = {} } } end
-    return self._appearance
+  getPlatoon         = function(self)
+    local size = self.squad_size
+    return {
+      squad_id = self.squad_id,
+      getSquadSize = function() return __kl_squad_size(self.squad_id) or size end,
+      getCharactersInArea = function() return {} end,
+    }
   end,
+  getAppearance      = function(self)
+    local cached = rawget(self, "_appearance")
+    if cached then return cached end
+    local raw = __kl_char_appearance(self.slot, self.gen or 0) or {}
+    local fdata = raw.fdata or {}
+    local sdata = raw.sdata or {}
+    local bdata = raw.bdata or {}
+    local vecdata = raw.vecdata or {}
+    local lists = raw.lists or {}
+    local ad = {
+      fdata = fdata,
+      sdata = sdata,
+      bdata = bdata,
+      vecdata = vecdata,
+      _lists = lists,
+      clearList = function(_, listName)
+        if type(listName) == "string" then lists[listName] = {} end
+      end,
+      addToList = function(_, listName, targetId)
+        if type(listName) == "string" and type(targetId) == "string" then
+          local l = lists[listName]
+          if not l then l = {}; lists[listName] = l end
+          l[#l + 1] = targetId
+        end
+      end,
+      getGameDataReferenceObject = function(_, listName, targetId)
+        return { list = listName, id = targetId, ptr = nil }
+      end,
+    }
+    local function flush()
+      return __kl_char_set_appearance(self.slot, self.gen or 0, fdata, sdata, bdata, vecdata, lists)
+    end
+    local appStore = {
+      appearanceData = ad,
+      updatedAppearanceData = false,
+      raceData = nil,
+      reload = function() return flush() end,
+      createBody = function() return flush() end,
+    }
+    local app = setmetatable({}, {
+      __index = appStore,
+      __newindex = function(_, ak, av)
+        appStore[ak] = av
+        if ak == "updatedAppearanceData" and av == true then
+          flush()
+        end
+      end,
+    })
+    rawset(self, "_appearance", app)
+    return app
+  end,
+  getAppearanceData  = function(self) return self:getAppearance().appearanceData end,
   getInventory       = function(self)
     local raw = __kl_char_items(self.slot, self.gen)
     for i = 1, #raw do setmetatable(raw[i], ItemMT) end
@@ -253,16 +377,23 @@ local CharMT = {
       rawset(self, "handle", h)
       return h
     end
+    if k == "inWhat" then
+      return setmetatable({ building = self.in_what, furniture = true }, HandleMT)
+    end
     if k == "medical" then
       local rawParts = rawget(self, "parts") or {}
       local anat = {}
-      for i = 1, #rawParts do anat[i] = setmetatable(rawParts[i], BodyPartMT) end
+      for i = 1, #rawParts do
+        anat[i] = __kl_wrap_body_part(rawParts[i], self.slot, self.gen or 0)
+      end
       local maxB = rawget(self, "max_blood") or 100
       local medStore = {
         anatomy = anat,
-        unconcious = rawget(self, "unconcious") == true or rawget(self, "down") == true,
+        unconcious = rawget(self, "unconcious") == true,
         dead = rawget(self, "dead") == true,
         blood = rawget(self, "blood") or maxB,
+        knockoutTimer = self.knockout_timer,
+        knockoutForceTimer = function(med, seconds) med.knockoutTimer = seconds end,
         hunger = 3.0,
         fed = 0.0,
         stats = { _toughness = rawget(self, "toughness") or 1, ageMult = 1 },
@@ -275,7 +406,9 @@ local CharMT = {
       local med = setmetatable({}, {
         __index = medStore,
         __newindex = function(_, mk, mv)
-          if mk == "blood" and type(mv) == "number" then
+          if mk == "knockoutTimer" then
+            if __kl_med_knockout_timer(self.slot, self.gen, mv) then medStore.knockoutTimer = mv end
+          elseif mk == "blood" and type(mv) == "number" then
             medStore.blood = mv
             __kl_med_set_blood(self.slot, self.gen, mv)
           elseif mk == "fed" and type(mv) == "number" then
@@ -290,7 +423,28 @@ local CharMT = {
       rawset(self, "medical", med)
       return med
     end
-    if k == "myRace" then return { data = { name = rawget(self, "race_id") or "" } } end
+    if k == "stats" then
+      local cached = rawget(self, "_stats_proxy")
+      if cached then return cached end
+      local rawStats = __kl_char_stats(self.slot, self.gen or 0) or { _toughness = rawget(self, "toughness") or 1 }
+      local st = setmetatable({}, {
+        __index = function(_, sk)
+          if sk == "toughness" then return function() return rawStats._toughness or 1 end end
+          return rawStats[sk]
+        end,
+        __newindex = function(_, sk, sv)
+          if type(sk) == "string" and type(sv) == "number" then
+            rawStats[sk] = sv
+            __kl_char_set_stat(self.slot, self.gen or 0, sk, sv)
+          else
+            rawStats[sk] = sv
+          end
+        end,
+      })
+      rawset(self, "_stats_proxy", st)
+      return st
+    end
+    if k == "myRace" then return { data = { name = rawget(self, "race_id") or "", stringID = rawget(self, "race_string_id") or "" } } end
     if k == "movement" then
       return { isIdle = function() return rawget(self, "in_combat") ~= true end, isStandingOnSomething = function() return nil end }
     end
@@ -314,26 +468,165 @@ local CharMT = {
 
 function __kl_wrap_char(c) return c and setmetatable(c, CharMT) or nil end
 
-local GameDataMT = {
-  __index = {
-    getString = function(self, k, def) local v = self._d[k]; return v ~= nil and tostring(v) or (def or "") end,
-    setString = function(self, k, v) self._d[k] = tostring(v or "") end,
-    getNumber = function(self, k, def) local v = tonumber(self._d[k]); return v ~= nil and v or (def or 0) end,
-    setNumber = function(self, k, v) self._d[k] = tonumber(v) or 0 end,
-    getBool   = function(self, k, def) local v = self._d[k]; if v == nil then return def == true end; return v == true end,
-    setBool   = function(self, k, v) self._d[k] = (v == true) end,
-    has       = function(self, k) return self._d[k] ~= nil end,
-    toTable   = function(self) return self._d end,
-  }
-}
-
-function __kl_make_gamedata(rawJson)
-  local d = (type(rawJson) == "string" and #rawJson > 0) and json.decode(rawJson) or nil
-  if type(d) ~= "table" then d = {} end
-  return setmetatable({ _d = d }, GameDataMT)
+local function __kl_gd_number(v)
+  local n = tonumber(v)
+  if n == nil then error("number expected, got " .. type(v), 3) end
+  return n
 end
 
+-- How a value written to each of a GameData's typed maps is read, by the map's name, as KenshiLua reads it.
+local GameDataTypes = {
+  sdata = function(v)
+    if type(v) ~= "string" and type(v) ~= "number" then error("string expected, got " .. type(v), 3) end
+    return tostring(v)
+  end,
+  idata = function(v)
+    local n = __kl_gd_number(v)
+    return n < 0 and math.ceil(n) or math.floor(n)
+  end,
+  fdata = __kl_gd_number,
+  bdata = function(v) return v ~= nil and v ~= false end,
+  vecdata = function(v)
+    if type(v) ~= "table" then error("Vector3 expected, got " .. type(v), 3) end
+    return { x = tonumber(v.x) or 0, y = tonumber(v.y) or 0, z = tonumber(v.z) or 0 }
+  end,
+}
+
+local GameDataMapMethods = {
+  size = function(self)
+    local n = 0
+    for _ in pairs(rawget(self, "_v")) do n = n + 1 end
+    return n
+  end,
+  has = function(self, k) return rawget(self, "_v")[tostring(k)] ~= nil end,
+  remove = function(self, k)
+    local had = self:has(k)
+    self[k] = nil
+    return had
+  end,
+  clear = function(self) rawset(self, "_v", {}) end,
+  toTable = function(self)
+    local copy = {}
+    for k, v in pairs(rawget(self, "_v")) do copy[k] = v end
+    return copy
+  end,
+}
+
+-- One typed map: text keys, a value read as the map's type, nil removes. A method hides a key of its name, as in KenshiLua.
+local GameDataMapMT = {
+  __index = function(self, k)
+    local method = GameDataMapMethods[k]
+    if method ~= nil then return method end
+    return rawget(self, "_v")[tostring(k)]
+  end,
+  __newindex = function(self, k, v)
+    if v ~= nil then v = GameDataTypes[rawget(self, "_type")](v) end
+    rawget(self, "_v")[tostring(k)] = v
+  end,
+  __len = function(self) return self:size() end,
+  __pairs = function(self) return next, self:toTable(), nil end,
+}
+
+-- KenshiLua's add and addString into the typed maps; and Meitou's own get / set methods, which keep one value a key apart from the maps. Their
+-- keys are text like the maps' (5 and "5" are one key): a save gives a key back as text.
+local GameDataMethods = {
+  add = function(self, k, v)
+    if type(v) == "table" then self.vecdata[k] = v
+    elseif type(v) == "boolean" then self.bdata[k] = v
+    elseif type(v) ~= "number" then error("Argument 3 to add must be Vector3, boolean, int, or float", 2)
+    elseif v == math.floor(v) then self.idata[k] = v
+    else self.fdata[k] = v end
+  end,
+  addString = function(self, k, v) self.sdata[k] = v end,
+  getString = function(self, k, def) local v = self._d[tostring(k)]; return v ~= nil and tostring(v) or (def or "") end,
+  setString = function(self, k, v) self._d[tostring(k)] = tostring(v or "") end,
+  getNumber = function(self, k, def) local v = tonumber(self._d[tostring(k)]); return v ~= nil and v or (def or 0) end,
+  setNumber = function(self, k, v) self._d[tostring(k)] = tonumber(v) or 0 end,
+  getBool   = function(self, k, def) local v = self._d[tostring(k)]; if v == nil then return def == true end; return v == true end,
+  setBool   = function(self, k, v) self._d[tostring(k)] = (v == true) end,
+  has       = function(self, k) return self._d[tostring(k)] ~= nil end,
+  toTable   = function(self) return self._d end,
+}
+
+local GameDataMT = {
+  __index = function(self, k) return GameDataMethods[k] or rawget(self, "_maps")[k] end,
+  -- A typed map assigned whole is copied into this GameData's own, so it is saved with it.
+  __newindex = function(self, k, v)
+    local map = rawget(self, "_maps")[k]
+    if map == nil then rawset(self, k, v) return end
+    if type(v) ~= "table" then error("map expected, got " .. type(v), 2) end
+    local values = v.toTable ~= nil and v:toTable() or v
+    map:clear()
+    for name, value in pairs(values) do map[name] = value end
+  end,
+}
+
+-- A GameData holding what __kl_gamedata_raw gave for an earlier one; empty for nil.
+local function __kl_make_gamedata(raw)
+  if type(raw) ~= "table" then raw = {} end
+  local maps = {}
+  for name in pairs(GameDataTypes) do
+    local values = raw[name]
+    maps[name] = setmetatable({ _type = name, _v = type(values) == "table" and values or {} }, GameDataMapMT)
+  end
+  return setmetatable({ _d = type(raw.values) == "table" and raw.values or {}, _maps = maps }, GameDataMT)
+end
+
+-- What a GameData holds as plain tables, the empty ones left out; nil for an empty GameData.
+local function __kl_gamedata_raw(gd)
+  local raw = {}
+  if next(gd._d) ~= nil then raw.values = gd._d end
+  for name, map in pairs(rawget(gd, "_maps")) do
+    local values = map:toTable()   -- without the removed keys, which the table itself still lists
+    if next(values) ~= nil then raw[name] = values end
+  end
+  if next(raw) == nil then return nil end
+  return raw
+end
+
+-- Hands the mod's load handlers a GameData of what its serialise handlers wrote (nil: an empty one).
+function __kl_gamedata_load(raw)
+  local gd = __kl_make_gamedata(raw)
+  __kl_dispatch("onPlayerLoadFromSerialise", getGameWorld().player, gd)
+  __kl_dispatch("PlayerInterface::loadFromSerialise", getGameWorld().player, gd)
+end
+
+-- What the mod's serialise handlers write into a new GameData, as plain tables; nil when they write nothing.
+function __kl_gamedata_serialise()
+  local gd = __kl_make_gamedata(nil)
+  __kl_dispatch("onPlayerSerialise", getGameWorld().player, gd)
+  __kl_dispatch("PlayerInterface::serialise", getGameWorld().player, gd)
+  return __kl_gamedata_raw(gd)
+end
+
+local OperatorMethods = {
+  size = function(self) return #self end,
+  toTable = function(self)
+    local copy = {}
+    for i = 1, #self do copy[i] = self[i] end
+    return copy
+  end,
+  has = function(self, handle)
+    for i = 1, #self do
+      if handle.slot == self[i].slot and handle.gen == self[i].gen then return true end
+    end
+    return false
+  end,
+}
+local OperatorSetMT = {
+  __pairs = CharSetMT.__pairs,
+  __index = function(self, key)
+    if type(key) == "table" then return OperatorMethods.has(self, key) end
+    return OperatorMethods[key]
+  end,
+}
+
 local BuildingMethods = {
+  getUseableStuff               = function(self)
+    if not self.operators then return nil end
+    for i = 1, #self.operators do setmetatable(self.operators[i], HandleMT) end
+    return { currentOperators = setmetatable(self.operators, OperatorSetMT) }
+  end,
   getId                         = function(self) return self.building or self.id end,
   getName                       = function(self) return self.name or self.building or self.id end,
   getPos                        = function(self) return { x = self.x, y = self.y, z = self.z } end,
@@ -341,7 +634,10 @@ local BuildingMethods = {
   getDoorPosition               = function(self) return { x = self.x, y = self.y, z = self.z } end,
   getDoor                       = function(self) return self end,
   getBuildState_ActualNonShared = function(self) return { isComplete = true } end,
-  getGameData                   = function(self) return { id = self.building or self.id, stringID = self.building or self.id, name = self.name or self.building or self.id, type = itemType.BUILDING } end,
+  getGameData                   = function(self)
+    local id = self.record or self.building or self.id
+    return { id = id, stringID = id, name = self:getName(), type = itemType.BUILDING }
+  end,
   getFaction                    = function(self) return __kl_make_faction(self.owner or -1, self.is_player) end,
   isPlayer                      = function(self) return self.is_player == true end,
   isGate                        = function(self) return self.is_gate == true end,
@@ -361,7 +657,7 @@ local BuildingMT = {
     local m = BuildingMethods[k]
     if m ~= nil then return m end
     if k == "handle" then
-      local h = setmetatable({ building = self.building or self.id }, HandleMT)
+      local h = setmetatable({ building = self.building or self.id, furniture = self.operators ~= nil }, HandleMT)
       rawset(self, "handle", h)
       return h
     end
@@ -426,6 +722,12 @@ function settings.set(key, value) return __kl_settings_set(key, value) end
 -- Shows the declared settings on Settings > Mods: true, or false and why not.
 function settings.register(schema) return __kl_settings_register(schema) end
 
+local CharListMT = {
+  __index = {
+    size = function(self) return #self end,
+  }
+}
+
 local PlayerInterfaceMT = {
   __index = function(self, k)
     if k == "money" then return __kl_player_cats() or 0 end
@@ -438,8 +740,7 @@ local PlayerInterfaceMT = {
       local list = getGameWorld():getCharacterUpdateList()
       local out = {}
       for i = 1, #list do if list[i].is_player == true then out[#out + 1] = list[i] end end
-      function out:size() return #self end
-      return out
+      return setmetatable(out, CharListMT)
     end
     if k == "getAllPlayerCharacters" then return function() return self.playerCharacters end end
     if k == "selectedObject" or k == "selectedCharacter" then
@@ -466,18 +767,6 @@ local PlayerInterfaceMT = {
 local __kl_player_singleton = setmetatable({}, PlayerInterfaceMT)
 function getPlayerInterface() return __kl_player_singleton end
 
-local CharSetMT = {
-  __pairs = function(self)
-    local i = 0
-    return function()
-      i = i + 1
-      local v = self[i]
-      if v ~= nil then return v, true end
-      return nil
-    end
-  end
-}
-
 local GameWorldMT = {
   __index = function(self, k)
     if k == "activeMods" then return __kl_active_mods() end
@@ -488,7 +777,11 @@ local GameWorldMT = {
         getDataByName = function(_, name, kind)
           if type(name) ~= "string" or #name == 0 then return nil end
           return __kl_gamedata_by_name(name, kind)
-        end
+        end,
+        getData = function(_, stringId, kind)
+          if type(stringId) ~= "string" or #stringId == 0 then return nil end
+          return __kl_gamedata_by_id(stringId, kind)
+        end,
       }
     end
     if k == "zoneMgr" then

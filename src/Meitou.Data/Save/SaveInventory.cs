@@ -30,6 +30,27 @@ public sealed class SaveItem
     public string Crafter { get; init; } = "";
 
     /// <summary>
+    /// Meitou's string <see cref="CrafterClanKey"/>, written only when not empty: the clan of the smith who crafted the item in a multiplayer game.
+    /// </summary>
+    public string CrafterClan { get; init; } = "";
+
+    /// <summary>
+    /// The Meitou key of <see cref="CrafterClan"/> (the original ignores it: keys are read by name).
+    /// </summary>
+    public const string CrafterClanKey = "meitou crafter clan";
+
+    /// <summary>
+    /// Meitou's string <see cref="CrafterPlayersKey"/>, written only when not empty: the players of <see cref="CrafterClan"/> when the item was
+    /// crafted, joined by commas.
+    /// </summary>
+    public string CrafterPlayers { get; init; } = "";
+
+    /// <summary>
+    /// The Meitou key of <see cref="CrafterPlayers"/> (the original ignores it: keys are read by name).
+    /// </summary>
+    public const string CrafterPlayersKey = "meitou crafter players";
+
+    /// <summary>
     /// The <c>uniform</c> key: the id of the faction whose uniform the item is (empty: none).
     /// </summary>
     public string Uniform { get; init; } = "";
@@ -38,6 +59,11 @@ public sealed class SaveItem
     /// The <c>color sid</c> key: the COLOR_DATA the item is dyed with (empty: none; docs/characters.md "Clothing colours").
     /// </summary>
     public string ColourId { get; init; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
 
     /// <summary>
     /// The <c>section</c> key: the inventory section the item lies in (default <c>main</c>).
@@ -264,7 +290,10 @@ public static class SaveInventory
         MaterialId = r.Strings.GetValueOrDefault("material sid", ""),
         CompanyId = r.Strings.GetValueOrDefault("company sid", ""),
         Crafter = r.Strings.GetValueOrDefault("crafter", ""),
+        CrafterClan = r.Strings.GetValueOrDefault(SaveItem.CrafterClanKey, ""),
+        CrafterPlayers = r.Strings.GetValueOrDefault(SaveItem.CrafterPlayersKey, ""),
         Uniform = r.Strings.GetValueOrDefault("uniform", ""),
+        DyeEnabled = r.Bools.TryGetValue("meitou dye", out bool dye) ? dye : null,
         ColourId = r.Strings.GetValueOrDefault("color sid", ""),
         Section = r.Strings.GetValueOrDefault("section", "main"),
         X = r.Ints.GetValueOrDefault("inventory x"),
@@ -293,9 +322,16 @@ public static class SaveInventory
     /// <summary>
     /// The records an INVENTORY_STATE reaches: its items and, through containers, their contents' states and items (not the state itself).
     /// </summary>
-    internal static HashSet<string> Reachable(SaveFile file, FcsRecord inventory)
+    internal static HashSet<string> Reachable(SaveFile file, FcsRecord inventory) => Reachable(file, inventory, out _);
+
+    /// <summary>
+    /// <see cref="Reachable(SaveFile, FcsRecord)"/>, with the file's records by string id it walked them through (the first of each id; null when
+    /// the inventory links nothing).
+    /// </summary>
+    static HashSet<string> Reachable(SaveFile file, FcsRecord inventory, out Dictionary<string, FcsRecord>? records)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
+        records = null;
         if (inventory.Instances.Count == 0) return found;
 
         var byId = new Dictionary<string, FcsRecord>(file.Records.Count, StringComparer.Ordinal);
@@ -306,7 +342,20 @@ public static class SaveInventory
                 if (found.Add(i.Target) && byId.TryGetValue(i.Target, out var next)) Walk(next);
         }
         Walk(inventory);
+        records = byId;
         return found;
+    }
+
+    /// <summary>
+    /// The records of the ids <paramref name="old"/> that the file holds (<paramref name="byId"/>, its records by string id), by string id.
+    /// </summary>
+    static Dictionary<string, FcsRecord> OldRecords(HashSet<string> old, Dictionary<string, FcsRecord> byId)
+    {
+        var records = new Dictionary<string, FcsRecord>(old.Count, StringComparer.Ordinal);
+        foreach (string id in old)
+            if (byId.TryGetValue(id, out var r)) records[id] = r;
+
+        return records;
     }
 
     /// <summary>
@@ -361,7 +410,7 @@ public static class SaveInventory
     static FcsRecord RecordOf(SaveItem item)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
-        r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
+        ReserveItem(r, item.Source);
         if (item.Source is { } s)
         {
             foreach (var (k, v) in s.Strings) r.Strings[k] = v;
@@ -384,7 +433,11 @@ public static class SaveInventory
         r.Strings["company sid"] = item.CompanyId;
         r.Strings["uniform"] = item.Uniform;
         r.Strings["color sid"] = item.ColourId;
+        if (item.DyeEnabled is bool dye) r.Bools["meitou dye"] = dye;
+        else r.Bools.Remove("meitou dye");
         if (item.Crafter.Length > 0) r.Strings["crafter"] = item.Crafter;   // written only when not empty, as the original
+        WriteMeitouString(r, SaveItem.CrafterClanKey, item.CrafterClan);
+        WriteMeitouString(r, SaveItem.CrafterPlayersKey, item.CrafterPlayers);
         r.Strings["section"] = item.Section;
         r.Strings["base data sid"] = item.BaseId;
         r.Ints["item function"] = item.ItemFunction;
@@ -417,6 +470,34 @@ public static class SaveInventory
     }
 
     /// <summary>
+    /// Room in an item's record for the keys <see cref="RecordOf"/> gives it: a new item's key set, or its source's keys and a few written over
+    /// them, so the copy does not grow the record's tables again and again. The order of the keys is untouched.
+    /// </summary>
+    static void ReserveItem(FcsRecord r, FcsRecord? source)
+    {
+        if (source is null)
+        {
+            r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
+            return;
+        }
+
+        r.Reserve(
+            ints: Math.Max(16, source.Ints.Count + 2),
+            floats: Math.Max(3, source.Floats.Count + 2),
+            bools: Math.Max(3, source.Bools.Count + 2),
+            strings: Math.Max(8, source.Strings.Count + 2));
+    }
+
+    /// <summary>
+    /// Writes Meitou's string <paramref name="key"/> when <paramref name="value"/> is not empty, else removes it.
+    /// </summary>
+    static void WriteMeitouString(FcsRecord r, string key, string value)
+    {
+        if (value.Length > 0) r.Strings[key] = value;
+        else r.Strings.Remove(key);
+    }
+
+    /// <summary>
     /// Writes a prosthetic's condition float <paramref name="key"/> where the record had it or <paramref name="value"/> is not zero.
     /// </summary>
     static void WriteCondition(FcsRecord r, string key, float value)
@@ -443,11 +524,10 @@ public static class SaveInventory
     {
         if (inventory.Instances.Count == 0 && items.Count == 0) return;
 
-        var old = Reachable(file, inventory);
-        var oldRecords = old.Count == 0 ? null : file.Records
-            .Where(r => old.Contains(r.StringId))
-            .ToDictionary(r => r.StringId, StringComparer.Ordinal);
-        var reused = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
+        // The old records are looked up through the index the walk made, not by a second scan of the whole file for each character.
+        var old = Reachable(file, inventory, out var byId);
+        var oldRecords = old.Count == 0 ? null : OldRecords(old, byId!);
+        var reused = new Dictionary<string, FcsRecord>(old.Count, StringComparer.Ordinal);
         var added = new List<FcsRecord>();
         int? next = null;
 
@@ -505,5 +585,7 @@ public static class SaveInventory
             if (reused.TryGetValue(id, out var replacement)) file.Records[i] = replacement;
             else file.Records.RemoveAt(i);
         }
+
+        file.InvalidateRecordNumberCache();
     }
 }

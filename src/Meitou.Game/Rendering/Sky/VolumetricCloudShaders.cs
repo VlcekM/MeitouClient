@@ -22,14 +22,21 @@ public static class VolumetricCloudShaders
         uniform vec3 uEye;
         uniform vec2 uCloudSlab; // the slab's base and top (the cloud height setting)
         const float CLOUD_EXTINCTION = {{F(Data.World.VolumetricClouds.Extinction)}};
+        const float CLOUD_WATER_HEIGHT = {{F(Data.World.WorldWater.Height)}};   // the water plane, for the reflection's fog early-out
         vec3 cloudNoise(vec3 p)
         {
             vec3 q = fract(p) * 64.0;
             float z0 = floor(q.z), z1 = mod(z0 + 1.0, 64.0);
             vec2 xy = q.xy + 1.5;
-            vec2 a = (vec2(mod(z0, 8.0), floor(z0 / 8.0)) * 66.0 + xy) / 528.0;
-            vec2 b = (vec2(mod(z1, 8.0), floor(z1 / 8.0)) * 66.0 + xy) / 528.0;
+            vec2 a = (vec2(mod(z0, 8.0), floor(z0 / 8.0)) * 66.0 + xy) / vec2(528.0, 594.0);
+            vec2 b = (vec2(mod(z1, 8.0), floor(z1 / 8.0)) * 66.0 + xy) / vec2(528.0, 594.0);
             return mix(textureLod(uNoise, a, 0.0).rgb, textureLod(uNoise, b, 0.0).rgb, fract(q.z));
+        }
+        // The weather at p (x and z in pattern periods): the atlas's weather tile, one read for cloudNoise(vec3(p.x, WeatherHeight, p.y)).b.
+        float cloudWeather(vec2 p)
+        {
+            vec2 w = textureLod(uNoise, (vec2(0.0, 528.0) + fract(p) * 64.0 + 1.5) / vec2(528.0, 594.0), 0.0).rg;
+            return w.r + w.g / 255.0;
         }
         float cloudDensityAt(vec3 p, bool detail)
         {
@@ -37,7 +44,7 @@ public static class VolumetricCloudShaders
             if (h <= 0.0 || h >= 1.0 || uVolume.x <= 0.0) return 0.0;
             // The original wind texture shift corresponds to six times the ground wind at this altitude.
             p.xz += uVolume.yz * {{F(Data.World.VolumetricClouds.PatternPeriod)}};
-            float weather = cloudNoise(vec3(p.x / {{F(Data.World.VolumetricClouds.PatternPeriod)}}, 0.37, p.z / {{F(Data.World.VolumetricClouds.PatternPeriod)}})).b;
+            float weather = cloudWeather(p.xz / {{F(Data.World.VolumetricClouds.PatternPeriod)}});
             float cover = smoothstep(0.85 - 0.75 * uVolume.x, 1.05 - 0.75 * uVolume.x, weather);
             cover = mix(cover, 1.0, smoothstep(0.75, 1.0, uVolume.x));
             // Where the weather leaves no cover the sky is clear and the shape is not read. A high shape value made a body at almost no cover
@@ -45,10 +52,14 @@ public static class VolumetricCloudShaders
             // over a cloud's width. Over the last 0.08 of cover the shape must rise up to 0.2 higher instead (0.83 at none, above 99.9 % of it),
             // so such a cloud thins out along its own shape (docs/render-clouds.md).
             if (cover <= 0.0) return 0.0;
-            vec3 n = cloudNoise(p / {{F(Data.World.VolumetricClouds.ShapePeriod)}});
             float profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.45, 1.0, h));
             float threshold = (1.0 - cover) * 0.55 + 0.08 + 0.2 * (1.0 - smoothstep(0.0, 0.08, cover));
+            // The shape is at most 1 and the erosion only takes away: no body where the profile is under the threshold or the shape leaves
+            // none, so those reads are left out (the same result; most of a ray's steps end here).
+            if (profile <= threshold) return 0.0;
+            vec3 n = cloudNoise(p / {{F(Data.World.VolumetricClouds.ShapePeriod)}});
             float body = clamp((n.r * profile - threshold) / 0.45, 0.0, 1.0);
+            if (body <= 0.0) return 0.0;
             float erosion = detail ? cloudNoise(p / {{F(Data.World.VolumetricClouds.DetailPeriod)}}).g : 0.5;
             return clamp(body - (1.0 - erosion) * 0.16, 0.0, 1.0);
         }
@@ -90,11 +101,13 @@ public static class VolumetricCloudShaders
         uniform mat4 uInverse;
         uniform vec3 uKey, uLight, uAmbient;
         uniform int uSteps;
-        uniform vec4 uFogSkip;   // x: 1 to leave out what the placed fog volumes hide (the main view); yz: the reach in NDC checked round a texel
+        uniform vec4 uFogSkip;   // x: 1 to leave out what the placed fog volumes hide; yz: the reach in NDC checked round a texel; w: 1 in the reflection
         // The fog volume pass (PostProcessShaders.FogVolumes) later blends every sky pixel as colour * trans + add, the sky at the far clip.
         // Its curve clamps, so deep in a block trans is exactly 0 and the sky's colour, clouds included, cannot show (docs/render-clouds.md
         // "Fog early-out"). The texel is left out only when trans is 0 along its own ray and along the four rays at the corners of the
         // footprint the composite's bilinear lookup and the projection's jitter can reach, so no full-size pixel that still sees the sky reads it.
+        // The reflection's fog pass (ReflectionPass.FogFragment) blends the same way, with the volumes laid along the ray from where it
+        // crosses the water plane (up to there it runs under the water, from the mirrored eye).
         bool fogHidesSky(vec2 ndc)
         {
             if (uFogSkip.x < 0.5 || uFogVolumeInfo.x < 0.5) return false;
@@ -103,7 +116,13 @@ public static class VolumetricCloudShaders
                 vec2 o = k == 0 ? vec2(0.0) : vec2((k & 1) == 1 ? 1.0 : -1.0, k < 3 ? -1.0 : 1.0) * uFogSkip.yz;
                 vec4 a = uInverse * vec4(ndc + o, DEPTH_NEAREST, 1.0), b = uInverse * vec4(ndc + o, DEPTH_SKY, 1.0);
                 vec3 d = normalize(b.xyz / b.w - a.xyz / a.w);
-                if (fogVolumesTransmittance(uFogVolumeEye.xyz, d, 1e9) > 0.0) return false;
+                vec3 from = uFogVolumeEye.xyz;
+                if (uFogSkip.w > 0.5)
+                {
+                    if (d.y < 1e-5) return false;
+                    from = uEye + d * ((CLOUD_WATER_HEIGHT - uEye.y) / d.y);
+                }
+                if (fogVolumesTransmittance(from, d, 1e9) > 0.0) return false;
             }
             return true;
         }

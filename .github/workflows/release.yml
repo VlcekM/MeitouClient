@@ -17,6 +17,10 @@ on:
         description: "Upload packages as workflow artifacts without tagging or publishing a release"
         type: boolean
         default: false
+      skip_tests:
+        description: "Skip Linux quick tests and Windows and macOS replay checks"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -73,11 +77,15 @@ jobs:
   # The quick tests on Linux and the replay hashes on Windows and macOS (tests.yml); nothing is built if they fail.
   tests:
     needs: version
+    if: ${{ !inputs.skip_tests }}
     uses: ./.github/workflows/tests.yml
 
   # One zip per runtime. Unix zips are made on Unix so the execute bits survive; macOS ones on a Mac, which signs the binaries.
   package:
     needs: [version, tests]
+    if: >-
+      !cancelled() && needs.version.result == 'success' &&
+      (needs.tests.result == 'success' || (inputs.skip_tests && needs.tests.result == 'skipped'))
     strategy:
       matrix:
         include:
@@ -152,9 +160,10 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # A skipped ancestor also skips downstream jobs unless their conditions override the implicit success() check.
   release:
-    if: ${{ !inputs.build_only }}
     needs: [version, package]
+    if: ${{ !cancelled() && !inputs.build_only && needs.version.result == 'success' && needs.package.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -216,6 +225,7 @@ jobs:
   # The dedicated server image from the release's Linux zip (server-image.yml), tagged <version> and latest; skipped with the release.
   server-image:
     needs: [version, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: read
       packages: write
@@ -230,6 +240,7 @@ jobs:
   # token for a key that lives an hour. NUGET_USER is that account's profile name; without it nothing is pushed.
   references-publish:
     needs: [version, release, references]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.references.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write

@@ -326,8 +326,9 @@ sealed class LoadingScreen : IDisposable
             string skinInk = _resources is not null ? MyGuiColours.TemplateInk(_resources, "Kenshi_GenericTextBoxSkin") : "";
             _tipInk = PaperInk.Pick(MenuArt.MeanLuminance(atlas, MenuArt.PaperCrop), skinInk);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
         {
+            Console.Error.WriteLine($"loading   Meitou loading art did not load ({e.Message}); using fallback panels");
         }
     }
 
@@ -616,6 +617,12 @@ sealed class LoadingScreen : IDisposable
     float _shown;
 
     /// <summary>
+    /// The share of the running step's work done as its owner measured it (<see cref="Report"/>), 0..1; null while it measures nothing, the bar
+    /// then eased by time alone.
+    /// </summary>
+    double? _measured;
+
+    /// <summary>
     /// A step starts: its name, the bar's share it covers (<paramref name="start"/> to <paramref name="end"/>, 0..1) and about how long it takes.
     /// </summary>
     public void Step(string name, double start, double end, double seconds)
@@ -625,17 +632,30 @@ sealed class LoadingScreen : IDisposable
         _to = Math.Max(end, _from);
         _expected = Math.Max(seconds, 0.05);
         _stepStart = _clock.Elapsed.TotalSeconds;
+        _measured = null;
     }
 
     /// <summary>
-    /// The bar's position now: the step's start, eased towards 95 % of its share by the time it has run against the time it usually takes.
+    /// The running step's work as its owner measures it: <paramref name="done"/> of it (0..1), and what it waits for now (<paramref name="label"/>;
+    /// null keeps the step's name). From then on the bar follows the measure, not the time the step usually takes.
+    /// </summary>
+    public void Report(double done, string? label)
+    {
+        _measured = Math.Clamp(done, 0, 1);
+        if (label is not null) _label = label;
+    }
+
+    /// <summary>
+    /// The bar's position now: the step's start, then the share its owner measured (<see cref="Report"/>), else eased towards 95 % of its share by
+    /// the time it has run against the time it usually takes.
     /// </summary>
     public float Progress
     {
         get
         {
             double t = (_clock.Elapsed.TotalSeconds - _stepStart) / _expected;
-            double eased = _from + (_to - _from) * 0.95 * (1 - Math.Exp(-2.5 * t));
+            double share = _measured is { } measured ? 0.98 * measured : 0.95 * (1 - Math.Exp(-2.5 * t));
+            double eased = _from + (_to - _from) * share;
             return _shown = Math.Max(_shown, (float)Math.Clamp(eased, 0, 1));
         }
     }

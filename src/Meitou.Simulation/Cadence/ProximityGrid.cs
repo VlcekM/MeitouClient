@@ -7,8 +7,9 @@ namespace Meitou.Simulation.Cadence;
 /// A set of discs (a position and a radius each) answering "does any cover this point?" without a scan of all of them: the discs are put in square
 /// cells as wide as the largest radius, so a point is covered only by a disc listed in its own cell or one of the eight round it. The answer equals
 /// the scan's (<c>distance &lt;= radius</c> for some disc). A few discs are scanned instead, and a point in a cell with no disc round it is
-/// turned away by one lookup, which is what most characters of a big world are. Refilled each tick by the far cadence (docs/simulation.md "Far cadence"); reuses its
-/// storage, so a tick allocates nothing once the sets have reached their size. Serial use only.
+/// turned away by one lookup, which is what most characters of a big world are. Refilled each tick by the far cadence (docs/simulation.md "Far cadence")
+/// and the seats' views (<c>SeatEyes</c>); reuses its storage, so a tick allocates nothing once the sets have reached their size. Filled serially;
+/// <see cref="Covers"/> only reads, so several threads may ask it between two fills.
 /// </summary>
 sealed class ProximityGrid
 {
@@ -61,8 +62,11 @@ sealed class ProximityGrid
     {
         _count = 0;
         _widest = 0;
+        if (!_builtGrid) return;
+
         _first.Clear();
         _reach.Clear();
+        _builtGrid = false;
     }
 
     /// <summary>
@@ -115,12 +119,18 @@ sealed class ProximityGrid
     float _cell = 1;
 
     /// <summary>
+    /// Whether <see cref="_first"/> and <see cref="_reach"/> hold entries from the last <see cref="Build"/>.
+    /// </summary>
+    bool _builtGrid;
+
+    /// <summary>
     /// Lists the added discs in their cells; call after the last <see cref="Add"/>, before <see cref="Covers"/>.
     /// </summary>
     public void Build()
     {
         if (_count <= ScanLimit) return;
 
+        _builtGrid = true;
         _cell = MathF.Max(_widest * 1.001f, 1);
         for (int i = 0; i < _count; i++)
         {
@@ -169,11 +179,15 @@ sealed class ProximityGrid
         if (_count <= ScanLimit) return ScanCovers(at);
 
         int column = CellOf(at.X), row = CellOf(at.Z);
-        if (!_reach.Contains(Key(column, row))) return false;
+        long center = Key(column, row);
+        if (!_reach.Contains(center)) return false;
+
+        // Test the point's own cell first: covered points almost always match a disc in their own cell without checking neighbours.
+        if (_first.TryGetValue(center, out int own) && AnyCovers(own, at)) return true;
 
         for (int x = column - 1; x <= column + 1; x++)
         for (int z = row - 1; z <= row + 1; z++)
-            if (_first.TryGetValue(Key(x, z), out int disc) && AnyCovers(disc, at)) return true;
+            if ((x != column || z != row) && _first.TryGetValue(Key(x, z), out int disc) && AnyCovers(disc, at)) return true;
 
         return false;
     }

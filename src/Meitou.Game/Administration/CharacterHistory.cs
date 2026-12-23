@@ -80,8 +80,9 @@ sealed class CharacterHistory : IDisposable
         }
 
         var characters = table.Previous;
-        for (int slot = 0; slot < characters.Length; slot++)
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
+            if (slot >= characters.Length) break;
             ref readonly var hot = ref characters[slot];
             if (!hot.Alive || table.Cold(slot) is not { IsPlayer: true } cold) continue;
 

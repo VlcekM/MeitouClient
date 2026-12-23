@@ -87,6 +87,21 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
     }
 
     /// <summary>
+    /// Whether <see cref="DependencyProblems"/> judged the mod's <c>gameVersion</c>: the version Play starts says its release. Otherwise the
+    /// row says the game checks it at start.
+    /// </summary>
+    public bool GameVersionJudged
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed(nameof(OtherNotes));
+        }
+    }
+
+    /// <summary>
     /// Whether the details pane shows the notes as a warning: the game would refuse the mod, or it and its port are not both enabled.
     /// </summary>
     public bool HasWarning => DependencyProblems.Count > 0 || PairWarning is not null;
@@ -213,8 +228,9 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
         Manifest is { LoadAfter.Count: > 0 } a ? Loc.Format(LauncherText.Translate("Loads after {1}"), string.Join(", ", a.LoadAfter)) : null,
         Manifest is { Incompatible.Count: > 0 } c
             ? Loc.Format(LauncherText.Translate("Incompatible with {1}"), string.Join(", ", c.Incompatible)) : null,
-        Manifest is { GameVersion: { } g }
-            ? Loc.Format(LauncherText.Translate("Built for Meitou {1} (checked when the game starts)"), g) : null,
+        Manifest is { GameVersion: { } g } ? Loc.Format(LauncherText.Translate(GameVersionJudged
+            ? "Built for Meitou {1}"
+            : "Built for Meitou {1} (checked when the game starts)"), g) : null,
     }
         .Concat(DependencyProblems.Select(p => Loc.Format(LauncherText.Translate("Will not load: {1}"), p)))
         .Append(BlankingNote)

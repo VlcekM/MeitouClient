@@ -46,7 +46,7 @@ public readonly record struct PropertyRef(int Town, string Building)
         if (IsOutpost) return world.Buildings.FindTown(Town)?.Owner ?? -1;
         if (IsPlot) return world.Buildings.Find(Building)?.Owner ?? -1;
 
-        return world.Fixtures.OwnerOf(Building);
+        return world.Fixtures.PropertyOwner(Building) ?? world.Buildings.Find(Building)?.Owner ?? world.Fixtures.OwnerOf(Building);
     }
 }
 

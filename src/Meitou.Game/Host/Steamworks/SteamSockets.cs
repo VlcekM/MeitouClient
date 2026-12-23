@@ -22,6 +22,11 @@ sealed unsafe class SteamSockets(SteamInterface sockets)
     public const int ReliableNoNagle = 8 | 1;
 
     /// <summary>
+    /// <c>k_nSteamNetworkingSend_Unreliable | k_nSteamNetworkingSend_NoDelay</c>: best-effort datagram sent immediately or dropped if it cannot go out.
+    /// </summary>
+    public const int UnreliableNoDelay = 4;
+
+    /// <summary>
     /// The bytes of one <c>SteamNetworkingConfigValue_t</c> (an int value, an int data type and an 8-byte union).
     /// </summary>
     public const int ConfigValueBytes = 16;
@@ -127,6 +132,15 @@ sealed unsafe class SteamSockets(SteamInterface sockets)
     {
         var send = (delegate* unmanaged[Cdecl]<nint, uint, byte*, uint, int, long*, int>)sockets.Method(11);
         return send(sockets.Pointer, connection, data, (uint)length, ReliableNoNagle, null);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="length"/> bytes at <paramref name="data"/> unreliably without delay (<c>SendMessageToConnection</c>, slot 11).
+    /// </summary>
+    public int SendUnreliable(uint connection, byte* data, int length)
+    {
+        var send = (delegate* unmanaged[Cdecl]<nint, uint, byte*, uint, int, long*, int>)sockets.Method(11);
+        return send(sockets.Pointer, connection, data, (uint)length, UnreliableNoDelay, null);
     }
 
     /// <summary>

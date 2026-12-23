@@ -87,6 +87,27 @@ public enum TooltipTone
 }
 
 /// <summary>
+/// The numbers a tooltip row compares with, taken from the stats the row was built from rather than from its printed text.
+/// </summary>
+public readonly record struct TooltipAmount(float A, float B, int Count, int Decimals, string Suffix, bool Money)
+{
+    /// <summary>
+    /// One amount.
+    /// </summary>
+    public static TooltipAmount One(float a, int decimals, string suffix = "", bool money = false) => new(a, 0, 1, decimals, suffix, money);
+
+    /// <summary>
+    /// The two ends of a range.
+    /// </summary>
+    public static TooltipAmount Pair(float a, float b, int decimals, string suffix = "") => new(a, b, 2, decimals, suffix, false);
+
+    /// <summary>
+    /// The smallest difference that still shows, half a unit of the last printed place.
+    /// </summary>
+    public float Epsilon => Decimals <= 0 ? 0.5f : 0.5f * MathF.Pow(10, -Decimals);
+}
+
+/// <summary>
 /// One tooltip row: a key (left) and an optional value (right), each with the tone of its leading <c>#rrggbb</c> tag. A paragraph (Paragraph true)
 /// is wrapped at the width the other rows give the tooltip: it does not widen it.
 /// </summary>
@@ -97,6 +118,11 @@ public readonly record struct TooltipLine(string Key, string Value = "", Tooltip
     /// The value and the suffix (the price mark-up after a price) as one text.
     /// </summary>
     public string Whole => Value + Suffix;
+
+    /// <summary>
+    /// The row's comparable numbers (<see cref="TooltipAmount"/>); null when the row is not a number row.
+    /// </summary>
+    public TooltipAmount? Amount { get; init; }
 
     /// <summary>
     /// The key's text colour as MyGUI's "r g b" in place of <see cref="KeyTone"/>'s; null keeps the tone's (a code mod's line style).
@@ -435,6 +461,13 @@ public static class UiTooltips
                 }
             }
 
+            if (hasAnchor)
+            {
+                var a = anchor!.Value;
+                hard += OverlapArea(cand, a);
+                pad += OverlapArea(cand, new(a.X - gap, a.Y - gap, a.Width + 2 * gap, a.Height + 2 * gap));
+            }
+
             float dist = DistanceSqToRect(cand, refX, refY);
             if (hard < bestHard - 0.5f
                 || (MathF.Abs(hard - bestHard) <= 0.5f && pad < bestPad - 0.5f)
@@ -495,7 +528,19 @@ public static class UiTooltips
             }
         }
 
-        if (found) return new(minX, minY, maxX - minX, maxY - minY);
+        if (found)
+        {
+            if (anchor is { Width: > 0, Height: > 0 } a)
+            {
+                minX = MathF.Min(minX, a.X);
+                minY = MathF.Min(minY, a.Y);
+                maxX = MathF.Max(maxX, a.X + a.Width);
+                maxY = MathF.Max(maxY, a.Y + a.Height);
+            }
+
+            return new(minX, minY, maxX - minX, maxY - minY);
+        }
+
         return anchor is { Width: > 0, Height: > 0 } rect ? rect : new(pointer.X, pointer.Y, 0, 0);
     }
 

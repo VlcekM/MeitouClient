@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Characters;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Simulation;
+using Meitou.Simulation.Carriers;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Session;
 
@@ -14,21 +15,28 @@ namespace Meitou.Game.Host.WorldSync;
 static class CharacterPoseBlending
 {
     /// <summary>
-    /// A layer's clip time between two ticks: for looping clips, by the shorter way round the clip so wrapping forwards or backwards keeps moving
-    /// through its end; for non-looping one-shots, linearly without wrapping across <see cref="AnimationLayer.Length"/>.
+    /// A layer's clip time between two snapshots <paramref name="elapsed"/> game seconds apart: for looping clips, by the way round the clip whose
+    /// advance is nearest to that time (a clip plays about a second a game second), so wrapping forwards or backwards keeps moving through its end;
+    /// for non-looping one-shots, linearly without wrapping across <see cref="AnimationLayer.Length"/>. Between two ticks that is the shorter way
+    /// round; a replica's frames at a fast game speed are a third of a game second and more apart (docs/replication.md "Transport and fan-out"),
+    /// where the shorter way round played a clip shorter than twice that backwards. A clip whose time did not move stands.
     /// </summary>
-    internal static float LayerTime(in AnimationLayer old, in AnimationLayer layer, float alpha)
+    internal static float LayerTime(in AnimationLayer old, in AnimationLayer layer, float alpha, float elapsed)
     {
         float delta = layer.Time - old.Time, length = layer.Length;
-        if (layer.Loops && length > 0)
-        {
-            if (delta > length * 0.5f) delta -= length;
-            else if (delta < -length * 0.5f) delta += length;
-        }
+        if (layer.Loops && length > 0 && delta != 0) delta -= length * MathF.Round((delta - elapsed) / length);
         else if (length <= 0 && delta < 0) return layer.Time;
 
         return old.Time + delta * alpha;
     }
+
+    /// <summary>
+    /// <paramref name="layer"/>'s clip time interpolated from its matching layer in <paramref name="before"/> by <paramref name="alpha"/> across
+    /// <paramref name="elapsed"/> game seconds, so audio and ground-splash clip cursors advance smoothly at display frame rate instead of stepping on
+    /// snapshots.
+    /// </summary>
+    internal static float InterpolatedLayerTime(CharacterSnapshot? before, in AnimationLayer layer, float alpha, float elapsed) =>
+        before is not null && MatchedBefore(before, layer, 0, out int k) ? LayerTime(before.Animations[k], layer, alpha, elapsed) : layer.Time;
 
     /// <summary>
     /// How many layers <see cref="BlendLayers"/> draws between two ticks: the current ones and those of the last tick that are gone from this one.
@@ -54,15 +62,16 @@ static class CharacterPoseBlending
     /// relies on (it adds the layers up with no normalising, the rest of the weight being the binding pose), so the whole weight vector is interpolated:
     /// a layer that is new this tick fades in from 0 and one that is gone from this tick fades out to 0 (at its last tick's clip time), instead of the
     /// layer appearing for the whole span or vanishing at its start, which dropped the total for a frame and pulled the pose towards the binding one (a
-    /// pop at each change of gait or action, plain in slow motion). A layer's clip time moves by the shorter way round its clip
-    /// (<see cref="LayerTime"/>).
+    /// pop at each change of gait or action, plain in slow motion). A layer's clip time moves the way round its clip that the
+    /// <paramref name="elapsed"/> game seconds between the two snapshots say (<see cref="LayerTime"/>).
     /// </summary>
-    internal static void BlendLayers(CharacterSnapshot? before, CharacterSnapshot c, float alpha, CharacterPose[] into)
+    internal static void BlendLayers(CharacterSnapshot? before, CharacterSnapshot c, float alpha, CharacterPose[] into, float elapsed)
     {
         int count = c.Animations.Count;
         if (before is null || before.Animations.Count == 0)
         {
-            for (int i = 0; i < count; i++) into[i] = new CharacterPose(c.Animations[i].Name, c.Animations[i].Time, c.Animations[i].Weight);
+            for (int i = 0; i < count; i++) into[i] = Pose(c.Animations[i], c.Animations[i].Time, c.Animations[i].Weight);
+
             return;
         }
 
@@ -79,11 +88,12 @@ static class CharacterPoseBlending
             if (current[i] >= 0)
             {
                 var old = before.Animations[current[i]];
-                into[put++] = new CharacterPose(layer.Name, LayerTime(old, layer, alpha), old.Weight + (layer.Weight - old.Weight) * alpha);
+                float time = LayerTime(old, layer, alpha, elapsed);
+                into[put++] = Pose(layer, time, old.Weight + (layer.Weight - old.Weight) * alpha);
             }
             else
             {
-                into[put++] = new CharacterPose(layer.Name, layer.Time, layer.Weight * alpha);
+                into[put++] = Pose(layer, layer.Time, layer.Weight * alpha);
             }
 
             PutGone(before, used, anchors, i, alpha, into, ref put);
@@ -118,12 +128,22 @@ static class CharacterPoseBlending
         c.Lean is { } lean ? lean * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw) : null;
 
     /// <summary>
+    /// Interpolates a character's display-only <see cref="CharacterSnapshot.DrawnPose"/> between ticks when present on both snapshots; snaps to
+    /// <paramref name="now"/> when entering the pose.
+    /// </summary>
+    internal static (Vector3 Position, Quaternion Rotation) MixDrawnPose(ModClipPose? before, in ModClipPose now, float alpha) =>
+        before is { } b
+            ? (Interp.Lerp(b.Position, now.Position, alpha), Quaternion.Slerp(b.Rotation, now.Rotation, alpha))
+            : (now.Position, now.Rotation);
+
+    /// <summary>
     /// Whether the character's place changed meaning between the two ticks: a whole ragdoll moves it to its root body the tick it starts and back
-    /// onto the ground the tick it gets up (docs/game/ragdolls.md "Per frame"), and its pose is placed there. Such a tick is drawn where it ends, not
-    /// between: from the last place, the body sank by its hip height into the ground for a frame (or hopped up as it rose).
+    /// onto the ground the tick it gets up (docs/game/ragdolls.md "Per frame"), and a <see cref="CharacterSnapshot.DrawnPose"/> moves its drawn root
+    /// when starting or ending. Such a tick is drawn where it ends, not interpolated between the two spaces.
     /// </summary>
     internal static bool Reanchored(CharacterSnapshot before, CharacterSnapshot now) =>
-        (before.Ragdoll is null) != (now.Ragdoll is null) || before.Ragdoll is { Weight: >= 1 } && now.Ragdoll is { Weight: < 1 };
+        (before.Ragdoll is null) != (now.Ragdoll is null) || before.Ragdoll is { Weight: >= 1 } && now.Ragdoll is { Weight: < 1 }
+        || (before.DrawnPose is null) != (now.DrawnPose is null);
 
     /// <summary>
     /// A ragdoll's bones between the last two ticks: rotations by nlerp, root positions and the get-up weight linearly; a bone only in the newer one
@@ -163,9 +183,23 @@ static class CharacterPoseBlending
     /// </summary>
     internal static ref T? Slot<T>(ref T?[] slots, int slot) where T : class
     {
-        if (slot >= slots.Length) Array.Resize(ref slots, Math.Max(slot + 1, slots.Length * 2));
+        Grow(ref slots, slot + 1);
         return ref slots[slot];
     }
+
+    /// <summary>
+    /// Grows <paramref name="slots"/> to hold <paramref name="count"/> entries, to twice its length at least.
+    /// </summary>
+    internal static void Grow<T>(ref T[] slots, int count)
+    {
+        if (count > slots.Length) Array.Resize(ref slots, Math.Max(count, slots.Length * 2));
+    }
+
+    /// <summary>
+    /// <paramref name="layer"/> drawn at <paramref name="time"/> and <paramref name="weight"/>: its clip by name and record, looping as it does.
+    /// </summary>
+    static CharacterPose Pose(in AnimationLayer layer, float time, float weight) =>
+        new(layer.Name, time, weight) { RecordId = layer.RecordId, Loops = layer.Loops };
 
     /// <summary>
     /// Finds the first of the last tick's layers (of its first 64) matching <paramref name="layer"/> and not yet in <paramref name="used"/>; a
@@ -178,7 +212,7 @@ static class CharacterPoseBlending
         {
             if ((used >> index & 1) != 0) continue;
             var old = before.Animations[index];
-            if (old.Name != layer.Name) continue;
+            if (old.Name != layer.Name || old.RecordId != layer.RecordId) continue;
             if (!layer.Loops && layer.Time < old.Time && layer.Weight >= old.Weight) continue;
 
             return true;
@@ -225,7 +259,7 @@ static class CharacterPoseBlending
             var old = before.Animations[k];
             if ((used >> k & 1) != 0 || anchors[k] != anchor || old.Weight <= 0) continue;
 
-            into[put++] = new CharacterPose(old.Name, old.Time, old.Weight * (1 - alpha));
+            into[put++] = Pose(old, old.Time, old.Weight * (1 - alpha));
         }
     }
 

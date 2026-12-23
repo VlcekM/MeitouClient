@@ -44,6 +44,32 @@ public sealed record NavAgent
 }
 
 /// <summary>
+/// A contiguous ascending run of <see cref="NavRef.Key"/> polygon keys covered by a failed search: <see cref="Start"/> through
+/// <c>Start + Length - 1</c> inclusive.
+/// </summary>
+internal readonly record struct NavKeyRange(long Start, int Length)
+{
+    /// <summary>
+    /// Whether <paramref name="key"/> lies inside any sorted non-overlapping range of <paramref name="ranges"/>.
+    /// </summary>
+    public static bool Contains(NavKeyRange[] ranges, long key)
+    {
+        int lo = 0;
+        int hi = ranges.Length - 1;
+        while (lo <= hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            ref readonly var range = ref ranges[mid];
+            if (key < range.Start) hi = mid - 1;
+            else if (key >= range.Start + range.Length) lo = mid + 1;
+            else return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>
 /// Path queries over a <see cref="NavWorld"/>: A* over the polygons with a portal clearance of the radius per wall end, the water cost factor and the
 /// door rules, then string pulling with the portals pulled in by the radius (docs/game/pathfinding.md, "Path queries" and "What our builder needs").
 /// </summary>
@@ -197,9 +223,21 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         /// </summary>
         public readonly PriorityQueue<Node, float> Open = new();
         /// <summary>
+        /// Scratch buffer of closed polygon keys reused by <see cref="LastSearchReachedRanges"/> so failed searches avoid LOH allocations.
+        /// </summary>
+        public long[] ReachedKeys = [];
+        /// <summary>
+        /// Scratch list of coalesced polygon key ranges reused by <see cref="LastSearchReachedRanges"/>.
+        /// </summary>
+        public readonly List<NavKeyRange> ReachedRanges = [];
+        /// <summary>
         /// Whether the last search explored all it could reach without finding its goal (not cut short by <see cref="MaxIterations"/>).
         /// </summary>
         public bool Exhaustive;
+        /// <summary>
+        /// Whether the last search ran to <see cref="MaxIterations"/> without finding its goal (and without a proposal deadline).
+        /// </summary>
+        public bool HitLimit;
         /// <summary>
         /// Every node made on this thread, handed out again from the start by each search (<see cref="Take"/>).
         /// </summary>
@@ -292,18 +330,37 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// As <see cref="FindPath(Vector3, Vector3, NavAgent?)"/>, from the nearest start polygon <paramref name="skipStart"/> does not rule out;
     /// <paramref name="start"/> is the one taken (Zone −1 when none was found).
     /// </summary>
-    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start)
+    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start) =>
+        TryFindCorridor(from, to, agent, skipStart, out start, out var corridor) == true && corridor is not null
+            ? new PathResult(Pull(corridor, agent))
+            : PathResult.NotFound;
+
+    /// <summary>
+    /// Whether a navmesh corridor exists from <paramref name="from"/> to <paramref name="to"/> for <paramref name="agent"/>, without string-pulling:
+    /// true when reachable, false when <paramref name="from"/> is on the mesh and no corridor reaches <paramref name="to"/>, null when
+    /// <paramref name="from"/> has no start polygon on the loaded mesh.
+    /// </summary>
+    internal bool? TryCanReach(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart = null) =>
+        TryFindCorridor(from, to, agent, skipStart, out _, out _);
+
+    /// <summary>
+    /// Shared corridor lookup behind <see cref="FindPath(Vector3, Vector3, NavAgent, Func{NavRef, bool}?, out NavRef)"/> and
+    /// <see cref="TryCanReach"/>: returns null when no start polygon exists, false when no corridor reaches <paramref name="to"/>, and true with
+    /// <paramref name="corridor"/> populated when reachable.
+    /// </summary>
+    bool? TryFindCorridor(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start, out Corridor? corridor)
     {
+        corridor = null;
         if (!TryFindStart(from, out start, out var startPoint, skipStart))
         {
             start = new NavRef(-1, -1);
-            return PathResult.NotFound;
+            return null;
         }
-        if (s_searchScratch is { } last) last.Exhaustive = false;
-        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return PathResult.NotFound;
-        var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from));
-        if (corridor is null) return PathResult.NotFound;
-        return new PathResult(Pull(corridor, agent));
+        if (s_searchScratch is { } last) (last.Exhaustive, last.HitLimit) = (false, false);
+        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return false;
+
+        corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from));
+        return corridor is not null;
     }
 
     /// <summary>
@@ -315,12 +372,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         || World.TryFindPolygon(from, StrandedStartReach, out start, out startPoint, skip);
 
     /// <summary>
-    /// When the last search on this thread failed after reaching all it could, adds the polygons it reached to <paramref name="into"/>
-    /// (<see cref="NavRef.Key"/>): a search from any of them fails too.
+    /// When the last search on this thread failed after exploring all it could reach or hitting <see cref="MaxIterations"/>, adds the polygons it
+    /// closed to <paramref name="into"/> (<see cref="NavRef.Key"/>): neighbouring off-mesh retry starts in the same component would fail the same way.
     /// </summary>
     public static void AddReachedByFailed(HashSet<long> into)
     {
-        if (s_searchScratch is { Exhaustive: true } s)
+        if (s_searchScratch is { } s && (s.Exhaustive || s.HitLimit))
             foreach (var (key, node) in s.Nodes)
                 if (node.Closed) into.Add(key);
     }
@@ -333,12 +390,92 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     {
         if (s_searchScratch is not { } s) return [];
 
-        var keys = new List<long>(s.Nodes.Count);
-        foreach (var (key, node) in s.Nodes)
-            if (node.Closed) keys.Add(key);
+        int count = 0;
+        foreach (var node in s.Nodes.Values)
+        {
+            if (node.Closed) count++;
+        }
 
-        keys.Sort();
-        return [.. keys];
+        if (count == 0) return [];
+
+        var keys = new long[count];
+        int index = 0;
+        foreach (var (key, node) in s.Nodes)
+        {
+            if (node.Closed) keys[index++] = key;
+        }
+
+        Array.Sort(keys);
+        return keys;
+    }
+
+    /// <summary>
+    /// Whether the last search on this thread explored all it could reach without finding its goal, so what it did not reach is proven out of reach.
+    /// </summary>
+    internal static bool LastSearchExhaustive => s_searchScratch is { Exhaustive: true };
+
+    /// <summary>
+    /// The keys (<see cref="NavRef.Key"/>) of the polygons the last search on this thread closed, coalesced into sorted contiguous ranges so the
+    /// remembered ground of a failed search does not allocate LOH arrays.
+    /// </summary>
+    internal static NavKeyRange[] LastSearchReachedRanges()
+    {
+        if (s_searchScratch is not { } s) return [];
+
+        int count = 0;
+        foreach (var node in s.Nodes.Values)
+            if (node.Closed) count++;
+
+        if (count == 0) return [];
+
+        if (s.ReachedKeys.Length < count)
+            s.ReachedKeys = new long[Math.Max(count, s.ReachedKeys.Length * 2)];
+
+        var keys = s.ReachedKeys;
+        int index = 0;
+        foreach (var (key, node) in s.Nodes)
+            if (node.Closed) keys[index++] = key;
+
+        Array.Sort(keys, 0, count);
+
+        var ranges = s.ReachedRanges;
+        ranges.Clear();
+        long runStart = keys[0];
+        int runLength = 1;
+        for (int i = 1; i < count; i++)
+        {
+            long key = keys[i];
+            if (key == runStart + runLength && runLength < int.MaxValue)
+            {
+                runLength++;
+                continue;
+            }
+
+            ranges.Add(new NavKeyRange(runStart, runLength));
+            runStart = key;
+            runLength = 1;
+        }
+
+        ranges.Add(new NavKeyRange(runStart, runLength));
+        return [.. ranges];
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="into"/> the zone slots of the polygons the last search on this thread reached, expanded or not: a search reads
+    /// the mesh and the links of the zones it expands polygons in, and of their neighbours only what lies across those links.
+    /// </summary>
+    internal static void AddZonesOfLastSearch(HashSet<int> into)
+    {
+        if (s_searchScratch is not { } s) return;
+
+        int last = -1;
+        foreach (var node in s.Nodes.Values)
+        {
+            if (node.Ref.Zone == last) continue;
+
+            last = node.Ref.Zone;
+            into.Add(last);
+        }
     }
 
     /// <summary>
@@ -422,6 +559,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         Interlocked.Add(ref s_expanded, iterations);
         if (iterations > MaxIterations) Interlocked.Increment(ref s_exhausted);
         scratch.Exhaustive = deadline == 0 && last is null && iterations <= MaxIterations;
+        scratch.HitLimit = deadline == 0 && last is null && iterations > MaxIterations;
 
         // The start polygon itself can be the nearest: a large one runs up to the wall between the walker and the goal, so it walks across it unless
         // it stands there already.
@@ -509,15 +647,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     void Expand(ref CorridorSearch search, Node node, ZoneNavMesh mesh, int p)
     {
         float factor = Factor(mesh.Areas[p], search.Agent);
-        var poly = mesh.Polygons[p];
-        for (int e = 0; e < poly.Length; e++)
+        var edges = mesh.EdgesOf(p);
+        while (edges.Next(out int edge, out int to))
         {
-            int q = mesh.Neighbours[p][e];
-            if (q >= 0) Relax(ref search, node, mesh, e, new NavRef(node.Ref.Zone, q), factor);
+            Relax(ref search, node, mesh, edge, new NavRef(node.Ref.Zone, to), factor);
         }
-        var tl = mesh.LinksOf(p);
-        for (int i = 0; i < tl.Length; i += 2)
-            Relax(ref search, node, mesh, tl[i], new NavRef(node.Ref.Zone, tl[i + 1]), factor);
+
         foreach (var link in World.LinksOf(node.Ref))
             Relax(ref search, node, mesh, link.Edge, link.To, factor);
     }

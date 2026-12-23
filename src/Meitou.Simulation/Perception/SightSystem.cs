@@ -21,8 +21,13 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// The NPC / player-character pairs sensed at the world's first look (a new game or a load) and not lost from the NPC's senses since: no sight
     /// line for them (engine choice; the original greets a character arriving, not one already beside it at the start, Observed). Hashed.
     /// </summary>
-    readonly SortedSet<(CharacterId Npc, CharacterId Player)> _quiet = new(Comparer<(CharacterId, CharacterId)>.Create(
-        (a, b) => DialogueSystem.CompareIds(a.Item1, b.Item1) is var c and not 0 ? c : DialogueSystem.CompareIds(a.Item2, b.Item2)));
+    readonly SortedDictionary<CharacterId, SortedSet<CharacterId>> _quiet = new(Comparer<CharacterId>.Create(DialogueSystem.CompareIds));
+
+    /// <summary>
+    /// Stable player order inside each observer preserves the original pair hash.
+    /// </summary>
+    static readonly IComparer<CharacterId> PlayerOrder = Comparer<CharacterId>.Create(DialogueSystem.CompareIds);
+
     /// <summary>
     /// Whether the first look (<see cref="_quiet"/>'s fill) has run.
     /// </summary>
@@ -32,9 +37,114 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     long _firstTick = -1;
     /// <summary>
-    /// Each character's sight cursor over its sensed list (<c>FUN_14085a5f0</c>'s <c>+0x100</c>), kept only while past the head. Hashed.
+    /// Each character's sight cursor over its sensed list (<c>FUN_14085a5f0</c>'s <c>+0x100</c>), indexed by slot with generation for O(1) lookups
+    /// (cursor 0 means at head / absent; hashed in <see cref="DialogueSystem.CompareIds"/> order).
     /// </summary>
-    readonly SortedDictionary<CharacterId, int> _sightCursor = new(Comparer<CharacterId>.Create(DialogueSystem.CompareIds));
+    (int Generation, int Cursor)[] _sightCursor = [];
+
+    /// <summary>
+    /// Number of non-zero entries currently stored in <see cref="_sightCursor"/>.
+    /// </summary>
+    int _sightCursorCount;
+
+    /// <summary>
+    /// Server look round that runs read-only gate and dialogue-set checks in parallel before granting reactions serially.
+    /// </summary>
+    readonly LookRound<SightProposal> _round = new(slotsPerJob: 8);
+
+    /// <summary>
+    /// Read-only sight evaluation result produced on a worker for one observer turn.
+    /// </summary>
+    struct SightProposal
+    {
+        /// <summary>
+        /// Observer reached or passed the end of its sensed list (wrap cursor and prune quiet pairs on tick thread).
+        /// </summary>
+        public bool Wrap;
+
+        /// <summary>
+        /// Observer passed read-only gates and must run full <see cref="React"/> on the tick thread.
+        /// </summary>
+        public bool React;
+
+        /// <summary>
+        /// The entry's target resolved to another living character, so the serial look would have asked <see cref="Quiet"/> (which lets go of a
+        /// pair no longer sensed).
+        /// </summary>
+        public bool Resolved;
+
+        /// <summary>
+        /// Sensed entry to react to when <see cref="React"/> is set.
+        /// </summary>
+        public SenseEntry Entry;
+    }
+
+    /// <summary>
+    /// Adapter for <see cref="LookRound{T}"/> in <see cref="SeeOthers"/>.
+    /// </summary>
+    readonly struct SightRoundLook(SightSystem owner, DialogueSystem talk, AggroSystem aggro) : IRoundLook<SightProposal>
+    {
+        /// <summary>
+        /// Evaluates cursor wrap and read-only sight gates on a worker, skipping guaranteed no-ops.
+        /// </summary>
+        public void Propose(World world, int slot, ref SightProposal proposal)
+        {
+            if (aggro.SensesOf(slot) is not { } senses) return;
+
+            var table = world.Characters;
+            var id = table.IdOf(slot);
+            int cursor = owner.GetCursor(id);
+            var entries = senses.Entries;
+            if (cursor >= entries.Count)
+            {
+                proposal.Wrap = true;
+                return;
+            }
+
+            var e = entries[cursor];
+            var target = new CharacterId(e.Target, e.Generation);
+            if (e.Target == slot || !table.TryResolveNext(target, out int t) || table.Cold(t) is not { } tc) return;
+
+            proposal.Resolved = true;
+            if (owner.IsQuietReadOnly(id, target, in e)) return;
+
+            var lc = table.Cold(slot)!;
+            if (!Gates(world, talk, slot, lc, t, tc) || CharacterFacts.Down(tc)) return;
+            if (!SquadRegistry.IsAnimal(tc) && (!e.Now || !talk.HasSightLines(world, slot))) return;
+
+            proposal.React = true;
+            proposal.Entry = e;
+        }
+
+        /// <summary>
+        /// Advances cursor and applies any reaction or quiet cleanup on the tick thread in observer order.
+        /// </summary>
+        public void Grant(World world, int slot, ref SightProposal proposal)
+        {
+            var table = world.Characters;
+            var id = table.IdOf(slot);
+            if (proposal.Wrap)
+            {
+                owner.SetCursor(id, 0);
+                if (aggro.SensesOf(slot) is { } senses && owner._quiet.TryGetValue(id, out var players))
+                {
+                    players.RemoveWhere(pc => !StillSensed(senses.Entries, pc));
+                    if (players.Count == 0) owner._quiet.Remove(id);
+                }
+
+                return;
+            }
+
+            int cursor = owner.GetCursor(id);
+            owner.SetCursor(id, cursor + 1);
+            if (proposal.React) owner.React(world, talk, slot, proposal.Entry);
+            else if (proposal.Resolved && owner._quiet.Count > 0 && aggro.SensesOf(slot) is { } senses && cursor < senses.Entries.Count)
+            {
+                var e = senses.Entries[cursor];
+                if (!e.Now) owner.Quiet(id, new CharacterId(e.Target, e.Generation), e);
+            }
+        }
+    }
 
     /// <summary>
     /// Whether the sight pass runs in <paramref name="world"/>: it has the pass and a dialogue system with its event lines on.
@@ -53,22 +163,70 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     }
 
     /// <summary>
+    /// Reads the stored sight cursor for <paramref name="id"/> (0 when absent or at head).
+    /// </summary>
+    int GetCursor(CharacterId id) =>
+        (uint)id.Slot < (uint)_sightCursor.Length && _sightCursor[id.Slot].Generation == id.Generation ? _sightCursor[id.Slot].Cursor : 0;
+
+    /// <summary>
+    /// Updates the stored sight cursor for <paramref name="id"/> (0 removes it).
+    /// </summary>
+    void SetCursor(CharacterId id, int cursor)
+    {
+        if (id.Slot >= _sightCursor.Length)
+        {
+            if (cursor == 0) return;
+
+            Array.Resize(ref _sightCursor, Math.Max(id.Slot + 1, Math.Max(64, _sightCursor.Length * 2)));
+        }
+
+        ref var entry = ref _sightCursor[id.Slot];
+        bool had = entry.Cursor != 0;
+        if (cursor == 0)
+        {
+            if (entry.Generation == id.Generation && had)
+            {
+                entry = default;
+                _sightCursorCount--;
+            }
+
+            return;
+        }
+
+        if (!had) _sightCursorCount++;
+        entry = (id.Generation, cursor);
+    }
+
+    /// <summary>
     /// Adds the quiet pairs and the sight cursors to the world hash, only while there are any.
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
-        if (_quiet.Count == 0 && _sightCursor.Count == 0) return;
+        if (_quiet.Count == 0 && _sightCursorCount == 0) return;
 
         hasher.Add(0x53696768);
-        foreach (var (npc, pc) in _quiet)
+        foreach (var (npc, players) in _quiet)
         {
-            hasher.Add(npc);
-            hasher.Add(pc);
+            foreach (var pc in players)
+            {
+                hasher.Add(npc);
+                hasher.Add(pc);
+            }
         }
-        foreach (var (who, cursor) in _sightCursor)
+
+        if (_sightCursorCount == 0) return;
+
+        var sorted = new List<(CharacterId Who, int Cursor)>(_sightCursorCount);
+        for (int s = 0; s < _sightCursor.Length; s++)
         {
-            hasher.Add(who);
-            hasher.Add(cursor);
+            if (_sightCursor[s].Cursor != 0) sorted.Add((new CharacterId(s, _sightCursor[s].Generation), _sightCursor[s].Cursor));
+        }
+
+        sorted.Sort(static (a, b) => DialogueSystem.CompareIds(a.Who, b.Who));
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            hasher.Add(sorted[i].Who);
+            hasher.Add(sorted[i].Cursor);
         }
     }
 
@@ -84,10 +242,24 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (!FirstLook(world, aggro)) return;
 
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        if (_round.Applies(world))
         {
-            if (table.Next[i].Alive && bodies.UpdateTurn(i) && table.Cold(i) is { SquadId: >= 0 } && aggro.SensesOf(i) is { } senses)
-                SeeNext(world, talk, i, senses);
+            _round.Begin();
+            foreach (int i in bodies.SightTurns)
+            {
+                if (i < table.HighWater && table.Next[i].Alive && table.Cold(i) is { SquadId: >= 0 } && aggro.SensesOf(i) is not null)
+                    _round.Take(i);
+            }
+
+            _round.Run(world, new SightRoundLook(this, talk, aggro));
+        }
+        else
+        {
+            foreach (int i in bodies.SightTurns)
+            {
+                if (i < table.HighWater && table.Next[i].Alive && table.Cold(i) is { SquadId: >= 0 } && aggro.SensesOf(i) is { } senses)
+                    SeeNext(world, talk, i, senses);
+            }
         }
 
         DropGoneCursors(world);
@@ -108,9 +280,16 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: false } || aggro.SensesOf(i) is not { } senses) continue;
+            var id = table.IdOf(i);
             foreach (var e in senses.Entries)
-                if (e.Now && SensedPlayer(world, e) is { } pc) _quiet.Add((table.IdOf(i), pc));
+            {
+                if (!e.Now || SensedPlayer(world, e) is not { } pc) continue;
+                if (!_quiet.TryGetValue(id, out var players)) _quiet[id] = players = new SortedSet<CharacterId>(PlayerOrder);
+
+                players.Add(pc);
+            }
         }
+
         return true;
     }
 
@@ -131,15 +310,20 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     {
         var id = world.Characters.IdOf(slot);
         var entries = senses.Entries;
-        int cursor = _sightCursor.GetValueOrDefault(id);
+        int cursor = GetCursor(id);
         if (cursor >= entries.Count)
         {
-            _sightCursor.Remove(id);
-            if (_quiet.Count > 0) _quiet.RemoveWhere(q => q.Npc == id && !StillSensed(entries, q.Player));
+            SetCursor(id, 0);
+            if (_quiet.TryGetValue(id, out var players))
+            {
+                players.RemoveWhere(pc => !StillSensed(entries, pc));
+                if (players.Count == 0) _quiet.Remove(id);
+            }
+
             return;
         }
 
-        _sightCursor[id] = cursor + 1;
+        SetCursor(id, cursor + 1);
         React(world, talk, slot, entries[cursor]);
     }
 
@@ -159,15 +343,26 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     void DropGoneCursors(World world)
     {
-        if (_sightCursor.Count <= world.Characters.Count) return;
+        if (_sightCursorCount <= world.Characters.Count) return;
 
-        List<CharacterId>? gone = null;
-        foreach (var id in _sightCursor.Keys)
-            if (!world.Characters.TryResolveNext(id, out _)) (gone ??= []).Add(id);
-        if (gone is null) return;
+        var table = world.Characters;
+        for (int s = 0; s < _sightCursor.Length; s++)
+        {
+            if (_sightCursor[s].Cursor == 0) continue;
 
-        foreach (var id in gone) _sightCursor.Remove(id);
+            if (!table.TryResolveNext(new CharacterId(s, _sightCursor[s].Generation), out _))
+            {
+                _sightCursor[s] = default;
+                _sightCursorCount--;
+            }
+        }
     }
+
+    /// <summary>
+    /// Read-only check of <see cref="Quiet"/> for worker proposals: returns true only when the pair is held quiet and currently sensed.
+    /// </summary>
+    bool IsQuietReadOnly(CharacterId npc, CharacterId target, in SenseEntry e) =>
+        e.Now && _quiet.Count > 0 && _quiet.TryGetValue(npc, out var players) && players.Contains(target);
 
     /// <summary>
     /// Whether the pair was held quiet at the first look (<see cref="_quiet"/>) and the player character is still sensed; one no longer sensed is
@@ -175,10 +370,11 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     bool Quiet(CharacterId npc, CharacterId target, in SenseEntry e)
     {
-        if (_quiet.Count == 0 || !_quiet.Contains((npc, target))) return false;
-        if (e.Now) return true;
+        if (!_quiet.TryGetValue(npc, out var players)) return false;
+        if (e.Now) return players.Contains(target);
 
-        _quiet.Remove((npc, target));
+        if (players.Remove(target) && players.Count == 0) _quiet.Remove(npc);
+
         return false;
     }
 
@@ -277,7 +473,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
         else TagBandit(world, talk, slot, lc, t, tc);
 
-        if (tc.Pending is null && HostilePlayer(world, lc, tc) && !InCampaign(world, lc)) talk.Say(world, slot, t, SeeEnemyPlayer);
+        if (tc.Pending is null && HostilePlayer(world, talk, lc, target, tc) && !InCampaign(world, lc)) talk.Say(world, slot, t, SeeEnemyPlayer);
     }
 
     /// <summary>
@@ -319,8 +515,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
         if (InCampaign(world, lc) || tc.SlaveState == 1) return;
 
-        if (HostilePlayer(world, lc, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
-        else if (enemies == 0) talk.Say(world, slot, t, SeeNeutralSquad);
+        var target = world.Characters.IdOf(t);
+        if (HostilePlayer(world, talk, lc, target, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
+        else if (enemies == 0 || OtherClanEnemiesOnly(world, slot, tc)) talk.Say(world, slot, t, SeeNeutralSquad);
     }
 
     /// <summary>
@@ -383,11 +580,41 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     bool Allied(int a, int b) => a == b || data.Relations.Knows(a) && data.Relations.Knows(b) && data.Relations.IsAlly(a, b);
 
     /// <summary>
-    /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>).
+    /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>), or in <see cref="Player.PlayerMode.FreeClans"/>
+    /// a human target the looker's squad holds <see cref="MemoryTag.TempEnemy"/> on (so neutral-faction bosses such as Cat-Lon still fire event 66
+    /// when provoked without faction hostility).
     /// </summary>
-    bool HostilePlayer(World world, CharacterCold lc, CharacterCold tc) =>
-        OfPlayerFaction(world, tc) && data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction)
-        && data.Relations.IsHostile(lc.Faction, tc.Faction);
+    bool HostilePlayer(World world, DialogueSystem talk, CharacterCold lc, CharacterId target, CharacterCold tc)
+    {
+        if (!OfPlayerFaction(world, tc)) return false;
+
+        if (data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction) && data.Relations.IsHostile(lc.Faction, tc.Faction))
+            return true;
+
+        return world.Players.Mode == Player.PlayerMode.FreeClans && talk.Memory.HasShort(world, lc.SquadId, target, MemoryTag.TempEnemy);
+    }
+
+    /// <summary>
+    /// In <see cref="Player.PlayerMode.FreeClans"/>, whether every standing enemy <paramref name="slot"/> senses belongs to another human faction
+    /// than <paramref name="tc"/>'s, so lingering hostility towards another clan does not silence neutral-squad greetings (event 3) for a fresh clan.
+    /// </summary>
+    static bool OtherClanEnemiesOnly(World world, int slot, CharacterCold tc)
+    {
+        if (world.Players.Mode != Player.PlayerMode.FreeClans || !OfPlayerFaction(world, tc)) return false;
+        if (world.SystemOf<AggroSystem>()?.SensesOf(slot) is not { } senses) return false;
+
+        var table = world.Characters;
+        foreach (var e in senses.Entries)
+        {
+            if ((e.Tags & SenseTag.Enemy) == 0 || (e.Tags & SenseTag.Ko) != 0) continue;
+
+            var id = new CharacterId(e.Target, e.Generation);
+            if (!table.TryResolveNext(id, out int other) || table.Cold(other) is not { } oc) continue;
+            if (CharacterFacts.Down(oc) || oc.Medical is { Dead: true } || !oc.CarriedBy.IsNone) continue;
+            if (oc.Faction == tc.Faction || !OfPlayerFaction(world, oc)) return false;
+        }
+        return true;
+    }
 
     #endregion
 }

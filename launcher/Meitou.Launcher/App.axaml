@@ -49,8 +49,6 @@
       <SolidColorBrush x:Key="ButtonRimHover" Color="#4ad9ceb8" />
       <SolidColorBrush x:Key="ButtonRimPressed" Color="#59d9ceb8" />
       <SolidColorBrush x:Key="ButtonRimActive" Color="#b8c4a062" />
-      <SolidColorBrush x:Key="BronzeWash" Color="#33785e38" />
-      <SolidColorBrush x:Key="FaithfulWash" Color="#3d6c7a88" />
 
       <!-- Fallback rust plate surface (replaced with the tiled mirrored Kenshi rust ImageBrush by MeitouSkin) -->
       <RadialGradientBrush x:Key="PlateGlowFallback" Center="22%,0%" GradientOrigin="22%,0%" RadiusX="80%" RadiusY="65%">
@@ -611,6 +609,65 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
 
+    <!-- Graphics settings as the game's settings window draws them (SettingsCanvas): a card per setting, warmer for a feature that folds others -->
+    <Style Selector="Border.setting-card">
+      <Setter Property="Background" Value="#a6100e0c" />
+      <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="4,5,10,6" />
+    </Style>
+    <Style Selector="Border.setting-card:pointerover">
+      <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
+    </Style>
+    <Style Selector="Border.setting-card.feature">
+      <Setter Property="Background" Value="#b3241d13" />
+      <Setter Property="BorderBrush" Value="#5cc4a062" />
+    </Style>
+    <Style Selector="Border.setting-card Border.row">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Border.setting-card Border.features">
+      <Setter Property="Margin" Value="18,7,0,3" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Border.setting-card Border.features Border.row">
+      <Setter Property="Padding" Value="0,5" />
+    </Style>
+    <Style Selector="Border.setting-card TextBlock.name">
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Border.setting-card TextBlock.desc">
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
+
+    <!-- The game's Graphics tabs: text over a hairline, the active one underlined -->
+    <Style Selector="Border.tab-rule">
+      <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="ToggleButton.underline-tab">
+      <Setter Property="Foreground" Value="{StaticResource Quiet}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="12,5,12,6" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="PART_Line" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2">
+            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.underline-tab:pointerover">
+      <Setter Property="Foreground" Value="{StaticResource Main}" />
+    </Style>
+    <Style Selector="ToggleButton.underline-tab:checked">
+      <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
+    </Style>
+    <Style Selector="ToggleButton.underline-tab:checked /template/ Border#PART_Line">
+      <Setter Property="BorderBrush" Value="{StaticResource PaperLight}" />
+    </Style>
+
     <!-- Dark recessed tab track (.mt-tabs) -->
     <Style Selector="Border.tab-track">
       <Setter Property="Background" Value="{StaticResource TabTrackFill}" />
@@ -1159,9 +1216,10 @@
 
     <!-- On/off segmented toggle halves (Faithful | Meitou, Off | On): authentic forged plates, sunken with crisp rim when active -->
     <Style Selector="ToggleButton.half">
-      <Setter Property="MinHeight" Value="30" />
-      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="10,2" />
       <Setter Property="FontSize" Value="13" />
+      <Setter Property="CornerRadius" Value="2" />
     </Style>
     <Style Selector="ToggleButton.half:not(:checked)">
       <Setter Property="Foreground" Value="{StaticResource Quiet}" />
@@ -1171,23 +1229,13 @@
       <Setter Property="Opacity" Value="0.72" />
     </Style>
     <Style Selector="ToggleButton.half:checked, ToggleButton.half:checked:pointerover">
-      <Setter Property="BorderBrush" Value="{StaticResource BrassLight}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
       <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
     </Style>
     <Style Selector="ToggleButton.half:checked /template/ l|NineSliceSurface#PART_Surface, ToggleButton.half:checked:pointerover /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Source" Value="{DynamicResource ForgedSelectedBitmap}" />
-      <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonSelected}" />
-      <Setter Property="TintOverlay" Value="{StaticResource BronzeWash}" />
-      <Setter Property="TopHighlightOpacity" Value="0" />
-    </Style>
-    <Style Selector="ToggleButton.half.faithful:checked, ToggleButton.half.faithful:checked:pointerover">
-      <Setter Property="BorderBrush" Value="#9ea8b3" />
-      <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
-    </Style>
-    <Style Selector="ToggleButton.half.faithful:checked /template/ l|NineSliceSurface#PART_Surface, ToggleButton.half.faithful:checked:pointerover /template/ l|NineSliceSurface#PART_Surface">
       <Setter Property="Source" Value="{DynamicResource ForgedPressedBitmap}" />
-      <Setter Property="FallbackBrush" Value="#2e353d" />
-      <Setter Property="TintOverlay" Value="{StaticResource FaithfulWash}" />
+      <Setter Property="FallbackBrush" Value="#0e0b09" />
+      <Setter Property="TintOverlay" Value="#8c000000" />
       <Setter Property="TopHighlightOpacity" Value="0" />
     </Style>
 

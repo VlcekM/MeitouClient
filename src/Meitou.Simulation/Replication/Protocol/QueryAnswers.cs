@@ -11,12 +11,20 @@ public static class QueryAnswers
     const int MaxLines = 512;
 
     /// <summary>
-    /// Writes the Faction tab's two lists.
+    /// Writes the Faction tab's two lists and no Thieves Guild membership.
     /// </summary>
-    public static void WriteFactionInfo(WireWriter writer, IReadOnlyList<FactionInfoLine> contracts, IReadOnlyList<FactionInfoLine> events)
+    public static void WriteFactionInfo(WireWriter writer, IReadOnlyList<FactionInfoLine> contracts, IReadOnlyList<FactionInfoLine> events) =>
+        WriteFactionInfo(writer, contracts, events, thievesGuildMember: false);
+
+    /// <summary>
+    /// Writes the Faction tab's two lists, then whether the player is in the Thieves Guild (<see cref="Population.PopulationData.ThievesGuildMember(int)"/>).
+    /// </summary>
+    public static void WriteFactionInfo(WireWriter writer, IReadOnlyList<FactionInfoLine> contracts, IReadOnlyList<FactionInfoLine> events,
+        bool thievesGuildMember)
     {
         WriteLines(writer, contracts);
         WriteLines(writer, events);
+        writer.WriteByte(thievesGuildMember ? (byte)1 : (byte)0);
     }
 
     /// <summary>
@@ -24,6 +32,11 @@ public static class QueryAnswers
     /// </summary>
     public static (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events) ReadFactionInfo(WireReader reader) =>
         (ReadLines(reader), ReadLines(reader));
+
+    /// <summary>
+    /// Reads the Thieves Guild membership that follows the lists <see cref="ReadFactionInfo"/> read.
+    /// </summary>
+    public static bool ReadThievesGuildMember(WireReader reader) => reader.ReadByte() != 0;
 
     /// <summary>
     /// Writes a list of lines (at most <see cref="MaxLines"/>).

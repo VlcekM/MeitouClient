@@ -96,7 +96,7 @@ sealed class SimProfileWindow(GameHost host)
             .. TickProfile.PhaseNames,
             "outside ticks",
             .. OutsideParts,
-            .. world.Systems.Select(s => s.GetType().Name is var n && n.EndsWith("System", StringComparison.Ordinal) && n.Length > 6 ? n[..^6] : n),
+            .. world.Systems.Select(TickProfileText.SystemName),
             .. profile.Parts.Select(p => p.Name),
             "tick ahead",
         ];
@@ -190,10 +190,7 @@ sealed class SimProfileWindow(GameHost host)
     void PrintWindow(double seconds)
     {
         var inv = CultureInfo.InvariantCulture;
-        string Top(char kind, int count) => string.Join(", ",
-            _simWindowMs.Where(p => (p.Key[0] is '#' or '~' or '.' ? p.Key[0] : ' ') == kind && p.Value / _simWindowTicks >= 0.01)
-            .OrderByDescending(p => p.Value).Take(count)
-            .Select(p => string.Create(inv, $"{p.Key.TrimStart('#', '~', '.')} {p.Value / _simWindowTicks:0.00}")));
+        string Top(char kind, int count) => TickProfileText.Top(Listed(kind), _simWindowTicks, count);
         double tickMs = _simWindowMs.Where(p => p.Key[0] == '#').Sum(p => p.Value) / _simWindowTicks;
         Console.WriteLine(string.Create(inv, $"simprof   {host.Session.Simulation.Speed:0}x {_simWindowFrames / seconds:0} fps, ") +
             string.Create(inv, $"{_simWindowTicks / seconds:0} ticks/s, ") +
@@ -209,6 +206,14 @@ sealed class SimProfileWindow(GameHost host)
             string.Create(inv, $"awake bodies {(double)_simWindowAwake / _simWindowFrames:0}, ") +
             string.Create(inv, $"stepping {100.0 * _simWindowStepping / _simWindowFrames:0}% of frames"));
     }
+
+    /// <summary>
+    /// The window's entries of one list by their key's prefix (<paramref name="kind"/>: '#' phase, '~' slow world, '.' part, ' ' system), named
+    /// without it.
+    /// </summary>
+    IEnumerable<(string Name, double Ms)> Listed(char kind) => _simWindowMs
+        .Where(p => (p.Key[0] is '#' or '~' or '.' ? p.Key[0] : ' ') == kind)
+        .Select(p => (p.Key.TrimStart('#', '~', '.'), p.Value));
 
     /// <summary>
     /// Starts the next window at <paramref name="now"/>.

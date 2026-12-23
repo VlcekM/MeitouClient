@@ -2,8 +2,8 @@ namespace Meitou.Simulation.Replication;
 
 /// <summary>
 /// The encoded units of a list of characters, in slot order: what one send holds of a zone (or of a faction's revealed sneakers, or of the characters
-/// an overlay singles out), kept to diff the next send against and to write a keyframe from. It owns its bytes: nothing of the snapshots it was made
-/// from outlives <see cref="CharSetBuilder"/>. A character's blob is each unit's length (a varint) and bytes in table order; the one shared unit
+/// an overlay singles out), kept to diff the next send against and to write a keyframe from. The bytes are immutable across sends.
+/// A character's blob is each unit's length (a varint) and bytes in table order. The one shared unit
 /// (<see cref="CharacterUnit.Shared"/>) is not in the blob but in <see cref="Shared"/>.
 /// </summary>
 internal sealed class CharSet
@@ -11,7 +11,7 @@ internal sealed class CharSet
     /// <summary>
     /// A set of no characters.
     /// </summary>
-    public static CharSet Empty(UnitTable table) => new(table, [], [0], [], null, []);
+    public static CharSet Empty(UnitTable table) => table.EmptySet;
 
     /// <summary>
     /// The units the blobs are made of.
@@ -24,14 +24,19 @@ internal sealed class CharSet
     public CharacterId[] Ids { get; }
 
     /// <summary>
-    /// Where each character's blob starts in <see cref="Data"/>, then where the last one ends.
+    /// Characters per immutable block. Amortizes array headers in busy zones while a moving character only replaces its own block.
     /// </summary>
-    readonly int[] _starts;
+    internal const int BlockSize = 4;
 
     /// <summary>
-    /// The blobs.
+    /// Byte offset of each character within its block.
     /// </summary>
-    public byte[] Data { get; }
+    internal int[] Starts { get; }
+
+    /// <summary>
+    /// Immutable blocks in slot order. No block holds a reference to the previous send.
+    /// </summary>
+    public byte[][] Data { get; }
 
     /// <summary>
     /// For each character the bytes of the shared unit (null without one).
@@ -39,10 +44,22 @@ internal sealed class CharSet
     public byte[]?[]? Shared { get; }
 
     /// <summary>
+    /// The snapshot objects the characters were encoded from; cleared once a newer send supersedes this one so paced clients do not pin old
+    /// snapshots in gen2.
+    /// </summary>
+    CharacterSnapshot[]? _sources;
+
+    /// <summary>
     /// The snapshot objects the characters were encoded from. Never read: only compared, to tell that a snapshot the publish gave again (a far
     /// character the cadence skipped, <c>WorldPublish.Fresh</c>) is the one encoded before, and so has the same bytes.
     /// </summary>
-    public CharacterSnapshot[] Sources { get; }
+    public CharacterSnapshot[] Sources => _sources ?? [];
+
+    /// <summary>
+    /// Drops the reference to <see cref="_sources"/> once this set is no longer the immediate previous send (a shared <see cref="Again"/> copy keeps
+    /// its own field reference intact).
+    /// </summary>
+    internal void DetachSources() => _sources = null;
 
     /// <summary>
     /// Whether the set was made from the set of the publish just before, so a snapshot object in both is the same character unchanged
@@ -53,13 +70,14 @@ internal sealed class CharSet
     /// <summary>
     /// A set made by <see cref="CharSetEncoder"/>.
     /// </summary>
-    public CharSet(UnitTable table, CharacterId[] ids, int[] starts, byte[] data, byte[]?[]? shared, CharacterSnapshot[] sources, bool continues = false)
+    public CharSet(UnitTable table, CharacterId[] ids, int[] starts, byte[][] data, byte[]?[]? shared, CharacterSnapshot[] sources,
+        bool continues = false)
     {
         Continues = continues;
-        Sources = sources;
+        _sources = sources;
         Table = table;
         Ids = ids;
-        _starts = starts;
+        Starts = starts;
         Data = data;
         Shared = shared;
     }
@@ -70,17 +88,47 @@ internal sealed class CharSet
     public int Count => Ids.Length;
 
     /// <summary>
-    /// The blob of character <paramref name="index"/> (the shared unit not in it).
+    /// Whether the set holds exactly <paramref name="characters"/>: the same snapshot objects (<see cref="Sources"/>) with the same ids, in the same
+    /// order, so a set of them made from this one copies every blob of it in turn.
     /// </summary>
-    public ReadOnlySpan<byte> Blob(int index) => Data.AsSpan(_starts[index], _starts[index + 1] - _starts[index]);
+    public bool Holds(IReadOnlyList<CharacterSnapshot> characters)
+    {
+        if (characters.Count != Count || Sources.Length < Count) return false;
+
+        for (int i = 0; i < Count; i++)
+        {
+            if (!ReferenceEquals(Sources[i], characters[i]) || Ids[i] != characters[i].Id) return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
-    /// Finds where each unit of character <paramref name="index"/> is: its start in <see cref="Data"/> and its length (the shared unit has the length of
+    /// The set <see cref="CharSetEncoder.Encode"/> makes of this set's own characters from this set (<see cref="Holds"/>): the same ids, blobs,
+    /// shared bytes and sources, made from the set just before (<see cref="Continues"/>). It shares this set's arrays, which no set changes.
+    /// </summary>
+    public CharSet Again() => new(Table, Ids, Starts, Data, Shared, Sources, continues: true);
+
+    /// <summary>
+    /// The blob of character <paramref name="index"/> (the shared unit not in it).
+    /// </summary>
+    public ReadOnlySpan<byte> Blob(int index)
+    {
+        var block = Data[index / BlockSize];
+        int next = index + 1;
+        int end = next == Count || next % BlockSize == 0 ? block.Length : Starts[next];
+
+        return block.AsSpan(Starts[index], end - Starts[index]);
+    }
+
+    /// <summary>
+    /// Finds where each unit of character <paramref name="index"/> is: its start in the block and its length (the shared unit has the length of
     /// its own bytes and a start of -1).
     /// </summary>
     public void Locate(int index, Span<int> starts, Span<int> lengths)
     {
-        int at = _starts[index];
+        var blob = Data[index / BlockSize];
+        int at = Starts[index];
 
         for (int u = 0; u < Table.Units.Length; u++)
         {
@@ -96,7 +144,7 @@ internal sealed class CharSet
 
             do
             {
-                b = Data[at++];
+                b = blob[at++];
                 length |= (b & 0x7F) << shift;
                 shift += 7;
             }
@@ -111,7 +159,7 @@ internal sealed class CharSet
     /// The bytes of unit <paramref name="unit"/> of character <paramref name="index"/> once <see cref="Locate"/> found them.
     /// </summary>
     public ReadOnlySpan<byte> Unit(int index, int unit, ReadOnlySpan<int> starts, ReadOnlySpan<int> lengths) =>
-        starts[unit] < 0 ? Shared![index] : Data.AsSpan(starts[unit], lengths[unit]);
+        starts[unit] < 0 ? Shared![index] : Data[index / BlockSize].AsSpan(starts[unit], lengths[unit]);
 }
 
 /// <summary>
@@ -120,7 +168,7 @@ internal sealed class CharSet
 internal static class CharSetEncoder
 {
     /// <summary>
-    /// The blobs of the set being made.
+    /// Scratch for one block of character blobs.
     /// </summary>
     [ThreadStatic]
     static WireWriter? s_data;
@@ -132,55 +180,88 @@ internal static class CharSetEncoder
     static WireWriter? s_unit;
 
     /// <summary>
-    /// The set of <paramref name="characters"/> (in slot order) as <paramref name="table"/>'s units; it owns its bytes. A character that is the same
-    /// snapshot object as in <paramref name="unchanged"/> (the set of the publish just before, or null) is not encoded again: its bytes are copied.
+    /// Keeps identical bytes from the previous send. Only consecutive zone publishes can also trust snapshot identity and skip encoding.
     /// </summary>
-    public static CharSet Encode(UnitTable table, WireTables tables, IReadOnlyList<CharacterSnapshot> characters, CharSet? unchanged = null)
+    public static CharSet Encode(UnitTable table, WireTables tables, IReadOnlyList<CharacterSnapshot> characters,
+        CharSet? previous = null, bool consecutive = false)
     {
-        if (characters.Count == 0) return CharSet.Empty(table);
+        int count = characters.Count;
+        if (count == 0) return CharSet.Empty(table);
+        if (previous?.Table != table) previous = null;
 
-        var data = s_data ??= new WireWriter(16384);
+        bool trust = consecutive && previous is not null && previous.Sources.Length == previous.Count;
+        if (trust && previous!.Holds(characters)) return previous.Again();
+
+        var data = s_data ??= new WireWriter(1024);
         var unit = s_unit ??= new WireWriter(1024);
-        data.Reset();
-
-        var ids = new CharacterId[characters.Count];
-        var starts = new int[characters.Count + 1];
-        var shared = table.SharedIndex < 0 ? null : new byte[characters.Count][];
-        var sources = new CharacterSnapshot[characters.Count];
+        var ids = IdsOf(characters, previous);
+        var starts = previous?.Count == count ? previous.Starts : new int[count];
+        var blocks = new byte[(count + CharSet.BlockSize - 1) / CharSet.BlockSize][];
+        byte[]?[]? shared = table.SharedIndex < 0 ? null : new byte[count][];
+        var sources = new CharacterSnapshot[count];
         int before = 0;
 
-        for (int i = 0; i < characters.Count; i++)
+        for (int block = 0; block < blocks.Length; block++) blocks[block] = EncodeBlock(block);
+
+        return new CharSet(table, ids, starts, blocks, shared, sources, continues: trust);
+
+        byte[] EncodeBlock(int block)
         {
-            var c = characters[i];
-            (ids[i], starts[i], sources[i]) = (c.Id, data.Length, c);
+            data.Reset();
+            int first = block * CharSet.BlockSize;
+            int end = Math.Min(count, first + CharSet.BlockSize);
+            for (int i = first; i < end; i++)
+            {
+                var c = characters[i];
+                sources[i] = c;
 
-            int same = unchanged is null ? -1 : Find(unchanged, c, ref before);
-            if (same >= 0) CopyCharacter(unchanged!, same, data, shared, i);
-            else EncodeCharacter(table, tables, c, data, unit, shared, i);
+                // Offsets usually survive movement. Copy before the first change so older deltas and keyframes keep their layout.
+                if (starts[i] != data.Length)
+                {
+                    if (ReferenceEquals(starts, previous?.Starts)) starts = (int[])starts.Clone();
+                    starts[i] = data.Length;
+                }
+
+                int same = trust ? Find(previous!, c, ref before) : -1;
+                if (same < 0) EncodeCharacter(table, tables, c, data, unit, shared, i);
+                else
+                {
+                    data.WriteBytes(previous!.Blob(same));
+                    if (shared is not null) shared[i] = previous.Shared![same];
+                }
+            }
+
+            var held = previous is not null && block < previous.Data.Length ? previous.Data[block] : null;
+            return held is not null && data.Written.SequenceEqual(held) ? held : data.ToArray();
         }
-
-        starts[^1] = data.Length;
-        return new CharSet(table, ids, starts, data.ToArray(), shared, sources, continues: unchanged is not null);
     }
 
     /// <summary>
-    /// Where <paramref name="c"/> is in <paramref name="previous"/> if that holds this very snapshot object (-1 otherwise); <paramref name="from"/>
-    /// walks the set, which is in slot order like the characters asked for.
+    /// Shares the immutable id list while membership and generations are unchanged.
+    /// </summary>
+    static CharacterId[] IdsOf(IReadOnlyList<CharacterSnapshot> characters, CharSet? previous)
+    {
+        if (previous?.Count == characters.Count)
+        {
+            int same = 0;
+            while (same < characters.Count && characters[same].Id == previous.Ids[same]) same++;
+            if (same == characters.Count) return previous.Ids;
+        }
+
+        var ids = new CharacterId[characters.Count];
+        for (int i = 0; i < ids.Length; i++) ids[i] = characters[i].Id;
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Finds a snapshot object carried over from the previous publish in slot order. A reused slot must also match generation.
     /// </summary>
     static int Find(CharSet previous, CharacterSnapshot c, ref int from)
     {
         while (from < previous.Count && previous.Ids[from].Slot < c.Id.Slot) from++;
 
-        return from < previous.Count && ReferenceEquals(previous.Sources[from], c) && previous.Ids[from] == c.Id ? from : -1;
-    }
-
-    /// <summary>
-    /// Appends the blob of character <paramref name="index"/> of another set.
-    /// </summary>
-    static void CopyCharacter(CharSet from, int index, WireWriter data, byte[]?[]? shared, int into)
-    {
-        data.WriteBytes(from.Blob(index));
-        if (shared is not null) shared[into] = from.Shared![index];
+        return from < previous.Count && previous.Ids[from] == c.Id && ReferenceEquals(previous.Sources[from], c) ? from : -1;
     }
 
     /// <summary>
@@ -188,11 +269,19 @@ internal static class CharSetEncoder
     /// </summary>
     static void EncodeCharacter(UnitTable table, WireTables tables, CharacterSnapshot c, WireWriter data, WireWriter unit, byte[]?[]? shared, int index)
     {
-        for (int u = 0; u < table.Units.Length; u++)
+        var units = table.Units;
+        int sharedIndex = table.SharedIndex;
+        for (int u = 0; u < units.Length; u++)
         {
-            if (u == table.SharedIndex)
+            if (u == sharedIndex)
             {
-                shared![index] = table.Units[u].Shared!(c);
+                shared![index] = units[u].Shared!(c);
+                continue;
+            }
+
+            if (units[u].IsDefault is { } isDefault && isDefault(c))
+            {
+                data.WriteBytes(table.FramedDefaultOf(u));
                 continue;
             }
 

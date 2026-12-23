@@ -20,13 +20,14 @@ public sealed class NavGateRegions : IGateRegions
     /// </summary>
     readonly NavWorld _world;
     /// <summary>
-    /// The code written into each labelled face, by polygon key; a face not in it has none.
+    /// The code written into each labelled face, per loaded zone slot (null when a zone has no labelled faces; 0 for an unlabelled face).
     /// </summary>
-    readonly Dictionary<long, int> _codes;
+    readonly int[]?[] _codes;
     /// <summary>
-    /// The interior polygons' codes, their buildings' (<see cref="GateInteriorCodes"/>).
+    /// The interior polygons' codes, their buildings' (<see cref="GateInteriorCodes"/>), per loaded zone slot starting at
+    /// <see cref="ZoneNavMesh.InteriorStart"/> and encoded as <c>code + 2</c> (0: unmapped).
     /// </summary>
-    readonly Dictionary<long, int> _inside;
+    readonly int[]?[] _inside;
     /// <summary>
     /// The gates' side points, by building.
     /// </summary>
@@ -35,7 +36,7 @@ public sealed class NavGateRegions : IGateRegions
     /// <summary>
     /// Wraps a pass's result.
     /// </summary>
-    NavGateRegions(NavWorld world, Dictionary<long, int> codes, Dictionary<long, int> inside, IReadOnlyList<GateSide> sides,
+    NavGateRegions(NavWorld world, int[]?[] codes, int[]?[] inside, IReadOnlyList<GateSide> sides,
             IReadOnlyList<GateLink> gates, IReadOnlyList<string> log)
     {
         _world = world;
@@ -65,7 +66,13 @@ public sealed class NavGateRegions : IGateRegions
     {
         if (!GateFaces.TryFace(_world, at, out var face)) return -1;
 
-        return _inside.TryGetValue(face.Key, out int code) ? code : GateFaces.CodeOf(_world, _codes, face);
+        if ((uint)face.Zone < (uint)_inside.Length && _inside[face.Zone] is { } insideZone)
+        {
+            int idx = face.Polygon - _world.Mesh(face.Zone).InteriorStart;
+            if ((uint)idx < (uint)insideZone.Length && insideZone[idx] is > 0 and var encoded) return encoded - 2;
+        }
+
+        return GateFaces.CodeOf(_world, _codes, face);
     }
 
     /// <summary>
@@ -73,13 +80,25 @@ public sealed class NavGateRegions : IGateRegions
     /// (<see cref="ZoneNavMesh.GateSides"/>), by zone (X, then Z) and then as gathered, each building once. The connection tests keep
     /// <paramref name="footprint"/> clear: the default race's <c>pathfind footprint radius</c> (<c>FUN_1402ef4a0</c>).
     /// </summary>
-    public static NavGateRegions Label(NavWorld world, float footprint = GateCodeFlood.DefaultFootprint)
+    public static NavGateRegions Label(NavWorld world, float footprint = GateCodeFlood.DefaultFootprint) => Label(world, footprint, null);
+
+    /// <summary>
+    /// <see cref="Label(NavWorld, float)"/> whose connection tests take the answers <paramref name="connections"/> still holds from earlier
+    /// labellings and leave it this one's (null: every test is searched for). The codes are the same either way.
+    /// </summary>
+    internal static NavGateRegions Label(NavWorld world, float footprint, GateConnectionMemo? connections)
     {
         var gates = GatesOf(world);
-        if (gates.Count == 0) return new NavGateRegions(world, [], GateInteriorCodes.Of(world, []), [], [], []);
+        connections?.Begin(footprint);
+        if (gates.Count == 0)
+        {
+            connections?.End();
+            return new NavGateRegions(world, [], GateInteriorCodes.Of(world, []), [], [], []);
+        }
 
-        var pass = new GateCodePass(world, gates, footprint);
+        var pass = new GateCodePass(world, gates, footprint, connections);
         pass.Run();
+        connections?.End();
         var links = gates.Select((g, i) => new GateLink(g.Building, [pass.First[i], pass.Second[i]])).ToList();
         return new NavGateRegions(world, pass.Codes, GateInteriorCodes.Of(world, pass.Codes), gates, links, pass.Log);
     }

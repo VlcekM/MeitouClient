@@ -97,6 +97,7 @@ public sealed partial class CombatSystem
         // update); only a hit, knock-out or kill applied earlier this tick takes the swing away from its attacker. It carries its technique, and
         // touches the attacker's swing only while that is still the one.
         if (aSlot.CancelTick == now) return;
+        if (world.Players.Sparring.Opponent(a) is { } opponent && (opponent != d || table.Cold(d)?.Medical?.Incapacitated == true)) return;
 
         bool live = aSlot.AttackSeq == seq && aSlot.AttackTech >= 0;
         var ac = table.Cold(a);
@@ -270,6 +271,10 @@ public sealed partial class CombatSystem
         if (medical.Incapacitated) Sound(world, SoundKind.Down, d, a, prev[d].Position, fatal: death);
 
         BlowConsequences(world, a, d, ac, dc, medical, death, defenderWasDown);
+        float dealt = damage.Cut + damage.Blunt + damage.Pierce + damage.ExtraStun;
+        bool newlyDown = (!wasIncapacitated && medical.Incapacitated) || (wasAlive && death);
+        world.Players.BossClaims.RecordHit(world, ac.Faction, table.IdOf(d), dealt, newlyDown);
+        if (newlyDown && ac.IsPlayer && dc.IsPlayer) world.Players.Wars.RecordCasualty(world, ac.Faction, dc.Faction);
         Record(now, a, d, blow, BlowOutcome.Hit, part, damage, knockout, death);
         if (observe && part >= 0)
         {
@@ -401,6 +406,8 @@ public sealed partial class CombatSystem
     void BlowConsequences(World world, int a, int d, CharacterCold ac, CharacterCold dc, MedicalState medical, bool death, bool defenderWasDown)
     {
         var table = world.Characters;
+        if (world.Players.Sparring.Opponent(a) == d) return;
+
         Crimes?.Hit(world, a, d, defenderWasDown);
         if (!medical.Incapacitated)
         {
@@ -574,8 +581,9 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The clip of a hit's reaction (<see cref="Stagger"/>): a light hit while a stumble plays changes nothing; else the swing and reaction are
-    /// cancelled and a stumble clip, when one is picked, holds the character until it ends.
+    /// The clip of a hit's reaction (<see cref="Stagger"/>, <c>FUN_1404391f0</c> / <c>FUN_140665490</c>): a light hit while a stumble plays changes
+    /// nothing; a picked stumble clip cancels the swing and reaction and holds the character until the clip ends; without a clip (every animal, or
+    /// when no clip fits) the swing and reaction continue and only an active state-6 wait is overwritten with <see cref="CombatTuning.InterruptPause"/>.
     /// </summary>
     void HitReaction(World world, ref CombatSlot dSlot, int d, CharacterCold dc, bool heavy, int now, ulong counter)
     {
@@ -583,14 +591,14 @@ public sealed partial class CombatSystem
         dSlot.HitHeavy = heavy && !stumbling;
         if (stumbling && !heavy) return;
 
-        dSlot.AttackTech = -1;
-        dSlot.CancelTick = now;
-        dSlot.NextBlow = 0;
-        dSlot.ReactTech = -1;
         string? part = dSlot.HitPart >= 0 && dSlot.HitPart < dc.Medical!.Parts.Count ? dc.Medical.Parts[dSlot.HitPart].Template.StringId : null;
         float roll = CombatRolls.Float(world.Seed, Rng.Key(world.Characters.IdOf(d)), CombatRoll.Stumble, counter);
         if (part is not null && StumbleChooser?.Invoke(dc, part, dSlot.HitHeavy, dSlot.HitBehind ? 1 : 0, roll) is { } clip)
         {
+            dSlot.AttackTech = -1;
+            dSlot.CancelTick = now;
+            dSlot.NextBlow = 0;
+            dSlot.ReactTech = -1;
             dSlot.StumbleClip = clip.Clip;
             dSlot.StumbleStart = now;
             dSlot.BreakOutTick = now + Math.Max(1, (int)MathF.Round(CombatTuning.BreakOutSeconds / world.TickSeconds));
@@ -601,9 +609,12 @@ public sealed partial class CombatSystem
             dc.StaggeredUntil = dSlot.StunUntil;
             dSlot.ReadyTick = Math.Max(dSlot.ReadyTick, dSlot.StunUntil);
         }
-        else
+        else if (dSlot.AttackTech < 0 && dSlot.ReactTech < 0 && now < dSlot.PauseUntil)
         {
-            dSlot.ReadyTick = Math.Max(dSlot.ReadyTick, now + (int)MathF.Ceiling(CombatTuning.InterruptPause / world.TickSeconds));
+            // FUN_140665490 writes deadTimer = calculateDeadTime(4) (0.2 s) without arming +0x144, so it only overwrites an active state-6 wait.
+            int until = now + PauseTicks(CombatTuning.InterruptPause, world.TickSeconds);
+            dSlot.ReadyTick = until;
+            dSlot.PauseUntil = until;
         }
     }
 
@@ -612,13 +623,14 @@ public sealed partial class CombatSystem
     /// knock-out swing start over, and a walk asks for a new path from where the hit left it. What each task keeps of its progress (a lock's pick
     /// time, a site's or a machine's work) stays with its object.
     /// </summary>
-    static void Restart(CharacterTable table, int slot, CharacterCold cold)
+    internal static void Restart(CharacterTable table, int slot, CharacterCold cold)
     {
         ref var n = ref table.Next[slot];
         n.TaskTime = 0;
         cold.LiftTime = -1;
         if ((n.Flags & (ushort)MoveFlags.AnyPath) == 0) return;
 
+        Movement.MovementSystem.FreezeRoadProgress(in n, cold);
         n.Flags = (ushort)((n.Flags & ~(ushort)MoveFlags.AnyPath) | (ushort)MoveFlags.NeedPath);
         n.PathCursor = 0;
         cold.PathRequest = 0;
@@ -646,31 +658,34 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// The XP of a blow for both sides: the attacker's weapon skill (or unarmed) and strength, the defender's defence and toughness by the damage
-    /// it took. The opponent's skill is a rating (<c>FUN_1408c6980</c>, <b>Observed</b>): the attacker's events read the defender's defence
-    /// rating without the guard term (<c>FUN_140886290(x, 0)</c>), the defender's the attacker's attack rating (<c>FUN_140884ee0</c>).
+    /// it took. Both sides' own and opponent skills are effective ratings (<c>FUN_1408c6980</c>, <b>Verified</b>): attack uses
+    /// <c>FUN_140884ee0</c> and defence uses <c>FUN_140886290(x, 0)</c> without the guard term.
     /// </summary>
     void GainCombatXp(World world, int a, int d, CharacterCold attacker, CharacterCold defender, XpEvent attackerEvent, XpEvent? defenderEvent,
         float damageTaken = 0)
     {
         var af = attacker.Fighter!;
         var df = defender.Fighter!;
+        float aAttack = AttackRating(world, a, attacker, af);
+        float dDefence = DefenceRating(world, d, defender, df, guard: false);
         float aStrength = StrengthFactor(attacker, af);
         var attackerWeapon = af.Unarmed ? StatsEnumerated.None : af.Weapon!.Skill;
-        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, DefenceRating(world, d, defender, df, guard: false),
-            aStrength);
+        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, dDefence, aStrength, damageTaken: 0,
+            ownSkill: aAttack);
         if (defenderEvent is not { } ev) return;
 
         float dStrength = StrengthFactor(defender, df);
         var weaponStat = df.Unarmed || ev == XpEvent.HitTaken ? StatsEnumerated.None : df.Weapon!.Skill;
-        _xp.Combat(defender.Stats!, defender.Race!, ev, df.Unarmed, weaponStat, AttackRating(world, a, attacker, af), dStrength, damageTaken);
+        _xp.Combat(defender.Stats!, defender.Race!, ev, df.Unarmed, weaponStat, aAttack, dStrength, damageTaken, ownSkill: dDefence);
     }
 
     /// <summary>
-    /// The strength XP factor of a fighter: 1 - encumbrance unarmed, else its weapon's weight against its strength.
+    /// The strength XP factor of a fighter: 1 - encumbrance unarmed, else its weapon's combat weight (<see cref="WeaponStats.CombatWeight"/>)
+    /// against its strength.
     /// </summary>
     float StrengthFactor(CharacterCold c, Fighter f) => f.Unarmed
         ? 1 - f.EncumbranceFactor
-        : _xp.WeaponWeightStrengthFactor(f.Weapon!.Stats.Weight, c.Stats![StatsEnumerated.Strength],
+        : _xp.WeaponWeightStrengthFactor(f.Weapon!.Stats.CombatWeight, c.Stats![StatsEnumerated.Strength],
             c.Medical!.StatMultiplier(StatsEnumerated.Strength));
 
     #endregion

@@ -14,11 +14,10 @@ namespace Meitou.Simulation.Saving;
 /// <c>consumption amount-&lt;k&gt;</c>, a farm's keys) and its items in the INVENTORY_STATE the building lists (sections <c>in1</c>, <c>in2</c>, ... and
 /// <c>out</c>); a machine is read back from them when its town registers and the machine is made (<see cref="Restore"/>). The machine of a
 /// building's layout object (a refinery, hydroponic farm or battery bank inside a house) uses its own entry the same way, matched by record and
-/// position (<see cref="SavedPieces"/>), a battery bank's <c>batterycharge</c> with it. An object with no entry saves nothing: the original makes
-/// that interior again from its layout (its zone has no file, the house's interior was not serialised, or it is a ruin, <see cref="RuinSave"/>),
-/// so its objects start new, a battery
-/// bank empty. A machine whose building has no state record in the save keeps Meitou-only keys on CAMERA, which older Meitou
-/// saves wrote for every town machine: <c>meitou tm&lt;i&gt;</c> (the building's run-time key), <c>meitou tm&lt;i&gt; out</c>
+/// position (<see cref="SavedPieces"/>), a battery bank's <c>batterycharge</c> with it; a machine that is no longer as it was made has its house's
+/// interior written for it (<see cref="InteriorSave"/>). An object with no entry saves nothing: its interior is made again from the layout, so its
+/// objects start new, a battery bank empty. A machine whose building has no state record in the save keeps Meitou-only keys on CAMERA, which older
+/// Meitou saves wrote for every town machine: <c>meitou tm&lt;i&gt;</c> (the building's run-time key), <c>meitou tm&lt;i&gt; out</c>
 /// (progress, float),
 /// <c>meitou tm&lt;i&gt; outn</c> (output items, int), <c>meitou tm&lt;i&gt; st</c> (status, int),
 /// <c>meitou tm&lt;i&gt; in&lt;k&gt;</c> (items of input k, int) and <c>meitou tm&lt;i&gt; lv&lt;k&gt;</c> (its level, float); a farm's the farm keys
@@ -105,13 +104,14 @@ public static class TownMachineSave
     /// (<c>power on</c>, <c>batterycharge</c>; <c>FUN_1402a1750</c>); nothing from an entry of a zone that loads fresh.
     /// </summary>
     public static Action<TownLayoutBuilding, Machine> PieceRestorer(SaveGame save, ItemFactory factory) =>
-        PieceRestorer(save, factory, null, null);
+        PieceRestorer(save, factory, null, null, null);
 
     /// <summary>
-    /// <see cref="PieceRestorer(SaveGame, ItemFactory)"/>, also restoring stolen marks on the machine's storage before snapshotting it as loaded.
+    /// <see cref="PieceRestorer(SaveGame, ItemFactory)"/>, also restoring stolen marks on the machine's storage before snapshotting it as loaded, and
+    /// with <paramref name="production"/> a bench's queue.
     /// </summary>
-    internal static Action<TownLayoutBuilding, Machine> PieceRestorer(SaveGame save, ItemFactory factory, Action<Machine>? noteOwners,
-        IReadOnlyList<Data.Gameplay.FactionData>? factions)
+    internal static Action<TownLayoutBuilding, Machine> PieceRestorer(SaveGame save, ItemFactory factory, ProductionSystem? production,
+        Action<Machine>? noteOwners, IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         SavedPieces? pieces = null;
         return (piece, m) =>
@@ -119,7 +119,7 @@ public static class TownMachineSave
             pieces ??= new SavedPieces(save);
             if (pieces.Of(piece) is not { Fresh: false } entry) return;
 
-            Restore(m, (entry.Zone, entry.Instance, entry.State), factory, noteOwners, factions);
+            Restore(m, (entry.Zone, entry.Instance, entry.State), factory, production, noteOwners, factions);
             if (entry.State is { } state && m.Data.IsBattery) ReadBattery(state, m);
         };
     }
@@ -138,30 +138,36 @@ public static class TownMachineSave
     /// <see cref="Restore"/> from the zones' instances (indexed at the first call).
     /// </summary>
     public static Action<TownBuilding, Machine> Restorer(SaveGame save, ItemFactory factory) =>
-        Restorer(save, factory, null, null);
+        Restorer(save, factory, null, null, null);
 
     /// <summary>
-    /// <see cref="Restorer(SaveGame, ItemFactory)"/>, also restoring stolen marks on the machine's storage before snapshotting it as loaded.
+    /// <see cref="Restorer(SaveGame, ItemFactory)"/>, also restoring stolen marks on the machine's storage before snapshotting it as loaded, and with
+    /// <paramref name="production"/> a bench's queue.
     /// </summary>
-    internal static Action<TownBuilding, Machine> Restorer(SaveGame save, ItemFactory factory, Action<Machine>? noteOwners,
-        IReadOnlyList<Data.Gameplay.FactionData>? factions)
+    internal static Action<TownBuilding, Machine> Restorer(SaveGame save, ItemFactory factory, ProductionSystem? production,
+        Action<Machine>? noteOwners, IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         Dictionary<string, (SaveZone Zone, FcsInstance Instance, FcsRecord? State)>? instances = null;
         return (building, m) =>
         {
             instances ??= Instances(save);
-            if (instances.TryGetValue(building.Key, out var placed)) Restore(m, placed, factory, noteOwners, factions);
+            if (instances.TryGetValue(building.Key, out var placed)) Restore(m, placed, factory, production, noteOwners, factions);
         };
     }
 
     /// <summary>
-    /// A town machine takes its building's saved state: the production keys of its GAMESTATE_BUILDING and the items of the INVENTORY_STATE its
-    /// instance lists.
+    /// A town machine takes its building's saved state: the production keys of its GAMESTATE_BUILDING (with <paramref name="production"/> a bench's
+    /// queue, bound before its sections take their items) and the items of the INVENTORY_STATE its instance lists.
     /// </summary>
     static void Restore(Machine m, (SaveZone Zone, FcsInstance Instance, FcsRecord? State) placed, ItemFactory factory,
-        Action<Machine>? noteOwners, IReadOnlyList<Data.Gameplay.FactionData>? factions)
+        ProductionSystem? production, Action<Machine>? noteOwners, IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
-        if (placed.State is { } state) MachineSave.ReadProduction(state, m);
+        if (placed.State is { } state)
+        {
+            MachineSave.ReadProduction(state, m);
+            if (production is not null) MachineSave.ReadCraft(state, m, production);
+        }
+
         if (MachineSave.ListedInventory(placed.Zone.File, placed.Instance) is not { } inventory) return;
 
         MachineSave.PutItems(m, SaveInventory.Read(placed.Zone.File, inventory), factory);

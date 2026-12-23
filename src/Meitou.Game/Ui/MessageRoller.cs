@@ -14,9 +14,14 @@ sealed class MessageRoller(PlayerInterface player)
     const float NoticeHoldSeconds = 4, NoticeFadeRate = 3;
 
     /// <summary>
-    /// The messages waiting for the panel, each with whether it is an error.
+    /// Seconds to read an operator's server announcement before it fades.
     /// </summary>
-    readonly Queue<(string Text, bool Error)> _noticeQueue = new();
+    const float AnnouncementHoldSeconds = 10;
+
+    /// <summary>
+    /// The messages waiting for the panel, with their error styling and hold time.
+    /// </summary>
+    readonly Queue<(string Text, bool Error, float Hold)> _noticeQueue = new();
 
     /// <summary>
     /// The message shown; null when none is.
@@ -56,13 +61,13 @@ sealed class MessageRoller(PlayerInterface player)
     /// <summary>
     /// Logs the message and queues its line for the panel (<see cref="PlayerInterface.Notice"/>), unless the same text is already queued or showing.
     /// </summary>
-    internal void QueueNotice(string text, bool error, string? logText)
+    internal void QueueNotice(string text, bool error, string? logText, bool announcement = false)
     {
         string line = Loc.Tr(text).ReplaceLineEndings(" ");
         player.DialogueLog.LogMessage("", logText?.ReplaceLineEndings(" ") ?? line, MessageTone.System);
         if (IsQueuedOrShown(line)) return;
 
-        _noticeQueue.Enqueue((line, error));
+        _noticeQueue.Enqueue((line, error, announcement ? AnnouncementHoldSeconds : NoticeHoldSeconds));
     }
 
     /// <summary>
@@ -73,7 +78,7 @@ sealed class MessageRoller(PlayerInterface player)
     {
         if (_notice is { } shown && shown.Text == line) return true;
 
-        foreach (var (queued, _) in _noticeQueue)
+        foreach (var (queued, _, _) in _noticeQueue)
             if (queued == line) return true;
 
         return false;
@@ -90,7 +95,7 @@ sealed class MessageRoller(PlayerInterface player)
         if (_notice is null)
         {
             if (_noticeQueue.TryDequeue(out var next))
-                (_notice, _noticeHold, _noticeAlpha) = (next, NoticeHoldSeconds, 1);
+                (_notice, _noticeHold, _noticeAlpha) = ((next.Text, next.Error), next.Hold, 1);
             return;
         }
 
@@ -98,16 +103,19 @@ sealed class MessageRoller(PlayerInterface player)
     }
 
     /// <summary>
-    /// The shown message in the game's <c>Kenshi_MessagePanel</c> layout, placed where the HUD's <c>MessagePanel</c> is; it never takes the mouse.
+    /// The shown message in the game's <c>Kenshi_MessagePanel</c> layout, placed where the HUD's <c>MessagePanel</c> is (shifted below
+    /// <paramref name="minY"/> so it never overlaps active top banners); it never takes the mouse.
     /// </summary>
-    internal void AddNotice(List<UiControl> controls)
+    internal void AddNotice(List<UiControl> controls, float minY = 0f)
     {
         if (_notice is not { } shown || MessageLayout is null || MessageLayout.Roots.Count == 0) return;
 
         var root = MessageLayout.Roots[0];
         var b = new UiBindings();
         if (player.FaithfulHud.Find("MessagePanel") is { RealPosition: true } slot)
-            b.RelativePositions[root] = root.Position with { X = slot.Position.X, Y = slot.Position.Y };
+            b.RelativePositions[root] = root.Position with { X = slot.Position.X, Y = MathF.Max(slot.Position.Y, minY) };
+        else if (minY > 0f)
+            b.RelativePositions[root] = root.Position with { Y = MathF.Max(root.Position.Y, minY) };
         b.Text["MessageTextBox"] = shown.Text;
         string alpha = Math.Clamp(_noticeAlpha, 0, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         b.Properties[root.Name] = new Dictionary<string, string> { ["Alpha"] = alpha };

@@ -23,23 +23,35 @@ sealed class HeadTurning
     const float TimeSpan = 0.07f;
 
     /// <summary>
+    /// Length of the base <c>head turning</c> clip (2 frames at 30 fps): past this time (~81.4 degrees on the far side) the original's
+    /// <c>SingleAnimation::update</c> (<c>0x1405b17d3</c>) clamps to the end and clears the requested flag so <c>FUN_1405b3ae0</c> drops the layer once
+    /// no task looks.
+    /// </summary>
+    const float ClipLength = 2f / 30f;
+
+    /// <summary>
     /// The last time drawn: just short of the base clip's length (the renderer wraps a time at the length round to the start, the original clamps).
     /// </summary>
     const float LastTime = 0.0666f;
 
     /// <summary>
-    /// One character's head layer: whether it is held (requested and in range), its clip time and weight, its id and the clock it was last stepped
-    /// at.
+    /// One character's head layer: whether it is held (requested and in range), whether the raw time reached the clip's end, its clip time and
+    /// weight, its id and the clock it was last stepped at.
     /// </summary>
     struct Head
     {
         public CharacterId Id;
-        public bool Held;
+        public bool Held, AtEnd;
         public float Time, Weight;
         public double Clock;
     }
 
     Head[] _heads = [];
+
+    /// <summary>
+    /// Makes room for <paramref name="slots"/> character slots.
+    /// </summary>
+    internal void Reserve(int slots) => WorldSync.CharacterPoseBlending.Grow(ref _heads, slots);
 
     /// <summary>
     /// The head layer of character <paramref name="c"/> drawn at <paramref name="position"/> facing <paramref name="yaw"/>, at simulation clock
@@ -51,7 +63,7 @@ sealed class HeadTurning
     public CharacterPose? Pose(CharacterSnapshot c, Vector3? lookAt, Vector3 position, float yaw, double clock, float blendRate, bool released)
     {
         int slot = c.Id.Slot;
-        if (slot >= _heads.Length) Array.Resize(ref _heads, Math.Max(slot + 1, _heads.Length * 2));
+        Reserve(slot + 1);
         ref var h = ref _heads[slot];
         if (h.Id != c.Id) h = new Head { Id = c.Id, Clock = clock };
 
@@ -61,9 +73,13 @@ sealed class HeadTurning
         h.Clock = clock;
 
         // FUN_1405b8430 each time a task calls it: in range the layer is (re)started at the angle's time; out of range it is removed (fades out,
-        // its time held). With no call the layer keeps what it had (the original's frame-end cleanup drops a requested one-shot only once its time
-        // reaches the clip's end, FUN_1405b3ae0).
-        if (released) h.Held = false;
+        // its time held). With no call the layer keeps what it had below the clip's end, and drops once the raw time reached the clip's end
+        // (SingleAnimation::update 0x1405b17d3 clears the requested flag at time > length, then FUN_1405b3ae0 moves it to the fading list).
+        if (released)
+        {
+            h.Held = false;
+            h.AtEnd = false;
+        }
         else if (lookAt is { } at)
         {
             var to = new Vector2(at.X - position.X, at.Z - position.Z);
@@ -71,8 +87,22 @@ sealed class HeadTurning
             {
                 float angle = SignedAngle(yaw, Vector2.Normalize(to));
                 h.Held = MathF.Abs(angle) <= MathF.PI / 2;
-                if (h.Held) h.Time = Math.Min((angle + MathF.PI / 2) / MathF.PI * TimeSpan, LastTime);
+                if (h.Held)
+                {
+                    float rawTime = (angle + MathF.PI / 2) / MathF.PI * TimeSpan;
+                    h.Time = Math.Min(rawTime, LastTime);
+                    h.AtEnd = rawTime >= ClipLength;
+                }
+                else
+                {
+                    h.AtEnd = false;
+                }
             }
+        }
+        else if (h.AtEnd)
+        {
+            h.Held = false;
+            h.AtEnd = false;
         }
 
         // Overlay manager (rate x 1): a held layer rises at half the rate (its play rate 0 is clamped to 0.5), a removed one falls at the full rate

@@ -5,6 +5,7 @@ using Silk.NET.Windowing;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (Environment.GetEnvironmentVariable("MEITOU_MODS_CFG") is { Length: > 0 } modsCfg) Meitou.Content.ModList.UseModsCfg(modsCfg);
 args = SmokeTest.Strip(args);
 // Started without options (a double-click on the release's exe): the world at The Hub.
 if (args.Length == 0) args = ["--world", "--town", "The Hub"];

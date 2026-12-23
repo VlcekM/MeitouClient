@@ -23,9 +23,9 @@ public sealed record SpeechBubble(CharacterId Speaker, string Text, bool Large, 
 public sealed partial class DialogueSystem
 {
     /// <summary>
-    /// A speech-bubble conversation under way (docs/game/dialogue.md "Ambient conversations"): the line said next, by whom, and when.
-    /// <paramref name="Chained"/>: a line after the first, which the original runs on its speaker's own dialogue state (<c>FUN_140684720</c>); the
-    /// first runs on the owner's (<c>FUN_140683f90</c>).
+    /// A speech-bubble conversation under way (docs/game/dialogue.md "Ambient conversations"): the line said next, by whom, and when; once said
+    /// (<see cref="Said"/>), the line whose wait runs until <paramref name="DueTick"/>. <paramref name="Chained"/>: a line after the first, which
+    /// the original runs on its speaker's own dialogue state (<c>FUN_140684720</c>); the first runs on the owner's (<c>FUN_140683f90</c>).
     /// </summary>
     sealed record Bubble(Conversation C, DialogueNode Line, long DueTick, CharacterId Speaker, bool Chained = false)
     {
@@ -45,6 +45,12 @@ public sealed partial class DialogueSystem
         /// never due again, it keeps its speaker talking until something ends the conversation.
         /// </summary>
         public bool Held { get; init; }
+
+        /// <summary>
+        /// The line was said by <see cref="Speaker"/>, who keeps the conversation through its wait; at <see cref="DueTick"/> the chain moves on
+        /// (<see cref="MoveOnAfterWait"/>).
+        /// </summary>
+        public bool Said { get; init; }
     }
 
     /// <summary>
@@ -100,9 +106,18 @@ public sealed partial class DialogueSystem
     /// </summary>
     const int UnlockMyCageOrShackles = 13;
     /// <summary>
+    /// EV_UNLOCK_MY_CAGE_ATTEMPT: what a captive says at a picker whose roll failed, from inside its locked cage.
+    /// </summary>
+    const int UnlockMyCageAttempt = 14;
+    /// <summary>
     /// The event of a contract's end talk (EV_CONTRACT_JOB_ENDED).
     /// </summary>
     public const int ContractJobEnded = 30;
+    /// <summary>
+    /// The event a hired squad's member says at one of its employer's faction it sees turn on its own (the contract packages' slot +0x40,
+    /// <c>FUN_140289620</c>).
+    /// </summary>
+    internal const int Betrayal = 31;
     /// <summary>
     /// DC 16 TARGET_IN_TALKING_RANGE's range (the squared 67600 of <c>DAT_1416fdfec</c>, 260 units).
     /// </summary>
@@ -250,8 +265,8 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// <paramref name="ev"/> fired at <paramref name="npc"/> with <paramref name="whom"/> as its target outside a player conversation
     /// (<c>FUN_140684990</c>, <b>Verified</b>): refused while the event cools down, by the starter test (<see cref="StarterRefuses"/>), for a
-    /// character asleep, out cold or caged, for one talking (any event: the interrupting set does not lift this) and for one in a building whose
-    /// interior is not shown (<see cref="UnseenIndoors"/>); else a line is chosen from
+    /// character asleep, out cold or caged (<see cref="AwakeFor"/>), for one talking (any event: the interrupting set does not lift this) and for one
+    /// in a building whose interior is not shown (<see cref="UnseenIndoors"/>); else a line is chosen from
     /// the NPC's list for the event and said as a speech bubble, the rest of its chain after it. With <paramref name="awakeAtSource"/> the NPC is
     /// not tested for being out cold (<see cref="DialogueEvent.AwakeAtSource"/>). Returns whether a line was said.
     /// </summary>
@@ -260,8 +275,7 @@ public sealed partial class DialogueSystem
         var table = world.Characters;
         if (!table.TryResolveNext(npc, out int n) || !table.Next[n].Alive || CoolingDown(world, npc, ev)) return false;
         if (StarterRefuses(world, npc, ev) || UnseenIndoors(world, n, ev)) return false;
-        bool awake = awakeAtSource ? table.Cold(n) is { IsImprisoned: false } : Awake(table, n);
-        if (!awake || SleepsThrough(table, n, ev) || BubbleOf(npc)) return false;
+        if (!AwakeFor(table, n, ev, awakeAtSource) || SleepsThrough(table, n, ev) || BubbleOf(npc)) return false;
 
         var c = new Conversation { Npc = npc, Player = whom, Event = ev };
         if (Pick(world, c, SetOf(world, n).For(ev)) is not { } picked || picked.Speaker.IsNone || picked.Speaker == whom || Busy(picked.Speaker, c))
@@ -278,6 +292,20 @@ public sealed partial class DialogueSystem
         StepBubbles(world);
         if (ev is 3 or 4 or SeeAnimalSquad or 66 or 67) _eventCooldown[(npc, ev)] = world.Tick + CooldownTicks(world);
         return true;
+    }
+
+    /// <summary>
+    /// The owner test of <see cref="Fire"/>: conscious (or only alive, <paramref name="awakeAtSource"/>) and not caged. A cage's lock events, 13 at a
+    /// picker who opened it and 14 at one whose roll failed, are said from inside the cage: <c>Task_PickLock</c> fires them at the captive still held
+    /// (<c>FUN_140359160</c>), and <c>FUN_140684990</c> and its cut-in <c>FUN_140685660</c> test only the dead and out-cold bytes (<c>+0x5bc</c>,
+    /// <c>+0x5b9</c>), so a picked prisoner's thanks is said (Espher's <c>Vault break</c>, whose AI change gets him out of the cage and runs his
+    /// escape; <b>Verified</b>, decompile).
+    /// </summary>
+    static bool AwakeFor(CharacterTable table, int slot, int ev, bool awakeAtSource)
+    {
+        if (ev is UnlockMyCageOrShackles or UnlockMyCageAttempt) return CanSpeak(table, slot, awakeAtSource);
+
+        return awakeAtSource ? table.Cold(slot) is { IsImprisoned: false } : Awake(table, slot);
     }
 
     /// <summary>
@@ -350,8 +378,9 @@ public sealed partial class DialogueSystem
         if (OwnConversation(npc) is not { } c || UninterruptedByAttack.Contains(c.Event)) return;
 
         var by = world.Characters.IdOf(attacker);
+        bool byTarget = c.Player == by || _opens.Values.Any(o => o.Npc == npc && o.Player == by);
         EndTalkOf(world, npc);
-        Fire(world, npc, by, c.Player == by ? AttackedByTarget : AttackedByStrangers);
+        Fire(world, npc, by, byTarget ? AttackedByTarget : AttackedByStrangers);
     }
 
     /// <summary>
@@ -393,12 +422,12 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Ends the conversation the character is in (<c>FUN_140674830</c>): the open player conversation when it is its NPC, the bubble chains it owns
+    /// Ends the conversations the character is in (<c>FUN_140674830</c>): every open player conversation it is the NPC of, the bubble chains it owns
     /// or speaks in (each conversation counted once), and its line on show.
     /// </summary>
     void EndTalkOf(World world, CharacterId who)
     {
-        if (OpenWithNpc(who) is { } open) End(world, open);
+        foreach (var open in _opens.Values.Where(o => o.Npc == who).ToArray()) End(world, open);
         foreach (var c in _bubbles.Where(b => b.C.Npc == who || b.Speaker == who).Select(b => b.C).Distinct().ToArray())
         {
             EndBubbles(world, c);
@@ -509,14 +538,27 @@ public sealed partial class DialogueSystem
         SetOf(world, slot).For(ev).Count > 0 && Fire(world, world.Characters.IdOf(slot), world.Characters.IdOf(target), ev);
 
     /// <summary>
-    /// The characters that were down at the last look (the get-up events); hashed.
+    /// Per-slot flag of characters that were down at the last look (the get-up events); hashed with <see cref="_downGen"/>.
     /// </summary>
-    readonly SortedSet<CharacterId> _down = new(Comparer<CharacterId>.Create(CompareIds));
+    bool[] _down = [];
+    /// <summary>
+    /// Generation of each slot marked in <see cref="_down"/>.
+    /// </summary>
+    int[] _downGen = [];
+    /// <summary>
+    /// Number of slots currently marked in <see cref="_down"/>.
+    /// </summary>
+    int _downCount;
 
     /// <summary>
     /// EV_GET_UP_PEACE, EV_GET_UP_FIGHT, EV_GET_UP_UNNECCESSARY_FIGHT.
     /// </summary>
     const int GetUpPeace = 23, GetUpFight = 24, GetUpUnnecessaryFight = 25;
+
+    /// <summary>
+    /// Slots currently tracked as down (<see cref="_down"/> true), so <see cref="SeeGettingUp"/> only visits slots that were down or are down now.
+    /// </summary>
+    readonly List<int> _downSlots = [];
 
     /// <summary>
     /// Getting up (<c>Task_GetUp</c>, <c>FUN_14033ca10</c> / <c>FUN_1408c6780</c>, docs/game/ragdolls.md): the events fire only when the task starts
@@ -527,34 +569,87 @@ public sealed partial class DialogueSystem
     void SeeGettingUp(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        int highWater = table.HighWater;
+        if (_down.Length < highWater)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { } medical } c) continue;
-            var id = table.IdOf(i);
-            if (medical.Dead)
+            int size = Math.Max(highWater, _down.Length * 2);
+            Array.Resize(ref _down, size);
+            Array.Resize(ref _downGen, size);
+        }
+
+        // First, revisit slots that were down last tick (in ascending slot order) to detect get-ups, deaths or removals.
+        int write = 0;
+        for (int k = 0; k < _downSlots.Count; k++)
+        {
+            int i = _downSlots[k];
+            if (i >= highWater || !table.Next[i].Alive || table.Cold(i) is not { Medical: { } medical } c || medical.Dead)
             {
-                _down.Remove(id);
+                ClearDown(i);
                 continue;
             }
-            // knocked out, staying low or crawling: posture not 0
+
+            var id = table.IdOf(i);
             if (!medical.Standing)
             {
-                _down.Add(id);
+                _downGen[i] = id.Generation;
+                _downSlots[write++] = i;
                 continue;
             }
-            if (!_down.Remove(id)) continue;
-            bool ordered = c.OrderedUp;
-            c.OrderedUp = false;
-            int ev;
-            if (world.SystemOf<Combat.CombatSystem>() is { } combat)
-            {
-                var (enemies, neutrals, allies) = BodySystem.Senses(world, combat, i, c);
-                ev = enemies + neutrals == 0 ? GetUpPeace : ordered && allies == 0 ? GetUpUnnecessaryFight : GetUpFight;
-            }
-            else ev = c.InCombat || EnemyNear(world, i, c) ? GetUpFight : GetUpPeace;
-            Fire(world, id, CharacterId.None, ev);
+
+            int wasGen = _downGen[i];
+            _down[i] = false;
+            _downCount--;
+            if (wasGen != id.Generation) continue;
+
+            FireGettingUp(world, i, id, c);
         }
-        _down.RemoveWhere(id => !table.TryResolveNext(id, out _));
+
+        if (write < _downSlots.Count) _downSlots.RemoveRange(write, _downSlots.Count - write);
+
+        // Next, record any newly down/prone/crawling slots from the posture column (skipping dead slots).
+        const byte nonDeadDown = (byte)(PostureBits.Unconscious | PostureBits.StayingLow | PostureBits.LimbDown);
+        bool added = false;
+        foreach (int i in table.AnyBitSlots(ColdColumn.Posture, nonDeadDown))
+        {
+            if (_down[i] || !table.Next[i].Alive || table.Cold(i) is not { Medical: { Dead: false } medical }) continue;
+            if (medical.Standing) continue;
+
+            _down[i] = true;
+            _downGen[i] = table.IdOf(i).Generation;
+            _downCount++;
+            _downSlots.Add(i);
+            added = true;
+        }
+
+        if (added) _downSlots.Sort();
+    }
+
+    /// <summary>
+    /// Fires the appropriate getting-up ambient dialogue event for character <paramref name="id"/> in slot <paramref name="i"/>.
+    /// </summary>
+    void FireGettingUp(World world, int i, CharacterId id, CharacterCold c)
+    {
+        bool ordered = c.OrderedUp;
+        c.OrderedUp = false;
+        int ev;
+        if (world.SystemOf<Combat.CombatSystem>() is { } combat)
+        {
+            var (enemies, neutrals, allies) = BodySystem.Senses(world, combat, i, c);
+            ev = enemies + neutrals == 0 ? GetUpPeace : ordered && allies == 0 ? GetUpUnnecessaryFight : GetUpFight;
+        }
+        else ev = c.InCombat || EnemyNear(world, i, c) ? GetUpFight : GetUpPeace;
+        Fire(world, id, CharacterId.None, ev);
+    }
+
+    /// <summary>
+    /// Clears slot <paramref name="slot"/> from <see cref="_down"/> when set.
+    /// </summary>
+    void ClearDown(int slot)
+    {
+        if (!_down[slot]) return;
+
+        _down[slot] = false;
+        _downCount--;
     }
 
     /// <summary>
@@ -608,11 +703,24 @@ public sealed partial class DialogueSystem
                 continue;
             }
             if (world.Tick < current.DueTick) continue;
+            if (current.Said)
+            {
+                if (!MoveOnAfterWait(world, k, current))
+                {
+                    k--;
+                    continue;
+                }
+                current = _bubbles[k];
+            }
             if (!world.Characters.TryResolveNext(current.Speaker, out int n) || !CanSpeak(world.Characters, n, current.AwakeAtSource))
             {
                 _bubbles.RemoveAt(k--);
                 continue;
             }
+
+            // Not due while it is said: a step nested in its effects (one starting another conversation) must not say it again.
+            current = current with { DueTick = long.MaxValue, Said = true };
+            _bubbles[k] = current;
             float seconds = SayBubble(world, current, n);
 
             // A crowd trigger's forced starts drop bubbles from the list (this one too when its owner or speaker joins the crowd): find it again.
@@ -649,8 +757,9 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Moves the chain of bubble <paramref name="k"/> on to its next line after <paramref name="seconds"/>, or ends it (an effect ended it, or no
-    /// next line passes). Returns whether it ended (and left the list).
+    /// After bubble <paramref name="k"/>'s line is said: its chain waits <paramref name="seconds"/> (<see cref="MoveOnAfterWait"/> then picks the
+    /// next line), a window line with choices is held, and a window line without choices or a chain an effect ended ends now. Returns whether it
+    /// ended (and left the list).
     /// </summary>
     bool MoveOn(World world, int k, Bubble b, float seconds)
     {
@@ -660,16 +769,38 @@ public sealed partial class DialogueSystem
             Hold(world, k, b);
             return false;
         }
-        if (!c.Ended && NextBubble(world, c, line) is { } next)
+        if (c.Ended) return EndChain(world, k, c, " (ended by an effect)");
+        if (WindowLine(b)) return EndChain(world, k, c, " (a window line with no choices)");
+
+        long due = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
+        _bubbles[k] = b with { DueTick = due, Said = true };
+        return false;
+    }
+
+    /// <summary>
+    /// The end of a said line's wait (<c>FUN_140685090</c>, <b>Verified</b>: it counts the line's two timers down each update and only when both
+    /// have run out picks the next line, <c>FUN_140684720</c>, or ends the chain): the next line's conditions are read now, not when the line before
+    /// was said. Bubble <paramref name="k"/> becomes that line, due now; false when the chain ended instead (and left the list).
+    /// </summary>
+    bool MoveOnAfterWait(World world, int k, Bubble b)
+    {
+        var (c, line, _, _, _) = b;
+        if (c.Ended) return !EndChain(world, k, c, " (ended by an effect)");
+        if (NextBubble(world, c, line) is { } next)
         {
-            long due = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
-            _bubbles[k] = new Bubble(c, next.Line, due, next.Speaker, Chained: true) { Through = next.Through };
-            return false;
+            _bubbles[k] = new Bubble(c, next.Line, world.Tick, next.Speaker, Chained: true) { Through = next.Through };
+            return true;
         }
 
-        string why = c.Ended ? " (ended by an effect)"
-            : line.Children.Count == 0 ? " (last line)"
-            : " (no next line passes, or its speaker is busy)";
+        string why = line.Children.Count == 0 ? " (last line)" : " (no next line passes, or its speaker is busy)";
+        return !EndChain(world, k, c, why);
+    }
+
+    /// <summary>
+    /// Ends bubble <paramref name="k"/>'s chain and takes it off the list, logging <paramref name="why"/>; always true.
+    /// </summary>
+    bool EndChain(World world, int k, Conversation c, string why)
+    {
         world.DialogueLines.Line(world, "bubble", $"{EventLog.Who(world, c.Npc)}: chain of {DialogueLog.Node(c.Root)} ends{why}");
         EndBubbles(world, c);
         _bubbles.RemoveAt(k);

@@ -140,7 +140,9 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         var viewBuffer = Upload(view);
         var traceBuffer = Upload(new TraceConstants
         {
-            Probes = probes.LastConstants, Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, 0, 0), View = view,
+            Probes = probes.LastConstants,
+            Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, probes.Scene.FoliageLodParams.Z, GiCache.ReachCells),
+            View = view,
         });
 
         var cmd = (MetalCommandList)ctx.BeginNative("gi cache");
@@ -172,7 +174,8 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
 
         _lastRun = now;
         double wanted = RingSeconds / (GiCache.Ring * _frameSeconds);
-        if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
+        if (probes.LightingFast) _stride = 1;
+        else if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
     }
 
     /// <summary>
@@ -287,12 +290,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     void BindSurface(MTLComputeCommandEncoder e, MetalProgram program, GpuTexture depth, GpuTexture surface)
     {
         foreach (var (binding, texture) in (ReadOnlySpan<(int, GpuTexture)>)[(0, surface), (1, depth)])
-        {
-            var (image, sampler) = ctx.Sampled(new SampledTexture(_nearest, texture.View()));
-            e.SetTexture(image, (ulong)binding);
-            int slot = program.SamplerSlot(binding);
-            if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
-        }
+            program.BindSampled(e, binding, ctx.Sampled(new SampledTexture(_nearest, texture.View())));
     }
 
     #endregion

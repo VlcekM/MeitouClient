@@ -66,11 +66,12 @@ public sealed partial class CarrySystem
         foreach (int s in bodies)
         {
             // no imprisoned test in either pass (FUN_14099ae10): a downed prisoner in a cage is scavenged
-            if (s == slot || !next[s].Alive || goals.Working(cold.SquadId, table.IdOf(slot), GoalTarget.Of(table.IdOf(s))) > 0
-                || table.Cold(s) is not { } body || !CanBeLooted(body) || !body.CarriedBy.IsNone)
-                continue;
+            if (s == slot || !next[s].Alive || table.Cold(s) is not { } body || !CanBeLooted(body) || !body.CarriedBy.IsNone) continue;
             float d2 = Vector3.DistanceSquared(at, next[s].Position);   // Ogre squaredDistance: full 3D, strict bound
             if (d2 > down2 && d2 > dead2) continue;
+
+            // The squad's goal list is walked only for a body in range (the tests are reads, so their order does not change the pick).
+            if (goals.Working(cold.SquadId, table.IdOf(slot), GoalTarget.Of(table.IdOf(s))) > 0) continue;
             if (memory is not null && memory.HasShort(world, cold.SquadId, table.IdOf(s), MemoryTag.Looted)) continue;
             if (body.Medical!.Dead)
             {
@@ -201,6 +202,9 @@ public sealed partial class CarrySystem
         else return;
         Butcher(world, i, t, death);
         Looted(world, table, i, t, moved, 0, crime: false);   // the crime was set at the start (CrimeSystem.NpcLooting)
+
+        // Food looted to eat (259's pass 2) is bitten at once, as a food run's take (FeedSystem.EatNow).
+        if (moved > 0 && LootsToEat(cold)) FeedSystem.EatNow(world, i);
         if (!police && cold.SquadId >= 0) world.SystemOf<DialogueSystem>()?.Memory.Flag(world, cold.SquadId, table.IdOf(t), MemoryTag.Looted);
         End(world, i);
     }
@@ -391,7 +395,8 @@ public sealed partial class CarrySystem
     /// <summary>
     /// <c>AI::hasWeapon</c> (engine reading): an animal (its natural weapon), or any weapon in the inventory or backpack.
     /// </summary>
-    internal static bool HasWeapon(CharacterCold c) => c.Fighter is { IsAnimal: true } || c.Inventory?.All().Any(x => x.Type == FcsRecordType.Weapon) == true;
+    internal static bool HasWeapon(CharacterCold c) =>
+        c.Fighter is { IsAnimal: true } || c.Inventory?.ContainsType(FcsRecordType.Weapon) == true;
 
     /// <summary>
     /// <c>Inventory::hasWeaponEquipped</c>: a weapon in a worn section (hip or back).

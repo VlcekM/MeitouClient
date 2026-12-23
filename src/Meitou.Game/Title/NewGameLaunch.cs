@@ -62,6 +62,8 @@ sealed class NewGameLaunch(GameHost host)
     /// </summary>
     internal void LoadTitleWorld(Action<StandardSystemSet> installWorld, string? notice, Func<Task?> then)
     {
+        host.TitleScreen.PrepareReturn();
+
         host.Transitions.StartSceneLoad(mainMenuTransition: true, host.TitleScreen.TitleHour, SceneTransitions.Stage("build", () =>
         {
             var built = host.Saves.BuildSystems(interactive: true);
@@ -176,6 +178,9 @@ sealed class NewGameLaunch(GameHost host)
                 host.Saves.SnapshotPlayerTowns();
                 host.Saves.StartedNew();
                 host.Session.Clock.SetTime(Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
+
+                // The weather starts over for this world (WorldWeather.ForNewWorld): nothing of the world played before carries over.
+                host.ActiveWeather?.ForNewWorld([], (int)Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
 
                 var lead = host.LocalSession.World.Characters.Previous[spawned!.Leader.Slot].Position;
                 var view = host.Session.Camera.Current;

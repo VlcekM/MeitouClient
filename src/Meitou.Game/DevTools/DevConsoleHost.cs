@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Overlays;
@@ -239,7 +240,7 @@ sealed class DevConsoleHost(GameHost host)
     /// <summary>
     /// Names of the character or item records, sorted, for Tab completion.
     /// </summary>
-    List<string> ConsoleRecordNames(bool character)
+    internal List<string> ConsoleRecordNames(bool character)
     {
         if (_consoleNames.TryGetValue(character, out var cached)) return cached;
         bool Fits(FcsRecordType t) => character ? t is FcsRecordType.Character or FcsRecordType.AnimalCharacter : DebugGiveItem.ItemTypes.Contains(t);
@@ -252,7 +253,7 @@ sealed class DevConsoleHost(GameHost host)
     /// <summary>
     /// The names starting with <paramref name="typed"/>; when none does, those containing it (all for empty text).
     /// </summary>
-    static IEnumerable<string> ConsoleMatch(IEnumerable<string> names, string typed)
+    internal static IEnumerable<string> ConsoleMatch(IEnumerable<string> names, string typed)
     {
         var all = names as IReadOnlyCollection<string> ?? [.. names];
         var starts = all.Where(n => n.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -297,14 +298,15 @@ sealed class DevConsoleHost(GameHost host)
             c.SetComplete(name, (i, typed) => i == 0 ? Characters(typed) : []);
         c.SetComplete("select", (_, typed) => Characters(typed));
         c.SetComplete("version", (i, typed) => i == 0 ? Starting(["--say"], typed) : []);
-        c.SetComplete("animalage", (i, typed) => i == 0 ? Starting(["pup", "teen", "adult", "elder"], typed) : []);
+        var ageWords = AnimalData.NamedAges.Select(age => AnimalData.AgeWord(age).ToLowerInvariant()).ToArray();
+        c.SetComplete("animalage", (i, typed) => i == 0 ? Starting(ageWords, typed) : []);
         c.SetComplete("order", (i, typed) => i == 0 ? Starting(["move", "attack"],
             typed) : i == 1 && c.CompletionArgs is ["attack"] ? Characters(typed) : []);
         c.SetComplete("spawn-at", (i, typed) => i == 2 ? ConsoleMatch(ConsoleRecordNames(character: true), typed) : []);
         c.SetComplete("equip", (i, typed) => i == 0 ? ConsoleMatch(host.Player.AgentOrders.ControlCarriedItemNames(), typed) : []);
         c.SetComplete("pickup", (i, typed) => i == 0 ? Starting(host.Player.AgentOrders.ControlGroundItemKeys(), typed) : []);
         c.SetComplete("door", (i, typed) => i == 0 ? Starting(["nearest"], typed) : []);
-        foreach (var name in new[] { "gigachadmode", "guard", "tpmap" })
+        foreach (var name in new[] { "gigachadmode", "guard", "tpmap", "hidename", "controlnpcs" })
             c.SetComplete(name, (i, typed) => i == 0 ? Starting(["on", "off"], typed) : []);
         IEnumerable<string> Levels(string typed) => Starting(["1", "2", "3", "4", "5", "underkill", "light", "normal",
             "overkill", "ridiculous"], typed);
@@ -484,6 +486,54 @@ sealed class DevConsoleHost(GameHost host)
 
         Add("research", "research [list | queue <tech>]", "finish every research; research list shows the research state, "
             + "research queue <tech> queues one the way the research window does", ConsoleResearch);
+
+        Add("clearcorpses", "clearcorpses [radius]", "remove dead non-player corpses (not carried or held) and severed limbs on the ground; "
+            + "with a radius in metres, only around the camera target", ConsoleClearCorpses);
+
+        Add("hidename", "hidename [on|off]", "hide or show your admin player name on overhead nametags and co-selector labels, "
+            + "and your clan's name tags to other players",
+            (args, con) =>
+            {
+                if (Need(args, 0, 1, Self("hidename")))
+                    Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.HideName, args.Count > 0 ? args[0] : ""));
+            });
+
+        Add("controlnpcs", "controlnpcs [on|off]", "toggle selecting and issuing orders to non-player characters (including hostile NPCs)",
+            (args, con) =>
+            {
+                if (Need(args, 0, 1, Self("controlnpcs")))
+                    Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.ControlNpcs, args.Count > 0 ? args[0] : ""));
+            });
+    }
+
+    /// <summary>
+    /// The <c>clearcorpses</c> command: removes dead non-player corpses and severed limbs globally or within a radius around the camera target.
+    /// </summary>
+    void ConsoleClearCorpses(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!Need(args, 0, 1, Self("clearcorpses"))) return;
+        if (!host.Session.MayCheat)
+        {
+            con.Error("Admin access required.");
+            return;
+        }
+
+        if (args.Count == 0)
+        {
+            Send(tick => new DebugClearCorpses { Tick = tick });
+            con.Print("clearing corpses and severed limbs");
+            return;
+        }
+
+        if (!float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float radius) || !float.IsFinite(radius) || radius <= 0)
+        {
+            con.Error("usage: clearcorpses [radius]");
+            return;
+        }
+
+        var target = host.Camera.Target;
+        Send(tick => new DebugClearCorpses(new Vector2(target.X, target.Z), radius) { Tick = tick });
+        con.Print($"clearing corpses and severed limbs within {radius:0.#} m");
     }
 
     /// <summary>
@@ -627,19 +677,40 @@ sealed class DevConsoleHost(GameHost host)
     void ConsoleRelation(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Need(args, 2, 3, Self("relation"))) return;
-        if (host.PopData?.Relations is not { } relations || host.Player.Viewer.Faction < 0)
+        if (host.Player.Viewer.Faction < 0)
         {
             con.Error("relation: no game loaded");
             return;
         }
 
         bool all = args[1].Equals("all", StringComparison.OrdinalIgnoreCase);
-        if (RelationFaction(relations, args[0], con) is not { } a) return;
-        int? b = all ? null : RelationFaction(relations, args[1], con);
-        if (!all && b is null) return;
+        if (host.PopData?.Relations is { } relations)
+        {
+            if (RelationFaction(relations, args[0], con) is not { } a) return;
+            int? b = all ? null : RelationFaction(relations, args[1], con);
+            if (!all && b is null) return;
 
-        if (args.Count == 2) PrintRelation(relations, a, b, con);
-        else SetRelation(relations, a, b, args[2], con);
+            if (args.Count == 2) PrintRelation(relations, a, b, con);
+            else SetRelation(relations.Record(a).Name, b is { } o ? relations.Record(o).Name : null, a, b, args[2], con);
+            return;
+        }
+
+        var dir = host.Session.CurrentSnapshot.FactionDirectory;
+        if (dir.Count == 0)
+        {
+            con.Error("relation: no game loaded");
+            return;
+        }
+        if (args.Count == 2)
+        {
+            con.Error("relation: reading arbitrary pairs requires a local world; pass a value (-100 to 100) to set");
+            return;
+        }
+        if (RelationDirectoryFaction(dir, args[0], con) is not { } ra) return;
+        int? rb = all ? null : RelationDirectoryFaction(dir, args[1], con);
+        if (!all && rb is null) return;
+        SetRelation(host.InterfaceServices.FactionNameOf(ra) ?? dir[ra].Name,
+            rb is { } ro ? host.InterfaceServices.FactionNameOf(ro) ?? dir[ro].Name : null, ra, rb, args[2], con);
     }
 
     /// <summary>
@@ -663,7 +734,7 @@ sealed class DevConsoleHost(GameHost host)
     /// Queues the relation of <paramref name="a"/> and <paramref name="b"/> (every faction when null) set to <paramref name="text"/> both ways,
     /// applied at once while paused as the F10 sub-view does.
     /// </summary>
-    void SetRelation(FactionRelations relations, int a, int? b, string text, DevConsole con)
+    void SetRelation(string nameA, string? nameB, int a, int? b, string text, DevConsole con)
     {
         if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) || value < -100 || value > 100)
         {
@@ -673,8 +744,7 @@ sealed class DevConsoleHost(GameHost host)
 
         Send(tick => new DebugSetRelation(a, b, value) { Tick = tick });
         host.DebugMenu.ApplyWhilePaused();
-        string whom = b is { } other ? relations.Record(other).Name : "every faction";
-        con.Print($"{relations.Record(a).Name} and {whom}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
+        con.Print($"{nameA} and {nameB ?? "every faction"}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>
@@ -685,6 +755,30 @@ sealed class DevConsoleHost(GameHost host)
     {
         if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Player.Viewer.Faction;
         if (relations.Find(name) is >= 0 and var found) return found;
+
+        con.Error($"relation: no faction '{name}'");
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves a <c>relation</c> faction argument on a replica client from <see cref="WorldSnapshot.FactionDirectory"/> and renamed human factions.
+    /// </summary>
+    int? RelationDirectoryFaction(IReadOnlyList<Simulation.Factions.FactionEntry> dir, string name, DevConsole con)
+    {
+        if (name.Equals("player", StringComparison.OrdinalIgnoreCase))
+        {
+            int viewer = host.Player.Viewer.Faction;
+            if ((uint)viewer < (uint)dir.Count) return viewer;
+            con.Error("relation: player faction is not in the faction directory yet");
+            return null;
+        }
+        for (int i = 0; i < dir.Count; i++)
+        {
+            if (dir[i].Id.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || dir[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || (host.InterfaceServices.FactionNameOf(i)?.Equals(name, StringComparison.OrdinalIgnoreCase) ?? false))
+                return i;
+        }
 
         con.Error($"relation: no faction '{name}'");
         return null;
@@ -739,7 +833,13 @@ sealed class DevConsoleHost(GameHost host)
                     return;
             }
         }
-        host.DebugMenu.SetMapTeleport(on);
+        string status = host.DebugMenu.SetMapTeleport(on);
+        if (host.DebugMenu.DebugFailed)
+        {
+            con.Error(status);
+            return;
+        }
+
         con.Print(on ? "map teleport on: open the map and click a spot" : "map teleport off");
     }
 
@@ -844,14 +944,7 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     static bool AnimalAgeValue(string text, out float age)
     {
-        age = text.ToLowerInvariant() switch
-        {
-            "pup" => 0.2f,
-            "teen" => 0.5f,
-            "adult" => 1,
-            "elder" => 1.2f,
-            _ => float.NaN,
-        };
+        age = AnimalData.NamedAges.FirstOrDefault(named => AnimalData.AgeWord(named).Equals(text, StringComparison.OrdinalIgnoreCase), float.NaN);
         if (float.IsNaN(age) && !float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out age)) return false;
         return float.IsFinite(age) && age >= 0 && age <= 1.5f;
     }

@@ -122,12 +122,29 @@ internal static class WorldMembers
         [nameof(WorldSnapshot.EmptiedHouses)] = nameof(WorldSnapshot.EmptiedHousesRevision),
         [nameof(WorldSnapshot.GroundItems)] = nameof(WorldSnapshot.GroundItemsRevision),
         [nameof(WorldSnapshot.Machines)] = nameof(WorldSnapshot.MachinesVersion),
+        [nameof(WorldSnapshot.Rules)] = nameof(WorldSnapshot.RulesRevision),
+        [nameof(WorldSnapshot.HumanFactions)] = nameof(WorldSnapshot.FactionsRevision),
+        [nameof(WorldSnapshot.Treaties)] = nameof(WorldSnapshot.FactionsRevision),
+        [nameof(WorldSnapshot.Coalitions)] = nameof(WorldSnapshot.FactionsRevision),
+        [nameof(WorldSnapshot.ActiveWars)] = nameof(WorldSnapshot.FactionsRevision),
+        [nameof(WorldSnapshot.WeatherRegions)] = nameof(WorldSnapshot.WeatherRegionsRevision),
+        [nameof(WorldSnapshot.ForcedWeatherId)] = nameof(WorldSnapshot.ForcedWeatherRevision),
+        [nameof(WorldSnapshot.HazardZones)] = nameof(WorldSnapshot.HazardZonesRevision),
+        [nameof(WorldSnapshot.TerrainPatches)] = nameof(WorldSnapshot.TerrainPatchesRevision),
+        [nameof(WorldSnapshot.MapPatches)] = nameof(WorldSnapshot.MapPatchesRevision),
+        [nameof(WorldSnapshot.MapOrigin)] = nameof(WorldSnapshot.MapPatchesRevision),
+        [nameof(WorldSnapshot.MapOriginShiftSeq)] = nameof(WorldSnapshot.MapPatchesRevision),
+        [nameof(WorldSnapshot.MapOriginCameraOffset)] = nameof(WorldSnapshot.MapPatchesRevision),
+        [nameof(WorldSnapshot.LevelBuildings)] = nameof(WorldSnapshot.LevelBuildingsRevision),
+        [nameof(WorldSnapshot.NavShapes)] = nameof(WorldSnapshot.NavShapesRevision),
+        [nameof(WorldSnapshot.Standings)] = nameof(WorldSnapshot.StandingsRevision),
     };
 
     /// <summary>
-    /// Whether the property is in a bucket the replication sends (not the host's).
+    /// Whether the property is in a bucket the replication sends (not host-only or derived).
     /// </summary>
-    static bool IsSent(PropertyInfo property) => property.GetCustomAttribute<SnapshotBucketAttribute>() is { Bucket: not SnapshotBucket.Host };
+    static bool IsSent(PropertyInfo property) =>
+        property.GetCustomAttribute<SnapshotBucketAttribute>() is { Bucket: not (SnapshotBucket.Host or SnapshotBucket.Derived) };
 
     /// <summary>
     /// Finds the members.

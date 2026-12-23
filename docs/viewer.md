@@ -57,8 +57,10 @@ headless and settles streaming. User and cinematic bindings are separate.
 ## Cinematic camera
 
 Cinema/CameraPath stores viewer keys in %LOCALAPPDATA%/Meitou/viewer-shots.json; game keys separate.
-Ctrl+numpad1..9 saves; numpad1..9 cuts (in the game, outside --duel, a numpad key bound to a game action, the orders hotkeys NUM0..NUM8 by default, is the game's unless Ctrl is held or the F6 editor is open: [ui-input](game/ui-input.md#4-action-table)). Enter play/stop,0 loop,+/- timing*1.25,/ time-follow (viewer; game: squad tour),
-. list,Ctrl+. delete (editor Delete-all requires second click3s). PageUp/Down FOV±2.5deg,
+In the game, numpad camera shortcuts require the free camera ([bindings](game/ui-input.md#4-action-table)).
+Ctrl+numpad 1..9 saves, numpad 1..9 cuts. Numpad Enter plays or stops, 0 loops, +/- scales timing by 1.25,
+/ follows time in the viewer or starts the squad tour in the game. Numpad . lists keys, Ctrl+. deletes them
+(the editor requires a second click within 3 s). PageUp/Down FOV±2.5deg,
 10..100,Home45 (viewer and --duel; elsewhere in the game PageUp/Down are floor_up/down).
 F6 editor supports scrub/retime0.05s/reorder/ease, add/update/delete and recording.
 Keys include eye,yaw,pitch,log-distance,lens,hour; Hermite time spline unwraps yaw/hour, stops
@@ -95,7 +97,8 @@ Vulkan: `GameLoop`; Metal: `MetalGameLoop`'s `Photo mode` region, the same keys,
 
 ## Squad tour
 
-Game only (`SquadTour`, not --duel): numpad / flies the camera over the squad bar members in order, keeping the view's yaw, pitch and
+Game only (`SquadTour`, not --duel): numpad / (`NUM/`) starts the tour unless a game, mod or active build binding takes it.
+It flies the camera over the squad bar members in order, keeping the view's yaw, pitch and
 distance at each; starts at member 1 (flies there first if the view is elsewhere), 1.5 s on each. Hops are inverted brachistochrone
 (cycloid) arches lasting Advanced "Character flight time" (0.5-6 s, default 2), angle linear in time:
 climb first, pitch steepens up to +0.35 rad, fastest at the top, slow landing; the target tracks the moving member. Camera input or / again ends it in

@@ -11,6 +11,7 @@ using Meitou.Game.Rendering.Shadows;
 using Meitou.Game.Rendering.Sky;
 using Meitou.Game.Rendering.Terrain;
 using Meitou.Game.Rendering.Water;
+using Meitou.Localisation;
 
 namespace Meitou.Game.Rendering.Frame;
 
@@ -24,7 +25,7 @@ static class WorldGpuBuilder
     /// The water reflection's range, a multiple of the haze distance (the game's own <c>reflection range</c> is 0.6; the viewer reflects further; the
     /// Tab slider moves it).
     /// </summary>
-    const float ReflectionRange = 3;
+    internal const float ReflectionRange = 3;
 
     /// <summary>
     /// The renderer for <paramref name="scene"/>. <paramref name="step"/> is called before each of its steps (terrain, biomes, sky, water, objects,
@@ -36,8 +37,9 @@ static class WorldGpuBuilder
         Func<(ulong Used, ulong Budget)>? vramSample = null)
     {
         var b = new GpuBuild(context, install, scene, assets, o, step, wait);
+        LeanLighting.NoProbes = !ProbesWanted(context, o);
         context.Samplers.MaxAnisotropy = o.Anisotropy;
-        int layerSize = TerrainLayerSize(o);
+        ApplyTextureQuality(o);
         bool withTextures = !o.NoTextures && terrainTextures;
 
         // The files the terrain textures and the water read and bake (seconds of CPU work) are read on workers while the steps before them run.
@@ -46,7 +48,7 @@ static class WorldGpuBuilder
         var waterSource = !o.NoWater && scene.Database is { } waterDb ? Task.Run(() => WaterRenderer.Prepare(install, waterDb, assets,
             scene.Coarse)) : null;
 
-        var (terrain, textures) = CreateTerrain(b, colourEncode, terrainSource, layerSize);
+        var (terrain, textures) = CreateTerrain(b, colourEncode, terrainSource);
         var gpu = CreateSky(b, terrain);
         CreateWeather(b, gpu);
         if (particlesEnabled) CreateParticles(b, gpu, terrain);
@@ -55,6 +57,8 @@ static class WorldGpuBuilder
         if (scene.Heightmap is not null)
             gpu.Streamer = new TerrainStreamer(install, terrain, textures, scene.Window.Step) { MaterialDistance = o.MaterialDistance };
         if (waterSource is not null) CreateWater(b, gpu, waterSource);
+        if (scene.Objects is not null || (!o.NoFoliage && scene.Database is not null))
+            gpu.TexFeedback = new TextureFeedback(b.Context);
         if (scene.Objects is not null)
             CreateObjects(b, gpu, objectLoadBudget >= 0 ? objectLoadBudget : interactive ? 8 : 0);
         if (interactive && gpu.Objects is { } shown) shown.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
@@ -62,7 +66,7 @@ static class WorldGpuBuilder
         CreateShadows(b, gpu);
 
         if (o.Crowd > 0 && scene.Database is not null)
-            gpu.Characters = Characters.CrowdHarness.Create(context, install, scene, assets, o, interactive);
+            gpu.Characters = Characters.CrowdHarness.Create(context, install, scene, assets, o, interactive, gpu.TexFeedback);
         if (gpu.Characters is { } crowd) (crowd.GeneratedLod, crowd.SkinShading, crowd.Chars2) = (o.CharacterLod, o.SkinShading, o.Chars2);
         gpu.DebugShadows = o.DebugShadows;
 
@@ -75,6 +79,19 @@ static class WorldGpuBuilder
         else if (context is GpuContext plainContext) PublishReflectionSurfaces(gpu, plainContext);
         AttachGuard(gpu, context, vramSample);
         return gpu;
+    }
+
+    /// <summary>
+    /// The install's <c>view distance</c> (settings.cfg): the game reads it at start and takes D = 10 times it for the haze. Missing or unreadable
+    /// 5000 (the game's default), under 500 6000 (docs/formats/settings.md).
+    /// </summary>
+    static float ViewDistanceOf(GameInstall install)
+    {
+        string? text = KenshiSettingsFile.Get(install, "view distance");
+        if (!float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value))
+            return KenshiHaze.ViewDistanceSetting;
+
+        return value < 500 ? 6000 : value;
     }
 
     /// <summary>
@@ -126,28 +143,57 @@ static class WorldGpuBuilder
             wait?.Invoke(work);
             return work.GetAwaiter().GetResult();
         }
+
+        /// <summary>
+        /// Waits for work started on a worker, the game drawing loading frames while it runs.
+        /// </summary>
+        public void Ready(Task work)
+        {
+            wait?.Invoke(work);
+            work.GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>
-    /// The game's texture quality, set before any texture loads (the world's texture caches read it as they decode), and the terrain layers' size:
-    /// their arrays have one size, so the Landscape group's drop (the game's textures are 2048²) lowers it instead of dropping mips per file.
+    /// The game's texture quality, set before any texture loads (the world's texture caches read it as they decode).
     /// </summary>
-    static int TerrainLayerSize(WorldOptions o)
+    static void ApplyTextureQuality(WorldOptions o)
     {
-        int characterLevel = o.CharacterTextureQuality ?? o.TextureQuality;
-        int terrainLevel = o.TerrainTextureQuality ?? o.TextureQuality;
-        int objectLevel = o.ObjectTextureQuality ?? o.TextureQuality;
-        Data.Textures.TextureQuality.CharacterLevel = characterLevel;
-        Data.Textures.TextureQuality.TerrainLevel = terrainLevel;
-        Data.Textures.TextureQuality.ObjectLevel = objectLevel;
+        Data.Textures.TextureQuality.CharacterLevel = o.CharacterTextureQuality ?? o.TextureQuality;
+        Data.Textures.TextureQuality.TerrainLevel = o.TerrainTextureQuality ?? o.TextureQuality;
+        Data.Textures.TextureQuality.ObjectLevel = o.ObjectTextureQuality ?? o.TextureQuality;
+    }
 
-        int layerSize = Math.Max(2048 >> Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape", terrainLevel), 16);
-        if (layerSize != 2048)
+    /// <summary>
+    /// Largest terrain layer array side allowed for a device's video memory budget (2048 under 5 GiB, 4096 under 10 GiB, 8192 at 10 GiB and above).
+    /// </summary>
+    static int MaxTerrainLayerSize(ulong budget) => budget switch
+    {
+        > 0 and < (5ul << 30) => TerrainTextures.BaseLayerSize,
+        > 0 and < (10ul << 30) => 4096,
+        _ => TerrainTextures.MaxLayerSize,
+    };
+
+    /// <summary>
+    /// The terrain layers' maximum and base array sides: detects the largest square power-of-two layer texture in <paramref name="biomes"/> up to
+    /// the device cap (base 2048², up to 8192² for high-res packs), then applies the Landscape texture quality drop to both bounds.
+    /// </summary>
+    static (int MaxSize, int BaseSize) TerrainLayerSize(GpuBuild b, IEnumerable<BiomeTerrain> biomes)
+    {
+        int cap = MaxTerrainLayerSize(b.Context.VideoMemoryBudget);
+        int detected = TerrainTextures.DetectLayerSize(b.Assets, biomes, cap);
+        int terrainLevel = b.Options.TerrainTextureQuality ?? b.Options.TextureQuality;
+        int drop = Data.Textures.TextureQuality.LevelsToDrop("terrain.dds", "Landscape", terrainLevel);
+        int layerSize = Math.Max(detected >> drop, 16);
+        int baseSize = Math.Max(TerrainTextures.BaseLayerSize >> drop, 16);
+        if (drop > 0)
         {
             string label = Data.Textures.TextureQuality.Labels[terrainLevel];
-            Console.WriteLine($"textures  terrain quality {terrainLevel} ({label}): terrain layers {layerSize}² instead of 2048²");
+            Console.WriteLine($"textures  terrain quality {terrainLevel} ({label}): terrain layers {layerSize}² instead of {detected}²");
         }
-        return layerSize;
+        else if (detected > TerrainTextures.BaseLayerSize)
+            Console.WriteLine($"textures  high-res terrain layers detected: up to {layerSize}² (multi-tier)");
+        return (layerSize, baseSize);
     }
 
     /// <summary>
@@ -165,10 +211,12 @@ static class WorldGpuBuilder
     /// The terrain's heights, then (with <paramref name="source"/>, the files read on a worker) its biome textures.
     /// </summary>
     static (TerrainRenderer Terrain, TerrainTextures? Textures) CreateTerrain(GpuBuild b, Task<(int Tiles, long Ms)>? colourEncode,
-        Task<TerrainTextures.Source>? source, int layerSize)
+        Task<TerrainTextures.Source>? source)
     {
         var scene = b.Scene;
         b.Step("terrain");
+        b.Ready(Task.Run(() => TerrainPrograms.PrecompileInitial(b.Context, GroundRelief.ParallaxActive, GroundRelief.Quality,
+            TerrainSimpleShading.Enabled)));
         var terrain = new TerrainRenderer(b.Context, scene.Coarse, scene.CoarseSize, scene.Window);
         Console.WriteLine($"uploaded  terrain heights: {terrain.LevelCount} LOD levels, "
             + $"finest {terrain.FinestSpacing:0.#} units ({b.Watch.ElapsedMilliseconds} ms)");
@@ -182,10 +230,12 @@ static class WorldGpuBuilder
 
         if (source is null || scene.Database is null) return (terrain, null);
         b.Step("biomes");
-        var textures = TerrainTextures.Create(b.Context, b.Install, scene.Database, b.Assets, layerSize, source: b.Ready(source));
+        var ready = b.Ready(source);
+        var (layerSize, baseSize) = TerrainLayerSize(b, ready.All.Values);
+        var textures = TerrainTextures.Create(b.Context, b.Install, scene.Database, b.Assets, layerSize, baseSize, source: ready);
         foreach (var m in textures.Messages.Take(20)) Console.WriteLine($"warning   {m}");
         Console.WriteLine($"biomes    {textures.TotalBiomes} in the world, {textures.TotalPairs} texture pairs, "
-            + $"{textures.Capacity} near slots of {layerSize}² and "
+            + $"{textures.DescribeNear()} and "
             + $"{textures.FarSlots} far of {textures.FarSize}², BC3+BC5, {textures.ArrayBytes / 1048576} MB "
             + $"({b.Watch.ElapsedMilliseconds} ms)");
         terrain.SetTextures(textures);
@@ -215,6 +265,7 @@ static class WorldGpuBuilder
         var sky = gpu.Sky;
         sky.HazeStrength = o.HazeStrength;
         sky.MeitouHaze = o.MeitouHaze;
+        sky.HazeDistance = KenshiHaze.FarDistance(ViewDistanceOf(b.Install));
         sky.NightAir = o.NightAir;
         sky.Planetshine = o.Planetshine;
         sky.PlanetshineStrength = o.PlanetshineStrength;
@@ -222,6 +273,9 @@ static class WorldGpuBuilder
         sky.LitClouds = o.MeitouClouds;
         sky.CloudShadows = o.CloudShadows;
         sky.CloudFog = o.CloudFog;
+        sky.VolumetricHaze = o.VolumetricHaze;
+        sky.VolumetricHazeDayStrength = o.VolumetricHazeDayStrength;
+        sky.VolumetricHazeNightStrength = o.VolumetricHazeNightStrength;
         return gpu;
     }
 
@@ -314,16 +368,13 @@ static class WorldGpuBuilder
         var messages = new List<string>();
         b.Step("water");
 
-        // The Meitou water's FFT, shore field and reflection are seam-neutral. Metal packs the two biome
+        // The Meitou water's open waves, shore field and reflection are seam-neutral. Metal packs the two biome
         // parameter maps into one array and drops refraction (its scene copy is still Vulkan-only), which
         // leaves the Meitou fragment exactly at Metal's 16-sampler stage limit.
-        // Vulkan always makes the Meitou water, so the Faithful / Meitou switch can turn it on while the game runs; another backend makes
-        // it only when the run starts with it.
-        bool meitouWater = o.MeitouWater, makeMeitou = meitouWater || b.Context is GpuContext;
+        // Both waters are always made, so the Faithful / Meitou switch can change it while the game runs.
         gpu.Water = WaterRenderer.Create(b.Context, b.Install, b.Scene.Database!, b.Assets, gpu.Sky, messages, b.Scene.Coarse, o.WaterGrid,
-            o.WaterOcean,
-            b.Ready(source), meitouWaves: makeMeitou, shoreField: makeMeitou);
-        gpu.Water.Meitou = meitouWater;
+            o.WaterOcean, b.Ready(source), true, true);
+        gpu.Water.Meitou = o.MeitouWater;
 
         b.Step("reflections");
         gpu.Reflection = new ReflectionPass(b.Context)
@@ -343,7 +394,7 @@ static class WorldGpuBuilder
         var o = b.Options;
         b.Step("objects");
         float landmarks = o.LandmarkDistanceFor(o.MeitouReach);
-        gpu.Objects = new WorldObjectRenderer(b.Context, b.Assets, b.Scene.Objects!, landmarks: landmarks > 0)
+        gpu.Objects = new WorldObjectRenderer(b.Context, b.Assets, b.Scene.Objects!, landmarks: landmarks > 0, feedback: gpu.TexFeedback)
         {
             ObjectDistance = o.ObjectDistanceFor(o.MeitouReach),
             LandmarkDistance = landmarks,
@@ -364,7 +415,7 @@ static class WorldGpuBuilder
         var o = b.Options;
         b.Step("foliage");
         var levels = b.Scene.Objects?.Levels ?? WorldLevelData.Load(b.Install);
-        var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets);
+        var f = gpu.Foliage = new FoliageRenderer(b.Context, b.Install, b.Scene.Database!, levels, b.Assets, gpu.TexFeedback);
         if (!interactive) f.SwaySeconds = 0;   // offscreen pictures and benchmarks: the grass holds still, so a picture repeats exactly
         if (interactive) f.AppearFade = WorldObjectRenderer.InteractiveAppearFade;
         f.Terrain = terrain;
@@ -410,6 +461,13 @@ static class WorldGpuBuilder
     }
 
     /// <summary>
+    /// Whether the world made on <paramref name="context"/> with <paramref name="o"/> gets probe GI: asked for, on a device with ray queries. Both
+    /// backends make their probes by this (<see cref="CreateGi"/>, Metal's game loop), and the lit programs are built for it
+    /// (<see cref="LeanLighting.NoProbes"/>).
+    /// </summary>
+    internal static bool ProbesWanted(IGpuContext context, WorldOptions o) => o.Gi && context.HasRayQuery;
+
+    /// <summary>
     /// The ray-traced global illumination: its scene, the debug view and the probes, on a device with ray queries.
     /// </summary>
     static void CreateGi(WorldGpu gpu, GpuContext context, WorldOptions o)
@@ -428,7 +486,7 @@ static class WorldGpuBuilder
             gpu.GiDebug = o.GiDebug;
             Console.WriteLine($"gi        debug view {o.GiDebug}");
         }
-        if (o.Gi)
+        if (ProbesWanted(context, o))
         {
             gpu.Probes = new Gi.GiProbes(context) { Enabled = o.GiProbes, InteriorEnabled = o.InteriorGi };
             Console.WriteLine($"gi        {gpu.Probes.Describe()}");

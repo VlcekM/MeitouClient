@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Audio;
 
@@ -100,5 +101,52 @@ sealed class ModSoundPosts(WwisePlayer player)
     {
         if (group is not null && value is not null) player.SetSwitch(group, value, InterfaceObject);
         player.Post(eventName, InterfaceObject, playing);
+    }
+
+    /// <summary>
+    /// Whether a mod's sound name is a loose file (a <c>.wav</c>, docs/modding.md "Sounds") rather than a bank event: the one test; never test the
+    /// extension by hand.
+    /// </summary>
+    public static bool IsLooseName(string sound) => sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="volume"/> is a loose sound's allowed gain (0 to 4): the one rule for every mod sound call.
+    /// </summary>
+    public static bool IsVolume(float volume) => float.IsFinite(volume) && volume >= 0 && volume <= 4;
+
+    /// <summary>
+    /// Plays a mod's <paramref name="posted"/> sound, the one placement of every mod sound (docs/modding.md "Sounds"): on the mods' interface object,
+    /// on <paramref name="character"/> (a bank event without a switch on its own object, following it; else a pooled object at its place) or on a
+    /// pooled object at <paramref name="at"/> (<paramref name="character"/> null). A loose file plays at its <see cref="PostedSound.Volume"/>; one
+    /// that cannot be read plays nothing (logged once).
+    /// </summary>
+    public void Post(CharacterSounds sounds, PostedSound posted, bool onInterface, ulong? character, Vector3 at, Vector3 eye, uint playing)
+    {
+        if (posted.Loose)
+        {
+            PostLoose(sounds, posted, onInterface, character, at, eye, playing);
+            return;
+        }
+
+        var (name, group, value) = (posted.Event, posted.SwitchGroup, posted.SwitchValue);
+
+        if (onInterface) OnInterface(name, group, value, playing);
+        else if (character is not { } key) At(at, eye, name, group, value, playing);
+        else if (group is null) sounds.Job(key, name, CharacterSounds.EventLimit, playing: playing);
+        else if (sounds.TryPlace(key, out var place)) At(place, eye, name, group, value, playing);
+    }
+
+    /// <summary>
+    /// <see cref="Post"/> for a loose file: on the interface object, or on a pooled object at the character's place or the point (it does not
+    /// follow).
+    /// </summary>
+    void PostLoose(CharacterSounds sounds, PostedSound posted, bool onInterface, ulong? character, Vector3 at, Vector3 eye, uint playing)
+    {
+        if (Loose(posted.Event) is not { } pcm) return;
+
+        float db = 20 * MathF.Log10(Math.Clamp(posted.Volume, 1e-4f, 4));
+        if (onInterface) LooseOnInterface(posted.Event, pcm, db, playing);
+        else if (character is not { } key) LooseAt(at, eye, posted.Event, pcm, db, playing);
+        else if (sounds.TryPlace(key, out var place)) LooseAt(place, eye, posted.Event, pcm, db, playing);
     }
 }

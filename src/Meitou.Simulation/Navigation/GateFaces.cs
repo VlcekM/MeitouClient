@@ -26,6 +26,12 @@ internal static class GateFaces
     public const float NearReach = 40;
 
     /// <summary>
+    /// Thread-local scratch list for <see cref="TryFaceAbove"/> polygon queries.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_found;
+
+    /// <summary>
     /// <c>FUN_1403a2750</c>: the face a ray from <paramref name="at"/> straight up meets first, within <see cref="UpReach"/>.
     /// </summary>
     public static bool TryFaceAbove(NavWorld world, Vector3 at, out NavRef face)
@@ -33,7 +39,7 @@ internal static class GateFaces
         face = default;
         float best = float.MaxValue;
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
-        var found = new List<int>();
+        var found = s_found ??= [];
         for (int dz = -1; dz <= 1; dz++)
         {
             for (int dx = -1; dx <= 1; dx++)
@@ -43,8 +49,9 @@ internal static class GateFaces
                 var m = world.Mesh(slot);
                 found.Clear();
                 m.PolygonsAt(at.X, at.Z, found);
-                foreach (int p in found)
+                for (int i = 0; i < found.Count; i++)
                 {
+                    int p = found[i];
                     float y = m.HeightAt(p, at.X, at.Z);
                     if (y < at.Y - BelowTolerance || y > at.Y + UpReach || y >= best) continue;
 
@@ -54,6 +61,7 @@ internal static class GateFaces
             }
         }
 
+        found.Clear();
         return best < float.MaxValue;
     }
 
@@ -61,7 +69,7 @@ internal static class GateFaces
     /// <c>NavMesh::getGateCode</c> (<c>FUN_1403a30f0</c>): the code of the face above <paramref name="at"/>, else of the closest face within
     /// <see cref="NearReach"/> that is not a closed door's (Meitou's labelling knows no door states: no door polygon); -1 when there is none.
     /// </summary>
-    public static int CodeAt(NavWorld world, IReadOnlyDictionary<long, int> codes, Vector3 at) =>
+    public static int CodeAt(NavWorld world, int[]?[] codes, Vector3 at) =>
         TryFace(world, at, out var face) ? CodeOf(world, codes, face) : -1;
 
     /// <summary>
@@ -74,10 +82,10 @@ internal static class GateFaces
     /// A face's code as <c>NavMesh::getGateCode</c> reads it: in the exterior an unlabelled face is 0 and an unlabelled door face -1; in an interior
     /// (a section whose id is 0x10000 or more: Meitou's interior polygons) an unlabelled face is -1.
     /// </summary>
-    public static int CodeOf(NavWorld world, IReadOnlyDictionary<long, int> codes, NavRef face)
+    public static int CodeOf(NavWorld world, int[]?[] codes, NavRef face)
     {
         var m = world.Mesh(face.Zone);
-        int code = codes.GetValueOrDefault(face.Key);
+        int code = (uint)face.Zone < (uint)codes.Length && codes[face.Zone] is { } zone ? zone[face.Polygon] : 0;
         if (code > 0) return code;
 
         bool unknown = face.Polygon >= m.InteriorStart || IsDoor(m, face.Polygon);

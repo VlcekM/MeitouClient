@@ -16,6 +16,41 @@ public sealed partial class MovementSystem
     public const float SpliceReach = 4000;
 
     /// <summary>
+    /// The shortest navmesh part (units) of a long route whose rest is asked for on its way (<see cref="AskAheadFrom"/>; engine choice: a shorter one
+    /// ends at a zone not loaded yet, whose going live asks anyway).
+    /// </summary>
+    const float AskAheadLength = 1000;
+
+    /// <summary>
+    /// The point of <paramref name="path"/> from which a walker asks for the way past its navmesh part, the first <paramref name="exact"/> points:
+    /// the first with less than half that part left. <see cref="int.MaxValue"/> without a provisional part, or after a navmesh part under
+    /// <see cref="AskAheadLength"/>.
+    /// </summary>
+    internal static int AskAheadFrom(Vector3 start, Vector3[] path, int exact)
+    {
+        if (exact >= path.Length) return int.MaxValue;
+
+        float length = 0;
+        for (int i = 0; i < exact; i++) length += LegLength(start, path, i);
+        if (length < AskAheadLength) return int.MaxValue;
+
+        float along = 0;
+        int ask = 0;
+        while (ask < exact && along < length / 2) along += LegLength(start, path, ask++);
+
+        return ask;
+    }
+
+    /// <summary>
+    /// The X/Z length of the leg to point <paramref name="i"/> of <paramref name="path"/> (the first from <paramref name="start"/>).
+    /// </summary>
+    static float LegLength(Vector3 start, Vector3[] path, int i)
+    {
+        var a = i == 0 ? start : path[i - 1];
+        return Vector2.Distance(new(a.X, a.Z), new(path[i].X, path[i].Z));
+    }
+
+    /// <summary>
     /// Asks for a splice of the walker's path (partition-safe: its own state): to the point <see cref="SpliceReach"/> along it, or past the last of
     /// <paramref name="zones"/> it crosses when that is further.
     /// </summary>
@@ -23,6 +58,13 @@ public sealed partial class MovementSystem
     {
         if ((n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0 || n.PathCursor >= cold.Path.Length)
             return;
+
+        if (cold.PathGoal != n.Goal)
+        {
+            cold.SplicePath = null;
+            n.Flags |= (ushort)MoveFlags.NeedPath;
+            return;
+        }
 
         int end = Math.Max(ReachEnd(n.Position, cold.Path, n.PathCursor),
             zones is null ? -1 : LastCrossing(n.Position, cold.Path, n.PathCursor, zones));
@@ -87,8 +129,8 @@ public sealed partial class MovementSystem
     }
 
     /// <summary>
-    /// Takes a splice's answer (true), or asks for the whole way when it found none or the path changed meanwhile (false: the caller handles the
-    /// answer as an ordinary one when it was not a splice at all).
+    /// Takes a splice's answer (true), or asks for the whole way when it found none, only a dead end, or the path changed meanwhile
+    /// (false: the caller handles the answer as an ordinary one when it was not a splice at all).
     /// </summary>
     static bool TakeSpliceAnswer(IWalkability walk, ref CharacterHot n, CharacterCold cold, PathAnswer answer)
     {
@@ -98,7 +140,9 @@ public sealed partial class MovementSystem
         cold.SpliceRequest = 0;
         cold.SplicePath = null;
 
-        if (answer.Path.Found && old is not null && ReferenceEquals(old, cold.Path) && (n.Flags & (ushort)MoveFlags.HasPath) != 0)
+        // A point of its path the walker cannot reach is no way on: the whole way is asked for, past it.
+        bool leadsOn = answer.Path is { Found: true, IsDeadEnd: false };
+        if (leadsOn && old is not null && ReferenceEquals(old, cold.Path) && (n.Flags & (ushort)MoveFlags.HasPath) != 0)
             Splice(walk, ref n, cold, old, answer.Path);
         else
             n.Flags |= (ushort)MoveFlags.NeedPath;
@@ -123,5 +167,6 @@ public sealed partial class MovementSystem
         if (head.Exact > 1) cold.ProvisionalBlocked = 0;
 
         n.PathCursor = Join(walk, n.Position, head.Points[0], cold.Path);
+        cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);
     }
 }

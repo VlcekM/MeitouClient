@@ -120,7 +120,7 @@ static class PropertyTransfers
             return;
         }
 
-        long expires = world.Tick + (long)(PropertyOffers.LifeSeconds / world.Settings.TickSeconds);
+        long expires = world.Tick + (long)(PropertyOffers.LifeSeconds / world.TickSeconds);
         var offers = world.Players.Offers;
         offers.Add(new PropertyOffer(offers.NextId(), command.Property, scope.Name, from.Index, IdOf(data, from), to.Index, IdOf(data, to), seat.Id,
             expires, scope.Preview(world), scope.Fingerprint));
@@ -395,6 +395,56 @@ static class PropertyTransfers
     #endregion
 
     #region Giving
+
+    /// <summary>
+    /// Transfers all outposts, town houses, standalone buildings and claimed rocks owned by <paramref name="from"/> to <paramref name="to"/> (used
+    /// when a solo player joins another clan). Locked properties (under active reclaim or lease) are skipped. Returns the number of properties
+    /// (outposts and houses) transferred.
+    /// </summary>
+    internal static int TransferAll(World world, int from, int to)
+    {
+        if (from == to || from < 0 || to < 0) return 0;
+
+        int transferred = 0;
+        foreach (var town in world.Buildings.Towns.ToList())
+        {
+            if (town.Twin || town.Owner != from) continue;
+            if (PropertyScope.Of(world, PropertyRef.Outpost(town.Number), from) is not { } scope) continue;
+
+            Give(world, scope, to);
+            transferred++;
+        }
+
+        foreach (string house in world.Fixtures.OwnedHouses(from))
+        {
+            if (world.Players.Locked(house)) continue;
+            if (PropertyScope.Of(world, PropertyRef.House(house), from) is not { } scope) continue;
+
+            Give(world, scope, to);
+            transferred++;
+        }
+
+        bool movedExtras = false;
+        var extraIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != from || world.Players.Locked(site.Id)) continue;
+
+            site.Owner = to;
+            world.Fixtures.GiveFixtures(site.Id, to);
+            extraIds.Add(site.Id);
+            movedExtras = true;
+        }
+
+        if (movedExtras)
+        {
+            CloseWindows(world, from, extraIds);
+            ForgetHomes(world, extraIds);
+            world.Buildings.Changed();
+        }
+
+        return transferred;
+    }
 
     /// <summary>
     /// Gives everything <paramref name="scope"/> includes to <paramref name="to"/> in one step: the sites, their fixtures and the rocks change

@@ -91,7 +91,7 @@ internal static class FillSources
         FillSource? best = null;
         float bestD = float.MaxValue;
         var bestRank = Items.StoragePriority.Forbidden;
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in world.Fixtures.Containers)
         {
             if (!IsStorage(f.Function) || f.Contents is not { } box || !ProductionSystem.StorageHolds(box, record)) continue;
 
@@ -102,7 +102,7 @@ internal static class FillSources
             (best, bestD, bestRank) = (new FillSource(FillSourceKind.Storage, f.Position, record, f.Id), d, rank);
         }
 
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.Stores)
         {
             if (!m.Data.IsStorageBuilding || m.Storage is not { } st || !ProductionSystem.StorageHolds(st, record)) continue;
             if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;

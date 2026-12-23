@@ -1,5 +1,6 @@
-# Issue labels: keeps the labels in .github/labels.json on GitHub, and Claude Haiku 5.5 gives each new issue its area:<id> label
-# (feedback issues too: the GitHub App that opens them starts workflows). Run by hand with issue numbers to label older issues.
+# Issue labels: keeps the labels in .github/labels.json on GitHub, and Claude Haiku 5.5 gives each new issue its area, bug, parity and
+# multiplayer labels and flags a repeat of an earlier issue (feedback issues too: the GitHub App that opens them starts workflows).
+# Run by hand with issue numbers to label older issues; with dry_run it only prints what it would change.
 name: Issue labels
 
 on:
@@ -14,6 +15,10 @@ on:
       issues:
         description: "Issue numbers to label, space-separated (empty: sync the labels)"
         required: false
+      dry_run:
+        description: "Only print what would change"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,7 +37,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  area:
+  label:
     if: github.event_name == 'issues' || inputs.issues
     runs-on: ubuntu-latest
     steps:
@@ -42,11 +47,12 @@ jobs:
           node-version: 24
       - run: npm ci
         working-directory: .github/scripts
-      - name: Ask Claude Haiku 5.5 for the area
+      - name: Ask Claude Haiku 5.5 for the labels
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUES: ${{ inputs.issues }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then echo "No ANTHROPIC_API_KEY secret; skipped." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           node .github/scripts/label-issue.mjs

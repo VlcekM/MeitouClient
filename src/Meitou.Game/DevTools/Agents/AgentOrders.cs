@@ -804,7 +804,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// </summary>
     internal static readonly (string Name, CharacterOrders Order)[] StanceNames =
         [("block", CharacterOrders.Block), ("hold", CharacterOrders.Hold), ("passive", CharacterOrders.Passive), ("ranged", CharacterOrders.Ranged),
-            ("taunt", CharacterOrders.Taunt), ("sneak", CharacterOrders.Sneak), ("jobs", CharacterOrders.Jobs)];
+            ("taunt", CharacterOrders.Taunt), ("sneak", CharacterOrders.Sneak), ("jobs", CharacterOrders.Jobs), ("alljobsoff", CharacterOrders.AllJobsOff)];
 
     /// <summary>
     /// <paramref name="v"/> rounded to one decimal.
@@ -873,7 +873,7 @@ sealed class AgentOrders(PlayerInterface player)
         var found = StanceNames.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (found.Name is null)
         {
-            message = $"refused: unknown stance '{name}' (block hold passive ranged taunt sneak jobs)";
+            message = $"refused: unknown stance '{name}' (block hold passive ranged taunt sneak jobs alljobsoff)";
             return false;
         }
 
@@ -1154,7 +1154,7 @@ sealed class AgentOrders(PlayerInterface player)
             var shot = player.Session.CurrentSnapshot;
             var floor = BuildMode.FloorUnder(shot, position);
             rotation = BuildMode.FloorTurn(shot, position, yawDegrees * MathF.PI / 180) ?? rotation;
-            return new PlacementQuery(data, position, rotation, yawDegrees * MathF.PI / 180, 0, host.Parts(data.Id), [], shot.Characters,
+            return new PlacementQuery(data, position, rotation, yawDegrees * MathF.PI / 180, 0, host.PartsAt(data.Id, position), [], shot.Characters,
                 shot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement) { Surface = surface, Carrier = floor };
         }
 
@@ -1170,7 +1170,7 @@ sealed class AgentOrders(PlayerInterface player)
         rotation = tilt * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         position = new Vector3(x, player.Ground(x, z), z);
         var snapshot = player.Session.CurrentSnapshot;
-        var query = new PlacementQuery(data, position, rotation, yaw, 0, host.Parts(data.Id), [], snapshot.Characters, snapshot.Buildings,
+        var query = new PlacementQuery(data, position, rotation, yaw, 0, host.PartsAt(data.Id, position), [], snapshot.Characters, snapshot.Buildings,
             host.Towns(), host.PlayerFactionId(), host.Placement);
         if (PlacementCheck.Settle(query) is { } settled)
         {
@@ -2198,6 +2198,9 @@ sealed class AgentOrders(PlayerInterface player)
 
         player.Say(new OpenTrade(who[0], trader) { Tick = player.Session.CommandTick });
         message = $"trade open issued: {CharacterKey(who[0])} walks to {t.Name}; step, then 'trade' shows the stock and prices";
+        // Whether it answers this customer is published only for the pointed and inspected character, so the reply states the rule.
+        if (!t.TradesWithoutTalk && !t.IsPlayer)
+            message += " (it trades through its dialogue: a line that leads to no trade opens a talk, and nothing opens when it has no line to say)";
         return true;
     }
 

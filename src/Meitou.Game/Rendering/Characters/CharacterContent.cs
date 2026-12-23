@@ -64,21 +64,13 @@ internal sealed class AssetPart
     /// </summary>
     public Matrix4x4 SwayLocal = Matrix4x4.Identity, SwayPoint = Matrix4x4.Identity;
     /// <summary>
-    /// Only while the weapon or crossbow is stowed or in hand (<see cref="CharacterPart.Shown"/>).
+    /// When the part shows.
     /// </summary>
-    public WeaponShown Shown;
-    /// <summary>
-    /// A weapon or crossbow part (<see cref="AttachSlot.Weapon"/>): photo mode can hide every one (<see cref="CharacterInstance.WeaponsHidden"/>).
-    /// </summary>
-    public bool IsWeapon;
+    public PartShowing Showing;
     /// <summary>
     /// The part's attach slot, if it has one (a code mod's glow on a slot, <see cref="CharacterGlow"/>).
     /// </summary>
     public AttachSlot? Slot;
-    /// <summary>
-    /// When it shows by the bolts loaded in its crossbow (<see cref="CharacterPart.ShownShots"/>).
-    /// </summary>
-    public int ShownShots;
     /// <summary>
     /// The first loaded bolt of the crossbow in the hands: its origin is the muzzle (<see cref="CharacterRenderer.Muzzle"/>).
     /// </summary>
@@ -87,23 +79,6 @@ internal sealed class AssetPart
     /// Placed at the <c>hands</c> attachment point, where the drawn weapon is held (<see cref="CharacterRenderer.HeldBladeFrame"/>'s first blade).
     /// </summary>
     public bool InHands;
-    /// <summary>
-    /// Whether the part shows with a weapon drawn (<paramref name="weaponDrawn"/>), that weapon being the crossbow (<paramref name="ranged"/>) or the
-    /// back melee weapon (<paramref name="back"/>, else the hip one), with <paramref name="shots"/> bolts loaded in the crossbow; never a weapon part
-    /// with <paramref name="weaponsHidden"/>.
-    /// </summary>
-    public bool ShowsWith(bool weaponDrawn, bool ranged, int shots = 1,
-        bool back = false, bool weaponsHidden = false) => !(weaponsHidden && IsWeapon)
-        && (ShownShots == 0 || (ShownShots < 0 ? shots <= 0 : shots >= ShownShots)) && Shown switch
-    {
-        WeaponShown.Drawn => weaponDrawn && !ranged && !back,
-        WeaponShown.Sheathed => !(weaponDrawn && !ranged && !back),
-        WeaponShown.BackDrawn => weaponDrawn && !ranged && back,
-        WeaponShown.BackSheathed => !(weaponDrawn && !ranged && back),
-        WeaponShown.RangedDrawn => weaponDrawn && ranged,
-        WeaponShown.RangedSheathed => !(weaponDrawn && ranged),
-        _ => true,
-    };
     /// <summary>
     /// The part's look as the shader takes it, made once for the appearance part.
     /// </summary>
@@ -129,6 +104,11 @@ internal sealed class AssetPart
     /// The body mesh, whose vertices take the asset's morph.
     /// </summary>
     public bool Morphed;
+    /// <summary>
+    /// Per-submesh GPU bulge delta bases (<see cref="CharacterShaders.BulgeDeltaBit"/> set for touched submeshes, or the face morph base when
+    /// untouched); null when this part has no active bulges.
+    /// </summary>
+    public uint[]? BulgeBases;
     /// <summary>
     /// The body mesh, whose limb vertices the appearance's hidden limbs hide (<see cref="CharacterAppearance.HiddenLimbs"/>).
     /// </summary>
@@ -160,15 +140,6 @@ internal sealed class AssetPart
     /// The mesh file's stored bounding radius, unclamped, which the Faithful character LOD's value uses (see <see cref="FileDistances"/>).
     /// </summary>
     public float FileRadius;
-    /// <summary>
-    /// Nearest distance of a user this frame, for the textures' mip streaming.
-    /// </summary>
-    public float Near;
-    /// <summary>
-    /// The draw batches of its mesh's parts by part, level and sidedness (<see cref="CharacterRenderer"/>'s gather), so the views do not look them up
-    /// per instance.
-    /// </summary>
-    public int[]? Batches;
     /// <summary>
     /// Cache of <see cref="UvScale"/>: 0 until first read.
     /// </summary>
@@ -249,7 +220,8 @@ internal sealed class PartMaterial
 
     /// <summary>
     /// The cloth sheen of the <c>chars2</c> switch (<see cref="ClothSheen"/>): x a worn item's; a body's vest layers in x, y, z. w a worn plate's
-    /// own metalness (<see cref="ArmourMetal"/>), -1 for none. Sent in the record's <c>DiffuseChannel</c>, which only hair reads.
+    /// own metalness (<see cref="ArmourMetal"/>), -1 for none; a robot body's metal share (<see cref="LookMetalShine"/>). Sent in the record's
+    /// <c>DiffuseChannel</c>, which only hair reads.
     /// </summary>
     public Vector4 Sheen;
 
@@ -307,10 +279,10 @@ internal sealed class PartMaterial
     /// </summary>
     public bool VertexColoured;
     /// <summary>
-    /// Takes blood (<see cref="CharacterShaders.Bloody"/>; <see cref="BloodFull"/>: the whole mesh at the full amount, a stump):
+    /// Takes blood (<see cref="CharacterShaders.Bloody"/>):
     /// <see cref="Colour1"/> holds the blood colour, <see cref="Colour2"/> x and y the race's <c>blood horizontal</c> and <c>blood vertical</c>.
     /// </summary>
-    public bool Bloody, BloodFull;
+    public bool Bloody;
     /// <summary>
     /// Takes the gear blood (<see cref="CharacterShaders.GearBloody"/>, docs/game/blood-decals.md "On weapons and gear"): a worn item shows the
     /// wearer's body blood, in <see cref="GearColour"/> and <see cref="GearScale"/>; a weapon's blade is described by <see cref="BladeAxis"/>,
@@ -376,6 +348,20 @@ internal sealed class PartMaterial
     /// </summary>
     public int RecordEpoch;
     /// <summary>
+    /// How many times any material was marked stale (<see cref="MarkStale"/>): while it stands, no written record is out of date but by its epoch.
+    /// </summary>
+    public static int StaleMarks { get; private set; }
+
+    /// <summary>
+    /// A field above changed: the record is written again at the next update. Render thread.
+    /// </summary>
+    public void MarkStale()
+    {
+        RecordEpoch = 0;
+        StaleMarks++;
+    }
+
+    /// <summary>
     /// Its slot in <see cref="CharacterMaterialTable"/> (-1: none) and the update it was last drawn in.
     /// </summary>
     public int Slot = -1;
@@ -424,6 +410,10 @@ internal sealed class CharacterAsset
     /// The mesh parts: the body first, then the neck cap and the worn and attached items in the appearance's order.
     /// </summary>
     public readonly List<AssetPart> Parts = [];
+    /// <summary>
+    /// What placing and gathering read of each of the <see cref="Parts"/>, in their order (<see cref="Seal"/>).
+    /// </summary>
+    public PartRow[] Rows = [];
     /// <summary>
     /// The carried lights (<see cref="CharacterAppearance.Lights"/>): a bone, the offset from it and an attach slot, posed like a bone-attached part.
     /// </summary>
@@ -478,7 +468,7 @@ internal sealed class CharacterAsset
     /// </summary>
     public bool Animal;
     /// <summary>
-    /// How far the body shape lifts the feet in the bind pose (negative: sinks them); the renderer lowers the character by it.
+    /// How far the character is drawn below its position (negative: above it), <see cref="CharacterPoseSetup.GroundOffset"/>.
     /// </summary>
     public float GroundOffset;
     /// <summary>
@@ -501,6 +491,11 @@ internal sealed class CharacterAsset
     /// </summary>
     public MorphSource? Morph;
     /// <summary>
+    /// Largest Euclidean vertex offset in this asset's active morph deltas (0 when unmorphed), used to pad <see cref="CharacterBulgeArena"/>'s
+    /// bind-space bulge intersection test without guessing a fixed margin.
+    /// </summary>
+    public float MorphMaxDelta;
+    /// <summary>
     /// What a blend between looks changes, as it was built (null until the asset is first blended); <see cref="Blending"/> while the fields hold a
     /// mix.
     /// </summary>
@@ -509,6 +504,24 @@ internal sealed class CharacterAsset
     /// Whether the blendable fields hold a mix of two looks (<see cref="Rest"/> holds the asset's own values).
     /// </summary>
     public bool Blending;
+    /// <summary>
+    /// Bind-space bulges placed on <see cref="Rig"/> as this asset was built (null when none).
+    /// </summary>
+    public BulgeSequence? PlacedBulges;
+    /// <summary>
+    /// Bind-space bulges drawn this frame: <see cref="PlacedBulges"/> at rest, or the interpolated blend while <see cref="Blending"/>.
+    /// </summary>
+    public BulgeSequence? ActiveBulges;
+    /// <summary>
+    /// Steady-state cache binding for <see cref="CharacterBulgeArena"/> so unchanged bulged characters touch their resident entries in O(parts)
+    /// without re-testing bulge bounds or hashing <see cref="BulgeSequence"/> every frame.
+    /// </summary>
+    internal BulgeBinding? BulgeBound;
+
+    /// <summary>
+    /// Copies the finished <see cref="Parts"/> into the <see cref="Rows"/>: once all of them are added and their bounds are final.
+    /// </summary>
+    public void Seal() => Rows = [.. Parts.Select(part => new PartRow(part, this))];
 }
 
 /// <summary>
@@ -541,6 +554,10 @@ internal sealed class AssetRest
     /// The morph offsets' start in the arena as built (<see cref="CharacterAsset.MorphBase"/>).
     /// </summary>
     public uint MorphBase;
+    /// <summary>
+    /// Largest Euclidean vertex offset in the morph deltas as built (<see cref="CharacterAsset.MorphMaxDelta"/>).
+    /// </summary>
+    public float MorphMaxDelta;
 }
 
 /// <summary>
@@ -589,6 +606,15 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public MorphArena Morphs { get; }
     /// <summary>
+    /// GPU-baked per-vertex bulge deltas for shaped looks (lazy-allocated; zero memory when unused).
+    /// </summary>
+    public CharacterBulgeArena Bulges { get; }
+    /// <summary>
+    /// Whether any <see cref="CharacterAsset"/> built in this session carried placed look bulges (latched true on the first bulged build and cleared
+    /// on <see cref="Dispose"/>, letting <see cref="CharacterRenderer"/> skip bulge baking in one boolean check when no shaped look has been built).
+    /// </summary>
+    public bool AnyBulgedAssetBuilt { get; private set; }
+    /// <summary>
     /// The parts' material records (binding 7), kept between frames.
     /// </summary>
     public CharacterMaterialTable Materials { get; }
@@ -600,14 +626,21 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Makes the texture cache, the morph arena and the material table; <paramref name="rigs"/> is the host's shared set (null: made here).
     /// </summary>
-    public CharacterContent(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, CharacterRigs? rigs = null)
+    public CharacterContent(IGpuContext gpu, GameInstall install, GameDatabase db, AssetLocator assets, CharacterRigs? rigs = null,
+        TextureFeedback? feedback = null)
     {
         this._gpu = gpu;
         this._assets = assets;
         this._db = db;
         _resolver = new MaterialResolver(db, assets.Materials, assets);
-        Textures = new WorldTextureCache(gpu, assets, "character textures") { Share = TextureShare.For(gpu), Category = TextureCategory.Character };
+        Textures = new WorldTextureCache(gpu, assets, "character textures")
+        {
+            Share = TextureShare.For(gpu),
+            Category = TextureCategory.Character,
+            Feedback = feedback,
+        };
         Morphs = new MorphArena(gpu);
+        Bulges = new CharacterBulgeArena(gpu);
         Materials = new CharacterMaterialTable(gpu);
         Rigs = rigs ?? CreateRigs(db, assets);
     }
@@ -635,8 +668,10 @@ internal sealed class CharacterContent : IDisposable
         _fittedHairPrepared.Clear();
         _headFrames.Clear();
         MeshBytes = 0;
+        AnyBulgedAssetBuilt = false;
         Textures.Dispose();
         Morphs.Dispose();
+        Bulges.Dispose();
         Materials.Dispose();
     }
 
@@ -709,9 +744,9 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway), LoadedMesh?> _meshes = [];
     /// <summary>
-    /// Uploaded armour meshes modified at load time (<see cref="ArmourClipFix"/>), by their base mesh key plus the applied fit.
+    /// Uploaded meshes modified at load time (<see cref="MeshEdits"/>: an armour fit, a look bulge), by their base mesh key plus the edits.
     /// </summary>
-    readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, ArmourClipFix.Spec Fit), LoadedMesh?>
+    readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit), LoadedMesh?>
         _fittedMeshes = [];
     /// <summary>
     /// Uploaded hair meshes deformed against headgear SDFs (<see cref="HairFit"/>), keyed by hair mesh, skeleton bone count, close-up flag and
@@ -757,7 +792,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Fitted armour meshes prepared or being prepared on workers, by the key of <see cref="_fittedMeshes"/>.
     /// </summary>
-    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, ArmourClipFix.Spec Fit),
+    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit),
         Lazy<Prepared>> _fittedPrepared = new();
     /// <summary>
     /// Fitted hair meshes prepared or being prepared on workers, by the key of <see cref="_fittedHairMeshes"/>.
@@ -834,16 +869,17 @@ internal sealed class CharacterContent : IDisposable
     /// cache so unmodified wearers keep the original mesh.
     /// </summary>
     LoadedMesh? FittedMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, GearSway.Bake? sway,
-        ArmourClipFix.Spec fit)
+        MeshEdits fit, bool shadowLevels = false, string? partMap = null)
     {
-        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, (string?)null, sway, fit);
+        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway, fit);
         if (_fittedMeshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
 
             return cached;
         }
-        var (ready, messages) = PrepareFitted(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, worn, sway, fit).Value;
+        var (ready, messages) = PrepareFitted(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, worn, sway, fit, shadowLevels, partMap)
+            .Value;
         _fittedPrepared[key] = new Lazy<Prepared>(Uploaded);
         Messages.AddRange(messages);
         return _fittedMeshes[key] = ready is null ? null : Upload(ready);
@@ -853,10 +889,10 @@ internal sealed class CharacterContent : IDisposable
     /// The preparation of an armour mesh modified by <paramref name="fit"/>, made once (any thread).
     /// </summary>
     Lazy<Prepared> PrepareFitted(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
-        GearSway.Bake? sway, ArmourClipFix.Spec fit) =>
-        _fittedPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, null, sway, fit),
+        GearSway.Bake? sway, MeshEdits fit, bool shadowLevels = false, string? partMap = null) =>
+        _fittedPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway, fit),
                 _ => new Lazy<Prepared>(
-                    () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn, sway, fit)));
+                    () => PrepareMesh(path, boneCount, lodScale, shadowLevels, pixelsPerRadian, limbs, close, false, partMap, worn, sway, fit)));
 
     /// <summary>
     /// Like <see cref="Mesh"/>, for a hair mesh deformed against headgear (<see cref="HairFit"/>), cached by hair path, skeleton size, close-up
@@ -894,14 +930,14 @@ internal sealed class CharacterContent : IDisposable
     /// swing (<see cref="GearSway.BakeMesh"/>).
     /// </summary>
     static Prepared PrepareMesh(string path, int? boneCount, float lodScale, bool shadowLevels, float pixelsPerRadian, LimbHide? limbs, bool close,
-        bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null, ArmourClipFix.Spec? fit = null,
+        bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null, MeshEdits? fit = null,
         HairFit.Spec? hairFit = null)
     {
         var messages = new List<string>();
         try
         {
             var mesh = OgreMeshReader.ReadFile(path);
-            if (fit is not null) ArmourClipFix.Apply(mesh, fit);
+            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             HairDeformResult? hairResult = hairFit is not null ? HairFit.Apply(mesh, hairFit) : null;
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);
@@ -960,6 +996,7 @@ internal sealed class CharacterContent : IDisposable
             // Last before the parts are made: the levels, the pick boxes and the caps read the file's own bones.
             GearSway.Mass? mass = sway is { } bake ? GearSway.BakeMesh(model.Parts, bake) : null;
             var parts = model.Parts.Select(part => ObjectMeshCache.PreparePart(decoded, part, keepLevels: false)).ToArray();
+            foreach (var made in parts) OrderTriangles(made);
             return new(new PreparedMesh(parts, [.. levels.Select(l => l.Distance)], mesh.SubMeshes.FirstOrDefault()?.MaterialName, centre, radius,
                 morphs, shadowDistances, shadowFirst, pickBoxes, fileDistances, fileFirst, fileRadius, neckCap, headCap, mass), messages);
         }
@@ -968,6 +1005,14 @@ internal sealed class CharacterContent : IDisposable
             messages.Add($"{Path.GetFileName(path)}: {e.Message}");
             return new(null, messages);
         }
+    }
+
+    /// <summary>
+    /// Every level's triangles in <see cref="TriangleOrder"/>'s order: a crowd's cost on the GPU is the vertices it runs.
+    /// </summary>
+    static void OrderTriangles(PreparedPart part)
+    {
+        for (int l = 0; l < part.Count.Length; l++) TriangleOrder.Apply(part.All.AsSpan(part.Offset[l], part.Count[l]));
     }
 
     /// <summary>
@@ -990,11 +1035,17 @@ internal sealed class CharacterContent : IDisposable
             var rays = _gpu.HasRayQuery ? BufferUse.RayInput : 0;
 
             // One vertex of slack: each attribute is bound at its own offset, and AMD reads the last vertex of an exactly sized buffer as zeros, a
-            // spike from its bind pose (VlcekM/MeitouClient#168).
-            var vertices = DeviceBuffer.Create(_gpu, (ulong)(vertexBytes + Vertex.Size), BufferUse.Vertex | rays, AllocationName);
+            // spike from its bind pose (VlcekM/MeitouClient#168). Storage usage lets the GPU bulge kernel read source vertices on Vulkan and Metal.
+            var vertices = DeviceBuffer.Create(_gpu, (ulong)(vertexBytes + Vertex.Size), BufferUse.Vertex | BufferUse.Storage | rays, AllocationName);
             var indices = DeviceBuffer.Create(_gpu, (ulong)indexBytes, BufferUse.Index | rays, AllocationName);
             uploads.Write(vertices, 0, packed);
             uploads.Write(indices, 0, MemoryMarshal.AsBytes(made.All.AsSpan()));
+            Vector3 bindMin = new(float.MaxValue), bindMax = new(float.MinValue);
+            foreach (ref readonly var v in part.Vertices.AsSpan())
+            {
+                bindMin = Vector3.Min(bindMin, v.Position);
+                bindMax = Vector3.Max(bindMax, v.Position);
+            }
             var gp = new GpuObjectPart
             {
                 SubMeshIndex = part.SubMeshIndex,
@@ -1008,6 +1059,9 @@ internal sealed class CharacterContent : IDisposable
                 UvScale = made.UvScale,
                 Attributes = GpuVertex.CharacterAttributes(vertices),
                 Stride = GpuVertex.CharacterSize,
+                VertexCount = part.Vertices.Length,
+                BindMin = bindMin,
+                BindMax = bindMax,
             };
             gpuMesh.Parts.Add(gp);
             gpuMesh.Bytes += vertexBytes + indexBytes;
@@ -1249,7 +1303,8 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/>'s body and part meshes (including any dynamically fitted hair mesh) are all prepared or uploaded already.
+    /// Whether <paramref name="c"/>'s body and part meshes (including any dynamically fitted hair mesh) are all prepared or uploaded already. Bulges
+    /// are evaluated on the GPU over the shared base meshes, so changing bulges never waits on mesh preparation.
     /// </summary>
     bool AllPrepared(CharacterAppearance c, bool close)
     {
@@ -1287,7 +1342,7 @@ internal sealed class CharacterContent : IDisposable
     bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
         FindMesh(p.Mesh) is not { } path
         || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
-            ? IsFittedPrepared(path, close, fit)
+            ? IsFittedPrepared(path, close, new MeshEdits(fit))
             : IsPrepared(path, close));
 
     /// <summary>
@@ -1303,7 +1358,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Whether a fitted armour mesh has been prepared (for any skeleton), as a close-up or with its levels.
     /// </summary>
-    bool IsFittedPrepared(string path, bool close, ArmourClipFix.Spec fit)
+    bool IsFittedPrepared(string path, bool close, MeshEdits fit)
     {
         string key = path.ToLowerInvariant();
         foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && k.Fit == fit && lazy.IsValueCreated) return true;
@@ -1347,7 +1402,7 @@ internal sealed class CharacterContent : IDisposable
                 var limbs = LimbHideOf(c, rig);
                 var hairDecision = HairFit.Resolve(c, rig, bodyPath, FindMesh);
                 _ = Prepare(bodyPath, rig.BoneCount, 1, true, pixels, limbs, close, partMap: partMap).Value;
-                foreach (var (part, path, shared, scale, pack, fit) in parts)
+                foreach (var (part, path, shared, scale, pack, armourFit) in parts)
                 {
                     if (hairDecision.Fit is { } hairFit && part.Record == c.Hair)
                     {
@@ -1356,6 +1411,7 @@ internal sealed class CharacterContent : IDisposable
                     }
 
                     var sway = pack ? PackBake(rig) : null;
+                    var fit = armourFit is not null ? new MeshEdits(armourFit) : null;
                     _ = (fit is not null
                         ? PrepareFitted(path!, shared ? rig.BoneCount : null, scale, pixels, shared ? limbs : null, close, shared, sway, fit)
                         : Prepare(path!, shared ? rig.BoneCount : null, scale, false, pixels, shared ? limbs : null, close, worn: shared,
@@ -1839,7 +1895,8 @@ internal sealed class CharacterContent : IDisposable
         var grid = ThicknessGrid(v, idx);
         // Each vertex's ray is its own (it reads positions and normals, writes only its own thickness): the vertices are dealt over the cores. On
         // one thread a mod's 60k-triangle hair, its cards dense and curved, took 9 s, and the loading screen waited for it.
-        Parallel.For(0, v.Length, () => new ThicknessScratch(idx.Length / 3), (i, _, scratch) =>
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+        Parallel.For(0, v.Length, options, () => new ThicknessScratch(idx.Length / 3), (i, _, scratch) =>
         {
             v[i].Colour.W = MaxThickness;
             if (v[i].Colour.Z >= 2 && v[i].Normal.LengthSquared() >= 1e-8f) v[i].Colour.W = ThicknessAt(v, idx, grid, scratch, i);
@@ -2079,7 +2136,16 @@ internal sealed class CharacterContent : IDisposable
         var body = Mesh(bodyPath, rig.BoneCount, shadowLevels: true, limbs: LimbHideOf(c, rig), close: close, partMap: PartMapPath(c));
         if (body is null) return null;
 
-        var asset = new CharacterAsset { Appearance = c, Rig = rig, Animal = c.Animal is not null };
+        var placedBulges = c.Bulges.Count > 0 && MeshEdits.Place(c.Bulges, rig) is { } placed ? new BulgeSequence(placed) : null;
+        if (placedBulges is not null) AnyBulgedAssetBuilt = true;
+        var asset = new CharacterAsset
+        {
+            Appearance = c,
+            Rig = rig,
+            Animal = c.Animal is not null,
+            PlacedBulges = placedBulges,
+            ActiveBulges = placedBulges,
+        };
         if (asset.Animal)
         {
             // An animal's sphere from its body's bounds (a leviathan is 190 units tall): centred above the feet, grown by the bounds' offset across
@@ -2097,6 +2163,7 @@ internal sealed class CharacterContent : IDisposable
         AddBody(asset, c, body, bodyPath, hairDecision.EffectiveHair);
         AddNeckCap(asset, c, body, bodyPath, rig);
         AddItemParts(asset, c, rig, close, hairDecision);
+        if (placedBulges is not null) ExpandBulgedBounds(asset, placedBulges);
         HangSways(asset, rig);
         AddSwayColliders(asset, rig);
         AddLights(asset, c, rig);
@@ -2108,6 +2175,7 @@ internal sealed class CharacterContent : IDisposable
             asset.Fixed.AddRange(setup.Fixed);
         }
 
+        asset.Seal();
         TrackMeshOwners(asset);
         return asset;
     }
@@ -2149,6 +2217,23 @@ internal sealed class CharacterContent : IDisposable
             .Select(p => FormattableString.Invariant($"{p.Key}={p.Value}"));
         var key = string.Join(';', weights) + "@" + bodyPath + c.Shaved;
         asset.MorphBase = Morphs.Add(key, deltas);
+        asset.MorphMaxDelta = MaxDeltaLength(deltas);
+    }
+
+    /// <summary>
+    /// Largest Euclidean vertex offset in <paramref name="deltas"/> (0 when all zero).
+    /// </summary>
+    internal static float MaxDeltaLength(ReadOnlySpan<Vector4> deltas)
+    {
+        float maxSq = 0f;
+        for (int i = 0; i < deltas.Length; i++)
+        {
+            var d = deltas[i];
+            float sq = d.X * d.X + d.Y * d.Y + d.Z * d.Z;
+            if (sq > maxSq) maxSq = sq;
+        }
+
+        return maxSq > 0f ? MathF.Sqrt(maxSq) : 0f;
     }
 
     /// <summary>
@@ -2228,7 +2313,8 @@ internal sealed class CharacterContent : IDisposable
         else
         {
             var sway = PackSways(c, part) ? PackBake(rig) : null;
-            var fit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones);
+            var armourFit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones);
+            var fit = armourFit is not null ? new MeshEdits(armourFit) : null;
             loaded = fit is not null
                 ? FittedMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, sway, fit)
                 : Mesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs: limbs, close: close, worn: shared, sway: sway);
@@ -2245,10 +2331,8 @@ internal sealed class CharacterContent : IDisposable
             Material = material,
             BoundsCentre = loaded.Centre,
             BoundsRadius = loaded.Radius,
-            Shown = part.Shown,
-            IsWeapon = part.Slot == AttachSlot.Weapon,
+            Showing = new PartShowing(part.Shown, part.ShownShots, IsWeapon: part.Slot == AttachSlot.Weapon),
             Slot = part.Slot,
-            ShownShots = part.ShownShots,
             Muzzle = part is { Field: "live ammo", ShownShots: 1, Shown: WeaponShown.RangedDrawn },
             HideSide = part.HideSide,
             PickBoxes = loaded.PickBoxes ?? [],
@@ -2259,6 +2343,41 @@ internal sealed class CharacterContent : IDisposable
         if (!shared) AttachToBone(asset, ap, c, part, rig, partLimbs);
         else if (loaded.Sway is { } mass) AddPackSway(asset, ap, mass);
         asset.Parts.Add(ap);
+    }
+
+    /// <summary>
+    /// Approximates expanded bind-space pick boxes and bounding radii of <paramref name="asset"/>'s shared-skeleton parts under
+    /// <paramref name="bulges"/>, keeping mouse picking, IK foot height, gear sway colliders and water capsules tracking the GPU-deformed mesh.
+    /// </summary>
+    static void ExpandBulgedBounds(CharacterAsset asset, BulgeSequence bulges)
+    {
+        float maxGrowth = 0f;
+        foreach (var part in asset.Parts)
+        {
+            if (!part.Shared) continue;
+
+            float partGrowth = 0f;
+            if (part.PickBoxes.Length > 0)
+            {
+                var expanded = CharacterBulgeArena.ExpandPickBoxes(part.PickBoxes, bulges);
+                for (int i = 0; i < expanded.Length; i++)
+                {
+                    var growLo = Vector3.Max(Vector3.Zero, part.PickBoxes[i].Min - expanded[i].Min);
+                    var growHi = Vector3.Max(Vector3.Zero, expanded[i].Max - part.PickBoxes[i].Max);
+                    partGrowth = MathF.Max(partGrowth, MathF.Max(growLo.Length(), growHi.Length()));
+                }
+
+                part.PickBoxes = expanded;
+            }
+
+            if (partGrowth > 0f)
+            {
+                part.BoundsRadius += partGrowth;
+                maxGrowth = MathF.Max(maxGrowth, partGrowth);
+            }
+        }
+
+        if (maxGrowth > 0f) asset.Radius += maxGrowth;
     }
 
     /// <summary>
@@ -2571,7 +2690,10 @@ internal sealed class CharacterContent : IDisposable
 
         // Shirt colour for vest colour masks: the first dyed vest's colour, as its meshes would be (the shader has one; the original's vest
         // colour source is Unknown).
-        var colour = c.BodyLayers.Take(3).Where(l => !ItemColours.HasDontColorise(l.Record)).Select(l => l.Colour).FirstOrDefault(x => x is not null);
+        var colour = c.BodyLayers.Take(3)
+            .Where(l => l.ForceDye || !ItemColours.HasDontColorise(l.Record))
+            .Select(l => l.Colour)
+            .FirstOrDefault(x => x is not null);
         var allColour = c.BodyLayers.Take(3).Select(l => l.Colour).FirstOrDefault(x => x is not null);
         var m = new PartMaterial
         {
@@ -2612,10 +2734,14 @@ internal sealed class CharacterContent : IDisposable
             m.Tex[CharacterShaders.SlotVest + 3 * i + 2] = Texture(layer.ColourMap, true);
             m.VestCount = i + 1;
             m.VestColoured[i] = layer.ColourMap is not null && layer.Colour is not null;
-            m.VestExempt[i] = ItemColours.HasDontColorise(layer.Record);
+            m.VestExempt[i] = !layer.ForceDye && ItemColours.HasDontColorise(layer.Record);
             m.Sheen[i] = ClothSheen(layer.Record);
         }
         m.Swizzled = true;
+
+        // A robot body's metal share (the character's Metal shine, LookMetalShine) in the sheen's free w: a body has no plate of its own.
+        if (m.Mechanical) m.Sheen.W = LookMetalShine.Share(c.Body?.Record);
+
         BodyBlood(m, c);
         return m;
     }
@@ -2786,7 +2912,7 @@ internal sealed class CharacterContent : IDisposable
         m.DiffuseChannel = Channel(item.GetInt("hair diffuse channel"));
         m.AlphaChannel = Channel(item.GetInt("hair alpha channel"));
         m.AlphaThreshold = item.GetInt("alpha rejection", 128) / 255f;
-        m.HairColour = c.HairColour;
+        m.HairColour = item == c.Beard ? c.BeardColour ?? c.HairColour : c.HairColour;
         m.DoubleSided = true;
         return m;
     }
@@ -2823,7 +2949,7 @@ internal sealed class CharacterContent : IDisposable
             // Paint factors (the colours' alpha): the item's record, not the material; 0 when unset (docs/characters.md "Clothing colours").
             m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
             m.Dyed = true;
-            m.DyeExempt = ItemColours.HasDontColorise(item);
+            m.DyeExempt = part.DyeEnabled != true && ItemColours.HasDontColorise(item);
             m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye!.GetInt("color 1")), item.GetFloat("paint factor 1"));
             m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), item.GetFloat("paint factor 2"));
         }
@@ -2853,10 +2979,6 @@ internal sealed class CharacterContent : IDisposable
     {
         var body = BodyMaterial(c, c.Hair);
         body.Description = $"RACE '{c.Race.Name}' body (stump '{item.Name}')";
-
-        // A severed part is far below its health, so the original's per-part blood amount (FUN_140530b30) is 1: the stump is covered in blood
-        // (docs/game/blood-decals.md "On the body").
-        body.BloodFull = body.Bloody;
         return body;
     }
 
@@ -2939,6 +3061,7 @@ internal sealed class CharacterContent : IDisposable
             BoundsCentre = loaded.Centre,
             BoundsRadius = loaded.Radius,
         });
+        asset.Seal();
         TrackMeshOwners(asset);
         return asset;
     }

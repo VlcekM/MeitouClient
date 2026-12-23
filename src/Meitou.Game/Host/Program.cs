@@ -25,7 +25,7 @@ static class Program
     internal const string HardwareProbeFlag = "--recommend-preset";
 
     /// <summary>
-    /// The saved water grid and FFT size before the world loads: the water is made once with them. <c>--water-grid</c> and <c>--water-ocean</c>
+    /// The saved water grid and wave resolution before the world loads: the water is made once with them. <c>--water-grid</c> and <c>--water-waves</c> (or its old name <c>--water-ocean</c>)
     /// choose them for this run instead.
     /// </summary>
     static void ReadSavedWaterSizes(WorldOptions world, UserConfig config, string[] args)
@@ -33,8 +33,11 @@ static class Program
         if (!args.Contains("--water-grid") && config.Graphics.TryGetValue(WorldFrame.WaterGridSlider, out float grid))
             world.WaterGrid = Math.Clamp((int)MathF.Round(grid / 64) * 64, 64, 1024);
 
-        if (!args.Contains("--water-ocean") && config.Graphics.TryGetValue(WorldFrame.WaterOceanSlider, out float ocean))
-            world.WaterOcean = 64 << Math.Clamp((int)MathF.Round(ocean), 0, 2);
+        if (args.Contains("--water-waves") || args.Contains("--water-ocean")) return;
+
+        // The key saved before the wind waves counted 64, 128 and 256 as 0 to 2: only its 256 stays 256.
+        if (config.Graphics.TryGetValue(WorldFrame.WaterOceanSlider, out float ocean)) world.WaterOcean = ocean >= 0.5f ? 256 : 128;
+        else if (config.Graphics.TryGetValue(WorldFrame.WaterOceanSliderBefore, out float before)) world.WaterOcean = before >= 1.5f ? 256 : 128;
     }
 
     /// <summary>
@@ -65,6 +68,8 @@ static class Program
         if (args is [HardwareRecord.ProbeFlag, var probeFile, "--renderer", var probeRenderer])
             return HardwareRecord.WriteProbe(probeFile, probeRenderer.ToLowerInvariant());
         if (args is [BenchmarkSpec.ListFlag, var list]) return BenchmarkSpec.WriteList(list);
+        if (ServerConfigFile.IsServer(args) && Relaunch.StartServer(args) is { } serverExit) return serverExit;
+
         GameConsole.StartLog();
         RenderJobs.RaiseRenderThread();
         GameOptions game;
@@ -72,7 +77,8 @@ static class Program
         WorldOptions? world;
         try
         {
-            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args));
+            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args, out var secrets));
+            secrets.ApplyTo(game);
             world = WorldOptions.Parse(rest);
         }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)
@@ -89,7 +95,6 @@ static class Program
         if (CheckScreenshotOptions(game, world) is { } screenshotExit) return screenshotExit;
         if (CheckNoGpuOptions(game, world) is { } noGpuExit) return noGpuExit;
         if (StartBenchmark(game, world) is { } benchmarkExit) return benchmarkExit;
-        PlaceDefaultView(game, world);
         var install = LocateInstall();
         if (install is null) return 1;
         if (game.Continue && ContinueSave(game, install) is { } continueExit) return continueExit;
@@ -101,18 +106,22 @@ static class Program
         // Steamworks must start before Vulkan creates its device so Steam can hook the renderer for Shift+Tab. Not for pictures or a
         // listing: those must not count as Kenshi play time or get the overlay.
         using var steam = StartSteam(install, game, world);
-        if (CheckSteamTransport(game) is { } steamExit) return steamExit;
         // A native splash at once, until the game window draws (docs/engine.md "Loading"); not for pictures, a listing or a hidden window.
         bool showSplash = world.Screenshot is null && !game.ListStarts && !world.HiddenWindow && !world.Headless;
         using var splash = showSplash ? SplashWindow.Show(install.DataDirectory) : null;
-        var config = game.Benchmark is null ? UserConfig.Load() : UserConfig.ForBenchmark();
+        // A play bench reads the saved settings but never writes them: what it changes for the run is not the player's.
+        var config = game.Benchmark is null ? UserConfig.Load(readOnly: game.PlayBench is not null) : UserConfig.ForBenchmark();
+        if (PrepareJoin(game, world, config) is { } joinExit) return joinExit;
+        if (CheckSteamTransport(game) is { } steamExit) return steamExit;
+
+        PlaceDefaultView(game, world);
         Data.World.HeightmapRepair.Configure(install, config.FixGround);
         Rendering.Characters.ArmourClipFix.Enabled = config.FixArmourClipping;
-        Data.Gameplay.ItemColours.ColouriseAll = config.DyeAllPlayerGear;
+        Data.Gameplay.ItemColours.ApplyMode(config.LocalGearDyeMode());
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
-        Title.TitleSpots.UseLastSave(game, world, install, config);
+        Title.TitleSpots.UseLastPlace(game, world, install, config);
         return RunGame(install, game, rest, world, config, splash);
     }
 
@@ -128,6 +137,29 @@ static class Program
         bool library = !world.Headless;
         bool online = !game.NoSteamOnline && (library || game.WantsSteamNetwork);
         return library || online ? SteamSession.TryStart(install, library, online) : null;
+    }
+
+    /// <summary>
+    /// Keeps a first interactive join for the title's name prompt, before resolving a lobby or connecting to a server.
+    /// </summary>
+    static int? PrepareJoin(GameOptions game, WorldOptions world, UserConfig config)
+    {
+        if (game.Connect is not { } address) return null;
+
+        game.PlayerId ??= config.Multiplayer?.PlayerId;
+        if (Simulation.Replication.Protocol.HubProtocol.IsPlayerId(game.PlayerId)) return null;
+
+        if (world.Headless || world.NoGpu || world.Screenshot is not null || game.NoPopulation)
+        {
+            Console.Error.WriteLine("--connect needs a valid --player-id or a saved multiplayer name.");
+            return 2;
+        }
+
+        game.PendingJoin = new(Relaunch.JoinOptions(game), address);
+        game.Connect = null;
+        game.Join = null;
+        game.Transport = null;
+        return null;
     }
 
     /// <summary>
@@ -313,16 +345,11 @@ static class Program
     }
 
     /// <summary>
-    /// The saved quality preset index when <see cref="UserConfig.GraphicsPreset"/> names a tier (not Custom) and the command line does not override
-    /// the look; -1 otherwise. Matches <see cref="Settings.QualityTiers.ApplySavedPreset"/>.
+    /// The saved quality preset index (<see cref="QualityTiers.SavedPresetIndex"/>) unless the command line overrides the look; -1 otherwise.
+    /// Matches <see cref="QualityTiers.ApplySavedPreset"/>.
     /// </summary>
-    static int SavedQualityPreset(UserConfig config, string[] args)
-    {
-        if (args.Any(a => a is "--meitou" or "--faithful")) return -1;
-
-        int preset = Array.IndexOf(Settings.QualityTiers.PresetNames, config.GraphicsPreset);
-        return preset is >= 0 and < Settings.QualityTiers.CustomPreset ? preset : -1;
-    }
+    static int SavedQualityPreset(UserConfig config, string[] args) =>
+        RunOnlySettings.SwitchesOnCommandLine(args) ? -1 : QualityTiers.SavedPresetIndex(config);
 
     /// <summary>
     /// The texture quality for <paramref name="slider"/> from <paramref name="preset"/> (when non-negative and the tier sets it), else from
@@ -364,7 +391,6 @@ static class Program
             return startExit;
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
         Replica.ReplicaConnection? replica = null;
-        game.PlayerId ??= config.Multiplayer?.PlayerId;   // a join plays as the Multiplayer window's name, an invite's too
         if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit)
             return Multiplayer.GameRelaunch.ReturnToTitle(connectExit, Replica.ReplicaStart.Failure);
 
@@ -392,8 +418,36 @@ static class Program
     /// </summary>
     static int RunGame(GameHost host)
     {
-        int exitCode = host.Run();
+        int exitCode;
+
+        try
+        {
+            exitCode = host.Run();
+        }
+        catch (Rendering.Gpu.Core.NoUsableGpuException e)
+        {
+            return ExplainNoGpu(host, e);
+        }
+
         return host.ReplicaEndReason is { } reason ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(3, reason) : exitCode;
+    }
+
+    /// <summary>
+    /// No GPU the game can draw on (docs/renderer-native.md "Which GPU"): every device and why it was skipped go to log.txt, and a run with the
+    /// splash (a player's) is told in a message box instead of a crash; exit code 1.
+    /// </summary>
+    static int ExplainNoGpu(GameHost host, Rendering.Gpu.Core.NoUsableGpuException e)
+    {
+        Console.Error.WriteLine($"error     {e.Message}");
+
+        if (host.Splash is { } splash)
+        {
+            splash.Dispose();
+            GameConsole.ShowErrorBox(Loc.Tr("Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's "
+                + "driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."));
+        }
+
+        return 1;
     }
 
     /// <summary>
@@ -415,7 +469,7 @@ static class Program
         world.Pitch ??= 22;
         world.Yaw ??= 35;
         using var flat = WorldFrame.LoadFlat(world, db);
-        return new GameHost(install, flat, new AssetLocator(install), world, game, config, null) { Splash = splash, DataPhase = dataPhase }.Run();
+        return RunGame(new GameHost(install, flat, new AssetLocator(install), world, game, config, null) { Splash = splash, DataPhase = dataPhase });
     }
 
     /// <summary>
@@ -573,7 +627,7 @@ static class Program
             return 1;
         }
 
-        Console.WriteLine($"continue  {newest.Name} ({newest.Source}, {newest.ModifiedUtc.ToLocalTime():g})");
+        Console.WriteLine($"continue  {newest.Folder} ({newest.Source}, {newest.ModifiedUtc.ToLocalTime():g})");
         game.Load = newest.Folder;
         return null;
     }

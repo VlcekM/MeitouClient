@@ -113,9 +113,11 @@ static partial class WorldFrame
         if (o.Town is not { } name) return (0, 0, null);
 
         var levels = WorldLevelData.Load(install);
-        var towns = levels.Towns().Select(t => (Place: t, Record: db!.Find(t.TownId)))
-            .Where(t => t.Record is not null && t.Record.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(t => t.Record!.Name.Length).ToList();
+        var towns = levels.Towns()
+            .Select(t => (Place: t, Record: db!.Find(t.TownId)))
+            .Where(t => MatchesTown(t.Record, name))
+            .OrderBy(t => t.Record!.Name.Length)
+            .ToList();
         if (towns.Count == 0)
         {
             Console.Error.WriteLine($"No placed town matches '{name}'.");
@@ -127,6 +129,15 @@ static partial class WorldFrame
         var pick = towns[0].Place.Position;
         return (pick.X, pick.Z, pick.Y);
     }
+
+    /// <summary>
+    /// Whether a town record matches <paramref name="name"/> in either the active language (<see cref="GameRecord.Name"/>) or the data files'
+    /// original name (<see cref="GameRecord.BaseName"/>).
+    /// </summary>
+    static bool MatchesTown(GameRecord? record, string name) =>
+        record is not null
+        && (record.Name.Contains(name, StringComparison.OrdinalIgnoreCase)
+            || record.BaseName.Contains(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The heights of the window round (<paramref name="x"/>, <paramref name="z"/>), <c>--radius</c> zones each way: a whole number of 64-cell blocks
@@ -217,16 +228,34 @@ static partial class WorldFrame
 
     /// <summary>
     /// The end of loading: the GPU finishes the uploads queued so far (Vulkan records them all into the next frame: 1.7 GB at the
-    /// benchmark start, a 300 ms stall two frames later), and one full, compacting collection runs now instead of a blocking gen2 collection a few
-    /// frames into play (300+ ms measured), then gen2 collections only in the background while the world runs (DECISIONS 12).
+    /// benchmark start, a 300 ms stall two frames later), and runs <see cref="FinishLoadingGc"/>.
     /// </summary>
     public static void FinishLoading(IGpuContext context)
     {
         context.Finish();
+        FinishLoadingGc();
+    }
+
+    /// <summary>
+    /// Compacts loading garbage once (LOH included) instead of taking a blocking gen2 collection minutes into play, then switches to
+    /// <see cref="System.Runtime.GCLatencyMode.SustainedLowLatency"/> so gen2 collections stay in the background while the world runs (DECISIONS 12).
+    /// Shared by rendered loading completion and <see cref="Host.HeadlessGameLoop"/>.
+    /// </summary>
+    public static void FinishLoadingGc() => FinishLoadingGc(sustainedLowLatency: true);
+
+    /// <summary>
+    /// Compacts loading garbage once (LOH included), then sets <see cref="System.Runtime.GCLatencyMode.SustainedLowLatency"/> when
+    /// <paramref name="sustainedLowLatency"/> is true, or keeps <see cref="System.Runtime.GCLatencyMode.Interactive"/> on dedicated servers so
+    /// background gen2 collections run instead of deferring until an emergency blocking compaction.
+    /// </summary>
+    public static void FinishLoadingGc(bool sustainedLowLatency)
+    {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
-        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+        System.Runtime.GCSettings.LatencyMode = sustainedLowLatency
+            ? System.Runtime.GCLatencyMode.SustainedLowLatency
+            : System.Runtime.GCLatencyMode.Interactive;
         Console.WriteLine($"gc        {GcName()}, latency mode {System.Runtime.GCSettings.LatencyMode}");
     }
 
@@ -341,6 +370,18 @@ static partial class WorldFrame
     public const string DlssPresetSlider = "DLSS preset";
 
     /// <summary>
+    /// Which FSR runs under the FSR anti-aliasing (<see cref="UpscaleOptions.FsrVersions"/>); not an upscaler option of the command line, so the
+    /// saved one always applies.
+    /// </summary>
+    public const string FsrVersionSlider = "FSR version";
+
+    /// <summary>
+    /// Which of FSR 4.1.2's networks runs when FSR 4 runs (<see cref="UpscaleOptions.Fsr4Variants"/>); not an upscaler option of the command
+    /// line, so the saved one always applies.
+    /// </summary>
+    public const string Fsr4VariantSlider = "FSR 4 variant";
+
+    /// <summary>
     /// The anisotropic filtering slider's label.
     /// </summary>
     public const string FilteringSlider = "Anisotropic filtering (texture filtering)";
@@ -358,12 +399,18 @@ static partial class WorldFrame
         ObjectTextureQualitySlider = "Object & foliage texture quality";
 
     /// <summary>
-    /// The rows that were command-line options only (docs/launch-options.md); the water's grid and FFT size are made once with the water
+    /// The rows that were command-line options only (docs/launch-options.md); the water's grid and wave resolution are made once with the water
     /// (<c>Program</c> reads the saved ones before the world loads), the rest apply live. Their labels are the <c>meitou.user.json</c> keys.
     /// </summary>
-    public const string WaterGridSlider = "Water grid segments", WaterOceanSlider = "Water wave resolution (FFT size)",
+    public const string WaterGridSlider = "Water grid segments", WaterOceanSlider = "Water wave resolution",
         ReflectionSamplesSlider = "Reflection samples", HazeDistanceSlider = "Full haze distance",
         MaterialDistanceSlider = "Terrain material distance", ImpostorBudgetSlider = "Impostor memory budget (MB)";
+
+    /// <summary>
+    /// The <c>meitou.user.json</c> key the wave resolution was saved under before the wind waves, on a scale of 0 to 2 for 64, 128 and 256:
+    /// read where <see cref="WaterOceanSlider"/> has not been saved yet (<c>Program</c>), so a player's lowered resolution stays lowered.
+    /// </summary>
+    public const string WaterOceanSliderBefore = "Water wave resolution (FFT size)";
 
     /// <summary>
     /// The impostor budget slider's positions below this (MB) are the automatic rule.
@@ -465,6 +512,7 @@ static partial class WorldFrame
         WaterClaritySlider = "Water clarity x (Meitou)",
         FarWaterClaritySlider = "Far water clarity (Meitou)",
         WaterClearDistanceSlider = "Water see-through distance (Meitou, game 4000)",
+        WaveScaleSlider = "Water wave scale x (Meitou)",
         TerrainErrorSlider = "Terrain detail: error px (less = finer)",
         GroundReliefDepthSlider = "Ground relief depth (cm, typical ground)",
         GroundDisplaceDistanceSlider = "Ground displacement distance (m)",
@@ -472,7 +520,10 @@ static partial class WorldFrame
         GroundParallaxDepthSlider = "Ground parallax depth (% of relief depth)",
         BloodDrawsSlider = "Blood decals drawn",
         ShadowFilterSlider = "Shadow filter 0-2 (Meitou; 0 low-end)",
+        SunSizeSlider = "Sun size x",
         HazeStrengthSlider = "Haze strength (1 = game)",
+        VolumetricHazeDayStrengthSlider = "Volumetric haze day strength",
+        VolumetricHazeNightStrengthSlider = "Volumetric haze night strength",
         PlanetshineStrengthSlider = "Planetshine strength (x physical)",
         CloudHeightSlider = "Cloud height (Meitou)",
         HighCloudAmountSlider = "Altocumulus amount",
@@ -494,7 +545,9 @@ static partial class WorldFrame
         AdaptiveExposureSlider = "Adaptive exposure strength (max x)",
         ShaftStrengthSlider = "Light shafts strength",
         ShaftAirSlider = "Light shafts air (0 = none)",
-        ShaftAirDawnSlider = "Light shafts air at dawn and dusk (x)";
+        ShaftAirDawnSlider = "Light shafts air at dawn and dusk (x)",
+        GiBounceIntensitySlider = "GI bounce intensity (1 = physical)",
+        GiBounceSaturationSlider = "GI bounce saturation (1 = surface colour)";
 
     /// <summary>
     /// The Tab panel switches that are not Faithful / Meitou ones (saved as <c>Meitou: &lt;label&gt;</c> like those).
@@ -512,7 +565,10 @@ static partial class WorldFrame
         RockSmoothingSwitch = "Rock smoothing (tessellation)",
 
         // The simple terrain material for weak GPUs (TerrainSimpleShading), on at Low.
-        SimpleTerrainSwitch = "Simple terrain shading";
+        SimpleTerrainSwitch = "Simple terrain shading",
+
+        // The optional volumetric haze switch (Enhancements "volhaze"), off by default; renamed from "Volumetric haze" so existing configs reset to off.
+        VolumetricHazeSwitch = "Volumetric haze (optional)";
 
     /// <summary>
     /// The mutually exclusive techniques as one choice each (docs/native-ui.md "Settings"), over the switches they stand for (which stay the saved
@@ -538,10 +594,16 @@ static partial class WorldFrame
     };
 
     /// <summary>
-    /// The switches the <see cref="ChoiceSliders"/> replace on screen.
+    /// The switches the <see cref="ChoiceSliders"/> replace on screen, two per choice in the choices' order (<see cref="ChoiceOf"/>).
     /// </summary>
     public static readonly string[] ChoiceDrivenSwitches =
         ["Shadows", "Traced sun shadows", "Ambient occlusion", "Ground-truth occlusion", "Indirect light", "Hybrid GI"];
+
+    /// <summary>
+    /// The <see cref="ChoiceSliders"/> row standing for the switch labelled <paramref name="label"/>; null for a switch no choice stands for.
+    /// </summary>
+    internal static string? ChoiceOf(string label) =>
+        Array.IndexOf(ChoiceDrivenSwitches, label) is var i and >= 0 ? ChoiceSliders[i / 2] : null;
 
     /// <summary>
     /// The weather particles slider's position for the renderer's state: 0 off, 1 quarter, 2 half, 3 by sprite size (auto), 4 full size.
@@ -575,7 +637,8 @@ static partial class WorldFrame
     /// </summary>
     internal static IReadOnlyList<Enhancement> LiveSwitches(WorldOptions o, Func<WorldGpu?> gpu, Func<WorldCamera?> camera,
         Func<WorldRenderOptions?> render) =>
-        Enhancements.Create(o.Post, () => gpu()?.Sky.MeitouHaze ?? o.MeitouHaze, v => { o.MeitouHaze = v; if (gpu() is { } g) g.Sky.MeitouHaze = v; },
+    [
+        .. Enhancements.Create(o.Post, () => gpu()?.Sky.MeitouHaze ?? o.MeitouHaze, v => { o.MeitouHaze = v; if (gpu() is { } g) g.Sky.MeitouHaze = v; },
             () => gpu()?.Shadow?.Meitou ?? o.MeitouShadows, v =>
             {
                 // The shadow distance follows the mode's default unless the Tab slider moved it.
@@ -621,7 +684,9 @@ static partial class WorldFrame
             () => gpu()?.Decals?.Surfaces ?? o.MeitouBloodSurfaces, v => { o.MeitouBloodSurfaces = v; if (gpu()?.Decals is { } d) d.Surfaces = v; },
             () => o.MeitouTracers, v => o.MeitouTracers = v,
             () => gpu()?.Characters?.Chars2 ?? o.Chars2, v => { o.Chars2 = v; if (gpu()?.Characters is { } c) c.Chars2 = v; },
-            () => o.MeitouFootprints, v => o.MeitouFootprints = v);
+            () => o.MeitouFootprints, v => o.MeitouFootprints = v),
+        .. Enhancements.HazeSwitches(() => gpu()?.Sky.VolumetricHaze ?? o.VolumetricHaze, v => { o.VolumetricHaze = v; if (gpu() is { } g) g.Sky.VolumetricHaze = v; }),
+    ];
 
     /// <summary>
     /// The Tab settings panel over <paramref name="g"/>'s renderers: the sliders (the viewer's clock, window and the render settings), the Faithful /
@@ -918,8 +983,16 @@ static partial class WorldFrame
                 Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
             sliders.Add(new Slider(WaterClearDistanceSlider, 1000, 100000, () => water.ClearDistance,
                 v => water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
+            sliders.Add(WaveScale());
         }
     }
+
+    /// <summary>
+    /// How rough the Meitou water's sea is (<see cref="WaveSet.SeaScale"/>, in tenths): read every frame, the sea eases over to a new value.
+    /// Also the Metal panel's.
+    /// </summary>
+    internal static Slider WaveScale() => new(WaveScaleSlider, 0, WaveSet.MaxSeaScale, () => WaveSet.SeaScale,
+        v => WaveSet.SeaScale = MathF.Round(v * 10) / 10, "0.0", Step: 0.1f);
 
     /// <summary>
     /// The haze distance row (<c>--fog</c>): the options' value goes to every frame's draw. Also the Metal panel's.
@@ -960,18 +1033,18 @@ static partial class WorldFrame
         }, "0", Text: v => (int)MathF.Round(v) is var i and > 0 ? $"{1 << i}x" : "off");
 
     /// <summary>
-    /// The Meitou water's grid segments and FFT size: made once with the water, so a new value takes effect at the next start (<c>Program</c> reads
+    /// The Meitou water's grid segments and wave resolution: made once with the water, so a new value takes effect at the next start (<c>Program</c> reads
     /// the saved ones before the world loads).
     /// </summary>
     internal static void AddWaterSizeSliders(List<Slider> sliders, WorldOptions options)
     {
         static int Segments(float v) => Math.Clamp((int)MathF.Round(v / 64) * 64, 64, 1024);
-        static int FftIndex(float v) => Math.Clamp((int)MathF.Round(v), 0, 2);
+        static int WaveSize(float v) => v >= 0.5f ? 256 : 128;
 
         sliders.Add(new Slider(WaterGridSlider, 64, 1024, () => options.WaterGrid, v => options.WaterGrid = Segments(v), "0", Logarithmic: true,
             Step: 64));
-        sliders.Add(new Slider(WaterOceanSlider, 0, 2, () => MathF.Log2(Math.Max(options.WaterOcean, 64) / 64f),
-            v => options.WaterOcean = 64 << FftIndex(v), "0", Text: v => (64 << FftIndex(v)).ToString(CultureInfo.InvariantCulture)));
+        sliders.Add(new Slider(WaterOceanSlider, 0, 1, () => options.WaterOcean >= 256 ? 1 : 0,
+            v => options.WaterOcean = WaveSize(v), "0", Text: v => WaveSize(v).ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
@@ -1025,6 +1098,9 @@ static partial class WorldFrame
             v => shadow.Settings = shadow.Settings with { MapSize = KenshiShadows.MapSize((int)MathF.Round(v)) }, "0",
             Text: v => KenshiShadows.MapSize((int)MathF.Round(v)).ToString(CultureInfo.InvariantCulture) + "²"));
 
+        // The traced sun's disc (docs/render-shadows.md "Traced sun shadows"), whatever the shadow technique: the row shows with the traced sun.
+        sliders.Add(new Slider(SunSizeSlider, 1, 8, () => Gi.TracedSunPass.SunSize, v => Gi.TracedSunPass.SunSize = MathF.Round(v * 10) / 10, "0.0"));
+
         if (!shadow.Meitou) return;
         sliders.Add(new Slider(ShadowFilterSlider, 0, 2, () => shadow.FilterQuality, v => shadow.FilterQuality = (int)MathF.Round(v), "0"));
         sliders.Add(ShadowCascades(shadow));
@@ -1060,6 +1136,10 @@ static partial class WorldFrame
         sliders.Add(new Slider(HazeStrengthSlider, 0, 3, () => sky.HazeStrength, v => sky.HazeStrength = v, "0.00", Faithful: 1,
             Meitou: Enhancements.MeitouHazeStrength));
         if (options is not null) sliders.Add(HazeDistance(options));
+        sliders.Add(new Slider(VolumetricHazeDayStrengthSlider, 0, 3, () => sky.VolumetricHazeDayStrength,
+            v => sky.VolumetricHazeDayStrength = Round20(v), "0.00"));
+        sliders.Add(new Slider(VolumetricHazeNightStrengthSlider, 0, 3, () => sky.VolumetricHazeNightStrength,
+            v => sky.VolumetricHazeNightStrength = Round20(v), "0.00"));
         // Ours (docs/formats/sky.md "Planetshine"): the planet's light at night, a multiple of the physical value.
         sliders.Add(new Slider(PlanetshineStrengthSlider, 0, 200, () => sky.PlanetshineStrength, v => sky.PlanetshineStrength = MathF.Round(v), "0"));
         sliders.Add(new Slider(CloudHeightSlider, VolumetricClouds.MinBottom, VolumetricClouds.MaxBottom, () => sky.CloudHeight,
@@ -1070,7 +1150,7 @@ static partial class WorldFrame
 
         // Ours: a further multiple by night (the exposure sits at its night floor there, so it is not adapted away).
         sliders.Add(new Slider(NightAmbientStrengthSlider, 0, 5, () => sky.NightAmbientStrength,
-            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
+            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00") { Faithful = 1 });
     }
 
     /// <summary>
@@ -1097,6 +1177,8 @@ static partial class WorldFrame
         }));
         sliders.Add(new Slider(UpscalerSliders[2], 0, 1, () => up.Sharpness, v => up.Sharpness = v, "0.00"));
         sliders.Add(DlssPresetSliderFor(up));
+        sliders.Add(FsrVersionSliderFor(up));
+        sliders.Add(Fsr4VariantSliderFor(up));
         sliders.Add(SmaaQuality(post.Options));
 
         AddParticleSliders(sliders, g, post.Options);
@@ -1133,6 +1215,31 @@ static partial class WorldFrame
     }
 
     /// <summary>
+    /// The FSR version as a slider over <see cref="UpscaleOptions.FsrVersions"/>.
+    /// </summary>
+    static Slider FsrVersionSliderFor(UpscaleOptions up)
+    {
+        var versions = UpscaleOptions.FsrVersions;
+        int At(float v) => Math.Clamp((int)MathF.Round(v), 0, versions.Length - 1);
+
+        return new Slider(FsrVersionSlider, 0, versions.Length - 1, () => Math.Max(Array.FindIndex(versions, f => f.Version == up.FsrVersion), 0),
+            v => up.FsrVersion = versions[At(v)].Version, "0", Text: v => versions[At(v)].Name);
+    }
+
+    /// <summary>
+    /// The FSR 4 network as a slider over <see cref="UpscaleOptions.Fsr4Variants"/>.
+    /// </summary>
+    static Slider Fsr4VariantSliderFor(UpscaleOptions up)
+    {
+        var variants = UpscaleOptions.Fsr4Variants;
+        int At(float v) => Math.Clamp((int)MathF.Round(v), 0, variants.Length - 1);
+
+        return new Slider(Fsr4VariantSlider, 0, variants.Length - 1,
+            () => Math.Max(Array.FindIndex(variants, f => f.Variant == up.Fsr4Variant), 0),
+            v => up.Fsr4Variant = variants[At(v)].Variant, "0", Text: v => variants[At(v)].Name);
+    }
+
+    /// <summary>
     /// Ours, not the game's (docs/render-post.md "Tone map and grading"): the Meitou tone curve (the tone map switch's Faithful side is the game's
     /// clamp), the saturation / contrast grade, scales on the heat haze, bloom and night grade, and the light shafts.
     /// </summary>
@@ -1153,12 +1260,13 @@ static partial class WorldFrame
     /// </summary>
     internal static void AddToneSliders(List<Slider> sliders, PostOptions options)
     {
-        sliders.Add(new Slider(ToneMapSlider, 1, 3, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
+        sliders.Add(new Slider(ToneMapSlider, 1, 4, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
             Text: v => (ToneMapOperator)(int)MathF.Round(v) switch
             {
                 ToneMapOperator.Shoulder => "shoulder",
                 ToneMapOperator.Aces => "ACES",
                 ToneMapOperator.Hybrid => "hybrid (clamp + ACES)",
+                ToneMapOperator.AgX => "AgX (KenshiNative)",
                 _ => "clamp (as the game)",
             }));
         sliders.Add(new Slider(ToneMixSlider, 0, 1, () => options.ToneMix, v => options.ToneMix = Round20(v), "0.00"));
@@ -1199,6 +1307,10 @@ static partial class WorldFrame
         sliders.Add(new Slider(ShaftAirDawnSlider, 0, 6, () => options.ShaftAirDawn, v => options.ShaftAirDawn = MathF.Round(v * 10) / 10, "0.0"));
         sliders.Add(ShaftQuality(options));
         sliders.Add(OcclusionQuality(options));
+
+        sliders.Add(new Slider(GiBounceIntensitySlider, 0, 4, () => options.GiBounceIntensity, v => options.GiBounceIntensity = Round20(v), "0.00"));
+        sliders.Add(new Slider(GiBounceSaturationSlider, 0, 3, () => options.GiBounceSaturation, v => options.GiBounceSaturation = Round20(v),
+            "0.00"));
     }
 
     /// <summary>
@@ -1589,6 +1701,9 @@ static partial class WorldFrame
             ? new ShadowPass.LandmarkCasters(spheres => lo.LandmarkCasters(camera.Eye, spheres),
                 (_, worldToClip, planes, lodEye) => lo.DrawLandmarksDepth(worldToClip, lodEye, planes, render, gpu.Terrain))
             : (ShadowPass.LandmarkCasters?)null;
+        shadow.Movers = ShadowPass.MoverPatch
+            ? new ShadowPass.MoverCasters(casters.CollectMovers, casters.DrawMovers, casters.DrawStill, gpu.Terrain.HeightAt)
+            : null;
         shadow.CameraFlying = gpu.CameraFlying;
         shadow.Traced = gpu.Traced;   // the rays take the sun, characters included (Gi.TracedCharacters)
         shadow.Render(view, light.SunDirection, casters.Draw, sunHeight, landmarks, casters.Prepare);
@@ -1635,7 +1750,40 @@ static partial class WorldFrame
         /// <summary>
         /// One cascade's casters; a far cascade (ShadowLod) takes coarser ones.
         /// </summary>
-        public void Draw(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye)
+        public void Draw(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye) =>
+            Draw(cascade, worldToClip, planes, lodEye, DepthCasters.All);
+
+        /// <summary>
+        /// <see cref="Draw(ShadowCascade, Matrix4x4, Vector4[], Vector3)"/> without the characters and moved meshes (ShadowPass.MoverCasters).
+        /// </summary>
+        public void DrawStill(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye) =>
+            Draw(cascade, worldToClip, planes, lodEye, DepthCasters.Still);
+
+        /// <summary>
+        /// One cascade's characters and moved meshes alone.
+        /// </summary>
+        public void DrawMovers(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye)
+        {
+            float coarse = shadow.Meitou && ShadowLod.Applies(cascade.Index) ? (float)cascade.Texel : 0;
+            if (render.Objects) gpu.Objects?.DrawDepth(worldToClip, lodEye, planes, render, gpu.Terrain, coarse, DepthCasters.Movers);
+            var (characterFloor, characterMinRadius) = CharacterCasting(cascade);
+            gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
+            StageClock.Sub("movers");
+        }
+
+        /// <summary>
+        /// The frame's characters and moved meshes (ShadowPass.MoverCollect).
+        /// </summary>
+        public void CollectMovers(List<Vector4> spheres, List<Vector3> turns)
+        {
+            if (render.Objects) gpu.Objects?.MoverCasters(spheres, turns);
+            gpu.Characters?.MoverCasters(spheres, turns);
+        }
+
+        /// <summary>
+        /// One cascade's casters of <paramref name="casters"/>.
+        /// </summary>
+        void Draw(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye, DepthCasters casters)
         {
             var terrain = gpu.Terrain;
             long t0 = Stopwatch.GetTimestamp();
@@ -1648,13 +1796,15 @@ static partial class WorldFrame
             int objectInstances = 0, objectCalls = 0, foliageInstances = 0, foliageCalls = 0;
             if (render.Objects && gpu.Objects is { } o)
             {
-                o.DrawDepth(worldToClip, lodEye, planes, render, terrain, coarse);
+                o.DrawDepth(worldToClip, lodEye, planes, render, terrain, coarse, casters);
                 _objects += o.DrawnInstances;
                 (objectInstances, objectCalls) = (o.DrawnInstances, o.DrawCalls);
             }
             StageClock.Sub("objects");
             var (characterFloor, characterMinRadius) = CharacterCasting(cascade);
-            gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
+            if (casters != DepthCasters.Still)
+                gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
+
             StageClock.Sub("characters");
 
             long t2 = Stopwatch.GetTimestamp();

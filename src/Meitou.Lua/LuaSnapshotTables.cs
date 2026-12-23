@@ -1,3 +1,4 @@
+using Meitou.Simulation.Scripting;
 using MoonSharp.Interpreter;
 
 namespace Meitou.Lua;
@@ -29,10 +30,17 @@ internal static class LuaSnapshotTables
         t["down"] = c.Down;
         t["dead"] = c.Dead;
 
-        t["unconcious"] = c.Unconscious || c.Down;
+        t["unconcious"] = c.Unconscious || c.Dead;
 
         t["in_combat"] = c.InCombat;
         t["squad_id"] = c.SquadId;
+        t["squad_size"] = c.SquadSize;
+        t["slave_state"] = (int)c.SlaveState;
+        t["isChained"] = c.Chained;
+        t["kidnapped"] = c.Kidnapped;
+        t["free_to_go"] = c.FreeToGo;
+        t["knockout_timer"] = c.KnockoutTimer;
+        if (c.InWhat is { } fixture) t["in_what"] = fixture;
 
         t["toughness"] = c.Toughness;
         t["blood"] = c.Blood;
@@ -49,9 +57,66 @@ internal static class LuaSnapshotTables
         t["is_animal"] = c.IsAnimal;
         t["age"] = c.Age;
         t["race_id"] = c.RaceId;
+        t["race_string_id"] = c.RaceStringId;
+        t["is_female"] = c.IsFemale;
+        t["is_human"] = c.IsHuman;
 
         t["parts"] = BodyParts(s, c);
         return t;
+    }
+
+    /// <summary>
+    /// A character's stored stat values keyed by KenshiLua <c>CharStats</c> field name.
+    /// </summary>
+    internal static Table StatsTable(Script s, IReadOnlyDictionary<string, double> stats)
+    {
+        Table t = new(s);
+        foreach (var (k, v) in stats) t[k] = v;
+        return t;
+    }
+
+    /// <summary>
+    /// A character's appearance <see cref="Meitou.Data.Fcs.FcsRecord"/> as plain <c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c> and
+    /// <c>lists</c> tables.
+    /// </summary>
+    internal static Table AppearanceTable(Script s, Meitou.Data.Fcs.FcsRecord rec)
+    {
+        Table app = new(s);
+
+        Table fdata = new(s);
+        foreach (var (k, v) in rec.Floats) fdata[k] = (double)v;
+        app["fdata"] = fdata;
+
+        Table sdata = new(s);
+        foreach (var (k, v) in rec.Strings) sdata[k] = v;
+        app["sdata"] = sdata;
+
+        Table bdata = new(s);
+        foreach (var (k, v) in rec.Bools) bdata[k] = v;
+        app["bdata"] = bdata;
+
+        Table vecdata = new(s);
+        foreach (var (k, v) in rec.Vector3S)
+        {
+            Table vt = new(s);
+            vt["x"] = (double)v.X;
+            vt["y"] = (double)v.Y;
+            vt["z"] = (double)v.Z;
+            vecdata[k] = vt;
+        }
+
+        app["vecdata"] = vecdata;
+
+        Table lists = new(s);
+        foreach (var (listName, refs) in rec.References)
+        {
+            Table arr = new(s);
+            for (int i = 0; i < refs.Count; i++) arr[i + 1] = refs[i].TargetStringId;
+            lists[listName] = arr;
+        }
+
+        app["lists"] = lists;
+        return app;
     }
 
     /// <summary>
@@ -69,7 +134,7 @@ internal static class LuaSnapshotTables
 
         for (int i = 0; i < pl.Count; i++)
         {
-            parts[i + 1] = BodyPart(s, pl[i]);
+            parts[i + 1] = BodyPart(s, pl[i], i);
         }
 
         return parts;
@@ -78,15 +143,18 @@ internal static class LuaSnapshotTables
     /// <summary>
     /// One scanned body part.
     /// </summary>
-    private static Table BodyPart(Script s, LuaBodyPartSnap p)
+    private static Table BodyPart(Script s, LuaBodyPartSnap p, int index)
     {
         Table pt = new(s);
+        pt["part_index"] = index;
         pt["name"] = p.Name;
         pt["flesh"] = p.Flesh;
         pt["fleshStun"] = p.Stun;
 
         pt["max_hp"] = p.MaxHp;
+        pt["stored_max_hp"] = p.StoredMaxHp > 0 ? p.StoredMaxHp : p.MaxHp;
         pt["fatal"] = p.Fatal;
+        pt["robotic"] = p.Robotic;
 
         pt["wearDamage"] = p.Wear;
         pt["juryRigging"] = p.JuryRig;
@@ -108,6 +176,34 @@ internal static class LuaSnapshotTables
         pt["wearDamage"] = 0;
         pt["juryRigging"] = 0;
         return pt;
+    }
+
+    /// <summary>
+    /// A fixture's instance id, template and current operator handles.
+    /// </summary>
+    internal static Table Furniture(Script script, ScriptFurniture furniture, string name, int player)
+    {
+        Table result = new(script);
+        result["id"] = furniture.Id;
+        result["name"] = name;
+        result["record"] = furniture.Record;
+        result["owner"] = furniture.Owner;
+        result["is_player"] = player >= 0 && furniture.Owner == player;
+        result["x"] = furniture.Position.X;
+        result["y"] = furniture.Position.Y;
+        result["z"] = furniture.Position.Z;
+
+        Table operators = new(script);
+        foreach (var id in furniture.Operators)
+        {
+            Table handle = new(script);
+            handle["slot"] = id.Slot;
+            handle["gen"] = id.Generation;
+            operators.Append(DynValue.NewTable(handle));
+        }
+
+        result["operators"] = operators;
+        return result;
     }
 
     /// <summary>

@@ -124,6 +124,23 @@ public sealed class SenseBlock
     /// </summary>
     internal readonly List<(CharacterId Id, long Until)> Witnessed = [];
     /// <summary>
+    /// Attackers that directly provoked this character (such as a failed stealth knock-out under <see cref="World.StealthKoRetaliationFix"/>) and
+    /// the tick until which the provocation holds (<see cref="Aggro.AggroSystem.Provoke"/>): kept on <see cref="ThreatList"/> while sensed so 32 Self
+    /// preservation answers even for neutral NPCs that book no crimes. Serial writes; hashed while set; not saved.
+    /// </summary>
+    internal readonly List<(CharacterId Id, long Until)> Provoked = [];
+
+    /// <summary>
+    /// Whether <paramref name="id"/> holds an active provocation entry at <paramref name="tick"/> (<see cref="Provoked"/>).
+    /// </summary>
+    internal bool IsProvoked(CharacterId id, long tick)
+    {
+        foreach (var (who, until) in Provoked)
+            if (who == id && until >= tick) return true;
+
+        return false;
+    }
+    /// <summary>
     /// The entries, by target slot.
     /// </summary>
     public IReadOnlyList<SenseEntry> Entries => EntryList;
@@ -316,6 +333,17 @@ public sealed class SenseBlock
         {
             h.Add(Witnessed.Count);
             foreach (var (id, until) in Witnessed)
+            {
+                h.Add(id);
+                h.Add(until);
+            }
+        }
+
+        if (Provoked.Count > 0)
+        {
+            h.Add(0x50726F76);
+            h.Add(Provoked.Count);
+            foreach (var (id, until) in Provoked)
             {
                 h.Add(id);
                 h.Add(until);

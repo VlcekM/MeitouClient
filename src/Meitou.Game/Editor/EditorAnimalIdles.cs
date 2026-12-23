@@ -41,13 +41,14 @@ sealed class EditorAnimalIdles(GameHost host)
     /// <summary>
     /// Editor animal <paramref name="id"/>'s poses; <paramref name="poses"/> (the paused world's) before it was first shown.
     /// </summary>
-    internal CharacterPose[] Poses(CharacterId id, string recordId, CharacterPose[] poses)
+    internal CharacterPose[] Poses(CharacterId id, string recordId, string? raceId, CharacterPose[] poses)
     {
         var editor = host.Player.CharacterEditor;
         if (editor.Editor is not { } session || host.AnimationLibrary is not { } library || library.Animal(recordId) is not { } animal)
             return poses;
         if (session != _opening) Open(session);
 
+        string? race = raceId ?? animal.RaceId;
         if (editor.EditorFocus?.Character != id)
         {
             if (!_layers.TryGetValue(id, out var standing)) return poses;
@@ -56,15 +57,15 @@ sealed class EditorAnimalIdles(GameHost host)
             if (_shown == id)
             {
                 _shown = null;
-                standing.Step(PausedFrame, animal.RaceId);
+                standing.Step(PausedFrame, race);
             }
 
             return standing.Poses();
         }
 
         double now = host.RealTime.Elapsed.TotalSeconds;
-        var layers = _shown == id ? _layers[id] : Show(id, animal, poses, now);
-        layers.Step((float)(now - _steppedAt), animal.RaceId);
+        var layers = _shown == id ? _layers[id] : Show(id, animal, race, poses, now);
+        layers.Step((float)(now - _steppedAt), race);
         _steppedAt = now;
 
         return layers.Poses();
@@ -84,7 +85,7 @@ sealed class EditorAnimalIdles(GameHost host)
     /// The animal has just been shown: its layers (the paused world's the first time) have their whole update once by the paused frame time
     /// (<c>FUN_1405efd60</c> -> Character slot 28), then a drawn idle is asserted.
     /// </summary>
-    EditorAnimalLayers Show(CharacterId id, AnimalClips animal, CharacterPose[] poses, double now)
+    EditorAnimalLayers Show(CharacterId id, AnimalClips animal, string? raceId, CharacterPose[] poses, double now)
     {
         if (!_layers.TryGetValue(id, out var layers))
         {
@@ -93,9 +94,9 @@ sealed class EditorAnimalIdles(GameHost host)
             layers.Seed(poses, animal);
             _layers[id] = layers;
         }
-        layers.Step(PausedFrame, animal.RaceId);
+        layers.Step(PausedFrame, raceId);
 
-        int drawn = DrawIdle(animal);
+        int drawn = DrawIdle(animal, raceId);
         if (drawn >= 0) layers.Assert(drawn);
 
         (_shown, _steppedAt) = (id, now);
@@ -106,9 +107,9 @@ sealed class EditorAnimalIdles(GameHost host)
     /// One of <paramref name="animal"/>'s idles whose clip its skeleton has, drawn by its <c>idle chance</c> (the idle draw, <c>FUN_14051ec80</c>);
     /// -1 when it has none.
     /// </summary>
-    int DrawIdle(AnimalClips animal)
+    int DrawIdle(AnimalClips animal, string? raceId)
     {
-        var idles = animal.Idles.Where(x => x.Weight > 0 && HasClip(animal, x.Index)).ToList();
+        var idles = animal.Idles.Where(x => x.Weight > 0 && HasClip(raceId, x.Index)).ToList();
         if (idles.Count == 0) return -1;
 
         float pick = Random.Shared.NextSingle() * idles.Sum(x => x.Weight);
@@ -121,14 +122,14 @@ sealed class EditorAnimalIdles(GameHost host)
     }
 
     /// <summary>
-    /// Whether <paramref name="animal"/>'s skeleton has the clip of definition <paramref name="index"/>, as the simulation's plan keeps its clips
+    /// Whether <paramref name="raceId"/>'s skeleton has the clip of definition <paramref name="index"/>, as the simulation's plan keeps its clips
     /// (<c>AnimalPlans</c>: a race whose skeleton was not read keeps them all).
     /// </summary>
-    bool HasClip(AnimalClips animal, int index)
+    bool HasClip(string? raceId, int index)
     {
         var lengths = host.AnimationLengths;
-        bool known = animal.RaceId is { } race && lengths?.HasSpecies(race) == true;
+        bool known = raceId is not null && lengths?.HasSpecies(raceId) == true;
 
-        return !known || lengths!.For(animal.RaceId).Has(host.AnimationLibrary!.Definitions[index].Clip);
+        return !known || lengths!.For(raceId).Has(host.AnimationLibrary!.Definitions[index].Clip);
     }
 }

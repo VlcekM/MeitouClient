@@ -42,16 +42,16 @@ const metadata = {
   ],
 };
 
-const trailer = 'https://www.youtube.com/watch?v=qm722zwWnJU';
+const trailer = 'https://www.youtube.com/watch?v=-GCkYYJ2isA';
 
 // The performance video: 30 fps WebM, no audio.
 const performanceVideo = '/fast-loading.webm';
 
-// Before/after pairs for the comparison slider: Faithful on the left, Meitou on the right.
-const pairs = [
-  { name: 'Lighting', before: '/compare/lighting-before.webp', after: '/compare/lighting-after.webp' },
-  { name: 'Render distance', before: '/compare/distance-before.webp', after: '/compare/distance-after.webp' },
-  { name: 'Weather', before: '/compare/weather-before.webp', after: '/compare/weather-after.webp' },
+const screenshots = [
+  ['shem', 'Ripples on a desert lake'],
+  ['outpost', 'A coastal settlement in the evening light'],
+  ['ruins', 'Rock formations beneath the midday sun'],
+  ['valley', 'A view across the canyon'],
 ];
 ---
 <Base
@@ -65,14 +65,14 @@ const pairs = [
       <h1>Run Kenshi on a new engine</h1>
       <p class="lede">
         <span class="name">Meitou<span>Client</span></span> is an open-source reimplementation of the Kenshi engine.
-        Fully compatible with FCS mods and vanilla save games. Requires original copy to run
+        Fully compatible with FCS mods and vanilla save games. Requires your own copy of Kenshi.
       </p>
     </div>
     <a class="trailer" href={trailer} target="_blank" rel="noopener">
       <span class="trailer-disc" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="36" height="36"><path fill="currentColor" d="M8 5.5v13l11-6.5z" /></svg>
       </span>
-      <span class="trailer-label">View trailer</span>
+      <span class="trailer-label">Hero’s showcase</span>
     </a>
     <div class="actions">
       <a class="mt-btn mt-btn-primary" href={releasesPage} data-download>
@@ -122,7 +122,7 @@ const pairs = [
     <div class="about">
       <h2>About</h2>
       <p class="lead">
-        MeitouClient is an open-source reimplementation of the Kenshi engine in C# and .NET 11 with a Vulkan renderer. It is a
+        MeitouClient is an open-source reimplementation of the Kenshi engine in C# and .NET 11 with Vulkan and Metal renderers. It is a
         drop-in replacement: the original game content, FCS mods and vanilla save games run unchanged. It needs your own copy
         of Kenshi, and no game assets are distributed. For guides to the original game's mechanics, factions, and equipment,
         visit the <a href="https://kenshi.wiki/">Kenshi Wiki</a>.
@@ -157,28 +157,18 @@ const pairs = [
     </div>
   </section>
 
-  <section id="compare">
-    <div class="cmp-head">
-      <h2>Enhanced Graphics</h2>
-      <p>advanced graphics features such as global illumination, long-distance shadows, vastly increased render distances and DLSS possible. All enhancements are fully configurable.</p>
-    </div>
-    <div class="mt-tabs cmp-tabs" role="tablist">
-      {pairs.map((p, i) => <button class="mt-tab" type="button" role="tab" aria-selected={i === 0 ? 'true' : 'false'} data-tab={i}>{p.name}</button>)}
-    </div>
-    <div class="cmp-stage">
-      {pairs.map((p, i) => (
-        <div class="cmp" role="tabpanel" hidden={i > 0}>
-          <img class="cmp-img" src={p.before} alt="" loading="lazy" />
-          <img class="cmp-img cmp-after" src={p.after} alt="" loading="lazy" />
-          <span class="cmp-label cmp-left">Before</span>
-          <span class="cmp-label cmp-right">After</span>
-          <span class="cmp-bar" aria-hidden="true"></span>
-          <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label={`${p.name} comparison position`} />
-        </div>
+  <section id="graphics">
+    <h2>Enhanced graphics</h2>
+    <p>Adjust lighting, shadows and draw distance independently. Select a screenshot to see it at full size.</p>
+    <div class="shots">
+      {screenshots.map(([id, description]) => (
+        <a href={`/scenes/${id}.webp`} target="_blank" rel="noopener">
+          <img loading="lazy" src={`/scenes/${id}.webp`} alt={description} />
+        </a>
       ))}
     </div>
+    <p>Background footage by <a href={trailer}>Hero In His Head</a>, used with permission.</p>
   </section>
-
   <section id="performance">
     <div class="perf">
       <div class="perf-text">
@@ -191,6 +181,21 @@ const pairs = [
     </div>
   </section>
 
+  <section id="multiplayer">
+    <h2>Multiplayer</h2>
+    <div class="modes">
+      <div class="mode">
+        <img loading="lazy" src="/scenes/camp.webp" alt="A campfire at night" />
+        <h3>Co-op</h3>
+        <p>Share one faction with friends and lead your squad together.</p>
+      </div>
+      <div class="mode">
+        <img loading="lazy" src="/scenes/night.webp" alt="A moonlit settlement" />
+        <h3>Clans</h3>
+        <p>Found your own faction or join another player’s clan. Form alliances or declare war.</p>
+      </div>
+    </div>
+  </section>
 </Base>
 
 <script>
@@ -223,15 +228,6 @@ const pairs = [
   // A click on the backdrop (outside the plate) closes it.
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
-  const tabs = document.querySelectorAll<HTMLElement>('.cmp-tabs [role=tab]');
-  const panels = document.querySelectorAll<HTMLElement>('.cmp');
-  tabs.forEach((tab, i) => tab.addEventListener('click', () => {
-    tabs.forEach((t, j) => t.setAttribute('aria-selected', String(i === j)));
-    panels.forEach((p, j) => { p.hidden = i !== j; });
-  }));
-  document.querySelectorAll<HTMLInputElement>('.cmp-range').forEach((r) => r.addEventListener('input', () => {
-    r.closest<HTMLElement>('.cmp')!.style.setProperty('--pos', `${r.value}%`);
-  }));
 </script>
 
 <style>
@@ -279,7 +275,7 @@ const pairs = [
   /* Below the video, where Learn More scrolls: each section a slightly lighter band that runs to the page edges (out of
      main's side padding), its content at most 1280px wide and centred. */
   section:not(.hero) { margin: 0 calc(-1 * var(--edge)); padding: 0 var(--edge); }
-  #ai, #compare { background: #151010; }
+  #ai, #graphics, #multiplayer { background: #151010; }
   #about, #performance { background: #0e0a08; }
   /* Performance: title and text on the left, the video filling the rest, at most 1280px wide and centred. */
   .perf { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; align-items: center; max-width: 1280px; margin: 0 auto; padding: 48px 0; }
@@ -302,7 +298,7 @@ const pairs = [
   .mode-meitou::before { background: var(--brass-light); }
   .mode h3 { margin: 0 0 var(--space-4); color: #fff; font: 600 26px/32px var(--font-exo); }
   .mode h3 span { margin-left: var(--space-4); padding: 0 8px; border-radius: var(--radius-portrait); background: var(--brass); color: var(--secondary); font: 600 11px/18px var(--font-exo); letter-spacing: .08em; text-transform: uppercase; vertical-align: middle; }
-  .about .mode p { margin: 0; font-size: 17px; line-height: 26px; }
+  .mode p { margin: 0; font-size: 17px; line-height: 26px; }
   .about .switches { display: flex; align-items: center; justify-content: center; gap: var(--space-5); font-size: 17px; line-height: 26px; }
   .switches svg { flex: none; color: var(--brass-light); }
   /* A hairline with a brass diamond in the middle. */
@@ -315,36 +311,27 @@ const pairs = [
   .links .mt-btn { min-width: 160px; }
   @media (max-width: 640px) { .modes { grid-template-columns: 1fr; } .about h2 { font-size: 36px; line-height: 44px; } .about .belief { font-size: 20px; line-height: 32px; } .about .license { border-radius: calc(2 * var(--radius-card)); } }
   .ai { display: flex; align-items: center; justify-content: center; gap: 40px; max-width: 1280px; margin: 0 auto; padding: 48px 0; }
-  .cmp-head h2, .ai h2 { margin: 0 0 var(--space-5); color: #fff; font: 600 32px/40px var(--font-exo); }
-  .cmp-head p, .ai p { max-width: 620px; margin: 0; font-size: 18px; line-height: 27px; }
-  .cmp-head p { max-width: 1000px; }
+  #graphics h2, #multiplayer h2, .ai h2 { margin: 0 0 var(--space-5); color: #fff; font: 600 32px/40px var(--font-exo); }
+  #graphics p, .ai p { max-width: 620px; margin: 0; font-size: 18px; line-height: 27px; }
+  #graphics p { max-width: 1000px; }
   /* The disclaimer sits below the first section, a cropped skeleton head beside the text. */
   .ai-head { flex: none; display: block; width: 180px; height: 180px; border-radius: calc(2 * var(--radius-card)); box-shadow: var(--plate-border); }
-  /* Compare: title, description and tabs on top, the slider filling what is left of one viewport. It runs as wide as the
-     video (frame to frame) and the images are cropped to fit the height. */
-  #compare { display: flex; flex-direction: column; height: 100svh; min-height: 480px; padding: 32px var(--frame); }
-  .cmp-head { padding: 0 calc(var(--edge) - var(--frame)); margin-bottom: var(--space-6); }
-  .cmp-tabs { align-self: flex-start; margin: 0 calc(var(--edge) - var(--frame)) var(--space-6); }
-  .cmp-tabs .mt-tab { border: 0; background: none; cursor: pointer; }
-  .cmp-tabs .mt-tab[aria-selected="true"] { color: var(--paper-light); background: linear-gradient(#241f1c, #3a3430); box-shadow: inset 0 0 0 1px var(--metal-edge), inset 0 -2px 0 var(--brass); }
-  .cmp-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: calc(4 * var(--radius-card)); }
-  .cmp { position: absolute; inset: 0; --pos: 50%; }
-  .cmp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
-  .cmp-after { clip-path: inset(0 0 0 var(--pos)); }
-  .cmp-bar { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: var(--paper-light); box-shadow: 0 0 8px rgba(0, 0, 0, .6); pointer-events: none; }
-  .cmp-bar::after { content: "\2039 \203A"; position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: var(--plate); box-shadow: 0 0 0 2px var(--paper-light), var(--plate-drop); color: var(--paper-light); font: 600 22px/1 var(--font-exo); white-space: pre; }
-  .cmp-label { position: absolute; top: var(--space-6); padding: 0 10px; border-radius: var(--radius-portrait); background: rgba(8, 6, 5, .6); color: var(--paper-light); font: 600 12px/24px var(--font-exo); letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
-  .cmp-left { left: var(--space-6); }
-  .cmp-right { right: var(--space-6); }
-  /* The native range sits invisibly over the whole image: it takes the drag and the arrow keys. */
-  .cmp-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
-  .cmp:has(.cmp-range:focus-visible) .cmp-bar::after { outline: 2px solid var(--brass-light); outline-offset: 4px; }
-  @media (max-width: 640px) { .ai { flex-direction: column; align-items: flex-start; gap: 24px; } }
-  @media (prefers-reduced-motion: no-preference) { :global(html) { scroll-behavior: smooth; } }
+
+  #graphics, #multiplayer { padding-block: 64px; text-align:center; }
+  #graphics p, #multiplayer .modes { margin: 20px auto; }
+  .shots { display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; max-width:1440px; margin:auto; }
+  .shots img, .mode img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:var(--radius-card); }
+  .mode img { margin-bottom:20px; }
+  .shots a:hover { outline:2px solid var(--brass); }
+  #multiplayer .modes { max-width:1100px; }
+  @media(max-width:640px) {
+    .shots { grid-template-columns:1fr; }
+    .ai { flex-direction:column; gap:20px; }
+  }
   /* Narrow screens: drop the stack below the links at the top right. */
-  @media (max-width: 900px) { .hero { padding-top: calc(var(--edge) + 48px); } }
+  @media (max-width: 1100px) { .hero { padding-top: calc(var(--edge) + 48px); } }
   /* The header links take two rows here (see Base.astro). */
-  @media (max-width: 359px) { .hero { padding-top: calc(var(--edge) + 96px); } }
+  @media (max-width: 390px) { .hero { padding-top: calc(var(--edge) + 96px); } }
   /* Too narrow for the buttons side by side beside the wordmark: stack them. */
   @media (max-width: 860px) { .actions { flex-direction: column; align-items: flex-start; } }
   @media (max-width: 640px) { h1 { white-space: normal; } }
@@ -365,11 +352,5 @@ const pairs = [
     .divider { margin: 40px auto; }
     .links { flex-wrap: wrap; }
     .links .mt-btn { flex: 1 1 140px; min-width: 0; min-height: 44px; }
-    /* Compare: the slider keeps the viewport's height but never shrinks below a usable size; tabs share the row. */
-    #compare { height: auto; min-height: 100svh; padding: 28px var(--edge); }
-    .cmp-head { padding: 0; }
-    .cmp-tabs { align-self: stretch; display: flex; margin: 0 0 var(--space-6); }
-    .cmp-tabs .mt-tab { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 0 var(--space-4); }
-    .cmp-stage { min-height: 360px; border-radius: calc(2 * var(--radius-card)); }
   }
 </style>

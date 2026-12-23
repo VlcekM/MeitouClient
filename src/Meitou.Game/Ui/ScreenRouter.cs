@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meitou.Data.Ui;
 using Meitou.Game.DevTools;
+using Meitou.Localisation;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Ui;
@@ -40,11 +41,15 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.PlayersScreen) player.Players.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.MotdScreen) player.Motd.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.WarningScreen) player.Warning.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.RulesScreen) player.RulesPrompt.Action(e);
         else if (e.Screen == Building.ShopSignPicker.ScreenId) player.ShopSignPicker.Action(e);
         else if (e.Screen == DebugCharactersLayout.Screen) player.CharactersWindow.Action(e);
         else if (e.Screen == DebugItemsLayout.Screen) player.ItemsWindow.Action(e);
         else if (e.Screen == DebugSpawnLayout.Screen) player.SpawnWindow.Action(e);
         else if (e.Screen == DebugResearchLayout.Screen) player.ResearchWindow.Action(e);
+        else if (e.Screen == DebugRelationsLayout.Screen) player.RelationsEditor.Action(e);
         else if (player.ModWindows.Action(e)) { }
         else if (e.Screen == Modding.LuaHudOverlay.ScreenId) player.LuaHudEvent?.Invoke(e);
         else if (player.Frontend.HandleFrontendAction(e)) player.UpdateMenuPause();
@@ -71,18 +76,64 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (ProductionWindows.IsMachineScreen(e.Screen)) player.Production.MachineAction(e);
         else if (e.Screen == "loot" && e.Widget == "OpenBagButton") player.TradeWindows.LootBagOpen = !player.TradeWindows.LootBagOpen;
         else if (e.Screen == "loot" && e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs(player.TradeWindows.LootBody());
+        else if (TradeWindows.IsLootScreen(e.Screen) && e.Widget == "ArrangeButton") ArrangeAction(e.Screen);
         else if (e.Screen == "trader" && e.Widget == "ArrangeButton")
             player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
+        else if (InventoryWindows.ScreenKind(e.Screen) == "inventory" && e.Action.StartsWith(InventoryLayout.DyeAction, StringComparison.Ordinal))
+            ToggleItemDye(e);
+        else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "limbs"
+            && e.Action.StartsWith(InventoryLayout.SlotToggleActionPrefix, StringComparison.Ordinal))
+        {
+            ToggleSlotHidden(e);
+        }
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "bag")
         {
             if (e.Widget == "OpenBagButton") player.InventoryWindows.ToggleBag(player.InventoryWindows.WindowCharacter(e.Screen));
             else if (e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs();
-            else if (e.Widget == "ArrangeButton" && player.InventoryWindows.WindowCharacter(e.Screen) is { } lead)
-            {
-                bool bag = InventoryWindows.ScreenKind(e.Screen) == "bag";
-                player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.CommandTick });
-            }
+            else if (e.Widget == "ArrangeButton") ArrangeAction(e.Screen);
         }
+    }
+
+    /// <summary>
+    /// ARRANGE pressed in a character window (the inventory, a pinned one, the loot window or either's bag): arranges the grid that window shows
+    /// of the character it shows, when that is one of the viewer's own (<see cref="InventoryWindows.BindArrangeButton"/>): the pockets in the
+    /// window itself, the worn bag in the bag window.
+    /// </summary>
+    void ArrangeAction(string screen)
+    {
+        if (player.InventoryWindows.WindowCharacter(screen) is not { } owner || !player.IsViewers(owner)) return;
+
+        bool bag = InventoryWindows.ScreenKind(screen) == "bag" || screen == "loot-bag";
+        player.Say(new Simulation.Items.ArrangeInventory(owner.Id, bag) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Sends the requested dye state for the item shown in this inventory window.
+    /// </summary>
+    void ToggleItemDye(MyGuiEvent e)
+    {
+        if (player.InventoryWindows.WindowCharacter(e.Screen) is not { } owner || !player.IsViewers(owner)) return;
+
+        string section = e.Action[InventoryLayout.DyeAction.Length..];
+        var item = owner.ItemGrid?.Items.FirstOrDefault(i => i.Section == section);
+        if (item is null || player.InventoryLayout.DyeState(item) is not bool enabled) return;
+
+        player.Say(new Simulation.Items.SetItemDye(owner.Id, item.Index, section, item.Record, !enabled) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// A slot's visibility toggle pressed in the inventory or limbs window (<see cref="InventoryLayout.AddSlotVisibilityToggles"/>): hides or shows
+    /// that section on the window's character, when it is the viewer's.
+    /// </summary>
+    void ToggleSlotHidden(MyGuiEvent e)
+    {
+        if (player.InventoryWindows.WindowCharacter(e.Screen) is not { } owner || !player.IsViewers(owner)) return;
+
+        string section = e.Action[InventoryLayout.SlotToggleActionPrefix.Length..];
+        if (!Simulation.Items.InventoryCommands.IsHideableSlot(section)) return;
+
+        bool hide = !owner.HiddenSlots.Contains(section);
+        player.Say(new Simulation.Items.SetSlotHidden(owner.Id, section, hide) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -133,6 +184,24 @@ sealed class ScreenRouter(PlayerInterface player)
             return b;
         }
 
+        if (id == Multiplayer.MultiplayerLayouts.MotdScreen)
+        {
+            player.Motd.Bind(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.WarningScreen)
+        {
+            player.Warning.Bind(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.RulesScreen)
+        {
+            player.RulesPrompt.Bind(b);
+            return b;
+        }
+
         if (id == Building.ShopSignPicker.ScreenId)
         {
             player.ShopSignPicker.Bind(b);
@@ -160,6 +229,12 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == DebugResearchLayout.Screen)
         {
             player.ResearchWindow.Bind(b);
+            return b;
+        }
+
+        if (id == DebugRelationsLayout.Screen)
+        {
+            player.RelationsEditor.Bind(b);
             return b;
         }
 
@@ -256,11 +331,8 @@ sealed class ScreenRouter(PlayerInterface player)
                 b.Hidden.Add("TypeText");
             }
 
-            if (id != "limbs")
-            {
-                foreach (string name in id == "inventory" ? new[] { "ArrangeButton", "LimbsButton" } : ["ArrangeButton"])
-                    BindCaptionButton(b, name, lead, pinned);
-            }
+            if (id != "limbs") player.InventoryWindows.BindArrangeButton(b, lead);
+            if (id == "inventory") BindLimbsButton(b, lead, pinned);
         }
         else
         {
@@ -305,13 +377,13 @@ sealed class ScreenRouter(PlayerInterface player)
     }
 
     /// <summary>
-    /// The inventory's arrange button (and the limbs button) bound as enabled actions, disabled without a character or when the limb window is open.
+    /// The inventory's limbs button bound as an enabled action, disabled without a character, in a pinned window or without a limb window.
     /// </summary>
-    void BindCaptionButton(UiBindings b, string name, CharacterSnapshot? lead, bool pinned)
+    static void BindLimbsButton(UiBindings b, CharacterSnapshot? lead, bool pinned)
     {
-        b.Disabled.Remove(name);
-        b.Actions[name] = name;
-        if (lead is null || name == "LimbsButton" && (pinned || !InventoryWindows.HasLimbWindow(lead))) b.Disabled.Add(name);
+        b.Disabled.Remove("LimbsButton");
+        b.Actions["LimbsButton"] = "LimbsButton";
+        if (lead is null || pinned || !InventoryWindows.HasLimbWindow(lead)) b.Disabled.Add("LimbsButton");
     }
 
     /// <summary>
@@ -352,6 +424,9 @@ sealed class ScreenRouter(PlayerInterface player)
 
         // The bag window has no caption buttons (the vanilla screenshot): OPEN BAG closes it.
         if (InventoryWindows.ScreenKind(id) is "bag" or "loot-bag") controls.RemoveAll(IsCaptionButton);
+        if (player.UiMode == UiMode.Meitou && InventoryWindows.ScreenKind(id) == "inventory")
+            AddPinTooltip(controls, player.FaithfulScreens.IsPinned(id));
+
         player.WorldMap.AddMapContent(id, controls);
         if (id == "overview")
         {
@@ -419,14 +494,27 @@ sealed class ScreenRouter(PlayerInterface player)
             return true;
         }
 
+        if (id == Multiplayer.MultiplayerLayouts.DialogScreen)
+        {
+            player.AdvancedOptions.AddAdvancedContent(controls, id);
+            return true;
+        }
+
         return false;
     }
 
     /// <summary>
-    /// The build, dialogue, character trade, prospecting and machine windows' content and the town panel's mod lines; false for any other screen.
+    /// The build, dialogue, character trade, prospecting and machine windows' content, the town panel's mod lines and the feedback form's fit to its
+    /// texts; false for any other screen.
     /// </summary>
     bool AddFeatureContent(string id, List<UiControl> controls)
     {
+        if (id == FeedbackPanel.FeedbackScreen)
+        {
+            player.FeedbackPanel.FitFeedbackForm(controls);
+            return true;
+        }
+
         if (id == TownPanel.TownScreen)
         {
             player.TownPanel.AddModLines(controls);
@@ -470,6 +558,22 @@ sealed class ScreenRouter(PlayerInterface player)
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Explain what the pin does and how to open another inventory directly.
+    /// </summary>
+    static void AddPinTooltip(List<UiControl> controls, bool pinned)
+    {
+        int index = controls.FindIndex(c => c.Action.StartsWith("mygui:pin", StringComparison.Ordinal));
+        if (index < 0) return;
+
+        var pin = controls[index];
+        string action = pinned ? Loc.Tr("Unpin inventory") : Loc.Tr("Keep open when selecting another character");
+        var properties = UiTooltips.RowProperties([(action, ""), (InventoryWindows.PortraitHint, "")]);
+        foreach (var (key, value) in pin.Properties) properties.TryAdd(key, value);
+
+        controls[index] = pin with { Properties = properties };
     }
 
     /// <summary>
@@ -526,8 +630,12 @@ sealed class ScreenRouter(PlayerInterface player)
                 with { Owner = Simulation.Items.ItemOwner.Of(lead.Id), Index = item.Index };
             var clip = slot.Bounds.Intersect(slot.Clip ?? slot.Bounds);
             player.ItemCells.AddItemCell(controls, name, area, item.Record, item.Material, item.Name, item.Quantity, tip, "InventoryItem",
-                item.Index, clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, playerFaction: lead.IsPlayer);
+                item.Index, clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, playerFaction: lead.IsPlayer,
+                dyeEnabled: item.DyeEnabled);
         }
+
+        if (id is "inventory" or "limbs" && player.IsViewers(lead))
+            player.InventoryLayout.AddSlotVisibilityToggles(controls, lead);
     }
 
     /// <summary>

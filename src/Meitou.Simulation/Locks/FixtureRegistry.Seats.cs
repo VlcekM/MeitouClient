@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Locks;
@@ -64,6 +65,61 @@ public sealed partial class FixtureRegistry
             ? p.Building.Tables : [];
 
     /// <summary>
+    /// Cached seat ids per <see cref="TownBuilding"/> indexed by <see cref="TownBuilding.SeatAt"/> index (null entries for non-seat spots), so
+    /// hot-path callers (<see cref="SeatKeyOf(TownBuilding, HomeSpot)"/>, <see cref="SeatIdOf"/>) allocate zero bytes in steady state.
+    /// </summary>
+    static readonly ConditionalWeakTable<TownBuilding, string?[]> SeatKeysByBuilding = new();
+
+    /// <summary>
+    /// The canonical seat id for a chair or throne spot in a town building or player-built outpost stand-in (matches <c>ProductionSystem.SitOn</c>,
+    /// <c>World.Furniture</c>, and <c>IdleSeatAsk.Seat</c>). The one way to map a <see cref="TownBuilding"/> and <see cref="HomeSpot"/> to a seat
+    /// key; never hand-roll <c>building.RuntimeKey ?? SeatIdOf(...)</c>.
+    /// </summary>
+    internal static string? SeatKeyOf(TownBuilding building, HomeSpot spot) =>
+        IsRegisterableSeat(spot) ? building.RuntimeKey ?? SeatIdOf(building, spot) : null;
+
+    /// <summary>
+    /// The id of a chair or throne in a town building's layout, using the same numbering as registration. Null for an unregistered kind or spot.
+    /// Zero allocations in steady state via <see cref="SeatKeysByBuilding"/>.
+    /// </summary>
+    internal static string? SeatIdOf(TownBuilding building, HomeSpot spot)
+    {
+        if (!IsRegisterableSeat(spot)) return null;
+
+        var keys = SeatKeysByBuilding.GetValue(building, static b => BuildSeatKeys(b));
+        for (int i = 0; i < building.SeatCount; i++)
+            if (keys[i] is not null && building.SeatAt(i) == spot) return keys[i];
+
+        return null;
+    }
+
+    /// <summary>
+    /// The seat ids of <paramref name="building"/>'s seats in <see cref="TownBuilding.SeatAt"/> order, numbered as registration numbers them
+    /// (null for a spot that is no registerable seat): the cache entry of <see cref="SeatKeysByBuilding"/>.
+    /// </summary>
+    static string?[] BuildSeatKeys(TownBuilding building)
+    {
+        var keys = new string?[building.SeatCount];
+        int index = 0;
+        for (int i = 0; i < building.SeatCount; i++)
+        {
+            if (IsRegisterableSeat(building.SeatAt(i))) keys[i] = SeatId(building, index++);
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    /// The chairs and thrones that get a town seat id.
+    /// </summary>
+    static bool IsRegisterableSeat(HomeSpot spot) => spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && spot.Record is not null;
+
+    /// <summary>
+    /// The stable id of the numbered town seat.
+    /// </summary>
+    static string SeatId(TownBuilding building, int index) => $"{building.Key}@seat{index.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
     /// Registers a town building's chairs and thrones as seats, numbered in the building's order.
     /// </summary>
     void RegisterSeats(TownBuilding building, int site, int owner)
@@ -71,23 +127,28 @@ public sealed partial class FixtureRegistry
         int index = 0;
         foreach (var spot in building.Spots.Concat(building.Furniture))
         {
-            if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat) || spot.Record is null) continue;
-            string id = $"{building.Key}@seat{(index++).ToString(CultureInfo.InvariantCulture)}";
-            _seatSpots[id] = new(id, building.Key, spot.Record, spot.Position, owner, spot.Yaw) { PlacementYaw = spot.PlacementYaw,
+            if (!IsRegisterableSeat(spot)) continue;
+            string id = SeatId(building, index++);
+            _seatSpots[id] = new(id, building.Key, spot.Record!, spot.Position, owner, spot.Yaw) { PlacementYaw = spot.PlacementYaw,
                     FaithfulYaw = spot.FaithfulYaw, Site = site };
         }
 
         _publishedSeats = null;
+        IdsRevision++;
     }
 
     /// <summary>
-    /// Removes a town building's seats.
+    /// Removes a town building's seats and drops any <see cref="World.Furniture"/> reservations or clip clocks held for them.
     /// </summary>
-    void RemoveSeats(string building)
+    void RemoveSeats(World? world, string building)
     {
         foreach (var id in _seatSpots.Values.Where(s => s.Building == building).Select(s => s.Id).ToArray())
+        {
             _seatSpots.Remove(id);
+            world?.Furniture.Forget(id);
+        }
 
         _publishedSeats = null;
+        IdsRevision++;
     }
 }

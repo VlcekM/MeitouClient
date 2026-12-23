@@ -204,7 +204,6 @@ public sealed partial class DialogueSystem
     bool SpeakerPasses(
         World world, Conversation c, DialogueNode node, CharacterId me, int ms, CharacterCold mc, CharacterCold? tc, CharacterId other)
     {
-        var table = world.Characters;
         if (node.PersonalityRequired != 0 || node.PersonalityForbidden != 0)
         {
             uint bit = 1u << PersonalityOf(world, me, mc);
@@ -222,14 +221,25 @@ public sealed partial class DialogueSystem
             }
             else if ((known.Long & node.MemoryRequired) != node.MemoryRequired || (known.Long & node.MemoryForbidden) != 0) return false;
         }
-        if (node.IsRoot && (mc.DialogueLocks?.TryGetValue(node.StringId, out bool locked) == true ? locked : node.Locked)) return false;
+        if (node.IsRoot && IsLocked(world, mc, tc, node)) return false;
         if (node.OneAtATime && node.IsRoot && RootLive(world, c, node)) return false;
-        if (node.ChanceTemporary < 99 && Rng.Float(NextRoll(world, me)) * 100 >= node.ChanceTemporary) return false;
-        if (node.InTownOf.Count > 0 && (TownFaction(world, table.Next[ms].Position) is not { } tf || !node.InTownOf.Contains(tf))) return false;
+        if (node.ChanceTemporary < 99 && !ChanceHolds(world, c, me, node.ChanceTemporary)) return false;
+        if (node.InTownOf.Count > 0 && !InTownOf(world, me, node.InTownOf)) return false;
         if (node.MyFaction.Count > 0 && !node.MyFaction.Contains(FactionId(mc.Faction))) return false;
         if (node.TargetFaction.Count > 0 && (tc is null || !node.TargetFaction.Contains(FactionId(tc.Faction)))) return false;
         if (node.HasPackage.Count > 0 && !node.HasPackage.Overlaps(SetOf(world, ms).Packages)) return false;
         return Listed(node, mc.RecordId);
+    }
+
+    /// <summary>
+    /// Whether the root <paramref name="node"/> is locked on <paramref name="mc"/> for the conversation's scope (<see cref="ClanScope"/>).
+    /// </summary>
+    static bool IsLocked(World world, CharacterCold mc, CharacterCold? tc, DialogueNode node)
+    {
+        int scope = ClanScope(world, mc, tc);
+        if (scope > 0) return mc.ClanDialogueLocks?.TryGetValue((scope, node.StringId), out bool clanLocked) == true ? clanLocked : node.Locked;
+
+        return mc.DialogueLocks?.TryGetValue(node.StringId, out bool locked) == true ? locked : node.Locked;
     }
 
     /// <summary>
@@ -304,6 +314,13 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
+    /// Whether a line's chance of <paramref name="percent"/> holds for its speaker <paramref name="me"/>: a dialogue roll, or any chance above 0
+    /// under <see cref="Conversation.HoldChances"/>.
+    /// </summary>
+    bool ChanceHolds(World world, Conversation c, CharacterId me, float percent) =>
+        c.HoldChances ? percent > 0 : Rng.Float(NextRoll(world, me)) * 100 < percent;
+
+    /// <summary>
     /// The line check's last tests, in order: the speaker's race and subrace, the cooldown, <c>target is type</c>, <c>chance permanent</c>, then
     /// the conditions.
     /// </summary>
@@ -311,7 +328,7 @@ public sealed partial class DialogueSystem
     {
         if (node.MyRace.Count > 0 && (mc.Race is null || !_dialogue.RaceMatches(mc.Race.StringId, node.MyRace))) return false;
         if (node.MySubrace.Count > 0 && (mc.Race is null || !node.MySubrace.Contains(mc.Race.StringId))) return false;
-        if (node.CooldownHours > 0 && _lastUse.TryGetValue(node.StringId, out double last) && world.GameHours - last < node.CooldownHours)
+        if (node.CooldownHours > 0 && TryLastUse(world, mc, tc, node.StringId, out double last) && world.GameHours - last < node.CooldownHours)
             return false;
         if (node.TargetIsType > 0)
         {
@@ -324,7 +341,17 @@ public sealed partial class DialogueSystem
         if (node.ChancePermanent < 99)
         {
             var key = (me, node.StringId);
-            if (!_permanent.TryGetValue(key, out bool passed)) _permanent[key] = passed = Rng.Float(NextRoll(world, me)) * 100 < node.ChancePermanent;
+            bool passed;
+            if (s_trial is { } trial)
+            {
+                if (!_permanent.TryGetValue(key, out passed) && !trial.Permanent.TryGetValue(key, out passed))
+                    trial.Permanent[key] = passed = ChanceHolds(world, c, me, node.ChancePermanent);
+            }
+            else if (!_permanent.TryGetValue(key, out passed))
+            {
+                _permanent[key] = passed = ChanceHolds(world, c, me, node.ChancePermanent);
+            }
+
             if (!passed) return false;
         }
         foreach (var condition in node.Conditions)
@@ -391,8 +418,14 @@ public sealed partial class DialogueSystem
     int TownAt(Vector3 at) => _data.TownAt(at);
 
     /// <summary>
-    /// The record id of the faction of the placed town at <paramref name="at"/>; null outside every town or for a town of none.
+    /// The speaker's status town must belong to a listed faction (FUN_140795050). A clan outpost also matches the player record
+    /// its faction was created from.
     /// </summary>
-    string? TownFaction(World world, Vector3 at) =>
-        _data.FactionOfSite(TownAt(at)) is >= 0 and var f ? FactionId(f) : null;
+    bool InTownOf(World world, CharacterId speaker, IReadOnlySet<string> factions)
+    {
+        int owner = StatusTownOf(world, speaker).Owner(world, _data);
+        if (owner < 0) return false;
+
+        return factions.Contains(FactionId(owner)) || _data.Relations.IsClan(owner) && factions.Contains(Data.Gameplay.FactionData.PlayerId);
+    }
 }

@@ -54,6 +54,35 @@ public class ConstructionWorkTests
     }
 
     /// <summary>
+    /// An obedient slave (<c>SlaveState == 1</c> with a valid <c>SlaveOwner</c>) picks its master's incomplete build sites and damaged doors in
+    /// <see cref="ConstructionSystem.EngineerWork"/>, while an escaping or freed slave (<c>SlaveState != 1</c>) does not.
+    /// </summary>
+    [Fact]
+    public void Obedient_slave_picks_masters_build_site_in_EngineerWork()
+    {
+        using var rig = new Rig(movement: false);
+        int masterFaction = rig.Site.Owner;
+        rig.Cold.Faction = masterFaction + 5;
+
+        // Different faction, not a slave: cannot pick master's site.
+        Assert.Null(rig.Construction.EngineerWork(rig.World, rig.Builder.Slot));
+
+        // Obedient slave of masterFaction: picks master's site (or damaged door).
+        rig.Cold.SlaveState = 1;
+        rig.Cold.SlaveOwner = masterFaction;
+        var pick = rig.Construction.EngineerWork(rig.World, rig.Builder.Slot);
+        Assert.NotNull(pick);
+        Assert.True(pick.Value.Id == rig.Site.Id || pick.Value.Id == rig.Door.Id);
+
+        // Escaping slave (SlaveState 2) or obedient slave with no valid owner (-1) does not build for the master.
+        rig.Cold.SlaveState = 2;
+        Assert.Null(rig.Construction.EngineerWork(rig.World, rig.Builder.Slot));
+        rig.Cold.SlaveState = 1;
+        rig.Cold.SlaveOwner = -1;
+        Assert.Null(rig.Construction.EngineerWork(rig.World, rig.Builder.Slot));
+    }
+
+    /// <summary>
     /// A stationary builder awaiting its path stays idle; arrival plays the work clip, and moving away drops it again. Includes door repairs,
     /// material delivery and dismantling so every construction work path supplies the animation's arrival condition.
     /// </summary>

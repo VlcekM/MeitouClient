@@ -218,11 +218,12 @@ public sealed class MetalCommandList : IGpuCommandList
         var descriptor = new MTLRenderPassDescriptor(
             ObjectiveC.IntPtr_objc_msgSend(ObjectiveC.objc_getClass("MTLRenderPassDescriptor"), "renderPassDescriptor"));
 
-        // The colour targets: the main one, the second (the lit fragments' albedo for the GI resolve) and the third (the traced sun's term,
-        // docs/render-shadows.md "Traced sun").
+        // The colour targets: the main one, the second (the lit fragments' albedo for the GI resolve), the third (the traced sun's term,
+        // docs/render-shadows.md "Traced sun") and the fourth (linear lighting's lamps, docs/render-lights.md "Linear lighting").
         if (!d.Colour.IsNull) SetColourAttachment(descriptor, 0, d.Colour);
         if (!d.Extra.IsNull) SetColourAttachment(descriptor, 1, d.Extra);
         if (!d.Extra2.IsNull) SetColourAttachment(descriptor, 2, d.Extra2);
+        if (!d.Extra3.IsNull) SetColourAttachment(descriptor, 3, d.Extra3);
         if (!d.Depth.IsNull) SetDepthAttachment(descriptor, d.Depth);
 
         _render = _command.RenderCommandEncoder(descriptor);
@@ -317,6 +318,7 @@ public sealed class MetalCommandList : IGpuCommandList
         Colour = Loaded(d.Colour),
         Extra = Loaded(d.Extra),
         Extra2 = Loaded(d.Extra2),
+        Extra3 = Loaded(d.Extra3),
         Depth = Loaded(d.Depth),
     });
 
@@ -473,15 +475,15 @@ public sealed class MetalCommandList : IGpuCommandList
 
     /// <summary>
     /// Binds the vertex buffers of the locations from <paramref name="first"/>: the pipeline's slots, Vulkan's own numbers (the MSL's indices below
-    /// <see cref="MetalShaders.VertexBlockBase"/>, where the blocks go).
+    /// <see cref="MetalShaderLayout.VertexBlockBase"/>, where the blocks go).
     /// </summary>
     public unsafe void BindVertexBuffers(uint first, ReadOnlySpan<GpuBufferBinding> bindings)
     {
         if (_render.NativePtr == IntPtr.Zero)
             throw new InvalidOperationException("BindVertexBuffers outside a rendering");
-        if (first + (uint)bindings.Length > MetalShaders.VertexBlockBase)
+        if (first + (uint)bindings.Length > MetalShaderLayout.VertexBlockBase)
         {
-            throw new NotSupportedException($"the Metal backend keeps the vertex buffers in the slots below {MetalShaders.VertexBlockBase} " +
+            throw new NotSupportedException($"the Metal backend keeps the vertex buffers in the slots below {MetalShaderLayout.VertexBlockBase} " +
                 $"(docs/metal-backend.md), {first}..{first + bindings.Length - 1} asked");
         }
 
@@ -555,7 +557,9 @@ public sealed class MetalCommandList : IGpuCommandList
         if (program.Model == ShaderModel.Compute)
         {
             _ = ComputeEncoder();
-            BindSetArguments(_ctx.Shaders.Backend(program), set, bindings, computePass: true);
+            var compute = _ctx.Shaders.Backend(program);
+            if (compute.PlainBindings) BindPlain(compute, bindings);
+            else BindSetArguments(compute, set, bindings, computePass: true);
             Stats.DescriptorPushes++;
             return;
         }
@@ -585,12 +589,43 @@ public sealed class MetalCommandList : IGpuCommandList
     }
 
     /// <summary>
+    /// Binds a compute program's set 0 kept as plain bindings (<see cref="MetalProgram.PlainBindings"/>) on the open compute encoder: each texture
+    /// and buffer at its binding's index, a combined sampler's sampler at the program's slot. The encoder tracks what is bound this way itself.
+    /// </summary>
+    void BindPlain(MetalProgram program, ReadOnlySpan<GpuBinding> bindings)
+    {
+        foreach (var binding in bindings)
+        {
+            switch (binding.Kind)
+            {
+                case GpuBindingKind.Sampled:
+                    if (!binding.Texture.IsNull) program.BindSampled(_compute, (int)binding.Slot, _ctx.Sampled(binding.Texture));
+                    break;
+
+                case GpuBindingKind.StorageImage:
+                    if (!binding.Texture.IsNull) _compute.SetTexture(_ctx.ViewTexture(binding.Texture.View), binding.Slot);
+                    break;
+
+                case GpuBindingKind.UniformBuffer or GpuBindingKind.StorageBuffer:
+                    if (binding.Buffer.Buffer.IsNull) break;
+
+                    var (buffer, offset) = _ctx.Buffer(binding.Buffer);
+                    _compute.SetBuffer(buffer, offset, binding.Slot);
+                    break;
+
+                default:
+                    throw new NotSupportedException($"the Metal backend binds no {binding.Kind} on a compute encoder (binding {binding.Slot})");
+            }
+        }
+    }
+
+    /// <summary>
     /// Binds one slot of a program's resources onto its stage's table at the slot's flattened index.
     /// </summary>
     void BindSlot(bool isVertex, uint set, in GpuSlot slot, in GpuBinding binding)
     {
-        // Metal's one binding table per stage: the slot's flattened index (MetalShaders.Flatten, the MSL's own numbers).
-        uint index = MetalShaders.Flatten(slot.Kind, slot.Stages, set, slot.Binding);
+        // Metal's one binding table per stage: the slot's flattened index (MetalShaderLayout.Flatten, the MSL's own numbers).
+        uint index = MetalShaderLayout.Flatten(slot.Kind, slot.Stages, set, slot.Binding);
 
         switch (binding.Kind)
         {
@@ -695,11 +730,11 @@ public sealed class MetalCommandList : IGpuCommandList
 
                 var (buffer, offset) = _ctx.Buffer(binding);
 
-                // Metal's one binding table per stage: the slot's flattened index (MetalShaders.Flatten, the MSL's own numbers).
+                // Metal's one binding table per stage: the slot's flattened index (MetalShaderLayout.Flatten, the MSL's own numbers).
                 if (slot.Stages.HasFlag(GpuStage.Vertex))
-                    BindVertexBuffer(MetalShaders.Flatten(slot.Kind, GpuStage.Vertex, index, slot.Binding), buffer, offset);
+                    BindVertexBuffer(MetalShaderLayout.Flatten(slot.Kind, GpuStage.Vertex, index, slot.Binding), buffer, offset);
                 if (slot.Stages.HasFlag(GpuStage.Fragment))
-                    BindFragmentBuffer(MetalShaders.Flatten(slot.Kind, GpuStage.Fragment, index, slot.Binding), buffer, offset);
+                    BindFragmentBuffer(MetalShaderLayout.Flatten(slot.Kind, GpuStage.Fragment, index, slot.Binding), buffer, offset);
             }
         }
 
@@ -708,7 +743,7 @@ public sealed class MetalCommandList : IGpuCommandList
 
     /// <summary>
     /// A descriptor set as a Metal argument buffer (every set of a program translated with them): its members are 8-byte GPU
-    /// addresses at the flattened ids (<see cref="MetalShaders.Flatten"/>), the same buffer serving both stages at their own set
+    /// addresses at the flattened ids (<see cref="MetalShaderLayout.Flatten"/>), the same buffer serving both stages at their own set
     /// indices (set + 15 in the vertex stage, whose buffers take 0 to 14; set in the fragment stay as they are). The addresses
     /// live in the frame's constants ring (a slice of their own per bind: a later bind of the same set must not change what an
     /// earlier draw reads).
@@ -749,7 +784,7 @@ public sealed class MetalCommandList : IGpuCommandList
                 _ => throw new NotSupportedException(
                     $"the Metal backend puts no {binding.Kind} in an argument buffer set (set {set}, binding {binding.Slot})"),
             };
-            int at = Array.IndexOf(members, MetalShaders.Flatten(slotKind, stage, set, binding.Slot));
+            int at = Array.IndexOf(members, MetalShaderLayout.Flatten(slotKind, stage, set, binding.Slot));
             if (at < 0) continue;   // this stage's struct has no such member (its shader never reads it)
 
             if (binding.Kind is GpuBindingKind.UniformBuffer or GpuBindingKind.StorageBuffer)
@@ -785,17 +820,17 @@ public sealed class MetalCommandList : IGpuCommandList
         var argumentBuffer = _ctx.BufferAt(constants.Handle);
         if (computePass) _compute.SetBuffer(argumentBuffer, constants.Offset, set);
         else if (stage == GpuStage.Vertex)
-            BindVertexBuffer(MetalShaders.VertexBlockBase + set, argumentBuffer, constants.Offset);
+            BindVertexBuffer(MetalShaderLayout.VertexBlockBase + set, argumentBuffer, constants.Offset);
         else BindFragmentBuffer(set, argumentBuffer, constants.Offset);
     }
 
     /// <summary>
-    /// How the encoder is told a buffer of an argument buffer is used. A compute pass's storage buffers may be written (the engine's compute shaders
-    /// declare which are <c>readonly</c>, but the argument buffer hides that from Metal): declared read-only, a buffer one dispatch writes and the next
-    /// reads (the foliage cull's counts, offsets, fades and rows) gets no ordering between the encoders, and the reader runs on stale data.
+    /// How the encoder is told a buffer of an argument buffer is used. Storage buffers in compute and fragment passes (such as the foliage cull and
+    /// terrain visibility feedback) may be written (the argument buffer hides <c>readonly</c> from Metal): declaring read-write guarantees hazard
+    /// tracking between encoders so subsequent blits or passes never read stale data.
     /// </summary>
     static MTLResourceUsage BufferUsage(GpuBindingKind kind, bool computePass) =>
-        computePass && kind == GpuBindingKind.StorageBuffer ? MTLResourceUsage.Read | MTLResourceUsage.Write : MTLResourceUsage.Read;
+        kind == GpuBindingKind.StorageBuffer ? MTLResourceUsage.Read | MTLResourceUsage.Write : MTLResourceUsage.Read;
 
     /// <summary>
     /// Tells the current encoder a resource the argument buffer holds; the compute encoder needs it for its writes too.
@@ -1125,6 +1160,15 @@ public sealed class MetalCommandList : IGpuCommandList
         _ctx.Blit(_command, src, dst, filter);
     }
 
+    /// <inheritdoc/>
+    public void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region)
+    {
+        var blit = OpenBlit();
+        var origin = new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 };
+        blit.CopyFromTexture(_ctx.TextureAt(src), (ulong)srcLayer, 0, origin,
+            new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 }, _ctx.TextureAt(dst), (ulong)dstLayer, 0, origin);
+    }
+
     /// <summary>
     /// Copies a tightly packed region of a texture's level and layer into a buffer (the impostor bakes' readback).
     /// </summary>
@@ -1136,6 +1180,57 @@ public sealed class MetalCommandList : IGpuCommandList
             new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 },
             new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 },
             _ctx.BufferAt(dst), offset, bytesPerRow, bytesPerRow * region.Height);
+    }
+
+    /// <summary>
+    /// Copies every mip level of array slice <paramref name="srcLayer"/> into slice <paramref name="dstLayer"/> (the blit encoder's
+    /// <c>copyFromTexture</c>).
+    /// </summary>
+    public void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer)
+    {
+        int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
+        var blit = OpenBlit();
+        var srcTex = _ctx.TextureAt(src);
+        var dstTex = _ctx.TextureAt(dst);
+        for (int level = 0; level < levels; level++)
+        {
+            ulong w = (ulong)Math.Max(src.Desc.Width >> level, 1);
+            ulong h = (ulong)Math.Max(src.Desc.Height >> level, 1);
+            blit.CopyFromTexture(srcTex, (ulong)srcLayer, (ulong)level, new MTLOrigin(), new MTLSize { width = w, height = h, depth = 1 },
+                dstTex, (ulong)dstLayer, (ulong)level, new MTLOrigin());
+        }
+    }
+
+    /// <summary>
+    /// Copies every mip level of <paramref name="layerCount"/> consecutive array slices in one blit (the encoder's multi-slice
+    /// <c>copyFromTexture</c>), not a copy per slice and level.
+    /// </summary>
+    public void CopyTextureLayers(GpuTexture src, int srcFirstLayer, GpuTexture dst, int dstFirstLayer, int layerCount)
+    {
+        if (layerCount <= 0) return;
+
+        int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
+        OpenBlit().CopyFromTexture(_ctx.TextureAt(src), (ulong)srcFirstLayer, 0, _ctx.TextureAt(dst), (ulong)dstFirstLayer, 0, (ulong)layerCount,
+            (ulong)levels);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="levelCount"/> consecutive mip levels of layer 0 from <paramref name="src"/> into <paramref name="dst"/> (the blit
+    /// encoder's <c>copyFromTexture</c>).
+    /// </summary>
+    public void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount)
+    {
+        var blit = OpenBlit();
+        var srcTex = _ctx.TextureAt(src);
+        var dstTex = _ctx.TextureAt(dst);
+        for (int i = 0; i < levelCount; i++)
+        {
+            int sl = srcBaseLevel + i, dl = dstBaseLevel + i;
+            ulong w = (ulong)Math.Max(dst.Desc.Width >> dl, 1);
+            ulong h = (ulong)Math.Max(dst.Desc.Height >> dl, 1);
+            blit.CopyFromTexture(srcTex, 0, (ulong)sl, new MTLOrigin(), new MTLSize { width = w, height = h, depth = 1 },
+                dstTex, 0, (ulong)dl, new MTLOrigin());
+        }
     }
 
     /// <summary>

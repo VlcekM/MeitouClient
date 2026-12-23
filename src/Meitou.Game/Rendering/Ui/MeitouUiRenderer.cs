@@ -447,6 +447,19 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// The current scissor clip (all pushed clips intersected) in the space widgets are laid out in, the current offset taken back off as hit
+    /// rects never carry it; null when none is pushed. The kit's hit test keeps widgets drawn under it from taking the pointer outside it
+    /// (<see cref="Meitou.Game.Ui.Kit.KitInput.PointerIn"/>).
+    /// </summary>
+    public UiRect? CurrentClip => _clips.Count == 0 ? null : ClipWithoutOffset(_clips.Peek());
+
+    /// <summary>
+    /// <paramref name="clip"/> moved back by the current offset.
+    /// </summary>
+    UiRect ClipWithoutOffset(UiRect clip) =>
+        _offset == Vector2.Zero ? clip : new UiRect(clip.X - _offset.X, clip.Y - _offset.Y, clip.Width, clip.Height);
+
+    /// <summary>
     /// Pushes an opacity multiplier (<c>0..1</c>) combined with the current opacity for subsequent draws.
     /// </summary>
     public void PushOpacity(float opacity)
@@ -936,7 +949,6 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float startX = x;
         float gy = font.Snapped ? MathF.Round(baseline) : baseline;
         int prev = -1;
-        int savedChanges = UiFont.Changes;
 
         foreach (var rune in MyGuiText.Runes(text))
         {
@@ -966,22 +978,26 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             x += g.Advance * scale;
         }
 
-        if (UiFont.Changes != savedChanges) font.Prepare();
+        // Glyphs the line rasterised (a script or pen phase new to the font) are uploaded now, in this frame: a retained dock slice replays
+        // these quads without drawing the text again, so left for the font's next draw they stay blank while nothing else uses it (#2633).
+        font.Prepare();
         return x - startX;
     }
 
     /// <summary>
     /// Draws centered display text using Kenshi's western stamp banner font (<c>MailartRubberstamp-Regular.ttf</c>, falling back to the standard
-    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow.
+    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow. Pass <paramref name="uppercase"/> as false to keep
+    /// the font's built-in small caps for mixed-case titles (such as biome names).
     /// </summary>
-    public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true)
+    public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true,
+        bool uppercase = true)
     {
         if (string.IsNullOrEmpty(text) || colour.W <= 0.001f) return;
 
         var (font, scale) = ResolveBannerFont(pixelSize);
         if (font is null) return;
 
-        string shown = text.ToUpperInvariant();
+        string shown = uppercase ? text.ToUpperInvariant() : text;
         font.CheckFallbacks();
         font.Ensure(shown);
         float width = BannerRunWidth(font, shown, scale, letterSpacing);
@@ -1008,14 +1024,14 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// <summary>
     /// The width <see cref="DrawBannerText"/> gives <paramref name="text"/> at <paramref name="pixelSize"/> before any shrink to fit its bounds.
     /// </summary>
-    public float MeasureBannerText(string text, float pixelSize, float letterSpacing = 0f)
+    public float MeasureBannerText(string text, float pixelSize, float letterSpacing = 0f, bool uppercase = true)
     {
         if (string.IsNullOrEmpty(text)) return 0f;
 
         var (font, scale) = ResolveBannerFont(pixelSize);
         if (font is null) return 0f;
 
-        string shown = text.ToUpperInvariant();
+        string shown = uppercase ? text.ToUpperInvariant() : text;
         font.CheckFallbacks();
         font.Ensure(shown);
         return BannerRunWidth(font, shown, scale, letterSpacing);
@@ -1143,6 +1159,12 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         if (maxWidth <= 0f) return text.Split('\n');
         return Overlays.DebugOverlay.WrapLines(text, maxWidth, s => MeasureText(s, pixelSize), (s, w) => FitText(s, w, pixelSize));
     }
+
+    /// <summary>
+    /// An edit box's text in lines of <paramref name="maxWidth"/>, its spaces kept (<see cref="Overlays.DebugOverlay.WrapEditLines"/>).
+    /// </summary>
+    public IReadOnlyList<string> WrapEditText(string text, float maxWidth, float pixelSize) =>
+        text.Length == 0 ? [] : Overlays.DebugOverlay.WrapEditLines(text, maxWidth, s => MeasureText(s, pixelSize));
 
     /// <summary>
     /// Draws word-wrapped <paramref name="text"/> starting at (<paramref name="x"/>, <paramref name="y"/>) within <paramref name="maxWidth"/>;
@@ -1646,14 +1668,20 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     #endregion
 
     /// <summary>
-    /// Uploads an <see cref="RgbaImage"/> as a clamped linear <see cref="GpuTexture"/> and <see cref="SampledTexture"/> owned by the caller.
+    /// Uploads an <see cref="RgbaImage"/> as a clamped linear <see cref="GpuTexture"/> and <see cref="SampledTexture"/> owned by the caller; with
+    /// <paramref name="mipmaps"/> it can be drawn much smaller than it is (without the upscaler's LOD bias, which is the world's).
     /// </summary>
-    public (GpuTexture Texture, SampledTexture Sampled) CreateRgbaTexture(RgbaImage image, string name)
+    public (GpuTexture Texture, SampledTexture Sampled) CreateRgbaTexture(RgbaImage image, string name, bool mipmaps = false)
     {
+        int levels = mipmaps ? 1 + BitOperations.Log2((uint)Math.Max(image.Width, image.Height)) : 1;
+        var use = TextureUse.Sampled | TextureUse.TransferDst | (mipmaps ? TextureUse.TransferSrc : 0);
         using var upload = _gpu.Uploads.Begin();
-        var texture = upload.Create(new TextureDesc(InternalFormat.Rgba8, image.Width, image.Height, Name: name));
+        var texture = upload.Create(new TextureDesc(InternalFormat.Rgba8, image.Width, image.Height, levels, Use: use, Name: name));
         upload.Write(texture, 0, 0, new PixelRect(0, 0, (uint)image.Width, (uint)image.Height), image.Pixels);
-        var sampled = new SampledTexture(_gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear)), texture.View());
+        if (mipmaps) upload.Commands.GenerateMips(texture);
+
+        var min = mipmaps ? TextureMinFilter.LinearMipmapLinear : TextureMinFilter.Linear;
+        var sampled = new SampledTexture(_gpu.Samplers.Get(SamplerDesc.Clamped(min, TextureMagFilter.Linear)), texture.View());
         return (texture, sampled);
     }
 

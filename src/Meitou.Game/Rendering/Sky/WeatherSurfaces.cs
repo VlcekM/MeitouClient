@@ -94,6 +94,12 @@ internal sealed class WeatherSurfaces : IDisposable
         g.PublishUniform("uWeatherWet", () => new Vector4(Wetness, RainAmount(Rain), GameTime, Meitou.Data.World.WorldWater.Height));
         g.PublishUniform("uWetClock", () => Seconds);
         g.PublishUniform("uWetWorld", () => WetWorld ? 1f : 0f);
+        g.PublishUniform("uWaterShore", () => Water.WaterFeatures.PhysicalShading ? 1f : 0f);
+        g.PublishUniform("uWorldOrigin", () =>
+        {
+            var (ox, oz) = Meitou.Data.World.TerrainEditLayer.Shared.Maps.OriginWorld;
+            return new Vector4(ox, oz, 0, 0);
+        });
         g.PublishUniformArray("uWetSplash", _splashes, () => _splashes.Length);
         g.PublishUniform("uWeatherDust", () => new Vector4(Dust, 1));   // w 1: triplanar map features get dust too (always on)
         g.Publish("uWeatherDustNoise", () => _noise is { } n ? n.Sampled() : default);
@@ -158,6 +164,11 @@ static class MeshSurface
     /// The diffuse is one of the named metal textures (<see cref="MetalTextures"/>): what has no colour of its own is bare metal.
     /// </summary>
     public const uint MetalByTexture = 32;
+
+    /// <summary>
+    /// Skips world-space terrain-object ground blending on this draw (used for half-resolution water reflection draws).
+    /// </summary>
+    public const uint NoGroundBlend = 64;
 
     /// <summary>
     /// An impostor bake: neither dust nor wetness is baked in.

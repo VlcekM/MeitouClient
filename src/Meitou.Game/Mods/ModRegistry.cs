@@ -75,6 +75,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModJobOffer> JobOffers { get; } = [];
     /// <summary>
+    /// The mod's shared furniture uses by BUILDING record id (<see cref="ModContext.SetFurnitureUse"/>).
+    /// </summary>
+    public Dictionary<string, Simulation.Production.FurnitureUse> Furniture { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The mod's own NPC goal types and their names.
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> GoalTypes { get; } = [];
@@ -110,6 +114,10 @@ sealed class ModRegistrations
     /// The medical meters, in registration order.
     /// </summary>
     public List<ModMeter> Meters { get; } = [];
+    /// <summary>
+    /// The look bulge layers, in registration order.
+    /// </summary>
+    public List<ModLookBulges> LookBulges { get; } = [];
     /// <summary>
     /// The skills, in registration order.
     /// </summary>
@@ -184,9 +192,30 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModFrameView> Frames { get; } = [];
     /// <summary>
+    /// Display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>).
+    /// </summary>
+    public List<IPoseModifier> PoseModifiers { get; } = [];
+    /// <summary>
     /// The post passes, in registration order.
     /// </summary>
     public List<PostPass> PostPasses { get; } = [];
+    /// <summary>
+    /// Display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>).
+    /// </summary>
+    public List<ICameraModifier> CameraModifiers { get; } = [];
+    /// <summary>
+    /// Shot sound filters (<see cref="ModContext.AddShotSound"/>).
+    /// </summary>
+    public List<ModShotSoundFilter> ShotSounds { get; } = [];
+    /// <summary>
+    /// Read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
+    /// </summary>
+    public List<Action<IReadOnlyList<BuildingLifecycleEvent>>> BuildingEventFeeds { get; } = [];
+    /// <summary>
+    /// Character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
+    /// </summary>
+    public List<Action<CharacterId, List<Data.Ui.UiControl>>> StatsContent { get; } = [];
+    /// <summary>
     /// The placement rules.
     /// </summary>
     public List<ModPlacementRule> PlacementRules { get; } = [];
@@ -423,6 +452,26 @@ sealed class ModRegistry
     /// </summary>
     public ModPostPasses PostPasses { get; } = new();
     /// <summary>
+    /// Every mod's display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>), in priority order.
+    /// </summary>
+    public ModPoseModifiers PoseModifiers { get; } = new();
+    /// <summary>
+    /// Every mod's display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>), in priority order.
+    /// </summary>
+    public ModCameraModifiers CameraModifiers { get; } = new();
+    /// <summary>
+    /// Every mod's shot sound filters (<see cref="ModContext.AddShotSound"/>), in load order.
+    /// </summary>
+    public ModShotSounds ShotSounds { get; } = new();
+    /// <summary>
+    /// Every mod's read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
+    /// </summary>
+    public ModBuildingEvents BuildingEvents { get; } = new();
+    /// <summary>
+    /// Every mod's character stats panel content contributors (<see cref="ModContext.AddStatsContent"/>).
+    /// </summary>
+    public ModStatsExtensions StatsContent { get; } = new();
+    /// <summary>
     /// The mods' overrides of the look settings (<see cref="ModContext.Graphics"/>).
     /// </summary>
     public Game.Rendering.Post.GraphicsOverrides Graphics { get; } = new();
@@ -430,6 +479,14 @@ sealed class ModRegistry
     /// The mods' display-only ribbon trails (<see cref="ModContext.KeepTrail"/>).
     /// </summary>
     public ModTrails Trails { get; } = new();
+    /// <summary>
+    /// Display-only terrain decals queued by code mods (<see cref="ModContext.AddTerrainDecal"/>).
+    /// </summary>
+    public ModDecals Decals { get; } = new();
+    /// <summary>
+    /// Display-only tracer streaks queued by code mods (<see cref="ModContext.AddTracer"/>).
+    /// </summary>
+    public ModTracers Tracers { get; } = new();
     /// <summary>
     /// The record types' names by type number.
     /// </summary>
@@ -499,6 +556,12 @@ sealed class ModRegistry
             if (r.JobTypeLabels.TryGetValue(type, out var label)) JobTypeLabels[type] = GuardedJobLabel(mod, type, label);
         }
         Simulation.JobOffers.AddRange(r.JobOffers);
+        foreach (var (record, use) in r.Furniture)
+        {
+            if (Simulation.Furniture.ContainsKey(record))
+                Console.Error.WriteLine($"mod       {mod}: furniture use of '{record}' replaces an earlier mod's");
+            Simulation.Furniture[record] = use;
+        }
         foreach (var (type, name) in r.GoalTypes)
         {
             _goalTypeOwners[type] = mod;
@@ -517,6 +580,7 @@ sealed class ModRegistry
         foreach (var roll in r.LookRolls) Data.Characters.ModLooks.AddRoll(mod, roll);
         foreach (var source in r.LookExtras) Data.Characters.ModLooks.AddExtras(mod, source);
         foreach (var meter in r.Meters) ModMeters.Add(meter);
+        foreach (var layer in r.LookBulges) layer.Take();
         foreach (var skill in r.Skills) ModSkills.Add(skill);
         foreach (var (effect, modifiers, terms) in r.StatusEffects) StatusEffects.Add(effect, modifiers, terms);
         Ui.AddRange(r.Ui);
@@ -545,6 +609,11 @@ sealed class ModRegistry
         SavesWritten.AddRange(r.SavesWritten);
         Frames.AddRange(r.Frames);
         PostPasses.Add(r.PostPasses);
+        PoseModifiers.Add(mod, r.PoseModifiers);
+        CameraModifiers.Add(mod, r.CameraModifiers);
+        ShotSounds.Add(mod, r.ShotSounds);
+        BuildingEvents.Add(mod, r.BuildingEventFeeds);
+        StatsContent.Add(mod, r.StatsContent);
         PlacementRules.AddRange(r.PlacementRules);
         if (r.Settings is not null) Settings.Add(r.Settings);
     }

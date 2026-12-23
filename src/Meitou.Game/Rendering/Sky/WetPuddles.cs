@@ -36,12 +36,20 @@ static class WetPuddles
     /// Water stands at (x, z): <paramref name="wetness"/> the weather's, <paramref name="levelY"/> the y of the ground's normal there,
     /// <paramref name="hollow"/> from <see cref="Hollow"/> (the displaced relief's troughs, which only the GPU has, are left out).
     /// </summary>
-    public static bool Under(float x, float z, float wetness, float levelY, float hollow)
+    public static bool Under(float x, float z, float wetness, float levelY, float hollow) =>
+        Under(x, z, wetness, levelY, hollow, 0, 0);
+
+    /// <summary>
+    /// See <see cref="Under(float, float, float, float, float)"/>, adding (<paramref name="originX"/>, <paramref name="originZ"/>) so puddle noise
+    /// matches the shader's <c>uWorldOrigin</c>.
+    /// </summary>
+    public static bool Under(float x, float z, float wetness, float levelY, float hollow, float originX, float originZ)
     {
         float even = Smooth(0.975f, 0.997f, levelY);
         if (even <= 0 || wetness <= 0.2f) return false;
 
-        float low = 0.6f * Noise(x / 80f, 0, z / 80f) + 0.4f * Noise(x / 15f, 0, z / 15f) + 0.1f * (Noise(x / 3f, 0, z / 3f) - 0.5f) - hollow;
+        float nx = x + originX, nz = z + originZ;
+        float low = 0.6f * Noise(nx / 80f, 0, nz / 80f) + 0.4f * Noise(nx / 15f, 0, nz / 15f) + 0.1f * (Noise(nx / 3f, 0, nz / 3f) - 0.5f) - hollow;
         float fill = Smooth(0.2f, 1f, wetness) * (0.47f + (0.3f - 0.47f) * Absorbance) - (1 - even) * 0.3f;
         return fill - low > 0.0125f;   // half way up the shader's water edge (0 to 0.025)
     }

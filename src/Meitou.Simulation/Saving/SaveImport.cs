@@ -93,10 +93,11 @@ public static class SaveImport
 
         FilterUniques(game, keep, options, data);
         FilterFactions(game, options);
+        FilterClans(game, options);
         FilterTowns(game, playerId, options, data);
         SaveCapture.AddFreshTowns(new SaveBuilder(game), data, lacking, levels);
         AddArtifacts(game, data);
-        FilterZones(game, playerId, options);
+        FilterZones(game, HumanFactionIds(playerId, game.Clans), options);
 
         // The weather and the terrain decals are the new world's; the research is the start's unless it is imported. The Extra Extensions
         // variables are the data's: the plugin reads them back only in a load (its loadAllPlatoons hook, which the import never calls).
@@ -109,14 +110,18 @@ public static class SaveImport
         LineUseSave.Strip(game.Camera.Record, data.Dialogue);
 
         game.Camera.PlayerMoney = Math.Max(0, game.Camera.PlayerMoney);
-        return Rebuild(game);
+        return Rebuild(game, options);
     }
 
     /// <summary>
     /// Puts the squads of a save <see cref="Filter"/> moved to <see cref="ResetPosition"/> (and their members) on the ground there: the original's
     /// position has no height.
     /// </summary>
-    public static void PlaceOnGround(SaveGame game, Func<float, float, float> groundAt) => SquadReset.PlaceOnGround(game.Platoons, groundAt);
+    public static void PlaceOnGround(SaveGame game, Func<float, float, float> groundAt)
+    {
+        SquadReset.PlaceOnGround(game.Platoons, groundAt);
+        if (game.Clans is { Platoons.Count: > 0 } clans) SquadReset.PlaceOnGround(clans.Platoons, groundAt);
+    }
 
     /// <summary>
     /// The research of the start: the first finished research and nothing queued or paid.
@@ -140,9 +145,27 @@ public static class SaveImport
     /// <summary>
     /// The same records and files under views made again from them.
     /// </summary>
-    static SaveGame Rebuild(SaveGame game)
+    static SaveGame Rebuild(SaveGame game, ImportOptions options)
     {
-        var imported = new SaveGame(game.Quick) { Portraits = game.Portraits };
+        var imported = new SaveGame(game.Quick)
+        {
+            Portraits = game.Portraits,
+            Clans = game.Clans,
+            LastingIds = game.LastingIds,
+        };
+        if ((options & ImportOptions.Buildings) != 0)
+        {
+            imported.HouseListings.AddRange(game.HouseListings);
+            imported.HouseDeeds.AddRange(game.HouseDeeds);
+            imported.HouseReclaims.AddRange(game.HouseReclaims);
+            imported.HousePlots.AddRange(game.HousePlots);
+            imported.HouseLeases.AddRange(game.HouseLeases);
+            imported.InnRates.AddRange(game.InnRates);
+            imported.InnLinks.AddRange(game.InnLinks);
+            imported.InnLeases.AddRange(game.InnLeases);
+            imported.ShopCounters.AddRange(game.ShopCounters);
+        }
+
         foreach (var p in imported.Platoons) p.File = game.Platoons.First(q => ReferenceEquals(q.Record, p.Record)).File;
         foreach (var (coordinate, zone) in game.Zones) imported.Zones[coordinate] = zone;
         imported.Reindex();
@@ -188,27 +211,51 @@ public static class SaveImport
     #region Squads and uniques
 
     /// <summary>
-    /// Keeps the player's squads (in squad-index order, renumbered from 0), drops the other platoon records, and moves the squads when the reset is
-    /// ticked. Returns the kept squads.
+    /// Keeps the player's and clans' squads (in squad-index order per faction, renumbered from 0), drops the other platoon records, and moves the
+    /// squads when the reset is ticked. Returns all kept squads.
     /// </summary>
     static List<SavePlatoon> KeepSquads(SaveGame game, string playerId, ImportOptions options)
     {
         // The player's squads, in the order of their squad index, renumbered from 0 (the original erases the index and the list order gives it).
         var keep = game.Platoons
-            .Where(p => p.FactionId == playerId && p.IsLoaded && p.Name != SquadManagement.DeadSquadName
-                && p.Record.Name != SquadManagement.DeadSquadName)
+            .Where(p => p.FactionId == playerId && p.IsLoaded && !SquadReset.IsDeadSquad(p))
             .OrderBy(p => p.Record.Ints.GetValueOrDefault("squad index"))
             .ToList();
+        var clanKeep = KeepClanSquads(game);
 
-        // Engine choice: the original salvages a squad from a "Nameless_0.platoon" file and pays 10000 cats; here a save without a player squad
-        // is refused.
-        if (keep.Count == 0) throw new InvalidOperationException("The save has no squad of the player's to import.");
+        // Engine choice: the original salvages a squad from a "Nameless_0.platoon" file and pays 10000 cats; here a save without a player or clan
+        // squad is refused.
+        if (keep.Count == 0 && clanKeep.Count == 0) throw new InvalidOperationException("The save has no squad of the player's to import.");
 
         game.Quick.Records.RemoveAll(r => r.RecordType == FcsRecordType.Platoon && !keep.Any(p => ReferenceEquals(p.Record, r)));
         for (int i = 0; i < keep.Count; i++) keep[i].Record.Ints["squad index"] = i;
 
-        if ((options & ImportOptions.ResetPositions) != 0) SquadReset.Move(keep, ResetPosition);
-        return keep;
+        var allKept = clanKeep.Count == 0 ? keep : [.. keep, .. clanKeep];
+        if ((options & ImportOptions.ResetPositions) != 0) SquadReset.Move(allKept, ResetPosition);
+        return allKept;
+    }
+
+    /// <summary>
+    /// Keeps each clan's loaded non-dead squads (in squad-index order per clan, renumbered from 0) and updates <see cref="SaveClans.Platoons"/>.
+    /// </summary>
+    static List<SavePlatoon> KeepClanSquads(SaveGame game)
+    {
+        if (game.Clans is not { } clans) return [];
+
+        var clanIds = clans.Clans.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var kept = new List<SavePlatoon>();
+        foreach (var group in clans.Platoons
+            .Where(p => clanIds.Contains(p.FactionId) && p.IsLoaded && !SquadReset.IsDeadSquad(p))
+            .GroupBy(p => p.FactionId, StringComparer.Ordinal))
+        {
+            var ordered = group.OrderBy(p => p.Record.Ints.GetValueOrDefault("squad index")).ToList();
+            for (int i = 0; i < ordered.Count; i++) ordered[i].Record.Ints["squad index"] = i;
+            kept.AddRange(ordered);
+        }
+
+        clans.Platoons.Clear();
+        clans.Platoons.AddRange(kept);
+        return kept;
     }
 
     /// <summary>
@@ -291,6 +338,76 @@ public static class SaveImport
         }
 
         if (game.PlayerFaction is { } player) player.Known = [];
+    }
+
+    /// <summary>
+    /// Cuts the clans' sidecar down to what the import ticks keep: world-tied slave owners, squad memories, contracts and wild camps always clear;
+    /// buildings, research and relations follow their ticks.
+    /// </summary>
+    static void FilterClans(SaveGame game, ImportOptions options)
+    {
+        if (game.Clans is not { } clans) return;
+
+        clans.SlaveOwners.Clear();
+        clans.DialogueLocks.Clear();
+        clans.Memory.Clear();
+        clans.Contracts.Clear();
+        bool keepBuildings = (options & ImportOptions.Buildings) != 0;
+        bool keepResearch = (options & ImportOptions.Research) != 0;
+        bool keepRelations = (options & ImportOptions.Relations) != 0;
+
+        foreach (var clan in clans.Clans)
+        {
+            clan.Camps.Clear();
+            clan.LineUses.Clear();
+            if (!keepBuildings)
+            {
+                clan.Outposts.Clear();
+                clan.Sites.Clear();
+                clan.Properties.Clear();
+                clan.Rocks = null;
+            }
+
+            if (!keepResearch) clan.Research = DefaultClanResearch();
+            if (!keepRelations)
+            {
+                clan.Rows.Clear();
+                clan.Known.Clear();
+            }
+        }
+
+        if (!keepRelations)
+        {
+            clans.Treaties.Clear();
+            clans.PlayerKnown.Clear();
+            clans.Coalitions.Clear();
+            clans.Wars.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A clan's starter research when importing without research ticked: the first finished research and nothing queued or paid, matching
+    /// <see cref="ResetResearch"/>.
+    /// </summary>
+    static SaveClanResearch DefaultClanResearch()
+    {
+        var research = new SaveClanResearch();
+        research.Finished.Add(Data.Gameplay.Construction.ResearchGate.DefaultStartId);
+        return research;
+    }
+
+    /// <summary>
+    /// The faction ids of the player faction and every saved clan.
+    /// </summary>
+    static HashSet<string> HumanFactionIds(string playerId, SaveClans? clans)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal) { playerId };
+        if (clans is not null)
+        {
+            foreach (var clan in clans.Clans) ids.Add(clan.Id);
+        }
+
+        return ids;
     }
 
     /// <summary>
@@ -448,12 +565,20 @@ public static class SaveImport
     /// player faction, with every record they reach (<see cref="Reachable"/>: their states, inventories and the items in them); a zone that keeps
     /// none has no file. Without the tick no zone file stays. The loose items and every other building are the new world's.
     /// </summary>
-    static void FilterZones(SaveGame game, string playerId, ImportOptions options)
+    static void FilterZones(SaveGame game, HashSet<string> humanIds, ImportOptions options)
     {
         if ((options & ImportOptions.Buildings) == 0)
         {
             game.Zones.Clear();
             return;
+        }
+
+        var clanProperties = new HashSet<string>(StringComparer.Ordinal);
+        if (game.Clans is { } clans)
+        {
+            foreach (var clan in clans.Clans)
+                foreach (var property in clan.Properties)
+                    clanProperties.Add(property.Building);
         }
 
         foreach (var (coordinate, zone) in game.Zones.ToList())
@@ -466,9 +591,11 @@ public static class SaveImport
                 continue;
             }
 
-            list.Instances.RemoveAll(i => !i.IsRemoved && !(i.States.Select(s => byId.GetValueOrDefault(s))
-                .FirstOrDefault(s => s?.RecordType == FcsRecordType.GamestateBuilding) is { } state
-                && state.Strings.GetValueOrDefault("owner faction ID") == playerId));
+            list.Instances.RemoveAll(i => !i.IsRemoved
+                && !clanProperties.Contains(BuildingKey.Of(coordinate, i.Id))
+                && !(i.States.Select(s => byId.GetValueOrDefault(s))
+                    .FirstOrDefault(s => s?.RecordType == FcsRecordType.GamestateBuilding) is { } state
+                    && state.Strings.GetValueOrDefault("owner faction ID") is { } owner && humanIds.Contains(owner)));
             if (list.Instances.Count == 0)
             {
                 game.Zones.Remove(coordinate);

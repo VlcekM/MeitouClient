@@ -102,17 +102,54 @@ sealed class LookCensus
     }
 
     /// <summary>
+    /// Fills the tick's census directly from <paramref name="table"/>'s SoA columns without fetching every <see cref="CharacterCold"/> record,
+    /// then settles faction hostility.
+    /// </summary>
+    public void FillFromColumns(CharacterTable table, FactionRelations relations, bool byClan)
+    {
+        Begin(relations.Total, byClan);
+        var next = table.Next;
+        var factions = table.FactionColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        int totalFactions = relations.Total;
+
+        foreach (int i in table.Slots(ColdColumn.Player))
+            if (next[i].Alive) AddPlayer(i, factions[i]);
+
+        foreach (int i in table.Slots(ColdColumn.InCombat))
+            if (next[i].Alive) FighterSlots.Add(i);
+
+        foreach (int i in table.Slots(ColdColumn.Sneaking))
+        {
+            if (!next[i].Alive) continue;
+            byte p = posture[i];
+            if ((p & (byte)PostureBits.HasMedical) == 0 || (p & (byte)PostureBits.Incapacitated) != 0) continue;
+            int f = factions[i];
+            if ((uint)f < (uint)totalFactions) _sneakers.Add(next[i].Position);
+        }
+
+        var nextTask = table.NextTaskColumn;
+        for (int i = 0; i < factions.Length; i++)
+        {
+            if (nextTask[i] == HotColumns.DeadTask || (posture[i] & (byte)PostureBits.HasMedical) == 0) continue;
+            int f = factions[i];
+            if ((uint)f < (uint)totalFactions) _present[f] = true;
+        }
+
+        Settle(relations);
+    }
+
+    /// <summary>
     /// Counts the living character in <paramref name="i"/>.
     /// </summary>
     public void Add(CharacterTable table, int i, FactionRelations relations)
     {
-        if (table.Cold(i) is { } pc)
-        {
-            if (pc.IsPlayer) AddPlayer(i, pc.Faction);
-            if (pc.InCombat) FighterSlots.Add(i);
-        }
+        if (table.Cold(i) is not { } c) return;
 
-        if (table.Cold(i) is { Medical: not null } c && relations.Knows(c.Faction))
+        if (c.IsPlayer) AddPlayer(i, c.Faction);
+        if (c.InCombat) FighterSlots.Add(i);
+
+        if (c.Medical is not null && relations.Knows(c.Faction))
         {
             _present[c.Faction] = true;
             if ((c.Orders & CharacterOrders.Sneak) != 0 && !c.Medical.Incapacitated)

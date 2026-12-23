@@ -44,12 +44,33 @@ public static class TownGuardNodes
             for (int i = 0; i < doors; i++)
             {
                 if (gate.DoorSpotOf(record.StringId, i) is not { } local) continue;
-                var made = Make(posts.Select(p => p.Item2.Position), Place(local, b), b.Position, walk);
-                foreach (var spot in made) posts.Add((b, spot));
+
+                AddDoorPosts(posts, b, Place(local, b), b.Position, walk);
             }
         }
 
         return posts;
+    }
+
+    /// <summary>
+    /// Appends the two guard posts of one door to <paramref name="posts"/> without allocating a LINQ projection or intermediate array.
+    /// </summary>
+    static void AddDoorPosts(List<(TownBuilding Building, HomeSpot Spot)> posts, TownBuilding building, DoorSpot spot, Vector3 origin,
+        IWalkability walk)
+    {
+        var outer = DoorPoints.Outer(spot, origin);
+        var way = DoorPoints.Away(spot, origin);
+        float yaw = StrictMathF.Atan2(way.X, way.Y);
+
+        // cross(way, up), the way through taken on the ground plane.
+        var side = new Vector2(-way.Y, way.X) * Shift;
+
+        var at = Grounded(outer + side, spot, walk);
+        for (int k = 0; k < posts.Count; k++)
+            if (Vector3.Distance(posts[k].Spot.Position, at) < Same) return;
+
+        posts.Add((building, Node(at, yaw)));
+        posts.Add((building, Node(Grounded(outer - side, spot, walk), yaw)));
     }
 
     /// <summary>

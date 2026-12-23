@@ -205,9 +205,15 @@ sealed class WorldObjects : IDisposable
     readonly Dictionary<string, BuildingPlacement> _runtime = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// <see cref="_runtime"/> by zone, replaced whole on every change so worker threads laying out zones read a stable snapshot without the lock.
+    /// <see cref="_runtime"/> by zone. A zone's array is replaced whole when its placements change, never written in place, so worker threads laying
+    /// out zones read a stable snapshot of a zone without the lock; only the zones a change touches are regrouped.
     /// </summary>
-    volatile Dictionary<ZoneCoordinate, BuildingPlacement[]> _runtimeByZone = [];
+    readonly ConcurrentDictionary<ZoneCoordinate, BuildingPlacement[]> _runtimeByZone = new();
+
+    /// <summary>
+    /// The placements of the zone <see cref="RegroupZone"/> is gathering, reused under <see cref="_runtimeLock"/>.
+    /// </summary>
+    readonly List<BuildingPlacement> _regroupScratch = [];
 
     /// <summary>
     /// Adds (or replaces, by <see cref="BuildingPlacement.Key"/>) a runtime placement or town-house override; zones laid out from now on include it.
@@ -224,7 +230,8 @@ sealed class WorldObjects : IDisposable
         {
             _runtime.TryGetValue(placement.Key, out var previous);
             _runtime[placement.Key] = placement;
-            Reindex(placement.Key);
+            if (previous is not null && previous.Zone != placement.Zone) RegroupZone(previous.Zone);
+            Reindex(placement.Zone, placement.Key);
             return previous;
         }
     }
@@ -237,8 +244,50 @@ sealed class WorldObjects : IDisposable
         lock (_runtimeLock)
         {
             if (!_runtime.Remove(instanceId, out var removed)) return null;
-            Reindex(instanceId);
+            var zone = removed.Zone;
+            var current = _runtimeByZone[zone];
+            if (current.Length == 1) _runtimeByZone.TryRemove(zone, out _);
+            else
+            {
+                int index = Array.IndexOf(current, removed);
+                var next = new BuildingPlacement[current.Length - 1];
+                current.AsSpan(0, index).CopyTo(next);
+                current.AsSpan(index + 1).CopyTo(next.AsSpan(index));
+                _runtimeByZone[zone] = next;
+            }
+
+            Changed(instanceId);
             return removed;
+        }
+    }
+
+    /// <summary>
+    /// Apply a headless ground-item diff in order. Ground items never change floors. Publish each affected zone once.
+    /// </summary>
+    internal void UpdateGround(IReadOnlyList<(string Key, BuildingPlacement? Placement)> changes)
+    {
+        if (changes.Count == 0) return;
+
+        lock (_runtimeLock)
+        {
+            var zones = new Dictionary<ZoneCoordinate, List<BuildingPlacement>>();
+            foreach (var (key, placement) in changes)
+            {
+                if (_runtime.TryGetValue(key, out var old) && !zones.ContainsKey(old.Zone)) zones.Add(old.Zone, []);
+                if (placement is null)
+                {
+                    _runtime.Remove(key);
+                    continue;
+                }
+
+                _runtime[key] = placement;
+                if (!zones.ContainsKey(placement.Zone)) zones.Add(placement.Zone, []);
+            }
+
+            foreach (var placement in _runtime.Values)
+                if (zones.TryGetValue(placement.Zone, out var list)) list.Add(placement);
+
+            foreach (var (zone, list) in zones) PublishZone(zone, list);
         }
     }
 
@@ -251,7 +300,8 @@ sealed class WorldObjects : IDisposable
         {
             var zones = _runtime.Values.Select(p => p.Zone).Distinct().ToList();
             _runtime.Clear();
-            Reindex();
+            _runtimeByZone.Clear();
+            _placementVersion++;
             return zones;
         }
     }
@@ -268,12 +318,43 @@ sealed class WorldObjects : IDisposable
     public const string GroundKeyPrefix = "ground:";
 
     /// <summary>
-    /// Rebuilds <see cref="_runtimeByZone"/>; a change other than a ground item's (<paramref name="key"/>) also makes the placement version new.
+    /// Regroups <paramref name="zone"/> in <see cref="_runtimeByZone"/>; a change other than a ground item's (<paramref name="key"/>) also makes the
+    /// placement version new, after the zone is published (a reader that sees the new version finds the new placements).
     /// </summary>
-    void Reindex(string? key = null)
+    void Reindex(ZoneCoordinate zone, string key)
     {
-        _runtimeByZone = _runtime.Values.GroupBy(p => p.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-        if (key is null || !key.StartsWith(GroundKeyPrefix, StringComparison.Ordinal)) _placementVersion++;
+        RegroupZone(zone);
+        Changed(key);
+    }
+
+    /// <summary>
+    /// Invalidate building floors after publishing the updated placements.
+    /// </summary>
+    void Changed(string key)
+    {
+        if (!key.StartsWith(GroundKeyPrefix, StringComparison.Ordinal)) _placementVersion++;
+    }
+
+    /// <summary>
+    /// Publishes <paramref name="zone"/>'s runtime placements as a new array, in <see cref="_runtime"/>'s order (as a regrouping of the whole store
+    /// orders them); a zone left with none is dropped. Under <see cref="_runtimeLock"/>.
+    /// </summary>
+    void RegroupZone(ZoneCoordinate zone)
+    {
+        foreach (var placement in _runtime.Values)
+            if (placement.Zone == zone) _regroupScratch.Add(placement);
+
+        PublishZone(zone, _regroupScratch);
+        _regroupScratch.Clear();
+    }
+
+    /// <summary>
+    /// Replace the immutable array visible to zone workers.
+    /// </summary>
+    void PublishZone(ZoneCoordinate zone, List<BuildingPlacement> placements)
+    {
+        if (placements.Count == 0) _runtimeByZone.TryRemove(zone, out _);
+        else _runtimeByZone[zone] = [.. placements];
     }
 
     /// <summary>
@@ -283,7 +364,7 @@ sealed class WorldObjects : IDisposable
 
     /// <summary>
     /// The level buildings the level editor cleared (docs/game/level-editor.md), by key; replaced whole on every change,
-    /// like <see cref="_runtimeByZone"/>.
+    /// like each zone's array in <see cref="_runtimeByZone"/>.
     /// </summary>
     volatile HashSet<string> _cleared = new(StringComparer.Ordinal);
 
@@ -315,10 +396,21 @@ sealed class WorldObjects : IDisposable
     /// </summary>
     IEnumerable<BuildingPlacement> FixedIn(ZoneCoordinate zone)
     {
+        if (TerrainEditLayer.Shared.Maps.ClearsBuildings(zone)) return [];
         var list = _buildingsByZone.GetValueOrDefault(zone);
         if (list is null) return [];
         var gone = _cleared;
         return gone.Count == 0 ? list : list.Where(b => !gone.Contains(b.Key));
+    }
+
+    /// <summary>
+    /// Invalidates floor listings for zones whose <c>MapKind.Clear</c> flags changed.
+    /// </summary>
+    internal void InvalidateClearedZones(IReadOnlyCollection<ZoneCoordinate> zones)
+    {
+        if (zones.Count == 0) return;
+        _placementVersion++;
+        _featureFloors?.Invalidate(zones);
     }
 
     /// <summary>
@@ -364,6 +456,7 @@ sealed class WorldObjects : IDisposable
     /// </summary>
     internal FeatureFloor[] FeatureFloorsOf(ZoneCoordinate zone)
     {
+        if (TerrainEditLayer.Shared.Maps.ClearsFeatures(zone)) return [];
         int index = zone.Y * WorldLayout.ZoneCount + zone.X;
         if (_interiorCollisions is not { } collisions || index >= Features.Zones.Count) return [];
 
@@ -399,6 +492,7 @@ sealed class WorldObjects : IDisposable
                 Interior = record.GetInt("interior material", 3),
                 Exterior = record.GetInt("exterior material", 2),
                 Make = () => FloorSurfaces.For(Database, record, b.Key, position, b.Rotation, node, collisions, resolved.Destroyed),
+                MakeVisual = () => FloorSurfaces.ForVisual(Database, record, b.Key, position, b.Rotation, collisions, resolved.Destroyed),
             });
         }
         return [.. result];
@@ -444,7 +538,7 @@ sealed class WorldObjects : IDisposable
         foreach (var b in Levels.Buildings())
         {
             if (b.Position == Vector3.Zero || Database.Find(b.BuildingId) is not { } record) continue;
-            var state = b.StateId is not null && Levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+            var state = b.StateIn(Levels);
             if (state is not null && state.GetBool("destroyed")) continue;
             bool incomplete = state is not null && state.Bools.TryGetValue("is complete", out bool complete) && !complete;
             bool sounds = !incomplete && record.GetReferences("sounds").Count > 0;
@@ -486,7 +580,7 @@ sealed class WorldObjects : IDisposable
         foreach (var b in Levels.Buildings())
         {
             if (b.Position == Vector3.Zero || Database.Find(b.BuildingId) is not { } record) continue;
-            var state = b.StateId is not null && Levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+            var state = b.StateIn(Levels);
             if (state is not null && state.Bools.TryGetValue("is complete", out bool complete) && !complete) continue;
             float y = b.WorldY ?? map.HeightAt(b.Position.X, b.Position.Z) + b.Position.Y;
             var position = new Vector3(b.Position.X, y, b.Position.Z);
@@ -511,7 +605,8 @@ sealed class WorldObjects : IDisposable
     public ZoneObjects BuildZone(ZoneCoordinate zone)
     {
         if (_staged is not null) return _staged.GetValueOrDefault(zone) ?? new() { Zone = zone };
-        return Lay(zone, BuildingPlacements.Overlay(FixedIn(zone), RuntimeIn(zone)), withFeatures: true);
+        return Lay(zone, BuildingPlacements.Overlay(FixedIn(zone), RuntimeIn(zone)),
+            withFeatures: !TerrainEditLayer.Shared.Maps.ClearsFeatures(zone));
     }
 
     /// <summary>
@@ -561,7 +656,7 @@ sealed class WorldObjects : IDisposable
         // height + the instance's Y (zones.md).
         float y = b.WorldY ?? map.HeightAt(b.Position.X, b.Position.Z) + b.Position.Y;
         if (b.WorldY is not null) Interlocked.Increment(ref _fromState);
-        var state = b.StateId is not null && Levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateIn(Levels);
         bool isDestroyed = b.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
         if (isDestroyed) Interlocked.Increment(ref _destroyed);
         var town = b.Standalone ? null : Towns.TownOf(state, b.Position);
@@ -588,14 +683,10 @@ sealed class WorldObjects : IDisposable
         // Collision only (a destroyed building's upper-floor part with no destroyed mesh).
         parts.RemoveAll(m => m.RenderHidden);
 
-        // Inside another building and not outside: hidden while that one is closed (a player's own building says so; a zone's by its state).
-        if (b.Contained || state is not null && state.GetBool("is inside building") && !BuildingLayouts.IsOutside(state))
-            for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { Contained = true, ContainerId = b.ContainerId, OutsideWhenUncovered = b.OutsideWhenUncovered };
-
-        // A player building placed in or on another: the floor view tests the floor it stores against the viewed floor of the building it was
-        // placed in, for all its parts alike (WorldObjectRenderer.StandsAbove), so it needs that building even when it stands outside.
-        if (b.OwnFloor is { } own)
-            for (int k = 0; k < parts.Count; k++) parts[k] = parts[k] with { OwnFloor = own, ContainerId = b.ContainerId };
+        // Where it stands for the floor view (WorldObjectRenderer.StandsAbove, ClosedAround), all its parts alike; its effects carry the same.
+        var standing = StandingView.Of(b, state, position);
+        if (standing.Held)
+            for (int k = 0; k < parts.Count; k++) parts[k] = standing.Stamp(parts[k]);
 
         var (bottomFloor, topFloor) = WorldObjectLayout.FloorRange(record, parts);
         result.Items.AddRange(parts);

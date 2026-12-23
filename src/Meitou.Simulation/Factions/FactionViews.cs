@@ -8,7 +8,23 @@ namespace Meitou.Simulation.Factions;
 /// <param name="Id">The faction's string id (a clan's own).</param>
 /// <param name="Name">The name its players gave it (null: the record's).</param>
 /// <param name="Clan">A clan: a human faction other than the first (<see cref="Player.PlayerRoster.IsOtherHuman"/>).</param>
-public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan);
+public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan)
+{
+    /// <summary>
+    /// Distinct human members of this faction, including offline bound players (<see cref="Player.PlayerRoster.HumanMembersOf"/>).
+    /// </summary>
+    public int HumanMembers { get; init; }
+
+    /// <summary>
+    /// Living player characters of this faction counted under its character cap (<see cref="SquadManagement.CappedHeads(World, Player.PlayerFaction)"/>).
+    /// </summary>
+    public int CappedHeads { get; init; }
+
+    /// <summary>
+    /// Led player squads of this faction counted under <c>max squads</c> (<see cref="SquadManagement.LedSquads(World, Player.PlayerFaction)"/>).
+    /// </summary>
+    public int SquadCount { get; init; }
+}
 
 /// <summary>
 /// A seat of the session as the interface lists it (<see cref="WorldSnapshot.Players"/>): who plays which faction. The player's identity is left out:
@@ -28,6 +44,11 @@ public readonly record struct SeatListing(int Seat, int Faction, bool Away)
     /// The seat's player's standing in its faction (<see cref="Player.FactionRoles"/>; docs/simulation.md "Ownership and leadership").
     /// </summary>
     public Player.FactionRole Role { get; init; }
+
+    /// <summary>
+    /// Admin cheat: hides this seat's player name from overhead nametags (<see cref="Player.PlayerSeat.HideName"/>).
+    /// </summary>
+    public bool HideName { get; init; }
 
     /// <summary>
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).

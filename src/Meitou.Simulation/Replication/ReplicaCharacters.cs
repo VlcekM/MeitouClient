@@ -207,6 +207,7 @@ internal sealed class ReplicaCharacters
 
         c.HostileToPlayer = SnapshotDerive.HostileToPlayer(c, _hostileToAll, _hostileRow);
         c.CanStealthKo = SnapshotDerive.CanStealthKo(c, _knockOut);
+        c.Skills = SnapshotDerive.Skills(c);
         return c;
     }
 

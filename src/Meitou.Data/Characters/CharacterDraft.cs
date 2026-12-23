@@ -104,6 +104,10 @@ public enum EditorControlKind
     /// A code mod's line of text; no value.
     /// </summary>
     ModText,
+    /// <summary>
+    /// <c>Metal shine</c> (Meitou, a robot race's BODY tab): how much of the body is bare metal (<see cref="LookMetalShine"/>).
+    /// </summary>
+    MetalShine,
 }
 
 /// <summary>
@@ -130,6 +134,11 @@ public sealed record EditorControl(string Label, EditorControlKind Kind, int Min
     /// For a code mod's control: the mod's id, its key's prefix.
     /// </summary>
     public string? Mod { get; init; }
+
+    /// <summary>
+    /// Whether the control can be changed; false for the head list with a single head, shown greyed with its arrows inactive.
+    /// </summary>
+    public bool Enabled { get; init; } = true;
 
     /// <summary>
     /// Whether the control is a picker (head, hair style, beard or a mod's choices) rather than a slider.
@@ -362,8 +371,10 @@ public sealed class CharacterDraft
     List<EditorControl> GameControls(EditorTab tab)
     {
         var list = new List<EditorControl>();
-        if (tab == EditorTab.Face && Options(EditorControlKind.Head).Count > 1)
-            list.Add(new("Head", EditorControlKind.Head, 0, 0, 0));
+        // The Face list shows with any head and is enabled only with more than one (FUN_1405ebd50: setEnabled(count > 1)).
+        int heads = tab == EditorTab.Face ? Options(EditorControlKind.Head).Count : 0;
+        if (heads > 0)
+            list.Add(new("Head", EditorControlKind.Head, 0, 0, 0) { Enabled = heads > 1 });
         if (tab == EditorTab.Body && IdleStances.Count > 0)
             list.Add(new("Idle stance", EditorControlKind.IdleStance, 1, IdleStances.Count, 1));
         if (tab == EditorTab.Hair)
@@ -379,17 +390,33 @@ public sealed class CharacterDraft
             list.Add(new("Hair brightness", EditorControlKind.HairBrightness, 0, 100, 100));
             return list;
         }
-        if (Limits is null) return list;
+
+        if (Limits is not null) AddLimitControls(list, tab, Limits);
+
+        // Meitou's own row, last of the game's: "Metal shine" is Meitou's text, so every built-in .po carries it.
+        if (tab == EditorTab.Body && LookMetalShine.Shown(Race))
+        {
+            list.Add(new(LookMetalShine.Caption, EditorControlKind.MetalShine, LookMetalShine.Min, LookMetalShine.Max,
+                LookMetalShine.Default));
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// The BODY or FACE rows of the race's editor limits: on BODY the skin tone first, then the tab's sliders and its other colours.
+    /// </summary>
+    static void AddLimitControls(List<EditorControl> list, EditorTab tab, AppearanceLimits limits)
+    {
         var category = tab == EditorTab.Body ? AppearanceCategory.Body : AppearanceCategory.Face;
         static bool IsSkin(AppearanceColourRange c) => c.Name == "Skin Tone";
         if (tab == EditorTab.Body)
-            foreach (var c in Limits.Colours.Where(c => c.Category == category && IsSkin(c) && c.Colours.Count > 1))
+            foreach (var c in limits.Colours.Where(c => c.Category == category && IsSkin(c) && c.Colours.Count > 1))
                 list.Add(new(c.Name, EditorControlKind.Colour, c.Min, c.Max, c.Mid) { Colour = c });
-        foreach (var r in Limits.Ranges.Where(r => r.Category == category))
+        foreach (var r in limits.Ranges.Where(r => r.Category == category))
             list.Add(new(r.Name, r.Target is null ? EditorControlKind.Slider : EditorControlKind.Pose, r.Min, r.Max, r.Mid) { Range = r });
-        foreach (var c in Limits.Colours.Where(c => c.Category == category && !IsSkin(c)))
+        foreach (var c in limits.Colours.Where(c => c.Category == category && !IsSkin(c)))
             list.Add(new(c.Name, EditorControlKind.Colour, c.Min, c.Max, c.Mid) { Colour = c });
-        return list;
     }
 
     /// <summary>
@@ -470,6 +497,7 @@ public sealed class CharacterDraft
             case EditorControlKind.HairHue: return CharacterGenerator.Round(F("Hair Colour", 0));
             case EditorControlKind.HairSaturation: return CharacterGenerator.Round(F("Hair Saturation", 0));
             case EditorControlKind.HairBrightness: return CharacterGenerator.Round(F("Hair Brightness", 100));
+            case EditorControlKind.MetalShine: return CharacterGenerator.Round(LookMetalShine.Value(Record));
 
             // A stance not in the list shows as the first, as in the original.
             case EditorControlKind.IdleStance:
@@ -551,6 +579,7 @@ public sealed class CharacterDraft
             case EditorControlKind.HairHue: record.Floats["Hair Colour"] = value; break;
             case EditorControlKind.HairSaturation: record.Floats["Hair Saturation"] = value; break;
             case EditorControlKind.HairBrightness: record.Floats["Hair Brightness"] = value; break;
+            case EditorControlKind.MetalShine: record.Floats[LookMetalShine.Key] = value; break;
             case EditorControlKind.ModSlider or EditorControlKind.ModToggle: record.Ints[ModKey(c)] = value; break;
             case EditorControlKind.ModHue or EditorControlKind.ModSaturation or EditorControlKind.ModBrightness:
                 WriteModColour(record, c, value);
@@ -600,12 +629,23 @@ public sealed class CharacterDraft
     #region Pickers
 
     /// <summary>
-    /// A picker's choices: the race's heads of the gender (with a texture map), its hairs of the slot; hair and beard start with "none".
+    /// A picker's choices: the race's <c>playable</c> heads of the gender (<c>FUN_140079bb0</c>) with a texture map, its hairs of the slot; hair and
+    /// beard start with "none". A head worn that is not <c>playable</c> is listed while it is worn (engine choice: <see cref="Sanitize"/> keeps it,
+    /// so the row names it and can leave it).
     /// </summary>
-    public IReadOnlyList<GameRecord?> Options(EditorControlKind kind) => OptionsFor(_db, Race, Female, kind);
+    public IReadOnlyList<GameRecord?> Options(EditorControlKind kind)
+    {
+        var all = OptionsFor(_db, Race, Female, kind);
+        if (kind != EditorControlKind.Head) return all;
+
+        // The worn one last, so the others keep their places when it is left.
+        string worn = Record.Strings.GetValueOrDefault("head") ?? "";
+        return [.. all.Where(h => h!.GetBool("playable")), .. all.Where(h => !h!.GetBool("playable") && h.StringId == worn)];
+    }
 
     /// <summary>
-    /// The picker choices of <paramref name="kind"/> for <paramref name="race"/> and the gender (see <see cref="Options"/>).
+    /// What a look of <paramref name="race"/> and the gender may have for a picker of <paramref name="kind"/>: its choices and the heads that are not
+    /// <c>playable</c>, which a character may already wear (<see cref="Sanitize"/> keeps them).
     /// </summary>
     static IReadOnlyList<GameRecord?> OptionsFor(GameDatabase db, GameRecord race, bool female, EditorControlKind kind)
     {
@@ -659,10 +699,28 @@ public sealed class CharacterDraft
     /// <summary>
     /// The look with a picker's choice <paramref name="index"/>, the draft unchanged (the editor prepares every choice's mesh ahead).
     /// </summary>
-    public FcsRecord WithOption(EditorControlKind kind, int index)
+    public FcsRecord WithOption(EditorControlKind kind, int index) => WithChoice(kind, Options(kind).ElementAtOrDefault(index));
+
+    /// <summary>
+    /// Yields the mesh-bearing picker choices one look at a time, resolving each picker's option list only once.
+    /// </summary>
+    public IEnumerable<FcsRecord> OptionLooks()
+    {
+        foreach (var kind in new[] { EditorControlKind.Head, EditorControlKind.HairStyle, EditorControlKind.Beard })
+        {
+            foreach (var choice in Options(kind))
+                if (choice is not null) yield return WithChoice(kind, choice);
+        }
+    }
+
+    /// <summary>
+    /// Copies the draft with one resolved picker choice, or none.
+    /// </summary>
+    FcsRecord WithChoice(EditorControlKind kind, GameRecord? choice)
     {
         var next = Copy(Record);
-        next.Strings[KeyOf(kind)] = Options(kind).ElementAtOrDefault(index)?.StringId ?? "";
+        next.Strings[KeyOf(kind)] = choice?.StringId ?? "";
+
         return next;
     }
 
@@ -791,14 +849,16 @@ public sealed class CharacterDraft
     }
 
     /// <summary>
-    /// RESET ALL: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Observed</b>: hair, beard, colours, <c>Posture</c>, <c>idle stance</c>
-    /// "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits mid, each face pose
-    /// at 0, <c>Posture</c> at 20, the skin tone at its mid colour, no hair or beard, hair colour (0, 0, 100). Race, gender and head stay, and the
-    /// code mods' values that are the character's own (<see cref="LookRowScope.Character"/>).
+    /// RESET ALL: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Verified</b>: first head, hair, beard, colours, <c>Posture</c>,
+    /// <c>idle stance</c> "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits
+    /// mid, each face pose at 0, <c>Posture</c> at 20, the skin tone at its mid colour, first head, no hair or beard, hair colour (0, 0, 100). Race
+    /// and gender stay, and the code mods' values that are the character's own (<see cref="LookRowScope.Character"/>).
     /// </summary>
     public void Reset()
     {
         Defaults(Record, Limits);
+        if (CharacterGenerator.HeadOptions(_db, Race, Record).FirstOrDefault().Item is { } firstHead)
+            Record.Strings["head"] = firstHead.StringId;
         if (ModLooks.HasRows) ModDefaults(Record);
         Version++;
     }
@@ -854,6 +914,9 @@ public sealed class CharacterDraft
         record.Strings["hair style"] = "";
         record.Strings["beard"] = "";
         record.Strings["idle stance"] = "idle_stand_normal";
+
+        // Meitou's metal shine back at its default: a look without the key.
+        record.Floats.Remove(LookMetalShine.Key);
     }
 
     #endregion
@@ -1016,6 +1079,7 @@ public sealed class CharacterDraft
 
         SanitizePickers(db, r, race, female);
         ClampHairColour(r);
+        LookMetalShine.Clamp(r);
         if (ReadLimits(db, installRoot, race, female) is { } limits) ClampSliders(r, limits);
         ClampColours(r);
         return r;

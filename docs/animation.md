@@ -28,9 +28,12 @@ forward, `mid blow drop` 6.57 s ~4 back, `back blow high` has no clip. When they
 
 ### Clip times between ticks
 
-Engine choice (`CharacterPoseBlending.LayerTime`): for looping clips (`AnimationLayer.Loops`), the host draws a layer's clip time from the last tick's towards this one's by the shorter way round the clip (by the layer's
-length), so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
-through 0 once per cycle); non-looping one-shots (`Loops = false`) never wrap across `Length`, and one that restarts near 0 is left unpaired (`MatchedBefore`) so its old pose cross-fades into the start instead of rewinding. Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
+Engine choice (`CharacterPoseBlending.LayerTime`): for looping clips (`AnimationLayer.Loops`), the host draws a layer's clip time from the last snapshot's towards this one's by the way round the clip (by the layer's
+length) whose advance is nearest to the game time between the two snapshots, so a loop that wraps keeps moving through its end, forwards or backwards (the combat shuffles and side step have negative play speeds, so their time falls
+through 0 once per cycle); a time that did not move stands. Between two ticks that is the shorter way round. A replica's snapshots are a send apart, 10 ticks at 5x
+([replication](replication.md#transport-and-fan-out)), where the shorter way round plays a clip backwards once it advances over half its length: **Observed** (a new game's start
+character running, its layers read every 10 ticks with the control channel's `anim-layers`) the run clips are 0.567 s long and advance 0.261 s in 10 ticks, the jog clips 0.8 s and
+0.368 s. Over such a span a clip with a negative play speed and a length under twice the span is drawn forwards; non-looping one-shots (`Loops = false`) never wrap across `Length`, and one that restarts near 0 is left unpaired (`MatchedBefore`) so its old pose cross-fades into the start instead of rewinding. Taking the new time at the wrap held the pose for a tick, or swept the whole clip in one tick when the time ran backwards.
 
 Layer weights between ticks (`CharacterPoseBlending.BlendLayers`): the host interpolates the **whole** weight vector of the last two snapshots. The renderer adds layers up without normalising (the rest of
 the weight is the binding pose) and the simulation keeps each body half's weights at a total of 1, so a layer that is only drawn while it exists in the current snapshot drops the total for the
@@ -55,7 +58,7 @@ computes that value; that it lands in +0x5c rests on a reading of the stack argu
   (the combat shuffles) takes the 0.5 floor going forward and its true rate backing off; Meitou `BlendStep`. What the play rate (`+0x40`) of a synched movement clip is was not traced: Meitou uses
   F × play speed × speed;
 - before stepping, when active weights are positive and under `total - fading`, they scale up to `total - fading`; after stepping, active weights are clamped down to `total`, and when both active and fading layers exist on Manager 0 or 1, **fading weights** scale in-place to `total - active` (split evenly across fading layers if their stepped sum hit 0 while `active < total`, `@ 1405b5c30` lines 243-280, **Verified**; Meitou `AnimationSystem.NormaliseWeights`, `Fill`). Thus a newly started combat clip ramps smoothly from 0 instead of snapping to `total - fading`, and a cross-fade always sums to `total`.
-- times: a synched layer's is its clip length × frac(phase + `synch offset`), others advance by dt × play rate, wrapping or clamped (`@ 1405b1700`).
+- times: a synched layer's (`+0x5e`, checked alone without testing `move speed`, `@ 1405b173e`) is its clip length × frac(phase + `synch offset`), others advance by dt × play rate, wrapping or clamped (`@ 1405b1700`).
 - the phase rate `+0xcc` is written only by the lower movement pick (`@ 14051d8e0` through `@ 14051d000`) as S × F × Σ(`play speed` × normalised weight) over **all** its candidates, synched or not
   (**Verified**), and kept otherwise: standing out of combat or under a whole-body technique nothing rewrites it, so a walk fading out goes on stepping at its last rate; the combat stance runs the pick every frame, so
   standing in it the rate is 0. F = `@ 14052bad0` = appearance `+0x188` divided by the race scale (vtable 0x390); `@ 14052e6c0` writes `+0x188` = 2 − H (H = Height × g + Leg length − 1, **Verified**), so a
@@ -126,7 +129,7 @@ its head; without, the body turns only when the head returned false. Animals: no
 Meitou: the simulation publishes the point (`CharacterSnapshot.LookAt`, `LookTargets`: the Talk order's walk, NPC approaches, talk followers and stalkers standing, Shout and
 Shoo jobs, investigators within 100; not hashed); the host adds the `head turning` pose per frame from the drawn place and facing (`HeadTurning`, `CharacterFeed.HeadPose`), so the
 angle follows between ticks (the original sets it per task update). Engine choices: released (fading) while down, carried or in a ragdoll; not built: `Task_StandAtNode` (Meitou
-has no node look objects) and the ranged finder's unseen target. Fixes option **Head turns back** (`FixHeadTurnBack`, off by default) fades the head out once nothing is looked at.
+has no node look objects) and the ranged finder's unseen target. With `FixHeadTurnBack` off, `HeadTurning` still drops the layer once nothing is looked at after a raw time at or past the clip's end (`2/30` s, ~81.4°, matching `SingleAnimation::update` `0x1405b17d3` + `FUN_1405b3ae0`). Fixes option **Head turns back** (`FixHeadTurnBack`, on by default, #3038) fades the head out once nothing is looked at at any angle.
 
 ### Combat upper body
 
@@ -155,10 +158,17 @@ The base game uses none (one ANIMATION_FILE, `base animations`, that no race nam
 large modded install 355 of 573 ANIMATION clips exist only in linked files (**Observed**). Meitou: `AnimationFiles`,
 `CharacterRigs.Rig(name, appearance)` (`SkeletonRig.Clip`: linked files, then the own skeleton's animations, then the skeletons its file's
 animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a
-body's clip lengths and root tracks the same way (its race's and record's found files, then the base skeletons), so a synched clip wraps
-where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the files' others.
-Tie order: list order (engine choice). With `preprocess` set, the startup preprocessing (below) also runs over the file's skeletons
-(`@ 140871f00`).
+body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton, then the shared table; both
+base skeletons and animal meshes/skeletons resolve by bare name through `find` first so mod-replaced files win, #3021), so
+a synched clip wraps where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the
+files' others. **Verified** (the install's `male_skeleton.skeleton` and `female_skeleton.skeleton` read with `OgreSkeletonReader`): of the clips
+both have, only `guard5`, `stance3`, `ma 2strike` and `badpunch` differ in length (male 0.03 / 0.03 / 1.9 / 1.5 s, female 3.37 / 3.77 / 2.9 /
+1.47 s).
+Tie order: list order (engine choice). With `preprocess` set (default `true` in `fcs.def`, read at `@ 1408725d3`, **Verified**), the startup
+preprocessing (below) also runs over the file's skeletons (`@ 140871f00`); the clips of a `preprocess = false` file keep their tracks and
+override marks, and still take the runtime `relocates`. A mask is found by its record's exact string id when the layer names one
+(`AnimationMask.Find`), and an enabled record wins over a `disabled` one of the same name, as the startup's handling of duplicate records
+(`@ 140872120`, **Verified**).
 
 **Observed** (workshop items 3148075501 `Many_Races_Animation_Patch.mod` and 3380056396 `CBT Many Animations to Multiple Species.mod`,
 read with `FcsReader`): multi-race animation patches hold stub records under other mods' string ids, flagged new, every field at the
@@ -330,17 +340,20 @@ Calf k uses the signed leg ratio (`@ read_boot_height_n7`, **Observed**): b = wo
 left/right leg LIMB_REPLACEMENT (slot 52/53). Left only: (b+4)/(L+4); right only: x=R, y=b; both: x=R, y=L, then x<y gives
 (x+4)/(y+4), else -(y+4)/(x+4), equal 0. Positive scales the left calf, negative the right, 0 neither (`CharacterShape.LegRatioOf`). Movement translation scaleH unless two unidentified states.
 
-**Feet lift** (**Verified**, decompiled): the same pass (`FUN_140538630`) stores at the character's +0x2cc the lower leg `offset` when both leg slots (52, 53) hold
-a LIMB_REPLACEMENT, else the worn boots' `boot height` (0 without), and `FUN_1405f16a0` places the body mesh's node at Y = +0x2cc − +0x2c8, so the body is
-raised by it. Meitou subtracts it from the ground offset (`CharacterShape.FeetLiftOf`, `CharacterRigs`), so the ragdoll's placement takes it too. Base game: no
-boots have a `boot height`; two Scout legs lift 0.5, two Stealth legs -0.2. Mods use it for heels (issue #126; **Observed**: the Animation Collection Pack's
-2B Boots, `boot height` 1 on the female sandal mesh, a geta whose teeth sank into the ground before).
+**Feet lift** (**Verified**, decompiled): the same pass (`FUN_140538630`) stores at `AnimationClass` +0x2cc the lower leg `offset` when both leg slots
+(52, 53) hold a LIMB_REPLACEMENT, else the worn boots' `boot height` (0 without), which raises the body ("Ground offset" below). Meitou subtracts it
+from the ground offset (`CharacterShape.FeetLiftOf`, `CharacterRigs`), so the ragdoll's placement takes it too. Base game: no boots have a `boot
+height`; two Scout legs lift 0.5, two Stealth legs -0.2. Mods use it for heels (issue #126; **Observed**: the Animation Collection Pack's 2B Boots,
+`boot height` 1 on the female sandal mesh, a geta whose teeth sank into the ground before).
 Muscle normal blends, head poses and skinning follow their own data/shader rules, not bone scale.
 
-**Engine choice** GroundOffset compensates lowest foot/toe bind-pose height change per appearance (not in a bed: [locks](game/locks.md) "Heights");
-it does not re-ground crouches or prove the original controller's mechanism. It is measured with every limb (the sliders only): a lost leg's calf and foot scale to 0, so with
-both legs lost the lowest foot was the knee and the lowering sank a crawler into the ground and a carried body down its carrier's back (**Observed**, sandbox screenshots). Physically moving
-characters/root collision and leg-health/lying/care selection belong in [simulation](simulation.md#animation).
+**Ground offset** (**Verified**, decompiled): `FUN_1405f16a0` places the body mesh's node at Y = `AnimationClass` +0x2cc (the feet lift) − +0x2c8 over the
+character's position, which is the ground (KenshiHarness `state`). `FUN_1405b6750` sets +0x2c8 = (1 − appearance +0x188) × −(`Bip01`'s position Y), and
+`AppearanceHuman` (`FUN_1405338f0`) first writes +0x188 = 2 − g × `Height` / 100 (`FUN_1405334d0`), then on a 30-bone skeleton 2 − H, H = g × `Height` / 100 +
+`Leg length` / 100 − 1 (`FUN_14052e6c0`), then calls `FUN_1405b6750`; g is slot 0x390, 1 for people. So a person is drawn (H − 1) × `Bip01` Y higher; lost limbs
+and the stat-driven build do not change it. **Verified** (memory read with `kh peek`): a female Scorchlander standing on flat ground, H 1.04 and bind `Bip01` Y
+9.9614 in Meitou, has +0x2c8 = −0.3985 in the original, (1.04 − 1) × 9.9614. Meitou: `CharacterRigs.GroundOffset`, also the ragdoll's and a carried body's
+placement (in its own frame, as the node offset is); in a bed only the feet lift ([locks](game/locks.md) "Heights").
 
 ### Stat-driven body
 
@@ -379,6 +392,14 @@ applied when a value moves by more than 0.01, the normal maps once both are resi
      | `delete weapons` | `Bip01 Prop2`, `Bip01 Prop1` |
      | `delete tail` (default **true**) | `Bip01 Tail`, `Bip01 Tail1` ... `Bip01 Tail4` |
 
+### Posing cost
+
+Engine choice, the same poses (`ClipKeys`, `BoneLanes`): a clip's tracks are kept as one row of all bones per key time, so a layer finds its time once
+and blends several bones at once with the vector units. **Verified** (every `.skeleton` of the base game): people's clips have one set of key times for
+all tracks; most animals' have several, up to 36 in one clip, so a row holds every track at every time any of them has. Its in-between rotations stay
+unnormalised, which leaves the interpolation what it was. **Observed** (6 skeletons, 3000 random blends each): within 0.0001 units of sampling each
+track by itself, 4 to 5 times faster.
+
 ### Posture sliders
 
 | Animation | Slider (appearance value) |
@@ -391,6 +412,7 @@ applied when a value moves by more than 0.01, the normal maps once both are resi
 `postures` lasts about 0.166672 s; its 0.0333405 s key is neutral, corresponding to slider 20.
 The renderer samples at `clip length × slider / 100`; generated NPC posture follows the
 [appearance template](characters.md#random-appearance), rather than the editor range midpoint.
+**Verified** (`@ 14052d000`): the three posture states are enabled at body creation, so they precede runtime gait and action layers in Ogre's enabled state list (Meitou `CharacterRenderer.LayersOf`, `RagdollSystem.PoseDerived`).
 
 ### The formulas (Verified, decompilation and disassembly of `@ 14052e6c0`; implemented in `CharacterShape`)
 

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
@@ -33,14 +32,9 @@ public sealed class LootRecovery
     const string CopyMark = "#loot";
 
     /// <summary>
-    /// The id the next tracked copy gets.
-    /// </summary>
-    ulong _nextCopy = 1;
-
-    /// <summary>
     /// The tracked copies alive, by id: the research each teaches and whether it was sold.
     /// </summary>
-    readonly Dictionary<ulong, TrackedCopy> _copies = [];
+    readonly CopyRegister<TrackedCopy> _copies;
 
     /// <summary>
     /// The research entries by research id, in ordinal order so every pass is the same on every run.
@@ -98,6 +92,19 @@ public sealed class LootRecovery
         /// </summary>
         public bool Waits => !Spent && !Retired && Due is null;
     }
+
+    /// <summary>
+    /// A world's recovery, with nothing tracked yet.
+    /// </summary>
+    public LootRecovery()
+    {
+        _copies = new(CopyMark, Forgotten);
+    }
+
+    /// <summary>
+    /// The register of tracked copies, told of items that leave the world (<see cref="ItemsGone"/>).
+    /// </summary>
+    internal ICopyRegister Register => _copies;
 
     /// <summary>
     /// Replacements are made: the server's <see cref="World.BlueprintRecoveryDays"/> is above 0, as last applied. Turning it off clears the
@@ -171,63 +178,11 @@ public sealed class LootRecovery
     }
 
     /// <summary>
-    /// Every tracked copy in <paramref name="item"/> and the bags in it left the world for good: a timer may start for its research at the next
-    /// <see cref="Step"/>, once the tick's moves are settled.
-    /// </summary>
-    internal void NoteGone(ItemInstance item)
-    {
-        Gone(item);
-        if (item.Contents is { } bag) NoteGone(bag);
-    }
-
-    /// <summary>
-    /// <see cref="NoteGone(ItemInstance)"/> for everything in <paramref name="inventory"/> (nothing for none).
-    /// </summary>
-    internal void NoteGone(Inventory? inventory)
-    {
-        if (inventory is null || _copies.Count == 0) return;
-
-        foreach (var item in inventory.All()) Gone(item);
-    }
-
-    /// <summary>
-    /// A shop's fill clears <paramref name="inventory"/> but its unique items: the others go (<see cref="NoteGone(ItemInstance)"/>).
-    /// </summary>
-    internal void NoteCleared(Inventory inventory)
-    {
-        foreach (var item in inventory.Items)
-            if (!item.Unique) NoteGone(item);
-    }
-
-    /// <summary>
-    /// The character <paramref name="id"/> leaves the world for good with what it carries (a corpse that decays or is disposed of, one eaten, a
-    /// squad despawned).
-    /// </summary>
-    internal void NoteGone(World world, CharacterId id)
-    {
-        if (world.Characters.TryResolveNext(id, out int slot)) NoteGone(world.Characters.Cold(slot)?.Inventory);
-    }
-
-    /// <summary>
-    /// A save's character that was never made in the world is dropped with the items its record holds, bags included.
-    /// </summary>
-    internal void NoteGone(IEnumerable<SaveItem> items)
-    {
-        if (_copies.Count == 0) return;
-
-        foreach (var i in items)
-        {
-            if (CopyOf(i.ModTag) is { } id) Forget(id);
-            if (i.Contents is { } inner) NoteGone(inner);
-        }
-    }
-
-    /// <summary>
     /// A copy was sold to a shop: its destruction never starts a timer, even after the shop clears it.
     /// </summary>
     internal void NoteSold(ItemInstance item)
     {
-        if (CopyOf(item) is { } id && _copies.TryGetValue(id, out var copy)) copy.Sold = true;
+        if (_copies.TryGet(item, out var copy)) copy.Sold = true;
     }
 
     /// <summary>
@@ -236,7 +191,7 @@ public sealed class LootRecovery
     /// </summary>
     internal void NoteUsedUp(ItemInstance item)
     {
-        if (CopyOf(item) is { } id) _copies.Remove(id);
+        _copies.Untrack(item);
     }
 
     /// <summary>
@@ -252,42 +207,16 @@ public sealed class LootRecovery
     }
 
     /// <summary>
-    /// A tracked copy's id (null: an item no site placed).
-    /// </summary>
-    static ulong? CopyOf(ItemInstance item) => CopyOf(item.Tags);
-
-    /// <summary>
-    /// The copy id stored marks <paramref name="tags"/> hold (null: none).
-    /// </summary>
-    static ulong? CopyOf(string tags) =>
-        tags.Length > 0 && ulong.TryParse(ItemTags.Of(tags, CopyMark), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong id)
-            ? id
-            : null;
-
-    /// <summary>
     /// Marks <paramref name="item"/> with a new copy id and registers it.
     /// </summary>
-    void Track(ItemInstance item, string research)
-    {
-        ulong id = _nextCopy++;
-        item.Tags = ItemTags.With(item.Tags, CopyMark, id.ToString("x", CultureInfo.InvariantCulture));
-        _copies[id] = new TrackedCopy(research);
-    }
+    void Track(ItemInstance item, string research) => _copies.Track(item, new TrackedCopy(research));
 
     /// <summary>
-    /// One item left the world: its copy leaves the register, and an unsold one queues its research for a timer.
+    /// A copy left the world: when unsold its research waits for a timer.
     /// </summary>
-    void Gone(ItemInstance item)
+    void Forgotten(TrackedCopy copy)
     {
-        if (CopyOf(item) is { } id) Forget(id);
-    }
-
-    /// <summary>
-    /// Copy <paramref name="id"/> left the world: it leaves the register, and when unsold its research waits for a timer.
-    /// </summary>
-    void Forget(ulong id)
-    {
-        if (_copies.Remove(id, out var copy) && !copy.Sold) _gone.Add(copy.Research);
+        if (!copy.Sold) _gone.Add(copy.Research);
     }
 
     #endregion
@@ -475,14 +404,13 @@ public sealed class LootRecovery
     /// </summary>
     internal SaveLootRecovery.Contents Write()
     {
-        var copies = _copies
-            .OrderBy(c => c.Key)
+        var copies = _copies.Copies
             .Select(c => new SaveLootRecovery.Copy(c.Key, c.Value.Research, c.Value.Sold))
             .ToList();
         var entries = _entries
             .Select(e => new SaveLootRecovery.Research(e.Key, e.Value.Spent, e.Value.Retired, e.Value.Due, [.. e.Value.Sites]))
             .ToList();
-        return new SaveLootRecovery.Contents(_enabled, DelayDays, Complete, _nextCopy, copies, entries);
+        return new SaveLootRecovery.Contents(_enabled, DelayDays, Complete, _copies.NextId, copies, entries);
     }
 
     /// <summary>
@@ -490,7 +418,7 @@ public sealed class LootRecovery
     /// </summary>
     internal void Load(SaveLootRecovery.Contents? contents)
     {
-        _copies.Clear();
+        _copies.Load(1, []);
         _entries.Clear();
         _gone.Clear();
         _nextCheck = double.PositiveInfinity;
@@ -504,8 +432,7 @@ public sealed class LootRecovery
         _enabled = contents.Enabled;
         DelayDays = contents.DelayDays;
         Complete = contents.Complete;
-        _nextCopy = Math.Max(contents.NextCopy, 1);
-        foreach (var c in contents.Copies) _copies[c.Id] = new TrackedCopy(c.Research) { Sold = c.Sold };
+        _copies.Load(contents.NextCopy, contents.Copies.Select(static c => (c.Id, new TrackedCopy(c.Research) { Sold = c.Sold })));
         foreach (var e in contents.Entries) LoadEntry(e);
     }
 

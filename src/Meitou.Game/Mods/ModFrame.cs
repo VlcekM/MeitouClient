@@ -150,6 +150,46 @@ public sealed partial class ModFrame
     public bool UiVisible => Ui.UiVisible && !Ui.TitleOpen;
 
     /// <summary>
+    /// Whether the title screen is currently open.
+    /// </summary>
+    public bool TitleOpen => Ui.TitleOpen;
+
+    /// <summary>
+    /// Whether build mode (building placement or editing) is currently active.
+    /// </summary>
+    public bool BuildModeActive => Ui.Build.Active;
+
+    /// <summary>
+    /// Whether a right-click context menu is currently open.
+    /// </summary>
+    public bool ContextMenuOpen => Ui.ContextMenuWindow.OpenMenu is not null;
+
+    /// <summary>
+    /// Whether an NPC dialogue conversation window is currently shown.
+    /// </summary>
+    public bool DialogueOpen => Ui.DialogueWindow.ConversationShown;
+
+    /// <summary>
+    /// Whether the player is currently right-click steering the selected squad.
+    /// </summary>
+    public bool Steering => Ui.Steering;
+
+    /// <summary>
+    /// Whether Photo Mode is currently active.
+    /// </summary>
+    public bool PhotoModeActive => _host.Photo?.Active == true;
+
+    /// <summary>
+    /// Whether a modal screen or the developer console is currently open.
+    /// </summary>
+    public bool ModalOpen => Ui.ModalOpen || _host.DevConsoleHost.ConsoleOpen;
+
+    /// <summary>
+    /// Whether a text input box (UI field, chat, developer console, or Photo Mode preset name) currently holds keyboard focus.
+    /// </summary>
+    public bool TextInputFocused => Ui.UiEditing || _host.DevConsoleHost.ConsoleOpen || _host.Photo?.Typing is not null;
+
+    /// <summary>
     /// The camera's eye in the world.
     /// </summary>
     public Vector3 CameraEye => _host.Session.Camera.Current.Eye;
@@ -158,6 +198,26 @@ public sealed partial class ModFrame
     /// The point the camera looks at.
     /// </summary>
     public Vector3 CameraTarget => _host.Session.Camera.Current.Target;
+
+    /// <summary>
+    /// The active weather state at the camera (rain, wind, dust, strength); <see cref="Data.World.WeatherState.Clear"/> before weather starts.
+    /// </summary>
+    public Data.World.WeatherState Weather => _host.ActiveWeather?.State ?? Data.World.WeatherState.Clear;
+
+    /// <summary>
+    /// Current terrain/surface rain wetness in [0, 1] (0 when dry or headless).
+    /// </summary>
+    public float SurfaceWetness => _host.Gpu?.Surfaces?.Wetness ?? 0f;
+
+    /// <summary>
+    /// The weather/biome region name at world point <paramref name="position"/> (X/Z); null when outside known regions or before weather loads.
+    /// </summary>
+    public string? RegionNameAt(Vector3 position) => _host.ActiveWeather?.World.RegionAt(position.X, position.Z)?.Def.Name;
+
+    /// <summary>
+    /// Whether world point <paramref name="position"/> sits inside a loaded building interior: <see cref="InteriorAt"/> is not null.
+    /// </summary>
+    public bool IsInteriorAt(Vector3 position) => _host.Interiors.InteriorAt(position) is not null;
 
     /// <summary>
     /// The screen pixel of world point <paramref name="point"/> as the last frame was drawn; null behind the camera.
@@ -174,6 +234,12 @@ public sealed partial class ModFrame
     /// Whether game screen <paramref name="id"/> is open.
     /// </summary>
     public bool IsOpen(string id) => Ui.FaithfulScreens.IsOpen(id);
+
+    /// <summary>
+    /// The active NPC conversation shown in the dialogue window, or null when no conversation is open.
+    /// </summary>
+    public Simulation.Dialogue.ConversationView? ActiveDialogue =>
+        Ui.DialogueWindow.ConversationShown ? _host.Session.CurrentSnapshot.Conversation : null;
 
     /// <summary>
     /// The player's keys and buttons for a game action (or a mod's key action), as the Controls page binds them.

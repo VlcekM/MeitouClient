@@ -407,6 +407,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     internal CaptiveGoals Goals => _goalsOfChooser ??= new CaptiveGoals(this, data);
 
     /// <summary>
+    /// Prepares the captive goals' commitment-ended mailbox for <paramref name="partitions"/> partitions before parallel think.
+    /// </summary>
+    internal void PrepareCommitEndedMailbox(int partitions) => _goalsOfChooser?.PrepareCommitEndedMailbox(partitions);
+
+    /// <summary>
+    /// Records that <paramref name="slot"/>'s goal commitment ended during parallel think.
+    /// </summary>
+    internal void NoteCommitEnded(int partitionIndex, int slot) => _goalsOfChooser?.NoteCommitEnded(partitionIndex, slot);
+
+    /// <summary>
     /// The engine goals of the world (the AI's), resolved at the first step that needs them.
     /// </summary>
     DutyGoals? _duties;
@@ -835,9 +845,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             if (remember) mind.FateCage = null;
         }
 
-        var candidate = world.Fixtures.CageCandidates(world, data, cold, table.Next[slot].Position);
-        var best = world.Fixtures.FindCage(world, cold, table.Next[slot].Position, home,
-            f => !candidate(f) || Taken(f.Id) || OccupantSlot(world, f) is not (>= 0 and var s) || Busy(table.IdOf(s)), occupied: true);
+        var best = world.Fixtures.FindCageAmong(world, cold, table.Next[slot].Position, home, data,
+            f => Taken(f.Id) || OccupantSlot(world, f) is not (>= 0 and var s) || Busy(table.IdOf(s)), occupied: true);
         if (best is null) return null;
         if (mind is not null && remember) mind.FateCage = best.Id;
         fresh = true;
@@ -913,9 +922,9 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             if (watching)
             {
                 // The cage must be on the watcher's floor and in its building (two outdoor parties have the same, null, handle) and within 180 in 3D
-                // (FUN_1408cd630).
-                if (world.Sight.FloorOfFixture(f) != world.Sight.FloorOf(slot, at)
-                        || (world.Sight.HasRoom(f.Building) ? f.Building : null) != world.Sight.BuildingOf(slot)
+                // (FUN_1408cd630). A cage placed in a house is in the house.
+                if (world.Sight.FloorOfFixture(world, f) != world.Sight.FloorOf(slot, at)
+                        || world.Sight.BuildingOfFixture(world, f) != world.Sight.BuildingOf(slot)
                     || Vector3.DistanceSquared(at, f.Position) > Settings.WatchRange * Settings.WatchRange) continue;
                 // A slave of an allied owner that still looks one is left alone, as is any of an owner who is no ally; the rest are processed
                 // (FUN_1408ca3d0).
@@ -1114,12 +1123,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     {
         if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
         if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
-        if (world.Buildings.Find(f.Building) is not { } site) return CampaignTown.None;
-
-        int key = Construction.TownLookup.KeyOf(world, site);
-        if (key > 0) return CampaignTown.OfPlayer(key);
-
-        return key is < 0 and not Construction.TownLookup.LevelOwned ? CampaignTown.OfSite(-key - 1) : CampaignTown.None;
+        return world.Buildings.Find(f.Building) is { } site ? Construction.TownLookup.TownOf(world, site) : CampaignTown.None;
     }
 
     /// <summary>
@@ -1361,7 +1365,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (world.Fixtures.IsShut(cage.Building) && world.Fixtures.DoorOwner(cage.Building) == j.Faction)
             world.Fixtures.SetDoorsLocked(cage.Building, false);
 
-        TaskStart.Walk(world, w, cage.Position, SpeedMode.Walk, RowOf(j.Kind), j.Source);   // onto its floor: a flat goal ends under an upper cage
+        var at = FixtureRegistry.CageApproach(world, w, cage);
+        TaskStart.Walk(world, w, at, SpeedMode.Walk, RowOf(j.Kind), j.Source);
         return true;
     }
 
@@ -1433,36 +1438,58 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// The meals of 230 and 233 (<c>AI::findCorpse_onGround</c> <c>FUN_1408cfde0</c> / <c>AI::findDeadOrKOBody_onGround</c> <c>FUN_1408ce680</c>,
     /// docs/game/ai-tasks.md), the nearest within the eater's sight (engine reading of its sensed list): 230 a dead body of a <c>carriable</c> race
     /// lying down, for an animal eater not a robot and not of its own race; 233 a dead or downed one not of an allied faction, not a robot and not of
-    /// the eater's race. Not carried, not caged, and no other job's. -1: none.
+    /// the eater's race. Not carried, not caged, and no other job's. -1: none. <paramref name="bodies"/>: the slots to test, ascending
+    /// (every slot <see cref="LooseBody"/> passes); null: every slot. The nearer wins, and the higher slot of two as near.
     /// </summary>
-    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead)
+    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead, IReadOnlyList<int>? bodies = null)
     {
         var table = world.Characters;
-        var next = table.Next;
-        var at = next[slot].Position;
+        var at = table.Next[slot].Position;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), best = range * range;
         bool animal = cold.Fighter is { IsAnimal: true } || cold.Appearance?.Animal is not null;
         int found = -1;
-        for (int s = 0; s < table.HighWater; s++)
+        int count = bodies?.Count ?? table.HighWater;
+        for (int k = 0; k < count; k++)
         {
-            if (s == slot || !next[s].Alive || table.Cold(s) is not { Medical: { } m, Race: { } race } body || !body.CarriedBy.IsNone
-                    || body.InSomething != HeldState.None)
-                continue;
-
-            float d2 = Vector3.DistanceSquared(at, next[s].Position);
-            if (d2 > best) continue;
-            if (dead)
-            {
-                if (!m.Dead || !race.Carriable || animal && (race.IsRobot || race.StringId == cold.Race?.StringId))
-                    continue;
-            }
-            else if (!m.Incapacitated || race.IsRobot || race.StringId == cold.Race?.StringId || Allied(cold.Faction, body.Faction))
-                continue;
-            if (IsJobCaptive(table.IdOf(s))) continue;
-            (found, best) = (s, d2);
+            int s = bodies?[k] ?? k;
+            if (s == slot || bodies is null && !LooseBody(table, s)) continue;
+            if (IsMeal(world, s, at, cold, dead, animal, ref best)) found = s;
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Whether the body at <paramref name="s"/> could be anyone's meal: alive in the table with a medical state and a race, dead or down, not
+    /// carried and held in nothing (the tests of <see cref="BodyToEat"/> that do not depend on the eater).
+    /// </summary>
+    internal static bool LooseBody(CharacterTable table, int s) =>
+        table.Next[s].Alive
+        && table.Cold(s) is { Medical.Incapacitated: true, Race: not null, CarriedBy.IsNone: true, InSomething: HeldState.None };
+
+    /// <summary>
+    /// Whether the body at <paramref name="s"/> is the eater's meal within <paramref name="best"/> (a squared distance from
+    /// <paramref name="at"/>), which then becomes its distance (<see cref="BodyToEat"/>).
+    /// </summary>
+    bool IsMeal(World world, int s, Vector3 at, CharacterCold cold, bool dead, bool animal, ref float best)
+    {
+        var table = world.Characters;
+        float d2 = Vector3.DistanceSquared(at, table.Next[s].Position);
+        if (d2 > best) return false;
+
+        var body = table.Cold(s)!;
+        var (m, race) = (body.Medical!, body.Race!);
+        if (dead)
+        {
+            if (!m.Dead || !race.Carriable || animal && (race.IsRobot || race.StringId == cold.Race?.StringId)) return false;
+        }
+        else if (race.IsRobot || race.StringId == cold.Race?.StringId || Allied(cold.Faction, body.Faction))
+            return false;
+
+        if (IsJobCaptive(table.IdOf(s))) return false;
+
+        best = d2;
+        return true;
     }
 
     /// <summary>
@@ -1523,7 +1550,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         {
             var id = table.IdOf(c);
             world.Uniques.Left(id);
-            world.LootRecovery.NoteGone(world, id);
+            Trading.ItemsGone.Note(world, id);
             table.Remove(id);
         }
 
@@ -1671,7 +1698,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         // Observed). Engine choice: "awake" for the
         // original's unnamed conscious test (vfunc 0x358).
         if (cc.Stats is { } stats && !medical.Incapacitated)
-            _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, dt, EatToughnessXp, ExperienceSource.Injury);
+            _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, world.FrameSeconds(dt), EatToughnessXp, ExperienceSource.Injury);
 
         float rate = MedicalState.EatRate(cc.Stats?.Toughness ?? 0, cc.Stats?.Scale ?? 1);
         bool vampiric = table.TryResolveNext(j.Worker, out int w) && table.Cold(w)?.Race is { Vampiric: true };

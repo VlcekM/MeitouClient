@@ -121,6 +121,12 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     readonly List<BedTrip> _trips = [];
 
     /// <summary>
+    /// Counts the starts and give-ups of bed trips, which change what the bed search finds (<see cref="Reserved(CharacterTable, Fixture, CharacterId)"/>):
+    /// a server's decision look keeps its round answers only while it stands (<see cref="PutInJob"/>, <see cref="Carrying.CarrySystem"/>'s rescue job).
+    /// </summary>
+    internal int TripChanges { get; private set; }
+
+    /// <summary>
     /// (Bed id, payer faction) -&gt; the game hour that faction last paid its rent (the original's global map is keyed by a name string of the
     /// argument and is never saved, Verified by references; Meitou saves it as `meitou rent` keys on the CAMERA, engine choice).
     /// </summary>
@@ -216,11 +222,15 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     }
 
     /// <summary>
-    /// The bed a put-in order takes its body to: the one it named, else the nearest free one nobody else is on the way to.
+    /// The bed a put-in order takes its body to: the one it named, else the nearest free one nobody else is on the way to that accepts the carried
+    /// body.
     /// </summary>
-    Fixture? BedFor(World world, int slot, OrderEntry order) =>
-        order.Site is { } given ? world.Fixtures.Find(given)
-                : world.Fixtures.FindBed(world, slot, data.Relations, f => Reserved(world.Characters, f, world.Characters.IdOf(slot)));
+    Fixture? BedFor(World world, int slot, OrderEntry order)
+    {
+        if (order.Site is { } given) return world.Fixtures.Find(given);
+        int sleeper = world.Characters.Cold(slot) is { Carrying.IsNone: false } c && world.Characters.TryResolveNext(c.Carrying, out int b) ? b : slot;
+        return world.Fixtures.FindBedFor(world, slot, sleeper, data.Relations, f => Reserved(world.Characters, f, world.Characters.IdOf(slot)));
+    }
 
     /// <summary>
     /// Sleeping 98 needs the bed and a character that can walk and carries no one (one lying in it already needs nothing more); putting someone in
@@ -308,7 +318,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         if (reason == TaskEnd.Done) return;
         var id = world.Characters.IdOf(slot);
-        _trips.RemoveAll(t => t.Character == id);
+        if (_trips.RemoveAll(t => t.Character == id) > 0) TripChanges++;
     }
 
     /// <summary>
@@ -360,6 +370,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var table = world.Characters;
         var id = table.IdOf(slot);
         var c = table.Cold(slot)!;
+        TripChanges++;
         _trips.RemoveAll(t => t.Character == id);
         if (c.InSomething == HeldState.Bed && c.InWhat != bed.Id) world.Fixtures.LeaveBed(world, id);
         if (c.InSomething == HeldState.Bed)
@@ -383,6 +394,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var table = world.Characters;
         var id = table.IdOf(slot);
         var c = table.Cold(slot)!;
+        TripChanges++;
         _trips.RemoveAll(t => t.Character == id);
         var trip = new BedTrip { Character = id, Bed = bed.Id, Body = c.Carrying, Fixed = fixedBed };
         _trips.Add(trip);
@@ -398,8 +410,8 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         var table = world.Characters;
         var c = table.Cold(slot)!;
-        // A bed stowed in a carrier's closed space stands on no navmesh: the walk aims at the bed itself (docs/modding.md "Carriers").
-        bool stowed = world.Buildings.Find(bed.Building) is { Stowed: true };
+        // A bed stowed in a carrier's closed space or hibernated stands on no navmesh: the walk aims at the bed itself.
+        bool stowed = world.Buildings.Find(bed.Building) is { Stowed: true } or { Hibernated: true };
         var at = !stowed && world.Walkability.FloorNear(bed.Position.X, bed.Position.Z, bed.Position.Y, Settings.FloorSlack) is { } onFloor ? onFloor
                 : bed.Position;
         var flat = new Vector2(at.X, at.Z);
@@ -427,7 +439,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     void GetUp(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Held, (byte)HeldState.Bed))
         {
             if (GetsUp(world, table, i)) world.Fixtures.GetOutOfBed(world, table.IdOf(i));
         }
@@ -439,9 +451,13 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// cold in a bed": a knock-out only sets its time, and no task or AI runs while down).
     /// </summary>
     static bool GetsUp(World world, CharacterTable table, int i) =>
-        table.Next[i].Alive && table.Next[i].Task != (byte)CharacterTask.Sleep
-        && table.Cold(i) is { InSomething: HeldState.Bed, Medical.Incapacitated: not true } sleeper
-        && !Ai.Repertoire.StuckInBed(world, sleeper);
+        table.Next[i].Alive && table.Next[i].Task != (byte)CharacterTask.Sleep && table.Cold(i) is { } sleeper && CanLeave(world, sleeper);
+
+    /// <summary>
+    /// The one test of whether a character lying in a bed can get out of it: not one knocked out and not an animal (<see cref="GetsUp"/>).
+    /// </summary>
+    internal static bool CanLeave(World world, CharacterCold cold) =>
+        cold is { InSomething: HeldState.Bed, Medical.Incapacitated: not true } && !Ai.Repertoire.StuckInBed(world, cold);
 
     /// <summary>
     /// One tick of a trip; false when it is over (in bed, laid in, refused, given up, or another order).
@@ -454,7 +470,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (carrying ? c.Carrying != t.Body : c.InSomething != HeldState.None) return false;
         ref var n = ref table.Next[s];
         var bed = world.Fixtures.Find(t.Bed);
-        if (bed is null || !carrying && !FixtureRegistry.IsFree(table, bed))
+        if (bed is null || !carrying && (!FixtureRegistry.IsFree(table, bed) || !FixtureRegistry.CanUseBed(world, s, bed)))
         {
             if (t.Fixed || carrying
                     || world.Fixtures.FindBed(world, s, data.Relations, f => Reserved(world.Characters, f, t.Character)) is not { } other)
@@ -520,7 +536,8 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             return false;
         }
 
-        if (!Pay(world, s, bed, Cost(world, bed, c.Faction)) || !world.Fixtures.EnterBed(world, table.IdOf(s), bed))
+        if (!FixtureRegistry.CanUseBed(world, s, bed) || !Pay(world, s, bed, Cost(world, bed, c.Faction))
+            || !world.Fixtures.EnterBed(world, table.IdOf(s), bed))
             TaskStart.Stand(table, s);
 
         return false;
@@ -558,10 +575,10 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } bc) return false;
-        if (!FixtureRegistry.IsFree(table, bed))
+        if (!FixtureRegistry.IsFree(table, bed) || !FixtureRegistry.CanUseBed(world, b, bed))
         {
             if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
-            return false;
+            return Refused(world, c, bed);
         }
 
         if (!HasPower(world, c, bed)) return Refused(world, c, bed);
@@ -676,7 +693,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             return null;
 
         string? town = bed.Site >= 0 && bed.Site < data.Sites.Count ? data.Sites[bed.Site].Town.ShownName() : null;
-        float healing = Data.Gameplay.Construction.MachineData.From(data.Db, record)?.OutputValue ?? 1;
+        float healing = world.SystemOf<Bodies.BodySystem>()?.BedEffect(world, bed).Factor
+            ?? Data.Gameplay.Construction.MachineData.From(data.Db, record)?.OutputValue ?? 1;
+
         return new BuildingDetail(instance, [], bed.Owner == viewerFaction)
         {
             Bed = new(record.ShownName(), town, Cost(world, bed, viewerFaction), healing),
@@ -724,8 +743,88 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// <summary>
     /// The put-in-bed job's contributor (<see cref="IJobSource"/>).
     /// </summary>
-    sealed class PutInJob(BedSystem owner) : IJobSource
+    sealed class PutInJob(BedSystem owner) : IJobSource, ILookRoundSource, IRoundLook<PutInJob.Proposal>
     {
+        /// <summary>
+        /// Precomputed bed search answer for one carrier in a server decision look round.
+        /// </summary>
+        internal struct Proposal
+        {
+            /// <summary>
+            /// Bed found by <see cref="BedFor"/>, or null when none.
+            /// </summary>
+            public Fixture? Bed;
+        }
+
+        /// <summary>
+        /// Server-only parallel look round for put-in-bed searches.
+        /// </summary>
+        readonly LookRound<Proposal> _round = new(slotsPerJob: 2);
+
+        /// <summary>
+        /// Precomputed <see cref="BedFor"/> results by slot during an open server decision look.
+        /// </summary>
+        readonly Dictionary<int, Fixture?> _answers = [];
+
+        /// <summary>
+        /// <see cref="TripChanges"/> and the carry claims (<see cref="Carrying.CarrySystem.ClaimChanges"/>) when <see cref="_answers"/> were made.
+        /// </summary>
+        (int Trips, int Claims) _answersAt;
+
+        /// <summary>
+        /// Runs <see cref="BedFor"/> in parallel for carrying characters with a put-in-bed job when no bed or furniture hooks are active.
+        /// </summary>
+        public void BeginLook(World world, IReadOnlyList<int> slots)
+        {
+            _answers.Clear();
+            if (world.BedFilters.Active || world.Furniture.HasRegistered) return;
+
+            _round.Begin();
+            bool any = false;
+            var table = world.Characters;
+            for (int k = 0; k < slots.Count; k++)
+            {
+                int s = slots[k];
+                var cold = table.Cold(s)!;
+                if (cold.Carrying.IsNone || !HasPutInJob(cold)) continue;
+
+                _round.Take(s);
+                any = true;
+            }
+
+            if (!any) return;
+
+            world.Fixtures.PrepareBedSearches();
+            _round.Run(world, this);
+            _answersAt = (owner.TripChanges, owner.Carry?.ClaimChanges ?? 0);
+        }
+
+        /// <summary>
+        /// Clears cached round answers when the decision look ends.
+        /// </summary>
+        public void EndLook() => _answers.Clear();
+
+        /// <summary>
+        /// Whether <paramref name="cold"/>'s job list contains <see cref="TaskType.FindBedAndPutIn"/>.
+        /// </summary>
+        static bool HasPutInJob(CharacterCold cold)
+        {
+            for (int i = 0; i < cold.Jobs.Count; i++)
+                if (cold.Jobs[i].Type == TaskType.FindBedAndPutIn) return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Computes <see cref="BedFor"/> on a worker thread.
+        /// </summary>
+        void IRoundLook<Proposal>.Propose(World world, int slot, ref Proposal proposal) => proposal.Bed = owner.BedFor(world, slot);
+
+        /// <summary>
+        /// Stores one character's bed search result on the tick thread.
+        /// </summary>
+        void IRoundLook<Proposal>.Grant(World world, int slot, ref Proposal proposal) => _answers[slot] = proposal.Bed;
+
         /// <summary>
         /// Whether the put-in job can run (or runs already) for the character.
         /// </summary>
@@ -739,7 +838,11 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                 return DecisionCheck.Runs;
             }
 
-            return owner.BedFor(world, slot) is null ? DecisionCheck.No("no body to put in a bed, or no bed") : DecisionCheck.Run;
+            // A bed trip or a lift started or given up in this look changes what the search finds: then it searches again, as the serial look does.
+            if (_answers.Count > 0 && _answersAt != (owner.TripChanges, owner.Carry?.ClaimChanges ?? 0)) _answers.Clear();
+
+            var bed = _answers.TryGetValue(slot, out var cached) ? cached : owner.BedFor(world, slot);
+            return bed is null ? DecisionCheck.No("no body to put in a bed, or no bed") : DecisionCheck.Run;
         }
 
         /// <summary>
@@ -798,8 +901,18 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// </summary>
     public Fixture? FindForCarrier(World world, int slot)
     {
+        int sleeper = world.Characters.Cold(slot) is { Carrying.IsNone: false } c && world.Characters.TryResolveNext(c.Carrying, out int b) ? b : slot;
+        return FindForCarrier(world, slot, sleeper);
+    }
+
+    /// <summary>
+    /// <see cref="FindForCarrier(World, int)"/> checking registered bed-node eligibility for <paramref name="sleeperSlot"/> (a body about to be
+    /// rescued before it is lifted).
+    /// </summary>
+    internal Fixture? FindForCarrier(World world, int slot, int sleeperSlot)
+    {
         var id = world.Characters.IdOf(slot);
-        return world.Fixtures.FindBedInReach(world, slot, data.Relations, f => Reserved(world.Characters, f, id));
+        return world.Fixtures.FindBedInReachFor(world, slot, sleeperSlot, data.Relations, f => Reserved(world.Characters, f, id));
     }
 
     /// <summary>

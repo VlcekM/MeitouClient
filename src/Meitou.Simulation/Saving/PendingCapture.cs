@@ -85,9 +85,24 @@ public sealed class PendingCapture
         _clanIds = ClanSave.ClanIds(data);
         _variables = world.Variables.Snapshot();
         _clans = ClanSave.Freeze(world, data, game.Clans);
+        if (_clans.Model is { } clans) CaptureJoinedWith(world, clans);
+
         _extras = new ClanCaptureExtras();
         _extras.NoteSlaves(pass.ClanSlaves, pass.ColdHandles, pass.Handles, data);
+        _extras.NoteDialogueLocks(pass.ClanDialogueLocks, pass.ColdHandles, _clans.RosterIds);
         _settled = pass.SlaveLists.Count == 0 ? null : SettledSlaves(pass);
+    }
+
+    /// <summary>
+    /// Only stable player ids and the host's key travel across a restart. Another seat number might belong to somebody else when the save loads.
+    /// </summary>
+    void CaptureJoinedWith(World world, SaveClans clans)
+    {
+        foreach (var (cold, hand) in _pass.ColdHandles)
+        {
+            if (!cold.IsPlayer || cold.JoinedWith is not { } member) continue;
+            if (Factions.ClanMembership.FactionOfSavedMember(world, member)?.Index == cold.Faction) clans.JoinedWith[hand] = member;
+        }
     }
 
     /// <summary>
@@ -146,10 +161,10 @@ public sealed class PendingCapture
         _extras.NoteWritten(pass.ColdHandles.Values);
 
         // The carry links (FUN_1406280a0 writes the partner's handle under `carrying`, the null one when it is not saved).
-        foreach (var (state, partner) in pass.Carries)
-            WriteCarryPartner(state, pass.Handles.TryGetValue(partner, out var hand) ? sides.Visible(state, hand) ?? Hand.Null : Hand.Null);
-        foreach (var (state, partner) in pass.KeptCarries)
-            WriteCarryPartner(state, pass.ColdHandles.TryGetValue(partner, out var kept) ? sides.Visible(state, kept) ?? Hand.Null : Hand.Null);
+        foreach (var (state, character, partner) in pass.Carries)
+            WriteCarryPartner(sides, state, character, pass.Handles.GetValueOrDefault(partner, Hand.Null));
+        foreach (var (state, character, partner) in pass.KeptCarries)
+            WriteCarryPartner(sides, state, character, pass.ColdHandles.GetValueOrDefault(partner, Hand.Null));
         WritePendingCarries(pass, sides);
 
         // The slaves' owners (FUN_1406280a0 writes the owner handle, character +0x328, under `slaver`); one not saved leaves the keys as written.
@@ -165,7 +180,11 @@ public sealed class PendingCapture
             (pass.Handles.TryGetValue(who, out var hand2) ? sides.Visible(record, hand2) ?? Hand.Null : Hand.Null).Write(record, prefix);
         foreach (var (record, prefix, who) in pass.JobTargets)
         {
-            if (pass.Handles.TryGetValue(who, out var hand3)) (sides.Visible(record, hand3) ?? Hand.Null).Write(record, prefix);
+            if (!pass.Handles.TryGetValue(who, out var hand3)) continue;
+
+            var visible = sides.Visible(record, hand3);
+            (visible ?? Hand.Null).Write(record, prefix);
+            if (visible is null) _extras.NoteContract(record, prefix, hand3);
         }
 
         WriteItemOwners(pass, sides);
@@ -237,10 +256,10 @@ public sealed class PendingCapture
                 present.Add((character.Handle.C, character.Handle.Cs, character.Handle.I, character.Handle.S));
         }
 
-        foreach (var (state, partner) in pass.PendingCarries)
+        foreach (var (state, character, partner) in pass.PendingCarries)
         {
             bool held = present.Contains((partner.C, partner.Cs, partner.I, partner.S));
-            WriteCarryPartner(state, held ? sides.Visible(state, partner) ?? Hand.Null : Hand.Null);
+            WriteCarryPartner(sides, state, character, held ? partner : Hand.Null);
         }
     }
 
@@ -248,8 +267,15 @@ public sealed class PendingCapture
     /// Writes a character's <c>carrying</c> partner handle, clearing its <c>carrying</c> bool when the partner was not written to the save so no
     /// record is left claiming to carry a null handle.
     /// </summary>
-    static void WriteCarryPartner(FcsRecord state, Hand hand)
+    void WriteCarryPartner(ClanSides sides, FcsRecord state, Hand character, Hand hand)
     {
+        if (!hand.IsNull && !sides.SameSide(state, hand))
+        {
+            if (_clans.Model is { } clans) clans.Carries[character] = (hand, state.Bools.GetValueOrDefault("carrying"));
+
+            hand = Hand.Null;
+        }
+
         if (hand.IsNull) state.Bools["carrying"] = false;
         hand.Write(state, "carrying");
     }

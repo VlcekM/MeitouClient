@@ -39,6 +39,16 @@ public sealed class FactionRelations
     readonly bool[] _coexist;
 
     /// <summary>
+    /// The latest invalidation of each faction's answers to <see cref="Get"/>. A human's answers include other factions' views of it.
+    /// </summary>
+    long[] _standingVersions;
+
+    /// <summary>
+    /// Source of standing versions. Unlike <see cref="Changes"/>, this spans loads and does not count towards the state hash.
+    /// </summary>
+    long _standingVersion;
+
+    /// <summary>
     /// A table over <paramref name="factions"/> with its built relations and coexistence flags; no war, rank or trust yet.
     /// </summary>
     FactionRelations(IReadOnlyList<FactionData> factions, Dictionary<string, int> index, float[] relation, bool[] coexist)
@@ -50,6 +60,7 @@ public sealed class FactionRelations
         _war = new bool[relation.Length];
         _rank = new int[factions.Count];
         _trust = new float[factions.Count];
+        _standingVersions = new long[factions.Count];
     }
 
     /// <summary>
@@ -65,7 +76,17 @@ public sealed class FactionRelations
     /// <summary>
     /// The player's faction (a position in <see cref="Factions"/>), whose row is answered by the other side's table; -1: none.
     /// </summary>
-    public int PlayerFaction { get; set; } = -1;
+    public int PlayerFaction
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+
+            field = value;
+            InvalidateStandings();
+        }
+    } = -1;
 
     /// <summary>
     /// How many <see cref="Event"/>s changed a value since the table was built, <see cref="Reset"/> or a save was loaded into it
@@ -183,6 +204,31 @@ public sealed class FactionRelations
     #region Relations
 
     /// <summary>
+    /// Version of the row <see cref="Get"/> answers for <paramref name="faction"/> in this table. A change may leave the values unchanged.
+    /// </summary>
+    public long StandingVersion(int faction) => Knows(faction) ? _standingVersions[faction] : -1;
+
+    /// <summary>
+    /// The table was reset or the factions changed. Every row must be checked, even if a load recreated the same number of clans.
+    /// </summary>
+    void InvalidateStandings()
+    {
+        if (_standingVersions.Length != Total) _standingVersions = new long[Total];
+
+        Array.Fill(_standingVersions, ++_standingVersion);
+    }
+
+    /// <summary>
+    /// A change from A to B also affects B's answers when B is human (including a two-way treaty).
+    /// </summary>
+    void InvalidateStanding(int a, int b)
+    {
+        long version = ++_standingVersion;
+        if (Knows(a)) _standingVersions[a] = version;
+        if (Knows(b) && IsHuman(b)) _standingVersions[b] = version;
+    }
+
+    /// <summary>
     /// The relation of faction <paramref name="a"/> towards <paramref name="b"/>, -100 to 100 (the player's row is asked of the other side); 0
     /// (neutral) when either is not a faction of the table, such as a character with no faction (-1).
     /// </summary>
@@ -191,7 +237,7 @@ public sealed class FactionRelations
         if (!Knows(a) || !Knows(b)) return 0;
 
         bool humanA = IsHuman(a);
-        if (humanA && IsHuman(b)) return a == b ? 100 : TreatyRelation(Treaty(a, b));
+        if (humanA && IsHuman(b)) return a == b ? 100 : HumanRelation(a, b);
         if (humanA) return RelationRef(b, a);
 
         return RelationRef(a, b);
@@ -226,7 +272,7 @@ public sealed class FactionRelations
             after = Math.Clamp(before + delta, -100, 100);
         if (after != before)
         {
-            RelationRef(a, b) = after;
+            WriteRelation(a, b, after);
             Changes++;
         }
         return (before, after);
@@ -245,7 +291,7 @@ public sealed class FactionRelations
         float after = Math.Clamp(before + delta, -100, 100);
         if (after != before)
         {
-            RelationRef(a, b) = after;
+            WriteRelation(a, b, after);
             Changes++;
         }
         return (before, after);
@@ -257,8 +303,18 @@ public sealed class FactionRelations
     /// </summary>
     public void Set(int a, int b, float value)
     {
-        if (Contains(a) && Contains(b)) _relation[a * Count + b] = value;
-        else if (Contains(a) && IsClan(b)) RelationRef(a, b) = value;
+        if (!Contains(a) || !Knows(b)) return;
+
+        WriteRelation(a, b, value);
+    }
+
+    /// <summary>
+    /// Writes a validated pair, including values loaded without incrementing <see cref="Changes"/>.
+    /// </summary>
+    void WriteRelation(int a, int b, float value)
+    {
+        RelationRef(a, b) = value;
+        InvalidateStanding(a, b);
     }
 
     /// <summary>
@@ -317,7 +373,7 @@ public sealed class FactionRelations
         ref bool war = ref WarRef(a, b);
         bool started = !war;
         war = true;
-        if (before >= WarRelation) RelationRef(a, b) = WarRelation;
+        if (before >= WarRelation) WriteRelation(a, b, WarRelation);
         Changes++;
         return (before, Get(a, b), started);
     }
@@ -339,7 +395,7 @@ public sealed class FactionRelations
         }
 
         WarRef(a, b) = false;
-        if (before <= PeaceRelation) RelationRef(a, b) = PeaceRelation;
+        if (before <= PeaceRelation) WriteRelation(a, b, PeaceRelation);
         Changes++;
         return (before, Get(a, b));
     }
@@ -561,6 +617,7 @@ public sealed class FactionRelations
 
         var clan = new Clan(template with { Id = id, Name = name }, relation, new bool[n], coexist, new float[n], new int[n]);
         _clans = [.. _clans, clan];
+        InvalidateStandings();
         Changes++;
         return Total - 1;
     }
@@ -572,6 +629,9 @@ public sealed class FactionRelations
     {
         _clans = [];
         _treaties = new Dictionary<(int, int), FactionTreaty>();
+        _coalitions = [];
+        SidesRevision++;
+        InvalidateStandings();
     }
 
     /// <summary>
@@ -612,6 +672,170 @@ public sealed class FactionRelations
     Dictionary<(int, int), FactionTreaty> _treaties = [];
 
     /// <summary>
+    /// Active coalition id per human faction index (temporary tactical overlay; never overwrites permanent <see cref="_treaties"/>).
+    /// </summary>
+    Dictionary<int, int> _coalitions = [];
+
+    /// <summary>
+    /// How many times a treaty or a coalition changed: a cache of who is on whose side (<see cref="IsTacticalAlly"/>) checks it. Unlike
+    /// <see cref="Changes"/>, NPC relations leave it alone and nothing starts it again.
+    /// </summary>
+    public int SidesRevision { get; private set; }
+
+    /// <summary>
+    /// The effective relation between two distinct human factions: war takes precedence (-100), then permanent alliance or shared coalition (+100),
+    /// else neutral (0).
+    /// </summary>
+    float HumanRelation(int a, int b)
+    {
+        var treaty = Treaty(a, b);
+        if (treaty == FactionTreaty.War) return -100;
+        if (treaty == FactionTreaty.Allied || IsCoalitionMate(a, b)) return 100;
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Replaces the temporary coalition overlay map (faction index to coalition id) and bumps <see cref="Changes"/> when anything changed.
+    /// </summary>
+    public void SetCoalitions(IReadOnlyDictionary<int, int> memberships)
+    {
+        if (_coalitions.Count == memberships.Count)
+        {
+            bool same = true;
+            foreach (var (faction, id) in memberships)
+            {
+                if (!_coalitions.TryGetValue(faction, out int existing) || existing != id)
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same) return;
+        }
+
+        ReplaceCoalitions(new Dictionary<int, int>(memberships));
+    }
+
+    /// <summary>
+    /// Clears all temporary coalition overlays.
+    /// </summary>
+    public void ClearCoalitions()
+    {
+        if (_coalitions.Count == 0) return;
+
+        ReplaceCoalitions([]);
+    }
+
+    /// <summary>
+    /// Publishes new memberships and invalidates the rows of the affected factions.
+    /// </summary>
+    void ReplaceCoalitions(Dictionary<int, int> next)
+    {
+        InvalidateMembers(_coalitions, next);
+        InvalidateMembers(next, _coalitions);
+        _coalitions = next;
+        SidesRevision++;
+        Changes++;
+    }
+
+    /// <summary>
+    /// Invalidate every member of a coalition that gained or lost a member (called for the old and new maps in turn).
+    /// </summary>
+    void InvalidateMembers(Dictionary<int, int> members, Dictionary<int, int> other)
+    {
+        if (members.Count == 0) return;
+
+        HashSet<int> affected = [];
+        foreach (var (member, id) in members)
+        {
+            if (id > 0 && other.GetValueOrDefault(member) != id) affected.Add(id);
+        }
+
+        foreach (var (member, id) in members)
+        {
+            if (Knows(member) && affected.Contains(id)) _standingVersions[member] = ++_standingVersion;
+        }
+    }
+
+    /// <summary>
+    /// Whether two distinct human factions currently belong to the same coalition.
+    /// </summary>
+    public bool IsCoalitionMate(int a, int b) =>
+        a != b
+        && _coalitions.TryGetValue(a, out int ca) && ca > 0
+        && _coalitions.TryGetValue(b, out int cb) && ca == cb;
+
+    /// <summary>
+    /// Single source of truth for same-side tactical cooperation: own faction, permanent treaty ally, or temporary coalition mate.
+    /// </summary>
+    public bool IsTacticalAlly(int a, int b) =>
+        a == b || Treaty(a, b) == FactionTreaty.Allied || IsCoalitionMate(a, b);
+
+    /// <summary>
+    /// Who is on whose side, with the treaties and the coalitions it was made from (both are replaced, never changed).
+    /// </summary>
+    sealed record SideIndex(Dictionary<(int, int), FactionTreaty> Treaties, Dictionary<int, int> Coalitions, Dictionary<int, List<int>> Allies);
+
+    /// <summary>
+    /// The last index made (<see cref="TacticalAlliesOf"/>).
+    /// </summary>
+    SideIndex? _sides;
+
+    /// <summary>
+    /// The other human factions that are <paramref name="faction"/>'s tactical allies (<see cref="IsTacticalAlly"/>), in no set order. Any thread
+    /// while nothing sets a treaty or a coalition: two that find the index out of date each make the same one.
+    /// </summary>
+    public IReadOnlyList<int> TacticalAlliesOf(int faction)
+    {
+        var sides = _sides;
+        if (sides is null || sides.Treaties != _treaties || sides.Coalitions != _coalitions) _sides = sides = IndexSides();
+
+        return sides.Allies.TryGetValue(faction, out var allies) ? allies : [];
+    }
+
+    /// <summary>
+    /// The allies of every faction that has any, each once.
+    /// </summary>
+    SideIndex IndexSides()
+    {
+        var allies = new Dictionary<int, List<int>>();
+        foreach (var ((a, b), treaty) in _treaties)
+            if (treaty == FactionTreaty.Allied) Join(a, b);
+
+        foreach (var mates in _coalitions.Where(static m => m.Value > 0).GroupBy(static m => m.Value, static m => m.Key))
+        {
+            int[] members = [.. mates];
+            for (int i = 0; i < members.Length; i++)
+                for (int j = i + 1; j < members.Length; j++)
+                    if (Treaty(members[i], members[j]) != FactionTreaty.Allied) Join(members[i], members[j]);
+        }
+
+        return new SideIndex(_treaties, _coalitions, allies);
+
+        void Join(int a, int b)
+        {
+            if (!allies.TryGetValue(a, out var ofA)) allies[a] = ofA = [];
+            if (!allies.TryGetValue(b, out var ofB)) allies[b] = ofB = [];
+
+            ofA.Add(b);
+            ofB.Add(a);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="actor"/> satisfies <paramref name="tier"/> on something owned by <paramref name="owner"/>.
+    /// </summary>
+    public bool AllowsAccess(AccessTier tier, int actor, int owner) => tier switch
+    {
+        AccessTier.Public => true,
+        AccessTier.Coalition => IsTacticalAlly(actor, owner),
+        AccessTier.Ally => actor == owner || Treaty(actor, owner) == FactionTreaty.Allied,
+        _ => actor == owner,
+    };
+
+    /// <summary>
     /// The relation two human factions answer each other with under each treaty (<b>Engine</b>): allies at 100, neutral at 0, at war at -100.
     /// </summary>
     public static float TreatyRelation(FactionTreaty treaty) => treaty switch
@@ -644,6 +868,8 @@ public sealed class FactionRelations
         if (treaty == FactionTreaty.Neutral) next.Remove(Pair(a, b));
         else next[Pair(a, b)] = treaty;
         _treaties = next;
+        SidesRevision++;
+        InvalidateStanding(a, b);
         Changes++;
     }
 

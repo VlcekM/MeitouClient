@@ -19,9 +19,19 @@ sealed class GamePages(SettingsMenu menu)
     #region Fields
 
     /// <summary>
+    /// The ground repair setting as named in both the Fixes page and multiplayer join errors.
+    /// </summary>
+    internal const string GroundLabel = "Holes and needles in the ground";
+
+    /// <summary>
     /// OpenAL Soft's prefix on every output's name, left out of the Output device row.
     /// </summary>
     const string OpenAlDevicePrefix = "OpenAL Soft on ";
+
+    /// <summary>
+    /// The player squad and faction cap sliders' labels (Advanced settings).
+    /// </summary>
+    internal const string MaxFactionSizeLabel = "Max faction size", MaxSquadSizeLabel = "Max squad size", MaxSquadsLabel = "Max squads";
 
     /// <summary>
     /// The Main menu transition speed slider (the sky flight's speed from the title).
@@ -59,6 +69,11 @@ sealed class GamePages(SettingsMenu menu)
     /// The Corpse flies range slider, made on first use.
     /// </summary>
     Slider? _corpseFlyRange;
+
+    /// <summary>
+    /// Proximity voice chat volume, microphone gain and activation threshold sliders, made on first use.
+    /// </summary>
+    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold;
 
     /// <summary>
     /// The audio sliders, made on first use.
@@ -173,6 +188,30 @@ sealed class GamePages(SettingsMenu menu)
         Scale: 100, Step: 0.05f);
 
     /// <summary>
+    /// Proximity voice chat playback volume slider (0%..200% in 5% steps).
+    /// </summary>
+    Slider VoiceVolumeSlider => _voiceVolume ??= new("Voice volume", UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain,
+        () => menu.Config.VoiceVolume,
+        v => menu.Config.VoiceVolume = Math.Clamp(MathF.Round(v * 20) / 20, UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice microphone input gain slider (0%..200% in 5% steps).
+    /// </summary>
+    Slider VoiceMicGainSlider => _voiceMicGain ??= new("Microphone gain", UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain,
+        () => menu.Config.VoiceMicGain,
+        v => menu.Config.VoiceMicGain = Math.Clamp(MathF.Round(v * 20) / 20, UserConfig.MinVoiceGain, UserConfig.MaxVoiceGain),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
+
+    /// <summary>
+    /// Proximity voice activation sensitivity threshold slider (0%..100% in 2% steps).
+    /// </summary>
+    Slider VoiceThresholdSlider => _voiceThreshold ??= new("Voice threshold", 0, 1,
+        () => menu.Config.VoiceThreshold,
+        v => menu.Config.VoiceThreshold = Math.Clamp(MathF.Round(v * 50) / 50, 0, 1),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.02f);
+
+    /// <summary>
     /// The corpse flies' range, rounded to 5% and clamped, into the config.
     /// </summary>
     void SetCorpseFlyRange(float v) =>
@@ -213,6 +252,7 @@ sealed class GamePages(SettingsMenu menu)
         Volume("Sfx volume", a => a.Sfx, (a, v) => a with { Sfx = v }),
         Volume("UI volume", a => a.Ui, (a, v) => a with { Ui = v }),
         Volume("VO volume", a => a.Vo, (a, v) => a with { Vo = v }),
+        Volume("Machine volume", a => a.Machine, (a, v) => a with { Machine = v }, faithful: 1),
         new("Music frequency", AudioSettings.MinFrequency, AudioSettings.MaxFrequency,
             () => (menu.Config.Audio ??= new()).MusicFrequency,
             v =>
@@ -283,16 +323,17 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A volume slider 0..1 shown as a percentage, marked at the game's 0.5; a change calls <see cref="SettingsMenu.AudioChanged"/>.
+    /// A volume slider 0..1 shown as a percentage, marked at the game's value (<paramref name="faithful"/>: 0.5, the original's volumes' default);
+    /// a change calls <see cref="SettingsMenu.AudioChanged"/>.
     /// </summary>
-    Slider Volume(string label, Func<AudioSettings, float> get, Func<AudioSettings, float, AudioSettings> set) =>
+    Slider Volume(string label, Func<AudioSettings, float> get, Func<AudioSettings, float, AudioSettings> set, float faithful = 0.5f) =>
         new(label, 0, 1, () => get(menu.Config.Audio ??= new()),
             v =>
             {
                 menu.Config.Audio = set(menu.Config.Audio ?? new(), Math.Clamp(v, 0, 1));
                 menu.AudioChanged?.Invoke();
             },
-            "0.00", Text: v => $"{v * 100:0}%", Faithful: 0.5f, Scale: 100);
+            "0.00", Text: v => $"{v * 100:0}%", Faithful: faithful, Scale: 100);
 
     /// <summary>
     /// The attackers per target slider, 1 to 5; a change goes to <see cref="SettingsMenu.AttackSlotsChanged"/>.
@@ -389,31 +430,31 @@ sealed class GamePages(SettingsMenu menu)
             "0.##", Text: v => $"{v:0.##}x", Faithful: 1, Step: 0.25f);
 
     /// <summary>
-    /// The max faction size slider (1 to 256), marked at the game's 30.
+    /// The max faction size slider (1 to 2048), marked at the game's 30.
     /// </summary>
-    Slider MaxFactionSizeSlider => _maxFactionSizeSlider ??= SquadLimitSlider("Max faction size", UserConfig.DefaultMaxFactionSize,
+    Slider MaxFactionSizeSlider => _maxFactionSizeSlider ??= SquadLimitSlider(MaxFactionSizeLabel, UserConfig.DefaultMaxFactionSize,
         () => menu.Config.MaxFactionSize ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxFactionSize
             ?? UserConfig.DefaultMaxFactionSize,
         v => menu.Config.MaxFactionSize = v);
 
     /// <summary>
-    /// The max squad size slider (1 to 256), marked at the game's 20.
+    /// The max squad size slider (1 to 2048), marked at the game's 20.
     /// </summary>
-    Slider MaxSquadSizeSlider => _maxSquadSizeSlider ??= SquadLimitSlider("Max squad size", UserConfig.DefaultMaxSquadSize,
+    Slider MaxSquadSizeSlider => _maxSquadSizeSlider ??= SquadLimitSlider(MaxSquadSizeLabel, UserConfig.DefaultMaxSquadSize,
         () => menu.Config.MaxSquadSize ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxSquadSize
             ?? UserConfig.DefaultMaxSquadSize,
         v => menu.Config.MaxSquadSize = v);
 
     /// <summary>
-    /// The max squads slider (1 to 256), marked at the game's 10.
+    /// The max squads slider (1 to 2048), marked at the game's 10.
     /// </summary>
-    Slider MaxSquadsSlider => _maxSquadsSlider ??= SquadLimitSlider("Max squads", UserConfig.DefaultMaxSquads,
+    Slider MaxSquadsSlider => _maxSquadsSlider ??= SquadLimitSlider(MaxSquadsLabel, UserConfig.DefaultMaxSquads,
         () => menu.Config.MaxSquads ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxSquads
             ?? UserConfig.DefaultMaxSquads,
         v => menu.Config.MaxSquads = v);
 
     /// <summary>
-    /// A player squad or faction cap slider (1 to 256, whole counts, marked at the game's <paramref name="faithful"/>), applied to the running
+    /// A player squad or faction cap slider (1 to 2048, whole counts, marked at the game's <paramref name="faithful"/>), applied to the running
     /// world at once.
     /// </summary>
     Slider SquadLimitSlider(string label, int faithful, Func<int> get, Action<int> set) =>
@@ -486,12 +527,20 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("UI style", "Choose original Kenshi skins or Meitou materials.",
             Choice: new(() => ["Faithful", "Meitou"], () => (int)menu.Player.UiMode, i => menu.Player.SetUiMode((UiMode)i))));
         if (menu.Player.UiMode == UiMode.Meitou) AddMeitouHudRows(result);
+        else
+        {
+            result.Add(new("Map pins",
+                "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer.",
+                Toggle: new("Map pins", () => menu.Config.SingleplayerMapPins,
+                    v => menu.Player.WorldMap.SingleplayerMapPins = menu.Config.SingleplayerMapPins = v, OnOff: true)));
+        }
+
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
         if (menu.Player.MeitouMainMenu)
         {
-            result.Add(new("Main menu scene", "The world scene behind the Meitou main menu: the default view, or where your squad was in the "
-                + "save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start.",
+            result.Add(new("Main menu scene", "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. "
+                + "This does not change what Continue loads.",
                 Choice: new(() => ["Default", "Where you left off"], () => menu.Config.MainMenuSceneFromSave ? 1 : 0,
                     i => menu.Config.MainMenuSceneFromSave = i == 1)));
         }
@@ -528,6 +577,22 @@ sealed class GamePages(SettingsMenu menu)
                 "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them.",
                 Slider: PlayerTagRangeSlider, Depth: 1));
         }
+        result.Add(new("Show mod information",
+            "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description.",
+            Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
+                v => menu.Player.ShowModInformation = menu.Config.ShowModInformation = v, OnOff: true)));
+        result.Add(new("Item comparison",
+            "When hovering an unequipped item, show the matching equipped item beside it.",
+            Toggle: new("Item comparison", () => menu.Config.ItemComparison,
+                v => menu.Player.ItemComparison = menu.Config.ItemComparison = v, OnOff: true)));
+        if (menu.Config.ItemComparison)
+        {
+            result.Add(new("Comparison deltas",
+                "On the hovered item's tooltip, show the signed difference on each shared number row.",
+                Toggle: new("Comparison deltas", () => menu.Config.ItemComparisonDeltas,
+                    v => menu.Player.ItemComparisonDeltas = menu.Config.ItemComparisonDeltas = v, OnOff: true),
+                Depth: 1));
+        }
         result.Add(new("Highlight idle portraits",
             "Highlights a squad member's portrait when the character is idle with no active task.",
             Toggle: new("Highlight idle portraits", () => menu.Config.HighlightIdlePortraits,
@@ -538,8 +603,14 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show rotation marker", "The green marker on the camera's pivot while you turn it (the game: on).",
             Toggle: new("Show rotation marker", () => menu.Config.RotationMarker != false,
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
+        result.Add(new("Show world roads",
+            "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building).",
+            Toggle: new("Show world roads", () => menu.Config.ShowWorldRoads,
+                v => menu.Player.ShowWorldRoads = menu.Config.ShowWorldRoads = v, OnOff: true)));
         result.Add(new("Censorship", "Swaps a few strong words in the dialogue for milder ones (the game's censorship option).",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
+        result.Add(new("Discord Rich Presence", "Share your region, combat, day and squad or player count on Discord.",
+            Toggle: new("Discord Rich Presence", () => menu.Config.DiscordPresence, v => menu.Config.DiscordPresence = v, OnOff: true)));
         result.Add(new("Feedback button",
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,
@@ -649,8 +720,8 @@ sealed class GamePages(SettingsMenu menu)
             Depth: 1));
 
         result.Add(new("Rust grain", "Intensity of the weathered rust texture blended onto HUD plates.",
-            Slider: new("Rust grain", 0.25f, 0.90f, () => menu.Config.HudRustOpacity,
-                v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.25f, 0.90f),
+            Slider: new("Rust grain", 0f, 0.90f, () => menu.Config.HudRustOpacity,
+                v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0f, 0.90f),
                 "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
             Depth: 1));
 
@@ -662,6 +733,12 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Item quality borders", "Colors item borders with a subtle inward glow based on weapon and armor quality.",
             Toggle: new("Item quality borders", () => menu.Config.HudItemQualityBorders,
                 v => menu.Config.HudItemQualityBorders = v, OnOff: true),
+            Depth: 1));
+
+        result.Add(new("Effective stat values",
+            "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels.",
+            Toggle: new("Effective stat values", () => menu.Config.HudEffectiveStats,
+                v => menu.Config.HudEffectiveStats = v, OnOff: true),
             Depth: 1));
     }
 
@@ -717,12 +794,8 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Camera smoothing",
             "The camera's turn and tilt ease in and out (the game: always on). Off: they follow the mouse and the keys at once.",
             Toggle: new("Camera smoothing", () => menu.Config.CameraSmoothing, SetCameraSmoothing)));
-        result.Add(new("Loot into backpack",
-            "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag "
-            + "window is open).",
-            Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack,
-                v => menu.SetWorldSwitch(WorldSwitch.TakeIntoBackpack, v), OnOff: true)));
-        var shown = Enum.GetValues<InputAction>().Where(a => a != InputAction.Quit && a != InputAction.ToggleFps).ToArray();
+        HostRuledRows.Apply(result, menu.Player);
+        var shown = Enum.GetValues<InputAction>().Where(SettingsMenu.CanEditBinding).ToArray();
         var mods = menu.Bindings.ModActions;
         foreach (var action in shown)
         {
@@ -773,6 +846,8 @@ sealed class GamePages(SettingsMenu menu)
             "Volume of combat, building and other sound effects.",
             "Volume of the interface sounds.",
             "Volume of the voices.",
+            "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, "
+            + "benches and lamps (the game: 100%).",
             "Average minutes of silence between pieces of biome music.",
             "The most sounds heard at once: the loudest play, quieter ones wait silently and come back when they are loud enough. Lower it if big "
             + "fights stutter; All mixes every sound.",
@@ -796,6 +871,56 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(CorpseFlyRange.Label, "How far the corpse flies are heard, of the game's distance: lower to hear them less, higher for more.",
                 Slider: CorpseFlyRange, Depth: 1));
         }
+
+        AddVoiceRows(result);
+    }
+
+    /// <summary>
+    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, volume, mic gain and activation threshold.
+    /// </summary>
+    void AddVoiceRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Proximity voice chat", "Talk to nearby players in multiplayer with 3D positional audio.",
+            Toggle: new("Proximity voice chat", () => menu.Config.VoiceChatEnabled, v => menu.Config.VoiceChatEnabled = v, OnOff: true)));
+        if (!menu.Config.VoiceChatEnabled) return;
+
+        result.Add(new("Voice mode", "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak.",
+            Toggle: new("Voice mode", () => menu.Config.VoiceActivation, v => menu.Config.VoiceActivation = v,
+                Text: () => menu.Config.VoiceActivation ? "Voice activation" : "Push to talk"), Depth: 1));
+        if (InputDeviceRow() is { } input) result.Add(input);
+        result.Add(new(VoiceVolumeSlider.Label, "Playback volume of other players' proximity voice chat.", Slider: VoiceVolumeSlider, Depth: 1));
+        result.Add(new(VoiceMicGainSlider.Label, "Input gain applied to your microphone before transmitting.", Slider: VoiceMicGainSlider, Depth: 1));
+        if (menu.Config.VoiceActivation)
+        {
+            result.Add(new(VoiceThresholdSlider.Label, "Minimum loudness needed to open the microphone in Voice activation mode.",
+                Slider: VoiceThresholdSlider, Depth: 2));
+        }
+    }
+
+    /// <summary>
+    /// The Input device row: Automatic (system default), then each available OpenAL Soft capture device; null when none are reported.
+    /// </summary>
+    SettingsMenu.Entry? InputDeviceRow()
+    {
+        var names = menu.AudioInputDevices?.Invoke() ?? [];
+        if (names.Count == 0) return null;
+
+        var options = new List<string> { "Automatic" };
+        foreach (var name in names) options.Add(OutputDeviceLabel(name));
+
+        var choice = new SettingsMenu.Choice(() => options, () => SettingsMenu.GpuChoiceIndex(names, menu.Config.VoiceInputDevice),
+            i => ChooseInputDevice(names, i));
+        return new("Input device", "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input.",
+            Choice: choice, Depth: 1);
+    }
+
+    /// <summary>
+    /// Saves the microphone chosen in the Input device row (0: Automatic) and reopens capture on it.
+    /// </summary>
+    void ChooseInputDevice(IReadOnlyList<string> names, int index)
+    {
+        menu.Config.VoiceInputDevice = index <= 0 ? null : names[index - 1];
+        menu.AudioInputDeviceChanged?.Invoke();
     }
 
     /// <summary>
@@ -867,6 +992,7 @@ sealed class GamePages(SettingsMenu menu)
                 OnOff: true)));
         result.Add(new("Reset Tutorials", "Every tutorial can show again, the ones already seen included.", Run: () => menu.ResetTutorials?.Invoke(),
             RunLabel: "Reset"));
+        HostRuledRows.Apply(result, menu.Player);
     }
 
     /// <summary>
@@ -874,7 +1000,20 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     internal void FixesRows(List<SettingsMenu.Entry> result)
     {
-        // Bugs of the game as it ships; on fixes them, off plays as the game does.
+        WorldFixes(result);
+        BedAndJobFixes(result);
+        CharacterFixes(result);
+        DisplayFixes(result);
+        result.Add(GroundRow());
+        HostRuledRows.Apply(result, menu.Player);
+        result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
+    }
+
+    /// <summary>
+    /// Fixes for the world, raids and buildings.
+    /// </summary>
+    void WorldFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Raids as written",
             "Raid and campaign data that builds on a base campaign counts the base's squads and follow-up campaigns once. "
             + "The game counts them twice, so inherited squads come up more often and follow-up raids are about twice as likely.",
@@ -933,6 +1072,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls.",
             Toggle: new("Shots into buildings", () => menu.Config.FixIndoorShots,
                 v => { menu.Config.FixIndoorShots = v; menu.IndoorShotsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Gates stop shots",
+            "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer "
+            + "instead. In the game shots pass through closed gates.",
+            Toggle: new("Gates stop shots", () => menu.Config.FixGateShots,
+                v => { menu.Config.FixGateShots = v; menu.GateShotsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Swamp turtle attacks",
             "A swamp turtle butts and bites when it fights. "
             + "In the game it fights with a sword or club drawn for it, whose moves its body cannot play, so its blows land without any motion.",
@@ -948,6 +1092,13 @@ sealed class GamePages(SettingsMenu menu)
             + "The game mirrors the bench's look point through the middle of the world map, so the sitter faces an unrelated direction.",
             Toggle: new("Bench facing", () => menu.Config.FixBenchFacing,
                 v => menu.SetWorldSwitch(WorldSwitch.BenchFacing, v), Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// Bed, inventory and job fixes.
+    /// </summary>
+    void BedAndJobFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Beds used as seats",
             "A character sleeping on furniture that works as a seat, such as Bed (job), lies along the mattress as in a real bed. "
             + "The game seats it on the furniture's middle, so it lies across the foot of the bed.",
@@ -1036,11 +1187,22 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedSlaves, v), Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// Character and squad behaviour fixes.
+    /// </summary>
+    void CharacterFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Sleepers stay in bed",
             "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. "
             + "In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load.",
             Toggle: new("Sleepers stay in bed", () => menu.Config.FixSleepersStay,
                 v => menu.SetWorldSwitch(WorldSwitch.SleepersStay, v), Remaster: true, OnOff: true)));
+        result.Add(new("Repair beds for skeletons",
+            "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed.",
+            Toggle: new("Repair beds for skeletons", () => menu.Config.FixRepairBeds,
+                v => menu.SetWorldSwitch(WorldSwitch.RepairBeds, v), Remaster: true, OnOff: true)));
         result.Add(new("Reorder research freely",
             "You can drag research in the queue to a new place even when something queued needs research you have not queued. "
             + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
@@ -1081,11 +1243,38 @@ sealed class GamePages(SettingsMenu menu)
             + "containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever.",
             Toggle: new("Shop restock clears all containers", () => menu.Config.FixShopRestockClear,
                 v => menu.SetWorldSwitch(WorldSwitch.ShopRestockClear, v), Remaster: true, OnOff: true)));
+        result.Add(new("Slavers pay for slaves",
+            "A slaver can pay for every character you offer in the Selling Slaves window. "
+            + "In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold.",
+            Toggle: new("Slavers pay for slaves", () => menu.Config.FixSlaveSale,
+                v => menu.SetWorldSwitch(WorldSwitch.SlaveSale, v), Remaster: true, OnOff: true)));
+        result.Add(new("Failed stealth KO provokes retaliation",
+            "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. "
+            + "In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility.",
+            Toggle: new("Failed stealth KO provokes retaliation", () => menu.Config.FixStealthKoRetaliation,
+                v => menu.SetWorldSwitch(WorldSwitch.StealthKoRetaliation, v), Remaster: true, OnOff: true)));
+        result.Add(new("Hive Queens can eat",
+            "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. "
+            + "When off, robot races never eat, so a captured or recruited Hive Queen starves.",
+            Toggle: new("Hive Queens can eat", () => menu.Config.FixHungryRobotsEat,
+                v => menu.SetWorldSwitch(WorldSwitch.HungryRobotsEat, v), Remaster: true, OnOff: true)));
+        result.Add(new("Eat from a food store with a full bag",
+            "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. "
+            + "In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry.",
+            Toggle: new("Eat from a food store with a full bag", () => menu.Config.FixFullBagStoreEat,
+                v => menu.SetWorldSwitch(WorldSwitch.FullBagStoreEat, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
             Toggle: new("Guards spare their own", () => menu.Config.CagesSpareOwn,
                 v => { menu.Config.CagesSpareOwn = v; menu.GameplayChanged?.Invoke(); }, Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// Rendering and interface fixes.
+    /// </summary>
+    void DisplayFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Head turns back",
             "A character that turned its head toward what it was talking to or watching looks ahead again once it stops looking. "
             + "In the game the head stays turned until the next thing it looks at.",
@@ -1126,8 +1315,7 @@ sealed class GamePages(SettingsMenu menu)
             + "the camera, as damage numbers do. The game shows it at any distance, even over a base across the map.",
             Toggle: new("Floating text only nearby", () => menu.Config.FixFloaterRange,
                 v => menu.Player.FixFloaterRange = menu.Config.FixFloaterRange = v, Remaster: true, OnOff: true)));
-        result.Add(GroundRow());
-        result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
+
     }
 
     /// <summary>
@@ -1136,7 +1324,7 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     SettingsMenu.Entry GroundRow()
     {
-        const string label = "Holes and needles in the ground";
+        const string label = GroundLabel;
         var toggle = new Toggle(label, () => menu.Config.FixGround, v => menu.Config.FixGround = v, Remaster: true, OnOff: true);
         if (HeightmapRepair.Replaced)
         {
@@ -1151,10 +1339,13 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The Advanced page: Meitou's gameplay changes and conveniences, under one switch for all, and the cache buttons.
+    /// Seasonal decorations and optional character effects.
     /// </summary>
-    internal void AdvancedRows(List<SettingsMenu.Entry> result)
+    internal void ExtrasRows(List<SettingsMenu.Entry> result)
     {
+        result.Add(new("Disable Christmas", "Hide Christmas effects from December 23 through December 31.",
+            Toggle: new("Disable Christmas", () => menu.Config.DisableChristmas, value => menu.Config.DisableChristmas = value)));
+
         result.Add(new("Big head mode",
             "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
             + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
@@ -1167,6 +1358,18 @@ sealed class GamePages(SettingsMenu menu)
                 Toggle: new("Bobblehead wobble", () => menu.Config.BobbleheadWobble,
                     v => Rendering.Characters.BigHeadMode.Wobble = menu.Config.BobbleheadWobble = v)));
 
+        result.Add(new("luckyren Mode",
+            "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. "
+            + "Its gear falls to the ground around the spot.",
+            Toggle: new("luckyren Mode", () => menu.Config.LuckyrenMode, v => menu.Config.LuckyrenMode = v),
+            Picture: SettingsMenuArt.LuckyrenImage));
+    }
+
+    /// <summary>
+    /// The Advanced page: Meitou's gameplay changes and conveniences, under one switch for all, and the cache buttons.
+    /// </summary>
+    internal void AdvancedRows(List<SettingsMenu.Entry> result)
+    {
         // A graphics switch that changes play: the stealth sight counts the lamps it lights, so no look preset or Faithful sets it.
         if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "Interior lamps") is { } lamps)
             result.Add(new("Interior lamps", SettingHints.ToggleHint(lamps.Label), Toggle: lamps));
@@ -1175,18 +1378,22 @@ sealed class GamePages(SettingsMenu menu)
         if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "Lamp warmth") is { } warmth)
             result.Add(new("Lamp warmth", SettingHints.ToggleHint(warmth.Label), Toggle: warmth));
 
+        if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "People in closed buildings") is { } closed)
+            result.Add(new("People in closed buildings", SettingHints.ToggleHint(closed.Label), Toggle: closed));
+
         AddFightRows(result);
         AddOffscreenRows(result);
         AddWorldRows(result);
         AddFormationRows(result);
         AddOptionalRows(result);
         AddSceneRows(result);
+        HostRuledRows.Apply(result, menu.Player);
         result.Insert(0, menu.PageSidesEntry(result, "All gameplay changes", "Every change on this page as the game plays, or every Meitou change.",
             "gameplay change"));
     }
 
     /// <summary>
-    /// The fight rows: attack slots, the stuck bolt and harpoon limit and late dodges and blocks.
+    /// The fight rows: attack slots, the stuck bolt and harpoon limit and group speed.
     /// </summary>
     void AddFightRows(List<SettingsMenu.Entry> result)
     {
@@ -1197,11 +1404,10 @@ sealed class GamePages(SettingsMenu menu)
             "How many bolts and harpoons stay stuck in the ground and buildings, per kind of bolt; past it the one that flew longest disappears (the "
             + "game: 60).",
             Slider: HarpoonLimitSlider));
-        result.Add(new("Late dodges and blocks",
-            "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, "
-            + "instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once.",
-            Toggle: new("Late dodges and blocks", () => menu.Config.LateDefences,
-                v => { menu.Config.LateDefences = v; menu.LateDefencesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Keep group speed in combat",
+            "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed.",
+            Toggle: new("Keep group speed in combat", () => menu.Config.KeepGroupSpeedInCombat,
+                v => menu.SetWorldSwitch(WorldSwitch.KeepGroupSpeedInCombat, v), Remaster: true, OnOff: true)));
     }
 
     /// <summary>
@@ -1224,7 +1430,8 @@ sealed class GamePages(SettingsMenu menu)
                 v => { menu.Config.OffscreenHealing = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
         result.Add(new("Wild squads stay",
             "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, "
-            + "and are there again when you come back. In the game they are removed and new ones are made.",
+            + "and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. "
+            + "In the game all of them are removed and new ones are made.",
             Toggle: new("Wild squads stay", () => menu.Config.KeepWild,
                 v => { menu.Config.KeepWild = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
         result.Add(new("Knocked out stay",
@@ -1328,10 +1535,7 @@ sealed class GamePages(SettingsMenu menu)
             "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and "
             + "shows Loading... until they are. Meitou: the game runs on while they load.",
             Toggle: new("Pause while loading", () => !menu.Config.LoadingPause, v => menu.Config.LoadingPause = !v, Remaster: true)));
-        result.Add(new("Camera stays near your squads",
-            "As in the game, the camera (the free camera too) cannot go farther than 2250 units from the nearest of your characters. "
-            + "Off, it can fly anywhere in the world.",
-            Toggle: new("Camera stays near your squads", () => menu.Config.CameraLeash, v => menu.Config.CameraLeash = v, OnOff: true)));
+        result.Add(CameraLeashRow());
         result.Add(new("Open bags at once",
             "A character's bag window opens with their inventory until you close it with OPEN BAG. In the game every bag stays shut after loading "
             + "until OPEN BAG is pressed for it.",
@@ -1367,6 +1571,12 @@ sealed class GamePages(SettingsMenu menu)
             + "without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working.",
             Toggle: new("Copper drills", () => menu.Config.CopperDrills,
                 v => menu.SetWorldSwitch(WorldSwitch.CopperDrills, v), Remaster: true, OnOff: true)));
+        result.Add(new("Research town buildings",
+            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and "
+            + "tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a "
+            + "mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay.",
+            Toggle: new("Research town buildings", () => menu.Config.StockBuildings,
+                v => menu.SetWorldSwitch(WorldSwitch.StockBuildings, v), OnOff: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",
@@ -1409,11 +1619,6 @@ sealed class GamePages(SettingsMenu menu)
             + "enemy to that spot. The movement marker shows red. The game has no attack move.",
             Toggle: new("Attack move", () => menu.Config.AttackMove, v => menu.Player.AttackMove = menu.Config.AttackMove = v, Remaster: true,
                 OnOff: true)));
-        result.Add(new("luckyren Mode",
-            "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. "
-            + "Its gear falls to the ground around the spot.",
-            Toggle: new("luckyren Mode", () => menu.Config.LuckyrenMode, v => menu.Config.LuckyrenMode = v),
-            Picture: SettingsMenuArt.LuckyrenImage));
         result.Add(new(GroundItemsSlider.Label,
             "How many items dropped during play (severed limbs, luckyren Mode's gear) stay on the ground; past it the oldest disappears. "
             + "Items that were on the ground in the save always stay.",
@@ -1441,7 +1646,7 @@ sealed class GamePages(SettingsMenu menu)
 
     /// <summary>
     /// The optional rows, off by default and in neither the all Faithful nor the all Meitou switch: the follow camera offset and item rotation
-    /// (after ErasmianFolly's Camera Tweaks and GetRotatedIdiot mods) and the hidden hats.
+    /// (after ErasmianFolly's Camera Tweaks and GetRotatedIdiot mods) plus backpack looting and hidden hats.
     /// </summary>
     void AddOptionalRows(List<SettingsMenu.Entry> result)
     {
@@ -1451,22 +1656,38 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Follow camera offset", () => menu.Config.FollowCameraOffset, v => menu.Config.FollowCameraOffset = v)));
         if (menu.Config.FollowCameraOffset) AddFollowCameraRows(result);
 
+        result.Add(new("Loot into backpack",
+            "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag "
+            + "window is open).",
+            Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack,
+                v => menu.SetWorldSwitch(WorldSwitch.TakeIntoBackpack, v), OnOff: true)));
+
         result.Add(new("Item rotation",
             "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the "
             + "item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items "
             + "cannot be turned. From ErasmianFolly's GetRotatedIdiot.",
-            Toggle: new("Item rotation", () => menu.Config.RotateItems, SetRotateItems)));
-        result.Add(new("Limit building move distance",
-            "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a "
-            + "distance limit.",
-            Toggle: new("Limit building move distance", () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true)));
+            Toggle: new("Item rotation", () => menu.Config.RotateItems, v => menu.SetWorldSwitch(WorldSwitch.RotateItems, v))));
+        result.Add(BuildMoveLimitRow());
         AddHideHatsRows(result);
         result.Add(new("Dye all colourable player gear",
-            "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has "
-            + "dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay "
-            + "undyed as in the game.",
-            Toggle: new("Dye all colourable player gear", () => menu.Config.DyeAllPlayerGear,
-                v => menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = v, OnOff: true)));
+            "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. "
+            + "On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item.",
+            Choice: new(() => ["Off", "Per item", "On"], DyeMode, SetDyeMode)));
+    }
+
+    /// <summary>
+    /// Existing enabled configurations retain automatic dye on player gear.
+    /// </summary>
+    int DyeMode() => (int)menu.Config.LocalGearDyeMode();
+
+    /// <summary>
+    /// Changes the default for extra player gear without altering saved item choices.
+    /// </summary>
+    void SetDyeMode(int mode)
+    {
+        menu.Config.DyeGearPerItem = mode == 1;
+        menu.Config.DyeAllPlayerGear = mode == 2;
+        if (!menu.Player.PlaysOnServer) Data.Gameplay.ItemColours.ApplyMode((Data.Gameplay.GearDyeMode)mode);
     }
 
     /// <summary>
@@ -1504,9 +1725,39 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The Item rotation switch, into the config and the inventory windows.
+    /// The Camera stays near your squads row (<see cref="UserConfig.CameraLeash"/>): shown on, greyed and tagged while the server holds this
+    /// player's camera (<see cref="ClientSession.LeashForced"/>), the player's own choice kept for other games.
     /// </summary>
-    void SetRotateItems(bool on) => menu.Player.InventoryWindows.RotateItems = menu.Config.RotateItems = on;
+    SettingsMenu.Entry CameraLeashRow()
+    {
+        const string label = "Camera stays near your squads";
+        var row = new SettingsMenu.Entry(label,
+            "As in the game, the camera (the free camera too) cannot go farther than 2250 units from the nearest of your characters. "
+            + "Off, it can fly anywhere in the world.",
+            Toggle: new(label, () => menu.Config.CameraLeash, v => menu.Config.CameraLeash = v, OnOff: true));
+        if (!menu.Player.Session.LeashForced) return row;
+
+        return HostRuledRows.Locked(row) with { Toggle = new(label, () => true, _ => { }, OnOff: true) };
+    }
+
+    /// <summary>
+    /// The Limit building move distance row (<see cref="UserConfig.LimitBuildMoveDistance"/>): shown on, greyed and tagged while the server plays
+    /// by the limit (<see cref="PlayerInterface.ServerLimitsBuildMoves"/>), the player's own choice kept for other games.
+    /// </summary>
+    SettingsMenu.Entry BuildMoveLimitRow()
+    {
+        const string label = "Limit building move distance";
+        if (menu.Player.ServerLimitsBuildMoves)
+        {
+            return new(label, "This server limits how far a building can be moved with the gizmo in build mode to half its size.",
+                Toggle: new(label, () => true, _ => { }, OnOff: true), Locked: true, Tag: HostRuledRows.Tag);
+        }
+
+        return new(label,
+            "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a "
+            + "distance limit.",
+            Toggle: new(label, () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true));
+    }
 
     /// <summary>
     /// The Limit building move distance switch, into the config and the player interface.
@@ -1514,16 +1765,15 @@ sealed class GamePages(SettingsMenu menu)
     void SetLimitBuildMoveDistance(bool on) => menu.Player.LimitBuildMoveDistance = menu.Config.LimitBuildMoveDistance = on;
 
     /// <summary>
-    /// Restore defaults for the optional rows: all off, the follow camera's values as shipped.
+    /// Restores the local optional rows. Item rotation resets with the other world switches.
     /// </summary>
     internal void ResetOptional()
     {
-        SetRotateItems(false);
         SetLimitBuildMoveDistance(true);
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);
-        menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = false;
+        SetDyeMode(0);
     }
 
     /// <summary>

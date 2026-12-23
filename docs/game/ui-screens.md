@@ -62,7 +62,7 @@ which are descriptive (RTTI knows `MessageBoxManager::Box`; the constructor of a
 | MapScreen | 140490210 | in Overview | - | world map, markers ([Map](#map)) |
 | ProspectingWindow | 14049c2e0 | Kenshi_ProspectingWindow | Window | resource lines (`Kenshi_ProspectingWindowResourceLine`) |
 | CharacterStatsWindow | 1408ba700 | Kenshi_StatsWindow | Window | Attributes, Skills1..4, Statistics, Description1/2 data panels |
-| Inventory (character) | 1401538e0 | inventory layouts | Window | slots: back, shirt, head, legs, boots, armour, main weapon, hip weapon, belt, backpack_attach, ARRANGE, LIMBS |
+| Inventory (character) | 1401538e0 | inventory layouts | Window | slots: back, shirt, head, legs, boots, armour, main weapon, hip weapon, belt, backpack_attach, ARRANGE, LIMBS. Meitou adds a per-character corner visibility toggle on each enabled worn armour/clothing/belt/backpack (and mod-added) slot of the viewer's own faction characters, and on each open prosthetic slot of the limbs window (a hidden prosthetic is drawn as the natural limb; a stump stays a stump) (`SetSlotHidden`, saved under `meitou hidden slots`), persisting when empty or swapped without changing stats or appearing on looted characters |
 | Inventory variants | 140154cd0 generic, 140154f80 generic fixed, 140155220 animal, 140155910 research, 140155ee0 trader, 140155f90 building, 1401573d0 limbs ([limbs window](#limbs-window)) | | Window | container contents; which building opens which: [selected building](#selected-building). An animal's inventory and loot use `Kenshi_InventoryAnimalWindow` (main grid, `backpack_attach`, OPEN BAG, data panel; no equipment slots; Meitou swaps the layout by the shown character, #32); a live animal's inventory or loot window (the player's own, or another faction's not down) has no main grid ([animals](animals.md#death-items)) |
 | CharacterTradingWindow / Box | 14072a880 / 14072a070 | Kenshi_CharacterSelectionWindow / Box | Middle | character picker for trade ([economy.md](economy.md#12-slaves-prisoners-animals)) |
 | DialogueWindow | 140725740 | Kenshi_ConversationPanel | Middle | portraits, names, dialog line, money ([dialogue](dialogue.md#ui)) |
@@ -173,13 +173,29 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
 - **Clock**: day 1 (set by the reset), 10:00.
 - **Meitou custom start** (`CustomStart`, the Meitou UI's new-game dialog): the Wanderer start with its squad made of its CHARACTER (the Wanderer squad's
   leader) once per squad member, the chosen cash, optional starting tech level (1 to 6 unlocks all non-blueprint RESEARCH records up to that level), and
-  the chosen TOWN as its town list (none: the fallback draw above). Each member can carry its own `StartKit` (`NewGameStart.MemberKits`, falling back
+  the chosen TOWN as its town list (none: the fallback draw above), or in its place a point picked on the map (`CustomStart.Position`) as its
+  `force start pos`. The map takes a point only on open ground (`OpenGround`, engine choice): inside the map less its outermost zone, less than
+  `DeepWaterDepth` (15) under the water, and joined to ground 1500 units away by steps no steeper than the coarse route's 40° walkable slope
+  (terrain only; rocks and buildings are left to the spawn's walkable search round the point). Each member can carry its own `StartKit`
+  (`NewGameStart.MemberKits`, falling back
   to the shared `Kit`): optional playable RACE override, individual stat levels (1-100, falling back to the shared level or roll), armour grade
   quality (armour, crossbow and `PLAYER_WEAPONS` weapon model), primary weapon (hip if <= 7 x 1 and no sidearm, else back), hip sidearm, crossbow (with
   bolts), armour slots (head, shirt, body, legs, boots) and backpack. Each chosen gear item goes into the character's rolled loadout before the look and
   inventory are made, replacing the rolled item of the same section; an item the race may not wear there (its race lists, a slot the race closes) keeps
   the rolled one. **Observed** (headless run, base game: 1 character, c.5,000, Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in
-  head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs).
+  head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs). In place of a race a member can be an animal (`StartKit.Animal`, any
+  named ANIMAL_CHARACTER): it is made of that record instead of the CHARACTER, at its chosen age (`StartKit.AnimalAge`: Pup 0.2, Teen 0.5
+  or Adult 1, the default; it grows from there, [animals](animals.md#ageing)) with its record's bag empty, and wears only a backpack, which
+  replaces that bag after spawning when it lists the animal's race (an animal wears nothing else, [animals](animals.md#pack-animals)).
+  Relations the player sets (`CustomStart.Relations`, -100 to 100 per FACTION) become entries of the start's `faction relations`, replacing the base
+  start's entry for that faction, so they apply, make the faction known and steer the fallback town draw like the data's entries do.
+  Each member can also carry supplies (`StartKit.Supplies`: ITEM records with quantities, any `item function` but blueprint look templates 11,
+  money 14 and severed limbs 17): after spawning (and after an animal's bag) each is added as an auto-add into the inventory (an animal's into its
+  bag only); what finds no room drops at the character's feet.
+  A person's four limbs (`StartKit.Limbs`) each keep their own, go missing or carry a prosthetic (a LIMB_REPLACEMENT of that limb's `slot` with a
+  `material`, which the race may wear): the prosthetic replaces the rolled limb in the loadout and is fitted at the kit's quality as a `robot limbs`
+  roll is ([limb replacements](character-stats.md#limb-replacements-and-robots)); a missing limb drops the rolled one and becomes a treated stump after
+  spawning, as a `starting health` entry below the part's -HP makes it.
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's
@@ -290,6 +306,10 @@ The camera keeps a fixed Y yaw axis.
 - Loading reads GAMESTATE_CHARACTER `portrait_serial` (`CharacterAnimal::vfunc_18`), or takes the handle's serial when the key is missing.
 - Saving writes it back (`FUN_1406280a0`).
 
+**Atlas** (**Verified**, the portrait manager's constructor `FUN_140414380` and its cell picker `FUN_140413310`): one texture
+`portraits_texture` of 2048 x 2048 with 128 x 128 cells, so 16 x 16 = 256 portraits, each cell taken from a used-flag array of that size.
+Meitou: [character-renderer](../character-renderer.md#meitou-stage-and-portraits), "Atlas layout".
+
 So each character keeps one random angle for life. Most come out three-quarter, some nearly frontal; none are profiles. **Observed**:
 the user's base-game save atlas shows a near-frontal face. Serials are not unique: **Observed** (2026-11-17, a census of 11 saves read with
 `SaveGame`), in a base-game save of 1296 characters 58 share their serial with another (1266 distinct values), while no two characters of any of
@@ -338,7 +358,11 @@ rows, from that template so a UI mod that recolours it applies; the jobs hint is
 Secondary at the `JobsPanelInfo` EditBox's `Alpha` 0.5 (**Verified** property, `Kenshi_MainPanel.layout`): MyGUI multiplies a
 widget's alpha into its children (`InheritsAlpha`, default true), and the text is drawn by the EditBox template's client.
 **Verified** (`Kenshi_MainPanel.layout`): `OrdersChaseButton` is captioned JOBS; Meitou binds it
-to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)).
+to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)). In the original a right click on it does
+nothing (**Verified** by hand in the original 1.0.65 with RE_Kenshi: a right click on JOBS with the switch on, and again with it off, left
+the button and the jobs list as they were). Meitou's right click turns every job off,
+also those that run with JOBS off ([order toggles](../simulation.md#order-toggles)): the button shows tinted red, every row of the jobs list
+dims, and the button's tooltip gains a line saying so; both interfaces.
 
 - Shortcut buttons INV, STA, MAP, TEC (research; user-requested caption; installed layout says TCH, **Verified** by reading `Kenshi_MainPanel.layout`), SQD, HLP (its click runs the same toggle as F1, the Tutorials window: FUN_14072d3b0 delegate to FUN_1406e1f20, **Verified** by decompile); floor panel with text "Floor {1,num}"; four speed
   buttons ([game-loop.md](game-loop.md#speed-and-pause): pause, 1x, 2x, 5x; the current speed's button is MyGUI-selected, **Observed**: the Kenshi
@@ -424,6 +448,10 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   `data/gui/templates/kenshi_templates.xml` and `skins/kenshi_skins.xml`). The "Palette UI" mods (Dracula, Catppuccin, Tokyo Night, ...) recolour these
   templates and skins together with a dark `Kenshi_UI.png` but leave Secondary unchanged (**Observed**, PR #114). Meitou's code-drawn text therefore takes the
   colour of the template it sits on when that differs from #140806, else the palette's Secondary, so palette-only mods still apply (`MyGuiColours.TemplateInk`).
+  The original's panels (`Kenshi_FloatingPanelSkin`) put this dark ink only inside a parchment frame (`Kenshi_GenericTextBoxFlat`) or use painted text, and its
+  text straight on a dark surface takes `TextColour` 0.894737 0.860072 0.811019 (the name over `Kenshi_CharacterSelectionBox`'s portrait) (**Verified**, the
+  install's `Kenshi_ImportGamePanel`, `Kenshi_LoadGamePanel`, `Kenshi_CharacterSelectionWindow` and `Kenshi_CharacterSelectionBox` layouts). Meitou's own
+  Faithful windows and banners write their text on the panel in that ink (`MyGuiColours.PanelInk`).
   - Name: the character's name left and its faction's name right (the player's default faction name is "Nameless"), both Title.
   - State lines: `State:` (**Verified**, `FUN_1405d4260` panel 3, value colour and tooltip): dead `Dead` Bad, "This guy is dead and gone."; imprisoned (`+0x2f8` = 2),
     with `+0x308` clear and the cage's lock found: locked (`FUN_1402aa590`) `Locked (lvl: N)` Bad, "You are locked in a cage.\nThe lock has a difficulty level
@@ -514,7 +542,9 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
       `Encumbrance penalty:` signed (int)−(0.8 (1 − e) × skill); `Strength XP:` (int)((1 − e) × 100)`%` (the label is the exe's); `Damage:` (int) the fists' damage (`FUN_1408868b0`).
       Value (int)(lerp(e, 0.2, 1) × (bonus + skill)), change bonus + the encumbrance term, bonus = `+0x2c` (+ the weapon indoors field `+0x28` indoors) − dust (`FUN_140884580`).
     - Attack: `Total equipment bonuses:` signed `+0x20`; `Weapon indoors penalty:` signed `+0x28` (the weapon's `indoors mod`) indoors else `-`; `Weather penalty:`; `Base hit chance:` the value `%`.
-      Value (int)(bonus + skill), change the bonus (`FUN_1408844c0`, `FUN_140884e80`). The skill is the CharStats float at `+0x120` (**Observed** to be the effective level `FUN_140884ac0(stat, 0)`, whose writer was not traced), i.e. the stored stat already times the full stat multiplier `FUN_1406457e0` (injuries, hunger, weather, light, gear: the six flags of `FUN_140884ac0`), and the tooltip lists none of those: only the equipment bonus, the weapon's indoors modifier and the dust term. So a stored 92 can read 58 with `(-6)` beside it (the value formula is **Verified** in `FUN_140884e80`; that the original shows the same gap follows from it; Meitou matches). The weather also acts twice, in the multiplier and as the explicit `-(int)(dust × 10)`. Indoors (`+0x28` added to the bonus, a positive bonus first dropped under a negative modifier) is location type not 0xb, vfunc `0x1e0` false and the building's `+0xc2` clear (Meitou: in a building's indoor volume, `SightMap.Inside`). An animal (`Character::isAnimal` vfunc `0x248`) shows `Age:` first, its age word ([animals](animals.md#ageing)) with a
+      Value (int)((bonus + skill) × age), change the bonus (`FUN_1408844c0`, `FUN_140884e80`). **Verified** (disassembly of `FUN_140884e80`,
+      `FUN_140884e00`, `FUN_140884f50`): Attack (`+0x120`), Martial Arts (`+0x10c`), and Defense (`+0x124`) all read the raw stored skill with no
+      `FUN_1406457e0` injury/hunger multiplier. Indoors (`+0x28` added to the bonus, a positive bonus first dropped under a negative modifier) is location type not 0xb, vfunc `0x1e0` false and the building's `+0xc2` clear (Meitou: in a building's indoor volume, `SightMap.Inside`). An animal (`Character::isAnimal` vfunc `0x248`) shows `Age:` first, its age word ([animals](animals.md#ageing)) with a
       `Stat Multiplier:` `{age:0.00}x` row (slot 0x398), then Attack in place of Martial Arts, with the fighting values × the age, and no Defense. Strength, Dexterity and Toughness show the stat × the age too, Dodge the raw stat (**Observed**, original: an Iron Spider with Strength 40 and Dodge 4 at age 0.5 shows 20 and 4; a Bonedog at 0.5, a Pack Beast at 1.0 and a Garru pup at 0.18 alike). Dexterity also takes the gear's factor as for a person ([animals](animals.md#pack-animals), the observed naked bonus). Defense: `Total equipment bonuses:` signed `+0x24`; `Defensive combat mode:` Good `+20` in defensive mode; `Weapon indoors penalty:` (in any building);
       the row "Your defense skill is your chance of blocking enemy attacks."; value bonus (+ `+0x28` indoors) + skill + 20 in defensive mode, change bonus (+20).
     - Strength: `Strength XP rate:` `{n}%`; `Max carry weight:` (int)(effective strength + `encumbrance base`) with a `%` (the exe's format); `Blunt weapon damage:` (int)
@@ -600,10 +630,11 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   "Imprisoned:" belongs to the Lockpicking section. Meitou: `World.StatusOf`, `PlayerInterface.StatusLine` / `StatusRows` / `SlaveRows` (slave hints for
   player characters only; engine choice); the entry's title is the `BountyText` line; Diplomatic Status is `CharacterCold.NpcClass` Diplomat.
 - Bounty panel (`FUN_1405d2da0`, **Observed**; colour strings **Verified**: their static initialisers `FUN_14158a2a0` `#afa68b` Main, `FUN_14158a320` `#492620` Title,
-  `FUN_14158a460` `#444444` Greyed). The *local faction* (`FUN_140852010`): while imprisoned (`+0x2f8 == 2`) the owner of the cage at `+0x300`, else the faction of the
-  status object's `+0x88` (Meitou: the town the character stands in, nearest whose radius holds it).
+  `FUN_14158a460` `#444444` Greyed). The *local faction* (`FUN_140852010` asked with no faction, **Verified**): the booking key ([economy 11.2](economy.md#112-how-a-bounty-is-gained)) of
+  the cage's owner at `+0x300` while imprisoned (`+0x2f8 == 2`) and the cage resolves, else of the faction of the status object's `+0x88`; the null key ([economy 11.1](economy.md#111-ledger))
+  outside a town or when that faction books none, so a null-key bounty counts as local there. Meitou: `CrimeSystem.LocalKey` (`KeyOf` with no faction; the status town, `StandingTown`).
   - `BountyText`: `Bounty:` in Title and the local bounty in Main; not wanted locally, both Greyed with the *largest* bounty (`FUN_140853740` takes the max, not the sum).
-  - Tooltip (attached to `BountyPanel` in `FUN_14072d3b0`), rows per faction: name and `c.{1,num}` (Main for the local one, else Greyed); `-Wanted For: ` and the first
+  - Tooltip (attached to `BountyPanel` in `FUN_14072d3b0`), rows per faction, none for the null key (**Verified**, the loop skips a null key): name and `c.{1,num}` (Main for the local one, else Greyed); `-Wanted For: ` and the first
     four crimes joined by `, `, a row keyed `" "` with the rest (untagged for the local faction, Greyed otherwise). Then, imprisoned: "Imprisoned, sentence time:" `FOREVER`
     (length >= 2000), "Imprisoned, sentence time remaining:" ceil(length - elapsed) `{1,num} hr(s)` (both values Title), or "Imprisoned" / "Waiting to be released";
     otherwise a `-------------------------` row and "This character is wanted by the authorities. Turn them in for a reward." with, after a line break, `FUN_1405d1110`:
@@ -667,7 +698,9 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   the town state's saved `public` ([outposts](../formats/save.md#player-outposts)) and makes the town a trader destination and stay ([ai](ai.md#package-classes)).
 - Meitou (`TownPanel`): the subtree is registered as a screen panel (drawn under the windows, not raised, skipped by Esc and Tab) so the box takes typing; the
   position is the camera pivot; the towns are the player's outposts (`WorldSnapshot.Outposts`) and, for the +0x3d0 flag a purchase sets, the level towns
-  holding a building the player owns (`WorldSnapshot.OwnedTowns`, negative `Number`, name box and tick disabled); Enter or losing the focus renames
+  holding a building the player owns (`WorldSnapshot.OwnedTowns`, negative `Number`, name box and tick disabled) and, in multiplayer (engine choice:
+the original has no other player's outposts), the other factions' outposts where the player's faction holds a house, owned or rented
+(`TownLookup.HeldOutposts`, the gates' rule; looked for once a game second; in `OwnedTowns` with their own number, name box and tick disabled); Enter or losing the focus renames
   (`RenameTown`; an empty name is ignored, engine choice; the handler drops control characters and cuts at 2048, what the box's MyGUI default lets
   through: `OutpostNameEditBox` in `Kenshi_MainPanel.layout` sets no `MaxTextLength`, **Verified** against the layout); the tick sends `SetTownPublic`; both only for the player's own outposts
   (`PlayerTown.Public`, saved as `public`), and a placed town of the player's faction through its twin
@@ -714,12 +747,15 @@ also finds `MessagesTextBox`). The tag replaces the `Kenshi_EditBoxStandardText`
 character, test `FUN_1407916d0`), the conversation window's NPC line (`140674170`, ML_NORMAL), the player's chosen reply (`140683df0`, the player character's name or
 "Player", ML_PLAYER) and each MessageRoller message (`140724a20`, empty owner, ML_SYSTEM).
 
-**Observed** (Steam 1.0.68 `14049a130` and MyGUI 3.2.2 `EditBox::setCaption`): the visible Dialogue tab refreshes when new lines arrive.
-Replacing the caption moves the cursor to the end of the text and scrolls it into view.
+**Verified** (harness, 1.0.65, a town fight: the tab scrolled to its top, new lines arrived, the view was back on the newest line): new lines move the
+visible Dialogue tab to the newest one, wherever the player had scrolled. **Observed** (Steam 1.0.68 `14049a130` and MyGUI 3.2.2 `EditBox::setCaption`): the
+visible tab refreshes when new lines arrive, and replacing the caption moves the cursor to the end of the text and scrolls it into view.
 
 Meitou: `World.Said` from `DialogueSystem` (bubble lines, conversation lines, replies) → `DialogueLog.LogMessage`, each line tagged with its colour (ML_NORMAL is
 the kit's Main colour in the Meitou mode, for its dark panel); notices log as ML_SYSTEM without the `[`. The newest 200 lines are kept; not saved.
-The tab scrolls to the newest line when it shows an updated log. Manual scrolling holds its position between updates.
+The Faithful UI's tab scrolls to the newest line when it shows an updated log, as the original; manual scrolling holds its position between updates.
+The Meitou UI's tab (`OverviewDialogueTab`), like its chat history, follows the newest line only while scrolled to the end; scrolled back, the lines in view
+stay put, also when the oldest are dropped (`LogScrollFollow`).
 
 ### Inline colour tags
 
@@ -748,7 +784,7 @@ not through the order dispatcher: no `Right_Click`) and `Prospect_Click` is post
     normalised), negative when the facing's x is below 0. **Verified** (disassembly); the class and field names KenshiLib 1ce4a16 (**Observed**).
 - The close button hides the window; hiding frees the rows (`FUN_14048d780`).
 
-Meitou: `ProspectOrder` makes `CharacterTask.Prospect` ([simulation](../simulation.md#prospecting)); the window is the faithful screen `prospect` in both UI modes; the report carries the wind and the map, the marker follows the camera's pivot and heading every frame.
+Meitou: `ProspectOrder` makes `CharacterTask.Prospect` ([simulation](../simulation.md#prospecting)); the window is the faithful screen `prospect` in both UI modes; the report carries the wind and the map, the marker follows the camera's pivot and heading every frame. The results window opens on the seat that ordered the prospecting.
 
 ### Selected building
 
@@ -1096,7 +1132,9 @@ Character main-grid alignment (**Verified**, `FUN_14014eee0`): after setting sec
 top and `InventoryMainTitle` together. The character frame keeps its layout size. Meitou applies this before drawing the cells, including pinned
 and looted character windows; resizing the grid downwards alone can otherwise overlap ARRANGE.
 Meitou resolves the horizontal layout fractions on a canvas at least 2048 px wide per 1080 lines for humanoids and 1920 px for animals, keeping
-the equipment columns wide enough for their height-scaled cells at narrow aspect ratios.
+the equipment columns wide enough for their height-scaled cells at narrow aspect ratios. When an animal's `main` grid is open and larger than
+the stock `Kenshi_InventoryAnimalWindow` slot (such as a Cleanser Unit's 18 × 18 grid), `InventoryGeometry.FitAnimal` grows the frame by the
+positive overhang and widens `MainSectionName` to centre over it.
 
 `Kenshi_InventoryResearchWindow` (**Verified**, layout read): `ResearchButton` "SHOW RESEARCH" over `backpack_content`, `ArrangeButton` "ARRANGE" under it
 (HCenter Bottom). Meitou: ARRANGE arranges the bench's grid as an inventory's (`ArrangeMachine`, `InventoryCommands.Arrange`; #639).
@@ -1168,7 +1206,8 @@ open ([Meitou fix](../optional-fixes.md#two-storage-windows-at-once-1590)). Open
 moves. Every inventory window is entered in the manager's link table when made (`FUN_1406e5260` → `FUN_14070f2a0`; an order then sets the pair's trade and take/put flags), and a right click on an item moves it
 to the first other window in that table, that window's bag first (`FUN_140714a20` → `FUN_14070dcd0`, the move `FUN_140713d20`). The table
 is a tree keyed by the window's address, so with three windows of different owners open the partner is not fixed. Meitou (`WorldMap`): an
-item of the inventory goes to the shown (target) window, one of a machine window to the inventory. Esc (`FUN_140917120`): with an inventory window, the prospecting window, the options panel or the overview shown, one press closes every
+item of the inventory goes to the shown (target) window, one of a machine or loot window to the inventory, or while it is closed to the
+pinned window on top (`WorldMap.WindowPartner`, #2915). Esc (`FUN_140917120`): with an inventory window, the prospecting window, the options panel or the overview shown, one press closes every
 inventory window (`FUN_1406e5740`) and hides the options, prospecting and in-game New Game panels (with its advanced options), and no game menu
 opens. **Observed** with the harness (1.0.65, 1920 x 1080, 2026-11-17): Esc with only the overview open closes it and opens no menu; Esc with
 the inventory and the overview, or the inventory and the stats window, closes both in one press, and the next Esc opens the game menu; Esc
@@ -1229,7 +1268,11 @@ interface scale.
 
 **Levels and Next Level** (**Verified** decompile): a row's value is `floorf(stat × character vfunc 0x398)` (`FUN_1408aaa10`), the bar and its
 `{1,num}%` the fraction `stat - floorf(stat)` (`FUN_1408ab4d0`); both read the raw stat (`FUN_140884ac0` with flag 1, no injury factor). So
-the number only rises when the bar fills.
+the number only rises when the bar fills. No row shows a bonus, a penalty or their sources, and no row has a tooltip (**Verified**: no tooltip in
+`Kenshi_StatsWindow.layout` or the row code `FUN_1408b9ef0`; **Observed** in the original 1.0.65 via kh: pointing at Melee attack only fills the
+description; the HUD's Attack line shows its tooltip rows). The sources are the HUD stat lines' tooltips
+([HUD stats panel](#4-hud-mainbargui)). Meitou UI's window (`MeitouStatsWindow`) adds the effective change beside each level, and a stat with
+a HUD line shows that line's tooltip.
 
 **Stats Affected numbers** (**Verified** decompile of `FUN_1408b1250`, one branch per stat; constants from the loader `FUN_14086b2b0`, which writes them as floats from
 `0x142133dd0`): the left panel is a DataPanel of label/value rows, `Stats Affected:` and `Ways To Train:` in Main, each row label "-" + the text; most rows have no value.
@@ -1244,8 +1287,8 @@ and `Wound deterioration speed:` lerp(t, `degeneration mult 1`, `degeneration mu
 run value V (`FUN_140883db0`, units per second, no unit), `Current run speed:` (int) CharStats `+0x17c`, `Athletics XP bonus:` (int)(`FUN_1408c5ec0`(stats, `+0x17c`) × 100) `%`.
 Swimming (0x17) `Max swim speed:` / `Current swim speed:` (int) `FUN_140883e30` / `FUN_140885eb0`. The other skills, from the effective level L (`FUN_140884ac0`) through `FUN_140889990`: the work rate R = lerp(L/100, 0.5, 1.4) (`FUN_1408852a0`, unclamped) as `{1,num,p=2}x`
 for Assassination `Stealthy knock-outs:`, Engineering `Building things:` / `Repairing things:`, Science `Research rate:`, Labouring `Mining:` / `Using machinery:`, Farming
-`Harvesting speed:`, Cooking `Cooking:` and the smiths' `Crafting weapons / armour / crossbows / crossbow bolts (speed):`; Medic (9) `First aid skills:` lerp(L/100, 1, 15) x
-`medic speed mult` (constant 0x16) as `{1,num,p=2}x`; Turrets (0xb) and Crossbows (0x23) `Accuracy:` and `Rate of fire:` both (int)((L + perception (0x18)) x 0.005 x 100) `%`
+`Harvesting speed:`, Cooking `Cooking:` and the smiths' `Crafting weapons / armour / crossbows / crossbow bolts (speed):`; Medic (9) `First aid skills:` lerp(raw `+0x98`/100, 1, 15) x
+`medic speed mult` (constant 0x16, raw Medic with no `FUN_1406457e0` multiplier, **Verified** `FUN_140889990`) as `{1,num,p=2}x`; Turrets (0xb) and Crossbows (0x23) `Accuracy:` and `Rate of fire:` both (int)((L + perception (0x18)) x 0.005 x 100) `%`
 (`FUN_140435160`); stat 0x24 `Friendly fire avoidance:` (int)(min(L x 0.015, 1) x 100) `%` (`FUN_140440300`); Farming `Harvesting yield:` (int)(clamp(lerp(L/100, 0.5, 2), 0,
 1) x 100) `%` (the farm curve `FUN_1400e40a0` without a farm); Martial Arts `Affects damage` the fists' damage as Strength's; `Weapon quality:` "[" + the name of the
 `PLAYER_WEAPONS` `weapon models` entry with the highest v0 above 0 and at or below L, else `913-gamedata.base`'s + "]" (`FUN_1408b0f90`); `Armour quality:` / `Crossbow quality:`
@@ -1335,11 +1378,10 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   item is used up; with none: "You already know all these locations, no new information can be learned." and it stays. Never camps or nests. Its
   tooltip (`1407b4e50`) runs the same pick: "[Right-click to learn new map locations]", "Towns:" and the names (a count for repeats), or "[Location
   already known]". The original seeds the draws from the item instance; Meitou from the world seed and the MAP_ITEM record. Multiplayer's
-  [Learn in place](loot-recovery.md#learn-in-place) reads a map in any window and keeps it.
-- **Tooltip** (`14048fd10`, `140922e60`; [Tooltips](#tooltips), type 4): only an explored town or camp, in the Overview's `ToolTip` (`Kenshi_GenericTextBoxSkin`): the name, "Faction:"
-  name, "Relations:" the player faction's relation, then population rows ("Residents max:", "Actual Num Residents:", "Roaming currentMax/desiredMax:",
-  "Roaming Population:", "Num Roaming Squads:", "???" when the manager has no numbers) and, for towns, "Residents:" with a line per resident faction and
-  "Hostile Occupiers:". Meitou shows the first three rows only.
+  [Learn in place](loot-recovery.md#learn-in-place) reads a map in any window and keeps it; a faction reads each MAP_ITEM there once, every copy
+  of it (read again, it reveals nothing and its tooltip says "[Location already known]"), as a learned blueprint, where the original's map is
+  used up by its read.
+- **Tooltip** (`14048fd10`, `140922e60`, `1408f9c50`; [Tooltips](#tooltips), type 4): only an explored town or camp, in the Overview's `ToolTip` (`Kenshi_GenericTextBoxSkin`): the name (`#492620`), "Faction:" (`#492620`) and faction name, "Relations:" and the player faction's relation, then five population rows (`FUN_1408f9c50`, **Verified**): "Residents max:" (`{pop}/{popd}`, or `???/???` before `started`), "Actual Num Residents:" (pool 1 living/kept count `FUN_1408f6a40`, or `???` before `started`), "Roaming currentMax/desiredMax:" (`{(int)pop2}/{popd2}`), "Roaming Population:" (pool 2 living/kept count), and "Num Roaming Squads:" (pool 2 platoon count); when `ded` is set, the first three rows' values become upper-case `tr("Dead")` in `#59231a`. For towns (type `0xd`, not nests `0x55`): "Residents:" (`#492620`) with a `-<faction>` line per resident faction (`Town + 0xe8`, filled by building housing `FUN_14092e4b0` / `FUN_14057f820`, bar squads `FUN_1409fcd20` and player-owned houses `FUN_14059bbd0`), and when the town has hostile occupiers (`Town + 0x128`), "Hostile Occupiers:" (`#59231a`) with a `-<squad>` line per occupier (`???` for an unresolved handle). Meitou publishes all of these once a second (`MapPlacePopulations`, `WorldSnapshot.MapPlacePopulations`) and renders them in both Faithful and Meitou UI (`WorldMap.PlaceTooltip`).
 - **Roads:** `1404931d0` would draw the level's road network (`4-roadlist`) as polylines (hidden roads `#a0a0a0`), but its only caller `1404939f0` is
   never referenced in the exe: the base game shows no roads (**Verified**, xrefs and a raw pointer scan). Meitou draws none.
 - **Unknown:** where `NewDiscovered` sits on the marker (Meitou: the top-right corner, half size).
@@ -1374,9 +1416,10 @@ unless marked; Meitou: `FactionWindow`.
     VICTORY: the campaign's `display name` (CampaignInstance slot 8, `FUN_1409d4af0`; "" when unset, never the record's name) in `#492620`, then `Target:` with `#afa68b` {target faction name}`- `{target's name, or `???` when it does not resolve}, then a spacer. Per queued request
     (the player filter is not applied here): its campaign's `display name` and the time until it starts, both `#444444`. Times (`TimeOfDay::getTotalTimeString` `FUN_1407a6940`):
     negative `Expired`, above 24 h `{1,num} Days, {2,num}hrs`, above 1 h `{1,num}hrs`, else `{1,num} mins`; days `floor(h/24)` with `(uint)h % 24` hours, hours `floor(h)`, minutes `floor(h x 60)` (**Verified**, decompiled `FUN_1407a6940`).
-- Meitou: the name box takes typing; accepting it (Enter) or losing the key focus sends `RenameFactionCommand`, which takes a name no other faction of the data has; a taken name opens the original's box instead (`FUN_140742130` with button mask 1, its first button "Ok", `PlayerInterface.MessageBox`), and the simulation still posts "This faction name already exists" for one the UI did not catch (there is no empty-name test in the handler (**Verified**, `FUN_1404923d0` goes from the equal-name test straight to the name lookup), so an empty name is accepted; the 64-character cap is an engine choice). The name is `PlayerState.FactionName` (null = the data's "Nameless"), saved as the CAMERA `pfaction name`, the player platoons' faction name and read back on load when it differs from the data's; the GAMESTATE_FACTION record's own name is not rewritten. The lines for every faction met but the player's, the `not real` ones and the template, sorted
+- Meitou: the name box takes typing; accepting it (Enter) or losing the key focus sends `RenameFactionCommand`, which takes a name no other faction of the data has; a taken name opens the original's box instead (`FUN_140742130` with button mask 1, its first button "Ok", `PlayerInterface.MessageBox`), and the simulation still posts "This faction name already exists" for one the UI did not catch (there is no empty-name test in the handler (**Verified**, `FUN_1404923d0` goes from the equal-name test straight to the name lookup), so the original accepts an empty name. Meitou limits names to 64 characters and applies the [naming rules](../launch-options.md)). The name is `PlayerState.FactionName` (null = the data's "Nameless"), saved as the CAMERA `pfaction name`, the player platoons' faction name and read back on load when it differs from the data's; the GAMESTATE_FACTION record's own name is not rewritten. The lines for every faction met but the player's, the `not real` ones and the template, sorted
   ignoring case, rebuilt each frame on the view's Client, line height from the layout's 0.0222 of the screen; the info rows from 0.03 of the panel down: the contracts
-  `World.ActiveContracts` (one entry per hired squad, its package being the squad's), the Upcoming Events heading and `PopulationSystem.UpcomingEvents` (Meitou's phase 2 stands for RETREATING and VICTORY).
+  `World.ActiveContracts` (one entry per hired squad whose employer, target or mission town belongs to the viewing faction), the Upcoming Events heading and `PopulationSystem.UpcomingEvents` (Meitou's phase 2 stands for RETREATING and VICTORY; with several human
+  factions, queued campaigns aimed at another one and faction headings with nothing under them are left out, engine rule).
 
 ### Research tab
 
@@ -1450,7 +1493,10 @@ A drop is ignored if jobs were added, removed or reordered during the drag, incl
 `CraftQueue` is an
 ItemBox of the bench's queue (building `+0x498` deque, filled by `FUN_1402b5ca0`, the ITEMS click `FUN_1402b9770` and the save loader); its tooltip callback `FUN_1402be650` sets the hovered index
 and calls `FUN_1402bcf60`, which writes into `QueueDescriptionPanel2` (the ingredients and the item's own tooltip rows come from `FUN_1402b6b40`, Panel 1 and 2). A hovered ITEMS row
-has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24):
+has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24). It is the row's mouse-move handler
+(`FUN_1402be110` binds it), and nothing clears it when the pointer leaves: the last hovered row's description stays until another row is
+hovered or a queued craft's replaces it. Meitou: hovering a row focuses it (`ProductionWindows.HoverCraftRow`), hovering a queued craft drops
+the focus, in both UI modes (#2950).
 - It makes the item the row crafts with the item factory (`FUN_140580750`): armour at the quality `FUN_14082e6b0` gives level 40 with no critical (Standard),
   everything else at 0; a weapon of the row's model (user strings `id` / `id2`, the `PLAYER_WEAPONS` manufacturer). Panel 2 gets `Estimated Craft Time:` (the
   item's hours, vfunc `0x328`, truncated; "{1,num} hr" / "{1,num} hrs"), then for armour (type 3) `-Materials Cost:` (`FUN_1402b7800`: `total coverage` x 0.01)
@@ -1502,7 +1548,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   `Kenshi_SquadsPanel_PortraitCharacter` cell per member: cells keep their size, as many to a row as fit, filled in rows, and a box whose rows
   do not fit gets a scroll bar inside it (**Observed**, 1.0.68 at 1680 x 1050: a squad of 25 showed rows of 9, 9 and 7 with the box's scroll
   bar; Meitou scrolls a row a wheel step). `FactionSizeText`: Meitou shows the faction's count
-  against `max faction size`.
+  against `max faction size`, on a server against the server's cap for the faction ([simulation](../simulation.md), "Caps").
 - The constructors pass the translated captions through a locale transform taken to be upper-casing (the box's "Delete" matches its layout's "DELETE"; not seen in a run): `NewSquadButton` "ADD SQUAD", `lbSquadsDismiss` "DISMISS" (the layout's
   "NEW SQUAD" / "DRAG HERE TO DISMISS" are replaced).
 - ADD SQUAD (`FUN_140491b50`): below `max squads` boxes a new empty platoon of "blank squad" at the player interface's node position (`FUN_1407f4910`; Meitou:
@@ -1522,7 +1568,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   The faction change (Character slot 20 `FUN_1405cbac0` → `FUN_14050a9d0`) empties the goal lists; the job list goes (`FUN_140507280`) and the plan is
   emptied (`FUN_14050d1b0` on `+0x300`); nothing empties the order deque, so its orders stay, the front planned again (**Verified**, `FUN_14048fa30`).
   Recruiting (DA 3 / 18, `FUN_1407ff8b0`) changes the faction through the same vfunc `0xa0` and drops the jobs (`FUN_140507280`): its goals go, its orders stay (**Verified**, `FUN_1407ff8b0`).
-- Meitou: a portrait clicked without dragging selects the character (engine choice); a box is dragged by its frame. The installed
+- Meitou: a portrait clicked without dragging selects the character (engine choice; Shift toggles, as the squad bar's); a box is dragged by its frame. The installed
   `Kenshi_SquadBox.layout` sets `NeedMouse=false` and `InheritsPick=true` on the cell root (**Observed**). Meitou makes the arranged frame
   pickable beneath its child controls.
 - **Observed** (installed `Kenshi_OverviewWindow.layout`, `kenshi_templates.xml`): `DismissCharPanel` expands to a transparent `PanelEmpty` ItemBox;
@@ -1537,7 +1583,8 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   cell with room, refused when none). A turned item (`ItemInstance.Rotated`) has its footprint's sides swapped and its icon drawn turned
   clockwise; square items do not turn. Only the grids hold turned items (`main` of a character, stock, storage or container, and
   `backpack_content`): any other section sets the item upright, and an item put back from the mouse lies as it did when lifted. Saved as bool
-  `meitou rotated` ([save.md](../formats/save.md#zone-files)).
+  `meitou rotated` ([save.md](../formats/save.md#zone-files)). In multiplayer the host sets [Item rotation](../native-ui.md) for everyone.
+  Turning it off prevents new rotations and leaves saved orientations intact.
 - **Holding an item** (**Observed**, Ghidra decompile of `kenshi_x64.exe`; one item on the mouse at a time, `MouseInventory` `FUN_14070e640`):
   - Input: the item sections hook only pressed (`FUN_140716800`) and released (`FUN_1407169a0`); no double click, no inventory keys, no quantity dialog. Shift = `DAT_142133449`,
     Ctrl = `DAT_142133448` (key flags `FUN_14082b010`).
@@ -1580,6 +1627,11 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     dragged onto the ground go back to his loot window while the looter's own pants drop (**Observed**, original 1.0.65 via KenshiHarness). Meitou, with Drop from loot (Advanced settings, `World.DropFromLoot`, on): an
     open character loot window drops too, after the pickpocket roll as a take, marking the theft and butchering a downed body whose death item is
     dropped (`HeldItems.DropHeldItem`); off, as the game.
+    Where it lands (**Verified**, decompile): the window's owner drops it (`RootObject::dropItem`, vfunc `0x38`; so does the way back to its origin, `FUN_14070d860`, when nothing takes it): a building's machine or
+    container (`UseableStuff::dropItem` `FUN_14054e630`) at its own origin, at the floor's height under the origin raised 30, plus 1, unrotated,
+    so a crop dragged out of a farm lies in the middle of the field. Meitou (`HeldItems.DropSpot`): a building's window (a player's, a town's
+    container, seat or work building, a rock, a training dummy) at `ConstructionSystem.ItemSpot` of its origin; a character's, a bag's on the
+    ground or a mod's container a little ahead of the character's feet; either turned at random (engine choices).
   - Closing its window (**Verified**, decompile: the window removal `FUN_1406e53d0` returns the held item through `FUN_14070dbd0` when the removed window is `MouseInventory+0x68`, its source): the item goes back to its origin; other open windows do not keep it. **Observed** (#1482, the reporter's video of the original): an item lifted from the inventory goes back when the inventory closes, one lifted from a copper node's window stays on the mouse. Meitou: `InventoryWindows.ValidateInventoryDrag`, the source being any open window showing its owner.
   - Back to origin (`FUN_14070d860`): its old cell if still free, else auto-added to that inventory, else that inventory is arranged and it is tried again, else it is dropped on the ground.
     For a live animal the auto-add leaves its shut grid out: Raw Meat swapped out of a pack beast's Garru Backpack and sent back with Esc, its cell now taken, goes into a free
@@ -1597,6 +1649,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     section (unless flagged) is emptied and re-added by auto-add (partial stacks merge) in a sorted order, pass 1 by the longest footprint side, pass 2 by area, pass 3 by width, all
     descending; the first pass where everything fits wins, else the old positions are restored. Each window's button arranges only the inventory that window shows (its
     vtable `+0x70`): the pocket window's ARRANGE leaves the worn bag alone and the bag window's leaves the pockets (**Observed**: decompile, and vanilla per #524).
+    The handler tests no owner (**Verified**, `FUN_14070f740` decompile). Meitou (engine choice): ARRANGE is enabled in every character window that shows one of the viewer's
+    own characters (`InventoryWindows.BindArrangeButton`): the inventory, a pinned one, the loot window and both bags, so a Trade with a squad mate arranges either side (#3030);
+    a stranger's or a body's inventory keeps it disabled, as the simulation arranges only the seat's own characters.
   - Loading a saved inventory (`FUN_14074c0e0`, **Verified** by decompile; the INVENTORY_STATE's items in file order): each item is looked up by its `section` name; it goes to its saved `inventory x` / `inventory y`
     only if the section exists and accepts it (`FUN_14074bc30`: an owned section asks the `RaceLimiter`, so a worn item the wearer's race may not wear is refused and auto-added; **Observed** in 1.0.68, #704: a Small Backpack worn by a bonedog loads into its main grid with its contents), the footprint lies inside the section's width and height and `FUN_1407466f0` finds no item of that section overlapping it. Otherwise it is
     auto-added to the inventory (`FUN_140745c80` to `FUN_14074bd20`: the sections that accept it, the backpack's last, each by `FUN_14074c8b0`), and when nothing has room it is not added (lost). No saved
@@ -1649,6 +1704,8 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   someone else after pinning opens their inventory after the existing windows; one window per character (**Verified**: the window manager keeps its open windows in a table keyed by the character; toggle_inventory `FUN_140724980` -> `FUN_1406e6f10` closes the window the key already has, the selection hook `FUN_1406e8ff0` raises the existing window and closes the old unpinned one), so selecting a pinned character raises their window and closes the inventory window of the previous lead, and I on a pinned character closes their window; unpinning gives the window back to the selection (closes it when
   the inventory is already open); a pinned window has its own bag window (OPEN BAG; a bag open when pinning stays open beside it) but no limbs window. A pinned window can still be dragged (**Observed** by the owner). A right click moves the item to the other character's window as below; with several open, Meitou picks the one on top (engine choice). The snapshot carries every pinned character's grid (`ShowInventoryCommand`).
   Esc while trading closes the trader and the character's windows in one press, whichever was clicked last (engine choice, as for loot).
+  In Meitou, selecting the squad mate already shown in a Trade window hides the linked inventory until another character is selected
+  (`TradeWindows.SyncLootSelection`, #3184).
   With a loot or container window open, the inventory window shows its looter while that one is selected, else the lead selected character. The original shows the lead even when another selected member looted (**Observed** by a player, #389); Meitou's choice keeps the looter's items beside the loot (`InventoryWindows.InventoryOwner`). Selecting another character with the window open keeps the target open and shows the new one, and right-click and drag move items both ways between the two, with no reach test (**Observed** in the original 1.0.68: a squad mate's trade window, then another member's portrait, the member far from the target); Meitou: the looter's crime and steal rolls still apply to a take (`TakeLootItem.Receiver`, `PutLootItem`).
   The data panel is the same for every character window, the loot window and a pinned one (**Verified**: the window update `FUN_14070f3c0` calls the owner object's slot 40 (+0x140, `Character::vftable`, `FUN_1405d4260`, mask 0xf) with the window's DatapanelGUI, created by the layout `FUN_14014eee0` as `Character_Inventory:<name>` / `FUN_14014f570` for animals; the title is the owner's name). Meitou fills it for `inventory`, pinned and `loot` alike; the burden word of a body comes from the grid's `Burden` (a body has no HUD view).
   **Which lines** (**Verified**, `FUN_1405d4260` disassembly, mask 0xf = 0x1405d42ef..0x1405d7455; status object S = Character slot 14 (`+0x70`), S+0 slave state): every character: `Total Weight:` and the burden row (blank label, value `-Weightless` ... `-Overloaded`, thresholds above). Then the character's faction (slot 11, `+0x58`): **not the player's** (faction `+0x250` null): only the trader lines when the character is a trader (`Money:`, `Merchant Info:`, `Prices:`, `Buys Stolen Goods`; Meitou: not built) and the panel ends, so a looted body or a stranger shows weight and burden only. **The player's faction**:
@@ -1694,7 +1751,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       worn gear is its equipment slot, and only if none takes it any general grid section (type 7); then `RClickAutoTrade` (`Sell_Item` for a sale) is posted. Shift (**Verified**: scancodes 0x2a / 0x36 set `DAT_142133449`) repeats the move until one fails, so the whole stack. Failures use the codes of the
       messages below (no room, can't afford). Into another owner's character (`FUN_14070dcd0`): its open bag window first, then its character window when the bag has no room; sections of the
       item's slot type first (the owner tag, **Observed** in the disassembly of the lift `FUN_140713d20` and the drop `FUN_140715560`; each inventory window is registered (`FUN_14070f2a0`) with a flag "owned by the player's faction" (`Faction+0x250`). An unowned item crossing a non-player window takes that window's owner as its proper owner (slot 0x348); an owned item crossing into the window of its owner, or of a member of the owner's faction, has the owner cleared (`setProperOwner` slot 0x2b0 with an empty handle). In a trade, an equipped item of a non-player owner does not lift: "That's not for sale." (code 0xc)), then general sections other than `out`.
-    - *Money is never split* (**Verified**, `FUN_140713d20`: the one-unit split `FUN_14057c030` is skipped for item function 14 at `+0x124`, as for a stack of 1): a right click on cats moves the whole stack to the other window with or without Shift, and into the player's window it becomes cats (`FUN_14075f700`, the item is removed). A drag differs (**Verified**, `FUN_1407139a0` has no money case): one unit is lifted unless Shift / Ctrl. Meitou: `InventoryCommands.ClickCount` makes a right click's count 0 for money (loot, container, storage).
+    - *Money is never split* (**Verified**, `FUN_140713d20`: the one-unit split `FUN_14057c030` is skipped for item function 14 at `+0x124`, as for a stack of 1): a right click on cats moves the whole stack to the other window with or without Shift, and into the player's window it becomes cats (`FUN_14075f700`, the item is removed; the move tests only that the target window is registered as the player's faction's, whatever window it came from, so cats right-clicked out of a container or a storage become cats too). A drag differs (**Verified**, `FUN_1407139a0` has no money case): one unit is lifted unless Shift / Ctrl. Meitou: `InventoryCommands.ClickCount` makes a right click's count 0 for money (loot, container, storage); `PlayerSystem.CashTaken` turns money a player's character takes into cats (out of a loot, a container or a machine's storage, into its own window or a squadmate's).
     - *Own windows only* (owner of the player's faction): a blueprint (RESEARCH-type item) is learned and used up ("Research already known" / "Failed to learn from blueprint: Technology
       requirements not met"); a MAP_ITEM reveals its places ("{1,num} location(s) added to the map." and used up, else "You already know all these locations, no new information can be
       learned."); money (item function 14) gives "{1,num} cats added." and is removed (money moved across a player / non-player window boundary converts the same way). Otherwise inside its own
@@ -1746,7 +1803,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       `combat attk bonus` and `combat def bonus` match and are non-zero; else separate Melee attack bonus and Melee defence bonus; both zeroed for slot 6 legs),
       Martial arts bonus (`unarmed bonus`), Perception bonus (`perception bonus`); integer bonuses carry a leading `+` when positive (`FUN_14079f650`).
     - Then a blank row and the record's `description`; for an item with a `crafter` (save key, written only when set) a blank row, `[Crafted by X]` and "High quality
-      armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". The light, medium and cloth
+      armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". Meitou, in a
+      multiplayer game: crafting stamps the smith's clan and its players on the gear (`CraftSignature`; save keys `meitou crafter clan`/`players`),
+      a line `Player: {1}` / `Players: {1}` follows the heading (weapons too) and the sentence names that clan, not the viewer's. The light, medium and cloth
       tables were read from the exe but not compared in game. Meitou: combat
       (`CharacterAssembly.MakeFighter`) and trade prices (`Market`) still read armour's `quality`, not its `level`. Weapons, food and tools have no stat lines yet.
   - **Crossbow** (`FUN_1407b0750`, the Crossbow item's first tooltip function; **Verified** rows, labels and number formats in the decompile; units read from the exe's constants: `s`, `m`, `m/s`, `x`):
@@ -1762,7 +1821,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   `Stolen goods?` / `No problem!` in Good; otherwise `Fencing chance:` too (the branch falls through, **Verified** in the decompile). Meitou (`TradeSystem.Publish`, `TradeItemView.FenceChance`): `Fencing chance:` for every stolen
   good the shop rolls on (`TradeSystem.Fences`), whoever it was stolen from, with the roll's own odds shown capped at 100% (the original prints `int(odds x 100)`, so 110% for a good nobody looks for); `Stolen goods?` when the shop does not roll. Differences left
   (**Observed**): the original prints a chance for an owner of the trader's faction even when its squad does not roll, and prints nothing for an owner whose faction has `+0x250` set; Meitou follows the roll. Stealing from a stock shows `Stealing chance:`; illegal goods
-  checked first, against the culture of the trader's faction: `ILLEGAL GOODS!` / `NO!` (`DAT_141707808`) in Bad, or for a trader with `+0xed` (buys illegal) `Illegal goods?` / `No problem!` in Good (**Verified**, decompiled; whose faction is read is **Observed**). Meitou reads the trader's town's faction, as the sale check.
+  checked first, against the culture of the trader's faction: `ILLEGAL GOODS!` / `NO!` (`DAT_141707808`) in Bad, or for a trader with `+0xed` (buys illegal) `Illegal goods?` / `No problem!` in Good (**Verified**, decompiled; whose faction is read is **Observed**). Meitou shows the same answer on hover and drag, using the town faction as the sale does.
 - **Stealing chance** (**Observed**, `FUN_140712920` per open inventory window, `FUN_1407138b0`): for the item under the mouse in a window (not its `outside`
   section) whose partner window (the opener's, `FUN_14070dcd0`) would steal it (`FUN_140711740`: not a CAMPING building, not the player's own; its
   character branch, vtable `+0x248` and `FUN_1405cb320`), `Stealing chance:` and `{1,num}%` of the steal chance `FUN_1407944d0`(opener,
@@ -1821,10 +1880,10 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     (rtticons.hlsl, rtticons.material, FUN_140846060, FUN_140841a50, **Verified** in the source and decompile; fitted against 22 saved pictures with a CPU model, mean error 3.4/255).
   - **Meitou's order** (`ItemIcons.Choose`): a drawn kind takes the game's saved picture of exactly that item, material and colour (`ItemIcons.ColourOf`, below), then a mod's picture of that name (`ItemIconFiles.ModIconFolders`; also with the
     `icons` switch on Meitou, a mod's picture being drawn by its author), then Meitou's own saved one
-    (`%LOCALAPPDATA%\Meitou\icons`, same names, emptied when its `version` file is not `GameHost.IconVersion`; an item without a material of its own is named by its first), else is drawn by `CharacterRenderer`
+    (`%LOCALAPPDATA%\Meitou\icons`, same names, emptied when its `version` file is not `ItemIconFiles.IconVersion`; an item without a material of its own is named by its first), else is drawn by `CharacterRenderer`
     (below); the other kinds take their static file, else `default_icon.png`; with nothing (or while the picture loads), the cell shows the item's name.
   - **Meitou's drawing** (`CharacterRenderer.Icons.cs`, `ItemIconStyle`): the item's mesh through the character shader's item mode with the lighting above (a negative `FogDistance` in the view
-    constants selects it), into its own UNORM texture, drawn each frame until the textures it uses are resident, then kept (rows bottom first like every target: shown with `ImageFlipV`).
+    constants selects it), into its own UNORM texture, drawn each frame until the textures it uses are resident at full quality (each asked for at its finest: mip streaming may hold a coarse image for a distant wearer), then kept (rows bottom first like every target: shown with `ImageFlipV`).
     The mesh is read on a worker with its full level only (`CharacterContent.IconMeshReady`); up to 16 icons (4 supersampled) draw
     and 8 upload a frame; one that gives up waiting for its textures is drawn plainly from then on. The final drawing is read back without stalling (`ReadbackBuffer`) and written as a PNG on a worker (`CharacterRenderer.IconSaveDirectory`).
     The game writes its pictures into the install; Meitou leaves the install alone.
@@ -2046,7 +2105,7 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
 - **Meitou item rows:** name and stack count, armour's `Faction Uniform:` row (`ItemInstance.Uniform`), `Buyback` while moving the item back would undo a transfer of the open trade (` ({1,num})` after it with those units when the stack holds more), the grade line right under it (a weapon's model name in the `ItemGrade` colour of its `level`'s grade, armour's / crossbow's / prosthetic's `{n} Grade`; a brief tooltip puts the model before the name instead), the kind markers (`[Ammunition]`, `[Research Artifact]`, `[Unique]`, `[Book]`, `[Food]`, `Possibly Edible` with `-Only for:`), food's and special food's `Nutrition` and `Ingredients`, `Stolen from:` with the robbed character's name while that character is in the world, the faction's for a mark naming only a faction (standing for the original's non-character owner), else `Stolen` (a storage's and container's items marked for the owner faction, `HeldItemTheft.OwnerOf`), for a weapon the class, `Cutting damage`, `Blunt damage` (the
   stats' multipliers as two decimals, **Observed** reading), `Blood loss` (the record's bleed multiplier), the signed percent rows (`Armour penetration`, `Damage vs`), the attack, defence and indoors modifiers and the weight in whole kg;
   for armour the weight class; for a prosthetic (`FUN_1407a9080`, **Verified**) its grade (from its `level`), `-Max HP`, `-----STATS-----`, a row per stat multiplier not 1 at that level as int((m - 1) x 100) `+N%` / `N%`, `-Unarmed damage bonus` when not 0 and a `----------------` rule (Buyback and Stolen marks sit after the grade); the weight; `Value` and `Sell value` with the mark-up while trading (none on a buyback price, an exact refund), outside a trade the prices with no trader (no town or culture factor); `Avg. Price` for a trade item and, while trading, its `Price mark-up`; `Charges` and `Quality`
-  as above (quality whenever it is not 1: a new ITEM carries its record's `quality`, **Verified** `FUN_14075faf0` line "quality" read for record type ITEM, default 100 for the other kinds; base-game ITEMs are 1 except 20-100 on some tools and kits); last, every non-armour item's description, and a weapon's model, manufacturer or crafter rows (the model's colour by the six weapon level bands above; Meitou has five grade colours, Specialist and Masterwork share the last); then, Meitou's own, a blank row and the mods line (GreyBright, `RecordModsText`, `GameDatabase.ModsOf`, load order, not the core files or translations): `Mod: {1}` for a record a mod made, `Mod: {1}, changed by: {2}` when other mods change it too, `Base game, changed by: {1}` for a core-file record mods change (a string id ends in its maker's file: `549-gamedata.base` Samurai Boots, which Expanded Vanilla Armor changes, is base game); none for an untouched base-game record. **Not shown (Unknown data or format):**
+  as above (quality whenever it is not 1: a new ITEM carries its record's `quality`, **Verified** `FUN_14075faf0` line "quality" read for record type ITEM, default 100 for the other kinds; base-game ITEMs are 1 except 20-100 on some tools and kits); last, every non-armour item's description, and a weapon's model, manufacturer or crafter rows (the model's colour by the six weapon level bands above; Meitou has five grade colours, Specialist and Masterwork share the last); then, Meitou's own, a blank row and the mods line (GreyBright, `RecordModsText`, `GameDatabase.ModsOf`, load order, not the core files or translations): `Mod: {1}` for a record a mod made, `Mod: {1}, changed by: {2}` when other mods change it too, `Base game, changed by: {1}` for a core-file record mods change (a string id ends in its maker's file: `549-gamedata.base` Samurai Boots, which Expanded Vanilla Armor changes, is base game); none for an untouched base-game record. Interface > Show mod information (`UserConfig.ShowModInformation`, on by default) hides that line. Interface > Item comparison (`UserConfig.ItemComparison`, off by default): hovering an unequipped wearable item whose matching slot is filled shows a second tooltip of that worn item headed `Equipped`. Interface > Comparison deltas (`UserConfig.ItemComparisonDeltas`, on by default) adds the signed difference on each shared number row (`1.20 (+0.15)`), from the stats the rows are built from; green when the hovered item is better for that row, red when worse, no colour on price rows; a price difference shows only when both tooltips use the same prices (plain, or both marked up); weight, accuracy deviation, reload time and required skill treat a lower number as better; indoors bonus and indoors penalty compare as one row; a difference takes the finer of the two rows' decimals and a zero one is left off; a weapon compares the back weapon when it fits the back upright and the back holds one, otherwise the hip weapon when it fits the hip; loot, stock and storage compare against the inventory owner, a viewer's own inventory against that window's character; hovering an item the character already wears shows no comparison, in the trade window too. With the option off, item tooltips and their mod lines stay as they are. **Not shown (Unknown data or format):**
   the grade-scaled skill lines (armour's other rows: `ArmourTooltip`, [Item tooltip](#6-inventory-trade-dialogue-build)).
 - **Backpack rows** (CONTAINER, `FUN_1407aa090`, **Verified** decompile; constants and colour tags from `.rdata`): the name (Title), then ` (` + `empty` + `)` when its inventory
   (vfunc `0x160`) holds no items; `Buyback`, `Stolen`; `-Weight` `{1,num} kg` (#140806 both) of int(vfunc `0x248`, the shared getter of Item `+0x120`): the bag's own weight,
@@ -2129,7 +2188,10 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
     Blood: "Unconscious below {1}, dead at {2}." (`HudView.BloodDownBelow`, -capacity). A vital part: "Vital part. Knocked out when hit below 0,
     down for good below {1}, dead at {2}." (KO point, -M). An arm "If damaged or lost, may prevent certain actions.", a leg "If damaged, may slow
     running or prevent standing.", "Robot limb." before either when robotic, then "Not fatal. Can be cut off below {1}." (-M) when a blow can cut it
-    off (`HealthPartView.Severable`), else "Not fatal."; none on a stump. Hunger (the text tooltip): "Stat penalty below {1}, passes out below {2},
-    starves at 0." (200, `HudView.StarvationKoPoint` x 100), without the middle clause when that point is at or below 0.
+    off (`HealthPartView.Severable`), else "Not fatal."; none on a stump. Under a non-stump part's thresholds, `TooltipRuntime.PartArmour` adds the
+    combined worn armour protecting that part (`HealthPartView.Armour`, from `ArmourStack.ForPart`: overall coverage, expected blunt, cut,
+    cut-efficiency when below 100%, and harpoon resistances with the full-stack maximum in parentheses when partial coverage raises the whole
+    number, plus each covering piece in worn order; "No Armour Coverage" in grey when uncovered on a non-animal). Hunger (the text tooltip): "Stat
+    penalty below {1}, passes out below {2}, starves at 0." (200, `HudView.StarvationKoPoint` x 100), without the middle clause when that point is at or below 0.
 - **Stats line tooltips:** the HUD stats and extended lines' row tooltips are described under [section 4](#4-hud-mainbargui) ("Stat tooltips").
 - **Other users:** the Overview's AI tab options (a Static tooltip in `AIToolTip`), map places (type 4), trade and inventory items.

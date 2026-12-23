@@ -21,6 +21,11 @@ public sealed record LoadoutItem(GameRecord Record)
     public GameRecord? Colour { get; init; }
 
     /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
+
+    /// <summary>
     /// The inventory section it is worn in; null: the one its <c>slot</c> maps to (a code mod's clothing roll names its slot's,
     /// <see cref="ClothingRolls"/>).
     /// </summary>

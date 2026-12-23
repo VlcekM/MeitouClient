@@ -44,14 +44,22 @@ public static class CharacterGenerator
     /// grade a rolled crossbow is made at spreads around it (<see cref="SquadTemplate.CrossbowGradeWeights"/>).
     /// </summary>
     public static Loadout Generate(GameDatabase db, string installRoot, GameRecord record, int seed, bool? female, GameRecord? faction,
-            IReadOnlyList<GameReference>? raceOverride, int crossbowLevels)
+            IReadOnlyList<GameReference>? raceOverride, int crossbowLevels) =>
+        Generate(db, installRoot, record, seed, female, faction, raceOverride, crossbowLevels, allowedRaces: null);
+
+    /// <summary>
+    /// As the 8-argument <c>Generate</c>, with an optional <paramref name="allowedRaces"/> set of RACE string ids that narrows the candidate race
+    /// pool while preserving relative weights, falling back to the normal unfiltered race roll when no candidate matches.
+    /// </summary>
+    public static Loadout Generate(GameDatabase db, string installRoot, GameRecord record, int seed, bool? female, GameRecord? faction,
+            IReadOnlyList<GameReference>? raceOverride, int crossbowLevels, IReadOnlySet<string>? allowedRaces)
     {
         var rng = MsvcRandom.FromSeed(seed ^ Fnv1A(record.StringId)); // different records roll differently for one seed
         var notes = new List<string>();
         GameRecord? character = record.Type == FcsRecordType.Character ? record : null;
 
         var bodyFile = ReadBodyFile(installRoot, character, notes);
-        var race = ChooseRace(db, record, character, faction, raceOverride, bodyFile, rng, notes);
+        var race = ChooseRace(db, record, character, faction, raceOverride, allowedRaces, bodyFile, rng, notes);
         bool isFemale = ChooseGender(race, character, bodyFile, female, rng);
 
         AppearanceFile appearance;
@@ -115,22 +123,19 @@ public static class CharacterGenerator
 
     /// <summary>
     /// The race: <paramref name="record"/> itself when it is a RACE, else the first of the picks below that gives one, else the default race.
+    /// When <paramref name="allowedRaces"/> is non-empty, each candidate pool is first tried narrowed to races in that set; if none match, the
+    /// unfiltered pools run as normal so spawning never fails.
     /// </summary>
     static GameRecord ChooseRace(GameDatabase db, GameRecord record, GameRecord? character, GameRecord? faction,
-            IReadOnlyList<GameReference>? raceOverride, AppearanceFile? bodyFile, MsvcRandom rng, List<string> notes)
+            IReadOnlyList<GameReference>? raceOverride, IReadOnlySet<string>? allowedRaces, AppearanceFile? bodyFile, MsvcRandom rng,
+            List<string> notes)
     {
         // Race (Faction::chooseARace, Verified in outline): the squad template's "race override", else the CHARACTER's "race" list (val0 = relative
         // weight, entries with val0 > 0), else the faction's "races" (Faction::chooseARace reads no body file: the loader fills the chosen race's
         // appearance afterwards), else the body file's race (engine fallback).
-        GameRecord? race = record.Type == FcsRecordType.Race ? record : null;
-        if (race is null && character is not null && raceOverride is { Count: > 0 })
-            race = PickRelative(rng, raceOverride.Where(r => r.Values.Value0 > 0).Select(r => (db.Find(r.TargetStringId), (float)r.Values.Value0)));
-        if (race is null && character is not null)
-            race = PickRelative(rng, RaceCandidates(character).Select(r => (db.Find(r.TargetStringId), (float)Math.Max(r.Values.Value0, 1))));
-        if (race is null && (faction
-                ?? (character?.GetReferences("faction") is { Count: > 0 } own ? db.Find(own[0].TargetStringId) : null)) is { } races)
-            race = PickRelative(rng, races.GetReferences("races").Where(r => r.Values.Value0 > 0).Select(r => (db.Find(r.TargetStringId),
-                    (float)r.Values.Value0)));   // FUN_1407fe270: weight <= 0 never drawn
+        GameRecord? race = record.Type == FcsRecordType.Race
+            ? record
+            : PickRaceFromPools(db, character, faction, raceOverride, allowedRaces, rng);
         if (race is null && bodyFile?.RaceId is { } bodyRace)
             race = db.Find(bodyRace);   // engine fallback where the original has no race at all (it logs an error)
         if (race is null)
@@ -143,9 +148,83 @@ public static class CharacterGenerator
     }
 
     /// <summary>
-    /// The entries of a CHARACTER's own <c>race</c> list the race draw weighs: those with a positive value; when none has one (a mod's list of a
-    /// single race with value 0, #2157), the first entry alone, as <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>) returns it when the list is
-    /// not empty but the weighted draw gets nothing. Empty for a record with no <c>race</c> list.
+    /// The one shared race-pool picker (<paramref name="raceOverride"/>, then the CHARACTER's own <c>race</c> list, then the faction's
+    /// <c>races</c>). Resolves the first non-empty pool first, tries picking narrowed to <paramref name="allowedRaces"/> from that pool, and if no
+    /// candidate in that active pool matches, falls back to the unfiltered pick from that same pool so fixed-race characters and explicit
+    /// <paramref name="raceOverride"/> pools are never bypassed into a lower-priority pool.
+    /// </summary>
+    static GameRecord? PickRaceFromPools(GameDatabase db, GameRecord? character, GameRecord? faction,
+            IReadOnlyList<GameReference>? raceOverride, IReadOnlySet<string>? allowedRaces, MsvcRandom rng)
+    {
+        bool filter = allowedRaces is { Count: > 0 };
+
+        if (character is not null && raceOverride is { Count: > 0 })
+        {
+            if (TryPickFromPool(db, raceOverride, minWeightOne: false, filter ? allowedRaces : null, rng, out var picked))
+                return picked;
+        }
+        if (character is not null)
+        {
+            var candidates = RaceCandidates(character);
+            if (candidates.Count > 0 && TryPickFromPool(db, candidates, minWeightOne: true, filter ? allowedRaces : null, rng, out var picked))
+                return picked;
+        }
+        if ((faction
+                ?? (character?.GetReferences("faction") is { Count: > 0 } own ? db.Find(own[0].TargetStringId) : null)) is { } races)
+        {
+            var factionRaces = races.GetReferences("races");
+            if (factionRaces.Count > 0 && TryPickFromPool(db, factionRaces, minWeightOne: false, filter ? allowedRaces : null, rng, out var picked))
+                return picked;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Rolls the RACE of an ANIMAL_CHARACTER record as the original's <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>, <b>Verified</b>):
+    /// <paramref name="raceOverride"/> when given explicitly (a squad template's <c>race override</c> does not apply to animals, so callers omit it
+    /// for template overrides), else the animal's <c>race</c> list weighted by <c>val0</c> (entries above 0; or entry 0 alone when none is above 0),
+    /// else the faction's <c>races</c>, else Greenlander (<see cref="DefaultRaceId"/>). <paramref name="allowedRaces"/> narrows the active pool when
+    /// any candidate matches.
+    /// </summary>
+    public static GameRecord ChooseAnimalRace(GameDatabase db, GameRecord animal, int seed, GameRecord? faction = null,
+            IReadOnlyList<GameReference>? raceOverride = null, IReadOnlySet<string>? allowedRaces = null)
+    {
+        var rng = MsvcRandom.FromSeed(seed ^ Fnv1A(animal.StringId));
+        return PickRaceFromPools(db, animal, faction, raceOverride, allowedRaces, rng)
+            ?? CharacterAppearance.Find(db, DefaultRaceId, FcsRecordType.Race)
+            ?? throw new KeyNotFoundException($"'{animal.Name}' has no race.");
+    }
+
+    /// <summary>
+    /// Picks from one candidate pool: returns true when the pool has at least one valid race record (selecting from <paramref name="allowedRaces"/>
+    /// when any match, otherwise falling back to the full pool). Returns false only when the pool itself has no valid race records.
+    /// </summary>
+    static bool TryPickFromPool(GameDatabase db, IReadOnlyList<GameReference> pool, bool minWeightOne,
+            IReadOnlySet<string>? allowedRaces, MsvcRandom rng, out GameRecord? picked)
+    {
+        if (allowedRaces is not null)
+        {
+            picked = PickRelative(rng, pool
+                .Where(r => (minWeightOne || r.Values.Value0 > 0) && allowedRaces.Contains(r.TargetStringId))
+                .Select(r => (FindRace(db, r.TargetStringId), (float)(minWeightOne ? Math.Max(r.Values.Value0, 1) : r.Values.Value0))));
+            if (picked is not null) return true;
+        }
+
+        picked = PickRelative(rng, pool
+            .Where(r => minWeightOne || r.Values.Value0 > 0)
+            .Select(r => (FindRace(db, r.TargetStringId), (float)(minWeightOne ? Math.Max(r.Values.Value0, 1) : r.Values.Value0))));
+        return picked is not null;
+    }
+
+    /// <summary>
+    /// The RACE record with id <paramref name="id"/>, or null when missing or of another type (<c>FUN_1409b9400</c> checks type 7).
+    /// </summary>
+    static GameRecord? FindRace(GameDatabase db, string id) => db.Find(id) is { Type: FcsRecordType.Race } race ? race : null;
+
+    /// <summary>
+    /// The entries of a CHARACTER's or ANIMAL_CHARACTER's own <c>race</c> list the race draw weighs: those with a positive value; when none has one
+    /// (a mod's list of a single race with value 0, #2157), the first entry alone, as <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>) returns it
+    /// when the list is not empty but the weighted draw gets nothing. Empty for a record with no <c>race</c> list.
     /// </summary>
     public static IReadOnlyList<GameReference> RaceCandidates(GameRecord character)
     {
@@ -394,6 +473,26 @@ public static class CharacterGenerator
     /// Item quality of an armour grade (ArmourRarity 0–5); other values give 20.
     /// </summary>
     public static int QualityOfGrade(int grade) => grade switch { 0 => 5, 2 => 40, 3 => 60, 4 => 80, 5 => 95, _ => 20 };
+
+    /// <summary>
+    /// Rolls only the equipment of CHARACTER <paramref name="character"/>, for a character that already has the race, gender and look of
+    /// <paramref name="body"/>: the same rolls a new one gets, with <paramref name="seed"/>.
+    /// </summary>
+    public static Loadout RollGear(GameDatabase db, GameRecord character, Loadout body, GameRecord? faction, int seed, int crossbowLevels)
+    {
+        var loadout = new Loadout
+        {
+            Seed = seed,
+            Character = character,
+            Faction = faction,
+            Race = body.Race,
+            Female = body.Female,
+            Appearance = body.Appearance,
+        };
+
+        RollEquipment(db, character, body.Race, MsvcRandom.FromSeed(seed ^ Fnv1A(character.StringId)), loadout, crossbowLevels);
+        return loadout;
+    }
 
     /// <summary>
     /// Rolls the backpack, robot limbs, clothing, crossbow and weapons in that order, then puts a hip weapon before a back one.
@@ -647,9 +746,8 @@ public static class CharacterGenerator
         foreach (var r in character.GetReferences("robot limbs"))
         {
             if (db.Find(r.TargetStringId) is not { Type: FcsRecordType.LimbReplacement } limb) continue;
-            if (r.Values.Value0 >= 0 && (limb.GetReferences("material").Count == 0 || !RaceLimiter.Allows(limb, race, character, LimbSectionOf(limb))))
-                continue;
-            int slot = limb.GetInt("slot") - Gameplay.Bodies.LimbReplacement.FirstSlot;
+            if (r.Values.Value0 >= 0 && !Wearable(limb)) continue;
+            int slot = Gameplay.Bodies.LimbReplacement.LimbSlotOf(limb);
             if ((uint)slot < (uint)options.Length) (options[slot] ??= []).Add((r, r.Values.Value1));
         }
         for (int k = 0; k < options.Length; k++)
@@ -658,6 +756,9 @@ public static class CharacterGenerator
                 continue;
             loadout.Limbs[k] = new LoadoutLimb(2, db.Find(pick.TargetStringId), pick.Values.Value0);
         }
+
+        bool Wearable(GameRecord limb) =>
+            Gameplay.Bodies.LimbReplacement.IsProsthetic(limb) && RaceLimiter.Allows(limb, race, character, LimbSectionOf(limb));
     }
 
     /// <summary>

@@ -66,6 +66,11 @@ public sealed partial class WwisePlayer
         /// The object's own switch values by group id (override the global states for the sounds playing on it).
         /// </summary>
         public readonly Dictionary<uint, uint> Switches = [];
+        /// <summary>
+        /// The host's gain on everything the object plays, dry and sent (<see cref="SetObjectGain"/>; 1: as the banks have it). Written by the host,
+        /// read by the audio thread each block.
+        /// </summary>
+        public volatile float Gain = 1;
 
         /// <summary>
         /// Places the object (any thread).
@@ -106,8 +111,16 @@ public sealed partial class WwisePlayer
     public void RegisterObject(ulong id) => ObjectState(id);
 
     /// <summary>
+    /// Scales everything the object plays, dry and sent, from the next block on: Meitou's own control for a player setting (the Audio settings'
+    /// Machine volume, <see cref="WorldEmitters.MachineGain"/>, the only caller), not a Wwise call. 0 silences, 1 (the default) leaves the banks'
+    /// level; a value that is not finite counts as 1. Cheap: no command is queued.
+    /// </summary>
+    internal void SetObjectGain(ulong id, float gain) => ObjectState(id).Gain = float.IsFinite(gain) ? Math.Max(0, gain) : 1;
+
+    /// <summary>
     /// Forgets the object and ends everything playing on it at once (what Wwise does when a game object is unregistered); its position, switches and
-    /// parameters are gone. A later use registers it afresh.
+    /// parameters are gone, and so are its posts still waiting for a bank or a delay, which would otherwise play later on an object nobody placed
+    /// (heard at the listener). A later use registers it afresh.
     /// </summary>
     public void UnregisterObject(ulong id)
     {
@@ -116,6 +129,7 @@ public sealed partial class WwisePlayer
         {
             foreach (var r in _roots)
                 if (r.GameObject == id) r.End();
+            DropWaiting((obj, _) => obj == id);
             _volumeOffsets.ForgetObject(id);
             _pitchOffsets.ForgetObject(id);
             _lowPassOffsets.ForgetObject(id);
@@ -192,9 +206,18 @@ public sealed partial class WwisePlayer
         {
             foreach (var r in _roots)
                 if (r.Playing == playing) r.Stop(seconds);
-            _pending.RemoveAll(p => p.Playing == playing);
-            _delayed.RemoveAll(d => d.Playing == playing);
+            DropWaiting((_, play) => play == playing);
         });
+    }
+
+    /// <summary>
+    /// The one way to drop posts still waiting for a bank or a delay: those whose object and playback <paramref name="match"/> takes. Audio thread.
+    /// Never filter <c>_pending</c> or <c>_delayed</c> by object or playback directly.
+    /// </summary>
+    void DropWaiting(Func<ulong, uint, bool> match)
+    {
+        _pending.RemoveAll(p => match(p.Object, p.Playing));
+        _delayed.RemoveAll(d => match(d.Object, d.Playing));
     }
 
     /// <summary>

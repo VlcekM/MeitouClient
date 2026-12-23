@@ -13,6 +13,11 @@ static class BackgroundPacing
     public const double TargetFps = 30;
 
     /// <summary>
+    /// The presents a second of a benchmark whose window is not in front: it draws every frame it can and shows this many.
+    /// </summary>
+    public const double BenchmarkPresentFps = 20;
+
+    /// <summary>
     /// The refresh rate assumed when the display's is not known.
     /// </summary>
     const double DefaultRefreshRate = 60;
@@ -30,4 +35,11 @@ static class BackgroundPacing
         double divisor = Math.Max(1, Math.Round(refresh / TargetFps, MidpointRounding.AwayFromZero));
         return divisor / refresh;
     }
+
+    /// <summary>
+    /// The least seconds between a benchmark's presents (<see cref="MetalDisplay.PresentPeriod"/>): a refresh in front, so the compositor's
+    /// one drawable a refresh never holds the loop; <see cref="BenchmarkPresentFps"/> behind.
+    /// </summary>
+    public static double BenchmarkPresentPeriod(bool inBackground, double refreshRate) =>
+        inBackground ? 1 / BenchmarkPresentFps : 1 / (refreshRate > 0 ? refreshRate : DefaultRefreshRate);
 }

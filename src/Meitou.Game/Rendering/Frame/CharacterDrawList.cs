@@ -7,7 +7,18 @@ namespace Meitou.Game.Rendering.Frame;
 /// <summary>
 /// One animation to pose a character with: the skeleton animation's name, its time in seconds and its blend weight.
 /// </summary>
-public readonly record struct CharacterPose(string Animation, float Time, float Weight);
+public readonly record struct CharacterPose(string Animation, float Time, float Weight)
+{
+    /// <summary>
+    /// The ANIMATION or COMBAT_TECHNIQUE record's string id (null: resolve by <see cref="Animation"/> name alone).
+    /// </summary>
+    public string? RecordId { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Time"/> loops across the clip length (true) or clamps at its ends (false, one-shots).
+    /// </summary>
+    public bool Loops { get; init; } = true;
+}
 
 /// <summary>
 /// A character's place on another's bone: its node sits at <paramref name="Bone"/> of the character <paramref name="Carrier"/> (a
@@ -154,6 +165,11 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     /// head keeps the pose of the moment it was cut); <see cref="Poses"/> are then ignored.
     /// </summary>
     public long? FreezeFrom { get; init; }
+
+    /// <summary>
+    /// How procedural full-body IK and terrain alignment treats this instance (<see cref="Characters.CharacterIkMode.None"/> by default).
+    /// </summary>
+    internal Characters.CharacterIkMode Ik { get; init; }
 }
 
 /// <summary>

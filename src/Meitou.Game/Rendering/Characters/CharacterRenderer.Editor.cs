@@ -42,22 +42,36 @@ internal sealed unsafe partial class CharacterRenderer
     {
         if (StageDyeOverride is not { } dye) return;
 
-        int index = StageLiveIndex(dye.Key);
+        int index = LiveIndex(dye.Key);
         if (index < 0) return;
 
         var c1 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color1);
         var c2 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color2);
-        foreach (var part in _live[index].Asset.Parts)
-        {
-            var m = part.Material;
-            if (m.Dyed)
-            {
-                m.Colour1 = new Vector4(c1, m.Colour1.W);
-                m.Colour2 = new Vector4(c2, m.Colour2.W);
-            }
+        foreach (var part in _live[index].Asset.Parts) DyeStagePart(part, c1, c2);
+    }
 
-            if (part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]))
-                m.ShirtColour = m.AllShirtColour = c1;
+    /// <summary>
+    /// Sets one stage part's dye colours (and a coloured vest's shirt colour) to <paramref name="c1"/> and <paramref name="c2"/>, marking its
+    /// material record for a rewrite when they changed: <see cref="WriteMaterials"/> rewrites only a stale record, so without the mark the
+    /// GPU kept the old colour until something else bumped the material epoch.
+    /// </summary>
+    static void DyeStagePart(AssetPart part, Vector3 c1, Vector3 c2)
+    {
+        var m = part.Material;
+        var colour1 = new Vector4(c1, m.Colour1.W);
+        var colour2 = new Vector4(c2, m.Colour2.W);
+        if (m.Dyed && (m.Colour1 != colour1 || m.Colour2 != colour2))
+        {
+            m.Colour1 = colour1;
+            m.Colour2 = colour2;
+            m.MarkStale();
+        }
+
+        bool vest = part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]);
+        if (vest && (m.ShirtColour != c1 || m.AllShirtColour != c1))
+        {
+            m.ShirtColour = m.AllShirtColour = c1;
+            m.MarkStale();
         }
     }
 
@@ -103,6 +117,10 @@ internal sealed unsafe partial class CharacterRenderer
         set
         {
             if (_look == value) return;
+
+            // The portraits' size changes (PortraitSizeFor): the cells go transparent while they wait their turn to be drawn again, instead of
+            // showing a picture of the other size.
+            if (_look.Enhanced != value.Enhanced) _cleared = false;
             _look = value;
             _portraitShown.Clear();
         }
@@ -146,7 +164,7 @@ internal sealed unsafe partial class CharacterRenderer
         (StageView, StageStudio) = (null, null);
         bool hdr = _look.Enhanced;
         EnsureStageTargets(in r, hdr);
-        int index = StageLiveIndex(r.Key);
+        int index = LiveIndex(r.Key);
 
         var target = hdr ? PassTargets.Of(_stageHdr, _stageHdrDepth) : PassTargets.Of(_stageColour, _stageDepth);
         ViewConstants? constants = null;
@@ -177,20 +195,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// The live index of the character with draw key <paramref name="key"/>; -1 when it is not live.
     /// </summary>
-    int StageLiveIndex(long key)
-    {
-        int index = -1;
-        for (int i = 0; i < _liveCount; i++)
-        {
-            if (_live[i].Key == key)
-            {
-                index = i;
-                break;
-            }
-        }
-
-        return index;
-    }
+    int LiveIndex(long key) => _states.TryGetValue(key, out var state) && state.Seen == _updateStamp ? state.Live : -1;
 
     /// <summary>
     /// The stage's camera and light for live character <paramref name="index"/> (<see cref="StageView"/>), and the view constants of its draw: the
@@ -335,9 +340,8 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     public (Vector3 Eye, Vector3 Pivot)? EditorCamera(long key, in EditorStageRequest request)
     {
-        for (int i = 0; i < _liveCount; i++)
-            if (_live[i].Key == key) return StageCamera(in _live[i], in request);
-        return null;
+        int index = LiveIndex(key);
+        return index < 0 ? null : StageCamera(in _live[index], in request);
     }
 
     /// <summary>

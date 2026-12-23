@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "Ajoute la luminescence nocturne à la brume de nuit."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "Ajoute des vagues animées et le ressac sur le rivage."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "Ajoute des vagues animées et le ressac sur le rivage. Intégration de WaveWorks par deseven."
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "Ajoute un ombrage de contact autour des surfaces proches et dans les creux."
@@ -365,8 +365,8 @@ msgstr "Les animaux ramassent les objets"
 msgid "Animals stay out of talks"
 msgstr "Les animaux restent hors des conversations"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "Les animaux, bandits et autres escouades sauvages gardent leurs personnages, blessures et positions quand la zone autour d'eux se décharge, et sont de nouveau là à votre retour. Dans le jeu, ils sont supprimés et de nouveaux sont créés."
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "Les animaux, bandits et autres escouades sauvages gardent leurs personnages, blessures et positions quand la zone autour d'eux se décharge, et sont de nouveau là à votre retour. Chaque zone garde au plus autant d'escouades qu'elle en crée elle-même ; les autres sont supprimées. Dans le jeu, elles sont toutes supprimées et de nouvelles sont créées."
 
 msgid "Anisotropic filtering"
 msgstr "Filtrage anisotrope"
@@ -476,9 +476,6 @@ msgstr "Revenir à la valeur du style"
 msgid "Bags in the inventory"
 msgstr "Sacs dans l'inventaire"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "Changement d'équilibrage : une esquive ou une parade qui réussit son jet mais commence un instant trop tard fonctionne quand même, au lieu d'échouer comme dans le jeu. Rend les combattants aguerris bien plus difficiles à user quand plusieurs ennemis attaquent à la fois."
-
 msgid "Balanced"
 msgstr "Équilibré"
 
@@ -575,6 +572,9 @@ msgstr "Les bâtiments, rochers et personnages bloquent la lumière des lampes. 
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Conçu pour Meitou {1} (vérifié au lancement du jeu)"
 
+msgid "Built for Meitou {1}"
+msgstr "Conçu pour Meitou {1}"
+
 msgid "Built in"
 msgstr "Intégré"
 
@@ -664,6 +664,9 @@ msgstr "Le personnage {1} sur {2} a tenté d'apparaître dans un mur !"
 
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Les personnages ayant la tâche de médecin soignent aussi les personnages à terre des factions non hostiles"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "Les personnages ayant la tâche de médecin soignent aussi les personnages à terre des factions non hostiles des autres joueurs"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "Les personnages ayant le travail de médecin soigneront aussi les personnages non alliés que vos personnages portent"
@@ -786,6 +789,15 @@ msgstr "Conscient"
 msgid "Contact shadows"
 msgstr "Ombres de contact"
 
+msgid "Moving shadows"
+msgstr "Ombres en mouvement"
+
+msgid "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"
+msgstr "Meitou conserve ses cascades d'ombres lointaines d'une image à l'autre, si bien qu'un personnage ou un objet rapide se trouvait dans l'ombre qu'il avait projetée quelques images plus tôt et clignotait en sombre ; avec ceci, ce qui bouge y est redessiné chaque fois qu'il a bougé (docs/render-shadows.md \"Movers\")"
+
+msgid "Keep the far shadows of moving characters and objects up to date, so they don't flicker dark. Uses more video memory."
+msgstr "Garde à jour les ombres lointaines des personnages et objets en mouvement, pour qu'ils ne clignotent pas en sombre. Utilise plus de mémoire vidéo."
+
 msgid "Contrast"
 msgstr "Contraste"
 
@@ -860,6 +872,12 @@ msgstr "Fait défiler les vues GPU, CPU et masquée du profileur."
 
 msgid "DLSS preset"
 msgstr "Préréglage DLSS"
+
+msgid "FSR version"
+msgstr "Version de FSR"
+
+msgid "FSR 4 variant"
+msgstr "Variante de FSR 4"
 
 msgid "Damage floaters"
 msgstr "Dégâts flottants"
@@ -1158,6 +1176,39 @@ msgstr "Vitesse maximale"
 msgid "Feedback"
 msgstr "Retour"
 
+msgid "Discord Rich Presence"
+msgstr "Discord Rich Presence"
+
+msgid "Share your region, combat, day and squad or player count on Discord."
+msgstr "Afficher sur Discord la région, les combats, le jour et le nombre de membres du groupe ou de joueurs."
+
+msgid "Character creation"
+msgstr "Création de personnage"
+
+msgid "In combat"
+msgstr "En combat"
+
+msgid "Singleplayer"
+msgstr "Partie solo"
+
+msgid "Exploring {1}"
+msgstr "Exploration de {1}"
+
+msgid "{1} - 1 squad member"
+msgstr "{1} - 1 membre du groupe"
+
+msgid "{1} - {2} squad members"
+msgstr "{1} - {2} membres du groupe"
+
+msgid "Hosting a multiplayer game"
+msgstr "Héberge une partie multijoueur"
+
+msgid "1 player - {1}"
+msgstr "1 joueur - {1}"
+
+msgid "{1} players - {2}"
+msgstr "{1} joueurs - {2}"
+
 msgid "Feedback button"
 msgstr "Bouton de retour"
 
@@ -1244,6 +1295,9 @@ msgstr "Côté de la caméra de suivi"
 
 msgid "Font size"
 msgstr "Taille de police"
+
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Le sable et la terre remontent au pied des bâtiments, des rochers et des troncs au lieu d'une ligne nette à leur contact avec le sol."
 
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Empreintes et traces de traînée dans le sable, la boue et la neige ; le vent et la pluie les effacent."
@@ -1419,6 +1473,21 @@ msgstr "Distance de déplacement du sol (m)"
 msgid "Ground in buried ruins"
 msgstr "Sol dans les ruines enfouies"
 
+msgid "Ground normal maps"
+msgstr "Cartes de normales du sol"
+
+msgid "as shipped"
+msgstr "comme livré"
+
+msgid "mirrored maps fixed"
+msgstr "cartes inversées corrigées"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "le jeu éclaire en miroir certaines cartes de normales du sol, comme celles du sable, car elles sont créées avec le rouge comme pente selon le u de la texture, si bien que les rides du sable ressemblent à des taches douces ; Meitou les repère selon que leurs pentes forment une surface dans le repère du jeu et retourne leur canal rouge"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Éclaire dans le bon sens les cartes de normales inversées du sol, pour que les rides du sable gardent leur forme."
+
 msgid "Ground parallax"
 msgstr "Parallaxe du sol"
 
@@ -1484,6 +1553,9 @@ msgstr "Soigner les personnes portées"
 
 msgid "Heal Neutrals"
 msgstr "Soigner les neutres"
+
+msgid "Heal Players"
+msgstr "Soigner les joueurs"
 
 msgid "Healing far away"
 msgstr "Guérison à distance"
@@ -1863,9 +1935,6 @@ msgstr "Distance des grands impostors"
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "Distance des grands impostors (F7 Meitou)"
 
-msgid "Late dodges and blocks"
-msgstr "Esquives et parades tardives"
-
 msgid "Latest"
 msgstr "Dernière"
 
@@ -2034,8 +2103,8 @@ msgstr "Style du menu principal"
 msgid "Main menu scene"
 msgstr "Scène du menu principal"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "La scène du monde derrière le menu principal de Meitou : la vue par défaut, ou l'endroit où se trouvait votre escouade dans la sauvegarde que charge Continuer (la vue de l'écran titre la plus proche, sinon une de sa région, sinon celle par défaut). Prend effet au prochain lancement."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "Affiche la Fierté d'Okran ou la région où vous avez joué pour la dernière fois, en solo ou en multijoueur. La sauvegarde chargée avec Continuer reste la même."
 
 msgid "Where you left off"
 msgstr "Là où vous en étiez"
@@ -2712,6 +2781,9 @@ msgstr "Mettre les fers"
 msgid "QUIT"
 msgstr "QUITTER LE JEU"
 
+msgid "Quality"
+msgstr "Qualité"
+
 msgid "Quality preset"
 msgstr "Préréglage de qualité"
 
@@ -2760,8 +2832,8 @@ msgstr "Sondes en ray tracing, ou sondes sorties des murs avec un cache fin de r
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Ombres du soleil en ray tracing : nettes au contact, douces avec la distance. Nécessite le ray tracing."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Des rayons captent la lumière réfléchie sur chaque personnage au lieu de celle des sondes. Nécessite le GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Des rayons captent la lumière réfléchie sur chaque personnage au lieu de celle des sondes."
 
 msgid "Reach"
 msgstr "Portée"
@@ -3117,6 +3189,27 @@ msgstr "Ombres du soleil courtes et nettes là où de petites choses touchent un
 msgid "Shoulder"
 msgstr "Épaule"
 
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "En solo, affiche les filtres de la carte et permet de placer des repères avec Maj + clic. Ces fonctions sont toujours disponibles en multijoueur."
+
+msgid "Show mod information"
+msgstr "Afficher les informations de mods"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "Les mods dont provient un objet ou un bâtiment, en bas de l'infobulle de l'objet et de la description du bâtiment."
+
+msgid "Item comparison"
+msgstr "Comparaison d'objets"
+
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "Au survol d'un objet non équipé, afficher à côté l'objet équipé correspondant."
+
+msgid "Comparison deltas"
+msgstr "Écarts de comparaison"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "Dans l'infobulle de l'objet survolé, afficher l'écart signé sur chaque ligne chiffrée commune."
+
 msgid "Show names"
 msgstr "Afficher les noms"
 
@@ -3147,8 +3240,8 @@ msgstr "Simulation"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "Taille des escouades créées désormais : habitants, escouades errantes et raids (le jeu : 1). Affecte les performances."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "Taille de la simulation des vagues : plus petit coûte moins et est plus grossier."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "Détail de la simulation des vagues : 128 coûte moins et est plus grossier, 256 plus fin."
 
 msgid "Skin"
 msgstr "Peau"
@@ -3360,8 +3453,8 @@ msgstr "Reprendre les mods et leur ordre de chargement de cette sauvegarde :"
 msgid "Tech level:"
 msgstr "Niveau technologique :"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version and load order."
-msgstr "Dites-nous ce qui n'a pas marché ou ce que vous en pensez. Cela devient une issue publique sur GitHub, avec votre version de Meitou et votre ordre de chargement."
+msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
+msgstr "Les bugs et autres signalements deviennent des issues publiques sur GitHub (avec version, réglages et ordre de chargement) ; les demandes de fonctionnalités sont publiées dans #suggestions sur Discord."
 
 msgid "Temperature"
 msgstr "Température"
@@ -3396,11 +3489,20 @@ msgstr "Résolution des textures ; les changements de terrain nécessitent un re
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Merci pour vos retours ! C'est maintenant l'issue #{1} sur GitHub."
 
+msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
+msgstr "Merci pour vos retours ! C'est maintenant un message dans #suggestions sur Discord."
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Cette touche est réservée. Choisissez-en une autre, ou Échap pour annuler."
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Le modèle DLSS. Par défaut choisit selon l'échelle de rendu ; L et M laissent moins de traînées que K et coûtent plus."
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "Le FSR utilisé. Auto choisit FSR 4 sur les cartes graphiques AMD qui le prennent en charge, sinon FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Le réseau FSR 4.1.2 utilisé. Auto laisse le choix à la bibliothèque ; forcer un réseau ne fonctionne qu'avec la bibliothèque fsr4up-vk sous Linux."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Le bouton RETOUR en haut à droite pendant le jeu. Désactivé, il reste visible sur l'écran titre et dans le menu Échap."
@@ -3646,6 +3748,9 @@ msgstr "Active ou désactive l'ordre Tenir la position de la sélection."
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "Active ou désactive l'ordre Tâches de la sélection."
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "Clic droit : arrête toutes les tâches, même celles qui continuent quand ceci est désactivé."
+
 msgid "Turn the Passive order of the selection on or off."
 msgstr "Active ou désactive l'ordre Passif de la sélection."
 
@@ -3862,6 +3967,42 @@ msgstr "Clarté de l'eau x (Meitou)"
 msgid "Water contact foam, wakes and ripples"
 msgstr "Écume de contact, sillages et ondulations de l'eau"
 
+msgid "Water surface shadows"
+msgstr "Ombres à la surface de l'eau"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Projette les ombres du soleil et des nuages sur la surface de l'eau, les reflets et les caustiques."
+
+msgid "Physical water shading"
+msgstr "Rendu physique de l'eau"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Absorption physique à diffusion simple, atténuation solaire descendante, reflet solaire GGX et transition douce sur les berges."
+
+msgid "Clouds in water reflections"
+msgstr "Nuages dans les reflets de l'eau"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Inclut les nuages volumétriques et le brouillard météo dans le ciel reflété."
+
+msgid "Optical wave caustics"
+msgstr "Caustiques optiques des vagues"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Focalise la lumière solaire sur le fond par la courbure des vagues au lieu de textures défilantes."
+
+msgid "Water algae and scum"
+msgstr "Algues et écume de surface"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Affiche les algues et l'écume flottante des marais et eaux troubles, éclairées et ombrées."
+
+msgid "Underwater view"
+msgstr "Vue sous-marine"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Rendu de la scène sous le plan d'eau avec fenêtre de Snell, réflexion totale interne et rayons lumineux."
+
 msgid "Water grid segments"
 msgstr "Segments de la grille d'eau"
 
@@ -3877,8 +4018,14 @@ msgstr "Distance de visibilité dans l'eau (Meitou, jeu 4000)"
 msgid "Water wave resolution"
 msgstr "Résolution des vagues"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Résolution des vagues (taille FFT)"
+msgid "Water wave scale multiplier"
+msgstr "Multiplicateur de l'échelle des vagues"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "Échelle des vagues x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "Agitation de la mer : 0 eau calme, 1 telle que la météo la fait, 10 tempête partout."
 
 msgid "Weak punch reach"
 msgstr "Portée des coups de poing faibles"
@@ -4656,6 +4803,18 @@ msgstr "le sang du jeu reste sur la peau : une lame qui vient de blesser un homm
 
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "le jeu fixe une arme au fourreau, son fourreau et une arbalète dans le dos à leur os, et un sac à dos à la colonne, si bien qu'ils bougent d'un bloc avec la hanche ou le dos ; Meitou les laisse se balancer un peu derrière le mouvement du corps (un ressort amorti à chaque point d'attache, calculé en temps de jeu : au plus 22 degrés pour une arme, 7 pour un sac à dos, qui ne rentre jamais dans le dos et dont les sangles restent sur la poitrine) pour les gens assez proches pour le voir (docs/character-renderer.md \"Gear sway\")"
+
+msgid "Full-body IK"
+msgstr "IK corps entier"
+
+msgid "terrain alignment"
+msgstr "alignement au terrain"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "Adapte les pieds, les jambes, le bassin et le torse de façon procédurale aux pentes du terrain, aux escaliers et aux sols."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "le jeu joue les animations à plat quelle que soit la pente du sol, si bien que les pieds s'enfoncent dans les coteaux et flottent dans les escaliers ; Meitou adapte les pieds, les jambes, le bassin, le torse et le corps des animaux de façon procédurale aux pentes, escaliers et sols pour n'importe quelle animation (visuel uniquement ; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
 
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "le jeu garde tout net ; Meitou floute ce qui est hors du point de netteté comme le fait un vrai objectif, selon le champ de vision, l'ouverture et la distance, pour les caméras libre et cinématique (les clés de la cinématique peuvent régler la mise au point et l'ouverture ; docs/render-post.md \"Depth of field\")"
@@ -6102,6 +6261,12 @@ msgstr "Tirs dans les bâtiments"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Les tourelles et les arbalétriers ne tirent pas sur quelqu'un qui se trouve dans un autre bâtiment et qu'ils ne voient pas ; un arbalétrier s'approche plutôt. Dans le jeu, les murs de nombreux bâtiments n'arrêtent les tirs qu'au ras du sol, si bien que les tourelles extérieures continuent de toucher les gens à l'intérieur à travers les murs."
 
+msgid "Gates stop shots"
+msgstr "Les portes arrêtent les tirs"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Une porte fermée arrête les carreaux d'arbalète et les harpons des tourelles, donc les arbalétriers et les tourelles ne tirent pas à travers ; un arbalétrier s'approche plutôt. Dans le jeu, les tirs traversent les portes fermées."
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "Les esclaves libérés restent libres"
@@ -6473,6 +6638,12 @@ msgstr "Les porteurs prennent des charges pleines"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, comme dans le jeu : un ouvrier porte 5 unités de la production pleine d'une ferme, d'une mine ou d'une machine vers un entrepôt à chaque trajet. Meitou : autant que l'entrepôt peut en recevoir et que l'ouvrier peut en porter."
+
+msgid "Workers carry what no storage takes"
+msgstr "Les ouvriers portent ce qu'aucun entrepôt ne prend"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful, comme dans le jeu : un ouvrier s'arrête devant une ferme, une mine ou une machine pleine quand aucun entrepôt ne prend sa production. Meitou : il porte lui-même la production et continue de travailler jusqu'à ce que son inventaire soit plein."
 
 msgid "Stats & Vitals"
 msgstr "Stats et signes vitaux"
@@ -7323,6 +7494,9 @@ msgstr "Limiter le déplacement des bâtiments"
 msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
 msgstr "Limite la distance sur laquelle un bâtiment peut être déplacé avec le gizmo en mode construction à la moitié de sa taille. Désactivé, les bâtiments se déplacent librement sans limite."
 
+msgid "This server limits how far a building can be moved with the gizmo in build mode to half its size."
+msgstr "Ce serveur limite la distance sur laquelle un bâtiment peut être déplacé avec le gizmo en mode construction à la moitié de sa taille."
+
 msgid "Remove queued building"
 msgstr "Retirer le bâtiment en attente"
 
@@ -7382,6 +7556,9 @@ msgstr "Faction de {1}"
 
 msgid "Not every character could join {1}."
 msgstr "Tous les personnages n'ont pas pu rejoindre {1}."
+
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1} n'a pas de place pour tous vos personnages. Elle doit avoir moins de personnages ou d'escouades avant que vous puissiez la rejoindre."
 
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "Les personnages qu'un autre joueur de votre faction a sélectionnés restent en arrière."
@@ -7613,6 +7790,9 @@ msgstr "Sauvegardes"
 
 msgid "Saving the game."
 msgstr "Sauvegarde de la partie."
+
+msgid "The server could not save the game."
+msgstr "Le serveur n'a pas pu sauvegarder la partie."
 
 msgid "Server address"
 msgstr "Adresse du serveur"
@@ -7896,6 +8076,9 @@ msgstr "Départ personnalisé"
 msgid "Your own squad, cash, town and gear"
 msgstr "Votre escouade, argent, ville et équipement"
 
+msgid "Supplies"
+msgstr "Provisions"
+
 msgid "Start setup"
 msgstr "Configuration du départ"
 
@@ -7908,8 +8091,50 @@ msgstr "Ville de départ"
 msgid "Random friendly town"
 msgstr "Ville amicale au hasard"
 
+msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
+msgstr "Cliquez sur la carte pour choisir où l'escouade commence. Faites glisser pour déplacer, molette pour zoomer."
+
+msgid "Use this place"
+msgstr "Utiliser ce lieu"
+
+msgid "No place picked yet."
+msgstr "Aucun lieu choisi pour l'instant."
+
+msgid "{1}: too near the edge of the world."
+msgstr "{1} : trop près du bord du monde."
+
+msgid "{1}: deep water."
+msgstr "{1} : eau profonde."
+
+msgid "{1}: shut in by cliffs; the squad could not walk out."
+msgstr "{1} : cerné par des falaises ; l'escouade ne pourrait pas en sortir."
+
+msgid "{1}: open ground."
+msgstr "{1} : terrain dégagé."
+
+msgid "Pick the start place on the map."
+msgstr "Choisir le lieu de départ sur la carte."
+
 msgid "As rolled"
 msgstr "Tel que tiré"
+
+msgid "Left arm"
+msgstr "Bras gauche"
+
+msgid "Right arm"
+msgstr "Bras droit"
+
+msgid "Left leg"
+msgstr "Jambe gauche"
+
+msgid "Right leg"
+msgstr "Jambe droite"
+
+msgid "Own limb"
+msgstr "Membre d'origine"
+
+msgid "Missing"
+msgstr "Manquant"
 
 msgid "Search..."
 msgstr "Rechercher..."
@@ -8472,6 +8697,9 @@ msgstr "Saturation des cheveux"
 msgid "Hair brightness"
 msgstr "Luminosité des cheveux"
 
+msgid "Metal shine"
+msgstr "Éclat du métal"
+
 msgid "Restart"
 msgstr "Recommencer"
 
@@ -8815,12 +9043,6 @@ msgstr "Faire glisser pour régler la teinte"
 msgid "Server"
 msgstr "Serveur"
 
-msgid "Workers carry what no storage takes"
-msgstr "Les ouvriers portent ce qu'aucun entrepôt ne prend"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful, comme dans le jeu : un ouvrier s'arrête devant une ferme, une mine ou une machine pleine quand aucun entrepôt ne prend sa production. Meitou : il porte lui-même la production et continue de travailler jusqu'à ce que son inventaire soit plein."
-
 msgid "Race"
 msgstr "Race"
 
@@ -8981,8 +9203,11 @@ msgstr "Alliance proposée à {1}."
 msgid "Only me"
 msgstr "Moi seul"
 
-msgid "Only your faction's leaders can end an alliance."
-msgstr "Seuls les chefs de votre faction peuvent rompre une alliance."
+msgid "Only your faction's leaders can make or end an alliance."
+msgstr "Seuls les chefs de votre faction peuvent conclure ou rompre une alliance."
+
+msgid "Only your faction's leaders can run its shop counters."
+msgstr "Seuls les chefs de votre faction peuvent gérer ses comptoirs de boutique."
 
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "Ouvrez la boutique pour que les visiteurs puissent acheter vos articles en stock et honorer vos ordres d'achat."
@@ -9320,11 +9545,17 @@ msgstr "Ouverture de l'échange..."
 msgid "Hide"
 msgstr "Masquer"
 
+msgid "Per item"
+msgstr "Par objet"
+
 msgid "Dye all colourable player gear"
 msgstr "Teindre tout l'équipement colorable du joueur"
 
-msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "Les armures et sacs à dos de la faction du joueur dont le matériau possède une carte de couleur prennent les teintures de faction et de personnage même si leur entrée active dont colorise, comme l'armure de samouraï, les haillons blindés, les pantalons cargo et les sacs standard. Désactivé, les objets marqués dont colorise restent non teints comme dans le jeu."
+msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
+msgstr "Désactivé applique les règles habituelles. Par objet permet de teindre d’autres équipements du joueur dotés d’une carte de couleurs. Activé les teint par défaut. La goutte sous l’œil change ce choix pour tous ceux qui voient l’objet."
+
+msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
+msgstr "Désactivé applique les règles habituelles. Par objet permet aux joueurs d’activer la teinture sur d’autres équipements pièce par pièce. Activé les teint par défaut."
 
 msgid "Removed {1} from the market."
 msgstr "{1} retirée du marché."
@@ -9647,6 +9878,9 @@ msgstr "@nom mentionne ce joueur (Tab complète le nom)."
 msgid "@location puts your camera's map position in the message."
 msgstr "@location insère dans le message la position de votre caméra sur la carte."
 
+msgid "#text shouts your message."
+msgstr "#texte crie votre message."
+
 msgid "/players opens the list of players."
 msgstr "/players ouvre la liste des joueurs."
 
@@ -9658,6 +9892,9 @@ msgstr "/ignore nom masque les messages d'un joueur, /unignore nom les affiche d
 
 msgid "/help shows this list."
 msgstr "/help affiche cette liste."
+
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave enregistre la sauvegarde rapide des joueurs, /quickload la charge, quand le serveur l'autorise."
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce texte ou /say texte l'annonce à tous les joueurs au nom du serveur."
@@ -9756,6 +9993,96 @@ msgstr "Voir le stock"
 
 msgid "Player shop"
 msgstr "Boutique de joueur"
+
+msgid "PBR highlights"
+msgstr "Reflets PBR"
+
+msgid "Light through grass"
+msgstr "Lumière à travers l'herbe"
+
+msgid "light passes"
+msgstr "la lumière passe"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Reflets du soleil et des lampes aussi vifs que le veut l'éclairage même du jeu : le métal et les surfaces mouillées ou brillantes brillent davantage."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "Un peu de soleil traverse l'herbe fine dans les ombres d'herbe tracées, au lieu que chaque brin l'arrête entièrement."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "le jeu éclaire les reflets du soleil et des lampes environ 7,75 fois plus faiblement que ne le veut sa propre lumière diffuse (son terme spéculaire omet un facteur pi au cube sur 4) ; Meitou rétablit ce facteur, si bien que le métal et les surfaces mouillées ou brillantes captent le soleil et les lampes aussi vivement que le dit le reste de l'éclairage (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "avec les ombres d'herbe tracées, chaque carte d'herbe arrête le soleil entièrement ou pas du tout au bord de son sprite ; Meitou mesure quelle part du sprite de la carte couvre l'empreinte du rayon d'ombre, si bien qu'un peu de soleil traverse l'herbe fine tandis qu'une touffe épaisse fait toujours de l'ombre (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Fondu au sol"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "le jeu dessine les bâtiments, les rochers et les troncs plantés droit dans le sol, avec une ligne nette là où leurs polygones rencontrent le terrain ; Meitou fait remonter le sable et la terre du sol au pied de chacun (davantage sur un objet plus haut, au plus deux unités le long d'un mur) et les éclaire comme le sol voisin (le fondu de terrain de KenshiNative ; docs/render-objects.md \"Terrain-object blend\")"
+
+msgid "Linear lighting"
+msgstr "Éclairage linéaire"
+
+msgid "linear"
+msgstr "linéaire"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "Les lampes s'ajoutent au soleil, au ciel et entre elles comme la lumière le fait, réglées pour qu'une lampe seule garde l'aspect du jeu."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "le jeu ajoute la lumière des lampes à celle du soleil et du ciel dans les valeurs encodées qu'il affiche, si bien que les lampes ajoutent trop peu là où elles se chevauchent ou éclairent une surface déjà éclairée ; Meitou les ajoute comme de la lumière : le soleil et le ciel du jeu sont gardés, décodés, la lumière des lampes y est ajoutée et la somme encodée à nouveau, la décroissance de chaque lampe réglée pour qu'une lampe seule ait l'aspect du jeu (le rendu linéaire réglé de KenshiNative ; docs/render-lights.md \"Linear lighting\")"
+
+msgid "Fires by day"
+msgstr "Feux de jour"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "Les feux de camp, les foyers de cuisson et les torches éclairent aussi leurs alentours de jour, pas seulement la nuit."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "les feux de camp, les foyers de cuisson et les torches du jeu brûlent toute la journée mais n'éclairent leurs alentours que la nuit, en s'allumant d'un coup juste avant le coucher du soleil ; Meitou donne à chaque feu sa lumière tant qu'il brûle ; les lampes électriques restent réservées à la nuit (docs/render-lights.md)"
+
+msgid "Sun size x"
+msgstr "Taille du soleil x"
+
+msgid "Sun size multiplier"
+msgstr "Multiplicateur de taille du soleil"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "La largeur du soleil pour les ombres tracées, en soleils réels : plus large adoucit leurs bords, surtout derrière les objets lointains."
+
+msgid "Volumetric haze"
+msgstr "Brume volumétrique"
+
+msgid "flat blend"
+msgstr "fondu plat"
+
+msgid "air and dust"
+msgstr "air et poussière"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "le jeu fond la couleur de sa brume sur le terrain par une rampe selon la distance ; Meitou répartit la brume, une fine poussière près de l'œil et l'air le long de la vue comme un milieu qui atténue ce qui est derrière et y diffuse l'éclat du soleil et la lumière du ciel, avec la couleur de brouillard propre au jeu à sa distance lointaine, si bien que le terrain proche est éclairci et adouci comme à travers un air réel (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Répartit la brume et une fine poussière dans l'air, si bien que le terrain proche est éclairci et adouci comme à travers un air réel."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensité du rebond de la GI (1 = physique)"
+
+msgid "GI bounce intensity"
+msgstr "Intensité du rebond de la GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturation du rebond de la GI (1 = couleur de la surface)"
+
+msgid "GI bounce saturation"
+msgstr "Saturation du rebond de la GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "La force de la lumière renvoyée par les surfaces éclairées par le soleil et les lampes."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "À quel point la lumière renvoyée prend la couleur de la surface qui la renvoie."
 
 msgid "Access:"
 msgstr "Accès :"
@@ -9900,3 +10227,1769 @@ msgstr "le jeu masque l'ensemble du maillage des cheveux sous presque tous les c
 
 msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
 msgstr "Ajuste les cheveux de façon procédurale sous les chapeaux ouverts, couronnes et capuches au lieu de les masquer entièrement ; les casques fermés les masquent toujours."
+
+msgid "[online]"
+msgstr "[en ligne]"
+
+msgid "Player: {1}"
+msgstr "Joueur : {1}"
+
+msgid "Players: {1}"
+msgstr "Joueurs : {1}"
+
+msgid "Hide slot"
+msgstr "Masquer l'emplacement"
+
+msgid "Show slot"
+msgstr "Afficher l'emplacement"
+
+msgid "Effective stat values"
+msgstr "Valeurs de statistiques effectives"
+
+msgid "Effective stats"
+msgstr "Stats effectives"
+
+msgid "Shows final modified stat totals in the character inspector (matching original Kenshi) instead of base trained levels."
+msgstr "Affiche les totaux de statistiques modifiés finaux dans l'inspecteur de personnage (comme dans Kenshi d'origine) au lieu des niveaux de base entraînés."
+
+msgid "Bug"
+msgstr "Bug"
+
+msgid "Feature request"
+msgstr "Demande de fonctionnalité"
+
+msgid "Other"
+msgstr "Autre"
+
+msgid "Include my GitHub account"
+msgstr "Inclure mon compte GitHub"
+
+msgid "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)"
+msgstr "log.txt et les journaux d'actions et de dialogues sont joints (ils montrent les noms de dossiers ; votre nom d'utilisateur est masqué)"
+
+msgid "Choose Bug, Feature request or Other to send it."
+msgstr "Choisissez Bug, Demande de fonctionnalité ou Autre pour l'envoyer."
+
+msgid "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
+msgstr "Sans nom Discord ni compte GitHub, nous ne pourrons pas vous interroger sur ce rapport, et il pourra être fermé s'il nous faut plus d'informations."
+
+msgid "You have {1} mods: please check that none of them causes this before sending."
+msgstr "Vous avez {1} mods : avant l'envoi, vérifiez qu'aucun d'eux n'en est la cause."
+
+msgid "Mods active"
+msgstr "Mods actifs"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "Vous avez des mods actifs, et un mod pourrait causer ce bug. Il est utile de vérifier avant l'envoi si cela arrive aussi sans mods."
+
+msgid "Go back"
+msgstr "Retour"
+
+msgid "Attach a save ({1})"
+msgstr "Joindre une sauvegarde ({1})"
+
+msgid "only in a game"
+msgstr "en partie seulement"
+
+msgid "not on this server"
+msgstr "pas sur ce serveur"
+
+msgid "{1} (cannot be used)"
+msgstr "{1} (inutilisable)"
+
+msgid "{1} cannot be used: {2}."
+msgstr "{1} est inutilisable : {2}."
+
+msgid "Slavers pay for slaves"
+msgstr "Les esclavagistes paient les esclaves"
+
+msgid "A slaver can pay for every character you offer in the Selling Slaves window. In the game the window checks the slaver's own money, and most slavers carry none, so nobody can be sold."
+msgstr "Un esclavagiste peut payer chaque personnage que vous proposez dans la fenêtre Vendre des esclaves. Dans le jeu, la fenêtre vérifie l'argent de l'esclavagiste lui-même, et la plupart des esclavagistes n'en ont pas, donc personne ne peut être vendu."
+
+msgid "Alliance offer: {1}"
+msgstr "Offre d'alliance : {1}"
+
+msgid "They offer an alliance."
+msgstr "Ils proposent une alliance."
+
+msgid "Peace offer: {1}"
+msgstr "Offre de paix : {1}"
+
+msgid "They offer to end the war."
+msgstr "Ils proposent de mettre fin à la guerre."
+
+msgid "War offer: {1}"
+msgstr "Déclaration de guerre : {1}"
+
+msgid "The war starts when you declare it too."
+msgstr "La guerre commence quand vous la déclarez à votre tour."
+
+msgid "Age"
+msgstr "Âge"
+
+msgid "This player is carrying a Meitou weapon"
+msgstr "Ce joueur porte une arme Meitou"
+
+msgid "Waiting for coworkers"
+msgstr "Attend ses collègues"
+
+msgid "Machine volume"
+msgstr "Volume des machines"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "Volume du bourdonnement et du broyage des machines en marche : foreuses, puits, générateurs, éoliennes, batteries, transformateurs, alambics, métiers à tisser, établis et lampes (le jeu : 100 %)."
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitou a besoin d'une carte graphique compatible Vulkan 1.3 et n'en a trouvé aucune qu'il puisse utiliser. Mettez à jour le pilote de votre carte graphique ; certaines cartes anciennes ne peuvent pas faire tourner Meitou. log.txt liste chaque périphérique graphique et la raison pour laquelle il a été écarté."
+
+msgid "Research town buildings"
+msgstr "Bâtiments de ville recherchables"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Les bâtiments et meubles du jeu lui-même qu'aucune recherche ne débloque, comme les maisons du marais et de la lagune, les rangements, les cages, les torches et les murs de niveau V, se débloquent avec la recherche des bâtiments du joueur de leur taille ou de leur usage, à des prix conformes à ceux du jeu. Celui qu'un mod débloque déjà reste à ce mod. Désactivé, ils ne sont pas proposés, comme dans le jeu ; ceux déjà construits restent."
+
+msgid "Swamp High Walkway Long"
+msgstr "Longue passerelle haute du marais"
+
+msgid "Swamp High Walkway Support"
+msgstr "Support de passerelle haute du marais"
+
+msgid "Swamp Water Tank"
+msgstr "Réservoir d'eau du marais"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "Bouchon de porte de la ruche {1}"
+
+msgid "Barrel Table {1}"
+msgstr "Table tonneau {1}"
+
+msgid "Haul to storage"
+msgstr "Stocker dans"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "Le stockage que vos personnages choisissent d'eux-mêmes pour ranger ou chercher des objets. Privé : seulement celui de votre faction. Allié : aussi les stockages que des factions alliées ont rendus publics. Public : tout stockage public. Les ordres et les tâches ne sont pas limités."
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "Un assommage furtif raté provoque une riposte"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "Un PNJ éveillé et non allié que vous ne parvenez pas à assommer vous considère comme une menace et riposte ou s'enfuit. Dans le jeu, les PNJ neutres qui ne signalent pas les crimes ignorent les tentatives ratées tant que leur discours ne déclenche pas d'hostilité."
+
+msgid "Hive Queens can eat"
+msgstr "Les reines de la ruche peuvent manger"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "Les races robotiques ayant un taux de faim, comme la Reine de la Ruche, mangent et vont chercher de la nourriture dans les réserves. Désactivé, les races robotiques ne mangent jamais, et une Reine capturée ou recrutée meurt de faim."
+
+msgid "Eat from a food store with a full bag"
+msgstr "Manger dans un stock de nourriture avec un sac plein"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "Un personnage affamé dont le sac n'a pas de place pour la nourriture qu'un stock lui remettrait prend une bouchée dans le stock. Dans le jeu, la prise exige de la place, si bien qu'un sac rempli de n'importe quoi (minerai, barres, cultures) laisse le personnage inactif et affamé."
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (max. {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (max. {2})"
+
+msgid "Characters per player"
+msgstr "Personnages par joueur"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "Les limites de personnages et d'escouades doivent être des nombres de {1} à {2}."
+
+msgid "Status icons"
+msgstr "Icônes d'état"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "Afficher la croix de blessure et l'icône de sommeil sur les portraits de l'escouade."
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "S'applique uniquement à votre propre vue ; les autres joueurs le voient toujours."
+
+msgid "Shop stock:"
+msgstr "Stock du magasin :"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "Oui : les objets de ce stockage sont mis en vente via votre comptoir dans le même bâtiment ou avant-poste. Non : non vendus par votre boutique."
+
+msgid "Offer to Pick Up"
+msgstr "Proposer de ramasser"
+
+msgid "Cancel Pick Up Offer"
+msgstr "Annuler la proposition de ramassage"
+
+msgid "Pick up offer"
+msgstr "Proposition de ramassage"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1} ({2}) veut ramasser {3}"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1} veut ramasser {2}"
+
+msgid "Offered to pick up {1}."
+msgstr "Proposition de ramasser {1} envoyée."
+
+msgid "No selected character can carry."
+msgstr "Aucun personnage sélectionné ne peut porter."
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1} a accepté la proposition de ramassage."
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1} a refusé la proposition de ramassage."
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1} ne peut plus porter {2}."
+
+msgid "Have the carrier put this character down."
+msgstr "Faire poser ce personnage par son porteur."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "Stocker dans : {1}. Cliquez pour alterner entre Privé, Allié et Public."
+
+msgid "Mic muted"
+msgstr "Micro coupé"
+
+msgid "Unmute voice"
+msgstr "Réactiver la voix"
+
+msgid "Mute voice"
+msgstr "Couper la voix"
+
+msgid "{1} · voice muted"
+msgstr "{1} · voix coupée"
+
+msgid "voice muted"
+msgstr "voix coupée"
+
+msgid "Voice volume"
+msgstr "Volume vocal"
+
+msgid "Microphone gain"
+msgstr "Gain du microphone"
+
+msgid "Voice threshold"
+msgstr "Seuil vocal"
+
+msgid "Proximity voice chat"
+msgstr "Chat vocal de proximité"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "Parlez aux joueurs proches en multijoueur avec un audio spatial 3D."
+
+msgid "Voice mode"
+msgstr "Mode vocal"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "Appuyer pour parler : transmet tant que la touche est maintenue. Détection vocale : transmet automatiquement lorsque vous parlez."
+
+msgid "Voice activation"
+msgstr "Détection vocale"
+
+msgid "Push to talk"
+msgstr "Appuyer pour parler"
+
+msgid "Push To Talk"
+msgstr "Appuyer pour parler"
+
+msgid "Toggle Voice Mute"
+msgstr "Couper le micro"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "Volume d'écoute du chat vocal de proximité des autres joueurs."
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "Gain d'entrée appliqué à votre microphone avant la transmission."
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "Volume minimal requis pour activer le microphone en mode détection vocale."
+
+msgid "Input device"
+msgstr "Périphérique d'entrée"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "Le microphone utilisé pour le chat vocal de proximité en multijoueur. Automatique : l'entrée par défaut du système."
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "Sur un serveur : maintenez pour parler dans le chat vocal de proximité (mode appuyer pour parler)."
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "Sur un serveur : coupe ou réactive votre microphone pour le chat vocal de proximité."
+
+msgid "Speaking"
+msgstr "Parle"
+
+msgid "People in closed buildings"
+msgstr "Personnes dans les bâtiments fermés"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "Ne pas dessiner les personnes et les objets d'un bâtiment tant qu'aucun de vos personnages n'y entre. Plus rapide en ville."
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "le jeu dessine les personnes et les objets à l'intérieur d'un bâtiment vu de l'extérieur, là où une porte ou une fenêtre les laisse voir ; Meitou laisse de côté ceux qui sont sous son toit tant qu'aucun de vos personnages n'y entre, pour une image plus rapide en ville ; leur vie continue comme avant (docs/render-objects.md)"
+
+msgid "shown"
+msgstr "affichées"
+
+msgid "hidden"
+msgstr "masquées"
+
+msgid "---Active Wars---"
+msgstr "---Guerres actives---"
+
+msgid "---Coalition---"
+msgstr "---Coalition---"
+
+msgid "Accept war"
+msgstr "Accepter la guerre"
+
+msgid "Active wars"
+msgstr "Guerres actives"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "Tous les alliés permanents et partenaires de coalition des deux camps rejoignent immédiatement par défaut."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "Tous les alliés permanents et partenaires de coalition des deux camps rejoignent par défaut. La guerre commence dès acceptation."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "Les alliés des deux camps rejoignent automatiquement après acceptation."
+
+msgid "Approve"
+msgstr "Approuver"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "Renfort approuvé ; en attente du chef de guerre adverse."
+
+msgid "Attackers"
+msgstr "Attaquants"
+
+msgid "Attackers ({1} factions)"
+msgstr "Attaquants ({1} factions)"
+
+msgid "Attackers ({1}):"
+msgstr "Attaquants ({1}) :"
+
+msgid "Attackers:"
+msgstr "Attaquants :"
+
+msgid "Attackers: {1} players"
+msgstr "Attaquants : {1} joueurs"
+
+msgid "Bloc peace: {1}"
+msgstr "Paix de bloc : {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "Impossible d'inviter {1} tant qu'elle est en guerre avec un membre de la coalition."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "Impossible de rejoindre un camp contenant une faction en guerre contre vous."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "Impossible de rejoindre la coalition {1} tant que vous êtes en guerre avec l'un de ses membres."
+
+msgid "Coalition"
+msgstr "Coalition"
+
+msgid "Coalition ({1})"
+msgstr "Coalition ({1})"
+
+msgid "Coalition invitations"
+msgstr "Invitations de coalition"
+
+msgid "Coalition invite: {1}"
+msgstr "Invitation de coalition : {1}"
+
+msgid "Coalition name..."
+msgstr "Nom de la coalition..."
+
+msgid "Coalition {1} disbanded."
+msgstr "La coalition {1} a été dissoute."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "La coalition {1} a atteint la limite de factions du serveur."
+
+msgid "Coalition:"
+msgstr "Coalition :"
+
+msgid "Coalition: {1}"
+msgstr "Coalition : {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "Les coalitions nécessitent le mode clans libres."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "Unissez vos forces à d'autres factions sans fusionner vos bases ni vos traités. Les membres de coalition partagent combat tactique, IA soins/secours, chat de coalition et repères en direct."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "Détermine qui voit la position et les commandes de boutique de cet avant-poste dans Marché : Privé, Allié, Coalition ou Public."
+
+msgid "Custom pins"
+msgstr "Repères personnalisés"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "Déclarez la guerre à cette faction (entraîne par défaut tous les alliés des deux camps). La paix exige l'accord des deux camps."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "Déclarez la guerre à cette faction (entraîne par défaut tous les alliés des deux camps). Commence dès acceptation."
+
+msgid "Declare war on {1}"
+msgstr "Déclarer la guerre à {1}"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "Invitation à la coalition {1} refusée."
+
+msgid "Defend"
+msgstr "Défendre"
+
+msgid "Defenders"
+msgstr "Défenseurs"
+
+msgid "Defenders ({1} factions)"
+msgstr "Défenseurs ({1} factions)"
+
+msgid "Defenders ({1}):"
+msgstr "Défenseurs ({1}) :"
+
+msgid "Defenders:"
+msgstr "Défenseurs :"
+
+msgid "Defenders: {1} players"
+msgstr "Défenseurs : {1} joueurs"
+
+msgid "Disband"
+msgstr "Dissoudre"
+
+msgid "Downed"
+msgstr "À terre"
+
+msgid "Filters"
+msgstr "Filtres"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "Formez une coalition temporaire pour combattre aux côtés d'autres factions."
+
+msgid "Form coalition"
+msgstr "Former une coalition"
+
+msgid "Formed coalition {1}."
+msgstr "Coalition {1} formée."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "Transport vers le stockage : {1}. Cliquez pour alterner Privé, Allié, Coalition, Public."
+
+msgid "In coalition"
+msgstr "En coalition"
+
+msgid "Invite this faction to join your coalition."
+msgstr "Inviter cette faction à rejoindre votre coalition."
+
+msgid "Invite to coalition"
+msgstr "Inviter dans la coalition"
+
+msgid "Invite: {1}"
+msgstr "Invitation : {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1} invitée dans la coalition {2}."
+
+msgid "Join Side A"
+msgstr "Rejoindre Camp A"
+
+msgid "Join Side B"
+msgstr "Rejoindre Camp B"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "Rejoignez une coalition pour parler dans le chat de Coalition."
+
+msgid "Lead"
+msgstr "Chef"
+
+msgid "Leave coalition"
+msgstr "Quitter la coalition"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "Quittez votre coalition avant de déclarer la guerre à un partenaire de coalition."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "Quittez votre coalition avant de rejoindre une guerre contre un partenaire de coalition."
+
+msgid "Leave your current coalition before joining another."
+msgstr "Quittez votre coalition actuelle avant d'en rejoindre une autre."
+
+msgid "Left coalition {1}."
+msgstr "Coalition {1} quittée."
+
+msgid "Make lead"
+msgstr "Nommer chef"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "Les guerres de blocs nécessitent le mode clans libres."
+
+msgid "Need medic"
+msgstr "Besoin de soins"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "Aucune guerre active. Sélectionnez une faction dans Relations pour déclarer la guerre."
+
+msgid "No coalition"
+msgstr "Aucune coalition"
+
+msgid "Offer bloc peace"
+msgstr "Proposer paix de bloc"
+
+msgid "Offer to end fighting in {1}."
+msgstr "Proposer de mettre fin aux combats dans {1}."
+
+msgid "Offered {1} in {2}."
+msgstr "{1} proposée dans {2}."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "Seul le propriétaire ou chef d'une faction peut gérer les coalitions."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "Seul un chef de guerre peut proposer une paix de bloc. Proposez plutôt une paix séparée."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "Seul le chef de la coalition peut la dissoudre."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "Seul le chef de la coalition peut inviter des factions."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "Seul le chef de la coalition peut exclure des factions."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "Seul le chef de la coalition peut transférer le commandement."
+
+msgid "Opted out of the proposed war."
+msgstr "Retrait de la guerre proposée."
+
+msgid "Other players"
+msgstr "Autres joueurs"
+
+msgid "Own characters"
+msgstr "Vos personnages"
+
+msgid "Own pins"
+msgstr "Vos repères"
+
+msgid "Peace from {1}"
+msgstr "Paix de {1}"
+
+msgid "Peace signed: {1} has ended."
+msgstr "Paix signée : {1} est terminée."
+
+msgid "Pin filters"
+msgstr "Filtres de carte"
+
+msgid "Pings"
+msgstr "Signaux"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Privé : votre faction uniquement. Allié : alliés permanents. Coalition : alliés et membres de coalition. Public : tout le monde."
+
+msgid "Proposed War:"
+msgstr "Guerre proposée :"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "Guerre proposée : {1} ({2}) contre {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "Guerre proposée contre {1} ({2} contre {3} factions). Commence dès acceptation."
+
+msgid "Rally"
+msgstr "Ralliement"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "Demande pour rejoindre {1} envoyée. Les deux chefs de guerre doivent approuver."
+
+msgid "Requests to join {1} in {2}."
+msgstr "Demande à rejoindre {1} dans {2}."
+
+msgid "Send war challenge"
+msgstr "Envoyer un défi de guerre"
+
+msgid "Separate peace"
+msgstr "Paix séparée"
+
+msgid "Separate peace: {1}"
+msgstr "Paix séparée : {1}"
+
+msgid "Side A"
+msgstr "Camp A"
+
+msgid "Side A:"
+msgstr "Camp A :"
+
+msgid "Side B"
+msgstr "Camp B"
+
+msgid "Side B:"
+msgstr "Camp B :"
+
+msgid "Tactical pings"
+msgstr "Signaux tactiques"
+
+msgid "Target"
+msgstr "Cible"
+
+msgid "That coalition invitation has expired."
+msgstr "Cette invitation de coalition a expiré."
+
+msgid "That war proposal has expired."
+msgstr "Cette proposition de guerre a expiré."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "Le butin de ce boss revient au groupe ayant infligé plus de la moitié de ses dégâts."
+
+msgid "This shop counter is not open to your faction."
+msgstr "Ce comptoir de boutique n'est pas ouvert à votre faction."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "Afficher ou masquer les catégories de repères sur la carte (vos personnages, coalition, alliés, autres joueurs, personnalisés, signaux)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "En attente de l'acceptation du chef de guerre défenseur."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "Défi de guerre : {1} ({2} contre {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "La guerre a éclaté : {1} ({2} factions) contre {3} ({4} factions) !"
+
+msgid "War lead"
+msgstr "Chef de guerre"
+
+msgid "War reinforcement: {1}"
+msgstr "Renfort de guerre : {1}"
+
+msgid "Wars"
+msgstr "Guerres"
+
+msgid "Wars ({1})"
+msgstr "Guerres ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "Quels stockages vos personnages choisissent d'eux-mêmes pour ranger ou prendre des objets. Privé : votre faction uniquement. Allié : stockage partagé des alliés permanents. Coalition : alliés et membres de coalition. Public : tout stockage public."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Qui peut commercer à ce comptoir et voir ses offres dans l'onglet Marché. Privé : votre faction uniquement. Allié : alliés permanents. Coalition : alliés et membres de coalition. Public : tout le monde."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Qui peut travailler ici, transporter des ressources et utiliser son inventaire et sa file de fabrication. Privé : votre faction uniquement. Allié : alliés permanents. Coalition : alliés et membres de coalition. Public : tout le monde."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "Votre coalition a atteint la limite de factions du serveur."
+
+msgid "Your faction is already in a coalition."
+msgstr "Votre faction fait déjà partie d'une coalition."
+
+msgid "Your faction is not in a coalition."
+msgstr "Votre faction ne fait partie d'aucune coalition."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "Votre faction a été retirée de la coalition {1}."
+
+msgid "bloc peace"
+msgstr "la paix de bloc"
+
+msgid "separate peace"
+msgstr "une paix séparée"
+
+msgid "{1} (from {2})"
+msgstr "{1} (de {2})"
+
+msgid "{1} Coalition"
+msgstr "Coalition {1}"
+
+msgid "{1} KO"
+msgstr "{1} KO"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1} a refusé l'invitation à la coalition {2}."
+
+msgid "{1} declined the war proposal."
+msgstr "{1} a refusé la proposition de guerre."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1} a refusé votre offre de paix dans {2}."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1} a refusé votre demande pour rejoindre {2}."
+
+msgid "{1} factions"
+msgstr "{1} factions"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1} factions · {2} joueurs · Invitez des factions depuis la liste Relations"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1} vous a invité à rejoindre la coalition {2}."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1} a invité votre faction à rejoindre sa coalition."
+
+msgid "{1} is already in another coalition."
+msgstr "{1} fait déjà partie d'une autre coalition."
+
+msgid "{1} is already in your coalition."
+msgstr "{1} fait déjà partie de votre coalition."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1} dirige désormais la coalition {2}."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1} secourt {2}."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1} a rejoint la coalition {2}."
+
+msgid "{1} joined {2}!"
+msgstr "{1} a rejoint {2} !"
+
+msgid "{1} left coalition {2}."
+msgstr "{1} a quitté la coalition {2}."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1} a proposé {2} dans {3}. Acceptez ou refusez dans l'onglet Faction."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1} a proposé la guerre ({2} contre {3} factions). Acceptez ou refusez dans l'onglet Faction."
+
+msgid "{1} requested to join {2}."
+msgstr "{1} a demandé à rejoindre {2}."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1} a signé une paix séparée et quitté {2}."
+
+msgid "{1} vs {2}"
+msgstr "{1} contre {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1} a été retirée de la coalition {2}."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1} a retiré sa proposition de guerre."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd affiche le message du jour du serveur et le guide des Clans."
+
+msgid "{1} per player"
+msgstr "{1} par joueur"
+
+msgid "Clans guide"
+msgstr "Guide des Clans"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "Coalitions, guerres et pings"
+
+msgid "Disabled"
+msgstr "Désactivé"
+
+msgid "Enabled"
+msgstr "Activé"
+
+msgid "Factions & Character Limits"
+msgstr "Factions et limite de personnages"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "Formez des coalitions temporaires dans l'onglet Faction pour partager alliés, chat de coalition, marqueurs sur la carte, accès à quatre niveaux et butin de boss sans fusionner vos bases. Maintenez Alt et glissez dans le monde pour poser des pings Ralliement, Cible, Défendre ou Médecin."
+
+msgid "House & Inn Renting"
+msgstr "Location de maisons et d'auberges"
+
+msgid "Character limit"
+msgstr "Limite de personnages"
+
+msgid "Next"
+msgstr "Suivant"
+
+msgid "Open war"
+msgstr "Guerre ouverte"
+
+msgid "Previous"
+msgstr "Précédent"
+
+msgid "PvP zone"
+msgstr "Zone JcJ"
+
+msgid "Renting"
+msgstr "Location"
+
+msgid "Server message"
+msgstr "Message du serveur"
+
+msgid "Server rules"
+msgstr "Règles du serveur"
+
+msgid "This server has no message of the day."
+msgstr "Ce serveur n'a pas de message du jour."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "Utilisez les flèches Gauche/Droite pour parcourir les diapositives. Tapez /motd dans le chat pour rouvrir."
+
+msgid "War rules"
+msgstr "Règles de guerre"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "Bienvenue en mode Clans. Chaque joueur dirige sa propre faction dans un monde partagé, avec boutiques de joueurs, marché mondial, location de biens et coalitions."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "Chaque joueur commence sa propre faction dans un monde partagé. La limite de personnages dépend du nombre de joueurs ({1} par joueur sur ce serveur). Le propriétaire peut aussi déléguer le contrôle de chaque escouade dans l'onglet Escouades."
+
+msgid "Clans, Roles & Invites"
+msgstr "Clans, rôles et invitations"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "Ouvrez l'onglet Clan pour inviter d'autres joueurs, promouvoir des chefs chargés de la diplomatie et du commerce, ou partir avec certains personnages fonder un nouveau clan. Faites un clic droit sur un autre joueur pour commercer ou inviter."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "Boutiques, marché et ordres d'achat"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "Installez un comptoir en intérieur pour vendre ou publier des ordres d'achat, liez des stockages voisins comme stock de boutique et suspendez une enseigne dehors. Ouvrez l'onglet Marché pour parcourir boutiques, ordres d'achat et maisons à vendre ou louer."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "Proposez des maisons ou parcelles d'avant-poste en location journalière sur le Marché, donnant aux locataires l'usage des portes, stockages et portails. Vous pouvez aussi louer lits et coffres liés en auberge ou régler l'accès sur quatre niveaux."
+
+msgid "Direct Player Trade"
+msgstr "Échange direct entre joueurs"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "Faites un clic droit sur le personnage d'un autre joueur et choisissez Échanger pour ouvrir une fenêtre de troc bilatérale. Proposez des Cats et des objets des personnages proches ou glissez-les depuis votre inventaire, puis les deux factions cliquent sur Accepter pour finaliser l'échange."
+
+msgid "Property Transfers & Town Rules"
+msgstr "Transferts de propriété et règles de ville"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "Sélectionnez une maison ou un avant-poste vous appartenant et cliquez sur Donner pour le céder ou le vendre directement à un autre clan. Les serveurs peuvent limiter le nombre de maisons par clan dans chaque ville, et les villes peuvent reprendre les maisons inutilisées par expropriation avec indemnisation après préavis."
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP, déclarations de guerre et consentement"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "Déclarez la guerre ou proposez la paix aux autres clans depuis l'onglet Faction. Les serveurs en Guerre mutuelle exigent l'accord des deux camps, tandis qu'une Zone PvP autorise le combat libre sans guerre. Faites un clic droit sur un joueur allié pour proposer de le porter avec son accord plutôt qu'un enlèvement hostile."
+
+msgid "Bosses"
+msgstr "Boss"
+
+msgid "By default, one fighter at a time can attack a boss in melee. If either side strays more than 500 m from the boss’s home, the boss and guards break off and run home, keeping their injuries and ignoring new fights. Servers can change both limits and enable respawns. Deal over half the total damage as a faction or Coalition to get temporary exclusive rights to loot or carry the fallen boss."
+msgstr "Par défaut, un seul combattant à la fois peut attaquer un boss au corps à corps. Si l’un des adversaires s’éloigne de plus de 500 m du repaire du boss, celui-ci et ses gardes rentrent en conservant leurs blessures et en évitant les combats. Le serveur peut modifier ces deux limites et activer les réapparitions. Si votre faction ou coalition inflige plus de la moitié des dégâts, elle seule peut temporairement piller ou porter le boss à terre."
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "Chat, canaux et voix de proximité"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "Basculez entre les canaux Global, Faction, Coalition et Local, mentionnez un joueur avec @nom ou partagez des repères de carte dans le chat. La voix de proximité porte les voix proches avec atténuation à distance ; tapez /players pour ouvrir la liste et couper le micro d'un joueur."
+
+msgid "Offline Protection & World Rules"
+msgstr "Protection hors ligne et règles du monde"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "Les serveurs peuvent figer vos personnages hors ligne, bloquer les raids hors ligne et ouvrir les cages hors ligne afin que vous ne restiez jamais piégé. La vitesse du jeu est partagée par vote, et les règles peuvent activer la réapparition des marchands, boss, nids et butins, les Cats de marchand par joueur et la récupération de plans."
+
+msgid "Unstuck & Clan Restart"
+msgstr "Déblocage et redémarrage de clan"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "Tapez /unstuck dans le chat pour déplacer les personnages sélectionnés hors du terrain ou d'un avant-poste muré adverse vers l'endroit praticable le plus proche. Si votre clan est décimé ou si vous voulez repartir à zéro, utilisez Redémarrer le clan dans le menu pause."
+
+msgid "Invited - withdraw invite"
+msgstr "Invitée - retirer l'invitation"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "Votre coalition a invité cette faction. Cliquez pour retirer l'invitation."
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "Invitation de {1} dans la coalition {2} retirée."
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1} a retiré l'invitation à la coalition {2}."
+
+msgid "Clans only"
+msgstr "Clans uniquement"
+
+msgid "Shown to every player who joins."
+msgstr "Affiché à chaque joueur qui rejoint la partie."
+
+msgid "Free camera"
+msgstr "Caméra libre"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "La caméra de chaque joueur peut s'éloigner de ses propres personnages. Désactivé, seule celle d'un administrateur le peut."
+
+msgid "Lock picking time"
+msgstr "Durée du crochetage"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "Durée du crochetage et de la coupe des serrures, en multiple de la durée du jeu."
+
+msgid "Bed healing"
+msgstr "Guérison au lit"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "Multiplicateur du bonus de guérison d'un lit (le jeu : 1)."
+
+msgid "Bedroll healing"
+msgstr "Guérison en sac de couchage"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "Multiplicateur du bonus de guérison d'un sac de couchage (le jeu : 1)."
+
+msgid "Vendor respawn"
+msgstr "Réapparition des vendeurs"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "Une boutique de ville dont le vendeur est mort, en cage ou enlevé depuis un jour de jeu en reçoit un nouveau."
+
+msgid "Daily restock"
+msgstr "Réapprovisionnement quotidien"
+
+msgid "Traders restock at midnight each game day."
+msgstr "Les marchands se réapprovisionnent à minuit chaque jour de jeu."
+
+msgid "Attackers per boss"
+msgstr "Attaquants par boss"
+
+msgid "Maximum number of melee attackers who can attack a boss at once."
+msgstr "Nombre maximal de combattants pouvant attaquer un boss au corps à corps en même temps."
+
+msgid "Boss respawn"
+msgstr "Réapparition des boss"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "Un personnage unique mort ou emprisonné depuis ce nombre d'heures de jeu est recréé (0 : jamais)."
+
+msgid "Boss pursuit radius"
+msgstr "Rayon de poursuite des boss"
+
+msgid "How far bosses and their guards chase enemies from home in metres (0 for unlimited)."
+msgstr "Distance en mètres sur laquelle les boss et leurs gardes poursuivent les ennemis depuis leur base (0 pour une distance illimitée)."
+
+msgid "Boss guards"
+msgstr "Gardes des boss"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Les gardes d'un personnage unique vivant, chez lui, sont multipliés par ce facteur (1 : comme dans le jeu)."
+
+msgid "Boss guard respawn"
+msgstr "Réapparition des gardes des boss"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Les gardes des boss en sous-nombre depuis ce nombre d'heures de jeu sont recréés (0 : jamais)."
+
+msgid "Nest respawn"
+msgstr "Réapparition des nids"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "Un nid anéanti réapparaît après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Loot respawn"
+msgstr "Réapparition du butin"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "Le butin des camps est reposé et les conteneurs des villes sont remplis à nouveau après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Unique item respawn"
+msgstr "Réapparition des objets uniques"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "Les artefacts et objets spéciaux d'une ville sont remis en place après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Blueprint recovery"
+msgstr "Récupération des plans"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "Un plan unique dont la dernière copie a été détruite revient après ce nombre de jours de jeu, de 1 à 60 (0 : jamais)."
+
+msgid "No town takeovers"
+msgstr "Pas de prises de villes"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "Aucune ville ne change de mains ni ne tombe, quoi qu'il arrive à ses dirigeants."
+
+msgid "NPC faction relations change"
+msgstr "Les relations entre factions PNJ évoluent"
+
+msgid "Fights and dialogue change the relations between NPC factions; off, they stay as they are."
+msgstr "Les combats et les dialogues modifient les relations entre factions PNJ ; désactivé, elles restent telles quelles."
+
+msgid "No boss assassination"
+msgstr "Pas d'assassinat de boss"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "Un personnage unique ne peut être ni assommé par-derrière ni enlevé dans son sommeil."
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "Les boss ne peuvent pas être assassinés sur ce serveur."
+
+msgid "Release idle 1x votes"
+msgstr "Retirer les votes 1x inactifs"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "Le vote d'un joueur pour la vitesse 1x est retiré après 30 secondes hors combat."
+
+msgid "No voice chat"
+msgstr "Pas de chat vocal"
+
+msgid "Turns proximity voice chat off."
+msgstr "Désactive le chat vocal de proximité."
+
+msgid "Voice range"
+msgstr "Portée de la voix"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "Portée du chat vocal, en unités du monde ; vide : comme le chat Local."
+
+msgid "No Meitou chat highlight"
+msgstr "Pas de surbrillance Meitou dans le chat"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Les joueurs portant une arme Meitou ne sont pas signalés dans le chat."
+
+msgid "No feedback saves"
+msgstr "Pas de sauvegardes dans les retours"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "Le rapport de retour d'un joueur ne contient jamais la sauvegarde de cette partie."
+
+msgid "Player quicksaves and quickloads"
+msgstr "Sauvegarde et chargement rapides par les joueurs"
+
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Tout joueur peut sauvegarder et charger rapidement la sauvegarde propre aux joueurs avec /quicksave et /quickload, un administrateur seul en clans, chacune au plus une fois par minute."
+
+msgid "Quicksave successful."
+msgstr "Sauvegarde rapide réussie."
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "Le serveur n'a pas pu écrire sa sauvegarde rapide ; le journal explique pourquoi."
+
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "Le serveur permet chaque commande rapide une fois par minute et un seul enregistrement ou chargement à la fois ; réessayez dans un instant."
+
+msgid "The server is taking the request up."
+msgstr "Le serveur prend la requête en charge."
+
+msgid "The server has no player quicksave yet; type /quicksave first."
+msgstr "Le serveur n'a pas encore de sauvegarde rapide ; tapez /quicksave d'abord."
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "Seuls les administrateurs du serveur peuvent sauvegarde ou chargement rapide sur un serveur en clans."
+
+msgid "Freeze offline clans"
+msgstr "Geler les clans hors ligne"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "Un clan sans joueur en ligne est suspendu, ses personnages et bâtiments protégés."
+
+msgid "No raids on offline clans"
+msgstr "Pas de raids sur les clans hors ligne"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "Les raids hostiles ne visent pas un clan sans joueur en ligne."
+
+msgid "Offline cages open"
+msgstr "Cages ouvertes hors ligne"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "Les cages verrouillées d'un clan hors ligne ne retiennent pas les personnages des autres joueurs."
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "Les groupes de biomes où les clans se battent sans guerre, séparés par des virgules ; vide : Bast, off : aucun."
+
+msgid "Open war reinforcements"
+msgstr "Renforts de guerre ouverts"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "Un clan rejoint une guerre en cours avec la seule approbation du chef de guerre de son camp."
+
+msgid "Coalition size"
+msgstr "Taille de coalition"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "Le nombre maximal de clans dans une coalition (0 : aucune limite)."
+
+msgid "Boss loot claim"
+msgstr "Droit au butin du boss"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "Les secondes pendant lesquelles le corps d'un boss est réservé au camp qui lui a infligé la plupart des dégâts (0 : désactivé)."
+
+msgid "Trader money per clan"
+msgstr "Argent des marchands par clan"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "Chaque clan commerce avec sa propre part de l'argent d'un marchand."
+
+msgid "No landlords"
+msgstr "Pas de bailleurs"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "Les maisons des avant-postes ne sont ni vendues ni louées, et aucune n'est expropriée."
+
+msgid "Reclaim notice"
+msgstr "Préavis d'expropriation"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "Le préavis en heures de jeu avant qu'une maison soit expropriée ou qu'un locataire doive partir."
+
+msgid "Houses per town"
+msgstr "Maisons par ville"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "Le nombre maximal de maisons qu'un clan peut posséder ou louer dans une ville (0 : aucune limite)."
+
+msgid "No player shops"
+msgstr "Pas de boutiques de joueurs"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "Désactive les achats aux comptoirs des autres joueurs et leurs commandes."
+
+msgid "Hide gear for own clan only"
+msgstr "Masquer l’équipement pour son clan seul"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Les autres clans voient toujours votre équipement. Si les deux options sont désactivées, ils le voient en zone JcJ ou en cas d’hostilité."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "Les clans hostiles voient cet équipement. En zone JcJ, tous les autres clans le voient."
+
+msgid "Hidden gear hides for all"
+msgstr "L'équipement masqué l'est pour tous"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "Un emplacement d'équipement masqué l'est aussi pour les autres joueurs."
+
+msgid "Local chat range"
+msgstr "Portée du chat Local"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "Portée d'un message du chat Local, en unités du monde."
+
+msgid "Learn in place"
+msgstr "Apprendre sur place"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "Les plans et les cartes se lisent là où ils se trouvent et y restent pour le clan suivant."
+
+msgid "A clans game cannot go back to co-op."
+msgstr "Une partie en Clans ne peut pas revenir en Coop."
+
+msgid "Overridden by host"
+msgstr "Imposé par l'hôte"
+
+msgid "Rule"
+msgstr "Règle"
+
+msgid "Value (default {1})"
+msgstr "Valeur (par défaut {1})"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1} est un nombre de {2} à {3}."
+
+msgid "Servers"
+msgstr "Serveurs"
+
+msgid "SERVERS"
+msgstr "SERVEURS"
+
+msgid "Hide full"
+msgstr "Masquer les pleins"
+
+msgid "Hide other builds"
+msgstr "Masquer les autres versions"
+
+msgid "Hide other versions"
+msgstr "Masquer les autres versions"
+
+msgid "List publicly"
+msgstr "Lister publiquement"
+
+msgid "No public servers right now."
+msgstr "Aucun serveur public pour le moment."
+
+msgid "No server matches the search and filters."
+msgstr "Aucun serveur ne correspond à la recherche et aux filtres."
+
+msgid "Reading the server list..."
+msgstr "Lecture de la liste des serveurs..."
+
+msgid "Same as yours"
+msgstr "Identiques aux vôtres"
+
+msgid "Select a server to join."
+msgstr "Sélectionnez un serveur à rejoindre."
+
+msgid "Server name"
+msgstr "Nom du serveur"
+
+msgid "Shows this server in everyone's server browser. Your address becomes public."
+msgstr "Affiche ce serveur dans le navigateur de serveurs de tout le monde. Votre adresse devient publique."
+
+msgid "The server list cannot be read: {1}"
+msgstr "Impossible de lire la liste des serveurs : {1}"
+
+msgid "This server is not on the public server list: its UDP port {1} is not open to the internet. Forward it on your router."
+msgstr "Ce serveur n'est pas dans la liste publique des serveurs : son port UDP {1} n'est pas ouvert sur Internet. Redirigez-le sur votre routeur."
+
+msgid "This server is on the public server list as {1}."
+msgstr "Ce serveur est dans la liste publique des serveurs sous {1}."
+
+msgid "Servers: {1}, players: {2}"
+msgstr "Serveurs : {1}, joueurs : {2}"
+
+msgid "{1}'s game"
+msgstr "Partie de {1}"
+
+msgid "This server runs another version than yours. Pick its version on the Versions page to join."
+msgstr "Ce serveur utilise une autre version que la vôtre. Choisissez sa version sur la page Versions pour le rejoindre."
+
+msgid "Join IP"
+msgstr "Rejoindre par IP"
+
+msgid "Favorites"
+msgstr "Favoris"
+
+msgid "Favorite"
+msgstr "Favori"
+
+msgid "Pin server"
+msgstr "Épingler le serveur"
+
+msgid "Unpin server"
+msgstr "Désépingler le serveur"
+
+msgid "Remove favorite"
+msgstr "Retirer des favoris"
+
+msgid "Last joined"
+msgstr "Dernière visite"
+
+msgid "Just now"
+msgstr "À l'instant"
+
+msgid "{1}m ago"
+msgstr "il y a {1} min"
+
+msgid "{1}h ago"
+msgstr "il y a {1} h"
+
+msgid "{1}d ago"
+msgstr "il y a {1} j"
+
+msgid "{1}mo ago"
+msgstr "il y a {1} mois"
+
+msgid "{1}y ago"
+msgstr "il y a {1} an(s)"
+
+msgid "Can't build a house on another building."
+msgstr "Impossible de construire une maison sur un autre bâtiment."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "Seul le propriétaire de votre faction peut inviter des joueurs."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "Seul le propriétaire de votre faction peut exclure des joueurs."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "Ce joueur ne peut pas être exclu de votre faction."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} a été exclu de {2}."
+
+msgid "You were kicked from {1}."
+msgstr "Vous avez été exclu de {1}."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} a apporté {2,num} propriétés."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} a transféré la propriété de la faction à {2}."
+
+msgid "---Accept invitation---"
+msgstr "---Accepter l'invitation---"
+
+msgid "Joining"
+msgstr "Rejoindre"
+
+msgid "Target capacity"
+msgstr "Capacité cible"
+
+msgid "Target squads"
+msgstr "Escouades cibles"
+
+msgid "Confirm join"
+msgstr "Confirmer l'adhésion"
+
+msgid "Join this faction with the picked characters."
+msgstr "Rejoindre cette faction avec les personnages choisis."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "La faction cible n'a plus de place ; vous rejoindrez sans personnages."
+
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "Faire de {1} le propriétaire de {2} ? L’ancien propriétaire deviendra chef."
+
+msgid "Ownership transfer requested."
+msgstr "Changement de propriétaire demandé."
+
+msgid "That player cannot become the owner."
+msgstr "Ce joueur ne peut pas devenir propriétaire."
+
+msgid "Make owner"
+msgstr "Nommer propriétaire"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "Transférer la propriété de la faction à ce joueur ; vous devenez chef."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "Retirer ce joueur de votre faction vers son propre clan."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "Rejoindre cette faction en apportant tous vos personnages, cats, propriétés et recherches."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "Choisissez quels personnages amener dans cette faction."
+
+msgid "Withdraw your pending invitation."
+msgstr "Retirer votre invitation en attente."
+
+msgid "NPC gear respawn"
+msgstr "Renouvellement de l'équipement des PNJ"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "Un PNJ dont un joueur a pris l'équipement porté retrouve vêtements, armure et armes après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Bar recruit respawn"
+msgstr "Renouvellement des recrues de bar"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "Les escouades génériques de recrues de bar vidées dans les villes actives sont reconstituées après ce nombre d'heures de jeu (0 : jamais)."
+
+msgid "Offer to spar"
+msgstr "Proposer un duel amical"
+
+msgid "Spar request pending"
+msgstr "Défi en attente"
+
+msgid "Spar until knockout"
+msgstr "Duel amical jusqu’au K.-O."
+
+msgid "{1} vs. {2}"
+msgstr "{1} contre {2}"
+
+msgid "Disable sparring"
+msgstr "Désactiver les duels amicaux"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "Désactive les duels amicaux entre clans."
+
+msgid "Kenshi game files differ"
+msgstr "Fichiers de Kenshi différents"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Les fichiers de base de Kenshi diffèrent de ceux du serveur. Vérifiez les fichiers du jeu dans Steam ou réinstallez Kenshi."
+
+msgid "Importing the save: the players join the imported world."
+msgstr "Importation de la sauvegarde : les joueurs rejoignent le monde importé."
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "Crée un nouveau monde pour tous les joueurs en conservant toutes les factions de joueurs et les données sélectionnées. La progression non enregistrée sera perdue."
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "Déplace les escouades de chaque faction vers le point de réinitialisation près du Hub. Utile si des escouades sont bloquées ou si des mods ont modifié le terrain."
+
+msgid "New name"
+msgstr "Nouveau nom"
+
+msgid "Warn or ban"
+msgstr "Avertir ou bannir"
+
+msgid "Warn"
+msgstr "Avertir"
+
+msgid "No warnings."
+msgstr "Aucun avertissement."
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · pas encore confirmé"
+
+msgid "Warnings"
+msgstr "Avertissements"
+
+msgid "Warnings of {1}"
+msgstr "Avertissements de {1}"
+
+msgid "When"
+msgstr "Quand"
+
+msgid "Warned by"
+msgstr "Averti par"
+
+msgid "Confirmed"
+msgstr "Confirmé"
+
+msgid "not yet"
+msgstr "pas encore"
+
+msgid "The player was warned."
+msgstr "Le joueur a été averti."
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "Avertir {1} ? Une fenêtre lui montre l'avertissement jusqu'à ce qu'il le confirme."
+
+msgid "I understand"
+msgstr "J'ai compris"
+
+msgid "You have been warned"
+msgstr "Vous avez reçu un avertissement"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "Tapez « {1} » pour fermer cet avertissement."
+
+msgid "Warned by {1} on {2}"
+msgstr "Averti par {1} le {2}"
+
+msgid "Thieves Guild"
+msgstr "Guilde des voleurs"
+
+msgid "Not a member"
+msgstr "Non membre"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl + clic sur un portrait pour ouvrir son inventaire."
+
+msgid "Unpin inventory"
+msgstr "Détacher l’inventaire"
+
+msgid "Keep open when selecting another character"
+msgstr "Garder ouvert en sélectionnant un autre personnage"
+
+msgid "Allow non-Latin names"
+msgstr "Autoriser les noms non latins"
+
+msgid "Allow any script in faction and building names."
+msgstr "Autorise toutes les écritures pour les noms de factions et de bâtiments."
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "Le nom de faction doit compter au moins 3 caractères, dont une lettre ou un chiffre."
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "Utilisez uniquement des lettres latines, des chiffres, des espaces et des signes de ponctuation."
+
+msgid "Repair beds for skeletons"
+msgstr "Lits de réparation pour les squelettes"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "Les secouristes déposent les squelettes dans un lit de réparation libre si possible. Sinon, ils utilisent un lit ordinaire."
+
+msgid "Keep group speed in combat"
+msgstr "Garder la vitesse du groupe au combat"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "En mode Groupe, les personnages gardent le rythme du groupe quand ils ripostent ou avancent en attaquant. Si cette option est désactivée, chacun court à son rythme."
+
+msgid "Interactive grass"
+msgstr "Herbe interactive"
+
+msgid "bends under bodies"
+msgstr "se couche sous les corps"
+
+msgid "Grass parts and bends away under nearby characters and animals, then springs back."
+msgstr "L'herbe s'écarte et se plie sous les personnages et animaux proches, puis se redresse."
+
+msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
+msgstr "l'herbe du jeu ne bouge qu'au vent et traverse les personnages ; Meitou écarte et plie les brins sous les personnages et animaux proches avant de les laisser se redresser (docs/render-foliage.md \"Interactive grass\")"
+
+msgid "Fly the camera to {1} and select it."
+msgstr "Faire voler la caméra vers {1} et le sélectionner."
+
+msgid "Out of camera range."
+msgstr "Hors de portée de la caméra."
+
+msgid "NPCs"
+msgstr "PNJ"
+
+msgid "Hide disabled mods"
+msgstr "Masquer les mods désactivés"
+
+msgid "Copy the current mod list"
+msgstr "Copier la liste actuelle des mods"
+
+msgid "Preview a shared mod list"
+msgstr "Aperçu de la liste de mods partagée"
+
+msgid "No valid mod list on the clipboard."
+msgstr "Le presse-papiers ne contient aucune liste de mods valide."
+
+msgid "Volumetric haze day strength"
+msgstr "Intensité de la brume volumétrique de jour"
+
+msgid "Volumetric haze night strength"
+msgstr "Intensité de la brume volumétrique de nuit"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Règle la poussière proche et le halo solaire de la brume volumétrique en journée."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Règle la poussière proche et la lueur de la brume volumétrique la nuit, fondue avec l'éclairage nocturne."
+
+msgid "Volumetric haze (optional)"
+msgstr "Brume volumétrique (optionnelle)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Intensité et distance de la brume atmosphérique, ainsi que diffusion volumétrique optionnelle."
+
+msgid "Leave new mods disabled"
+msgstr "Laisser les nouveaux mods désactivés"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Les mods nouvellement abonnés ou ajoutés démarrent désactivés et ne se chargent qu'une fois cochés"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Nouveaux mods laissés désactivés (cochez-les pour les charger) : {1}."
+
+msgid "Shapes"
+msgstr "Formes"
+
+msgid "Level editor"
+msgstr "Éditeur de niveau"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "L'éditeur de niveau se trouve désormais dans {1} -> Outils -> Éditeur de niveau.\n\nPour les bâtiments construits par le joueur, essayez d'abord l'interface Meitou pour le gizmo 3D de déplacement/rotation en mode Bâtiments, ou cliquez sur n'importe quel bâtiment avec la barre d'édition ouverte pour ouvrir la fenêtre Transform.\n\nAppuyez sur Entrée pour fermer."
+
+
+msgid "Can't build too close to a road."
+msgstr "Impossible de construire trop près d'une route."
+
+msgid "No road building"
+msgstr "Construction sur route interdite"
+
+msgid "Blocks placing exterior buildings within 25 m of a road."
+msgstr "Empêche de placer des bâtiments extérieurs à moins de 25 m d'une route."
+
+msgid "Road building"
+msgstr "Construction sur route"
+
+msgid "Roads"
+msgstr "Routes"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Afficher ou masquer les calques de la carte et les catégories de repères (personnages, coalition, alliés, autres joueurs, repères personnalisés, pings, routes)."
+
+msgid "Show world roads"
+msgstr "Afficher les routes dans le monde"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Affiche les routes du monde sur le terrain en vue normale (avec les limites d'interdiction lorsque le serveur bloque la construction sur route)."
+
+msgid "World roads"
+msgstr "Routes du monde"
+
+msgid "Two-row portraits"
+msgstr "Portraits sur deux rangées"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Conserver la taille normale des portraits sur deux rangées pour les grandes escouades quand l'espace le permet."
+
+
+msgid "Offline ({1})"
+msgstr "Hors ligne ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Retirer les joueurs hors ligne de la liste de contrôle de cette escouade."
+
+msgid "Power output is reduced by light wind."
+msgstr "La production d'énergie est réduite par le vent faible."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "La production d'énergie est réduite par les dégâts et le vent faible."
+
+msgid "Build Rotate Left"
+msgstr "Construction : pivoter à gauche"
+
+msgid "Build Rotate Right"
+msgstr "Construction : pivoter à droite"
+
+msgid "Build Move Up"
+msgstr "Construction : monter"
+
+msgid "Build Move Down"
+msgstr "Construction : descendre"
+
+msgid "Build Tilt Increase"
+msgstr "Construction : augmenter l'inclinaison"
+
+msgid "Build Tilt Decrease"
+msgstr "Construction : réduire l'inclinaison"
+
+msgid "Build Undo"
+msgstr "Construction : annuler"
+
+msgid "Build Apply"
+msgstr "Construction : valider"
+
+msgid "Toggle Photo Mode"
+msgstr "Basculer le mode photo"
+
+msgid "Rotate Item"
+msgstr "Pivoter l'objet"
+
+msgid "Edit Hud"
+msgstr "Modifier le HUD"
+
+msgid "Open or close the HUD layout editor."
+msgstr "Ouvre ou ferme l'éditeur de disposition du HUD."
+
+msgid "Open Chat"
+msgstr "Ouvrir le chat"
+
+msgid "Toggle Players"
+msgstr "Afficher/masquer les joueurs"
+
+msgid "Attack Move"
+msgstr "Attaque en mouvement"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "D'autres personnages n'ont pas encore eu leur apparence modifiée. Voulez-vous vraiment continuer ?"
+
+msgid "Invalid placing floor number."
+msgstr "Numéro d'étage invalide pour le placement."
+
+msgid "That building is not available yet."
+msgstr "Ce bâtiment n'est pas encore disponible."
+
+msgid "Secondary"
+msgstr "Secondaire"
+
+msgid "Search research..."
+msgstr "Rechercher une technologie..."
+
+msgid "No matching research"
+msgstr "Aucune recherche correspondante"
+
+msgid "Category:"
+msgstr "Catégorie :"
+
+msgid "MEITOU_DIAG_FAULT is enabled"
+msgstr "MEITOU_DIAG_FAULT est activé"
+
+msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
+msgstr "MEITOU_DIAG_FAULT est défini sur 1.\n\nCette option est uniquement destinée au débogage et entraînera une forte baisse de performances en jeu. Supprimez MEITOU_DIAG_FAULT de votre environnement avant de jouer normalement."
+
+msgid "Being carried"
+msgstr "Porté"
+
+msgid "{1} is carried by {2} ({3})"
+msgstr "{1} est porté par {2} ({3})"
+
+msgid "Show or hide the road network on the map."
+msgstr "Afficher ou masquer le réseau routier sur la carte."
+
+msgid "Leave server"
+msgstr "Quitter le serveur"
+
+msgid "Next rule in {1}s..."
+msgstr "Règle suivante dans {1} s..."
+
+msgid "Read all rules to continue ({1}s)..."
+msgstr "Lisez toutes les règles pour continuer ({1} s)..."
+
+msgid "Check every rule and type \"{1}\" to accept."
+msgstr "Cochez chaque règle et tapez « {1} » pour accepter."
+
+msgid "{1} / {2} rules checked"
+msgstr "{1} / {2} règles cochées"
+
+msgid "{1} / {2} rules shown"
+msgstr "{1} / {2} règles affichées"
+
+msgid "Type /rules in chat to view these rules again."
+msgstr "Tapez /rules dans le chat pour revoir ces règles."
+
+msgid "/rules shows the server's rules."
+msgstr "/rules affiche les règles du serveur."
+
+msgid "This server has no rules."
+msgstr "Ce serveur n'a pas de règles."
+
+msgid "Please read and check each rule as it appears."
+msgstr "Veuillez lire et cocher chaque règle à mesure qu'elle apparaît."
+
+msgid "Uncheck"
+msgstr "Décocher"
+
+msgid "Ally building"
+msgstr "Construction alliée"
+
+msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
+msgstr "Détermine si les alliés peuvent construire dans cet avant-poste (les structures placées appartiennent au propriétaire de l'avant-poste) : Désactivé, Allié ou Coalition."
+
+msgid "Your characters are frozen and safe until you accept."
+msgstr "Vos personnages restent figés et en sécurité jusqu'à ce que vous acceptiez."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "Vos personnages sont en combat, près d'ennemis ou captifs et resteront dans le monde si vous partez maintenant. Retourner au menu principal ou quitter quand même ?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "Vos personnages sont en combat, près d'ennemis ou captifs et resteront dans le monde si vous partez maintenant. Partir quand même ?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "Vos personnages sont en combat, près d'ennemis ou captifs et resteront dans le monde si vous quittez maintenant. Quitter quand même ?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Quitter la partie en cours pour rejoindre {1} ? Vos personnages sont en combat, près d'ennemis ou captifs et resteront dans le monde si vous partez maintenant."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Quitter la partie en cours pour rejoindre {1} ?"
+
+msgid "Land"
+msgstr "Atterrir"
+
+msgid "Ho ho ho!"
+msgstr "Ho ho ho !"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "Extras"
+
+msgid "Disable Christmas"
+msgstr "Désactiver Noël"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Masquer les effets de Noël du 23 au 31 décembre."
+
+msgid "Christmas"
+msgstr "Noël"
+
+msgid "Spawn sleigh"
+msgstr "Appeler le traîneau"
+
+msgid "Despawn sleigh"
+msgstr "Retirer le traîneau"
+
+msgid "Select a conscious player character first."
+msgstr "Sélectionnez un personnage joueur conscient."
+
+msgid "Belly"
+msgstr "Ventre"
+
+msgid "Hat"
+msgstr "Bonnet"
+
+msgid "Beard"
+msgstr "Barbe"
+
+msgid "EXTRAS"
+msgstr "EXTRAS"

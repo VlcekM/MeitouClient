@@ -120,6 +120,56 @@ public sealed record DebugOnePunch(bool On) : DebugCommand;
 public sealed record DebugNoStumble(bool On) : DebugCommand;
 
 /// <summary>
+/// Turns the debug "1s build" on or off (<see cref="PlayerState.FastBuild"/>): while on, a player character's build work finishes a site in
+/// <see cref="DebugCheats.FastWorkSeconds"/>.
+/// </summary>
+public sealed record DebugFastBuild(bool On) : DebugCommand;
+
+/// <summary>
+/// Turns the debug "1s craft" on or off (<see cref="PlayerState.FastCraft"/>): while on, a player character's work at a crafting bench makes an item
+/// in <see cref="DebugCheats.FastWorkSeconds"/>.
+/// </summary>
+public sealed record DebugFastCraft(bool On) : DebugCommand;
+
+/// <summary>
+/// Turns the debug "Free building" on or off (<see cref="PlayerState.FreeBuild"/>): while on, the faction's sites need no materials.
+/// </summary>
+public sealed record DebugFreeBuild(bool On) : DebugCommand;
+
+/// <summary>
+/// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
+/// </summary>
+public sealed record DebugDiscoverTowns : DebugCommand;
+
+/// <summary>
+/// Forces the world's weather to the WEATHER record <see cref="WeatherId"/> everywhere, or returns to each region's schedule when null.
+/// </summary>
+public sealed record DebugSetWeather(string? WeatherId) : DebugCommand;
+
+/// <summary>
+/// Removes NPC and optionally player corpses (unless carried or held in a cage/bed) and severed limbs on the ground, either across the loaded world or within
+/// <see cref="Radius"/> metres of <see cref="At"/> when <see cref="Radius"/> is positive.
+/// </summary>
+public sealed record DebugClearCorpses(Vector2? At = null, float Radius = 0) : DebugCommand
+{
+    /// <summary>
+    /// Also remove dead player characters for this clear only.
+    /// </summary>
+    public bool IncludePlayers { get; init; }
+}
+
+/// <summary>
+/// Toggles hiding the giving admin seat's player name from overhead nametags and co-selector labels (<see cref="PlayerSeat.HideName"/>).
+/// </summary>
+public sealed record DebugHideName(bool On) : DebugCommand;
+
+/// <summary>
+/// Toggles allowing the giving admin seat to select and issue orders to non-player characters (<see cref="PlayerSeat.ControlNpcs"/>), including
+/// hostile NPCs. Turning it off deselects any non-player characters currently selected by the seat.
+/// </summary>
+public sealed record DebugControlNpcs(bool On) : DebugCommand;
+
+/// <summary>
 /// The console's gigachad mode: "Set stats to 1000" and "Auto heal" together (<see cref="PlayerState.StatsTo1000"/>,
 /// <see cref="PlayerState.AutoHeal"/>).
 /// </summary>
@@ -212,7 +262,7 @@ public sealed record DebugDamage(IReadOnlyList<CharacterId> Characters, float Cu
 
 /// <summary>
 /// Removes the limb whose template string id is <see cref="Part"/> (or every limb when null) on each character: an original or crushed limb is
-/// severed as a cut-off (<see cref="MedicalState.SeverLimb"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
+/// severed as a cut-off (<see cref="LimbSurgery.Amputate"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
 /// </summary>
 public sealed record DebugRemoveLimb(IReadOnlyList<CharacterId> Characters, string? Part = null) : DebugCommand;
 
@@ -300,6 +350,12 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
         var below = models.Where(m => m.Level <= quality).ToList();
         return below.Count > 0 ? below.MaxBy(m => m.Level) : models.MinBy(m => m.Level);
     }
+
+    /// <summary>
+    /// Makes <paramref name="item"/>, a weapon, a <c>PLAYER_WEAPONS</c> one of <paramref name="grade"/>'s model and level, as a weaponsmith makes it.
+    /// </summary>
+    public static void SetGrade(Items.ItemInstance item, (string Model, string Name, int Level) grade) =>
+        (item.CompanyId, item.MaterialId, item.Level) = (CraftBench.PlayerWeapons, grade.Model, grade.Level);
 
     /// <summary>
     /// The record types an item can be made from.
@@ -578,6 +634,11 @@ public sealed record DebugClearBuilding(string Key) : DebugCommand
 static class DebugCheats
 {
     /// <summary>
+    /// The cut of <see cref="DebugRemoveLimb"/>: the game's, without XP and not told to observers as surgery.
+    /// </summary>
+    static readonly LimbAmputation DebugCut = new() { Cause = LimbCause.Other, Experience = false };
+
+    /// <summary>
     /// The value every stat gets with "Set stats to 1000": 10 x the normal maximum of 100.
     /// </summary>
     public const float Stat1000 = 1000;
@@ -594,6 +655,11 @@ static class DebugCheats
     /// killed outright after the hit.
     /// </summary>
     public const float OnePunchDamage = 10000;
+
+    /// <summary>
+    /// How long one player character's work takes with "1s build" (a whole site) or "1s craft" (one item), in seconds.
+    /// </summary>
+    public const float FastWorkSeconds = 1;
 
     /// <summary>
     /// The "Set stats to 1000" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick): raises the stats of each living player character of a
@@ -626,7 +692,7 @@ static class DebugCheats
         int cadence = (int)Math.Max(1, MathF.Round(1 / (world.TickSeconds * HealPerSecond)));
         if (!force && world.Tick % cadence != 0) return;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Player))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true, Medical: { Dead: false } medical } cold) continue;
             if (world.Players.OfCharacter(cold) is { AutoHeal: true }) HealPlayer(world, data, assembly, table, s, cold, medical);
@@ -659,7 +725,7 @@ static class DebugCheats
         MedicalState medical)
     {
         var id = table.IdOf(slot);
-        if (data is not null && Body(world, data, id) is ({ } body, var ctx))
+        if (data is not null && MedicalBody.Of(world, data, id) is ({ } body, var ctx))
         {
             if (body.RestoreLimbs()) assembly?.RefreshEquipment(cold);
             body.Heal(ctx);
@@ -760,7 +826,7 @@ static class DebugCheats
     static bool Hurt(World world, PopulationData data, CharacterId id, float cut, string? partId)
     {
         var table = world.Characters;
-        if (Body(world, data, id) is not ({ } medical, var ctx) || DamagePart(medical, ctx, partId) is not (var part and >= 0)
+        if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || DamagePart(medical, ctx, partId) is not (var part and >= 0)
             || !table.TryResolveNext(id, out int slot))
             return false;
 
@@ -786,59 +852,31 @@ static class DebugCheats
     /// </summary>
     static void RemoveLimb(World world, PopulationData data, DebugRemoveLimb command)
     {
-        var table = world.Characters;
         foreach (var id in command.Characters)
         {
-            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
-            if (table.Cold(slot) is not { } cold) continue;
+            if (MedicalBody.Of(world, data, id) is not ({ } medical, _)) continue;
 
-            if (command.Part is { } partId)
+            foreach (var part in medical.Parts)
             {
-                int index = DamagePart(medical, ctx, partId);
-                if (index >= 0) RemoveLimbPart(world, slot, cold, medical, index, ctx);
-                continue;
+                if (command.Part is null || part.Template.StringId == command.Part)
+                    RemoveLimb(world, data, id, part.Template.LimbSlot);
             }
-
-            for (int i = 0; i < medical.Parts.Count; i++)
-                RemoveLimbPart(world, slot, cold, medical, i, ctx);
         }
     }
 
     /// <summary>
-    /// Removes one limb part: a prosthetic is unequipped and dropped, an original or crushed limb is severed, and a stump or non-limb is skipped.
+    /// Removes one limb: a prosthetic is taken off and dropped, an original or crushed limb is cut off, and a stump or non-limb is skipped.
     /// </summary>
-    static void RemoveLimbPart(World world, int slot, CharacterCold cold, MedicalState medical, int partIndex, in MedicalContext ctx)
+    static void RemoveLimb(World world, PopulationData data, CharacterId id, int limbSlot)
     {
-        var part = medical.Parts[partIndex];
-        if (part.Template.LimbSlot < 0 || part.Limb == LimbState.Stump) return;
-
-        var table = world.Characters;
-        if (part.Limb == LimbState.Replaced)
+        if (!LimbSurgery.Detach(world, id, limbSlot, out var prosthetic))
         {
-            if (medical.RemoveReplacement(part.Template.LimbSlot) is { } prosthetic)
-            {
-                cold.Inventory?.Items.Remove(prosthetic);
-                world.GroundItems.Drop(prosthetic, table.Next[slot].Position, 0);
-            }
-
-            table.LimbsChanged.Enqueue((slot, part.Template.LimbSlot, false));
+            LimbSurgery.Amputate(world, data, id, limbSlot, DebugCut);
             return;
         }
 
-        var events = new List<MedicalEvent>();
-        medical.SeverLimb(partIndex, ctx, events);
-        foreach (var e in events)
-        {
-            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut)
-            {
-                TaskStart.Stand(table, slot);
-                table.Next[slot].Velocity = Vector3.Zero;
-            }
-            else if (e.Kind == MedicalEventKind.PartSevered)
-            {
-                LimbCut.Apply(world, slot, cold, medical, e, xp: null, limbDrops: true);
-            }
-        }
+        if (prosthetic is not null && world.Characters.TryResolveNext(id, out int slot))
+            world.GroundItems.Drop(prosthetic, world.Characters.Next[slot].Position, 0);
     }
 
     /// <summary>
@@ -985,9 +1023,10 @@ static class DebugCheats
                 world.GroundItems.Place(laid, lay.At, lay.Yaw, null, -1);
                 break;
             case DebugPutItem put when data is not null:
-                if (world.Fixtures.Find(put.Container) is not { Contents: { } box }) world.Post(put, $"No container {put.Container}.");
-                else if (data.Items.Create(put.Record, put.Quantity) is not { } stored) world.Post(put, $"No item record {put.Record}.");
-                else if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
+                Put(world, data, put);
+                break;
+            case DebugChristmas christmas:
+                christmas.Apply(world);
                 break;
             case DebugMoney money:
                 var payee = FactionOf(world, money);
@@ -1039,7 +1078,7 @@ static class DebugCheats
                 data.BodyOptions.GlobalDamageMultiplier = multiplier.Multiplier;
                 break;
             case DebugSetRelation relation when data is not null:
-                SetRelation(world, data.Relations, relation);
+                SetRelation(world, data, relation);
                 break;
             case DebugClearBounties clear:
                 world.Post(clear, $"Bounties cleared: {ClearBounties(world, clear)}.");
@@ -1055,6 +1094,12 @@ static class DebugCheats
                 break;
             case DebugSay say:
                 if (table.TryResolveNext(say.Speaker, out _)) world.Bark(say.Speaker, say.Text);
+                break;
+            case DebugDiscoverTowns discover when data is not null:
+                DiscoverTowns(world, data, discover);
+                break;
+            case DebugSetWeather weather:
+                SetWeather(world, data, weather);
                 break;
             case DebugUnlockResearch unlock when data is not null:
                 world.Post(unlock, $"Research unlocked: {FactionOf(world, unlock).Research.CompleteAll(data.Db)} finished.");
@@ -1100,6 +1145,25 @@ static class DebugCheats
             case DebugNoStumble noStumble:
                 faction.NoStumble = noStumble.On;
                 break;
+            case DebugFastBuild fastBuild:
+                faction.FastBuild = fastBuild.On;
+                break;
+            case DebugFastCraft fastCraft:
+                faction.FastCraft = fastCraft.On;
+                break;
+            case DebugFreeBuild freeBuild:
+                faction.FreeBuild = freeBuild.On;
+                break;
+            case DebugHideName hideName:
+                if (world.Players.SeatOf(hideName) is { } hideSeat) hideSeat.HideName = hideName.On;
+                break;
+            case DebugControlNpcs controlNpcs:
+                if (world.Players.SeatOf(controlNpcs) is { } controlSeat)
+                {
+                    controlSeat.ControlNpcs = controlNpcs.On;
+                    if (!controlNpcs.On) PruneNpcSelection(world, controlSeat);
+                }
+                break;
             case DebugGigachadmode chad:
                 (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);
                 StatsTick(world, force: true);   // on: boosted and healed at once; off: every raised character gets its stats back
@@ -1109,6 +1173,110 @@ static class DebugCheats
                 (faction.Guard, faction.GuardRadius, faction.GuardAnimals) = (guard.On, guard.Radius, guard.Animals);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Removes any non-player characters from <paramref name="seat"/>'s selection when admin NPC control is turned off.
+    /// </summary>
+    internal static void PruneNpcSelection(World world, PlayerSeat seat)
+    {
+        var table = world.Characters;
+        seat.Selection.RemoveAll(id => !table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true });
+    }
+
+    /// <summary>
+    /// Removes eligible corpses and severed limbs on the ground; must run in <see cref="TablePhase.Commit"/>.
+    /// Returns the number of corpses and severed limbs removed.
+    /// </summary>
+    internal static (int Corpses, int Limbs) ClearCorpses(World world, DebugClearCorpses clear)
+    {
+        if (!float.IsFinite(clear.Radius) || (clear.At is { } check && (!float.IsFinite(check.X) || !float.IsFinite(check.Y))))
+            return (0, 0);
+
+        bool bounded = clear.At is { } centre && clear.Radius > 0;
+        float r2 = clear.Radius * clear.Radius;
+        var table = world.Characters;
+        var corpses = new List<CharacterId>();
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { Medical.Dead: true } cold) continue;
+            if (cold.IsPlayer && !clear.IncludePlayers) continue;
+            if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None) continue;
+            if (bounded && !WithinRadius(table.Next[s].Position, clear.At!.Value, r2)) continue;
+
+            corpses.Add(table.IdOf(s));
+        }
+
+        foreach (var id in corpses) Deaths.RemoveBody(world, id);
+
+        int limbs = world.GroundItems.RemoveAll(g => g.Item.ItemFunction == Items.FeedSystem.LimbFunction
+            && (!bounded || WithinRadius(g.Position, clear.At!.Value, r2)));
+
+        world.Post(clear, $"Cleared {corpses.Count} corpse(s) and {limbs} severed limb(s).");
+        return (corpses.Count, limbs);
+    }
+
+    /// <summary>
+    /// Operator-step variant of <see cref="ClearCorpses"/> for RCON and web console calls between ticks.
+    /// </summary>
+    internal static (int Corpses, int Limbs) ClearCorpsesOperator(World world, DebugClearCorpses clear)
+    {
+        (int Corpses, int Limbs) result = default;
+        world.RunOperatorStep(() =>
+        {
+            world.Characters.Phase = TablePhase.Commit;
+            result = ClearCorpses(world, clear);
+        });
+        return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="position"/> lies within squared horizontal distance <paramref name="radiusSquared"/> of <paramref name="centre"/>.
+    /// </summary>
+    static bool WithinRadius(Vector3 position, Vector2 centre, float radiusSquared)
+    {
+        float dx = position.X - centre.X, dz = position.Z - centre.Y;
+        return dx * dx + dz * dz <= radiusSquared;
+    }
+
+    /// <summary>
+    /// The debug menu's Discover all towns row: every placed town the giving seat's faction has not discovered becomes discovered and recently
+    /// discovered (not explored, so walking in still meets its faction), as a map item's do (<see cref="Items.MapItems.Read"/>); nests are left out.
+    /// </summary>
+    static void DiscoverTowns(World world, PopulationData data, DebugDiscoverTowns discover)
+    {
+        var faction = FactionOf(world, discover);
+        int found = 0;
+        foreach (var site in data.Sites)
+        {
+            if (!Items.MapItems.OnMap(site) || Items.MapItems.Discovered(faction.Towns, site)) continue;
+
+            faction.Know(site.Index, TownKnowledge.Discovered | TownKnowledge.Recent);
+            found++;
+        }
+
+        world.Post(discover, $"{found} location(s) added to the map.");
+    }
+
+    /// <summary>
+    /// The debug menu's Weather row: forces the world's weather to the picked WEATHER record, or returns to each region's schedule when
+    /// <see cref="DebugSetWeather.WeatherId"/> is null; an unknown or non-WEATHER record id is ignored.
+    /// </summary>
+    static void SetWeather(World world, PopulationData? data, DebugSetWeather command)
+    {
+        if (command.WeatherId is null)
+        {
+            world.ForcedWeatherId = null;
+            world.ForcedWeatherRevision++;
+            world.Post(command, "Weather returned to the region schedule.");
+            return;
+        }
+
+        if (data?.Db.Find(command.WeatherId) is not { Type: FcsRecordType.Weather } record) return;
+
+        world.ForcedWeatherId = record.StringId;
+        world.ForcedWeatherRevision++;
+        world.Post(command, $"Weather set to {record.Name}.");
     }
 
     /// <summary>
@@ -1156,7 +1324,7 @@ static class DebugCheats
         var table = world.Characters;
         foreach (var id in heal.Characters)
         {
-            if (Body(world, data, id) is ({ } medical, var ctx))
+            if (MedicalBody.Of(world, data, id) is ({ } medical, var ctx))
             {
                 // The look and kit follow the limbs (boots, two-handed holds), as after a prosthetic is fitted.
                 if (heal.Limbs && medical.RestoreLimbs() && table.TryResolveNext(id, out int healed))
@@ -1175,7 +1343,8 @@ static class DebugCheats
         var table = world.Characters;
         foreach (var id in command.Characters)
         {
-            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot))
+                continue;
             if (table.Cold(slot) is not { } cold) continue;
 
             bool wasDecapitated = medical.Decapitated;
@@ -1309,9 +1478,18 @@ static class DebugCheats
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot)?.Stats is not { } stats) continue;
 
-            foreach (var (stat, value) in set.Stats) stats[stat] = value;
+            foreach (var (stat, value) in set.Stats) SetStat(stats, stat, value);
             foreach (var skill in skills) skill.Set(stats, set.ModSkills[skill.Id]);
         }
+    }
+
+    /// <summary>
+    /// Sets one stat (built-in or code mod skill) on <paramref name="stats"/> when <paramref name="value"/> is finite.
+    /// </summary>
+    internal static void SetStat(CharacterStats stats, StatsEnumerated stat, float value)
+    {
+        if (stat == StatsEnumerated.None || !float.IsFinite(value)) return;
+        stats[stat] = value;
     }
 
     /// <summary>
@@ -1374,6 +1552,26 @@ static class DebugCheats
         world.Post(strip, strip.BackpackOnly
             ? (gone > 0 ? "Backpack removed and destroyed with its contents (nothing dropped)." : "No backpack worn.")
             : $"Inventory cleared: {gone} items destroyed (nothing dropped).");
+    }
+
+    /// <summary>
+    /// Puts a new item into a registered container.
+    /// </summary>
+    static void Put(World world, PopulationData data, DebugPutItem put)
+    {
+        if (world.Fixtures.Find(put.Container) is not { Contents: { } box })
+        {
+            world.Post(put, $"No container {put.Container}.");
+            return;
+        }
+
+        if (data.Items.Create(put.Record, put.Quantity) is not { } stored)
+        {
+            world.Post(put, $"No item record {put.Record}.");
+            return;
+        }
+
+        if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
     }
 
     /// <summary>
@@ -1462,8 +1660,7 @@ static class DebugCheats
 
         if (item.Type == FcsRecordType.Armour)
             (item.Quality, item.Level) = (Math.Clamp(quality, 0, 100), Math.Clamp(quality, 0, 100));
-        else if (item.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(data.Db, quality) is { } grade)
-            (item.CompanyId, item.MaterialId, item.Level) = (CraftBench.PlayerWeapons, grade.Model, grade.Level);
+        else if (item.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(data.Db, quality) is { } grade) DebugGiveItem.SetGrade(item, grade);
         else if (DebugGiveItem.QualityTypes.Contains(item.Type)) item.Level = Math.Clamp(quality, 0, 100);
 
         return true;
@@ -1503,19 +1700,46 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Sets the relations of <see cref="DebugSetRelation"/> both ways through <see cref="PlayerRelations.Add"/>, so the player's row goes to the
-    /// other side's table and a crossed threshold posts its message.
+    /// Sets the relations of <see cref="DebugSetRelation"/> both ways: through <see cref="WarRegistry"/> and treaties for two human factions
+    /// (whose relation is derived from treaties/wars rather than numeric rows), and through <see cref="PlayerRelations.Add"/> otherwise so the
+    /// player's row goes to the other side's table and a crossed threshold posts its message.
     /// </summary>
-    static void SetRelation(World world, FactionRelations relations, DebugSetRelation set)
+    static void SetRelation(World world, PopulationData data, DebugSetRelation set)
     {
-        if (!relations.Contains(set.A)) return;
+        var relations = data.Relations;
+        if (!relations.Knows(set.A)) return;
+
         float value = Math.Clamp(set.Value, -100, 100);
-        for (int b = 0; b < relations.Count; b++)
+        for (int b = 0; b < relations.Total; b++)
         {
             if (b == set.A || (set.B is { } only && b != only)) continue;
+
+            if (relations.IsHuman(set.A) && relations.IsHuman(b))
+            {
+                SetHumanRelation(world, data, set.A, b, value);
+                continue;
+            }
+
             PlayerRelations.Add(world, relations, set.A, b, value - relations.Get(set.A, b), new(RelationCauseType.Debug));
             PlayerRelations.Add(world, relations, b, set.A, value - relations.Get(b, set.A), new(RelationCauseType.Debug));
         }
+    }
+
+    /// <summary>
+    /// Maps a debug relation value between two human factions onto their war/treaty state: at or below hostile starts a war (-100), at or above
+    /// ally makes peace and sets an alliance (+100), otherwise makes peace and sets neutral (0).
+    /// </summary>
+    static void SetHumanRelation(World world, PopulationData data, int a, int b, float value)
+    {
+        if (value <= FactionRelations.HostileThreshold)
+        {
+            world.Players.Wars.ForcePairwiseWar(world, data, a, b);
+            return;
+        }
+
+        world.Players.Wars.MakePairwisePeace(world, data, a, b);
+        var treaty = value >= FactionRelations.AllyThreshold ? FactionTreaty.Allied : FactionTreaty.Neutral;
+        data.Relations.SetTreaty(a, b, treaty);
     }
 
     /// <summary>
@@ -1556,7 +1780,7 @@ static class DebugCheats
             yield break;
         }
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Player))
             if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true } c && world.Players.OfCharacter(c) == faction) yield return (s, c);
     }
 
@@ -1636,22 +1860,5 @@ static class DebugCheats
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// A character's medical state and the context its damage is worked out in; null without a medical state and race.
-    /// </summary>
-    static (MedicalState, MedicalContext)? Body(World world, PopulationData data, CharacterId id)
-    {
-        var table = world.Characters;
-        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { Medical: { } medical, Race: { } race } cold) return null;
-        return (medical, new MedicalContext(data.Bodies.Constants, data.Bodies.Options, race)
-        {
-            Toughness = cold.Stats?.ScaledToughness ?? 0,
-            Strength = cold.Stats?.Strength ?? 50,
-            HasStats = cold.Stats is not null,
-            Seed = world.Seed,
-            CharacterKey = Rng.Key(table.IdOf(slot)),
-        });
     }
 }

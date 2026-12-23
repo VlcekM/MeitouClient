@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace Meitou.Data.Fcs;
@@ -48,8 +49,10 @@ public static class FcsWriter
         w.Write(file.NextId);
         w.Write(file.Records.Count);
 
+        // One buffer for the records whose size field needs their real size, made at the first such record.
+        MemoryStream? sized = null;
         foreach (var record in file.Records)
-            WriteRecord(w, record, keepByteSizes);
+            WriteRecord(w, record, keepByteSizes, ref sized);
     }
 
     /// <summary>
@@ -116,17 +119,25 @@ public static class FcsWriter
     }
 
     /// <summary>
-    /// Writes a record with its leading size field: the stored <see cref="FcsRecord.ByteSize"/> when kept or 0, else the real size.
+    /// Writes a record with its leading size field: the stored <see cref="FcsRecord.ByteSize"/> when kept or 0, written straight to the output
+    /// (every save file), else the real size, for which the body goes through <paramref name="sized"/> first (one buffer for all such records of a
+    /// file, made on first use).
     /// </summary>
-    static void WriteRecord(BinaryWriter output, FcsRecord record, bool keepByteSize)
+    static void WriteRecord(BinaryWriter output, FcsRecord record, bool keepByteSize, ref MemoryStream? sized)
     {
-        // Buffered so the leading size field can hold the record's real size.
-        var buffer = new MemoryStream();
-        using (var w = new BinaryWriter(buffer, FcsReader.Encoding, leaveOpen: true))
+        if (keepByteSize || record.ByteSize == 0)
+        {
+            output.Write(record.ByteSize);
+            WriteRecordBody(output, record);
+            return;
+        }
+
+        sized ??= new MemoryStream();
+        sized.SetLength(0);
+        using (var w = new BinaryWriter(sized, FcsReader.Encoding, leaveOpen: true))
             WriteRecordBody(w, record);
-        output.Write(keepByteSize || record.ByteSize == 0 ? record.ByteSize : checked((uint)buffer.Length + 4));
-        output.Flush();
-        buffer.WriteTo(output.BaseStream);
+        output.Write(checked((uint)sized.Length + 4));
+        output.Write(sized.GetBuffer(), 0, (int)sized.Length);
     }
 
     /// <summary>
@@ -140,46 +151,60 @@ public static class FcsWriter
         WriteString(w, record.StringId);
         w.Write(record.Flags);
 
-        WriteMap(w, record.Bools, (w, v) => w.Write((byte)(v ? 1 : 0)));
-        WriteMap(w, record.Floats, (w, v) => w.Write(v));
-        WriteMap(w, record.Ints, (w, v) => w.Write(v));
-        WriteMap(w, record.Vector3S, WriteVector3);
-        WriteMap(w, record.Vector4S, WriteVector4);
-        WriteMap(w, record.Strings, WriteString);
-        WriteMap(w, record.Filenames, WriteString);
+        WriteMap(w, record.BoolsOrNull, static (w, v) => w.Write((byte)(v ? 1 : 0)));
+        WriteMap(w, record.FloatsOrNull, static (w, v) => w.Write(v));
+        WriteMap(w, record.IntsOrNull, static (w, v) => w.Write(v));
+        WriteMap(w, record.Vector3SOrNull, WriteVector3);
+        WriteMap(w, record.Vector4SOrNull, WriteVector4);
+        WriteMap(w, record.StringsOrNull, WriteString);
+        WriteMap(w, record.FilenamesOrNull, WriteString);
 
-        w.Write(record.References.Count);
-        foreach (var (category, list) in record.References)
+        if (record.ReferencesOrNull is { Count: > 0 } references)
         {
-            WriteString(w, category);
-            w.Write(list.Count);
-            foreach (var reference in list)
+            w.Write(references.Count);
+            foreach (var (category, list) in references)
             {
-                WriteString(w, reference.TargetStringId);
-                w.Write(reference.Value0);
-                w.Write(reference.Value1);
-                w.Write(reference.Value2);
+                WriteString(w, category);
+                w.Write(list.Count);
+                foreach (var reference in list)
+                {
+                    WriteString(w, reference.TargetStringId);
+                    w.Write(reference.Value0);
+                    w.Write(reference.Value1);
+                    w.Write(reference.Value2);
+                }
             }
         }
+        else w.Write(0);
 
-        w.Write(record.Instances.Count);
-        foreach (var instance in record.Instances)
+        if (record.InstancesOrNull is { Count: > 0 } instances)
         {
-            WriteString(w, instance.Id);
-            WriteString(w, instance.Target);
-            WriteVector3(w, instance.Position);
-            WriteRotation(w, instance.Rotation);
-            w.Write(instance.States.Count);
-            foreach (var state in instance.States)
-                WriteString(w, state);
+            w.Write(instances.Count);
+            foreach (var instance in instances)
+            {
+                WriteString(w, instance.Id);
+                WriteString(w, instance.Target);
+                WriteVector3(w, instance.Position);
+                WriteRotation(w, instance.Rotation);
+                w.Write(instance.States.Count);
+                foreach (var state in instance.States)
+                    WriteString(w, state);
+            }
         }
+        else w.Write(0);
     }
 
     /// <summary>
-    /// Writes the count and each key-value pair of <paramref name="map"/> in its order.
+    /// Writes the count and each key-value pair of <paramref name="map"/> in its order, or 0 when null/empty without instantiating it.
     /// </summary>
-    static void WriteMap<T>(BinaryWriter w, OrderedDictionary<string, T> map, Action<BinaryWriter, T> writeValue)
+    static void WriteMap<T>(BinaryWriter w, OrderedDictionary<string, T>? map, Action<BinaryWriter, T> writeValue)
     {
+        if (map is not { Count: > 0 })
+        {
+            w.Write(0);
+            return;
+        }
+
         w.Write(map.Count);
         foreach (var (key, value) in map)
         {
@@ -221,12 +246,35 @@ public static class FcsWriter
     }
 
     /// <summary>
-    /// Writes a length-prefixed string, its escaped bytes as they were read (<see cref="LosslessUtf8"/>).
+    /// Writes a length-prefixed string, its escaped bytes as they were read (<see cref="LosslessUtf8"/>), without allocating per string.
     /// </summary>
     static void WriteString(BinaryWriter w, string s)
     {
-        var bytes = LosslessUtf8.GetBytes(s);
-        w.Write(bytes.Length);
-        w.Write(bytes);
+        if (s.Length == 0)
+        {
+            w.Write(0);
+            return;
+        }
+
+        int byteCount = LosslessUtf8.GetByteCount(s);
+        w.Write(byteCount);
+        if (byteCount <= 512)
+        {
+            Span<byte> buf = stackalloc byte[byteCount];
+            LosslessUtf8.GetBytes(s, buf);
+            w.Write(buf);
+            return;
+        }
+
+        byte[] rented = ArrayPool<byte>.Shared.Rent(byteCount);
+        try
+        {
+            LosslessUtf8.GetBytes(s, rented.AsSpan(0, byteCount));
+            w.Write(rented, 0, byteCount);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 }

@@ -1,6 +1,62 @@
 # Launcher changelog
 
-Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
+Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
+grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
+
+## v1.30.0
+
+- Enable **Leave new mods disabled** to review new subscriptions and local mods before adding them to your load order (#3269).
+- New mods stay visible under **Hide disabled mods** until you save the list. Ports you request through the launcher start enabled (#3269).
+
+## v1.29.0
+
+### Mods
+
+- Copy and paste mod load orders, preview missing mods before applying and undo the last import (#3068).
+- Hide disabled mods without losing their place in the load order. Moving enabled mods skips hidden entries (#2984).
+
+### Interface and startup
+
+- Adjust interface scale from 75% to 150% in Settings. Ctrl+0 resets it to 100% (#3009).
+- Fixed a macOS startup conflict between Vulkan loaders (#3106).
+
+## v1.28.1
+
+- Fixed Refresh staying disabled after a server scan. If the server directory stalls, you can retry after 15 seconds.
+
+## v1.28.0
+
+### Servers
+
+- Favoriting a server moves it to the top in every sort order. Removed the separate pin button.
+- Click the mod count or info icon to see the server's load order.
+- Join uses the server's mods for that session and preserves your usual mod selection.
+
+### Continue
+
+- Continue returns to the last multiplayer server when its join is newer than your latest save.
+- See the live player count on Continue. If the server is unavailable, click again to retry.
+- Continuing a local save uses its recorded mod order and tells you which mods are missing.
+- Join and Continue ask before enabling disabled C# mods.
+
+## v1.27.0
+
+### Servers
+
+- Added the Servers page to browse public multiplayer servers and launch directly into them (#2707).
+- Search, filter (Hide full, Hide other versions, Favorites), sort by column, pin or favorite servers and view last-joined times (shared with the game).
+
+### Mods
+
+- Code-mod compatibility checks now judge against the selected game version's release and API range, and recognize API v10 (#2797).
+- Marks Erei's `Copper Ore Drills` (and its translations) as built into Meitou.
+- Endorses SavageBulldog's multiplayer ports for `Cannibalism`, `Sparring`, `Nitoryu`, `Lost Property Barrel` and `Skill Level Up Info`.
+
+### Graphics and platform
+
+- Graphics page keeps Reset enabled on older settings layouts so graphics can still be reset after a startup crash (#2600).
+- macOS: passes Kenshi's Steam app ID when launching the game so Steam lobbies can connect (#2657).
+- Linux: preloads PulseAudio before OpenAL Soft so launcher video audio is no longer missing on some launches (#3020).
 
 ## v1.26.2
 

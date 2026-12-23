@@ -5,7 +5,7 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// A debug log written off the thread that logs (log_actions.txt from the tick, log_dialogue.txt from the frame): a line only joins a queue, and at
 /// <see cref="Flush"/> a thread of its own writes the queue to the file in one write, at most one every <see cref="WriteEvery"/>. The file is a
-/// <see cref="GameLog"/>, kept the same way (cut past 10 MiB, each write forced to the disk); written a line at a time from the tick, a slow write
+/// <see cref="GameLog"/>, kept the same way (cut past its cap, each write forced to the disk); written a line at a time from the tick, a slow write
 /// held the tick.
 /// </summary>
 sealed class QueuedLog : TextWriter

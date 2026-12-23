@@ -51,9 +51,9 @@ public sealed partial class FoliageRenderer
     /// </summary>
     const double ImpostorTransientShare = 1.1;
     /// <summary>
-    /// Levels of safety on the mip an atlas needs: see <see cref="PlanImpostors"/>.
+    /// Levels of safety on the mip an atlas needs: see <see cref="PlanImpostors"/> (0.5 covers off-axis perspective and 1440p over 1080p reference).
     /// </summary>
-    const float FarMipMargin = 1f;
+    const float FarMipMargin = 0.5f;
     /// <summary>
     /// The most levels beyond what an atlas's nearest instance needs the plan takes off an atlas that would not fit (a blurrier far crown instead of
     /// a mesh).
@@ -64,13 +64,35 @@ public sealed partial class FoliageRenderer
     /// </summary>
     const float ImpostorStickiness = 0.8f;
     /// <summary>
-    /// Seconds an atlas must hold a finer level than needed before it is coarsened without budget pressure (and by at least two levels).
+    /// Seconds an atlas must hold a finer level than needed before it is coarsened via disk reload without budget pressure.
     /// </summary>
     const double ImpostorCoarsenSeconds = 10;
     /// <summary>
+    /// Seconds an atlas must hold a finer level than needed before instant GPU-to-GPU mip-tail coarsening trims it (avoids thrash on brief camera
+    /// wiggles).
+    /// </summary>
+    const double ImpostorGpuCoarsenSeconds = 2;
+    /// <summary>
+    /// Maximum GPU-to-GPU impostor coarsens performed in one scan.
+    /// </summary>
+    const int ImpostorMaxGpuCoarsensPerScan = 16;
+    /// <summary>
+    /// Extra top albedo levels dropped on atlases whose instances all lie strictly behind the 201° off-camera pre-warm cone (1/16th VRAM, refined
+    /// off-camera on turn).
+    /// </summary>
+    const int BehindConeExtraSkip = 2;
+    /// <summary>
+    /// Safety headroom in mip levels required before GPU feedback drops a top impostor atlas mip (matches <see cref="MipGovernor"/>).
+    /// </summary>
+    const double ImpostorFeedbackCoarsenMargin = 0.65;
+    /// <summary>
+    /// Proactive headroom in mip levels below which GPU feedback refines a visible impostor atlas before mip 0 magnifies.
+    /// </summary>
+    const double ImpostorFeedbackRefineMargin = 0.35;
+    /// <summary>
     /// Refines (reload + upload + swap) in flight at once.
     /// </summary>
-    const int ImpostorMaxRefines = 3;
+    const int ImpostorMaxRefines = 8;
     /// <summary>
     /// The seconds of the eye's motion the order of the waiting bakes looks ahead.
     /// </summary>
@@ -461,9 +483,22 @@ public sealed partial class FoliageRenderer
     #region Residency: wanted, plan, refine
 
     /// <summary>
-    /// The atlases wanted this scan, with the nearest ground distance of any zone that would draw them as impostors (before the transition floor).
+    /// The atlases wanted this scan: nearest ground urgency inside the 201° off-camera pre-warm cone (<c>Front</c>, or <c>+Infinity</c> when all
+    /// instances lie strictly behind the camera) and over all 360° (<c>Any</c>).
     /// </summary>
-    readonly Dictionary<FoliageMeshAsset, float> _impostorWanted = [];
+    readonly Dictionary<FoliageMeshAsset, (float Front, float Any)> _impostorWanted = [];
+    /// <summary>
+    /// Camera XZ forward at the last impostor scan, to rescan immediately on turns past <see cref="PrewarmCone.TurnedPastRescan"/>.
+    /// </summary>
+    Vector2 _lastImpostorForward;
+    /// <summary>
+    /// Whether an impostor scan has seen a valid <see cref="EyeForward"/> yet, and whether the one-shot post-settle GPU trim is still pending.
+    /// </summary>
+    bool _impostorHadForward, _impostorInitialTrimPending;
+    /// <summary>
+    /// Last <see cref="TextureFeedback.TrimGeneration"/> processed by <see cref="UpdateImpostors"/>.
+    /// </summary>
+    int _seenImpostorTrimGen;
     /// <summary>
     /// The last plan's atlases, nearest first (<see cref="PlanImpostors"/>).
     /// </summary>
@@ -513,9 +548,14 @@ public sealed partial class FoliageRenderer
         /// </summary>
         public float Radius;
         /// <summary>
-        /// The top levels the need leaves out, and the extra ones the limit took off.
+        /// The top levels the need leaves out (including <see cref="BehindExtra"/>), the extra levels taken off for strictly behind-cone atlases, and
+        /// the extra ones the budget limit took off.
         /// </summary>
-        public int BaseSkip, Extra;
+        public int BaseSkip, BehindExtra, Extra;
+        /// <summary>
+        /// Whether at least one instance of the atlas lies inside the 201° off-camera pre-warm cone.
+        /// </summary>
+        public bool InCone;
         /// <summary>
         /// Whether the plan keeps the atlas (else it stays a mesh).
         /// </summary>
@@ -576,7 +616,7 @@ public sealed partial class FoliageRenderer
         // level finer than the centre's (a ray off the axis crosses a frame plane at a larger angle) and the upscaler's texture bias (negative) makes
         // it finer still.
         float margin = MathF.Pow(2, -(FarMipMargin + Math.Max(0, -Gpu.LodBias)));
-        foreach (var (a, raw) in _impostorWanted)
+        foreach (var (a, want) in _impostorWanted)
         {
             var s = a.Impostor;
             if (s is { Stage: FoliageImpostorStage.None, RetryAt: 0 }) continue;   // never an impostor: ineligible, too small or unreadable
@@ -595,16 +635,21 @@ public sealed partial class FoliageRenderer
             }
 
             // Far mips: the nearest instance's ground distance, never inside the transition (an impostor is not drawn nearer).
+            // Atlases strictly behind the 201° off-camera pre-warm cone sort after front-cone ones and drop BehindConeExtraSkip levels.
+            bool inCone = float.IsFinite(want.Front);
+            float raw = inCone ? want.Front : want.Any;
             float need = Math.Max(raw * margin, t);
             _impostorPlan.Add(new PlanItem
             {
                 Asset = a,
                 Need = need,
-                Key = need * (s is { Stage: FoliageImpostorStage.Ready } ? ImpostorStickiness : 1f),
+                Key = (inCone ? 0f : 1e8f) + need * (s is { Stage: FoliageImpostorStage.Ready } ? ImpostorStickiness : 1f),
                 Frame = frame,
                 Grid = grid,
                 Levels = levels,
                 Radius = radius,
+                BehindExtra = inCone ? 0 : BehindConeExtraSkip,
+                InCone = inCone,
             });
         }
         _impostorPlan.Sort((x, y) => x.Key.CompareTo(y.Key));
@@ -612,7 +657,7 @@ public sealed partial class FoliageRenderer
         for (int i = 0; i < _impostorPlan.Count; i++)
         {
             var it = _impostorPlan[i];
-            it.BaseSkip = SkipFor(it.Frame, it.Levels, it.Radius, it.Need);
+            it.BaseSkip = Math.Clamp(SkipFor(it.Frame, it.Levels, it.Radius, it.Need) + it.BehindExtra, 0, it.Levels - 1);
             (it.Admit, it.Extra, it.Bytes) = (true, 0, AtlasBytes(it.Frame, it.Grid, it.BaseSkip));
             total += it.Bytes;
             _impostorPlan[i] = it;
@@ -656,78 +701,149 @@ public sealed partial class FoliageRenderer
         long limit = _impostorLimitBytes;
         _impostorRefineQueue.Clear();
 
-        // Bytes the admitted atlases that are not resident yet will take.
-        long pending = 0;
-        foreach (var it in _impostorPlan)
-            if (it.Admit && it.Asset.Impostor is not { Stage: FoliageImpostorStage.Ready }) pending += it.Bytes;
+        long pending = PendingImpostorBytes();
         bool pressure = _guard is { Pressure: true };
         if (pressure && SpikeLog.Enabled) SpikeLog.Note("vram guard pressure (impostor plan)");
 
-        // Atlases nobody wanted this scan go first (least recently used first) when the real use plus what is coming passes the limit.
-        if (_impostorBytes + pending > limit)
-        {
-            foreach (var a in ImpostorAssets()
-                .Where(a => a.Impostor is { Stage: FoliageImpostorStage.Ready } s && now - s.LastUsed > 1000 && !_impostorWanted.ContainsKey(a))
-                .OrderBy(a => a.Impostor!.LastUsed)
-                .ToList())
-            {
-                UnloadImpostor(a);
-                if (_impostorBytes + pending <= limit) break;
-            }
-        }
+        EvictUnwantedImpostors(now, pending, limit);
         bool over = _impostorBytes + pending > limit;
-        int missing = 0, coarse = 0;
+        var counts = new PlanCounts { GpuLimit = _impostorInitialTrimPending ? 128 : ImpostorMaxGpuCoarsensPerScan };
         foreach (var it in _impostorPlan)
         {
-            var a = it.Asset;
-            var s = a.Impostor;
-            if (!it.Admit)
-            {
-                if (s is { Stage: FoliageImpostorStage.Ready } && (++s.DropScans >= 2 || pressure))
-                {
-                    _impostorDropped++;
-                    UnloadImpostor(a);
-                }
-                else if (s is { Stage: FoliageImpostorStage.None, RetryAt: > 0 } refused) refused.LastUsed = now;
-                continue;
-            }
-            if (s is null)
-            {
-                RequestImpostor(a, now, Math.Max(it.BaseSkip + it.Extra - 1, 0));
-                s = a.Impostor;
-            }
-            else if (s is { Stage: FoliageImpostorStage.None, RetryAt: > 0 } refused && now >= refused.RetryAt)
-            {
-                a.Impostor = null;   // the plan says it fits now
-                RequestImpostor(a, now, Math.Max(it.BaseSkip + it.Extra - 1, 0));
-                s = a.Impostor;
-            }
-            if (s is null) continue;
-            s.DropScans = 0;
-            s.LastUsed = now;
-            (s.Need, s.Extra) = (it.Need, it.Extra);
-            if (s.PriorityScan != now) (s.Priority, s.PriorityScan) = (_impostorWanted[a], now);
-            if (s.Stage != FoliageImpostorStage.Ready)
-            {
-                if (s.Stage != FoliageImpostorStage.None) missing++;
-                continue;
-            }
-            if (s.FramePixels == 0) continue;
-            int want = Math.Clamp(SkipFor(s.FramePixels, s.Levels, s.WorldRadius, it.Need) + it.Extra, 0, s.Levels - 1);
-            s.WantSkip = want;
-            if (want < s.Skip) coarse++;
-
-            // How long it has held a finer level than wanted (a candidate for coarsening).
-            if (want > s.Skip) { if (s.FinerSince == 0) s.FinerSince = now; }
-            else s.FinerSince = 0;
-
-            // Finer: an instance is coming near (refine at once); coarser: only when the budget needs it, or after holding more than needed for a
-            // while.
-            if (want < s.Skip || (want > s.Skip && (over || (want >= s.Skip + 2 && now - s.FinerSince > ImpostorCoarsenSeconds * 1000))))
-                _impostorRefineQueue.Add(a);
+            if (!it.Admit) DropLeftOut(it.Asset, now, pressure);
+            else if (AdmittedState(it, now) is { } s) PlanAdmitted(it, s, now, over, ref counts);
         }
-        (_impostorMissingCount, _impostorCoarseCount) = (missing, coarse);
+
+        if (_impostorInitialTrimPending && counts.GpuCoarsened < counts.GpuLimit) _impostorInitialTrimPending = false;
+        (_impostorMissingCount, _impostorCoarseCount) = (counts.Missing, counts.Coarse);
         StartQueuedRefines(now);
+    }
+
+    /// <summary>
+    /// What one <see cref="ApplyImpostorPlan"/> counted: atlases still on their way, ones coarser than wanted, and the GPU-to-GPU coarsenings
+    /// made against their limit.
+    /// </summary>
+    struct PlanCounts
+    {
+        /// <summary>
+        /// Admitted atlases still loading or being made, and resident ones holding a coarser level than wanted.
+        /// </summary>
+        public int Missing, Coarse;
+
+        /// <summary>
+        /// GPU-to-GPU coarsenings made, and how many this pass may make.
+        /// </summary>
+        public int GpuCoarsened, GpuLimit;
+    }
+
+    /// <summary>
+    /// Bytes the admitted atlases that are not resident yet will take.
+    /// </summary>
+    long PendingImpostorBytes()
+    {
+        long pending = 0;
+        foreach (var it in _impostorPlan)
+            if (it.Admit && it.Asset.Impostor is not { Stage: FoliageImpostorStage.Ready }) pending += it.Bytes;
+        return pending;
+    }
+
+    /// <summary>
+    /// Atlases nobody wanted this scan go first (least recently used first) when the real use plus <paramref name="pending"/> passes
+    /// <paramref name="limit"/>.
+    /// </summary>
+    void EvictUnwantedImpostors(long now, long pending, long limit)
+    {
+        if (_impostorBytes + pending <= limit) return;
+
+        var unwanted = ImpostorAssets()
+            .Where(a => a.Impostor is { Stage: FoliageImpostorStage.Ready } s && now - s.LastUsed > 1000 && !_impostorWanted.ContainsKey(a))
+            .OrderBy(a => a.Impostor!.LastUsed)
+            .ToList();
+        foreach (var a in unwanted)
+        {
+            UnloadImpostor(a);
+            if (_impostorBytes + pending <= limit) break;
+        }
+    }
+
+    /// <summary>
+    /// An atlas the plan left out: unloaded after two such scans (at once under pressure); a refused one keeps its retry time fresh.
+    /// </summary>
+    void DropLeftOut(FoliageMeshAsset a, long now, bool pressure)
+    {
+        var s = a.Impostor;
+        if (s is { Stage: FoliageImpostorStage.Ready } && (++s.DropScans >= 2 || pressure))
+        {
+            _impostorDropped++;
+            UnloadImpostor(a);
+        }
+        else if (s is { Stage: FoliageImpostorStage.None, RetryAt: > 0 } refused) refused.LastUsed = now;
+    }
+
+    /// <summary>
+    /// The state of admitted <paramref name="it"/>'s atlas, requested now if it has none or a refused one is due a retry (null when no request
+    /// could start), marked used and given the plan's need.
+    /// </summary>
+    FoliageImpostorState? AdmittedState(PlanItem it, long now)
+    {
+        var a = it.Asset;
+        var s = a.Impostor;
+        int firstRead = it.BaseSkip + it.Extra;
+        if (s is null)
+        {
+            RequestImpostor(a, now, firstRead);
+            s = a.Impostor;
+        }
+        else if (s is { Stage: FoliageImpostorStage.None, RetryAt: > 0 } refused && now >= refused.RetryAt)
+        {
+            a.Impostor = null;   // the plan says it fits now
+            RequestImpostor(a, now, firstRead);
+            s = a.Impostor;
+        }
+        if (s is null) return null;
+
+        s.DropScans = 0;
+        s.LastUsed = now;
+        (s.Need, s.Extra, s.BehindExtra) = (it.Need, it.Extra, it.BehindExtra);
+        if (s.PriorityScan != now) (s.Priority, s.PriorityScan) = (_impostorWanted[a].Any, now);
+        return s;
+    }
+
+    /// <summary>
+    /// Sets the level a resident admitted atlas should hold and coarsens it on the GPU or queues a refine (or a coarser reload) to get there; one
+    /// not resident yet is counted as missing.
+    /// </summary>
+    void PlanAdmitted(PlanItem it, FoliageImpostorState s, long now, bool over, ref PlanCounts counts)
+    {
+        if (s.Stage != FoliageImpostorStage.Ready)
+        {
+            if (s.Stage != FoliageImpostorStage.None) counts.Missing++;
+            return;
+        }
+        if (s.FramePixels == 0) return;
+
+        int cpuSkip = Math.Clamp(SkipFor(s.FramePixels, s.Levels, s.WorldRadius, it.Need) + it.BehindExtra + it.Extra, 0, s.Levels - 1);
+        int want = ImpostorFeedbackSkip(s, cpuSkip);
+        s.WantSkip = want;
+        if (want < s.Skip) counts.Coarse++;
+
+        // How long it has held a finer level than wanted (a candidate for coarsening).
+        if (want <= s.Skip) s.FinerSince = 0;
+        else if (s.FinerSince == 0) s.FinerSince = now;
+
+        // Instant GPU-to-GPU mip-tail coarsening (zero disk reads, zero staging upload) once hysteresis expires, over budget, or post-settle trim.
+        bool readyCoarsen = _impostorInitialTrimPending || over || now - s.FinerSince >= ImpostorGpuCoarsenSeconds * 1000;
+        bool idle = s.Next is null && s.RefineLoad is null && s.RefineAtlas is null && s.Making is null;
+        if (want > s.Skip && idle && readyCoarsen && counts.GpuCoarsened < counts.GpuLimit && TryCoarsenImpostorGpu(it.Asset, s, want))
+        {
+            if (want > cpuSkip) s.FeedbackCpuSkip = cpuSkip;
+            counts.GpuCoarsened++;
+            return;
+        }
+
+        // Finer: an instance is coming near (refine at once); coarser fallback when GPU coarsen did not run.
+        bool coarsenDue = want >= s.Skip + 2 && now - s.FinerSince > ImpostorCoarsenSeconds * 1000;
+        if (want < s.Skip || (want > s.Skip && (over || coarsenDue))) _impostorRefineQueue.Add(it.Asset);
     }
 
     /// <summary>
@@ -878,6 +994,27 @@ public sealed partial class FoliageRenderer
     }
 
     /// <summary>
+    /// Drops top mip levels of a resident atlas GPU-to-GPU without reading the disk cache, updating the resident byte total immediately.
+    /// </summary>
+    bool TryCoarsenImpostorGpu(FoliageMeshAsset a, FoliageImpostorState s, int want)
+    {
+        if (s.Textures is not { } tex) return false;
+
+        Gpu.EnsureFrame();
+        long oldBytes = tex.Bytes;
+        int oldSkip = s.Skip;
+        if (!tex.TryCoarsenGpu(want, want + 1)) return false;
+
+        _impostorBytes += tex.Bytes - oldBytes;
+        s.Skip = tex.SkipOf(0);
+        s.FinerSince = 0;
+        _impostorCoarsened++;
+        _residentStamp++;
+        if (SpikeLog.Enabled) SpikeLog.Note($"impostor gpu-coarsened {Label(a)} skip {oldSkip}->{s.Skip}");
+        return true;
+    }
+
+    /// <summary>
     /// A refine's uploaded textures replace the old ones (freed), counted as refined or coarsened, at the refine's skip.
     /// </summary>
     void SwapInRefined(FoliageMeshAsset a, FoliageImpostorState s)
@@ -891,8 +1028,39 @@ public sealed partial class FoliageRenderer
         if (SpikeLog.Enabled)
             SpikeLog.Note($"impostor {(s.RefineSkip < s.Skip ? "refined" : "coarsened")} {Label(a)} skip {s.Skip}->{s.RefineSkip}");
         s.Skip = s.RefineSkip;
+        s.FeedbackCpuSkip = -1;
         Free(ref s.RefineAtlas);
         s.FinerSince = 0;
+    }
+
+    /// <summary>
+    /// Refines or coarsens <paramref name="cpuSkip"/> using GPU visibility feedback on visible impostor billboards while keeping off-screen
+    /// front-cone atlases pre-warmed (no pop-in on turns or ridge crossings) and avoiding redundant reloads when a feedback-coarsened atlas leaves
+    /// view.
+    /// </summary>
+    int ImpostorFeedbackSkip(FoliageImpostorState s, int cpuSkip)
+    {
+        if (_feedback is not { Active: true } fb || s.Textures is not { } tex) return cpuSkip;
+        if (!tex.TryGetAlbedoIndex(out uint idx)) return cpuSkip;
+
+        uint raw = fb.PeakOf(idx);
+        if (raw > 0)
+        {
+            double minUvLod = 1.0 - raw / 15.0;
+            int curSize = Math.Max(tex.Albedo.Desc.Width, 1);
+            double effLod = minUvLod + Math.Log2(curSize) + _textureBias;
+            int delta = 0;
+            if (effLod < ImpostorFeedbackRefineMargin) delta = (int)Math.Floor(effLod - ImpostorFeedbackRefineMargin);
+            else if (effLod >= 1.0 + ImpostorFeedbackCoarsenMargin) delta = (int)Math.Floor(effLod - ImpostorFeedbackCoarsenMargin);
+            int target = Math.Clamp(Math.Max(cpuSkip, s.Skip + delta), 0, s.Levels - 1);
+            if (target > cpuSkip) s.FeedbackCpuSkip = cpuSkip;
+            else if (target < s.Skip) s.FeedbackCpuSkip = -1;
+            return target;
+        }
+
+        if (s.FeedbackCpuSkip >= 0 && cpuSkip >= s.FeedbackCpuSkip) return Math.Max(cpuSkip, s.Skip);
+        s.FeedbackCpuSkip = -1;
+        return cpuSkip;
     }
 
     /// <summary>
@@ -903,7 +1071,16 @@ public sealed partial class FoliageRenderer
     void UpdateImpostors(Vector3 eye, bool settling)
     {
         long now = Environment.TickCount64;
-        if (Impostors && (settling || now - _lastImpostorScan >= 1000)) ScanImpostors(eye, settling, now);
+        bool hasForward = PrewarmCone.HasForward(EyeForward);
+        bool gainedForward = !settling && hasForward && !_impostorHadForward;
+        bool turned = !settling && PrewarmCone.TurnedPastRescan(EyeForward, _lastImpostorForward);
+        if (!settling && _feedback is { Active: true } fb && fb.TrimGeneration != _seenImpostorTrimGen)
+        {
+            _seenImpostorTrimGen = fb.TrimGeneration;
+            _impostorInitialTrimPending = true;
+        }
+        if (Impostors && (settling || gainedForward || turned || _impostorInitialTrimPending || now - _lastImpostorScan >= 1000))
+            ScanImpostors(eye, settling, now);
         if (now - _lastImpostorScan < 2000 || settling)
             foreach (var a in ImpostorAssets())
                 if (a.Impostor is { Stage: FoliageImpostorStage.Ready } s && (now - s.LastUsed) / 1000.0 > ImpostorIdleSeconds)
@@ -936,6 +1113,12 @@ public sealed partial class FoliageRenderer
     void ScanImpostors(Vector3 eye, bool settling, long now)
     {
         _lastImpostorScan = now;
+        _lastImpostorForward = EyeForward;
+        if (!settling && !_impostorHadForward && PrewarmCone.HasForward(EyeForward))
+        {
+            _impostorHadForward = true;
+            _impostorInitialTrimPending = true;
+        }
         if (!_impostorCacheChecked) PrepareImpostorDrawing();
         UpdateImpostorLimit();
 
@@ -976,30 +1159,87 @@ public sealed partial class FoliageRenderer
 
         // The drawing programs and the quad too, here in the update (a frame is open, no pass is): not at the first impostor in view
         // (a 7 ms hitch: both programs and the quad's upload).
-        _impostorDraw ??= new ImpostorDraw(Gpu, _nativeFrame);
+        _impostorDraw ??= new ImpostorDraw(Gpu, _nativeFrame, _feedback);
     }
 
     /// <summary>
-    /// Fills <see cref="_impostorWanted"/>: each mesh (or rock holder) that can be an impostor in a ready zone, with how soon its nearest zone is
-    /// close.
+    /// Fills <see cref="_impostorWanted"/>: each mesh (or rock holder) that can be an impostor in a ready zone, with its nearest ground urgency inside
+    /// the 201° off-camera pre-warm cone and over all 360° (using exact group AABBs when ready).
     /// </summary>
     void CollectWantedImpostors(Vector3 eye, Vector3 soonEye, float shortest)
     {
         _impostorWanted.Clear();
+        bool hasForward = PrewarmCone.HasForward(EyeForward);
+        const float halfZone = WorldLayout.ZoneSize * 0.5f;
+        float zoneRadius = halfZone * MathF.Sqrt(2f);
+
         foreach (var state in _zones.Values)
         {
             if (!state.Ready) continue;
+
             float near = ZoneDistance(state.Zone, eye), far = ZoneFarDistance(state, eye);
             if (far < shortest) continue;
+
             float urgency = Math.Min(near, ZoneDistance(state.Zone, soonEye));
-            foreach (var g in state.Groups) WantImpostor(g, near, far, urgency);
+            bool zoneInCone = !hasForward || PrewarmCone.Contains(
+                new Vector3(state.X0 + halfZone, eye.Y, state.Z0 + halfZone), zoneRadius, eye, EyeForward);
+
+            foreach (var g in state.Groups)
+            {
+                if (g.BoundsReady)
+                {
+                    float gNear = GroundBoxDistance(g.BoundMin, g.BoundMax, eye);
+                    float gFar = GroundBoxFarDistance(g.BoundMin, g.BoundMax, eye);
+                    if (gFar < shortest) continue;
+
+                    float gUrgency = Math.Min(gNear, GroundBoxDistance(g.BoundMin, g.BoundMax, soonEye));
+                    bool inCone = !hasForward || PrewarmCone.Contains(
+                        (g.BoundMin + g.BoundMax) * 0.5f, Vector3.Distance(g.BoundMin, g.BoundMax) * 0.5f, eye, EyeForward);
+                    WantImpostor(g, gNear, gFar, gUrgency, inCone);
+                }
+                else
+                {
+                    WantImpostor(g, near, far, urgency, zoneInCone);
+                }
+            }
         }
+    }
+
+    /// <summary>
+    /// 2D ground distance from <paramref name="eye"/> to the nearest point of the XZ footprint of <paramref name="min"/>..<paramref name="max"/>.
+    /// </summary>
+    static float GroundBoxDistance(Vector3 min, Vector3 max, Vector3 eye)
+    {
+        float dx = Math.Max(0f, Math.Max(min.X - eye.X, eye.X - max.X));
+        float dz = Math.Max(0f, Math.Max(min.Z - eye.Z, eye.Z - max.Z));
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>
+    /// 2D ground distance from <paramref name="eye"/> to the farthest XZ corner of <paramref name="min"/>..<paramref name="max"/>.
+    /// </summary>
+    static float GroundBoxFarDistance(Vector3 min, Vector3 max, Vector3 eye)
+    {
+        float dx = Math.Max(Math.Abs(eye.X - min.X), Math.Abs(eye.X - max.X));
+        float dz = Math.Max(Math.Abs(eye.Z - min.Z), Math.Abs(eye.Z - max.Z));
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>
+    /// Records a wanted impostor urgency (both inside the 201° pre-warm cone and overall 360°).
+    /// </summary>
+    void RecordWantedImpostor(FoliageMeshAsset a, float urgency, bool inCone)
+    {
+        if (_impostorWanted.TryGetValue(a, out var known))
+            _impostorWanted[a] = (inCone ? Math.Min(known.Front, urgency) : known.Front, Math.Min(known.Any, urgency));
+        else
+            _impostorWanted[a] = (inCone ? urgency : float.PositiveInfinity, urgency);
     }
 
     /// <summary>
     /// Wants a group's mesh as an impostor when the group reaches beyond its transition from this zone.
     /// </summary>
-    void WantImpostor(FoliageGroup g, float near, float far, float urgency)
+    void WantImpostor(FoliageGroup g, float near, float far, float urgency, bool inCone)
     {
         var a = g.Asset;
 
@@ -1009,7 +1249,7 @@ public sealed partial class FoliageRenderer
         if (!a.Resident || !a.HasBounds || near > range) return;
         if (a.Terrain)
         {
-            WantRockImpostors(g, a, range, band, far, urgency);
+            WantRockImpostors(g, a, range, band, far, urgency, inCone);
             return;
         }
         if (a.Impostor is { Stage: FoliageImpostorStage.None, RetryAt: 0 }) return;
@@ -1018,17 +1258,23 @@ public sealed partial class FoliageRenderer
         // a mesh that could never have an atlas: the load would only find that out).
         float t = a.Impostor is { FramePixels: > 0 } loaded ? TransitionFor(a, loaded.Class, loaded.WorldRadius, g) : EstimatedTransition(a, g);
         if (range - band < t || far < t * (1 - ImpostorBand)) return;
-        _impostorWanted[a] = _impostorWanted.TryGetValue(a, out float known) ? Math.Min(known, urgency) : urgency;
+        float scaledUrgency = g.MaxScale > 0 && a.Mesh.MaxScale > g.MaxScale
+            ? Math.Max(urgency, t * (1 - ImpostorBand)) * (a.Mesh.MaxScale / g.MaxScale)
+            : urgency;
+        RecordWantedImpostor(a, scaledUrgency, inCone);
     }
 
     /// <summary>
     /// A TERRAIN-mode rock: one atlas per biome row its instances have here (docs/impostors.md section 13).
     /// </summary>
-    void WantRockImpostors(FoliageGroup g, FoliageMeshAsset a, float range, float band, float far, float urgency)
+    void WantRockImpostors(FoliageGroup g, FoliageMeshAsset a, float range, float band, float far, float urgency, bool inCone)
     {
         if (!RockImpostorsActive) return;
         float rt = EstimatedTransition(a, g);
         if (range - band < rt || far < rt * (1 - ImpostorBand)) return;
+        float scaledUrgency = g.MaxScale > 0 && a.Mesh.MaxScale > g.MaxScale
+            ? Math.Max(urgency, rt * (1 - ImpostorBand)) * (a.Mesh.MaxScale / g.MaxScale)
+            : urgency;
         PrepareRock(g, _rockTerrain!);   // returns at once when its records are already sorted and numbered for this terrain
         foreach (var (row, _, _) in g.RockSegments)
         {
@@ -1038,7 +1284,7 @@ public sealed partial class FoliageRenderer
 
             // its biome's textures are not resident: nothing to bake with
             if (holder.Impostor is null && !_rockTerrain!.CanBakeRock(row)) continue;
-            _impostorWanted[holder] = _impostorWanted.TryGetValue(holder, out float seen) ? Math.Min(seen, urgency) : urgency;
+            RecordWantedImpostor(holder, scaledUrgency, inCone);
         }
     }
 
@@ -1178,7 +1424,7 @@ public sealed partial class FoliageRenderer
                 // lighting, which varies slowly over a crown.
                 int levels = Math.Clamp(SkipFor(s.Atlas!.FramePixels, s.Atlas.Levels, s.Atlas.Radius * a.Mesh.MaxScale, Math.Max(s.Need,
                     TransitionFor(a, s.Class, s.WorldRadius)))
-                    + s.Extra, 0, s.Atlas.Levels - 1);
+                    + s.BehindExtra + s.Extra, 0, s.Atlas.Levels - 1);
                 long need = ImpostorTextures.BytesFor(s.Atlas!, levels, levels + 1);
                 if (!MakeImpostorRoom(need, a) || _guard is { } g && !g.Allows((ulong)need))
                 {
@@ -1512,13 +1758,19 @@ public sealed partial class FoliageRenderer
     {
         if (_impostorDraw is null || !Impostors) return;
         var state = Gpu.CurrentState() with { Cull = CullMode.None, AlphaToCoverage = coverage };
+        bool fb = !depth && _feedback is { Enabled: true };
         _impostorDraw.Pipeline(depth ? ImpostorProgram.Caster : ImpostorProgram.Plain, state, Gpu.CurrentTargets().Formats);
+        if (fb) _impostorDraw.Pipeline(ImpostorProgram.Plain, state, Gpu.CurrentTargets().Formats, feedback: true);
         if (!depth && RockImpostorsActive)
+        {
             _impostorDraw.Pipeline(ImpostorProgram.Rock, state, Gpu.CurrentTargets().Formats);
+            if (fb) _impostorDraw.Pipeline(ImpostorProgram.Rock, state, Gpu.CurrentTargets().Formats, feedback: true);
+        }
         if (!depth && PrepassView && ImpostorPrepass.Enabled && FoliagePrepass.Enabled && !coverage)
         {
             _impostorDraw.Pipeline(ImpostorProgram.Prepass, state with { ColourMask = 0 }, Gpu.CurrentTargets().Formats);
             _impostorDraw.Pipeline(ImpostorProgram.AfterPrepass, state, Gpu.CurrentTargets().Formats);
+            if (fb) _impostorDraw.Pipeline(ImpostorProgram.AfterPrepass, state, Gpu.CurrentTargets().Formats, feedback: true);
         }
     }
 
@@ -1529,13 +1781,15 @@ public sealed partial class FoliageRenderer
     void AddImpostorDraws(MeshJob job, bool depth, Matrix4x4 viewProjection, PassTargets targets, DrawState state, bool coverage, bool indirect,
         int argsFirst, ImpostorPass pass = ImpostorPass.Scene)
     {
-        _impostorDraw ??= new ImpostorDraw(Gpu, _nativeFrame);
+        _impostorDraw ??= new ImpostorDraw(Gpu, _nativeFrame, _feedback);
         var drawState = state with { Cull = CullMode.None };
         var program = depth ? ImpostorProgram.Caster
             : pass == ImpostorPass.Prepass ? ImpostorProgram.Prepass
             : pass == ImpostorPass.AfterPrepass ? ImpostorProgram.AfterPrepass
             : ImpostorProgram.Plain;
-        var pipeline = _impostorDraw.Pipeline(program, drawState, targets.Formats);
+        bool useFeedback = !depth && pass != ImpostorPass.Prepass && _feedback is { ActiveThisFrame: true };
+        if (useFeedback) job.FeedbackSet = _feedback!.Set;
+        var pipeline = _impostorDraw.Pipeline(program, drawState, targets.Formats, feedback: useFeedback);
         var up = new Vector3(viewProjection.M12, viewProjection.M22, viewProjection.M32);
         up = up.LengthSquared() > 0 ? Vector3.Normalize(up) : Vector3.UnitY;
         var forward = new Vector3(viewProjection.M13, viewProjection.M23, viewProjection.M33);
@@ -1561,7 +1815,7 @@ public sealed partial class FoliageRenderer
             {
                 if (rockPipeline is null)
                 {
-                    rockPipeline = _impostorDraw.Pipeline(ImpostorProgram.Rock, drawState, targets.Formats);
+                    rockPipeline = _impostorDraw.Pipeline(ImpostorProgram.Rock, drawState, targets.Formats, feedback: useFeedback);
                     far = _rockTerrain!.RockFarView(_drawMaterialDistance);
                 }
                 var rockPush = RockPush(push, far);
@@ -1579,6 +1833,7 @@ public sealed partial class FoliageRenderer
                 Push = bytes,
                 Args = indirect ? _gpuResult.Args : default,
                 ArgsOffset = _gpuResult.ArgsOffset + (ulong)(argsFirst + k) * 20,
+                BindFeedback = useFeedback,
                 IndexCount = 6,
                 Instances = d.Instances,
                 FirstInstance = d.FirstInstance,

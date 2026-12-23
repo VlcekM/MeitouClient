@@ -11,10 +11,10 @@ namespace Meitou.Simulation.Carrying;
 /// <summary>
 /// NPC looting and arming as goals of the one chooser (docs/simulation.md "Carrying, rescue and looting", "Engine goals"): 177 "Looting the dead"
 /// (plan <c>[1, 3, 177]</c>, the finder on the goal's own row) and 42 "Don't be unarmed" (plan <c>[1, 3, 8, 42]</c>, the finder on row 8). The
-/// finders' picks are kept in a serial look for the think to read; a goal the chooser starts is acted out by a loot of the body or a pick-up of the
-/// ground weapon, and is done when that ends.
+/// finders' picks are kept in a serial look for the think to read (a server's: a look round); a goal the chooser starts is acted out by a loot of the
+/// body or a pick-up of the ground weapon, and is done when that ends.
 /// </summary>
-internal sealed class LootGoals
+internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
 {
     #region Picks
 
@@ -40,6 +40,15 @@ internal sealed class LootGoals
     readonly SortedDictionary<int, Pick> _weapons = [];
 
     /// <summary>
+    /// Cached list of free ground weapons, rebuilt only when <see cref="Items.GroundItems.ContentsRevision"/> changes.
+    /// </summary>
+    readonly List<Items.GroundItem> _weaponCache = [];
+    /// <summary>
+    /// The world and <see cref="Items.GroundItems.ContentsRevision"/> for which <see cref="_weaponCache"/> was last filled.
+    /// </summary>
+    (World? World, long Revision) _weaponCacheAt = (null, -1);
+
+    /// <summary>
     /// The sets one look builds once, when a finder first needs them.
     /// </summary>
     struct LookScratch
@@ -60,25 +69,60 @@ internal sealed class LootGoals
         /// The ground items being picked up now.
         /// </summary>
         public HashSet<int>? Claimed;
+        /// <summary>
+        /// The free weapons on the ground (<see cref="CarrySystem.FreeGroundWeapons"/>), collected only in the sweep.
+        /// </summary>
+        public List<Items.GroundItem>? Weapons;
+        /// <summary>
+        /// Whether the look is the sweep's (<see cref="Look"/>): nothing changes between its characters, so row 8's finder tests the candidates
+        /// collected once (<see cref="Weapons"/>, <see cref="Bodies"/>). The act-outs' step looks between goal ends, where the finder reads every
+        /// ground item and slot as they are.
+        /// </summary>
+        public bool Sweep;
     }
+
+    /// <summary>
+    /// What one look of a member found (-1: none): 177's body, and row 8's ground weapon or else its body with a weapon.
+    /// </summary>
+    internal readonly record struct LootLook(int Body, int Item, int WeaponBody);
 
     /// <summary>
     /// The finders' look (serial, the carry step), for each character on its slot's turn every <paramref name="every"/> ticks: a member with a
     /// mind of its own (<see cref="AiSystem.WeighsGoal"/>: its role, slave or race list holds the goal in the hour) keeps what 177's finder and,
     /// while it has no weapon, row 8's finder find; the think's desire, finder and states read the picks (engine: the original's finders run at
-    /// each score, so a pick is at most a look period old).
+    /// each score, so a pick is at most a look period old). A server's look is a look round (<see cref="RunRound"/>).
     /// </summary>
     internal void Look(World world, CarrySystem carry, int every)
     {
-        var table = world.Characters;
-        var scratch = new LookScratch();
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (world.Turn(s, every)) LookAt(world, carry, s, ref scratch);
-        }
+        var scratch = new LookScratch { Sweep = true };
+        bool round = _round.Applies(world);
+        Sweep(world, carry, every, round, ref scratch);
+        if (round) RunRound(world, carry, scratch);
 
-        Prune(table, _bodies);
-        Prune(table, _weapons);
+        Prune(world.Characters, _bodies);
+        Prune(world.Characters, _weapons);
+    }
+
+    /// <summary>
+    /// Every slot on its turn: one the look does not serve keeps no picks; any other looks now, or, in a <paramref name="round"/>, has the
+    /// look's sets it needs collected and takes a turn in it.
+    /// </summary>
+    void Sweep(World world, CarrySystem carry, int every, bool round, ref LookScratch scratch)
+    {
+        if (round) _round.Begin();
+
+        for (int s = 0; s < world.Characters.HighWater; s++)
+        {
+            if (!world.RoutineTurn(s, every)) continue;
+
+            if (!round) LookAt(world, carry, s, ref scratch);
+            else if (Minded(world, s) is not { } cold) Forget(s);
+            else
+            {
+                Prepare(world, carry, s, cold, ref scratch);
+                _round.Take(s);
+            }
+        }
     }
 
     /// <summary>
@@ -86,59 +130,147 @@ internal sealed class LootGoals
     /// </summary>
     void LookAt(World world, CarrySystem carry, int s, ref LookScratch scratch)
     {
-        var table = world.Characters;
-        var cold = table.Next[s].Alive ? table.Cold(s) : null;
-        if (cold is not { IsPlayer: false, Inventory: not null, Ai.Player: false })
+        if (Minded(world, s) is not { } cold)
         {
-            _bodies.Remove(s);
-            _weapons.Remove(s);
+            Forget(s);
             return;
         }
 
-        LookForBody(world, carry, s, cold, ref scratch);
-        LookForWeapon(world, carry, s, cold, ref scratch);
+        Keep(world, s, Find(world, carry, s, cold, ref scratch));
     }
 
     /// <summary>
-    /// 177's pick of the member at <paramref name="slot"/>, or none.
+    /// The character at <paramref name="slot"/> when the look serves it (an NPC alive, with a mind and an inventory), else null.
     /// </summary>
-    void LookForBody(World world, CarrySystem carry, int slot, CharacterCold cold, ref LookScratch scratch)
+    static CharacterCold? Minded(World world, int slot)
     {
         var table = world.Characters;
-        if (!AiSystem.WeighsGoal(world, slot, TaskType.LootTheDead))
-        {
-            _bodies.Remove(slot);
-            return;
-        }
+        var cold = table.Next[slot].Alive ? table.Cold(slot) : null;
+        return cold is { IsPlayer: false, Inventory: not null, Ai.Player: false } ? cold : null;
+    }
 
+    /// <summary>
+    /// Drops both picks of the slot.
+    /// </summary>
+    void Forget(int slot)
+    {
+        _bodies.Remove(slot);
+        _weapons.Remove(slot);
+    }
+
+    /// <summary>
+    /// What the finders of the member at <paramref name="slot"/> find: 177's body while it weighs 177, row 8's weapon while it weighs 42 unarmed.
+    /// Writes nothing but the sets of <paramref name="scratch"/> it collects first.
+    /// </summary>
+    LootLook Find(World world, CarrySystem carry, int slot, CharacterCold cold, ref LookScratch scratch)
+    {
+        int body = WeighsLoot(world, slot) ? BodyFor(world, carry, slot, cold, ref scratch) : -1;
+        var (item, weaponBody) = WeaponFinder(world, slot, cold) is { } population
+            ? WeaponFor(world, carry, population, slot, cold, ref scratch)
+            : (-1, -1);
+
+        return new LootLook(body, item, weaponBody);
+    }
+
+    /// <summary>
+    /// Collects the sets the finders of the member at <paramref name="slot"/> read (<see cref="Find"/>'s tests): in a round, before the workers.
+    /// </summary>
+    void Prepare(World world, CarrySystem carry, int slot, CharacterCold cold, ref LookScratch scratch)
+    {
+        if ((scratch.Goals is null || scratch.Bodies is null) && WeighsLoot(world, slot)) BodySets(world, carry, ref scratch);
+        if ((scratch.Looted is null || scratch.Claimed is null || (scratch.Sweep && (scratch.Weapons is null || scratch.Bodies is null)))
+            && WeaponFinder(world, slot, cold) is not null)
+        {
+            WeaponSets(world, carry, ref scratch);
+        }
+    }
+
+    /// <summary>
+    /// Whether 177's finder runs for the member at <paramref name="slot"/>: it weighs the goal.
+    /// </summary>
+    static bool WeighsLoot(World world, int slot) => AiSystem.WeighsGoal(world, slot, TaskType.LootTheDead);
+
+    /// <summary>
+    /// The population when row 8's finder runs for the member at <paramref name="slot"/> (state 4's provider is wanted only while it has no weapon,
+    /// and it weighs 42), else null.
+    /// </summary>
+    static PopulationSystem? WeaponFinder(World world, int slot, CharacterCold cold)
+    {
+        if (CarrySystem.HasWeapon(cold) || !AiSystem.WeighsGoal(world, slot, TaskType.NotBeUnarmed)) return null;
+
+        return world.SystemOf<PopulationSystem>();
+    }
+
+    /// <summary>
+    /// The sets 177's finder reads, collected once a look.
+    /// </summary>
+    static void BodySets(World world, CarrySystem carry, ref LookScratch scratch)
+    {
         scratch.Goals ??= SquadGoals.Of(world);
         scratch.Bodies ??= carry.LootableBodies(world);
-        var memory = world.SystemOf<DialogueSystem>()?.Memory;
-        int body = carry.LootTarget(world, table, slot, cold, scratch.Goals, scratch.Bodies, memory);
-        if (body < 0) _bodies.Remove(slot);
-        else _bodies[slot] = new Pick(table.IdOf(slot), table.IdOf(body), -1, table.Next[body].Position);
     }
 
     /// <summary>
-    /// Row 8's pick of the member at <paramref name="slot"/> while it has no weapon (state 4's provider is wanted only then), or none.
+    /// The sets row 8's finder reads, collected once a look; the sweep's also the free ground weapons and the lootable characters.
     /// </summary>
-    void LookForWeapon(World world, CarrySystem carry, int slot, CharacterCold cold, ref LookScratch scratch)
+    void WeaponSets(World world, CarrySystem carry, ref LookScratch scratch)
+    {
+        scratch.Looted ??= CarrySystem.Looting(world.Characters);
+        scratch.Claimed ??= carry.Claimed(world);
+        if (!scratch.Sweep) return;
+
+        scratch.Weapons ??= CachedFreeWeapons(world);
+        scratch.Bodies ??= carry.LootableBodies(world);
+    }
+
+    /// <summary>
+    /// 177's body for the member at <paramref name="slot"/>, or -1.
+    /// </summary>
+    static int BodyFor(World world, CarrySystem carry, int slot, CharacterCold cold, ref LookScratch scratch)
+    {
+        BodySets(world, carry, ref scratch);
+        var memory = world.SystemOf<DialogueSystem>()?.Memory;
+        return carry.LootTarget(world, world.Characters, slot, cold, scratch.Goals!, scratch.Bodies!, memory);
+    }
+
+    /// <summary>
+    /// Row 8's ground weapon or body for the member at <paramref name="slot"/>, (-1, -1) for none.
+    /// </summary>
+    (int Item, int Body) WeaponFor(World world, CarrySystem carry, PopulationSystem population, int slot, CharacterCold cold,
+        ref LookScratch scratch)
+    {
+        WeaponSets(world, carry, ref scratch);
+        var bodies = scratch.Sweep ? scratch.Bodies : null;
+        var table = world.Characters;
+        return carry.FindWeapon(world, population.Data, table, slot, cold, scratch.Looted!, scratch.Claimed!, scratch.Weapons, bodies);
+    }
+
+    /// <summary>
+    /// Keeps the look's picks for the member at <paramref name="slot"/>: each found one, by the target's place now; none drops the old one.
+    /// </summary>
+    void Keep(World world, int slot, in LootLook look)
     {
         var table = world.Characters;
-        if (CarrySystem.HasWeapon(cold) || !AiSystem.WeighsGoal(world, slot, TaskType.NotBeUnarmed)
-            || world.SystemOf<PopulationSystem>() is not { } population)
-        {
-            _weapons.Remove(slot);
-            return;
-        }
-
-        scratch.Looted ??= CarrySystem.Looting(table);
-        scratch.Claimed ??= carry.Claimed(world);
-        var (item, body) = carry.FindWeapon(world, population.Data, table, slot, cold, scratch.Looted, scratch.Claimed);
         var id = table.IdOf(slot);
-        if (item >= 0) _weapons[slot] = new Pick(id, CharacterId.None, item, world.GroundItems.Find(item)!.Position);
-        else if (body >= 0) _weapons[slot] = new Pick(id, table.IdOf(body), -1, table.Next[body].Position);
+        if (look.Body < 0) _bodies.Remove(slot);
+        else _bodies[slot] = new Pick(id, table.IdOf(look.Body), -1, table.Next[look.Body].Position);
+
+        if (look.Item >= 0) _weapons[slot] = new Pick(id, CharacterId.None, look.Item, world.GroundItems.Find(look.Item)!.Position);
+        else if (look.WeaponBody >= 0) _weapons[slot] = new Pick(id, table.IdOf(look.WeaponBody), -1, table.Next[look.WeaponBody].Position);
         else _weapons.Remove(slot);
+    }
+
+    /// <summary>
+    /// The cached list of free weapons on the ground, refreshed only when <see cref="Items.GroundItems.ContentsRevision"/> changes.
+    /// </summary>
+    List<Items.GroundItem> CachedFreeWeapons(World world)
+    {
+        long rev = world.GroundItems.ContentsRevision;
+        if (_weaponCacheAt == (world, rev)) return _weaponCache;
+
+        CarrySystem.FreeGroundWeapons(world, _weaponCache);
+        _weaponCacheAt = (world, rev);
+        return _weaponCache;
     }
 
     /// <summary>
@@ -160,6 +292,56 @@ internal sealed class LootGoals
     /// </summary>
     static Pick? PickOf(SortedDictionary<int, Pick> picks, in DutyAsk ask) =>
         picks.TryGetValue(ask.Slot, out var pick) && pick.Id == ask.Id ? pick : null;
+
+    #endregion
+
+    #region Look round
+
+    /// <summary>
+    /// A server's look (docs/simulation.md "Look rounds").
+    /// </summary>
+    readonly LookRound<LootLook> _round = new(slotsPerJob: 2);
+
+    /// <summary>
+    /// The sets the running round's proposals read, collected on the tick thread before them (<see cref="Prepare"/>).
+    /// </summary>
+    LookScratch _shared;
+
+    /// <summary>
+    /// The carry system of the running round (null outside one).
+    /// </summary>
+    CarrySystem? _carry;
+
+    /// <summary>
+    /// The round of the turns taken: the proposals on the workers with the sets the sweep collected, the grants in slot order.
+    /// </summary>
+    void RunRound(World world, CarrySystem carry, in LookScratch scratch)
+    {
+        (_shared, _carry) = (scratch, carry);
+        try
+        {
+            _round.Run(world, this);
+        }
+        finally
+        {
+            (_shared, _carry) = (default, null);
+        }
+    }
+
+    /// <summary>
+    /// A server's proposal for <paramref name="slot"/>: its finders' picks (<see cref="Find"/>) from a copy of the collected sets, which it
+    /// therefore never collects or changes.
+    /// </summary>
+    void IRoundLook<LootLook>.Propose(World world, int slot, ref LootLook look)
+    {
+        var scratch = _shared;
+        look = Find(world, _carry!, slot, world.Characters.Cold(slot)!, ref scratch);
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="slot"/>'s proposed picks: no other member's look claims what they name, so none is dropped.
+    /// </summary>
+    void IRoundLook<LootLook>.Grant(World world, int slot, ref LootLook look) => Keep(world, slot, look);
 
     #endregion
 

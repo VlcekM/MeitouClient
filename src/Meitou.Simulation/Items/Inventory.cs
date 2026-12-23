@@ -284,6 +284,19 @@ public sealed class Inventory(int width, int height)
     }
 
     /// <summary>
+    /// Whether any item in the traversal of <see cref="All"/> has this type, without creating an iterator per bag.
+    /// </summary>
+    internal bool ContainsType(FcsRecordType type)
+    {
+        foreach (var item in Items)
+        {
+            if (item.Type == type || item.Contents?.ContainsType(type) == true) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Every item of this inventory and of the backpack, in order.
     /// </summary>
     public IEnumerable<ItemInstance> All()

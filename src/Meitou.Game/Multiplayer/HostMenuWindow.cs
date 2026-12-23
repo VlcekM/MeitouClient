@@ -7,6 +7,7 @@ using Meitou.Game.Title;
 using Meitou.Game.Ui;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -32,6 +33,29 @@ sealed class HostMenuWindow(PlayerInterface player)
     internal const string SaveNameBox = "SaveNameEdit";
 
     /// <summary>
+    /// The import options shown in both UIs, in order: Faithful button widget, flag bit, English title and English description.
+    /// </summary>
+    internal static readonly (string Widget, ImportOptions Flag, string Title, string Description)[] ImportOptionItems =
+    [
+        ("ImportResetButton", ImportOptions.ResetPositions, Loc.Mark("Reset squad positions"),
+            Loc.Mark("Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain.")),
+        ("ImportBuildingsButton", ImportOptions.Buildings, Loc.Mark("Import Buildings"),
+            Loc.Mark("Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings.")),
+        ("ImportResearchButton", ImportOptions.Research, Loc.Mark("Import Research"),
+            Loc.Mark("Keeps all completed technologies, unlocked blueprints, and your active research queue.")),
+        ("ImportDeadNpcsButton", ImportOptions.DeadNpcs, Loc.Mark("Import Dead NPCs"),
+            Loc.Mark("Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns.")),
+        ("ImportRelationsButton", ImportOptions.Relations, Loc.Mark("Import Relations"),
+            Loc.Mark("Keeps faction standings and bounties. Uncheck to reset all faction relations back to default.")),
+    ];
+
+    /// <summary>
+    /// The warning shown inside the host import options view in both UIs (English; translated where shown).
+    /// </summary>
+    internal static readonly string ImportWarningText =
+        Loc.Mark("Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost.");
+
+    /// <summary>
     /// The clock when the saves were last asked.
     /// </summary>
     long _savesAt;
@@ -42,6 +66,21 @@ sealed class HostMenuWindow(PlayerInterface player)
     string _save = "";
 
     /// <summary>
+    /// Whether the import options view is currently open for <see cref="_save"/>.
+    /// </summary>
+    bool _importOpen;
+
+    /// <summary>
+    /// The carry-over flags chosen in the import options view.
+    /// </summary>
+    ImportOptions _importOptions = ImportOptions.Default;
+
+    /// <summary>
+    /// The last reply before the host pressed quicksave. Null when no shortcut is waiting for its answer.
+    /// </summary>
+    int? _quickSaveAfter;
+
+    /// <summary>
     /// The line under the buttons.
     /// </summary>
     internal HostRequestStatus Status { get; } = new();
@@ -49,7 +88,15 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// <summary>
     /// The connection to the server this game plays on; null when it plays no server's world.
     /// </summary>
-    public ReplicaConnection? Connection { get; set; }
+    public ReplicaConnection? Connection
+    {
+        get;
+        set
+        {
+            if (field != value) _quickSaveAfter = null;
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Whether this game is the host of its server (the menu is only offered then).
@@ -82,14 +129,39 @@ sealed class HostMenuWindow(PlayerInterface player)
     internal string SelectedSave => _save;
 
     /// <summary>
+    /// Whether the import options view is currently open.
+    /// </summary>
+    internal bool ImportOpen => _importOpen;
+
+    /// <summary>
+    /// Whether import option <paramref name="flag"/> is currently enabled.
+    /// </summary>
+    internal bool HasImportOption(ImportOptions flag) => (_importOptions & flag) != 0;
+
+    /// <summary>
     /// The players' mode the shown world plays.
     /// </summary>
     internal PlayerMode Mode => player.Session.CurrentSnapshot.Viewer.Mode;
 
     /// <summary>
+    /// Why the Co-op choice is off in a clans world (English; translated where shown).
+    /// </summary>
+    internal static readonly string ClansStayText = Loc.Mark("A clans game cannot go back to co-op.");
+
+    /// <summary>
+    /// Whether the mode switch offers <paramref name="mode"/>: the mode played, or one the world may change to (<see cref="PlayerModes.MayBecome"/>).
+    /// </summary>
+    internal bool MayChoose(PlayerMode mode) => Mode.MayBecome(mode);
+
+    /// <summary>
     /// Whether the shown world plays with mutual war (docs/simulation.md "Mutual war").
     /// </summary>
     internal bool MutualWar => player.Session.CurrentSnapshot.Rules.MutualWar;
+
+    /// <summary>
+    /// Whether the mutual war switch is live: only between clans (<see cref="ServerRules"/>).
+    /// </summary>
+    internal bool MutualWarOffered => Mode == PlayerMode.FreeClans;
 
     /// <summary>
     /// The text of the save name box.
@@ -113,6 +185,8 @@ sealed class HostMenuWindow(PlayerInterface player)
 
         _savesAt = 0;
         _save = "";
+        _importOpen = false;
+        _importOptions = ImportOptions.Default;
         Status.Reset(Connection);
         player.FaithfulScreens.Open(MultiplayerLayouts.HostScreen);
         player.UpdateMenuPause();
@@ -132,6 +206,7 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// </summary>
     internal void Close()
     {
+        _importOpen = false;
         player.FaithfulScreens.Close(MultiplayerLayouts.HostScreen);
         player.UpdateMenuPause();
     }
@@ -146,16 +221,53 @@ sealed class HostMenuWindow(PlayerInterface player)
     public void Bind(UiBindings b)
     {
         Step();
-        b.Text["lbTitle"] = FrontendScreens.UpperCaption("Host menu");
-        b.Text["lbMode"] = Loc.Tr("Mode");
-        b.Text["lbSaves"] = Loc.Tr("Saves");
-        b.Text["lbSaveName"] = Loc.Tr("Save name");
-        BindMode(b);
-        BindSaves(b);
-        BindButtons(b);
+        b.Text["lbTitle"] = FrontendScreens.UpperCaption(_importOpen ? "Import game" : "Host menu");
+        if (_importOpen)
+        {
+            Hide(b, MultiplayerLayouts.HostMainPage);
+            BindImport(b);
+        }
+        else
+        {
+            Hide(b, MultiplayerLayouts.HostImportPage);
+            b.Text["lbMode"] = Loc.Tr("Mode");
+            b.Text["lbSaves"] = Loc.Tr("Saves");
+            b.Text["lbSaveName"] = Loc.Tr("Save name");
+            BindMode(b);
+            BindSaves(b);
+            BindButtons(b);
+        }
+
         var (text, error) = Status.Shown;
         b.Text["StatusText"] = text;
         if (error) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+    }
+
+    /// <summary>
+    /// Hides the widgets <paramref name="names"/>.
+    /// </summary>
+    static void Hide(UiBindings b, string[] names)
+    {
+        foreach (string name in names) b.Hidden.Add(name);
+    }
+
+    /// <summary>
+    /// The import options page in the Faithful UI: the selected save, the five toggle buttons, warning text, Import and Cancel.
+    /// </summary>
+    void BindImport(UiBindings b)
+    {
+        b.Text["lbImportSave"] = Loc.Tr("Save: {1}", _save);
+        b.Text["lbImportWarning"] = Loc.Tr(ImportWarningText);
+        b.Text["ConfirmImportButton"] = FrontendScreens.UpperCaption("Import");
+        b.Text["BackImportButton"] = FrontendScreens.UpperCaption("Cancel");
+        Enable(b, "ConfirmImportButton");
+        Enable(b, "BackImportButton");
+        foreach (var (widget, flag, title, _) in ImportOptionItems)
+        {
+            b.Text[widget] = Loc.Tr(title);
+            Enable(b, widget);
+            b.Properties[widget] = new Dictionary<string, string> { ["StateSelected"] = HasImportOption(flag) ? "true" : "false" };
+        }
     }
 
     /// <summary>
@@ -165,17 +277,15 @@ sealed class HostMenuWindow(PlayerInterface player)
     {
         b.Text["ModeCoop"] = FrontendScreens.UpperCaption("Co-op");
         b.Text["ModeClans"] = FrontendScreens.UpperCaption("Clans");
-        var mode = player.Session.CurrentSnapshot.Viewer.Mode;
-        foreach (string name in new[] { "ModeCoop", "ModeClans" })
+        foreach (var (name, mode) in new[] { ("ModeCoop", PlayerMode.SharedCoop), ("ModeClans", PlayerMode.FreeClans) })
         {
-            b.Disabled.Remove(name);
-            b.Actions[name] = name;
-            bool on = name == "ModeClans" ? mode == PlayerMode.FreeClans : mode == PlayerMode.SharedCoop;
-            b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = on ? "true" : "false" };
+            if (MayChoose(mode)) Enable(b, name);
+            b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = Mode == mode ? "true" : "false" };
         }
 
+        // Mutual war is between clans: co-op has one faction, so its switch waits for the clans mode.
         b.Text["MutualWarButton"] = FrontendScreens.UpperCaption("Mutual war");
-        Enable(b, "MutualWarButton");
+        if (MutualWarOffered) Enable(b, "MutualWarButton");
         b.Properties["MutualWarButton"] = new Dictionary<string, string> { ["StateSelected"] = MutualWar ? "true" : "false" };
     }
 
@@ -201,18 +311,22 @@ sealed class HostMenuWindow(PlayerInterface player)
     static string Date(HostSave save) => new DateTime(save.SavedUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The buttons: Load with a save selected, Save, Quick save, Players and Close.
+    /// The buttons: Load and Import with a save selected, Save, Quick save, Players and Close.
     /// </summary>
     void BindButtons(UiBindings b)
     {
         b.Text["SaveButton"] = FrontendScreens.UpperCaption("Save");
         b.Text["QuickSaveButton"] = FrontendScreens.UpperCaption("Quick save");
         b.Text["LoadButton"] = FrontendScreens.UpperCaption("Load");
+        b.Text["ImportButton"] = FrontendScreens.UpperCaption("Import");
         b.Text["PlayersButton"] = FrontendScreens.UpperCaption("Players");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
         foreach (string name in new[] { "QuickSaveButton", "CancelButton", "SaveButton", "PlayersButton" }) Enable(b, name);
 
-        if (_save.Length > 0) Enable(b, "LoadButton");
+        if (_save.Length == 0) return;
+
+        Enable(b, "LoadButton");
+        Enable(b, "ImportButton");
     }
 
     /// <summary>
@@ -255,14 +369,18 @@ sealed class HostMenuWindow(PlayerInterface player)
     {
         HostResult.Ok => reply.Kind switch
         {
-            HostRequestKind.Save => Loc.Tr("Saving the game."),
+            HostRequestKind.Save => Loc.Tr("Saved"),
             HostRequestKind.Load => Loc.Tr("Loading the save: the players join the loaded world."),
+            HostRequestKind.Import => Loc.Tr("Importing the save: the players join the imported world."),
             HostRequestKind.SetMutualWar => Loc.Tr("Mutual war is set."),
             _ => Loc.Tr("The players' mode is set."),
         },
+        HostResult.Failed => Loc.Tr("The server could not save the game."),
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
         HostResult.NoSuchSave => Loc.Tr("There is no such save."),
         HostResult.Busy => Loc.Tr("The server is busy saving or loading."),
+        HostResult.Soon => Loc.Tr("The server is taking the request up."),
+        HostResult.ModeKept => Loc.Tr(ClansStayText),
         _ => Loc.Tr("That name cannot be used."),
     };
 
@@ -287,6 +405,15 @@ sealed class HostMenuWindow(PlayerInterface player)
             case "QuickSaveButton": QuickSave(); break;
             case "SaveButton": SaveAs(); break;
             case "LoadButton": ConfirmLoad(); break;
+            case "ImportButton": OpenImport(); break;
+            case "BackImportButton": CloseImport(); break;
+            case "ConfirmImportButton": ConfirmImport(); break;
+            default:
+                foreach (var (widget, flag, _, _) in ImportOptionItems)
+                {
+                    if (e.Widget == widget) ToggleImportOption(flag);
+                }
+                break;
         }
     }
 
@@ -302,7 +429,7 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// <summary>
     /// Sets the players' mode.
     /// </summary>
-    internal void SetMode(PlayerMode mode) => Request(HostRequestKind.SetMode, mode == PlayerMode.FreeClans ? "clans" : "coop");
+    internal void SetMode(PlayerMode mode) => Request(HostRequestKind.SetMode, mode.OptionName());
 
     /// <summary>
     /// Turns mutual war on or off.
@@ -313,6 +440,29 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// Saves the game as the quicksave.
     /// </summary>
     internal void QuickSave() => Request(HostRequestKind.Save, "");
+
+    /// <summary>
+    /// Gives the host the menu's save feedback during play. The server answers a host save when the write finishes or it refuses the request.
+    /// </summary>
+    internal void StepQuickSave(bool pressed)
+    {
+        if (Connection is not { IsHost: true } connection) return;
+
+        var reply = connection.LastSaveReply;
+        if (_quickSaveAfter is { } serial && reply is not null && reply.Serial != serial)
+        {
+            _quickSaveAfter = null;
+            player.Notice(Describe(reply), reply.Result != HostResult.Ok);
+        }
+
+        if (!pressed || _quickSaveAfter is not null) return;
+
+        QuickSave();
+        var (text, error) = Status.Shown;
+        if (!error) _quickSaveAfter = reply?.Serial ?? 0;
+
+        player.Notice(text, error);
+    }
 
     /// <summary>
     /// A save picked: its name goes into the name box, ready to overwrite.
@@ -352,9 +502,44 @@ sealed class HostMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Sends a host request; the answer comes back as the status.
+    /// Opens the import options view for the selected save with the default carry-over flags.
     /// </summary>
-    void Request(HostRequestKind kind, string text) => Status.Request(Connection, kind, text);
+    internal void OpenImport()
+    {
+        if (_save.Length == 0) return;
+
+        _importOptions = ImportOptions.Default;
+        _importOpen = true;
+    }
+
+    /// <summary>
+    /// Closes the import options view without importing.
+    /// </summary>
+    internal void CloseImport() => _importOpen = false;
+
+    /// <summary>
+    /// Toggles import carry-over option <paramref name="flag"/>.
+    /// </summary>
+    internal void ToggleImportOption(ImportOptions flag) => _importOptions ^= flag;
+
+    /// <summary>
+    /// Sends the queued <see cref="HostRequestKind.Import"/> request for the selected save and chosen flags, closing the import options view.
+    /// </summary>
+    internal void ConfirmImport()
+    {
+        if (_save.Length == 0) return;
+
+        string name = _save;
+        var options = _importOptions;
+        _importOpen = false;
+        Request(HostRequestKind.Import, HubProtocol.ImportRequestText(name, options));
+    }
+
+    /// <summary>
+    /// Sends a host request; the answer comes back as the status. A save is answered once written, so the line says it is saving until then.
+    /// </summary>
+    void Request(HostRequestKind kind, string text) =>
+        Status.Request(Connection, kind, text, kind == HostRequestKind.Save ? Loc.Tr("Saving the game.") : null);
 
     #endregion
 }

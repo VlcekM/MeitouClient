@@ -18,6 +18,16 @@ public sealed class PlayerFaction
     #region Faction and options
 
     /// <summary>
+    /// Last published tutorial facts cached on servers between 1 Hz refreshes.
+    /// </summary>
+    internal TutorialFacts CachedTutorialFacts;
+
+    /// <summary>
+    /// Tick when <see cref="CachedTutorialFacts"/> was last evaluated.
+    /// </summary>
+    internal long TutorialFactsTick = long.MinValue / 2;
+
+    /// <summary>
     /// The faction's position in the world's faction list (<see cref="Index"/>).
     /// </summary>
     int _index = -1;
@@ -104,6 +114,12 @@ public sealed class PlayerFaction
     public SquadAi SquadAi { get; set; } = SquadAi.Defaults;
 
     /// <summary>
+    /// The AI tab's Haul to storage: which storages marked for public use the faction's characters pick on their own (<see cref="HaulReachCommand"/>,
+    /// <see cref="PlayerRoster.StoreReachOf"/>). Saved in the clans' sidecar while not <see cref="HaulReach.Private"/>; hashed only then.
+    /// </summary>
+    public HaulReach HaulReach { get; set; }
+
+    /// <summary>
     /// The new-game option "Bandits loot the player" (global <c>142133598</c>, CAMERA bool <c>bl</c>, default on; docs/game/carry-loot.md "NPC
     /// looting"): off, NPCs loot none of the player's downed living characters. Not hashed: it changes only with a load.
     /// </summary>
@@ -177,6 +193,24 @@ public sealed class PlayerFaction
     public bool NoStumble { get; set; }
 
     /// <summary>
+    /// The debug "1s build" is on: a player character's build work finishes a site in a second, materials still needed
+    /// (<see cref="DebugCheats.FastWorkSeconds"/>). Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool FastBuild { get; set; }
+
+    /// <summary>
+    /// The debug "1s craft" is on: a player character's work at a crafting bench makes an item in a second, inputs still needed
+    /// (<see cref="DebugCheats.FastWorkSeconds"/>). Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool FastCraft { get; set; }
+
+    /// <summary>
+    /// The debug "Free building" is on: the faction's sites need no materials, its builders raise them without fetching any
+    /// (<see cref="Construction.ConstructionSystem"/>'s stall check). Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool FreeBuild { get; set; }
+
+    /// <summary>
     /// The debug guard is on (<see cref="DebugGuard"/>): kills hostiles within <see cref="GuardRadius"/> of the lead and heals the player's
     /// characters. Not saved: a loaded game starts with it off.
     /// </summary>
@@ -203,6 +237,12 @@ public sealed class PlayerFaction
     public bool InCreation { get; set; }
 
     /// <summary>
+    /// The character ids spawned for the initial new-game start while <see cref="InCreation"/> is true, isolating the initial creator from any
+    /// later cooperative joiner squads in the same faction. Cleared when initial creation ends; not saved.
+    /// </summary>
+    internal CharacterId[]? InitialCreationMembers { get; set; }
+
+    /// <summary>
     /// The start's <c>force race</c> RACE ids the creation is limited to (empty: every playable race).
     /// </summary>
     public IReadOnlyList<string> CreationRaces { get; set; } = [];
@@ -217,6 +257,16 @@ public sealed class PlayerFaction
     /// nothing in the simulation reads it.
     /// </summary>
     public TownKnowledge[] Towns { get; private set; } = [];
+
+    /// <summary>
+    /// A newly split clan keeps completed research, known factions and town discoveries. Both factions replace their map and contact lists on change.
+    /// </summary>
+    internal void InheritKnowledge(PopulationData data, PlayerFaction from)
+    {
+        Research.Set(data.Db, from.Research.Completed);
+        KnownFactions = from.KnownFactions;
+        Towns = from.Towns;
+    }
 
     /// <summary>
     /// Adds <paramref name="flags"/> to a town's knowledge; true when that changed it.
@@ -273,6 +323,24 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
+    /// The MAP_ITEM records the faction has read under Learn in place (<see cref="World.LearnInPlace"/>), in ordinal order: a map read there stays
+    /// where it lies, so each faction reads one once, as the original uses a map up with its read (docs/game/loot-recovery.md "Learn in place").
+    /// Replaced, never changed in place (<see cref="SetMapsRead"/> keeps the order the hash needs). Saved, hashed while not empty, and in the seat
+    /// view for the map's tooltip.
+    /// </summary>
+    internal IReadOnlyList<string> MapsRead { get; private set; } = [];
+
+    /// <summary>
+    /// Adds the map <paramref name="record"/> to <see cref="MapsRead"/>.
+    /// </summary>
+    internal void ReadMap(string record) => SetMapsRead(MapsRead.Append(record));
+
+    /// <summary>
+    /// Sets <see cref="MapsRead"/> to <paramref name="maps"/>, each once, in ordinal order: the one way it changes.
+    /// </summary>
+    internal void SetMapsRead(IEnumerable<string> maps) => MapsRead = [.. maps.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+    /// <summary>
     /// The map was opened: no town or camp is recently discovered any more.
     /// </summary>
     internal void SeeDiscoveries()
@@ -296,11 +364,13 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
-    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename, the home and the dissolution.
+    /// Adds the rest of the faction's hashed fields: a changed squad AI and haul reach, the rename, the home, the dissolution and the maps read in
+    /// place.
     /// </summary>
     internal void HashOptions(ref StateHasher h)
     {
         if (SquadAi != SquadAi.Defaults) h.Add(0x53714169 + (int)SquadAi);
+        if (HaulReach != HaulReach.Private) h.Add(0x48526368 + (int)HaulReach);
         if (FactionName is { } renamed)
         {
             h.Add(0x464E616D);
@@ -312,6 +382,11 @@ public sealed class PlayerFaction
             h.Add(Rng.StableHash(home));
         }
         if (Dissolved) h.Add(0x44697373);
+        if (MapsRead.Count > 0)
+        {
+            h.Add(0x4D617073 + MapsRead.Count);
+            foreach (string map in MapsRead) h.Add(Rng.StableHash(map));
+        }
     }
 
     #endregion

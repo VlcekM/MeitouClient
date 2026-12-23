@@ -52,16 +52,16 @@
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 84,
-    "areas": "Metal renderer, Debug menu, Mods"
+    "commits": 90,
+    "areas": "Metal, macOS, debug menu, presets"
   },
   "mattresspad": {
     "commits": 3,
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 42,
-    "areas": "Meitou.Lua, Armour clipping, Code mods"
+    "commits": 45,
+    "areas": "Meitou.Lua, settings, armour clipping"
   },
   "dk853": {
     "commits": 3,
@@ -72,8 +72,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 42,
-    "areas": "Formations, Roads, Construction, Locks"
+    "commits": 43,
+    "areas": "Pathing, formations, builders, locks"
   },
   "leviathanu158": {
     "commits": 1,
@@ -122,5 +122,9 @@
   "dausthekaus": {
     "commits": 1,
     "areas": "Build preview"
+  },
+  "serif-7": {
+    "commits": 2,
+    "areas": "Meitou UI, Vulkan HUD"
   }
 }

@@ -16,34 +16,91 @@ namespace Meitou.Game.Rendering.Sky;
 public sealed class WorldWeather
 {
     /// <summary>
-    /// The real time since the last update (at most 0.25 s a frame; 0 for a held frame).
+    /// The state of one world's weather: the scheduler and everything the frames keep about it. <see cref="ForNewWorld"/> replaces it whole when a
+    /// save loads or a new game starts, so nothing of the world before carries over (a field added here starts over with it).
     /// </summary>
-    readonly Stopwatch _clock = new();
+    sealed class WeatherWorldState(WeatherWorld world)
+    {
+        /// <summary>
+        /// The weather scheduler: regions, their weathers and the current state.
+        /// </summary>
+        public readonly WeatherWorld World = world;
+
+        /// <summary>
+        /// The real time since the last update (at most 0.25 s a frame; 0 for a held frame).
+        /// </summary>
+        public readonly Stopwatch Clock = new();
+
+        /// <summary>
+        /// The game time of the last update (null: none yet; a jump of over an hour or backwards is a teleport).
+        /// </summary>
+        public WeatherTime? Last;
+
+        /// <summary>
+        /// The game day (the viewer's <c>--day</c> and its day keys, the game's clock).
+        /// </summary>
+        public int Day;
+
+        /// <summary>
+        /// The frame times of the last update.
+        /// </summary>
+        public FrameTimes Times;
+
+        /// <summary>
+        /// The camera of the last update.
+        /// </summary>
+        public Vector3? Eye;
+
+        /// <summary>
+        /// The region serial last logged (-1: log the next one).
+        /// </summary>
+        public int LastSerial = -1;
+
+        /// <summary>
+        /// The region index last logged (-1: none).
+        /// </summary>
+        public int LastRegion = -1;
+
+        /// <summary>
+        /// The forced weather last logged.
+        /// </summary>
+        public string LastForced = "";
+
+        /// <summary>
+        /// Cached cell area per region colour, built lazily from <see cref="WeatherWorld.Areas"/>; dropped when the area patches change.
+        /// </summary>
+        public readonly Dictionary<int, Meitou.Data.Particles.RegionArea> RegionAreas = [];
+
+        /// <summary>
+        /// Reused per-frame distances to the regions near the camera for <see cref="NearbyRegionInputs"/>.
+        /// </summary>
+        public readonly Dictionary<WeatherRegion, float> NearbyDistances = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// The inputs <see cref="NearbyRegionInputs"/> returns, made in the same buffers each frame.
+        /// </summary>
+        public readonly List<Meitou.Data.Particles.RegionWeatherInput> NearbyInputs = [];
+    }
 
     /// <summary>
-    /// The game time of the last update (null: none yet; a jump of over an hour or backwards is a teleport).
+    /// The weather of the world in play (<see cref="ForNewWorld"/>).
     /// </summary>
-    WeatherTime? _last;
+    WeatherWorldState _worldState;
 
     /// <summary>
-    /// The region serial last logged (-1: log the next one).
+    /// The weather the options force everywhere (<c>--weather</c>; null: the scheduler), forced again on each <see cref="ForNewWorld"/>.
     /// </summary>
-    int _lastSerial = -1;
+    string? _forcedWeather;
 
     /// <summary>
-    /// The forced weather last logged.
+    /// A fixed location to sample instead of the eye when the camera boom crosses a region boundary.
     /// </summary>
-    string _lastForced = "";
-
-    /// <summary>
-    /// The camera of the last update.
-    /// </summary>
-    Vector3? _eye;
+    internal Vector3? SamplePosition { get; init; }
 
     /// <summary>
     /// The zone the camera of the last update is in (as <c>--zone</c> names it), null before the first.
     /// </summary>
-    public ZoneCoordinate? CameraZone => _eye is { } e ? WorldLayout.ZoneOf(e.X, e.Z) : null;
+    public ZoneCoordinate? CameraZone => _worldState.Eye is { } e ? WorldLayout.ZoneOf(e.X, e.Z) : null;
 
     /// <summary>
     /// Finds the weather effects' records (null: no particles).
@@ -51,7 +108,8 @@ public sealed class WorldWeather
     readonly Data.GameDatabase? _database;
 
     /// <summary>
-    /// Each weather's effect list, made once from its records.
+    /// Each weather's effect list, made once from its records (the launch's weathers: <see cref="ForNewWorld"/> keeps
+    /// <see cref="WeatherWorld.Data"/>).
     /// </summary>
     readonly Dictionary<WeatherDef, IReadOnlyList<Meitou.Data.Particles.WeatherEffectEntry>> _effectLists = new(ReferenceEqualityComparer.Instance);
 
@@ -68,20 +126,10 @@ public sealed class WorldWeather
         new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Cached cell area per region colour, built lazily from <see cref="WeatherWorld.Areas"/>; dropped when the area patches change.
-    /// </summary>
-    readonly Dictionary<int, Meitou.Data.Particles.RegionArea> _regionAreas = [];
-
-    /// <summary>
-    /// Reused per-frame buffers for <see cref="NearbyRegionInputs"/>.
-    /// </summary>
-    readonly Dictionary<WeatherRegion, float> _nearbyDistances = new(ReferenceEqualityComparer.Instance);
-    readonly List<Meitou.Data.Particles.RegionWeatherInput> _nearbyInputs = [];
-
-    /// <summary>
     /// Hooks <paramref name="world"/>'s scheduler; <paramref name="database"/> supplies the effects' records.
     /// </summary>
-    public WorldWeather(WeatherWorld world, Data.GameDatabase? database = null) => (World, this._database) = (world, database);
+    public WorldWeather(WeatherWorld world, Data.GameDatabase? database = null) =>
+        (_worldState, this._database) = (new WeatherWorldState(world), database);
 
     /// <summary>
     /// The weather scheduler's random seed (the default of <c>meitou-tools weather</c>, so the two agree).
@@ -95,7 +143,7 @@ public sealed class WorldWeather
     internal static WorldWeather Create(Data.GameDatabase database, Content.GameInstall install, Frame.WorldOptions o)
     {
         var world = WeatherWorld.Create(database, install, WeatherSeed, WeatherTime.At(0));
-        var weather = new WorldWeather(world, database) { Day = o.Day ?? 0 };
+        var weather = new WorldWeather(world, database) { Day = o.Day ?? 0, _forcedWeather = o.AutoWeather ? null : o.Weather };
         if (!o.AutoWeather && !world.ForceWeather(o.Weather))
         {
             throw new ArgumentException($"no weather named '{o.Weather}'; "
@@ -115,7 +163,7 @@ public sealed class WorldWeather
     /// <summary>
     /// The weather scheduler: regions, their weathers and the current state.
     /// </summary>
-    public WeatherWorld World { get; }
+    public WeatherWorld World => _worldState.World;
 
     /// <summary>
     /// The state of the last <see cref="Update"/>.
@@ -125,12 +173,12 @@ public sealed class WorldWeather
     /// <summary>
     /// The frame times of the last update (the sky's cloud drift steps by <see cref="FrameTimes.Game"/>).
     /// </summary>
-    public FrameTimes Times { get; private set; }
+    public FrameTimes Times => _worldState.Times;
 
     /// <summary>
     /// The game day (the viewer's <c>--day</c> and its day keys, the game's clock).
     /// </summary>
-    public int Day { get; set; }
+    public int Day { get => _worldState.Day; set => _worldState.Day = value; }
 
     /// <summary>
     /// The game speed (1 in the viewer) and whether the game is paused (never in the viewer).
@@ -159,18 +207,25 @@ public sealed class WorldWeather
     /// </summary>
     public WeatherState Update(Vector3 eye, double hour, float sunHeight, bool held)
     {
-        this._eye = eye;
-        if (World.UseAreas(TerrainEditLayer.Shared.Maps.Area)) _regionAreas.Clear();
+        var worldState = _worldState;
+        eye = SamplePosition ?? eye;
+        worldState.Eye = eye;
+        if (World.UseAreas(TerrainEditLayer.Shared.Maps.Area)) worldState.RegionAreas.Clear();
 
-        float real = held || !_clock.IsRunning ? 0 : (float)Math.Min(_clock.Elapsed.TotalSeconds, 0.25);
-        _clock.Restart();
+        float real = held || !worldState.Clock.IsRunning ? 0 : (float)Math.Min(worldState.Clock.Elapsed.TotalSeconds, 0.25);
+        worldState.Clock.Restart();
         var times = FrameTimes.FromClock(real, GameSpeed, Paused);
-        Times = times;
+        worldState.Times = times;
         var now = new WeatherTime(Day, hour);
         // The schedule runs from the world's creation (day 0, 00:00; the seasons count from there, as `meitou-tools weather --days 0 ..` prints them)
         // in game minutes, so a start at --day 50 or a jump forward (the step keys, the time slider) passes through every change before it; a jump of
         // more than an hour then snaps everything.
-        double from = _last?.Minutes ?? 0;
+        double from = worldState.Last?.Minutes ?? 0;
+
+        // A replica's clock steps back a few game minutes when its server stalled: the weather stands until the clock is past it again. Snapping
+        // there dropped every fade at once (ground dust takes up to 17 minutes to go).
+        if (worldState.Last is { } last && now.Minutes < from && from - now.Minutes < WeatherRegion.ClockCorrectionMinutes) now = last;
+
         for (double m = Math.Floor(from) + 1; m <= now.Minutes; m++)
         {
             var t = WeatherTime.FromHours(m / 60);
@@ -178,15 +233,47 @@ public sealed class WorldWeather
         }
         // The clock moved back (the viewer's time slider or its camera keys set the hour, not the day): nothing to replay, the sky and fog snap as
         // for a long jump.
-        if (now.Minutes - from > 60 || (_last is not null && now.Minutes < from))
+        if (now.Minutes - from > 60 || (worldState.Last is not null && now.Minutes < from))
         {
             World.Snap();
             times = default;
         }
-        _last = now;
+        worldState.Last = now;
         var state = World.Update(eye, now, times, sunHeight);
         LogChange(state);
         return state;
+    }
+
+    /// <summary>
+    /// Starts the weather of a new world (a save loaded, a new game) at the game <paramref name="day"/> and <paramref name="hour"/>: a scheduler made
+    /// afresh from day 0, as a launch makes it (the same weathers, area map and seed; the options' forced weather forced again), and nothing else of
+    /// the world before; then <see cref="Restore"/> with the save's <paramref name="regions"/> (none for a new game or a save without weather).
+    /// </summary>
+    internal void ForNewWorld(IReadOnlyList<WeatherRegionSnapshot> regions, int day, double hour)
+    {
+        var previousWorldScheduler = _worldState.World;
+        var newWorldScheduler = new WeatherWorld(
+            previousWorldScheduler.Data, previousWorldScheduler.Areas.Base, previousWorldScheduler.Seed, WeatherTime.At(0));
+        if (_forcedWeather is not null) newWorldScheduler.ForceWeather(_forcedWeather);
+        _worldState = new WeatherWorldState(newWorldScheduler);
+        Restore(regions, day, hour);
+    }
+
+    /// <summary>
+    /// The save's <paramref name="regions"/> without those whose weather starts more than a minute after the save's clock (game
+    /// <paramref name="day"/> and <paramref name="hour"/>). No save can hold one: a weather starts at the minute it is rolled
+    /// (<c>WeatherRegion.StartWeather</c>), so start &lt;= now; saves written before <see cref="ForNewWorld"/> did, with a weather carried over
+    /// from the world played before (a new game kept the last world's weather, up to that world's day). <see cref="ForNewWorld"/> replays a
+    /// dropped region as one the save lacks. Whole minutes, as the save's clock and the starts are ((hour + minute / 60) x 60 can land a hair
+    /// under the minute it means), and one of slack: the frames step the schedule by the clock's hour cast to float, which can round a few
+    /// milliseconds ahead, past a minute's turn.
+    /// </summary>
+    internal static List<WeatherRegionSnapshot> FilterFutureStartTimes(IReadOnlyList<WeatherRegionSnapshot> regions, int day, double hour)
+    {
+        double latestStartMinute = Math.Round(new WeatherTime(day, hour).Minutes) + 1;
+        return regions
+            .Where(region => region.WeatherStartMinute <= latestStartMinute)
+            .ToList();
     }
 
     /// <summary>
@@ -198,7 +285,7 @@ public sealed class WorldWeather
     {
         Day = day;
         var now = new WeatherTime(day, hour);
-        double from = _last?.Minutes ?? 0;
+        double from = _worldState.Last?.Minutes ?? 0;
 
         // A region the save holds is set from its snapshot below, which replaces everything the replay would have made of it (docs/engine.md
         // "Loading"): only the others replay, minute by minute from day 0 (a second at day 330 for the 71 regions).
@@ -214,13 +301,13 @@ public sealed class WorldWeather
             foreach (var region in replayed) region.Update(t);
         }
         World.Restore(regions, now);
-        _last = now;
+        _worldState.Last = now;
     }
 
     /// <summary>
     /// The weather region the camera is in (the scheduler's, else by the last eye).
     /// </summary>
-    WeatherRegion? Here => World.CameraRegion ?? (_eye is { } e ? World.RegionAt(e.X, e.Z) : null);
+    WeatherRegion? Here => World.CameraRegion ?? (_worldState.Eye is { } e ? World.RegionAt(e.X, e.Z) : null);
 
     /// <summary>
     /// The Tab panel's weather list: the weathers of the camera region's season, in its order (empty before the first frame).
@@ -279,7 +366,8 @@ public sealed class WorldWeather
         // forced adapter did.
         return new Meitou.Data.Particles.WeatherEffectInput
         {
-            Effects = EffectsOf(s.Weather, s.Effects), Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed, Region = s.RegionName,
+            Effects = EffectsOf(s.Weather, s.Effects), Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed,
+            WindDirection = s.WindDirection, WindPush = WindPushing(Here), Region = s.RegionName,
         };
     }
 
@@ -296,7 +384,8 @@ public sealed class WorldWeather
             _cameraEffectLists[s.Weather] = list = [.. EffectsOf(s.Weather, s.Effects).Where(e => e.Effect.IsCameraCentric)];
         return new Meitou.Data.Particles.WeatherEffectInput
         {
-            Effects = list, Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed, Region = s.RegionName,
+            Effects = list, Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed,
+            WindDirection = s.WindDirection, WindPush = WindPushing(Here), Region = s.RegionName,
         };
     }
 
@@ -306,11 +395,12 @@ public sealed class WorldWeather
     /// </summary>
     public IReadOnlyList<Meitou.Data.Particles.RegionWeatherInput> NearbyRegionInputs(Vector3 eye, float maxDistance = 12000)
     {
-        _nearbyInputs.Clear();
-        if (World.ForcedWeather is not null || _database is null) return _nearbyInputs;
+        var (nearbyDistances, nearbyInputs) = (_worldState.NearbyDistances, _worldState.NearbyInputs);
+        nearbyInputs.Clear();
+        if (World.ForcedWeather is not null || _database is null) return nearbyInputs;
 
-        _nearbyDistances.Clear();
-        if (World.CameraRegion is { } camRegion) _nearbyDistances[camRegion] = 0;
+        nearbyDistances.Clear();
+        if (World.CameraRegion is { } camRegion) nearbyDistances[camRegion] = 0;
 
         var areas = World.Areas;
         var (camCx, camCz) = WeatherAreas.CellOf(eye.X, eye.Z);
@@ -324,11 +414,11 @@ public sealed class WorldWeather
                 float d2 = WeatherAreas.DistanceSquaredToCell(cx, cz, eye.X, eye.Z);
                 if (d2 > maxD2) continue;
                 var region = World.RegionOf(areas.RegionOf(World.Data, cx, cz));
-                if (!_nearbyDistances.TryGetValue(region, out float prev) || d2 < prev) _nearbyDistances[region] = d2;
+                if (!nearbyDistances.TryGetValue(region, out float prev) || d2 < prev) nearbyDistances[region] = d2;
             }
         }
 
-        foreach (var (region, d2) in _nearbyDistances)
+        foreach (var (region, d2) in nearbyDistances)
         {
             var spatial = SpatialEffectsOf(region.Weather);
             var area = AreaFor(region.Def.Index);
@@ -337,11 +427,13 @@ public sealed class WorldWeather
                 Effects = spatial,
                 Strength = region.Strength,
                 Wind = region.WindDirection * region.WindSpeed,
+                WindDirection = region.WindDirection,
+                WindPush = WindPushing(region),
                 Region = region.Def.Name,
             };
-            _nearbyInputs.Add(new Meitou.Data.Particles.RegionWeatherInput(region.Def.StringId, region.Index, area, input, d2));
+            nearbyInputs.Add(new Meitou.Data.Particles.RegionWeatherInput(region.Def.StringId, region.Index, area, input, d2));
         }
-        return _nearbyInputs;
+        return nearbyInputs;
     }
 
     /// <summary>
@@ -375,13 +467,13 @@ public sealed class WorldWeather
     /// </summary>
     Meitou.Data.Particles.RegionArea AreaFor(int colour)
     {
-        if (_regionAreas.TryGetValue(colour, out var area)) return area;
+        if (_worldState.RegionAreas.TryGetValue(colour, out var area)) return area;
         var areas = World.Areas;
         var rects = new List<(float, float, float, float)>();
         for (int j = 0; j < WeatherAreas.Cells; j++)
             for (int i = 0; i < WeatherAreas.Cells; i++)
                 if (areas.ColourOf(i, j) == colour) rects.Add(WeatherAreas.CellRect(i, j));
-        return _regionAreas[colour] = new Meitou.Data.Particles.RegionArea(rects);
+        return _worldState.RegionAreas[colour] = new Meitou.Data.Particles.RegionArea(rects);
     }
 
     /// <summary>
@@ -390,24 +482,20 @@ public sealed class WorldWeather
     void LogChange(WeatherState s)
     {
         if (!Log) return;
+        var worldState = _worldState;
         if (World.ForcedWeather is { } forced)
         {
-            if (_lastForced != forced.Name) Console.WriteLine($"weather   forced {forced.Name}, strength {s.Strength:0.00}");
-            _lastForced = forced.Name;
-            _lastSerial = -1;
+            if (worldState.LastForced != forced.Name) Console.WriteLine($"weather   forced {forced.Name}, strength {s.Strength:0.00}");
+            worldState.LastForced = forced.Name;
+            worldState.LastSerial = -1;
             return;
         }
-        _lastForced = "";
-        if (World.CameraRegion is not { } region || region.Serial == _lastSerial && _lastRegion == region.Index) return;
-        _lastSerial = region.Serial;
-        _lastRegion = region.Index;
+        worldState.LastForced = "";
+        if (World.CameraRegion is not { } region || region.Serial == worldState.LastSerial && worldState.LastRegion == region.Index) return;
+        worldState.LastSerial = region.Serial;
+        worldState.LastRegion = region.Index;
         Console.WriteLine($"weather   {Describe()}");
     }
-
-    /// <summary>
-    /// The region index last logged (-1: none).
-    /// </summary>
-    int _lastRegion = -1;
 
     /// <summary>
     /// The line for the log and the statistics: region, season, weather, strength, wind and the time left.
@@ -426,6 +514,18 @@ public sealed class WorldWeather
         float heading = MathF.Atan2(s.WindDirection.Y, s.WindDirection.X) * 180 / MathF.PI;
         return string.Create(inv,
             $"{where}; strength {s.Strength:0.00}, wind {s.WindSpeed:0} u/s heading {heading:0} deg, day {Day}");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="region"/> is still interpolating a wind change, so the weather pushes the wind onto its effects this frame.
+    /// A forced weather holds one wind and does not push.
+    /// </summary>
+    bool WindPushing(WeatherRegion? region)
+    {
+        if (region is null || World.ForcedWeather is not null) return false;
+
+        var wind = region.Wind;
+        return wind.DurationMinutes > 0 && World.Time.Minutes < wind.StartMinute + wind.DurationMinutes;
     }
 
     /// <summary>

@@ -15,6 +15,56 @@ static class MenuArt
     public static readonly UiRect PaperCrop = new(352, 457, 164, 81);
 
     /// <summary>
+    /// The atlas cells of Kenshi_Button1Skin: raised and pushed.
+    /// </summary>
+    static readonly UiRect ButtonCell = new(612, 766, 118, 45), ButtonPushedCell = new(741, 766, 118, 45);
+
+    /// <summary>
+    /// The mean alpha (0..255) from which an edge row or column of a skin belongs to its plate. The game's button edges are above 160; the empty
+    /// margins of a repainted one are below 5.
+    /// </summary>
+    const float PlateEdgeAlpha = 64;
+
+    /// <summary>
+    /// The button plate in <paramref name="atlas"/>, raised or <paramref name="pushed"/>, without the empty margins a UI mod's smaller plate leaves in
+    /// its cell: the 9-slice would keep them at full size and squash the plate to a bar behind the text on a short button.
+    /// </summary>
+    public static UiRect ButtonSkin(RgbaImage atlas, bool pushed) => TrimMargins(atlas, pushed ? ButtonPushedCell : ButtonCell);
+
+    /// <summary>
+    /// <paramref name="cell"/> without its nearly clear edge rows and columns; the whole cell when nothing in it is opaque enough.
+    /// </summary>
+    static UiRect TrimMargins(RgbaImage atlas, UiRect cell)
+    {
+        int left = Math.Max(0, (int)cell.X), top = Math.Max(0, (int)cell.Y);
+        int right = Math.Min(atlas.Width, (int)(cell.X + cell.Width)), bottom = Math.Min(atlas.Height, (int)(cell.Y + cell.Height));
+
+        while (top < bottom && MeanAlpha(atlas, left, top, right, top + 1) < PlateEdgeAlpha) top++;
+        while (bottom > top && MeanAlpha(atlas, left, bottom - 1, right, bottom) < PlateEdgeAlpha) bottom--;
+        while (left < right && MeanAlpha(atlas, left, top, left + 1, bottom) < PlateEdgeAlpha) left++;
+        while (right > left && MeanAlpha(atlas, right - 1, top, right, bottom) < PlateEdgeAlpha) right--;
+
+        return right > left && bottom > top ? new(left, top, right - left, bottom - top) : cell;
+    }
+
+    /// <summary>
+    /// The mean alpha (0..255) of the atlas pixels from (<paramref name="x0"/>, <paramref name="y0"/>) up to, not including,
+    /// (<paramref name="x1"/>, <paramref name="y1"/>); 0 when there are none.
+    /// </summary>
+    static float MeanAlpha(RgbaImage atlas, int x0, int y0, int x1, int y1)
+    {
+        int count = (x1 - x0) * (y1 - y0);
+        if (count <= 0) return 0;
+
+        long sum = 0;
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+                sum += atlas.Pixels[(y * atlas.Width + x) * 4 + 3];
+
+        return sum / (float)count;
+    }
+
+    /// <summary>
     /// The alpha-weighted mean Rec. 709 luminance (sRGB-encoded, 0..1) of <paramref name="crop"/> in <paramref name="atlas"/>; 0 when it is clear.
     /// </summary>
     public static float MeanLuminance(RgbaImage atlas, UiRect crop)

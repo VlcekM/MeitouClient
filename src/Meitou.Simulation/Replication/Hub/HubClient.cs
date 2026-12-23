@@ -64,6 +64,16 @@ sealed class HubClient(IConnection connection)
     public string? PlayerId { get; set; }
 
     /// <summary>
+    /// The proven local key, including on Steam.
+    /// </summary>
+    public string KeyId { get; set; } = "";
+
+    /// <summary>
+    /// The original member in the current world, resolved separately from the login used for moderation.
+    /// </summary>
+    public string? MemberId { get; set; }
+
+    /// <summary>
     /// The player's name the hello gave (shown to players; not who the player is).
     /// </summary>
     public string? PlayerName { get; set; }
@@ -132,6 +142,16 @@ sealed class HubClient(IConnection connection)
     /// The clock when a message last came.
     /// </summary>
     public long LastMessageAt { get; set; } = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// Last time this host polled the open Players window, or null until opened.
+    /// </summary>
+    public long? PlayersAskedAt { get; set; }
+
+    /// <summary>
+    /// When this guest first waited for a host assignment. Zero after the window closes, until the next load.
+    /// </summary>
+    public long? RecoverySince { get; set; }
 
     /// <summary>
     /// Whether a <see cref="SeatJoinCommand"/> was enqueued for the player (so it is not enqueued again while it waits).

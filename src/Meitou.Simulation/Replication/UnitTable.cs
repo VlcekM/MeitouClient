@@ -22,6 +22,17 @@ internal sealed class UnitTable
     readonly byte[][] _defaults;
 
     /// <summary>
+    /// The length-prefixed framed bytes each non-shared unit writes into a <see cref="CharSet"/> blob for a default snapshot.
+    /// </summary>
+    readonly byte[][] _framedDefaults;
+
+    /// <summary>
+    /// The set of no characters of the table (<see cref="CharSet.Empty"/>), made once: a set is never changed, so every empty zone shares it (two
+    /// threads may each make one at first, which are alike).
+    /// </summary>
+    public CharSet EmptySet => field ??= new(this, [], [], [], null, []);
+
+    /// <summary>
     /// A table of <paramref name="units"/>.
     /// </summary>
     public UnitTable(CharacterUnit[] units)
@@ -30,13 +41,18 @@ internal sealed class UnitTable
 
         Units = units;
         SharedIndex = Array.FindIndex(units, static u => u.Shared is not null);
-        _defaults = MakeDefaults(units);
+        (_defaults, _framedDefaults) = MakeDefaults(units);
     }
 
     /// <summary>
     /// The bytes unit <paramref name="unit"/> writes for a default snapshot.
     /// </summary>
     public byte[] DefaultOf(int unit) => _defaults[unit];
+
+    /// <summary>
+    /// The varint length prefix and bytes unit <paramref name="unit"/> writes into a <see cref="CharSet"/> blob for a default snapshot.
+    /// </summary>
+    public byte[] FramedDefaultOf(int unit) => _framedDefaults[unit];
 
     /// <summary>
     /// The names of the snapshot members the units carry.
@@ -74,28 +90,41 @@ internal sealed class UnitTable
     }
 
     /// <summary>
-    /// The bytes each unit writes for a default snapshot.
+    /// The raw and length-framed bytes each unit writes for a default snapshot, verifying any <see cref="CharacterUnit.IsDefault"/> predicate against
+    /// that blank snapshot.
     /// </summary>
-    static byte[][] MakeDefaults(CharacterUnit[] units)
+    static (byte[][] Raw, byte[][] Framed) MakeDefaults(CharacterUnit[] units)
     {
         var defaults = new byte[units.Length][];
+        var framed = new byte[units.Length][];
         var tables = new WireTables();
         var blank = new CharacterSnapshot();
         using var w = new WireWriter(64);
+        using var f = new WireWriter(64);
 
         for (int u = 0; u < units.Length; u++)
         {
             if (units[u].Shared is { } shared)
             {
                 defaults[u] = shared(blank);
+                framed[u] = [];
                 continue;
             }
 
+            if (units[u].IsDefault is { } isDefault && !isDefault(blank))
+                throw new InvalidOperationException($"Unit '{units[u].Name}' IsDefault predicate rejected a default CharacterSnapshot.");
+
             w.Reset();
             units[u].Write(w, blank, tables);
-            defaults[u] = w.ToArray();
+            var raw = w.ToArray();
+            defaults[u] = raw;
+
+            f.Reset();
+            f.WriteVarUInt((ulong)raw.Length);
+            f.WriteBytes(raw);
+            framed[u] = f.ToArray();
         }
 
-        return defaults;
+        return (defaults, framed);
     }
 }

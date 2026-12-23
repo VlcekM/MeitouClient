@@ -47,18 +47,50 @@ sealed class WorkSiteViews
     WorkSiteSnapshot[] _published = [];
 
     /// <summary>
+    /// Scratch buffer for <see cref="Of"/> so unchanged publishes allocate nothing.
+    /// </summary>
+    readonly List<WorkSiteSnapshot> _scratch = [];
+
+    /// <summary>
     /// The snapshot of each of <paramref name="ids"/> <paramref name="resolve"/> finds, in order: the last list while every site is the same.
     /// </summary>
     public IReadOnlyList<WorkSiteSnapshot> Of(List<string> ids, Func<string, WorkSiteSnapshot?> resolve)
     {
-        var fresh = new List<WorkSiteSnapshot>(ids.Count);
+        _scratch.Clear();
         foreach (var id in ids)
-            if (resolve(id) is { } site) fresh.Add(site);
+            if (resolve(id) is { } site) _scratch.Add(site);
 
-        if (fresh.SequenceEqual(_published)) return _published;
+        if (_scratch.Count == _published.Length)
+        {
+            bool same = true;
+            for (int i = 0; i < _scratch.Count; i++)
+                if (_scratch[i] != _published[i]) { same = false; break; }
+            if (same) return _published;
+        }
 
-        _published = [.. fresh];
+        _published = [.. _scratch];
         return _published;
+    }
+
+    /// <summary>
+    /// Scratch site-id list and dedup set for <see cref="JobSiteIds(World)"/> so publishes do not allocate per tick.
+    /// </summary>
+    readonly List<string> _idScratch = [];
+
+    /// <summary>
+    /// Scratch dedup set paired with <see cref="_idScratch"/>.
+    /// </summary>
+    readonly HashSet<string> _seenScratch = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Collects the site ids the living player characters' jobs name into <see cref="_idScratch"/>, once each, in slot and job order.
+    /// </summary>
+    public List<string> GatherJobSiteIds(World world)
+    {
+        _idScratch.Clear();
+        _seenScratch.Clear();
+        CollectJobSiteIds(world, _idScratch, _seenScratch);
+        return _idScratch;
     }
 
     /// <summary>
@@ -66,10 +98,18 @@ sealed class WorkSiteViews
     /// </summary>
     public static List<string> JobSiteIds(World world)
     {
-        var table = world.Characters;
         var ids = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (int slot = 0; slot < table.HighWater; slot++)
+        CollectJobSiteIds(world, ids, new HashSet<string>(StringComparer.Ordinal));
+        return ids;
+    }
+
+    /// <summary>
+    /// Populates <paramref name="ids"/> with unique job site ids from living player characters.
+    /// </summary>
+    static void CollectJobSiteIds(World world, List<string> ids, HashSet<string> seen)
+    {
+        var table = world.Characters;
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
             if (!table.Previous[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Jobs.Count: > 0 } cold)
                 continue;
@@ -77,8 +117,6 @@ sealed class WorkSiteViews
             foreach (var job in cold.Jobs)
                 if (job.Site is { } id && seen.Add(id)) ids.Add(id);
         }
-
-        return ids;
     }
 
     /// <summary>

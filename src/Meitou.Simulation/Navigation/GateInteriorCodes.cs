@@ -9,24 +9,32 @@ namespace Meitou.Simulation.Navigation;
 internal static class GateInteriorCodes
 {
     /// <summary>
-    /// The codes of the interior polygons that belong to a building, by polygon key: their building's code at its <see cref="BuildingCodePoint"/>,
-    /// -1 when no loaded zone holds that building's point.
+    /// The codes of the interior polygons that belong to a building, stored densely per loaded zone starting at <see cref="ZoneNavMesh.InteriorStart"/>
+    /// encoded as <c>code + 2</c> (0: unmapped, 1: -1, 2: 0, ...). Null for zones with no mapped interior polygons.
     /// </summary>
-    public static Dictionary<long, int> Of(NavWorld world, Dictionary<long, int> codes)
+    public static int[]?[] Of(NavWorld world, int[]?[] codes)
     {
         var own = BuildingCodes(world, codes);
-        var inside = new Dictionary<long, int>();
+        var inside = new int[]?[world.ZoneCount];
         for (int s = 0; s < world.ZoneCount; s++)
         {
             var m = world.Mesh(s);
             if (m.BuildingIds is not { } ids || m.BuildingOf is not { } of) continue;
 
-            for (int p = Math.Min(m.InteriorStart, m.PolygonCount); p < m.PolygonCount; p++)
+            int start = Math.Min(m.InteriorStart, m.PolygonCount);
+            int count = m.PolygonCount - start;
+            if (count <= 0) continue;
+
+            int[]? zone = null;
+            for (int p = start; p < m.PolygonCount; p++)
             {
                 if (!m.Kept[p] || of[p] < 0) continue;
 
-                inside[new NavRef(s, p).Key] = own.GetValueOrDefault(ids[of[p]], -1);
+                zone ??= new int[count];
+                zone[p - start] = own.GetValueOrDefault(ids[of[p]], -1) + 2;
             }
+
+            inside[s] = zone;
         }
 
         return inside;
@@ -35,7 +43,7 @@ internal static class GateInteriorCodes
     /// <summary>
     /// Each loaded building's own code: <c>getGateCode</c> at its code point.
     /// </summary>
-    static Dictionary<string, int> BuildingCodes(NavWorld world, Dictionary<long, int> codes)
+    static Dictionary<string, int> BuildingCodes(NavWorld world, int[]?[] codes)
     {
         var own = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int s = 0; s < world.ZoneCount; s++)

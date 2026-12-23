@@ -124,6 +124,33 @@ public sealed record SetBuildingPublic(string Building, bool Public) : SimComman
 public sealed record SetSitePublicUse(string Site, bool PublicUse) : SimCommand;
 
 /// <summary>
+/// Which access property on a building, storage, crafting station, or shop counter <see cref="SetSiteAccessTier"/> updates.
+/// </summary>
+public enum AccessTarget : byte
+{
+    /// <summary>
+    /// Building entry privacy (<see cref="BuildSite.EntryAccess"/> or owned town building).
+    /// </summary>
+    Entry = 0,
+
+    /// <summary>
+    /// Storage / crafting station usage privacy (<see cref="BuildSite.UseAccess"/>).
+    /// </summary>
+    Use = 1,
+
+    /// <summary>
+    /// Shop counter trade privacy (<see cref="BuildSite.TradeAccess"/>).
+    /// </summary>
+    Trade = 2,
+}
+
+/// <summary>
+/// Sets the four-tier privacy level (<see cref="Data.Gameplay.AccessTier"/>: Private, Ally, Coalition, Public) on a player-owned building, storage,
+/// crafting station, or shop counter.
+/// </summary>
+public sealed record SetSiteAccessTier(string Site, AccessTarget Target, Data.Gameplay.AccessTier Tier) : SimCommand;
+
+/// <summary>
 /// Build mode closed (<c>FUN_1404d1870</c>: Confirm, Esc and the end of a commit): the town of the player's faction nearest the camera's focus has its
 /// level recalculated (<see cref="Population.PopulationSystem"/>).
 /// </summary>
@@ -161,6 +188,11 @@ public sealed record SetTownPublic(int Town, bool Public) : SimCommand;
 /// trading (<see cref="PlayerTown.TradeVisibility"/>).
 /// </summary>
 public sealed record SetTownTradeVisibility(int Town, OutpostTradeVisibility Visibility) : SimCommand;
+
+/// <summary>
+/// Sets whether allied factions may build inside the player's outpost <see cref="Town"/> in multiplayer (<see cref="PlayerTown.AllyBuildAccess"/>).
+/// </summary>
+public sealed record SetTownAllyBuildAccess(int Town, OutpostBuildAccess Access) : SimCommand;
 
 /// <summary>
 /// Moves an already-placed player building or furniture piece in build mode (Meitou UI): updates its world transform, floor, parent and outside

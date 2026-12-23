@@ -18,28 +18,37 @@ internal static class LooseSource
     /// The nearest loose item of <paramref name="record"/> within <see cref="Radius"/> (3D, inclusive) of <paramref name="at"/>: with some in it and
     /// no contents, not in the character's ignore map (<see cref="Key"/>, asked before the ownership test) and passing the ownership test
     /// (<see cref="ItemOwnership.MayTake"/>, <c>FUN_140997d80</c>); null when none. Engine choice: the nearest, where the original takes the first
-    /// its grid query meets. The tests are pure, so their order changes no answer: the record set (<see cref="GroundItems.Holds"/>), the item's own
+    /// its grid query meets. The tests are pure, so their order changes no answer: the record index (<see cref="GroundItems.RecordsLying"/>), the item's own
     /// fields and the distance come first, so the ignore-map key is made only for a nearer item of the record. With <paramref name="ownOnly"/> an
     /// item another faction owns is skipped even where the ownership test would let the character take it (a player hauler's pick, so it steals
     /// nothing: <see cref="Production.ProductionSystem"/> "Hauling to").
     /// </summary>
     public static GroundItem? Nearest(World world, PopulationData? data, CharacterCold cold, Vector3 at, string record, bool ownOnly = false) =>
-        world.GroundItems.Holds(record) ? Nearest(world, data, cold, at, g => g.Item.Record == record, ownOnly) : null;
+        Find(world, data, cold, at, record, null, ownOnly);
 
     /// <summary>
     /// <see cref="Nearest(World, PopulationData?, CharacterCold, Vector3, string, bool)"/> for the items <paramref name="wanted"/> answers yes
     /// for (a pure test, asked before the distance) in place of one record.
     /// </summary>
     public static GroundItem? Nearest(World world, PopulationData? data, CharacterCold cold, Vector3 at, Func<GroundItem, bool> wanted,
-        bool ownOnly = false)
+        bool ownOnly = false) => Find(world, data, cold, at, null, wanted, ownOnly);
+
+    /// <summary>
+    /// Walks the requested record's chain or all items for a general predicate, retaining the oldest on a distance tie.
+    /// </summary>
+    static GroundItem? Find(World world, PopulationData? data, CharacterCold cold, Vector3 at, string? record, Func<GroundItem, bool>? wanted,
+        bool ownOnly)
     {
         var all = world.GroundItems.All;
+        var index = record is null ? null : world.GroundItems.RecordsLying();
+        int first = index is null ? 0 : index.First.GetValueOrDefault(record!, -1);
+
         GroundItem? loose = null;
         float best = Radius * Radius;
-        for (int k = 0; k < all.Count; k++)
+        for (int k = first; (uint)k < (uint)all.Count; k = index is null ? k + 1 : index.Next[k])
         {
             var g = all[k];
-            if (g.Item.Quantity <= 0 || g.Item.Contents is not null || !wanted(g)) continue;
+            if (g.Item.Quantity <= 0 || g.Item.Contents is not null || wanted is not null && !wanted(g)) continue;
             if (ownOnly && g.OwnedBy >= 0 && g.OwnedBy != cold.Faction) continue;
 
             float d = Vector3.DistanceSquared(g.Position, at);

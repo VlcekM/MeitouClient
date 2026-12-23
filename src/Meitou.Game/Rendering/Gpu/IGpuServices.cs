@@ -36,6 +36,29 @@ public interface IGpuShaders
     /// Releases a program (its backend artifacts go once the frames in flight are done); the index is never reused.
     /// </summary>
     void Dispose(GpuProgram program);
+
+    /// <summary>
+    /// Compiles the SPIR-V stages of <paramref name="programs"/> in parallel into the shader cache before the programs are created.
+    /// </summary>
+    void PrecompileNative(IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> programs, bool bindless = true) { }
+
+    /// <summary>
+    /// Compiles the SPIR-V stages of tessellated <paramref name="programs"/> in parallel into the shader cache before the programs are created.
+    /// </summary>
+    void PrecompileNativeTessellated(
+        IReadOnlyList<(string VertexGlsl, string ControlGlsl, string EvaluationGlsl, string FragmentGlsl)> programs, bool bindless = true) { }
+
+    /// <summary>
+    /// Compiles any uncached SPIR-V stages in <paramref name="native"/>, <paramref name="tessellated"/>, <paramref name="compute"/> and
+    /// <paramref name="legacy"/> in parallel into the shader caches, reporting <c>(done, total)</c> after each compiled item.
+    /// </summary>
+    void PrecompileBatch(
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> native,
+        IReadOnlyList<(string VertexGlsl, string ControlGlsl, string EvaluationGlsl, string FragmentGlsl)> tessellated,
+        IReadOnlyList<string> compute,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
+        Action<int, int>? progress = null,
+        bool bindless = true) { }
 }
 
 /// <summary>

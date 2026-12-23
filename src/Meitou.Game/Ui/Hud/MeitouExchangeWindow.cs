@@ -55,8 +55,7 @@ internal sealed class MeitouExchangeWindow
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
     {
-        bool hidden = HudComposer.HardHidden(player) || player.Build.Active;
-        if (hidden)
+        if (HudComposer.HardHidden(player))
         {
             _dragging = false;
             _openProgress = 0f;
@@ -82,7 +81,8 @@ internal sealed class MeitouExchangeWindow
         if (!isOpen) canvas.Input.BlockedByWindow = true;
 
         float slideY = (1f - ease) * OpenSlidePx * s;
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        MeitouPanelHelpers.AdvanceHeaderDrag(canvas, s, ref _dragging, ref _dragOffset, _dragStartMouse, _dragStartOffset);
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY, canvas.Input.Pointer);
         var view = player.Exchange.ActiveExchange;
         player.Exchange.LastDropBounds = isOpen && view is { Shop: false } ? winR : default;
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
@@ -116,14 +116,18 @@ internal sealed class MeitouExchangeWindow
     /// <summary>
     /// Computes clamped window, draggable header, and inner body rectangles centered above the bottom HUD by default.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY, Vector2 pointer)
     {
         float w = LogicalWidth * s, h = LogicalHeight * s;
         float headH = HeadHeight * s, insetX = 10f * s, insetTop = 8f * s, margin = 8f * s;
         float defaultX = (viewportW - w) * 0.5f;
         float defaultY = MathF.Max(margin, (viewportH - h - 180f * s) * 0.45f);
-        float x = MathF.Round(Math.Clamp(defaultX + _dragOffset.X * s, margin, MathF.Max(margin, viewportW - w - margin)));
-        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, MathF.Max(margin, viewportH - headH - margin)) + slideY);
+        float maxX = MathF.Max(margin, viewportW - w - margin);
+        float maxY = MathF.Max(margin, viewportH - headH - margin);
+        var (x, baseY) = MeitouPanelHelpers.ClampDraggedPosition(
+            defaultX, defaultY, margin, maxX, margin, maxY, s,
+            pointer, _dragging, ref _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        float y = MathF.Round(baseY + slideY);
         var winR = new UiRect(x, y, w, h);
         var headR = new UiRect(x + insetX, y + insetTop, w - insetX * 2f, headH);
         float bodyY = headR.Y + headR.Height;
@@ -154,21 +158,8 @@ internal sealed class MeitouExchangeWindow
         }
 
         var dragArea = new UiRect(headR.X, headR.Y, MathF.Max(20f, closeR.X - headR.X - 6f * s), headR.Height);
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x74F1u), dragArea, silent: true);
-        if (pressed && !_dragging)
-        {
-            _dragging = true;
-            _dragStartMouse = canvas.Input.Pointer;
-            _dragStartOffset = _dragOffset;
-        }
-
-        if (_dragging)
-        {
-            if (canvas.Input.LeftDown)
-                _dragOffset = _dragStartOffset + (canvas.Input.Pointer - _dragStartMouse) / MathF.Max(s, 0.1f);
-            else
-                _dragging = false;
-        }
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x74F1u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse,
+            ref _dragStartOffset);
 
         string title = view switch
         {

@@ -98,9 +98,7 @@ internal sealed unsafe partial class CharacterRenderer : ITrailImprints
     /// </summary>
     void DrawImprintTile(int k, TrailImprint r)
     {
-        int index = -1;
-        for (int i = 0; i < _liveCount && index < 0; i++)
-            if (_live[i].Key == r.Key) index = i;
+        int index = LiveIndex(r.Key);
         if (index < 0) return;
 
         int x = k % ImprintColumns * ImprintTile;

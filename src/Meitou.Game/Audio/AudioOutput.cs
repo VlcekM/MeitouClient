@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Meitou.Audio;
 using Silk.NET.OpenAL;
 
 namespace Meitou.Game.Audio;
@@ -104,6 +105,7 @@ public sealed unsafe class AudioOutput : IDisposable
         error = null;
         try
         {
+            OpenAlBackend.Preload();
             var alc = ALContext.GetApi(soft: true);
             var al = AL.GetApi(soft: true);
             var device = alc.OpenDevice("");
@@ -266,6 +268,11 @@ public sealed unsafe class AudioOutput : IDisposable
     /// The output names as of the last check.
     /// </summary>
     volatile IReadOnlyList<string> _devices = [];
+
+    /// <summary>
+    /// The capture (microphone) names as of the last check.
+    /// </summary>
+    volatile IReadOnlyList<string> _inputDevices = [];
     /// <summary>
     /// The chosen output the device was last moved to; null when it plays on the system default.
     /// </summary>
@@ -293,6 +300,11 @@ public sealed unsafe class AudioOutput : IDisposable
     /// OpenAL cannot list them.
     /// </summary>
     public IReadOnlyList<string> Devices => _devices;
+
+    /// <summary>
+    /// The capture (microphone) inputs there are, as of the last check (every <see cref="ReconnectCheckMs"/>); empty when OpenAL cannot list them.
+    /// </summary>
+    public IReadOnlyList<string> InputDevices => _inputDevices;
 
     /// <summary>
     /// Plays on the output <paramref name="deviceName"/> from <see cref="Devices"/> (null: the system default, followed when it changes); the feeding
@@ -326,6 +338,7 @@ public sealed unsafe class AudioOutput : IDisposable
     void FollowDevice(bool atStart)
     {
         _devices = ListDevices();
+        _inputDevices = AudioCapture.ListDevices(_alc);
         string? wanted = _wantedDevice;
         string? target = wanted is not null && _devices.Contains(wanted) ? wanted : null;
         string? defaultName = ReadString(null, AlcDefaultAllDevicesSpecifier);

@@ -7,40 +7,87 @@ using Meitou.Simulation.Saving;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// What the host's menu asks of a server's saves (docs/replication.md "Host and join"): a save or a load is a request <see cref="GameSaves"/> takes
+/// What the host's menu and the players' feedback forms ask of a server's saves (docs/replication.md "Host and join", docs/feedback.md
+/// "Multiplayer"): a save, a load or a feedback save is a request <see cref="GameSaves"/> takes
 /// between ticks on the next loop frame, as the keys F5 and F9 and the control channel's <c>quicksave</c> make them. A name is a save folder's name
 /// under Meitou's save folder (<see cref="SaveCatalog.SlotFolder"/> validates it: no path leaves it), never a path.
 /// </summary>
 sealed class ServerHostActions(GameHost host) : IHubHostActions
 {
     /// <inheritdoc/>
-    public HostResult Save(string name)
+    public HostResult Save(string name) => Save(name, _ => { });
+
+    /// <inheritdoc/>
+    public HostResult Save(string name, Action<HostResult> done)
     {
-        if (!host.Saves.SavesAvailable(out _) || host.Saves.Busy()) return HostResult.Busy;
+        if (!host.Saves.SavesAvailable(out _) || Occupied) return HostResult.Busy;
+        if (!TrySaveFolder(name, out string folder)) return HostResult.BadText;
 
-        if (name.Length == 0)
-        {
-            host.Saves.QuickSaveRequested = true;
-            return HostResult.Ok;
-        }
-
-        if (!TryFolder(name, out string folder)) return HostResult.BadText;
-
-        host.Saves.SaveRequestedFolder = folder;
+        host.Saves.HostSaveRequested = (folder, written => _ = Answer(written, done));
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Says how the host's save ended once its write has (none: nothing was written).
+    /// </summary>
+    static async Task Answer(Task<bool>? written, Action<HostResult> done)
+    {
+        var result = HostResult.Failed;
+        try
+        {
+            if (written is not null && await written) result = HostResult.Ok;
+        }
+        finally
+        {
+            done(result);
+        }
     }
 
     /// <inheritdoc/>
     public HostResult Load(string name)
     {
-        if (!host.Saves.SavesAvailable(out _) || host.Saves.Busy()) return HostResult.Busy;
-
-        string folder = QuickSave.Folder();
-        if (name.Length > 0 && !TryFolder(name, out folder)) return HostResult.BadText;
-        if (!File.Exists(Path.Combine(folder, SaveFolder.QuickSaveName))) return HostResult.NoSuchSave;
+        if (!TryResolveSave(name, out string folder, out var error)) return error;
 
         host.Saves.LoadRequested = (folder, false);
         return HostResult.Ok;
+    }
+
+    /// <inheritdoc/>
+    public HostResult Import(string name, ImportOptions options)
+    {
+        if (!TryResolveSave(name, out string folder, out var error)) return error;
+
+        host.Saves.ImportRequested = (folder, options);
+        return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Checks that saves can be read now and resolves <paramref name="name"/> (empty: the host's quicksave, its name: the players' slot,
+    /// <see cref="QuickSave.PlayerQuicksaveName"/>) to an existing save folder.
+    /// </summary>
+    bool TryResolveSave(string name, out string folder, out HostResult error)
+    {
+        folder = "";
+        if (!host.Saves.SavesAvailable(out _) || Occupied)
+        {
+            error = HostResult.Busy;
+            return false;
+        }
+
+        if (!TrySaveFolder(name, out folder))
+        {
+            error = HostResult.BadText;
+            return false;
+        }
+
+        if (!File.Exists(Path.Combine(folder, SaveFolder.QuickSaveName)))
+        {
+            error = HostResult.NoSuchSave;
+            return false;
+        }
+
+        error = HostResult.Ok;
+        return true;
     }
 
     /// <inheritdoc/>
@@ -51,10 +98,70 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     }
 
     /// <summary>
+    /// Whether a save or a load is being written or read, or one is asked for and not yet taken: one request at a time, so none is accepted and then
+    /// dropped by the frame that runs another (<see cref="GameSaves.RequestPending"/>).
+    /// </summary>
+    bool Occupied => host.Saves.Busy() || host.Saves.RequestPending;
+
+    /// <summary>
+    /// Whether a feedback save is queued, being written or being uploaded (one at a time; 0 or 1).
+    /// </summary>
+    int _feedbackSaving;
+
+    /// <inheritdoc/>
+    public HostResult FeedbackSave(string token, Action<HostResult> done)
+    {
+        if (!host.Saves.SavesAvailable(out _)) return HostResult.Off;   // a server with no population has no world to save
+        if (Occupied || Interlocked.CompareExchange(ref _feedbackSaving, 1, 0) != 0) return HostResult.Busy;
+
+        string folder = FeedbackSender.NewSaveFolder();
+        host.Saves.FeedbackSaveRequested = (folder, written => _ = Send(token, folder, written, done));
+        return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Uploads the written feedback save (none: the world could not be saved) and says how it ended.
+    /// </summary>
+    async Task Send(string token, string folder, Task? written, Action<HostResult> done)
+    {
+        var result = HostResult.Failed;
+        try
+        {
+            if (written is not null) result = await FeedbackSender.SendServerSave(token, folder, written);
+        }
+        finally
+        {
+            Volatile.Write(ref _feedbackSaving, 0);
+            done(result);
+        }
+    }
+
+    /// <summary>
     /// The save name a request uses for <paramref name="slot"/>: its folder name after its playthrough folders under <paramref name="root"/>.
     /// </summary>
     static string NameOf(string root, SaveSlot slot) =>
         SaveCatalog.RelativeGroup(root, slot.Folder) is { Length: > 0 } group ? group + "/" + slot.Name : slot.Name;
+
+    /// <summary>
+    /// Resolves <paramref name="name"/> to a save folder: empty for the host's quicksave, <see cref="QuickSave.PlayerQuicksaveName"/> for the
+    /// players' slot (routed by name because the hub reaches a save only by name), or a validated save slot name.
+    /// </summary>
+    static bool TrySaveFolder(string name, out string folder)
+    {
+        if (name.Length == 0)
+        {
+            folder = QuickSave.Folder();
+            return true;
+        }
+
+        if (name.Equals(QuickSave.PlayerQuicksaveName, StringComparison.OrdinalIgnoreCase))
+        {
+            folder = QuickSave.PlayerFolder();
+            return true;
+        }
+
+        return TryFolder(name, out folder);
+    }
 
     /// <summary>
     /// The folder of the save <paramref name="name"/> under the save folder; false for a name that is not a safe one.

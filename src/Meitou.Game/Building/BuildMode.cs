@@ -6,6 +6,7 @@ using Meitou.Data.World;
 using Meitou.Game.Editor;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
@@ -226,11 +227,17 @@ sealed class BuildMode(PlayerInterface player)
     /// How far the ghost may still sink and rise at its last place (PlacementCheck.Margins, after the nudge); the height keys stop at them.
     /// </summary>
     PlacementCheck.VerticalMargins _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
+
+    /// <summary>
+    /// Step before rounding the ghost, which can move it across a camera distance threshold.
+    /// </summary>
+    internal float GhostGridStep { get; private set; }
+
     /// <summary>
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
     internal (Vector3 Position, Quaternion Rotation, PlacementFailure Failure, BuildingBuildData Building, Vector2[]? Hull, GhostFloor? On,
-        string? Refusal, int Floor)? Ghost;
+        string? Refusal, int Floor, bool OffTerrain, Func<string, bool>? PassThrough)? Ghost;
     /// <summary>
     /// The build map's keys held down (the ghost's controls run while held).
     /// </summary>
@@ -276,6 +283,10 @@ sealed class BuildMode(PlayerInterface player)
     /// Scratch list for blue snap node marker positions collected each frame while holding a node-snapping ghost.
     /// </summary>
     readonly List<Vector3> _blueNodes = [];
+    /// <summary>
+    /// This frame's facing arrows on the wall ghosts, handed to <see cref="PlayerInterface.Markers"/> with the ghosts.
+    /// </summary>
+    readonly List<MarkerRenderer.GhostArrow> _facingArrows = [];
     /// <summary>
     /// Scratch list of matching <c>is node</c> snap targets collected once per frame for both ghost snapping and blue node markers.
     /// </summary>
@@ -341,6 +352,12 @@ sealed class BuildMode(PlayerInterface player)
     public bool BuildModeOn => Active;
 
     /// <summary>
+    /// Whether the build mode Roads button shows the world roads overlay while build mode is open (leaving build mode hides them without
+    /// changing <see cref="PlayerInterface.ShowWorldRoads"/>).
+    /// </summary>
+    public bool ShowRoads { get; set; }
+
+    /// <summary>
     /// The buildings the player may build: every building while the level editor builds, otherwise the snapshot's unlocked ones.
     /// </summary>
     internal IReadOnlySet<string> Unlocked() =>
@@ -381,7 +398,7 @@ sealed class BuildMode(PlayerInterface player)
             _buildGroup = 0;
             BuildMember = null;
             BuildDiscarded = false;
-            player.InventoryWindows.CloseInventoryWindows();
+            CloseOpenWindows();
             player.FaithfulScreens.Open("build");
 
             // The original recreates the window on entry (FUN_1404e65e0); retained list selections must not override the fresh menu bindings.
@@ -410,6 +427,19 @@ sealed class BuildMode(PlayerInterface player)
             // ... and recalculate the level of the player's town nearest the camera's focus (FUN_1404d1870).
             player.Say(new BuildModeClosed { Tick = player.Session.CommandTick });
         }
+    }
+
+    /// <summary>
+    /// Closes non-modal gameplay windows on entering build mode (<c>FUN_1404e65e0</c> -> <c>FUN_1406e64f0</c>, <c>ForgottenGUI::closeAllWindows</c>:
+    /// every inventory window, stats, tutorials, overview and prospecting, plus Meitou's exchange and shop sign picker).
+    /// </summary>
+    void CloseOpenWindows()
+    {
+        player.FaithfulScreens.Close("trader");
+        player.InventoryWindows.CloseInventoryWindows();
+        if (player.Exchange.IsOpen) player.Exchange.CloseWindow();
+        if (player.ShopSignPicker.IsOpen) player.ShopSignPicker.Close();
+        foreach (string screen in new[] { "overview", "stats", "prospect", "tutorials" }) player.FaithfulScreens.Close(screen);
     }
 
     #endregion
@@ -709,7 +739,8 @@ sealed class BuildMode(PlayerInterface player)
         var nextBoxes = Boxes(old.Building, position, rotation);
         int nextFloor = floor?.Floor ?? old.Floor;
         string? nextParent = floor?.Parent ?? old.Parent;
-        BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, old.Outside)
+        bool nextOutside = floor is not null ? !floor.Covered : old.Outside;
+        BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, nextOutside)
         {
             Boxes = nextBoxes,
             GizmoOriginPosition = old.GizmoOriginPosition ?? old.Position,
@@ -735,7 +766,7 @@ sealed class BuildMode(PlayerInterface player)
 
         var on = GizmoFloor(host, building, currentParent, position, ignoreSiteId);
         float yaw = PlacementCheck.YawOf(rotation);
-        var query = new PlacementQuery(building, position, rotation, yaw, on?.Floor ?? currentFloor, host.Parts(building.Id),
+        var query = new PlacementQuery(building, position, rotation, yaw, on?.Floor ?? currentFloor, host.PartsAt(building.Id, position),
             otherQueue, snapshot.Characters, otherSites, host.Towns(), host.PlayerFactionId(), host.Placement)
         {
             On = on,
@@ -1027,8 +1058,8 @@ sealed class BuildMode(PlayerInterface player)
         var position = new Vector3(origin.X, y + _ghostLift, origin.Z);
         if (player.NativeMeitouHud && Gizmo.IsGridSnap)
         {
-            float step = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
-            position = BuildGizmo.SnapHorizontal(position, step);
+            GhostGridStep = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
+            position = Gizmo.GridFor(on).Snap(position, GhostGridStep);
             if (on is null && surface is null && !building.CeilingPlacement)
                 position = position with { Y = host.Placement.Ground(position.X, position.Z) + _ghostLift };
         }
@@ -1041,7 +1072,7 @@ sealed class BuildMode(PlayerInterface player)
 
         // On a carrier's open floor the ghost stands square to the floor, however the carrier leans (docs/modding.md "Carriers").
         rotation = FloorTurn(snapshot, position, _ghostYaw, player.Picking.CarrierHidden) ?? rotation;
-        var query = new PlacementQuery(building, position, rotation, _ghostYaw, on?.Floor ?? 0, host.Parts(building.Id),
+        var query = new PlacementQuery(building, position, rotation, _ghostYaw, on?.Floor ?? 0, host.PartsAt(building.Id, position),
             BuildQueue, snapshot.Characters, snapshot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement)
         {
             On = on,
@@ -1055,6 +1086,7 @@ sealed class BuildMode(PlayerInterface player)
             QueuedPassThrough = building.LinksTogether ? IsConnectorOrWedge : null,
         };
         query = SnapToWall(query) ?? SnapToTarget(host, query, hit, ray) ?? Settled(query);
+        if (query.Position != position) query = query with { Parts = host.PartsAt(building.Id, query.Position) };
 
         // A carrier's node: its floor.
         if (query.Snapped) query = query with { Carrier = FloorUnder(snapshot, query.Position, player.Picking.CarrierHidden) };
@@ -1065,7 +1097,8 @@ sealed class BuildMode(PlayerInterface player)
             : !Unlocked().Contains(building.Id) ? PlacementFailure.NotAvailable
             : PlacementCheck.Evaluate(query, out refusal);
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
-        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor);
+        bool offTerrain = query.Surface is not null || query.Carrier is not null;
+        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor, offTerrain, query.PassThrough);
     }
 
     /// <summary>
@@ -1325,12 +1358,13 @@ sealed class BuildMode(PlayerInterface player)
         _snapHostSeen.Clear();
         bool levelBuild = player.LevelEditorPanel.LevelBuild;
         int playerFaction = player.Viewer.Faction;
-        var sites = player.Session.CurrentSnapshot.Buildings;
+        var snapshot = player.Session.CurrentSnapshot;
+        var sites = snapshot.Buildings;
         float maxDistSq = radius * radius;
         foreach (var s in sites)
         {
             _snapHostSeen.Add(s.Id);
-            if (s.Destroyed || !levelBuild && s.Owner != playerFaction) continue;
+            if (s.Destroyed || !levelBuild && s.Owner != playerFaction && !Ui.DiplomacySection.CanBuildInSite(snapshot, s)) continue;
             if (player.Furniture.CarrierSiteHidden?.Invoke(s.Id) == true) continue;   // on a carrier cut away from view: the ghost passes it
             if (Vector2.DistanceSquared(new Vector2(s.Position.X, s.Position.Z), centre) > maxDistSq) continue;
 
@@ -1493,7 +1527,7 @@ sealed class BuildMode(PlayerInterface player)
             : [];
         return Building.WallLine.Links(
             BuildQueue.Select(q => (q.Building, q.Position, q.Rotation))
-                .Concat(sites.Where(s => !s.Stowed)
+                .Concat(sites.Where(s => !s.Hibernated && !s.Stowed)
                     .Select(s => (Data: BuildData(s.Record), s.Position, s.Rotation))
                     .Where(w => w.Data is not null)
                     .Select(w => (w.Data!, w.Position, w.Rotation)))
@@ -1550,7 +1584,7 @@ sealed class BuildMode(PlayerInterface player)
         string? refusal = null;
         var failure = player.LevelEditorPanel.LevelBuild ? PlacementFailure.None
             : !available ? PlacementFailure.NotAvailable
-            : PlacementCheck.Evaluate(new PlacementQuery(piece.Data, piece.Position, piece.Rotation, yaw, 0, host.Parts(piece.Data.Id),
+            : PlacementCheck.Evaluate(new PlacementQuery(piece.Data, piece.Position, piece.Rotation, yaw, 0, host.PartsAt(piece.Data.Id, piece.Position),
                 BuildQueue, snapshot.Characters, snapshot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement)
             { WallPiece = true, Ignore = ignore }, out refusal);
         var hull = host.Placement.Footprint(piece.Data.Id)?.Place(piece.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
@@ -1598,6 +1632,9 @@ sealed class BuildMode(PlayerInterface player)
         {
             var start = _ghostSnap?.Point ?? g.Position;
             WallLine = (wall, start, _ghostSnap, _ghostSnap?.Reverses ?? false);
+
+            // Starting a line tells which way the arrows point (Verified, FUN_140428100; the game's own text).
+            player.Notice("Blue arrows point outwards, towards enemy.");
             return true;
         }
         return false;
@@ -1709,37 +1746,26 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (Services is not { } host) return;
         var draws = new List<WorldObjectRenderer.GhostDraw>();
+        _facingArrows.Clear();
         if (Active)
         {
             for (int i = 0; i < BuildQueue.Count; i++)
             {
                 var queued = BuildQueue[i];
+                AddFacingArrow(queued.Building, queued.Position, queued.Rotation);
                 var state = player.NativeMeitouHud && Gizmo.SelectedQueuedIndex == i
                     ? (Gizmo.Dragging && Gizmo.DragFailure != PlacementFailure.None && !player.LevelEditorPanel.LevelBuild
                         ? WorldObjectRenderer.GhostState.Invalid
                         : WorldObjectRenderer.GhostState.QueuedSelected)
                     : WorldObjectRenderer.GhostState.Queued;
-                draws.Add(new(host.Parts(queued.Building.Id), World(queued.Position, queued.Rotation), state));
+                draws.Add(new(host.PartsAt(queued.Building.Id, queued.Position), World(queued.Position, queued.Rotation), state));
             }
 
-            _useNodeMarkers.AddQueued(host, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
+            var sites = player.Session.CurrentSnapshot.Buildings;
+            _useNodeMarkers.AddQueued(host, BuildQueue, sites, draws);
             Gizmo.AppendDragGhost(this, draws);
 
-            if (Ghost is { } g)
-            {
-                var ghostWorld = World(g.Position, g.Rotation);
-                draws.Add(new(host.Parts(g.Building.Id), ghostWorld,
-                    g.Failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid));
-                UseNodeMarkers.AddHeld(host, g.Building.Id, ghostWorld, draws);
-            }
-
-            foreach (var (piece, failure, _, _) in WallPieces)
-            {
-                var pieceWorld = World(piece.Position, piece.Rotation);
-                draws.Add(new(host.Parts(piece.Data.Id), pieceWorld,
-                    failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid));
-                UseNodeMarkers.AddHeld(host, piece.Data.Id, pieceWorld, draws);
-            }
+            DrawHeldGhosts(host, draws);
         }
         else
         {
@@ -1749,6 +1775,60 @@ sealed class BuildMode(PlayerInterface player)
         player.LevelEditorPanel.Transform.AppendGhost(host, draws);
         host.DrawGhosts(draws);
         _ghostsDrawn = draws.Count > 0;
+        if (player.Markers is { } markers) markers.GhostArrows = _facingArrows.Count == 0 ? [] : [.. _facingArrows];
+    }
+
+    /// <summary>
+    /// The floor or snap target that will own the held building when it joins the queue.
+    /// </summary>
+    string? GhostParent => Ghost?.On?.Parent ?? _ghostSnappedOn?.Parent;
+
+    /// <summary>
+    /// Whether the held building sits outside a covered interior (open roof or exterior snap attachment).
+    /// </summary>
+    bool GhostOutside => Ghost is { } g && (g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null));
+
+    /// <summary>
+    /// The preview at the cursor and any wall pieces along the current line.
+    /// </summary>
+    void DrawHeldGhosts(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws)
+    {
+        int heldSlot = 0;
+
+        if (Ghost is { } g)
+        {
+            var held = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, GhostParent, GhostOutside);
+            DrawHeld(host, draws, held, g.Failure, g.On, g.OffTerrain, g.PassThrough, heldSlot++);
+        }
+
+        foreach (var (piece, failure, hull, _) in WallPieces)
+        {
+            var held = new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull);
+            DrawHeld(host, draws, held, failure, null, false, null, heldSlot++);
+        }
+
+        _useNodeMarkers.TrimHeld(heldSlot);
+    }
+
+    /// <summary>
+    /// Draws a held preview with its available interaction spots and facing arrow.
+    /// </summary>
+    void DrawHeld(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws, QueuedGhost held, PlacementFailure failure, GhostFloor? floor,
+        bool offTerrain, Func<string, bool>? passThrough, int slot)
+    {
+        var state = failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid;
+        draws.Add(new(host.PartsAt(held.Building.Id, held.Position), World(held.Position, held.Rotation), state));
+
+        _useNodeMarkers.AddHeld(host, held, floor, offTerrain, passThrough, slot, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
+        AddFacingArrow(held.Building, held.Position, held.Rotation);
+    }
+
+    /// <summary>
+    /// Adds the blue facing arrow of a ghost of <paramref name="building"/> when it links together (walls, gates, towers; <see cref="WallFacingArrows"/>).
+    /// </summary>
+    void AddFacingArrow(BuildingBuildData building, Vector3 position, Quaternion rotation)
+    {
+        if (building.LinksTogether) _facingArrows.Add(WallFacingArrows.Place(position, rotation, building.LinkLength));
     }
 
     /// <summary>
@@ -1924,7 +2004,7 @@ sealed class BuildMode(PlayerInterface player)
     /// are tested against, both indoors and outdoors. Null without the build services.
     /// </summary>
     FootprintBox[]? Boxes(BuildingBuildData building, Vector3 position, Quaternion rotation) =>
-        Services is { } host ? PlacementCheck.FootprintBoxes(host.Parts(building.Id), host.Placement.PartBounds, position, rotation) : null;
+        Services is { } host ? PlacementCheck.FootprintBoxes(host.PartsAt(building.Id, position), host.Placement.PartBounds, position, rotation) : null;
 
     /// <summary>
     /// Queues the ghost as it stands (the original's click: the ghost joins the queue and a new one starts).
@@ -1933,13 +2013,13 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (WallClick()) return;
         if (Ghost is not { Failure: PlacementFailure.None } g) return;
-        string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
-        bool outside = g.On is null && _ghostSnappedOn is not null;
+        string? parent = GhostParent;
+        bool outside = GhostOutside;
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
         var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };
         BuildQueue.Add(added);
         RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
-        player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
+        player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null || !g.On.Covered ? "Outdoors" : "Indoors");
         _ghostLift = 0;
     }
 
@@ -2390,10 +2470,10 @@ sealed class BuildMode(PlayerInterface player)
     readonly Dictionary<string, float> _siteReach = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answer, reused by the pointer's second
-    /// look (the building hover after the right-click target).
+    /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answers (the piece hit and its wall),
+    /// reused by the pointer's second look (the building hover after the right-click target).
     /// </summary>
-    (int Scope, Vector2 Pixel, (BuildingSnapshot Site, float T)? Result) _sitePick;
+    (int Scope, Vector2 Pixel, (BuildingSnapshot Site, float T)? Piece, (BuildingSnapshot Site, float T)? Wall) _sitePick;
 
     /// <summary>
     /// The nearest of the player's sites (and finished buildings) under a pixel, by a ray against each one's footprint prism (a sphere round its
@@ -2402,20 +2482,32 @@ sealed class BuildMode(PlayerInterface player)
     internal BuildingSnapshot? PickSite(Vector2 pixel) => PickSiteAt(pixel)?.Site;
 
     /// <summary>
-    /// <see cref="PickSite"/> with the distance along the ray.
+    /// <see cref="PickSite"/> with the distance along the ray: a short piece, connector or wedge answers as its wall (<see cref="WallOf"/>).
     /// </summary>
     internal (BuildingSnapshot Site, float T)? PickSiteAt(Vector2 pixel)
     {
+        var piece = PickPieceAt(pixel);
         int scope = player.Picking.SharedScope;
-        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Result;
+        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Wall;
+        return piece is { } hit ? (WallOf(hit.Site), hit.T) : null;
+    }
+
+    /// <summary>
+    /// <see cref="PickSiteAt"/> without the step to the wall: the short piece, connector or wedge itself, as the level editor's gizmo selects it
+    /// (<b>Verified</b> in the original's level editor: a click on a wall's short piece opens the Transform window on that piece).
+    /// </summary>
+    internal (BuildingSnapshot Site, float T)? PickPieceAt(Vector2 pixel)
+    {
+        int scope = player.Picking.SharedScope;
+        if (scope != 0 && _sitePick.Scope == scope && _sitePick.Pixel == pixel) return _sitePick.Piece;
 
         var result = FindSiteAt(pixel);
-        if (scope != 0) _sitePick = (scope, pixel, result);
+        if (scope != 0) _sitePick = (scope, pixel, result, result is { } hit ? (WallOf(hit.Site), hit.T) : null);
         return result;
     }
 
     /// <summary>
-    /// <see cref="PickSiteAt"/> worked out.
+    /// <see cref="PickPieceAt"/> worked out.
     /// </summary>
     (BuildingSnapshot Site, float T)? FindSiteAt(Vector2 pixel)
     {
@@ -2447,6 +2539,10 @@ sealed class BuildMode(PlayerInterface player)
 
             if (SiteRayT(host, ray, site, bounds, terrain) is not { } hit || hit >= ground) continue;
 
+            // A site without rooms (furniture, a machine, a wall) behind a closed building, a shown wall or another wall is not picked; one inside
+            // a closed building is (#3042).
+            if (player.Picking.HasRooms?.Invoke(site.Id) != true && player.ObscuredOwn(ray, hit)) continue;
+
             hits.Add((site, hit));
             if (hit < bestT) (bestT, best) = (hit, site);
         }
@@ -2456,7 +2552,7 @@ sealed class BuildMode(PlayerInterface player)
         while (best is not null
             && hits.Where(h => StandsIn(h.Site, best) && !player.Hidden(ray, h.T)).OrderBy(h => h.T).FirstOrDefault() is { Site: not null } inside)
             (best, bestT) = inside;
-        return best is null ? null : (WallOf(best), bestT);
+        return best is null ? null : (best, bestT);
     }
 
     /// <summary>
@@ -2482,7 +2578,7 @@ sealed class BuildMode(PlayerInterface player)
             ? player.Picking.BuildingRayT(ray, footprint.Place(site.Position, yaw), footprint.YMin, footprint.YMax, site.Record, site.Position,
                 site.Position.Y, yaw)
             : host.Placement.Plot(site.Record) is { } plot
-                ? WorldPicking.PlotT(ray, plot.Place(site.Position, yaw), terrain)
+                ? WorldPicking.PlotT(ray, plot.Place(site.Position, yaw), terrain, site.Parent is null ? null : site.Position.Y)
                 : WorldPicking.RaySegment(ray.Origin, ray.Direction, site.Position, site.Position + new Vector3(0, 16, 0), 12);
     }
 
@@ -2621,10 +2717,11 @@ sealed class BuildMode(PlayerInterface player)
         var verbs = new List<(string, Action)>();
         var selection = player.SelectedIds();
         if (selection.Count == 0) return verbs;
-        // Build is offered on any standing unfinished building, whoever owns it (FUN_1407a6bc0, ui-input.md); Repair and the other verbs are
-        // the owner's.
+        // Build is offered on any standing unfinished building, whoever owns it (FUN_1407a6bc0, ui-input.md); Repair is offered to the owner and
+        // tactical allies (permanent allies or coalition mates); the other verbs are the owner's.
         bool own = site.Owner == player.Viewer.Faction;
-        if (own && (site.Destroyed || site.Complete && site.NeedsWork)) verbs.Add(("Repair", () => OrderConstruction(site, selection)));
+        bool canRepair = own || Ui.DiplomacySection.CanRepair(player.Session.CurrentSnapshot, site.Owner);
+        if (canRepair && (site.Destroyed || site.Complete && site.NeedsWork)) verbs.Add(("Repair", () => OrderConstruction(site, selection)));
         else if (!site.Complete && !site.Destroyed) verbs.Add(("Build", () => OrderConstruction(site, selection)));
         player.Production.AddMachineVerb(verbs, site, selection);
         if (site.Complete && player.Production.Machine(site.Id) is { } machine) AddMachineVerbs(verbs, site, selection, machine, own);
@@ -2633,53 +2730,40 @@ sealed class BuildMode(PlayerInterface player)
             verbs.Add(("Dismantle", () => player.Say(new DismantleOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         if (own && site.LevelPlacement is null && !site.TownBuilt && !site.Complete && site.Progress <= 0 && site.Materials.All(m => m.Delivered <= 0))
             verbs.Add(("Cancel Construction", () => player.Say(new CancelSite(site.Id) { Tick = player.Session.CommandTick })));
-        AddDoorVerbs(verbs, site);
+        if (own) AddDoorVerbs(verbs, site);
         var target = new UiMenuTarget(UiMenuTargetKind.Building, SiteName(site), site.Position) { Id = site.Id, Record = site.Record };
         verbs.AddRange(player.ModTargetVerbs(target));
         return verbs;
     }
 
     /// <summary>
-    /// A finished machine's verbs: a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an inventory, a corpse machine's
-    /// Corpse Disposal, a turret's Man Turret. Auto-Haul, and Shift's Hauling to, only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds
-    /// 124 and the dispatch (<c>FUN_1407fa650</c>) turns Shift's 26 into it only for a building with the vfunc <c>0x2f8</c> cast (<b>Verified</b>).
+    /// A finished machine's verbs: a player shop counter's Trade, a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an
+    /// inventory, a corpse machine's Corpse Disposal, a turret's Man Turret. Auto-Haul only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>)
+    /// adds 124 for a building with the vfunc <c>0x2f8</c> cast and no production part (vfunc <c>0x3b0</c>), 152 or 87 for one with it; Shift's
+    /// Inventory (26) becomes Hauling to (124) on every building with the cast, production buildings included (the dispatch <c>FUN_1407fa650</c>,
+    /// <b>Verified</b>, decompile).
     /// </summary>
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
     {
-        if (machine.IsStorageBuilding)
-            // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650).
+        if (IsPlayerShopCounter(site)) verbs.Add(("Trade", () => OpenShopCounter(site)));
+
+        if (machine.IsStorageBuilding || machine.Furnace is not null)
+            // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650; FurnaceBuilding inherits StorageBuilding so vfunc 0x2f8 holds).
             verbs.Add(("Auto-Haul", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
                     { Tick = player.Session.CommandTick }
                 : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
 
-        // With Shift the dispatch turns Inventory (26) on a storage into Hauling to (124) and Man Turret (146) into Turret guard (234)
-        // (FUN_1407fa650, docs/game/ui-input.md "Click").
-        if (machine.IsStorage)
-        {
-            verbs.Add(("Inventory", () =>
-            {
-                // With Shift on a function 13 storage the dispatch gives no order (FUN_1407fa650 rebuilds the menu).
-                if (player.SlowModifier && machine.IsStorageBuilding)
-                    player.Say(new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
-                        { Tick = player.Session.CommandTick });
-                else if (!player.SlowModifier)
-                    OpenStorage(site);
-            }));
-        }
-        // Any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery, crafting or research bench,
-        // furnace, fuel generator or rain collector) has Inventory (26) after its Use, as FUN_1407a6bc0 adds 26 to every building with an
-        // inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
-        else if (HasInventory(machine)) verbs.Add(("Inventory", () => OpenStorage(site)));
+        // A storage, item furnace or any other machine with an inventory (its inputs, output or storage grid: a mine, farm, well, refinery,
+        // crafting or research bench, fuel generator or rain collector) has Inventory (26), after its Use, as FUN_1407a6bc0 adds 26 to every
+        // building with an inventory (Verified, #1456); a research cost is paid from the benches' inventories only (#1342).
+        if (machine.IsStorage || machine.Furnace is not null || HasInventory(machine))
+            verbs.Add(("Inventory", () => InventoryVerb(site, selection, machine)));
 
-        // A corpse machine (function 11) offers Corpse Disposal (136): with Shift the Corpse disposal job (137 and its finder 138), else order 136
-        // for every selected character, its queue cleared (FUN_1407fa650 → FUN_1407f9e20).
+        // A corpse machine (function 11) offers Corpse Disposal (136).
         if (own && machine.Function == TownBuildings.CorpseDisposalFunction)
-            verbs.Add(("Corpse Disposal", () => player.Say(player.SlowModifier
-                ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.FeedCorpseIntoMachine, site.Id)
-                    { Tick = player.Session.CommandTick }
-                : new Simulation.Production.DisposeCorpseOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
+            verbs.Add(("Corpse Disposal", () => player.Production.DisposeCorpse(selection, site.Id)));
         if (machine.Function == ObjectRanges.TurretFunction)
             verbs.Add(("Man Turret", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.UseTurret, site.Id)
@@ -2694,6 +2778,25 @@ sealed class BuildMode(PlayerInterface player)
     internal static bool HasInventory(Simulation.Production.MachineSnapshot machine) =>
         machine.Inputs.Count > 0 || machine.Output is not null || machine.HasStorage
         || machine.Function == CraftBench.CraftingFunction;
+
+    /// <summary>
+    /// The Inventory (26) row: opens the machine's inventory; with Shift the dispatch (<c>FUN_1407fa650</c>, <b>Verified</b>) turns it into the
+    /// Hauling to job (124) on a building of the StorageBuilding cast (a function 2 storage, an item furnace or a production building such as a
+    /// farm, whose job fills its inputs), and gives no order on any other (it rebuilds the menu).
+    /// </summary>
+    void InventoryVerb(BuildingSnapshot site, IReadOnlyList<CharacterId> selection, Simulation.Production.MachineSnapshot machine)
+    {
+        if (!player.SlowModifier)
+        {
+            OpenStorage(site);
+            return;
+        }
+
+        if (!machine.IsProductionBuilding && !machine.IsStorageBuilding && machine.Furnace is null) return;
+
+        const Data.Gameplay.Ai.TaskType hauling = Data.Gameplay.Ai.TaskType.OperateStorage;
+        player.Say(new Simulation.Production.AddJob(selection, hauling, site.Id) { Tick = player.Session.CommandTick });
+    }
 
     /// <summary>
     /// The rows of the code mods' job offers for a site (docs/modding.md "Mod jobs"), shown after its verbs (<see cref="ContextMenuWindow.Menu"/>):
@@ -2771,15 +2874,23 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right press on a site with characters selected: a click released within the hold time orders the build, held longer it opens the menu (true:
-    /// taken).
+    /// A right press on a site: on a player-owned shop counter it opens the trade menu on quick release (or the context menu when held with
+    /// characters selected); on any other site with characters selected, a quick release gives its order and holding opens the menu (true: taken).
     /// </summary>
     internal bool SitePress(Vector2 p)
     {
-        if (player.SelectedIds().Count == 0 || PickSite(p) is not { } site) return false;
-        // A finished plain building does not take the click when a container, an item, a door or a character is under the cursor (a chest inside
-        // a house).
-        if (!SiteIsObject(site) && SomethingInsideAt(p)) return false;
+        if (PickSite(p) is not { } site) return false;
+        if (IsPlayerShopCounter(site))
+        {
+            _sitePending = (site, p, System.Diagnostics.Stopwatch.GetTimestamp());
+            return true;
+        }
+
+        if (player.SelectedIds().Count == 0) return false;
+        // A finished plain building does not take the click when its interior is open (so holding right-click on its floor steers instead of
+        // opening the building's context menu) or when a container, an item, a door or a character is under the cursor (a chest inside a house).
+        if (!SiteIsObject(site) && (SomethingInsideAt(p) || player.Furniture.FloorHidden?.Invoke(site.Id, int.MinValue, false) == false))
+            return false;
         // With Shift a storage takes a job even without verbs.
         bool shiftStorage = player.SlowModifier && site.Complete && player.Production.Machine(site.Id) is { IsStorage: true };
         if (SiteVerbs(site).Count == 0 && OfferedJobs(site).Count == 0 && !shiftStorage) return false;
@@ -2788,16 +2899,22 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// The right button let go: a press on a site released before the menu opened gives the quick order (Build; Operate a finished machine). With
-    /// Shift a finished machine or storage is added to the selection's job lists instead (the original's Perma-Jobs: Operating machine, Hauling to;
-    /// on an unfinished site, Engineer).
+    /// The right button let go: a press on a site released before the menu opened gives the quick order (Trade on a player shop counter; Build;
+    /// Operate a finished machine). With Shift a finished machine or storage is added to the selection's job lists instead (the original's
+    /// Perma-Jobs: Operating machine, Hauling to; on an unfinished site, Engineer).
     /// </summary>
     internal void SiteRelease()
     {
         if (_sitePending is not { } pending) return;
         _sitePending = null;
+        if (IsPlayerShopCounter(pending.Site))
+        {
+            OpenShopCounter(pending.Site);
+            return;
+        }
+
         if (player.SlowModifier && pending.Site.Complete && player.Production.Machine(pending.Site.Id) is { } job
-            && (job.Operable || job.IsStorageBuilding
+            && (job.Operable || job.IsStorageBuilding || job.Furnace is not null
                 || job.Function is ObjectRanges.TurretFunction or MachineData.TrainingFunction
                     or TownBuildings.ChairFunction or TownBuildings.ThroneFunction or TownBuildings.CorpseDisposalFunction))
         {
@@ -2894,7 +3011,8 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// Once a frame: the machine the world has opened (<see cref="Simulation.WorldSnapshot.OpenContainer"/>) shows its window beside its opener's
-    /// inventory. A pending order is dropped once its machine is gone or another opens.
+    /// inventory. A pending order is dropped once its machine is gone or another opens; a town machine's waits, as the order itself makes a bench's
+    /// (<c>ProductionSystem.OrderedMachineSite</c>).
     /// </summary>
     void UpdateStorageOpening()
     {
@@ -2902,7 +3020,9 @@ sealed class BuildMode(PlayerInterface player)
         if (_closingStorage is { } closing && (snapshot.OpenContainer != closing.Id || snapshot.ContainerOpenings != closing.Opening))
             _closingStorage = null;
 
-        if (_storageOpening is { } pending && player.Production.Machine(pending.Id) is null) _storageOpening = null;
+        if (_storageOpening is { } pending && !Simulation.Production.ProductionSystem.IsTownWork(pending.Id)
+            && player.Production.Machine(pending.Id) is null)
+            _storageOpening = null;
         if (StorageWithInventory is not null && snapshot.OpenContainer != StorageWithInventory) StorageWithInventory = null;
 
         if (snapshot.OpenContainer is not { } open || snapshot.ContainerOpener.IsNone) return;
@@ -2950,30 +3070,64 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction in a multiplayer world with player
+    /// shops enabled (the counters <see cref="Simulation.Trading.Exchange"/> opens a trade menu for).
+    /// </summary>
+    internal bool IsPlayerShopCounter(BuildingSnapshot site)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (snapshot.Viewer.NoPlayerShops || snapshot.HumanFactions.Count < 2) return false;
+        if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
+        if (!IsHumanFaction(snapshot, site.Owner)) return false;
+
+        return player.Production.Machine(site.Id) is { Function: TownBuildings.ShopFunction, HasStorage: true };
+    }
+
+    /// <summary>
+    /// Whether faction index <paramref name="faction"/> is one of the world's human factions.
+    /// </summary>
+    static bool IsHumanFaction(WorldSnapshot snapshot, int faction)
+    {
+        for (int i = 0; i < snapshot.HumanFactions.Count; i++)
+            if (snapshot.HumanFactions[i].Index == faction) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Opens the multiplayer trade window for player-owned shop counter <paramref name="site"/>.
+    /// </summary>
+    void OpenShopCounter(BuildingSnapshot site) => player.Exchange.Open(-1, site.Id);
+
+    /// <summary>
     /// A site the quick Build order and the hammer pointer apply to: unfinished, except a purchased town ruin (level or town-built), which needs
     /// the held menu's Repair until reconstruction starts.
     /// </summary>
     static bool QuickConstruction(BuildingSnapshot site) => site.NeedsWork && !((site.LevelPlacement is not null || site.TownBuilt) && site.Destroyed);
 
     /// <summary>
-    /// Whether a site is an object to act on, not a plain building: an unfinished one, or a finished machine, storage, furnace or turret. The
-    /// original's pointer is the hammer (<c>build</c>) only for an unfinished building; a finished plain building is the arrow, and its quick order
-    /// is a move (docs/game/ui-input.md "Building hover and click").
+    /// Whether a site is an object to act on, not a plain building: an unfinished one, a player-owned shop counter, or a finished machine, storage,
+    /// furnace or turret. The original's pointer is the hammer (<c>build</c>) only for an unfinished building; a finished plain building is the
+    /// arrow, and its quick order is a move (docs/game/ui-input.md "Building hover and click").
     /// </summary>
     internal bool SiteIsObject(BuildingSnapshot site) =>
         QuickConstruction(site)
+        || IsPlayerShopCounter(site)
         || player.Production.Machine(site.Id) is { Operable: true } or { IsStorage: true }
             or { Function: MachineData.ItemFurnaceFunction or MachineData.TrainingFunction or TownBuildings.ChairFunction
                 or TownBuildings.ThroneFunction or ObjectRanges.TurretFunction };
 
     /// <summary>
-    /// The pointer over a site with characters selected: <c>build</c> while unfinished (the original's pointer mode 0xb), <c>search</c> over a
-    /// storage, else the class's slot 130 pointer (docs/game/ui-input.md, its table): <c>mine</c> over a machine of function 1 or 27, <c>use</c> over
-    /// other machines, a furnace or a turret; none over a plain building.
+    /// The pointer over a site: <c>talk</c> over a player-owned shop counter (with or without a selection), else with characters selected
+    /// <c>build</c> while unfinished (the original's pointer mode 0xb), <c>search</c> over a storage, else the class's slot 130 pointer
+    /// (docs/game/ui-input.md, its table): <c>mine</c> over a machine of function 1 or 27, <c>use</c> over other machines, a furnace or a turret;
+    /// none over a plain building.
     /// </summary>
     internal string? SitePointer(Vector2 p)
     {
-        if (player.SelectedIds().Count == 0 || PickSite(p) is not { } site) return null;
+        if (PickSite(p) is not { } site) return null;
+        if (IsPlayerShopCounter(site)) return "talk";
+        if (player.SelectedIds().Count == 0) return null;
         if (QuickConstruction(site)) return "build";
         if (player.Production.Machine(site.Id) is not { } m || !SiteIsObject(site)) return null;
         if (m.IsStorage) return "search";   // a finished storage: the original's pointer for opening it

@@ -132,6 +132,7 @@ static class FoliageShaders
             #version 330 core
             // Foliage reads the probes without the visibility test (docs/render-gi.md "Cheaper reads"): half the fetches, over its overdraw.
             #define GI_NO_VISIBILITY
+            #define OBJ_WORLD_ONLY
             in float vFade;
             in vec3 vWetPos;
             uniform bool uCoverage;      // alpha to coverage (multisampled target): the cut-out edge becomes the coverage
@@ -144,11 +145,22 @@ static class FoliageShaders
             {
                 if (vFade < 1.0 && foliageDither() >= vFade) discard;
             """ + NearFadeTest, required: true);
+        // Opaque foliage trunks, logs, rocks and junk blend into the ground; leaves and cut-out foliage (MeshSurface.Foliage) stay untouched.
+        const string groundBlendLines = @"bool\s+groundBlendOn\s*=\s*\(uSurface\s*&\s*\(1u\s*\|\s*16u\)\)\s*!=\s*0u\s*&&\s*!inside\s*&&"
+            + @"\s*!giInterior\s*;\s*float\s+groundBlendBand\s*=\s*TOB_HEIGHT\s*;";
+        f = Replace(f, groundBlendLines,
+            "bool groundBlendOn = (uSurface & 2u) == 0u && !inside && !giInterior;\n"
+            + "                uint fbCode = (uSurface >> 24u) & 255u;\n"
+            + "                float groundBlendBand = fbCode > 0u ? float(fbCode) * (1.0 / 16.0)\n"
+            + "                    : (uAlphaThreshold > 0.0 ? min(1.5, TOB_HEIGHT) : TOB_HEIGHT);",
+            required: true);
         // The wet world (Meitou): the drops' glints on the leaves, over the game's wetness as it is.
         f = Replace(f, @"glossLit\s*=\s*wetSurface\.a\s*;", """
             glossLit = wetSurface.a;
+            #ifndef NO_WET_WORLD
             if (uWetWorld > 0.5 && uFogDistance > 0.0)
                 wetFoliage(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), n, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), n, albedo, glossLit);
+            #endif
             """, required: true);
         // The cut-out: a hard test, or with alpha to coverage a one-pixel ramp around the threshold. (The solid variant has none: its materials have
         // no cut-out.)
@@ -197,8 +209,45 @@ static class FoliageShaders
     static string F(float v) => v.ToString("0.0######", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// Shared interactive grass bend lookup and top-vertex arc offset (<see cref="FoliageGrassBend"/>), used by both <see cref="GrassVertex"/> and
+    /// <see cref="GrassMotionVertex"/> so colour, depth-first and temporal motion passes compute identical blade motion.
+    /// </summary>
+    const string GrassBendFunctions = """
+
+        uniform vec4 uGrassBendWindow;           // xy = world centre, zw = toroidal centre UV
+        uniform vec4 uGrassBendParams;           // x = half reach (0 = off/idle), y = 1 / span, z = 1 / fadeBand
+        uniform sampler2D uGrassBendMap;         // rg = current bend, ba = previous frame bend
+        vec4 sampleGrassBend(vec2 rootXz)
+        {
+            if (uGrassBendParams.x <= 0.0) return vec4(0.0);
+            vec2 rel = rootXz - uGrassBendWindow.xy;
+            float edge = max(abs(rel.x), abs(rel.y));
+            if (edge >= uGrassBendParams.x) return vec4(0.0);
+            float fade = clamp((uGrassBendParams.x - edge) * uGrassBendParams.z, 0.0, 1.0);
+            vec2 uv = rel * uGrassBendParams.y + uGrassBendWindow.zw;
+            return textureLod(uGrassBendMap, uv, 0.0) * fade;
+        }
+        vec3 grassTopOffset(vec2 rootXz, float height, float phase, vec2 bend)
+        {
+            float bendLen2 = dot(bend, bend);
+            float bendAmt = bendLen2 > 1e-6 ? min(sqrt(bendLen2), 1.0) : 0.0;
+            vec3 delta = vec3(uSway * sin(phase + rootXz.x * uFrequency) * (1.0 - 0.7 * bendAmt), 0.0, 0.0);
+            if (bendLen2 > 1e-6)
+            {
+                vec2 dir = bend / sqrt(bendLen2);
+                float capped = min(height, 18.0);
+                delta.xz += dir * (capped * 0.85 * bendAmt);
+                delta.y -= capped * (0.55 * bendAmt * bendAmt);
+            }
+            return delta;
+        }
+
+        """;
+
+    /// <summary>
     /// The blades' vertex stage: quads built from <c>gl_VertexID</c> around each blade instance (two at right angles with <c>uCross</c>), the top
-    /// edge swaying along X, the blade sinking into the ground over the last fifth of the range, and the aerial perspective per vertex.
+    /// edge swaying along X and parting away from nearby bodies (<see cref="FoliageGrassBend"/>), the blade sinking into the ground over the last
+    /// fifth of the range, and the aerial perspective per vertex.
     /// </summary>
     /// <remarks>The aerial perspective is linear in the colour (<c>atmoApply</c> mixes), so it is evaluated per vertex as a multiply and an add:
     /// grass covers much of the screen.</remarks>
@@ -214,13 +263,18 @@ static class FoliageShaders
         uniform float uSway;                     // sway amplitude along X (units)
         uniform vec3 uEye;
         uniform float uRange;                    // the grass layer's range
+        uniform float uDense;                    // how far every blade draws (FoliageGrassShaders, the cull, thins the pages past it)
         uniform float uFogDistance;
+        """ + GrassBendFunctions + """
         out vec3 vHazeMul;
         out vec3 vHazeAdd;
         out vec3 vWorld;
         out vec2 vUv;
         out vec3 vWetPos;
         out float vFade;
+        // invariant: the depth-first pair (FoliageRenderer.GrassDepthFirst) compiles this stage into a pipeline with the colour masked and one that
+        // tests depth EQUAL; without it a driver may round the two positions apart, and those pixels keep the grass's depth but never its colour.
+        invariant gl_Position;
         void main()
         {
             int quad = gl_VertexID / 6, corner = gl_VertexID % 6;
@@ -232,14 +286,14 @@ static class FoliageShaders
             float s = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
             float width = mix(uSize.x, uSize.y, s), height = mix(uSize.z, uSize.w, s);
-            width *= clamp(distance(uEye.xz, root.xz) / 1500.0, 1.0, 8.0);   // far pages draw fewer blades (FoliageGrassShaders, the cull): each as much wider
+            width *= clamp(distance(uEye.xz, root.xz) / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
             float yaw = baseYaw + (quad == 1 ? 1.5707963 : 0.0);
             vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
             float u = float(cu[corner]), v = float(cv[corner]);
             // The blade's own offsets, then its root less the eye (exact): projected relative to the eye (docs/renderer-native.md "Render origin").
             vec3 o = side * (u - 0.5) * width + vec3(0.0, (1.0 - v) * height, 0.0);
             vWetPos = o + fract(root * 0.371) * 7.0;   // the blade's own place before it sways: where its drops sit (wetFoliage)
-            if (v == 0.0) o.x += uSway * sin(uTime + root.x * uFrequency);
+            if (v == 0.0) o += grassTopOffset(root.xz, height, uTime, sampleGrassBend(root.xz).xy);
             float dist = distance(uEye.xz, root.xz);
             o.y -= height * clamp(5.0 * dist / uRange - 4.0, 0.0, 1.0);   // grows out of the ground over the last fifth of the range
             vec3 p = root + o;
@@ -296,23 +350,25 @@ static class FoliageShaders
                 vec2 cuv = (vWorld.xz - uColourBounds.xy) / (uColourBounds.zw - uColourBounds.xy);
                 albedo *= texture(uColourMap, cuv).rgb;
             }
-            // The weather's wetness (foliage.hlsl: gloss 0, then makeWet with the absorbance 0.9; the gloss is written × 0.6).
+            // The weather's wetness (foliage.hlsl: gloss 0, then makeWet unconditionally with absorbance 0.9 and the water line; the gloss is written × 0.6).
             float grassGloss = 0.0;
             vec3 grassNormal = vec3(0.0, 1.0, 0.0);
-            if (uWeatherWet.x > 0.0)
+            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
             {
                 vec4 wetSurface = vec4(albedo, 0.0);
-                makeWet(wetSurface, uWeatherWet.x, 0.9, -1.0e4, 0.5);
+                makeWet(wetSurface, uWeatherWet.x, 0.9, uWeatherWet.w - vWorld.y, 0.5);
                 albedo = wetSurface.rgb;
                 grassGloss = wetSurface.a * 0.6;
             }
             // The wet world (Meitou, the "Rain drops and puddles" row): the drops' glints on the blades, over the game's wetness as it is.
+            #ifndef NO_WET_WORLD
             if (uWetWorld > 0.5 && uFogDistance > 0.0)
             {
                 vec3 face = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
                 if (dot(face, uEye - vWorld) < 0.0) face = -face;
                 wetFoliage(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), face, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), grassNormal, albedo, grassGloss);
             }
+            #endif
             // Lit as the shared mesh shader lights a surface facing straight up (foliage.hlsl writes the normal (0, 1, 0)).
             vec3 l = normalize(uLightDir);
             float diff = max(l.y, 0.0);
@@ -332,7 +388,11 @@ static class FoliageShaders
                 atmoSelfShadow = mix(1.0, exp(-0.55 * depth / max(l.y, 0.4)), far);
                 albedo *= mix(1.0, 1.0 - 0.25 * depth, far);
             }
-            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, grassNormal, normalize(uEye - vWorld), grassGloss, vWorld);
+            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
+            {
+                colour = kenshiLight(albedo, grassNormal, normalize(uEye - vWorld), grassGloss, vWorld);
+                giAlbedoOut.w |= 131072u;   // a blade, the traced sun's receiver 1 even where it does not reach (GtaoShaders: its normal is up)
+            }
             colour = colour * vHazeMul + vHazeAdd;
             fragColour = vec4(colour, coverage);
         }
@@ -350,8 +410,9 @@ static class FoliageShaders
         uniform vec4 uSize;
         uniform vec4 uPageBounds;                // x0, yMin, z0, yMax - yMin
         uniform float uPageSize;
-        uniform float uTime, uPreviousTime, uFrequency, uSway, uRange;
+        uniform float uTime, uPreviousTime, uFrequency, uSway, uRange, uDense;
         uniform vec3 uEye;
+        """ + GrassBendFunctions + """
         out vec2 vUv;
         out vec4 vNow;
         out vec4 vPrevious;
@@ -365,7 +426,7 @@ static class FoliageShaders
             float s = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
             float width = mix(uSize.x, uSize.y, s), height = mix(uSize.z, uSize.w, s);
-            width *= clamp(distance(uEye.xz, root.xz) / 1500.0, 1.0, 8.0);   // far pages draw fewer blades (FoliageGrassShaders, the cull): each as much wider
+            width *= clamp(distance(uEye.xz, root.xz) / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
             float yaw = baseYaw + (quad == 1 ? 1.5707963 : 0.0);
             vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
             float u = float(cu[corner]), v = float(cv[corner]);
@@ -374,8 +435,9 @@ static class FoliageShaders
             vec3 q = p;
             if (v == 0.0)
             {
-                p.x += uSway * sin(uTime + root.x * uFrequency);
-                q.x += uSway * sin(uPreviousTime + root.x * uFrequency);
+                vec4 bendBoth = sampleGrassBend(root.xz);
+                p += grassTopOffset(root.xz, height, uTime, bendBoth.xy);
+                q += grassTopOffset(root.xz, height, uPreviousTime, bendBoth.zw);
             }
             float sink = height * clamp(5.0 * distance(uEye.xz, root.xz) / uRange - 4.0, 0.0, 1.0);
             p.y -= sink;
@@ -401,16 +463,14 @@ static class FoliageShaders
         uniform vec2 uNearPlanes;
         uniform vec2 uJitterNdc;
         out vec4 fragColour;
-        """ + DepthConvention.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + """
         void main()
         {
             if (texture(uSprite, vUv).a < 0.6) discard;
             float stored = texelFetch(uNearDepth, ivec2(gl_FragCoord.xy), 0).r;
-            if (depthIsSky(stored)) discard;
-            float zs = depthViewZ(stored, uNearPlanes), zf = depthViewZ(gl_FragCoord.z, uNearPlanes);
-            if (abs(zs - zf) > 0.002 * zs + 0.05) discard;
-            vec2 now = vNow.xy / vNow.w - uJitterNdc, previous = vPrevious.xy / vPrevious.w;
-            fragColour = vec4((now - previous) * 0.5, 0.0, 0.0);
+            if (!motionShown(stored, depthViewZ(gl_FragCoord.z, uNearPlanes), uNearPlanes)) discard;
+            vec2 now = vNow.xy / vNow.w - uJitterNdc;
+            fragColour = vec4(motionUv(now, vPrevious, vec2(0.0)), 0.0, 0.0);
         }
         """;
 
@@ -423,10 +483,25 @@ static class FoliageShaders
 
     /// <summary>
     /// <see cref="MeshFragment"/> in the native model; the full one (not <paramref name="solid"/>) also has the interior cut
-    /// (<see cref="InteriorMaskRenderer.WithCut"/>, on while the view has it).
+    /// (<see cref="InteriorMaskRenderer.WithCut"/>, on while the view has it). <paramref name="feedback"/>: enables GPU texture mip feedback
+    /// writes to set 2 binding 0. <paramref name="groundBlend"/>: includes terrain-object blend code; false compiles a lean variant without
+    /// ground material sampling for leaf/cut-out materials and water reflections. <paramref name="lean"/>: lit without the sun shadows and probe
+    /// GI (<see cref="LeanLighting"/>).
     /// </summary>
-    public static string MeshFragmentNative(bool solid = false) =>
-        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment())), inShader: true);
+    public static string MeshFragmentNative(bool solid = false, bool feedback = false, bool groundBlend = true, bool lean = false) =>
+        MeshFragmentNative(solid, feedback, groundBlend, lean ? LightingMode.Lean : LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="MeshFragmentNative(bool, bool, bool, bool)"/> with an explicit <see cref="LightingMode"/>.
+    /// </summary>
+    internal static string MeshFragmentNative(bool solid, bool feedback, bool groundBlend, LightingMode lighting)
+    {
+        string f = solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment());
+        f = LeanLighting.Define(f, lighting);
+        if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
+        string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f), inShader: true);
+        return feedback ? TextureFeedback.EnableShader(native, earlyDepth: solid) : native;
+    }
 
     /// <summary>
     /// <see cref="ShadowShaders.MeshDepthFragment"/> in the native model, for <see cref="MeshVertexNative"/>.
@@ -471,6 +546,7 @@ static class FoliageShaders
         ["uSway"] = "pc.sway",
         ["uRange"] = "pc.range",
         ["uFrequency"] = "pc.frequency",
+        ["uDense"] = "1e30",   // the draws without the GPU cull draw every blade
         ["uCross"] = "pc.cross",
         ["uHasColourMap"] = "pc.hasColourMap",
         ["uCoverage"] = "pc.coverage",
@@ -836,7 +912,7 @@ static class FoliageShaders
     /// chunk's offset plus their rank among the solid ones, or among the fading ones). A rock's row 0 w is what
     /// <see cref="TerrainRenderer.DrawMeshes"/> writes there: with the view's biome rows its biome row when resident, else -1; without them 0.
     /// </summary>
-    public static readonly string CompactCompute = CullCommon + """
+    public static readonly string CompactCompute = CullCommon + $$"""
         layout(std430, set = 0, binding = 0) readonly buffer View { ViewData view; };
         layout(std430, set = 0, binding = 1) readonly buffer Instances { Instance instances[]; };
         layout(std430, set = 0, binding = 2) readonly buffer Chunks { Chunk chunks[]; };
@@ -875,6 +951,7 @@ static class FoliageShaders
                 uint at = chunks[c].first + i;
                 float w = f;
                 float lane = 0.0;
+                float bandH = 0.0;
                 if ((flags & 1u) != 0u)
                 {
                     int row = int(uint(instances[at].f[16]) & 1023u) - 1;
@@ -882,11 +959,19 @@ static class FoliageShaders
                     w = view.mode.x != 0u ? (resident ? float(row) : -1.0) : 0.0;
                     // A rock with an impostor (flag 4) in its transition band: row 1's w, which the terrain's mesh vertex program passes on as the dither threshold.
                     if ((flags & 4u) != 0u && f < 1.0) lane = f;
+                    // Proportional terrain-object blend band height from the rock's world radius (GroundBandShaders.BandHeight, capped at RockHeight;
+                    // -1 skips tiny stones).
+                    float rockSize = 1.5 * instances[at].f[15];
+                    float low = clamp((rockSize - {{F(GroundBandShaders.LowFrom)}}) / {{F(GroundBandShaders.LowTo - GroundBandShaders.LowFrom)}},
+                        0.0, 1.0);
+                    float h = clamp({{F(GroundBandShaders.HeightShare)}} * rockSize, 0.0, {{F(GroundBandShaders.RockHeight)}})
+                        * low * low * (3.0 - 2.0 * low);
+                    bandH = h > 1e-3 ? h : -1.0;
                 }
-                // The fourth column is 0, 0, 0, 1 (FoliageInstanceRecord.Pack checks it); row 0's w is the fade.
+                // The fourth column is 0, 0, 0, 1 (FoliageInstanceRecord.Pack checks it); row 0's w is the fade, row 2's w the rock blend band height.
                 rows[o] = vec4(instances[at].f[0], instances[at].f[1], instances[at].f[2], w);
                 rows[o + 1u] = vec4(instances[at].f[3], instances[at].f[4], instances[at].f[5], lane);
-                rows[o + 2u] = vec4(instances[at].f[6], instances[at].f[7], instances[at].f[8], 0.0);
+                rows[o + 2u] = vec4(instances[at].f[6], instances[at].f[7], instances[at].f[8], bandH);
                 rows[o + 3u] = vec4(instances[at].f[9], instances[at].f[10], instances[at].f[11], 1.0);
             }
         }

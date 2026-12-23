@@ -37,7 +37,18 @@ sealed class MaterialCache : IDisposable
     /// deviation passes' first step.
     /// </summary>
     const int CacheLevels = 7, PageInner = 224, PageBorder = 16, PageSide = PageInner + 2 * PageBorder, TableSide = 64, PageBakes = 8,
-        PageRefreshes = 4, KeepFrames = 90, DevSide = 16;
+        PageRefreshes = 4, KeepFrames = 90, DevSide = 16, PageStep = 128;
+
+    /// <summary>
+    /// Milliseconds active page demand must stay below the shrink threshold before shrinking or releasing the pool.
+    /// </summary>
+    const long ShrinkHoldMs = 30_000;
+
+    /// <summary>
+    /// Pages a resize leaves free over the demand: the arrays are made on a worker over a few frames (<see cref="_making"/>), so the pool grows
+    /// before it is full.
+    /// </summary>
+    const int GrowAhead = PageStep / 4;
 
     /// <summary>
     /// Level 0's texel (world units); level k's is this × 2^k: half a pixel of a 1440p view from 1.2 m, so a close view has its level.
@@ -98,8 +109,8 @@ sealed class MaterialCache : IDisposable
     /// <summary>
     /// Their bindless indices (<see cref="uint.MaxValue"/>: none).
     /// </summary>
-    uint _cacheHeightIndex = uint.MaxValue, _cacheFineIndex = uint.MaxValue, _cacheShadeIndex = uint.MaxValue, _cacheDevIndex = uint.MaxValue, _cacheDevBlocksIndex = uint.MaxValue,
-        _cacheTableIndex = uint.MaxValue;
+    uint _cacheHeightIndex = uint.MaxValue, _cacheFineIndex = uint.MaxValue, _cacheShadeIndex = uint.MaxValue, _cacheDevIndex = uint.MaxValue,
+        _cacheDevBlocksIndex = uint.MaxValue, _cacheTableIndex = uint.MaxValue;
 
     /// <summary>
     /// The bake program.
@@ -133,9 +144,29 @@ sealed class MaterialCache : IDisposable
     bool _cacheRefused;
 
     /// <summary>
-    /// The pool's slots, the slot of each page held and the free slots.
+    /// Maximum pool page count allowed by the device's video memory budget.
     /// </summary>
-    readonly Slot[] _slots;
+    readonly int _maxPages;
+
+    /// <summary>
+    /// Timestamp (<see cref="Environment.TickCount64"/>) when active demand first fell below the shrink threshold (0 when not shrinking).
+    /// </summary>
+    long _shrinkSince;
+
+    /// <summary>
+    /// Highest page count wanted since <see cref="_shrinkSince"/>: shrinking targets this so a single low-demand frame does not collapse the pool.
+    /// </summary>
+    int _shrinkPeak;
+
+    /// <summary>
+    /// The pool's arrays for its next size being made on a worker (with the tables when there is no pool yet).
+    /// </summary>
+    readonly OffThreadTextures _making;
+
+    /// <summary>
+    /// The pool's slots, grown and shrunk dynamically in steps of <see cref="PageStep"/>.
+    /// </summary>
+    Slot[] _slots = [];
 
     /// <summary>
     /// The slot of each page held.
@@ -171,6 +202,21 @@ sealed class MaterialCache : IDisposable
     /// The pages of <see cref="_wanted"/>.
     /// </summary>
     readonly HashSet<PageKey> _wantedSet = [];
+
+    /// <summary>
+    /// The view and reach for which <see cref="_wanted"/> is already collected and sorted; valid until the view, reach or windows change.
+    /// </summary>
+    CacheView _wantedView;
+
+    /// <summary>
+    /// See <see cref="_wantedView"/>.
+    /// </summary>
+    float _wantedReach;
+
+    /// <summary>
+    /// See <see cref="_wantedView"/>.
+    /// </summary>
+    bool _wantedValid;
 
     /// <summary>
     /// The frame's number, and the version of the material's inputs (a page of an older one is baked again while it is read).
@@ -250,17 +296,17 @@ sealed class MaterialCache : IDisposable
     {
         _terrain = terrain;
         _gpu = gpu;
-        int pages = gpu.VideoMemoryBudget is > 0 and <= (6ul << 30) ? 512 : gpu.VideoMemoryBudget is > 0 and <= (12ul << 30) ? 1024 : 2048;
-        _slots = new Slot[pages];
+        _maxPages = gpu.VideoMemoryBudget is > 0 and <= (6ul << 30) ? 512 : gpu.VideoMemoryBudget is > 0 and <= (12ul << 30) ? 1024 : 2048;
         _nativeFrame = nativeFrame;
         _constantsLayout = constantsLayout;
         _uniformAlign = uniformAlign;
+        _making = new OffThreadTextures(gpu);
     }
 
     /// <summary>
-    /// The pool's bytes: the height and the shadow, R8, and the fine relief, R16, a page a slot (512 MiB at 2048 pages).
+    /// Byte size of a pool holding <paramref name="pages"/> slots: height (R8), shadow (R8) and fine relief (R16), 256 KB per page.
     /// </summary>
-    long CacheBytes => 4L * _slots.Length * PageSide * PageSide;
+    static long BytesFor(int pages) => 4L * pages * PageSide * PageSide;
 
     /// <summary>
     /// A page's side in world units at level <paramref name="k"/>.
@@ -268,46 +314,329 @@ sealed class MaterialCache : IDisposable
     static float PageWorld(int k) => CacheTexel * (1 << k) * PageInner;
 
     /// <summary>
-    /// Makes the pool, the tables, their bindless entries and the bake program, unless the memory budget refuses them (then never again). Not while
-    /// the guard clamps the ranges (<see cref="VramGuard.Active"/>): it is asked again once they are back.
+    /// The five page-array textures of the pool and their bindless indices.
     /// </summary>
-    bool CreateCache(TerrainTextures t)
+    readonly record struct PagePool(GpuTexture Height, GpuTexture Shade, GpuTexture Fine, GpuTexture Dev, GpuTexture DevBlocks,
+        uint HeightIdx, uint ShadeIdx, uint FineIdx, uint DevIdx, uint DevBlocksIdx);
+
+    /// <summary>
+    /// The pool's arrays for <paramref name="pages"/> slots in the order <see cref="RegisterPool"/> takes them, and the tables'
+    /// when <paramref name="tables"/>.
+    /// </summary>
+    static TextureDesc[] PoolDescs(int pages, bool tables)
     {
-        if (t.Guard is { Active: true }) return false;
-        if (t.Guard is { } guard && !guard.AllowsGrowth((ulong)CacheBytes))
-        {
-            _cacheRefused = true;
-            Console.WriteLine($"terrain   material cache not made: memory budget (VramGuard, {CacheBytes >> 20} MB)");
-            return false;
-        }
-        var desc = new TextureDesc(InternalFormat.R8, PageSide, PageSide, Layers: _slots.Length, Kind: TextureKind.Texture2DArray,
-            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "terrain relief cache height");
-        _cacheHeight = _gpu.CreateTexture(desc);
-        _cacheShade = _gpu.CreateTexture(desc with { Name = "terrain relief cache shade" });
-        _cacheFine = _gpu.CreateTexture(desc with { Format = InternalFormat.R16, Name = "terrain relief cache fine relief" });
-        _cacheDevBlocks = _gpu.CreateTexture(desc with { Width = DevSide, Height = DevSide, Name = "terrain relief cache deviation blocks" });
-        _cacheDev = _gpu.CreateTexture(desc with { Width = 1, Height = 1, Name = "terrain relief cache deviation" });
-        _cacheTable = _gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba8, TableSide, TableSide, Layers: CacheLevels,
-            Kind: TextureKind.Texture2DArray, Name: "terrain material cache tables"));
+        var desc = new TextureDesc(InternalFormat.R8, PageSide, PageSide, Layers: pages, Kind: TextureKind.Texture2DArray,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst,
+            Name: "terrain relief cache height");
+        TextureDesc[] pool =
+        [
+            desc,
+            desc with { Name = "terrain relief cache shade" },
+            desc with { Format = InternalFormat.R16, Name = "terrain relief cache fine relief" },
+            desc with { Width = 1, Height = 1, Name = "terrain relief cache deviation" },
+            desc with { Width = DevSide, Height = DevSide, Name = "terrain relief cache deviation blocks" },
+        ];
+        var table = new TextureDesc(InternalFormat.Rgba8, TableSide, TableSide, Layers: CacheLevels, Kind: TextureKind.Texture2DArray,
+            Name: "terrain material cache tables");
+
+        return tables ? [.. pool, table] : pool;
+    }
+
+    /// <summary>
+    /// The pool of the five page arrays <paramref name="made"/> (<see cref="PoolDescs"/>' order), their bindless indices registered.
+    /// </summary>
+    PagePool RegisterPool(GpuTexture[] made)
+    {
+        var (height, shade, fine, dev, devBlocks) = (made[0], made[1], made[2], made[3], made[4]);
         var clamp = TextureWrapMode.ClampToEdge;
         var sampler = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Linear, TextureMagFilter.Linear, clamp, clamp, clamp, false,
             DepthFunction.Lequal, false, 8, false, 0));
         var nearest = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, clamp, clamp, clamp, false,
             DepthFunction.Lequal, false, 1, false, 0));
-        _cacheHeightIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheHeight.View()));
-        _cacheShadeIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheShade.View()));
-        _cacheFineIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, _cacheFine.View()));
-        _cacheDevIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheDev.View()));
-        _cacheDevBlocksIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheDevBlocks.View()));
+        uint heightIdx = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, height.View()));
+        uint shadeIdx = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, shade.View()));
+        uint fineIdx = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(sampler, fine.View()));
+        uint devIdx = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, dev.View()));
+        uint devBlocksIdx = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, devBlocks.View()));
+        return new PagePool(height, shade, fine, dev, devBlocks, heightIdx, shadeIdx, fineIdx, devIdx, devBlocksIdx);
+    }
+
+    /// <summary>
+    /// Starts making the pool with <paramref name="pages"/> slots and the tables, unless the memory budget refuses them (then never again while
+    /// the guard is active).
+    /// </summary>
+    void StartCache(TerrainTextures t, int pages)
+    {
+        if (t.Guard is { Active: true }) return;
+        long bytes = BytesFor(pages);
+        if (t.Guard is { } guard && !guard.AllowsGrowth((ulong)bytes))
+        {
+            _cacheRefused = true;
+            Console.WriteLine($"terrain   material cache not made: memory budget (VramGuard, {bytes >> 20} MB)");
+            return;
+        }
+
+        _making.Start(pages, PoolDescs(pages, tables: true));
+    }
+
+    /// <summary>
+    /// Makes the pool and the tables <see cref="_making"/> made the pool in use, with their bindless entries and the bake program.
+    /// </summary>
+    void InstallCache()
+    {
+        int pages = _making.Size;
+        using (var batch = _gpu.Uploads.Begin())
+        {
+            var made = _making.Take(batch.Commands);
+            InstallPool(RegisterPool(made));
+            _cacheTable = made[^1];
+        }
+        var nearest = _gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge,
+            TextureWrapMode.ClampToEdge, TextureWrapMode.ClampToEdge, false, DepthFunction.Lequal, false, 1, false, 0));
         _cacheTableIndex = _gpu.Bindless.Register(BindlessKind.Texture2DArray, new SampledTexture(nearest, _cacheTable.View()));
         GpuSetLayout[] sets = [_nativeFrame.SetLayout, GpuSetLayout.Bindless, _constantsLayout];
         _cacheProgram ??= new TerrainProgram(_gpu, sets, TerrainShaders.MaterialBakeVertexNative(), TerrainShaders.MaterialBakeFragmentNative(),
             "terrain material bake");
         _devProgram ??= new TerrainProgram(_gpu, sets, TerrainShaders.MaterialBakeVertexNative(), TerrainShaders.MaterialDeviationFragmentNative(),
             "terrain relief cache deviation");
-        ForgetPages();
-        Console.WriteLine($"terrain   material cache made: {_slots.Length} pages ({CacheBytes >> 20} MB)");
-        return true;
+        _slots = new Slot[pages];
+        (_shrinkSince, _shrinkPeak) = (0, 0);
+        _held.Clear();
+        _free.Clear();
+        for (int i = pages - 1; i >= 0; i--) _free.Push(i);
+        ClearTables();
+        BackgroundWork.Log($"terrain   material cache made: {pages} pages ({BytesFor(pages) >> 20} MB)");
+    }
+
+    /// <summary>
+    /// Starts making the pool's arrays for <paramref name="wantPages"/> slots (a growth only where the memory budget allows it).
+    /// </summary>
+    void StartResize(int wantPages, TerrainTextures t)
+    {
+        bool grow = wantPages > _slots.Length;
+        if (grow && (t.Guard is { Active: true } || t.Guard is { } g && !g.AllowsGrowth((ulong)BytesFor(wantPages)))) return;
+
+        _making.Start(wantPages, PoolDescs(wantPages, tables: false));
+    }
+
+    /// <summary>
+    /// Swaps in the arrays <see cref="_making"/> made, copying live pages GPU-to-GPU so already-baked relief pages stay valid without rebaking. The
+    /// copies go on the frame's upload commands, after every bake of the frames before.
+    /// </summary>
+    void SwapPool()
+    {
+        int pages = _making.Size;
+        var old = CurrentPool();
+        var nextSlots = new Slot[pages];
+        using (var batch = _gpu.Uploads.Begin())
+        {
+            var pool = RegisterPool(_making.Take(batch.Commands));
+            if (pages > _slots.Length) GrowInto(old, pool, nextSlots, batch.Commands);
+            else ShrinkInto(old, pool, nextSlots, batch.Commands);
+            InstallPool(pool);
+        }
+
+        _slots = nextSlots;
+        (_shrinkSince, _shrinkPeak) = (0, 0);
+        RetirePool(old);
+        BackgroundWork.Log($"terrain   material cache resized to {pages} pages ({BytesFor(pages) >> 20} MB)");
+    }
+
+    /// <summary>
+    /// Growing keeps every slot where it is: one multi-layer GPU copy per array instead of a copy per layer, and the page tables stay valid
+    /// without rebuilding or re-uploading. The new slots go to the free list.
+    /// </summary>
+    void GrowInto(PagePool old, PagePool pool, Slot[] nextSlots, IGpuCommandList cmd)
+    {
+        int oldCount = _slots.Length;
+        if (oldCount > 0)
+        {
+            Array.Copy(_slots, nextSlots, oldCount);
+            cmd.CopyTextureLayers(old.Height, 0, pool.Height, 0, oldCount);
+            cmd.CopyTextureLayers(old.Shade, 0, pool.Shade, 0, oldCount);
+            cmd.CopyTextureLayers(old.Fine, 0, pool.Fine, 0, oldCount);
+            cmd.CopyTextureLayers(old.Dev, 0, pool.Dev, 0, oldCount);
+            cmd.CopyTextureLayers(old.DevBlocks, 0, pool.DevBlocks, 0, oldCount);
+        }
+
+        for (int i = nextSlots.Length - 1; i >= oldCount; i--) _free.Push(i);
+    }
+
+    /// <summary>
+    /// Shrinking keeps the most recently wanted live pages that fit, packed from slot 0 (each array's layer copied GPU-to-GPU), and rebuilds the
+    /// tables round them; the other slots go to the free list.
+    /// </summary>
+    void ShrinkInto(PagePool old, PagePool pool, Slot[] nextSlots, IGpuCommandList cmd)
+    {
+        var live = new List<int>(_held.Count);
+        for (int i = 0; i < _slots.Length; i++)
+            if (_slots[i].Used) live.Add(i);
+        live.Sort((a, b) => _slots[b].Wanted.CompareTo(_slots[a].Wanted));
+
+        int keep = Math.Min(live.Count, nextSlots.Length);
+        _held.Clear();
+        _free.Clear();
+        ClearTables();
+        for (int dst = 0; dst < keep; dst++)
+        {
+            int src = live[dst];
+            cmd.CopyTextureLayer(old.Height, src, pool.Height, dst);
+            cmd.CopyTextureLayer(old.Shade, src, pool.Shade, dst);
+            cmd.CopyTextureLayer(old.Fine, src, pool.Fine, dst);
+            cmd.CopyTextureLayer(old.Dev, src, pool.Dev, dst);
+            cmd.CopyTextureLayer(old.DevBlocks, src, pool.DevBlocks, dst);
+            nextSlots[dst] = _slots[src];
+            _held[nextSlots[dst].Key] = dst;
+            SetEntry(nextSlots[dst].Key, dst + 1);
+        }
+
+        for (int i = nextSlots.Length - 1; i >= keep; i--) _free.Push(i);
+    }
+
+    /// <summary>
+    /// The pool in use (only while one is made).
+    /// </summary>
+    PagePool CurrentPool() => new(_cacheHeight!, _cacheShade!, _cacheFine!, _cacheDev!, _cacheDevBlocks!,
+        _cacheHeightIndex, _cacheShadeIndex, _cacheFineIndex, _cacheDevIndex, _cacheDevBlocksIndex);
+
+    /// <summary>
+    /// Makes <paramref name="pool"/> the pool in use.
+    /// </summary>
+    void InstallPool(PagePool pool)
+    {
+        (_cacheHeight, _cacheShade, _cacheFine, _cacheDev, _cacheDevBlocks) = (pool.Height, pool.Shade, pool.Fine, pool.Dev, pool.DevBlocks);
+        (_cacheHeightIndex, _cacheShadeIndex, _cacheFineIndex, _cacheDevIndex, _cacheDevBlocksIndex) =
+            (pool.HeightIdx, pool.ShadeIdx, pool.FineIdx, pool.DevIdx, pool.DevBlocksIdx);
+    }
+
+    /// <summary>
+    /// Frees <paramref name="old"/>'s bindless indices now and its textures once the frames in flight are done with them.
+    /// </summary>
+    void RetirePool(PagePool old)
+    {
+        _gpu.Bindless.Free(BindlessKind.Texture2DArray, old.HeightIdx);
+        _gpu.Bindless.Free(BindlessKind.Texture2DArray, old.ShadeIdx);
+        _gpu.Bindless.Free(BindlessKind.Texture2DArray, old.FineIdx);
+        _gpu.Bindless.Free(BindlessKind.Texture2DArray, old.DevIdx);
+        _gpu.Bindless.Free(BindlessKind.Texture2DArray, old.DevBlocksIdx);
+        _gpu.DeferDelete(() =>
+        {
+            old.Height.Dispose();
+            old.Shade.Dispose();
+            old.Fine.Dispose();
+            old.Dev.Dispose();
+            old.DevBlocks.Dispose();
+        });
+    }
+
+    /// <summary>
+    /// Empties every level's table and marks it for upload.
+    /// </summary>
+    void ClearTables()
+    {
+        for (int k = 0; k < CacheLevels; k++)
+        {
+            Array.Clear(_tables[k]);
+            _tableDirty[k] = true;
+        }
+    }
+
+    /// <summary>
+    /// Sizes the pool to the demand (live pages active within <see cref="KeepFrames"/> plus newly wanted pages not yet in the pool): a new size is
+    /// made on a worker and swapped in once made; until then a page with no slot is not baked, as with the pool at its cap. Whether a pool is in use.
+    /// </summary>
+    bool EnsurePool(TerrainTextures t)
+    {
+        int want = PagesFor(Demand());
+        _making.Collect();
+        if (_cacheHeight is null) return MakeCache(t, want);
+
+        SettleResize(want);
+        if (!_making.Making) ResizeDue(want, t);
+        return _cacheHeight is not null;
+    }
+
+    /// <summary>
+    /// The pages wanted: live pages read within <see cref="KeepFrames"/> and wanted pages the pool has not.
+    /// </summary>
+    int Demand()
+    {
+        int active = 0;
+        for (int i = 0; i < _slots.Length; i++)
+            if (_slots[i].Used && _slots[i].Wanted > _frame - KeepFrames) active++;
+        int missing = 0;
+        foreach (var (key, _) in _wanted)
+            if (!_held.ContainsKey(key)) missing++;
+
+        return active + missing;
+    }
+
+    /// <summary>
+    /// The pool's size for <paramref name="demand"/> pages: <see cref="GrowAhead"/> more, in steps of <see cref="PageStep"/>, at most
+    /// <see cref="_maxPages"/> (0: none).
+    /// </summary>
+    int PagesFor(int demand) =>
+        demand == 0 ? 0 : Math.Clamp((demand + GrowAhead + PageStep - 1) / PageStep * PageStep, PageStep, _maxPages);
+
+    /// <summary>
+    /// Without a pool: installs the one made, or starts making one while the view wants pages. Whether a pool is in use.
+    /// </summary>
+    bool MakeCache(TerrainTextures t, int want)
+    {
+        if (_making.Made)
+        {
+            InstallCache();
+            return true;
+        }
+
+        if (!_making.Making && _wanted.Count > 0) StartCache(t, Math.Max(want, PageStep));
+        return false;
+    }
+
+    /// <summary>
+    /// Swaps in the arrays being made once they are; a shrink the demand outgrew meanwhile is dropped.
+    /// </summary>
+    void SettleResize(int want)
+    {
+        if (!_making.Making) return;
+
+        if (_making.Size < _slots.Length && want > _making.Size)
+        {
+            _making.Drop();
+            return;
+        }
+        if (_making.Made) SwapPool();
+    }
+
+    /// <summary>
+    /// Starts a growth at once when <paramref name="want"/> is over the pool's size, a shrink (or the release, at 0) once the demand has stayed a
+    /// step or more under it for <see cref="ShrinkHoldMs"/>, down to the most wanted over that time (<see cref="_shrinkPeak"/>).
+    /// </summary>
+    void ResizeDue(int want, TerrainTextures t)
+    {
+        if (want > _slots.Length)
+        {
+            (_shrinkSince, _shrinkPeak) = (0, 0);
+            // Grow geometrically above 256 pages (256 -> 512 -> 1024 -> 2048) to avoid repeated 128-page pool reallocations during flights.
+            int grown = _slots.Length >= 256 ? Math.Min(_maxPages, Math.Max(want, _slots.Length * 2)) : want;
+            StartResize(grown, t);
+            return;
+        }
+        if (want != 0 && want > _slots.Length - PageStep)
+        {
+            (_shrinkSince, _shrinkPeak) = (0, 0);
+            return;
+        }
+
+        long now = Environment.TickCount64;
+        if (_shrinkSince == 0) (_shrinkSince, _shrinkPeak) = (now, want);
+        _shrinkPeak = Math.Max(_shrinkPeak, want);
+        if (now - _shrinkSince < ShrinkHoldMs) return;
+
+        int target = _shrinkPeak;
+        (_shrinkSince, _shrinkPeak) = (0, 0);
+        if (target == 0) ReleaseCache();
+        else if (target < _slots.Length) StartResize(target, t);
     }
 
     /// <summary>
@@ -315,6 +644,8 @@ sealed class MaterialCache : IDisposable
     /// </summary>
     void ReleaseCache()
     {
+        _making.Drop();
+        _wantedValid = false;
         if (_cacheHeight is null) return;
 
         if (_cacheHeightIndex != uint.MaxValue) _gpu.Bindless.Free(BindlessKind.Texture2DArray, _cacheHeightIndex);
@@ -331,6 +662,8 @@ sealed class MaterialCache : IDisposable
         _cacheDevBlocks?.Dispose();
         _cacheTable?.Dispose();
         _cacheHeight = _cacheFine = _cacheShade = _cacheDev = _cacheDevBlocks = _cacheTable = null;
+        _slots = [];
+        (_shrinkSince, _shrinkPeak) = (0, 0);
         ForgetPages();
     }
 
@@ -339,6 +672,7 @@ sealed class MaterialCache : IDisposable
     /// </summary>
     void ForgetPages()
     {
+        _wantedValid = false;
         _held.Clear();
         _free.Clear();
         for (int i = _slots.Length - 1; i >= 0; i--)
@@ -398,6 +732,7 @@ sealed class MaterialCache : IDisposable
             if (_window[k] == want) continue;
 
             _window[k] = want;
+            _wantedValid = false;
             for (int i = 0; i < _slots.Length; i++)
                 if (_slots[i].Used && _slots[i].Key.Level == k && !InWindow(_slots[i].Key)) Release(i);
         }
@@ -425,10 +760,10 @@ sealed class MaterialCache : IDisposable
     #region The pages a view reads
 
     /// <summary>
-    /// The view a frame's pages are chosen for: the eye, what it looks at, its axes, the tangents of half its field of view and a pixel's angle.
+    /// The view a frame's pages are chosen for: the eye, what it looks at, its axes, the tangents and secants of half its field of view and a pixel's angle.
     /// </summary>
     readonly record struct CacheView(Vector3 Eye, Vector3 Focus, Vector3 Forward, Vector3 Right, Vector3 Up, float TanX, float TanY,
-        float PixelAngle, float Bias);
+        float SecX, float SecY, float PixelAngle, float Bias);
 
     /// <summary>
     /// The level a pixel <paramref name="distance"/> from the eye reads (not clamped), its ground seen at <paramref name="sine"/> of elevation: the
@@ -445,7 +780,7 @@ sealed class MaterialCache : IDisposable
         var p = centre - v.Eye;
         float z = Vector3.Dot(p, v.Forward), x = MathF.Abs(Vector3.Dot(p, v.Right)), y = MathF.Abs(Vector3.Dot(p, v.Up));
 
-        return z > -radius && x - z * v.TanX <= radius * MathF.Sqrt(1 + v.TanX * v.TanX) && y - z * v.TanY <= radius * MathF.Sqrt(1 + v.TanY * v.TanY);
+        return z > -radius && x - z * v.TanX <= radius * v.SecX && y - z * v.TanY <= radius * v.SecY;
     }
 
     /// <summary>
@@ -461,22 +796,44 @@ sealed class MaterialCache : IDisposable
 
     /// <summary>
     /// The pages <paramref name="v"/> reads, into <see cref="_wanted"/>: of each level, those in the view whose pixels read it or the level under it
-    /// (a pixel blends its level with the next coarser), with the coarser pages the sun's march reads there (two levels up).
+    /// (a pixel blends its level with the next coarser), with the coarser pages the sun's march reads there (two levels up). Reuses the sorted list
+    /// when the view, reach and level windows have not changed since the last frame.
     /// </summary>
     void CollectWanted(in CacheView v)
     {
+        float reachCap = Reach;
+        if (_wantedValid && _wantedView == v && _wantedReach == reachCap)
+        {
+            for (int i = 0; i < _wanted.Count; i++)
+                if (_held.TryGetValue(_wanted[i].Key, out int slot)) _slots[slot].Wanted = _frame;
+            return;
+        }
+
         _wanted.Clear();
         _wantedSet.Clear();
+        float absRightX = MathF.Abs(v.Right.X), absRightZ = MathF.Abs(v.Right.Z);
+        float absUpX = MathF.Abs(v.Up.X), absUpZ = MathF.Abs(v.Up.Z);
         for (int k = 0; k < CacheLevels; k++)
         {
             // Beyond the distance where a pixel looking straight down reads the level over this one, no pixel reads this one.
-            float page = PageWorld(k), reach = MathF.Min(CacheTexel * MathF.Pow(2, k + 1 - v.Bias) / v.PixelAngle, Reach) + page;
-            int x0 = (int)MathF.Floor((v.Eye.X - reach) / page), x1 = (int)MathF.Floor((v.Eye.X + reach) / page);
-            int z0 = (int)MathF.Floor((v.Eye.Z - reach) / page), z1 = (int)MathF.Floor((v.Eye.Z + reach) / page);
+            float page = PageWorld(k), reach = MathF.Min(CacheTexel * MathF.Pow(2, k + 1 - v.Bias) / v.PixelAngle, reachCap) + page;
+            float pad = 0.71f * page + PageBorder * CacheTexel * (1 << k) + 300f;
+            float ex = reach * v.TanX + pad * v.SecX, ey = reach * v.TanY + pad * v.SecY;
+            float spanX = ex * absRightX + ey * absUpX, spanZ = ex * absRightZ + ey * absUpZ;
+            float minX = MathF.Max(v.Eye.X - reach, v.Eye.X + MathF.Min(-pad * v.Forward.X, reach * v.Forward.X) - spanX);
+            float maxX = MathF.Min(v.Eye.X + reach, v.Eye.X + MathF.Max(-pad * v.Forward.X, reach * v.Forward.X) + spanX);
+            float minZ = MathF.Max(v.Eye.Z - reach, v.Eye.Z + MathF.Min(-pad * v.Forward.Z, reach * v.Forward.Z) - spanZ);
+            float maxZ = MathF.Min(v.Eye.Z + reach, v.Eye.Z + MathF.Max(-pad * v.Forward.Z, reach * v.Forward.Z) + spanZ);
+            int x0 = (int)MathF.Floor(minX / page), x1 = (int)MathF.Floor(maxX / page);
+            int z0 = (int)MathF.Floor(minZ / page), z1 = (int)MathF.Floor(maxZ / page);
             for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
                     WantPage(in v, new PageKey(k, x, z), page);
         }
+        _wanted.Sort(static (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : b.Key.Level.CompareTo(a.Key.Level));
+        _wantedView = v;
+        _wantedReach = reachCap;
+        _wantedValid = true;
     }
 
     /// <summary>
@@ -509,6 +866,21 @@ sealed class MaterialCache : IDisposable
     #region Baking
 
     /// <summary>
+    /// When set by <see cref="OriginChanged"/>, the next <see cref="BakeWanted"/> refreshes every wanted page in view in one frame.
+    /// </summary>
+    bool _flushAll;
+
+    /// <summary>
+    /// Marks every cached page dirty after a virtual zone origin shift and lifts the per-frame refresh cap for the next frame.
+    /// </summary>
+    public void OriginChanged()
+    {
+        GroundChanged(new Vector4(-Data.World.WorldLayout.HalfWorldSize, -Data.World.WorldLayout.HalfWorldSize,
+            Data.World.WorldLayout.HalfWorldSize, Data.World.WorldLayout.HalfWorldSize));
+        _flushAll = true;
+    }
+
+    /// <summary>
     /// World rectangles (x0, z0, x1, z1) whose ground changed (<see cref="GroundChanged"/>) since the last <see cref="Record"/>.
     /// </summary>
     readonly List<Vector4> _groundChanged = [];
@@ -530,9 +902,13 @@ sealed class MaterialCache : IDisposable
             if (_held.Count > 0) ForgetPages();
             return;
         }
-        if (_cacheHeight is null && !CreateCache(t)) return;
 
         var c = _terrain.MaterialConstants();
+        if (c.Parallax <= 0)
+        {
+            ReleaseCache();
+            return;
+        }
         var view = View(eye, focus, fieldOfView, aspect, height, in c);
         // The bake has no march (its program is built without it); uParallax gives the relief height's depth.
         (c.Displace, c.FarStart, c.FarEnd, c.Debug, c.Grid) = (0, 1e9f, 2e9f, 0, 0);
@@ -545,6 +921,7 @@ sealed class MaterialCache : IDisposable
         MarkGroundChanged();
         MoveWindows(eye);
         CollectWanted(in view);
+        if (!EnsurePool(t)) return;
         BakeWanted(ref c);
         UploadTables();
     }
@@ -563,8 +940,9 @@ sealed class MaterialCache : IDisposable
         _texelDistance = Math.Max(height, 1) / (2 * tanY * MathF.Pow(2, Bias));
         _marchEnd = c.ParallaxEnd > 0 ? c.ParallaxEnd : float.MaxValue;
 
-        return new CacheView(eye, focus, forward, right, Vector3.Cross(right, forward), tanY * aspect, tanY, 2 * tanY / Math.Max(height, 1),
-            Bias);
+        float tanX = tanY * aspect;
+        return new CacheView(eye, focus, forward, right, Vector3.Cross(right, forward), tanX, tanY,
+            MathF.Sqrt(1 + tanX * tanX), MathF.Sqrt(1 + tanY * tanY), 2 * tanY / Math.Max(height, 1), Bias);
     }
 
     /// <summary>
@@ -608,6 +986,7 @@ sealed class MaterialCache : IDisposable
     {
         _cacheKey = key;
         _version++;
+        _wantedValid = false;
         // Within this the biomes' distance fade (far = distance / fade distance − 0.3) has not begun: the bake has none.
         _cacheReach = 0.3f * t.Resident.Select(b => b.FadeDistance).Where(f => f > 0).DefaultIfEmpty(float.MaxValue).Min();
     }
@@ -618,9 +997,10 @@ sealed class MaterialCache : IDisposable
     /// </summary>
     void BakeWanted(ref TerrainConstants c)
     {
-        _wanted.Sort(static (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : b.Key.Level.CompareTo(a.Key.Level));
         IGpuCommandList? cmd = null;
-        int bakes = PageBakes, refreshes = PageRefreshes;
+        bool flush = _flushAll;
+        _flushAll = false;
+        int bakes = flush ? _wanted.Count : PageBakes, refreshes = flush ? _wanted.Count : PageRefreshes;
         foreach (var (key, _) in _wanted)
         {
             if (bakes <= 0 && refreshes <= 0) break;
@@ -781,6 +1161,7 @@ sealed class MaterialCache : IDisposable
     public void Dispose()
     {
         ReleaseCache();
+        _making.Dispose();
         _cacheProgram?.Dispose();
         _devProgram?.Dispose();
     }
@@ -795,6 +1176,10 @@ sealed class MaterialCache : IDisposable
         h.Add(c.Region);
         h.Add(c.Diffuse);
         h.Add(c.Normal);
+        h.Add(c.DiffuseMid);
+        h.Add(c.NormalMid);
+        h.Add(c.DiffuseHigh);
+        h.Add(c.NormalHigh);
         h.Add(c.DiffuseFar);
         h.Add(c.NormalFar);
         h.Add(c.FarLod);
@@ -821,6 +1206,7 @@ sealed class MaterialCache : IDisposable
         h.Add(c.ScaleFollow);
         h.Add(c.Parallax);
         h.Add(c.CliffScale);
+        h.Add(c.CliffExtra.Z);
         return h.ToHashCode();
     }
 }

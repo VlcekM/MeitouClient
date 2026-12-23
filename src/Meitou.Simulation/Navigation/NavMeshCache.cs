@@ -15,16 +15,39 @@ public sealed class NavMeshCache
     /// <summary>
     /// Bump when the builder's output changes for the same input (a new rule in the gatherer or the pruner).
     /// </summary>
-    public const int BuilderVersion = 94;
+    public const int BuilderVersion = 104;
 
     /// <summary>
     /// The layout version of the cache file; a file with another is not read.
     /// </summary>
-    const int FormatVersion = 9;
+    const int FormatVersion = 10;
     /// <summary>
     /// The first four bytes of a cache file.
     /// </summary>
     static readonly byte[] Magic = "MNAV"u8.ToArray();
+
+    /// <summary>
+    /// What a polygon's entry in the height section holds (<see cref="WriteHeights"/>).
+    /// </summary>
+    enum HeightKind : byte
+    {
+        /// <summary>
+        /// No heights: the polygon lies on its plane.
+        /// </summary>
+        None,
+        /// <summary>
+        /// <see cref="HeightGrid.OnTerrain"/>.
+        /// </summary>
+        OnTerrain,
+        /// <summary>
+        /// <see cref="HeightGrid.OnTerrainTriangles"/>.
+        /// </summary>
+        OnTerrainTriangles,
+        /// <summary>
+        /// A packed grid: its box, step, size, lowest height, height per code step, then its codes.
+        /// </summary>
+        Grid,
+    }
 
     /// <summary>
     /// A cache in <paramref name="directory"/>; null: <see cref="LoadCaches.Root"/>'s <c>navmesh</c>.
@@ -180,30 +203,52 @@ public sealed class NavMeshCache
     }
 
     /// <summary>
-    /// The per-polygon height grids (null when the mesh has none).
+    /// The per-polygon heights (null when the mesh has none): the zone's sample count, then an entry per polygon, the grids' codes read into one
+    /// buffer for the zone.
     /// </summary>
     static HeightGrid?[]? ReadHeights(BinaryReader r, int count)
     {
         if (!r.ReadBoolean()) return null;
 
+        var codes = new ushort[r.ReadInt32()];
         var heights = new HeightGrid?[count];
+        int used = 0;
         for (int p = 0; p < count; p++)
         {
-            if (!r.ReadBoolean()) continue;
-
-            float x0 = r.ReadSingle();
-            float z0 = r.ReadSingle();
-            float step = r.ReadSingle();
-            int columns = r.ReadUInt16();
-            int rows = r.ReadUInt16();
-            var values = new float[columns * rows];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = r.ReadSingle();
-
-            heights[p] = columns == 0 ? HeightGrid.OnTerrain : new HeightGrid(x0, z0, step, columns, rows, values);
+            heights[p] = (HeightKind)r.ReadByte() switch
+            {
+                HeightKind.None => null,
+                HeightKind.OnTerrain => HeightGrid.OnTerrain,
+                HeightKind.OnTerrainTriangles => HeightGrid.OnTerrainTriangles,
+                HeightKind.Grid => ReadGrid(r, codes, ref used),
+                _ => throw new InvalidDataException("Unknown height entry."),
+            };
         }
 
         return heights;
+    }
+
+    /// <summary>
+    /// One packed grid, its codes read into <paramref name="codes"/> from <paramref name="used"/> (moved past them).
+    /// </summary>
+    static HeightGrid ReadGrid(BinaryReader r, ushort[] codes, ref int used)
+    {
+        float x0 = r.ReadSingle();
+        float z0 = r.ReadSingle();
+        float step = r.ReadSingle();
+        int columns = r.ReadUInt16();
+        int rows = r.ReadUInt16();
+        float low = r.ReadSingle();
+        float scale = r.ReadSingle();
+        int n = columns * rows;
+        if (n == 0 || n > codes.Length - used) throw new InvalidDataException("Height grid past the zone's samples.");
+
+        for (int i = 0; i < n; i++)
+            codes[used + i] = r.ReadUInt16();
+
+        var grid = HeightGrid.Packed(x0, z0, step, columns, rows, codes, used, low, scale);
+        used += n;
+        return grid;
     }
 
     /// <summary>
@@ -390,25 +435,39 @@ public sealed class NavMeshCache
     }
 
     /// <summary>
-    /// Writes the per-polygon height grids (a presence flag first).
+    /// Writes the per-polygon heights (<see cref="ReadHeights"/>): a presence flag, the zone's sample count, then an entry per polygon.
     /// </summary>
     static void WriteHeights(BinaryWriter w, HeightGrid?[]? heights)
     {
         w.Write(heights is not null);
         if (heights is null) return;
 
+        w.Write(HeightGrid.SampleCount(heights));
         foreach (var grid in heights)
-        {
-            w.Write(grid is not null);
-            if (grid is null) continue;
+            WriteGrid(w, grid);
+    }
 
-            w.Write(grid.X0);
-            w.Write(grid.Z0);
-            w.Write(grid.Step);
-            w.Write((ushort)grid.Columns);
-            w.Write((ushort)grid.Rows);
-            foreach (float v in grid.Values)
-                w.Write(v);
-        }
+    /// <summary>
+    /// Writes one polygon's height entry: its kind, and for a grid its box, step, size, lowest height, height per code step and codes.
+    /// </summary>
+    static void WriteGrid(BinaryWriter w, HeightGrid? grid)
+    {
+        var kind = grid is null ? HeightKind.None
+            : grid == HeightGrid.OnTerrain ? HeightKind.OnTerrain
+            : grid == HeightGrid.OnTerrainTriangles ? HeightKind.OnTerrainTriangles
+            : HeightKind.Grid;
+        w.Write((byte)kind);
+        if (kind != HeightKind.Grid) return;
+
+        var codes = grid!.Codes(out float low, out float scale);
+        w.Write(grid.X0);
+        w.Write(grid.Z0);
+        w.Write(grid.Step);
+        w.Write((ushort)grid.Columns);
+        w.Write((ushort)grid.Rows);
+        w.Write(low);
+        w.Write(scale);
+        foreach (ushort code in codes)
+            w.Write(code);
     }
 }

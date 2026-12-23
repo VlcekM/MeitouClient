@@ -73,6 +73,20 @@ public readonly record struct ViewWindow(float Scale, float OffsetX, float Offse
     }
 
     /// <summary>
+    /// The back axis for a ray through a jittered depth sample. Undo the projection shift in clip coordinates before any backend row flip.
+    /// </summary>
+    internal static Vector3 DepthBack(Matrix4x4 rotation, float tanX, float tanY, Vector2 pixels, int width, int height)
+    {
+        var back = Back(rotation, tanX, tanY);
+        if (pixels == Vector2.Zero) return back;
+
+        var tan = Tan(tanX, tanY);
+        var right = new Vector3(rotation.M11, rotation.M21, rotation.M31);
+        var up = new Vector3(rotation.M12, rotation.M22, rotation.M32);
+        return back + right * (2 * pixels.X * tan.X / width) + up * (2 * pixels.Y * tan.Y / height);
+    }
+
+    /// <summary>
     /// The vertical field of view of the tile (the vendor upscalers' camera).
     /// </summary>
     public static float FieldOfView(float fieldOfView) => 2 * MathF.Atan(MathF.Tan(fieldOfView * 0.5f) / Current.Scale);

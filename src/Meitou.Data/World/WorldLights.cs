@@ -112,6 +112,22 @@ public sealed record WorldLight(
     public string? ContainerId { get; init; }
 
     /// <summary>
+    /// The light of an open fire (<see cref="PlacedLight.OpenFire"/>): a campfire, a cooking pit, a torch. <see cref="Rule"/> stays the game's.
+    /// </summary>
+    public bool OpenFire { get; init; }
+
+    /// <summary>
+    /// The floor view's hold on a layout object's light, as on its meshes and flame (<see cref="PlacedEffect.Layout"/>); null for a building's own.
+    /// </summary>
+    public LayoutObjectView? Layout { get; init; }
+
+    /// <summary>
+    /// Where the building of a building's own light stands for the floor view, as for its flame (<see cref="PlacedEffect.Standing"/>); null for a
+    /// layout object's and where no one set it.
+    /// </summary>
+    public StandingView? Standing { get; init; }
+
+    /// <summary>
     /// The signature before <c>FloorAnchor</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public WorldLight(
@@ -213,41 +229,33 @@ public static class WorldLights
         if (building.Destroyed) return result;
 
         var b = building.Placement;
-        var state = FindState(levels, b);
+        var state = b.StateIn(levels);
         bool? powerOn = state is not null && state.Bools.TryGetValue("power on", out var on) ? on : null;
         var placed = new List<PlacedLight>();
         WorldObjectLayout.Building(db, building.Record, b.InstanceId, building.Position, b.Rotation, new BuildingState { Identity = b.Key }, placed);
-        foreach (var p in placed) result.Add(FromPlaced(p, interior: false, powerOn));
+        var standing = StandingView.Of(b, state, building.Position);
+        foreach (var p in placed) result.Add(FromPlaced(p, interior: false, powerOn) with { Standing = standing });
 
         // A standalone placement (the character editor's bar) has no state record; its layouts are named by the placement.
         if (layouts is null) return result;
 
-        AddLayout(db, layouts, building, b.LayoutName(state, exterior: true), exterior: true, result);
+        var floors = new Lazy<(int Bottom, int Top)>(() => BuildingEffects.FloorRange(db, building));
+        AddLayout(db, layouts, building, b.LayoutName(state, exterior: true), exterior: true, floors, result);
         if (includeInteriors && !b.WithoutInterior)
         {
             string interiorLayout = b.LayoutName(state, exterior: false);
-            AddLayout(db, layouts, building, interiorLayout, exterior: false, result);
+            AddLayout(db, layouts, building, interiorLayout, exterior: false, floors, result);
         }
 
         return result;
     }
 
     /// <summary>
-    /// The placement's state record (its <c>StateId</c> in the state zone's table), or null when it has none.
-    /// </summary>
-    static GameRecord? FindState(WorldLevelData levels, BuildingPlacement b)
-    {
-        if (b.StateId is null) return null;
-        if (!levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb)) return null;
-
-        return zoneDb.Find(b.StateId);
-    }
-
-    /// <summary>
     /// Adds the lights of <paramref name="building"/>'s layout named <paramref name="name"/> (interior or exterior), each piece placed with the
-    /// building; nothing when there is no such layout.
+    /// building and carrying the object's place in the floor view; nothing when there is no such layout.
     /// </summary>
-    static void AddLayout(GameDatabase db, BuildingLayouts layouts, ResolvedBuilding building, string name, bool exterior, List<WorldLight> result)
+    static void AddLayout(GameDatabase db, BuildingLayouts layouts, ResolvedBuilding building, string name, bool exterior,
+        Lazy<(int Bottom, int Top)> floors, List<WorldLight> result)
     {
         if (name.Length == 0 || layouts.Find(building.Record, name, exterior) is not { } layout) return;
 
@@ -258,10 +266,13 @@ public static class WorldLights
             string instanceId = $"{building.Placement.InstanceId}/{item.InstanceId}";
             var state = new BuildingState { Identity = $"{building.Placement.Key}/{item.InstanceId}" };
             WorldObjectLayout.Building(db, item.Building, instanceId, at, rotation, state, placed);
+            if (placed.Count == 0) continue;
+
+            var view = BuildingEffects.ViewOf(building.Placement, item, exterior, floors.Value);
             bool indoors = !exterior && IsIndoors(item.Building, true);
             foreach (var p in placed)
             {
-                var light = FromPlaced(p, interior: !exterior, powerOn: null, indoors: indoors);
+                var light = FromPlaced(p, interior: !exterior, powerOn: null, indoors: indoors) with { Layout = view };
                 bool ownFloor = !exterior && item.Building.GetReferences("interior").Count == 0;
                 result.Add(ownFloor ? light with { FloorAnchor = at } : light);
             }
@@ -283,7 +294,8 @@ public static class WorldLights
     {
         var rule = indoors ? WorldLightRule.WhenBuildingOn : WorldLightRule.Night;
         int floor = p.Holder.Type == FcsRecordType.BuildingPart ? p.Holder.GetInt("building floor") : 0;
-        return FromRecord(p.Light, p.Position, p.Direction, p.Power, rule, p.PlacementId, p.Owner.StringId, interior, floor, powerOn);
+        return FromRecord(p.Light, p.Position, p.Direction, p.Power, rule, p.PlacementId, p.Owner.StringId, interior, floor, powerOn)
+            with { OpenFire = p.OpenFire };
     }
 
     /// <summary>

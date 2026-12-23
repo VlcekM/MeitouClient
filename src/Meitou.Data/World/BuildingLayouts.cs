@@ -25,6 +25,13 @@ public sealed record LayoutItem(string InstanceId, GameRecord Building, Vector3 
 }
 
 /// <summary>
+/// The exterior layout names found per building string id, at one version of the <c>interiors.level</c> records.
+/// </summary>
+/// <param name="Version">The records' version (<see cref="GameDatabase.Version"/>) the names were found at.</param>
+/// <param name="ByBuilding">Building string id -> its exterior layout names, in the records' order.</param>
+sealed record ExteriorNameCache(int Version, System.Collections.Concurrent.ConcurrentDictionary<string, string[]> ByBuilding);
+
+/// <summary>
 /// Building layouts from <c>interiors.level</c> (docs/formats/zones.md, "Building layouts"): INSTANCE_COLLECTION records whose
 /// <c>associated building</c> names a BUILDING and whose name is what a GAMESTATE_BUILDING's <c>exterior layout name</c> /
 /// <c>interior layout name</c> refers to. Exterior layouts (<c>is exterior</c>, ids <c>EXT-&lt;building&gt;-&lt;name&gt;</c>) hold the
@@ -44,6 +51,10 @@ public sealed class BuildingLayouts
     /// (exterior, associated building) -> layouts of that building.
     /// </summary>
     readonly Dictionary<(bool Exterior, string Building), List<GameRecord>> _byBuilding = [];
+    /// <summary>
+    /// What <see cref="ExteriorNames"/> found so far, replaced as a whole when the records change (asked from several threads).
+    /// </summary>
+    ExteriorNameCache _exteriorNames = new(-1, new(StringComparer.Ordinal));
     /// <summary>
     /// The factions' building swaps (<see cref="UseSwaps(Gameplay.BuildingSwaps, IReadOnlyDictionary{string, string})"/>); null when off.
     /// </summary>
@@ -139,13 +150,30 @@ public sealed class BuildingLayouts
     IEnumerable<string> InteriorNames(string id) => _byBuilding.TryGetValue((false, id), out var list) ? list.Select(r => r.Name) : [];
 
     /// <summary>
-    /// The layout names of the <c>EXT-&lt;id&gt;-&lt;name&gt;</c> string ids of building <paramref name="id"/>.
+    /// The layout names of the <c>EXT-&lt;id&gt;-&lt;name&gt;</c> string ids of building <paramref name="id"/>, found once per building until the
+    /// records change (the search goes through every record of <c>interiors.level</c>, and the shop signs ask for every shop at each change of
+    /// the world's buildings).
     /// </summary>
-    IEnumerable<string> ExteriorNames(string id)
+    IReadOnlyList<string> ExteriorNames(string id)
+    {
+        if (_interiors is null) return [];
+
+        var found = _exteriorNames;
+        if (found.Version != _interiors.Version) _exteriorNames = found = new(_interiors.Version, new(StringComparer.Ordinal));
+
+        return found.ByBuilding.GetOrAdd(id, FindExteriorNames);
+    }
+
+    /// <summary>
+    /// The search behind <see cref="ExteriorNames"/>.
+    /// </summary>
+    string[] FindExteriorNames(string id)
     {
         string prefix = $"{ExteriorPrefix}{id}-";
 
-        return _interiors?.Records.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).Select(k => k[prefix.Length..]) ?? [];
+        return _interiors is null
+            ? []
+            : [.. _interiors.Records.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).Select(k => k[prefix.Length..])];
     }
 
     /// <summary>

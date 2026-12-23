@@ -8,6 +8,12 @@ namespace Meitou.Simulation.Replication;
 public sealed class WorldEventSend
 {
     /// <summary>
+    /// Scratch writer for encoding individual events on first use, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static WireWriter? s_event;
+
+    /// <summary>
     /// The events, oldest tick first.
     /// </summary>
     readonly WorldEvent[] _events;
@@ -84,7 +90,8 @@ public sealed class WorldEventSend
     {
         if (Volatile.Read(ref _encoded[index]) is { } done) return done;
 
-        using var writer = new WireWriter(64);
+        var writer = s_event ??= new WireWriter(64);
+        writer.Reset();
         WorldEventEncoder.Write(writer, _events[index], Tick, _assets);
         return Interlocked.CompareExchange(ref _encoded[index], writer.ToArray(), null) ?? _encoded[index]!;
     }

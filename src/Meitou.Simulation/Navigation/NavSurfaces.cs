@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meitou.Simulation.Navigation;
 
@@ -35,14 +38,39 @@ public sealed class NavSurfaces
     /// </summary>
     readonly int _columns, _rows;
     /// <summary>
-    /// The triangle indices whose box meets each grid cell (row-major: z x columns + x).
+    /// First entry in <see cref="_cellTris"/> for each grid cell (row-major: z x columns + x), plus a trailing sentinel; empty when no triangles.
     /// </summary>
-    readonly int[][] _cells;
+    readonly int[] _cellOffsets;
+    /// <summary>
+    /// Flat triangle indices whose box meets each grid cell, sliced by <see cref="_cellOffsets"/>.
+    /// </summary>
+    readonly int[] _cellTris;
 
     /// <summary>
-    /// Each triangle's box, so most of a cell's triangles are passed over without the exact tests.
+    /// Per-cell-entry contiguous AABB minimum X aligned with <see cref="_cellTris"/> for SIMD culling in <see cref="TryNear"/> and
+    /// <see cref="Covers"/>.
     /// </summary>
-    readonly Box[] _boxes;
+    readonly float[] _cellX0;
+    /// <summary>
+    /// Per-cell-entry contiguous AABB maximum X aligned with <see cref="_cellTris"/>.
+    /// </summary>
+    readonly float[] _cellX1;
+    /// <summary>
+    /// Per-cell-entry contiguous AABB minimum Y aligned with <see cref="_cellTris"/>.
+    /// </summary>
+    readonly float[] _cellY0;
+    /// <summary>
+    /// Per-cell-entry contiguous AABB maximum Y aligned with <see cref="_cellTris"/>.
+    /// </summary>
+    readonly float[] _cellY1;
+    /// <summary>
+    /// Per-cell-entry contiguous AABB minimum Z aligned with <see cref="_cellTris"/>.
+    /// </summary>
+    readonly float[] _cellZ0;
+    /// <summary>
+    /// Per-cell-entry contiguous AABB maximum Z aligned with <see cref="_cellTris"/>.
+    /// </summary>
+    readonly float[] _cellZ1;
 
     /// <summary>
     /// A triangle's bounds on each axis.
@@ -55,10 +83,12 @@ public sealed class NavSurfaces
     public NavSurfaces(Vector3[] corners)
     {
         Corners = corners;
-        if (corners.Length == 0)
+        int triCount = corners.Length / 3;
+        if (triCount == 0)
         {
-            _cells = [];
-            _boxes = [];
+            _cellOffsets = [];
+            _cellTris = [];
+            _cellX0 = _cellX1 = _cellY0 = _cellY1 = _cellZ0 = _cellZ1 = [];
             return;
         }
 
@@ -73,47 +103,72 @@ public sealed class NavSurfaces
         _min = lo;
         _columns = (int)((hi.X - lo.X) / Cell) + 1;
         _rows = (int)((hi.Y - lo.Y) / Cell) + 1;
-        var lists = new List<int>?[_columns * _rows];
-        _boxes = new Box[corners.Length / 3];
-        for (int t = 0; t < corners.Length / 3; t++)
+        int cellCount = _columns * _rows;
+        var counts = new int[cellCount];
+        var boxes = new Box[triCount];
+        for (int t = 0; t < triCount; t++)
         {
             var a = corners[t * 3];
             var b = corners[t * 3 + 1];
             var c = corners[t * 3 + 2];
-            _boxes[t] = new Box(
+            var box = new Box(
                 MathF.Min(a.X, MathF.Min(b.X, c.X)), MathF.Max(a.X, MathF.Max(b.X, c.X)),
                 MathF.Min(a.Y, MathF.Min(b.Y, c.Y)), MathF.Max(a.Y, MathF.Max(b.Y, c.Y)),
                 MathF.Min(a.Z, MathF.Min(b.Z, c.Z)), MathF.Max(a.Z, MathF.Max(b.Z, c.Z)));
-            var (x0, x1, z0, z1) = Range(t);
+            boxes[t] = box;
+            int x0 = Col(box.X0), x1 = Col(box.X1);
+            int z0 = Row(box.Z0), z1 = Row(box.Z1);
             for (int z = z0; z <= z1; z++)
             {
-                for (int x = x0; x <= x1; x++)
-                    (lists[z * _columns + x] ??= []).Add(t);
+                int row = z * _columns;
+                for (int x = x0; x <= x1; x++) counts[row + x]++;
             }
         }
 
-        _cells = [.. lists.Select(l => l is null ? [] : l.ToArray())];
+        _cellOffsets = new int[cellCount + 1];
+        int total = 0;
+        for (int i = 0; i < cellCount; i++)
+        {
+            _cellOffsets[i] = total;
+            total += counts[i];
+            counts[i] = _cellOffsets[i];
+        }
+
+        _cellOffsets[cellCount] = total;
+        _cellTris = new int[total];
+        _cellX0 = new float[total];
+        _cellX1 = new float[total];
+        _cellY0 = new float[total];
+        _cellY1 = new float[total];
+        _cellZ0 = new float[total];
+        _cellZ1 = new float[total];
+        for (int t = 0; t < triCount; t++)
+        {
+            ref readonly var box = ref boxes[t];
+            int x0 = Col(box.X0), x1 = Col(box.X1);
+            int z0 = Row(box.Z0), z1 = Row(box.Z1);
+            for (int z = z0; z <= z1; z++)
+            {
+                int row = z * _columns;
+                for (int x = x0; x <= x1; x++)
+                {
+                    int at = counts[row + x]++;
+                    _cellTris[at] = t;
+                    _cellX0[at] = box.X0;
+                    _cellX1[at] = box.X1;
+                    _cellY0[at] = box.Y0;
+                    _cellY1[at] = box.Y1;
+                    _cellZ0[at] = box.Z0;
+                    _cellZ1[at] = box.Z1;
+                }
+            }
+        }
     }
 
     /// <summary>
     /// The number of triangles.
     /// </summary>
     public int TriangleCount => Corners.Length / 3;
-
-    /// <summary>
-    /// The grid columns and rows triangle <paramref name="t"/>'s plan bounds cover.
-    /// </summary>
-    (int X0, int X1, int Z0, int Z1) Range(int t)
-    {
-        var a = Corners[t * 3];
-        var b = Corners[t * 3 + 1];
-        var c = Corners[t * 3 + 2];
-        return (
-            Col(MathF.Min(a.X, MathF.Min(b.X, c.X))),
-            Col(MathF.Max(a.X, MathF.Max(b.X, c.X))),
-            Row(MathF.Min(a.Z, MathF.Min(b.Z, c.Z))),
-            Row(MathF.Max(a.Z, MathF.Max(b.Z, c.Z))));
-    }
 
     /// <summary>
     /// The grid column of world X <paramref name="x"/>, clamped into the grid.
@@ -138,7 +193,7 @@ public sealed class NavSurfaces
     {
         height = y;
         beside = false;
-        if (_cells.Length == 0) return false;
+        if (_cellTris.Length == 0) return false;
 
         float best = range;
         float bestEdge = range;
@@ -149,39 +204,79 @@ public sealed class NavSurfaces
         int x1 = Math.Min(_columns - 1, (int)MathF.Floor((x + EdgeReach - _min.X) / Cell));
         int z0 = Math.Max(0, (int)MathF.Floor((z - EdgeReach - _min.Y) / Cell));
         int z1 = Math.Min(_rows - 1, (int)MathF.Floor((z + EdgeReach - _min.Y) / Cell));
+        ref float rX0 = ref MemoryMarshal.GetArrayDataReference(_cellX0);
+        ref float rX1 = ref MemoryMarshal.GetArrayDataReference(_cellX1);
+        ref float rY0 = ref MemoryMarshal.GetArrayDataReference(_cellY0);
+        ref float rY1 = ref MemoryMarshal.GetArrayDataReference(_cellY1);
+        ref float rZ0 = ref MemoryMarshal.GetArrayDataReference(_cellZ0);
+        ref float rZ1 = ref MemoryMarshal.GetArrayDataReference(_cellZ1);
+        float xPlus = x + EdgeReach, xMinus = x - EdgeReach;
+        float zPlus = z + EdgeReach, zMinus = z - EdgeReach;
         for (int cz = z0; cz <= z1; cz++)
         {
             for (int cx = x0; cx <= x1; cx++)
             {
-                foreach (int t in _cells[cz * _columns + cx])
+                int cell = cz * _columns + cx;
+                int i = _cellOffsets[cell], end = _cellOffsets[cell + 1];
+
+                if (Vector256.IsHardwareAccelerated)
                 {
-                    // Neither over the triangle nor within EdgeReach of it, or its heights all farther from y than what would still count.
-                    ref readonly var box = ref _boxes[t];
+                    var vxPlus = Vector256.Create(xPlus);
+                    var vxMinus = Vector256.Create(xMinus);
+                    var vzPlus = Vector256.Create(zPlus);
+                    var vzMinus = Vector256.Create(zMinus);
+                    for (; i + 8 <= end; i += 8)
+                    {
+                        float reachY = MathF.Max(best, bestEdge);
+                        var vyHi = Vector256.Create(y + reachY);
+                        var vyLo = Vector256.Create(y - reachY);
+                        var pass = Vector256.GreaterThanOrEqual(vxPlus, Vector256.LoadUnsafe(ref rX0, (nuint)i))
+                            & Vector256.LessThanOrEqual(vxMinus, Vector256.LoadUnsafe(ref rX1, (nuint)i))
+                            & Vector256.GreaterThanOrEqual(vzPlus, Vector256.LoadUnsafe(ref rZ0, (nuint)i))
+                            & Vector256.LessThanOrEqual(vzMinus, Vector256.LoadUnsafe(ref rZ1, (nuint)i))
+                            & Vector256.LessThanOrEqual(Vector256.LoadUnsafe(ref rY0, (nuint)i), vyHi)
+                            & Vector256.GreaterThanOrEqual(Vector256.LoadUnsafe(ref rY1, (nuint)i), vyLo);
+                        for (uint mask = Vector256.ExtractMostSignificantBits(pass); mask != 0; mask &= mask - 1)
+                        {
+                            int idx = i + BitOperations.TrailingZeroCount(mask);
+                            TestNearTriangle(idx, x, z, y, ref best, ref height, ref found, ref bestEdge, ref edgeHeight, ref foundEdge);
+                        }
+                    }
+                }
+                else if (Vector128.IsHardwareAccelerated)
+                {
+                    var vxPlus = Vector128.Create(xPlus);
+                    var vxMinus = Vector128.Create(xMinus);
+                    var vzPlus = Vector128.Create(zPlus);
+                    var vzMinus = Vector128.Create(zMinus);
+                    for (; i + 4 <= end; i += 4)
+                    {
+                        float reachY = MathF.Max(best, bestEdge);
+                        var vyHi = Vector128.Create(y + reachY);
+                        var vyLo = Vector128.Create(y - reachY);
+                        var pass = Vector128.GreaterThanOrEqual(vxPlus, Vector128.LoadUnsafe(ref rX0, (nuint)i))
+                            & Vector128.LessThanOrEqual(vxMinus, Vector128.LoadUnsafe(ref rX1, (nuint)i))
+                            & Vector128.GreaterThanOrEqual(vzPlus, Vector128.LoadUnsafe(ref rZ0, (nuint)i))
+                            & Vector128.LessThanOrEqual(vzMinus, Vector128.LoadUnsafe(ref rZ1, (nuint)i))
+                            & Vector128.LessThanOrEqual(Vector128.LoadUnsafe(ref rY0, (nuint)i), vyHi)
+                            & Vector128.GreaterThanOrEqual(Vector128.LoadUnsafe(ref rY1, (nuint)i), vyLo);
+                        for (uint mask = Vector128.ExtractMostSignificantBits(pass); mask != 0; mask &= mask - 1)
+                        {
+                            int idx = i + BitOperations.TrailingZeroCount(mask);
+                            TestNearTriangle(idx, x, z, y, ref best, ref height, ref found, ref bestEdge, ref edgeHeight, ref foundEdge);
+                        }
+                    }
+                }
+
+                for (; i < end; i++)
+                {
+                    // The vector lanes' tests, complemented: every triangle passes or fails the box alike on any CPU and at any index.
                     float reachY = MathF.Max(best, bestEdge);
-                    if (x < box.X0 - EdgeReach || x > box.X1 + EdgeReach || z < box.Z0 - EdgeReach || z > box.Z1 + EdgeReach
-                        || box.Y0 - y > reachY || y - box.Y1 > reachY)
+                    if (xPlus < _cellX0[i] || xMinus > _cellX1[i] || zPlus < _cellZ0[i] || zMinus > _cellZ1[i]
+                        || _cellY0[i] > y + reachY || _cellY1[i] < y - reachY)
                         continue;
 
-                    var a = Corners[t * 3];
-                    var b = Corners[t * 3 + 1];
-                    var c = Corners[t * 3 + 2];
-                    if (NavGeometry.Barycentric(x, z, a, b, c, out float l1, out float l2, out float l3) && l1 >= -1e-4f
-                        && l2 >= -1e-4f && l3 >= -1e-4f)
-                    {
-                        float h = l1 * a.Y + l2 * b.Y + l3 * c.Y;
-                        float d = MathF.Abs(h - y);
-                        if (d > best) continue;
-
-                        best = d;
-                        height = h;
-                        found = true;
-                    }
-                    else if (EdgeHeight(a, b, c, x, z, out float reach) is { } e && MathF.Abs(e - y) + reach <= bestEdge)
-                    {
-                        bestEdge = MathF.Abs(e - y) + reach;
-                        edgeHeight = e;
-                        foundEdge = true;
-                    }
+                    TestNearTriangle(i, x, z, y, ref best, ref height, ref found, ref bestEdge, ref edgeHeight, ref foundEdge);
                 }
             }
         }
@@ -192,26 +287,116 @@ public sealed class NavSurfaces
     }
 
     /// <summary>
+    /// Evaluates triangle entry <paramref name="idx"/> in <see cref="_cellTris"/> for <see cref="TryNear(float, float, float, float, out float, out bool)"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void TestNearTriangle(int idx, float x, float z, float y, ref float best, ref float height, ref bool found,
+        ref float bestEdge, ref float edgeHeight, ref bool foundEdge)
+    {
+        float reachY = MathF.Max(best, bestEdge);
+        if (_cellY0[idx] - y > reachY || y - _cellY1[idx] > reachY) return;
+
+        int t = _cellTris[idx];
+        var a = Corners[t * 3];
+        var b = Corners[t * 3 + 1];
+        var c = Corners[t * 3 + 2];
+        if (NavGeometry.Barycentric(x, z, a, b, c, out float l1, out float l2, out float l3) && l1 >= -1e-4f
+            && l2 >= -1e-4f && l3 >= -1e-4f)
+        {
+            float h = l1 * a.Y + l2 * b.Y + l3 * c.Y;
+            float d = MathF.Abs(h - y);
+            if (d > best) return;
+
+            best = d;
+            height = h;
+            found = true;
+        }
+        else if (EdgeHeight(a, b, c, x, z, out float reach) is { } e && MathF.Abs(e - y) + reach <= bestEdge)
+        {
+            bestEdge = MathF.Abs(e - y) + reach;
+            edgeHeight = e;
+            foundEdge = true;
+        }
+    }
+
+    /// <summary>
     /// Whether a surface lies under (x, z) itself, not only beside it, at a height within <paramref name="range"/> of <paramref name="y"/>.
     /// </summary>
     internal bool Covers(float x, float z, float y, float range)
     {
-        if (_cells.Length == 0) return false;
+        if (_cellTris.Length == 0) return false;
 
-        foreach (int t in _cells[Row(z) * _columns + Col(x)])
+        int cell = Row(z) * _columns + Col(x);
+        int i = _cellOffsets[cell], end = _cellOffsets[cell + 1];
+        ref float rX0 = ref MemoryMarshal.GetArrayDataReference(_cellX0);
+        ref float rX1 = ref MemoryMarshal.GetArrayDataReference(_cellX1);
+        ref float rY0 = ref MemoryMarshal.GetArrayDataReference(_cellY0);
+        ref float rY1 = ref MemoryMarshal.GetArrayDataReference(_cellY1);
+        ref float rZ0 = ref MemoryMarshal.GetArrayDataReference(_cellZ0);
+        ref float rZ1 = ref MemoryMarshal.GetArrayDataReference(_cellZ1);
+
+        if (Vector256.IsHardwareAccelerated)
         {
-            ref readonly var box = ref _boxes[t];
-            if (x < box.X0 || x > box.X1 || z < box.Z0 || z > box.Z1 || box.Y0 - y > range || y - box.Y1 > range) continue;
+            var vx = Vector256.Create(x);
+            var vz = Vector256.Create(z);
+            var vyHi = Vector256.Create(y + range);
+            var vyLo = Vector256.Create(y - range);
+            for (; i + 8 <= end; i += 8)
+            {
+                var pass = Vector256.GreaterThanOrEqual(vx, Vector256.LoadUnsafe(ref rX0, (nuint)i))
+                    & Vector256.LessThanOrEqual(vx, Vector256.LoadUnsafe(ref rX1, (nuint)i))
+                    & Vector256.GreaterThanOrEqual(vz, Vector256.LoadUnsafe(ref rZ0, (nuint)i))
+                    & Vector256.LessThanOrEqual(vz, Vector256.LoadUnsafe(ref rZ1, (nuint)i))
+                    & Vector256.LessThanOrEqual(Vector256.LoadUnsafe(ref rY0, (nuint)i), vyHi)
+                    & Vector256.GreaterThanOrEqual(Vector256.LoadUnsafe(ref rY1, (nuint)i), vyLo);
+                for (uint mask = Vector256.ExtractMostSignificantBits(pass); mask != 0; mask &= mask - 1)
+                {
+                    if (CoversTriangle(_cellTris[i + BitOperations.TrailingZeroCount(mask)], x, z, y, range)) return true;
+                }
+            }
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            var vx = Vector128.Create(x);
+            var vz = Vector128.Create(z);
+            var vyHi = Vector128.Create(y + range);
+            var vyLo = Vector128.Create(y - range);
+            for (; i + 4 <= end; i += 4)
+            {
+                var pass = Vector128.GreaterThanOrEqual(vx, Vector128.LoadUnsafe(ref rX0, (nuint)i))
+                    & Vector128.LessThanOrEqual(vx, Vector128.LoadUnsafe(ref rX1, (nuint)i))
+                    & Vector128.GreaterThanOrEqual(vz, Vector128.LoadUnsafe(ref rZ0, (nuint)i))
+                    & Vector128.LessThanOrEqual(vz, Vector128.LoadUnsafe(ref rZ1, (nuint)i))
+                    & Vector128.LessThanOrEqual(Vector128.LoadUnsafe(ref rY0, (nuint)i), vyHi)
+                    & Vector128.GreaterThanOrEqual(Vector128.LoadUnsafe(ref rY1, (nuint)i), vyLo);
+                for (uint mask = Vector128.ExtractMostSignificantBits(pass); mask != 0; mask &= mask - 1)
+                {
+                    if (CoversTriangle(_cellTris[i + BitOperations.TrailingZeroCount(mask)], x, z, y, range)) return true;
+                }
+            }
+        }
 
-            var a = Corners[t * 3];
-            var b = Corners[t * 3 + 1];
-            var c = Corners[t * 3 + 2];
-            if (!NavGeometry.Barycentric(x, z, a, b, c, out float l1, out float l2, out float l3)) continue;
-            if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
-            if (MathF.Abs(l1 * a.Y + l2 * b.Y + l3 * c.Y - y) <= range) return true;
+        for (; i < end; i++)
+        {
+            if (x < _cellX0[i] || x > _cellX1[i] || z < _cellZ0[i] || z > _cellZ1[i] || _cellY0[i] > y + range || _cellY1[i] < y - range) continue;
+            if (CoversTriangle(_cellTris[i], x, z, y, range)) return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Exact barycentric cover check for triangle <paramref name="t"/> in <see cref="Covers"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool CoversTriangle(int t, float x, float z, float y, float range)
+    {
+        var a = Corners[t * 3];
+        var b = Corners[t * 3 + 1];
+        var c = Corners[t * 3 + 2];
+        if (!NavGeometry.Barycentric(x, z, a, b, c, out float l1, out float l2, out float l3)) return false;
+        if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) return false;
+        return MathF.Abs(l1 * a.Y + l2 * b.Y + l3 * c.Y - y) <= range;
     }
 
     /// <summary>

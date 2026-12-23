@@ -101,7 +101,7 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         try
         {
             WorldFrame.Draw(host.Gpu, host.Scene, host.Camera, host.Render, width, height, EditorBarHour,
-                (float)(host.Session.Clock.GameSeconds / 600 % 1e4), host.WorldOptions.FogDistance);
+                host.FrameRunner.ShownGameTime(), host.WorldOptions.FogDistance);
         }
         finally
         {
@@ -310,7 +310,11 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         for (int i = 0; i < _editorCrowd.Count; i++)
         {
             var (look, at, yaw, clip) = _editorCrowd[i];
-            list.Add(new CharacterInstance(EditorCrowdKey + i, look, at, yaw, [new CharacterPose(clip, EditorClipTime(clip, now + i * 3.7f), 1)]));
+            var ik = EditorBar.SeatClips.Contains(clip) ? CharacterIkMode.None : CharacterIkMode.Full;
+            list.Add(new CharacterInstance(EditorCrowdKey + i, look, at, yaw, [new CharacterPose(clip, EditorClipTime(clip, now + i * 3.7f), 1)])
+            {
+                Ik = ik,
+            });
         }
     }
 

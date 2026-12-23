@@ -88,15 +88,15 @@ sealed class FurnitureUse(PlayerInterface player)
     }
 
     /// <summary>
-    /// The selected characters carrying someone.
+    /// The selected characters carrying someone, and the carriers of selected ones (<see cref="PlayerInterface.OrderTakers()"/>).
     /// </summary>
-    CharacterId[] Carriers() => [.. player.Selected().Where(c => !c.Carrying.IsNone).Select(c => c.Id)];
+    CharacterId[] Carriers() => [.. player.OrderTakers().Where(c => !c.Carrying.IsNone).Select(c => c.Id)];
 
     /// <summary>
     /// The selected characters carrying someone a cage takes: no animal. The original's cage rows give Put in (108) only when the carried
     /// character's animal test (vfunc <c>0x248</c>) is null, and no row at all for a carried animal (<c>FUN_1407a6bc0</c>, <b>Verified</b>; #1048).
     /// </summary>
-    CharacterId[] CageCarriers() => [.. player.Selected().Where(c => !c.Carrying.IsNone && !CarriesAnimal(c)).Select(c => c.Id)];
+    CharacterId[] CageCarriers() => [.. player.OrderTakers().Where(c => !c.Carrying.IsNone && !CarriesAnimal(c)).Select(c => c.Id)];
 
     /// <summary>
     /// Whether the one <paramref name="carrier"/> carries is an animal.
@@ -147,7 +147,7 @@ sealed class FurnitureUse(PlayerInterface player)
         var carriers = Carriers();
         var verbs = new List<(string Caption, Action Give)>
         {
-            player.Selected().LastOrDefault() is { } lead && !lead.Carrying.IsNone
+            player.OrderTakers().LastOrDefault() is { } lead && !lead.Carrying.IsNone
                 ? ("Put in Bed", () => PutIn(bed, carriers))
                 : ("Sleep", () => SleepIn(bed)),
         };
@@ -167,8 +167,8 @@ sealed class FurnitureUse(PlayerInterface player)
     #region Cages
 
     // Cages under the pointer (docs/game/ui-input.md "Context menu verbs", the cage rows; the cages are published as WorldSnapshot.Cages): a quick
-    // right click on an empty cage picks a locked one's lock, puts the carried captive in a free one (108) or gets the character in (107) (with Shift
-    // held; else the cage's menu opens on the press). Engine choice: the "Cage" title.
+    // right click on an empty cage puts the carried one in (108), else picks a locked one's lock or gets the character in (107) (with Shift held or
+    // where the cage's menu has no row; else that menu opens on the press). Engine choice: the "Cage" title.
     /// <summary>
     /// The cage under the pixel with the ray distance, when not hidden behind a wall: the nearest the ray meets on its record's collision, as a
     /// container is picked (<see cref="PickContainerAt"/>); one without collision, or above the shown floor of the building the player is in, cannot
@@ -217,7 +217,8 @@ sealed class FurnitureUse(PlayerInterface player)
     /// (285), Use Strength (286); unlocked, Put in (108) when a selected character carries someone, else Get in (107), or Set Free (110) when
     /// occupied. The player's own: Unlock (78) or Lock (77) by its lock, then Put in when empty and a selected character carries someone, Set Free
     /// when occupied (the release unlocks it). A carried animal gets no Put in, and its carrier no Get in (<see cref="CageCarriers"/>); on the
-    /// player's own empty cage its carrier's Lock or Unlock puts it in (<see cref="Simulation.Locks.DoorLockOrder"/>).
+    /// player's own empty cage its carrier's Lock or Unlock puts it in (<see cref="Simulation.Locks.DoorLockOrder"/>), on another faction's open one
+    /// the click itself (<see cref="CageClick"/>).
     /// </summary>
     /// <param name="clicked">The verbs give the orders of a quick right click (<see cref="Simulation.Player.OrderCommand.Clicked"/>).</param>
     internal List<(string Caption, Action Give)> CageVerbs(CageSpot cage, bool clicked = false)
@@ -258,14 +259,7 @@ sealed class FurnitureUse(PlayerInterface player)
         }
 
         var carriers = CageCarriers();
-        if (carriers.Length > 0)
-        {
-            verbs.Add(("Put in",
-                () => player.Say(new Simulation.Crime.PutInCageOrder(carriers)
-                {
-                    Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked,
-                })));
-        }
+        if (carriers.Length > 0) verbs.Add(("Put in", () => PutIn(cage, carriers, clicked)));
     }
 
     /// <summary>
@@ -295,13 +289,7 @@ sealed class FurnitureUse(PlayerInterface player)
 
         var carriers = CageCarriers();
         if (carriers.Length > 0)
-        {
-            verbs.Add(("Put in",
-                () => player.Say(new Simulation.Crime.PutInCageOrder(carriers)
-                {
-                    Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked,
-                })));
-        }
+            verbs.Add(("Put in", () => PutIn(cage, carriers, clicked)));
         else if (Carriers().Length == 0)
         {
             verbs.Add(("Get in", () => player.Say(new GetInCageOrder([], cage.Id) { Tick = player.Session.CommandTick, Clicked = clicked })));
@@ -320,8 +308,10 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// A right press on a cage (true, with a selection): its menu opens at once, whoever owns it and whether it is occupied, unless Shift is held
-    /// (<c>FUN_140800250</c>, <b>Verified</b>); with Shift, released quickly, the first of the cage's verbs while it is empty, held, its menu. An
-    /// occupied cage with occupant selection is pointed at as its occupant instead (<see cref="WorldPicking.PickWhereAt"/>).
+    /// (<c>FUN_140800250</c>, <b>Verified</b>); with Shift, released quickly, its quick order (<see cref="QuickCageOrder"/>), held, its menu. A cage
+    /// whose menu has no row (another faction's open one, for a character carrying an animal) opens none and takes the quick order, and the click
+    /// is the cage's even when that is none: it never walks to the ground behind it (<c>FUN_1407fc6e0</c>, <b>Verified</b>; #3408). An occupied cage
+    /// with occupant selection is pointed at as its occupant instead (<see cref="WorldPicking.PickWhereAt"/>).
     /// </summary>
     internal bool CageClick(Vector2 p)
     {
@@ -333,11 +323,29 @@ sealed class FurnitureUse(PlayerInterface player)
             return true;
         }
 
-        // The quick order is the cage's use (108 / 107 / 76), never the own cage's Lock or Unlock.
-        var clickedVerbs = CageVerbs(cage, clicked: true);
-        Action? quick = cage.Occupant.IsNone ? clickedVerbs.FirstOrDefault(v => v.Caption is not ("Lock" or "Unlock")).Give : null;
-        return player.ContextMenuWindow.ContextPressOn(p, at => CageMenu(cage, at), quick);
+        var quick = QuickCageOrder(cage);
+        if (!player.ContextMenuWindow.ContextPressOn(p, at => CageMenu(cage, at), quick)) quick?.Invoke();
+        return true;
     }
+
+    /// <summary>
+    /// The quick order of an empty cage, whoever owns it: Put in (108) while a selected character carries someone, an animal too and into a locked
+    /// cage too (<c>FUN_1407fc6e0</c> tests neither, and <c>FUN_1407f9e20</c> turns a carrier's order on a cage into 108, <b>Verified</b>), else the
+    /// first of the cage's verbs that is not the own cage's Lock or Unlock. Null for an occupied cage.
+    /// </summary>
+    Action? QuickCageOrder(CageSpot cage)
+    {
+        if (!cage.Occupant.IsNone) return null;
+        if (Carriers() is { Length: > 0 } carriers) return () => PutIn(cage, carriers, clicked: true);
+
+        return CageVerbs(cage, clicked: true).FirstOrDefault(v => v.Caption is not ("Lock" or "Unlock")).Give;
+    }
+
+    /// <summary>
+    /// <paramref name="carriers"/> put the ones they carry in <paramref name="cage"/>.
+    /// </summary>
+    void PutIn(CageSpot cage, CharacterId[] carriers, bool clicked) =>
+        player.Say(new Simulation.Crime.PutInCageOrder(carriers) { Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The cage's menu: its verbs, and for one the player built its site's (Repair 95, Dismantle 96, sorted in by order number as the original's
@@ -439,7 +447,8 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// A right press on a container (true, with a selection): released quickly, the open order, where Alt picks another faction's locked one (the sim
-    /// gives the hint without it); held, its context menu (<see cref="ContextMenuWindow.ContainerVerbs"/>).
+    /// gives the hint without it), or at a town's unlocked research bench the bench's own order (87, slot <c>0x418</c> <c>FUN_1402adde0</c>); held,
+    /// its context menu (<see cref="ContextMenuWindow.ContainerVerbs"/>).
     /// </summary>
     internal bool ContainerClick(Vector2 p, bool alt)
     {
@@ -449,8 +458,13 @@ sealed class FurnitureUse(PlayerInterface player)
         ContextMenuWindow.ContextMenu? ContainerMenu(Vector2 at) =>
             player.ContextMenuWindow.Menu(name, at, player.ContextMenuWindow.ContainerVerbs(container));
 
-        if (!player.ContextMenuWindow.ContextPressOn(p, ContainerMenu, () => player.ContextMenuWindow.OpenContainer(container.Id, alt)))
-            player.ContextMenuWindow.OpenContainer(container.Id, alt);
+        void Quick()
+        {
+            if (!container.Locked && player.TownMachines.IsBench(container)) player.TownMachines.UseBench(container, clicked: true);
+            else player.ContextMenuWindow.OpenContainer(container.Id, alt);
+        }
+
+        if (!player.ContextMenuWindow.ContextPressOn(p, ContainerMenu, Quick)) Quick();
 
         return true;
     }
@@ -483,7 +497,7 @@ sealed class FurnitureUse(PlayerInterface player)
     /// <summary>
     /// The door whose leaf's collision the ray meets nearest, where the leaf has slid to, if any and not hidden behind another wall; locked or not
     /// (the original's pick hits a door's collision, group 5, docs/game/ui-input.md "Building picking and selection"). One without collision cannot
-    /// be picked. A broken door counts only when it is the player's (it takes the repair order).
+    /// be picked. A broken door counts when the viewer's faction may repair it (its own, or a permanent ally's or coalition mate's in multiplayer).
     /// </summary>
     internal (DoorPick Door, bool Locked)? PickDoor(Vector2 pixel) => PickDoorAt(pixel)?.Pick;
 
@@ -503,7 +517,7 @@ sealed class FurnitureUse(PlayerInterface player)
             // A door missing from the published table is closed and unlocked. The leaf is where it has slid to (linear in the open amount: exact at
             // closed and open).
             var state = snapshot.Doors.GetValueOrDefault((door.Building, door.Door));
-            if (state.Broken && door.Owner != player.Viewer.Faction) continue;
+            if (state.Broken && !DiplomacySection.CanRepair(snapshot, door.Owner)) continue;
 
             var mesh = shapeOf(door.HostRecord, door.Door);
             if (mesh.Count == 0) continue;
@@ -564,7 +578,7 @@ sealed class FurnitureUse(PlayerInterface player)
     {
         if (player.SelectedIds().Count == 0 || PickDoor(p) is not { } pick) return false;
 
-        if (!player.InventoryWindows.PressShift && pick.Locked && pick.Door.Owner != player.Viewer.Faction
+        if (!player.InventoryWindows.PressShift && pick.Locked && !DoorBroken(pick.Door) && pick.Door.Owner != player.Viewer.Faction
             && player.ContextMenuWindow.Menu(Loc.Tr("Door"), p, player.ContextMenuWindow.DoorVerbs(pick)) is { } now)
         {
             player.ContextMenuWindow.OpenMenu = now;
@@ -904,18 +918,36 @@ sealed class FurnitureUse(PlayerInterface player)
     }
 
     /// <summary>
-    /// A rock as a selected building: its site is the natural site, so the machine window shows its output once it has been mined.
+    /// The site id for <paramref name="rock"/>: the existing zone-saved building's id when one already stands at the same spot (an original Kenshi
+    /// save's foliage building), else the natural rock id.
     /// </summary>
-    internal BuildingSelection.SelectedBuilding RockBuilding(ResourceNode rock) =>
-        new(player.Build.Services?.ShownName(rock.Record) ?? rock.Record, null, null, null, ProductionSystem.NaturalId(rock.Record, rock.Position),
-            ProductionSystem.NaturalId(rock.Record, rock.Position), rock.Position, null, Record: rock.Record);
+    string RockSiteId(ResourceNode rock)
+    {
+        foreach (var site in player.Session.CurrentSnapshot.Buildings)
+        {
+            if (site.Complete && !site.Destroyed
+                && ProductionSystem.MatchesRock(rock.Record, rock.Position, site.Record, site.Position))
+                return site.Id;
+        }
+        return ProductionSystem.NaturalId(rock.Record, rock.Position);
+    }
+
+    /// <summary>
+    /// A rock as a selected building: its site is the canonical rock site, so the machine window shows its output once it has been mined.
+    /// </summary>
+    internal BuildingSelection.SelectedBuilding RockBuilding(ResourceNode rock)
+    {
+        string site = RockSiteId(rock);
+        return new(player.Build.Services?.ShownName(rock.Record) ?? rock.Record, null, null, null, site,
+            site, rock.Position, null, Record: rock.Record);
+    }
 
     /// <summary>
     /// <paramref name="selection"/> mines <paramref name="rock"/>: an operate order, or with <paramref name="asJob"/> the operating job.
     /// </summary>
     void MineRock(IReadOnlyList<CharacterId> selection, ResourceNode rock, bool asJob, bool clicked = false)
     {
-        string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
+        string site = RockSiteId(rock);
         if (asJob)
             player.Say(new AddJob(selection, TaskType.OperateMachinery, site) { Tick = player.Session.CommandTick });
         else player.Say(new OperateOrder(selection, site) { Tick = player.Session.CommandTick, Clicked = clicked });
@@ -973,7 +1005,7 @@ sealed class FurnitureUse(PlayerInterface player)
             ("Mine", () => MineRock(selection, rock, false)),
             ("Add to jobs", () => MineRock(selection, rock, true)),
         };
-        string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
+        string site = RockSiteId(rock);
         if (player.Production.Machine(site) is not null) verbs.Add(("Loot", () => LootRock(site, rock)));
         return verbs;
     }

@@ -3,7 +3,8 @@ using System.Reflection;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// The build's Git tag and commit, from the assembly's metadata (written at build time).
+/// The build's Git tag and commit, written at build time: the tag into the assembly's metadata, the commit into the metadata when the build was
+/// given one (a release) and otherwise into a file beside the assembly, so that a new commit recompiles nothing (Meitou.Game.csproj).
 /// </summary>
 static class BuildVersion
 {
@@ -17,8 +18,22 @@ static class BuildVersion
     /// The build's Git tag; "untagged" for a build without one.
     /// </summary>
     public static string Tag => Metadata.GetValueOrDefault("GitTag") ?? "untagged";
+
     /// <summary>
     /// The build's Git commit; "unknown commit" without one.
     /// </summary>
-    public static string Commit => Metadata.GetValueOrDefault("GitCommit") ?? "unknown commit";
+    public static string Commit { get; } = Metadata.GetValueOrDefault("GitCommit") ?? ReadRevisionFile() ?? "unknown commit";
+
+    /// <summary>
+    /// The commit in the revision file beside the assembly; null without the file.
+    /// </summary>
+    static string? ReadRevisionFile()
+    {
+        string name = typeof(BuildVersion).Assembly.GetName().Name + ".revision";
+        string path = Path.Combine(AppContext.BaseDirectory, name);
+        if (!File.Exists(path)) return null;
+
+        string commit = File.ReadAllText(path).Trim();
+        return commit.Length == 0 ? null : commit;
+    }
 }

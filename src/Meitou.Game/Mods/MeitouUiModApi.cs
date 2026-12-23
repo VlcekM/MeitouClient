@@ -8,6 +8,58 @@ using Meitou.Simulation;
 namespace Meitou.Modding;
 
 /// <summary>
+/// Built-in tab of the native Meitou Overview window (<see cref="MeitouUiApi.AddOverviewTabButton"/>).
+/// Values match <c>Kenshi_OverviewWindow.layout</c>'s <c>TabsMain</c> indices.
+/// </summary>
+public enum MeitouOverviewTab
+{
+    /// <summary>
+    /// World Map tab (index 0).
+    /// </summary>
+    Map = 0,
+
+    /// <summary>
+    /// Faction relations and colours tab (index 1).
+    /// </summary>
+    Faction = 1,
+
+    /// <summary>
+    /// Research tech tree tab (index 2).
+    /// </summary>
+    Research = 2,
+
+    /// <summary>
+    /// Crafting tab (index 3).
+    /// </summary>
+    Crafting = 3,
+
+    /// <summary>
+    /// Squads management tab (index 4).
+    /// </summary>
+    Squads = 4,
+
+    /// <summary>
+    /// Dialogue log tab (index 5).
+    /// </summary>
+    Dialogue = 5,
+
+    /// <summary>
+    /// Squad AI settings tab (index 6).
+    /// </summary>
+    Ai = 6,
+
+    /// <summary>
+    /// Multiplayer Clan tab (index 7, shown when available).
+    /// </summary>
+    Clan = 7,
+
+    /// <summary>
+    /// Multiplayer Market tab (index 8, shown when available).
+    /// </summary>
+    Market = 8,
+}
+
+/// <summary>
 /// Inspector target for <see cref="MeitouUiApi.AddInspectorSection"/>.
 /// </summary>
 public enum MeitouInspectorTarget
@@ -21,6 +73,27 @@ public enum MeitouInspectorTarget
     /// Building / world-object inspector mode.
     /// </summary>
     Building,
+}
+
+/// <summary>
+/// The mouse button that clicked a widget this frame (<see cref="IMeitouCanvas.ImageButton"/>).
+/// </summary>
+public enum MeitouClick
+{
+    /// <summary>
+    /// No click.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// A left click: the release over the widget it was pressed on.
+    /// </summary>
+    Left,
+
+    /// <summary>
+    /// A right click: its press.
+    /// </summary>
+    Right,
 }
 
 /// <summary>
@@ -66,6 +139,25 @@ public sealed record MeitouDockOptions(
     /// Maximum logical height when <see cref="Resizable"/> is true.
     /// </summary>
     public float MaxHeight { get; init; } = 520f;
+
+    /// <summary>
+    /// Asked every frame whether the dock is bare (null: never): no plate behind it, and only the interactive widgets drawn in it take the pointer,
+    /// everywhere else clicks, drags and the wheel go to the world.
+    /// </summary>
+    public Func<bool>? Bare { get; init; }
+
+    /// <summary>
+    /// Asked every frame for the dock's size in logical 1x HUD units, in place of <see cref="Width"/>, <see cref="Height"/> and
+    /// <see cref="Resizable"/>; the dock stays at its anchor and grows away from it. Null (or a size not above 0): nothing to show, so the dock draws
+    /// nothing and takes no pointer. HUD Edit Mode shows a placeholder of <see cref="Placeholder"/>'s size then.
+    /// </summary>
+    public Func<MeitouHudContext, Vector2?>? Measure { get; init; }
+
+    /// <summary>
+    /// The size of the placeholder (see <see cref="Measure"/>) now, for a dock whose shape an option of the player's changes; null:
+    /// <see cref="Width"/> x <see cref="Height"/>.
+    /// </summary>
+    public Func<Vector2>? Placeholder { get; init; }
 
     /// <summary>
     /// Optional customization controls shown near this dock while HUD Edit Mode is active.
@@ -152,7 +244,7 @@ public sealed class MeitouDockOption
 /// <param name="Height">Logical height.</param>
 /// <param name="Draggable">Whether the user can drag the window by its header.</param>
 /// <param name="Closable">Whether the window shows a close button and closes on Escape.</param>
-/// <param name="HoldPause">Whether opening this panel pauses the simulation.</param>
+/// <param name="HoldPause">Whether the simulation is paused while this panel is open (not in a multiplayer client).</param>
 public sealed record MeitouPanelOptions(
     string Title,
     float Width = 420f,
@@ -186,7 +278,8 @@ public sealed record MeitouHudContext(
 public interface IMeitouCanvas
 {
     /// <summary>
-    /// Current logical-to-pixel scale factor.
+    /// Pixels per logical unit here, the dock's own scale included: rectangles and positions are framebuffer pixels, text sizes, radii and border
+    /// widths logical units.
     /// </summary>
     float Scale { get; }
 
@@ -279,6 +372,43 @@ public interface IMeitouCanvas
     /// Sets a hover tooltip when the pointer is inside <paramref name="rect"/>.
     /// </summary>
     void Tooltip(UiRect rect, string text);
+
+    // The members below have default bodies, so a mod's own implementation of the interface built before them still loads.
+
+    /// <summary>
+    /// Draws a rectangle of <paramref name="colour"/> (RGBA, <c>0..1</c>) with rounded corners and an inner border.
+    /// </summary>
+    void Fill(UiRect rect, Vector4 colour, float radius = 0f, Vector4? border = null, float borderWidth = 1f) { }
+
+    /// <summary>
+    /// Draws a meter filled with <paramref name="colour"/> to <paramref name="fraction"/> (<c>0..1</c>, moving smoothly) in the look of the HUD's clean
+    /// bars; <paramref name="back"/> is its track (null: the clean bars').
+    /// </summary>
+    void Bar(string id, UiRect rect, float fraction, Vector4 colour, Vector4? back = null, float radius = -1f) { }
+
+    /// <summary>
+    /// Draws the PNG <paramref name="file"/> of the mod (a path relative to its folder, never outside it), stretched to <paramref name="rect"/>, its
+    /// colours times <paramref name="tint"/>. A file that cannot be shown is logged once and draws nothing.
+    /// </summary>
+    void Image(string file, UiRect rect, Vector4? tint = null) { }
+
+    /// <summary>
+    /// Draws an <see cref="Image"/> as a button with no plate: a dark rounded backing shows behind it under the pointer, and a disabled one is
+    /// dimmed. Answers the click of this frame; presses on it, also disabled, never reach the world.
+    /// </summary>
+    MeitouClick ImageButton(string id, UiRect rect, string file, bool disabled = false, Vector4? tint = null, string? tooltip = null) =>
+        MeitouClick.None;
+
+    /// <summary>
+    /// The width in pixels <see cref="Text"/> draws <paramref name="text"/> with.
+    /// </summary>
+    float MeasureText(string text, float size = 12f, bool uppercase = false) => 0f;
+
+    /// <summary>
+    /// <paramref name="text"/> cut to <paramref name="width"/> pixels with an ellipsis, as <see cref="Text"/> draws it (upper case with
+    /// <paramref name="uppercase"/>).
+    /// </summary>
+    string FitText(string text, float width, float size = 12f, bool uppercase = false) => text;
 }
 
 /// <summary>
@@ -293,19 +423,49 @@ public sealed class MeitouUiApi
     readonly string _modId;
 
     /// <summary>
+    /// The interface the mods share, for <see cref="Active"/> and <see cref="IsHudDockShown"/>.
+    /// </summary>
+    readonly ModInterfaceHub _hub;
+
+    /// <summary>
     /// Backing registry storing pending registrations until committed to <see cref="ModHudHost"/>.
     /// </summary>
     internal readonly List<Action<ModHudHost>> Pending = [];
 
     /// <summary>
-    /// Creates a mod-scoped Meitou UI API surface for <paramref name="modId"/>.
+    /// Creates a mod-scoped Meitou UI API surface for <paramref name="modId"/>, whose images lie in <paramref name="folder"/>.
     /// </summary>
-    internal MeitouUiApi(string modId) => _modId = modId;
+    internal MeitouUiApi(string modId, string folder, ModInterfaceHub hub)
+    {
+        _modId = modId;
+        _hub = hub;
+        Pending.Add(h => h.SetImageFolder(modId, folder));
+    }
+
+    /// <summary>
+    /// Whether the Meitou UI is the interface style in use now: false in the Faithful one, before the interface is made, without one, and off the
+    /// host's thread.
+    /// </summary>
+    public bool Active => _hub.HostIfAny(_modId)?.MeitouUiActive ?? false;
+
+    /// <summary>
+    /// Whether this mod's HUD dock <paramref name="id"/> is part of the HUD now: the Meitou UI is <see cref="Active"/>, and the dock is registered,
+    /// not hidden by the player in HUD Edit Mode and not switched off by a fault. True also while its <see cref="MeitouDockOptions.Measure"/> has
+    /// nothing to show, and while a menu, a window or build mode covers or replaces the HUD.
+    /// </summary>
+    public bool IsHudDockShown(string id) => _hub.HostIfAny(_modId)?.IsHudDockShown(ModHudHost.DockId(_modId, id)) ?? false;
 
     /// <summary>
     /// Registers a custom floating HUD dock automatically enrolled in user HUD Edit Mode.
     /// </summary>
     public void AddHudDock(string id, MeitouDockOptions options, Action<MeitouHudContext, IMeitouCanvas> draw) =>
+        AddHudDock(id, options, (ctx, canvas, _) => draw(ctx, canvas));
+
+    /// <summary>
+    /// Registers a custom floating HUD dock automatically enrolled in user HUD Edit Mode, whose <paramref name="draw"/> also gets the dock's
+    /// rectangle, in the framebuffer pixels the canvas takes.
+    /// </summary>
+    public void AddHudDock(string id, MeitouDockOptions options, Action<MeitouHudContext, IMeitouCanvas, UiRect> draw) =>
         Pending.Add(h => h.RegisterDock(_modId, id, options, draw));
 
     /// <summary>
@@ -352,6 +512,20 @@ public sealed class MeitouUiApi
         Pending.Add(h => h.RegisterFieldAction(_modId, id, label, isActive, onClick, tooltip));
 
     /// <summary>
+    /// Registers a toolbar button shown at the top of the named Overview tab (<see cref="MeitouOverviewTab"/>) in Meitou UI.
+    /// Multiple mods' buttons stack left to right sorted by <paramref name="order"/>; the toolbar strip is omitted when no visible
+    /// button is registered for the active tab.
+    /// </summary>
+    public void AddOverviewTabButton(MeitouOverviewTab tab, string id, string label,
+        Func<MeitouHudContext, bool>? isActive, Action<MeitouHudContext> onClick,
+        string? tooltip = null, int order = 0, Func<MeitouHudContext, bool>? isVisible = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(onClick);
+        Pending.Add(h => h.RegisterOverviewTabButton(_modId, tab, id, label, isActive, onClick, tooltip, order, isVisible));
+    }
+
+    /// <summary>
     /// Registers a custom overlay drawn over each squad portrait tile.
     /// </summary>
     public void AddPortraitOverlay(Action<MeitouHudContext, CharacterSnapshot, IMeitouCanvas, UiRect> draw) =>
@@ -385,14 +559,31 @@ public sealed class MeitouUiApi
 }
 
 /// <summary>
-/// Adapter implementing <see cref="IMeitouCanvas"/> over <see cref="KitCanvas"/> with mod-scoped widget IDs.
+/// Adapter implementing <see cref="IMeitouCanvas"/> over <see cref="KitCanvas"/> with mod-scoped widget IDs and the mods' <paramref name="images"/>.
 /// </summary>
-internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
+internal sealed class ModKitCanvasAdapter(KitCanvas canvas, ModImages images) : IMeitouCanvas
 {
+    /// <summary>
+    /// The mod whose callback draws now, whose folder its images come from.
+    /// </summary>
+    string _modId = "";
+
     /// <summary>
     /// Scope hash for the currently executing mod callback.
     /// </summary>
-    public uint Scope { get; set; }
+    uint _scope;
+
+    /// <summary>
+    /// Whether each interactive widget drawn registers its rectangle as a HUD hit area, so the pointer's presses reach it: set while a seam
+    /// draws outside every dock's own hit area (the utility pills, above the Command Dock, and a <see cref="MeitouDockOptions.Bare"/> dock), where
+    /// a press would otherwise go to the world.
+    /// </summary>
+    public bool RegistersHitAreas { get; set; }
+
+    /// <summary>
+    /// Starts a callback of mod <paramref name="modId"/> whose widget ids are kept apart by <paramref name="scope"/>.
+    /// </summary>
+    public void Enter(string modId, uint scope) => (_modId, _scope) = (modId, scope);
 
     /// <inheritdoc />
     public float Scale => canvas.Scale;
@@ -414,7 +605,42 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
 
     /// <inheritdoc />
     public float Text(string text, float x, float y, float size = 12f, Vector4? colour = null, bool uppercase = false) =>
-        canvas.Renderer.DrawText(text, x, y, size * canvas.Scale, colour ?? canvas.Tokens.Main, uppercase ? 0.5f * canvas.Scale : 0f, uppercase);
+        canvas.Renderer.DrawText(text, x, y, size * canvas.Scale, colour ?? canvas.Tokens.Main, LetterSpacing(uppercase), uppercase);
+
+    /// <inheritdoc />
+    public float MeasureText(string text, float size = 12f, bool uppercase = false) =>
+        canvas.Renderer.MeasureText(text, size * canvas.Scale, LetterSpacing(uppercase), uppercase);
+
+    /// <inheritdoc />
+    public string FitText(string text, float width, float size = 12f, bool uppercase = false) =>
+        canvas.Renderer.FitText(text, width, size * canvas.Scale, LetterSpacing(uppercase), uppercase);
+
+    /// <summary>
+    /// The pixels between the letters of <see cref="Text"/>.
+    /// </summary>
+    float LetterSpacing(bool uppercase) => uppercase ? 0.5f * canvas.Scale : 0f;
+
+    /// <inheritdoc />
+    public void Fill(UiRect rect, Vector4 colour, float radius = 0f, Vector4? border = null, float borderWidth = 1f) =>
+        canvas.Renderer.Rect(rect, colour, radius * canvas.Scale, border, MathF.Max(1f, borderWidth * canvas.Scale));
+
+    /// <inheritdoc />
+    public void Image(string file, UiRect rect, Vector4? tint = null)
+    {
+        if (images.Find(_modId, file) is { } image) canvas.Image(image, rect, tint ?? Vector4.One);
+    }
+
+    /// <inheritdoc />
+    public MeitouClick ImageButton(string id, UiRect rect, string file, bool disabled = false, Vector4? tint = null, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.ImageButton(KitMotion.Id(_scope, id), rect, images.Find(_modId, file), disabled, tint ?? Vector4.One, tooltip) switch
+        {
+            (true, _) => MeitouClick.Left,
+            (_, true) => MeitouClick.Right,
+            _ => MeitouClick.None,
+        };
+    }
 
     /// <inheritdoc />
     public void KeyValue(UiRect rect, string label, string value, Vector4? valueColour = null, float size = 12f, string? tooltip = null) =>
@@ -425,38 +651,58 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
         canvas.TwoLaneStatRow(rect, label, baseValue, delta, deltaGood, !string.IsNullOrEmpty(delta), xpFraction, tooltip);
 
     /// <inheritdoc />
-    public bool Button(string id, UiRect rect, string label, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null) =>
-        canvas.ForgedButton(KitMotion.Id(Scope, id), rect, label, selected, danger, disabled, tooltip: tooltip);
+    public bool Button(string id, UiRect rect, string label, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.ForgedButton(KitMotion.Id(_scope, id), rect, label, selected, danger, disabled, tooltip: tooltip);
+    }
 
     /// <inheritdoc />
-    public bool PaperButton(string id, UiRect rect, string label, bool disabled = false, string? tooltip = null) =>
-        canvas.PaperButton(KitMotion.Id(Scope, id), rect, label, disabled, tooltip: tooltip);
+    public bool PaperButton(string id, UiRect rect, string label, bool disabled = false, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.PaperButton(KitMotion.Id(_scope, id), rect, label, disabled, tooltip: tooltip);
+    }
 
     /// <inheritdoc />
-    public bool StanceToggle(string id, UiRect rect, string label, bool isOn, bool disabled = false, string? tooltip = null) =>
-        canvas.StanceToggle(KitMotion.Id(Scope, id), rect, label, isOn, disabled, tooltip);
+    public bool StanceToggle(string id, UiRect rect, string label, bool isOn, bool disabled = false, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.StanceToggle(KitMotion.Id(_scope, id), rect, label, isOn, disabled, tooltip);
+    }
 
     /// <inheritdoc />
-    public bool Tick(string id, UiRect rect, bool isChecked, string? tooltip = null) =>
-        canvas.TickBox(KitMotion.Id(Scope, id), rect, isChecked, tooltip);
+    public bool Tick(string id, UiRect rect, bool isChecked, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.TickBox(KitMotion.Id(_scope, id), rect, isChecked, tooltip);
+    }
 
     /// <inheritdoc />
-    public float Slider(string id, UiRect rect, float value, float min, float max, string? tooltip = null) =>
-        canvas.ForgedSlider(KitMotion.Id(Scope, id), rect, value, min, max, tooltip);
+    public float Slider(string id, UiRect rect, float value, float min, float max, string? tooltip = null)
+    {
+        TakePresses(rect);
+        return canvas.ForgedSlider(KitMotion.Id(_scope, id), rect, value, min, max, tooltip);
+    }
 
     /// <inheritdoc />
     public void ProgressBar(string id, UiRect rect, float fraction) =>
-        canvas.ProgressBar(KitMotion.Id(Scope, id), rect, fraction);
+        canvas.ProgressBar(KitMotion.Id(_scope, id), rect, fraction);
+
+    /// <inheritdoc />
+    public void Bar(string id, UiRect rect, float fraction, Vector4 colour, Vector4? back = null, float radius = -1f) =>
+        canvas.ColourBar(KitMotion.Id(_scope, id), rect, fraction, colour, back, radius);
 
     /// <inheritdoc />
     public void MedicalBar(string id, UiRect trackRect, UiRect valueRect, in MedicalBarSpec spec, bool cleanStyle = true) =>
-        canvas.MedicalBar(KitMotion.Id(Scope, id), trackRect, valueRect, spec, cleanStyle);
+        canvas.MedicalBar(KitMotion.Id(_scope, id), trackRect, valueRect, spec, cleanStyle);
 
     /// <inheritdoc />
     public float BeginScrollWell(string id, UiRect rect, float contentHeight)
     {
+        TakePresses(rect);
         canvas.Well(rect);
-        float offset = canvas.Input.Scroll(KitMotion.Id(Scope, id), rect, contentHeight);
+        float offset = canvas.Input.Scroll(KitMotion.Id(_scope, id), rect, contentHeight);
         canvas.Renderer.PushClip(rect);
         return offset;
     }
@@ -467,10 +713,21 @@ internal sealed class ModKitCanvasAdapter(KitCanvas canvas) : IMeitouCanvas
     /// <inheritdoc />
     public void Tooltip(UiRect rect, string text)
     {
-        if (rect.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+        if (canvas.Input.PointerIn(rect))
         {
             canvas.Input.HoveredTooltip = text;
             canvas.Input.HoveredRect = rect;
         }
+    }
+
+    /// <summary>
+    /// Registers <paramref name="rect"/>, where it is visible, as a HUD hit area when <see cref="RegistersHitAreas"/> is set, before the widget in it
+    /// is drawn.
+    /// </summary>
+    void TakePresses(UiRect rect)
+    {
+        if (!RegistersHitAreas) return;
+
+        canvas.Input.RegisterHitArea(canvas.Renderer.CurrentClip is { } clip ? rect.Intersect(clip) : rect);
     }
 }

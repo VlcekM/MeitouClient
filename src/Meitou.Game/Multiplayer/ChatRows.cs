@@ -15,14 +15,16 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Tag">The channel's letter (<see cref="ChatInk.Letter"/>; empty: none), in the monospace font.</param>
 /// <param name="TagInk">The tag's colour.</param>
 /// <param name="Name">The sender's name and its colon (empty: none).</param>
-/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: blue for an admin).</param>
+/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: orange for the server, blue for an admin, yellow for a Meitou carrier).</param>
 /// <param name="Entry">The index of the entry it is of.</param>
 /// <param name="Mentions">The (parts of) the entry's mentions (<see cref="ChatEntry.Mentions"/>) <paramref name="Text"/> holds, where it holds them, in
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
 /// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), after the tag, in the monospace font.</param>
 /// <param name="Channel">The channel the tag names, in a tooltip while the pointer is on it; null for a notice.</param>
+/// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (e.g. why it is yellow); null for none.</param>
+/// <param name="Shout">Whether the line is shouted (1.1x font size and bold).</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Name, Vector4 NameInk, int Entry,
-    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null);
+    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null, string? NameTooltip = null, bool Shout = false);
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
@@ -39,21 +41,51 @@ internal static class ChatRows
     const uint PlaceLinkId = 0xC4D0u;
 
     /// <summary>
+    /// Font size multiplier for shouted chat messages (<c>#</c> prefix).
+    /// </summary>
+    public const float ShoutScale = 1.1f;
+
+    /// <summary>
+    /// The height of a single row (line height plus <paramref name="lineGap"/>) at <paramref name="px"/>, scaled by <see cref="ShoutScale"/> when
+    /// <paramref name="shout"/>.
+    /// </summary>
+    public static float RowHeight(MeitouUiRenderer renderer, float px, float lineGap, bool shout) =>
+        renderer.LineHeight(shout ? px * ShoutScale : px) + lineGap;
+
+    /// <summary>
+    /// The height of <paramref name="row"/>: <paramref name="shoutRowH"/> when shouted, else <paramref name="normalRowH"/>.
+    /// </summary>
+    public static float HeightOf(ChatRow row, float normalRowH, float shoutRowH) => row.Shout ? shoutRowH : normalRowH;
+
+    /// <summary>
+    /// The total vertical height of <paramref name="rows"/>.
+    /// </summary>
+    public static float TotalHeight(IReadOnlyList<ChatRow> rows, float normalRowH, float shoutRowH)
+    {
+        float total = 0f;
+        for (int i = 0; i < rows.Count; i++) total += HeightOf(rows[i], normalRowH, shoutRowH);
+
+        return total;
+    }
+
+    /// <summary>
     /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour; a channel letter under the
     /// pointer within <paramref name="view"/> (the rows' clip) names its channel in a tooltip, and a click on a shared place there hands it to
     /// <paramref name="showPlace"/> (null: the places are no links).
     /// </summary>
-    public static void Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float rowH, float px, UiRect view,
+    public static void Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float normalRowH, float shoutRowH, float px, UiRect view,
         Action<Vector2>? showPlace)
     {
         var renderer = canvas.Renderer;
         foreach (var row in rows)
         {
-            float at = x + DrawHead(canvas, row, x, y, rowH, px, view);
-            renderer.DrawText(row.Name, at, y, px, row.NameInk);
-            at += renderer.MeasureText(row.Name, px);
-            DrawText(renderer, row, at, y, px);
-            if (showPlace is not null) LinkPlaces(canvas, row, at, y, rowH, px, view, showPlace);
+            float rowH = HeightOf(row, normalRowH, shoutRowH);
+            float textPx = row.Shout ? px * ShoutScale : px;
+            float headY = row.Shout ? y + HeadYOffset(renderer, px, textPx) : y;
+            float at = x + DrawHead(canvas, row, x, headY, rowH, px, view);
+            at += DrawName(canvas, row, at, headY, rowH, px, view);
+            DrawText(renderer, row, at, y, textPx);
+            if (showPlace is not null) LinkPlaces(canvas, row, at, y, rowH, textPx, view, showPlace);
 
             y += rowH;
         }
@@ -101,57 +133,98 @@ internal static class ChatRows
     }
 
     /// <summary>
-    /// Draws <paramref name="row"/>'s text from <paramref name="x"/>: the plain parts in its colour, each mention in its own.
+    /// Draws <paramref name="row"/>'s sender name from <paramref name="x"/> and sets its tooltip while the pointer is on it inside
+    /// <paramref name="view"/>; returns its width.
+    /// </summary>
+    static float DrawName(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view)
+    {
+        if (row.Name.Length == 0) return 0f;
+
+        var renderer = canvas.Renderer;
+        renderer.DrawText(row.Name, x, y, px, row.NameInk);
+        float nameW = renderer.MeasureText(row.Name, px);
+        if (row.NameTooltip is { } tip)
+        {
+            var box = new UiRect(x, y, nameW, rowH);
+            if (canvas.Input.Hovers(view) && canvas.Input.Hovers(box)) canvas.Input.SetTooltip(box, tip);
+        }
+
+        return nameW;
+    }
+
+    /// <summary>
+    /// Draws <paramref name="row"/>'s text from <paramref name="x"/>: the plain parts in its colour, each mention in its own; bold when shouted.
     /// </summary>
     static void DrawText(MeitouUiRenderer renderer, ChatRow row, float x, float y, float px)
     {
         if (row.Mentions is not { Count: > 0 } mentions)
         {
-            renderer.DrawText(row.Text, x, y, px, row.Ink);
+            DrawStyled(renderer, row.Text, x, y, px, row.Ink, row.Shout);
             return;
         }
 
         int from = 0;
         foreach (var mention in mentions)
         {
-            DrawPart(renderer, row.Text, from, mention.Start, x, y, px, row.Ink);
-            DrawMention(renderer, row.Text, mention, x, y, px);
+            DrawPart(renderer, row.Text, from, mention.Start, x, y, px, row.Ink, row.Shout);
+            DrawMention(renderer, row.Text, mention, x, y, px, row.Shout);
             from = mention.Start + mention.Length;
         }
 
-        DrawPart(renderer, row.Text, from, row.Text.Length, x, y, px, row.Ink);
+        DrawPart(renderer, row.Text, from, row.Text.Length, x, y, px, row.Ink, row.Shout);
     }
 
     /// <summary>
-    /// Draws <paramref name="text"/> from <paramref name="start"/> to <paramref name="end"/> where it stands in the whole drawn from <paramref name="x"/>.
+    /// Draws <paramref name="text"/> from <paramref name="start"/> to <paramref name="end"/> where it stands in the whole drawn from
+    /// <paramref name="x"/>, optionally faux-bold.
     /// </summary>
-    static void DrawPart(MeitouUiRenderer renderer, string text, int start, int end, float x, float y, float px, Vector4 ink)
+    static void DrawPart(MeitouUiRenderer renderer, string text, int start, int end, float x, float y, float px, Vector4 ink, bool bold)
     {
         if (end <= start) return;
 
-        renderer.DrawText(text[start..end], x + renderer.MeasureText(text[..start], px), y, px, ink);
+        DrawStyled(renderer, text[start..end], x + renderer.MeasureText(text[..start], px), y, px, ink, bold);
     }
 
     /// <summary>
-    /// Draws <paramref name="mention"/> of <paramref name="text"/> drawn from <paramref name="x"/> in its colour; one of this player once more a little
-    /// to the right (bold) and underlined, a shared place underlined.
+    /// Draws <paramref name="text"/> at (<paramref name="x"/>, <paramref name="y"/>); when <paramref name="bold"/>, draws a second pass shifted
+    /// right by <see cref="BoldOffset"/>.
     /// </summary>
-    static void DrawMention(MeitouUiRenderer renderer, string text, ChatMention mention, float x, float y, float px)
+    static void DrawStyled(MeitouUiRenderer renderer, string text, float x, float y, float px, Vector4 ink, bool bold)
+    {
+        renderer.DrawText(text, x, y, px, ink);
+        if (bold) renderer.DrawText(text, x + BoldOffset(px), y, px, ink);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="mention"/> of <paramref name="text"/> drawn from <paramref name="x"/> in its colour; one of this player (or any mention
+    /// inside a shouted row) bold, and one of this player or a shared place underlined.
+    /// </summary>
+    static void DrawMention(MeitouUiRenderer renderer, string text, ChatMention mention, float x, float y, float px, bool shout)
     {
         var ink = Ink(ChatInk.Of(mention));
         int end = mention.Start + mention.Length;
-        DrawPart(renderer, text, mention.Start, end, x, y, px, ink);
+        bool bold = shout || mention.Own;
+        DrawPart(renderer, text, mention.Start, end, x, y, px, ink, bold);
         if (!mention.Own && mention.Place is null) return;
 
         string part = text[mention.Start..end];
         float from = x + renderer.MeasureText(text[..mention.Start], px);
         float thickness = MathF.Max(1f, px / 13f);
-        float bold = mention.Own ? thickness * 0.6f : 0f;
-        if (mention.Own) renderer.DrawText(part, from + bold, y, px, ink);
-
+        float extraW = bold ? BoldOffset(px) : 0f;
         float underlineY = y + renderer.LineHeight(px) - thickness;
-        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + bold, thickness), ink);
+        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + extraW, thickness), ink);
     }
+
+    /// <summary>
+    /// Horizontal offset for the faux-bold second pass at <paramref name="px"/>.
+    /// </summary>
+    static float BoldOffset(float px) => MathF.Max(1f, px / 13f) * 0.6f;
+
+    /// <summary>
+    /// Vertical offset aligning normal-sized head text at <paramref name="px"/> to the baseline of larger shouted text at <paramref name="textPx"/>.
+    /// </summary>
+    static float HeadYOffset(MeitouUiRenderer renderer, float px, float textPx) =>
+        (renderer.LineHeight(textPx) - renderer.LineHeight(px)) * 0.75f;
 
     /// <summary>
     /// A MyGUI "r g b" colour as the renderer's.
@@ -185,12 +258,19 @@ internal static class ChatRows
             return;
         }
 
+        if (entry.IsShout)
+        {
+            AddShout(renderer, rows, entry, channel, time, index, width, px);
+            return;
+        }
+
         string tag = ChatInk.Letter(channel), name = entry.Sender + ": ";
         string head = tag + time + name;
         string full = head + entry.Text;
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width - MonoExcess(renderer, tag + time, px), px);
         var (tagInk, nameInk) = (Ink(ChatInk.Tag(channel)), Ink(ChatInk.NameOf(entry)));
+        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -198,8 +278,81 @@ internal static class ChatRows
             int cut = spans ? head.Length : 0;
             var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
             var row = new ChatRow(lines[i][cut..], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions);
-            rows.Add(spans ? row with { Tag = tag, Name = name, Time = time, Channel = channel } : row);
+            rows.Add(spans ? row with { Tag = tag, Name = name, Time = time, Channel = channel, NameTooltip = nameTooltip } : row);
         }
+    }
+
+    /// <summary>
+    /// Adds a shouted <paramref name="entry"/>'s wrapped lines: the channel letter, time and sender name stay at <paramref name="px"/> while the text
+    /// wraps and draws at <see cref="ShoutScale"/> times <paramref name="px"/>.
+    /// </summary>
+    static void AddShout(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, ChatChannel channel, string time, int index, float width,
+        float px)
+    {
+        string tag = ChatInk.Letter(channel), name = entry.Sender + ": ";
+        float textPx = px * ShoutScale;
+        float bold = BoldOffset(textPx);
+        float headW = renderer.MeasureMonoText(tag + time, px) + renderer.MeasureText(name, px);
+        float restW = MathF.Max(1f, width - bold);
+        float firstW = width - headW - bold;
+
+        var (lines, headOnFirst) = WrapShout(renderer, entry.Text, firstW, restW, textPx);
+        var (tagInk, nameInk) = (Ink(ChatInk.Tag(channel)), Ink(ChatInk.NameOf(entry)));
+        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+        var mentions = entry.Mentions.ToList();
+
+        if (!headOnFirst)
+            rows.Add(new ChatRow("", Ink(ChatInk.Text), tag, tagInk, name, nameInk, index, null, time, channel, nameTooltip));
+
+        int cursor = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var rowMentions = Locate(entry.Text, ref cursor, lines[i], mentions, 0);
+            var row = new ChatRow(lines[i], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions, Shout: true);
+            rows.Add(headOnFirst && i == 0 ? row with { Tag = tag, Name = name, Time = time, Channel = channel, NameTooltip = nameTooltip } : row);
+        }
+    }
+
+    /// <summary>
+    /// Wraps shouted <paramref name="text"/> at <paramref name="px"/>: tries to place the first line beside the sender's head in
+    /// <paramref name="firstW"/> and wraps the rest to <paramref name="restW"/>; falls back to placing the head on its own line when the first word
+    /// cannot fit beside it.
+    /// </summary>
+    static (IReadOnlyList<string> Lines, bool HeadOnFirst) WrapShout(MeitouUiRenderer renderer, string text, float firstW, float restW, float px)
+    {
+        if (firstW < restW * 0.25f) return (renderer.WrapText(text, restW, px), false);
+        if (renderer.MeasureText(text, px) <= firstW) return ([text], true);
+
+        var firstPass = renderer.WrapText(text, firstW, px);
+        if (firstPass.Count == 0) return ([""], true);
+
+        int pos = AdvancePast(text, firstPass[0]);
+        if (pos < 0) return (renderer.WrapText(text, restW, px), false);
+
+        while (pos < text.Length && text[pos] == ' ') pos++;
+
+        var result = new List<string> { firstPass[0] };
+        if (pos < text.Length) result.AddRange(renderer.WrapText(text[pos..], restW, px));
+
+        return (result, true);
+    }
+
+    /// <summary>
+    /// Advances past <paramref name="line"/> in <paramref name="full"/>, skipping collapsed spaces; returns -1 when <paramref name="line"/> does not
+    /// match (e.g. truncated with an ellipsis).
+    /// </summary>
+    static int AdvancePast(string full, string line)
+    {
+        int cursor = 0;
+        for (int i = 0; i < line.Length; i++)
+        {
+            while (cursor < full.Length && full[cursor] != line[i] && full[cursor] == ' ') cursor++;
+            if (cursor >= full.Length || full[cursor] != line[i]) return -1;
+
+            cursor++;
+        }
+
+        return cursor;
     }
 
     /// <summary>

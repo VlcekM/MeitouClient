@@ -345,9 +345,14 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public bool IsStorage { get; init; }
     /// <summary>
-    /// A function 2 storage, the one a "Hauling to" job or an Auto-Haul order can name (<see cref="MachineData.IsStorageBuilding"/>).
+    /// A function 2 storage, the one an Auto-Haul order can name (<see cref="MachineData.IsStorageBuilding"/>).
     /// </summary>
     public bool IsStorageBuilding { get; init; }
+    /// <summary>
+    /// A building of the original's StorageBuilding cast, which Shift on Inventory gives a "Hauling to" job: a function 2 storage or a production
+    /// building (<see cref="MachineData.IsProductionBuilding"/>).
+    /// </summary>
+    public bool IsProductionBuilding { get; init; }
     /// <summary>
     /// A storage's put priority, set on its panel (<see cref="Machine.PutPriority"/>).
     /// </summary>
@@ -356,6 +361,10 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// A storage's take priority, set on its panel (<see cref="Machine.TakePriority"/>).
     /// </summary>
     public Items.StoragePriority TakePriority { get; init; }
+    /// <summary>
+    /// Whether this storage's inventory is available to its owner's shop (<see cref="Machine.ShopStock"/>).
+    /// </summary>
+    public bool ShopStock { get; init; }
     /// <summary>
     /// Its BUILDING_FUNCTIONALITY <c>function</c> (-1: none; 12 a turret, 14 a furnace).
     /// </summary>
@@ -397,7 +406,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public MachinePanel Panel { get; init; }
     /// <summary>
-    /// The exe's output value <c>+0x1a4</c> (<see cref="MachineData.OutputValue"/>): a bed's Healing bonus, a training dummy's skill cap.
+    /// The exe's output value <c>+0x1a4</c> (<see cref="MachineData.OutputValue"/>): a training dummy's skill cap. Beds show their effective healing bonus.
     /// </summary>
     public float OutputValue { get; init; }
     /// <summary>
@@ -493,6 +502,21 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     }
 
     /// <summary>
+    /// Retains the immutable plant array across changes to other farm fields. Compare bits to preserve the published floats exactly.
+    /// </summary>
+    static IReadOnlyList<float> PlantGrowthOf(float[] plants, FarmView? previous)
+    {
+        if (previous?.PlantGrowth is not { } held || held.Count != plants.Length) return [.. plants];
+
+        for (int i = 0; i < plants.Length; i++)
+        {
+            if (BitConverter.SingleToInt32Bits(held[i]) != BitConverter.SingleToInt32Bits(plants[i])) return [.. plants];
+        }
+
+        return held;
+    }
+
+    /// <summary>
     /// The host's view of a machine: its slots with their items, its storage, farm, crafting, power and efficiency. Every machine state read here
     /// (or in the helpers it calls) is also recorded by <see cref="MachineViewCache"/>, which reuses the view while none changed; keep them in step.
     /// </summary>
@@ -501,17 +525,26 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// <param name="storageItems">Whether <see cref="Storage"/> is made with its items (a machine the host shows); else only
     /// <see cref="StorageSize"/> and <see cref="StorageEmpty"/> are.</param>
     /// <param name="holders">What marks the storage's items stolen for its owner (null: no marks).</param>
-    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null)
+    /// <param name="panelOutput">The effective output for a bed with a sleeping fixture.</param>
+    /// <param name="previousFarm">The last published farm on this machine, for sharing unchanged plant growth.</param>
+    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null,
+        float? panelOutput = null, FarmView? previousFarm = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
-        var inputs = m.Inputs.Select(i => InputView(m, i, items)).ToArray();
+        MachineSlotView[] inputs;
+        if (m.Inputs.Length == 0) inputs = [];
+        else
+        {
+            inputs = new MachineSlotView[m.Inputs.Length];
+            for (int k = 0; k < m.Inputs.Length; k++) inputs[k] = InputView(m, m.Inputs[k], items);
+        }
         MachineSlotView? output = m.Output is { } o ? OutputView(o, items) : null;
         InventoryView? storage = storageItems && m.Storage is { } s ? StorageView(s, m.Site, holders) : null;
         FarmView? farm = m.Farm is { } f && m.Data.Farm is { } fd
             ? new FarmView(f.Growth, f.Death, f.Harvested, f.Plants.Length, f.Status, m.Yield, m.CropMatch,
                 Math.Clamp(f.HarvestProgress, 0, 1))
             {
-                PlantGrowth = [.. f.Plants],
+                PlantGrowth = PlantGrowthOf(f.Plants, previousFarm),
                 Data = fd,
                 Start = f.Start,
                 FarmerSkill = m.Operators > 0 ? m.FarmerSkillTotal / m.Operators : 1,
@@ -533,8 +566,10 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             InputsEmpty = m.HasEmptyInputs,
             IsStorage = m.Data.IsStorage,
             IsStorageBuilding = m.Data.IsStorageBuilding,
+            IsProductionBuilding = m.Data.IsProductionBuilding,
             PutPriority = m.PutPriority,
             TakePriority = m.TakePriority,
+            ShopStock = m.ShopStock,
             Function = m.Data.Function,
             StorageLimitName = m.Data.StorageLimit is [var only] ? Name(only) : null,
             StorageCapacity = m.Data.StorageLimit is [_] ? (int)m.Data.StackBonusMult : 0,
@@ -543,7 +578,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             Craft = Crafting(m, items),
             Power = PowerOf(m),
             Panel = PanelOf(m.Data),
-            OutputValue = m.Data.OutputValue,
+            OutputValue = panelOutput ?? m.Data.OutputValue,
             Research = m.ProductionMult,
             Broken = m.Broken,
             Hydroponic = m.Data.Farm is { Indoor: true },
@@ -784,4 +819,9 @@ public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Ve
     /// Controls whether everyone or only allied factions can see this outpost's location and shop orders in multiplayer trading.
     /// </summary>
     public Construction.OutpostTradeVisibility TradeVisibility { get; init; }
+
+    /// <summary>
+    /// Controls whether allied factions may build inside this outpost in multiplayer (placed structures belong to the outpost owner).
+    /// </summary>
+    public Construction.OutpostBuildAccess AllyBuildAccess { get; init; }
 }

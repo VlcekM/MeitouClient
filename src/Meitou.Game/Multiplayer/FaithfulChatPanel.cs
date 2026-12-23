@@ -8,7 +8,8 @@ namespace Meitou.Game.Multiplayer;
 /// The chat in the Faithful UI (docs/replication.md "Chat"): <see cref="MultiplayerLayouts.Chat"/> in the game's own panel and text skins, added to the
 /// frame's controls each frame while <see cref="ChatBox.Shown"/>. It shows channel filter buttons along the top (<c>All</c> by default, plus each
 /// channel) and the newest lines, which never fade; while typing it shows the scrollback over the message being typed with its channel. Only the
-/// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel and each mention is
+/// channel buttons take the mouse; the text is plain (a <c>#</c> never starts a colour). A ping (<see cref="ChatPings"/>) tints the panel, stars a
+/// channel button whose lines the view hides (in the mention colour) until it or All is picked, and each mention is
 /// drawn in its colour (<see cref="ChatInk.Of"/>; MyGUI text has no bold or underline). Under the panel a second one lists the <c>@</c> name drop-down
 /// (<see cref="ChatBox.Suggestions"/>), the selected name in the mention colour.
 /// </summary>
@@ -19,6 +20,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
         TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
+        TabCoalition = "ChatTabCoalition", MuteVoiceToggle = "ChatMuteVoice",
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText";
 
     /// <summary>
@@ -28,14 +30,21 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     const float DropX = 0.015f, DropY = 0.292f, DropWidth = 0.14f, DropFrame = 0.02f, DropLine = 0.016f, DropInset = 0.06f;
 
     /// <summary>
-    /// The channel tab buttons in display order.
+    /// The chat panel's root dimensions as fractions of the screen (<see cref="MultiplayerLayouts.Chat"/>), and the tab strip's inset, top, height
+    /// and gap as fractions of the panel.
     /// </summary>
-    static readonly (string Name, ChatChannel? Channel)[] Tabs =
+    const float PanelWidth = 0.30f, PanelHeight = 0.28f, TabLeft = 0.02f, TabTop = 0.03f, TabHeight = 0.11f, TabGap = 0.01f;
+
+    /// <summary>
+    /// The channel tab buttons in display order, with each button's width as a fraction of the panel.
+    /// </summary>
+    static readonly (string Name, ChatChannel? Channel, float Width)[] Tabs =
     [
-        (TabAll, null),
-        (TabGlobal, ChatChannel.Global),
-        (TabLocal, ChatChannel.Local),
-        (TabFaction, ChatChannel.Faction),
+        (TabAll, null, 0.11f),
+        (TabGlobal, ChatChannel.Global, 0.14f),
+        (TabLocal, ChatChannel.Local, 0.13f),
+        (TabFaction, ChatChannel.Faction, 0.15f),
+        (TabCoalition, ChatChannel.Coalition, 0.17f),
     ];
 
     /// <summary>
@@ -50,12 +59,12 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     {
         var chat = player.Chat;
         if (!chat.Shown) return;
-        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing) return;
+        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !player.Voice.ServerEnabled) return;
 
         var entries = chat.ShownEntries;
         _layout ??= MyGuiTemplates.Expand(MultiplayerLayouts.Chat(), player.UiResources);
         var arranged = MyGuiPresentation.Arrange(_layout, player.Width, player.Height, Bind(chat, entries), player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = IsTab(c.Name) }));
+        controls.AddRange(arranged.Select(c => c with { Pickable = IsTab(c.Name) || c.Name == MuteVoiceToggle }));
     }
 
     /// <summary>
@@ -63,7 +72,13 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     public bool TryClick(UiControl c)
     {
-        foreach (var (name, channel) in Tabs)
+        if (c.Name == MuteVoiceToggle)
+        {
+            player.Voice.ToggleEnabled();
+            return true;
+        }
+
+        foreach (var (name, channel, _) in Tabs)
         {
             if (c.Name != name) continue;
 
@@ -77,7 +92,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="name"/> is one of the clickable channel tab buttons.
     /// </summary>
-    static bool IsTab(string name) => name is TabAll or TabGlobal or TabLocal or TabFaction;
+    static bool IsTab(string name) => name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition;
 
     /// <summary>
     /// The panel's texts, channel button states and the typing line (hidden while not typing).
@@ -91,11 +106,29 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
         BindSuggestions(b, chat.Suggestions, player.Width, player.Height);
 
-        foreach (var (name, channel) in Tabs)
+        float panelW = PanelWidth * player.Width, panelH = PanelHeight * player.Height;
+        float x = TabLeft;
+        foreach (var (name, channel, width) in Tabs)
         {
-            b.Text[name] = ChatLog.ViewName(channel);
+            if (!chat.IsTabVisible(channel))
+            {
+                b.Hidden.Add(name);
+                continue;
+            }
+
+            b.LocalPositions[name] = new UiRect(x * panelW, TabTop * panelH, width * panelW, TabHeight * panelH);
+            x += width + TabGap;
+            b.Text[name] = TabCaption(channel, chat.Pings.Unread(channel));
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = chat.ViewChannel == channel ? "true" : "false" };
         }
+
+        if (player.Voice.ServerEnabled)
+        {
+            bool muted = !player.Voice.Enabled;
+            b.Text[MuteVoiceToggle] = (muted ? "[x] " : "[ ] ") + Loc.Tr("Mute voice");
+            b.Properties[MuteVoiceToggle] = new Dictionary<string, string> { ["StateSelected"] = muted ? "true" : "false" };
+        }
+        else b.Hidden.Add(MuteVoiceToggle);
 
         foreach (string name in new[] { LinesBox, InputBox, SuggestionsBox })
             b.Properties[name] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
@@ -103,6 +136,18 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (chat.Pings.Flash() is > 0f and float flash) b.Properties[RootName] = new Dictionary<string, string> { ["Colour"] = FlashTint(flash) };
 
         return b;
+    }
+
+    /// <summary>
+    /// A channel tab's caption: its view's name, with an unread ping (<paramref name="unread"/>) in the colour of a mention of this player and
+    /// starred.
+    /// </summary>
+    static string TabCaption(ChatChannel? channel, bool unread)
+    {
+        string label = ChatLog.ViewName(channel);
+        if (!unread) return label;
+
+        return PlayerInterface.Tag(ChatInk.Mention) + MyGuiColours.Literal(label + " *");
     }
 
     /// <summary>

@@ -40,6 +40,11 @@ sealed class SettingsWindow(SettingsMenu menu)
     Vector2 _dragStartOffset;
 
     /// <summary>
+    /// The pointer's latest place during a drag, where a drag clamped at a screen edge is re-anchored (<see cref="KeepOffset"/>).
+    /// </summary>
+    Vector2 _lastDragAt;
+
+    /// <summary>
     /// Stopwatch timestamp of the last title-bar press, for double-click detection.
     /// </summary>
     long _lastBarClick;
@@ -156,11 +161,13 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         float w = MathF.Round(menu.WindowWidth * scale), h = MathF.Round(menu.WindowHeight * scale);
         float centerX = (width - w) / 2, centerY = (height - h) / 2;
-        float freeX = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - w));
-        float freeY = Math.Clamp(centerY + _offset.Y * scale, 0, Math.Max(0, height - h));
+        float rawX = centerX + _offset.X * scale, rawY = centerY + _offset.Y * scale;
+        float freeX = Math.Clamp(rawX, 0, Math.Max(0, width - w));
+        float freeY = Math.Clamp(rawY, 0, Math.Max(0, height - h));
 
         float dock = menu.Dock;
-        if (!Minimized && dock <= 0.001f && scale > 0) _offset = new((freeX - centerX) / scale, (freeY - centerY) / scale);
+        if (!Minimized && dock <= 0.001f && scale > 0)
+            KeepOffset(new(rawX, rawY), new(freeX, freeY), new(centerX, centerY), scale);
 
         float dockMargin = MathF.Round(12 * scale);
         float leftDockX = Math.Clamp(dockMargin, 0, Math.Max(0, width - w));
@@ -171,10 +178,11 @@ sealed class SettingsWindow(SettingsMenu menu)
         float y = freeY + (dockY - freeY) * dock;
 
         float barW = MathF.Round(MinimizedWidth * scale), barH = MathF.Round(MinimizedHeight * scale);
-        float barX = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - barW));
-        float barY = Math.Clamp(centerY + _offset.Y * scale, 0, Math.Max(0, height - barH));
+        float rawBarX = centerX + _offset.X * scale, rawBarY = centerY + _offset.Y * scale;
+        float barX = Math.Clamp(rawBarX, 0, Math.Max(0, width - barW));
+        float barY = Math.Clamp(rawBarY, 0, Math.Max(0, height - barH));
 
-        if (Minimized && scale > 0) _offset = new((barX - centerX) / scale, (barY - centerY) / scale);
+        if (Minimized && scale > 0) KeepOffset(new(rawBarX, rawBarY), new(barX, barY), new(centerX, centerY), scale);
 
         MinimizedBounds = new(MathF.Round(barX), MathF.Round(barY), barW, barH);
 
@@ -204,6 +212,7 @@ sealed class SettingsWindow(SettingsMenu menu)
         }
 
         _dragGrab = at;
+        _lastDragAt = at;
         _dragStartOffset = _offset;
         return true;
     }
@@ -215,6 +224,7 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         if (_dragGrab is not { } grab || menu.Scale <= 0) return;
 
+        _lastDragAt = at;
         _offset = _dragStartOffset + (at - grab) / menu.Scale;
     }
 
@@ -226,6 +236,20 @@ sealed class SettingsWindow(SettingsMenu menu)
         bool had = _dragGrab is not null;
         _dragGrab = null;
         return had;
+    }
+
+    /// <summary>
+    /// Keeps the offset (from the centred place <paramref name="center"/>) where the window or the minimized bar was placed, at
+    /// <paramref name="placed"/> rather than the unclamped <paramref name="raw"/>, and re-anchors a running drag on each clamped axis
+    /// (<see cref="Ui.Hud.MeitouPanelHelpers.ReanchorDrag"/>), so pulling back from a screen edge moves the window at once (#2677).
+    /// </summary>
+    void KeepOffset(Vector2 raw, Vector2 placed, Vector2 center, float scale)
+    {
+        _offset = new((placed.X - center.X) / scale, (placed.Y - center.Y) / scale);
+        if (_dragGrab is not { } grab) return;
+
+        Ui.Hud.MeitouPanelHelpers.ReanchorDrag(raw, placed, _lastDragAt, _offset, ref grab, ref _dragStartOffset);
+        _dragGrab = grab;
     }
 
     #endregion

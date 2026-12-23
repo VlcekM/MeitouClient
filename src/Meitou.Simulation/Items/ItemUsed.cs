@@ -6,7 +6,8 @@ namespace Meitou.Simulation.Items;
 public enum ItemUseKind
 {
     /// <summary>
-    /// Food, raw food or a limb eaten (a character feeding itself, from its own, its backpack's or a squad mate's backpack).
+    /// Food, raw food or a limb eaten (a character feeding itself, from its own, its backpack's or a squad mate's backpack, or with a full
+    /// bag from a food store, the <see cref="ItemUsed.Site"/>).
     /// </summary>
     Eaten,
     /// <summary>

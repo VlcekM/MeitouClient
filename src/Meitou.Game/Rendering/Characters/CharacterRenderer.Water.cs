@@ -8,7 +8,13 @@ namespace Meitou.Game.Rendering.Characters;
 /// One bone of a posed body as a capsule in world space, for the ground trails: its ends, its radius, the direction its bone points in (zero:
 /// none) and its limb (<see cref="CharacterRenderer"/>'s <c>LimbOf</c>: the capsules of one foot, heel and toes, share it).
 /// </summary>
-public readonly record struct BodyCapsule(Vector3 A, Vector3 B, float Radius, Vector3 Forward, int Limb);
+public readonly record struct BodyCapsule(Vector3 A, Vector3 B, float Radius, Vector3 Forward, int Limb)
+{
+    /// <summary>
+    /// The side of the body its limb is on: true right, false left, null neither.
+    /// </summary>
+    public bool? Right { get; init; }
+}
 
 internal sealed partial class CharacterRenderer
 {
@@ -16,7 +22,7 @@ internal sealed partial class CharacterRenderer
     /// A bone's capsule in the binding pose's model space: round the vertices it moves most (its <see cref="PickBox"/>es, all the skinned parts'
     /// together).
     /// </summary>
-    readonly record struct BoneCapsule(int Bone, Vector3 A, Vector3 B, float Radius, int Child, int Limb);
+    readonly record struct BoneCapsule(int Bone, Vector3 A, Vector3 B, float Radius, int Child, int Limb, bool? Right);
 
     /// <summary>
     /// A bone's limb reaches up its chain this share of the body's size in the binding pose: a foot takes in its toes, but not the knee, and never
@@ -57,48 +63,84 @@ internal sealed partial class CharacterRenderer
     }
 
     /// <summary>
+    /// Where the ground trails read contacts (xyz the centre, w the reach over X and Z; null: nowhere). The pose jobs take the capsules of the
+    /// characters there (<see cref="TakeContacts"/>) for the next frame's <see cref="ContactCapsules"/>.
+    /// </summary>
+    public Vector4? ContactsRound { get; set; }
+
+    /// <summary>
     /// The posed body of the character <paramref name="key"/> as capsules for the ground trails (docs/render-terrain.md "Ground trails"): every
     /// capsule of <see cref="WaterCapsules"/>, in the asset's fixed order (so a capsule keeps its place from frame to frame; one whose bone is not
-    /// posed has radius 0), each with the direction its bone points in the skeleton (to its toe for a foot: heel to toe; to its first child bone),
-    /// zero for a bone with no child. Nothing added when it was not drawn in the world in the last update. Render thread, after
-    /// <see cref="Update"/>.
+    /// posed has radius 0), each with the direction its bone points in the skeleton (<see cref="PointingOf"/>). Empty when it was not drawn in the
+    /// world in the last update. Render thread or its jobs, a character at a time, after <see cref="Update"/>.
     /// </summary>
-    public void ContactCapsules(long key, List<BodyCapsule> into)
+    public ReadOnlySpan<BodyCapsule> ContactCapsules(long key)
     {
-        if (!_states.TryGetValue(key, out var s) || s.Seen != _updateStamp || !s.InWorld) return;
-        if (s.Asset is not { IsIcon: false } asset || s.Posed < 0) return;
+        if (!_states.TryGetValue(key, out var s) || s.Seen != _updateStamp || !s.InWorld) return default;
+        if (s.Asset is not { IsIcon: false } asset || s.Posed < 0) return default;
 
-        foreach (var c in _boneCapsules.GetValue(asset, CapsulesOf))
-        {
-            if (c.Bone >= s.Bones.Length)
-            {
-                into.Add(default);
-                continue;
-            }
-
-            var m = s.Bones[c.Bone] * s.World;
-            var forward = Vector3.Zero;
-            if (c.Child >= 0 && c.Child < s.Bones.Length)
-            {
-                var tip = Vector3.Transform(asset.Rig.BindPosition[c.Child], s.Bones[c.Child] * s.World);
-                forward = tip - Vector3.Transform(asset.Rig.BindPosition[c.Bone], m);
-            }
-
-            var a = Vector3.Transform(c.A, m);
-            var b = Vector3.Transform(c.B, m);
-            float r = c.Radius * Vector3.TransformNormal(Vector3.UnitY, m).Length();
-            into.Add(new BodyCapsule(a, b, r, forward, c.Limb));
-        }
+        if (s.ContactsAt != _updateStamp) TakeContacts(asset, s);
+        return s.Contacts;
     }
 
     /// <summary>
-    /// Which side a limb's bone (<see cref="BodyCapsule.Limb"/>) is on, from the first of it and its ancestors named for a side (<c>Bip01 R Foot</c>):
-    /// true right, false left; null for a bone on neither or a character not drawn in the world in the last update.
+    /// Takes a character's contact capsules in its pose job when it stands where they are read: its bones are in the processor's cache there, and
+    /// fetching a crowd's back from memory a frame later took most of the trails' time.
     /// </summary>
-    public bool? LimbSide(long key, int bone)
+    void TakeContactsNear(in Live l, CharState s)
     {
-        if (!_states.TryGetValue(key, out var s) || s.Asset is not { IsIcon: false } asset) return null;
+        if (ContactsRound is not { } round || l.PortraitOnly || l.Anchor is not null || s.Posed < 0) return;
 
+        float x = l.Centre.X - round.X, z = l.Centre.Z - round.Z;
+        if (x * x + z * z <= round.W * round.W) TakeContacts(l.Asset, s);
+    }
+
+    /// <summary>
+    /// Fills <see cref="CharState.Contacts"/> from the bones the character is drawn with.
+    /// </summary>
+    void TakeContacts(CharacterAsset asset, CharState s)
+    {
+        var capsules = _boneCapsules.GetValue(asset, CapsulesOf);
+        if (s.Contacts.Length != capsules.Length) s.Contacts = new BodyCapsule[capsules.Length];
+        var world = s.World;
+        for (int i = 0; i < capsules.Length; i++)
+        {
+            ref readonly var c = ref capsules[i];
+            if (c.Bone >= s.Bones.Length)
+            {
+                s.Contacts[i] = default;
+                continue;
+            }
+
+            // Each point through the bone, then the world: cheaper than the product of the two matrices for every bone.
+            ref readonly var bone = ref s.Bones[c.Bone];
+            var a = Vector3.Transform(Vector3.Transform(c.A, bone), world);
+            var b = Vector3.Transform(Vector3.Transform(c.B, bone), world);
+            float r = c.Radius * Vector3.TransformNormal(new Vector3(bone.M21, bone.M22, bone.M23), world).Length();
+            s.Contacts[i] = new BodyCapsule(a, b, r, PointingOf(asset, s, in c), c.Limb) { Right = c.Right };
+        }
+
+        s.ContactsAt = _updateStamp;
+    }
+
+    /// <summary>
+    /// The direction a capsule's bone points in, in the world: to its toe for a foot (heel to toe), else to its first child bone; zero for a bone
+    /// with no child.
+    /// </summary>
+    static Vector3 PointingOf(CharacterAsset asset, CharState s, in BoneCapsule c)
+    {
+        if (c.Child < 0 || c.Child >= s.Bones.Length) return Vector3.Zero;
+
+        var tip = Vector3.Transform(asset.Rig.BindPosition[c.Child], s.Bones[c.Child]);
+        return Vector3.TransformNormal(tip - Vector3.Transform(asset.Rig.BindPosition[c.Bone], s.Bones[c.Bone]), s.World);
+    }
+
+    /// <summary>
+    /// Which side a limb's bone is on, from the first of it and its ancestors named for a side (<c>Bip01 R Foot</c>): true right, false left; null
+    /// for a bone on neither.
+    /// </summary>
+    static bool? SideOf(CharacterAsset asset, int bone)
+    {
         var rig = asset.Rig;
         for (int b = bone; b >= 0 && b < rig.BoneCount; b = rig.Parent[b])
         {
@@ -122,6 +164,8 @@ internal sealed partial class CharacterRenderer
         var extent = high - low;
         float bodySize = MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z));
 
+        // The limbs numbered from 0, so what a body keeps per limb stays small.
+        var limbs = new Dictionary<int, int>();
         foreach (var (bone, (min, max)) in boxes)
         {
             var size = max - min;
@@ -136,7 +180,9 @@ internal sealed partial class CharacterRenderer
                 : Vector3.UnitZ;
             var centre = (min + max) / 2;
             var half = along * MathF.Max(length / 2 - radius, 0);
-            capsules.Add(new BoneCapsule(bone, centre - half, centre + half, radius, ChildOf(asset, bone), LimbOf(asset, bone, bodySize)));
+            int limbBone = LimbOf(asset, bone, bodySize);
+            if (!limbs.TryGetValue(limbBone, out int limb)) limbs[limbBone] = limb = limbs.Count;
+            capsules.Add(new BoneCapsule(bone, centre - half, centre + half, radius, ChildOf(asset, bone), limb, SideOf(asset, limbBone)));
         }
 
         return [.. capsules];

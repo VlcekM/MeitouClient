@@ -30,4 +30,12 @@ public sealed class CharacterSurface
         ArgumentNullException.ThrowIfNull(applies);
         CharacterSurfaceHooks.Mark(_hook, applies, overlay);
     }
+
+    /// <summary>
+    /// Gives the hook four numbers for the parts <paramref name="character"/> wears in <paramref name="slot"/>: its GLSL reads them as
+    /// <c>meitouCharacterValue</c> on the parts this mod marked. Kept until set again; zero (the value of everything not set) drops it. They
+    /// change no material and build no look, so setting them every frame is fine. Call it from the game's thread; nothing is saved.
+    /// </summary>
+    public void SetValue(Meitou.Simulation.CharacterId character, Meitou.Data.Characters.AttachSlot slot, System.Numerics.Vector4 value) =>
+        CharacterSurfaceHooks.SetValue(_hook, character, slot, value);
 }

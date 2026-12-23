@@ -62,8 +62,9 @@ static class RconTargets
         seat = null!;
         error = "";
         var seats = world.Players.Seats;
+        string member = world.Players.Logins.MemberOf(query);
         var byId = seats
-            .Where(s => string.Equals(s.PlayerId, query, StringComparison.Ordinal))
+            .Where(s => string.Equals(s.PlayerId, member, StringComparison.Ordinal))
             .ToList();
         var matches = byId.Count > 0
             ? byId
@@ -122,7 +123,7 @@ static class RconTargets
     /// seat until they join again.
     /// </summary>
     static string Unseated(World world, string query) =>
-        world.Players.Bindings.Any(b => string.Equals(b.PlayerId, query, StringComparison.Ordinal))
+        world.Players.FactionOfPlayer(world.Players.Logins.MemberOf(query)) is not null
             ? $"'{query}' has no seat since the game loaded; their faction can be targeted once they join"
             : $"no player matching '{query}'";
 
@@ -214,7 +215,7 @@ static class RconTargets
         error = "";
         if (!AgentOrders.TryParseCharacter(text, out var id) || !world.Characters.IsAlive(id))
         {
-            error = $"no character '{text}' (ids are c:<slot>.<gen>; see 'characters')";
+            error = $"no character '{text}' (ids are c:<slot>.<gen>; see 'characters' or 'npcs')";
             return false;
         }
 

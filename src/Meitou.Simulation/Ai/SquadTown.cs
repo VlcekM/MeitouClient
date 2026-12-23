@@ -79,17 +79,17 @@ internal static class SquadTown
     };
 
     /// <summary>
-    /// The town a bar package uses, its mission town and the town of its table (<c>FUN_1402916b0</c>, <b>Verified</b>): the squad's home town
-    /// (<see cref="Home"/>, a nest included), so a nest's Bandit Raiders that stopped in a foreign bar town patrol back to their nest (#2213). A
-    /// homeless squad takes the placed town it stands in (engine choice, in place of the original's nearest town of its faction), so a caravan
-    /// stopped in a foreign town sits in that town's bar; none outside every placed town.
+    /// The town a bar package uses, its mission town and the town of its table (<c>FUN_1402916b0</c>, <b>Verified</b>: leader's status town via
+    /// platoon vfunc <c>0x70</c> and character status <c>+0x88</c>, else home town, else nearest town of its faction): the squad's home town
+    /// (<see cref="Home"/>, a nest included), so a nest's Bandit Raiders that stopped in a foreign bar town patrol back to their nest (#2213); else
+    /// the town the squad stands in (<see cref="Blackboard.InTown"/>, placed town, player outpost or nest), so a homeless caravan stopped in a foreign
+    /// town, public outpost or nest patrols there instead of standing idle (#3156). Table lookup reads <see cref="CampaignTown.Site"/> and skips
+    /// outposts and nests.
     /// </summary>
     internal static CampaignTown BarTown(World world, Squad squad, Blackboard board)
     {
         var home = Home(world, squad, board);
-        if (!home.IsNone) return home;
-
-        return board.InTown.Site >= 0 ? CampaignTown.OfSite(board.InTown.Site) : CampaignTown.None;
+        return home.IsNone ? board.InTown : home;
     }
 
     /// <summary>

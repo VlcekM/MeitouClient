@@ -15,18 +15,25 @@ namespace Meitou.Simulation.Saving;
 /// handle cannot (one without a saved state, or a rock's natural site) and wins on load. A mod's own job type
 /// (<see cref="SimulationExtensions.JobTypes"/>) stays out of that list: Meitou's int <c>meitou mjob&lt;k&gt;</c> (task type), int
 /// <c>meitou mjobAt&lt;k&gt;</c> (its place: how many game jobs come before it) and string <c>meitou mjob&lt;k&gt;</c> (its building id) keep it.
+/// Every job off (<see cref="CharacterOrders.AllJobsOff"/>), which the original's save has no place for, is Meitou's bool
+/// <c>meitou jobs all off</c>, written only while on.
 /// </summary>
 public static class PermaJobSave
 {
     /// <summary>
-    /// The GAMESTATE_AI key prefixes of a job (task type, target handle, Meitou's site id) and the jobs switch key.
+    /// The GAMESTATE_AI key prefixes of a job (task type, target handle, Meitou's site id, per-job Haul to storage reach) and the jobs switch key.
     /// </summary>
-    const string Type = "pjob", Target = "pjobT", MeitouSite = "meitou pjob", Switch = "jobs";
+    const string Type = "pjob", Target = "pjobT", MeitouSite = "meitou pjob", MeitouReach = "meitou pjobReach", Switch = "jobs";
 
     /// <summary>
     /// The GAMESTATE_AI key prefixes of a mod's job: its task type and building id, and its place in the list.
     /// </summary>
     const string ModJob = "meitou mjob", ModJobAt = "meitou mjobAt";
+
+    /// <summary>
+    /// The GAMESTATE_AI key of every job off (<see cref="CharacterOrders.AllJobsOff"/>).
+    /// </summary>
+    const string AllOff = "meitou jobs all off";
 
     /// <summary>
     /// The handle key of job <paramref name="i"/>'s target.
@@ -52,7 +59,7 @@ public static class PermaJobSave
     {
         // Only the list's own numbered keys: other keys starting "pjob" (an original plugin's) stay as read.
         var oldInts = ai.Ints.Keys
-            .Where(k => IsJobKey(k) || Starts(k, ModJob))
+            .Where(k => IsJobKey(k) || Starts(k, ModJob) || Starts(k, MeitouReach))
             .ToList();
         foreach (var key in oldInts)
             ai.Ints.Remove(key);
@@ -79,9 +86,12 @@ public static class PermaJobSave
 
             ai.Ints[Type + i] = (int)job.Type;
             hand.Write(ai, Target + i);
+            if (job.HaulReach is { } reach && PermaJobs.HasHaulReach(job.Type)) ai.Ints[MeitouReach + i] = (int)reach;
         }
 
         ai.Bools[Switch] = (cold.Orders & CharacterOrders.Jobs) != 0;
+        if ((cold.Orders & CharacterOrders.AllJobsOff) != 0) ai.Bools[AllOff] = true;
+        else ai.Bools.Remove(AllOff);
     }
 
     /// <summary>
@@ -144,7 +154,11 @@ public static class PermaJobSave
                     && sites.Find(key[(colon + 1)..]) is not null
                     ? key[(colon + 1)..]
                     : null;
-            PermaJobs.Restore(cold, (TaskType)type, new PermaJob((TaskType)type, site, site is null ? hand : Hand.Null));
+            HaulReach? reach = ai.Ints.TryGetValue(MeitouReach + i, out int savedReach) && Enum.IsDefined((HaulReach)savedReach)
+                && PermaJobs.HasHaulReach((TaskType)type)
+                ? (HaulReach)savedReach
+                : null;
+            PermaJobs.Restore(cold, (TaskType)type, new PermaJob((TaskType)type, site, site is null ? hand : Hand.Null) { HaulReach = reach });
             lengths.Add(cold.Jobs.Count);
         }
 
@@ -155,7 +169,8 @@ public static class PermaJobSave
             : ai.Bools.TryGetValue(Switch, out bool saved)
                 ? saved
                 : null;
-        if (on is { } jobs) cold.Orders = jobs ? cold.Orders | CharacterOrders.Jobs : cold.Orders & ~CharacterOrders.Jobs;
+        if (on is { } jobs) Orders.SetJobs(cold, jobs);
+        if (ai.Bools.TryGetValue(AllOff, out bool allOff) && allOff) cold.Orders = Orders.After(cold.Orders, CharacterOrders.AllJobsOff, true);
     }
 
     /// <summary>

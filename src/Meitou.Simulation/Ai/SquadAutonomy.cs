@@ -116,14 +116,15 @@ public sealed class SquadAutonomy(PopulationData data)
     }
 
     /// <summary>
-    /// Turns the squad's autonomy on or off, and its independence with it (never for the last squad the player leads; the selection's upkeep drops
+    /// Turns the squad's autonomy on or off, and its independence with it (never for the last squad its faction leads; the selection's upkeep drops
     /// an independent squad's members and shows another squad); on notes the mod that names itself (one that names none, or an empty id, keeps the
     /// noted one), off forgets it and drops the squad's board and its saved AI. Either way the members' minds go (<see cref="Release"/>): the next
     /// schedule step gives them fresh ones, with or without the package's roles.
     /// </summary>
     static void Switch(World world, Squad squad, bool on, bool independent, string? owner)
     {
-        squad.Independent = on && independent && SquadManagement.LedSquads(world).Any(s => s != squad);
+        squad.Independent = on && independent && world.Players.Of(squad.Faction) is { } faction
+            && SquadManagement.LedSquads(world, faction).Any(s => s != squad);
         string? kept = owner is { Length: > 0 } ? owner : squad.AutonomyOwner;
         squad.AutonomyOwner = on ? kept : null;
         if (squad.Autonomous == on) return;
@@ -340,8 +341,16 @@ public sealed class SquadAutonomy(PopulationData data)
     {
         if (_built.TryGetValue(site.Id, out var known)) return known;
 
+        return _built[site.Id] = BuiltHome(site);
+    }
+
+    /// <summary>
+    /// The common home representation of a player-built site for player and NPC squads.
+    /// </summary>
+    internal static TownBuilding BuiltHome(BuildSite site)
+    {
         float yaw = TownBuildings.YawOf(site.Rotation);
-        return _built[site.Id] = new TownBuilding(site.Id, site.Record, site.Name, site.Position, yaw, false, false, [])
+        return new TownBuilding(site.Id, site.Record, site.Name, site.Position, yaw, false, false, [])
         {
             RuntimeKey = site.Id,
             Zone = site.Zone,
@@ -364,7 +373,8 @@ public sealed class SquadAutonomy(PopulationData data)
         foreach (var site in world.Buildings.All)
         {
             if (site.Parent != id || !site.Complete || world.Fixtures.Find(site.Id + "@bed0") is not { Kind: Locks.FixtureKind.Bed } bed) continue;
-            if (left-- == 0) return world.BedFilters.Pass(world, slot, bed, true) ? bed : null;
+            if (left-- == 0)
+                return world.BedFilters.Pass(world, slot, bed, true) && Locks.FixtureRegistry.CanUseBed(world, slot, bed) ? bed : null;
         }
 
         return null;

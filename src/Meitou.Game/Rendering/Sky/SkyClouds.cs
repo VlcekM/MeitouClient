@@ -57,7 +57,7 @@ public sealed class SkyClouds : IDisposable
     /// <summary>
     /// The fog early-out of the volumetric clouds (Meitou, docs/render-clouds.md "Fog early-out";
     /// <c>--ab cloud-fog-skip</c>): no march where the fog hides the sky anyway. The whole pass when the weather fog covers the sky (both views),
-    /// and in the main view each texel the placed fog volumes hide completely.
+    /// and each texel the placed fog volumes hide completely (in the reflection too, whose fog pass lays them over its sky).
     /// </summary>
     public bool CloudFogSkip { get; set; } = true;
 
@@ -166,7 +166,7 @@ public sealed class SkyClouds : IDisposable
         float luma = Vector3.Dot(ambient, new Vector3(0.2126f, 0.7152f, 0.0722f));
         ambient = Vector3.Lerp(ambient, new Vector3(luma), grey);
         _volumeImage = _volume.Render(viewProjection, eye, width, height, slab.Density, slab.Shift,
-            s.CloudKey, s.CloudKeyDirection, ambient, reflection, CloudFogSkip && fogVolumes && !reflection);
+            s.CloudKey, s.CloudKeyDirection, ambient, reflection, CloudFogSkip && fogVolumes);
     }
 
     /// <summary>

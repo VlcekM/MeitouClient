@@ -1,7 +1,9 @@
+using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Objects;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Data.World;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 using Silk.NET.Vulkan;
@@ -18,25 +20,20 @@ namespace Meitou.Game.Rendering.Gi;
 sealed unsafe class TracedGrass : IDisposable
 {
     /// <summary>
-    /// How far from the eye, across the ground, pages are traced at least: the scene's reach (where the traced sun's share ends) within
-    /// <see cref="MinRange"/> and <see cref="MaxRange"/>.
+    /// How far from the eye, across the ground, pages are traced at least: the scene's reach (the grass drawn, within the traced sun's rays), no
+    /// less than this (the lamps' shadows).
     /// </summary>
     public const float MinRange = 1200;
 
     /// <summary>
-    /// How far from the eye, across the ground, pages are traced at most.
+    /// The budget: structures built a frame (still bounded by <see cref="MaxBuildTriangles"/>).
     /// </summary>
-    public const float MaxRange = 2400;
-
-    /// <summary>
-    /// The budget: structures built a frame.
-    /// </summary>
-    internal const int MaxBuilds = 4;
+    internal const int MaxBuilds = 24;
 
     /// <summary>
     /// The budget: triangles built a frame.
     /// </summary>
-    internal const int MaxBuildTriangles = 600_000;
+    internal const int MaxBuildTriangles = 300_000;
 
     /// <summary>
     /// The budget: the frames an unused structure is kept.
@@ -46,12 +43,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The budget: the bytes held.
     /// </summary>
-    internal const long MaxBytes = 512L << 20;
+    internal const long MaxBytes = 2048L << 20;
 
     /// <summary>
     /// Most patches traced.
     /// </summary>
-    public const int MaxInstances = 1024;
+    public const int MaxInstances = 8192;
 
     /// <summary>
     /// Most blades of one patch (the first ones: the density's order keeps a prefix even).
@@ -82,7 +79,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// How far from the eye, across the ground, a patch's cards sway with the drawn blades. Past it the cards hold still: a few units of sway are not
     /// seen in a far shadow.
     /// </summary>
-    const float SwayReach = 800;
+    internal const float SwayReach = 800;
 
     /// <summary>
     /// The triangles refitted a frame at most (nearest first); past them the cards hold still.
@@ -148,7 +145,12 @@ sealed unsafe class TracedGrass : IDisposable
     /// (<see cref="FoliageRenderer.RayGrassPatch.Sunk"/>).
     /// The patches in this frame's scene, with their sprites.
     /// </summary>
-    readonly List<(Entry Entry, uint Sprite, float Sunk)> _shown = [];
+    readonly List<(Entry Entry, uint Sprite, float Sunk, uint Coverage)> _shown = [];
+
+    /// <summary>
+    /// Sorts <see cref="_shown"/> (<see cref="ShownKey"/>).
+    /// </summary>
+    readonly KeySort<ulong, (Entry Entry, uint Sprite, float Sunk, uint Coverage)> _shownSort = new();
 
     /// <summary>
     /// The keys of the entries unused for too long.
@@ -166,6 +168,27 @@ sealed unsafe class TracedGrass : IDisposable
     readonly List<InteriorMaskCut> _pageCuts = [];
 
     /// <summary>
+    /// Compact per-frame interior mask XZ spheres (Centre.X, Centre.Z, Radius^2, 0) and precomputed hashes, plus their union XZ bounds, so
+    /// <see cref="CollectCuts(in FoliageRenderer.RayGrassPatch, IReadOnlyList{InteriorMaskCut})"/> avoids boxing and struct copies.
+    /// </summary>
+    Vector4[] _cutSpheres = [];
+
+    /// <summary>
+    /// See <see cref="_cutSpheres"/>.
+    /// </summary>
+    int[] _cutHashes = [];
+
+    /// <summary>
+    /// See <see cref="_cutSpheres"/>.
+    /// </summary>
+    int _cutCount;
+
+    /// <summary>
+    /// See <see cref="_cutSpheres"/>.
+    /// </summary>
+    float _cutMinX, _cutMinZ, _cutMaxX, _cutMaxZ;
+
+    /// <summary>
     /// Bytes the entries' structures and vertices hold.
     /// </summary>
     long _bytes;
@@ -176,9 +199,99 @@ sealed unsafe class TracedGrass : IDisposable
     long _budget = MaxBytes;
 
     /// <summary>
+    /// The allowance's share left by the memory guard, which takes the grass structures' memory before it shortens any range (made on the first
+    /// update).
+    /// </summary>
+    VramGuard.Yielder? _yielder;
+
+    /// <summary>
     /// The tallest blade of this frame's patches.
     /// </summary>
     float _tallest;
+
+    /// <summary>
+    /// Outer patch-selection snap cell in XZ world units (matches <see cref="MapSnap"/>) and its half-diagonal pad so every page within range of
+    /// the real eye stays included while the gathered patch set stays constant across frames inside a cell.
+    /// </summary>
+    internal const float GridSnap = MapSnap, GridPad = 363;
+
+    /// <summary>
+    /// Cached gather key for <see cref="_patches"/> so <see cref="FoliageRenderer.RayGrass"/> only re-scans and sorts when the snapped cell,
+    /// range, grass/texture stamp or rising-page state changes.
+    /// </summary>
+    int _patchCellX, _patchCellZ, _patchStamp;
+
+    /// <summary>
+    /// See <see cref="_patchCellX"/>.
+    /// </summary>
+    float _patchRange;
+
+    /// <summary>
+    /// See <see cref="_patchCellX"/>.
+    /// </summary>
+    bool _patchesValid, _patchesRising;
+
+    /// <summary>
+    /// Cached steady-state grass block: valid when every patch in <see cref="_patches"/> is already built with matching blades/cuts and no
+    /// eviction occurred, allowing <see cref="Update"/> to skip rescanning/sorting all patches and only update near swaying entries.
+    /// </summary>
+    bool _steadyValid;
+
+    /// <summary>
+    /// Hash of the interior mask cuts (<see cref="_cutSpheres"/> and <see cref="_cutHashes"/>) for which <see cref="_steadyValid"/> holds.
+    /// </summary>
+    int _cutsHash, _steadyCutsHash;
+
+    /// <summary>
+    /// Memory budget for which <see cref="_steadyValid"/> was established (if budget grows later, previously deferred patches can now build).
+    /// </summary>
+    long _steadyBudget;
+
+    /// <summary>
+    /// Monotonic drop counter incremented whenever an entry is dropped or released, used by incremental <see cref="UpdateMap"/>.
+    /// </summary>
+    long _drops;
+
+    /// <summary>
+    /// Last frame <see cref="Evict"/> scanned <see cref="_entries"/>.
+    /// </summary>
+    long _lastEvictFrame;
+
+    /// <summary>
+    /// Subset of <see cref="_patches"/> within swaying reach of the current snapped cell, paired with each patch's cached <see cref="Entry"/>.
+    /// </summary>
+    readonly List<(int PatchIndex, Entry Entry)> _swayCandidates = [];
+
+    /// <summary>
+    /// Pre-packed TLAS instances and geometry records for <see cref="_shown"/> (relative to <see cref="_cachedEmitOrigin"/>) so <see cref="Emit"/>
+    /// bulk-copies instead of rebuilding thousands of matrices and records every frame.
+    /// </summary>
+    InstanceRecord[] _cachedInstances = [];
+
+    /// <summary>
+    /// See <see cref="_cachedInstances"/>.
+    /// </summary>
+    GeometryRecord[] _cachedRecords = [];
+
+    /// <summary>
+    /// Number of valid entries in <see cref="_cachedInstances"/> and <see cref="_cachedRecords"/>, and the world origin they were baked relative to.
+    /// </summary>
+    int _cachedEmitCount;
+
+    /// <summary>
+    /// See <see cref="_cachedEmitCount"/>.
+    /// </summary>
+    Vector3 _cachedEmitOrigin;
+
+    /// <summary>
+    /// Whether <see cref="_cachedInstances"/> and <see cref="_cachedRecords"/> match the current sorted <see cref="_shown"/> list.
+    /// </summary>
+    bool _cachedEmitValid;
+
+    /// <summary>
+    /// Deduplicates page corners inserted into <see cref="_pages"/> so <see cref="Within"/> checks each page once instead of once per layer.
+    /// </summary>
+    readonly HashSet<Vector2> _pageSet = [];
 
     /// <summary>
     /// This frame's eye.
@@ -326,6 +439,21 @@ sealed unsafe class TracedGrass : IDisposable
     Vector2 _mapOrigin;
 
     /// <summary>
+    /// Widening, drop counter and entry count of the current incremental <see cref="Map"/>.
+    /// </summary>
+    float _mapWiden;
+
+    /// <summary>
+    /// See <see cref="_mapWiden"/>.
+    /// </summary>
+    long _mapDrops;
+
+    /// <summary>
+    /// See <see cref="_mapWiden"/>.
+    /// </summary>
+    int _mapEntryCount;
+
+    /// <summary>
     /// The largest sway of the frame's swaying patches.
     /// </summary>
     float _maxSway;
@@ -354,7 +482,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The cards of the map's patches into its finest level (<see cref="Map"/>), a thread a card, a row of groups a patch.
     /// </summary>
-    const string MarkSource = """
+    internal const string MarkSource = """
         #version 460
         #extension GL_EXT_buffer_reference : require
         #extension GL_EXT_buffer_reference_uvec2 : require
@@ -401,7 +529,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// A coarser level of the map: each cell the largest of the four under it.
     /// </summary>
-    const string MipSource = """
+    internal const string MipSource = """
         #version 460
         layout(local_size_x = 8, local_size_y = 8) in;
         layout(set = 0, binding = 0, std430) buffer Map { uint map[]; };
@@ -439,16 +567,25 @@ sealed unsafe class TracedGrass : IDisposable
         float originZ = MathF.Floor(_eye.Z / MapSnap) * MapSnap + MapSnap / 2 - half;
         var origin = new Vector2(originX, originZ);
         float widen = 2 * _maxSway + 1;
-        var key = new HashCode();
-        key.Add(origin);
-        key.Add(widen);
-        foreach (var (entry, _, _) in _shown)
+        int setHash = 0, inMapCount = 0, newCount = 0;
+        var shownSpan = CollectionsMarshal.AsSpan(_shown);
+        for (int i = 0; i < shownSpan.Length; i++)
         {
-            key.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry));
-            key.Add(entry.Built);
+            var entry = shownSpan[i].Entry;
+            setHash ^= HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry), entry.Built);
+            if (entry.InMap) inMapCount++;
+            else newCount++;
         }
-        int made = key.ToHashCode();
+        int made = HashCode.Combine(origin, widen, _shown.Count, setHash);
         if (_mapReady && made == _mapKey) return;
+
+        bool incremental = _mapReady && _map is not null && origin == _mapOrigin && widen == _mapWiden
+            && _drops == _mapDrops && inMapCount == _mapEntryCount;
+        if (incremental && newCount == 0)
+        {
+            _mapKey = made;
+            return;
+        }
 
         _map ??= DeviceBuffer.Create(_ctx, (ulong)MapTexels * 4, BufferUse.Storage | BufferUse.TransferDst, "traced grass map");
         if (_mapPatches is null)
@@ -461,11 +598,18 @@ sealed unsafe class TracedGrass : IDisposable
             }
         }
 
+        if (!incremental)
+            foreach (var e in _entries.Values) e.InMap = false;
+
         var upload = _mapPatches[_ctx.Frame.Slot];
         var patches = new Span<MapPatch>(upload.Mapped, MaxInstances);
         int count = 0, most = 0;
-        foreach (var (entry, _, _) in _shown)
+        for (int i = 0; i < shownSpan.Length; i++)
         {
+            var entry = shownSpan[i].Entry;
+            if (incremental && entry.InMap) continue;
+
+            entry.InMap = true;
             int cards = (int)(entry.Vertices.Size / (VerticesPerQuad * 12));
             if (cards == 0 || count >= MaxInstances) continue;
             patches[count++] = new MapPatch
@@ -479,8 +623,12 @@ sealed unsafe class TracedGrass : IDisposable
 
         var cmd = (CommandList)open();
         cmd.Barrier(BarrierBatch.Full);   // the cards expanded this frame
-        cmd.FillBuffer(_map.Handle, 0, _map.Size, 0);
-        cmd.Barrier(BarrierBatch.Full);
+        _ctx.MarkStep(cmd, "gi scene, grass map");
+        if (!incremental)
+        {
+            cmd.FillBuffer(_map.Handle, 0, _map.Size, 0);
+            cmd.Barrier(BarrierBatch.Full);
+        }
         var parameters = new MapParams { Grid = new Vector4(origin, MapCell, MapSide), Extra = new Vector4(widen, MapOffset, 0, 0) };
         var mapInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_map.Handle.Index), 0, _map.Size);
         var writes = stackalloc WriteDescriptorSet[3];
@@ -517,7 +665,8 @@ sealed unsafe class TracedGrass : IDisposable
         }
         cmd.Barrier(BarrierBatch.Full);
 
-        (_mapKey, _mapReady, _mapOrigin) = (made, true, origin);
+        (_mapKey, _mapReady, _mapOrigin, _mapWiden, _mapDrops, _mapEntryCount) =
+            (made, true, origin, widen, _drops, shownSpan.Length);
     }
 
     /// <summary>
@@ -544,6 +693,11 @@ sealed unsafe class TracedGrass : IDisposable
         /// The page's corner the vertices are relative to.
         /// </summary>
         public required Vector3 Corner;
+
+        /// <summary>
+        /// The patch's first blade in the arena (with <see cref="Corner"/>, a world-space total order stable across BLAS rebuilds).
+        /// </summary>
+        public required uint FirstBlade;
 
         /// <summary>
         /// Blades the structure was built over.
@@ -574,6 +728,11 @@ sealed unsafe class TracedGrass : IDisposable
         /// The frame the patch was last shown.
         /// </summary>
         public long LastUsed;
+
+        /// <summary>
+        /// Whether this entry's cards are already recorded in the current <see cref="Map"/>.
+        /// </summary>
+        public bool InMap;
     }
 
     /// <summary>
@@ -688,7 +847,35 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The mask pass's constants (<see cref="GiScene.GrassRayParams"/>).
     /// </summary>
-    public Vector4 RayParams => _shown.Count == 0 ? default : RayParamsFor(_range, _tallest);
+    public Vector4 RayParams => _shown.Count == 0 ? default : RayParamsFor(_reach, _tallest);
+
+    /// <summary>
+    /// The distance of the nearest patch of the frame without a structure (<see cref="float.MaxValue"/>: every one has its own).
+    /// </summary>
+    float _untraced = float.MaxValue;
+
+    /// <summary>
+    /// How far grass is traced in fact (<see cref="ReachTowards"/>).
+    /// </summary>
+    float _reach = MinRange;
+
+    /// <summary>
+    /// The reach the rays and the far grass's own shading (<c>uGrassRayReach</c>) go by, a step on from <paramref name="reach"/> towards the range,
+    /// or towards the nearest patch without a structure. At the memory's limit the patches past some distance have none: told the whole range, the
+    /// grass there had neither the rays' shade nor its own and read flat and bright. A step a frame, so that it does not jump as patches come and
+    /// go. The patches' distances are the snapped eye's, off by up to <see cref="GridPad"/>.
+    /// </summary>
+    internal static float ReachTowards(float reach, float range, float untraced)
+    {
+        float target = MathF.Min(range, MathF.Max(untraced - GridPad, MinRange * 0.25f));
+        return reach + (target - reach) * 0.1f;
+    }
+
+    /// <summary>
+    /// How far from the eye, across the ground, pages are traced this frame: the scene's reach within <see cref="MinRange"/> and
+    /// <see cref="MaxRange"/>.
+    /// </summary>
+    public float Range => _range;
 
     /// <summary>
     /// The mask pass's grass constants for a reach and the tallest blade traced.
@@ -706,55 +893,239 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     public void Update(Func<IGpuCommandList> open, FoliageRenderer foliage, Vector3 eye, long frame, IReadOnlyList<InteriorMaskCut> cuts, float reach)
     {
-        _range = Math.Clamp(reach, MinRange, MaxRange);
+        _range = Math.Max(reach, MinRange);
         _eye = eye;
-        _budget = BudgetFor(_ctx.VideoMemoryBudget, _ctx.Device.Allocator.Lean);
-        MakeRoom(frame, -1);
-        foliage.RayGrass(eye, _range, _patches);
-        _shown.Clear();
+        _yielder ??= new(() => _bytes);
+        _yielder.Follow(foliage.Guard);
+        _budget = BudgetFor(_ctx.VideoMemoryBudget, _yielder.Share);
+        if (_bytes >= _budget)
+        {
+            RefreshShownLastUsed(frame);
+            MakeRoom(frame, -1);
+        }
+
+        _reach = ReachTowards(_reach, _range, _untraced);
+
+        bool patchesChanged = GatherPatches(foliage, eye);
+        PrepareCuts(cuts);
+        if (patchesChanged || _cutsHash != _steadyCutsHash || _budget > _steadyBudget) _steadyValid = false;
+
         _swayed.Clear();
+        CommandList? list = null;
+        if (_steadyValid && TryFastUpdateSway(open, foliage, frame, cuts, ref list, out int fastSway))
+        {
+            if (list is not null)
+            {
+                list.Barrier(BarrierBatch.Full);
+                _ctx.MarkStep(list, "gi scene, grass refit");
+                foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
+            }
+            SwayedTriangles = fastSway;
+            MaybeEvict(frame);
+            return;
+        }
+
+        _shown.Clear();
         _pages.Clear();
+        _pageSet.Clear();
+        _swayCandidates.Clear();
         _tallest = 0;
         _widest = 0;
         _maxSway = 0;
 
-        CommandList? list = null;
-        int swayTriangles = ShowPatches(open, foliage, frame, cuts, ref list);
+        int swayTriangles = ShowPatches(open, foliage, frame, cuts, ref list, out bool complete);
         if (list is not null)
         {
             list.Barrier(BarrierBatch.Full);
-            foreach (var entry in _swayed) entry.Blas.RefitBottom(list, [entry.Geometry]);
+            _ctx.MarkStep(list, "gi scene, grass refit");
+            foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
         }
 
         UpdateMap(open);
+        // Emit grass instances in stable world-space order so neither orbiting nor rebuilding one swaying BLAS reshuffles the tail and defeats TLAS reuse/refit.
+        _shownSort.Sort(_shown, ShownKey);
+        _cachedEmitValid = false;
+        _steadyValid = complete && !_patchesRising;
+        _steadyCutsHash = _cutsHash;
+        _steadyBudget = _budget;
         SwayedTriangles = swayTriangles;
-        Evict(frame);
+        MaybeEvict(frame);
     }
 
     /// <summary>
-    /// The per-scene allowance for traced grass structures and vertices.
+    /// Fast per-frame update when the gathered patch set, interior cuts and built entries are unchanged: updates only the small subset of patches
+    /// within swaying reach of the current snapped cell, falling back to a full pass if any patch enters sway reach without an updatable BLAS.
     /// </summary>
-    internal static long BudgetFor(ulong budget, bool pressure)
+    bool TryFastUpdateSway(Func<IGpuCommandList> open, FoliageRenderer foliage, long frame, IReadOnlyList<InteriorMaskCut> cuts,
+        ref CommandList? list, out int swayTriangles)
+    {
+        swayTriangles = 0;
+        var patches = CollectionsMarshal.AsSpan(_patches);
+        var candidates = CollectionsMarshal.AsSpan(_swayCandidates);
+
+        // Read-only pre-check: bail before recording any GPU work or touching _swayed if any swaying candidate needs a rebuild.
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var (patchIdx, entry) = candidates[i];
+            ref readonly var patch = ref patches[patchIdx];
+            if (!Sways(in patch, _eye)) continue;
+            if (!entry.Updatable || entry.Blades != Math.Min(patch.Blades, MaxBlades)) return false;
+        }
+
+        float phase = foliage.RayGrassPhase;
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var (patchIdx, entry) = candidates[i];
+            ref readonly var patch = ref patches[patchIdx];
+            if (!Sways(in patch, _eye)) continue;
+
+            int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
+            if (entry.Built == frame || swayTriangles + swayCost > MaxSwayTriangles)
+                continue;
+
+            CollectCuts(in patch, cuts);
+            swayTriangles += swayCost;
+            list ??= (CommandList)open();
+            RecordExpand(list, foliage.RayGrassBlades, entry.Vertices, in patch, entry.Blades, cards,
+                new Vector4(patch.Sway, phase, FoliageRenderer.RayGrassFrequency, 0));
+            _swayed.Add(entry);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Stamps <see cref="Entry.LastUsed"/> on every shown entry before eviction or budget trimming runs.
+    /// </summary>
+    void RefreshShownLastUsed(long frame)
+    {
+        var shown = CollectionsMarshal.AsSpan(_shown);
+        for (int i = 0; i < shown.Length; i++) shown[i].Entry.LastUsed = frame;
+    }
+
+    /// <summary>
+    /// Runs <see cref="Evict"/> periodically instead of scanning thousands of dictionary entries every frame.
+    /// </summary>
+    void MaybeEvict(long frame)
+    {
+        if (frame - _lastEvictFrame < 30 && _entries.Count <= _shown.Count + 128) return;
+
+        RefreshShownLastUsed(frame);
+        Evict(frame);
+        _lastEvictFrame = frame;
+    }
+
+    /// <summary>
+    /// Refreshes <see cref="_patches"/> on a <see cref="GridSnap"/> XZ grid (padded by <see cref="GridPad"/>) whenever the cell, range, grass
+    /// stamp or rising-page state changes, keeping the gathered set stable between cell crossings. Returns true when <see cref="_patches"/> changed.
+    /// </summary>
+    bool GatherPatches(FoliageRenderer foliage, Vector3 eye)
+    {
+        int cellX = (int)MathF.Floor(eye.X / GridSnap), cellZ = (int)MathF.Floor(eye.Z / GridSnap);
+        var snappedEye = new Vector3((cellX + 0.5f) * GridSnap, eye.Y, (cellZ + 0.5f) * GridSnap);
+        int stamp = foliage.RayGrassStamp(snappedEye, _range + GridPad);
+        if (_patchesValid && !_patchesRising && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange && stamp == _patchStamp)
+            return false;
+
+        foliage.RayGrass(snappedEye, _range, _patches, GridPad);
+        bool rising = false;
+        var patchSpan = CollectionsMarshal.AsSpan(_patches);
+        for (int i = 0; i < patchSpan.Length; i++)
+        {
+            if (patchSpan[i].Sunk > 0f)
+            {
+                rising = true;
+                break;
+            }
+        }
+        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid, _patchesRising) = (cellX, cellZ, _range, stamp, true, rising);
+        return true;
+    }
+
+    /// <summary>
+    /// Deterministic world-space order for <see cref="_shown"/> (<see cref="Entry.Corner"/> XZ, then <see cref="Entry.FirstBlade"/>), invariant
+    /// across camera turns and single-patch BLAS rebuilds.
+    /// </summary>
+    static ulong ShownKey((Entry Entry, uint Sprite, float Sunk, uint Coverage) shown)
+    {
+        ulong column = (ulong)MathF.Round((shown.Entry.Corner.X + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
+        ulong row = (ulong)MathF.Round((shown.Entry.Corner.Z + WorldLayout.HalfWorldSize) / FoliageRenderer.RayGrassPageSize);
+        return column << 48 | row << 32 | shown.Entry.FirstBlade;
+    }
+
+    /// <summary>
+    /// The per-scene allowance for traced grass structures and vertices: <paramref name="share"/> of 8 % of the memory budget, at most
+    /// <see cref="MaxBytes"/> (the share the memory guard leaves, <see cref="VramGuard.YieldShare"/>).
+    /// </summary>
+    internal static long BudgetFor(ulong budget, float share)
     {
         long cap = budget == 0 ? MaxBytes : Math.Min(MaxBytes, (long)(budget * 8 / 100));
-        return pressure ? cap / 2 : cap;
+        return (long)(cap * share);
     }
 
     /// <summary>
-    /// The frame's patches as rigid instances, with this frame's sprites in their records (a texture can move in the table).
+    /// The frame's patches as rigid instances, bulk-copied from a cached sorted pack (rebuilt only when <see cref="_shown"/> changes).
     /// </summary>
     public void Emit(List<InstanceRecord> instances, List<GeometryRecord> records, Vector3 origin, int maxInstances, int maxRecords)
     {
-        foreach (var (entry, sprite, sunk) in _shown)
-        {
-            if (instances.Count >= maxInstances || records.Count >= maxRecords) break;
+        int avail = Math.Min(_shown.Count, Math.Min(maxInstances - instances.Count, maxRecords - records.Count));
+        if (avail <= 0) return;
 
-            // A page rising in stands lower by what the drawn blades do, so the shadow grows with them.
-            var world = Matrix4x4.CreateTranslation(entry.Corner - origin - new Vector3(0, sunk, 0));
-            instances.Add(InstanceRecord.Of(world, (uint)records.Count, TracedSunShaders.Grass, entry.Blas.Address));
-            var record = entry.Record;
-            record.AlphaTexture = sprite;
-            records.Add(record);
+        if (!_cachedEmitValid)
+        {
+            int n = _shown.Count;
+            if (_cachedInstances.Length < n)
+            {
+                int cap = Math.Max(n, Math.Max(_cachedInstances.Length * 2, 256));
+                _cachedInstances = new InstanceRecord[cap];
+                _cachedRecords = new GeometryRecord[cap];
+            }
+            var shown = CollectionsMarshal.AsSpan(_shown);
+            for (int i = 0; i < n; i++)
+            {
+                var (entry, sprite, sunk, coverage) = shown[i];
+                var world = Matrix4x4.CreateTranslation(entry.Corner - origin - new Vector3(0, sunk, 0));
+                _cachedInstances[i] = InstanceRecord.Of(world, (uint)i, TracedSunShaders.Grass, entry.Blas.Address);
+                var record = entry.Record;
+                record.AlphaTexture = sprite;
+                record.Texture = coverage;
+                _cachedRecords[i] = record;
+            }
+            _cachedEmitCount = n;
+            _cachedEmitOrigin = origin;
+            _cachedEmitValid = true;
+        }
+
+        int count = Math.Min(avail, _cachedEmitCount);
+        int instStart = instances.Count, recStart = records.Count;
+        CollectionsMarshal.SetCount(instances, instStart + count);
+        CollectionsMarshal.SetCount(records, recStart + count);
+        var dstInst = CollectionsMarshal.AsSpan(instances).Slice(instStart, count);
+        var dstRec = CollectionsMarshal.AsSpan(records).Slice(recStart, count);
+        _cachedRecords.AsSpan(0, count).CopyTo(dstRec);
+
+        var shift = _cachedEmitOrigin - origin;
+        uint firstRecU = (uint)recStart;
+        if (shift == Vector3.Zero)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var r = _cachedInstances[i];
+                r.CustomIndexAndMask += firstRecU;
+                dstInst[i] = r;
+            }
+        }
+        else
+        {
+            float sx = shift.X, sy = shift.Y, sz = shift.Z;
+            for (int i = 0; i < count; i++)
+            {
+                var r = _cachedInstances[i];
+                r.Transform[3] += sx;
+                r.Transform[7] += sy;
+                r.Transform[11] += sz;
+                r.CustomIndexAndMask += firstRecU;
+                dstInst[i] = r;
+            }
         }
     }
 
@@ -764,7 +1135,14 @@ sealed unsafe class TracedGrass : IDisposable
     public void Release()
     {
         _mapReady = false;
+        _patchesValid = false;
+        _steadyValid = false;
+        _cachedEmitValid = false;
+        _cachedEmitCount = 0;
+        _patches.Clear();
+        _swayCandidates.Clear();
         _pages.Clear();
+        _pageSet.Clear();
         _shown.Clear();
         foreach (var key in _entries.Keys.ToArray()) Drop(key, _entries[key]);
     }
@@ -792,9 +1170,10 @@ sealed unsafe class TracedGrass : IDisposable
         }
 
         _entries.Clear();
+        _yielder?.Dispose();
         _indices.Dispose();
         _map?.Dispose();
-        foreach (var upload in _mapPatches ?? []) _ctx.Device.Allocator.Free(upload);
+        foreach (var upload in _mapPatches ?? []) _ctx.Device.DeferFree(upload);
         _ctx.Shaders.Dispose(_program);
         _ctx.Shaders.Dispose(_markProgram);
         _ctx.Shaders.Dispose(_mipProgram);
@@ -822,37 +1201,61 @@ sealed unsafe class TracedGrass : IDisposable
 
     /// <summary>
     /// Each patch of the frame shown, built when due and in budget, its cards expanded again with the sway when it sways and its structure can
-    /// follow; <paramref name="list"/> is opened for the first sway. Returns the triangles to refit.
+    /// follow; <paramref name="list"/> is opened for the first sway. Sets <paramref name="complete"/> when every eligible patch is built and up to
+    /// date so subsequent frames inside the same snapped cell can take the fast sway-only path. Returns the triangles to refit.
     /// </summary>
-    int ShowPatches(Func<IGpuCommandList> open, FoliageRenderer foliage, long frame, IReadOnlyList<InteriorMaskCut> cuts, ref CommandList? list)
+    int ShowPatches(Func<IGpuCommandList> open, FoliageRenderer foliage, long frame, IReadOnlyList<InteriorMaskCut> cuts, ref CommandList? list,
+        out bool complete)
     {
         int builds = 0, triangles = 0, swayTriangles = 0;
+        bool budgetFull = false;
+        complete = true;
+        _untraced = float.MaxValue;
         float phase = foliage.RayGrassPhase;
-        foreach (var patch in _patches)
+        float pageSize = FoliageRenderer.RayGrassPageSize;
+        float cellCenterX = (_patchCellX + 0.5f) * GridSnap, cellCenterZ = (_patchCellZ + 0.5f) * GridSnap;
+        float swayCellReachSq = (SwayReach + GridPad) * (SwayReach + GridPad);
+        var patches = CollectionsMarshal.AsSpan(_patches);
+        for (int i = 0; i < patches.Length; i++)
         {
-            if (_shown.Count >= MaxInstances) break;
+            ref readonly var patch = ref patches[i];
+            if (_shown.Count >= MaxInstances)
+            {
+                _untraced = MathF.Min(_untraced, patch.Distance);
+                break;
+            }
 
-            var entry = Current(open, foliage, patch, cuts, frame, ref builds, ref triangles);
-            if (entry is null) continue;
+            var entry = Current(open, foliage, in patch, cuts, frame, ref builds, ref triangles, ref budgetFull, out bool pending);
+            if (pending) complete = false;
+            if (entry is null)
+            {
+                _untraced = MathF.Min(_untraced, patch.Distance);
+                continue;
+            }
 
-            entry.LastUsed = frame;
-            _shown.Add((entry, patch.Sprite, patch.Sunk));
-            if (patch.Blades > 0) _pages.Add(new Vector2(patch.Corner.X, patch.Corner.Z));
+            _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage));
+            if (patch.Sway != 0f)
+            {
+                float dx = MathF.Max(MathF.Max(patch.Corner.X - cellCenterX, cellCenterX - (patch.Corner.X + pageSize)), 0);
+                float dz = MathF.Max(MathF.Max(patch.Corner.Z - cellCenterZ, cellCenterZ - (patch.Corner.Z + pageSize)), 0);
+                if (dx * dx + dz * dz <= swayCellReachSq) _swayCandidates.Add((i, entry));
+            }
+            var corner = new Vector2(patch.Corner.X, patch.Corner.Z);
+            if (patch.Blades > 0 && _pageSet.Add(corner)) _pages.Add(corner);
             _tallest = MathF.Max(_tallest, patch.Size.W);
             _widest = MathF.Max(_widest, patch.Size.Y);
-
-            if (Sways(patch)) _maxSway = MathF.Max(_maxSway, MathF.Abs(patch.Sway));
+            _maxSway = MathF.Max(_maxSway, MathF.Abs(patch.Sway));
 
             // Current left this patch's masks in pageCuts. A structure built this frame stands as built; a held one of another blade count does not
             // match the arena any more.
             int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
-            if (!Sways(patch) || !entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades)
+            if (!Sways(in patch, _eye) || !entry.Updatable || entry.Built == frame || entry.Blades != Math.Min(patch.Blades, MaxBlades)
                 || swayTriangles + swayCost > MaxSwayTriangles)
                 continue;
 
             swayTriangles += swayCost;
             list ??= (CommandList)open();
-            RecordExpand(list, foliage.RayGrassBlades, entry.Vertices, patch, entry.Blades, cards,
+            RecordExpand(list, foliage.RayGrassBlades, entry.Vertices, in patch, entry.Blades, cards,
                 new Vector4(patch.Sway, phase, FoliageRenderer.RayGrassFrequency, 0));
             _swayed.Add(entry);
         }
@@ -861,31 +1264,58 @@ sealed unsafe class TracedGrass : IDisposable
     }
 
     /// <summary>
-    /// Whether the patch's cards follow the drawn blades' sway.
+    /// Whether the patch's cards follow the drawn blades' sway (within <see cref="SwayReach"/> in 3D from <paramref name="eye"/>, so a high zoomed-out
+    /// camera stops refitting sub-pixel sway).
     /// </summary>
-    internal static bool Sways(in FoliageRenderer.RayGrassPatch patch) => patch.Sway != 0 && patch.Distance < SwayReach;
+    internal static bool Sways(in FoliageRenderer.RayGrassPatch patch, Vector3 eye)
+    {
+        if (patch.Sway == 0) return false;
+
+        float size = FoliageRenderer.RayGrassPageSize;
+        float dx = MathF.Max(MathF.Max(patch.Corner.X - eye.X, eye.X - (patch.Corner.X + size)), 0);
+        float dz = MathF.Max(MathF.Max(patch.Corner.Z - eye.Z, eye.Z - (patch.Corner.Z + size)), 0);
+        float d2 = dx * dx + dz * dz;
+        if (d2 >= SwayReach * SwayReach) return false;
+
+        float dy = MathF.Max(MathF.Max(patch.Corner.Y - eye.Y, eye.Y - (patch.Corner.Y + patch.YSpan)), 0);
+        return d2 + dy * dy < SwayReach * SwayReach;
+    }
 
     /// <summary>
     /// The patch's entry: its own when its blades and masks are those it was built over, else built again when the frame's budget allows (the old
     /// one, or none, until then).
     /// </summary>
     Entry? Current(Func<IGpuCommandList> open, FoliageRenderer foliage, in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts,
-        long frame, ref int builds, ref int triangles)
+        long frame, ref int builds, ref int triangles, ref bool budgetFull, out bool pending)
     {
+        pending = false;
         int blades = Math.Min(patch.Blades, MaxBlades);
         int hash = CollectCuts(patch, cuts);
         bool have = _entries.TryGetValue(patch.Key, out var entry);
 
+        // MakeRoom must leave this patch alive until we either return it or replace it. Its corner can be farther than its page bounds.
+        if (have) entry!.LastUsed = frame;
+
         // A patch come within the sway's reach is built again to be refittable.
-        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !Sways(patch))) return entry;
+        if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !Sways(patch, _eye))) return entry;
 
         int newTriangles = blades * (patch.Cross ? 2 : 1) * 2;
-        if (builds >= MaxBuilds || triangles + newTriangles > MaxBuildTriangles) return entry;   // the old one holds until there is budget
+        if (builds >= MaxBuilds || triangles + newTriangles > MaxBuildTriangles)
+        {
+            pending = true;
+            return entry;   // the old one holds until there is budget
+        }
 
-        // At the memory's limit the nearest patches keep theirs: the patches come nearest first, so the farthest structure not yet asked for this
-        // frame goes for this one. Refused instead, a field of dense grass filled the memory and a patch walked up to stayed without shadows, flat,
-        // until the ones left behind aged out.
-        if (_bytes >= _budget && !MakeRoom(frame, patch.Distance)) return entry;
+        // At the memory's limit the nearest patches keep theirs: the patches come nearest first, so once MakeRoom cannot evict anything for one
+        // patch, no further patch can evict anything either (avoid O(N^2) MakeRoom scans and keep steady state valid until eye/budget changes).
+        if (_bytes >= _budget)
+        {
+            if (budgetFull || !MakeRoom(frame, patch.Distance))
+            {
+                budgetFull = true;
+                return entry;
+            }
+        }
 
         builds++;
         triangles += newTriangles;
@@ -922,9 +1352,78 @@ sealed unsafe class TracedGrass : IDisposable
     }
 
     /// <summary>
+    /// Extracts this frame's interior masks once into compact XZ spheres, hashes and union bounds so patch tests run in O(1) for non-overlapping
+    /// pages and without enumerator boxing.
+    /// </summary>
+    void PrepareCuts(IReadOnlyList<InteriorMaskCut> cuts)
+    {
+        int count = cuts.Count;
+        _cutCount = count;
+        if (count == 0)
+        {
+            _cutsHash = 0;
+            return;
+        }
+
+        if (_cutSpheres.Length < count)
+        {
+            _cutSpheres = new Vector4[count];
+            _cutHashes = new int[count];
+        }
+
+        var hash = new HashCode();
+        hash.Add(count);
+        float minX = float.PositiveInfinity, minZ = float.PositiveInfinity;
+        float maxX = float.NegativeInfinity, maxZ = float.NegativeInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var cut = cuts[i];
+            float r = cut.Radius;
+            _cutSpheres[i] = new Vector4(cut.Centre.X, cut.Centre.Z, r * r, 0);
+            int ch = cut.GetHashCode();
+            _cutHashes[i] = ch;
+            hash.Add(ch);
+            minX = MathF.Min(minX, cut.Centre.X - r);
+            minZ = MathF.Min(minZ, cut.Centre.Z - r);
+            maxX = MathF.Max(maxX, cut.Centre.X + r);
+            maxZ = MathF.Max(maxZ, cut.Centre.Z + r);
+        }
+
+        _cutMinX = minX;
+        _cutMinZ = minZ;
+        _cutMaxX = maxX;
+        _cutMaxZ = maxZ;
+        _cutsHash = hash.ToHashCode();
+    }
+
+    /// <summary>
     /// The masks that may hold a card of this page, into <see cref="_pageCuts"/>, and their hash.
     /// </summary>
-    int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts) => CollectCuts(patch, cuts, _pageCuts);
+    int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts)
+    {
+        _pageCuts.Clear();
+        int count = _cutCount;
+        if (count == 0) return 0;
+
+        float x0 = patch.Corner.X, z0 = patch.Corner.Z, size = FoliageRenderer.RayGrassPageSize;
+        if (x0 + size < _cutMinX || x0 > _cutMaxX || z0 + size < _cutMinZ || z0 > _cutMaxZ) return 0;
+
+        float x1 = x0 + size, z1 = z0 + size;
+        var hash = new HashCode();
+        for (int i = 0; i < count; i++)
+        {
+            var s = _cutSpheres[i];
+            float dx = MathF.Max(MathF.Max(x0 - s.X, s.X - x1), 0);
+            float dz = MathF.Max(MathF.Max(z0 - s.Y, s.Y - z1), 0);
+            if (dx * dx + dz * dz > s.Z) continue;
+
+            _pageCuts.Add(cuts[i]);
+            hash.Add(_cutHashes[i]);
+            if (_pageCuts.Count >= MaxCuts) break;
+        }
+
+        return _pageCuts.Count == 0 ? 0 : hash.ToHashCode();
+    }
 
     /// <summary>
     /// The masks that may hold a card of this page, into <paramref name="into"/> (at most <see cref="MaxCuts"/>), and their hash.
@@ -932,13 +1431,18 @@ sealed unsafe class TracedGrass : IDisposable
     internal static int CollectCuts(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, List<InteriorMaskCut> into)
     {
         into.Clear();
+        int count = cuts.Count;
+        if (count == 0) return 0;
+
         var hash = new HashCode();
-        foreach (var cut in cuts)
+        for (int i = 0; i < count; i++)
         {
-            if (into.Count >= MaxCuts || !Reaches(cut, patch.Corner, FoliageRenderer.RayGrassPageSize)) continue;
+            var cut = cuts[i];
+            if (!Reaches(in cut, patch.Corner, FoliageRenderer.RayGrassPageSize)) continue;
 
             into.Add(cut);
             hash.Add(cut);
+            if (into.Count >= MaxCuts) break;
         }
 
         return hash.ToHashCode();
@@ -963,13 +1467,15 @@ sealed unsafe class TracedGrass : IDisposable
         int cards = patch.Cross ? 2 : 1, quads = blades * cards;
         var vertices = DeviceBuffer.Create(_ctx, (ulong)quads * VerticesPerQuad * 12, BufferUse.Storage | BufferUse.RayInput, "traced grass vertices");
         var cmd = (CommandList)open();
-        RecordExpand(cmd, foliage.RayGrassBlades, vertices, patch, blades, cards, default);
+        bool updatable = Sways(patch, _eye);
+        var sway = updatable ? new Vector4(patch.Sway, foliage.RayGrassPhase, FoliageRenderer.RayGrassFrequency, 0) : default;
+        RecordExpand(cmd, foliage.RayGrassBlades, vertices, patch, blades, cards, sway);
         cmd.Barrier(BarrierBatch.Full);
 
         ulong vertexAddress = _ctx.Device.Address(vertices.Handle), indexAddress = _ctx.Device.Address(_indices.Handle);
         var geometry = new TriangleGeometry(vertexAddress, 12, (uint)(quads * VerticesPerQuad), indexAddress, (uint)(quads * 2), false);
-        bool updatable = Sways(patch);
-        var blas = AccelerationStructure.BuildBottom(_ctx.Device, cmd, [geometry], "traced grass", _scratch, updatable);
+        var blas = AccelerationStructure.BuildBottom(_ctx.Device, cmd, new ReadOnlySpan<TriangleGeometry>(in geometry), "traced grass", _scratch,
+            updatable);
         if (!updatable) blas.ReleaseScratch();
 
         _bytes += (long)(blas.Bytes + vertices.Size);
@@ -978,6 +1484,7 @@ sealed unsafe class TracedGrass : IDisposable
             Blas = blas,
             Vertices = vertices,
             Corner = patch.Corner,
+            FirstBlade = patch.FirstBlade,
             Blades = blades,
             CutHash = hash,
             LastUsed = frame,
@@ -1075,6 +1582,9 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     void Drop(object key, Entry entry)
     {
+        _drops++;
+        _steadyValid = false;
+        _cachedEmitValid = false;
         _bytes -= (long)(entry.Blas.Bytes + entry.Vertices.Size);
         entry.Blas.Dispose();
         entry.Vertices.Dispose();

@@ -65,6 +65,14 @@ public sealed class EffectUnit
     /// </summary>
     public bool Scatters { get; set; }
     /// <summary>
+    /// With <see cref="Scatters"/>: the medium lets the light through (thrown water), so a shadow over it darkens it far less.
+    /// </summary>
+    public bool Translucent { get; set; }
+    /// <summary>
+    /// When true, skips <see cref="ParticleRenderer"/>'s low-resolution target downscaling so hero bursts stay crisp at full resolution.
+    /// </summary>
+    public bool FullResolution { get; set; }
+    /// <summary>
     /// The unit's simulation while it is active (near the camera); null otherwise.
     /// </summary>
     public ParticleSimulation? Simulation { get; set; }
@@ -261,6 +269,7 @@ public sealed class EffectUnit
         sim.Orientation = Orientation;   // a steered burst turns with what it follows (ParticleRenderer.MoveBurst)
         sim.Stretch = Stretch;
         sim.EmissionStopped = Stopped;
+        sim.PushWind(Environment);
         float left = Pending;
         Pending = 0;
         // A backlog (a unit just woken, or a frame hitch) is caught up in coarser steps (1/10 s) and over several frames: at most MaxStepsPerFrame

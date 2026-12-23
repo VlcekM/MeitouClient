@@ -304,10 +304,11 @@ public sealed unsafe partial class ShadowPass
         string landmarks = $"landmark shadow map drawn {_landmarks.Draws} times ({_landmarks.Count} landmarks, {_landmarks.Texel()})";
         string frames = $"drawn {draws} times in {MeitouFrames} frames " +
             $"(because the view left the box / the sun turned / the cadence / all at once: {reasons}); ";
+        string movers = MoverPatch ? $"; movers drawn again {MoverPatches} times over {MoverTexels} texels ({_movers.Count} movers)" : "";
         return frames +
             $"all at once: splits changed {AllReasons[0]}, sun jumped {AllReasons[1]}; " +
             $"far cascades skipped for the camera's flight in {FlightFrames} frames; " +
-            $"{terrain}; {landmarks}";
+            $"{terrain}; {landmarks}{movers}";
     }
 
     #endregion
@@ -352,6 +353,119 @@ public sealed unsafe partial class ShadowPass
     /// How often the grid anchor moved (Meitou), for the log.
     /// </summary>
     public int AnchorMoves { get; private set; }
+
+    #endregion
+
+    #region Movers
+
+    /// <summary>
+    /// Collects a frame's movers, an entry each in both lists: its bounding sphere (xyz centre, w radius), and a point that goes with it when it
+    /// turns on the spot (its centre where that is not told).
+    /// </summary>
+    public delegate void MoverCollect(List<Vector4> spheres, List<Vector3> turns);
+
+    /// <summary>
+    /// The casters that move (characters, moved meshes) for <see cref="Render"/> (docs/render-shadows.md "Movers"): how to collect them, how to
+    /// draw their depth alone, how to draw a cascade's casters without them, and the ground's height at (x, z).
+    /// </summary>
+    public readonly record struct MoverCasters(MoverCollect Collect, CasterDraw Draw, CasterDraw Still, Func<float, float, float> Ground);
+
+    /// <summary>
+    /// Meitou switch (<c>movers</c>, "Moving shadows"; docs/render-shadows.md "Movers"): a cascade kept between its redraws holds what stands
+    /// still in a base of its own, and what moves is drawn over a copy of it whenever it moved, so a mover's shadow is never older than the
+    /// frame.
+    /// </summary>
+    public static bool MoverPatch { get; set; } = true;
+
+    /// <summary>
+    /// This frame's movers (null: none are told apart, and every caster is drawn with its cascade).
+    /// </summary>
+    public MoverCasters? Movers { get; set; }
+
+    /// <summary>
+    /// How often a kept cascade's movers were drawn again between its redraws (the log's line).
+    /// </summary>
+    public int MoverPatches => _movers.Patches;
+
+    /// <summary>
+    /// The texels restored for <see cref="MoverPatches"/>.
+    /// </summary>
+    public long MoverTexels => _movers.Texels;
+
+    /// <summary>
+    /// Whether cascade <paramref name="i"/> keeps its still casters apart: the switch is on, the frame tells its movers apart, and the cascade
+    /// is not redrawn every frame anyway.
+    /// </summary>
+    bool PatchesMovers(int i) => MoverPatch && Movers is not null && i > 0;
+
+    /// <summary>
+    /// The kept cascades not drawn this frame in which a mover moved since it was last drawn into them, added to <see cref="_casterViews"/> after
+    /// the <paramref name="drawn"/> ones (so their characters are gathered with the others'), each culled to the rectangle that changes
+    /// (<see cref="ShadowMovers.Touched"/>). Returns how many.
+    /// </summary>
+    int PlanMoverPatches(ShadowView view, ReadOnlySpan<bool> drawNow, int count, int drawn)
+    {
+        if (!MoverPatch || Movers is not { } movers) return 0;
+
+        int patched = 0;
+        for (int i = 1; i < count; i++)
+        {
+            if (drawNow[i] || _stale[i] || !_movers.IsBased(i) || _stored[i] is not { } c) continue;
+
+            _movers.Collect(movers.Collect);
+            var worldToClip = c.WorldToClip();
+            if (_movers.MovedArea(i, worldToClip, c, _storedSunDir[i], view, movers.Ground, _atlasSize) is not { } area) continue;
+
+            _movers.Touched[i] = area;
+            _casterViews[drawn + patched++] = new CasterView(c, worldToClip, _movers.AreaPlanes(worldToClip, area, _atlasSize), view.Eye);
+        }
+        return patched;
+    }
+
+    /// <summary>
+    /// Draws the movers of the <paramref name="patched"/> cascades planned after the <paramref name="drawn"/> ones: the changed rectangle
+    /// restored from the base, the movers in it drawn where they are now. <paramref name="drawNow"/> takes each (the blocker map follows).
+    /// </summary>
+    void PatchMovers(int drawn, int patched, Span<bool> drawNow)
+    {
+        for (int k = drawn; k < drawn + patched; k++)
+        {
+            int i = _casterViews[k].Cascade.Index;
+            var area = _movers.Touched[i]!.Value;
+            DrawMoversOver(_casterViews[k], area);
+            drawNow[i] = true;
+            _movers.CountPatch(area);
+        }
+    }
+
+    /// <summary>
+    /// A cascade just redrawn into the base: the whole base copied to its layer and every mover drawn over it.
+    /// </summary>
+    void DrawMoversWhole(in CasterView v)
+    {
+        _movers.Collect(Movers!.Value.Collect);
+        _movers.KeepAll(v.Cascade.Index);
+        DrawMoversOver(v, new PixelRect(0, 0, (uint)_atlasSize, (uint)_atlasSize));
+    }
+
+    /// <summary>
+    /// <paramref name="area"/> of cascade <paramref name="v"/>'s layer made of its base and this frame's movers: the base copied over it, then
+    /// the movers' depth drawn into it, cut to it.
+    /// </summary>
+    void DrawMoversOver(in CasterView v, PixelRect area)
+    {
+        int i = v.Cascade.Index;
+        var copy = Gpu.BeginNative("shadow movers restore");
+        copy.CopyTextureRegion(_movers.Base!, i, _atlas!, i, area);
+        Gpu.EndNative(copy);
+        if (_movers.Count == 0) return;
+
+        var host = BeginHost("shadow movers", clear: false, layer: i, biasFree: v.Cascade.FixedBias == 0);
+        Gpu.SetPassViewport(new PixelViewport(0, 0, _atlasSize, _atlasSize, 0, 1), area);
+        SetCasterBias(new Vector4(v.Cascade.FixedBias, 0, 0, 1f));
+        Movers!.Value.Draw(v.Cascade, v.WorldToClip, v.Planes, v.LodEye);
+        EndHost(host);
+    }
 
     #endregion
 
@@ -423,6 +537,7 @@ public sealed unsafe partial class ShadowPass
         int count = MeitouCascades;
         if (_atlas is not null && _atlasLayers != count) ForgetCascades();
         Resize(Settings.TileSize, count);
+        _movers.Begin(MoverPatch && Movers is not null, _atlasSize, _atlasLayers);
         if (_phases.Length != count) _phases = Phases(count);
         var splits = CascadeSplits(view, count);
         bool all = RedrawAll(splits, toSun);
@@ -450,10 +565,12 @@ public sealed unsafe partial class ShadowPass
 
         _timer.Begin();
         int drawn = FitCascades(view, toSun, splits, gridAnchor, drawNow, count);
-        prepare?.Invoke(_casterViews.AsSpan(0, drawn));
+        int patched = PlanMoverPatches(view, drawNow, count, drawn);
+        prepare?.Invoke(_casterViews.AsSpan(0, drawn + patched));
         DrawCascades(drawn, draw, toSun);
+        PatchMovers(drawn, patched, drawNow);
         Array.Clear(_casterViews);
-        bool blockers = ContactHardening && _filterQuality > 0 && _blockers.Update(drawNow, count, _atlasSize, _atlasPlain);
+        bool blockers = ContactHardening && _filterQuality > 0 && _blockers.Update(drawNow, count, _atlasSize, _atlasPlain, _movers.Touched);
         if (!blockers) _blockers.Release();
         if (_coarse is not null)
         {
@@ -484,6 +601,7 @@ public sealed unsafe partial class ShadowPass
     {
         _meitouValid = false;
         Array.Clear(_stored);
+        _movers.Forget();
     }
 
     /// <summary>
@@ -580,11 +698,16 @@ public sealed unsafe partial class ShadowPass
         {
             var (c, worldToClip, planes, lodEye) = _casterViews[k];
             int i = c.Index;
-            var host = BeginHost("shadow cascade", clear: true, layer: i, biasFree: c.FixedBias == 0);
+
+            // A kept cascade's still casters go into the base, which is copied to the cascade's layer before the movers are drawn over it.
+            bool patched = PatchesMovers(i);
+            var host = BeginHost("shadow cascade", clear: true, target: patched ? _movers.Base : null, layer: i, biasFree: c.FixedBias == 0);
             SetTile(0, 0, _atlasSize);
             SetCasterBias(new Vector4(c.FixedBias, 0, 0, 1f));   // none: the receiver's own (msCascade)
-            draw(c, worldToClip, planes, lodEye);
+            (patched ? Movers!.Value.Still : draw)(c, worldToClip, planes, lodEye);
             EndHost(host);
+            _movers.Drawn(i, patched);
+            if (patched) DrawMoversWhole(_casterViews[k]);
             _stored[i] = c;
             _storedSunDir[i] = toSun;
             _stale[i] = false;
@@ -663,9 +786,25 @@ public sealed unsafe partial class ShadowPass
     readonly FrameBlock _meitouBlock;
 
     /// <summary>
+    /// Reflection-pass shadow blocks (<see cref="TryGetReflectionTerrainBlocks"/>): keeps only the 1-tap whole-world terrain shadow map
+    /// (<c>msTerrain</c>) active with its depth fade bypassed when <see cref="Frame.ReflectionPass.NoShadows"/> skips cascades.
+    /// </summary>
+    FrameBlock? _reflectionReceiver, _reflectionMeitou;
+
+    /// <summary>
+    /// Whether <see cref="_reflectionMeitou"/> holds a valid terrain shadow map for this frame.
+    /// </summary>
+    bool _reflectionTerrainValid;
+
+    /// <summary>
     /// The blocker map of the contact-hardening search.
     /// </summary>
     readonly ShadowBlockerMap _blockers;
+
+    /// <summary>
+    /// The movers' base and bookkeeping (<see cref="MoverPatch"/>).
+    /// </summary>
+    readonly ShadowMovers _movers;
 
     /// <summary>
     /// The half-resolution blocker map (native; null until the first frame with contact hardening).
@@ -714,14 +853,17 @@ public sealed unsafe partial class ShadowPass
 
     /// <summary>
     /// The Meitou block's shared part: the filter's noise and range, the terrain map, the landmark map, whether the sun map is on
-    /// (<paramref name="sunMap"/>) and the traced flag.
+    /// (<paramref name="sunMap"/>) and the traced flag. <paramref name="terrainRange"/> overrides the depth range over which the terrain and landmark
+    /// maps fade in (under traced sun, the sun map's reach rather than the whole view distance, so non-traced receivers like impostors have no shadow
+    /// gap beyond the sun map).
     /// </summary>
-    void PutMaps(float[] ms, Vector3 origin, Vector3 toSun, float range, bool blockers, bool sunMap)
+    void PutMaps(float[] ms, Vector3 origin, Vector3 toSun, float range, bool blockers, bool sunMap, float? terrainRange = null)
     {
+        float mapRange = terrainRange ?? range;
         float sunTan = MathF.Tan(SunAngle * 0.5f);
         const int p = MeitouShadowShaders.ParamsOffset;
         float noise = Temporal ? _meitouFrame % 64 * 5.588238f : 0;
-        Put(ms, p, new Vector4(noise, range, range * 0.85f, range * 0.55f));
+        Put(ms, p, new Vector4(noise, range, range * 0.85f, mapRange * 0.55f));
         bool terrain = _terrainMap?.Sampled is not null;
         float half = WorldLayout.HalfWorldSize;
         if (_terrainMap is { } map)
@@ -730,11 +872,14 @@ public sealed unsafe partial class ShadowPass
             float cosElevation = Math.Max(horizontal, 0.05f);
             Put(ms, p + 4, new Vector4(-half, -half, 1 / map.Spacing, terrain ? 1 : 0));
 
-            // The penumbra's height across: occluder distance × the sun's angular radius over the cosine of its height.
-            Put(ms, p + 8, new Vector4(map.Size, 20, 6, sunTan / cosElevation));
+            // The penumbra's height across: occluder distance (stored scaled by TerrainShadowMap.DistanceScale) × the sun's angular radius over the
+            // cosine of its height.
+            Put(ms, p + 8, new Vector4(map.Size, 20, 6, sunTan / (cosElevation * TerrainShadowMap.DistanceScale)));
         }
 
-        Put(ms, p + 12, new Vector4(blockers ? 1 : 0, range * 0.9f, FullFilterCascades, 0));
+        UpdateReflectionTerrainBlocks(terrain, ms);
+
+        Put(ms, p + 12, new Vector4(blockers ? 1 : 0, mapRange * 0.9f, FullFilterCascades, 0));
         if (_landmarks.Box is { } box)
         {
             // The landmark map: (p - origin) -> (u, v, depth); its filter radius (UV) and normal offset (world: one and a half texels).
@@ -748,14 +893,61 @@ public sealed unsafe partial class ShadowPass
     }
 
     /// <summary>
+    /// Returns the reflection-pass receiver blocks that evaluate only the 1-tap whole-world terrain shadow map (<c>msTerrain</c>) with no cascades,
+    /// landmarks or traced sun; false when shadows are disabled, Faithful, or the terrain shadow map is not yet ready.
+    /// </summary>
+    internal bool TryGetReflectionTerrainBlocks(out Func<GpuBufferBinding> receiver, out Func<GpuBufferBinding> meitou)
+    {
+        if (Enabled && Meitou && _reflectionTerrainValid && _reflectionReceiver is not null && _reflectionMeitou is not null)
+        {
+            receiver = _reflectionReceiver.Binding;
+            meitou = _reflectionMeitou.Binding;
+            return true;
+        }
+
+        receiver = null!;
+        meitou = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Updates the reflection-pass terrain-only shadow blocks from <paramref name="ms"/>'s terrain map parameters so canyon walls and mountain
+    /// valleys stay shadowed in water reflections without paying for reflection shadow cascades.
+    /// </summary>
+    void UpdateReflectionTerrainBlocks(bool terrain, float[] ms)
+    {
+        _reflectionTerrainValid = terrain;
+        if (!terrain) return;
+
+        if (_reflectionReceiver is null)
+        {
+            _reflectionReceiver = new FrameBlock(Gpu, ReceiverBytes);
+            var r = new float[ReceiverBytes / 4];
+            r[OriginAt + 3] = 1;
+            r[AtlasAt + 3] = 1;
+            _reflectionReceiver.Set(r);
+        }
+
+        _reflectionMeitou ??= new FrameBlock(Gpu, MeitouShadowShaders.BlockBytes);
+        const int p = MeitouShadowShaders.ParamsOffset;
+        var rm = new float[MeitouShadowShaders.BlockBytes / 4];
+        Put(rm, p, new Vector4(0, -1, -2, -2));       // uMsParams: y=-1 skips cascades, w=-2 terrain fade start
+        Array.Copy(ms, p + 4, rm, p + 4, 8);          // uMsTerrain + uMsTerrain2 verbatim from main shadow pass
+        Put(rm, p + 12, new Vector4(0, -1, 0, 0));    // uMsFlags: y=-1 -> smoothstep(-2, -1, 0) = 1; w=0 no traced cascades
+        _reflectionMeitou.Set(rm);
+    }
+
+    /// <summary>
     /// Frees the terrain, blocker and landmark maps.
     /// </summary>
     void DisposeMeitou()
     {
         FreeVolume();
+        (_reflectionReceiver, _reflectionMeitou, _reflectionTerrainValid) = (null, null, false);
         _terrainMap?.Dispose();
         _boundTerrain = null;
         _blockers.Dispose();
+        _movers.Dispose();
         _landmarks.Dispose();
     }
 
@@ -779,14 +971,15 @@ public sealed unsafe partial class ShadowPass
     public const int SunMapSlot = ShadowSettings.MaxCascades - SunMapLayers;
 
     /// <summary>
-    /// The traced sun's depth map: how far towards the sun from the eye the rays start, world units.
+    /// The traced sun's depth map: how far towards the sun from the eye the rays start, world units (far enough behind low-angle dusk and night
+    /// ridges that mountain shadows reach impostors and shafts).
     /// </summary>
-    public const float SunMapHeight = 8000;
+    public const float SunMapHeight = 16000;
 
     /// <summary>
     /// The traced sun's depth map: how far the rays go, world units.
     /// </summary>
-    public const float SunMapRayLength = 14000;
+    public const float SunMapRayLength = 28000;
 
     /// <summary>
     /// The traced sun's depth map, made on the first traced frame.
@@ -883,7 +1076,7 @@ public sealed unsafe partial class ShadowPass
         UpdateLandmarks(view, toSun, landmarks);
         _timer.End();
 
-        float far = Math.Max(EffectiveRange, 1000);
+        float far = Math.Max(TracedRange, 1000);
         Cascades = [];
         TracedCascades = 1;
         TracedDepth = far;
@@ -949,7 +1142,9 @@ public sealed unsafe partial class ShadowPass
         var mapUp = Vector3.Cross(toward, mapRight);
         var layers = new Vector4[SunMapLayers];
         var texels = new Vector4(0);
-        SunMapMask = PlaceSunMapLayers(view, far, mapRight, mapUp, toward, data, layers, ref texels);
+        // The widest square spans the shadow distance, not the traced reach: over the whole view its texels grew to hundreds of units and the
+        // receivers that read it (the shafts, the lit dust) lost the sun near the eye.
+        SunMapMask = PlaceSunMapLayers(view, Math.Max(EffectiveRange, 1000), mapRight, mapUp, toward, data, layers, ref texels);
         SunMap = (mapRight, mapUp, toward, layers);
 
         int slice = SunMapSlot * 4;
@@ -1017,7 +1212,7 @@ public sealed unsafe partial class ShadowPass
         Put(data, OriginAt, new Vector4(view.Eye, 1));
         Put(data, ForwardAt, new Vector4(Vector3.Normalize(view.Forward), 0));
         Put(data, AtlasAt, new Vector4(_atlasSize, _atlasSize, 0, 1));
-        PutMaps(ms, view.Eye, toSun, far, false, true);
+        PutMaps(ms, view.Eye, toSun, far, false, true, terrainRange: Math.Min(far, Math.Max(EffectiveRange, 1000)));
         Upload(data);
         _meitouBlock.Set(ms);
         if (_terrainMap?.Sampled is not null) _boundTerrain = _terrainMap.Sampled;

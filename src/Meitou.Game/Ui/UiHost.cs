@@ -520,6 +520,11 @@ public sealed partial class UiHost
     internal MenuRowOverrides MenuRows { get; } = new();
 
     /// <summary>
+    /// The extensions' changes to overhead character name tags (<see cref="UiRegistration.AddNameTagOverrides"/>).
+    /// </summary>
+    internal NameTagOverrides NameTags { get; } = new();
+
+    /// <summary>
     /// The extensions' world map input handlers (<see cref="UiRegistration.AddMapInput"/>).
     /// </summary>
     internal MapInputs Map { get; } = new();
@@ -738,6 +743,7 @@ public sealed partial class UiHost
         Replies.Remove(owner);
         TargetVerbs.Remove(owner);
         MenuRows.Remove(owner);
+        NameTags.Remove(owner);
         Map.Remove(owner);
         KeyInput.Remove(owner);
         _texts.Remove(owner);
@@ -822,6 +828,16 @@ public sealed partial class UiHost
     /// The extensions' changes to <paramref name="row"/> (<see cref="MenuRowOverrides.For"/>); null for none.
     /// </summary>
     public UiMenuRowOverride? MenuRowOverride(UiMenuRowContext row) => MenuRows.For(row, Diagnostic);
+
+    /// <summary>
+    /// Whether any extension changes overhead character name tags (<see cref="NameTagOverride"/>).
+    /// </summary>
+    public bool HasNameTagOverrides => NameTags.Any;
+
+    /// <summary>
+    /// The extensions' changes to one character's overhead name tag (<see cref="NameTagOverrides.For"/>); null for none.
+    /// </summary>
+    public UiNameTagOverride? NameTagOverride(in UiNameTagContext context) => NameTags.For(in context, Diagnostic);
 
     /// <summary>
     /// Whether any extension handles world map input (<see cref="MapInput"/>).
@@ -1086,10 +1102,15 @@ public sealed partial class UiHost
     public bool HasCharacterStatusValues => CharacterPanel.AnyStatuses;
 
     /// <summary>
-    /// The value the extensions add to the character panel's status line (<see cref="CharacterPanelHooks.Status"/>), with the town panel lines'
-    /// rules: the first source's, cut, a failing source reported as a <see cref="Diagnostic"/> once and dropped; null for none.
+    /// The text the extensions' values make on the character panel's status line (<see cref="CharacterPanelHooks.ValueText"/>); null for none.
     /// </summary>
-    public string? CharacterStatusValue(UiCharacterContext context) => CharacterPanel.Status(context, Diagnostic);
+    public string? CharacterStatusValue(UiCharacterContext context) => CharacterPanelHooks.ValueText(CharacterStatusValues(context));
+
+    /// <summary>
+    /// The values the extensions add to the character panel's status line (<see cref="CharacterPanelHooks.StatusValues"/>), with the town panel
+    /// lines' rules: every source's, cut, a failing source reported as a <see cref="Diagnostic"/> once and dropped.
+    /// </summary>
+    internal IReadOnlyList<UiCharacterStatus> CharacterStatusValues(UiCharacterContext context) => CharacterPanel.StatusValues(context, Diagnostic);
 
     /// <summary>
     /// Whether any extension may give characters statuses of its own (<see cref="CharacterStatus"/>).
@@ -1792,9 +1813,9 @@ public sealed class UiRegistration : IDisposable
     /// <summary>
     /// Gives characters a status in the HUD character panel's status box (docs/modding.md "Character panel status"): a labelled status of the
     /// extension's own, shown only for a character the game shows no status, slave state, kidnapping or bounty for, or a value only
-    /// (<see cref="UiCharacterStatus.Beside"/>) beside a game status without one of its own. <paramref name="status"/> runs on the host's thread
-    /// whenever the panel is arranged, so it must be cheap and must not touch the world; null is none, and of each kind the first registered source
-    /// with one is shown.
+    /// (<see cref="UiCharacterStatus.Beside(string?, string?)"/>) beside a game status without one of its own. <paramref name="status"/> runs on the
+    /// host's thread whenever the panel is arranged, so it must be cheap and must not touch the world; null is none. The first registered source with
+    /// a labelled status is shown, and every source's value.
     /// </summary>
     public void AddCharacterStatus(Func<UiCharacterContext, UiCharacterStatus?> status)
     {
@@ -1805,7 +1826,7 @@ public sealed class UiRegistration : IDisposable
 
     /// <summary>
     /// Adds a value beside the HUD character panel's status (docs/modding.md "Character panel status"): as <see cref="AddCharacterStatus"/> giving
-    /// <see cref="UiCharacterStatus.Beside"/>, in the same order as the other status sources, but asked only for a game status without a value of
+    /// <see cref="UiCharacterStatus.Beside(string?)"/>, in the same order as the other status sources, but asked only for a game status without a value of
     /// its own. Null or blank is none.
     /// </summary>
     public void AddCharacterStatusValue(Func<UiCharacterContext, string?> value)
@@ -1916,6 +1937,18 @@ public sealed class UiRegistration : IDisposable
         Check();
         ArgumentNullException.ThrowIfNull(over);
         _host.MenuRows.Add(Id, over);
+    }
+
+    /// <summary>
+    /// Controls and customises overhead character name tags (docs/modding.md "Overhead name tags"): <paramref name="over"/> is asked on the host's
+    /// thread each frame for each living, visible on-screen character within tag range, and may show or hide the tag, replace its caption, tint its
+    /// colour, or add a subtitle line (null: keep the default or earlier extensions' changes). Must be cheap and must not touch the world.
+    /// </summary>
+    public void AddNameTagOverrides(Func<UiNameTagContext, UiNameTagOverride?> over)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(over);
+        _host.NameTags.Add(Id, over);
     }
 
     /// <summary>

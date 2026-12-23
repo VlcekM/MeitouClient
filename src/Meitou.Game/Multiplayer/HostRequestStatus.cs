@@ -25,6 +25,11 @@ sealed class HostRequestStatus
     int _shownReply;
 
     /// <summary>
+    /// The kinds of request this line has sent: a reply of another kind answers another window's request (a save is answered seconds later).
+    /// </summary>
+    readonly HashSet<HostRequestKind> _asked = [];
+
+    /// <summary>
     /// The text shown and whether it is an error.
     /// </summary>
     internal (string Text, bool Error) Shown => (_text, _error);
@@ -44,22 +49,31 @@ sealed class HostRequestStatus
     internal void Fail(string text) => (_text, _error) = (text, true);
 
     /// <summary>
-    /// Shows the server's answer to the last request of <paramref name="connection"/> once, as <paramref name="describe"/> words it.
+    /// Shows the server's answer to the last request of <paramref name="connection"/> once, as <paramref name="describe"/> words it, when it is of a
+    /// kind this line sent.
     /// </summary>
     internal void Take(ReplicaConnection? connection, Func<HostReply, string> describe)
     {
         if (connection?.LastHostReply is not { } reply || reply.Serial == _shownReply) return;
 
         _shownReply = reply.Serial;
+        if (!_asked.Contains(reply.Kind)) return;
+
         (_text, _error) = (describe(reply), reply.Result != HostResult.Ok);
     }
 
     /// <summary>
-    /// Sends a host request over <paramref name="connection"/>; its answer comes back through <see cref="Take"/>.
+    /// Sends a host request over <paramref name="connection"/>; its answer comes back through <see cref="Take"/>. Until then the line shows
+    /// <paramref name="waiting"/> when given (a request the server answers only once it has ended).
     /// </summary>
-    internal void Request(ReplicaConnection? connection, HostRequestKind kind, string text)
+    internal void Request(ReplicaConnection? connection, HostRequestKind kind, string text, string? waiting = null)
     {
-        if (connection?.SendHostRequest(kind, text) == true) return;
+        _asked.Add(kind);
+        if (connection?.SendHostRequest(kind, text) == true)
+        {
+            if (waiting is not null) (_text, _error) = (waiting, false);
+            return;
+        }
 
         Fail(Loc.Tr("The request could not be sent."));
     }

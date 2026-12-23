@@ -22,6 +22,10 @@
                       Link="Assets/stress-base-2026-11-26.zip" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../Meitou.ServerHello/Meitou.ServerHello.csproj" ReferenceOutputAssembly="false" OutputItemType="HelloGenerator"
+                      Private="false" SkipGetTargetFrameworkProperties="false" />
+    <EmbeddedResource Include="$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/server-hello.bin" LogicalName="server-hello.bin" />
+    <ProjectReference Include="..\..\src\Meitou.Simulation\Meitou.Simulation.csproj" />
     <ProjectReference Include="..\..\src\Meitou.Core\Meitou.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -74,5 +78,8 @@
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.AssetType)' == 'native' or '%(Extension)' == '.pdb'" />
     </ItemGroup>
+  </Target>
+  <Target Name="BuildServerHello" BeforeTargets="PrepareResources" DependsOnTargets="ResolveProjectReferences">
+    <Exec Command="dotnet &quot;@(HelloGenerator)&quot; &quot;$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/server-hello.bin&quot;" />
   </Target>
 </Project>

@@ -183,7 +183,7 @@ sealed class GatePlan : IPlanWorld
             // gate.
             StateType.IsBuildingDestroyed => _wall is not null ? _wall.Destroyed : _door.DoorBroken,
             StateType.IsAtLocation46 => target.Kind == Wall ? AtWall(_world, _locks, _wall, n) : atGate && AtGate(n, _spot),
-            StateType.DoorIsOpen => _door is not null && (_door.DoorBroken || _door.Motion is DoorMotion.Open or DoorMotion.Opening),
+            StateType.DoorIsOpen => _door is not null && _door.OpenForEntry,
             StateType.IsDoorLocked => _door is not null && _door.Lock is { EffectivelyLocked: true } && !_door.DoorBroken,
             StateType.DoorIsBroken => _door is not null && _door.DoorBroken,
             StateType.AtLocationFortificationGate or StateType.AtLocationBuildingDoor => atGate && AtGate(n, _spot),

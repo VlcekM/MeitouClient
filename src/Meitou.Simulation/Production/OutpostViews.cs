@@ -40,13 +40,30 @@ sealed class OutpostViews
     {
         if (towns.Count == 0) return [];
 
-        UpdateLevels(world, towns, population);
-        var published = _published;
-        if (Same(published, towns, power)) return published;
+        IReadOnlyList<PlayerTown> active = towns;
+        for (int i = 0; i < towns.Count; i++)
+        {
+            if (!world.Buildings.IsTownHibernated(towns[i].Number)) continue;
+            var filtered = new List<PlayerTown>(towns.Count - 1);
+            for (int j = 0; j < i; j++) filtered.Add(towns[j]);
+            for (int j = i + 1; j < towns.Count; j++)
+                if (!world.Buildings.IsTownHibernated(towns[j].Number)) filtered.Add(towns[j]);
+            active = filtered;
+            break;
+        }
+        if (active.Count == 0)
+        {
+            _published = [];
+            return [];
+        }
 
-        var fresh = new OutpostSnapshot[towns.Count];
+        UpdateLevels(world, active, population);
+        var published = _published;
+        if (Same(published, active, power)) return published;
+
+        var fresh = new OutpostSnapshot[active.Count];
         for (int k = 0; k < fresh.Length; k++)
-            fresh[k] = SnapshotOf(towns[k], power);
+            fresh[k] = SnapshotOf(active[k], power);
 
         _published = fresh;
         return fresh;
@@ -67,10 +84,16 @@ sealed class OutpostViews
     }
 
     /// <summary>
-    /// Town <paramref name="t"/>'s level, twin site and level figures.
+    /// Town <paramref name="t"/>'s level (<see cref="PopulationSystem.TownLevel"/>: an outpost's is its figures', which are counted once here), twin
+    /// site and level figures.
     /// </summary>
-    static (int Level, int Site, TownLevelCounts Counts) LevelOf(World world, PlayerTown t, PopulationSystem population) =>
-        (population.TownLevel(world, t.Number), population.TwinSite(t), population.LevelCountsOf(world, t.Number));
+    static (int Level, int Site, TownLevelCounts Counts) LevelOf(World world, PlayerTown t, PopulationSystem population)
+    {
+        int site = population.TwinSite(t);
+        var counts = population.LevelCountsOf(world, t.Number);
+
+        return (site >= 0 ? population.TownLevel(world, t.Number) : counts.Level, site, counts);
+    }
 
     /// <summary>
     /// The snapshot of town <paramref name="t"/>.
@@ -85,6 +108,7 @@ sealed class OutpostViews
             Site = site,
             LevelCounts = counts,
             TradeVisibility = t.TradeVisibility,
+            AllyBuildAccess = t.AllyBuildAccess,
         };
     }
 
@@ -106,6 +130,7 @@ sealed class OutpostViews
     /// </summary>
     bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
-        && o.TradeVisibility == t.TradeVisibility && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number)
+        && o.TradeVisibility == t.TradeVisibility && o.AllyBuildAccess == t.AllyBuildAccess && o.Twin == t.Twin
+        && o.Power == power.GetValueOrDefault(t.Number)
         && (o.Level, o.Site, o.LevelCounts) == _levels.GetValueOrDefault(t.Number, NoLevel);
 }

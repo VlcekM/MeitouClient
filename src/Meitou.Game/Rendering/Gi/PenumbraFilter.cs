@@ -18,27 +18,24 @@ readonly record struct PenumbraTargets(
 /// The penumbra filter of the traced shadows (docs/render-shadows.md "Traced sun", docs/render-lights.md "Traced lamp shadows"), the same every
 /// frame (no history): the rays' hard result (rgb) softened by its light's size. The rays write, where they are blocked, the penumbra's radius at the
 /// receiver in world units (alpha: the light's angular radius times the blocker's distance; -1 where the pixel is no receiver: it is kept and no
-/// neighbour reads it). A horizontal pass finds the blockers' mean radius among taps on the pixel's own surface (its plane from the depth), takes it
-/// to pixels (at least <see cref="MinRadius"/>, which anti-aliases a contact edge), and averages along the row with a box whose ends are fractional;
-/// a vertical pass does the same along the column at that radius. The weights are continuous, so a wide penumbra is a smooth ramp, not a staircase
-/// of tap counts. Render thread only.
+/// neighbour reads it; <see cref="Kept"/> where it is kept but its neighbours read it). Each separable pass (rows, then columns) gathers the
+/// reaching blockers' distance-weighted mean radius along its axis out to <see cref="MaxRadius"/> on the pixel's own surface (its plane from the
+/// depth), takes it to pixels (at least <see cref="MinRadius"/>, which anti-aliases a contact edge), and averages with a smooth cubic bell whose
+/// value and slope both reach zero at the radius: no hard search-radius cutoff and no flat-box Mach-band outline. Render thread only.
 /// </summary>
 sealed unsafe class PenumbraFilter : IDisposable
 {
     /// <summary>
-    /// Taps of the blocker search (a sunflower within <see cref="Search"/> pixels).
-    /// </summary>
-    const int SearchTaps = 16;
-
-    /// <summary>
-    /// Pixels: the blocker search's reach.
-    /// </summary>
-    const float Search = 12;
-
-    /// <summary>
     /// Pixels: the narrowest radius.
     /// </summary>
     const float MinRadius = 1;
+
+    /// <summary>
+    /// The alpha of a receiver whose value is its pixel's answer already and is kept as it is, while its neighbours still read it: light thinned by
+    /// grass cards' coverage, which is the average over the pixel's own footprint (TracedSunShaders <c>grassBlocks</c>; KenshiNative keeps such a
+    /// pixel out of its filter as well).
+    /// </summary>
+    internal const float Kept = -0.25f;
 
     /// <summary>
     /// Pixels: the widest radius.
@@ -46,9 +43,9 @@ sealed unsafe class PenumbraFilter : IDisposable
     const float MaxRadius = 16;
 
     /// <summary>
-    /// How far past a filtered area the rows' pass reads (the search and the widest radius).
+    /// How far past a filtered area the rows' pass reads.
     /// </summary>
-    public const int RowMargin = (int)(Search + MaxRadius) + 2;
+    public const int RowMargin = (int)MaxRadius + 2;
 
     /// <summary>
     /// How far past a filtered area the columns' pass reads.
@@ -63,19 +60,19 @@ sealed unsafe class PenumbraFilter : IDisposable
     /// <summary>
     /// The 2D RG16F kernel for single-channel masks (<see cref="TracedSunPass"/>): visibility in red, penumbra radius in green.
     /// </summary>
-    static readonly string MaskSource = SourceFor(1, false, rg: true);
+    internal static readonly string MaskSource = SourceFor(1, false, rg: true);
 
     /// <summary>
     /// The kernel over the cells of a list of <see cref="LampShadowPass"/> (<see cref="LampShadowShaders.Classify"/>), each in its entry's slice of
     /// the targets (RG16F arrays: what the rays found, then the radius).
     /// </summary>
-    static readonly string ListSource = SourceFor(1, true);
+    internal static readonly string ListSource = SourceFor(1, true);
 
     /// <summary>
     /// The kernel over a target of half the size (<see cref="LampShadowShaders.TraceOneHalf"/>): a pixel stands for the pixel <c>area.zw</c> of
     /// its 2 x 2 of the full size, whose depth and plane it reads; the search and the radii are the same on the screen, half as many pixels.
     /// </summary>
-    static readonly string HalfSource = SourceFor(2, true);
+    internal static readonly string HalfSource = SourceFor(2, true);
 
     /// <summary>
     /// The half-size kernel's narrowest radius, in its pixels: a contact edge keeps the rays' step, which the light kernel's mean of the flags
@@ -86,16 +83,32 @@ sealed unsafe class PenumbraFilter : IDisposable
     /// <summary>
     /// The kernel for targets <paramref name="step"/> times smaller than the depth (1 or 2); <paramref name="layered"/>: over a list's cells,
     /// the targets arrays of slices; <paramref name="rg"/>: 2D RG16F targets (visibility in red, radius in green).
+    /// Caches only the 1D input strip (<c>8 x (8 + 2*R)</c>, 2.5-5 KB) in shared memory for full occupancy: blocker-free strips exit after one
+    /// barrier without touching depth or planes, and active strips test <c>uPlanes</c> before unprojecting depth.
     /// </summary>
-    static string SourceFor(int step, bool layered, bool rg = false) => $$"""
+    static string SourceFor(int step, bool layered, bool rg = false)
+    {
+        int r = (int)MaxRadius / step;
+        int stripLen = 8 + 2 * r;
+        bool rgMode = layered || rg;
+        string inType = rgMode ? "vec2" : "vec4";
+        string rawFetch = layered ? "texelFetch(uIn, ivec3(q, slice), 0).rg" : rg ? "texelFetch(uIn, q, 0).rg" : "texelFetch(uIn, q, 0)";
+        string oobVal = rgMode ? "vec2(0.0, -2.0)" : "vec4(0.0, 0.0, 0.0, -2.0)";
+        string alphaExpr = rgMode ? "v.y" : "v.a";
+        string toVec4 = rgMode ? "vec4(sIn[s][i].x, 0.0, 0.0, sIn[s][i].y)" : "sIn[s][i]";
+        string sAlpha = rgMode ? "sIn[s][i].y" : "sIn[s][i].a";
+
+        return $$"""
         #version 460
         layout(local_size_x = 8, local_size_y = 8) in;
         #define MAX_CELLS {{LampShadowShaders.MaxCells}}
+        #define R {{r}}
+        #define STRIP {{stripLen}}
         layout(set = 0, binding = 0) uniform sampler2D uDepth;
         layout(set = 0, binding = 1) uniform usampler2D uSurface;
         layout(set = 0, binding = 2) uniform {{(layered ? "sampler2DArray" : "sampler2D")}} uIn;
         layout(set = 0, binding = 3) uniform sampler2D uPlanes;   // every pixel's plane (PlanesSource), made once a frame
-        layout(set = 0, binding = 4, {{(layered || rg ? "rg16f" : "rgba16f")}}) uniform writeonly {{(layered ? "image2DArray" : "image2D")}} uOut;
+        layout(set = 0, binding = 4, {{(rgMode ? "rg16f" : "rgba16f")}}) uniform writeonly {{(layered ? "image2DArray" : "image2D")}} uOut;
         layout(set = 0, binding = 6, std430) readonly buffer CellLists { uint lists[]; };   // LampShadowPass's lists (options.z)
         layout(set = 0, binding = 5, std140) uniform Params
         {
@@ -109,18 +122,21 @@ sealed unsafe class PenumbraFilter : IDisposable
         #define CELL_WIDTH ((int(p.size.x) + 63) / 64)
         #define STEP {{step}}
 
+        shared {{inType}} sIn[8][STRIP];
+        shared uint sStripBlocker[8];
+
         // The slice worked on (a list's entry names it), and the targets through it: a slice holds what the rays found and the radius.
         int slice = 0;
         {{(layered ? """
-        vec4 inAt(ivec2 q) { vec2 v = texelFetch(uIn, ivec3(q, slice), 0).rg; return vec4(v.r, 0.0, 0.0, v.g); }
         void outAt(ivec2 q, vec4 c) { imageStore(uOut, ivec3(q, slice), vec4(c.r, c.a, 0.0, 0.0)); }
         """ : rg ? """
-        vec4 inAt(ivec2 q) { vec2 v = texelFetch(uIn, q, 0).rg; return vec4(v.r, 0.0, 0.0, v.g); }
         void outAt(ivec2 q, vec4 c) { imageStore(uOut, q, vec4(c.r, c.a, 0.0, 0.0)); }
         """ : """
-        vec4 inAt(ivec2 q) { return texelFetch(uIn, q, 0); }
         void outAt(ivec2 q, vec4 c) { imageStore(uOut, q, c); }
         """)}}
+
+        vec4 sInAt(int s, int i) { return {{toVec4}}; }
+        float sAlphaAt(int s, int i) { return {{sAlpha}}; }
 
         // The cells of 64 pixels this lamp's pass works on (LampShadowPass.CellSize): the mover-free rest of its area costs a test.
         bool cellOn(ivec2 q)
@@ -142,124 +158,184 @@ sealed unsafe class PenumbraFilter : IDisposable
 
         bool inside(ivec2 q) { return all(greaterThanEqual(q, ivec2(0))) && all(lessThan(fullOf(q), ivec2(p.size.xy))); }
 
-        // The drawn surface's plane from the depth (the neighbours of the smaller step): the geometry, not the shading normal, which a relief, a trail or a normal map
-        // tilts until a caster's side or a leg lies in "its" plane.
-        vec3 plane(ivec2 px, vec3 at)
-        {
-            ivec2 last = ivec2(p.size.xy) - 1;
-            vec3 l = at - pointAt(clamp(px - ivec2(1, 0), ivec2(0), last)), r = pointAt(clamp(px + ivec2(1, 0), ivec2(0), last)) - at;
-            vec3 d = at - pointAt(clamp(px - ivec2(0, 1), ivec2(0), last)), u = pointAt(clamp(px + ivec2(0, 1), ivec2(0), last)) - at;
-            vec3 g = cross(dot(r, r) < dot(l, l) ? r : l, dot(u, u) < dot(d, d) ? u : d);
-            float len = length(g);
-            return len > 1e-8 ? g / len : vec3(0.0, 1.0, 0.0);
-        }
-
         float ownName;
 
-        // A tap on the pixel's own surface: a receiver (alpha not -1) within the plane's tolerance, holding the same things as the pixel.
-        bool onSurface(ivec2 q, vec3 at, vec3 n, float tolerance)
+        // Fast unprojection along the pass axis: avoids a full mat4*vec4 multiply on every tap.
+        vec3 pointAtOffset(ivec2 q, int dk, vec4 hPxNoZ, vec4 hAxis)
         {
-            if (!inside(q) || inAt(q).a < 0.0) return false;
-            if (p.options.x > 0.5 && abs(inAt(q).b - ownName) > 0.5) return false;
-            return abs(dot(pointAt(q) - at, n)) < tolerance;
+            vec4 h = hPxNoZ + hAxis * float(dk) + p.inverse[2] * texelFetch(uDepth, fullOf(q), 0).r;
+            return h.xyz / h.w;
         }
 
-        // Whether a neighbour lies on a surface turned away from this one.
+        // A tap on the pixel's own surface (normal check before depth unprojection so creased taps skip the unprojection).
+        bool onSurfaceTap(ivec2 q, int dk, vec4 tap, vec3 at, vec3 n, float tolerance, vec4 hPxNoZ, vec4 hAxis)
+        {
+            if (tap.a < {{F(Kept - 0.25f)}}) return false;
+            if (p.options.x > 0.5 && abs(tap.b - ownName) > 0.5) return false;
+            if (dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.35) return false;
+            return abs(dot(pointAtOffset(q, dk, hPxNoZ, hAxis) - at, n)) < tolerance;
+        }
+
+        // Whether a neighbour lies on a surface turned sharply away from this one (a wall corner or step, not a smooth tessellated ground ripple).
         bool onCrease(ivec2 px, vec3 n)
         {
             for (int k = 0; k < 4; k++)
             {
                 ivec2 q = px + ivec2(k < 2 ? k * 2 - 1 : 0, k < 2 ? 0 : k * 2 - 5);
-                if (inside(q) && dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.6) return true;
+                if (inside(q) && dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.35) return true;
             }
             return false;
         }
 
-        // The penumbra's radius in pixels from the blockers round the pixel (0: none within the search).
-        float searchRadius(ivec2 px, vec3 at, vec3 n, float footprint, float own)
+        // World-space step of one filter pixel along axis: matches footprint head-on and grows on grazing ground so a vertical blur does not stretch across dunes.
+        float axisFootprint(ivec2 px, ivec2 axis, vec3 at, float footprint, vec4 hPxNoZ, vec4 hAxis)
         {
-            float sum = own, count = own > 0.0 ? 1.0 : 0.0;
-            float tolerance = max(0.25, footprint * {{F(Search / step)}} * 0.5);
-            for (int k = 0; k < {{SearchTaps}}; k++)
-            {
-                float r = sqrt((float(k) + 0.5) / {{SearchTaps}}.0), a = float(k) * 2.39996323;
-                ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r * {{F(Search / step)}}));
-                if (!onSurface(q, at, n, tolerance)) continue;
-                float spread = inAt(q).a;
-                if (spread > 0.0) { sum += spread; count += 1.0; }
-            }
-            {{(step == 1 ? $"return count == 0.0 ? 0.0 : clamp(sum / count / footprint, {F(MinRadius)}, {F(MaxRadius)});" : $"""
-            if (count == 0.0) return 0.0;
+            ivec2 a = px - axis, b = px + axis;
+            float da = inside(a) ? length(at - pointAtOffset(a, -1, hPxNoZ, hAxis)) : 1e9;
+            float db = inside(b) ? length(pointAtOffset(b, 1, hPxNoZ, hAxis) - at) : 1e9;
+            float stepDist = min(da, db);
+            return stepDist < 1e8 ? clamp(stepDist, footprint, footprint * 8.0) : footprint;
+        }
+
+        float radiusFor(float worldSpread, float axisFp)
+        {
+            {{(step == 1 ? $"return clamp(worldSpread / axisFp, {F(MinRadius)}, {F(MaxRadius)});" : $"""
             // Half size: the rays' step and the light kernel's mean of the flags round a pixel already spread an edge (half a pixel squared of variance here): the box is
             // that much narrower, so a penumbra is as wide on the screen as the full-size filter's. At {F(HalfMinRadius)} the box is the pixel alone.
-            float wide = min(sum / count / footprint, {F(MaxRadius / step)});
+            float wide = min(worldSpread / axisFp, {F(MaxRadius / step)});
             return sqrt(max(wide * wide - 0.5, {F(HalfMinRadius * HalfMinRadius)}));
             """)}}
         }
 
+        // The penumbra's world-space radius from blockers along this pass's axis whose own radius reaches px (0: none on the surface).
+        // Each pass propagates the spread along its own axis up to MaxRadius, so the two separable passes cover the full 2D penumbra support with no
+        // hard search-radius cutoff or gaps on diagonal and thin shadows.
+        float searchAxisSpread(ivec2 px, ivec2 axis, int s, int center, vec3 at, vec3 n, float axisFp, float own, vec4 hPxNoZ, vec4 hAxis,
+            out uint testedMask, out uint validMask)
+        {
+            testedMask = 0u;
+            validMask = 0u;
+            float sum = own > 0.0 ? own : 0.0;
+            float weight = own > 0.0 ? 1.0 : 0.0;
+            for (int k = 1; k <= R; k++)
+            {
+                float tolerance = max(0.25, axisFp * (float(k) * 0.5 + 1.0));
+                float w = 1.0 / (1.0 + 0.5 * float(k));
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int idx = center + k * side;
+                    vec4 tap = sInAt(s, idx);
+                    float spread = tap.a;
+                    if (spread <= 0.0 || radiusFor(spread, axisFp) + 0.5 < float(k)) continue;
+                    ivec2 q = px + axis * (k * side);
+                    uint bit = 1u << uint((k - 1) * 2 + (side > 0 ? 1 : 0));
+                    bool ok = onSurfaceTap(q, k * side, tap, at, n, tolerance, hPxNoZ, hAxis);
+                    testedMask |= bit;
+                    if (!ok) continue;
+                    validMask |= bit;
+                    sum += spread * w;
+                    weight += w;
+                }
+            }
+            return weight > 0.0 ? sum / weight : 0.0;
+        }
+
         void main()
         {
+            ivec2 basePx;
             ivec2 px;
+            bool live;
             if (p.options.z > 0.5)
             {
                 // A workgroup per 8 x 8 pixels of a listed cell (its column and row, 8 bits each, then its slice; LampShadowShaders.Classify): y the cell's place in the list, x the block in the cell.
                 uint cell = lists[uint(p.area.x) + gl_WorkGroupID.y];
                 slice = int((cell >> 16) & 7u);
-                px = ivec2(cell & 255u, (cell >> 8) & 255u) * {{64 / step}} + ivec2(int(gl_WorkGroupID.x) & {{8 / step - 1}}, int(gl_WorkGroupID.x) >> {{(step == 1 ? 3 : 2)}}) * 8 + ivec2(gl_LocalInvocationID.xy);
-                if (!inside(px)) return;
+                basePx = ivec2(cell & 255u, (cell >> 8) & 255u) * {{64 / step}} + ivec2(int(gl_WorkGroupID.x) & {{8 / step - 1}}, int(gl_WorkGroupID.x) >> {{(step == 1 ? 3 : 2)}}) * 8;
+                px = basePx + ivec2(gl_LocalInvocationID.xy);
+                live = inside(px);
             }
             else
             {
-                px = ivec2(gl_GlobalInvocationID.xy) + ivec2(p.area.xy);
-                if (!inside(px) || px.x >= int(p.area.z) || px.y >= int(p.area.w)) return;
-                if (p.options.y > 0.5 && !cellOn(px)) return;
+                basePx = ivec2(gl_WorkGroupID.xy) * 8 + ivec2(p.area.xy);
+                px = basePx + ivec2(gl_LocalInvocationID.xy);
+                live = inside(px) && px.x < int(p.area.z) && px.y < int(p.area.w) && (p.options.y <= 0.5 || cellOn(px));
             }
-            vec4 c = inAt(px);
-            ownName = c.b;
+
             bool rows = p.size.w < 0.5;
-            if (c.a < 0.0) { outAt(px, c); return; }   // no receiver: kept, and left out of its neighbours
-            if (!rows && c.a <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
-            if (rows && c.a <= 0.0)
+            ivec2 axis = rows ? ivec2(1, 0) : ivec2(0, 1);
+            ivec2 perp = rows ? ivec2(0, 1) : ivec2(1, 0);
+            int strip = rows ? int(gl_LocalInvocationID.y) : int(gl_LocalInvocationID.x);
+            int lane = rows ? int(gl_LocalInvocationID.x) : int(gl_LocalInvocationID.y);
+            int center = lane + R;
+
+            if (lane == 0) sStripBlocker[strip] = 0u;
+            barrier();
+
+            for (int i = lane; i < STRIP; i += 8)
+            {
+                ivec2 q = basePx + perp * strip + axis * (i - R);
+                {{inType}} v = inside(q) ? {{rawFetch}} : {{oobVal}};
+                sIn[strip][i] = v;
+                if ({{alphaExpr}} > 0.0) atomicOr(sStripBlocker[strip], 1u);
+            }
+            barrier();
+
+            if (!live) return;
+            vec4 c = sInAt(strip, center);
+            ownName = c.b;
+            if (c.a < 0.0) { outAt(px, c); return; }   // no receiver (left out of its neighbours) or Kept: as it is
+            if (sStripBlocker[strip] == 0u) { outAt(px, vec4(c.rgb, 0.0)); return; }
+            if (c.a <= 0.0)
             {
                 bool blocker = false;
-                for (int k = 0; k < {{SearchTaps}} && !blocker; k++)
-                {
-                    float r = sqrt((float(k) + 0.5) / {{SearchTaps}}.0), a = float(k) * 2.39996323;
-                    ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r * {{F(Search / step)}}));
-                    blocker = inside(q) && inAt(q).a > 0.0;
-                }
+                for (int k = 1; k <= R && !blocker; k++)
+                    blocker = sAlphaAt(strip, center - k) > 0.0 || sAlphaAt(strip, center + k) > 0.0;
                 if (!blocker) { outAt(px, vec4(c.rgb, 0.0)); return; }
             }
-            vec3 at = pointAt(px);
+            ivec2 fpx = fullOf(px);
+            vec4 colX = p.inverse[0] * (2.0 / p.size.x);
+            vec4 colY = p.inverse[1] * (2.0 / p.size.y);
+            vec4 hPxNoZ = colX * (float(fpx.x) + 0.5) - p.inverse[0] + colY * (float(fpx.y) + 0.5) - p.inverse[1] + p.inverse[3];
+            vec4 hAxis = (rows ? colX : colY) * float(STEP);
+            vec3 at = pointAtOffset(px, 0, hPxNoZ, hAxis);
             float footprint = length(at) * p.size.z;
-            vec3 n = texelFetch(uPlanes, fullOf(px), 0).xyz;
-            float radius = rows ? searchRadius(px, at, n, footprint, c.a) : c.a;
-            if (radius <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
-            ivec2 axis = rows ? ivec2(1, 0) : ivec2(0, 1);
+            vec3 n = texelFetch(uPlanes, fpx, 0).xyz;
+            float axisFp = axisFootprint(px, axis, at, footprint, hPxNoZ, hAxis);
+            uint testedMask, validMask;
+            float worldSpread = searchAxisSpread(px, axis, strip, center, at, n, axisFp, c.a, hPxNoZ, hAxis, testedMask, validMask);
+            if (worldSpread <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
+            float radius = radiusFor(worldSpread, axisFp);
             int reach = int(ceil(radius));
+            float invSupport = 1.0 / (radius + 0.5);
             vec3 sum = c.rgb;
             float weight = 1.0;
-            for (int k = 1; k <= {{(int)MaxRadius / step}}; k++)
+            for (int k = 1; k <= R; k++)
             {
                 if (k > reach) break;
-                float w = clamp(radius + 0.5 - float(k), 0.0, 1.0);
-                float tolerance = max(0.25, footprint * (float(k) * 0.5 + 1.0));
+                // Smooth cubic bell: both value and slope reach 0 at radius + 0.5, eliminating the C0 Mach-band outline of a flat box filter.
+                float t = clamp(1.0 - float(k) * invSupport, 0.0, 1.0);
+                float w = t * t * (3.0 - 2.0 * t);
+                if (w <= 0.0) break;
+                float tolerance = max(0.25, axisFp * (float(k) * 0.5 + 1.0));
                 for (int side = -1; side <= 1; side += 2)
                 {
+                    int idx = center + k * side;
+                    vec4 tap = sInAt(strip, idx);
                     ivec2 q = px + axis * (k * side);
-                    if (!onSurface(q, at, n, tolerance)) continue;
-                    // A tap beyond a crease (a wall's foot: its pixels pass the plane's tolerance there) is another surface, with other lamps' light.
-                    if (dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.6) continue;
-                    sum += inAt(q).rgb * w;
+                    uint bit = 1u << uint((k - 1) * 2 + (side > 0 ? 1 : 0));
+                    bool ok = (testedMask & bit) != 0u ? (validMask & bit) != 0u : onSurfaceTap(q, k * side, tap, at, n, tolerance, hPxNoZ, hAxis);
+                    if (!ok) continue;
+                    sum += tap.rgb * w;
                     weight += w;
                 }
             }
             vec3 result = sum / weight;
-            // On a crease (a wall's foot) the pixel's own ray stands: what lies round it is another surface, and even a sliver of it left a lit line along the foot.
+            // On a sharp crease (a wall's foot) the pixel's own ray stands: what lies round it is another surface, and even a sliver of it left a lit line along the foot.
             if (any(greaterThan(abs(result - c.rgb), vec3(0.02))) && onCrease(px, n)) result = c.rgb;
-            outAt(px, vec4(result, radius));
+            outAt(px, vec4(result, worldSpread));
         }
         """;
+    }
 
     /// <summary>
     /// Every pixel's plane, once a frame (<see cref="EnsurePlanes"/>): the drawn surface's normal from the depth, as the filter's <c>plane</c>. The
@@ -280,6 +356,8 @@ sealed unsafe class PenumbraFilter : IDisposable
             uvec4 cells[16];
         } p;
 
+        shared vec3 sPos[10][10];
+
         vec3 pointAt(ivec2 px)
         {
             vec4 h = p.inverse * vec4((vec2(px) + 0.5) / p.size.xy * 2.0 - 1.0, texelFetch(uDepth, px, 0).r, 1.0);
@@ -288,12 +366,22 @@ sealed unsafe class PenumbraFilter : IDisposable
 
         void main()
         {
-            ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-            if (px.x >= int(p.size.x) || px.y >= int(p.size.y)) return;
-            vec3 at = pointAt(px);
+            ivec2 base = ivec2(gl_WorkGroupID.xy) * 8;
             ivec2 last = ivec2(p.size.xy) - 1;
-            vec3 l = at - pointAt(clamp(px - ivec2(1, 0), ivec2(0), last)), r = pointAt(clamp(px + ivec2(1, 0), ivec2(0), last)) - at;
-            vec3 d = at - pointAt(clamp(px - ivec2(0, 1), ivec2(0), last)), u = pointAt(clamp(px + ivec2(0, 1), ivec2(0), last)) - at;
+            uint tid = gl_LocalInvocationIndex;
+            for (uint i = tid; i < 100u; i += 64u)
+            {
+                int ly = int(i / 10u), lx = int(i - uint(ly) * 10u);
+                sPos[ly][lx] = pointAt(clamp(base + ivec2(lx - 1, ly - 1), ivec2(0), last));
+            }
+            barrier();
+
+            ivec2 px = base + ivec2(gl_LocalInvocationID.xy);
+            if (px.x >= int(p.size.x) || px.y >= int(p.size.y)) return;
+            int cx = int(gl_LocalInvocationID.x) + 1, cy = int(gl_LocalInvocationID.y) + 1;
+            vec3 at = sPos[cy][cx];
+            vec3 l = at - sPos[cy][cx - 1], r = sPos[cy][cx + 1] - at;
+            vec3 d = at - sPos[cy - 1][cx], u = sPos[cy + 1][cx] - at;
             vec3 g = cross(dot(r, r) < dot(l, l) ? r : l, dot(u, u) < dot(d, d) ? u : d);
             float len = length(g);
             imageStore(uOut, px, vec4(len > 1e-8 ? g / len : vec3(0.0, 1.0, 0.0), 1.0));

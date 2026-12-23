@@ -210,7 +210,7 @@ sealed class DoorPlan : IPlanWorld
             StateType.DestinationIsAccessible => !AnimalEntry.KeptOut(_cold, _door) && _world.Fixtures.HasOpenDoor(_building),
             StateType.DestinationIsAccessibleAnimal => AnimalEntry.KeptOut(_cold, _door) || _world.Fixtures.HasOpenDoor(_building),
             StateType.IsWithin50Meters => Vector2.Distance(Flat(n.Position), Flat(_destination)) < AiSystem.Within50Meters,
-            StateType.DoorIsOpen => _door.DoorBroken || _door.Motion is DoorMotion.Open or DoorMotion.Opening,
+            StateType.DoorIsOpen => _door.OpenForEntry,
             StateType.IsDoorLocked => _door.Lock is { EffectivelyLocked: true } && !_door.DoorBroken,
             StateType.DoorIsBroken => _door.DoorBroken,
             StateType.AtLocationBuildingDoor => atBuilding && AtDoor(n, _spot),

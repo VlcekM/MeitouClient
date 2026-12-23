@@ -84,10 +84,10 @@ public sealed partial class ProductionSystem
     static bool SeatOccupied(World world, BuildSite site)
     {
         var table = world.Characters;
-
-        for (int i = 0; i < table.HighWater; i++)
+        var next = table.Next;
+        foreach (int i in table.Slots(ColdColumn.Sitting))
         {
-            if (table.Next[i].Alive && RestsOn(in table.Next[i], table.Cold(i), site)) return true;
+            if (next[i].Alive && RestsOn(in next[i], table.Cold(i), site)) return true;
         }
 
         return false;
@@ -107,20 +107,22 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether seat <paramref name="seat"/> (at <paramref name="site"/>) is taken: a character other than the one at <paramref name="except"/>
     /// rests on it (<see cref="RestsOn"/>), or its operators (<see cref="OperatorsOf"/>), less <paramref name="own"/>, reach <paramref name="max"/>.
-    /// One walk over the table for both, as a mod may ask it of many seats.
     /// </summary>
-    static bool SeatTaken(World world, BuildSite site, string seat, int except, int own, int max)
+    static bool SeatTaken(World world, BuildSite site, string seat, int except, int own, int max, bool checkResting = true)
     {
         var table = world.Characters;
+        var next = table.Next;
+        if (checkResting)
+        {
+            foreach (int i in table.Slots(ColdColumn.Sitting))
+                if (i != except && next[i].Alive && RestsOn(in next[i], table.Cold(i), site)) return true;
+        }
+
         var dummy = DummyAt(world, seat);
         int operators = 0;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
-            if (!table.Next[i].Alive) continue;
-
-            var cold = table.Cold(i);
-            if (i != except && RestsOn(in table.Next[i], cold, site)) return true;
-            if (cold is not null && Operates(in table.Next[i], cold, seat, dummy)) operators++;
+            if (next[i].Alive && table.Cold(i) is { } cold && Operates(in next[i], cold, seat, dummy, m: null)) operators++;
         }
 
         return operators - own >= max;
@@ -141,10 +143,14 @@ public sealed partial class ProductionSystem
         if (SeatSite(world, seat) is not { } site) return SeatAnswer.NotASeat;
         if (!CanSitDown(world, cold)) return SeatAnswer.Unable;
 
-        // Another rests there (the AI's sitters too), or one other character is on the operate task for it, walking there included: one sitter per
-        // seat whatever its max operators, since the act-out has only the seat's origin to put a sitter on.
+        // Another rests there (the AI's sitters too), or sitters reach capacity (1 for unregistered seats since the act-out only has the seat's
+        // origin; up to MaxOperators and an allowed free node for a seat registered in World.Furniture).
+        var data = Data(site.Record)!;
+        bool shared = world.Furniture.IsSharedSeat(site.Record);
+        int max = shared ? data.MaxOperators : 1;
         int own = cold.OperateSite == seat ? 1 : 0;
-        if (SeatTaken(world, site, seat, slot, own, 1)) return SeatAnswer.Taken;
+        if (SeatTaken(world, site, seat, slot, own, max, checkResting: !shared)) return SeatAnswer.Taken;
+        if (shared && !HasSeatSpot(world, slot, site, data)) return SeatAnswer.Taken;
 
         return ShutTo(world, slot, site.Position) ? SeatAnswer.ShutOut : SeatAnswer.Seated;
     }
@@ -154,7 +160,8 @@ public sealed partial class ProductionSystem
     /// "Seats"): when <see cref="CanSit"/> answers <see cref="SeatAnswer.Seated"/>, the operate task starts through <see cref="TaskStart.Start"/> as
     /// row <paramref name="row"/> (a code mod's, from <see cref="SimulationExtensions.FirstModCode"/> up) from <paramref name="source"/>, so the
     /// character walks there and sits on the seat's origin facing its way; one already on that seat on that row is left as it is. Any other answer
-    /// changes nothing and is logged once per row, seat and answer.
+    /// is logged once per row, seat and answer and changes nothing, except <see cref="SeatAnswer.Taken"/> when the started task found no node left on
+    /// a registered seat: the character's previous task has then already ended.
     /// </summary>
     public SeatAnswer SitOn(World world, int slot, string seat, TaskType row, TaskSource source)
     {
@@ -172,7 +179,13 @@ public sealed partial class ProductionSystem
         if (there && cold.Running is { } running && running.Row == row && running.Runs(CharacterTask.Operate)) return SeatAnswer.Seated;
 
         if (TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, row, source) { Site = seat }) == StartResult.Started)
-            return SeatAnswer.Seated;
+        {
+            if (world.Characters.Next[slot].Task == (byte)CharacterTask.Operate && cold.OperateSite == seat)
+                return SeatAnswer.Seated;
+
+            Refused(world, slot, seat, row, SeatAnswer.Taken);
+            return SeatAnswer.Taken;
+        }
 
         Refused(world, slot, seat, row, SeatAnswer.Unable);
         return SeatAnswer.Unable;
@@ -240,12 +253,13 @@ public sealed partial class ProductionSystem
             Record = seat.Record,
             Name = _db.Find(seat.Record)?.Name ?? seat.Record,
             Position = seat.Position,
-            Rotation = SimRotation.AroundAxis(Vector3.UnitY, seat.Yaw),
+            Rotation = SimRotation.AroundAxis(Vector3.UnitY, seat.PlacementYaw),
             Owner = seat.Owner,
             Complete = true,
             Materials = [],
         };
         _seatSites[id] = (seat, site);
+        SiteSourcesChanged();
         return site;
     }
 }

@@ -44,15 +44,16 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const int RaysPerCell = 32;
 
     /// <summary>
-    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully.
+    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully (at 2, cells taken fully on 64 rays showed as
+    /// blotches that changed from frame to frame).
     /// </summary>
     public const int FirstSubsets = 4;
 
     /// <summary>
-    /// A subset traced again whose light moved by more than this share of the cell's drops the cell's other subsets (a sudden change of light),
-    /// which are traced again.
+    /// A subset traced again whose light moved by more than this share of the cell's (plus a small linear floor, against both its previous trace
+    /// and the cell's mean) drops the cell's other subsets (a sudden change of light), which are traced again.
     /// </summary>
-    public const float ChangeShare = 0.25f;
+    public const float ChangeShare = 0.50f;
 
     /// <summary>
     /// The finest cell's size.
@@ -82,14 +83,21 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const float MatchFloor = 0.25f;
 
     /// <summary>
-    /// The rays' length, about a near probe cell: the probes are the radiance past it.
+    /// The rays' least length, about a near probe cell: the probes are the radiance past it.
     /// </summary>
     public const float Reach = 150;
 
     /// <summary>
-    /// Beyond this eye distance no cells; the resolve fades back to the probes over its last quarter.
+    /// The rays' length in cells where that is more than <see cref="Reach"/>: it grows with the eye distance as the cells do, so distant ground takes the
+    /// shade of the hills and ruins round it, which stand between the far probes. Three times as many changed the picture no further.
     /// </summary>
-    public const float Range = 4000;
+    public const float ReachCells = 16;
+
+    /// <summary>
+    /// Beyond this eye distance no cells: about where the traced ground may end (<see cref="GiScene"/>'s coarse terrain); the resolve fades back to the probes over
+    /// its last quarter.
+    /// </summary>
+    public const float Range = 14000;
 
     /// <summary>
     /// The most light one ray may bring, per channel (KenshiNative's firefly clamp).
@@ -138,7 +146,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         public GiProbes.Constants Probes;
 
         /// <summary>
-        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>.
+        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>, z the smoothed rocks' deviation (<see cref="GiScene.FoliageLodParams"/>), w
+        /// <see cref="ReachCells"/>.
         /// </summary>
         public Vector4 Reach;
 
@@ -194,12 +203,11 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     uint _frame;
 
     /// <summary>
-    /// Seconds a cell takes to trace its whole ring. A subset a
-    /// frame makes the ring 0.53 s long at 30 frames a second and 0.1 s at 165; the rays of a still scene give the same light again, so past this
-    /// length the cells take turns (<see cref="_stride"/>): **Observed** 1.1 ms of the pass's 1.56 are the trace's rays in a town at 73 frames a
-    /// second.
+    /// Seconds a cell takes to trace its whole ring. A subset a frame makes the ring 0.53 s long at 30 frames a second and 0.1 s at 165; the rays of
+    /// a still scene give the same light again, so past this length the cells take turns (<see cref="_stride"/>). The trace is most of the pass
+    /// (docs/render-gi.md).
     /// </summary>
-    const float RingSeconds = 0.5f;
+    const float RingSeconds = 1.0f;
 
     /// <summary>
     /// The frames between a cell's traces (1 to 4), from <see cref="RingSeconds"/> and the smoothed time between runs.
@@ -236,7 +244,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         _lastRun = now;
         // With some play, so a frame rate at a boundary does not switch back and forth (a change of stride starts the cells' rings at other subsets).
         double wanted = RingSeconds / (Ring * _frameSeconds);
-        if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
+        if (probes.LightingFast) _stride = 1;
+        else if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
         var view = Constants(v);
         var data = ctx.Frame.Constants.Write(new ReadOnlySpan<ViewConstants>(in view), 256);
         var viewBinding = GpuBinding.Uniform(8, new GpuBufferBinding(data.Handle, data.Offset, (ulong)sizeof(ViewConstants)));
@@ -429,7 +438,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     void TraceCells(CommandList cmd, (GpuProgram Program, GpuComputePipeline Pipeline) trace, DescriptorImageInfo* images,
         in GiProbes.Constants probeConstants, in ViewConstants view, bool clouds)
     {
-        var constants = new TraceConstants { Probes = probeConstants, Reach = new Vector4(Reach, SampleClamp, 0, 0), View = view };
+        var reach = new Vector4(Reach, SampleClamp, scene.FoliageLodParams.Z, ReachCells);
+        var constants = new TraceConstants { Probes = probeConstants, Reach = reach, View = view };
         var block = ctx.Frame.Constants.Write<TraceConstants>(new ReadOnlySpan<TraceConstants>(&constants, 1), 256);
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR

@@ -21,11 +21,12 @@ public sealed partial class CombatSystem
         bool robot = false,
         bool armoured = false,
         bool fatal = false,
-        int shootSound = 3)
+        int shootSound = 3,
+        string? item = null)
     {
         if (world.Sounds is not { } queue) return;
 
-        queue.Enqueue(new SoundEvent(kind, Id(world, subject), Id(world, other), at, heavy, unarmed, robot, armoured, fatal,
+        queue.Enqueue(new SoundEvent(kind, Id(world, subject), Id(world, other), at, heavy, unarmed, robot, armoured, fatal, item,
             ShootSound: shootSound));
     }
 

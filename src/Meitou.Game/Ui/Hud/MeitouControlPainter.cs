@@ -20,7 +20,8 @@ internal sealed class MeitouControlPainter
     /// <summary>
     /// Cached geometry of one edit box drawn this frame, for click-to-caret placement (<see cref="EditCaretAt"/>).
     /// </summary>
-    readonly record struct EditBoxRecord(UiRect Box, float TextX, float TextY, float PixelSize, string Text, bool Focused);
+    readonly record struct EditBoxRecord(UiRect Box, float TextX, float TextY, float PixelSize, string Text, bool Focused,
+        IReadOnlyList<string>? Lines = null, float LineStep = 0f, string Align = "Left Top");
 
     /// <summary>
     /// Cache key for wrapped caption layout: text, quantized wrap width, quantized pixel size, and font atlas generation.
@@ -203,6 +204,12 @@ internal sealed class MeitouControlPainter
                 return;
             }
 
+            if (c.Type == UiPainter.SpeakerIconType)
+            {
+                PaintSpeakerIcon(canvas, c, b);
+                return;
+            }
+
             // Low-VRAM warning: upgrade raw Kenshi_GenericTextBoxSkin to a crisp Meitou danger plate.
             if (c.Name == "MemoryWarning")
             {
@@ -267,6 +274,22 @@ internal sealed class MeitouControlPainter
         if (colour.W <= 0.001f) return;
 
         canvas.Renderer.Line(new Vector2(from.X, from.Y), new Vector2(to.X, to.Y), MathF.Max(1f, thick), colour);
+    }
+
+    /// <summary>
+    /// Draws a vector speaker icon control (<see cref="UiPainter.SpeakerIconType"/>).
+    /// </summary>
+    static void PaintSpeakerIcon(KitCanvas canvas, UiControl c, UiRect b)
+    {
+        float level = float.TryParse(c.Properties.GetValueOrDefault(UiPainter.SpeakerLevel), NumberStyles.Float, CultureInfo.InvariantCulture,
+            out float parsed)
+            ? parsed
+            : 1f;
+        bool muted = c.Properties.GetValueOrDefault(UiPainter.SpeakerMuted) == "true";
+        var colour = c.Background with { W = c.Background.W * ReadAlpha(c.Properties) };
+        if (colour.W <= 0.001f) return;
+
+        Multiplayer.MeitouVoiceHud.DrawSpeakerIcon(canvas.Renderer, b, colour, level, muted);
     }
 
     /// <summary>
@@ -504,6 +527,44 @@ internal sealed class MeitouControlPainter
                 ? content.Y
                 : content.Y + (content.Height - totalH) * 0.5f;
 
+        if (isEdit && (wrap || StripTags(c.Caption).Contains('\n')))
+        {
+            string plain = StripTags(c.Caption);
+            var editLines = !wrap
+                ? plain.Split('\n')
+                : UiPainter.IsTypedCaption(c) ? canvas.Renderer.WrapEditText(plain, content.Width, px) : canvas.Renderer.WrapText(plain, content.Width, px);
+            float editLineH = canvas.Renderer.LineHeight(px);
+            float editTotalH = MathF.Max(editLineH, editLines.Count * editLineH);
+            float editStartY = align.Contains("Bottom", StringComparison.OrdinalIgnoreCase)
+                ? content.Y + content.Height - editTotalH
+                : align.Contains("Top", StringComparison.OrdinalIgnoreCase)
+                    ? content.Y
+                    : content.Y + (content.Height - editTotalH) * 0.5f;
+            int[][]? map = focused && editLines.Count > 0 ? UiPainter.MapLineIndices(plain, editLines) : null;
+            if (map is not null)
+            {
+                int caret = Math.Clamp(ReadInt(c.Properties, "CaretIndex", plain.Length), 0, plain.Length);
+                var (caretLine, _) = UiPainter.IndexToLineCol(map, caret);
+                editStartY -= MathF.Max(0f, (caretLine + 1) * editLineH - content.Height);
+            }
+
+            canvas.Renderer.PushClip(content);
+            PaintWrappedEditCaret(canvas.Renderer, c, plain, editLines, content, new Vector2(content.X, editStartY), px, editLineH, editLineH,
+                baseColour, wrap, align, map);
+            for (int i = 0; i < editLines.Count; i++)
+            {
+                if (editLines[i].Length == 0) continue;
+                float y = editStartY + i * editLineH;
+                if (y + editLineH < content.Y - 2f || y > content.Y + content.Height + 2f) continue;
+
+                float x = UiTextLayout.LineLeft(content, canvas.Renderer.MeasureText(editLines[i], px), align);
+                DrawSpan(canvas.Renderer, editLines[i], x, y, px, baseColour, shadow);
+            }
+
+            canvas.Renderer.PopClip();
+            return;
+        }
+
         if (isEdit)
         {
             string plain = StripTags(c.Caption);
@@ -535,6 +596,62 @@ internal sealed class MeitouControlPainter
         _lastRenderer = renderer;
         _editBoxes.Add(new EditBoxRecord(box, origin.X, origin.Y, px, plain, focused));
         if (focused) DrawEditSelectionAndCaret(renderer, c, plain, origin.X, origin.Y, px, lineH, caretColour);
+    }
+
+    /// <summary>
+    /// Records a wrapped or multiline edit box's <paramref name="lines"/> (from <paramref name="plain"/>), drawn from <paramref name="origin"/>
+    /// with vertical advance <paramref name="lineStep"/> inside <paramref name="box"/>, for <see cref="EditCaretAt"/>, and draws its selection and
+    /// blinking caret while it is focused.
+    /// </summary>
+    internal void PaintWrappedEditCaret(MeitouUiRenderer renderer, UiControl c, string plain, IReadOnlyList<string> lines, UiRect box,
+        Vector2 origin, float px, float lineH, float lineStep, Vector4 caretColour, bool wrap = true, string align = "Left Top",
+        int[][]? precomputedMap = null)
+    {
+        bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
+        _lastRenderer = renderer;
+        _editBoxes.Add(new EditBoxRecord(box, origin.X, origin.Y, px, plain, focused, lines, lineStep, align));
+        if (!focused) return;
+
+        int selStart = ReadInt(c.Properties, "SelectionStart");
+        int selLen = ReadInt(c.Properties, "SelectionLength");
+        int caret = Math.Clamp(ReadInt(c.Properties, "CaretIndex", plain.Length), 0, plain.Length);
+        bool blink = (Environment.TickCount64 / 500L) % 2L == 0L;
+
+        float LineLeftX(string line) => align == "Left Top"
+            ? origin.X
+            : UiTextLayout.LineLeft(box, renderer.MeasureText(line, px), align);
+
+        if (lines.Count == 0)
+        {
+            if (blink) renderer.Rect(new UiRect(LineLeftX(""), origin.Y + 1f, 1.5f, MathF.Max(4f, lineH - 2f)), caretColour);
+            return;
+        }
+
+        var map = precomputedMap ?? UiPainter.MapLineIndices(plain, lines);
+        if (selLen > 0)
+        {
+            var (startLine, startCol) = UiPainter.IndexToLineCol(map, Math.Clamp(selStart, 0, plain.Length));
+            var (endLine, endCol) = UiPainter.IndexToLineCol(map, Math.Clamp(selStart + selLen, 0, plain.Length));
+            for (int l = startLine; l <= endLine; l++)
+            {
+                float lineX = LineLeftX(lines[l]);
+                int from = l == startLine ? startCol : 0;
+                int to = l == endLine ? endCol : lines[l].Length;
+                float x0 = lineX + renderer.MeasureText(lines[l][..from], px);
+                float x1 = lineX + renderer.MeasureText(lines[l][..to], px);
+                if (l < endLine && x1 <= x0 + 1f) x1 = x0 + MathF.Max(4f, renderer.MeasureText(" ", px));
+                if (x1 > x0) renderer.Rect(new UiRect(x0, origin.Y + l * lineStep, x1 - x0, lineH), SelectionColour);
+            }
+        }
+
+        if (blink)
+        {
+            var (caretLine, caretCol) = UiPainter.IndexToLineCol(map, caret);
+            float cx = LineLeftX(lines[caretLine]) + renderer.MeasureText(lines[caretLine][..caretCol], px);
+            if (wrap) cx = MathF.Min(cx, box.X + box.Width - 1.5f);
+            float cy = origin.Y + caretLine * lineStep;
+            renderer.Rect(new UiRect(cx, cy + 1f, 1.5f, MathF.Max(4f, lineH - 2f)), caretColour);
+        }
     }
 
     /// <summary>
@@ -726,8 +843,19 @@ internal sealed class MeitouControlPainter
     /// <summary>
     /// Maps a point <paramref name="p"/> to a character index inside <paramref name="edit"/>.
     /// </summary>
-    static int CaretIndexIn(MeitouUiRenderer renderer, EditBoxRecord edit, Vector2 p) =>
-        renderer.HitCharIndex(edit.Text, edit.PixelSize, p.X - edit.TextX);
+    static int CaretIndexIn(MeitouUiRenderer renderer, EditBoxRecord edit, Vector2 p)
+    {
+        if (edit.Lines is not { Count: > 0 } lines)
+            return renderer.HitCharIndex(edit.Text, edit.PixelSize, p.X - edit.TextX);
+
+        float step = MathF.Max(1f, edit.LineStep);
+        int lineIndex = Math.Clamp((int)MathF.Floor((p.Y - edit.TextY) / step), 0, lines.Count - 1);
+        float lineX = edit.Align == "Left Top"
+            ? edit.TextX
+            : UiTextLayout.LineLeft(edit.Box, renderer.MeasureText(lines[lineIndex], edit.PixelSize), edit.Align);
+        int col = renderer.HitCharIndex(lines[lineIndex], edit.PixelSize, p.X - lineX);
+        return UiPainter.MapLineIndices(edit.Text, lines)[lineIndex][col];
+    }
 
     /// <summary>
     /// Reads the optional <c>ImageUv</c> crop property, or returns the full texture rectangle.

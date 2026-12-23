@@ -150,57 +150,70 @@ public static class FcsReader
             Flags = r.ReadUInt32(),
         };
 
-        ReadMap(r, record.Bools, r => r.ReadByte() switch
-        {
-            0 => false,
-            1 => true,
-            var b => throw new FcsFormatException($"Bool value {b} is neither 0 nor 1.", r.BaseStream.Position - 1),
-        });
-        ReadMap(r, record.Floats, r => r.ReadSingle());
-        ReadMap(r, record.Ints, r => r.ReadInt32());
-        ReadMap(r, record.Vector3S, r => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
-        ReadMap(r, record.Vector4S, ReadVector4);
-        ReadMap(r, record.Strings, ReadString);
-        ReadMap(r, record.Filenames, ReadString);
+        if (ReadCount(r) is > 0 and int boolCount)
+            ReadMap(r, boolCount, record.Bools, static r => r.ReadByte() switch
+            {
+                0 => false,
+                1 => true,
+                var b => throw new FcsFormatException($"Bool value {b} is neither 0 nor 1.", r.BaseStream.Position - 1),
+            });
+        if (ReadCount(r) is > 0 and int floatCount) ReadMap(r, floatCount, record.Floats, static r => r.ReadSingle());
+        if (ReadCount(r) is > 0 and int intCount) ReadMap(r, intCount, record.Ints, static r => r.ReadInt32());
+        if (ReadCount(r) is > 0 and int v3Count) ReadMap(r, v3Count, record.Vector3S, static r => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+        if (ReadCount(r) is > 0 and int v4Count) ReadMap(r, v4Count, record.Vector4S, ReadVector4);
+        if (ReadCount(r) is > 0 and int strCount) ReadMap(r, strCount, record.Strings, ReadString);
+        if (ReadCount(r) is > 0 and int fileCount) ReadMap(r, fileCount, record.Filenames, ReadString);
 
-        for (int c = ReadCount(r); c > 0; c--)
+        if (ReadCount(r) is > 0 and int refCategories)
         {
-            var category = ReadString(r);
-            int n = ReadCount(r);
-            var list = new List<FcsReference>(n);
-            for (; n > 0; n--)
-                list.Add(new FcsReference(ReadString(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
-            if (!record.References.TryAdd(category, list))
-                throw new FcsFormatException($"Duplicate reference category '{category}' in {record.StringId}.", r.BaseStream.Position);
+            var refs = record.References;
+            refs.EnsureCapacity(refCategories);
+            for (int c = refCategories; c > 0; c--)
+            {
+                var category = ReadString(r);
+                int n = ReadCount(r);
+                var list = new List<FcsReference>(n);
+                for (; n > 0; n--)
+                    list.Add(new FcsReference(ReadString(r), r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+                if (!refs.TryAdd(category, list))
+                    throw new FcsFormatException($"Duplicate reference category '{category}' in {record.StringId}.", r.BaseStream.Position);
+            }
         }
 
         int instances = ReadCount(r);
-        record.Instances.EnsureCapacity(instances);   // grown once: a save's zone records hold hundreds
-        for (int n = instances; n > 0; n--)
+        if (instances > 0)
         {
-            var instance = new FcsInstance
+            var list = record.Instances;
+            list.EnsureCapacity(instances);   // grown once: a save's zone records hold hundreds
+            for (int n = instances; n > 0; n--)
             {
-                Id = ReadString(r),
-                Target = ReadString(r),
-                Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
-                Rotation = ReadRotation(r),
-            };
-            int states = ReadCount(r);
-            instance.States.EnsureCapacity(states);
-            for (int s = states; s > 0; s--)
-                instance.States.Add(ReadString(r));
-            record.Instances.Add(instance);
+                var instance = new FcsInstance
+                {
+                    Id = ReadString(r),
+                    Target = ReadString(r),
+                    Position = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
+                    Rotation = ReadRotation(r),
+                };
+                int states = ReadCount(r);
+                if (states > 0)
+                {
+                    instance.States.EnsureCapacity(states);
+                    for (int s = states; s > 0; s--)
+                        instance.States.Add(ReadString(r));
+                }
+
+                list.Add(instance);
+            }
         }
 
         return record;
     }
 
     /// <summary>
-    /// Reads a count and that many key-value pairs into <paramref name="map"/>; a key that repeats throws.
+    /// Reads <paramref name="count"/> key-value pairs into <paramref name="map"/>; a key that repeats throws.
     /// </summary>
-    static void ReadMap<T>(BinaryReader r, OrderedDictionary<string, T> map, Func<BinaryReader, T> readValue)
+    static void ReadMap<T>(BinaryReader r, int count, OrderedDictionary<string, T> map, Func<BinaryReader, T> readValue)
     {
-        int count = ReadCount(r);
         // grown once: a heavy mod list's hundreds of thousands of maps grew by doubling, garbage that held the loading up in collections
         map.EnsureCapacity(count);
         for (int n = count; n > 0; n--)

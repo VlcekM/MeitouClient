@@ -7,10 +7,10 @@ using Meitou.Simulation.Locks;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// One stock container of a home being filled: its cells, its fixture and its record's storage rules (null: a record that says nothing); a squad
-/// shop's goods are one with neither (<see cref="StockBox(Inventory)"/>).
+/// One stock container of a home or squad being filled: its cells, its fixture, its record's storage rules (null: a record that says nothing) and
+/// the grid section (<c>main</c> for containers and virtual squad stock, <c>backpack_content</c> for a member's worn backpack).
 /// </summary>
-sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data)
+sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data, string Section = "main")
 {
     /// <summary>
     /// A container fixture with its record's rules.
@@ -20,9 +20,10 @@ sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data)
     }
 
     /// <summary>
-    /// A squad shop's goods, which take anything that fits.
+    /// A squad shop's goods or a member's worn backpack (<paramref name="section"/>: <c>main</c> or <c>backpack_content</c>), which take anything
+    /// that fits.
     /// </summary>
-    public StockBox(Inventory goods) : this(goods, null, null)
+    public StockBox(Inventory goods, string section = "main") : this(goods, null, null, section)
     {
     }
 
@@ -53,15 +54,22 @@ sealed record StockBox(Inventory Grid, Fixture? Fixture, MachineData? Data)
             if (Limit.Count == 1 && Data is { StackBonusMult: > 0 } data)
                 return Grid.Items.Count == 0 ? 0 : Grid.Items[0].Quantity / data.StackBonusMult;
 
-            return Grid.Items.Where(i => i.Section == "main").Sum(i => i.Width * i.Height) / (float)(Grid.Width * Grid.Height);
+            return Grid.Items.Where(i => i.Section == Section).Sum(i => i.Width * i.Height) / (float)(Grid.Width * Grid.Height);
         }
     }
 
     /// <summary>
     /// Puts the item in when the container's section takes it (a WEAPON-limited one only weapons, a limited one only its list;
-    /// <see cref="MachineData.TakesByHand"/>) and it fits; a stack that fits in part leaves the rest in the item.
+    /// <see cref="MachineData.TakesByHand"/>; a worn backpack refuses a bag holding items, <see cref="InventoryCommands.FitsInBag"/>) and it fits; a
+    /// stack that fits in part leaves the rest in the item.
     /// </summary>
-    public bool Take(ItemInstance item) => Data?.TakesByHand(item.Record, item.Type) != false && Grid.Add(item);
+    public bool Take(ItemInstance item)
+    {
+        if (Data?.TakesByHand(item.Record, item.Type) == false) return false;
+        if (Section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return false;
+
+        return Grid.AddTo(Section, item);
+    }
 }
 
 /// <summary>

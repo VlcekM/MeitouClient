@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Data.World;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Gpu;
 using Silk.NET.Vulkan;
@@ -107,6 +108,11 @@ public sealed unsafe class HizPyramid : IDisposable
     /// The frame the pyramid was last built in; <see cref="long.MinValue"/>: none held.
     /// </summary>
     long _builtFrame = long.MinValue;
+
+    /// <summary>
+    /// Virtual zone origin in force when <see cref="_eye"/> was recorded (0, 0 in normal play).
+    /// </summary>
+    int _originX, _originZ;
 
     /// <summary>
     /// The nearest-filtered, edge-clamped sampler the base kernel reads the depth with.
@@ -228,6 +234,8 @@ public sealed unsafe class HizPyramid : IDisposable
     void KeepCamera(Vector3 eyePosition, Matrix4x4 viewRotation, float fieldOfView, float aspect)
     {
         _eye = eyePosition;
+        var maps = TerrainEditLayer.Shared.Maps;
+        (_originX, _originZ) = (maps.OriginZoneX, maps.OriginZoneZ);
         _right = new Vector3(viewRotation.M11, viewRotation.M21, viewRotation.M31);
         _up = new Vector3(viewRotation.M12, viewRotation.M22, viewRotation.M32);
         _back = new Vector3(viewRotation.M13, viewRotation.M23, viewRotation.M33);
@@ -313,9 +321,15 @@ public sealed unsafe class HizPyramid : IDisposable
     public OcclusionView ViewFor(Vector3 current, float maxStep = 5000f)
     {
         if (!HasData || _ctx.Frame.Number - _builtFrame > 1) return default;
-        float step = Vector3.Distance(current, _eye);
+        var prevEye = _eye;
+        var maps = TerrainEditLayer.Shared.Maps;
+        int dvx = maps.OriginZoneX - _originX, dvz = maps.OriginZoneZ - _originZ;
+        if (dvx != 0 || dvz != 0) prevEye += new Vector3(-dvx * WorldLayout.ZoneSize, 0f, -dvz * WorldLayout.ZoneSize);
+        float step = Vector3.Distance(current, prevEye);
         if (!(step <= maxStep)) return default;
-        return new OcclusionView(new GpuBufferBinding(_buffer!.Handle, 0, _buffer.Size), Vectors(_eye, step, _right, _up, _back, _tanX, _tanY, _width,
+        return new OcclusionView(
+            new GpuBufferBinding(_buffer!.Handle, 0, _buffer.Size),
+            Vectors(prevEye, step, _right, _up, _back, _tanX, _tanY, _width,
             _height, _levelCount, _baseWidth, _baseHeight, _offsets));
     }
 

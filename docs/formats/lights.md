@@ -89,6 +89,14 @@ power  = powerScale · global (1.0) · effect
 -  Meitou applies only the night flag to them when drawing. The sight light sampler (`FUN_140a08da0`) reads the power scale instead, so it
   counts a light by this power, not by the night flag ([perception](../game/perception.md#sight) "Light level"; `SightMap.Powered`).
 
+### Open fires
+
+**Verified** (merged base game, every BUILDING and BUILDING_PART holding a LIGHT): the lights with `effect` FLICKER or SHIMMER on a building that
+also carries an EFFECT are the Campfire's, the Cooking Pit's, the Torch Posts' and the Holy Street and Sinner Torches' (whose light is on the
+BUILDING and flame on its part). No electric lamp is one: the Droid streetlight has an EFFECT (a jet) but a steady light. Meitou:
+`PlacedLight.OpenFire`, for the `dayfires` switch ([render-lights](../render-lights.md#what-is-drawn)). In the game they follow the night flag like
+every outdoor light, while the flame burns all day ([effects](#effects-on-buildings)).
+
 ### Spot direction
 
 **Verified** (decompilation and disassembly): the instance walk (`FUN_140553dc0`, call at `0x14055427f`) places a LIGHT instance's node at the instance
@@ -107,6 +115,18 @@ on while the daylight factor is 0 (the switch follows slot 164's "not daytime").
 tangents (`wall_light1.mesh` Spotlight and `Indoor_Gas-Lamp.mesh`, **Verified** against the game's meshes) so the alpha mask still glows while normal
 mapping stays gated on tangents. In Hub and Stack at noon no lamp building has an EMISSIVE material
 (**Observed**: the switch changes no pixel there).
+
+### Ceiling fixtures
+
+**Verified** (merged base records via `meitou-tools record`, string ID search across `gamedata.base` and the base mods):
+Ceiling Lamp uses `indoor_lamp2_part` (DEFAULT). Ceiling Fan Lamp uses `indoor_lamp3_part` and `indoor_lamp3_fan_part` (both DUAL).
+Each fixed part places `indoor_lamp_light` at (0, −6, 0). The separate Ceiling Fan (867-gamedata.base) places it on
+`fan ceiling blades` at the origin. The EMISSIVE part `Ceiling Fan Lamp_BULB` (64226-Newwworld.mod) occurs only at its definition.
+The LIGHT builder (`FUN_140815420`, decompiled) creates an Ogre light without attaching a mesh.
+
+**Observed** (KenshiHarness, 1.0.65, both fixtures side by side in a powered Small Shack at 00:08 and 05:28): both light the room.
+From below, neither the socket under the shade nor the fan hub shows a glowing bulb. Switching the Ceiling Lamp off and on
+darkens and brightens the top of the shade while its underside stays dark.
 
 ### Carried lanterns
 
@@ -137,6 +157,10 @@ mapping stays gated on tangents. In Hub and Stack at noon no lamp building has a
 
 ## Effects on buildings
 
+- **Damage** (**Verified**, 1.0.68 decompile): the building walk (`FUN_140553dc0`) attaches a pooled `Effect` directly
+  (`FUN_14040a3a0`, `FUN_14040a100`, `FUN_1400f9300`). Its on/off update (`FUN_1405626a0`) starts or stops that particle effect.
+  There is no [local weather handler](weather.md#effects-on-characters) (`EffectHandler` slot 7, `FUN_1401020e0`) applying
+  gas or burning to nearby characters, even when the same EFFECT record deals damage as a weather unit.
 - **Data** (**Verified**, merged base game, `meitou-tools particles effects` "building effect" lines): EFFECT instances sit on
   BUILDING Campfire and Cooking Pit (`small- fire1_small`) and on BUILDING_PARTs: torches (`small- fire2_torch`, Holy torches),
   furnace smoke, generator smoke/sparks, stone processor and windmill sparks, Peeler blood, Droid streetlight jet. None has a `sound`.
@@ -154,10 +178,14 @@ mapping stays gated on tangents. In Hub and Stack at noon no lamp building has a
 - **Meitou**: world buildings (not destroyed, whatever their state's `power on`), their exterior layout objects and, unless bought (furniture
   gone), their interior layout objects get their effects. A layout object's effects show, simulated and drawn, while the floor view
   shows its meshes (`WorldObjectRenderer.FloorViewHides`): an interior one only in the interior view, none above the viewed floor.
+  A building's own effects follow its meshes too (`WorldObjectRenderer.EffectHidden`, where it stands as `StandingView` gives it): a
+  player's campfire or a placed torch post above the viewed floor, closed in a building seen from outside or on a carrier cut away is out.
   A bought house's or a re-laid ruin's effects are replaced by its building key, whichever layout laid them: the world's read lays the
   level state's layout, a loaded save's residents can name another (**Observed**, #2175: a Blister Hill house bought under CATO V4,
   level layout Weapon Shop, saved with no layout names: taking only its saved layout's objects left that layout's four torch flames
   floating on its emptied ground floor).
+  Another world (a load, a new game) gives those buildings the level's effects back (`TownChanges.RestoreLevelEffects`): **Observed** (a save
+  with Southern Hive ruined, then one with it standing, in one session): the huts' campfires lit the floor without a flame.
   Player buildings get them once complete. The effects' sounds are not played: the buildings' own emitters play the fire.
   The world's effects are read on a worker and go to the world's particle renderer (`WorldGpu.MakeParticles`), not the one the frame
   draws with: the title draws with its own. **Observed** (`meitou-tools objects` at the title's focus, radius 2,500, base game): no building

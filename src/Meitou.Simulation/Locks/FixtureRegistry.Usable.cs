@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Ai;
@@ -47,10 +48,46 @@ public sealed partial class FixtureRegistry
     public bool IsPublic(string building) => PublicFlagOf(building) ?? (_levelPublic.TryGetValue(building, out bool open) ? open : true);
 
     /// <summary>
-    /// The town a fixture's building stands in (<c>FUN_1400f6c20</c>): its site, else the town whose radius holds it.
+    /// The population data for usable and town lookups: cached on site registration, else read from the world's population or AI system.
     /// </summary>
-    internal CampaignTown TownOfFixture(World world, Fixture f) =>
-        f.Site >= 0 ? CampaignTown.OfSite(f.Site) : _usableData is { } data ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
+    PopulationData? UsableData(World world) =>
+        _usableData ?? world.SystemOf<PopulationSystem>()?.Data ?? world.SystemOf<AiSystem>()?.Data;
+
+    /// <summary>
+    /// The town a fixture's building stands in (<c>FUN_1400f6c20</c>): its site, its nest, its player outpost when registered as one, else the town
+    /// whose radius holds it.
+    /// </summary>
+    internal CampaignTown TownOfFixture(World world, Fixture f) => TownOfFixture(world, f, UsableData(world));
+
+    /// <summary>
+    /// <see cref="TownOfFixture(World, Fixture)"/> with pre-resolved <paramref name="data"/>.
+    /// </summary>
+    static CampaignTown TownOfFixture(World world, Fixture f, PopulationData? data)
+    {
+        if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
+        if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
+        if (world.Buildings.Find(f.Building) is { } site && Construction.TownLookup.MemberTown(world, site) is { } outpost)
+            return CampaignTown.OfPlayer(outpost.Number);
+        return data is not null ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
+    }
+
+    /// <summary>
+    /// The town of the level data, or the nest, whose building <paramref name="building"/> is, from its property or its fixtures; none when it is
+    /// neither's or not registered.
+    /// </summary>
+    internal CampaignTown LevelTownOf(string building)
+    {
+        if (_properties.TryGetValue(building, out var house)) return CampaignTown.OfSite(house.Site);
+        if (!_byBuilding.TryGetValue(building, out var fixtures)) return CampaignTown.None;
+
+        foreach (var f in fixtures)
+        {
+            if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
+            if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
+        }
+
+        return CampaignTown.None;
+    }
 
     /// <summary>
     /// The cage finder gathers the buildings within the town radius times this of its centre (<c>DAT_1416b1640</c>, <b>Verified</b>).
@@ -58,36 +95,62 @@ public sealed partial class FixtureRegistry
     public const float TownReach = 1.1f;
 
     /// <summary>
+    /// Cage membership by the two search discs, in registry order. Workers in the same arrest round can ask for a new area at once.
+    /// Only positions are indexed. Occupants, permissions, reservations and lost walks are checked for each request.
+    /// </summary>
+    readonly ConcurrentDictionary<TownArea, Fixture[]> _cagesByArea = new();
+
+    /// <summary>
     /// Which cages the finder of goals 112/281 considers for <paramref name="carrier"/> at <paramref name="at"/> (the gatherer <c>FUN_1408cbea0</c>
-    /// with <c>FUN_140a00690</c>, <b>Verified</b>): the town it stands in, else its faction's nearest town within <see cref="BedSearchRange"/>
-    /// (squared 1.5625e7; nest markers, town type 8, left out), the cages within <see cref="TownReach"/> x that town's radius of its centre; plus
-    /// those of the town of its squad's home when that differs. With no town at all every cage of the world qualifies. The towns' fixtures are
-    /// registered (a town no one has loaded has its cages all the same). A nest building's cage of the carrier's faction always qualifies
-    /// (<see cref="Fixture.Nest"/>; the original's nest is a town of its own, which the town lookup here does not list: engine reading). A cage in
-    /// the carrier's ignore map (a lost walk's 20 s, <see cref="CharacterCold.IsIgnored"/>) does not qualify (<c>FUN_1408d0770</c> asks
-    /// <c>FUN_1405b0290</c> of each cage's hand, <b>Verified</b>). Pass the result to <see cref="FindCage"/> as part of its skip test; serial phases
-    /// only.
+    /// with <c>FUN_140a00690</c>, <b>Verified</b>): those of <see cref="TownCandidates"/>' towns (a standing nest the carrier is in among them, so a
+    /// Fog Prince in its nest eats only on that nest's poles, #2642). A cage in the carrier's ignore map (a lost walk's 20 s,
+    /// <see cref="CharacterCold.IsIgnored"/>) does not qualify (<c>FUN_1408d0770</c> asks <c>FUN_1405b0290</c> of each cage's hand,
+    /// <b>Verified</b>). Pass the result to <see cref="FindCage"/> as part of its skip test; serial phases only.
     /// </summary>
     public Func<Fixture, bool> CageCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
-        var inReach = TownCandidates(world, data, carrier, at);
+        var area = GatherArea(world, data, carrier, at);
         long tick = world.Tick;
-        return f => (f.Nest && f.Owner == carrier.Faction || inReach(f.Position)) && !carrier.IsIgnored(new IgnoreKey(f.Id, default), tick);
+        return f => area.Contains(f.Position) && !carrier.IsUnreachable(f.Id, tick);
+    }
+
+    /// <summary>
+    /// Cages inside the town and home discs. Index the union on demand so overlapping discs contribute a cage only once, in its original
+    /// place among equal weights. No town means the finder visits every cage.
+    /// </summary>
+    IReadOnlyList<Fixture> CagesInReach(World world, PopulationData? data, CharacterCold carrier, Vector3 at)
+    {
+        if (data is null) return Cages;
+
+        var area = GatherArea(world, data, carrier, at);
+        if (area.Town is null) return Cages;
+
+        return _cagesByArea.GetOrAdd(area, static (a, cages) => [.. cages.Where(f => a.Contains(f.Position))], Cages);
     }
 
     /// <summary>
     /// The building gatherer's town rule (<c>FUN_1408cbea0</c> -> <c>FUN_140a00690</c>, <b>Verified</b>) as a test on a position: within
-    /// <see cref="TownReach"/> x the radius of the town the character stands in, else of its faction's nearest, or of its squad's home town;
-    /// membership is by the spatial query, not the building's own town, so an outpost's storages count by where they stand. Every position when it
-    /// has no town at all. Used by the cage finders and the material finder (<c>FUN_14059d000</c>, mask <c>0x4002436</c>).
+    /// <see cref="TownReach"/> x the radius of the character's status town (<c>+0x88</c>, <see cref="AiSystem.HeldStatusTown"/>: a standing nest
+    /// too, of radius <see cref="AiSystem.NestTownRadius"/>), else of its faction's nearest town within <see cref="BedSearchRange"/> (squared
+    /// 1.5625e7; nest markers, town type 8, left out), or of its squad's home town; membership is by the spatial query, not the building's own town,
+    /// so an outpost's storages count by where they stand. Every position when it has no town at all. The towns' fixtures are registered (a town no
+    /// one has loaded has its cages all the same). Used by the cage finders and the material finder (<c>FUN_14059d000</c>, mask <c>0x4002436</c>).
     /// </summary>
-    public Func<Vector3, bool> TownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    public Func<Vector3, bool> TownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at) =>
+        GatherArea(world, data, carrier, at).Contains;
+
+    /// <summary>
+    /// Registers both towns before a finder takes their current reach or reads the cage index.
+    /// </summary>
+    internal TownArea GatherArea(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         _usableData ??= data;
         var (town, home) = CandidateTowns(world, data, carrier, at);
+
         if (town.Site >= 0) RegisterSite(world, data, town.Site);
         if (home.Site >= 0) RegisterSite(world, data, home.Site);
-        return InTowns(world, data, town, home);
+
+        return AreaOf(world, data, town, home);
     }
 
     /// <summary>
@@ -96,16 +159,28 @@ public sealed partial class FixtureRegistry
     public Func<Vector3, bool> RegisteredTownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         var (town, home) = CandidateTowns(world, data, carrier, at);
-        return InTowns(world, data, town, home);
+        return AreaOf(world, data, town, home).Contains;
     }
 
     /// <summary>
-    /// The towns of <see cref="TownCandidates"/>: the one the character stands in, else its faction's nearest; and its squad's home town when that
+    /// Whether <see cref="TownCandidates"/> for <paramref name="carrier"/> at <paramref name="at"/> would write nothing: its towns are registered and
+    /// the usable data is set, so the call is a pure read (a server's look round asks before a worker makes it).
+    /// </summary>
+    internal bool CandidateTownsRegistered(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    {
+        if (_usableData is null) return false;
+
+        var (town, home) = CandidateTowns(world, data, carrier, at);
+        return (town.Site < 0 || IsRegistered(town.Site)) && (home.Site < 0 || IsRegistered(home.Site));
+    }
+
+    /// <summary>
+    /// The towns of <see cref="TownCandidates"/>: the character's status town, else its faction's nearest; and its squad's home town when that
     /// differs (none: <see cref="CampaignTown.None"/>).
     /// </summary>
     static (CampaignTown Town, CampaignTown Home) CandidateTowns(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
-        var town = AiSystem.TownAt(data, world, at);
+        var town = AiSystem.HeldStatusTown(data, world, carrier, at);
         if (town.IsNone) town = NearestTownOf(world, data, carrier.Faction, at);
         if (town.IsNone) return (town, CampaignTown.None);
 
@@ -114,20 +189,32 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The position test of <see cref="TownCandidates"/>: within <see cref="TownReach"/> x the radius of either town; every position without one.
+    /// The discs of <see cref="TownCandidates"/> at the time of the query. A changed radius or centre gives a different area.
     /// </summary>
-    static Func<Vector3, bool> InTowns(World world, PopulationData data, CampaignTown town, CampaignTown home)
-    {
-        if (town.IsNone) return static _ => true;
+    static TownArea AreaOf(World world, PopulationData data, CampaignTown town, CampaignTown home) =>
+        town.IsNone ? default : new(Reach(world, data, town), home.IsNone ? null : Reach(world, data, home));
 
-        var (centre, reach) = Reach(world, data, town);
-        var (homeCentre, homeReach) = home.IsNone ? default : Reach(world, data, home);
-        return position =>
+    /// <summary>
+    /// A gatherer's search area, shared by the cage index and the other position tests.
+    /// </summary>
+    internal readonly record struct TownArea((Vector2 Centre, float Radius)? Town, (Vector2 Centre, float Radius)? Home)
+    {
+        /// <summary>
+        /// Within <see cref="TownReach"/> times the radius of either town, or anywhere without a town.
+        /// </summary>
+        public bool Contains(Vector3 position)
         {
+            if (Town is not { } town) return true;
+
             var p = new Vector2(position.X, position.Z);
-            return Vector2.DistanceSquared(p, centre) <= reach * reach || !home.IsNone
-                    && Vector2.DistanceSquared(p, homeCentre) <= homeReach * homeReach;
-        };
+            return Inside(p, town) || Home is { } home && Inside(p, home);
+        }
+
+        /// <summary>
+        /// Whether a position lies in a search disc, including its rim.
+        /// </summary>
+        static bool Inside(Vector2 p, (Vector2 Centre, float Radius) disc) =>
+            Vector2.DistanceSquared(p, disc.Centre) <= disc.Radius * disc.Radius;
     }
 
     /// <summary>
@@ -138,10 +225,17 @@ public sealed partial class FixtureRegistry
         world.Squads.Find(carrier.SquadId) is { } squad ? (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key : null;
 
     /// <summary>
-    /// A town's centre and TownReach x radius.
+    /// A town's centre and TownReach x radius (a nest's radius is <see cref="AiSystem.NestTownRadius"/>, its vfunc <c>0x2a0</c>).
     /// </summary>
     static (Vector2 Centre, float Reach) Reach(World world, PopulationData data, CampaignTown town)
     {
+        if (town.Nest > 0)
+        {
+            return world.SystemOf<PopulationSystem>()?.WildCentreOf(town.Nest - 1) is { } centre
+                ? (centre, AiSystem.NestTownRadius * TownReach)
+                : default;
+        }
+
         if (town.Site >= 0)
             return (new Vector2(data.Sites[town.Site].Position.X, data.Sites[town.Site].Position.Z), data.Sites[town.Site].Town.Radius * TownReach);
 
@@ -218,10 +312,10 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// <see cref="CanUse(World, CharacterCold, int, Fixture?)"/> for a player's standalone building <paramref name="site"/>; <b>Engine</b>: also one
-    /// marked for public use (<see cref="Construction.BuildSite.PublicUse"/>), whatever the carrier's faction.
+    /// whose <see cref="Construction.BuildSite.UseAccess"/> permits <paramref name="carrier"/>'s faction.
     /// </summary>
     public bool CanUse(World world, CharacterCold carrier, Construction.BuildSite site) =>
-        site.PublicUse || CanUse(world, carrier, site.Owner, (Fixture?)null);
+        world.Players.MayUse(carrier, site) || CanUse(world, carrier, site.Owner, (Fixture?)null);
 
     /// <summary>
     /// A building <see cref="CanUse(World, CharacterCold, int, UsedBuilding?)"/> tests: its town, its site (-1: none), the building it stands in or
@@ -238,7 +332,7 @@ public sealed partial class FixtureRegistry
         var squad = world.Squads.Find(carrier.SquadId);
         int faction = squad?.Faction ?? carrier.Faction;
         if (faction < 0 || owner == faction) return true;
-        if (_usableData is not { } data) return false;
+        if (UsableData(world) is not { } data) return false;
         if (building is { } b && squad?.Ai is { CurrentClass: PackageClass.OccupyTown, Destination.IsNone: false } board && b.Town == board.Destination)
             return true;
 

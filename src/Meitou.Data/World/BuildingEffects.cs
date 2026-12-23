@@ -34,15 +34,25 @@ public static class BuildingEffects
         if (building.Destroyed) return result;
 
         var b = building.Placement;
-        var state = b.StateId is not null && levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zoneDb) ? zoneDb.Find(b.StateId) : null;
+        var state = b.StateIn(levels);
         WorldObjectLayout.Building(db, building.Record, b.InstanceId, building.Position, b.Rotation,
             new BuildingState { Identity = b.Key }, null, result);
+        Stand(result, StandingView.Of(b, state, building.Position));
         if (layouts is null) return result;
 
         var floors = new Lazy<(int Bottom, int Top)>(() => FloorRange(db, building));
         AddLayout(db, layouts, building, b.LayoutName(state, exterior: true), exterior: true, floors, result);
         if (!b.WithoutInterior) AddLayout(db, layouts, building, b.LayoutName(state, exterior: false), exterior: false, floors, result);
         return result;
+    }
+
+    /// <summary>
+    /// Gives a building's own effects in <paramref name="effects"/> where it stands (<see cref="PlacedEffect.Standing"/>), so the floor view hides them
+    /// with its meshes.
+    /// </summary>
+    public static void Stand(List<PlacedEffect> effects, StandingView standing)
+    {
+        for (int i = 0; i < effects.Count; i++) effects[i] = effects[i] with { Standing = standing };
     }
 
     /// <summary>
@@ -63,18 +73,26 @@ public static class BuildingEffects
                 new BuildingState { Identity = $"{b.Key}/{item.InstanceId}" }, null, placed);
             if (placed.Count == 0) continue;
 
-            var (bottom, top) = floors.Value;
-            int floor = Math.Clamp(item.Floor, bottom, top);
-            var view = new LayoutObjectView(b.Key, floor, floor == bottom, !exterior && !item.Outside);
+            var view = ViewOf(b, item, exterior, floors.Value);
             foreach (var e in placed) result.Add(e with { Layout = view });
         }
+    }
+
+    /// <summary>
+    /// The place in the floor view of <paramref name="b"/>'s layout object <paramref name="item"/>, its floor clamped to the building's
+    /// <paramref name="floors"/>.
+    /// </summary>
+    internal static LayoutObjectView ViewOf(BuildingPlacement b, LayoutItem item, bool exterior, (int Bottom, int Top) floors)
+    {
+        int floor = Math.Clamp(item.Floor, floors.Bottom, floors.Top);
+        return new LayoutObjectView(b.Key, floor, floor == floors.Bottom, !exterior && !item.Outside);
     }
 
     /// <summary>
     /// The building's floor range as its laid-out meshes give it (<see cref="WorldObjectLayout.FloorRange"/>, with its interior list), which clamps
     /// its layout objects' floors.
     /// </summary>
-    static (int Bottom, int Top) FloorRange(GameDatabase db, ResolvedBuilding building)
+    internal static (int Bottom, int Top) FloorRange(GameDatabase db, ResolvedBuilding building)
     {
         var b = building.Placement;
         var state = new BuildingState { WithInterior = true, Identity = b.Key };

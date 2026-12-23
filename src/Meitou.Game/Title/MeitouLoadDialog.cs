@@ -917,25 +917,11 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// </summary>
     void DrawSortHeader(KitCanvas canvas, UiRect r, string label, SortColumn col, bool rightAlign, float s)
     {
-        var t = canvas.Tokens;
         ulong id = KitMotion.Id(0x8430u, (int)col);
-        var (hov, _, click, _, _) = canvas.Input.Interact(id, r, null, focusable: false);
-        if (click)
-        {
-            if (_sortColumn == col) _sortAscending = !_sortAscending;
-            else (_sortColumn, _sortAscending) = (col, col != SortColumn.Date);
-        }
+        if (!canvas.SortHeader(id, r, label, _sortColumn == col, _sortAscending, s, rightAlign)) return;
 
-        bool active = _sortColumn == col;
-        string shown = active ? label + (_sortAscending ? " ^" : " v") : label;
-        float px = 11f * s;
-        var ink = active ? t.BrassLight : (hov ? t.PaperLight : t.GreyedBright);
-        float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-
-        if (rightAlign)
-            canvas.DrawRightText(shown, new UiRect(r.X, r.Y, MathF.Max(10f, r.Width - 6f * s), r.Height), px, ink, 0.4f * s, uppercase: true);
-        else
-            canvas.Renderer.DrawText(shown, r.X + 4f * s, ty, px, ink, 0.4f * s, uppercase: true);
+        if (_sortColumn == col) _sortAscending = !_sortAscending;
+        else (_sortColumn, _sortAscending) = (col, col != SortColumn.Date);
     }
 
     /// <summary>

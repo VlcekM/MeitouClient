@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Perception;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Trading;
@@ -12,7 +13,14 @@ namespace Meitou.Simulation.Trading;
 /// <param name="Family">The sign family the spot was made for.</param>
 /// <param name="Position">Where the sign hangs.</param>
 /// <param name="Rotation">How it is turned.</param>
-public sealed record ShopSignSpot(string Family, Vector3 Position, Quaternion Rotation);
+public sealed record ShopSignSpot(string Family, Vector3 Position, Quaternion Rotation)
+{
+    /// <summary>
+    /// The floor of the building the sign hangs on: its layout object's (<see cref="LayoutItem.Floor"/>), so the floor view hides it above the viewed
+    /// floor as it hides the towns' signs.
+    /// </summary>
+    public int Floor { get; init; }
+}
 
 /// <summary>
 /// A player's shop building's sign spots (docs/simulation.md "Shop signs"), one per sign family its exterior layouts hang, and the sign the owner
@@ -37,7 +45,7 @@ public sealed record SetShopSign(string Counter, string? Sign) : SimCommand;
 
 /// <summary>
 /// The shop signs of the world (<see cref="WorldSnapshot.ShopSigns"/>): one per standing building holding a complete shop counter that has a sign
-/// spot, with the sign its owner chose or none. Made again only when the buildings, the roster or the ruins changed.
+/// spot, with the sign its owner chose or none. Made again only when a shop building, its sign or its place changed.
 /// </summary>
 internal sealed class ShopSigns
 {
@@ -86,7 +94,7 @@ internal sealed class ShopSigns
         if (FrameOf(world, data, building) is not { } frame) return false;
 
         string family = SignFamilies.Of(data.Db, record);
-        return Spots(data.Db, layouts, frame).Any(s => s.Family == family);
+        return Spots(data.Db, layouts, data.Sight, frame).Any(s => s.Family == family);
     }
 
     #endregion
@@ -94,9 +102,14 @@ internal sealed class ShopSigns
     #region Publishing
 
     /// <summary>
-    /// The building registry version, roster version and ruins revision the list was made at.
+    /// The building registry version, roster version and ruins revision the shops were last looked at.
     /// </summary>
-    (long Buildings, int Roster, long Ruins) _madeAt = (-1, -1, -1);
+    (long Buildings, int Roster, long Ruins) _lookedAt = (-1, -1, -1);
+
+    /// <summary>
+    /// The shops the list was made from (<see cref="Shops"/>).
+    /// </summary>
+    List<Shop> _madeFrom = [];
 
     /// <summary>
     /// The list as last made.
@@ -104,24 +117,35 @@ internal sealed class ShopSigns
     IReadOnlyList<ShopSignPlacement> _list = [];
 
     /// <summary>
-    /// The shop signs now, the same list while nothing they depend on changed.
+    /// A shop building as its list entry is made from it: its key, the sign chosen for it ("" none) and its frame.
+    /// </summary>
+    readonly record struct Shop(string Building, string Sign, Frame Frame);
+
+    /// <summary>
+    /// The shop signs now, the same list while no shop building, its sign or its place changed. The registry's version moves with every change
+    /// to any site (a wall's building progress too), so a moved version only has the shops looked at again; the list is made again when they
+    /// differ.
     /// </summary>
     internal IReadOnlyList<ShopSignPlacement> Published(World world, PopulationData? data)
     {
         if (data?.Layouts is not { } layouts) return [];
 
         var stamp = (world.Buildings.Version, world.Players.Version, world.Fixtures.RuinsRevision);
-        if (stamp == _madeAt) return _list;
+        if (stamp == _lookedAt) return _list;
 
-        _madeAt = stamp;
-        _list = Make(world, data, layouts);
+        _lookedAt = stamp;
+        var shops = Shops(world, data);
+        if (shops.SequenceEqual(_madeFrom)) return _list;
+
+        _madeFrom = shops;
+        _list = Make(data.Db, layouts, data.Sight, shops);
         return _list;
     }
 
     /// <summary>
-    /// One entry per shop building with a sign spot, in the order of its first counter; its sign is the first a counter of it holds.
+    /// Every standing building holding a complete shop counter, in the order of its first counter; its sign is the first a counter of it holds.
     /// </summary>
-    static List<ShopSignPlacement> Make(World world, PopulationData data, BuildingLayouts layouts)
+    static List<Shop> Shops(World world, PopulationData data)
     {
         var signs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
@@ -133,13 +157,25 @@ internal sealed class ShopSigns
             if (!signs.TryGetValue(building, out string? held) || held.Length == 0) signs[building] = sign;
         }
 
-        var list = new List<ShopSignPlacement>(signs.Count);
+        var shops = new List<Shop>(signs.Count);
         foreach (var (building, sign) in signs)
         {
-            if (FrameOf(world, data, building) is not { } frame) continue;
+            if (FrameOf(world, data, building) is { } frame) shops.Add(new(building, sign, frame));
+        }
 
-            var spots = Spots(data.Db, layouts, frame);
-            if (spots.Count > 0) list.Add(new(building, sign, spots));
+        return shops;
+    }
+
+    /// <summary>
+    /// One entry per shop of <paramref name="shops"/> with a sign spot, in their order.
+    /// </summary>
+    static List<ShopSignPlacement> Make(GameDatabase db, BuildingLayouts layouts, ISightSource? sight, List<Shop> shops)
+    {
+        var list = new List<ShopSignPlacement>(shops.Count);
+        foreach (var shop in shops)
+        {
+            var spots = Spots(db, layouts, sight, shop.Frame);
+            if (spots.Count > 0) list.Add(new(shop.Building, shop.Sign, spots));
         }
 
         return list;
@@ -152,7 +188,7 @@ internal sealed class ShopSigns
     {
         if (world.Buildings.Find(building) is { } site)
         {
-            if (!site.Complete || site.Destroyed || data.Db.Find(site.Record) is not { } record) return null;
+            if (!site.Complete || site.Destroyed || site.Hibernated || data.Db.Find(site.Record) is not { } record) return null;
 
             return new(record, site.Position, site.Rotation, site.LevelPlacement?.ExteriorLayout ?? "");
         }
@@ -172,15 +208,21 @@ internal sealed class ShopSigns
     const float TakenReach = 30f;
 
     /// <summary>
+    /// How far (units) a sign's box may lie off its own X = 0 plane and still count as mirrored across it (<see cref="FacesBothWays"/>).
+    /// </summary>
+    const float MirrorTolerance = 0.1f;
+
+    /// <summary>
     /// A shop building as its sign spot needs it: its record, where it stands and how it is turned, and the exterior layout it shows ("" none).
     /// </summary>
     readonly record struct Frame(GameRecord Record, Vector3 Position, Quaternion Rotation, string Layout);
 
     /// <summary>
     /// Where the building hangs a sign of each family: per family, the first sign of its exterior layouts (by layout name) whose place no sign of
-    /// the layout it shows takes, else the first. Empty when no exterior layout of it has a sign with a mesh.
+    /// the layout it shows takes, else the first, turned out of the building when it faces both ways (<see cref="Outward"/>). Empty when no
+    /// exterior layout of it has a sign with a mesh.
     /// </summary>
-    static List<ShopSignSpot> Spots(GameDatabase db, BuildingLayouts layouts, Frame frame)
+    static List<ShopSignSpot> Spots(GameDatabase db, BuildingLayouts layouts, ISightSource? sight, Frame frame)
     {
         var shown = frame.Layout.Length > 0 && layouts.Find(frame.Record, frame.Layout) is { } current ? Signs(layouts, current).ToList() : [];
         var byFamily = new Dictionary<string, (LayoutItem First, LayoutItem? Free)>(StringComparer.Ordinal);
@@ -197,12 +239,36 @@ internal sealed class ShopSigns
         var spots = new List<ShopSignSpot>(byFamily.Count);
         foreach (var (family, (first, free)) in byFamily)
         {
-            var (at, rotation) = BuildingLayouts.Place(frame.Position, frame.Rotation, free ?? first);
-            spots.Add(new(family, at, rotation));
+            var item = Outward(sight, free ?? first);
+            var (at, rotation) = BuildingLayouts.Place(frame.Position, frame.Rotation, item);
+            spots.Add(new(family, at, rotation) { Floor = item.Floor });
         }
 
         return spots;
     }
+
+    /// <summary>
+    /// <paramref name="item"/> turned half round about its own up axis when its sign faces both ways along its X axis (<see cref="FacesBothWays"/>)
+    /// and its +X points into the building (from the building's origin to the sign, seen from above). The layouts set such a sign either way round,
+    /// while the wall signs' arms and the banners reach out of the wall along their +X, so another sign hung at its spot would face the building
+    /// (#2687). Kept as it is when the sign's bounds cannot be read.
+    /// </summary>
+    static LayoutItem Outward(ISightSource? sight, LayoutItem item)
+    {
+        if (sight?.OwnBox(item.Building) is not { } box || !FacesBothWays(box)) return item;
+
+        var arm = Vector3.Transform(Vector3.UnitX, item.Rotation);
+        if (arm.X * item.Position.X + arm.Z * item.Position.Z >= 0) return item;
+
+        return item with { Rotation = item.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) };
+    }
+
+    /// <summary>
+    /// Whether a sign of box <paramref name="box"/> (its own space) faces both ways along its X axis: a board across X (narrower in X than in Z)
+    /// mirrored across its X = 0 plane, as the police sign (<c>sign3_police</c>) is.
+    /// </summary>
+    static bool FacesBothWays((Vector3 Min, Vector3 Max) box) =>
+        MathF.Abs(box.Min.X + box.Max.X) <= MirrorTolerance && box.Max.X - box.Min.X < box.Max.Z - box.Min.Z;
 
     /// <summary>
     /// The signs of <paramref name="record"/>'s exterior layouts, the layouts by name.

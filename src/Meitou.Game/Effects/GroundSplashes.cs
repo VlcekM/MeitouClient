@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data;
@@ -6,6 +7,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Particles;
 using Meitou.Data.World;
 using Meitou.Game.Audio;
+using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Particles;
@@ -49,6 +51,11 @@ sealed class GroundSplashes(GameHost host)
     const float WetGround = 0.05f, SplashDeepest = 6;
 
     /// <summary>
+    /// How many characters one render job moves the cursors of, and from how many on the jobs do it.
+    /// </summary>
+    const int ChunkSplashers = 64, JobSplashers = 128;
+
+    /// <summary>
     /// Each animation definition's ground events, sorted by time; null for one without. Null until <see cref="LoadGroundEvents"/> ran.
     /// </summary>
     GroundEvent[]?[]? _definitionGround;
@@ -65,9 +72,9 @@ sealed class GroundSplashes(GameHost host)
     Dictionary<string, GroundEvent[]> _workGround = [];
 
     /// <summary>
-    /// A clip's ground events with a machine's put on it, by functionality and animation definition.
+    /// A clip's ground events with a machine's put on it, by functionality and animation definition; the render jobs add to it.
     /// </summary>
-    readonly Dictionary<(string Functionality, int Definition), GroundEvent[]> _mergedGround = [];
+    readonly ConcurrentDictionary<(string Functionality, int Definition), GroundEvent[]> _mergedGround = [];
 
     /// <summary>
     /// Each biome's water effects, by its 24-bit index.
@@ -80,9 +87,14 @@ sealed class GroundSplashes(GameHost host)
     WaterEffect[] _emptyBiomeWater = [];
 
     /// <summary>
-    /// Each character's event cursors, by draw key.
+    /// Each character's event cursors, by draw key; the render jobs add to it.
     /// </summary>
-    readonly Dictionary<long, Splasher> _splashers = [];
+    readonly ConcurrentDictionary<long, Splasher> _splashers = [];
+
+    /// <summary>
+    /// The splasher of each of the snapshot's characters this frame, in its order; null for one out of reach.
+    /// </summary>
+    Splasher?[] _splashing = [];
 
     /// <summary>
     /// The epoch of the world the splashers were made in; a new world clears them.
@@ -111,7 +123,7 @@ sealed class GroundSplashes(GameHost host)
     readonly record struct WaterEffect(int Depth, int Speed, string System);
 
     /// <summary>
-    /// One character's ground-event cursors, one per clip it plays.
+    /// One character's ground-event cursors, one per clip it plays, and the events they passed this frame.
     /// </summary>
     sealed class Splasher
     {
@@ -124,6 +136,41 @@ sealed class GroundSplashes(GameHost host)
         /// The splash frame the character was last seen in.
         /// </summary>
         public int Frame;
+
+        /// <summary>
+        /// The character's draw key.
+        /// </summary>
+        public long Key;
+
+        /// <summary>
+        /// Where the character is shown this frame.
+        /// </summary>
+        public Vector3 Position;
+
+        /// <summary>
+        /// Its ground speed.
+        /// </summary>
+        public float Speed;
+
+        /// <summary>
+        /// The dominant clip's events passed this frame, in order.
+        /// </summary>
+        public readonly List<GroundEvent> Passed = [];
+
+        /// <summary>
+        /// The index of a clip's cursor, added at the clip's start (on <paramref name="events"/>) when it has none.
+        /// </summary>
+        public int CursorOf(int definition, GroundEvent[] events)
+        {
+            var cursors = CollectionsMarshal.AsSpan(Cursors);
+            for (int i = 0; i < cursors.Length; i++)
+            {
+                if (cursors[i].Definition == definition) return i;
+            }
+
+            Cursors.Add((definition, default, 0, events));
+            return Cursors.Count - 1;
+        }
     }
 
     /// <summary>
@@ -152,11 +199,19 @@ sealed class GroundSplashes(GameHost host)
         // The speed is the distance between the two snapshots over the time between them: a frame can follow more than one tick.
         long ticks = Math.Max(host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick, 1);
         float alpha = host.Session.SimulationAlpha, tick = (float)host.Session.Simulation.TickSeconds * ticks;
-        foreach (var c in host.Session.CurrentSnapshot.Characters) SplashCharacter(particles, characters, library, c, eye, alpha, tick);
+        var shown = host.Session.CurrentSnapshot.Characters;
+        if (_splashing.Length < shown.Count) _splashing = new Splasher?[shown.Count];
+        RenderJobs.Each(shown.Count, ChunkSplashers, JobSplashers, i => _splashing[i] = AdvanceEvents(library, shown[i], eye, alpha, tick));
+
+        for (int i = 0; i < shown.Count; i++)
+        {
+            if (_splashing[i] is not { } s) continue;
+            foreach (var ev in s.Passed) GroundEffect(particles, characters, s.Key, ev, s.Position, s.Speed);
+        }
 
         if (_splashFrame % 256 == 0)
             foreach (var (key, s) in _splashers)
-                if (s.Frame != _splashFrame) _splashers.Remove(key);
+                if (s.Frame != _splashFrame) _splashers.TryRemove(key, out _);
     }
 
     /// <summary>
@@ -175,10 +230,11 @@ sealed class GroundSplashes(GameHost host)
         const float step = 2;
         float dx = (host.Gpu.Terrain.HeightAt(point.X + step, point.Z) - host.Gpu.Terrain.HeightAt(point.X - step, point.Z)) / (2 * step);
         float dz = (host.Gpu.Terrain.HeightAt(point.X, point.Z + step) - host.Gpu.Terrain.HeightAt(point.X, point.Z - step)) / (2 * step);
+        var (ox, oz) = Meitou.Data.World.TerrainEditLayer.Shared.Maps.OriginWorld;
         return float.IsFinite(dx) && float.IsFinite(dz)
             && WetPuddles.Under(
                 point.X, point.Z, wet.Wetness, 1 / MathF.Sqrt(1 + dx * dx + dz * dz),
-                WetPuddles.Hollow(host.Gpu.Terrain.HeightAt, point.X, point.Z));
+                WetPuddles.Hollow(host.Gpu.Terrain.HeightAt, point.X, point.Z), ox, oz);
     }
 
     /// <summary>
@@ -206,27 +262,24 @@ sealed class GroundSplashes(GameHost host)
     }
 
     /// <summary>
-    /// One character within <see cref="SplashReach"/> of the eye: moves its clips' cursors to their fractions this frame, firing the dominant clip's
-    /// ground events at its interpolated position and ground speed; drops the cursors of clips it no longer plays.
+    /// One character within <see cref="SplashReach"/> of the eye: moves its clips' cursors to their fractions this frame, noting the dominant clip's
+    /// ground events passed with its interpolated position and ground speed; drops the cursors of clips it no longer plays. Null for one out of reach.
+    /// A render job: writes the character's own splasher alone.
     /// </summary>
-    void SplashCharacter(
-        ParticleRenderer particles, CharacterRenderer characters,
-        AnimationLibrary library, CharacterSnapshot c, Vector3 eye, float alpha, float tick)
+    Splasher? AdvanceEvents(AnimationLibrary library, CharacterSnapshot c, Vector3 eye, float alpha, float tick)
     {
-        if (c.Appearance is null || Vector3.DistanceSquared(c.Position, eye) > SplashReach * SplashReach) return;
-
-        var position = c.Position;
-        float speed = 0;
-        if (host.Characters.PreviousById.TryGetValue(c.Id, out var before))
-        {
-            position = Interp.Lerp(before.Position, c.Position, alpha);
-            speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / tick;
-        }
+        if (c.Appearance is null || Vector3.DistanceSquared(c.Position, eye) > SplashReach * SplashReach) return null;
 
         long key = host.Characters.DrawKey(c.Id);
-        ref var s = ref CollectionsMarshal.GetValueRefOrAddDefault(_splashers, key, out _);
-        s ??= new Splasher();
-        s.Frame = _splashFrame;
+        var s = _splashers.GetOrAdd(key, static _ => new Splasher());
+        (s.Frame, s.Key, s.Position, s.Speed) = (_splashFrame, key, c.Position, 0);
+        s.Passed.Clear();
+        if (host.Characters.PreviousById.TryGetValue(c.Id, out var before))
+        {
+            s.Position = Interp.Lerp(before.Position, c.Position, alpha);
+            s.Speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / tick;
+        }
+
         int worked = WorkedDefinition(c);
         int dominant = DominantEventClip(c, worked);
         for (int k = 0; k < c.Animations.Count; k++)
@@ -234,22 +287,27 @@ sealed class GroundSplashes(GameHost host)
             var layer = c.Animations[k];
             if (ClipGround(c, layer.Definition, worked) is not { } events) continue;
 
-            int at = s.Cursors.FindIndex(x => x.Definition == layer.Definition);
-            if (at < 0)
-            {
-                s.Cursors.Add((layer.Definition, default, 0, events));
-                at = s.Cursors.Count - 1;
-            }
-
-            var cursor = s.Cursors[at].Cursor;
-            if (!ReferenceEquals(s.Cursors[at].Events, events)) cursor.Rebase(events);
-
-            float fraction = Math.Clamp(GameSound.ClipFraction(layer, library.Definitions[layer.Definition].Loop), 0, 1);
-            cursor.Update(events, fraction, k == dominant, ev => GroundEffect(particles, characters, key, ev, position, speed));
-            s.Cursors[at] = (layer.Definition, cursor, _splashFrame, events);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, tick);
+            float fraction = Math.Clamp(CharacterAudio.ClipFraction(time, layer.Length, library.Definitions[layer.Definition].Loop), 0, 1);
+            AdvanceClip(s, layer.Definition, events, fraction, k == dominant);
         }
 
-        s.Cursors.RemoveAll(x => x.Frame != _splashFrame);
+        for (int i = s.Cursors.Count - 1; i >= 0; i--)
+            if (s.Cursors[i].Frame != _splashFrame) s.Cursors.RemoveAt(i);
+        return s;
+    }
+
+    /// <summary>
+    /// Moves one clip's cursor to <paramref name="fraction"/>, noting the events it passes when the clip <paramref name="fires"/> them.
+    /// </summary>
+    void AdvanceClip(Splasher s, int definition, GroundEvent[] events, float fraction, bool fires)
+    {
+        int at = s.CursorOf(definition, events);
+        var cursor = s.Cursors[at].Cursor;
+        if (!ReferenceEquals(s.Cursors[at].Events, events)) cursor.Rebase(events);
+
+        cursor.Update(events, fraction, fires, s.Passed, static (passed, ev) => passed.Add(ev));
+        s.Cursors[at] = (definition, cursor, _splashFrame, events);
     }
 
     /// <summary>

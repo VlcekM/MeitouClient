@@ -118,10 +118,10 @@ internal static class MeitouDialogWidgets
 
     /// <summary>
     /// Draws the unified expanding vertical scrollbar inside the right edge of <paramref name="r"/> when <paramref name="contentH"/> exceeds
-    /// <paramref name="r"/>.
+    /// <paramref name="viewHeight"/> (or <paramref name="r"/>'s height when negative).
     /// </summary>
-    public static void DrawScrollbar(KitCanvas canvas, ulong scrollId, UiRect r, float contentH) =>
-        canvas.Scrollbar(scrollId, r, contentH, insetRight: 3f, padY: 4f);
+    public static void DrawScrollbar(KitCanvas canvas, ulong scrollId, UiRect r, float contentH, float viewHeight = -1f) =>
+        canvas.Scrollbar(scrollId, r, contentH, viewHeight, insetRight: 3f, padY: 4f);
 
     #endregion
 

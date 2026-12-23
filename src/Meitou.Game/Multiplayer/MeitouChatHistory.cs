@@ -20,7 +20,7 @@ internal sealed class MeitouChatHistory
     static readonly ulong IdSearch = KitMotion.Id(0xC4B0u), IdSearchClear = KitMotion.Id(0xC4B1u), IdScroll = KitMotion.Id(0xC4B2u);
 
     /// <summary>
-    /// Base widget ID for the history panel's channel filter buttons (4 consecutive IDs).
+    /// Base widget ID for the history panel's channel filter buttons (5 consecutive IDs: All, Global, Local, Faction, Coalition).
     /// </summary>
     const uint ChannelTabIdBase = 0xC4B4u;
 
@@ -40,16 +40,18 @@ internal sealed class MeitouChatHistory
     ChatChannel? _viewChannel;
 
     /// <summary>
-    /// The list's furthest scroll as of the last frame (its newest line at the bottom).
+    /// Keeps the list on its newest line while it is scrolled to the end (a line arrived, the search changed), and on its first showing.
     /// </summary>
-    float _end;
+    readonly LogScrollFollow _follow = new();
 
     /// <summary>
-    /// Draws the search box, the channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>; a click
-    /// on a shared place hands it to <paramref name="showPlace"/>.
+    /// Draws the search box, the visible channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>;
+    /// a click on a shared place hands it to <see cref="ChatBox.ShowPlace"/>.
     /// </summary>
-    public void Draw(KitCanvas canvas, ChatLog log, UiRect r, float s, Action<Vector2>? showPlace)
+    public void Draw(KitCanvas canvas, ChatBox chat, UiRect r, float s)
     {
+        if (_viewChannel is { } view && !chat.IsChannelAvailable(view)) _viewChannel = null;
+
         var searchR = new UiRect(r.X, r.Y, MathF.Min(280f * s, r.Width), SearchHeight * s);
         _query = MeitouPanelHelpers.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _query, Loc.Tr("Search chat..."), s);
 
@@ -57,18 +59,21 @@ internal sealed class MeitouChatHistory
         float tabW = MathF.Min(260f * s, MathF.Max(0f, r.X + r.Width - tabX));
         float tabY = searchR.Y + (searchR.Height - TabHeight * s) * 0.5f;
         var tabBar = new UiRect(tabX, tabY, tabW, TabHeight * s);
-        if (MeitouChatPanel.DrawChannelTabs(canvas, _viewChannel, tabBar, s, interactive: true, registerHitArea: false, ChannelTabIdBase, out var picked))
-            _viewChannel = picked;
+
+        // The unread marks are the chat panel's own view's; the history's tabs keep none.
+        bool clicked = MeitouChatPanel.DrawChannelTabs(canvas, chat, _viewChannel, tabBar, s, interactive: true, registerHitArea: false,
+            ChannelTabIdBase, pings: null, out var picked);
+        if (clicked) _viewChannel = picked;
 
         string query = _query.Trim();
-        var matches = Matching(log.Lines, _viewChannel, query);
+        var matches = Matching(chat.Log.Lines, _viewChannel, query);
         float countX = tabBar.X + tabBar.Width + 10f * s;
         var countR = new UiRect(countX, searchR.Y, MathF.Max(0f, r.X + r.Width - countX), searchR.Height);
         if (query.Length > 0 && countR.Width > 30f * s) MeitouPanelHelpers.DrawMatchCount(canvas, countR, matches.Count, s);
 
         float listY = searchR.Y + searchR.Height + Gap * s;
         DrawList(canvas, matches, query.Length > 0 || _viewChannel is not null,
-            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, showPlace);
+            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, chat.ShowPlace);
     }
 
     /// <summary>
@@ -98,32 +103,49 @@ internal sealed class MeitouChatHistory
         }
 
         var renderer = canvas.Renderer;
-        float px = FontSize * s;
-        float rowH = renderer.LineHeight(px) + LineGap * s;
+        float px = FontSize * s, lineGap = LineGap * s;
+        float normalRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: false);
+        float shoutRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: true);
         var rows = ChatRows.Wrap(renderer, entries, inner.Width, px);
-        float contentH = rows.Count * rowH;
-        FollowNewest(canvas.Input, contentH, inner.Height);
+        float contentH = ChatRows.TotalHeight(rows, normalRowH, shoutRowH);
+        _follow.Update(canvas.Input, IdScroll, contentH, inner.Height);
         float scroll = canvas.Input.Scroll(IdScroll, r, contentH, viewHeight: inner.Height, barPadY: 8f * s, barHitW: 14f * s);
 
-        int first = Math.Clamp((int)(scroll / rowH), 0, rows.Count);
-        int shown = Math.Min(rows.Count - first, (int)(inner.Height / rowH) + 2);
+        var (first, count, firstY) = VisibleRange(rows, normalRowH, shoutRowH, scroll, inner.Height);
         renderer.PushClip(inner);
-        var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, shown);
-        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + first * rowH, rowH, px, inner, showPlace);
+        var shownRows = CollectionsMarshal.AsSpan(rows).Slice(first, count);
+        ChatRows.Draw(canvas, shownRows, inner.X, inner.Y - scroll + firstY, normalRowH, shoutRowH, px, inner, showPlace);
         renderer.PopClip();
 
         canvas.Scrollbar(IdScroll, r, contentH, inner.Height, insetRight: 4f, padY: 8f);
     }
 
     /// <summary>
-    /// Keeps the list on its newest line when its end moves (a line arrived, the search changed) while it was scrolled to the end, and on its first
-    /// showing; scrolled back, it stays where it is.
+    /// The first row intersecting [<paramref name="scroll"/>, <paramref name="scroll"/> + <paramref name="viewH"/>], how many rows to draw, and
+    /// the first row's cumulative Y offset from the top of the list.
     /// </summary>
-    void FollowNewest(KitInput input, float contentH, float viewH)
+    static (int First, int Count, float FirstY) VisibleRange(List<ChatRow> rows, float normalRowH, float shoutRowH, float scroll, float viewH)
     {
-        float end = MathF.Max(0f, contentH - viewH);
-        if (end != _end && input.ScrollOffset(IdScroll) >= _end - 1f) input.SetScroll(IdScroll, end);
+        float y = 0f;
+        int first = 0;
+        while (first < rows.Count)
+        {
+            float h = ChatRows.HeightOf(rows[first], normalRowH, shoutRowH);
+            if (y + h > scroll) break;
 
-        _end = end;
+            y += h;
+            first++;
+        }
+
+        float firstY = y;
+        int end = first;
+        float limit = scroll + viewH;
+        while (end < rows.Count && y < limit)
+        {
+            y += ChatRows.HeightOf(rows[end], normalRowH, shoutRowH);
+            end++;
+        }
+
+        return (first, end - first, firstY);
     }
 }

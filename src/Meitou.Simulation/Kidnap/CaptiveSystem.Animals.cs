@@ -115,20 +115,26 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// 277's finder (<c>AI::findLimbOnGround</c> <c>FUN_1409993a0</c>, a pure read): for an animal with nothing in its mouth (an adult only while its
+    /// 277's finder (<c>AI::findLimbOnGround</c> <c>FUN_1409993a0</c>): for an animal with nothing in its mouth (an adult only while its
     /// stomach is empty and its hunger at most 2.75), the nearest severed limb on the ground within <see cref="FetchRange"/>; null when none or the
-    /// animal does not want one.
+    /// animal does not want one. A read of the world. <paramref name="limbs"/>: a kept view of the loose limbs
+    /// (<see cref="Items.FeedSystem.FreeLimb"/>; the serial look's, which this call may fill), asked only once the animal wants one; null: every
+    /// ground item is tested.
     /// </summary>
-    internal static Items.GroundItem? LimbFor(World world, int slot, CharacterCold cold)
+    internal static Items.GroundItem? LimbFor(World world, int slot, CharacterCold cold, Items.GroundItemView? limbs = null)
     {
         if (cold.Mouth is not null || cold.PickingUpItem is not null || cold.Medical is not { } med) return null;
         if (cold.Age > 0.9f && (med.Fed > 0 || med.Hunger > 2.75f)) return null;
+
         var at = world.Characters.Next[slot].Position;
+        var items = limbs?.Of(world) ?? world.GroundItems.All;
         Items.GroundItem? best = null;
         float d2Best = FetchRange * FetchRange;
-        foreach (var g in world.GroundItems.All)
+        for (int k = 0; k < items.Count; k++)
         {
-            if (g.Item.ItemFunction != Items.FeedSystem.LimbFunction || g.Slot is not null) continue;
+            var g = items[k];
+            if (!Items.FeedSystem.FreeLimb(g)) continue;
+
             float d2 = Vector3.DistanceSquared(at, g.Position);
             if (d2 < d2Best) (best, d2Best) = (g, d2);
         }
@@ -154,19 +160,26 @@ public sealed partial class CaptiveSystem
         : 0.6f;
 
     /// <summary>
-    /// <c>AI::findAllyAnimalWithFoodInMouth</c> (<c>FUN_14099ad40</c>): the first allied animal within sight, awake, with something in its mouth
-    /// (slot order). -1: none.
+    /// Whether the animal in this slot may be chased for what it carries in its mouth.
     /// </summary>
-    internal int MouthfulAlly(World world, int slot, CharacterCold cold)
+    internal static bool HasMouthful(CharacterTable table, int s) =>
+        table.Next[s].Alive && table.Cold(s) is { Mouth: not null, Medical.Incapacitated: false, Fighter.IsAnimal: true };
+
+    /// <summary>
+    /// <c>AI::findAllyAnimalWithFoodInMouth</c> (<c>FUN_14099ad40</c>): the first allied animal within sight, awake, with something in its mouth
+    /// (slot order). -1: none. <paramref name="mouthfuls"/> holds the slots passing <see cref="HasMouthful"/> during a sweep.
+    /// </summary>
+    internal int MouthfulAlly(World world, int slot, CharacterCold cold, IReadOnlyList<int>? mouthfuls)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight);
-        for (int s = 0; s < table.HighWater; s++)
+        int count = mouthfuls?.Count ?? table.HighWater;
+        for (int k = 0; k < count; k++)
         {
-            if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Mouth: not null, Medical.Incapacitated: false } c
-                    || c.Fighter is not { IsAnimal: true } || !Allied(cold.Faction, c.Faction))
-                continue;
+            int s = mouthfuls?[k] ?? k;
+            if (s == slot || mouthfuls is null && !HasMouthful(table, s)) continue;
+            if (!Allied(cold.Faction, table.Cold(s)!.Faction)) continue;
 
             if (Vector3.DistanceSquared(at, table.Next[s].Position) <= range * range) return s;
         }

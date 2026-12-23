@@ -106,11 +106,7 @@ sealed class PostComposite : IDisposable
     /// </summary>
     readonly ShaftScatterPass _shaftScatterP;
     /// <summary>
-    /// The sky's ambient radiance for the light shafts' scan kernel (<see cref="LightShaftShaders.ScanSky"/>).
-    /// </summary>
-    readonly LegacyProgram _shaftSkyP;
-    /// <summary>
-    /// The shafts' integrate and scatter as one compute kernel (<see cref="LightShaftShaders.ScanImages"/>, as the Vulkan chain's <c>shafts-scan</c>):
+    /// The shafts' integrate and scatter as one compute kernel (<see cref="LightShaftShaders.Scan"/>, as the Vulkan chain's <c>shafts-scan</c>):
     /// each cell column walks its slices once, where the fragment passes looped from the eye to every slice in every cell (slices squared reads).
     /// <c>MEITOU_METAL_SHAFT_SCAN=0</c>: the fragment passes.
     /// </summary>
@@ -119,10 +115,6 @@ sealed class PostComposite : IDisposable
     /// The scan kernel's program and pipeline, made the first time it runs.
     /// </summary>
     (GpuProgram Program, GpuComputePipeline Pipeline)? _shaftScan;
-    /// <summary>
-    /// The sky's ambient radiance from above for the scan kernel (1 × 1), made with the kernel.
-    /// </summary>
-    GpuTexture? _shaftSky;
     /// <summary>
     /// The merged scene layers at half the render size (fog volumes, and the shafts' apply while fog is in view).
     /// </summary>
@@ -134,7 +126,7 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// The characters' mask at the occlusion's half size.
     /// </summary>
-    readonly SsaoMaskPass _ssaoMaskP;
+    readonly OccludersPass _occludersP;
     /// <summary>
     /// The FXAA pass.
     /// </summary>
@@ -171,6 +163,11 @@ sealed class PostComposite : IDisposable
     /// The pass pipelines made so far, by program, target format and state.
     /// </summary>
     readonly Dictionary<(GpuProgram Program, InternalFormat Format, DrawState State), GraphicsPipelineDesc> _pipelines = [];
+
+    /// <summary>
+    /// Cached two-colour-target fullscreen pipelines (e.g. GTAO gather writing both occlusion and guide).
+    /// </summary>
+    readonly Dictionary<(GpuProgram Program, InternalFormat Format, InternalFormat Extra, DrawState State), GraphicsPipelineDesc> _pipelinesBoth = [];
     /// <summary>
     /// The clamped samplers: linear (the scene), mipmapped nearest (the luminance), linear, nearest and trilinear.
     /// </summary>
@@ -187,7 +184,7 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// The SSAO's half-size targets, and the characters' mask (R8) the occlusion's taps read.
     /// </summary>
-    GpuTexture? _aoA, _aoB, _aoMask;
+    GpuTexture? _aoA, _aoB, _aoOccluders;
     /// <summary>
     /// The half-size scene layers texture (RGBA16F: colour and factor), made when fog volumes are in view.
     /// </summary>
@@ -262,10 +259,9 @@ sealed class PostComposite : IDisposable
         _shaftInjectP = new ShaftInjectPass(ctx, vertex);
         _shaftIntegrateP = new ShaftIntegratePass(ctx, vertex);
         _shaftScatterP = new ShaftScatterPass(ctx, vertex);
-        _shaftSkyP = LegacyProgram.Create(ctx, vertex, LightShaftShaders.ScanSky, "post shafts sky");
         _layersHalfP = new LayersHalfPass(ctx, vertex);
         _sceneLayersP = new SceneLayersPass(ctx, vertex);
-        _ssaoMaskP = new SsaoMaskPass(ctx, vertex);
+        _occludersP = new OccludersPass(ctx, vertex);
         _fxaa = new FxaaPass(ctx, vertex);
         _stretch = new StretchPass(ctx, vertex);
         _smaa = new SmaaPasses(ctx, vertex);
@@ -694,7 +690,7 @@ sealed class PostComposite : IDisposable
         {
             var scan = ShaftScanParams.For(_ctx.Globals, grid, range, i.Eye, new Vector3(r.M11, r.M21, r.M31), UpAxis(r),
                 new Vector3(r.M13, r.M23, r.M33), tan, air.X > 0 ? air : default);
-            RunShaftScan(cmd, in scan, across, down, air.X > 0);
+            RunShaftScan(cmd, in scan, across, down);
             return;
         }
 
@@ -716,25 +712,22 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The light atlas and, with the air layer on (<paramref name="withAir"/>), the scatter atlas from the injected one, in one dispatch over the
-    /// <paramref name="across"/> × <paramref name="down"/> cell columns.
+    /// The light atlas and, with the air layer on (the block's <c>uShaftAir</c>), the scatter atlas from the injected one, in one dispatch over
+    /// the <paramref name="across"/> × <paramref name="down"/> cell columns.
     /// </summary>
-    void RunShaftScan(IGpuCommandList cmd, in ShaftScanParams scan, int across, int down, bool withAir)
+    void RunShaftScan(IGpuCommandList cmd, in ShaftScanParams scan, int across, int down)
     {
         var (program, pipeline) = _shaftScan ??= MakeShaftScan();
-        if (withAir)
-        {
-            _shaftSkyP.ApplyGlobals();   // the sky's irradiance and the environment light's factor
-            Fullscreen(cmd, _shaftSkyP, _shaftSky!, 1, 1);
-        }
+        var cube = _ctx.Globals.Texture("uAtmoIrradiance")?.Invoke() ?? default;
+        if (cube.IsNull) cube = _ctx.Dummy(FrameGlobals.Sampler2D("uAtmoIrradiance", cube: true));
 
         var data = _ctx.Frame.WriteConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<ShaftScanParams>(in scan)), 256);
         Span<GpuBinding> bindings =
         [
-            GpuBinding.StorageImage(0, new SampledTexture(default, _shaftInjected!.View())),
+            GpuBinding.Sampled(0, _pointSampler with { View = _shaftInjected!.View() }),
             GpuBinding.StorageImage(1, new SampledTexture(default, _shaftLight!.View())),
             GpuBinding.StorageImage(2, new SampledTexture(default, _shaftScatter!.View())),
-            GpuBinding.StorageImage(3, new SampledTexture(default, _shaftSky!.View())),
+            GpuBinding.Sampled(3, cube),
             GpuBinding.Uniform(4, new GpuBufferBinding(data.Handle, data.Offset, (ulong)Marshal.SizeOf<ShaftScanParams>())),
         ];
         cmd.Order();
@@ -745,13 +738,11 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The scan kernel's program and pipeline, and its sky target.
+    /// The scan kernel's program and pipeline.
     /// </summary>
     (GpuProgram, GpuComputePipeline) MakeShaftScan()
     {
-        _shaftSky = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba32F, 1, 1, Use: TextureUse.ColourTarget | TextureUse.Sampled,
-            Name: "post shafts sky"));
-        var program = _ctx.Shaders.Compute(LightShaftShaders.ScanImages, "post shafts scan");
+        var program = _ctx.Shaders.Compute(LightShaftShaders.Scan, "post shafts scan");
         return (program, _ctx.Pipelines.Get(new ComputePipelineDesc(program, "post shafts scan")));
     }
 
@@ -779,11 +770,12 @@ sealed class PostComposite : IDisposable
     {
         int w = Math.Max((scene.Desc.Width + 1) / 2, 1), h = Math.Max((scene.Desc.Height + 1) / 2, 1);
         EnsureOcclusionTargets(w, h);
-        if (i.CharactersDrawn) RunSsaoMask(cmd, scene, w, h);
+        KeepOccluders(cmd, scene, depth, i, w, h);
         var s = _ssao;
         s.P.Bind(s.Depth, _pointSampler with { View = depth.View() });
-        s.P.Bind(s.Mask, i.CharactersDrawn ? _plainSampler with { View = _aoMask!.View() } : _ctx.Dummy(s.P.SamplerInfo(s.Mask)));
-        s.P.Set(s.CharacterOccluder, i.CharactersDrawn ? PostOptions.SsaoCharacterOccluder : 1f);
+        s.P.Bind(s.Occluders, _pointSampler with { View = _aoOccluders!.View() });
+        s.P.Set(s.OccluderSize, (float)w, (float)h);
+        s.P.Set(s.CharacterOccluder, PostOptions.SsaoCharacterOccluder);
         float tanY = MathF.Tan(i.FieldOfView * 0.5f);
         s.P.Set(s.Tan, ViewWindow.Tan(tanY * i.Aspect, tanY));
         s.P.Set(s.NearFar, i.Near, i.Far);
@@ -806,7 +798,7 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// GTAO's gather at half or full size, the SSAO's blur, and its apply over <paramref name="scene"/>.
+    /// GTAO's gather at half or full size, its blur, and its apply over <paramref name="scene"/>.
     /// </summary>
     void RunGtao(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, in CompositeGtao.Frame f)
     {
@@ -815,8 +807,8 @@ sealed class PostComposite : IDisposable
         EnsureOcclusionTargets(w, h);
 
         _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
-        BlurOcclusion(cmd, scene, i, w, h);
-        _gtao.Apply(this, cmd, scene, depth, _aoA!, i, f.Surface);
+        _gtao.Blur(this, cmd, scene, _aoA!, _aoB!, i, f, UpAxis(i.View));
+        if (f.ApplyKeepingSun?.Invoke(cmd, _aoA!) != true) _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
     }
 
     /// <summary>
@@ -838,31 +830,34 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The half-size occlusion targets and the character mask, made again at a new size.
+    /// The half-size occlusion targets and the occluders, made again at a new size.
     /// </summary>
     void EnsureOcclusionTargets(int w, int h)
     {
         if (_aoA is not null && _aoA.Desc.Width == w && _aoA.Desc.Height == h) return;
         _aoA?.Dispose();
         _aoB?.Dispose();
-        _aoMask?.Dispose();
+        _aoOccluders?.Dispose();
         _aoA = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rg16F, w, h,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao"));
         _aoB = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rg16F, w, h,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao"));
-        _aoMask = _ctx.CreateTexture(new TextureDesc(InternalFormat.R8, w, h,
-            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao mask"));
+        _aoOccluders = _ctx.CreateTexture(new TextureDesc(InternalFormat.R16F, w, h,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao occluders"));
     }
 
     /// <summary>
-    /// The characters' mask at the occlusion's half size: the scene colour's alpha read once per pixel, so the twelve taps of the occlusion read
-    /// 1 byte each instead of RGBA16F at scattered places (<see cref="PostProcessShaders.SsaoMask"/>).
+    /// The occluders the SSAO's taps read, at its half size (<see cref="PostProcessShaders.SsaoOccluders"/>).
     /// </summary>
-    void RunSsaoMask(IGpuCommandList cmd, GpuTexture scene, int w, int h)
+    void KeepOccluders(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, int w, int h)
     {
-        var m = _ssaoMaskP;
-        m.P.Bind(m.Scene, _sceneSampler with { View = scene.View() });
-        Fullscreen(cmd, m.P, _aoMask!, w, h);
+        var o = _occludersP;
+        o.P.Bind(o.Depth, _pointSampler with { View = depth.View() });
+        o.P.Bind(o.Scene, i.CharactersDrawn ? _sceneSampler with { View = scene.View() } : _ctx.Dummy(o.P.SamplerInfo(o.Scene)));
+        o.P.Set(o.NearFar, i.Near, i.Far);
+        o.P.Set(o.Size, (float)scene.Desc.Width, (float)scene.Desc.Height);
+        o.P.Set(o.Characters, i.CharactersDrawn ? 1f : 0f);
+        Fullscreen(cmd, o.P, _aoOccluders!, w, h);
     }
 
     /// <summary>
@@ -1022,9 +1017,9 @@ sealed class PostComposite : IDisposable
         // SSAO targets are made at the first ApplyScene/End for this size.
         _aoA?.Dispose();
         _aoB?.Dispose();
-        _aoMask?.Dispose();
+        _aoOccluders?.Dispose();
         _layerHalf?.Dispose();
-        _aoA = _aoB = _aoMask = _layerHalf = null;
+        _aoA = _aoB = _aoOccluders = _layerHalf = null;
     }
 
     /// <summary>
@@ -1133,6 +1128,32 @@ sealed class PostComposite : IDisposable
                     formats, program.Name);
         }
         cmd.BeginRendering(new RenderingDesc(new RenderTarget(attachment, load, default), default, w, h));
+        cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
+        cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
+        cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);
+        cmd.SetDepth(false, false, DepthFunction.Always);
+        cmd.SetDepthBias(false, 0, 0);
+        cmd.BindPipeline(_ctx.Pipelines.Get(desc));
+        program.Flush(cmd);
+        cmd.Draw(3);
+        cmd.EndRendering();
+        cmd.Order();
+    }
+
+    /// <summary>
+    /// One fullscreen triangle of <paramref name="program"/> writing into two colour targets (<paramref name="first"/> and <paramref name="second"/>).
+    /// </summary>
+    internal void FullscreenBoth(IGpuCommandList cmd, LegacyProgram program, GpuTexture first, GpuTexture second, int w, int h)
+    {
+        var formats = new AttachmentFormats(first.Desc.Format, InternalFormat.None, Extra: second.Desc.Format);
+        var s = DrawState.For(formats, false);
+        if (!_pipelinesBoth.TryGetValue((program.Program, formats.Colour, formats.Extra, s), out var desc))
+        {
+            _pipelinesBoth[(program.Program, formats.Colour, formats.Extra, s)] = desc = s.Pipeline(program.Program, program.VertexLayout([]),
+                PrimitiveType.Triangles, formats, program.Name);
+        }
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(first.Attachment(), LoadOp.DontCare, default), default, w, h,
+            Extra: new RenderTarget(second.Attachment(), LoadOp.DontCare, default)));
         cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
         cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
         cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);
@@ -1293,14 +1314,12 @@ sealed class PostComposite : IDisposable
         _smaaWeights?.Dispose();
         _aoA?.Dispose();
         _aoB?.Dispose();
-        _aoMask?.Dispose();
+        _aoOccluders?.Dispose();
         _layerHalf?.Dispose();
         _shaftInjected?.Dispose();
         _shaftLight?.Dispose();
         _shaftScatter?.Dispose();
-        _shaftSky?.Dispose();
         if (_shaftScan is { } scan) _ctx.Shaders.Dispose(scan.Program);
-        _shaftSkyP.Dispose();
         _flowTexture?.Dispose();
         _perturbationTexture?.Dispose();
         _composite.Dispose();
@@ -1315,7 +1334,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP.P.Dispose();
         _layersHalfP.P.Dispose();
         _sceneLayersP.P.Dispose();
-        _ssaoMaskP.P.Dispose();
+        _occludersP.P.Dispose();
         _fxaa.P.Dispose();
         _stretch.P.Dispose();
         _smaa.Dispose();
@@ -1345,22 +1364,23 @@ sealed class PostComposite : IDisposable
     sealed class SsaoPass : Pass
     {
         /// <summary>
-        /// The program's samplers <c>uDepth</c>, <c>uMask</c>.
+        /// The program's samplers <c>uDepth</c>, <c>uOccluders</c>.
         /// </summary>
-        public readonly SamplerSlot Depth, Mask;
+        public readonly SamplerSlot Depth, Occluders;
         /// <summary>
         /// The program's uniforms <c>uTan</c>, <c>uNearFar</c>, <c>uSize</c>, <c>uRadius</c>, <c>uStrength</c>, <c>uFadeStart</c>, <c>uFadeEnd</c>,
-        /// <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uSsaoEye</c>, <c>uCharacterOccluder</c>, <c>uWaterY</c>, <c>uContact</c>, <c>uSsaoTaps</c>.
+        /// <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uSsaoEye</c>, <c>uCharacterOccluder</c>, <c>uWaterY</c>, <c>uContact</c>, <c>uSsaoTaps</c>,
+        /// <c>uOccluderSize</c>.
         /// </summary>
         public readonly UniformHandle Tan, NearFar, Size, Radius, Strength, FadeStart, FadeEnd, Right, Up, Back, Eye, CharacterOccluder, WaterY,
-            Contact, Taps;
+            Contact, Taps, OccluderSize;
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
         public SsaoPass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.Ssao, "post ssao")
         {
-            (Depth, Mask, CharacterOccluder, WaterY) = (P.Sampler("uDepth"), P.Sampler("uMask"), P.Uniform("uCharacterOccluder"),
-                P.Uniform("uWaterY"));
+            (Depth, Occluders, OccluderSize) = (P.Sampler("uDepth"), P.Sampler("uOccluders"), P.Uniform("uOccluderSize"));
+            (CharacterOccluder, WaterY) = (P.Uniform("uCharacterOccluder"), P.Uniform("uWaterY"));
             (Tan, NearFar, Size, Radius, Strength, FadeStart, FadeEnd) = (P.Uniform("uTan"), P.Uniform("uNearFar"), P.Uniform("uSize"),
                 P.Uniform("uRadius"), P.Uniform("uStrength"), P.Uniform("uFadeStart"), P.Uniform("uFadeEnd"));
             (Right, Up, Back, Eye) = (P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uSsaoEye"));
@@ -1535,19 +1555,26 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The characters' mask at the occlusion's half size (<see cref="PostProcessShaders.SsaoMask"/>).
+    /// The SSAO's occluders at its half size (<see cref="PostProcessShaders.SsaoOccluders"/>).
     /// </summary>
-    sealed class SsaoMaskPass : Pass
+    sealed class OccludersPass : Pass
     {
         /// <summary>
-        /// The program's sampler <c>uScene</c>.
+        /// The program's samplers <c>uDepth</c>, <c>uScene</c>.
         /// </summary>
-        public readonly SamplerSlot Scene;
+        public readonly SamplerSlot Depth, Scene;
+        /// <summary>
+        /// The program's uniforms <c>uNearFar</c>, <c>uSize</c>, <c>uCharacters</c>.
+        /// </summary>
+        public readonly UniformHandle NearFar, Size, Characters;
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
-        public SsaoMaskPass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.SsaoMask, "post ssao mask") =>
-            Scene = P.Sampler("uScene");
+        public OccludersPass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.SsaoOccluders, "post ssao occluders")
+        {
+            (Depth, Scene) = (P.Sampler("uDepth"), P.Sampler("uScene"));
+            (NearFar, Size, Characters) = (P.Uniform("uNearFar"), P.Uniform("uSize"), P.Uniform("uCharacters"));
+        }
     }
 
     /// <summary>

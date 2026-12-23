@@ -341,6 +341,12 @@ public sealed unsafe class Streamline : IDisposable
     #region Loading
 
     /// <summary>
+    /// The DLSS evaluations that NGX refused, counted from Streamline's log (<see cref="OnLog"/>): <c>slEvaluateFeature</c> still returns ok for
+    /// them and leaves the output image unwritten.
+    /// </summary>
+    static int s_dlssEvaluateFailures;
+
+    /// <summary>
     /// The loaded interposer library.
     /// </summary>
     readonly nint _library;
@@ -578,9 +584,28 @@ public sealed unsafe class Streamline : IDisposable
             return;
         }
 
-        string level = type == 2 ? "error" : type == 1 ? "warning" : "info";
-        Console.WriteLine($"streamline {level}: {Marshal.PtrToStringAnsi((nint)message)?.TrimEnd()}");
+        string text = Marshal.PtrToStringAnsi((nint)message)?.TrimEnd() ?? "";
+        if (type == 2 && IsDlssEvaluateFailure(text)) Interlocked.Increment(ref s_dlssEvaluateFailures);
+
+        string level = type == 2
+            ? "error"
+            : type == 1
+                ? "warning"
+                : "info";
+        Console.WriteLine($"streamline {level}: {text}");
     }
+
+    /// <summary>
+    /// Whether a Streamline error line reports a refused DLSS evaluation (issue #2630, 0xbad00005 on every frame: "[sl.dlss] NGX evaluate feature
+    /// failed"); frame generation's lines are tagged <c>[sl.dlss_g]</c> and do not count.
+    /// </summary>
+    static bool IsDlssEvaluateFailure(string text) =>
+        text.Contains("[sl.dlss]", StringComparison.Ordinal) && text.Contains("NGX evaluate feature failed", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The DLSS evaluations NGX has refused so far (see <see cref="s_dlssEvaluateFailures"/>).
+    /// </summary>
+    internal static int DlssEvaluateFailures => Volatile.Read(ref s_dlssEvaluateFailures);
 
     /// <summary>
     /// The folders the DLLs are looked for in: <see cref="VendorUpscalers.DlssPath"/>, then the executable's.
@@ -783,6 +808,14 @@ public sealed unsafe class Streamline : IDisposable
     /// </summary>
     void Attach(VulkanDevice device)
     {
+        // slSetVulkanInfo installs hooks before the feature check, even on a Radeon (#3135).
+        if (!device.IsNvidiaDriver)
+        {
+            Console.WriteLine($"streamline {device.DeviceName} is not on NVIDIA's driver, skipping device hooks");
+            Dispose();
+            return;
+        }
+
         // Streamline's queues follow ours in the graphics family: graphics first, then compute (Apply asked for both there).
         uint graphics = (uint)(GraphicsQueues - _computeQueues);
         var info = new VulkanInfo

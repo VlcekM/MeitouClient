@@ -83,7 +83,8 @@ public sealed class ModerationTests : IDisposable
             LogIn(world, hub, admin, adminAnswers, settings.AdminPassword);
 
             Assert.Equal(HostResult.NotAdmin, Ask(world, hub, player, playerAnswers, HostRequestKind.Ban, BanText(adminKey.Identity)));
-            Assert.Equal(HostResult.NotHost, Ask(world, hub, admin, adminAnswers, HostRequestKind.Save, ""));
+            // The quick pair's rule-off answer, as an empty Load gets (docs/replication.md "Host and join").
+            Assert.Equal(HostResult.Off, Ask(world, hub, admin, adminAnswers, HostRequestKind.Save, ""));
             Assert.Equal(HostResult.NotHost, Ask(world, hub, admin, adminAnswers, HostRequestKind.SetMode, "clans"));
             Assert.Equal(HostResult.Protected, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(hostKey.Identity)));
             Assert.Equal(HostResult.Protected, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(adminKey.Identity)));
@@ -120,8 +121,8 @@ public sealed class ModerationTests : IDisposable
     /// <summary>
     /// Connects as <paramref name="name"/> holding <paramref name="key"/> and runs the world and the hub until the welcome came.
     /// </summary>
-    static (LoopbackConnection Connection, HubJoin.Answers Answers) Join(SimWorld world, ReplicationHub hub, LoopbackListener listener, string name,
-        PlayerKey key)
+    internal static (LoopbackConnection Connection, HubJoin.Answers Answers) Join(SimWorld world, ReplicationHub hub, LoopbackListener listener,
+        string name, PlayerKey key)
     {
         var connection = listener.Connect();
         var answers = new HubJoin.Answers();
@@ -192,7 +193,7 @@ public sealed class ModerationTests : IDisposable
     /// <summary>
     /// Sends a host request and runs the hub until it was answered; the result.
     /// </summary>
-    static HostResult Ask(SimWorld world, ReplicationHub hub, LoopbackConnection connection, HubJoin.Answers answers, HostRequestKind kind,
+    internal static HostResult Ask(SimWorld world, ReplicationHub hub, LoopbackConnection connection, HubJoin.Answers answers, HostRequestKind kind,
         string text)
     {
         int before = answers.HostResults.Count;
@@ -208,7 +209,7 @@ public sealed class ModerationTests : IDisposable
     /// <summary>
     /// Ticks the world and runs a hub frame until <paramref name="done"/>, at most <see cref="MaxFrames"/> times.
     /// </summary>
-    static void Pump(SimWorld world, ReplicationHub hub, Func<bool> done)
+    internal static void Pump(SimWorld world, ReplicationHub hub, Func<bool> done)
     {
         for (int i = 0; i < MaxFrames; i++)
         {

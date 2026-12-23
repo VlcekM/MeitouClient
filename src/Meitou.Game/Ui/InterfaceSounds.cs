@@ -64,6 +64,12 @@ sealed class InterfaceSounds(PlayerInterface player)
     int _soundUnlocked = -1;
 
     /// <summary>
+    /// The world's switches that hold back buildings Meitou added (<see cref="Simulation.Session.WorldRules.CopperDrills"/>,
+    /// <see cref="Simulation.Session.WorldRules.StockBuildings"/>) at the last poll: flipping one changes the unlocked count without a research.
+    /// </summary>
+    (bool, bool) _soundSwitches;
+
+    /// <summary>
     /// The buildings revision last looked at; -1 before the baseline.
     /// </summary>
     long _soundBuildingsRevision = -1;
@@ -224,13 +230,17 @@ sealed class InterfaceSounds(PlayerInterface player)
 
     /// <summary>
     /// A research finished (also one that unlocks nothing) or a blueprint read for the viewer's faction: "Research complete" (140834550). The first
-    /// look after a world or faction change only takes the baseline.
+    /// look after a world or faction change, or after a switch that holds back buildings Meitou added flips, only takes the baseline.
     /// </summary>
     void SoundFinishedResearch(WorldSnapshot snapshot)
     {
         int unlocked = snapshot.UnlockedBuildings.Count + snapshot.Research.Finished;
-        if (_soundUnlocked >= 0 && unlocked > _soundUnlocked) Sound("Notifications", "Notifications", "Thing_Complete");
+        var switches = (snapshot.Rules.CopperDrills, snapshot.Rules.StockBuildings);
+        bool sameSwitches = switches == _soundSwitches;
+        if (_soundUnlocked >= 0 && sameSwitches && unlocked > _soundUnlocked) Sound("Notifications", "Notifications", "Thing_Complete");
+
         _soundUnlocked = unlocked;
+        _soundSwitches = switches;
     }
 
     /// <summary>
@@ -304,7 +314,7 @@ sealed class InterfaceSounds(PlayerInterface player)
             bool sneaking = player.Selected().FirstOrDefault() is { } lead && lead.Orders.HasFlag(CharacterOrders.Sneak);
             Sound(sneaking ? "General_Click" : "Stealth");
         }
-        else if (order == CharacterOrders.Jobs) Sound("General_Click");
+        else if (order is CharacterOrders.Jobs or CharacterOrders.AllJobsOff) Sound("General_Click");
     }
 
     /// <summary>
@@ -374,7 +384,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     }
 
     /// <summary>
-    /// A command the player is about to send: orders sound as the exe's order dispatcher (1407f9e20), item moves and trades as the inventory
+    /// A command the player is about to send: orders sound as the exe's order dispatcher (1407f9e20), item moves as the inventory
     /// handlers.
     /// </summary>
     internal void SoundForCommand(SimCommand command)
@@ -383,9 +393,6 @@ sealed class InterfaceSounds(PlayerInterface player)
 
         switch (command)
         {
-            case Simulation.Trading.BuyItem buy: Sound("Sell_Item", item: buy.Item.Record); return;
-            case Simulation.Trading.SellItem sell: Sound("Sell_Item", item: sell.Item.Record); return;
-
             // A right-click move (FUN_140713d20) sounds as a lift, not a drop; money turned into cats in the player's own window is silent.
             case Simulation.Items.QuickMoveItem quick:
                 if (quick.Into != CharacterId.None

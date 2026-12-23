@@ -18,7 +18,8 @@ public sealed class ReplicaRagdolls : IDisposable
     #region Shadow world
 
     /// <summary>
-    /// The most ticks one frame steps (a frame after a stall, or at 5x speed with the hub sending every second tick, is about this many).
+    /// The most ticks one frame steps at speed 1, times the speed at the others, as a send's ticks are (<see cref="ServerScaling.SendRate"/>): the
+    /// ticks of 0.4 s, which a frame after a stall or a paced client's sixth send is about (docs/replication.md "Pacing").
     /// </summary>
     const int MaxTicks = 12;
 
@@ -36,6 +37,11 @@ public sealed class ReplicaRagdolls : IDisposable
     /// The tick of the last frame taken (-1: none).
     /// </summary>
     long _tick = -1;
+
+    /// <summary>
+    /// The part of a tick the server's time is ahead of the shadow world's (<see cref="StepTo"/>).
+    /// </summary>
+    double _owed;
 
     /// <summary>
     /// Ragdolls for <paramref name="rigs"/>' characters on <paramref name="environment"/>'s ground and buildings (null: the walkable ground alone),
@@ -128,18 +134,23 @@ public sealed class ReplicaRagdolls : IDisposable
         _world.ViewPosition = eye;
         _world.PhysicsSpeed = MathF.Max(1, (float)current.Clock.Mode.Speed);
         var indexes = SyncShadows(current, previous);
-        StepTo(current.Tick);
+        StepTo(current.Tick, current.Clock.TickSeconds);
 
         return indexes.Count == 0 && _shadows.Count == 0 ? current : WithBones(current, indexes);
     }
 
     /// <summary>
-    /// Runs the ticks the server made since the last frame (at most <see cref="MaxTicks"/>; none while it is paused at the same tick).
+    /// Runs the game time the server made since the last frame, in the shadow world's own ticks (at most <see cref="MaxTicks"/> times the speed;
+    /// none while it is paused at the same tick). A loaded server's ticks are <paramref name="tickSeconds"/> long, twice the shadow world's under
+    /// Slowshift, so counting ticks alone would play the ragdolls at half speed.
     /// </summary>
-    void StepTo(long tick)
+    void StepTo(long tick, float tickSeconds)
     {
-        int ticks = _tick < 0 ? 1 : (int)Math.Clamp(tick - _tick, 0, MaxTicks);
-        _tick = tick;
+        int most = (int)MathF.Ceiling(MaxTicks * _world.PhysicsSpeed);
+        double due = _tick < 0 ? 1 : _owed + (tick - _tick) * (double)(tickSeconds / _world.TickSeconds);
+        int ticks = (int)Math.Clamp(due + 1e-3, 0, most);
+
+        (_tick, _owed) = (tick, Math.Clamp(due - ticks, 0, 1));
         for (int k = 0; k < ticks; k++) _world.RunTick();
     }
 
@@ -151,7 +162,7 @@ public sealed class ReplicaRagdolls : IDisposable
         foreach (var shadow in _shadows.Values) _world.Characters.Remove(shadow.Id);
 
         _shadows.Clear();
-        _tick = -1;
+        (_tick, _owed) = (-1, 0);
     }
 
     #endregion

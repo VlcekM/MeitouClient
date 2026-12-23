@@ -52,7 +52,7 @@ Offscreen frames have no present wait. Render-thread benchmark totals exclude `d
 In the game the head is split too: `host` (the host's frame work before the world draw), `blood` (the host's blood marks and pools, then
 the terrain decal layers redrawn), so `upd-terrain` and `gi` hold only their own work.
 `sim` (game only) is the simulation ticks run on the render thread before the frame's clock starts (`FrameProfiler.Outside`); it counts in the total. The tick run ahead during the world draw ([simulation](simulation.md#tick-ahead)) adds only the render thread's wait for it; its wall time is the `tick ahead` row.
-It opens (not plotted) to the world ticks per frame and the mean tick's ms, the tick phases (`World.Profile`, `TickProfile`; on while F12 shows; a
+It opens (not plotted) to the world ticks per frame and the mean tick's ms, the tick phases (`World.Profile`, `TickProfile`; on while F12 shows, and on a server with a hub, [log](dedicated-server.md#log); a
 parallel phase is wall time up to its barrier), `outside ticks` (control ticks, host orders; a click opens its `camera`, the control ticks' input and camera, and `handlers`, the host's handlers of them), the ten costliest systems (all their spans: serial calls, parallel phases, effect applies), then the
 parts systems mark inside their own time (`TickProfile.Part`; Ragdoll's `rag look` (parallel), `rag setup`, `rag step` (the physics), `rag back`, `rag sweep`) and, per parallel
 phase, `<phase> cpu` (its jobs' time summed over the threads) and `<phase> slow` (each system's slowest job, summed): wall near `slow` is one job holding up the rest.
@@ -60,7 +60,7 @@ F12's legend groups stages (update, pre-frame, scene, present) into one summed r
 its stages instead), `-` closes it.
 The orange line on both charts and the header's `frame` (mean of the last 30, fps, max) is the whole frame's wall time, one `BeginFrame` to the next:
 the stage total plus what no stage holds (the host's work before the frame, the waits for a free frame). `upd-chars` opens to its render-thread parts (`StageClock.Part`; not plotted; the pass meter shows them as subs): `fill` (the host's draw list),
-`textures` (streaming pump), `gather` (characters in range, appearances), `pose` (the parallel posing and part placement), `materials`,
+`textures` (streaming pump), `gather` (characters in range, appearances), `pose` (in parallel: their state, poses and placed parts), `materials`,
 `bolts`, `portraits`, `hover` (hover masks) and `icons` (item and building icons). The offscreen bench reports them as `upd-chars/<part>`.
 
 ## Geometry and pass diagnostics
@@ -106,7 +106,8 @@ numbers from untraced runs.
 Segments: settle, idle, orbit, zoom to the farthest, pan, a 30 s travel at 3000 units/s, return, time x2 and x5, talk, trade, container, doors, pick-up, paths (a squad or each member sent 20-200 m in a random direction every 0.5 s), walk,
 fight (six spawned enemies, `--scene-npc`), loot, the panels opened cold then warm (with limbs and build), a grazing horizon view, the overview, flights (each player character in turn, twice, 6 s each, as a double click on its portrait: a character flight when they are on).
 Each interaction targets the nearest candidate within 150 m and retries every 3 s; a modal message box is closed and logged.
-Graphics are the saved settings (`meitou.user.json` in the working directory, else beside the executable): a saved `graphicsPreset` the
+A play bench run reads `meitou.user.json` and never writes it, on both loops (`UserConfig.Load(readOnly: true)`; **Observed**: a Metal sweep
+run left the file byte-identical). Graphics are the saved settings (`meitou.user.json` in the data folder, `MEITOU_DATA_DIR`, else migrated from the working directory or beside the executable): a saved `graphicsPreset` the
 settings do not sit at is applied at start, with the indirect light the tier's (off below Ultra), but the anti-aliasing and render scale
 stay as saved (the launcher benchmark pins TAA at scale 1). The log's `settings` line names what the run drew with ([native-ui](native-ui.md)).
 `MEITOU_BENCH_ONLY=settle,zoom` keeps only the named segments (the run is deterministic from the save, so a hitch comes back at its tick).
@@ -138,8 +139,6 @@ Loading the same autosave and resaving after 300 headless ticks gave matching SH
   (`--metal-gpu-budget`) and the memory guard's state at the end. The saved graphics apply; `--benchmark-baseline` is
   not applied on Metal, so its numbers do not compare with Vulkan benchmark runs. The GPU foliage cull is the Metal default
   ([metal-gpu-cull-plan](metal-gpu-cull-plan.md)); the Metal numbers below were taken before it became the default.
-- The Metal loop saves vsync, frame limit, full screen, upscaler and graphics at exit whatever the run's options were:
-  point a bench run at a copy of `meitou.user.json` (the file is read from the working directory first).
 
 **Observed** (2026-11-12, Mac mini M6 12-core GPU, 24 GB, macOS 27.2; frozen save `bench-bases-2026-10-27`,
 `settle,idle,orbit,zoom,pan`; full screen 3840x2160, scene 1920x1080, MetalFX temporal 0.50, vsync off; two runs):
@@ -159,8 +158,9 @@ render-thread spikes of 12-45 ms in the same frames, none of them in a frame tha
 **Observed** (same machine and save, windowed 1920x1080 pixels, Medium-tier graphics, native, vsync off): every
 segment ran at 59-60 fps with p50 16.7 ms while the GPU was busy 13.0-13.5 ms and the render thread 3-3.5 ms; the rest
 was the `nextDrawable` wait (9.5-13.9 ms in `MEITOU_METAL_TRACE`). With display sync off a window (also
-`--hidden-window`) still gets drawables at the 60 Hz refresh, so windowed vsync-off Metal numbers are capped at the
-display rate; full screen is not (66-74 fps above).
+`--hidden-window`) still gets drawables at the 60 Hz refresh, so a loop that presents every frame is capped at the
+display rate in a window; full screen is not (66-74 fps above). A benchmark no longer presents every frame
+([present pacing](metal-backend.md#present-pacing)), so its numbers are the same in a window, behind other windows and in full screen.
 
 `frames.csv` has one row per frame: interval, loop sections (`BenchLap`), render-thread stages (`StageClock`), GPU stages, world tick steps
 and the slowest system (the world's `TickProfile`, as F12's sim rows), video memory (`vram_mb`, Vulkan, read every 30 frames), GC counts, bytes and pause (`BenchGcListener`: the
@@ -227,6 +227,52 @@ slices, render-thread medians idle / orbit: terrain 0.17-0.18 -> 0.08 ms, foliag
 that differ run to run on master itself (hub: master against master 0.6-1.4, the branch against three master runs 0.2-1.6; forest at
 night: GI noise, 0.15 either way); named views, TAA, DLSS and Faithful within 0.11. Pass `--upscaler` (or `MEITOU_STREAMLINE_PATH`) to
 both sides: a build with the Streamline DLLs beside it takes the configured DLSS, one without falls back to TAA.
+
+### Sweep
+
+`--play-bench <dir> --play-sweep <file>` (`PlaySweep`, `SweepFile`, `SweepReport`) replaces the script with measurements in one run: each tier of
+the file is chosen as the settings window's Quality preset does it, the camera is placed at each view, the world settles, the frames are
+recorded; then each listed switch is flipped from the tier's value and measured, and put back and measured again.
+
+```json
+{
+  "tiers": ["Low", "Medium", "High", "Ultra", "Extreme", "Low"],
+  "views": [{ "name": "sea", "pos": [93500, -109400], "pitch": 12, "zoom": 120, "yaw": 90 }],
+  "frames": 300, "stageFrames": 120, "hour": 10.8, "weather": "Default",
+  "settle": { "minSeconds": 3, "quietFrames": 30, "windowFrames": 60, "tolerance": 0.02, "timeoutSeconds": 90 },
+  "attribution": [{ "tiers": ["High"], "views": ["sea"], "switches": ["Physical water shading"] }],
+  "capture": [{ "tier": "High", "view": "sea" }]
+}
+```
+
+- `tiers` run in order and may repeat (a repeat at the end shows drift); every tier is measured at every view (`pos` x z, angles in degrees,
+  `zoom` the distance: `camera set`'s meaning). Defaults: 300 frames, 120 stage frames, the settle values above. Comments and trailing commas
+  are allowed, an unknown key is an error. An attribution without `tiers` or `views` applies at all of the file's.
+- Settled: at least `minSeconds` after the change, the terrain, object, foliage and character streamers idle and no pipeline made for at least
+  `quietFrames` and two windows, and the two newest `windowFrames` windows' mean frame times within `tolerance` of each other. After
+  `timeoutSeconds` (at most 120) the point is measured anyway and its row says so, with what was busy.
+- The world is held: `hour` holds the drawn sun and sky (`GameHost.PhotoHour`, as photo mode does) while the game clock runs at speed 1, since
+  water, clouds and particles animate on game time and would stop if paused; the simulation goes on. The weather is locked only at start:
+  `weather` must equal the run's `--weather` (else the run exits 1).
+- What a run-time tier does not apply, as the settings window marks them: terrain texture quality (its layer arrays are sized at start), water
+  grid (the tiers set it: start the run with the tier's `--water-grid`) and wave resolution, HDR and the GPU. Character and object textures reload at the new level. So start the run at
+  the highest texture quality the points need; a Low or Medium point then draws full terrain textures where a fresh start at that tier does not.
+- Metal: frame time and `gpu_total_ms` come from frames with the stage timer off; a second pass per measurement (`stageFrames`, after 0.5 s)
+  runs the profiler's stage timer (`FrameProfiler.TimeGpu`, without drawing the chart) for the `gpu_*` columns, since the timer's splits change
+  the frame. Vulkan has its stages in the measured frames and no second pass (**Vulkan side untested**).
+- `capture` writes one frame after that point's measurements to `<dir>/capture-m<n>-<tier>-<view>.gputrace` (`MetalGpuCapture`; Metal only, it
+  needs `MTL_CAPTURE_ENABLED=1`; without it the log says why and the sweep goes on).
+- `sweep.csv`, a row per measurement: `n`, `tier`, `view`, `switch`, `state`, `flipped`, `tier_read` (the preset the settings sat at), `frames`,
+  `frame_ms_mean`/`_p50`/`_p95`, `gpu_total_ms`, `render_ms` (render-thread stage sum), `settle_s`, `timed_out`, `busy`, `stage_frames`,
+  `stage_frame_ms`, `gpu_stages_ms` (the stages' sum), `cpu_<stage>`, `gpu_<stage>`. `attribution.csv`, a row per switch: cost (on minus off:
+  the two measurements at the tier's value averaged against the flipped one) and error (those two's difference) of frame ms, GPU total, the
+  stages' sum and each stage. `summary.md` starts with both as tables; the segments (`m<n>-settle`, `-frames`, `-stages`) follow as usual.
+
+**Observed** (2026-12-20, Apple M6, Metal, headless 1920x1080, new game, `--weather Default`, hour 10.8, five tiers at three water views and
+Low again): 18 measurements, 380 s of script, 408 s from launch to exit; settles 3-36 s, none timed out. The final Low points repeated the
+first within 0.11 ms of frame time and 0.12 ms of GPU total. Against one fresh start per point measured 40-130 s after loading: the water
+stage within 0.16 ms at every point, Low's frame and terrain within 0.15 ms; from Medium up the terrain stage 0.4-3.0 ms lower and the
+render thread about half (cause not established).
 
 ## Launcher benchmark
 

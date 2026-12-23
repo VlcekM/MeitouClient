@@ -75,6 +75,12 @@ public sealed class ReflectionPass : IDisposable
     public bool FaithfulShadows { get; set; }
 
     /// <summary>
+    /// The scene's shadow pass (set by the frame loop): under <see cref="NoShadows"/> with Meitou shadows, supplies the 1-tap whole-world terrain
+    /// shadow map blocks so canyon walls and mountain valleys stay shadowed in reflections without running cascades.
+    /// </summary>
+    internal ShadowPass? Shadow { get; set; }
+
+    /// <summary>
     /// The shadows-off receiver block swapped in while the pass records under <see cref="NoShadows"/>; made on first use.
     /// </summary>
     FrameBlock? _unshadowed;
@@ -126,9 +132,9 @@ public sealed class ReflectionPass : IDisposable
     int _width, _height, _skipped, _age;
 
     /// <summary>
-    /// Whether the last pass left an image the water may sample.
+    /// Whether the last pass left an image the water may sample, and whether clouds were included in that reflection.
     /// </summary>
-    bool _hasImage;
+    bool _hasImage, _lastClouds;
 
     /// <summary>
     /// The eye the image was drawn from.
@@ -576,6 +582,32 @@ public sealed class ReflectionPass : IDisposable
     }
 
     /// <summary>
+    /// Estimates the distance to the nearest water in view when reflections are disabled, avoiding unnecessary scene depth copies inland.
+    /// Returns <see cref="float.NaN"/> during warm-up so water pipelines still prepare, and <see cref="float.PositiveInfinity"/> when no water
+    /// is visible.
+    /// </summary>
+    public float EstimateNearestWater(WorldCamera camera, int fullWidth, int fullHeight, TerrainRenderer terrain)
+    {
+        if (Warm || fullWidth <= 0 || fullHeight <= 0) return float.NaN;
+
+        // A still camera keeps the answer for MaxAge frames, as an image (CanReuse): the heights stream in.
+        var eye = camera.Eye;
+        bool still = _lastEye == eye && _lastView == camera.View && _lastFov == camera.FieldOfView;
+        if (!float.IsNaN(NearestWater) && still && _age++ < MaxAge) return NearestWater;
+
+        _age = 0;
+        _lastEye = eye;
+        _lastView = camera.View;
+        _lastFov = camera.FieldOfView;
+        _realEye = eye;
+        _heights = terrain.Snapshot();
+        NearestWater = WaterRect(camera, (float)fullWidth / fullHeight, out float nearest) is not null
+            ? nearest
+            : float.PositiveInfinity;
+        return NearestWater;
+    }
+
+    /// <summary>
     /// Takes the view a new image is drawn from, and where the water is on the screen (<paramref name="rect"/>, a rectangle of the
     /// reflection's clip space: what is outside it is never looked up). False when no water is in view: the verdict is kept like an image.
     /// </summary>
@@ -633,13 +665,29 @@ public sealed class ReflectionPass : IDisposable
         var rotation = view with { M41 = 0, M42 = 0, M43 = 0 };
 
         // The sky derives its rays with the backend's clip depths (DEPTH_NEAREST, DEPTH_SKY), so its matrix follows the scene convention.
+        bool drawClouds = Water.WaterFeatures.CloudReflections;
+        _lastClouds = drawClouds;
         var skyProjection = rotation * DepthConvention.Apply(Perspective(camera.FieldOfView, aspect, 1, 1000));
-        sky.PrepareClouds(skyProjection, _width, _height, mirroredEye, reflection: true);
+
+        // The fog pass below hides the sky where the volumes are opaque along the reflected ray: no march there (RunFog).
+        if (drawClouds) sky.PrepareClouds(skyProjection, _width, _height, mirroredEye, reflection: true, fogVolumes: FogVolumes);
         var cmd = Gpu.BeginNative("reflection");
         bool unlit = NoShadows && !FaithfulShadows;
 
-        // zeros: shadows off
-        if (unlit) Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, (_unshadowed ??= new FrameBlock(Gpu, ShadowPass.ReceiverBytes)).Binding);
+        // Skip cascades in Meitou reflections, keeping the 1-tap whole-world terrain shadow map (msTerrain) when available so shadowed canyon walls
+        // and mountain valleys do not glow brightly in the reflection; fall back to zeros when shadows or the terrain shadow map are absent.
+        if (unlit)
+        {
+            if (Shadow is { } shadow && shadow.TryGetReflectionTerrainBlocks(out var reflReceiver, out var reflMeitou))
+            {
+                Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, reflReceiver);
+                Gpu.Globals.OverrideBlock(MeitouShadowShaders.Block, reflMeitou);
+            }
+            else
+            {
+                Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, (_unshadowed ??= new FrameBlock(Gpu, ShadowPass.ReceiverBytes)).Binding);
+            }
+        }
         var target = _msColour is not null ? PassTargets.Of(_msColour, _msDepth) : PassTargets.Of(_colour, _depth);
 
         // Wave 4 (docs/renderer-native.md 6): the guests' segments are secondaries, recorded on the job threads when the pass ends.
@@ -655,7 +703,7 @@ public sealed class ReflectionPass : IDisposable
         if (secondaries && Gpu is GpuContext vulkanGpu)
             vulkanGpu.Frame.Parallel.Begin((CommandList)cmd, target.Formats, ReflectionStage);
         Lap(4);
-        sky.Draw(skyProjection, colours);
+        sky.Draw(skyProjection, colours, behind: false, hideClouds: !drawClouds);
         Lap(0);
         DrawScene(cmd, camera, aspect, view, clip, rect, mirroredEye, light, terrain, render, drawObjects, unlit);
     }
@@ -682,7 +730,11 @@ public sealed class ReflectionPass : IDisposable
         // texels of the half-resolution image per unit of (size / distance)
         _texelScale = 0.5f * _height / (MathF.Tan(camera.FieldOfView / 2) * Margin);
         var drawn = DrawMirrored(camera, aspect, view, clip, rect, mirroredEye, terrain, light, drawObjects);
-        if (unlit) Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, null);
+        if (unlit)
+        {
+            Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, null);
+            Gpu.Globals.OverrideBlock(MeitouShadowShaders.Block, null);
+        }
         (DrawnChunks, DrawnTriangles) = (terrain.DrawnChunks, terrain.DrawnTriangles);
         var (mapped, nearest) = drawn ?? default;
         ViewProjection = mapped;   // x and y do not depend on the near plane
@@ -730,7 +782,7 @@ public sealed class ReflectionPass : IDisposable
     /// </summary>
     bool CanReuse(WorldCamera camera, int fullWidth, int fullHeight)
     {
-        if (_age >= MaxAge || _builtFor != Samples) return false;
+        if (_age >= MaxAge || _builtFor != Samples || _lastClouds != Water.WaterFeatures.CloudReflections) return false;
 
         // An image at this size, or the no-water verdict at this size (heights stream in, so it is checked again after MaxAge frames like an image).
         int width = Math.Max((int)(fullWidth * RenderScale), 64);

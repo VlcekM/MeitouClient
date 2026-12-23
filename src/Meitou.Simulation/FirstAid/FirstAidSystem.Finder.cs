@@ -38,14 +38,20 @@ public sealed partial class FirstAidSystem
     /// </summary>
     const float PatientGridJump = 50;
     /// <summary>
-    /// A scratch list of the grid's patient candidates.
+    /// A scratch list of the grid's patient candidates, one per thread: a server's look round runs the finders on the workers.
     /// </summary>
-    readonly List<int> _patientCandidates = [];
+    [ThreadStatic]
+    static List<int>? s_patientCandidates;
     /// <summary>
     /// Finds the slots the grid's snapshot cannot place (<see cref="Unplaced"/>) on the workers: the full table's scan costs 100 us at 12,000
     /// characters, and a medic's finder runs it for each look.
     /// </summary>
     readonly SlotFinder _unplaced = new();
+    /// <summary>
+    /// The slots the grid's snapshot cannot place, found once on the tick thread for a server's decision look round (<see cref="MedicJobRound"/>;
+    /// null outside its proposals), whose finders read the state at the start of the look.
+    /// </summary>
+    List<int>? _unplacedInLook;
 
     // What one automatic sweep (SlowWorld) works out once instead of for every medic: nothing it reads changes while the sweep runs (a treatment only
     // sets a task).
@@ -68,6 +74,16 @@ public sealed partial class FirstAidSystem
     readonly List<int> _sweepNeedy = [];
 
     /// <summary>
+    /// Positions for the read-only server goal pass. Serial treatment can move patients and uses the full list.
+    /// </summary>
+    readonly SpatialGrid _patients = new(AggroSystem.OutdoorSight);
+
+    /// <summary>
+    /// True only when this sweep indexed enough patients to justify querying cells.
+    /// </summary>
+    bool _indexed;
+
+    /// <summary>
     /// The slots one job of the needs pass works out.
     /// </summary>
     const int NeedSlotsPerJob = 256;
@@ -82,7 +98,7 @@ public sealed partial class FirstAidSystem
     /// these are a medic's only candidates: one pass over the table instead of a grid query per medic) and the factions that own a cage (one pass
     /// over the fixtures instead of one per medic).
     /// </summary>
-    internal void BeginSweep(World world)
+    internal void BeginSweep(World world, bool spatial = false)
     {
         var table = world.Characters;
         if (_sweepNeeds.Length < table.HighWater * 2) _sweepNeeds = new float[table.HighWater * 2];
@@ -91,6 +107,8 @@ public sealed partial class FirstAidSystem
         world.ParallelFor((table.HighWater + NeedSlotsPerJob - 1) / NeedSlotsPerJob, World.ParallelFromJobs, NeedsJob);
         _sweepWorld = null;
         ListNeedy(table.HighWater);
+        _indexed = spatial && _sweepNeedy.Count >= 64;
+        if (_indexed) _patients.BuildCurrent(table, _sweepNeedy);
 
         _sweepCageFactions.Clear();
         foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
@@ -408,13 +426,14 @@ public sealed partial class FirstAidSystem
     /// a robot race, not of a not-real faction, not fighting. A free one needs the medic's faction to <c>heal strangers</c>, to be down and to pass
     /// <c>FUN_14059a670</c> (same NPC class unless bandits, or allied); a prisoner needs a cage of the medic's faction and not to be a slave; a
     /// chained slave of the medic's faction counts too. Same building and town; a patient another medic works on is skipped. Meitou-only: a player
-    /// medic with Heal Neutrals takes any free downed stranger not carried by an enemy, with Heal All enemies too.</item>
+    /// medic with Heal Neutrals takes any free downed stranger not carried by an enemy, with Heal All enemies too, with Heal Players such a stranger
+    /// of another played faction (<see cref="SquadAi.HealPlayers"/>).</item>
     /// <item><b>The squad's chained slaves</b> in sight (<see cref="SquadSlave"/>), <b>carried</b> patients of the medic's faction (only while the medic is in no town), then
     /// <b>prisoners in the cages</b> of the medic's faction in its place at a flat 0.25. Meitou-only: a player medic with
     /// <see cref="SquadAi.SkipCarried"/> skips a carried patient of a faction that is neither its own nor allied.</item>
     /// </list>
     /// </summary>
-    (int Slot, float Score) FindPatient(World world, int i, SquadGoals taken, bool robotics, bool ordered = false)
+    internal (int Slot, float Score) FindPatient(World world, int i, SquadGoals taken, bool robotics, bool ordered = false)
     {
         var table = world.Characters;
         var next = table.Next;
@@ -428,6 +447,7 @@ public sealed partial class FirstAidSystem
         bool healAllies = (options & SquadAi.Heal) != 0;
         bool healAll = cold.IsPlayer && (options & SquadAi.HealAll) != 0, healNeutrals = healAll || cold.IsPlayer
                 && (options & SquadAi.HealNeutrals) != 0;
+        bool healPlayers = cold.IsPlayer && (options & SquadAi.HealPlayers) != 0;
         bool healCarried = !cold.IsPlayer || (options & SquadAi.SkipCarried) == 0;
         bool heals = Relations is { } rel && rel.Knows(cold.Faction) && rel.Record(cold.Faction).HealsStrangers;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), range2 = range * range;
@@ -449,7 +469,7 @@ public sealed partial class FirstAidSystem
 
         // Pass 2: strangers, prisoners, chained slaves.
         bool ownsCages = OwnsCages(world, cold);
-        if ((heals || ownsCages || organic || robotic) && Strangers(look, taken, heals, healAll, healNeutrals, ref best, ref bestScore))
+        if ((heals || ownsCages || organic || robotic) && Strangers(look, taken, heals, healAll, healNeutrals, healPlayers, ref best, ref bestScore))
             return (best, bestScore);
 
         if (best >= 0) return (best, bestScore);
@@ -510,38 +530,57 @@ public sealed partial class FirstAidSystem
     /// </summary>
     List<int> Candidates(World world, int i, Vector3 origin, float range)
     {
+        if (_sweeping && !_indexed) return _sweepNeedy;
+
         var table = world.Characters;
-        var next = table.Next;
-        List<int> candidates = _patientCandidates;
         var previous = table.Previous;
+        var candidates = s_patientCandidates ??= [];
+        candidates.Clear();
+        if (_sweeping)
+        {
+            var local = new CandidateCollector(candidates);
+            _patients.Query(origin.X, origin.Z, MathF.Abs(range), ref local, CandidateCollector.Add);
+            candidates.Sort();
+
+            return candidates;
+        }
 
         // The grid is last tick's snapshot: a medic that spawned or jumped since (a teleport into a cage) is searched by the full scan.
         bool useGrid = previous[i].Alive && (previous[i].Position - origin).LengthSquared() <= PatientGridJump * PatientGridJump;
-
-        // A sweep's candidates are the characters with a need (in slot order, as the grid's): the passes test the range on each.
-        if (_sweeping) candidates = _sweepNeedy;
-        else if (useGrid)
+        if (!useGrid)
         {
-            _patientCandidates.Clear();
-            var collector = new CandidateCollector(_patientCandidates);
-            world.Grid.Query(previous[i].Position.X, previous[i].Position.Z, range + PatientGridMargin, ref collector, CandidateCollector.Add);
-
-            // What the snapshot cannot place: a character spawned, removed or moved farther than the margin allows since it was taken (spawns,
-            // teleports into a cage or an interior) is added by its slot; every other one moved less than PatientGridJump, inside the margin.
-            _patientCandidates.AddRange(_unplaced.Find(world, Unplaced));
-
-            _patientCandidates.Sort();
-            for (int k = _patientCandidates.Count - 1; k > 0; k--)
-                if (_patientCandidates[k] == _patientCandidates[k - 1]) _patientCandidates.RemoveAt(k);
+            for (int s = 0; s < table.HighWater; s++) candidates.Add(s);
+            return candidates;
         }
-        else
-        {
-            _patientCandidates.Clear();
-            for (int s = 0; s < table.HighWater; s++) _patientCandidates.Add(s);
-        }
+
+        var collector = new CandidateCollector(candidates);
+        world.Grid.Query(previous[i].Position.X, previous[i].Position.Z, range + PatientGridMargin, ref collector, CandidateCollector.Add);
+
+        // What the snapshot cannot place: a character spawned, removed or moved farther than the margin allows since it was taken (spawns,
+        // teleports into a cage or an interior) is added by its slot; every other one moved less than PatientGridJump, inside the margin.
+        candidates.AddRange(_unplacedInLook ?? _unplaced.Find(world, Unplaced));
+
+        candidates.Sort();
+        for (int k = candidates.Count - 1; k > 0; k--)
+            if (candidates[k] == candidates[k - 1]) candidates.RemoveAt(k);
 
         return candidates;
     }
+
+    /// <summary>
+    /// Readies a server's decision look round of the job finders on the tick thread (<see cref="MedicJobRound"/>): the slots the grid cannot place,
+    /// and the cage list the finders read.
+    /// </summary>
+    internal void BeginJobRound(World world)
+    {
+        _unplacedInLook = [.. _unplaced.Find(world, Unplaced)];
+        _ = world.Fixtures.Cages;
+    }
+
+    /// <summary>
+    /// Ends the proposals of a server's decision look round: the finders find the slots the grid cannot place for themselves again.
+    /// </summary>
+    internal void EndJobRound() => _unplacedInLook = null;
 
     /// <summary>
     /// Whether the grid's snapshot cannot place slot <paramref name="s"/>: it was spawned, removed or moved farther than <see cref="PatientGridJump"/>
@@ -568,6 +607,13 @@ public sealed partial class FirstAidSystem
         var d = table.Next[s].Position - table.Next[look.Slot].Position;
         return d.X * d.X + d.Y * d.Y + d.Z * d.Z;
     }
+
+    /// <summary>
+    /// Whether a character is of a player faction other than the medic's, started and not dissolved: Heal Players' patients
+    /// (<see cref="SquadAi.HealPlayers"/>).
+    /// </summary>
+    static bool OtherPlayerFaction(World world, CharacterCold medic, CharacterCold other) =>
+        other.Faction != medic.Faction && world.Players.Of(other.Faction) is { Exists: true, Dissolved: false };
 
     /// <summary>
     /// Whether a character is carried by an enemy of the medic.
@@ -656,7 +702,8 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// Pass 2, the strangers, prisoners and chained slaves; true when the running pair was found, which is then the pick.
     /// </summary>
-    bool Strangers(in MedicLook look, SquadGoals taken, bool heals, bool healAll, bool healNeutrals, ref int best, ref float bestScore)
+    bool Strangers(in MedicLook look, SquadGoals taken, bool heals, bool healAll, bool healNeutrals, bool healPlayers, ref int best,
+        ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -686,8 +733,10 @@ public sealed partial class FirstAidSystem
             if (Allied(world, i, s) && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             bool ok;
 
-            // Heal Neutrals / Heal All (Meitou-only): no faction, class or relation test
-            if (!other.IsImprisoned && healNeutrals && down && !CarriedByEnemy(look, other)) ok = true;
+            // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
+            if (!other.IsImprisoned && down && (healNeutrals || healPlayers && OtherPlayerFaction(world, cold, other))
+                && !CarriedByEnemy(look, other))
+                ok = true;
             else if (enemy) continue;
             else if (!other.IsImprisoned)
             {

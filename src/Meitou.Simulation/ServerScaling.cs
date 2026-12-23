@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Navigation;
 
 namespace Meitou.Simulation;
@@ -30,6 +31,34 @@ public sealed record ServerScaling
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// Allow admins to toggle pause with the pause binding (<c>--admin-pause-key</c>).
+    /// </summary>
+    public bool AdminPauseKey { get; init; }
+
+    /// <summary>
+    /// Every client's build gizmo moves a building at most half its size, whatever its own Limit building move distance setting says: on for a
+    /// dedicated server unless <c>--free-building-moves</c>, off for one the Host game window started (docs/replication.md "Server rules").
+    /// </summary>
+    public bool LimitBuildingMoves { get; init; }
+
+    /// <summary>
+    /// Equipment slot visibility toggles (<see cref="Items.SetSlotHidden"/>) hide gear only for the owning faction's own view, while other players
+    /// see the worn gear normally (<c>--local-hidden-slots</c>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; init; }
+
+    /// <summary>
+    /// Honour hidden slots even for hostile viewers and in PvP zones (<c>--shared-hidden-slots</c>).
+    /// </summary>
+    public bool SharedHiddenSlots { get; init; }
+
+    /// <summary>
+    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>):
+    /// <see cref="GearDyeMode.PerItem"/> by default (all colourable gear can be dyed when enabled per item).
+    /// </summary>
+    public GearDyeMode DyeAllGear { get; init; } = GearDyeMode.PerItem;
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; init; }
@@ -41,14 +70,28 @@ public sealed record ServerScaling
     public bool VendorRespawn { get; init; }
 
     /// <summary>
-    /// A trader's shop not of a human faction restocks <see cref="DailyRestockHours"/> after the first trade a player opens with it since its last
-    /// fill, and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock"); off: the template's
-    /// <c>vendors refresh time</c> from each fill, as in the game.
+    /// NPC traders restock at midnight and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock").
+    /// With the rule off, shops use the template's <c>vendors refresh time</c> from each fill, as in the game.
     /// </summary>
     public bool DailyRestock { get; init; }
 
     /// <summary>
-    /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
+    /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
+    /// </summary>
+    public bool TraderTimeLimit { get; init; }
+
+    /// <summary>
+    /// Former trading allowance in seconds, retained for mod compatibility and ignored by shared traders.
+    /// </summary>
+    public int TraderTimeSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// Former trading window in seconds, retained for mod compatibility and ignored by shared traders.
+    /// </summary>
+    public int TraderWindowSeconds { get; init; } = 300;
+
+    /// <summary>
+    /// The game hours between world midnights with <see cref="DailyRestock"/>.
     /// </summary>
     public const float DailyRestockHours = 24;
 
@@ -57,6 +100,11 @@ public sealed record ServerScaling
     /// for the rest (<c>--per-player-vendor-cats</c>; docs/simulation.md "Per-player vendor cats"); off: one purse, as in the game.
     /// </summary>
     public bool PerPlayerVendorCats { get; init; }
+
+    /// <summary>
+    /// Maximum simultaneous melee attackers per NPC boss, independent of race and ordinary attack slots.
+    /// </summary>
+    public int BossAttackSlots { get; init; } = 1;
 
     /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
@@ -68,6 +116,33 @@ public sealed record ServerScaling
     /// The most <see cref="BossRespawnHours"/> may be (engine choice: 100 game days).
     /// </summary>
     public const float MaxBossRespawnHours = 2400;
+
+    /// <summary>
+    /// Maximum pursuit distance from the boss's building in metres, also the server default.
+    /// </summary>
+    public const float MaxBossLeash = 500;
+
+    /// <summary>
+    /// Pursuit radius in metres for resident bosses and their guards. Zero allows unrestricted pursuit.
+    /// </summary>
+    public float BossLeash { get; init; } = MaxBossLeash;
+
+    /// <summary>
+    /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
+    /// brought to its template's most members times this; 1, the default: as in the game. From 1 to <see cref="MaxBossGuardFactor"/>.
+    /// </summary>
+    public float BossGuardFactor { get; init; } = 1;
+
+    /// <summary>
+    /// The most <see cref="BossGuardFactor"/> may be (engine choice).
+    /// </summary>
+    public const float MaxBossGuardFactor = 10;
+
+    /// <summary>
+    /// Boosted guards under their size for this many game hours are made again up to it (<c>--boss-guard-respawn</c>; docs/simulation.md "Boss
+    /// guards"); 0, the default: never, the boost is given once. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BossGuardRespawnHours { get; init; }
 
     /// <summary>
     /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
@@ -88,6 +163,19 @@ public sealed record ServerScaling
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
     public float UniqueRespawnHours { get; init; }
+
+    /// <summary>
+    /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BarRecruitRespawnHours { get; init; } = 24;
+
+    /// <summary>
+    /// An NPC whose worn gear a player took gets its record's clothes, armour and weapons again in the emptied slots after this many game hours
+    /// (<c>--npc-redress</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float NpcRedressHours { get; init; } = 24;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
@@ -114,11 +202,62 @@ public sealed record ServerScaling
     public bool NoTakeovers { get; init; }
 
     /// <summary>
+    /// Deeds, witnessed crimes and dialogue change the relations between two factions no human plays, as in the original
+    /// (<c>--npc-relations-change</c>; docs/simulation.md "Fixed NPC relations"). Off by default: on a server those relations stay as they are.
+    /// </summary>
+    public bool NpcRelationsChange { get; init; }
+
+    /// <summary>
+    /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
+    /// the chance against a unique character no player plays is 0, and the pointer says why.
+    /// </summary>
+    public bool NoBossAssassination { get; init; }
+
+    /// <summary>
+    /// The server sends no feedback saves (<c>--no-feedback-saves</c>; docs/feedback.md "Multiplayer"): a player's feedback report goes without the
+    /// world, and the form says so before sending.
+    /// </summary>
+    public bool NoFeedbackSaves { get; init; }
+
+    /// <summary>
+    /// Any seated player may quicksave and quickload the server with the <c>/quicksave</c> and <c>/quickload</c> chat commands, in the players' own
+    /// slot and in Clans only an admin's (<c>--player-quicksaves</c>; docs/replication.md "Chat"): a load rewinds the world for everyone and a save
+    /// overwrites what it would return to, so the hub carries one of each kind at most once per <see cref="Replication.Hub.HubHost.QuickGap"/>.
+    /// </summary>
+    public bool PlayerQuicksaves { get; init; }
+
+    /// <summary>
+    /// Proximity voice chat is enabled on this server (on by default, off with <c>--no-voice</c>; docs/replication.md "Proximity voice chat").
+    /// </summary>
+    public bool VoiceChat { get; init; } = true;
+
+    /// <summary>
+    /// Default proximity voice falloff radius in world units (<c>--voice-radius</c>): matches Local chat (<see cref="Data.World.KenshiCamera.LeashRadius"/>).
+    /// </summary>
+    public const float DefaultVoiceRadius = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
+    /// Bounds of <see cref="VoiceRadius"/> in world units (matching <c>--chat-local-radius</c>).
+    /// </summary>
+    public const float MinVoiceRadius = 1, MaxVoiceRadius = Replication.Hub.HubSettings.MostChatLocalRadius;
+
+    /// <summary>
+    /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>; default <see cref="DefaultVoiceRadius"/>).
+    /// </summary>
+    public float VoiceRadius { get; init; } = DefaultVoiceRadius;
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.
     /// </summary>
     public bool NoLandlords { get; init; }
+
+    /// <summary>
+    /// Blocks placing or moving exterior buildings within <see cref="Data.Gameplay.Construction.PlacementRules.RoadBlockMargin"/> beyond any road's
+    /// half-width (<c>--no-road-building</c>; docs/replication.md "Server rules"). Off by default.
+    /// </summary>
+    public bool NoRoadBuilding { get; init; }
 
     /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); 0, the
@@ -147,6 +286,22 @@ public sealed record ServerScaling
     /// The range <see cref="InteractionTime"/> is taken from (engine choice).
     /// </summary>
     public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;
+
+    /// <summary>
+    /// What a bed's healing bonus is multiplied by in a raised bed (a BF_BED lain in with <c>sleepinbed</c>: Bed, Old Bed; <c>--bed-heal-rate</c>;
+    /// docs/game/character-stats.md "Beds"). From <see cref="MinBedHealRate"/> to <see cref="MaxBedHealRate"/>; 2 by default (engine choice).
+    /// </summary>
+    public float BedHealRate { get; init; } = 2;
+
+    /// <summary>
+    /// The same in a bedroll (a BF_BED lain in with <c>sleeponfloor</c>: Camp Bed, Fish Bed; <c>--bedroll-heal-rate</c>); 2 by default.
+    /// </summary>
+    public float BedrollHealRate { get; init; } = 2;
+
+    /// <summary>
+    /// The range <see cref="BedHealRate"/> and <see cref="BedrollHealRate"/> are taken from (engine choice, as the Healing rate setting's).
+    /// </summary>
+    public const float MinBedHealRate = 0.25f, MaxBedHealRate = 10;
 
     /// <summary>
     /// The settings a <c>--server</c> run takes.
@@ -208,9 +363,42 @@ public sealed record ServerScaling
 
     /// <summary>
     /// The zones whose navmesh the server builds or loads in the background from boot, behind the zones the players need (<c>--nav-prebake</c>;
-    /// <see cref="NavPrebakeSet"/>). A zone's mesh is never dropped on a server, whatever this is.
+    /// <see cref="NavPrebakeSet"/>). The pre-bake ends where the loaded zones reach the low-water mark of <see cref="NavZoneBudget"/>.
     /// </summary>
     public NavPrebakeSet NavPrebake { get; init; } = NavPrebakeSet.Towns;
+
+    /// <summary>
+    /// The most zones whose navmesh a server keeps loaded (docs/simulation.md "Navmesh on a server"): past it the zones unwanted the longest are
+    /// dropped. Null, the default: <see cref="NavZoneBudgetFor"/> of the memory the process may use. <see cref="NoNavZoneBudget"/>: a zone loaded
+    /// stays, as on a server the Host game window started.
+    /// </summary>
+    public int? NavZoneBudget { get; init; }
+
+    /// <summary>
+    /// The <see cref="NavZoneBudget"/> under which no zone is ever dropped.
+    /// </summary>
+    public const int NoNavZoneBudget = int.MaxValue;
+
+    /// <summary>
+    /// The managed heap one loaded zone's navmesh is counted as (engine choice: 2.5 MB measured, docs/simulation.md "Navmesh on a
+    /// server", rounded up to 3 MiB).
+    /// </summary>
+    public const long NavZoneBytes = 3L << 20;
+
+    /// <summary>
+    /// The loaded navmesh may take one part in this many of the memory the process may use (engine choice: a third, with which the navmesh and
+    /// the rest of the profiled server's heap come to about half its limit, docs/simulation.md "Navmesh on a server").
+    /// </summary>
+    public const int NavMemoryParts = 3;
+
+    /// <summary>
+    /// The zone budget of a process that may use <paramref name="availableBytes"/> (<c>GCMemoryInfo.TotalAvailableMemoryBytes</c>: the GC's
+    /// heap hard limit where one is in force, as in a container, else the machine's memory): that many
+    /// bytes over <see cref="NavMemoryParts"/>, in zones of <see cref="NavZoneBytes"/>; <see cref="NoNavZoneBudget"/> when the runtime gives no
+    /// figure.
+    /// </summary>
+    public static int NavZoneBudgetFor(long availableBytes) =>
+        availableBytes <= 0 ? NoNavZoneBudget : (int)Math.Min(NoNavZoneBudget, availableBytes / NavMemoryParts / NavZoneBytes);
 
     /// <summary>
     /// With <see cref="NavPrebakeSet.Towns"/> (and for the order of <see cref="NavPrebakeSet.All"/>): how many land zones round a town's zones are
@@ -223,7 +411,7 @@ public sealed record ServerScaling
     /// (<see cref="Navigation.NavSystem.TileReuseZones"/>; 0: every rebuild builds every tile). A kept zone costs about 12 MB
     /// (a zone of 7,600 polygons; its own mesh 6 to 8), so only the zones that change are kept, the most recent ones.
     /// </summary>
-    public int NavTileReuseZones { get; init; } = 64;
+    public int NavTileReuseZones { get; init; } = 16;
 
     #endregion
 
@@ -256,15 +444,29 @@ public sealed record ServerScaling
     public const int ReservedCores = 2;
 
     /// <summary>
-    /// The simulation threads, or null (the default) to take all cores but <see cref="ReservedCores"/>, at most <see cref="MaxAutoThreads"/>.
+    /// The simulation threads, or null (the default) to take the hybrid P-core count when core pinning is active, else all cores but
+    /// <see cref="ReservedCores"/>, at most <see cref="MaxAutoThreads"/>.
     /// </summary>
     public int? Threads { get; init; }
 
     /// <summary>
-    /// The simulation threads of a server on <paramref name="cores"/> cores (<see cref="Threads"/>, else all but <see cref="ReservedCores"/>),
-    /// at least 1.
+    /// Pins the tick thread to a dedicated P-core, simulation workers and send threads to the remaining P-cores and background threads to E-cores on
+    /// Linux hybrid CPUs (default true on dedicated servers).
     /// </summary>
-    public int ThreadsFor(int cores) => Math.Max(1, Threads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));
+    public bool PinCores { get; init; } = true;
+
+    /// <summary>
+    /// Runs a paced background <c>MADV_COLLAPSE</c> promoter on Linux to move the managed heap onto 2 MiB transparent huge pages (default true on
+    /// dedicated servers).
+    /// </summary>
+    public bool HugePages { get; init; } = true;
+
+    /// <summary>
+    /// The simulation threads of a server on <paramref name="cores"/> cores (<see cref="Threads"/>, else <see cref="Platform.LinuxAffinity.RecommendedSimThreads"/>
+    /// when pinning is active, else all but <see cref="ReservedCores"/>), at least 1.
+    /// </summary>
+    public int ThreadsFor(int cores) =>
+        Math.Max(1, Threads ?? Platform.LinuxAffinity.RecommendedSimThreads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));
 
     #endregion
 
@@ -280,13 +482,34 @@ public sealed record ServerScaling
 
     #endregion
 
+    #region Animation
+
+    /// <summary>
+    /// The server runs a lightweight animation proxy (facing, strafing, stumbles, get-up, posture timers, root motion and compact
+    /// <see cref="Movement.AnimationIntent"/>), leaving multi-layer blending to replicas (<see cref="Replication.ReplicaAnimations"/>). Off: the server
+    /// runs the full animation system as a single player's game does.
+    /// </summary>
+    public bool AnimationProxy { get; init; } = true;
+
+    #endregion
+
     #region Replication
 
     /// <summary>
-    /// How often the replication hub sends the clients the world's state: once in this many ticks (2: 15 Hz at the 30 Hz tick; docs/replication.md
-    /// "Transport and fan-out"). At least 1.
+    /// The sends a second of a server that sets no <see cref="SendRate"/>.
     /// </summary>
-    public int SendTicks { get; init; } = 2;
+    public const int DefaultSendRate = 15;
+
+    /// <summary>
+    /// The replication target per real second before <see cref="AdaptiveSendRate"/>. Faster game speeds pack more ticks into a send
+    /// (docs/replication.md "Transport and fan-out"). At least 1.
+    /// </summary>
+    public int SendRate { get; init; } = DefaultSendRate;
+
+    /// <summary>
+    /// Below 15 actual ticks per second, allow two replication sends per three simulation ticks.
+    /// </summary>
+    public bool AdaptiveSendRate { get; init; } = true;
 
     #endregion
 
@@ -300,13 +523,60 @@ public sealed record ServerScaling
     public float CameraLeash { get; init; } = 2250;
 
     /// <summary>
-    /// The most characters a human faction played by one seat (or by none) holds; recruiting, hiring and joining past it are refused. It replaces the
-    /// game's <c>max faction size</c> on a server.
+    /// The lowest and highest value a player faction, squad size or squad count limit may hold (1 to 2048), on a server and in the game's Advanced
+    /// sliders alike.
+    /// </summary>
+    public const int MinCharacterCap = 1, MaxCharacterCap = 2048;
+
+    /// <summary>
+    /// Default characters per player in a faction in Clans mode (<see cref="CharactersPerPlayer"/>).
+    /// </summary>
+    public const int DefaultCharactersPerPlayer = 10;
+
+    /// <summary>
+    /// Default total faction character limit in Co-op mode (<see cref="CoopMaxFactionSize"/>), matching Kenshi's base <c>max faction size</c>.
+    /// </summary>
+    public const int DefaultCoopMaxFactionSize = 30;
+
+    /// <summary>
+    /// Default squad member limit in Co-op mode (<see cref="CoopMaxSquadSize"/>), matching Kenshi's base <c>max squad size</c>.
+    /// </summary>
+    public const int DefaultCoopMaxSquadSize = 20;
+
+    /// <summary>
+    /// Default squad count limit in Co-op mode (<see cref="CoopMaxSquads"/>), matching Kenshi's base <c>max squads</c>.
+    /// </summary>
+    public const int DefaultCoopMaxSquads = 10;
+
+    /// <summary>
+    /// Characters each player in a faction adds to that faction's character cap in Clans mode (<c>--characters-per-player</c>; default 10).
+    /// </summary>
+    public int CharactersPerPlayer { get; init; } = DefaultCharactersPerPlayer;
+
+    /// <summary>
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>; default 30).
+    /// </summary>
+    public int CoopMaxFactionSize { get; init; } = DefaultCoopMaxFactionSize;
+
+    /// <summary>
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>; default 20).
+    /// </summary>
+    public int CoopMaxSquadSize { get; init; } = DefaultCoopMaxSquadSize;
+
+    /// <summary>
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>; default 10).
+    /// </summary>
+    public int CoopMaxSquads { get; init; } = DefaultCoopMaxSquads;
+
+    /// <summary>
+    /// Legacy solo character cap kept for binary compatibility; Clans mode uses <see cref="CharactersPerPlayer"/> and Co-op uses
+    /// <see cref="CoopMaxFactionSize"/>.
     /// </summary>
     public int SoloCharacterCap { get; init; } = 12;
 
     /// <summary>
-    /// The most characters a human faction played by several seats (a clan) holds, as <see cref="SoloCharacterCap"/>.
+    /// Legacy clan character cap kept for binary compatibility; Clans mode uses <see cref="CharactersPerPlayer"/> and Co-op uses
+    /// <see cref="CoopMaxFactionSize"/>.
     /// </summary>
     public int ClanCharacterCap { get; init; } = 40;
 
@@ -317,15 +587,50 @@ public sealed record ServerScaling
     public float OfflineSleepSeconds { get; init; } = 300;
 
     /// <summary>
-    /// How long, in game seconds, a character outside every town and its own faction's bases waits before it leaves the world once no player who
-    /// commands its squad is there (<see cref="Population.OfflineDepartures"/>); in a town or a base of its own it leaves at the next look.
+    /// How long, in game seconds, a character stays in the world after combat ends before leaving when no player who commands its squad is
+    /// connected (<see cref="Population.OfflineDepartures"/>); characters out of combat and not threatened leave at once.
     /// </summary>
     public float LogoutSeconds { get; init; } = 60;
 
     /// <summary>
-    /// The character cap of a human faction played by <paramref name="seats"/> seats: the clan's with more than one, else the solo cap.
+    /// Maximum number of factions permitted in a single temporary coalition (<c>--max-coalition-factions</c>); 0 (default) means unlimited.
     /// </summary>
-    public int CharacterCap(int seats) => seats > 1 ? ClanCharacterCap : SoloCharacterCap;
+    public int MaxCoalitionFactions { get; init; }
+
+    /// <summary>
+    /// Duration in simulation seconds of the anti-ninja boss loot claim shield granted to a group dealing more than 50% of a unique boss's
+    /// received damage (<c>--boss-loot-claim-seconds</c>; default 120, 0 disables).
+    /// </summary>
+    public float BossLootClaimSeconds { get; init; } = Population.BossLootClaims.DefaultClaimSeconds;
+
+    /// <summary>
+    /// Allows factions to join ongoing wars without requiring both war leaders to approve under <c>--mutual-war</c>
+    /// (<c>--war-open-reinforcements</c>; default false).
+    /// </summary>
+    public bool WarOpenReinforcements { get; init; }
+
+    /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring { get; init; }
+
+    /// <summary>
+    /// Allows new faction and building names in any script.
+    /// </summary>
+    public bool AllowNonLatinNames { get; init; }
+
+    /// <summary>
+    /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,
+    /// at least one seat).
+    /// </summary>
+    public int CharacterCap(int seats) => Math.Max(1, seats) * CharactersPerPlayer;
+
+    /// <summary>
+    /// The character cap of a human faction under <paramref name="mode"/> with <paramref name="humanSeats"/> human players:
+    /// <see cref="CoopMaxFactionSize"/> in Co-op, or <paramref name="humanSeats"/> (at least 1) times <see cref="CharactersPerPlayer"/> in Clans.
+    /// </summary>
+    public int CharacterCap(Player.PlayerMode mode, int humanSeats) =>
+        mode == Player.PlayerMode.SharedCoop ? CoopMaxFactionSize : Math.Max(1, humanSeats) * CharactersPerPlayer;
 
     #endregion
 }

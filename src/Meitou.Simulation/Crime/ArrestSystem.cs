@@ -52,7 +52,8 @@ public sealed record ArrestSettings
     public float CageSearchRange { get; init; } = AggroSystem.OutdoorSight;
     /// <summary>
     /// Fixes option (Meitou, on by default): an arrest order does not lift its downed target while no cage is free for it or while another
-    /// character of the guard's faction carries it (<see cref="ArrestSystem.LiftHeld"/>, #339). Off: it lifts either way, as the game does.
+    /// character of the guard's faction carries it (<see cref="ArrestSystem.LiftHeld"/>, #339), and no goal lifts a body the character has no goal
+    /// to take anywhere (<see cref="Kidnap.TownGoals.NowhereToTake"/>, #3443). Off: it lifts either way, as the game does.
     /// </summary>
     public bool LiftFix { get; init; } = true;
     /// <summary>
@@ -383,6 +384,21 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     public const int DutyEveryTicks = 15;
 
     /// <summary>
+    /// The slots one job of the status-town pass updates (<see cref="UpdateStatusTowns"/>).
+    /// </summary>
+    const int StatusSlotsPerJob = 64;
+
+    /// <summary>
+    /// The world of the status-town pass under way (null outside it), for its jobs.
+    /// </summary>
+    World? _statusWorld;
+
+    /// <summary>
+    /// The town data of the status-town pass under way (null outside it), for its jobs.
+    /// </summary>
+    PopulationData? _statusData;
+
+    /// <summary>
     /// Registers goal 204 (<see cref="ArrestGoals.Register"/>).
     /// </summary>
     void IDutyGoalOwner.RegisterGoals(DutyGoals goals) => (_goals ??= new ArrestGoals(this)).Register(goals);
@@ -427,15 +443,48 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <summary>
     /// Each living character's status town (<see cref="CharacterCold.StatusTown"/>), written before the status tests as <c>FUN_1405a51e0</c> does
     /// before <c>FUN_1405a4f50</c> (<b>Verified</b>). The original runs it in each character's AI update, at a cadence that is <b>Unknown</b>; here
-    /// on the spotting pass. Without town data nothing changes.
+    /// on the spotting pass. Without town data nothing changes. The slots are updated on the workers
+    /// (<see cref="World.ParallelFor(int, int, Action{int})"/>): a character's town comes from its own place and held town and the towns, gates and
+    /// nests, which nothing writes during the pass, and is written to its own record alone, so the order the slots run in does not show.
     /// </summary>
     void UpdateStatusTowns(World world)
     {
         if (Towns is not { } data) return;
+
+        // The lists the lookup makes when first asked are made here, on the tick thread, so the jobs only read them.
+        _ = data.TownIndex;
+        TownExit.WarmPlayerGates(world, data);
+        _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
+        int player = data.PlayerFactionOf(world);
+        if (player >= 0) _ = data.PlacedSitesOwnedBy(world, player);
+
+        int jobs = (world.Characters.HighWater + StatusSlotsPerJob - 1) / StatusSlotsPerJob;
+        (_statusWorld, _statusData) = (world, data);
+        try
+        {
+            world.ParallelFor(jobs, World.ParallelFromJobs, StatusTownsJob);
+        }
+        finally
+        {
+            (_statusWorld, _statusData) = (null, null);
+        }
+    }
+
+    /// <summary>
+    /// Job <paramref name="job"/> of <see cref="UpdateStatusTowns"/>: the status town of each living character of its slots
+    /// (<see cref="AiSystem.StatusTownNow"/>: a read of <see cref="AiSystem.StatusTownAt"/>, which the parallel think asks too, through
+    /// <see cref="AiSystem.HeldStatusTown"/> and <see cref="Items.ItemOwnership.MayTake"/>).
+    /// </summary>
+    void StatusTownsJob(int job)
+    {
+        var world = _statusWorld!;
+        var data = _statusData!;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { } c)
-                c.StatusTown = AiSystem.StatusTownNow(data, world, s, c);
+        int end = Math.Min((job + 1) * StatusSlotsPerJob, table.HighWater);
+        for (int s = job * StatusSlotsPerJob; s < end; s++)
+        {
+            if (table.Next[s].Alive && table.Cold(s) is { } c) c.StatusTown = AiSystem.StatusTownNow(data, world, s, c);
+        }
     }
 
     /// <summary>
@@ -465,7 +514,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var table = world.Characters;
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.KidnapVictim))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { KidnapVictim: true } c) continue;
 
@@ -502,7 +551,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         if (Towns is null) return;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1 } c) continue;
             if (Kidnap.ObedientSlave.OwnerOf(world, c) is not { } owner)
@@ -543,7 +592,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// The stand-in named by the authoritative slave list, else the saved owner character or Obedient Slave job. These are the same pending
     /// sources that <see cref="Kidnap.CaptiveSystem"/> restores when the owner spawns; no member needs to be spawned to locate its platoon.
     /// </summary>
-    static Platoon? SavedOwnerPlatoon(World world, CharacterCold c)
+    internal static Platoon? SavedOwnerPlatoon(World world, CharacterCold c)
     {
         if (world.Saved is not { } saved) return null;
 
@@ -555,7 +604,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (!hand.IsNull) owner = (hand.C, hand.Cs);
         }
 
-        return owner is { } key && saved.PlatoonIds.TryGetValue(key, out int id) ? world.Platoons.Find(id) : null;
+        return owner is { } key ? saved.PlatoonOf(world, key) : null;
     }
 
     /// <summary>
@@ -635,11 +684,30 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     #region Spotting
 
     /// <summary>
+    /// Reused scratch list for nearby lookers returned by <see cref="World.NextGrid"/> in <see cref="Spot"/>, <see cref="CatchSlave"/> and
+    /// <see cref="ScanSeeThrough"/>.
+    /// </summary>
+    readonly List<int> _nearLookers = [];
+
+    /// <summary>
     /// Whether lookers can tell an escaped prisoner: event 45's test in <c>FUN_140859680</c> (<b>Verified</b>) wants the escaped flag and either
     /// no disguise level at all (status <c>+0x100</c> at 0: any uniform piece hides it, not only a working disguise) or a running blown cooldown
     /// (<c>+0x110</c>).
     /// </summary>
     internal static bool EscapeShows(CharacterCold c) => c.Escaped && (c.RecentlyWanted > 0 || c.DisguiseLevel <= 0);
+
+    /// <summary>
+    /// Collects nearby slots within <paramref name="radius"/> of <paramref name="at"/> from <see cref="World.NextGrid"/> into
+    /// <see cref="_nearLookers"/> in ascending slot order.
+    /// </summary>
+    List<int> NearbyLookers(World world, Vector3 at, float radius)
+    {
+        var list = _nearLookers;
+        list.Clear();
+        world.NextGrid().QueryWithin(at.X, at.Z, radius, ref list, static (int slot, ref List<int> dst) => dst.Add(slot));
+        list.Sort();
+        return list;
+    }
 
     /// <summary>
     /// The spotting pass over the suspects in slot order (<see cref="Spottable"/>, down ones too): slave catching, the recognition meter from the
@@ -653,7 +721,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         float range2 = Settings.SpotRange * Settings.SpotRange;
         // The sight pass fires event 45 itself (Perception.SightCrimes); without it the engine arrests the escapee.
         bool sight = SightSystem.Running(world);
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Player))
         {
             if (!Spottable(world, s)) continue;
             var c = table.Cold(s)!;
@@ -669,8 +737,10 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             bool seen = false;
             int best = -1, escapeGuard = -1, hunter = -1;
             float bestD2 = float.MaxValue, escapeD2 = float.MaxValue, hunterD2 = float.MaxValue;
-            for (int w = 0; w < table.HighWater; w++)
+            var near = NearbyLookers(world, at, Settings.SpotRange);
+            for (int k = 0; k < near.Count; k++)
             {
+                int w = near[k];
                 if (w == s || !next[w].Alive) continue;
                 // An animal looker never recognises (FUN_140856f00 returns at once, economy.md 11.8).
                 if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } wc
@@ -680,13 +750,13 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
                 }
                 float d2 = Vector3.DistanceSquared(next[w].Position, at);
                 if (d2 > range2) continue;
-                int bounty = c.Bounties?.BookedFor(Crimes.Factions.Relations, wc.Faction) is { Claimed: false } e ? e.Amount : 0;
+                int bounty = Crimes.BountyOf(c, wc.Faction);
                 // Any uniform piece hides the bounty, a partial or blown disguise too: FUN_140856f00's bounty branch needs the level at 0, and only
                 // a looker that sees through a working disguise recognises it (Disguise).
                 bool bare = c.DisguiseLevel <= 0;
                 bool spots = bare && bounty > 0 && bounty >= SpotThreshold(wc.NpcClass);
                 bool escapee = awake && !sight && EscapeShows(c) && Crimes.IsPoliceLike(world, wc) && InOwnTown(world, w);
-                bool hunts = bare && HuntsFor(wc, c);
+                bool hunts = bare && HuntsFor(wc, bounty);
 
                 // A looker in combat mode or that regards the target as friendly (slot 126, its love included) neither recognises nor fires
                 // (FUN_140856f00).
@@ -777,8 +847,11 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         bool sight = SightSystem.Running(world);
         int catcher = -1;
         float catcherD2 = float.MaxValue;
-        for (int w = 0; w < table.HighWater; w++)
+        float maxRange = AggroSystem.OutdoorSight * MathF.Max(1, table.MaxVisionRangeMult);
+        var near = NearbyLookers(world, at, maxRange);
+        for (int k = 0; k < near.Count; k++)
         {
+            int w = near[k];
             if (w == s || !next[w].Alive) continue;
             if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true, SlaveState: 0 } wc
                 || wc.Faction != c.SlaveOwner)
@@ -969,7 +1042,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (world.SystemOf<CombatSystem>() is { } combat)
             PlayerOrders.Give(world, g, new OrderEntry(TaskType.MeleeAttack, combat) { Target = target }, queued: false);
 
-        int bounty = table.Cold(t)!.Bounties?.BookedAmount(Crimes.Factions.Relations, gc.Faction) ?? 0;
+        int bounty = Crimes.BountyOf(table.Cold(t)!, gc.Faction);
         Note(world, ArrestEventKind.Attack, guard, target, gc.Faction, bounty);
     }
 
@@ -1080,7 +1153,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             world.PostAbout(table.Cold(t), Loc.Tr("{1} is arresting {2}!", guardName, targetName));
         }
         Note(world, ArrestEventKind.Arrest, arrest.Guard, arrest.Target, arrest.Faction,
-            table.Cold(t)!.Bounties?.BookedAmount(Crimes.Factions.Relations, arrest.Faction) ?? 0);
+            Crimes.BountyOf(table.Cold(t)!, arrest.Faction));
     }
 
     /// <summary>
@@ -1155,7 +1228,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// </summary>
     bool AwayFromHome(World world, Arrest a, int g, CharacterCold gc) =>
         a.Order is { Row: TaskType.LiftPersonSnatchingAllowedInTownOnly } && Towns is { } towns && gc.Carrying != a.Target
-        && !AtHomeTown(towns, world, g, gc);
+        && !AiSystem.AtFactionTown(towns, world, AiSystem.StatusTownNow(towns, world, g, gc), gc.Faction);
 
     /// <summary>
     /// The capture's plan out of a home town: 127 Retreating fast first, the only provider of 95 (docs/game/ai-tasks.md "Arrest and prison rows").
@@ -1174,26 +1247,6 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         a.Time = 0;
         TaskStart.Walk(world, g, squad.HomeCentre, SpeedMode.Run, TaskType.RunAwayHometown, TaskSource.Order);
         return true;
-    }
-
-    /// <summary>
-    /// State 95 isAtHomeTown (<c>FUN_140997fe0</c>, <b>Verified</b>): the character's status town is set and is its faction's or houses a squad of
-    /// its faction (Town vfunc <c>0x2c0</c> <c>FUN_140952060</c>: the town's own faction, else its set of factions <c>+0xe8</c>, which the housing
-    /// <c>FUN_14057f820</c> fills with each housed squad's faction). A player town is nobody else's home; a nest is its own faction's.
-    /// </summary>
-    static bool AtHomeTown(PopulationData towns, World world, int slot, CharacterCold c)
-    {
-        var town = AiSystem.StatusTownNow(towns, world, slot, c);
-        if (town.Nest > 0) return town.Owner(world, towns) == c.Faction;
-
-        int site = town.Site;
-        if (site < 0) return false;
-        if (c.Faction >= 0 && towns.FactionOfSite(site) == c.Faction) return true;
-
-        foreach (var squad in world.Squads.All)
-            if (squad.Faction == c.Faction && squad.Town == site && squad.TownOwn) return true;
-
-        return false;
     }
 
     /// <summary>
@@ -1471,7 +1524,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         var cage = GuardCage(world, g, a);
         if (cage is null) return Drop(world, a, g);
         a.Cage = cage.Id;
-        TaskStart.Walk(world, g, cage.Position, SpeedMode.Free, TaskType.FindCageAndPutIn, TaskSource.Order);
+        var at = FixtureRegistry.CageApproach(world, g, cage);
+        TaskStart.Walk(world, g, at, SpeedMode.Free, TaskType.FindCageAndPutIn, TaskSource.Order);
         return true;
     }
 
@@ -1488,28 +1542,50 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
 
         // His squad's own home, not the bar a bar package has it sitting in: the finder reads the ownerships' home (economy.md 11.7).
         string? home = FixtureRegistry.HomeOf(world, gc);
-        return world.Fixtures.FindCage(world, gc, table.Next[g].Position, home, CageSkip(world, g, self));
+        return world.Fixtures.FindCageAmong(world, gc, table.Next[g].Position, home, Towns, CageInUse(world, g, gc, self));
     }
 
     /// <summary>
-    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them.
+    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them. A cage beyond his town candidates is left out before
+    /// its occupants and doors are read.
     /// </summary>
-    internal bool HasGuardCage(World world, int g, Arrest? self) =>
-        world.Fixtures.AnyCage(world, world.Characters.Cold(g)!, CageSkip(world, g, self));
+    internal bool HasGuardCage(World world, int g, Arrest? self)
+    {
+        var gc = world.Characters.Cold(g)!;
+        return world.Fixtures.AnyCageAmong(world, gc, world.Characters.Next[g].Position, Towns, CageInUse(world, g, gc, self));
+    }
 
     /// <summary>
-    /// The cages the guard's finder leaves out (<see cref="GuardCage"/>): those beyond his town candidates, reserved, ignored or taken by a town
-    /// errand.
+    /// The test of the cages the guard's finder leaves out among his candidates: reserved, ignored or taken by a town errand.
     /// </summary>
-    Func<Fixture, bool> CageSkip(World world, int g, Arrest? self)
+    Func<Fixture, bool> CageInUse(World world, int g, CharacterCold gc, Arrest? self)
     {
-        var table = world.Characters;
-        var gc = table.Cold(g)!;
-        var candidate = Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, table.Next[g].Position) : null;
-        var guard = table.IdOf(g);
-        _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
-        return f => candidate?.Invoke(f) == false || Reserved(world, f, self, gc.SquadId)
-            || gc.IsIgnored(CageKey(f), world.Tick) || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+        var guard = world.Characters.IdOf(g);
+        var duties = TownDuties(world);
+
+        return f =>
+        {
+            if (Reserved(world, f, self, gc.SquadId)) return true;
+            if (Towns is null && gc.IsUnreachable(f.Id, world.Tick)) return true;
+
+            return duties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+        };
+    }
+
+    /// <summary>
+    /// The town duties, resolved on first use.
+    /// </summary>
+    Kidnap.TownDutySystem? TownDuties(World world) => _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
+
+    /// <summary>
+    /// Readies a server's arrest look round on the tick thread (<see cref="ArrestGoals"/>): what its finders resolve or make on first use, the town
+    /// duties, the senses and the cage list.
+    /// </summary>
+    internal void PrepareLookRound(World world)
+    {
+        TownDuties(world);
+        Crimes.Senses(world);
+        _ = world.Fixtures.Cages;
     }
 
     /// <summary>

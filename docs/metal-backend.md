@@ -66,6 +66,28 @@ On Metal the stages have their own binding tables, so the Vulkan scheme (the fra
 bindings at 32, to keep them apart from the vertex stage's) is not needed: the fragment stage's
 bindings start at 0.
 
+### Half precision
+
+A shader marks the values it may compute in 16 bits with `HALF` (a local, a parameter or a return type: `HALF vec3 colour`). The compiler
+defines it as `mediump` on Metal (`ShaderCompileOptions.HalfPrecision`) and as nothing on Vulkan, whose SPIR-V is then the same as without
+the mark. glslang decorates a `mediump` value, and every operation whose operands are all `mediump` or constants, `RelaxedPrecision`; an
+operation with an unmarked operand stays 32-bit, so the 16-bit set is exactly what is marked (an unmarked value converts on assignment).
+spirv-cross ignores the decoration (it writes `float`). `RelaxedToHalf` runs SPIRV-Tools' `--eliminate-local-single-store`,
+`--eliminate-local-multi-store` and `--convert-relaxed-to-half` (the optimizer in the shipped shaderc library) on the module straight from
+shaderc, which makes the relaxed values `half` in the MSL. A module without the mark is not touched. **Verified**: the SPIR-V and the MSL
+of a test shader compiled both ways, and the Meitou water's MSL.
+
+- Mark only values that tolerate 16 bits (an 11-bit significand, at most 65504): colours, light terms, weights, blend factors, foam
+  patterns. Never world positions or distances, depths, texture coordinates, times and phases, noise inputs, shadow coordinates, normals
+  that feed a sharp specular, or a specular term that can exceed 65504 (a GGX peak at gloss 1).
+- Never mark interface variables or uniforms (`InterfaceLocations` and the native port parse their declarations).
+- The optimizer takes the module before the backend's binding patches (`SpirvPatch`): a patched module uses a type before its definition,
+  which SPIRV-Tools does not take.
+- **Observed** (Apple M6, High, 1920x1080, the bench's sea, coast and lake views, two interleaved pairs each): the Meitou water's colour,
+  light, weight and foam values marked (`WaterRenderer`) took its stage from 9.14 / 7.85 / 5.69 ms to 8.90 / 7.62 / 5.52 and the frame
+  0.2 ms down at sea and lake. Marking the shared sky, haze and shadow-filter helpers too took the water stage another 0.1 ms down and the
+  terrain stage 0.08 ms up (the frame unchanged), so they are not marked.
+
 **Observed**, macOS Metal with `Haircut08-hobo`: the shaded, depth-tested editor loses hair layers while an unlit mask agrees with native Kenshi 1.0.68 D3D11.
 Writing the unchanged `gl_FragCoord.z` to `gl_FragDepth` restores 98.9% mask overlap at matched cameras, with depth testing and writes enabled;
 the source alpha in mip levels 0–3, channel selection, threshold and bone transforms agree. `MetalShaders.DiscardNeedsLateDepth` requests this output
@@ -197,7 +219,10 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   description's is applied at bind, as clamps), `MetalUploads` (a batch is its own command buffer:
   blit copies from a shared staging ring, committed in order before the frame's own; `IGpuUploads.Scope` lets the render thread's batches
   share one command buffer, which `WorldTextureCache.Pump` uses: a queue holds 64 command buffers and `commandBuffer` blocks while it is full, so
-  one per 512 KB texture slab stalled the render thread 8-17 ms **Observed** 2026-11-13, M6, outstanding 59-107 at each stall). A batch's staging
+  one per 512 KB texture slab stalled the render thread 8-17 ms **Observed** 2026-11-13, M6, outstanding 59-107 at each stall). The foliage's
+  grass page writes, upload steps and GPU-cull group records share one each the same way (`FoliageRenderer.UpdateGrassPages`,
+  `RunUploadSteps`, `PlaceWorkGroups`): a batch per page or group held the render thread 16-53 ms on a zone change, and with the scopes the
+  `shark-flyby` High run has 3 frames over 33 ms where it had 19-23 (**Observed** 2026-12-17, M6, full screen, two runs each). A batch's staging
   is freed once its command has completed: at each frame's start and whenever 64 MB more has been retired (`RetiredSweepBytes`). With the frame
   start alone, the first frame's object and foliage settles left 2,016 completed staging buffers (1.86 GB) held for about 6 s on the title scene,
   the device allocation reached 92% of a 5120 MB budget and the guard clamped the ranges to x0.36, recovering over about 30 s (**Observed**,
@@ -208,7 +233,8 @@ operation a later pass needs first throws (`InvalidOperationException` naming it
   `pixelFormatView` usage, so Metal may compress it losslessly: its views are the base image), views (`NewTextureView`),
   buffers (shared `MTLBuffer`s), persistent sets (the layout and bindings recorded; the command list binds them out with
   dynamic offsets). A pass attachment is stored unless nothing reads it afterwards: the GI albedo target (the GI resolve is
-  not on Metal) and the reflection's multisampled depth are `DontCare`.
+  not on Metal) and a multisampled depth no pass samples are `DontCare` (`MetalContext.StoreActionFor`). The reflection's multisampled depth
+  is sampled by its fog volume pass and stored ([water](render-water.md) "Shading and reflection").
 - The frame loop and the present are the context's (as `GpuContext.BeginFrame`/`EndFrame` are the
   Vulkan display's): the renderers draw into an offscreen Rgba8 backbuffer (the engine's format, as
   `VulkanPresenter` has), and the present is a **flipped copy into the drawable** - Metal's blit
@@ -344,6 +370,20 @@ ending the compute and blit encoders is the seam: a command buffer orders its en
 silicon tracks the hazards inside one. <code>FillBuffer</code> clears only (Metal fills with one
 byte; no caller asks for another value). Verified with an 8x8 dispatch into an RGBA8UI storage
 image through set 0's argument buffer, read back as (2, 3, 99, 255).
+
+A compute program whose set 0 has a combined image sampler keeps that set as plain bindings
+(`MetalProgram.PlainBindings`): this spirv-cross fails on a combined sampler in an argument buffer
+("could not compile the module: nullptr", in a fragment stage too), so the translation
+(`MetalShaderLayout.TranslateCompute`) picks the form from the module's reflection and `BindProgramResources` binds each texture and buffer on
+the encoder at its binding's index, a sampler at its dense slot (`MslTranslator.DenseSamplers`). A
+kernel written for Vulkan with `sampler2D` inputs therefore needs no Metal variant. Plain bindings
+live in Metal's fixed tables: a texture or buffer binding past 30, a buffer on the push constants'
+index (30) or the bindless table's (28), or more than 16 samplers throws when the program is made.
+`MetalComputeKernelTests` translates every kernel the game keeps as a static string, on every
+platform: the translation (`MslTranslator`, `MetalShaderLayout`) uses no Metal API and is compiled
+where the rest of the backend is left out. **Verified**
+with the puddle hollow kernel (two `sampler2D` heights, one R16 storage image) in forced swamp
+rain: the table is written and the puddles lie in the hollows.
 
 **Shadows (step 4's first slice).** The seam now carries the host-pass handoff and the device capabilities
 the shadow pass needs (`BeginHostPass`/`SetPassViewport`/`EndHostPass`, `DepthClamp`, `RecordsSecondaries`), so
@@ -511,11 +551,11 @@ the hover outline, move marker and navmesh debug overlay (Shift+F11).
 `MetalGameLoop` (`Host/MetalGameLoop.cs`) is now a playable loop: WASD/arrows, Q/E, wheel and middle-drag
 move the strategy camera; edge scrolling, left click/box select, right-click move orders and the HUD keys work;
 Ctrl+/ writes one frame's Metal capture (`.gputrace`), Alt+Enter toggles full screen. The view keys are the Controls page's bindings, as on Vulkan:
-`ToggleInterface` (F7) hides the interface, `Screenshot` (F8, Print Screen) saves the picture as `_screens/screenshot_<n>.png`
+`ToggleInterface` (F7) hides the interface, `Screenshot` (F8, Print Screen) saves the picture to `Pictures/Meitou` (falling back to `_screens/screenshot_<n>.png`)
 ([ui-input](game/ui-input.md) "Screenshots"), `ToggleStats` (F11) lists the frame, `CycleProfiler` (F12) cycles the profiler chart (gpu, cpu, off;
 [metal-performance-memory](metal-performance-memory.md#metal-profiler)), `ToggleFps` (unbound; Shift+F9) the fps counter. Insert or Ctrl+` opens the dev console ([ui-input](game/ui-input.md)
 "Dev console"), and the F10 menu's Tools rows open the pick & collision inspector's menu (its hulls drawn by the shared frame) and the interior
-editor. The agent control channel (`--control-dir`, `--exec`, `--screenshot-after`, `screenshot`, `state`, `hud`) is polled each frame; its `mouse`
+editor. The agent control channel (`--control-port`, `--exec`, `--screenshot-after`, `screenshot`, `state`, `hud`) is polled each frame; its `mouse`
 and `click` need the window's pointer path and are not done. The window, full screen and the main thread's duty to its events: [The window on macOS](#the-window-on-macos).
 The shared settings menu is now wired on Metal too (F10; Display, Graphics, Interface, Controls, Advanced and Audio),
 including the MetalFX preset (which owns the render scale), VSync, frame limit and full screen, persisted in
@@ -523,7 +563,7 @@ including the MetalFX preset (which owns the render scale), VSync, frame limit a
 minimised) is no longer paced by AppKit, display sync on as well, so the frame rate ran unbounded. `MetalDisplay.InBackground`
 (`isKeyWindow`, `occlusionState`) detects it and `BackgroundPacing` sets the loop's pace then: 30 fps without vsync (the frame limit when
 lower), with vsync a whole number of refreshes nearest 30 (60 Hz: 30, 120 Hz: 30, 144 Hz: 28.8; the screen's `maximumFramesPerSecond`).
-Stills and `--play-bench` keep their normal pacing. The frontend shell is in: the staged Meitou title (or the faithful title image), New Game with the
+Stills and benchmarks keep their normal pacing ([Present pacing](#present-pacing)). The frontend shell is in: the staged Meitou title (or the faithful title image), New Game with the
 start chooser, save/load slots and confirmations, the in-game Esc menu, the loading screen and sky transitions, and the
 audio system (main theme, interface sounds, ambience, music and world emitters, with the saved volume sliders).
 Photo mode (P, [viewer](viewer.md#photo-mode)) runs on the shared `PhotoMode`, wired in `MetalGameLoop`'s `Photo mode` region and its
@@ -657,8 +697,7 @@ Keep `RecordsSecondaries` false: Metal records inline into one list.
 2. **Fog volumes and light shafts.** The **fog volumes are now drawn on Metal** by `PostComposite` over the scene
    (`uFogVolumeData`, `uFogVolumeEye` and `uFogVolumeInfo` are published by `FogVolumes`). SSAO, FXAA, the heat haze
    and the light shafts (`LightShaftShaders` inject/integrate/scatter/apply) run there too. The shafts' integrate and
-   scatter run as the compute scan (`ScanImages`: no samplers, which spirv-cross cannot put in a compute argument buffer; the
-   sky's ambient term from a 1 x 1 fragment pass, `ScanSky`). Still to do: the fog-rate target
+   scatter run as the compute scan (`Scan`, the Vulkan chain's kernel, its set 0 as plain bindings). Still to do: the fog-rate target
    (`FogRateImage`), which the shafts and the volumetric fog read. Metal has no fragment-shading-rate
    attachment, so the FogRate path stays Vulkan-only unless a non-VRS fallback is added.
 3. **The HiZ pyramid and the GPU culls** (`HizPyramid`, `FoliageGpuCull`, `FoliageGrassGpu`): `FoliageGpuCull`
@@ -669,14 +708,16 @@ Keep `RecordsSecondaries` false: Metal records inline into one list.
 
 ### 3. Water (plan step 6)
 
-**Meitou water is on Metal:** `WaterRenderer` takes `IGpuContext`; `OceanWaves`, `ShoreField` and the shared
+**Meitou water is on Metal:** `WaterRenderer` takes `IGpuContext`; `WindWaveMaps`, `ShoreField` and the shared
 `ReflectionPass` are seam-neutral. Water uses the native model on both backends: its own `WaterConstants` block (set 2)
 and the bindless table for the atmosphere, heights, biome maps, ocean/shore/river fields, reflection and refraction.
 There are no direct fragment samplers, so the full shared `AtmosphereShaders.Functions` path is compiled; foam reads
 `kenshiShadow` and the cloud-shadow tile. The reflection pass draws the mirrored sky, terrain, characters, objects and
 foliage with the same 4x (device-capped) MSAA colour+depth targets and colour resolve as Vulkan; `--reflection-samples 1`
-disables the path for an A/B. Refraction uses the shared half-res scene copy into a colour+sampled target; the faithful
-surface remains the fallback when the Meitou switch is off. Swamp and desert water were accepted on 2026-10-24 (MEP-5).
+disables the path for an A/B. Refraction uses the shared half-res scene copy into a colour+sampled target. Both waters are made on
+both backends and the panel has the `water` switch's row, so the Faithful look and the Low tier draw the game's flat water and the
+switch changes it while the game runs (**Observed**, an M6, a new game looking at the sea: the row off, the Faithful look picked in the
+settings window, and a start at Low each drew the flat water; the row on drew the waves again). Swamp and desert water were accepted on 2026-10-24 (MEP-5).
 
 ### 4. Characters and skinning (plan step 7)
 
@@ -1042,6 +1083,27 @@ screen after 50 ms and in its Space 0.6 s later; the loading screen's first fram
 1.45 s (inside the first game frame's draw), every loading step under 0.9 s. The start's objects and foliage settle for 5.8 s under
 about 150 loading frames; the first game frame then takes about 2.5 s under the still loading screen. Before rule 5's ticks the first game frame held the thread
 for 9.7 s, and before rule 1 full screen was entered only once the game loop ran, from a wait that handled no events for 2 s.
+
+### Present pacing
+
+A window's compositor takes one of the layer's three drawables a refresh, with display sync off too, so a loop that presents every frame waits in
+`nextDrawable` and runs at the refresh rate; only a full-screen window the system scans out directly is free of it, and it loses that while a
+notification or another overlay is on screen. `MetalDisplay.PresentPeriod` spaces the presents instead: a frame that comes sooner is drawn and not
+presented, and takes no drawable. A benchmark sets it (`MetalGameLoop.PresentPeriod`, `BackgroundPacing.BenchmarkPresentPeriod`): one present a
+refresh in front, 20 a second while the window is not in front. Play presents every frame as before.
+**Observed** (M6, a 60 Hz screen, the `shark-flyby` benchmark, vsync off): at Low a background window ran at 60.0 fps presenting every frame
+and at 182 with the pacing, a window in front and full screen at 185; at High full screen 56.7 fps and a background window 54 to 55, where a
+full-screen run that had lost the direct scan-out sat at 16.7 ms a frame through its lighter half. Two drawables instead of three also lift the
+cap (161 fps at Low) but left 46 to 71 frames over 33 ms a run at High against 1 to 3.
+
+### Headless
+
+`--headless` on Metal is the game loop with its window never shown: the window is made hidden and sized so that its picture is `--size` in pixels
+(`MetalDisplay.SizeInPixels`: a Retina screen has 2 pixels a point), no frame is presented (`PresentPeriod` infinite: a hidden window's layer
+gives no drawable, and asking waits a second), vsync is off, the frame limit is 30 unless `--fps-limit` gives one (0: none) and the background
+pacing does not apply. The pointer is the control channel's (`mouse`, `click`), screenshots are the loop's own picture, and there is no sound. The
+app still has its Dock icon. **Observed** (M6, a new game, `--size` default): the log's window 960x540 points and 1920x1080 pixels, a
+screenshot of 1920x1080, `mouse` and `click` answered, 30 fps, and 90 fps with `--fps-limit 0` at 3840x2160; the `shark-flyby` benchmark at Low 183 fps.
 
 ## Constraints
 

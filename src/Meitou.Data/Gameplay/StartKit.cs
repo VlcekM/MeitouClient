@@ -25,6 +25,18 @@ public sealed record StartKit
     public string? Race { get; init; }
 
     /// <summary>
+    /// The ANIMAL_CHARACTER record the character is made of in place of the start's CHARACTER (its race, stats and natural weapon are the animal's);
+    /// null makes a person. An animal wears only <see cref="Backpack"/>: <see cref="Race"/>, the weapons, crossbow and clothing are not read.
+    /// </summary>
+    public string? Animal { get; init; }
+
+    /// <summary>
+    /// The age <see cref="Animal"/> is made at (its stats multiplier and size, docs/game/animals.md "Ageing"; one of
+    /// <see cref="Bodies.AnimalData.NamedAges"/>), from which it grows as any animal does; null makes it an adult (age 1). Not read for a person.
+    /// </summary>
+    public float? AnimalAge { get; init; }
+
+    /// <summary>
     /// The starting level applied to all record stats (1 to 100); null keeps the rolled stats.
     /// </summary>
     public int? StatLevel { get; init; }
@@ -65,13 +77,27 @@ public sealed record StartKit
     public string? Backpack { get; init; }
 
     /// <summary>
+    /// The supplies put into the character's inventory after spawning, on top of what it was rolled with; what finds no room drops at its feet.
+    /// </summary>
+    public IReadOnlyList<StartSupply> Supplies { get; init; } = [];
+
+    /// <summary>
+    /// The limbs made otherwise than rolled, by limb slot (0 left arm, 1 right arm, 2 left leg, 3 right leg): the prosthetic LIMB_REPLACEMENT record
+    /// fitted there, or null for a missing limb (a stump); a slot left out keeps the rolled limb. An animal's limbs are not read.
+    /// </summary>
+    public IReadOnlyDictionary<int, string?>? Limbs { get; init; }
+
+    /// <summary>
     /// Whether the kit changes nothing.
     /// </summary>
     public bool IsEmpty => Race is null
+        && Animal is null
         && !HasStats
         && Weapon is null
         && Sidearm is null
         && Crossbow is null
         && Clothing.Count == 0
-        && Backpack is null;
+        && Backpack is null
+        && Supplies.Count == 0
+        && Limbs is not { Count: > 0 };
 }

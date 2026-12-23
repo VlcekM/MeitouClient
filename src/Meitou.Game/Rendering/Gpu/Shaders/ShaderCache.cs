@@ -34,12 +34,17 @@ static class ShaderCache
         }
 
         Add("v" + version);
-        Add($"reversed={o.DepthReversed};vb={o.VertexBindingBase};fb={o.FragmentBindingBase};demote={o.DemoteDiscard}");
+        Add($"reversed={o.DepthReversed};vb={o.VertexBindingBase};fb={o.FragmentBindingBase};demote={o.DemoteDiscard}" + (o.HalfPrecision ? ";half" : ""));
         Add(vertex);
         Add(fragment);
         sha.TransformFinalBlock([], 0, 0);
         return Convert.ToHexString(sha.Hash!);
     }
+
+    /// <summary>
+    /// Whether a cache file for <paramref name="key"/> exists in <paramref name="directory"/> (fast stat check for precompilation skipping).
+    /// </summary>
+    public static bool HasFile(string directory, string key) => File.Exists(Path.Combine(directory, key + ".spvpair"));
 
     /// <summary>
     /// Both stages' SPIR-V from the cache file of <paramref name="key"/>, when it exists with the right magic, version, hash and SPIR-V headers.

@@ -195,6 +195,16 @@ public sealed class ReplicaLink : IDisposable
     public event Action<ChatRefusal>? ChatRefused;
 
     /// <summary>
+    /// Raised on the pumping thread for each proximity voice frame relayed by the server (docs/replication.md "Proximity voice chat").
+    /// </summary>
+    public event Action<VoicePacket>? VoiceReceived;
+
+    /// <summary>
+    /// Raised on the pumping thread for each moderator's warning the server shows this player (docs/replication.md "Moderation").
+    /// </summary>
+    public event Action<HostWarning>? WarningReceived;
+
+    /// <summary>
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
@@ -214,6 +224,16 @@ public sealed class ReplicaLink : IDisposable
     /// <see cref="Motd"/>'s value.
     /// </summary>
     string? _motd;
+
+    /// <summary>
+    /// The server's join rules (<see cref="ServerMessage.ServerRules"/>) when configured; null otherwise.
+    /// </summary>
+    public ServerRulesPayload? ServerRules => Volatile.Read(ref _serverRules);
+
+    /// <summary>
+    /// <see cref="ServerRules"/>'s value.
+    /// </summary>
+    ServerRulesPayload? _serverRules;
 
     /// <summary>
     /// Frames applied.
@@ -345,6 +365,15 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Motd:
                     Volatile.Write(ref _motd, _reader.ReadString());
+                    return false;
+                case ServerMessage.Voice:
+                    VoiceReceived?.Invoke(HubProtocol.ReadServerVoice(_reader));
+                    return false;
+                case ServerMessage.Warning:
+                    WarningReceived?.Invoke(HubProtocol.ReadWarning(_reader));
+                    return false;
+                case ServerMessage.ServerRules:
+                    Volatile.Write(ref _serverRules, HubProtocol.ReadServerRules(_reader));
                     return false;
                 default:
                     return false;
@@ -486,8 +515,8 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// Asks the server to carry out a host request (the server refuses a moderation request unless <see cref="IsAdmin"/>, any other unless
-    /// <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
+    /// Asks the server to carry out a host request (the server refuses a moderation request unless <see cref="IsAdmin"/>, a feedback save unless
+    /// the player is seated, any other unless <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text)
     {
@@ -510,6 +539,22 @@ public sealed class ReplicaLink : IDisposable
             _writer.Reset();
             HubProtocol.WriteChat(_writer, channel, text);
             return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Sends a proximity voice frame unreliably (where the transport supports it): <paramref name="sequence"/> and Opus <paramref name="payload"/>
+    /// (empty marks end of speech).
+    /// </summary>
+    public bool SendVoice(ushort sequence, ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length > HubProtocol.MaxVoiceFrameBytes) return false;
+
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteClientVoice(_writer, sequence, payload);
+            return _connection.TrySendUnreliable(_writer.Written);
         }
     }
 
@@ -575,6 +620,32 @@ public sealed class ReplicaLink : IDisposable
     /// Asks the server for every stream's keyframe.
     /// </summary>
     public bool RequestResync() => SendBare(ClientMessage.Resync);
+
+    /// <summary>
+    /// Tells the server the player confirmed the warning <paramref name="id"/> (<see cref="WarningReceived"/>).
+    /// </summary>
+    public bool SendWarningSeen(long id)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteWarningSeen(_writer, id);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Tells the server the player accepted the server's join rules matching <paramref name="hash"/> (<see cref="ServerRules"/>).
+    /// </summary>
+    public bool SendRulesAccepted(string hash)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteRulesAccepted(_writer, hash);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
 
     /// <summary>
     /// Sends a message of <paramref name="kind"/> with no fields.

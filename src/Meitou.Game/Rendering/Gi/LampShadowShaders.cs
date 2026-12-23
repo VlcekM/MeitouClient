@@ -27,14 +27,55 @@ static class LampShadowShaders
     public const int MaxCells = 16384;
 
     /// <summary>
+    /// Unpacks a non-skin character's gloss and metal specular colour from the surface target (<see cref="Characters.CharacterShaders"/>): bits
+    /// 28-31 of <c>w</c> are 0 on non-skin characters (skin keeps <c>w[20..31]</c>), gloss is 5 bits (<c>z[28..31]</c> + <c>w[27]</c>, 1..31 -> 0..1;
+    /// 0 none), and metal specular colour is 6 bits per channel (<c>z[16..21]</c>, <c>z[22..27]</c>, <c>w[21..26]</c>, sqrt-encoded; 0 dielectric).
+    /// </summary>
+    const string BodySurface = """
+        float lampBodyGloss(uvec4 surface)
+        {
+            if ((surface.w & 524288u) == 0u || (surface.w >> 28) != 0u) return -1.0;
+            uint g = (surface.z >> 28) | (((surface.w >> 27) & 1u) << 4);
+            return g == 0u ? -1.0 : float(g - 1u) / 30.0;
+        }
+        vec3 lampBodySpecular(uvec4 surface)
+        {
+            if ((surface.w & 524288u) == 0u || (surface.w >> 28) != 0u) return vec3(0.04);
+            uvec3 s = uvec3((surface.z >> 16) & 63u, (surface.z >> 22) & 63u, (surface.w >> 21) & 63u);
+            if ((s.r | s.g | s.b) == 0u) return vec3(0.04);
+            vec3 c = vec3(s) / 63.0;
+            return c * c;
+        }
+        vec3 lampSpecularOf(uvec4 surface) { return (surface.w & 524288u) != 0u ? lampBodySpecular(surface) : storedSpecular(surface); }
+
+        """;
+
+    /// <summary>
     /// World units: what a ray leaves out before the lamp, for its fixture (KenshiNative's near-skip), (the penumbra's radius is the lamp's own,
     /// LampTiles.SourceRadius).
     /// </summary>
     const string Constants = """
         const float LAMP_NEAR_SKIP = 15.0;
         const float LAMP_MIN_BIAS = 0.5;
+        // Linear lighting's tuned lamps (uLampLinear, docs/render-lights.md "Linear lighting"): a lamp's light is raised to the response with the share
+        // of it that reaches (LampShaders.lampLight), so the share f the still world lets through gives f^p of it, and a blocked share b takes 1 - (1 - b)^p.
+        float lampTuned(float f) { return uLampLinear > 0.0 ? pow(clamp(f, 0.0, 1.0), uLampLinear) : f; }
+        float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
+        // The lamps' model lampLight is called with (LampShaders' lampModel): the game's lamps, or linear and tuned.
+        vec4 lampKernelModel() { return vec4(uLampNorm, uLampLinear > 0.0 ? 1.0 : 0.0, uLampLinear, 0.0); }
+        // The surface target's bits of a receiver: a fragment the resolve lights (bit 8), or a character (bit 19, AtmosphereShaders' kenshiLight).
+        #define LAMP_RECEIVER 524544u
+        // Hair: bit 21 of what is no character receiver and no metal (CharacterShaders). Grass and foliage: bit 22 of the same (kenshiLight).
+        bool lampHairOf(uvec4 surface) { return (surface.w & 268959744u) == 0u && (surface.w & 2097152u) != 0u; }
+        bool lampPlantOf(uvec4 surface) { return (surface.w & 271056896u) == 0u && (surface.w & 4194304u) != 0u; }
+        bool lampReceives(uvec4 surface) { return (surface.w & LAMP_RECEIVER) != 0u || lampHairOf(surface) || lampPlantOf(surface); }
+        // The roughness squared a highlight is made with (kenshiLight), of a stored gloss.
+        float lampRoughness(float gloss) { float roughness = 1.0 - gloss * 0.99; return roughness * roughness; }
+        float storedGloss(uvec4 surface);
+        float lampBodyGloss(uvec4 surface);
+        float lampGlossOf(uvec4 surface) { return (surface.w & 524288u) != 0u ? lampBodyGloss(surface) : lampPlantOf(surface) ? float((surface.w >> 23) & 31u) / 31.0 : storedGloss(surface); }
 
-        """;
+        """ + GiResolveShaders.StoredGloss + BodySurface;
 
     /// <summary>
     /// A character's skin takes a lamp as the colour pass gave it (<c>CharacterShaders.lampSkinDiffuse</c>, <c>LAMP_SKIN</c>): N.L and the band the
@@ -86,24 +127,13 @@ static class LampShadowShaders
         float pickSeen[LAMP_SLOTS];   // how much of the lamp the still world lets through (its tile; 1 without tiles)
         int picked = 0;
 
-        float lampAttenuation(float d, float radius);
-
         vec3 rankPlane;   // the drawn surface's plane at the pixel (lampPlane)
 
         // Ranks a lamp reaching the point by its light on the drawn plane (attenuation, cone, the plane's turn): not the shading normal, whose bumps would change which lamps a pixel traces,
         // the neighbouring pixels' slots would then hold other lamps and the filter would draw their borders along the ripples.
-        void lampRank(int lamp, vec3 l, float d, float radius)
+        void lampRank(int lamp, vec3 l, float d, vec3 colour, float shape, uint emitter)
         {
-            vec4 c = texelFetch(uLightData, ivec2(1, lamp), 0);
-            vec4 s2 = texelFetch(uLightData, ivec2(3, lamp), 0);
-            float weight = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) * lampAttenuation(d, radius) * max(dot(rankPlane, l), 0.02);
-            if (c.w > 0.5)
-            {
-                vec4 s = texelFetch(uLightData, ivec2(2, lamp), 0);
-                float cosAngle = dot(s.xyz, -l);
-                if (cosAngle <= s.w) return;
-                weight *= s2.x - s.w < 1e-5 ? 1.0 : clamp(pow(clamp((cosAngle - s.w) / (s2.x - s.w), 0.0, 1.0), s2.y), 0.0, 1.0);
-            }
+            float weight = dot(colour, vec3(0.2126, 0.7152, 0.0722)) * shape * max(dot(rankPlane, l), 0.02);
             if (weight <= 0.0) return;
             // What the still world took is already off the drawn light (the tiles, in lampLight): only what is left can be taken again, and a lamp blocked here needs no slot.
             float seen = lampTileVisibility(lamp, l * d, d, rankPlane);
@@ -125,7 +155,7 @@ static class LampShadowShaders
                 pickSeen[at] = pickSeen[at - 1];
             }
             pickLamp[at] = lamp;
-            pickEmitter[at] = uint(s2.w);
+            pickEmitter[at] = emitter;
             pickWeight[at] = weight;
             pickLight[at] = vec3(0.0);
             pickSeen[at] = seen;
@@ -134,10 +164,10 @@ static class LampShadowShaders
         float lampNote(int lamp, vec3 light)
         {
             for (int i = 0; i < picked; i++)
-                if (pickLamp[i] == lamp) pickLight[i] = light * pickSeen[i];
+                if (pickLamp[i] == lamp) pickLight[i] = light * lampTuned(pickSeen[i]);
             return 1.0;
         }
-        #define LAMP_RANK(lamp, l, d, radius) lampRank(lamp, l, d, radius)
+        #define LAMP_RANK lampRank
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampNote(lamp, radiance * diffuseNl)
 
         """;
@@ -147,8 +177,6 @@ static class LampShadowShaders
     /// about a decimetre, so its shadows are near hard.
     /// </summary>
     static readonly string BlockerRays = $$"""
-        // The surface target's bits of a receiver: a fragment the resolve lights (bit 8), or a character (bit 19, AtmosphereShaders' kenshiLight).
-        #define LAMP_RECEIVER 524544u
         // How far along the ray its blocker is (0: nothing between the surface and the lamp). Ends short of the lamp (its fixture) and at its reach; a lamp's owner is passed through.
         float lampSkip = LAMP_NEAR_SKIP;   // what a ray leaves out before the lamp
         // What a ray to a lamp leaves out before it, as its tile does (LampTiles.SkipOf): the housing of a lamp with an emitter is passed by name, so only
@@ -161,18 +189,26 @@ static class LampShadowShaders
         bool lampBody = false;
         // The receiver is something worn (bit 20 of a character's pixel that is no skin): a thin shell, not a body.
         bool lampWorn = false;
-        // The receiver is hair (bit 21 of what is no character receiver and no metal, CharacterShaders): its ray starts LAMP_HAIR_LIFT towards the lamp,
+        // The receiver is hair (lampHairOf): its ray starts LAMP_HAIR_LIFT towards the lamp,
         // off its own card, and passes every hair card on its way (lampBlocker): its cards shadow each other into black. Lifted past them instead
         // (1.5 units), the ray also started past a hat's brim or a hood's edge a hand's breadth over a beard, which then glowed in a shadowed face.
         const float LAMP_HAIR_LIFT = 0.15;
         bool lampHair = false;
-        bool lampHairOf(uvec4 surface) { return (surface.w & 524288u) == 0u && (surface.w & 268435456u) == 0u && (surface.w & 2097152u) != 0u; }
         vec3 lampLift(vec3 from, vec3 target) { return lampHair ? from + normalize(target - from) * LAMP_HAIR_LIFT : from; }
+        // The receiver is a plant (lampPlantOf): its rays pass all grass and foliage, whose cards would shadow each other and themselves.
+        bool lampPlant = false;
+        // The lamp's rays see the grass; off (lostAt: a lamp past LampShadowPass.GrassLampReach of the eye beyond its reach), they pass it.
+        bool lampGrass = true;
         // The receiver's point (relative to the scene's origin), the plane it drew and a pixel's width there, for a character's rays.
         vec3 lampAt = vec3(0.0), lampSide = vec3(0.0, 1.0, 0.0);
         float lampPixel = 0.0;
+        // The share of the lamp's light the last ray's blockers take (lampBlocker): 1 behind a solid one, what grass and leaves cover of the pixel's footprint.
+        float lampTaken = 0.0;
         float lampBlocker(vec3 from, vec3 target, float reach, uint emitter)
         {
+            lampTaken = 1.0;
+            uint mask = uint(uRayMask.x) & (lampPlant ? {{~(TracedSunShaders.Foliage | TracedSunShaders.SmallFoliage | TracedSunShaders.Grass) & 255}}u : 255u);
+            if (!lampGrass) mask &= {{~TracedSunShaders.Grass & 255}}u;
             float tMin = 0.0;
             if (lampBody)
             {
@@ -206,21 +242,36 @@ static class LampShadowShaders
             vec3 ray = target - from;
             float d = length(ray), tMax = min(d - lampSkip, reach);
             if (tMax <= tMin) return 0.0;
+
+            // The footprint on the receiver of the pixels a ray stands for, its two sides' mean where the eye grazes it.
+            float width = LAMP_RAY_PIXELS * lampPixel / sqrt(max(abs(dot(lampSide, normalize(lampAt + uOrigin - uGiEye))), 0.1));
+            float left = 1.0, nearest = 0.0;
             uint flags = gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT;
             if (emitter != 0u || lampHair) flags |= gl_RayFlagsNoOpaqueEXT;
             rayQueryEXT shadow;
             // With the tiles what moves alone (TracedSunShaders.LampMovers), the still world is in the tiles; without them everything the scene holds (TracedSunShaders.LampMask).
-            rayQueryInitializeEXT(shadow, uScene, flags, uint(uRayMask.x), from, tMin, ray / d, tMax);
+            rayQueryInitializeEXT(shadow, uScene, flags, mask, from, tMin, ray / d, tMax);
             while (rayQueryProceedEXT(shadow))
             {
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(shadow, false) + rayQueryGetIntersectionGeometryIndexEXT(shadow, false);
                 // Hair's ray passes the hair cards (a character's record whose tint has no alpha, CharacterRenderer.AddRayPart).
                 if (lampHair && geometries[record].kind == {{GeometryRecord.Character}}u && (geometries[record].charTint >> 24) == 0u) continue;
-                if ((emitter == 0u || geometries[record].emitter != emitter) && casterKept(record,
-                    rayQueryGetIntersectionPrimitiveIndexEXT(shadow, false), rayQueryGetIntersectionBarycentricsEXT(shadow, false), 2.0))
-                    rayQueryConfirmIntersectionEXT(shadow);
+                // Parts hidden by the floor view (interior bit 1: upper-floor beams, cut-away roofs/shells) must not cast shadows onto drawn surfaces.
+                if ((geometries[record].interior & 2u) != 0u) continue;
+                if (emitter != 0u && geometries[record].emitter == emitter) continue;
+
+                // The footprint narrows towards the lamp: what lies there is seen larger in its shadow.
+                float t = rayQueryGetIntersectionTEXT(shadow, false), scale = length(rayQueryGetIntersectionObjectToWorldEXT(shadow, false)[0]);
+                float share = casterShare(record, rayQueryGetIntersectionPrimitiveIndexEXT(shadow, false), rayQueryGetIntersectionBarycentricsEXT(shadow, false),
+                    scale, width * (1.0 - t / d), 2.0);
+                if (share <= 0.0) continue;
+                left *= 1.0 - share;
+                nearest = nearest > 0.0 ? min(nearest, t) : t;
+                if (left <= {{TracedSunShaders.GrassTransmitFloorText}}) rayQueryConfirmIntersectionEXT(shadow);
             }
-            return rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT ? 0.0 : max(rayQueryGetIntersectionTEXT(shadow, true), 1e-3);
+            if (rayQueryGetIntersectionTypeEXT(shadow, true) != gl_RayQueryCommittedIntersectionNoneEXT) return max(rayQueryGetIntersectionTEXT(shadow, true), 1e-3);
+            lampTaken = 1.0 - left;
+            return nearest > 0.0 ? max(nearest, 1e-3) : 0.0;
         }
         // The drawn triangle's plane from the depth (the neighbours of the smaller step), facing like n: the ray leaves off it, not off the normal map's bumps, whose
         // pixel-to-pixel turns moved the origins and frayed the shadows' edges.
@@ -248,25 +299,37 @@ static class LampShadowShaders
     /// penumbra's radius their blockers leave.
     /// </summary>
     static readonly string Rays = BlockerRays + $$"""
+        // The luminance of a lamp's highlight on a surface over that of its diffuse light per unit of albedo, both the lamp's light times N.L (0 on
+        // skin or hair, which store no gloss).
+        float glintShare(uvec4 surface, int lamp, vec3 world, vec3 n, vec3 v)
+        {
+            float gloss = lampGlossOf(surface), a = lampRoughness(gloss);
+            if (lampHair || gloss < 0.0) return 0.0;
+            vec3 l = normalize(texelFetch(uLightData, ivec2(0, lamp), 0).xyz - world);
+            float glint = dot(lampGlint(n, v, l, a, a * a, lampSpecularOf(surface)), vec3(0.2126, 0.7152, 0.0722));
+            return min(glint / (3.14159265358979 * LAMP_DIFFUSE), 6e4);   // the target is a half float
+        }
         // Per traced lamp, in the lamps' index order so a slot means one lamp across the neighbouring pixels: whether occluders block it (r, g; the filter softens these) and its light per
         // unit of albedo (totals), and the penumbra their blockers leave (a: world units, 0 none; PenumbraFilter). Each lamp is filtered apart: a mean of the light, or of one share of two
         // lamps together, follows the slopes of the ground and left them lit or mottled inside a shadow (a thin orange line along a wall's foot, a pale trail moving with a character).
-        vec4 lostLight(ivec2 px, out vec3 total0, out vec3 total1)
+        vec4 lostLight(ivec2 px, out vec4 total0, out vec4 total1)
         {
-            total0 = total1 = vec3(0.0);
+            total0 = total1 = vec4(0.0);
             uvec4 surface = texelFetch(uAlbedo, px, 0);
             lampBody = (surface.w & 524288u) != 0u;
             lampWorn = lampBody && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
             lampSkinOf(surface);
             lampHair = lampHairOf(surface);
-            if ((surface.w & LAMP_RECEIVER) == 0u && !lampHair) return vec4(0.0, 0.0, 0.0, -1.0);   // no receiver: the penumbra filter leaves it out
+            lampPlant = lampPlantOf(surface);
+            if (!lampReceives(surface)) return vec4(0.0, 0.0, 0.0, -1.0);   // no receiver: the penumbra filter leaves it out
             float z = depthAt(px);
             if (z <= 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
             vec3 world = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-            vec3 diffuse = vec3(0.0), specular = vec3(0.0);
-            rankPlane = lampPlane(px, world, n);
-            lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
+            vec3 diffuse = vec3(0.0), specular = vec3(0.0), v = normalize(uGiEye - world);
+            rankPlane = lampPlant ? n : lampPlane(px, world, n);
+            lampModel = lampKernelModel();
+            lampLight(world, n, v, 1.0, 1.0, diffuse, specular);
             // No lamp lights it (turned away from them all, or out of their reach): no receiver either. Read as unblocked, a caster's side turned from the lamp lit the
             // shadowed ground at its foot through the penumbra filter, as the sun's did (PenumbraFilter).
             vec3 anyLight = vec3(0.0);
@@ -292,9 +355,9 @@ static class LampShadowShaders
                 lampSkip = lampSkipOf(pickLamp[i], pickEmitter[i]);
                 float t = lampBlocker(lampLift(from, target), target, p.w, pickEmitter[i]);
                 if (t <= 0.0) continue;
-                blocked[i] = 1.0;
+                blocked[i] = lampTaken;
                 // The lamp's source seen past a blocker at t of the lamp's d: the penumbra's half width at the receiver, weighted by the light that blocker takes.
-                float taken = dot(pickLight[i], vec3(0.2126, 0.7152, 0.0722));
+                float taken = lampTaken * dot(pickLight[i], vec3(0.2126, 0.7152, 0.0722));
                 spread += taken * texelFetch(uLightData, ivec2(5, pickLamp[i]), 0).x * t / max(length(target - from) - t, 1.0);
                 takenAll += taken;
             }
@@ -302,8 +365,8 @@ static class LampShadowShaders
             // to see, blurred the ripples' own shadows along it: a pale mottled trail moving with the character).
             float litAll = dot(lit, vec3(0.2126, 0.7152, 0.0722));
             spread = takenAll > 0.15 * litAll && takenAll > 0.0 ? spread / takenAll : 0.0;
-            total0 = pickLight[0] * 3.14159265358979 * LAMP_DIFFUSE;
-            if (picked > 1) total1 = pickLight[1] * 3.14159265358979 * LAMP_DIFFUSE;
+            total0 = vec4(pickLight[0] * 3.14159265358979 * LAMP_DIFFUSE, glintShare(surface, pickLamp[0], world, n, v));
+            if (picked > 1) total1 = vec4(pickLight[1] * 3.14159265358979 * LAMP_DIFFUSE, glintShare(surface, pickLamp[1], world, n, v));
             // The pair of lamps the slots hold, as a small whole number (a half float keeps it exact): the filter reads only the taps holding the same pair.
             return vec4(blocked, float(((pickLamp[0] + 1) * 37 + (picked > 1 ? (pickLamp[1] + 1) * 101 : 0)) % 1021), spread);
         }
@@ -570,7 +633,7 @@ static class LampShadowShaders
 
     /// <summary>
     /// A round's lamps' rays over its list (<c>uRect.x</c>: where it starts), each entry a cell with one lamp and its slice of <c>uLost</c>:
-    /// whether what moves blocks the lamp (r) and the penumbra's radius at the receiver in world units (g; 0 none, -1 no receiver). One lamp an
+    /// the share of the lamp what moves blocks (r) and the penumbra's radius at the receiver in world units (g; 0 none, -1 no receiver). One lamp an
     /// entry: nothing limits how many a pixel takes, and the filter reads one lamp's flags.
     /// </summary>
     public static readonly string TraceOne = RoundRays(false);
@@ -621,13 +684,13 @@ static class LampShadowShaders
             vec4 uLightGrid;
             vec3 uRight;    float uFootprint;   // a pixel's width at depth 1
             vec3 uUp;       float uPhase;
-            vec3 uBack;     float pad0;
-            vec3 uGiEye;    float pad1;
+            vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
+            vec3 uGiEye;    float uLampNorm;    // 1: the normalised specular (Sky.LightModel.NormalisedSpecular), 0 the game's
             vec3 uOrigin;   float uSkinLut;     // of the traced scene; the skin scattering table's bindless index (0: none)
             vec2 uNearPlanes;
             vec2 uTan;
             vec2 uFullSize;
-            vec2 uRayMask;      // x: the instances the rays see
+            vec2 uRayMask;      // x: the instances the rays see, y: how far from the eye beyond its reach a lamp's rays see the grass (LampShadowPass.GrassLampReach)
             vec4 uRect;         // x: where the kernel's list starts, y: where the round's map starts, zw: the pixel of each 2 x 2 the half-size rays take
             uvec4 uLay;         // x: the slices a round, y: the cells a screen, z: where the round's own rays' arguments are, w: where their list starts
         };
@@ -636,19 +699,22 @@ static class LampShadowShaders
             : "layout(set = 0, binding = 5, rg16f) uniform writeonly image2DArray uLost;")}}
         layout(set = 0, binding = 11) uniform sampler2D uLampTiles;
         layout(set = 0, binding = 12, std430) {{(half && !light ? "" : "readonly ")}}buffer CellLists { uint lists[]; };
-        {{(half ? $"// Per half-size pixel: its own pixel's kind (bits 6-7, lampKind) and, for the three other pixels of its 2 x 2 in reading order, whether they were traced on their\n        // own (bits 0-2, TraceOwn) and found blocked (bits 3-5).\n        layout(set = 0, binding = 13, r32ui) uniform {(light ? "readonly " : "")}uimage2DArray uExact;\n        #define OWN_CAP {OwnCap}u" : "")}}
+        {{(half ? $"// Per half-size pixel: its own pixel's kind (bits 6-7, lampKind) and, for the three other pixels of its 2 x 2 in reading order, whether they were traced on their\n        // own (bits 0-2, TraceOwn) and the share of the lamp blocked there (8 bits each from bit 8).\n        layout(set = 0, binding = 13, r32ui) uniform {(light ? "readonly " : "")}uimage2DArray uExact;\n        #define OWN_CAP {OwnCap}u" : "")}}
         layout(set = 0, binding = 6) uniform sampler2D uLightCells;
         layout(set = 0, binding = 7) uniform sampler2D uLightIndex;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
-        {{Constants}}{{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
-        // What a pixel is to the lamps: a character (1), hair (2), else the world's. Flags are never read across kinds: a beard's lit card lies in the
+        {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
+        // What a pixel is to the lamps: a character (1), hair (2), a plant (3), else the world's. Flags are never read across kinds: a beard's lit card lies in the
         // plane of the shadowed skin seen between its strands.
         uint lampKind(uvec4 surface)
         {
             bool body = (surface.w & 524288u) != 0u;
-            return body ? 1u : (surface.w & 268435456u) == 0u && (surface.w & 2097152u) != 0u ? 2u : 0u;
+            return body ? 1u : lampHairOf(surface) ? 2u : lampPlantOf(surface) ? 3u : 0u;
         }
         vec3 rankPlane;
+        // How far a point a pixel's ray was traced from is off another pixel's surface, for the flag to serve both: off its plane; on a plant, whose blades
+        // have none together, a hundredth of the distance (5 units within the closest tolerance: what moves is larger than a blade's neighbours are far).
+        float lampOff(vec3 to, vec3 plane, bool plant) { return plant ? length(to) * 0.01 : abs(dot(to, plane)); }
         vec3 oneLight = vec3(0.0);
         float oneReach = 1.0;   // how much of the lamp reaches the pixel past what stands still (the light kernel)
         uint oneEmitter = 0u;
@@ -656,17 +722,18 @@ static class LampShadowShaders
         {
             oneEmitter = emitter;
             {{(light ? "oneReach = lampTileVisibility(lamp, toLamp, d, rankPlane);" : "")}}
-            oneLight = light{{(light ? " * oneReach" : "")}};   // the rays: whether the lamp reaches the pixel, whatever stands still in between
+            oneLight = light{{(light ? " * lampTuned(oneReach)" : "")}};   // the rays: whether the lamp reaches the pixel, whatever stands still in between
             return 1.0;
         }
         int oneLamp = 0;   // the lamp worked on (its row)
         #define LAMP_ONLY oneLamp
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampOneNote(lamp, radiance * diffuseNl, toLamp, d, emitter)
-        {{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
+        {{(light ? "" : "#define LAMP_DIFFUSE_ONLY\n")}}{{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
         {{GiShaders.OctDirection}}
         {{GiShaders.HitBuffers}}
         {{TracedSunShaders.CasterCutout}}
-        {{(light ? "" : BlockerRays)}}
+        #define LAMP_RAY_PIXELS {{(half ? "2.0" : "1.0")}}
+        {{(light ? "" : TracedSunShaders.CasterCoverage + BlockerRays)}}
         """;
 
     /// <summary>
@@ -676,7 +743,7 @@ static class LampShadowShaders
         // The depth of the last pixel asked of lostAt (0: no receiver) and its point.
         float atZ = 0.0;
         vec3 atWorld = vec3(0.0);
-        // Whether what moves blocks the lamp at a pixel (x) and the penumbra's radius there in world units (y; 0 none, -1 no receiver of this lamp).
+        // The share of the lamp what moves blocks at a pixel (x) and the penumbra's radius there in world units (y; 0 none, -1 no receiver of this lamp).
         vec2 lostAt(ivec2 px, uvec4 surface)
         {
             vec2 lost = vec2(0.0, -1.0);
@@ -684,27 +751,36 @@ static class LampShadowShaders
             lampWorn = lampBody && (surface.w >> 28) == 0u && (surface.w & 1048576u) != 0u;
             lampSkinOf(surface);
             lampHair = lampHairOf(surface);
+            lampPlant = lampPlantOf(surface);
             oneLight = vec3(0.0); oneEmitter = 0u;
-            float z = (surface.w & LAMP_RECEIVER) == 0u && !lampHair ? 0.0 : depthAt(px);
+            float z = lampReceives(surface) ? depthAt(px) : 0.0;
             atZ = z;
             if (z > 0.0)
             {
                 vec3 world = positionAt(px, z);
                 atWorld = world;
-                vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-                vec3 diffuse = vec3(0.0), specular = vec3(0.0);
-                rankPlane = lampPlane(px, world, n);
-                lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
-                if (dot(oneLight, vec3(1.0)) > 0.0)
+                int lamp = oneLamp;
+                vec4 lp = texelFetch(uLightData, ivec2(0, lamp), 0);
+                vec3 toLp = lp.xyz - world;
+                if (dot(toLp, toLp) < lp.w * lp.w)
                 {
-                    int lamp = oneLamp;
-                    vec3 from = world - uOrigin + rankPlane * max(LAMP_MIN_BIAS, 2.0 * z * uFootprint);
-                    lampAt = world - uOrigin; lampSide = rankPlane; lampPixel = z * uFootprint;
-                    vec4 p = texelFetch(uLightData, ivec2(0, lamp), 0);
-                    vec3 target = p.xyz - uOrigin;
-                    lampSkip = lampSkipOf(lamp, oneEmitter);
-                    float t = lampBlocker(lampLift(from, target), target, p.w, oneEmitter);
-                    lost = t <= 0.0 ? vec2(0.0) : vec2(1.0, texelFetch(uLightData, ivec2(5, lamp), 0).x * t / max(length(target - from) - t, 1.0));
+                    // The grass only for a lamp near the eye, as LampShadowPass.SeesGrass plans its cells: a lamp further off casts no grass shadow at all,
+                    // not even in its movers' cells, where it was cut off along them (#2913).
+                    lampGrass = length(lp.xyz - uGiEye) < uRayMask.y + lp.w;
+                    vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
+                    vec3 diffuse = vec3(0.0), specular = vec3(0.0);
+                    rankPlane = lampPlant ? n : lampPlane(px, world, n);
+                    lampModel = lampKernelModel();
+                    lampLight(world, n, normalize(uGiEye - world), 1.0, 1.0, diffuse, specular);
+                    if (dot(oneLight, vec3(1.0)) > 0.0)
+                    {
+                        vec3 from = world - uOrigin + rankPlane * max(LAMP_MIN_BIAS, 2.0 * z * uFootprint);
+                        lampAt = world - uOrigin; lampSide = rankPlane; lampPixel = z * uFootprint;
+                        vec3 target = lp.xyz - uOrigin;
+                        lampSkip = lampSkipOf(lamp, oneEmitter);
+                        float t = lampBlocker(lampLift(from, target), target, lp.w, oneEmitter);
+                        lost = t <= 0.0 ? vec2(0.0) : vec2(lampTaken, texelFetch(uLightData, ivec2(5, lamp), 0).x * t / max(length(target - from) - t, 1.0));
+                    }
                 }
             }
             return lost;
@@ -730,7 +806,7 @@ static class LampShadowShaders
             vec2 l = lostAt(q, texelFetch(uAlbedo, q, 0));
             if (l.y < 0.0) return;
             int spot = (q.x & 1) + 2 * (q.y & 1), own = int(uRect.z) + 2 * int(uRect.w), k = spot - (spot > own ? 1 : 0);
-            imageAtomicOr(uExact, ivec3(q >> 1, slice), (1u << k) | (l.x > 0.0 ? 8u << k : 0u));
+            imageAtomicOr(uExact, ivec3(q >> 1, slice), (1u << k) | (uint(l.x * 255.0 + 0.5) << (8 + 8 * k)));
         }
         """;
 
@@ -771,12 +847,12 @@ static class LampShadowShaders
                 ivec2 q = hp * 2 + ivec2(spot & 1, spot >> 1);
                 if (q == px || q.x >= int(uFullSize.x) || q.y >= int(uFullSize.y)) continue;
                 uvec4 other = texelFetch(uAlbedo, q, 0);
-                if ((other.w & LAMP_RECEIVER) == 0u && !lampHairOf(other)) continue;
+                if (!lampReceives(other)) continue;
                 bool differs = !receiver || lampKind(other) != kind;
                 if (!differs)
                 {
                     float zq = depthAt(q);
-                    differs = zq > 0.0 && abs(dot(positionAt(q, zq) - at, plane)) > tolerance;
+                    differs = zq > 0.0 && lampOff(positionAt(q, zq) - at, plane, kind == 3u) > tolerance;
                 }
                 if (!differs) continue;
                 uint place = atomicAdd(lists[uLay.z + 3u], 1u);
@@ -795,10 +871,7 @@ static class LampShadowShaders
     /// it from the rays' kernel (<c>uExact</c>).
     /// </summary>
     static string RoundLight(bool half) => Shared(true, half) + $$"""
-        // What only the rays' kernel asks of a receiver.
-        #define LAMP_RECEIVER 524544u
         bool lampBody = false, lampHair = false;
-        bool lampHairOf(uvec4 surface) { return (surface.w & 524288u) == 0u && (surface.w & 268435456u) == 0u && (surface.w & 2097152u) != 0u; }
         // The drawn triangle's plane from the depth, as the rays' kernel's (BlockerRays).
         vec3 lampPlane(ivec2 px, vec3 at, vec3 n)
         {
@@ -834,7 +907,8 @@ static class LampShadowShaders
             bool ready = false;
             uint kind = lampKind(surface);
             float z = 0.0, a = 1.0;
-            vec3 world = vec3(0.0), n = vec3(0.0, 1.0, 0.0);
+            bool glossy = false;   // a world surface whose highlights are taken back
+            vec3 world = vec3(0.0), n = vec3(0.0, 1.0, 0.0), specColour = vec3(1.0 - LAMP_DIFFUSE);
             vec4 lostSum = vec4(0.0), plainSum = vec4(0.0);
             for (int slice = 0; slice < int(uLay.x); slice++)
             {
@@ -869,22 +943,25 @@ static class LampShadowShaders
                     ready = true;
                     lampSkinOf(surface);
                     lampHair = lampHairOf(surface);
-                    z = (surface.w & LAMP_RECEIVER) == 0u && !lampHair ? 0.0 : depthAt(px);
+                    z = lampReceives(surface) ? depthAt(px) : 0.0;
                     if (z > 0.0)
                     {
                         world = positionAt(px, z);
                         n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-                        rankPlane = lampPlane(px, world, n);
-                        // The lamp's specular as the fragment took it: its roughness from the stored gloss (none stored: a middling one).
-                        uint glossBits = (surface.w >> 10) & 63u;
-                        float roughness = 1.0 - (glossBits != 0u ? float(glossBits - 1u) / 62.0 : 0.5) * 0.99;
-                        a = roughness * roughness;
+                        rankPlane = kind == 3u ? n : lampPlane(px, world, n);
+                        // The lamp's specular as the fragment took it; skin stores no gloss (a middling one, its lamps' shares alone are read), while non-skin
+                        // characters pack their gloss and metal specular colour so metallic highlights are rebuilt in their own hue.
+                        float gloss = lampGlossOf(surface);
+                        a = lampRoughness(gloss < 0.0 ? 0.5 : gloss);
+                        glossy = gloss >= 0.0 && !lampBody && !lampHair;
+                        if (glossy || lampBody) specColour = lampSpecularOf(surface);
                     }
                 }
                 if (z <= 0.0) break;
                 vec3 diffuse = vec3(0.0), specular = vec3(0.0);
                 oneLight = vec3(0.0); oneReach = 1.0; oneEmitter = 0u;
-                lampLight(world, n, normalize(uGiEye - world), a, a * a, diffuse, specular);
+                lampModel = lampKernelModel();
+                lampLight(world, n, normalize(uGiEye - world), a, a * a, specColour, LAMP_DIFFUSE, diffuse, specular);
                 vec3 total = oneLight * 3.14159265358979 * LAMP_DIFFUSE;
                 if (dot(total, vec3(1.0)) <= 0.0) continue;
                 {{(half ? """
@@ -896,7 +973,7 @@ static class LampShadowShaders
                     uint exact = imageLoad(uExact, ivec3(px >> 1, slice)).r;
                     int k = spot - (spot > own ? 1 : 0);
                     traced = (exact & (1u << k)) != 0u;
-                    if (traced) flag = (exact & (8u << k)) != 0u ? 1.0 : 0.0;
+                    if (traced) flag = float((exact >> (8 + 8 * k)) & 255u) / 255.0;
                 }
                 if (!traced && (anyHit || none != 0))
                 {
@@ -908,9 +985,9 @@ static class LampShadowShaders
                         {
                             if (tap[k].g < 0.0) continue;
                             ivec2 j = j0 + ivec2(dx, dy), q = j * 2 + sub;
-                            if (q != px && (imageLoad(uExact, ivec3(j, slice)).r >> 6) != kind) continue;
+                            if (q != px && (imageLoad(uExact, ivec3(j, slice)).r >> 6 & 3u) != kind) continue;
                             float zq = q == px ? z : depthAt(q);
-                            if (zq <= 0.0 || abs(dot(positionAt(q, zq) - world, rankPlane)) > tolerance) continue;
+                            if (zq <= 0.0 || lampOff(positionAt(q, zq) - world, rankPlane, kind == 3u) > tolerance) continue;
                             sum += tap[k].r;
                             weight += 1.0;
                         }
@@ -930,8 +1007,8 @@ static class LampShadowShaders
                                 ivec2 q = j * 2 + sub;
                                 float zq = depthAt(q);
                                 if (zq <= 0.0) continue;
-                                bool same = (imageLoad(uExact, ivec3(j, slice)).r >> 6) == kind;
-                                float off = abs(dot(positionAt(q, zq) - world, rankPlane)) + (same ? 0.0 : 1e3);
+                                bool same = (imageLoad(uExact, ivec3(j, slice)).r >> 6 & 3u) == kind;
+                                float off = lampOff(positionAt(q, zq) - world, rankPlane, kind == 3u) + (same ? 0.0 : 1e3);
                                 if (off < 2.0 * tolerance) { sum += v.r; weight += 1.0; }
                                 if (off < best) { best = off; bestFlag = v.r; }
                             }
@@ -939,9 +1016,13 @@ static class LampShadowShaders
                     }
                 }
                 """ : "")}}
-                vec3 plain = specular * oneReach;
-                lostSum += vec4(flag * total, lampBody ? dot(total, vec3(0.2126, 0.7152, 0.0722)) : 0.0);
-                if (lampBody) plainSum += vec4(flag * plain, dot(plain, vec3(0.2126, 0.7152, 0.0722)));
+                vec3 plain = specular * lampTuned(oneReach);
+                lostSum += vec4(lampLostShare(flag) * total, lampBody ? dot(total, vec3(0.2126, 0.7152, 0.0722)) : 0.0);
+                if (lampBody || (glossy && flag > 0.0))
+                {
+                    float level = dot(plain, vec3(0.2126, 0.7152, 0.0722)), held = min(1.0, 8e3 / max(level, 1.0));   // the sums are half floats
+                    plainSum += held * vec4(lampLostShare(flag) * plain, level);
+                }
             }
             if (dot(lostSum, vec4(1.0)) > 0.0) imageStore(uSum, px, imageLoad(uSum, px) + lostSum);
             if (dot(plainSum, vec4(1.0)) > 0.0) imageStore(uPlain, px, imageLoad(uPlain, px) + plainSum);
@@ -972,8 +1053,8 @@ static class LampShadowShaders
             vec4 uLightGrid;
             vec3 uRight;    float uFootprint;   // a pixel's width at depth 1
             vec3 uUp;       float uPhase;       // the frame's step of the sample pattern
-            vec3 uBack;     float pad0;
-            vec3 uGiEye;    float pad1;
+            vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
+            vec3 uGiEye;    float uLampNorm;    // 1: the normalised specular (Sky.LightModel.NormalisedSpecular), 0 the game's
             vec3 uOrigin;   float uSkinLut;     // of the traced scene; the skin scattering table's bindless index (0: none)
             vec2 uNearPlanes;
             vec2 uTan;
@@ -988,19 +1069,21 @@ static class LampShadowShaders
         layout(set = 0, binding = 7) uniform sampler2D uLightIndex;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
         const int LAMP_SLOTS = {{Math.Clamp(lamps, MinLamps, MaxLamps)}};
-        {{Constants}}{{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}{{Picks}}{{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
+        {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}{{Picks}}{{SkinTerm}}{{LampShaders.Lighting}}{{GiResolveShaders.ReconstructFunctions}}
         {{GiShaders.OctDirection}}
         {{GiShaders.HitBuffers}}
         {{TracedSunShaders.CasterCutout}}
+        {{TracedSunShaders.CasterCoverage}}
+        #define LAMP_RAY_PIXELS 1.0
         {{Rays}}
         void main()
         {
             ivec2 px = ivec2(gl_GlobalInvocationID.xy);
             if (px.x >= int(uFullSize.x) || px.y >= int(uFullSize.y)) return;
-            vec3 total0, total1;
+            vec4 total0, total1;
             imageStore(uLost, px, lostLight(px, total0, total1));
-            imageStore(uTotal, px, vec4(total0, 0.0));
-            imageStore(uTotal1, px, vec4(total1, 0.0));
+            imageStore(uTotal, px, total0);
+            imageStore(uTotal1, px, total1);
         }
         """;
 
@@ -1027,8 +1110,8 @@ static class LampShadowShaders
             vec4 uLightGrid;
             vec3 uRight;    float uFootprint;
             vec3 uUp;       float uPhase;
-            vec3 uBack;     float pad0;
-            vec3 uGiEye;    float pad1;
+            vec3 uBack;     float uLampLinear;   // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
+            vec3 uGiEye;    float uLampNorm;    // 1: the normalised specular (Sky.LightModel.NormalisedSpecular), 0 the game's
             vec3 uOrigin;   float uMode;
             vec2 uNearPlanes;
             vec2 uTan;
@@ -1038,11 +1121,13 @@ static class LampShadowShaders
         layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D uLost;
         layout(set = 0, binding = 11) uniform sampler2D uLampTiles;
         layout(set = 0, binding = 8) uniform sampler2D uLightData;
-        {{Constants}}{{LampShaders.Defines}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
+        {{LampShaders.Defines}}{{Constants}}{{LampShaders.TileMapping}}{{LampShaders.TileVisibility}}
         {{GiResolveShaders.ReconstructFunctions}}
         {{GiShaders.OctDirection}}
         {{GiShaders.HitBuffers}}
         {{TracedSunShaders.CasterCutout}}
+        {{TracedSunShaders.CasterCoverage}}
+        #define LAMP_RAY_PIXELS 1.0
         {{BlockerRays}}
         void main()
         {
@@ -1078,13 +1163,14 @@ static class LampShadowShaders
                         lampSkip = uMode > 1.5 ? 60.0 : emitter != 0u ? lampSkipOf(lamp, emitter) : max(LAMP_NEAR_SKIP, 8.0 * radius);   // as the tiles (LampTiles.SkipOf); mode 2: well past the lamp's housing
                         vec3 from = world - uOrigin + plane * max(LAMP_MIN_BIAS, 2.0 * z * uFootprint), centre = p.xyz - uOrigin;
                         lampAt = world - uOrigin; lampSide = plane; lampPixel = z * uFootprint;
-                        int lit = 0;
+                        float lit = 0.0;
                         for (int k = 0; k < 256; k++)
                         {
                             float a = float(k) * 2.39996323, r = sqrt((float(k) + 0.5) / 256.0) * radius;
-                            if (lampBlocker(from, centre + (x * cos(a) + y * sin(a)) * r, p.w, uint(texelFetch(uLightData, ivec2(3, lamp), 0).w)) <= 0.0) lit++;
+                            if (lampBlocker(from, centre + (x * cos(a) + y * sin(a)) * r, p.w, uint(texelFetch(uLightData, ivec2(3, lamp), 0).w)) <= 0.0) lit += 1.0;
+                            else lit += 1.0 - lampTaken;
                         }
-                        seen = float(lit) / 256.0;
+                        seen = lit / 256.0;
                     }
                     shown = vec3(seen);
                 }
@@ -1140,6 +1226,8 @@ static class LampShadowShaders
             while (rayQueryProceedEXT(q))
             {
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false);
+                // Parts hidden by the floor view (interior bit 1: upper-floor beams, cut-away roofs/shells) must not cast shadows onto drawn surfaces.
+                if ((geometries[record].interior & 2u) != 0u) continue;
                 if ((emitter == 0u || geometries[record].emitter != emitter) && casterKept(record,
                     rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false), 2.0))
                     rayQueryConfirmIntersectionEXT(q);
@@ -1185,48 +1273,113 @@ static class LampShadowShaders
         """;
 
     /// <summary>
-    /// The lost light times the albedo and the haze's transmittance (as the fragment's light was hazed; <see cref="GiResolveShaders.Resolve"/>), blended off the
-    /// scene (<c>dst - src</c>; red, green and blue).
+    /// The lost light times the albedo and the haze's transmittance (as the fragment's light was hazed; <see cref="GiResolveShaders.Resolve"/>), and the
+    /// lost highlights, blended off the scene (<c>dst - src</c>; red, green and blue). With linear lighting (<c>uLampLinear</c> above 0) the lost light
+    /// times the decoded albedo, unhazed, off the lamps' own light (<see cref="Post.LinearLightPass"/>), a blocked share b taking 1 - (1 - b)^p of the
+    /// lamp. This one is the full-screen trace's (<see cref="Trace"/>), <see cref="ApplyPerLamp"/> the per-lamp trace's.
     /// </summary>
-    public static readonly string Apply = "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct + GiResolveShaders.TermLuminances + """
+    public static readonly string Apply = ApplyOf(LostOfTrace);
+
+    /// <summary>
+    /// <see cref="Apply"/> for the per-lamp trace (<see cref="TraceLight"/>), whose sums hold the lost light itself.
+    /// </summary>
+    public static readonly string ApplyPerLamp = ApplyOf(LostPerLamp);
+
+    /// <summary>
+    /// The full-screen trace's light: per lamp the filtered share that is blocked, its light and, in the totals' alpha, its highlight's part of it
+    /// (<c>glintShare</c>; a metal's highlight takes its specular colour).
+    /// </summary>
+    const string LostOfTrace = """
+        uniform sampler2D uLost;
+        uniform sampler2D uTotal1;
+        vec3 lostGlint(uvec4 surface, vec3 lost0, vec3 lost1, vec4 total0, vec4 total1, vec2 blocked, out float all)
+        {
+            vec3 colour = lampSpecularOf(surface);
+            colour /= max(dot(colour, LUM), 1e-4);
+            all = (blocked.r > 0.0 ? dot(total0.rgb * colour, LUM) * total0.a : 0.0) + (blocked.g > 0.0 ? dot(total1.rgb * colour, LUM) * total1.a : 0.0);
+            return (lost0 * total0.a + lost1 * total1.a) * colour;
+        }
+        void lostLight(ivec2 px, out uvec4 surface, out vec4 sum, out vec4 plain)
+        {
+            vec2 blocked = texelFetch(uLost, px, 0).rg;
+            if (max(blocked.r, blocked.g) <= 0.0) { surface = uvec4(0u); sum = vec4(0.0); plain = vec4(0.0); return; }
+            surface = texelFetch(uAlbedo, px, 0);
+            vec4 total0 = texelFetch(uTotal, px, 0), total1 = texelFetch(uTotal1, px, 0);
+            vec3 lost0 = lampLostShare(blocked.r) * total0.rgb, lost1 = lampLostShare(blocked.g) * total1.rgb;
+            sum = vec4(lost0 + lost1, 0.0);
+            plain.rgb = lostGlint(surface, lost0, lost1, total0, total1, blocked, plain.a);
+        }
+        """;
+
+    /// <summary>
+    /// The per-lamp trace's light: its two sums as they are.
+    /// </summary>
+    const string LostPerLamp = """
+        uniform sampler2D uPlain;
+        void lostLight(ivec2 px, out uvec4 surface, out vec4 sum, out vec4 plain)
+        {
+            sum = texelFetch(uTotal, px, 0);
+            if (max(sum.r, max(sum.g, sum.b)) <= 0.0) { surface = uvec4(0u); plain = vec4(0.0); return; }
+            surface = texelFetch(uAlbedo, px, 0);
+            plain = texelFetch(uPlain, px, 0);
+        }
+        """;
+
+    /// <summary>
+    /// The apply around <paramref name="lost"/>, the reader of a trace's targets (<c>lostLight</c>): sum, the lost light and in its alpha the luminance
+    /// of all a character's lamps' (0 on the rest, and from the full-screen trace); plain, the lost highlights and in its alpha the luminance of all
+    /// of a character's lamps', on the rest of the blocked lamps' alone.
+    /// </summary>
+    static string ApplyOf(string lost) => "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct + GiResolveShaders.TermLuminances
+        + GiResolveShaders.StoredGloss + BodySurface + $$"""
         in vec2 vUv;
         out vec4 fragColour;
         uniform usampler2D uAlbedo;
-        uniform sampler2D uLost;
         uniform sampler2D uTotal;
-        uniform sampler2D uTotal1;
-        uniform sampler2D uPlain;      // a character's lamps' specular (the per-lamp trace): rgb what is lost of it, a the luminance of all of it
-        uniform sampler2D uSpecular;   // the sun's term target: its alpha holds the luminance of the lamps' light a character's fragment took
-        uniform float uSpecularOn;     // 1: uTotal's alpha holds the light of a character's lamps, lost or not (the per-lamp trace)
+        uniform sampler2D uSpecular;   // the sun's term target: its alpha holds the luminances of the lamps' light a fragment took
+        uniform float uSpecularOn;     // 1: uSpecular is bound
+        uniform float uLampLinear;     // linear lighting's lamps: their response (Sky.LightModel.LampResponse); 0 the game's lamps
+        const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+        float lampLostShare(float b) { return uLampLinear > 0.0 ? 1.0 - pow(1.0 - clamp(b, 0.0, 1.0), uLampLinear) : b; }
+        {{lost}}
+
+        // A character: the share of its lamps' light that is lost (this pass's own terms, lost over all) takes that share of what its fragment took of
+        // the lamps, whose luminances it wrote (own). The diffuse rebuilt here (taken: the stored albedo, the shading normal for skin's smoothed ones) has
+        // the right hue and nearly the right level: it is scaled to the fragment's own. The specular (highlights too) goes as the lost lamps' own (plain,
+        // their share of the lamps' specular and its hue): taken in the diffuse's hue it left cyan patches where skin shines (round the eyes, the nose, the
+        // lips), and by the diffuse's lost share in the lost light's hue a green line where a lamp grazes an arm (another lamp's highlight went with
+        // the blocked one's red). Without either a rest stayed in a full shadow: a red
+        // glow and a blocked lamp's highlight on a face in a hood, a shoulder.
+        vec3 takenOfBody(vec3 taken, vec4 sum, vec4 plain, vec3 own)
+        {
+            float lostLevel = dot(sum.rgb, LUM), share = clamp(lostLevel / sum.a, 0.0, 1.0);
+            // The diffuse's level is the channels' mean: matched by luminance, a rebuilt hue short of green took three times as much red for it.
+            float rebuilt = dot(taken, vec3(1.0 / 3.0));
+            vec3 diffuse = rebuilt > 1e-7 ? taken * (own.x * share / rebuilt) : vec3(own.x * share);
+            // giPackTerm saturates specular at 15.996; when a sharp metallic highlight hits that cap, keep plain.rgb unclamped so the excess does not glow in shadow.
+            float specTarget = own.y >= 15.9 ? max(own.y, plain.a) : own.y;
+            return diffuse + (plain.a > 1e-7 ? plain.rgb * (specTarget / plain.a) : sum.rgb * (own.y * share / max(lostLevel, 1e-7)));
+        }
 
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
-            vec2 blocked = texelFetch(uLost, px, 0).rg;
-            vec4 sum = texelFetch(uTotal, px, 0);
-            vec3 lost = blocked.r * sum.rgb + blocked.g * texelFetch(uTotal1, px, 0).rgb;
-            if (max(lost.r, max(lost.g, lost.b)) <= 0.0) discard;
-            uvec4 surface = texelFetch(uAlbedo, px, 0);
-            vec3 p = positionAt(px, depthAt(px));
-            vec3 transmittance = atmoTransmittance(uGiEye, p);
+            uvec4 surface;
+            vec4 sum, plain;
+            lostLight(px, surface, sum, plain);
+            if (max(sum.r, max(sum.g, sum.b)) <= 0.0) discard;
+            vec3 transmittance = uLampLinear > 0.0 ? vec3(1.0) : atmoTransmittance(uGiEye, positionAt(px, depthAt(px)));
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
-            vec3 taken = albedo * albedo * lost;
-            // A character: the share of its lamps' light that is lost (this pass's own terms, lost over all) takes that share of what its fragment took of
-            // the lamps, whose luminances it wrote. The diffuse rebuilt here (the stored albedo, the shading normal for skin's smoothed ones) has the right
-            // hue and nearly the right level: it is scaled to the fragment's own. The specular (highlights too) goes as the lost lamps' own (uPlain, their
-            // share of the lamps' specular and its hue): taken in the diffuse's hue it left cyan patches where skin shines (round the eyes, the nose, the
-            // lips), and by the diffuse's lost share in the lost light's hue a green line where a lamp grazes an arm (another lamp's highlight went with
-            // the blocked one's red). Without either a rest stayed in a full shadow: a red
-            // glow and a blocked lamp's highlight on a face in a hood, a shoulder.
-            if (uSpecularOn > 0.5 && (surface.w & 524288u) != 0u && sum.a > 0.0)
+            vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * sum.rgb;
+            vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);
+            if ((surface.w & 524288u) != 0u && uSpecularOn > 0.5 && sum.a > 0.0)
+                taken = takenOfBody(taken, sum, plain, own);
+            // World surfaces and full-screen-traced non-skin characters: blocked highlights rebuilt from the stored normal, gloss and specular colour,
+            // capped at what the fragment took of all its lamps' unless the 8-bit specular level saturated.
+            else
             {
-                const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
-                vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);
-                vec4 plain = texelFetch(uPlain, px, 0);
-                float lostLevel = dot(lost, lum), share = clamp(lostLevel / sum.a, 0.0, 1.0);
-                // The diffuse's level is the channels' mean: matched by luminance, a rebuilt hue short of green took three times as much red for it.
-                float rebuilt = dot(taken, vec3(1.0 / 3.0));
-                taken = (rebuilt > 1e-7 ? taken * (own.x * share / rebuilt) : vec3(own.x * share)) + (plain.a > 1e-7 ? plain.rgb * (own.y / plain.a) : lost * (own.y * share / max(lostLevel, 1e-7)));
+                float specCap = own.y >= 15.9 ? max(own.y, plain.a) : own.y;
+                taken += plain.rgb * (uSpecularOn > 0.5 ? min(1.0, specCap / max(plain.a, 1e-7)) : 1.0);
             }
             fragColour = vec4(taken * transmittance, 0.0);
         }

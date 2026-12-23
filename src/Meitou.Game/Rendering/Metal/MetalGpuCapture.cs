@@ -37,10 +37,14 @@ public sealed class MetalGpuCapture
     /// Starts a capture of the given command queue into a <c>.gputrace</c>. Returns null and a readable reason when the
     /// destination is unavailable (normally because the process was not launched with <c>MTL_CAPTURE_ENABLED=1</c>).
     /// </summary>
-    public static MetalGpuCapture? TryStart(MTLCommandQueue queue, out string? error)
+    public static MetalGpuCapture? TryStart(MTLCommandQueue queue, out string? error) => TryStart(queue, DefaultPath(), out error);
+
+    /// <summary>
+    /// <see cref="TryStart(MTLCommandQueue, out string?)"/> into <paramref name="path"/>.
+    /// </summary>
+    public static MetalGpuCapture? TryStart(MTLCommandQueue queue, string path, out string? error)
     {
         error = null;
-        string path = DefaultPath();
         if (!path.EndsWith(".gputrace", StringComparison.OrdinalIgnoreCase)) path += ".gputrace";
         path = Path.GetFullPath(path);
         try

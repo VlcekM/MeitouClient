@@ -16,9 +16,10 @@ static class SteamAppIdFiles
     const string KenshiAppId = "233860";
 
     /// <summary>
-    /// Whether the game starts Steamworks on this platform (SteamSession): Windows with Kenshi's own library, Linux with the Steamworks SDK's.
+    /// Whether the game starts Steamworks on this platform (SteamSession): Windows with Kenshi's own library, Linux with the Steamworks SDK's,
+    /// and on all three the connection to the Steam client that lobbies use (macOS has only that).
     /// </summary>
-    public static bool SteamPlatform => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+    public static bool SteamPlatform => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
     /// <summary>
     /// Writes Kenshi's ID for the game about to start (or, with <paramref name="launchAsSteamKenshi"/> off, removes every trace of it);
@@ -27,9 +28,7 @@ static class SteamAppIdFiles
     public static List<string> SetUp(ProcessStartInfo start, string exe, GameInstall gameInstall, bool launchAsSteamKenshi)
     {
         var written = new List<string>();
-        string besideExe = Path.Combine(Path.GetDirectoryName(exe)!, "steam_appid.txt");
-        string[] appIdFiles =
-            [.. new[] { Path.Combine(start.WorkingDirectory, "steam_appid.txt"), besideExe }.Distinct(StringComparer.OrdinalIgnoreCase)];
+        string[] appIdFiles = AppIdFiles(start, exe);
         if (!launchAsSteamKenshi)
         {
             // Off: no Kenshi ID anywhere (not one inherited from Steam, nor a file an earlier launch left), so the game's Steamworks init skips.
@@ -64,6 +63,19 @@ static class SteamAppIdFiles
             start.Environment["SteamGameId"] = KenshiAppId;
         }
         return written;
+    }
+
+    /// <summary>
+    /// Where <c>steam_appid.txt</c> goes: the game's working directory and beside the executable, except on macOS, where the executable is inside
+    /// the app bundle, which is not to be written to (the game reads the variables first, so the working directory's file is enough).
+    /// </summary>
+    static string[] AppIdFiles(ProcessStartInfo start, string exe)
+    {
+        string inWorkingDirectory = Path.Combine(start.WorkingDirectory, "steam_appid.txt");
+        if (OperatingSystem.IsMacOS()) return [inWorkingDirectory];
+
+        string besideExe = Path.Combine(Path.GetDirectoryName(exe)!, "steam_appid.txt");
+        return [.. new[] { inWorkingDirectory, besideExe }.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>

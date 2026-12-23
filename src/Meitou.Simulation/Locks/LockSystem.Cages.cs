@@ -144,7 +144,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.CageWork))
         {
             if (!next[s].Alive || table.Cold(s) is not { } c || c.Freeing.IsNone && c.EnteringCage is null) continue;
             Fixture? cage = null;
@@ -185,7 +185,7 @@ public sealed partial class LockSystem
                     continue;
                 }
 
-                world.Fixtures.Imprison(world, table.IdOf(s), cage, constants.PrisonTime);
+                world.Fixtures.GetIn(world, table.IdOf(s), cage);
                 continue;
             }
 
@@ -235,8 +235,7 @@ public sealed partial class LockSystem
         world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        if (world.Players.IsPlayed(faction) && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)
-            StayFree(world, talk, prisoner, slave);
+        StayFreeIfSlave(world, faction, prisoner, talk);
 
         // The release message goes with Create_Character on the interface, for a player-faction prisoner with no slave state.
         if (world.Characters.Cold(p) is { IsPlayer: true, SlaveState: 0 })
@@ -260,16 +259,36 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// Runs <see cref="StayFree"/> when a player faction frees an NPC slave under <see cref="World.FreedSlaveFix"/> (releasing it from a cage, or
+    /// picking, cutting or breaking its cage's lock or its shackles), marking it freed so it leaves the slave squad and stays out of cages (#2693).
+    /// Skipped while the slave is still held in a locked cage (its shackles undone before its cage). Still in an unlocked cage, it is not tagged an
+    /// escaped slave here (<see cref="FixtureRegistry.TagEscaped"/>), so the owner's slavers near the cage do not take it up again at once; the
+    /// escape rules of <see cref="Crime.ArrestSystem"/> tag it as any slave (seen escaping, out of its owner's reach, or with no owner out of an
+    /// owned cage).
+    /// </summary>
+    static void StayFreeIfSlave(World world, int workerFaction, CharacterId prisoner, Dialogue.DialogueSystem? talk = null)
+    {
+        if (!world.FreedSlaveFix || !world.Players.IsPlayed(workerFaction)) return;
+        if (!world.Characters.TryResolveNext(prisoner, out int p) || world.Characters.Cold(p) is not { IsPlayer: false, SlaveState: 1 } slave)
+            return;
+        if (slave.IsImprisoned && slave.InWhat is { } cageId && world.Fixtures.Find(cageId) is { } cage && FixtureRegistry.LocksIn(world, cage, slave))
+            return;
+
+        slave.Freed = true;
+        StayFree(world, talk ?? world.SystemOf<Dialogue.DialogueSystem>(), prisoner, slave, tagEscaped: !slave.IsImprisoned);
+    }
+
+    /// <summary>
     /// <see cref="World.FreedSlaveFix"/>: the freed NPC slave stops obeying its owner and leaves its slave squad for one of its own, as DA 28's split
     /// does (<see cref="Dialogue.DialogueSystem.Separate"/>). Its thanks line's <c>change AI</c> (<c>Escaping slave- run away solo</c>) then runs it
-    /// alone: left in the shop's slave squad, the package went to the squad, whose leader may still sit caged, so the freed slave stood (#2054). It
-    /// then becomes an escaped slave (<see cref="FixtureRegistry.TagEscaped"/>, state 2, the owner kept), as the original makes it only once a looker
-    /// of its owner's faction sees it run (#2144).
+    /// alone: left in the shop's slave squad, the package went to the squad, whose leader may still sit caged, so the freed slave stood (#2054). When
+    /// <paramref name="tagEscaped"/> is true it also becomes an escaped slave (<see cref="FixtureRegistry.TagEscaped"/>, state 2, the owner kept), as
+    /// the original makes it only once a looker of its owner's faction sees it run (#2144).
     /// </summary>
-    static void StayFree(World world, Dialogue.DialogueSystem? talk, CharacterId prisoner, CharacterCold slave)
+    static void StayFree(World world, Dialogue.DialogueSystem? talk, CharacterId prisoner, CharacterCold slave, bool tagEscaped = true)
     {
         Kidnap.ObedientSlave.Disobey(world, slave);
         talk?.Separate(world, prisoner);
-        FixtureRegistry.TagEscaped(world, slave);
+        if (tagEscaped) FixtureRegistry.TagEscaped(world, slave);
     }
 }

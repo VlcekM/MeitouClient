@@ -26,11 +26,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
     <PackageReference Include="Silk.NET.OpenAL" Version="2.23.0" />
     <PackageReference Include="Silk.NET.OpenAL.Soft.Native" Version="1.23.1" />
+    <!-- Pure-managed Opus codec for multiplayer proximity voice chat (BSD-3-Clause, THIRD_PARTY_NOTICES.md). -->
+    <PackageReference Include="Concentus" Version="2.2.3" />
     <PackageReference Include="StbTrueTypeSharp" Version="1.26.12" />
     <PackageReference Include="FreeTypeSharp" Version="3.1.0" />
     <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />
@@ -43,14 +46,21 @@
   </ItemGroup>
 
   <!-- The Metal backend (Rendering/Metal): the engine's GLSL through shaderc to SPIR-V and spirv-cross to MSL; compiled where MeitouMetal is set
-       (Directory.Build.props: macOS), so the Windows build never sees SharpMetal. -->
+       (Directory.Build.props: macOS), so the Windows build never sees SharpMetal. The translation to MSL uses no Metal API and compiles
+       everywhere, so the tests translate the kernels on every platform; spirv-cross's native library ships only where the backend does (the
+       tests bring their own). -->
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.SPIRV.Cross" Version="2.23.0" />
+  </ItemGroup>
   <ItemGroup Condition="'$(MeitouMetal)' == 'true'">
     <PackageReference Include="SharpMetal" Version="1.1.0" />
-    <PackageReference Include="Silk.NET.SPIRV.Cross" Version="2.23.0" />
     <PackageReference Include="Silk.NET.SPIRV.Cross.Native" Version="2.23.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(MeitouMetal)' != 'true'">
     <Compile Remove="Rendering/Metal/**" />
+    <Compile Include="Rendering/Metal/MslTranslator.cs;Rendering/Metal/MetalShaderLayout.cs" />
+    <!-- Silk.NET.SPIRV.Cross depends on its native package: kept out of a game that has no Metal backend. -->
+    <PackageReference Include="Silk.NET.SPIRV.Cross.Native" Version="2.23.0" ExcludeAssets="all" />
   </ItemGroup>
   <PropertyGroup Condition="'$(MeitouMetal)' == 'true'">
     <NoWarn>$(NoWarn);CA1416</NoWarn>
@@ -74,8 +84,24 @@
     <EmbeddedResource Include="../../assets/branding/meitou-128.png" LogicalName="meitou-128.png" Link="Assets/meitou-128.png" />
     <!-- The Meitou title's wordmark (TitleLogo). -->
     <EmbeddedResource Include="../../assets/branding/kenshi-logo.png" LogicalName="kenshi-logo.png" Link="Assets/kenshi-logo.png" />
+    <EmbeddedResource Include="../../assets/christmas/Sleigh*.wav" LogicalName="Christmas.%(Filename)%(Extension)" />
+    <!-- Blender bake, consumed by ChristmasModels on both graphics backends. -->
+    <EmbeddedResource Include="../../assets/christmas/Christmas.mtx.gz" LogicalName="Christmas.mtx.gz" Link="Assets/Christmas.mtx.gz" />
     <!-- The picture under the luckyren Mode setting (SettingsMenuArt). -->
     <EmbeddedResource Include="../../assets/luckyren-mode.png" LogicalName="luckyren-mode.png" Link="Assets/luckyren-mode.png" />
+    <!-- Clans mode onboarding slide screenshots (ClansGuideSlides). -->
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-factions.jpg" LogicalName="clans-slide-factions.jpg" Link="Assets/clans-guide/clans-slide-factions.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-clans.jpg" LogicalName="clans-slide-clans.jpg" Link="Assets/clans-guide/clans-slide-clans.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-trade.jpg" LogicalName="clans-slide-trade.jpg" Link="Assets/clans-guide/clans-slide-trade.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-market.jpg" LogicalName="clans-slide-market.jpg" Link="Assets/clans-guide/clans-slide-market.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-renting.jpg" LogicalName="clans-slide-renting.jpg" Link="Assets/clans-guide/clans-slide-renting.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-property.jpg" LogicalName="clans-slide-property.jpg" Link="Assets/clans-guide/clans-slide-property.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-coalitions.jpg" LogicalName="clans-slide-coalitions.jpg" Link="Assets/clans-guide/clans-slide-coalitions.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-pvp.jpg" LogicalName="clans-slide-pvp.jpg" Link="Assets/clans-guide/clans-slide-pvp.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-bossloot.jpg" LogicalName="clans-slide-bossloot.jpg" Link="Assets/clans-guide/clans-slide-bossloot.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-chat.jpg" LogicalName="clans-slide-chat.jpg" Link="Assets/clans-guide/clans-slide-chat.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-rules.jpg" LogicalName="clans-slide-rules.jpg" Link="Assets/clans-guide/clans-slide-rules.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-recovery.jpg" LogicalName="clans-slide-recovery.jpg" Link="Assets/clans-guide/clans-slide-recovery.jpg" />
     <!-- The high clouds' cirrus wisps, two shapes in R and G (HighClouds). -->
     <EmbeddedResource Include="../../assets/high-cirrus.png" LogicalName="high-cirrus.png" Link="Assets/high-cirrus.png" />
     <!-- How soft each ground texture is, for the ground trails (GroundSoftness). -->
@@ -85,7 +111,10 @@
     <EmbeddedResource Include="../../assets/smaa/SearchTex.r8" LogicalName="smaa-search.r8" Link="Assets/smaa-search.r8" />
   </ItemGroup>
 
-  <Target Name="ReadBuildRevision" BeforeTargets="GetAssemblyAttributes">
+  <!-- The build's tag and commit (BuildVersion). The tag is an assembly attribute. The commit read from git goes into a file beside the
+       assembly instead: as an attribute it changed the generated AssemblyInfo, so every commit recompiled the game and all that references it.
+       A commit given on the command line (BuildGitCommit: the release scripts, source archives) is constant, and stays an attribute. -->
+  <Target Name="ReadBuildRevision" BeforeTargets="GetAssemblyAttributes;AssignTargetPaths">
     <Exec Command="git rev-parse --short HEAD" WorkingDirectory="$(MSBuildProjectDirectory)"
           ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
           StandardOutputImportance="Low" StandardErrorImportance="Low" Condition="'$(BuildGitCommit)' == ''">
@@ -100,13 +129,13 @@
       <Output TaskParameter="ExitCode" PropertyName="_BuildGitTagExit" />
     </Exec>
     <PropertyGroup>
-      <BuildGitCommit Condition="'$(BuildGitCommit)' == '' and '$(_BuildGitCommitExit)' == '0'">@(_BuildGitCommit)</BuildGitCommit>
+      <BuildRevisionFile>$(IntermediateOutputPath)$(AssemblyName).revision</BuildRevisionFile>
+      <_ReadGitCommit Condition="'$(BuildGitCommit)' == '' and '$(_BuildGitCommitExit)' == '0'">@(_BuildGitCommit)</_ReadGitCommit>
       <BuildGitTag Condition="'$(BuildGitTag)' == '' and '$(_BuildGitTagExit)' == '0'">@(_BuildGitTag)</BuildGitTag>
-      <BuildGitCommit Condition="'$(BuildGitCommit)' == ''">unknown commit</BuildGitCommit>
       <BuildGitTag Condition="'$(BuildGitTag)' == ''">untagged</BuildGitTag>
     </PropertyGroup>
     <ItemGroup>
-      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(BuildGitCommit)' != ''">
         <_Parameter1>GitCommit</_Parameter1>
         <_Parameter2>$(BuildGitCommit)</_Parameter2>
       </AssemblyAttribute>
@@ -114,6 +143,14 @@
         <_Parameter1>GitTag</_Parameter1>
         <_Parameter2>$(BuildGitTag)</_Parameter2>
       </AssemblyAttribute>
+    </ItemGroup>
+    <WriteLinesToFile File="$(BuildRevisionFile)" Lines="$(_ReadGitCommit)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Condition="'$(_ReadGitCommit)' != ''" />
+    <!-- Copied beside the assembly, and on to the projects that reference the game (the tests, the tools). -->
+    <ItemGroup Condition="'$(_ReadGitCommit)' != ''">
+      <ContentWithTargetPath Include="$(BuildRevisionFile)" TargetPath="$(AssemblyName).revision"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <FileWrites Include="$(BuildRevisionFile)" />
     </ItemGroup>
   </Target>
 

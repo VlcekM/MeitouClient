@@ -185,6 +185,11 @@ sealed class HeadlessObjects : IObjectSpace
 
     #region Runtime placements
 
+    /// <summary>
+    /// Apply the ground diff without relaying zones. Loose items contribute no rooms.
+    /// </summary>
+    internal void UpdateGround(IReadOnlyList<(string Key, BuildingPlacement? Placement)> changes) => _objects.UpdateGround(changes);
+
     /// <inheritdoc/>
     public void AddRuntime(BuildingPlacement placement)
     {
@@ -243,6 +248,9 @@ sealed class HeadlessObjects : IObjectSpace
     public InteriorVolume? InteriorFor(string placementId, bool ruins = false) => _rooms.For(placementId, ruins);
 
     /// <inheritdoc/>
+    public InteriorVolume? ContainerFor(string parent, Vector3 near) => _rooms.ContainerFor(parent, near);
+
+    /// <inheritdoc/>
     public int FloorMaterialUnder(Vector3 feet, bool inside) => _objects.Floors.MaterialUnder(feet, inside);
 
     /// <inheritdoc/>
@@ -252,7 +260,7 @@ sealed class HeadlessObjects : IObjectSpace
     public float? FeatureHeightBelow(float x, float z, float top) => _objects.FeatureFloors.HighestBelow(x, z, top);
 
     /// <inheritdoc/>
-    public (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+    public (Vector3 Position, InteriorVolume Room, int Floor)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
         _rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites, ruins: true);
 
     /// <inheritdoc/>

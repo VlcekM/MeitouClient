@@ -15,9 +15,12 @@ static class GameRelaunch
     static readonly HashSet<string> DroppedWithValue =
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
-        "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport", "--max-players",
-        "--interaction-time", "--boss-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
-        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--max-houses-per-town", "--chat-local-radius",
+        "--screenshot", "--screenshot-after", "--screenshot-out", "--send-rate", "--bots", "--bot-order", "--transport", "--max-players",
+        "--interaction-time", "--bed-heal-rate", "--bedroll-heal-rate", "--boss-attack-slots",
+        "--admin-pause-key", "--boss-respawn", "--boss-leash",
+        "--boss-guards", "--boss-guard-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
+        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius", "--server-name", "--public-port",
+        "--world-setting", "--adaptive-send-rate",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 
@@ -25,9 +28,11 @@ static class GameRelaunch
     /// The options of this run that choose what is played, without a value: they stay behind.
     /// </summary>
     static readonly HashSet<string> Dropped =
-        ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty",
-            "--freeze-offline", "--no-offline-raids", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--learn-in-place",
-            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--no-landlords"];
+        ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty", "--public",
+            "--allow-non-latin-names",
+            "--freeze-offline", "--no-offline-raids", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--no-sparring", "--learn-in-place",
+            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--npc-relations-change", "--no-boss-assassination", "--no-landlords", "--no-road-building", "--no-meitou-chat-highlight",
+            "--free-building-moves", "--local-hidden-slots", "--shared-hidden-slots"];
 
     /// <summary>
     /// The options a hosted server takes over from this run: the plain flags, and the ones with a value.
@@ -88,7 +93,7 @@ static class GameRelaunch
     }
 
     /// <summary>
-    /// The text of this run's option <paramref name="name"/> (<c>--control-dir</c>), or null without it.
+    /// The text of this run's option <paramref name="name"/> (<c>--control-port</c>), or null without it.
     /// </summary>
     public static string? ValueOf(string name)
     {

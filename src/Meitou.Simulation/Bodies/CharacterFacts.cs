@@ -93,6 +93,24 @@ public static class CharacterFacts
         cold.Medical is { Incapacitated: true } or { PlayingDead: true } || !cold.CarriedBy.IsNone || Ragdolls.RagdollSystem.IsRagdoll(cold);
 
     /// <summary>
+    /// The step of the arrival reach on a character (<c>DAT_141e3c5d0</c> 7.0, <b>Verified</b>, <c>AI::isWithinChoppingRange</c>), see
+    /// <see cref="ReachTo"/>.
+    /// </summary>
+    internal const float ReachStep = 7;
+
+    /// <summary>
+    /// The flat reach of <c>AI::isWithinChoppingRange</c> to a character target (<c>FUN_14059c6d0</c>, <b>Verified</b>,
+    /// docs/game/buildings-production.md "Work distance"): its radius (<see cref="CombatSteering.Radius"/>) + <see cref="ReachStep"/> x 3, x 2 for one <see cref="Down"/> (ragdolled or
+    /// carried, <c>FUN_1407d1440</c>), doubled when the one reaching it is not moving (<paramref name="stopped"/>).
+    /// </summary>
+    internal static float ReachTo(CharacterCold target, bool stopped)
+    {
+        float stride = (Down(target) ? ReachStep * 2 : ReachStep * 3) * (stopped ? 2 : 1);
+
+        return CombatSteering.Radius(target) + stride;
+    }
+
+    /// <summary>
     /// <c>isTargetDown</c> (state 7, <c>FUN_14099a5a0</c>, <b>Verified</b>): gone, carried, unconscious or dead, in a bed or cage, or crawling or
     /// playing dead (posture 2 or more; staying low is up).
     /// </summary>
@@ -127,10 +145,12 @@ public static class CharacterFacts
     /// <summary>
     /// The one place the interface's Hostile is answered (<c>FUN_14079cbe0</c>, <b>Verified</b> by decompile, docs/game/ui-input.md "Quick right
     /// click on a character"; the published <c>CharacterSnapshot.HostileToPlayer</c>): never the player's faction; else the faction part
-    /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), or the character in <paramref name="i"/> senses one of the player's
-    /// characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
+    /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), the character's squad holds <see cref="MemoryTag.TempEnemy"/> on a member
+    /// of the player's faction (<see cref="SquadMemory.HasTempEnemyOfFaction"/>), or the character in <paramref name="i"/> senses one of the
+    /// player's characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
     /// FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>, disguise flag set). Never test the faction part alone for "hostile to
-    /// the player". Cost: the faction part, then one walk of the character's sense list asking only its entries of the player's faction. The
+    /// the player". Cost: the faction part, a <see cref="SquadMemory.HasTempEnemyOfFaction"/> check (fast-path false when the squad holds no
+    /// <see cref="MemoryTag.TempEnemy"/> tag), then one walk of the character's sense list asking only its entries of the player's faction. The
     /// player is <paramref name="player"/>, the human faction asked about.
     /// </summary>
     public static bool HostileToPlayer(
@@ -138,6 +158,7 @@ public static class CharacterFacts
     {
         if (cold.Faction == player) return false;
         if (HostileToPlayer(relations, player, cold.Faction, fightsPlayer)) return true;
+        if (memory is not null && cold.SquadId >= 0 && memory.HasTempEnemyOfFaction(world, cold.SquadId, player)) return true;
 
         return SensesPlayerEnemy(world, player, memory, relations, senses, i, cold);
     }

@@ -57,6 +57,17 @@ static class ProgressLine
     }
 
     /// <summary>
+    /// Adds the progress fill alone for a strip too thin for the frame.
+    /// </summary>
+    internal static void AddStrip(List<UiControl> controls, MyGuiResources resources, UiRect bounds, string name)
+    {
+        Layout(resources);
+        if (s_trackSkin is null) return;
+
+        controls.Add(new UiControl(name, "Widget", bounds, "", "", s_trackSkin, true, new Dictionary<string, string>(), Vector4.Zero, Pickable: false));
+    }
+
+    /// <summary>
     /// The bar expanded for <paramref name="resources"/>, made once per resources.
     /// </summary>
     static MyGuiLayout? Layout(MyGuiResources resources)

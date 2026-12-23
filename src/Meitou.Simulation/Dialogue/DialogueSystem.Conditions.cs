@@ -50,7 +50,8 @@ public sealed partial class DialogueSystem
         // the research manager's tech level (*(*(game + 0x38) + 8), FUN_140676950), whatever the subject: that of the conversation's player's faction
         if (dc.Condition == 12) return Num3(dc, world.Players.ResearchOf(Cold(world, c.Player)).TechLevel);
         if (s is null) return FactionLevelCondition(world, c, dc, mc);
-        if (dc.Condition == 10) return Num3(dc, _data.Relations.Rank(mc.Faction));   // the speaker's faction's rank, whatever `who` says
+        // the speaker's faction's rank, whatever `who` says, of the conversation's human faction
+        if (dc.Condition == 10) return Num3(dc, _data.Relations.RankOf(PlayerSide(world, c).Index, mc.Faction));
         int meF = mc.Faction, sF = s.Faction;
         return dc.Condition switch
         {
@@ -136,7 +137,7 @@ public sealed partial class DialogueSystem
             case 2: return Num2(dc, PlayerSide(world, c).Money);
             case 3: return Num2(dc, (int)relations.GlobalTrust(sF));   // S's faction's global trust (FactionRelations +0x18, FUN_140671530)
             case 24: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsAlly(meF, sF));
-            case 25: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsHostile(meF, sF));
+            case 25: return Bool(dc, CharacterFacts.FactionEnemy(relations, meF, sF));
             case 36: return Bool(dc, s.IsPlayer || world.Players.Of(sF) is not null);
             default: return Bool(dc, false);
         }
@@ -195,10 +196,11 @@ public sealed partial class DialogueSystem
             case 4 or 5:
                 return Bool(dc,
                     Cold(world, s.Carrying) is { } body && (body.Medical?.Dead ?? false) == (dc.Condition == 5)
-                    && (body.Bounties?.BookedAmount(_data.Relations, meF) ?? 0) > 0);
+                    && TurnsIn(body, meF));
             case 14: return Bool(dc, s.IsImprisoned);
             case 33: return Bool(dc, CopsAround(world, me));
-            case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0 : 0);
+            // Perceived (FUN_140853fd0, never the null key's entry) and actual (FUN_140854080) bounty.
+            case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? s.Bounties?.PerceivedAmount(_data.Relations, meF) ?? 0 : 0);
             // Carrying nobody it is the value's negation (value 0 true); carrying someone only value 1 can pass (FUN_140676950 case 0x2e).
             case 46:
                 return Cold(world, s.Carrying) is not { } carried ? !b
@@ -208,6 +210,19 @@ public sealed partial class DialogueSystem
             case 66: return Bool(dc, s.IsPlayer && world.Players.OfOrFirst(s).Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
             default: return Bool(dc, false);
         }
+    }
+
+    /// <summary>
+    /// DC 4 / 5's carried body (<c>FUN_140676950</c>, <b>Verified</b>, disassembly): it has a bounty with the speaker's faction
+    /// <paramref name="meF"/>, claimed or not, or it is a diplomat (<c>NPC class</c> 5) of a faction the speaker's own is hostile to
+    /// (<see cref="CharacterFacts.FactionEnemy"/>).
+    /// </summary>
+    bool TurnsIn(CharacterCold body, int meF)
+    {
+        var relations = _data.Relations;
+        if ((body.Bounties?.BookedAmount(relations, meF) ?? 0) > 0) return true;
+
+        return body.NpcClass == FundamentalType.Diplomat && CharacterFacts.FactionEnemy(relations, meF, body.Faction);
     }
 
     /// <summary>
@@ -540,8 +555,7 @@ public sealed partial class DialogueSystem
         if (TownAt(at) is >= 0 and var town) return Locks.LockSystem.TownLockedUp(world, _data.Sites[town]);
         if (PlayerTownAt(world, at) is not { } outpost) return false;
 
-        var buildings = world.Buildings.All.Where(s => s.Town == outpost.Number).Select(s => s.Id);
-        return Locks.LockSystem.GatesLockedUp(world, buildings);
+        return Locks.LockSystem.PlayerTownLockedUp(world, outpost.Number);
     }
 
     /// <summary>

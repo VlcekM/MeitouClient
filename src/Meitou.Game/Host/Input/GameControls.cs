@@ -121,6 +121,7 @@ public static class GameControls
         ["/"] = Key.Slash,
         ["NUM+"] = Key.KeypadAdd,
         ["NUM-"] = Key.KeypadSubtract,
+        ["NUM/"] = Key.KeypadDivide,
         ["Mouse1"] = MouseButton.Left,
         ["Mouse2"] = MouseButton.Right,
         ["Mouse3"] = MouseButton.Middle,

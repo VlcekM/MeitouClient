@@ -97,15 +97,17 @@ internal sealed unsafe partial class CharacterRenderer
         /// The material record it is drawn with (the key's, else the item's first): the picture's file is named by it.
         /// </summary>
         public string MaterialId = "";
-        /// <summary>
-        /// The supersampled picture an enhanced icon is drawn into before it is resolved into <see cref="Colour"/> (<see cref="EnhancedIcons"/>).
-        /// </summary>
-        public GpuTexture? Large, LargeDepth;
-        /// <summary>
-        /// <see cref="Large"/> sampled for the resolve.
-        /// </summary>
-        public SampledTexture LargeSampled;
     }
+
+    /// <summary>
+    /// Shared supersampled scratch targets reused across all enhanced icons (grown on demand instead of allocating one per unsettled icon).
+    /// </summary>
+    GpuTexture? _iconLarge, _iconLargeDepth;
+
+    /// <summary>
+    /// <see cref="_iconLarge"/> sampled for <see cref="PreviewResolve"/>.
+    /// </summary>
+    SampledTexture _iconLargeSampled;
 
     /// <summary>
     /// Samples each way of an enhanced icon (<see cref="EnhancedIcons"/>): drawn once, so 16 samples a pixel cost nothing that matters.
@@ -259,7 +261,7 @@ internal sealed unsafe partial class CharacterRenderer
             }
 
             if (entry.Asset is not { } asset) continue;
-            entry.TexturesReady = asset.Parts[0].Material.Tex.All(t => t is null || t.Native is not null || t.State == WorldTexture.Residency.Missing);
+            entry.TexturesReady = IconTexturesReady(asset);
             if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);
             ref var l = ref _live[_liveCount++];
             l = default;
@@ -274,6 +276,26 @@ internal sealed unsafe partial class CharacterRenderer
         }
 
         GatherLiveIcon(eye, ref attachCount);
+    }
+
+    /// <summary>
+    /// Whether every texture of an icon's material is resident at its full quality (missing ones count as ready). Each is asked for at its finest
+    /// (need 0) while the icon waits: mip streaming may hold a coarse image for a distant wearer of the same item, and an icon drawn from that would
+    /// be kept and saved blurry (#3039).
+    /// </summary>
+    static bool IconTexturesReady(CharacterAsset asset)
+    {
+        bool ready = true;
+        foreach (var t in asset.Parts[0].Material.Tex)
+        {
+            if (t is null || t.State == WorldTexture.Residency.Missing) continue;
+
+            t.OfferNow(0);
+            _ = t.Key;
+            if (t.Native is null || t.Dropped > t.QualityDrop) ready = false;
+        }
+
+        return ready;
     }
 
     /// <summary>
@@ -313,7 +335,10 @@ internal sealed unsafe partial class CharacterRenderer
         var mat = asset.Parts[0].Material;
         mat.Colour1 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color1), 0f);
         mat.Colour2 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color2), 0f);
-        _liveIcon.TexturesReady = mat.Tex.All(t => t is null || t.Native is not null || t.State == WorldTexture.Residency.Missing);
+
+        // WriteMaterials rewrites only a stale record: without this the icon was redrawn in its old colour.
+        mat.MarkStale();
+        _liveIcon.TexturesReady = IconTexturesReady(asset);
         _liveIcon.Settled = false;
 
         if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);
@@ -337,8 +362,6 @@ internal sealed unsafe partial class CharacterRenderer
         if (_liveIcon.Asset is { } asset) _iconByAsset.Remove(asset);
         _liveIcon.Colour?.Dispose();
         _liveIcon.Depth?.Dispose();
-        _liveIcon.Large?.Dispose();
-        _liveIcon.LargeDepth?.Dispose();
         _liveIcon = null;
         _liveIconDrawn = default;
     }
@@ -393,6 +416,10 @@ internal sealed unsafe partial class CharacterRenderer
             var entry = _iconByAsset[_live[i].Asset];
             bool isLive = ReferenceEquals(entry, _liveIcon);
 
+            // Regular inventory icons stay hidden (Drawn == false) until their textures are resident or they give up: skip redundant GPU draws
+            // while textures are still streaming in, drawing once when ready or on the give-up frame.
+            if (!isLive && !entry.TexturesReady && ++entry.Frames <= IconGiveUpFrames) continue;
+
             // The final drawing (everything resident) is also read back for its file.
             // An enhanced icon that gave up is drawn plainly from then on (see DrawIcon), so it is not saved among the supersampled ones.
             bool givenUp = entry.Frames > IconGiveUpFrames;
@@ -401,9 +428,9 @@ internal sealed unsafe partial class CharacterRenderer
 
             // Shown once its textures were all resident (before that it would show stand-ins), or after a while if they never are (the video memory
             // guard keeps them out).
-            if (entry.TexturesReady || ++entry.Frames > IconGiveUpFrames) entry.Drawn = true;
             if (isLive)
             {
+                if (entry.TexturesReady || ++entry.Frames > IconGiveUpFrames) entry.Drawn = true;
                 if (entry.TexturesReady && LiveIcon is { } req)
                 {
                     entry.Settled = true;
@@ -411,12 +438,8 @@ internal sealed unsafe partial class CharacterRenderer
                 }
                 continue;
             }
-            if (entry.Frames > IconGiveUpFrames && entry.Large is not null)
-            {
-                entry.Large.Dispose();
-                entry.LargeDepth?.Dispose();
-                (entry.Large, entry.LargeDepth) = (null, null);
-            }
+
+            entry.Drawn = true;
             if (entry.TexturesReady)
             {
                 // Final: the depth buffer is only needed while drawing.
@@ -424,9 +447,6 @@ internal sealed unsafe partial class CharacterRenderer
                 _iconsUnsettled.Remove(entry);
                 entry.Depth?.Dispose();
                 entry.Depth = null;
-                entry.Large?.Dispose();
-                entry.LargeDepth?.Dispose();
-                (entry.Large, entry.LargeDepth) = (null, null);
             }
         }
     }
@@ -446,12 +466,10 @@ internal sealed unsafe partial class CharacterRenderer
                 entry.Colour.View());
         }
 
-        // Enhanced: drawn into a half-float picture IconSupersample times larger, then resolved into the icon (coverage-weighted, so the edges blend
-        // into the transparent background). One that gave up waiting for its textures is drawn plainly: it may wait for good, and its large targets
-        // are freed.
+        // Enhanced: drawn into a shared half-float scratch target IconSupersample times larger, then resolved into the icon (coverage-weighted, so
+        // the edges blend into the transparent background). One that gave up waiting for its textures is drawn plainly.
         bool large = EnhancedIcons && entry.Frames <= IconGiveUpFrames;
-        if (large && entry.Large is null)
-            (entry.Large, entry.LargeDepth, entry.LargeSampled) = PreviewResolve.Targets(Gpu, w, h, IconLook, $"icon large {entry.Key.Record}");
+        if (large) EnsureSharedIconTargets(w, h);
         if (!large && entry.Depth is null)
         {
             entry.Depth = Gpu.CreateTexture(new TextureDesc(InternalFormat.DepthComponent24, w, h, Use: TextureUse.DepthTarget,
@@ -460,7 +478,7 @@ internal sealed unsafe partial class CharacterRenderer
 
         int s = large ? IconSupersample : 1;
         var cmd = Gpu.BeginNative("item icon");
-        var target = large ? PassTargets.Of(entry.Large, entry.LargeDepth) : PassTargets.Of(entry.Colour, entry.Depth);
+        var target = large ? PassTargets.Of(_iconLarge, _iconLargeDepth) : PassTargets.Of(entry.Colour, entry.Depth);
         cmd.BeginRendering(new RenderingDesc(target.Colour, target.Depth with { Load = LoadOp.Clear, DepthClear = 1f }, target.Width, target.Height));
         Gpu.BeginHostPass(cmd, target, DrawState.Scene(target.Formats));
         var rect = new PixelRect(0, 0, (uint)(w * s), (uint)(h * s));
@@ -484,7 +502,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             Gpu.EndNative(cmd);
             _preview ??= new PreviewResolve(Gpu);
-            _preview.Run(entry.LargeSampled, entry.Colour, IconLook, [new PixelRect(0, 0, (uint)w, (uint)h)]);
+            _preview.Run(_iconLargeSampled, entry.Colour, IconLook, [new PixelRect(0, 0, (uint)w, (uint)h)]);
             cmd = Gpu.BeginNative("item icon readback");
         }
         if (save)
@@ -537,6 +555,21 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
+    /// Ensures the shared supersampled icon scratch targets are at least <paramref name="w"/> × <paramref name="h"/> destination pixels.
+    /// </summary>
+    void EnsureSharedIconTargets(int w, int h)
+    {
+        int needW = w * IconSupersample, needH = h * IconSupersample;
+        if (_iconLarge is not null && _iconLarge.Desc.Width >= needW && _iconLarge.Desc.Height >= needH) return;
+
+        int targetW = Math.Max(w, _iconLarge is not null ? _iconLarge.Desc.Width / IconSupersample : 0);
+        int targetH = Math.Max(h, _iconLarge is not null ? _iconLarge.Desc.Height / IconSupersample : 0);
+        _iconLarge?.Dispose();
+        _iconLargeDepth?.Dispose();
+        (_iconLarge, _iconLargeDepth, _iconLargeSampled) = PreviewResolve.Targets(Gpu, targetW, targetH, IconLook, "icon large shared");
+    }
+
+    /// <summary>
     /// Frees the read-backs and every icon's targets.
     /// </summary>
     void DisposeIcons()
@@ -544,12 +577,13 @@ internal sealed unsafe partial class CharacterRenderer
         foreach (var save in _iconSaves) save.Buffer.Dispose();
         _iconSaves.Clear();
         DisposeLiveIcon();
+        _iconLarge?.Dispose();
+        _iconLargeDepth?.Dispose();
+        (_iconLarge, _iconLargeDepth) = (null, null);
         foreach (var entry in _icons.Values)
         {
             entry.Colour?.Dispose();
             entry.Depth?.Dispose();
-            entry.Large?.Dispose();
-            entry.LargeDepth?.Dispose();
         }
         _icons.Clear();
     }

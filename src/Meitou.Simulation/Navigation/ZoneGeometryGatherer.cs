@@ -53,6 +53,11 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     public const float TerrainSlopeDegrees = 40, BuildingSlopeDegrees = 60;
 
     /// <summary>
+    /// How far walkable terrain rises per unit across: the tangent of <see cref="TerrainSlopeDegrees"/>.
+    /// </summary>
+    public static readonly float TerrainSlopeRise = StrictMathF.Tan(TerrainSlopeDegrees * MathF.PI / 180);
+
+    /// <summary>
     /// Vertical half-extent of a foliage cutter box (docs: ±100 units).
     /// </summary>
     public const float CutterHalfHeight = 100;
@@ -164,7 +169,7 @@ internal sealed partial class ZoneGeometryGatherer : IDisposable
     /// Takes the navmesh's terrain and map patches now in force (<see cref="NavRuntimeBuildings.Terrain"/>; none without a runtime overlay) for the
     /// reads of the gather that follows.
     /// </summary>
-    void TakeTerrain()
+    internal void TakeTerrain()
     {
         _gatherTerrain.Publish(_runtime?.Terrain.Current ?? TerrainPatches.Empty);
         _gatherTerrain.PublishMaps(_runtime?.Terrain.Maps ?? GroundMaps.Empty);

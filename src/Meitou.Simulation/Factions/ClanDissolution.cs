@@ -63,7 +63,7 @@ static class ClanDissolution
     static HashSet<int> Peopled(CharacterTable table)
     {
         var factions = new HashSet<int>();
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (table.IsKept(i) && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } cold) factions.Add(cold.Faction);
         }
@@ -105,6 +105,7 @@ static class ClanDissolution
         foreach (var offer in players.Peace.Involving(faction)) players.Peace.RemoveBetween(offer.From, offer.To);
         foreach (var offer in players.Offers.Involving(faction)) players.Offers.Remove(offer.Id);
         players.Invites.RemoveFor(faction);
+        players.CarryOffers.RemoveForFaction(faction);
     }
 
     /// <summary>

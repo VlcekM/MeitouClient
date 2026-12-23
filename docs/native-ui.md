@@ -16,6 +16,14 @@ restart. Display and Graphics rows come from the launcher's catalogue (`Launcher
 value text, choices, impact, order), so the game and the [launcher](launcher.md#graphics) show them alike; the Tab panel slider
 only reads and writes the value.
 
+Controls opens on the keyboard and mouse Overview, followed by Key bindings. ANSI, ISO and JIS previews use `keyboardLayout` in `meitou.user.json`;
+Auto estimates the shape from the system region and active key labels, not hardware detection. GLFW supplies printable labels without changing binding IDs.
+Unsupported keys are disabled. Selecting a key or modifier combination shows registered game/mod actions, contexts and conflicts (not arbitrary mod callbacks).
+The overview search matches action, key and owner names; the category filter narrows the registered controls without hiding the keyboard.
+Edit and Assign a control reuse the binding editor's reserved-key and conflict checks, preserving other bindings. Delete/Backspace removes a binding; Esc cancels.
+Long drop-downs share the settings scrollbar. **Observed** at 1600 × 900: Space lists both contexts, and direct rebinding preserves other bindings and persists.
+Metal runtime untested.
+
 Search (`SettingsSearch`, the header box; a click or Ctrl+F focuses it): every row of every page but Mods whose name or hint holds each
 typed word (as written or translated) is listed, unfolded, under its page's name (Graphics > tab), with its live control and a mode's
 custom value. A row its effect hides is not found. The box (`TextField`) selects with Shift and the arrows / Home /
@@ -39,6 +47,14 @@ Probes + hybrid). Each reads and writes the switches it stands for, which keep t
 their own; the screen-space contact shadows, in the Shadows group, have no row where the device traces rays. The looks and the tiers set the switches, not the choices.
 
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.
+
+Overridden by host (`HostRuledRows`): while the game plays on a server (a joined one, or the server its own Host page started), the rows that set
+the world are greyed and tagged "Overridden by host", and a page's all switch leaves them alone: the world is the server's, made from the host's
+settings when the server started, and no client's settings reach it. They are the Gameplay page's rows, the simulation's fixes and changes on
+Fixes and Advanced, the offscreen world, the body rates, the faction limits, Loot into backpack, Item rotation, Dye all colourable player gear and luckyren Mode.
+Switches and choices in `WorldRules` ([server rules](replication.md#server-rules)) show the server's value. Other rows show the player's own value because the
+server does not send its own. The camera leash (forced unless the server frees it or the player is an admin, `ClientSession.LeashForced`) and a
+dedicated server's building move limit carry the same tag, shown on.
 
 Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSpeedLabels`, `InspectorDock`'s bar style/decorations, or `SquadDock`'s layout/edges) go next to that widget in HUD Edit Mode (`MeitouDockOption`, [meitou-ui](meitou-ui.md)), not in Settings -> Interface.
 
@@ -73,6 +89,7 @@ rows above its tabs:
   | Advanced materials, ground trails, water contact foam, far grass cover | off | on | on | on | on |
   | Blood on surfaces, water beads, rain drops and puddles (their cost shows in their content: 2.5, 0.6 and 0.6-0.7 ms, **Observed** on a Radeon 8060S at 1080p, High, with fresh blood and in forced rain) | off | off | on | on | on |
   | Contact shadows (0.4-0.8 ms there; with the traced sun they do not run) | off | off | off | on | on |
+  | Moving shadows ([render-shadows](render-shadows.md#movers); with the traced sun they do not run) | off | on | on | on | on |
   | Reflections, GTAO (quality Medium; High from Ultra, on Metal from Extreme: `PresetSlider.MetalUltra`, its full size cost an M6 2.4 ms for a picture as close to Medium's as two frames of High are) | off | off | on | on | on |
   | Rock smoothing | off | off | start default | on | on |
   | Simple terrain shading ([render-terrain](render-terrain.md#simple-material)) | on | off | off | off | off |
@@ -102,15 +119,17 @@ rows above its tabs:
   among traced grass come with the traced grass shadows. The far cascades past the traced sun are off at every tier. High sets render scale Quality 0.67
   (`UpscaleOptions.DefaultScale`; 1 without TAA, FSR or DLSS), not counted when reading the tier; Medium, Ultra and Extreme leave
   the scale; distances that follow a switch's side (Draw distances, Shadows) are multiples of that side's mark, so a tier reads
-  the same in either look. Low is `--low-end` (`WorldOptions.LowEnd*`): also shadows and relief off, quarter-size particles, no
-  anti-aliasing at 0.83 render scale. Low holds the costly look switches off (AO, light shafts, water, Meitou shadows, parallax,
-  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back. The
+  the same in either look. The ground parallax is on from High ([cost](render-terrain.md#ground-relief)). Low is `--low-end` (`WorldOptions.LowEnd*`): also shadows and relief off, quarter-size particles, no
+  anti-aliasing at 0.83 render scale. Low holds the costly look switches off (AO, light shafts, water, Meitou shadows,
+  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back (displacement,
+  a quality switch outside the look, as Low turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
-  switches changed with the build) is applied at start. The menu, the launcher's preset row and the launcher benchmark apply the same tables,
+  switches changed with the build) is applied at start, and `High` is applied when neither a preset nor any graphics setting
+  is saved yet (a fresh or reset config, matching the launcher's default). The menu, the launcher's preset row and the launcher benchmark apply the same tables,
   so a tier is one set of values everywhere; the benchmark only adds its own controls (window, anti-aliasing, no ray queries below Ultra).
-  What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options, the player's by hardware
-  and taste; settings that follow the hardware; taste and content; sky and ground art; the distances' Faithful / Meitou base; savings on at
-  every tier); every other graphics setting is a tier row or the look's (`LauncherSchemaTests`). The game logs the result at start:
+  What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options: DLSS preset, FSR version, SMAA quality, sharpness; the player's by hardware
+  and taste; settings that follow the hardware; taste and content; the distances' Faithful / Meitou base; savings on at
+  every tier; no-cost blood and GI/water knobs); sky, lighting and surface art settings belong to the look (`LookPresets.LookRoles`: Light, Sky, Colour, Water, Skin, Surfaces), and every other graphics setting is a tier row or the look's (`LauncherSchemaTests`). The game logs the result at start:
   `settings  preset <tier the settings sit at> (saved <name>); <technique choices>; <anti-aliasing, render scale>; GI on the device: yes|no`.
 
 Effects with a strength are a switch plus a slider that keeps its value while off (haze, heat haze, tone map and grade, night
@@ -130,8 +149,9 @@ returns to the technique last used. A row shows only while it acts (`RowShown`):
 technique's with that technique (map size, filter and cascade count with the cascades; grass shadows with the traced sun; contact
 shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light and GTAO). The launcher shows the choices as
 drop-downs and hides by `ShownWhen`. A look row that differs from the preset has a brass name and Reset (a header for anything
-inside); a moved quality row shows as Custom. Named values are drop-downs, amounts sliders with right = more (terrain error
-mirrored, `Slider.Reversed`).
+inside); a moved quality row shows as Custom. Named values are drop-downs (two of them too, as the wave resolution's 128 and 256; only Off / On
+is a switch), amounts sliders with right = more (terrain error mirrored, `Slider.Reversed`). The Meitou water's own rows (grid segments, wave
+resolution, wave scale, the clarity rows) show only while the water is Meitou, in the launcher too (`ShownWhen`).
 The `aa` and `particles` switches are hidden and not read back (`HiddenSwitch`): drop-downs cover them. Interior lamps is on
 Advanced (stealth counts its light), and so is Lamp warmth (no look preset sets either). Each Graphics row names its **impact** (No, Low, Medium, High, or Faster with Meitou;
 `ImpactOf`). **Observed** 2026-11-17 (RTX 4090, 1440p, render scale 1, pass meter GPU total, each setting one notch down against a baseline
@@ -144,7 +164,8 @@ Low less. The distances and densities save under 0.3 ms even in the wide view (f
 Noise is about 0.3 ms either way; a scene's baseline that jumps (a stall) is dropped. Advanced and Fixes start
 with an all-Faithful / all-Meitou switch over their page's switches and two-mark sliders (luckyren Mode, Follow camera offset, Item rotation and Hide hats left out: optional, off by default).
 The modal pauses simulation and captures world input; wheel/PageUp/PageDown scroll, Tab/arrows
-focus/adjust, Enter activates. Binding capture rejects conflicting/reserved controls; Esc cancels,
+focus/adjust, Enter activates. Highlight accepts a standalone Alt on release so Alt chords still bind.
+Binding capture rejects conflicting/reserved controls; Esc cancels,
 Delete unbinds. Defaults and cache deletion ask first. The viewer retains its debug panel.
 Settings use 42px rows with a concise description for every setting, 14px labels,
 13px values/buttons and 11px hints, with a 17px label-to-description offset;
@@ -157,6 +178,8 @@ button artwork. Pressed buttons, toggled HUD buttons and selected settings use t
 A group (a feature’s header or a row with settings under it, and those settings) is one box with a faint warm tint inside
 one rim (`main` at 30%), a hairline under the header; a standalone setting is a darker card with a fainter rim.
 Motion changes opacity/position, keeping type size fixed and input aligned.
+Interface > Show mod information (`UserConfig.ShowModInformation`, on by default) shows the mods line at the bottom of an item tooltip and a building description ([ui-screens](game/ui-screens.md#tooltips)).
+Interface > Item comparison (`UserConfig.ItemComparison`, off by default) shows the matching worn item beside an unequipped item's tooltip. Interface > Comparison deltas (`UserConfig.ItemComparisonDeltas`, on by default) adds the difference on shared number rows ([ui-screens](game/ui-screens.md#tooltips)).
 Interface > No animations (`UserConfig.NoAnimations`) makes every Meitou UI transition land at once: opens and closes, slides,
 fades, hover glows, bars and damage trails, scroll easing (`KitMotion.Instant`, the settings window's `MenuMotion`, the title hovers);
 pulses hold steady, text cursors still blink. The original's own fades (biome banner, squad tab alerts, combo lists, move marker) stay.
@@ -165,8 +188,9 @@ only buttons use nine-slice scaling. The dialog is 1120×720 logical pixels; no 
 Weather/time previews are omitted.
 Advanced contains cache actions.
 Pages omit descriptive blurbs; field hints explain the setting's effect and useful constraints.
-The sidebar shows the build's nearest Git tag and short commit, embedded during compilation
-(`BuildGitTag`/`BuildGitCommit` can override them for source archives).
+The sidebar shows the build's nearest Git tag and short commit (`BuildVersion`): the tag is embedded during compilation, the commit is
+read from `MeitouClient.revision` beside the assembly, so a new commit recompiles nothing. `BuildGitTag`/`BuildGitCommit` override them and
+embed both (the release scripts, source archives).
 Click a slider's number to type a value (selected initially); Enter/Tab or clicking outside
 applies it, Esc cancels. Decimals (dot/comma), scientific notation, numpad, Ctrl+A and cursor/
 selection editing are supported. Invalid/non-finite input leaves the setting unchanged;

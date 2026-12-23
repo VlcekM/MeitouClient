@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Physics;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
@@ -27,8 +28,11 @@ internal sealed partial class ZoneGeometryGatherer
             for (int dx = -1; dx <= 1; dx++)
             {
                 var z = new ZoneCoordinate(zone.X + dx, zone.Y + dz);
+                var levelBuildings = _gatherTerrain.Maps.ClearsBuildings(z)
+                    ? []
+                    : BuildingsByZone.GetValueOrDefault(z) ?? [];
                 // Runtime placements replace town houses by global key, or append newly placed buildings.
-                foreach (var b in BuildingPlacements.Overlay(BuildingsByZone.GetValueOrDefault(z) ?? [], _runtime?.In(z) ?? []))
+                foreach (var b in BuildingPlacements.Overlay(levelBuildings, _runtime?.In(z) ?? []))
                 {
                     if (b.Position.X < lo.X || b.Position.X > hi.X || b.Position.Z < lo.Y || b.Position.Z > hi.Y)
                         continue;
@@ -74,7 +78,19 @@ internal sealed partial class ZoneGeometryGatherer
         }
         hash = CombineShapes(hash, zone);
         hash = CombineTerrain(hash, zone, margin);
+        hash = CombineClear(hash, zone);
         return IncludeFoliage ? CombineMaps(CombineTowns(hash, zone), zone) : hash;
+    }
+
+    /// <summary>
+    /// <paramref name="hash"/> with any <see cref="MapKind.Clear"/> patches reaching <paramref name="zone"/> or its eight neighbours; unchanged when
+    /// none does, so unmodded cache keys stay identical.
+    /// </summary>
+    uint CombineClear(uint hash, ZoneCoordinate zone)
+    {
+        if (_gatherTerrain.Maps.Clear.IsEmpty) return hash;
+        ulong stamp = _gatherTerrain.Maps.Clear.Stamp(zone.X - 1, zone.Y - 1, zone.X + 2, zone.Y + 2);
+        return stamp == 0 ? hash : Combine(Combine(hash, (uint)stamp ^ 0x636c7231u), (uint)(stamp >> 32));
     }
 
     /// <summary>
@@ -443,7 +459,7 @@ internal sealed partial class ZoneGeometryGatherer
     /// <summary>
     /// Places a prepared shape. <paramref name="walkableSlope"/> 0: a cutting obstacle (all its triangles are <see cref="NavArea.Null"/>); otherwise
     /// a triangle is walkable up to that slope. <paramref name="carve"/>: a convex obstacle also removes the floor inside its volume
-    /// (<see cref="NavSolid"/>).
+    /// (<see cref="NavSolid"/>). A capsule gives its open tube only, never a solid.
     /// </summary>
     /// <param name="meshSolid">A triangle mesh that encloses a volume (a map feature's rock, walkable foliage, an open walkable building such as a
     /// raised ramp or gate) also removes the floor inside it (<see cref="NavMeshSolid"/>).</param>
@@ -451,6 +467,15 @@ internal sealed partial class ZoneGeometryGatherer
     {
         var pts = new Vector3[shape.Vertices.Length];
         for (int i = 0; i < pts.Length; i++) pts[i] = Vector3.Transform(shape.Vertices[i], node);
+
+        // The original's generator takes a capsule as an open tube, no end fans and no solid: the ground inside it stays where the tube lies 18 or
+        // more over it and joins the outside under an open end (docs/game/pathfinding.md, "Map features", #2769).
+        if (shape.Kind == CollisionShapeKind.Capsule)
+        {
+            int[] tube = shape.Indices[..CollisionTriangulator.CapsuleTubeIndices];
+            AddPlaced(g, pts, tube, convex: false, walkableSlope, carve: false, meshSolid: false);
+            return;
+        }
 
         AddPlaced(g, pts, shape.Indices, shape.IsConvex, walkableSlope, carve, meshSolid);
     }
@@ -596,10 +621,9 @@ internal sealed partial class ZoneGeometryGatherer
 internal sealed partial class ZoneGeometryGatherer
 {
     /// <summary>
-    /// The collision triangles of the buildings placed in <paramref name="zone"/> and of the map features whose triangles lie in it
-    /// (<see cref="AddRagdollFeatures"/>) (each placement once, in its own zone; its triangles may reach past the zone) that ragdolls land on and hit
-    /// (docs/game/ragdolls.md "Collision groups"): walls and floors, stairs, furniture and roofs; not doors, interior masks or passable parts. Three
-    /// points per triangle, world space.
+    /// The collision triangles of the buildings placed in <paramref name="zone"/> (each placement once, in its own zone; its triangles may reach
+    /// past the zone) that ragdolls land on and hit (docs/game/ragdolls.md "Collision groups"): walls and floors, stairs, furniture and roofs; not
+    /// doors, interior masks, passable parts or exterior map features (<see cref="FeatureTriangles"/>). Three points per triangle, world space.
     /// </summary>
     public void RagdollTriangles(ZoneCoordinate zone, List<Vector3> output) => BuildingTriangles(zone, output, roofs: false);
 
@@ -611,11 +635,19 @@ internal sealed partial class ZoneGeometryGatherer
     public void RoofTriangles(ZoneCoordinate zone, List<Vector3> output) => BuildingTriangles(zone, output, roofs: true);
 
     /// <summary>
+    /// The triangles of the zone's map features (<c>features.dat</c>, collision group 14: rocks, cliffs, statues, bridges) in world space, three
+    /// points per triangle. Kept apart from <see cref="RagdollTriangles"/> so indoor ragdolls (group 4, docs/game/ragdolls.md "Collision groups")
+    /// can skip them as the original's PhysX scene does.
+    /// </summary>
+    public void FeatureTriangles(ZoneCoordinate zone, List<Vector3> output) => AddRagdollFeatures(zone, output);
+
+    /// <summary>
     /// The triangles of the buildings placed in <paramref name="zone"/> and their layout objects (the roof groups with <paramref name="roofs"/>, else
-    /// the rest and the map features).
+    /// the rest, without map features).
     /// </summary>
     void BuildingTriangles(ZoneCoordinate zone, List<Vector3> output, bool roofs)
     {
+        TakeTerrain();
         var (ox, oz) = WorldLayout.ZoneOrigin(zone);
         var min = new Vector2((float)ox, (float)oz);
         foreach (var (b, record, position, destroyed) in NearBuildings(zone, min, min + new Vector2(WorldLayout.ZoneSize), 0))
@@ -625,7 +657,6 @@ internal sealed partial class ZoneGeometryGatherer
             foreach (var (item, at, rotation) in LayoutObjects(b, record, position, destroyed))
                 AddRagdollBuilding(item.Building, $"{b.Key}/{item.InstanceId}", at, rotation, false, output, roofs);
         }
-        if (!roofs) AddRagdollFeatures(zone, output);
     }
 
     /// <summary>
@@ -634,6 +665,7 @@ internal sealed partial class ZoneGeometryGatherer
     /// </summary>
     public bool OwnRagdollTriangles(string id, Vector3 near, List<Vector3> output)
     {
+        TakeTerrain();
         var zone = WorldLayout.ZoneOf(near.X, near.Z);
         var (ox, oz) = WorldLayout.ZoneOrigin(zone);
         var min = new Vector2((float)ox, (float)oz);

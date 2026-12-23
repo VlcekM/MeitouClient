@@ -126,6 +126,11 @@ public sealed class CharacterAnimation
     public bool WasDown;
 
     /// <summary>
+    /// The last replica step received a get-up clock from the server.
+    /// </summary>
+    internal bool RemoteGetUp;
+
+    /// <summary>
     /// Whether the character was crawling from a leg down (posture 2) the last tick: its end starts the get-up (docs/game/ragdolls.md "Getting up").
     /// </summary>
     public bool WasCrawling;
@@ -154,6 +159,26 @@ public sealed class CharacterAnimation
     /// not hashed.
     /// </summary>
     public float HeldTime = -1;
+
+    /// <summary>
+    /// Active technique clip tracked by the server animation proxy for root-motion deltas (-1: none). Derived, not hashed.
+    /// </summary>
+    internal int ProxyTechClip = -1;
+
+    /// <summary>
+    /// Last clip time of <see cref="ProxyTechClip"/> on the server animation proxy. Derived, not hashed.
+    /// </summary>
+    internal float ProxyTechTime;
+
+    /// <summary>
+    /// Active posture-transition clip tracked by the server animation proxy (crouch or bed exit; -1: none). Derived, not hashed.
+    /// </summary>
+    internal int ProxyPostureClip = -1;
+
+    /// <summary>
+    /// Elapsed clip time of <see cref="ProxyPostureClip"/> on the server animation proxy. Derived, not hashed.
+    /// </summary>
+    internal float ProxyPostureTime;
 
     #endregion
 
@@ -338,7 +363,8 @@ public sealed class AnimationSystem(
 
         if (!ReferenceEquals(a.PlaysFor, look) || a.Plays is null) (a.PlaysFor, a.Plays) = (look, new sbyte[Library.Definitions.Count]);
         ref sbyte known = ref a.Plays[index];
-        if (known == 0) known = (sbyte)(Rigs.Plays(look, Library.Definitions[index].Name) ? 1 : -1);
+        var def = Library.Definitions[index];
+        if (known == 0) known = (sbyte)(Rigs.Plays(look, def.Name, def.Category != AnimationLibrary.AnimalCategory ? def.Id : null) ? 1 : -1);
         return known > 0;
     }
 
@@ -386,7 +412,9 @@ public sealed class AnimationSystem(
     /// <summary>
     /// The library index of the clip named <paramref name="name"/>, looked up once per name; -1 when there is none.
     /// </summary>
-    int SitClipOf(string name) => _sitClips.GetOrAdd(name, Library.IndexOf);
+    int SitClipOf(string name) =>
+        string.IsNullOrEmpty(name) ? -1
+            : _sitClips.TryGetValue(name, out int idx) ? idx : _sitClips.GetOrAdd(name, static (n, lib) => lib.IndexOf(n), Library);
 
     /// <summary>
     /// The whole-body clip held while a character takes a building apart (<c>stonemine</c>, <b>Verified</b>: <c>Task_Dismantle</c>); -1 when the data
@@ -503,7 +531,7 @@ public sealed class AnimationSystem(
     int HeldClip(CharacterTask task, CharacterCold cold, long tick) => task switch
     {
         // A mod's clip (Meitou, Carriers.ModClip) while its tick is current, whatever the task: a seat's, a mod's handiwork.
-        _ when cold.ModClip is { } mod && mod.Until >= tick - 1 && SitClipOf(mod.Name) is >= 0 and var held => held,
+        _ when ModHeld(cold, tick) is >= 0 and var held => held,
         // Standing up from staying low plays the crouch clip backwards
         // (Task_UnCrouch, FUN_140345fb0 / FUN_140346090: squat T at rate -1; see FinishStandUp).
         _ when cold.StandingUp && SquatClip >= 0 => SquatClip,
@@ -580,7 +608,7 @@ public sealed class AnimationSystem(
     static float? AnimalGetUpSeconds(AnimationLibrary library, AnimalPlans plans, CharacterCold cold, float roll)
     {
         if (library.Animal(cold.RecordId) is not { } animal) return null;
-        var plan = plans.Of(animal);
+        var plan = plans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId);
         int idle = Drawn(plan.Idles, roll);
         if (idle < 0) return 0;
 
@@ -646,10 +674,10 @@ public sealed class AnimationSystem(
         var wantedUpper = s_upperScratch ??= [];
         _prisonPoseFix = world.PrisonPoseFix;   // every partition writes the same value
         _cagedAnimalFix = world.CagedAnimalFix;
-        for (int i = part.Start; i < part.End; i++)
+        _tickSeconds = world.TickSeconds;
+        bool proxy = world.Settings.Server is { AnimationProxy: true };
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
-
             // a far character's step covers the ticks since its last (the far cadence, World.StepTicks); one off screen runs on twice the time, as its movement does
             var cold = table.Cold(i)!;
             float dt = world.StepSeconds(i) * MovementSystem.OffViewTimeFactor(world, i, cold, prev[i].Position);
@@ -667,7 +695,9 @@ public sealed class AnimationSystem(
             var ragdoll = Ragdolls is { } r ? new RagdollView(r.HasRagdoll(cold), r.WasWhole(id)) : default;
             var view = ViewOf(world, id, cold, dt);
             var task = (CharacterTask)next[i].Task;
-            var root = Update(a, cold, speed, dt, world.Seed, Rng.Key(id), world.Tick, wantedLower, wantedUpper, view, task, ragdoll, approaching);
+            var root = proxy
+                ? ActProxy(a, cold, speed, dt, world.Tick, view, task, ragdoll, approaching)
+                : Update(a, cold, speed, dt, world.Seed, Rng.Key(id), world.Tick, wantedLower, wantedUpper, view, task, ragdoll, approaching);
             if (root != Vector2.Zero && !OnSeat(task, cold)) Relocate(world, i, ref next[i], root);
             bool drawTurns = cold.InCombat && !approaching && cold.CarriedBy.IsNone;
             bool free = cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && cold.ModHold is null
@@ -1164,7 +1194,8 @@ public sealed class AnimationSystem(
         lower.Clear();
         upper.Clear();
         if (Library.Animal(cold.RecordId) is { } animal)
-            return UpdateAnimal(a, cold, _animalPlans.Of(animal), speed, dt, seed, key, tick, lower, fight, ragdoll, task);
+            return UpdateAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), speed, dt, seed, key, tick,
+                lower, fight, ragdoll, task);
 
         if (a.Rate == 0) a.Rate = cold.Appearance is { } look ? 2 - CharacterShape.MovementScaleOf(look) : 1;
 
@@ -1180,8 +1211,9 @@ public sealed class AnimationSystem(
         // beds"; #733: a body put in a bed lay on the floor by it).
         if (!inCage && !inBed && HoldsForRagdoll(a, down, carried, ragdoll)) return Vector2.Zero;
 
-        UpdateFallAndGetUp(a, cold, down, carried, crawling, inBed, inCage, ragdoll, FirstAid.FirstAidSystem.AtTreatment(cold, task));
-        int technique = TechniqueAndAction(a, cold, speed, dt, down, carried, fight);
+        UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, FirstAid.FirstAidSystem.AtTreatment(cold, task),
+            cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true });
+        int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, fight);
         bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;
 
         var wanted = lower;
@@ -1212,7 +1244,7 @@ public sealed class AnimationSystem(
     /// <summary>
     /// Starts the hit reaction the combat system picked, and ends or advances the action that plays; returns the technique to play (-1 for none).
     /// </summary>
-    int TechniqueAndAction(CharacterAnimation a, CharacterCold cold, float speed, float dt, bool down, bool carried, in CombatView fight)
+    int TechniqueAndAction(CharacterAnimation a, CharacterCold cold, float speed, float dt, long tick, bool down, bool carried, in CombatView fight)
     {
         // The hit reaction the combat system picked (it holds the character helpless for the clip's length; see ChooseStumble).
         if (!down && !carried && fight.StumbleClip >= 0 && fight.StumbleStart > a.SeenHit && Plays(a, cold, fight.StumbleClip))
@@ -1226,9 +1258,12 @@ public sealed class AnimationSystem(
         // A blow or block its body has no clip for leaves it in its stance, not the binding pose.
         if (technique >= 0 && !Plays(a, cold, technique)) technique = -1;
 
-        // A technique cuts a reaction or getting up short, and so does walking off (except a hit reaction, which moves the character itself); a
-        // stumble the combat system ended with a won break-out fades out (FUN_140609290 -> FUN_1405b36f0, docs/game/combat.md "Hit reactions").
-        bool cutsAction = technique >= 0 || MathF.Abs(speed) >= MovingSpeed && !a.ActionIsStumble || a.ActionIsStumble && fight.StumbleClip < 0;
+        // A technique cuts a reaction or getting up short, and so does walking off (except a hit reaction, which moves the character itself, and a
+        // get-up whose hold is still running, where residual smoothed speed from crawling must not cancel the clip on frame 0); a stumble the combat
+        // system ended with a won break-out fades out (FUN_140609290 -> FUN_1405b36f0, docs/game/combat.md "Hit reactions").
+        bool gettingUp = a.Action == _getUp && CharacterFacts.GettingUp(cold, tick);
+        bool cutsAction = technique >= 0 || MathF.Abs(speed) >= MovingSpeed && !a.ActionIsStumble && !gettingUp
+            || a.ActionIsStumble && fight.StumbleClip < 0;
         if (a.Action >= 0 && !down && cutsAction) a.Action = -1;
 
         if (a.Action >= 0)
@@ -1247,7 +1282,8 @@ public sealed class AnimationSystem(
     /// one's, swimming, crawling, else its gait (<see cref="PickGait"/>).
     /// </summary>
     void PickClips(CharacterAnimation a, CharacterCold cold, in AnimationStance stance, in ClipPose pose, float speed, float dt, ulong seed,
-        ulong key, long tick, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper, ref int legs, ref float legsShare)
+        ulong key, long tick, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper, ref int legs, ref float legsShare,
+        AnimationIntent? remote = null)
     {
         var wanted = lower;
         int technique = pose.Technique;
@@ -1262,43 +1298,51 @@ public sealed class AnimationSystem(
         }
         else if (pose.Down)
         {
-            PickDown(a, cold, pose.InBed, pose.InCage, tick, wanted);
+            PickDown(a, cold, pose.InBed, pose.InCage, tick, wanted, remote);
         }
 
         // Picking its cage's lock from inside: the cage's `animation lockpick`, else `medic` (FUN_140520bc0, Verified: the Prisoner Cage names none),
         // at the picking rate (#359).
-        else if (pose.InCage && technique < 0 && Picking(cold, tick)
+        else if (pose.InCage && technique < 0 && remote is null && Picking(cold, tick)
             && HeldClip(pose.Task, cold, tick) is >= 0 and var picking)
         {
             (a.HeldIndex, a.HeldRate) = (picking, cold.PickWork.Rate);
+            ModTiming(a, cold, picking, tick, LengthsOf(a, cold));
             wanted.Add((picking, 1));
             a.Idle = -1;
         }
 
         // Awake in a cage: its `animation dazed` with a leg down (engine reading of the original's dazed test), else its `animation` (the Cage's
         // stand 1).
-        else if (pose.InCage && technique < 0 && (pose.Crawling ? cold.CageClips.Dazed : cold.CageClips.Idle) is { } cageClip
+        else if (pose.InCage && technique < 0 && remote is null && (pose.Crawling ? cold.CageClips.Dazed : cold.CageClips.Idle) is { } cageClip
             && SitClipOf(cageClip) is >= 0 and var caged)
         {
             wanted.Add((caged, 1));
             a.Idle = -1;
         }
+        else if (pose.InCage && technique < 0 && remote is { HeldClip: >= 0 })
+        {
+            ApplyRemoteHeld(a, remote);
+            wanted.Add((remote.HeldClip, 1));
+            a.Idle = -1;
+        }
 
         // In deep water a race that swims plays its swimming clips (category 4), the ordinary ones where none fits. One with a leg down swims
         // too: the category decides before the crawl, and the movement filter reads no posture (FUN_140520500, FUN_14051d660).
-        else if (!pose.FullTechnique && technique < 0 && !pose.Carried && cold is { WaterState: 3, Race.Swims: true }
+        else if (!pose.FullTechnique && technique < 0 && !pose.Carried
+            && (remote is not null ? remote.WaterState == 3 && remote.Has(AnimationIntentFlags.Swims) : cold is { WaterState: 3, Race.Swims: true })
             && Swim(a, stance with { Prone = false }, speed, lower))
         {
         }
 
         // A character with a leg down crawls: the grounded clips (category 5), whose lower layer is the whole body as no upper clip plays over it.
         // In a bed it lies as any sleeper does (#391).
-        else if (!pose.FullTechnique && pose.Crawling && !pose.InBed && Crawl(a, stance, speed, pose.Task, cold, dt, seed, key, tick, lower, out legs))
+        else if (!pose.FullTechnique && pose.Crawling && !pose.InBed && Crawl(a, stance, speed, pose.Task, cold, dt, seed, key, tick, lower, out legs, remote))
         {
         }
         else if (!pose.FullTechnique)
         {
-            PickGait(a, cold, stance, technique, pose.Task, speed, dt, seed, key, tick, lower, upper, ref legs, ref legsShare);
+            PickGait(a, cold, stance, technique, pose.Task, speed, dt, seed, key, tick, lower, upper, ref legs, ref legsShare, remote);
         }
     }
 
@@ -1306,14 +1350,37 @@ public sealed class AnimationSystem(
     /// A downed body's pose: in a bed its clip (the sleeper's), so it lies where a sleeper lies; out cold in a cage its <c>animation KO</c>; else
     /// the lying clip.
     /// </summary>
-    void PickDown(CharacterAnimation a, CharacterCold cold, bool inBed, bool inCage, long tick, List<(int Index, float Weight)> wanted)
+    void PickDown(CharacterAnimation a, CharacterCold cold, bool inBed, bool inCage, long tick, List<(int Index, float Weight)> wanted,
+        AnimationIntent? remote = null)
     {
+        if (remote is not null)
+        {
+            if (remote.HeldClip >= 0)
+            {
+                wanted.Add((remote.HeldClip, 1));
+                ApplyRemoteHeld(a, remote);
+            }
+            else if (LyingClip >= 0)
+            {
+                wanted.Add((LyingClip, 1));
+            }
+
+            a.Idle = -1;
+            return;
+        }
+
         // Down in a bed: its clip (the sleeper's), so it lies where a sleeper lies.
         if (inBed && HeldClip(CharacterTask.Sleep, cold, tick) is >= 0 and var lain)
         {
             wanted.Add((lain, 1));
             (a.HeldIndex, a.HeldRate, a.HeldFlat) = (lain, BedRate, true);
             if (cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (-1, false);   // Task_GetOutOfBed plays the bed clip backwards (FUN_140348480)
+            else
+            {
+                var lengths = LengthsOf(a, cold);
+                ModTiming(a, cold, lain, tick, lengths);
+                ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+            }
         }
 
         // Out cold in a cage: its `animation KO` (the Cage's foetal; the out-of-combat pick @ 140520500, docs/animation.md "In a bed or a cage").
@@ -1335,7 +1402,7 @@ public sealed class AnimationSystem(
     /// </summary>
     void PickGait(CharacterAnimation a, CharacterCold cold, in AnimationStance stance, int technique, CharacterTask task, float speed, float dt,
         ulong seed, ulong key, long tick, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper, ref int legs,
-        ref float legsShare)
+        ref float legsShare, AnimationIntent? remote = null)
     {
         var wanted = lower;
         bool moving = MathF.Abs(speed) >= MovingSpeed;
@@ -1366,7 +1433,13 @@ public sealed class AnimationSystem(
                 a.Idle = -1;
             }
         }
-        else if (technique < 0 && HeldClip(task, cold, tick) is >= 0 and var held)
+        else if (technique < 0 && remote is not null && remote.HeldClip >= 0)
+        {
+            ApplyRemoteHeld(a, remote);
+            wanted.Add((remote.HeldClip, 1));
+            a.Idle = -1;
+        }
+        else if (technique < 0 && remote is null && HeldClip(task, cold, tick) is >= 0 and var held)
         {
             a.HeldIndex = held;
             a.HeldRate = HeldRateOf(task, cold, held, tick);
@@ -1374,6 +1447,9 @@ public sealed class AnimationSystem(
 
             // In a bed (the only place the sleep task holds a clip): the bed's flat rate.
             if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
+            var lengths = LengthsOf(a, cold);
+            if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
+            ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
 
             wanted.Add((held, 1));
             a.Idle = -1;
@@ -1440,9 +1516,9 @@ public sealed class AnimationSystem(
     /// 4 or 5); a sleeper in a bed does too, as in the game, and a prisoner (<paramref name="inCage"/>) unless <see cref="World.PrisonPoseFix"/>.
     /// </summary>
     void AddArmOverlay(CharacterAnimation a, CharacterCold cold, in AnimationStance stance, bool crawling, bool inCage, float speed,
-        List<(int Index, float Weight)> wanted)
+        List<(int Index, float Weight)> wanted, AnimationIntent? remote = null)
     {
-        bool swims = cold is { WaterState: 3, Race.Swims: true };
+        bool swims = remote is not null ? remote.WaterState == 3 && remote.Has(AnimationIntentFlags.Swims) : cold is { WaterState: 3, Race.Swims: true };
         bool armsFree = !stance.CarryingLeft && !stance.CarryingRight;
         bool category0 = stance.Combat || !crawling && !swims;
         bool holds = armsFree && category0 && speed <= PainHoldMaxSpeed && !(inCage && _prisonPoseFix);
@@ -1450,7 +1526,7 @@ public sealed class AnimationSystem(
         {
             wanted.Add((CarryArmClip, 1));
         }
-        else if (holds && PainHold(a, cold, stance, wanted) is >= 0 and var hold)
+        else if (holds && (remote is not null ? remote.PainClip : PainHold(a, cold, stance, wanted)) is >= 0 and var hold)
         {
             wanted.Add((hold, 1));
         }
@@ -1490,6 +1566,7 @@ public sealed class AnimationSystem(
             a.Idle = -1;
         }
 
+        if (lift >= 0) (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (-1, 1, false, -1);
         return (lift, liftTime);
     }
 
@@ -1517,9 +1594,70 @@ public sealed class AnimationSystem(
         {
             if (Plays(a, cold, wanted[k].Index)) continue;
 
+            if (wanted[k].Index == a.HeldIndex) a.HeldIndex = -1;
             wanted.RemoveAt(k);
             if (k < legs) legs--;
         }
+    }
+
+    /// <summary>
+    /// Copies the remote held-clip fields from <paramref name="remote"/> onto <paramref name="a"/>.
+    /// </summary>
+    static void ApplyRemoteHeld(CharacterAnimation a, AnimationIntent remote) =>
+        (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (remote.HeldClip, remote.HeldRate,
+            remote.Has(AnimationIntentFlags.HeldFlat), remote.HeldTime);
+
+    /// <summary>
+    /// The clip index of the character's current <see cref="Carriers.ModClip"/> (-1: none, not current, or not in the animation library).
+    /// </summary>
+    int ModHeld(CharacterCold cold, long tick) =>
+        cold.ModClip is { Name.Length: > 0 } mod && mod.IsCurrent(tick) && SitClipOf(mod.Name) is >= 0 and var held ? held : -1;
+
+    /// <summary>
+    /// Whether the character is actively holding its current <see cref="Carriers.ModClip"/> at <paramref name="tick"/> (both local and proxy paths).
+    /// </summary>
+    internal bool PlayingModClip(CharacterCold cold, long tick) =>
+        cold.Animation is { HeldIndex: >= 0 } a && ModHeld(cold, tick) == a.HeldIndex;
+
+    /// <summary>
+    /// Applies a current <see cref="Carriers.ModClip"/>'s own rate and shared start clock to <paramref name="a"/> when <paramref name="held"/> is
+    /// that clip. Shared by the local update and the server animation proxy so single-player and multiplayer clients stay in step.
+    /// </summary>
+    void ModTiming(CharacterAnimation a, CharacterCold cold, int held, long tick, AnimationLengths lengths)
+    {
+        if (held < 0 || ModHeld(cold, tick) != held) return;
+
+        var mod = cold.ModClip!.Value;
+        if (mod.Rate is { } rate)
+            (a.HeldRate, a.HeldFlat) = (float.IsFinite(rate) && rate > 0 ? rate : 0, true);
+        if (mod.Start is { } start)
+            a.HeldTime = TimeFrom(held, start, tick, a.HeldRate, a.HeldFlat, lengths);
+    }
+
+    /// <summary>
+    /// Computes the clip time in seconds for a held clip started at tick <paramref name="start"/> at <paramref name="tick"/>, in 64-bit precision
+    /// before wrapping or clamping to the clip's length so long-running worlds never lose single-tick precision.
+    /// </summary>
+    internal float TimeFrom(int held, long start, long tick, float rate, bool flat, AnimationLengths lengths)
+    {
+        var def = Library.Definitions[held];
+        float length = lengths.Of(def.Clip);
+        if (length <= 0) return 0;
+
+        double baseSpeed = def.PlaySpeed > 0 ? def.PlaySpeed : def.Technique ? 1 : 0;
+        double effectiveRate = flat ? rate : baseSpeed * rate;
+        if (!double.IsFinite(effectiveRate) || effectiveRate <= 0) return 0;
+
+        double delta = tick > start ? (double)tick - start : 0;
+        double seconds = delta * _tickSeconds * effectiveRate;
+        if (def.Loop)
+        {
+            double wrapped = seconds % length;
+            if (wrapped < 0) wrapped += length;
+            return (float)wrapped;
+        }
+
+        return (float)Math.Min(seconds, length * 0.999);
     }
 
     /// <summary>
@@ -1541,8 +1679,8 @@ public sealed class AnimationSystem(
     /// <paramref name="atTreatment"/>: kneeling at a treatment, which a leg coming back up does not interrupt
     /// (<see cref="FirstAid.FirstAidSystem.AtTreatment"/>).
     /// </summary>
-    void UpdateFallAndGetUp(CharacterAnimation a, CharacterCold cold, bool down, bool carried, bool crawling, bool inBed,
-        bool inCage, RagdollView ragdoll, bool atTreatment)
+    void UpdateFallAndGetUp(CharacterAnimation a, bool down, bool carried, bool crawling, bool inBed,
+        bool inCage, RagdollView ragdoll, bool atTreatment, bool stayingLow, bool medicalCrawling)
     {
         // Held in a cage or on a pole, it plays the fixture's own pose whatever it was doing: a fall left over from before it was put in, or a
         // get-up, would show over it (docs/game/locks.md "Cages and beds": a captive lies in a cage or stands on a pole, and an awake one stands at
@@ -1556,7 +1694,7 @@ public sealed class AnimationSystem(
         // Waking with a leg down there is nothing to get up on, and one staying low does not stand: the original's get-up ends with the bone blend
         // and the posture's idle follows (docs/game/ragdolls.md "Getting up"). Waking in a bed it lies on (engine choice); one held in a cage or on a
         // pole stands up at once, no get-up clip.
-        else if (!down && a.WasDown && (crawling || inBed || inCage || cold.Medical is { StayingLow: true })) a.Action = -1;
+        else if (!down && a.WasDown && (crawling || inBed || inCage || stayingLow)) a.Action = -1;
         else if (!down && a.WasDown)
         {
             StartAction(a, _getUp, false);
@@ -1567,11 +1705,11 @@ public sealed class AnimationSystem(
 
         // The leg back up or Stand Up from staying low: posture 2 or 1 ends in 0 and the posture setter queues the get-up task 65 (FUN_1405c7e20),
         // which plays `standing up 3`.
-        else if (a.WasCrawling && !down && !carried && !inBed && !inCage && !atTreatment && cold.Medical is { Crawling: false, Prone: false })
+        else if (a.WasCrawling && !down && !carried && !inBed && !inCage && !atTreatment && !medicalCrawling && !crawling)
             StartAction(a, _getUp, false);
 
         a.WasDown = down;
-        a.WasCrawling = cold.Medical is { Crawling: true } or { StayingLow: true };
+        a.WasCrawling = medicalCrawling || stayingLow;
     }
 
     /// <summary>
@@ -1676,7 +1814,7 @@ public sealed class AnimationSystem(
     /// weapon in the left hand).
     /// </summary>
     bool Crawl(CharacterAnimation a, in AnimationStance stance, float speed, CharacterTask task, CharacterCold cold, float dt, ulong seed, ulong key,
-        long tick, List<(int Index, float Weight)> wanted, out int legs)
+        long tick, List<(int Index, float Weight)> wanted, out int legs, AnimationIntent? remote = null)
     {
         legs = 0;
         if (MathF.Abs(speed) >= MovingSpeed)
@@ -1690,8 +1828,19 @@ public sealed class AnimationSystem(
             }
         }
 
-        if (HeldClip(task, cold, tick) is >= 0 and var held && held == TreatingClip && CrawlUseClip >= 0)
+        int crawlHeld = remote is not null ? remote.HeldClip : HeldClip(task, cold, tick);
+        if (crawlHeld >= 0 && (crawlHeld == CrawlUseClip || crawlHeld == TreatingClip) && CrawlUseClip >= 0)
         {
+            if (remote is not null)
+            {
+                ApplyRemoteHeld(a, remote);
+            }
+            else if (crawlHeld == CrawlUseClip)
+            {
+                (a.HeldIndex, a.HeldRate) = (CrawlUseClip, 1);
+                ModTiming(a, cold, CrawlUseClip, tick, LengthsOf(a, cold));
+            }
+
             wanted.Add((CrawlUseClip, 1));
             a.Idle = -1;
             return true;
@@ -1751,10 +1900,12 @@ public sealed class AnimationSystem(
                 var d = Library.Definitions[index];
 
                 // A clip that never advances (the stances: play speed 0) holds its first frame, as the editor and the portraits show it.
-                float start = d.Loop && !d.IsAction && !d.Technique && index != a.Action && index != lift && (d.PlaySpeed > 0 || d.MoveSpeed != 0)
-                    ? Rng.Float(Rng.Hash(seed, key, RngPurpose.Animation, (ulong)tick ^ ((ulong)index << 32) ^ 0x4C4F4F50UL)) * lengths.Of(d.Clip)
-                    : 0;
-                if (index == a.HeldIndex && a.HeldRate < 0) start = lengths.Of(d.Clip) * 0.999f;   // played backwards from its end
+                float start = index == a.HeldIndex && a.HeldTime >= 0
+                    ? a.HeldTime
+                    : d.Loop && !d.IsAction && !d.Technique && index != a.Action && index != lift && (d.PlaySpeed > 0 || d.MoveSpeed != 0)
+                        ? Rng.Float(Rng.Hash(seed, key, RngPurpose.Animation, (ulong)tick ^ ((ulong)index << 32) ^ 0x4C4F4F50UL)) * lengths.Of(d.Clip)
+                        : 0;
+                if (index == a.HeldIndex && a.HeldRate < 0 && a.HeldTime < 0) start = lengths.Of(d.Clip) * 0.999f;   // played backwards from its end
                 a.Layers[k] = new CharacterAnimation.Layer { Definition = index, Weight = first ? weight : 0, Time = start };
             }
 
@@ -1818,13 +1969,15 @@ public sealed class AnimationSystem(
             float before = layer.Time;
             float length = lengths.Of(d.Clip);
             layer.Length = length;
-            bool synched = d.Synchs && d.MoveSpeed != 0;
+            bool synched = d.Synchs;
+            bool heldTimed = layer.Definition == a.HeldIndex && (a.HeldTime >= 0 || a.HeldFlat);
             if (layer.Definition == lift) layer.Time = liftTime;
             else if (layer.Definition == technique) layer.Time = fight.Progress * length;   // the combat system's timing: the blow lands at its frame
             // held at the start while getting up blends out of a ragdoll
             else if (layer.Definition == a.Action) layer.Time = MathF.Max(a.ActionTime, 0);
             else if (layer.Definition == a.HeldIndex && a.HeldTime >= 0) layer.Time = a.HeldTime;
             else if (layer.Target <= 0 && !RunsFading(d, synched)) layer.Time = FadingTime(d, layer, dt);
+            else if (layer.Definition == a.HeldIndex && a.HeldFlat) layer.Time += dt * a.HeldRate;
             else if (IsStrafe(d))
             {
                 // signed: a step the other way plays it backwards
@@ -1832,17 +1985,17 @@ public sealed class AnimationSystem(
             }
             else if (synched) layer.Time = (a.Phase + d.SynchOffset - MathF.Floor(a.Phase + d.SynchOffset)) * length;
             else if (d.MoveSpeed != 0) layer.Time += dt * a.Rate * d.PlaySpeed * speed;
-            else if (layer.Definition == a.HeldIndex && a.HeldFlat) layer.Time += dt * a.HeldRate;
             else if (layer.Definition == BreathClip) layer.Time += dt * RateOf(BreathClip, d.PlaySpeed);
             else layer.Time += dt * (d.PlaySpeed > 0 ? d.PlaySpeed : d.Technique ? 1 : 0) * (layer.Definition == a.HeldIndex ? a.HeldRate : 1);
 
             // a one-shot clip (or a held clip played backwards to exit a posture) holds its end
             bool backwardsHeld = layer.Definition == a.HeldIndex && a.HeldRate < 0;
-            if ((!d.Loop || backwardsHeld) && !synched && !IsStrafe(d))
+            bool freeTimed = heldTimed || !synched && !IsStrafe(d);
+            if ((!d.Loop || backwardsHeld) && freeTimed)
                 layer.Time = Math.Clamp(layer.Time, 0, length * 0.999f);
             if (layer.Time > before && dt > 0) layer.Rate = (layer.Time - before) / dt;
             if (d.Relocates && layer.Time > before) root += (lengths.Root(d.Clip, layer.Time) - lengths.Root(d.Clip, before)) * layer.Weight;
-            if (d.Loop && !backwardsHeld && !synched && !IsStrafe(d)) layer.Time = Wrap(layer.Time, length);
+            if (d.Loop && !backwardsHeld && freeTimed) layer.Time = Wrap(layer.Time, length);
             if (layer.Weight <= 0 && layer.Target <= 0) continue;   // faded out: dropped
 
             a.Layers[kept++] = layer;
@@ -1982,18 +2135,22 @@ public sealed class AnimationSystem(
     /// animal that ages (or is set by <c>animalage</c>) plays slower and takes its run at a higher speed as it grows.
     /// </summary>
     Vector2 UpdateAnimal(CharacterAnimation a, CharacterCold cold, AnimalPlan plan, float speed, float dt, ulong seed, ulong key, long tick,
-        List<(int Index, float Weight)> wanted, in CombatView fight, RagdollView ragdoll, CharacterTask task)
+        List<(int Index, float Weight)> wanted, in CombatView fight, RagdollView ragdoll, CharacterTask task, AnimationIntent? remote = null,
+        float remoteScale = 1, bool remoteCaged = false)
     {
-        float size = cold.Medical?.ScaleK ?? 1;
+        float size = remote is not null ? remoteScale : cold.Medical?.ScaleK ?? 1;
         if (!(size > 0.01f)) size = 1;
         a.Rate = 1 / size;
         bool carried = !cold.CarriedBy.IsNone;
-        bool down = cold.Medical?.Incapacitated ?? false;
-        bool caged = cold.InSomething == Locks.HeldState.Imprisoned;
+        bool down = remote is not null ? remote.Has(AnimationIntentFlags.Down) : cold.Medical?.Incapacitated ?? false;
+        bool caged = remote is not null ? remoteCaged : cold.InSomething == Locks.HeldState.Imprisoned;
 
         // Asleep on the ground it lies as a downed one does, its fall once and then its lying clip: Task_SleepOnFloor names the sleeponfloor
         // records (FUN_140348170, Verified), a Skimmer's its burrowed sleep.
-        bool lies = down || !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool sleeping = remote is not null
+            ? !carried && remote.Has(AnimationIntentFlags.AnimalSleeping)
+            : !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool lies = down || sleeping;
 
         // Held in a cage or on a pole, an animal is left as it is: the original shows a still frame there, no idle and no fall
         // (docs/game/locks.md "Cages and beds"). With the fix it stands in its idles, or lies down at once while down (the fixture refuses the
@@ -2020,14 +2177,20 @@ public sealed class AnimationSystem(
             a.Idle = -1;
         }
         else if (technique >= 0) wanted.Add((technique, 1));
-        else if (!down && AnimalSwing(cold, tick) is { Clip: >= 0 } swing)
+        else if (!down && remote is { HeldClip: >= 0 })
+        {
+            wanted.Add((remote.HeldClip, 1));
+            if (remote.HeldTime >= 0) (a.HeldIndex, a.HeldTime) = (remote.HeldClip, remote.HeldTime);
+            a.Idle = -1;
+        }
+        else if (!down && remote is null && AnimalSwing(cold, tick) is { Clip: >= 0 } swing)
         {
             // Bashing a door: its attack technique's clip, timed by the swing (Task_BashDoor, FUN_140348c10, Verified).
             wanted.Add((swing.Clip, 1));
             (a.HeldIndex, a.HeldTime) = (swing.Clip, SwingTime(cold, swing.Rate));
             a.Idle = -1;
         }
-        else if (!down && JobClip(cold, plan, task) is >= 0 and var job)
+        else if (!down && remote is null && JobClip(cold, plan, task) is >= 0 and var job)
         {
             wanted.Add((job, 1));
             a.Idle = -1;
@@ -2066,6 +2229,12 @@ public sealed class AnimationSystem(
     /// The forward speed over which the injury hold is not played (<c>FUN_140520000</c>: the constant at <c>141683170</c>).
     /// </summary>
     const float PainHoldMaxSpeed = 50;
+
+    /// <summary>
+    /// The world's <see cref="World.TickSeconds"/>, read each tick (a world's default for an <see cref="Update"/> outside a world): a
+    /// <see cref="Carriers.ModClip.Start"/>'s clock.
+    /// </summary>
+    float _tickSeconds = 1f / 30;
 
     /// <summary>
     /// The world's <see cref="World.PrisonPoseFix"/>, read each tick (true for an <see cref="Update"/> outside a world: tests, the title battle).
@@ -2359,6 +2528,661 @@ public sealed class AnimationSystem(
 
     #endregion
 
+    #region Server proxy
+
+    /// <summary>
+    /// Lightweight server-side animation step (<see cref="ServerScaling.AnimationProxy"/>): tracks action/stumble/get-up state, posture timers,
+    /// <see cref="CharacterAnimation.HoldsStill"/>, root motion and compact <see cref="CharacterCold.AnimationIntent"/> without multi-layer blending.
+    /// </summary>
+    Vector2 ActProxy(CharacterAnimation a, CharacterCold cold, float speed, float dt, long tick, in CombatView fight, CharacterTask task,
+        RagdollView ragdoll, bool approaching)
+    {
+        a.HeldIndex = -1;
+        a.HeldRate = 1;
+        a.HeldFlat = false;
+        a.HeldTime = -1;
+        if (Library.Animal(cold.RecordId) is { } animal)
+            return ActProxyAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), dt, tick, fight, ragdoll,
+                task);
+
+        return ActProxyHuman(a, cold, speed, dt, tick, fight, task, ragdoll, approaching);
+    }
+
+    /// <summary>
+    /// Server animation proxy for an animal: tracks fall/action, technique root motion, door-bash/job clip and stores
+    /// <see cref="CharacterCold.AnimationIntent"/>.
+    /// </summary>
+    Vector2 ActProxyAnimal(CharacterAnimation a, CharacterCold cold, AnimalPlan plan, float dt, long tick, in CombatView fight,
+        RagdollView ragdoll, CharacterTask task)
+    {
+        float size = cold.Medical?.ScaleK ?? 1;
+        if (!(size > 0.01f)) size = 1;
+        a.Rate = 1 / size;
+
+        bool carried = !cold.CarriedBy.IsNone;
+        bool down = cold.Medical?.Incapacitated ?? false;
+        bool caged = cold.InSomething == Locks.HeldState.Imprisoned;
+        bool sleeping = !carried && task == CharacterTask.Rest && cold.Ai?.Behaviour == Ai.AiBehaviour.Sleep;
+        bool lies = down || sleeping;
+        ushort flags = PackAnimalFlags(ragdoll, down, sleeping);
+
+        if (caged && !_cagedAnimalFix)
+        {
+            (a.HoldsStill, a.ProxyTechClip) = (false, -1);
+            StoreIntent(cold, -1, 0, 1, -1, -1, -1, 1, -1, -1, -1, 0, cold.WaterState, 0, flags);
+            return Vector2.Zero;
+        }
+
+        if (!caged && down && !carried && ragdoll.Has)
+        {
+            (a.WasDown, a.Action, a.HoldsStill, a.ProxyTechClip) = (true, -1, false, -1);
+            StoreIntent(cold, -1, 0, 1, -1, -1, -1, 1, -1, -1, -1, 0, cold.WaterState, 0, flags);
+            return Vector2.Zero;
+        }
+
+        int prevAction = a.Action;
+        float prevActionTime = a.ActionTime;
+        if (lies && !a.WasDown && !carried && !ragdoll.Has && !caged) StartAction(a, plan.Fall, false);
+        if (carried || !lies || caged) a.Action = -1;
+        a.WasDown = lies;
+
+        int technique = down || caged ? -1 : fight.Technique;
+        if (a.Action >= 0)
+        {
+            var d = Library.Definitions[a.Action];
+            a.ActionTime += dt * (d.PlaySpeed > 0 ? d.PlaySpeed : 1);
+            if (a.ActionTime >= plan.Lengths.Of(d.Clip) && plan.Lying >= 0) a.Action = -1;
+        }
+
+        float actionBefore = a.Action == prevAction ? MathF.Max(prevActionTime, 0) : 0;
+        var (heldClip, heldTime) = ResolveProxyAnimalHeld(cold, plan, task, tick, down);
+        a.HoldsStill = DisablesMovement(a.Action) || DisablesMovement(technique) || DisablesMovement(heldClip);
+
+        var root = ProxyRootMotion(a, technique, fight.Progress, actionBefore, plan.Lengths) * size;
+        float techProgress = technique >= 0 ? fight.Progress : 0;
+        float techRate = technique >= 0 ? fight.PlayRate : 1;
+        StoreIntent(cold, technique, techProgress, techRate, -1, -1, heldClip, 1, heldTime, -1, -1, 0, cold.WaterState, 0, flags);
+        return root;
+    }
+
+    /// <summary>
+    /// Server animation proxy for a humanoid character: updates fall/get-up, stumbles, held clips, posture timers, root motion and stores
+    /// <see cref="CharacterCold.AnimationIntent"/>.
+    /// </summary>
+    Vector2 ActProxyHuman(CharacterAnimation a, CharacterCold cold, float speed, float dt, long tick, in CombatView fight, CharacterTask task,
+        RagdollView ragdoll, bool approaching)
+    {
+        if (a.Rate == 0) a.Rate = cold.Appearance is { } look ? 2 - CharacterShape.MovementScaleOf(look) : 1;
+
+        bool carried = !cold.CarriedBy.IsNone;
+        bool down = cold.Medical is { Incapacitated: true };
+        bool crawling = !carried && cold.Medical is { Prone: true };
+        bool inBed = cold.InSomething == Locks.HeldState.Bed, inCage = cold.InSomething == Locks.HeldState.Imprisoned;
+        bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, task);
+        bool swims = cold.Race?.Swims ?? false;
+        byte legState = PackLegState(cold);
+
+        if (!inCage && !inBed && down && !carried && ragdoll.Has)
+        {
+            (a.WasDown, a.Action, a.HoldsStill, a.ProxyTechClip, a.ProxyPostureClip) = (true, -1, false, -1, -1);
+            ushort holdFlags = PackHumanFlags(cold, a, ragdoll, down, swims, approaching, atTreatment, heldFlat: false);
+            StoreIntent(cold, -1, 0, 1, -1, -1, -1, 1, -1, -1, -1, (byte)cold.DrawnWeapon, cold.WaterState, legState, holdFlags);
+            return Vector2.Zero;
+        }
+
+        UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, atTreatment,
+            cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true });
+        int prevAction = a.Action;
+        float prevActionTime = a.ActionTime;
+        int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, fight);
+        float actionBefore = a.Action == prevAction ? MathF.Max(prevActionTime, 0) : 0;
+
+        float liftTime = !down && !carried && cold.LiftTime >= 0 && task is CharacterTask.PickUp or CharacterTask.PutDown or CharacterTask.StealthKo
+            ? cold.LiftTime : -1;
+        int liftClip = liftTime >= 0 ? task == CharacterTask.StealthKo ? KnockoutClip : LiftClip : -1;
+        var bodyLengths = LengthsOf(a, cold);
+        var (heldClip, heldRate, heldFlat, heldTime) = liftClip >= 0
+            ? (-1, 1f, false, -1f)
+            : ResolveProxyHeld(a, cold, task, tick, speed, down, carried, crawling, inBed, inCage, swims, technique, bodyLengths);
+        a.HoldsStill = DisablesMovement(a.Action) || DisablesMovement(technique) || DisablesMovement(heldClip) || DisablesMovement(liftClip);
+
+        var root = ProxyRootMotion(a, technique, fight.Progress, actionBefore, bodyLengths);
+        FinishPosturesProxy(a, cold, dt, bodyLengths);
+
+        int painClip = ProxyPainClip(cold, down, carried, crawling, inBed, inCage, swims, approaching, speed, technique, a.Action, heldClip);
+        int stumbleClip = fight.StumbleClip >= 0 ? fight.StumbleClip : -1;
+        int stumbleStart = stumbleClip >= 0 ? fight.StumbleStart : -1;
+        float techProgress = technique >= 0 ? fight.Progress : 0;
+        float techRate = technique >= 0 ? fight.PlayRate : 1;
+        ushort flags = PackHumanFlags(cold, a, ragdoll, down, swims, approaching, atTreatment, heldFlat);
+
+        // A short knockout can fall entirely between snapshots. A get-up and a combat technique cannot play together.
+        if (_getUp >= 0 && a.Action == _getUp && technique < 0)
+        {
+            flags |= (ushort)AnimationIntentFlags.GettingUp;
+            techProgress = a.ActionTime;
+        }
+
+        StoreIntent(cold, technique, techProgress, techRate, stumbleClip, stumbleStart, heldClip, heldRate, heldTime, painClip, liftTime,
+            (byte)cold.DrawnWeapon, cold.WaterState, PackLegState(cold), flags);
+        return root;
+    }
+
+    /// <summary>
+    /// Resolves the animal's door-bash swing or job clip for the server animation proxy.
+    /// </summary>
+    (int Clip, float Time) ResolveProxyAnimalHeld(CharacterCold cold, AnimalPlan plan, CharacterTask task, long tick, bool down)
+    {
+        if (down) return (-1, -1);
+        if (AnimalSwing(cold, tick) is { Clip: >= 0 } swing) return (swing.Clip, SwingTime(cold, swing.Rate));
+        if (JobClip(cold, plan, task) is >= 0 and var job) return (job, -1);
+
+        return (-1, -1);
+    }
+
+    /// <summary>
+    /// Resolves the active held, bed, cage, or crawl-use clip for the server animation proxy and updates <paramref name="a"/>'s held fields.
+    /// </summary>
+    (int Clip, float Rate, bool Flat, float Time) ResolveProxyHeld(CharacterAnimation a, CharacterCold cold, CharacterTask task, long tick,
+        float speed, bool down, bool carried, bool crawling, bool inBed, bool inCage, bool swims, int technique, AnimationLengths lengths)
+    {
+        if (a.Action >= 0 || carried) return (-1, 1, false, -1);
+
+        if (down)
+        {
+            if (inBed && HeldClip(CharacterTask.Sleep, cold, tick) is >= 0 and var lain && (Rigs is null || Plays(a, cold, lain)))
+            {
+                (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (lain, BedRate, true, -1);
+                if (cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (-1, false);
+                else
+                {
+                    ModTiming(a, cold, lain, tick, lengths);
+                    ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+                }
+                return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
+            }
+
+            if (inCage && cold.CageClips.Ko is { } ko && SitClipOf(ko) is >= 0 and var foetal)
+                return (foetal, 1, false, -1);
+
+            return (-1, 1, false, -1);
+        }
+
+        if (technique >= 0) return (-1, 1, false, -1);
+
+        if (inCage)
+        {
+            if (Picking(cold, tick) && HeldClip(task, cold, tick) is >= 0 and var picking && (Rigs is null || Plays(a, cold, picking)))
+            {
+                (a.HeldIndex, a.HeldRate) = (picking, cold.PickWork.Rate);
+                ModTiming(a, cold, picking, tick, lengths);
+                return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
+            }
+
+            if ((crawling ? cold.CageClips.Dazed : cold.CageClips.Idle) is { } cageClip && SitClipOf(cageClip) is >= 0 and var caged)
+                return (caged, 1, false, -1);
+
+            return (-1, 1, false, -1);
+        }
+
+        if (cold.WaterState == 3 && swims) return (-1, 1, false, -1);
+        if (MathF.Abs(speed) >= MovingSpeed) return (-1, 1, false, -1);
+
+        if (crawling && !inBed)
+        {
+            int crawlHeld = HeldClip(task, cold, tick);
+            if (crawlHeld >= 0 && (crawlHeld == CrawlUseClip || crawlHeld == TreatingClip) && CrawlUseClip >= 0
+                && (Rigs is null || Plays(a, cold, CrawlUseClip)))
+            {
+                if (crawlHeld == CrawlUseClip)
+                {
+                    (a.HeldIndex, a.HeldRate) = (CrawlUseClip, 1);
+                    ModTiming(a, cold, CrawlUseClip, tick, lengths);
+                    return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
+                }
+
+                return (CrawlUseClip, 1, false, -1);
+            }
+
+            return (-1, 1, false, -1);
+        }
+
+        if (HeldClip(task, cold, tick) is not (>= 0 and var held) || (Rigs is not null && !Plays(a, cold, held)))
+            return (-1, 1, false, -1);
+
+        a.HeldIndex = held;
+        a.HeldRate = HeldRateOf(task, cold, held, tick);
+        a.HeldFlat = false;
+        a.HeldTime = held == DismantlingClip && Swinging(cold, tick) ? SwingTime(cold, Library.Definitions[held].PlaySpeed) : -1;
+        if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
+        if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
+        ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
+
+        return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
+    }
+
+    /// <summary>
+    /// Shared clip timing for registered multi-user furniture (<see cref="CharacterCold.OperateClipStart"/>): sets <see cref="CharacterAnimation.HeldTime"/>
+    /// from the piece's shared start tick so coworkers, sitters and bed-sharers stay in step, at the clip's own <c>play speed</c> for operating/sitting
+    /// (not scaled by skill, which would pull a crew apart) and at <see cref="BedRate"/> for sleeping. Does not override a higher-priority held clip
+    /// (<see cref="CharacterCold.ModClip"/>, crouching, bashing, lockpicking).
+    /// </summary>
+    void ApplyFurnitureTiming(CharacterAnimation a, CharacterCold cold, CharacterTask task, int held, long tick, AnimationLengths lengths)
+    {
+        if (cold.OperateClipStart is not { } start) return;
+        if (ModHeld(cold, tick) >= 0) return;
+        if (cold.StandingUp && SquatClip >= 0 || CrouchGoal(cold) != 0 && SquatClip >= 0 || Swinging(cold, tick) && DismantlingClip >= 0
+            || Picking(cold, tick))
+            return;
+
+        bool hasLength = lengths.Of(Library.Definitions[held].Clip) > 0;
+        if ((task == CharacterTask.Operate && cold.Operating)
+            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null))
+        {
+            a.HeldRate = 1;
+            a.HeldFlat = false;
+            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: 1, flat: false, lengths) : -1;
+        }
+        else if (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !cold.LeavingBed)
+        {
+            a.HeldRate = BedRate;
+            a.HeldFlat = true;
+            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: BedRate, flat: true, lengths) : -1;
+        }
+    }
+
+    /// <summary>
+    /// Computes the root-motion delta for the active relocating action or technique on the server animation proxy.
+    /// </summary>
+    Vector2 ProxyRootMotion(CharacterAnimation a, int technique, float progress, float actionBefore, AnimationLengths lengths)
+    {
+        var root = Vector2.Zero;
+        if (a.Action >= 0)
+        {
+            var d = Library.Definitions[a.Action];
+            float now = Math.Clamp(MathF.Max(a.ActionTime, 0), 0, lengths.Of(d.Clip) * 0.999f);
+            if (d.Relocates && now > actionBefore) root += lengths.Root(d.Clip, now) - lengths.Root(d.Clip, actionBefore);
+        }
+
+        if (technique < 0)
+        {
+            a.ProxyTechClip = -1;
+            return root;
+        }
+
+        var td = Library.Definitions[technique];
+        float length = lengths.Of(td.Clip);
+        float techBefore = a.ProxyTechClip == technique ? a.ProxyTechTime : 0;
+        float techNow = Math.Clamp(progress * length, 0, length * 0.999f);
+        a.ProxyTechClip = technique;
+        a.ProxyTechTime = techNow;
+        if (td.Relocates && techNow > techBefore) root += lengths.Root(td.Clip, techNow) - lengths.Root(td.Clip, techBefore);
+
+        return root;
+    }
+
+    /// <summary>
+    /// Ends standing-up, crouch, and bed-exit postures on the server animation proxy using lightweight single-clip timer tracking.
+    /// </summary>
+    void FinishPosturesProxy(CharacterAnimation a, CharacterCold cold, float dt, AnimationLengths lengths)
+    {
+        bool active = false;
+        if (cold.StandingUp)
+        {
+            if (a.HeldIndex < 0 || SquatClip < 0)
+            {
+                cold.StandingUp = false;
+                if (cold.Medical is { } medical) medical.StayingLow = false;
+            }
+            else
+            {
+                active = true;
+                float length = AdvanceProxyPosture(a, SquatClip, -1, dt, lengths);
+                if (length > 0 && a.ProxyPostureTime < UnCrouchDone * length)
+                {
+                    cold.StandingUp = false;
+                    if (cold.Medical is { } medical) medical.StayingLow = false;
+                }
+            }
+        }
+        else if (CrouchGoal(cold) is not 0 and var dir)
+        {
+            if (a.HeldIndex == SquatClip && SquatClip >= 0)
+            {
+                active = true;
+                float length = AdvanceProxyPosture(a, SquatClip, dir, dt, lengths);
+                if (length > 0)
+                {
+                    if (dir > 0 && a.ProxyPostureTime > CrouchSet * length) cold.Crouched = true;
+                    else if (dir < 0 && a.ProxyPostureTime < UnCrouchDone * length) cold.Crouched = false;
+                }
+            }
+        }
+        else if (cold.Crouched && cold.Ai is not null)
+        {
+            cold.Crouched = false;
+        }
+
+        if (cold.LeavingBed && !cold.BedExitDone)
+        {
+            if (a.HeldIndex < 0 || a.HeldRate >= 0)
+            {
+                cold.BedExitDone = true;
+            }
+            else
+            {
+                active = true;
+                float length = AdvanceProxyPosture(a, a.HeldIndex, -1, dt, lengths);
+                if (length > 0 && a.ProxyPostureTime < UnCrouchDone * length) cold.BedExitDone = true;
+            }
+        }
+
+        if (!active) a.ProxyPostureClip = -1;
+    }
+
+    /// <summary>
+    /// Advances <see cref="CharacterAnimation.ProxyPostureTime"/> for <paramref name="clip"/> in <paramref name="direction"/> (+1 or -1) and
+    /// returns the clip length.
+    /// </summary>
+    float AdvanceProxyPosture(CharacterAnimation a, int clip, int direction, float dt, AnimationLengths lengths)
+    {
+        var d = Library.Definitions[clip];
+        float length = lengths.Of(d.Clip);
+        if (a.ProxyPostureClip != clip)
+        {
+            a.ProxyPostureClip = clip;
+            a.ProxyPostureTime = direction < 0 ? length * 0.999f : 0;
+        }
+
+        float speed = d.PlaySpeed > 0 ? d.PlaySpeed : 1;
+        a.ProxyPostureTime = Math.Clamp(a.ProxyPostureTime + dt * speed * direction, 0, length * 0.999f);
+        return length;
+    }
+
+    /// <summary>
+    /// Computes the injury-hold pain clip index on the server animation proxy (-1 when none applies).
+    /// </summary>
+    int ProxyPainClip(CharacterCold cold, bool down, bool carried, bool crawling, bool inBed, bool inCage, bool swims, bool approaching, float speed,
+        int technique, int action, int heldClip)
+    {
+        if (carried || down && !inBed && !inCage || cold.Medical is not { } medical) return -1;
+        if (!cold.Carrying.IsNone || speed > PainHoldMaxSpeed || inCage && _prisonPoseFix) return -1;
+
+        bool combat = cold.InCombat && !approaching;
+        if (!combat && (crawling || swims)) return -1;
+
+        var right = HandHold.OfDrawn(cold.DrawnWeapon);
+        bool leftBusy = false, rightBusy = right.Holds;
+        CheckBusyArms(technique, ref leftBusy, ref rightBusy);
+        CheckBusyArms(action, ref leftBusy, ref rightBusy);
+        CheckBusyArms(heldClip, ref leftBusy, ref rightBusy);
+        bool leftFree = !leftBusy && medical.ArmWorks(left: true), rightFree = !rightBusy && medical.ArmWorks(left: false);
+
+        List<(float Fraction, string Record)>? hurt = null;
+        foreach (var part in medical.PartSpan)
+        {
+            if (part.Template.PainAnim is not { } record) continue;
+            if (!(part.Fraction < part.Template.PainThreshold * 0.01f)) continue;
+            if (hurt is not null && SameFraction(hurt, part.Fraction)) continue;
+
+            (hurt ??= []).Add((part.Fraction, record));
+        }
+
+        if (hurt is null) return -1;
+        hurt.Sort(static (x, y) => x.Fraction.CompareTo(y.Fraction));
+        foreach (var (_, record) in hurt)
+        {
+            int index = Library.IndexOfRecord(record);
+            if (index < 0) continue;
+
+            var d = Library.Definitions[index];
+            if (d.UsesRightArm && !rightFree) continue;
+            if (leftFree || !d.UsesLeftArm) return index;
+            if (rightFree && Library.IndexOf(d.Name + "-R") is >= 0 and var mirror) return mirror;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Marks <paramref name="leftBusy"/> / <paramref name="rightBusy"/> if clip <paramref name="index"/> uses that arm on the upper/whole body.
+    /// </summary>
+    void CheckBusyArms(int index, ref bool leftBusy, ref bool rightBusy)
+    {
+        if (index < 0) return;
+
+        var d = Library.Definitions[index];
+        if (d.Area is not (AnimationArea.Upper or AnimationArea.All)) return;
+
+        leftBusy |= d.UsesLeftArm || d.Technique;
+        rightBusy |= d.UsesRightArm || d.Technique;
+    }
+
+    /// <summary>
+    /// Whether clip <paramref name="index"/> has <c>disables movement</c>.
+    /// </summary>
+    bool DisablesMovement(int index) => index >= 0 && Library.Definitions[index].DisablesMovement;
+
+    /// <summary>
+    /// Packs leg injury and prone/crawling state into a single byte for <see cref="AnimationIntent.LegState"/>.
+    /// </summary>
+    static byte PackLegState(CharacterCold cold)
+    {
+        if (cold.Medical is not { } body) return 0;
+
+        byte state = 0;
+        if (body.Prone) state |= AnimationIntent.LegProne;
+        if (body.Crawling) state |= AnimationIntent.LegCrawling;
+        if (body.StayingLow) state |= AnimationIntent.LegStayingLow;
+
+        float left = 100, right = 100;
+        foreach (var part in body.PartSpan)
+        {
+            if (part.Template.Type != BodyPartType.Leg) continue;
+            if (part.Template.Side == BodySide.Left) left = MathF.Min(left, part.Fraction * 100);
+            else right = MathF.Min(right, part.Fraction * 100);
+        }
+
+        if (left <= 0) state |= AnimationIntent.LegLeftCrippled;
+        else if (left <= 50) state |= AnimationIntent.LegLeftLimping;
+        if (right <= 0) state |= AnimationIntent.LegRightCrippled;
+        else if (right <= 50) state |= AnimationIntent.LegRightLimping;
+        return state;
+    }
+
+    /// <summary>
+    /// Packs humanoid boolean flags into <see cref="AnimationIntent.Flags"/>.
+    /// </summary>
+    static ushort PackHumanFlags(CharacterCold cold, CharacterAnimation a, RagdollView ragdoll, bool down, bool swims, bool approaching,
+        bool atTreatment, bool heldFlat)
+    {
+        AnimationIntentFlags flags = AnimationIntentFlags.None;
+        if (heldFlat) flags |= AnimationIntentFlags.HeldFlat;
+        if (approaching) flags |= AnimationIntentFlags.Approaching;
+        if (cold.LeavingBed) flags |= AnimationIntentFlags.LeavingBed;
+        if (cold.Crouched) flags |= AnimationIntentFlags.Crouched;
+        if (cold.StandingUp) flags |= AnimationIntentFlags.StandingUp;
+        if (a.Strafing) flags |= AnimationIntentFlags.Strafing;
+        if (atTreatment) flags |= AnimationIntentFlags.AtTreatment;
+        if (ragdoll.Has) flags |= AnimationIntentFlags.HasRagdoll;
+        if (ragdoll.WasWhole) flags |= AnimationIntentFlags.WasWholeRagdoll;
+        if (down) flags |= AnimationIntentFlags.Down;
+        if (swims) flags |= AnimationIntentFlags.Swims;
+        if ((cold.DrawnWeapon & WeaponKinds.MeleeMark) != 0) flags |= AnimationIntentFlags.DrawnMeleeMark;
+        return (ushort)flags;
+    }
+
+    /// <summary>
+    /// Packs animal boolean flags into <see cref="AnimationIntent.Flags"/>.
+    /// </summary>
+    static ushort PackAnimalFlags(RagdollView ragdoll, bool down, bool sleeping)
+    {
+        AnimationIntentFlags flags = AnimationIntentFlags.Animal;
+        if (ragdoll.Has) flags |= AnimationIntentFlags.HasRagdoll;
+        if (ragdoll.WasWhole) flags |= AnimationIntentFlags.WasWholeRagdoll;
+        if (down) flags |= AnimationIntentFlags.Down;
+        if (sleeping) flags |= AnimationIntentFlags.AnimalSleeping;
+        return (ushort)flags;
+    }
+
+    /// <summary>
+    /// Stores the compact <see cref="AnimationIntent"/> on <paramref name="cold"/>, reusing the existing instance when all fields match.
+    /// </summary>
+    static void StoreIntent(CharacterCold cold, int technique, float techniqueProgress, float techniqueRate, int stumbleClip, int stumbleStart,
+        int heldClip, float heldRate, float heldTime, int painClip, float liftTime, byte drawnWeapon, byte waterState, byte legState, ushort flags)
+    {
+        if (cold.AnimationIntent is { } prev
+            && prev.Matches(technique, techniqueProgress, techniqueRate, stumbleClip, stumbleStart, heldClip, heldRate, heldTime, painClip, liftTime,
+                drawnWeapon, waterState, legState, flags))
+            return;
+
+        cold.AnimationIntent = new AnimationIntent
+        {
+            Technique = technique,
+            TechniqueProgress = techniqueProgress,
+            TechniqueRate = techniqueRate,
+            StumbleClip = stumbleClip,
+            StumbleStart = stumbleStart,
+            HeldClip = heldClip,
+            HeldRate = heldRate,
+            HeldTime = heldTime,
+            PainClip = painClip,
+            LiftTime = liftTime,
+            DrawnWeapon = drawnWeapon,
+            WaterState = waterState,
+            LegState = legState,
+            Flags = flags,
+        };
+    }
+
+    #endregion
+
+    #region Remote step
+
+    /// <summary>
+    /// Advances a replica's shadow <see cref="CharacterAnimation"/> one tick from <paramref name="snapshot"/> and <paramref name="intent"/>, reusing
+    /// this system's exact blending, gait, idle, swim, crawl, pain and animal logic (<see cref="Replication.ReplicaAnimations"/>).
+    /// </summary>
+    internal void StepRemote(CharacterAnimation a, CharacterCold cold, CharacterSnapshot snapshot, AnimationIntent intent,
+        float speed, float dt, ulong seed, ulong key, long tick, bool prisonPoseFix, bool cagedAnimalFix)
+    {
+        _prisonPoseFix = prisonPoseFix;
+        _cagedAnimalFix = cagedAnimalFix;
+
+        cold.RecordId = snapshot.RecordId;
+        cold.Appearance = snapshot.Appearance;
+        cold.CarriedBy = snapshot.CarriedBy;
+        cold.Carrying = snapshot.Carrying;
+        cold.Orders = snapshot.Orders;
+        cold.InCombat = snapshot.InCombat;
+        cold.LiftTime = intent.LiftTime;
+        cold.WaterState = intent.WaterState;
+
+        var lower = s_lowerScratch ??= [];
+        var upper = s_upperScratch ??= [];
+        a.HeldIndex = -1;
+        a.HeldRate = 1;
+        a.HeldFlat = false;
+        a.HeldTime = -1;
+        lower.Clear();
+        upper.Clear();
+
+        var fight = new CombatView(intent.Technique, intent.TechniqueProgress, -1, false, false, null, intent.StumbleClip, intent.StumbleStart)
+        {
+            PlayRate = intent.TechniqueRate,
+        };
+        var ragdoll = new RagdollView(intent.Has(AnimationIntentFlags.HasRagdoll), intent.Has(AnimationIntentFlags.WasWholeRagdoll));
+
+        if (Library.Animal(cold.RecordId) is { } animal)
+        {
+            UpdateAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), speed, dt, seed, key, tick, lower,
+                fight, ragdoll, snapshot.Task, intent, snapshot.Scale, snapshot.Imprisoned);
+            return;
+        }
+
+        if (a.Rate == 0) a.Rate = cold.Appearance is { } look ? 2 - CharacterShape.MovementScaleOf(look) : 1;
+
+        bool carried = !snapshot.CarriedBy.IsNone;
+        bool down = intent.Has(AnimationIntentFlags.Down);
+        bool prone = (intent.LegState & AnimationIntent.LegProne) != 0;
+        bool crawling = !carried && prone;
+        bool inBed = snapshot.InBed, inCage = snapshot.Imprisoned;
+        if (!inCage && !inBed && HoldsForRagdoll(a, down, carried, ragdoll)) return;
+
+        UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, intent.Has(AnimationIntentFlags.AtTreatment),
+            (intent.LegState & AnimationIntent.LegStayingLow) != 0, (intent.LegState & AnimationIntent.LegCrawling) != 0);
+        int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, fight);
+        SyncRemoteGetUp(a, intent);
+        bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;
+
+        var stance = StanceOfRemote(snapshot, intent, carried, prone);
+        var pose = new ClipPose(down, carried, crawling, inBed, inCage, technique, fullTechnique, snapshot.Task);
+        int legs = 0;
+        float legsShare = 1;
+        PickClips(a, cold, stance, pose, speed, dt, seed, key, tick, lower, upper, ref legs, ref legsShare, intent);
+
+        if (technique >= 0)
+        {
+            if (fullTechnique) lower.Clear();
+
+            lower.Add((technique, 1));
+        }
+
+        if (!carried && (!down || inBed || inCage)) AddArmOverlay(a, cold, stance, crawling, inCage, speed, lower, intent);
+
+        var (lift, liftTime) = PickLift(a, cold, snapshot.Task, down, carried, lower, ref legs);
+        if (Rigs is not null) DropUnplayable(a, cold, lower, ref legs);
+
+        Settle(a, lower, legs, lift, liftTime, technique, fight, speed, dt, LengthsOf(a, cold), 1, seed, key, tick, legsShare);
+    }
+
+    /// <summary>
+    /// Follow the server's get-up clock even when no down pose arrived. End only a server-timed action when the flag clears,
+    /// so a server without this flag still gets the local transition.
+    /// </summary>
+    void SyncRemoteGetUp(CharacterAnimation a, AnimationIntent intent)
+    {
+        if (_getUp < 0) return;
+
+        if (intent.Has(AnimationIntentFlags.GettingUp))
+        {
+            if (a.Action != _getUp) StartAction(a, _getUp, false);
+
+            a.ActionTime = intent.TechniqueProgress;
+            a.RemoteGetUp = true;
+            return;
+        }
+
+        if (a.RemoteGetUp && a.Action == _getUp) a.Action = -1;
+
+        a.RemoteGetUp = false;
+    }
+
+    /// <summary>
+    /// Builds an <see cref="AnimationStance"/> from a replica's <paramref name="snapshot"/> and <paramref name="intent"/>.
+    /// </summary>
+    static AnimationStance StanceOfRemote(CharacterSnapshot snapshot, AnimationIntent intent, bool carried, bool prone)
+    {
+        bool crawling = !carried && prone;
+        int category = intent.WaterState == 3 && intent.Has(AnimationIntentFlags.Swims) ? AnimationLibrary.SwimmingCategory
+            : crawling ? AnimationLibrary.GroundedCategory : 0;
+        return new AnimationStance
+        {
+            Right = HandHold.OfDrawn(intent.DrawnWeaponKind()),
+            Combat = snapshot.InCombat && !intent.Has(AnimationIntentFlags.Approaching),
+            Stealth = (snapshot.Orders & CharacterOrders.Sneak) != 0,
+            CarryingLeft = !snapshot.Carrying.IsNone,
+            BeingCarried = carried,
+            Prone = crawling,
+            Crouched = intent.Has(AnimationIntentFlags.Crouched) && !crawling,
+            Category = category,
+            LeftLeg = intent.LeftLegHealth(),
+            RightLeg = intent.RightLegHealth(),
+        };
+    }
+
+    #endregion
+
     #region Publishing
 
     /// <summary>
@@ -2420,12 +3244,13 @@ public sealed class AnimationSystem(
                 AnimationArea.Overlay => 1,
                 _ => wanted ? upperWantedScale : upperFadingScale,
             };
-            bool loops = d.Loop || d.Synchs && d.MoveSpeed != 0 || IsStrafe(d);
+            bool loops = d.Loop || d.Synchs || IsStrafe(d);
             into.Add(new AnimationLayer(d.Name, layer.Time, layer.Weight * scale)
             {
                 Length = layer.Length,
                 Definition = layer.Definition,
                 Loops = loops,
+                RecordId = d.Category != AnimationLibrary.AnimalCategory ? d.Id : null,
             });
         }
         return into;

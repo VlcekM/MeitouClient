@@ -25,6 +25,27 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// </summary>
     volatile NavWorld _world = NavWorld.Empty;
 
+    /// <summary>
+    /// Filter bound to one immutable mesh set. Concurrent searches can finish on the old set while the next one is installed.
+    /// </summary>
+    sealed class InteriorFilter(NavWorld world, NavmeshWalkability owner)
+    {
+        /// <summary>
+        /// The meshes whose zone slots the filter accepts.
+        /// </summary>
+        internal NavWorld World { get; } = world;
+
+        /// <summary>
+        /// One delegate for all searches on these meshes. Door state is read at the time of each query.
+        /// </summary>
+        internal Func<NavRef, bool> Skip { get; } = face => owner.Filtered(world, face);
+    }
+
+    /// <summary>
+    /// The last mesh set queried for an interior.
+    /// </summary>
+    volatile InteriorFilter? _interiorFilter;
+
     /// <param name="routeTerrain">Makes the finer height function the long-range grid is built from (<see cref="CoarseRoute"/>); null:
     /// <paramref name="terrainHeight"/>.</param>
     /// <param name="routeObstacles">Makes the building footprints the long-range grid avoids; null: none.</param>
@@ -58,9 +79,21 @@ public sealed partial class NavmeshWalkability : IWalkability
     public NavWorld World => _world;
 
     /// <summary>
-    /// Replaces the loaded meshes; only <see cref="NavMeshService"/> calls it, under its publish lock.
+    /// Replaces the loaded meshes; only <see cref="NavMeshService"/> calls it, under its publish lock. The goals remembered as unreachable go with
+    /// the old world.
     /// </summary>
-    internal void SetWorld(NavWorld value) => _world = value;
+    internal void SetWorld(NavWorld value)
+    {
+        if (ReferenceEquals(_world, value)) return;
+
+        _world = value;
+        _interiorFilter = null;
+
+        // An entry is only ever read for the world it was found on (Remembered), and it holds that world: left in, each kept every mesh of its
+        // world alive, a dropped zone's too, until the table's own limits cleared it.
+        _unreachable.Clear();
+        Interlocked.Exchange(ref _groundKept, 0);
+    }
 
     /// <summary>
     /// Keeps the pruned region a point stands on (<see cref="NavMeshService.KeepAt"/>); true when the world changed. Set by <see cref="NavSystem"/>.
@@ -249,7 +282,10 @@ public sealed partial class NavmeshWalkability : IWalkability
     public string? InteriorNear(Vector3 at, float reach)
     {
         var w = _world;
-        if (!w.TryFindPolygon(at, reach, out var face, out _, f => Filtered(w, f))) return null;
+        var filter = _interiorFilter;
+        if (filter?.World != w) _interiorFilter = filter = new InteriorFilter(w, this);
+
+        if (!w.TryFindPolygon(at, reach, out var face, out _, filter.Skip)) return null;
 
         var m = w.Mesh(face.Zone);
         return m.BuildingOf is { } of && of[face.Polygon] is var b and >= 0 ? m.BuildingIds![b] : null;
@@ -354,7 +390,8 @@ public sealed partial class NavmeshWalkability : IWalkability
 
         // The edge's surface is the walker's as a layer's is (SurfaceNear): its plain snap could take a top beside the walker's floor (a stair's
         // parapet 18 above its steps, #1587) and lift it there. Past a floor's edge it is air.
-        if (!reachable && near && edges && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float beside)
+        // Off the mesh the loop already tested this exact edge, including the air and reach checks.
+        if (!offMesh && !reachable && near && edges && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float beside)
             && !OverAir(w, x, z, beside, nearY))
         {
             float s = SurfaceNear(w, x, z, beside, nearY);
@@ -421,11 +458,13 @@ public sealed partial class NavmeshWalkability : IWalkability
         float t = Ground(w, x, z);
 
         // Where the mesh is too far off for its surface to be found (a ramp the polygon cuts under), the surface at the walker's own height, when
-        // that is nearer the mesh than what was found (Observed: the terrain 30 below, inside the ramp, at the Great Fortress) or within the terrain
-        // snap's reach of it: a polygon spanning a flat top and its slope sags up to ~25 under the top and lies nearer a face inside the rock
-        // (Observed: the rock by the Hub's gate, where the original's polygon is flat on the top).
+        // that is nearer the mesh than what was found (Observed: the terrain 30 below, inside the ramp, at the Great Fortress) or, at or over the
+        // mesh, within the terrain snap's reach of it: a polygon spanning a flat top and its slope sags up to ~25 under the top and lies nearer a face
+        // inside the rock (Observed: the rock by the Hub's gate, where the original's polygon is flat on the top). Not a floor under the mesh: a
+        // stair ramp's polygon 29 over the floor of a large storage box it passes over, whose floor has no polygon there, stood a walk's goal on
+        // that floor and its path ended on the ramp (#2912).
         bool surface = w.TrySurfaceNear(x, z, nearY, StandRise, out float own);
-        if (surface && MathF.Abs(own - h) < MathF.Max(MathF.Abs(s - h), TerrainSnapRange)) return own;
+        if (surface && (MathF.Abs(own - h) < MathF.Abs(s - h) || own >= h && own - h < TerrainSnapRange)) return own;
 
         // A walker on the ground along the foot of a raised top whose edge the snap took (nothing is over the spot): the ground, when the mesh is
         // within the terrain snap's reach of it (Observed: a top at 560 over ground at 537 west of Black Desert City, a polygon at 550 by its foot,
@@ -480,7 +519,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     public const float HandoverMargin = 120;
     /// <summary>
     /// Straight-line distance (units) past which a trip takes a long route (<see cref="LongRoute"/>) even when both ends lie on loaded zones (engine
-    /// choice: about two zones). On a server where loaded zones stay pinned, one <see cref="NavQuery"/> search across many zones runs to
+    /// choice: about two zones). On a server, which keeps hundreds of zones loaded, one <see cref="NavQuery"/> search across many zones runs to
     /// <see cref="NavQuery.MaxIterations"/> and drops the order as unreachable.
     /// </summary>
     public const float LongRouteReach = 8000;
@@ -492,54 +531,96 @@ public sealed partial class NavmeshWalkability : IWalkability
     public const float LongHandover = Lookahead;
 
     /// <summary>
-    /// A path for a given agent (footprint radius, water cost, closed doors). With both ends on loaded zones and within <see cref="LongRouteReach"/>,
-    /// the navmesh path; otherwise a long route (<see cref="CoarseRoute"/>) whose first part, up to <see cref="LongHandover"/> inside the loaded
-    /// zones, is a navmesh path, and the rest provisional (<see cref="PathResult.Exact"/>). Where the terrain gives no route either, the open-ground
-    /// stand-in answers.
+    /// A path for a given agent (footprint radius, water cost, closed doors, road preference). Within loaded zones and <see cref="LongRouteReach"/>,
+    /// checks <see cref="Remembered"/> first, tries the road network for trips over <see cref="RoadNetwork.LoadedMinTrip"/> (3D), proving
+    /// reachability from the road exit side so road trips do not pay for a second full start-to-goal search, and otherwise runs the ordinary navmesh
+    /// search.
     /// </summary>
-    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent)
+    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent) => FindPath(from, to, agent, precomputedRoad: null);
+
+    /// <summary>
+    /// As <see cref="FindPath(Vector3, Vector3, NavAgent)"/>, optionally reusing a thread-local road route already found during
+    /// <see cref="ClientCorridor.Validate"/> so the road network is searched only once.
+    /// </summary>
+    internal PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, List<(Vector2 Point, float Width)>? precomputedRoad)
     {
         var w = _world;
         bool fromLoaded = w.Contains(WorldLayout.ZoneOf(from.X, from.Z));
-        if (!fromLoaded || !w.Contains(WorldLayout.ZoneOf(to.X, to.Z))
-            || Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) > LongRouteReach)
-            return LongRoute(w, from, to, agent, fromLoaded);
+        float dist = Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z));
+        if (!fromLoaded || !w.Contains(WorldLayout.ZoneOf(to.X, to.Z)) || dist > LongRouteReach)
+            return LongRoute(w, from, to, agent, fromLoaded, precomputedRoad);
+
         int doors = Doors.Version;
         var key = UnreachableKey(w, to, agent);
         if (Remembered(w, from, to, agent, key, doors) is { } known) return known;
 
-        var exact = Exact(w, from, to, agent);
+        var origWorld = w;
+        // Loaded trips over LoadedMinTrip (1000, 3D) try the road network first (CharMovement::setDestination 0x140661270), proving goal
+        // reachability from the road exit before returning a partial road head so unreachable goals still return ShutOff without paying for a full
+        // start-to-goal Exact on reachable road trips.
+        if (TryRoadRoute(ref w, from, to, agent, fromLoaded: true, verifyLoadedGoal: true, doors, precomputedRoad) is { } roadPath
+            && (roadPath.Found || roadPath.Unreachable))
+            return roadPath;
+
+        var exact = ExactWithKeepStanding(ref w, from, to, agent);
         if (exact.Found) return exact;
-        // A walker on a region its zone's pruning dropped (its way to a seed leads through a zone not loaded): that region is kept, and the path
-        // asked again.
-        if (!IsWalkable(from.X, from.Z, from.Y) && KeepStanding?.Invoke(from) == true)
-        {
-            w = _world;
-            exact = Exact(w, from, to, agent);
-            if (exact.Found) return exact;
-        }
         // Both ends loaded but in separate blocks of loaded zones (two groups of walkers far apart): a long route like any other through the zones
         // between, not a straight line from the nearest reachable point. Within one block the navmesh's answer stands (the terrain search is not
         // run).
         if (!Joined(w, WorldLayout.ZoneOf(from.X, from.Z), WorldLayout.ZoneOf(to.X, to.Z)))
-            return LongRoute(w, from, to, agent, fromLoaded);
-        // Unreachable over the loaded zones (shut in or out, a locked door on the only way): no path unless the nearest point reached is within the
-        // goal's snap; the original moves no walker at such a goal (docs/game/pathfinding.md "Unreachable goals").
-        var part = Toward(w, from, to, agent);
-        if (!part.Found) return exact;
+            return LongRoute(w, from, to, agent, fromLoaded, precomputedRoad: null);
 
-        // The ground the nearest-point search covered. A nearest point within the goal's snap is the path's end as it is.
-        long[] ground = key is null ? [] : NavQuery.LastSearchReached();
+        if (!ReferenceEquals(w, origWorld)) key = UnreachableKey(w, to, agent);
+        return UnreachableOrSnap(w, from, to, agent, key, doors, exact);
+    }
+
+    /// <summary>
+    /// Resolves a failed <see cref="Exact"/> search over joined loaded zones: snaps within <see cref="NavQuery.GoalSnap"/>, returns provisional
+    /// when an open frontier could still connect walker and goal, or remembers and returns <see cref="PathResult.ShutOff"/>. When
+    /// <paramref name="prefix"/> is supplied (a road walk failing on its final loaded leg), appends snapped/provisional legs onto
+    /// <paramref name="prefix"/> and preserves the road metadata while remembering both arrivals and <see cref="PathResult.ShutOff"/> identically.
+    /// </summary>
+    PathResult UnreachableOrSnap(NavWorld w, Vector3 from, Vector3 to, NavAgent agent, (NavRef, float, bool)? key, int doors, PathResult fallback,
+        List<Vector3>? prefix = null, RoadWaypoint[]? roadWaypoints = null, int roadStartIndex = 0, List<int>? roadStopCursors = null,
+        RoadExitProof exitProof = default)
+    {
+        var part = Toward(w, from, to, agent);
+        if (!part.Found) return fallback;
+
+        NavKeyRange[] ground = key is null ? [] : NavQuery.LastSearchReachedRanges();
         var nearest = part.Points[^1];
         bool arrives = Arrives(w, nearest, to);
 
         // Not proven unreachable while both the walker's ground and the goal's go on into zones not loaded: they may meet there.
-        if (!arrives && key is { } goal && Unproven(w, goal.Item1, ground) is { Count: > 0 } open) return Provisional(part, to, open);
+        if (!arrives && key is { } goal && Unproven(w, goal.Item1, ground) is { Count: > 0 } open)
+        {
+            if (prefix is null) return Provisional(part, to, open);
+            AppendLeg(prefix, part.Points);
+            return Provisional(new PathResult(prefix), to, open) with
+            {
+                RoadWaypoints = roadWaypoints,
+                RoadStartIndex = roadStartIndex,
+                RoadStopCursors = roadStopCursors is not null ? [.. roadStopCursors] : null,
+                RoadExitChecked = exitProof,
+            };
+        }
 
         // Also after a search cut short by its limit: the exact search would be cut short the same way, so the walker gets this same answer.
         if (key is { } found) Remember(found, new Unreachable(w, doors, nearest, arrives, ground, Volatile.Read(ref _tick)));
 
-        return arrives ? part : PathResult.ShutOff;
+        if (!arrives) return PathResult.ShutOff;
+        if (prefix is null) return part;
+
+        AppendLeg(prefix, part.Points);
+        roadStopCursors?.Add(prefix.Count - 2);
+        return new PathResult(prefix)
+        {
+            Exact = int.MaxValue,
+            RoadWaypoints = roadWaypoints,
+            RoadStartIndex = roadStartIndex,
+            RoadStopCursors = roadStopCursors is not null ? [.. roadStopCursors] : null,
+            RoadExitChecked = exitProof,
+        };
     }
 
     /// <summary>
@@ -548,7 +629,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// save): a hilltop in 28.46 whose only way down runs through 28.47 had no path while 28.47 was not loaded, so a move order to it was dropped.
     /// Always empty when the host streams no zones in (<see cref="StreamsZones"/>); zones off the world's grid never load.
     /// </summary>
-    HashSet<ZoneCoordinate> Unproven(NavWorld w, NavRef goal, long[] ground)
+    HashSet<ZoneCoordinate> Unproven(NavWorld w, NavRef goal, NavKeyRange[] ground)
     {
         if (!StreamsZones) return [];
 
@@ -573,7 +654,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var zone in open) _routeZones[zone] = now;
 
-        return new PathResult([.. part.Points, to]) { Exact = part.Points.Count };
+        return new PathResult([.. part.Points, to]) { Exact = part.Points.Count, IsDeadEnd = true };
     }
 
     /// <summary>
@@ -616,29 +697,32 @@ public sealed partial class NavmeshWalkability : IWalkability
         if (!ReferenceEquals(hit.World, w) || hit.Doors != doors || !Fresh(hit.At)) return null;
 
         // The same ground: the walker's start polygon is one the failed search covered.
-        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) || Array.BinarySearch(hit.Ground, start.Key) < 0)
+        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) || !NavKeyRange.Contains(hit.Ground, start.Key))
             return null;
 
         // The remembered point is the nearest to the goal asked for then. Within this goal's snap too it is the path's end; one that ended a path
-        // then says nothing of where a path to another point of the polygon ends, so that is searched for.
+        // then says nothing of where a path to another point of the polygon ends, so that is searched for. An unreachable goal needs no search.
         bool arrives = Arrives(w, hit.Nearest, to);
         if (hit.Arrived && !arrives) return null;
+        if (!arrives) return PathResult.ShutOff;
 
         var near = new NavQuery(w, Doors).FindPath(from, hit.Nearest, agent, null, out _);
-        if (!near.Found) return null;
-
-        return arrives ? FromWalker(from, near) : PathResult.ShutOff;
+        return near.Found ? FromWalker(from, near) : null;
     }
 
     /// <summary>
     /// Remembers <paramref name="goal"/> as unreachable (<see cref="_unreachable"/>); at either limit everything remembered is dropped first.
+    /// Not when the navmesh was replaced since the search began: nothing would read the entry, and it would hold the old world.
     /// </summary>
     void Remember((NavRef, float, bool) goal, Unreachable found)
     {
-        if (_unreachable.Count >= UnreachableLimit || Interlocked.Add(ref _groundKept, found.Ground.Length) > GroundLimit)
+        if (!ReferenceEquals(found.World, _world)) return;
+
+        long weight = (long)found.Ground.Length * 2;
+        if (_unreachable.Count >= UnreachableLimit || Interlocked.Add(ref _groundKept, weight) > GroundLimit)
         {
             _unreachable.Clear();
-            Interlocked.Exchange(ref _groundKept, found.Ground.Length);
+            Interlocked.Exchange(ref _groundKept, weight);
         }
 
         _unreachable[goal] = found;
@@ -648,9 +732,9 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// What is remembered of a goal found unreachable: the navmesh it was found on (any other mesh, after a zone went live or unloaded, asks again),
     /// the doors' version (NavDoors.Version), the nearest reachable point, whether that point was within the goal's snap (<see cref="Arrives"/>: the
     /// path ended there),
-    /// the ground the failed search covered (<see cref="NavQuery.LastSearchReached"/>) and the world tick it was found on.
+    /// the ground the failed search covered (<see cref="NavQuery.LastSearchReachedRanges"/>) and the world tick it was found on.
     /// </summary>
-    readonly record struct Unreachable(NavWorld World, int Doors, Vector3 Nearest, bool Arrived, long[] Ground, long At);
+    readonly record struct Unreachable(NavWorld World, int Doors, Vector3 Nearest, bool Arrived, NavKeyRange[] Ground, long At);
 
     /// <summary>
     /// How long (game seconds: world ticks, so the same from run to run) a goal found unreachable is remembered (engine choice; a door locked or
@@ -773,9 +857,14 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// <summary>
     /// The navmesh path to <paramref name="to"/>, or to the reachable point nearest it (<see cref="NavQuery.FindPathToward"/>), on the real ground.
     /// </summary>
-    PathResult Toward(NavWorld w, Vector3 from, Vector3 to, NavAgent agent)
+    PathResult Toward(NavWorld w, Vector3 from, Vector3 to, NavAgent agent) => Toward(new NavQuery(w, Doors), from, to, agent);
+
+    /// <summary>
+    /// As <see cref="Toward(NavWorld, Vector3, Vector3, NavAgent)"/>, reusing an existing <paramref name="query"/>.
+    /// </summary>
+    PathResult Toward(NavQuery query, Vector3 from, Vector3 to, NavAgent agent)
     {
-        var path = new NavQuery(w, Doors).FindPathToward(from, to, agent);
+        var path = query.FindPathToward(from, to, agent);
         return path.Found ? FromWalker(from, path) : path;
     }
 
@@ -789,15 +878,23 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// step it cannot take, up to <see cref="OffMeshStarts"/> other start polygons are tried, skipping the regions failed searches reached, then the
     /// nearest start at the walker's own height.
     /// </summary>
-    PathResult Exact(NavWorld w, Vector3 from, Vector3 to, NavAgent agent)
+    PathResult Exact(NavWorld w, Vector3 from, Vector3 to, NavAgent agent) => Exact(new NavQuery(w, Doors), from, to, agent);
+
+    /// <summary>
+    /// As <see cref="Exact(NavWorld, Vector3, Vector3, NavAgent)"/>, reusing <paramref name="query"/> and optionally refusing closed-door polygons as
+    /// the start (<paramref name="skipClosedDoorStart"/>: used when searching from a <see cref="Toward"/> endpoint sitting on a closed door's edge so
+    /// <see cref="NavQuery"/> never treats that closed door as the walker's own start door).
+    /// </summary>
+    internal PathResult Exact(NavQuery query, Vector3 from, Vector3 to, NavAgent agent, bool skipClosedDoorStart = false)
     {
-        var query = new NavQuery(w, Doors);
-        var path = OnGround(query.FindPath(from, to, agent, null, out var start));
+        var w = query.World;
+        Func<NavRef, bool>? skip = skipClosedDoorStart ? r => query.IsDoorClosed(w.Mesh(r.Zone), r.Polygon) : null;
+        var path = OnGround(query.FindPath(from, to, agent, skip, out var start));
 
         // A walker off the mesh (pushed beside a stair) can be nearest to a polygon it cannot step onto: the corner of the stair over it, whose
         // simplified height snaps to the walker's own ground. Its path then begins with a wall, so the next nearest starts are tried, the first whose
         // way the walker can step along taken (docs/game/pathfinding.md "Own builder").
-        if (start.Zone < 0 || IsOnMesh(w, from) || path.Found && Steppable(from, path.Points)) return path;
+        if (skipClosedDoorStart || start.Zone < 0 || IsOnMesh(w, from) || path.Found && Steppable(from, path.Points)) return path;
         if (NextStart(query, from, to, agent, start) is { } next) return next;
 
         // In a hole under a raised floor (inside a hut's base, #780) every next start can be on the floor over it, out of its reach: the nearest
@@ -917,134 +1014,749 @@ public sealed partial class NavmeshWalkability : IWalkability
     }
 
     /// <summary>
-    /// The road network long routes may take (<see cref="Route"/>); null: none, the terrain grid alone.
+    /// The road network long routes may take (<see cref="TryRoadRoute"/>); null: none, the terrain grid alone.
     /// </summary>
     public RoadNetwork? Roads { get; set; }
 
     /// <summary>
-    /// How far (units) along a road route its navmesh part reaches at most (engine choice: the navmesh path to a far point would cut the road's
-    /// bends, so the walker asks again every so often and keeps to the road).
+    /// How far (units) along a road route its chained navmesh head reaches at most before leaving the rest provisional for continuation (engine
+    /// choice: avoids running navmesh searches for the whole trip upfront while still hugging curves within the loaded head).
     /// </summary>
     public const float RoadHandover = 1500;
 
     /// <summary>
-    /// The long route over the terrain: by the roads when the original's rule takes them for the agent's road preference
-    /// (<see cref="RoadNetwork.Route"/>), the legs to and from the road over the terrain grid (engine choice: the original walks them on its
-    /// navmesh); else the grid's route. Empty when there is none; road routes are flagged.
+    /// Squared X/Z distance to the final goal below which a road walker leaves the road for the final goal (<b>Verified</b>,
+    /// <c>CharMovement::update</c> <c>0x14065ffa0</c>, <c>_UNK_1416fc984 = 300000.0</c>, sqrt = 547.7 units).
     /// </summary>
-    (List<Vector3> Route, bool Road) Route(Vector3 from, Vector3 to, NavAgent agent)
+    internal const float RoadLeaveDistanceSq = 300000;
+
+    /// <summary>
+    /// Continues an existing road route (<paramref name="waypoints"/> from <paramref name="startIndex"/>, with fresh final goal
+    /// <paramref name="to"/>) from <paramref name="from"/> without re-running <see cref="RoadNetwork.Route"/>, so zone-load repaths and provisional
+    /// continuations keep following the committed road. When <paramref name="to"/> is loaded within <see cref="LongRouteReach"/>, checks
+    /// <see cref="Remembered"/> and cached/exit reachability first so newly loaded unreachable goals answer <see cref="PathResult.ShutOff"/> without
+    /// repeating exit verification on an unchanged world or abandoning a reachable road.
+    /// </summary>
+    internal PathResult ContinueRoad(Vector3 from, Vector3 to, RoadWaypoint[] waypoints, int startIndex, RoadExitProof exitChecked, NavAgent agent)
     {
-        if (agent.RoadPreference <= 0 || Roads?.Route(new(from.X, from.Z), new(to.X, to.Z), agent.RoadPreference) is not { } via)
-            return (Coarse.Find(from, to, agent.Water), false);
+        var w = _world;
+        bool fromLoaded = w.Contains(WorldLayout.ZoneOf(from.X, from.Z));
+        float dist = Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z));
+        bool verifyLoaded = fromLoaded && w.Contains(WorldLayout.ZoneOf(to.X, to.Z)) && dist <= LongRouteReach;
+        if (verifyLoaded)
+        {
+            var origWorld = w;
+            int doors = Doors.Version;
+            var key = UnreachableKey(w, to, agent);
+            if (Remembered(w, from, to, agent, key, doors) is { } known) return known;
 
-        // via: the join, the road's points, the leave, then the goal.
-        var route = new List<Vector3> { from };
-        Leg(route, from, At(via[0]), agent);
+            bool hasRoadAhead = startIndex < waypoints.Length - 1;
+            bool cachedProof = ReferenceEquals(exitChecked.World, w) && exitChecked.DoorsVersion == doors;
+            var proof = cachedProof ? exitChecked : default;
+            bool exitOk = hasRoadAhead && (cachedProof || dist <= RoadHandover
+                || VerifyExitOrGoal(w, new(waypoints[^2].Position.X, waypoints[^2].Position.Z), from, to, agent, doors, out proof));
+            if (exitOk)
+            {
+                var road = WalkRoadWaypoints(ref w, from, to, waypoints, startIndex, agent, fromLoaded: true, verifyLoadedGoal: true, doors, proof);
+                if (road.Found || road.Unreachable) return road;
+            }
+
+            var exact = ExactWithKeepStanding(ref w, from, to, agent);
+            if (exact.Found) return exact;
+            if (Joined(w, WorldLayout.ZoneOf(from.X, from.Z), WorldLayout.ZoneOf(to.X, to.Z)))
+            {
+                if (!ReferenceEquals(w, origWorld)) key = UnreachableKey(w, to, agent);
+                return UnreachableOrSnap(w, from, to, agent, key, doors, exact);
+            }
+        }
+
+        var continued = WalkRoadWaypoints(ref w, from, to, waypoints, startIndex, agent, fromLoaded, verifyLoadedGoal: false, Doors.Version, default);
+        return continued.Found || continued.Unreachable ? continued : LongRoute(w, from, to, agent, fromLoaded, precomputedRoad: null);
+    }
+
+    /// <summary>
+    /// Tries the road network from <paramref name="from"/> to <paramref name="to"/> for <paramref name="agent"/> when 3D distance exceeds
+    /// <see cref="RoadNetwork.LoadedMinTrip"/> (<c>CharMovement::setDestination</c> <c>0x140661270</c>); returns null when roads are not taken.
+    /// When <paramref name="verifyLoadedGoal"/> is true, proves goal reachability from the road exit when the goal lies beyond
+    /// <see cref="RoadHandover"/> without abandoning a reachable road when the exit sits off the mesh or in an unloaded zone.
+    /// </summary>
+    PathResult? TryRoadRoute(ref NavWorld w, Vector3 from, Vector3 to, NavAgent agent, bool fromLoaded, bool verifyLoadedGoal, int doors,
+        List<(Vector2 Point, float Width)>? precomputedRoad)
+    {
+        if (agent.RoadPreference <= 0) return null;
+
+        List<(Vector2 Point, float Width)>? via = precomputedRoad;
+        if (via is null)
+        {
+            if (Vector3.DistanceSquared(from, to) <= RoadNetwork.LoadedMinTrip * RoadNetwork.LoadedMinTrip) return null;
+            via = Roads?.RouteWithWidths(new(from.X, from.Z), new(to.X, to.Z), agent.RoadPreference, 0);
+            if (via is null) return null;
+        }
+
+        RoadExitProof proof = default;
+        if (verifyLoadedGoal && Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) > RoadHandover
+            && !VerifyExitOrGoal(w, via[^2].Point, from, to, agent, doors, out proof))
+            return null;
+
+        var waypoints = BuildRoadWaypoints(w, from, to, via, agent, fromLoaded);
+        return WalkRoadWaypoints(ref w, from, to, waypoints, 0, agent, fromLoaded, verifyLoadedGoal, doors, proof);
+    }
+
+    /// <summary>
+    /// Verifies that the final loaded goal <paramref name="to"/> is reachable from the road exit <paramref name="exit"/> (proving reachability
+    /// cheaply from the exit side). When <paramref name="exit"/> lies off the mesh or in an unloaded zone, checks from <paramref name="from"/>
+    /// instead so a reachable road is never abandoned; records <paramref name="proof"/> so continuations on the same world/doors skip re-checking.
+    /// </summary>
+    bool VerifyExitOrGoal(NavWorld w, Vector2 exit, Vector3 from, Vector3 to, NavAgent agent, int doors, out RoadExitProof proof)
+    {
+        proof = default;
+        var query = new NavQuery(w, Doors);
+        bool? fromExit = null;
+        if (w.Contains(WorldLayout.ZoneOf(exit.X, exit.Y)))
+        {
+            float terrainY = MathF.Max(_ground(exit.X, exit.Y), WorldWater.Height);
+            var exitPos = new Vector3(exit.X, GroundHeight(exit.X, exit.Y, terrainY), exit.Y);
+            fromExit = query.TryCanReach(exitPos, to, agent);
+        }
+
+        bool reachable = fromExit ?? (query.TryCanReach(from, to, agent) == true);
+        if (reachable) proof = new RoadExitProof(w, doors);
+        return reachable;
+    }
+
+    /// <summary>
+    /// Builds the ordered road waypoints (excluding <paramref name="from"/>, ending at <paramref name="to"/>) from <paramref name="via"/>,
+    /// preserving each road point's ROAD <c>width</c>, replacing stretches blocked by player buildings with terrain-grid detours around the wall
+    /// (<see cref="RoadPoint"/>) and using terrain-grid access legs only when an access leg leaves loaded zones, exceeds
+    /// <see cref="LongRouteReach"/>, or crosses player buildings.
+    /// </summary>
+    RoadWaypoint[] BuildRoadWaypoints(NavWorld w, Vector3 from, Vector3 to, List<(Vector2 Point, float Width)> via, NavAgent agent, bool fromLoaded)
+    {
+        var route = new List<RoadWaypoint>(via.Count + 4) { new(from, 0) };
+        var entry = At(via[0].Point);
+        AddAccessLeg(w, route, from, entry, via[0].Width, agent, fromLoaded);
+
         int kept = 0;
-        for (int i = 1; i < via.Count - 1; i++) kept = RoadPoint(route, kept, At(via[i]), agent);
-        Leg(route, route[^1], to, agent);
+        for (int i = 1; i < via.Count - 1; i++) kept = RoadPoint(route, kept, At(via[i].Point), via[i].Width, agent);
 
-        return (route, true);
+        AddAccessLeg(w, route, route[^1].Position, to, 0, agent, fromLoaded);
+        return [.. route.Skip(1)];
 
         Vector3 At(Vector2 p) => new(p.X, MathF.Max(_ground(p.X, p.Y), WorldWater.Height), p.Y);
     }
 
     /// <summary>
-    /// Adds a road point to a road route and returns the index of the route's last point that a later blocked stretch keeps. A road the player
-    /// walled across (the walls of a town built over it) is no way through: the stretch from the last kept point up to the point past the wall
-    /// becomes one terrain-grid leg, which goes round by the gate, and the road walked up to the wall is dropped with it, so a walker in the town
-    /// does not follow the road to the wall first and turn back there (engine choice; the original walks its roads on the navmesh, which has the
-    /// walls; docs/game/pathfinding.md "Roads").
+    /// Adds an entry or exit access leg from <paramref name="a"/> to <paramref name="b"/> (whose road arrival width is
+    /// <paramref name="endWidth"/>): directly as one waypoint when both ends sit on loaded zones within <see cref="LongRouteReach"/> with no player
+    /// building between them (so the navmesh walks through town streets and doors without running a coarse terrain search), otherwise via
+    /// <see cref="Leg"/> on the terrain grid.
     /// </summary>
-    int RoadPoint(List<Vector3> route, int kept, Vector3 point, NavAgent agent)
+    void AddAccessLeg(NavWorld w, List<RoadWaypoint> route, Vector3 a, Vector3 b, float endWidth, NavAgent agent, bool fromLoaded)
     {
-        if (!Coarse.CrossesPlayerBuildings(route[^1], point))
+        float dist = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+        bool localNav = fromLoaded && dist <= LongRouteReach
+            && w.Contains(WorldLayout.ZoneOf(a.X, a.Z))
+            && w.Contains(WorldLayout.ZoneOf(b.X, b.Z))
+            && !Coarse.CrossesPlayerBuildings(a, b);
+        if (localNav) route.Add(new(b, endWidth));
+        else Leg(route, a, b, endWidth, agent);
+    }
+
+    /// <summary>
+    /// Chains exact navmesh legs waypoint by waypoint along <paramref name="waypoints"/> from <paramref name="startIndex"/> (ending at fresh
+    /// <paramref name="goal"/>) up to <see cref="RoadHandover"/> inside loaded zones (engine choice: plans legs ahead instead of retargeting every
+    /// frame), leaving the rest provisional with <see cref="PathResult.RoadWaypoints"/>, <see cref="PathResult.RoadStartIndex"/> and
+    /// <see cref="PathResult.RoadStopCursors"/> populated.
+    /// </summary>
+    PathResult WalkRoadWaypoints(ref NavWorld w, Vector3 from, Vector3 goal, RoadWaypoint[] waypoints, int startIndex, NavAgent agent,
+        bool fromLoaded, bool verifyLoadedGoal, int doors, RoadExitProof exitProof)
+    {
+        if (startIndex >= waypoints.Length) return PathResult.NotFound;
+        if (!fromLoaded) return FinishProvisionalRoad(w, [from], goal, waypoints, startIndex, startIndex, null, exitProof);
+
+        var query = new NavQuery(w, Doors);
+        var points = new List<Vector3> { from };
+        var stopCursors = new List<int>();
+        var cur = from;
+        float along = 0;
+        int next = startIndex;
+        bool borderStop = false;
+        bool skippedSinceMove = false;
+
+        while (next < waypoints.Length)
         {
-            route.Add(point);
+            bool final = next == waypoints.Length - 1;
+            if (!final && Construction.ConstructionSystem.DistanceXzSquared(cur, goal) < RoadLeaveDistanceSq)
+            {
+                while (next < waypoints.Length - 1) { stopCursors.Add(points.Count - 2); next++; }
+                continue;
+            }
+
+            var wp = final ? new RoadWaypoint(goal, 0) : waypoints[next];
+            float seg = Vector2.Distance(new(cur.X, cur.Z), new(wp.Position.X, wp.Position.Z));
+            if (!final && wp.Width > 0 && seg < wp.Width)
+            {
+                stopCursors.Add(points.Count - 2);
+                next++;
+                continue;
+            }
+
+            bool inLoaded = final ? w.Contains(WorldLayout.ZoneOf(wp.Position.X, wp.Position.Z)) : WellInside(w, wp.Position);
+            if (!inLoaded || along + seg > RoadHandover)
+            {
+                if (verifyLoadedGoal && inLoaded && skippedSinceMove && query.TryCanReach(cur, goal, agent) != true)
+                    return PathResult.NotFound;
+
+                bool stepped = TryPartialRoadStep(ref w, ref query, points, cur, wp.Position, along, agent, verifyLoadedGoal, goal, out bool shutOff);
+                if (shutOff) return PathResult.NotFound;
+                borderStop = !inLoaded || !stepped;
+                break;
+            }
+
+            var goalPos = final ? goal : new Vector3(wp.Position.X, GroundHeight(wp.Position.X, wp.Position.Z, wp.Position.Y), wp.Position.Z);
+            if (!final && !w.TryFindGoalPolygon(goalPos, out _, out _))
+            {
+                // Road node lies off the navmesh (e.g. inside a boulder or cliff): skip immediately as Havok returns nopath (+0x90 == 3) instead of
+                // flooding all reachable ground with a Toward search.
+                stopCursors.Add(points.Count - 2);
+                skippedSinceMove = true;
+                next++;
+                continue;
+            }
+
+            var leg = ExactWithKeepStanding(ref w, ref query, cur, goalPos, agent, allowKeepStanding: points.Count == 1);
+            if (leg.Found)
+            {
+                var prev = cur;
+                if (!final && wp.Width > 0) AppendTrimmedLeg(points, leg.Points, wp.Position, wp.Width);
+                else AppendLeg(points, leg.Points);
+                cur = points[^1];
+                along += Vector2.Distance(new(prev.X, prev.Z), new(cur.X, cur.Z));
+                stopCursors.Add(points.Count - 2);
+                skippedSinceMove = false;
+                next++;
+                if (along >= RoadHandover) break;
+                continue;
+            }
+
+            if (!final)
+            {
+                if (TrySkipOrRedecideNode(w, query, cur, goal, goalPos, wp, agent, points, stopCursors, verifyLoadedGoal, doors, exitProof,
+                        ref along, ref cur, ref skippedSinceMove) is { } redecided)
+                    return redecided;
+                next++;
+                if (along >= RoadHandover) break;
+                continue;
+            }
+
+            if (Joined(w, WorldLayout.ZoneOf(cur.X, cur.Z), WorldLayout.ZoneOf(goalPos.X, goalPos.Z)))
+            {
+                var key = UnreachableKey(w, goalPos, agent);
+                return UnreachableOrSnap(w, cur, goalPos, agent, key, doors, PathResult.NotFound, points, waypoints, startIndex, stopCursors,
+                    exitProof);
+            }
+            borderStop = points.Count == 1;
+            break;
+        }
+
+        // A curved road whose straight start-to-goal distance is within RoadHandover skipped the upfront exit check; if the walked road prefix
+        // still stopped provisional before reaching the final goal, verify reachability now before returning a provisional road path.
+        if (verifyLoadedGoal && next < waypoints.Length && exitProof.World is null
+            && Vector2.Distance(new(from.X, from.Z), new(goal.X, goal.Z)) <= RoadHandover
+            && (waypoints.Length < 2
+                || !VerifyExitOrGoal(w, new(waypoints[^2].Position.X, waypoints[^2].Position.Z), from, goal, agent, doors, out exitProof)))
+            return PathResult.NotFound;
+
+        if (points.Count == 1)
+            return !verifyLoadedGoal && (borderStop || !WellInside(w, from))
+                ? FinishProvisionalRoad(w, points, goal, waypoints, startIndex, next, stopCursors, exitProof)
+                : PathResult.NotFound;
+
+        if (next >= waypoints.Length)
+        {
+            return new PathResult(points)
+            {
+                Exact = int.MaxValue,
+                RoadWaypoints = waypoints,
+                RoadStartIndex = startIndex,
+                RoadStopCursors = [.. stopCursors],
+                RoadExitChecked = exitProof,
+            };
+        }
+
+        return FinishProvisionalRoad(w, points, goal, waypoints, startIndex, next, stopCursors, exitProof);
+    }
+
+    /// <summary>
+    /// Asks <see cref="KeepStanding"/> to keep a pruned region under <paramref name="from"/> and refreshes <paramref name="w"/> (and
+    /// <paramref name="query"/> when provided) if a region was kept.
+    /// </summary>
+    bool TryKeepStanding(ref NavWorld w, Vector3 from)
+    {
+        if (IsWalkable(from.X, from.Z, from.Y) || KeepStanding?.Invoke(from) != true) return false;
+        w = _world;
+        return true;
+    }
+
+    /// <summary>
+    /// Runs <see cref="Exact"/> from <paramref name="from"/> to <paramref name="to"/>, retrying once after <see cref="TryKeepStanding"/> when
+    /// allowed.
+    /// </summary>
+    PathResult ExactWithKeepStanding(ref NavWorld w, Vector3 from, Vector3 to, NavAgent agent, bool allowKeepStanding = true)
+    {
+        var query = new NavQuery(w, Doors);
+        return ExactWithKeepStanding(ref w, ref query, from, to, agent, allowKeepStanding);
+    }
+
+    /// <summary>
+    /// Overload of <see cref="ExactWithKeepStanding(ref NavWorld, Vector3, Vector3, NavAgent, bool)"/> reusing <paramref name="query"/>.
+    /// </summary>
+    PathResult ExactWithKeepStanding(ref NavWorld w, ref NavQuery query, Vector3 from, Vector3 to, NavAgent agent, bool allowKeepStanding = true)
+    {
+        var result = Exact(query, from, to, agent);
+        if (!result.Found && allowKeepStanding && TryKeepStanding(ref w, from))
+        {
+            query = new NavQuery(w, Doors);
+            result = Exact(query, from, to, agent);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Appends a bounded provisional road tail (covering <see cref="Lookahead"/> × <see cref="GameSpeed"/> ahead, plus <paramref name="goal"/> as
+    /// the terminal sentinel so movement never mistakes a truncated provisional tail for arrival) onto <paramref name="points"/>, requests unloaded
+    /// zones along it (<see cref="Ahead"/>), and returns the provisional <see cref="PathResult"/>.
+    /// </summary>
+    PathResult FinishProvisionalRoad(NavWorld w, List<Vector3> points, Vector3 goal, RoadWaypoint[] waypoints, int startIndex, int next,
+        List<int>? stopCursors, RoadExitProof exitProof)
+    {
+        int exact = points.Count;
+        float budget = Lookahead * Math.Max(GameSpeed, 1);
+        var prev = points[^1];
+        float added = 0;
+        int lastIdx = waypoints.Length - 1;
+        bool reachedGoal = false;
+
+        for (int i = next; i < waypoints.Length; i++)
+        {
+            var p = i == lastIdx ? goal : waypoints[i].Position;
+            points.Add(p);
+            if (i == lastIdx) { reachedGoal = true; break; }
+            added += Vector2.Distance(new(prev.X, prev.Z), new(p.X, p.Z));
+            prev = p;
+            if (added >= budget) break;
+        }
+        if (!reachedGoal) points.Add(goal);
+
+        Ahead(w, points, exact);
+        return new PathResult(points)
+        {
+            Exact = exact,
+            RoadWaypoints = waypoints,
+            RoadStartIndex = startIndex,
+            RoadStopCursors = stopCursors is { Count: > 0 } ? [.. stopCursors] : [],
+            RoadExitChecked = exitProof,
+        };
+    }
+
+    /// <summary>
+    /// Handles a failed exact leg to an intermediate road waypoint: skips the node when no path advances from <paramref name="cur"/> (no skip limit,
+    /// <c>FUN_14045bbb0</c>), trims and advances when a partial path reaches inside <paramref name="wp"/>'s ROAD <c>width</c>, or walks to the
+    /// partial end, drops the road there and re-decides the full road try from that spot (<c>CharMovement::update</c> <c>0x14065ffa0</c>).
+    /// </summary>
+    PathResult? TrySkipOrRedecideNode(NavWorld w, NavQuery query, Vector3 cur, Vector3 goal, Vector3 goalPos, RoadWaypoint wp, NavAgent agent,
+        List<Vector3> points, List<int> stopCursors, bool verifyLoadedGoal, int doors, RoadExitProof exitProof, ref float along, ref Vector3 nextCur,
+        ref bool skippedSinceMove)
+    {
+        var part = Toward(query, cur, goalPos, agent);
+        // Engine choice: treat <= 1 unit of X/Z progress from Toward as no-path so Havok's +0x90 == 3 (skip) vs +0x88 == 1 (redecide) split holds.
+        if (!part.Found || Construction.ConstructionSystem.DistanceXzSquared(part.Points[^1], cur) <= 1)
+        {
+            stopCursors.Add(points.Count - 2);
+            skippedSinceMove = true;
+            return null;
+        }
+
+        var end = part.Points[^1];
+        if (wp.Width > 0 && Construction.ConstructionSystem.DistanceXzSquared(end, wp.Position) < wp.Width * wp.Width)
+        {
+            AppendTrimmedLeg(points, part.Points, wp.Position, wp.Width);
+            nextCur = points[^1];
+            along += Vector2.Distance(new(cur.X, cur.Z), new(nextCur.X, nextCur.Z));
+            stopCursors.Add(points.Count - 2);
+            skippedSinceMove = false;
+            return null;
+        }
+
+        // Engine choice: player-building terrain-grid detour points carry Width == 0; accept arrival within GoalSnap.
+        if (wp.Width <= 0 && Arrives(w, end, goalPos))
+        {
+            AppendLeg(points, part.Points);
+            nextCur = points[^1];
+            along += Vector2.Distance(new(cur.X, cur.Z), new(nextCur.X, nextCur.Z));
+            stopCursors.Add(points.Count - 2);
+            skippedSinceMove = false;
+            return null;
+        }
+
+        return RedecideFrom(w, query, points, cur, part.Points, goal, agent, verifyLoadedGoal, doors, exitProof);
+    }
+
+    /// <summary>
+    /// Drops the current road route at the end of <paramref name="partialLeg"/> and re-runs the full road try (entry, exit and cost test) from that
+    /// spot to <paramref name="goal"/>, matching <c>CharMovement::update</c> (<c>0x14065ffa0</c>) when a road walk ends short of its node's width
+    /// circle. Verifies reachability from <paramref name="cur"/> (never from a <see cref="Toward"/> endpoint sitting on a closed door edge) and runs
+    /// at most one navmesh search per branch.
+    /// </summary>
+    PathResult RedecideFrom(NavWorld w, NavQuery query, List<Vector3> points, Vector3 cur, IReadOnlyList<Vector3> partialLeg, Vector3 goal,
+        NavAgent agent, bool verifyLoadedGoal, int doors, RoadExitProof exitProof)
+    {
+        var at = partialLeg[^1];
+        if (Construction.ConstructionSystem.DistanceXzSquared(at, goal) >= RoadLeaveDistanceSq && agent.RoadPreference > 0
+            && Vector3.DistanceSquared(at, goal) > RoadNetwork.LoadedMinTrip * RoadNetwork.LoadedMinTrip
+            && Roads?.RouteWithWidths(new(at.X, at.Z), new(goal.X, goal.Z), agent.RoadPreference, 0) is { } via)
+        {
+            if (verifyLoadedGoal && query.TryCanReach(cur, goal, agent) != true)
+                return PathResult.NotFound;
+
+            AppendLeg(points, partialLeg);
+            var fresh = BuildRoadWaypoints(w, points[^1], goal, via, agent, fromLoaded: true);
+            return FinishProvisionalRoad(w, points, goal, fresh, 0, 0, null, exitProof);
+        }
+
+        if (w.Contains(WorldLayout.ZoneOf(goal.X, goal.Z)) && Vector2.Distance(new(at.X, at.Z), new(goal.X, goal.Z)) <= LongRouteReach)
+        {
+            // Refuse closed-door start polygons when searching from a Toward endpoint sitting on a closed door's edge so StartDoorAt never lets it
+            // step through the closed door.
+            var direct = Exact(query, at, goal, agent, skipClosedDoorStart: true);
+            if (direct.Found)
+            {
+                AppendLeg(points, partialLeg);
+                AppendLeg(points, direct.Points);
+                return new PathResult(points);
+            }
+
+            if (Joined(w, WorldLayout.ZoneOf(cur.X, cur.Z), WorldLayout.ZoneOf(goal.X, goal.Z)))
+            {
+                var key = UnreachableKey(w, goal, agent);
+                return UnreachableOrSnap(w, cur, goal, agent, key, doors, PathResult.NotFound, points);
+            }
+        }
+
+        AppendLeg(points, partialLeg);
+        int exact = points.Count;
+        var rest = Coarse.Find(points[^1], goal, agent.Water);
+        if (rest.Count > 1) points.AddRange(rest.Skip(1));
+        else points.Add(goal);
+        Ahead(w, points, exact);
+        return new PathResult(points) { Exact = exact };
+    }
+
+    /// <summary>
+    /// Steps partway along a long straight road segment or toward a loaded zone border when little exact distance was built yet; returns false when
+    /// even the first <see cref="HandoverStep"/> leaves <see cref="WellInside"/> loaded zones. On a loaded goal check where no exact legs were built
+    /// yet and the step fails, verifies whether <paramref name="goal"/> is unreachable (<paramref name="shutOff"/>) without abandoning a reachable
+    /// road whose straight-line midpoint merely hit an obstacle. <paramref name="shutOff"/> too when the walker is cut off from the road ahead.
+    /// </summary>
+    bool TryPartialRoadStep(ref NavWorld w, ref NavQuery query, List<Vector3> points, Vector3 cur, Vector3 wp, float along, NavAgent agent,
+        bool verifyLoadedGoal, Vector3 goal, out bool shutOff)
+    {
+        shutOff = false;
+        // Engine choice: once at least half the RoadHandover budget is already planned as exact legs, stop here instead of spending another search.
+        if (points.Count > 1 && along >= RoadHandover * 0.5f) return true;
+
+        float budget = MathF.Max(HandoverStep, RoadHandover - along);
+        float used = 0;
+        if (StepAlongSegment(w, cur, wp, budget, ref used) is not { } target) return false;
+
+        float groundY = MathF.Max(_ground(target.X, target.Z), WorldWater.Height);
+        var targetOnGround = new Vector3(target.X, GroundHeight(target.X, target.Z, groundY), target.Z);
+        if (verifyLoadedGoal)
+        {
+            var exact = ExactWithKeepStanding(ref w, ref query, cur, targetOnGround, agent, allowKeepStanding: points.Count == 1);
+            if (exact.Found)
+            {
+                AppendLeg(points, exact.Points);
+                return true;
+            }
+            if (points.Count > 1) return true;
+            if (query.TryCanReach(cur, goal, agent) != true)
+            {
+                shutOff = true;
+                return false;
+            }
+            // Goal is reachable; targetOnGround merely hit an obstacle on the straight line, so walk toward it and keep the road route.
+        }
+
+        var part = Toward(query, cur, targetOnGround, agent);
+        if (!part.Found && points.Count == 1 && TryKeepStanding(ref w, cur))
+        {
+            query = new NavQuery(w, Doors);
+            part = Toward(query, cur, targetOnGround, agent);
+        }
+
+        // Cut off from the road ahead (a plateau whose way down lies elsewhere): the point nearest it is a dead end, and the next one asked for from
+        // there another, so the walker went to and fro between the two. The terrain route takes over, round the ground out of reach.
+        if (part.Found && !Near(part.Points[^1], targetOnGround) && NavQuery.LastSearchExhaustive)
+        {
+            shutOff = points.Count == 1;
+            return !shutOff;
+        }
+
+        if (part.Found) AppendLeg(points, part.Points);
+        return true;
+    }
+
+    /// <summary>
+    /// Farthest point along the segment from <paramref name="a"/> to <paramref name="b"/> of <see cref="AddSteps"/>; null when it has none.
+    /// </summary>
+    static Vector3? StepAlongSegment(NavWorld w, Vector3 a, Vector3 b, float budget, ref float along)
+    {
+        var steps = new List<Vector3>();
+        AddSteps(w, a, b, budget, ref along, steps);
+        return steps.Count == 0 ? null : steps[^1];
+    }
+
+    /// <summary>
+    /// Adds the points along the segment from <paramref name="a"/> to <paramref name="b"/>, in <see cref="HandoverStep"/> steps, while
+    /// <paramref name="along"/> stays within <paramref name="budget"/> and each lies <see cref="WellInside"/> loaded zones; false when they stopped
+    /// early, else <paramref name="along"/> is advanced by the segment's length.
+    /// </summary>
+    static bool AddSteps(NavWorld w, Vector3 a, Vector3 b, float budget, ref float along, List<Vector3> steps)
+    {
+        float length = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
+        for (float d = HandoverStep; d < length + HandoverStep; d += HandoverStep)
+        {
+            float step = MathF.Min(d, length);
+            var p = Vector3.Lerp(a, b, step / MathF.Max(length, 1e-3f));
+            if (!WellInside(w, p) || along + step > budget) return false;
+
+            steps.Add(p);
+        }
+
+        along += length;
+        return true;
+    }
+
+    /// <summary>
+    /// Appends <paramref name="leg"/> onto <paramref name="points"/>, skipping leading or consecutive duplicate positions.
+    /// </summary>
+    static void AppendLeg(List<Vector3> points, IReadOnlyList<Vector3> leg)
+    {
+        for (int i = 0; i < leg.Count; i++)
+        {
+            var p = leg[i];
+            if (Vector3.DistanceSquared(points[^1], p) > 1e-4f) points.Add(p);
+        }
+    }
+
+    /// <summary>
+    /// Appends <paramref name="leg"/> onto <paramref name="points"/>, stopping at the first point within <paramref name="radius"/> (X/Z) of
+    /// <paramref name="waypoint"/> so an intermediate road leg hands off smoothly to the next road node without entering a wall or boulder on the
+    /// node itself.
+    /// </summary>
+    void AppendTrimmedLeg(List<Vector3> points, IReadOnlyList<Vector3> leg, Vector3 waypoint, float radius)
+    {
+        float r2 = radius * radius;
+        var wp = new Vector2(waypoint.X, waypoint.Z);
+        for (int i = 0; i < leg.Count; i++)
+        {
+            var p = leg[i];
+            if (i > 0)
+            {
+                var prev = leg[i - 1];
+                var b = new Vector2(p.X, p.Z) - wp;
+                if (b.LengthSquared() <= r2)
+                {
+                    // Intersect segment prev -> p with the circle of radius around wp when prev lies outside it.
+                    var a = new Vector2(prev.X, prev.Z) - wp;
+                    if (a.LengthSquared() > r2)
+                    {
+                        var ab = b - a;
+                        float len2 = ab.LengthSquared();
+                        if (len2 > 1e-4f)
+                        {
+                            float dot = Vector2.Dot(a, ab);
+                            float disc = dot * dot - len2 * (a.LengthSquared() - r2);
+                            if (disc >= 0)
+                            {
+                                float t = Math.Clamp((-dot - MathF.Sqrt(disc)) / len2, 0, 1);
+                                var hit = Vector3.Lerp(prev, p, t);
+                                float y = GroundHeight(hit.X, hit.Z, hit.Y);
+                                if (MathF.Abs(y - hit.Y) <= TerrainSnapRange) hit = hit with { Y = y };
+                                if (Vector3.DistanceSquared(points[^1], hit) > 1e-4f) points.Add(hit);
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+            if (Vector3.DistanceSquared(points[^1], p) > 1e-4f) points.Add(p);
+        }
+    }
+
+    /// <summary>
+    /// Adds a road point (with its ROAD <c>width</c>) to a road route and returns the index of the route's last point that a later blocked stretch
+    /// keeps. A road the player walled across (the walls of a town built over it) is no way through: the stretch from the last kept point up to the
+    /// point past the wall becomes one terrain-grid leg, which goes round by the gate, and the road walked up to the wall is dropped with it, so a
+    /// walker in the town does not follow the road to the wall first and turn back there (engine choice; the original walks its roads on the navmesh,
+    /// which has the walls; docs/game/pathfinding.md "Roads").
+    /// </summary>
+    int RoadPoint(List<RoadWaypoint> route, int kept, Vector3 point, float width, NavAgent agent)
+    {
+        if (!Coarse.CrossesPlayerBuildings(route[^1].Position, point))
+        {
+            route.Add(new(point, width));
             return route.Count - 2;
         }
 
         // Blocked stretches in a row (the town's own houses on the road, then its wall) make one leg from before the first: a leg ending at a
         // road point inside the town would walk there first.
-        var start = route[kept];
+        var start = route[kept].Position;
         route.RemoveRange(kept + 1, route.Count - kept - 1);
-        Leg(route, start, point, agent);
+        Leg(route, start, point, width, agent);
         return kept;
     }
 
     /// <summary>
-    /// Adds the terrain grid's leg from <paramref name="a"/> to <paramref name="b"/> to the route (its first point is the route's last), or
-    /// <paramref name="b"/> alone when the grid has none.
+    /// Adds the terrain grid's leg from <paramref name="a"/> to <paramref name="b"/> to the route (its first point is the route's last), with width
+    /// 0 on intermediate detour points and <paramref name="endWidth"/> on <paramref name="b"/>, or <paramref name="b"/> alone when the grid has
+    /// none.
     /// </summary>
-    void Leg(List<Vector3> route, Vector3 a, Vector3 b, NavAgent agent)
+    void Leg(List<RoadWaypoint> route, Vector3 a, Vector3 b, float endWidth, NavAgent agent)
     {
         var leg = Coarse.Find(a, b, agent.Water);
-        if (leg.Count > 1) route.AddRange(leg.Skip(1));
-        else route.Add(b);
+        if (leg.Count > 1)
+        {
+            for (int i = 1; i < leg.Count; i++) route.Add(new(leg[i], i == leg.Count - 1 ? endWidth : 0));
+        }
+        else
+        {
+            route.Add(new(b, endWidth));
+        }
     }
 
     /// <summary>
-    /// The long route (<see cref="Route"/>), with its start replaced by a navmesh path to the farthest point of it that lies well inside the loaded
-    /// zones (the handover: at most <see cref="RoadHandover"/> along a road route, <see cref="LongHandover"/> otherwise).
+    /// The long route: by the roads (<see cref="TryRoadRoute"/>) when the original's rule takes them, else the terrain grid with its start replaced
+    /// by a navmesh path up to <see cref="LongHandover"/> inside loaded zones.
     /// </summary>
-    PathResult LongRoute(NavWorld w, Vector3 from, Vector3 to, NavAgent agent, bool fromLoaded)
+    PathResult LongRoute(NavWorld w, Vector3 from, Vector3 to, NavAgent agent, bool fromLoaded,
+        List<(Vector2 Point, float Width)>? precomputedRoad = null)
     {
-        var (route, road) = Route(from, to, agent);
+        if (TryRoadRoute(ref w, from, to, agent, fromLoaded, verifyLoadedGoal: false, Doors.Version, precomputedRoad) is { } roadPath
+            && (roadPath.Found || roadPath.Unreachable))
+            return roadPath;
+
+        var route = Coarse.Find(from, to, agent.Water);
         if (route.Count == 0) return _fallback.FindPath(from, to);
-        if (!fromLoaded)
+        if (!fromLoaded) return Unrefined(w, route);
+
+        var stops = Stops(w, route);
+        if (stops.Count == 0) return Unrefined(w, route);
+
+        // The navmesh path to the last stop. One out of reach (behind a cliff or a wall the terrain grid does not know) is no place to walk toward:
+        // the reachable point nearest it is a dead end, which the next part of the route turned the walker back from.
+        var query = new NavQuery(w, Doors);
+        var part = Toward(query, from, stops[^1].Point, agent);
+        if (!part.Found) return Unrefined(w, route);
+        if (Near(part.Points[^1], stops[^1].Point)) return HandedOver(w, part.Points, route, stops[^1].Next);
+
+        if (NavQuery.LastSearchExhaustive)
         {
-            Ahead(w, route, 1);
-            return new PathResult(route) { Exact = 1 };
+            var ground = NavQuery.LastSearchReachedRanges();
+            if (ShutInByDoor(w, ground, from, stops[^1].Point, agent)) return PathResult.ShutOff;
+            if (RoundShutGround(query, ground, from, to, agent) is { } round) return round;
         }
 
-        // The handover: the farthest point along the route, in steps, that lies well inside the loaded zones, and the index of the route point after
-        // it.
-        (int Next, Vector3 Point)? handover = null;
-        float reach = road ? RoadHandover : LongHandover, along = 0;
-        for (int i = 1; i < route.Count; i++)
-        {
-            var a = route[i - 1];
-            var b = route[i];
-            float length = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
-            bool left = false;
-            for (float d = HandoverStep; d < length + HandoverStep; d += HandoverStep)
-            {
-                var p = Vector3.Lerp(a, b, MathF.Min(d, length) / MathF.Max(length, 1e-3f));
-                if (!WellInside(w, p) || along + MathF.Min(d, length) > reach)
-                {
-                    left = true;
-                    break;
-                }
-                handover = (i, p);
-            }
-            if (left) break;
-            along += length;
-        }
-        if (handover is not var (next, point))
-        {
-            Ahead(w, route, 1);
-            return new PathResult(route) { Exact = 1 };
-        }
-
-        // The navmesh path there, or to the reachable point nearest it (it may stand in a building, or behind a wall or a cliff the terrain grid does
-        // not know); from such a point the rest of the route is looked for again.
-        var target = new Vector3(point.X, GroundHeight(point.X, point.Z, point.Y), point.Z);
-        var part = Toward(w, from, target, agent);
-        if (!part.Found)
-        {
-            Ahead(w, route, 1);
-            return new PathResult(route) { Exact = 1 };
-        }
-        var points = part.Points.ToList();
-        var end = points[^1];
-        bool reached = Vector2.Distance(new(end.X, end.Z), new(target.X, target.Z)) <= NavQuery.GoalSnap;
-        var rest = reached ? route.Skip(next).ToList() : Route(end, to, agent).Route.Skip(1).ToList();
-        if (rest.Count == 0) rest = [.. route.Skip(next)];
-        int exact = points.Count;
-        points.AddRange(rest);
-        Ahead(w, points, exact);
-        return new PathResult(points) { Exact = exact };
+        // Nothing along the route is known to be reached: to the nearest point, and from there the rest of the route is looked for again.
+        var rest = Coarse.Find(part.Points[^1], to, agent.Water);
+        return rest.Count > 1 ? HandedOver(w, part.Points, rest, 1) : HandedOver(w, part.Points, route, stops[^1].Next);
     }
+
+    /// <summary>
+    /// The terrain route <paramref name="route"/> alone, all of it provisional.
+    /// </summary>
+    PathResult Unrefined(NavWorld w, List<Vector3> route)
+    {
+        Ahead(w, route, 1);
+        return new PathResult(route) { Exact = 1 };
+    }
+
+    /// <summary>
+    /// The navmesh path <paramref name="head"/>, then <paramref name="route"/> from its point <paramref name="next"/> on provisionally.
+    /// </summary>
+    PathResult HandedOver(NavWorld w, IReadOnlyList<Vector3> head, List<Vector3> route, int next)
+    {
+        List<Vector3> points = [.. head, .. route.Skip(next)];
+        Ahead(w, points, head.Count);
+        return new PathResult(points) { Exact = head.Count };
+    }
+
+    /// <summary>
+    /// The points along <paramref name="route"/> its navmesh part may end at: every <see cref="HandoverStep"/> up to <see cref="LongHandover"/>
+    /// while well inside the loaded zones, on the ground, each with the index of the route point after it.
+    /// </summary>
+    List<(int Next, Vector3 Point)> Stops(NavWorld w, List<Vector3> route)
+    {
+        var stops = new List<(int Next, Vector3 Point)>();
+        var steps = new List<Vector3>();
+        float along = 0;
+        bool goesOn = true;
+        for (int i = 1; i < route.Count && goesOn; i++)
+        {
+            steps.Clear();
+            goesOn = AddSteps(w, route[i - 1], route[i], LongHandover, ref along, steps);
+            foreach (var p in steps) stops.Add((i, new Vector3(p.X, GroundHeight(p.X, p.Z, p.Y), p.Z)));
+        }
+
+        return stops;
+    }
+
+    /// <summary>
+    /// Whether a door shut for paths is all that keeps a walker at <paramref name="from"/> from <paramref name="stop"/>: <paramref name="ground"/>,
+    /// all it can reach, goes on into no zone not loaded, and with every door open it gets there. As for a goal on loaded ground nothing walks
+    /// then (docs/game/pathfinding.md "Unreachable goals"); such a walker went to and fro between the points nearest the way on.
+    /// </summary>
+    static bool ShutInByDoor(NavWorld w, NavKeyRange[] ground, Vector3 from, Vector3 stop, NavAgent agent)
+    {
+        if (NavFrontier.OfGround(w, ground).Any(z => z.IsInsideGrid)) return false;
+
+        return new NavQuery(w).TryCanReach(from, stop, agent) == true;
+    }
+
+    /// <summary>
+    /// The long route when the walker at <paramref name="from"/> can only reach <paramref name="ground"/>: over the terrain grid again, round the
+    /// loaded ground out of its reach, with its navmesh part to the farthest stop within it. Null when no stop is.
+    /// </summary>
+    PathResult? RoundShutGround(NavQuery query, NavKeyRange[] ground, Vector3 from, Vector3 to, NavAgent agent)
+    {
+        var w = query.World;
+        var route = Coarse.Find(from, to, agent.Water,
+            p => w.Contains(WorldLayout.ZoneOf(p.X, p.Z)) && !Reached(w, ground, p, CoarseRoute.Cell / 2));
+
+        var stops = Stops(w, route);
+        for (int i = stops.Count - 1; i >= 0; i--)
+        {
+            if (!Reached(w, ground, stops[i].Point, NavQuery.GoalSnap)) continue;
+
+            var head = Exact(query, from, stops[i].Point, agent);
+            if (head.Found) return HandedOver(w, head.Points, route, stops[i].Next);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the mesh within <paramref name="reach"/> of <paramref name="p"/> is on <paramref name="ground"/>, the polygons a search reached.
+    /// </summary>
+    static bool Reached(NavWorld w, NavKeyRange[] ground, Vector3 p, float reach) =>
+        w.TryFindPolygon(p, reach, out var polygon, out _) && NavKeyRange.Contains(ground, polygon.Key);
+
+    /// <summary>
+    /// Whether <paramref name="end"/> lies within <see cref="NavQuery.GoalSnap"/> of <paramref name="target"/> (X/Z).
+    /// </summary>
+    static bool Near(Vector3 end, Vector3 target) =>
+        Vector2.Distance(new(end.X, end.Z), new(target.X, target.Z)) <= NavQuery.GoalSnap;
 
     /// <summary>
     /// Whether loaded zones lead from <paramref name="a"/> to <paramref name="b"/> side by side (both loaded).

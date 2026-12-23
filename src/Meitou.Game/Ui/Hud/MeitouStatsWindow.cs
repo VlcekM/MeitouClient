@@ -137,13 +137,7 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
     {
-        bool hidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.Build.Active
-            || player.HideHudForSettings;
-        if (hidden)
+        if (HudComposer.HardHidden(player))
         {
             _dragging = false;
             _openProgress = 0f;
@@ -165,7 +159,8 @@ internal sealed class MeitouStatsWindow
 
         var lead = player.Selected().FirstOrDefault();
         float slideY = (1f - ease) * OpenSlidePx * s;
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        MeitouPanelHelpers.AdvanceHeaderDrag(canvas, s, ref _dragging, ref _dragOffset, _dragStartMouse, _dragStartOffset);
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY, canvas.Input.Pointer);
         if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
 
         canvas.Renderer.PushOpacity(ease);
@@ -215,7 +210,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Computes the clamped screen-space window, header and body rectangles, seated above the bottom HUD by default.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY, Vector2 pointer)
     {
         float w = LogicalWidth * s;
         float h = LogicalHeight * s;
@@ -228,8 +223,10 @@ internal sealed class MeitouStatsWindow
         float maxX = MathF.Max(margin, viewportW - w - margin);
         float maxY = MathF.Max(margin, viewportH - headH - margin);
 
-        float x = MathF.Round(Math.Clamp(defaultX + _dragOffset.X * s, margin, maxX));
-        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY) + slideY);
+        var (x, baseY) = MeitouPanelHelpers.ClampDraggedPosition(
+            defaultX, defaultY, margin, maxX, margin, maxY, s,
+            pointer, _dragging, ref _dragOffset, ref _dragStartMouse, ref _dragStartOffset);
+        float y = MathF.Round(baseY + slideY);
 
         var winR = new UiRect(x, y, w, h);
         var headR = new UiRect(x, y, w, headH);
@@ -254,7 +251,9 @@ internal sealed class MeitouStatsWindow
             return true;
         }
 
-        HandleHeaderDrag(canvas, new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height), s);
+        var dragArea = new UiRect(headR.X, headR.Y, closeR.X - headR.X - 6f * s, headR.Height);
+        MeitouPanelHelpers.BeginHeaderDrag(canvas, KitMotion.Id(0x6101u), dragArea, ref _dragging, _dragOffset, ref _dragStartMouse,
+            ref _dragStartOffset);
 
         float padX = 14f * s;
         string title = lead is not null ? player.ShownName(lead, ShownPlace.Panel) : Loc.Tr("Stats");
@@ -265,27 +264,6 @@ internal sealed class MeitouStatsWindow
             headR.Y + (headR.Height - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, canvas.Tokens.Secondary);
 
         return false;
-    }
-
-    /// <summary>
-    /// Updates header drag state when the user grabs the parchment title bar.
-    /// </summary>
-    void HandleHeaderDrag(KitCanvas canvas, UiRect dragArea, float s)
-    {
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x6101u), dragArea, silent: true);
-        if (pressed && !_dragging)
-        {
-            _dragging = true;
-            _dragStartMouse = canvas.Input.Pointer;
-            _dragStartOffset = _dragOffset;
-        }
-
-        if (!_dragging) return;
-
-        if (canvas.Input.LeftDown)
-            _dragOffset = _dragStartOffset + (canvas.Input.Pointer - _dragStartMouse) / MathF.Max(s, 0.1f);
-        else
-            _dragging = false;
     }
 
     #endregion
@@ -317,7 +295,7 @@ internal sealed class MeitouStatsWindow
     {
         string statKey = ((int)stat).ToString(CultureInfo.InvariantCulture);
         ulong id = KitMotion.Id(0x6150u, index);
-        var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, cardR);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, cardR, HudLineTip(lead, stat));
         if (hovered || clicked) player.StatsWindow.SelectedStat = statKey;
 
         bool selected = player.StatsWindow.SelectedStat == statKey;
@@ -491,7 +469,23 @@ internal sealed class MeitouStatsWindow
         ulong id = KitMotion.Id(0x6300u + (uint)column * 64u, index);
         var (baseVal, baseInt, delta, xpFrac, raceMult) = ReadStat(lead, stat);
         DrawSkillRowCore(canvas, player, id, statKey, StatsWindow.StatLabel(stat), baseInt, delta, xpFrac, raceMult,
-            rowR, clipR, reserveDeltaLane, s);
+            rowR, clipR, reserveDeltaLane, s, HudLineTip(lead, stat));
+    }
+
+    /// <summary>
+    /// The tooltip of the HUD stats line that shows <paramref name="stat"/> (its breakdown of the bonuses and penalties, <see cref="HudTips"/>),
+    /// null when the HUD shows no line for it in the character's current display mode.
+    /// </summary>
+    static string? HudLineTip(CharacterSnapshot? lead, StatsEnumerated stat)
+    {
+        if (lead?.Hud?.Stats is not { } lines) return null;
+
+        foreach (var line in lines)
+        {
+            if (line.Stat == stat) return InspectorDock.FormatTooltip(null, line.Tip);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -512,14 +506,14 @@ internal sealed class MeitouStatsWindow
     }
 
     /// <summary>
-    /// Shared renderer for one skill row inside a column well.
+    /// Shared renderer for one skill row inside a column well; <paramref name="tooltip"/> shows while it is hovered.
     /// </summary>
     static void DrawSkillRowCore(KitCanvas canvas, PlayerInterface player, ulong id, string statKey, string label, int baseInt, int delta,
-        float xpFrac, float raceMult, UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s)
+        float xpFrac, float raceMult, UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s, string? tooltip = null)
     {
         var hitR = rowR.Intersect(clipR);
         var (hovered, _, clicked, _, _) = hitR.Width > 0 && hitR.Height > 0
-            ? canvas.Input.Interact(id, hitR)
+            ? canvas.Input.Interact(id, hitR, tooltip)
             : (false, false, false, false, false);
         if (hovered || clicked) player.StatsWindow.SelectedStat = statKey;
 

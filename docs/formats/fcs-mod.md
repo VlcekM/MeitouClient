@@ -8,7 +8,9 @@ differs. Little-endian; strings=int32 byte count+bytes, any bytes ([Strings](#st
 ## Merging
 
 **Verified original loader** table keyed exact case-sensitive StringId, files in load order.
-Bit0 only controls missing-base warning; both new/modifying records merge or create. Retain
+Bit0 only controls missing-base warning; both new/modifying records merge or create. The warning is
+`[Mods] Item <name> (<string id>) modified by <mod> does not exist` (**Verified**: harness 1.0.65, `kenshi_info.log`, a mod whose
+RACE change has no base); the record then exists with only that change's fields and its type, so lookups and reference lists find it. Retain
 first definition's type even if later record differs. New takes name; existing renames when bit1,
 independent of bit0. Each key merges within its own bool/float/int/vec3/vec4/string/filename table;
 same spelling in other kinds remains distinct. Missing fields remain; an empty string/filename overwrites like any value
@@ -223,7 +225,8 @@ recomputes them and the output is identical).
 ## Fields Meitou adds
 
 Records may store fields fcs.def does not declare; the game ignores them. Meitou reads ARMOUR `metalness` (float, 0 to 1, -1 none: how
-much of the item's bare-metal parts is metal; [character renderer "Metal"](../character-renderer.md)). The editor lists such a stored field
+much of the item's bare-metal parts is metal; [character renderer "Metal"](../character-renderer.md)) and CHARACTER_APPEARANCE `meitou metal shine`
+(float, 0 to 100: a robot body's metal, set in the character editor; [characters](../characters.md#character-editor)). The editor lists such a stored field
 under `misc` and keeps it, but sets only declared ones (its Set Field Value needs a declared default), so a modder adds
 `metalness: -1.0 "Meitou: metal of the bare parts, 0 to 1; -1 none"` under `[ARMOUR]` in the editor's fcs.def; new armour made in the mod
 then stores -1. **Verified** in the decompiled editor (`ObjectPropertyBox.addGridItem`, `SetFieldValue.bOk_Click`, `Item.setMissingValues`).
@@ -291,7 +294,7 @@ the second is one int field per type (names from the editor's built-in enums, **
 | ARMOUR | `slot` (`AttachSlot`, `fcs_enums.def`; default 5 Body) | 0 Weapon, 1 Back, 2 Hair, 3 Hat, 4 Eyes, 5 Body, 6 Legs, 7 None, 8 Shirt, 9 Boots, 10 Gloves, 11 Neck, 12 Backpack, 13 Beard, 14 Belt |
 | ITEM | `item function` (`ItemFunction`) | 0 none, 1 first aid, 2 med rigging (splints), 3 food, 4 container, 5 weapon, 6 clothing, 7 unused, 8 narcotic, 9 tool, 10 anything, 11 blueprint, 12 robot repair, 13 book, 14 money, 15 restricted food (raw meat), 16 ammo, 17 severed limb |
 | LIMB_REPLACEMENT | `slot` (`LimbSlot`) | 50 left arm, 51 right arm, 52 left leg, 53 right leg |
-| RESEARCH (Blueprints) | `category` (string) | the research's category name (`Other` when blank); `RESEARCH_TEMPLATE` and blank blueprint look-template ITEMs (`item function` 11) are excluded |
+| RESEARCH (Blueprints) | `category` (string) | the research's category name (`Other` when blank); `RESEARCH_TEMPLATE` and blank blueprint look-template ITEMs (`item function` 11, those referenced as a research `blueprint item` or the base templates) are excluded, while standalone items sharing function 11 (such as Engineering Research) stay under ITEM |
 
 CONTAINER, CROSSBOW and MAP_ITEM have no such field. Quality (`DebugGiveItem.QualityTypes`): armour, crossbows and limbs are graded 5 / 20 /
 40 / 60 / 80 / 95 (Prototype to Masterwork, `ArmourTooltip.GradeNames`); a weapon is graded by a MATERIAL_SPECS_WEAPON model that a WEAPON_MANUFACTURER lists in `weapon models` (value 0 = level; **Observed** on the vanilla install with Rebirth: the player's `PLAYER_WEAPONS` maker lists levels 5 to 80, and the Meitou grade, level 100, is only in a Rebirth maker's list).

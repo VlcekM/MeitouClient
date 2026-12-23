@@ -4,38 +4,44 @@ using Meitou.Simulation.Bodies;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// The server's daily restock (<see cref="World.DailyRestock"/>, <c>--daily-restock</c>; docs/simulation.md "Daily restock"; Meitou, not in the
-/// original): a filled shop not of a human faction waits for the first trade a player opens with it, and restocks
-/// <see cref="ServerScaling.DailyRestockHours"/> after that trade. Off, a shop restocks the template's <c>vendors refresh time</c> after each fill.
+/// The server's daily restock (<see cref="World.DailyRestock"/>). NPC shops follow world midnight, independent of trade and simulation rate.
 /// </summary>
 internal static class DailyRestock
 {
     /// <summary>
-    /// Whether the shop's restock is due: its time has come and, with the daily restock on, its countdown is not waiting for a first trade.
+    /// Whether the shop has reached its scheduled midnight or its ordinary template deadline.
     /// </summary>
-    public static bool Due(World world, Shop shop) => world.Tick >= shop.NextRestockTick && !(world.DailyRestock && shop.RestockWaits);
+    public static bool Due(World world, Shop shop) =>
+        shop.RestockMidnight is { } midnight ? world.GameHours >= midnight : world.Tick >= shop.NextRestockTick;
 
     /// <summary>
-    /// Sets the next restock after a fill: the template's refresh time from now; with the daily restock on, a shop not of a human faction
-    /// (<paramref name="playersShop"/> false) waits for its first trade, and starts counting at once while a trade shows it (<paramref name="shown"/>).
+    /// Schedules from the completed fill. A deferred daily fill still targets the next midnight.
     /// </summary>
-    public static void Schedule(World world, Shop shop, SquadTemplate template, bool playersShop, bool shown)
+    public static void Schedule(World world, Shop shop, SquadTemplate template, bool playersShop)
     {
-        shop.NextRestockTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
-        shop.RestockWaits = world.DailyRestock && !playersShop;
+        if (world.DailyRestock && !playersShop)
+        {
+            ScheduleMidnight(world, shop);
+            return;
+        }
 
-        if (shown) Start(world, shop);
+        shop.RestockMidnight = null;
+        shop.NextRestockTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
     }
 
     /// <summary>
-    /// A trade a player opened with the shop: with the daily restock on and the shop waiting, its restock comes a game day from now.
+    /// Records a world-clock deadline and projects it onto the current tick rate for readers of <see cref="Shop.NextRestockTick"/>.
+    /// On load a missed midnight remains due, including a restock deferred because a player was inside.
     /// </summary>
-    public static void Start(World world, Shop shop)
+    public static void ScheduleMidnight(World world, Shop shop, double? saved = null)
     {
-        if (!world.DailyRestock || !shop.RestockWaits) return;
+        const double day = ServerScaling.DailyRestockHours;
+        double next = (Math.Floor(world.GameHours / day) + 1) * day;
+        if (saved is { } hour && hour <= world.GameHours && hour % day == 0) next = hour;
 
-        shop.RestockWaits = false;
-        shop.NextRestockTick = world.Tick + (long)Math.Ceiling(ServerScaling.DailyRestockHours / BodySystem.HoursPerTick);
+        shop.RestockMidnight = next;
+        double seconds = Math.Max(0, next - world.GameHours) * World.SecondsPerGameHour;
+        shop.NextRestockTick = world.Tick + (long)Math.Ceiling(seconds / world.TickSeconds);
     }
 
     /// <summary>
@@ -47,15 +53,10 @@ internal static class DailyRestock
     {
         if (!world.DailyRestock || !restocks) return null;
 
+        double hours = (shop.RestockMidnight ?? world.GameHours) - world.GameHours;
+        double minutes = Math.Max(0, Math.Floor(hours * 60));
+
         // Half a minute into the minute, so that the window's floor gives the minute back through the float.
-        double minutes = Math.Max(0, Math.Floor((shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick * 60));
         return (float)((minutes + 0.5) / 60);
     }
-
-    /// <summary>
-    /// The longest time to a restock a save may hold for a shop of <paramref name="template"/>: its refresh time, or a game day when the daily
-    /// restock is on and that is longer.
-    /// </summary>
-    public static double MaxHours(World world, SquadTemplate template) =>
-        world.DailyRestock ? Math.Max(template.VendorsRefreshTime, ServerScaling.DailyRestockHours) : template.VendorsRefreshTime;
 }

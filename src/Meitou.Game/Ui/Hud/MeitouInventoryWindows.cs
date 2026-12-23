@@ -35,11 +35,7 @@ internal sealed class MeitouInventoryWindows
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale, bool darkSlots = false, bool qualityBorders = false)
     {
-        if (!player.UiVisible || player.TitleOpen || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown || player.Build.Active || player.HideHudForSettings)
-        {
-            return false;
-        }
+        if (HudComposer.HardHidden(player)) return false;
 
         var frames = player.FaithfulScreens.LastFrame;
         if (frames.Count == 0) return false;
@@ -98,7 +94,9 @@ internal sealed class MeitouInventoryWindows
         // Vanilla-inspired double metallic inner bevel around the window body.
         var innerFrameR = new UiRect(winR.X + 2f, winR.Y + 2f, MathF.Max(4f, winR.Width - 4f), MathF.Max(4f, winR.Height - 4f));
         canvas.Renderer.Rect(innerFrameR, Vector4.Zero, 3f * s, canvas.Tokens.PlateRim with { W = 0.28f }, 1f);
-        DrawParchmentHeader(canvas, win, captionCtrl, headR, controls, ptr, s);
+        canvas.PaperCard(headR, 3f, dropShadow: false);
+        float titleEnd = player.Wardrobe.DrawNative(player, canvas, screenId, winR, controls);
+        DrawParchmentHeader(canvas, win, captionCtrl, headR, controls, ptr, s, titleEnd);
         canvas.Rule(winR.X + inset, headR.Y + headR.Height + 2f * s, MathF.Max(10f, winR.Width - inset * 2f), soft: false);
 
         // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
@@ -106,13 +104,19 @@ internal sealed class MeitouInventoryWindows
         var progressBars = CollectProgressBars(controls);
         var textures = player.UiTextures;
         bool mouseDown = canvas.Input.LeftDown;
+        var heldLimb = string.Equals(InventoryWindows.ScreenKind(screenId), "limbs", StringComparison.Ordinal)
+            && player.InventoryWindows.Held is { Type: Data.Fcs.FcsRecordType.LimbReplacement } dragged
+            ? dragged
+            : null;
+        var limbWearer = heldLimb is not null ? player.InventoryWindows.WindowCharacter(screenId) : null;
+        List<(UiRect Bounds, UiRect? Clip)>? incompatibleLimbSlots = null;
 
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
             if (c.Type == "Window" || IsWindowChrome(c)) continue;
             if (progressBars is not null && IsProgressBarPart(c, progressBars)) continue;
-            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.TooSmall(c)) continue;
             if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             // Clip to the control's clip rect when set
@@ -133,6 +137,14 @@ internal sealed class MeitouInventoryWindows
             else if (IsInventorySlot(c))
             {
                 DrawInventorySlot(canvas, c, s, darkSlots);
+
+                if (heldLimb is not null
+                    && Simulation.Items.InventoryCommands.IsLimbSection(c.Name)
+                    && !string.Equals(c.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase)
+                    && !player.InventoryWindows.LimbSlotFits(heldLimb, limbWearer, c.Name))
+                {
+                    (incompatibleLimbSlots ??= new(3)).Add((c.Bounds, c.Clip));
+                }
             }
             else if (IsItemBackground(c))
             {
@@ -162,14 +174,28 @@ internal sealed class MeitouInventoryWindows
             {
                 DrawScrollPart(canvas, c, ptr, s);
             }
+            else if (c.Type == "Button" && c.Name.StartsWith(InventoryLayout.SlotTogglePrefix, StringComparison.Ordinal))
+            {
+                DrawSlotVisibilityToggle(canvas, c, ptr, mouseDown, s);
+            }
             else if (c.Type == "Button")
             {
                 DrawForgedControlButton(canvas, c, ptr, mouseDown, s);
             }
-            else if (c.Type is "TextBox" or "EditBox" && !string.IsNullOrEmpty(c.Caption))
+            else if (c.Type is "TextBox" or "EditBox")
             {
-                bool onPaper = InsideAny(paperRects, c.Bounds);
-                DrawAlignedText(canvas, c, paperInk: onPaper, s);
+                if (c.Background.W > 0.01f)
+                    canvas.Renderer.Rect(c.Bounds, c.Background, 2f * s);
+
+                if (!string.IsNullOrEmpty(c.Caption))
+                {
+                    bool onPaper = InsideAny(paperRects, c.Bounds);
+                    DrawAlignedText(canvas, c, paperInk: onPaper, s);
+                }
+            }
+            else if (c.Type == "ImageBox")
+            {
+                MeitouControlPainter.PaintImage(canvas, player.UiResources, textures, c, c.Bounds);
             }
             else if (c.Type == "Widget" && c.Background.W > 0.01f && string.IsNullOrEmpty(c.Skin))
             {
@@ -179,18 +205,37 @@ internal sealed class MeitouInventoryWindows
             if (pushedClip) canvas.Renderer.PopClip();
         }
 
-        _ = screenId;
+        if (incompatibleLimbSlots is not null) DrawIncompatibleLimbOverlays(canvas, incompatibleLimbSlots, s);
+    }
+
+    /// <summary>
+    /// Draws a dark crimson tint and red border over open prosthetic slots that cannot accept the currently dragged limb, painted after the slot's
+    /// item icon so occupied incompatible slots dim too.
+    /// </summary>
+    static void DrawIncompatibleLimbOverlays(KitCanvas canvas, List<(UiRect Bounds, UiRect? Clip)> slots, float s)
+    {
+        var veil = UiTokens.Rgba(78, 16, 14, 0.56f);
+        var rim = canvas.Tokens.BadBright with { W = 0.72f };
+        float rimW = MathF.Max(1f, 1.2f * s);
+
+        foreach (var (bounds, clip) in slots)
+        {
+            if (clip is { } clipRect) canvas.Renderer.PushClip(clipRect);
+
+            canvas.Renderer.Rect(bounds, veil, 2f * s, rim, rimW);
+
+            if (clip is not null) canvas.Renderer.PopClip();
+        }
     }
 
     /// <summary>
     /// Draws the worn-parchment window caption strip with dark ink title and forged Close / Pin caption buttons at their exact layout rects.
     /// </summary>
     static void DrawParchmentHeader(KitCanvas canvas, UiControl win, UiControl? captionCtrl, UiRect headR, IReadOnlyList<UiControl> controls,
-        Vector2 ptr, float s)
+        Vector2 ptr, float s, float titleEnd)
     {
-        canvas.PaperCard(headR, 3f, dropShadow: false);
 
-        float rightLimit = headR.X + headR.Width - 8f * s;
+        float rightLimit = Math.Min(titleEnd, headR.X + headR.Width - 8f * s);
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
@@ -425,6 +470,95 @@ internal sealed class MeitouInventoryWindows
             string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(8f, drawR.Width - 8f * s), px, 0.5f * s, uppercase: true);
             canvas.DrawCenteredText(fitted, drawR, px, textCol, 0.5f * s);
         }
+    }
+
+    /// <summary>
+    /// Draws a compact, pixel-aligned corner eye/crossed-eye button for toggling per-character equipment slot visibility.
+    /// </summary>
+    static void DrawSlotVisibilityToggle(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, float s)
+    {
+        float rx = MathF.Round(c.Bounds.X);
+        float ry = MathF.Round(c.Bounds.Y);
+        int rw = Math.Max(1, (int)MathF.Round(c.Bounds.Width));
+        int rh = Math.Max(1, (int)MathF.Round(c.Bounds.Height));
+        var r = new UiRect(rx, ry, rw, rh);
+        bool hidden = string.Equals(c.Properties.GetValueOrDefault(InventoryLayout.SlotHiddenProp), "true", StringComparison.OrdinalIgnoreCase);
+        bool hovered = r.Contains(ptr.X, ptr.Y);
+        bool pressed = hovered && mouseDown;
+
+        var bg = hidden
+            ? (pressed ? UiTokens.Rgba(72, 34, 24, 0.92f) : hovered ? UiTokens.Rgba(92, 44, 32, 0.92f) : UiTokens.Rgba(62, 30, 22, 0.84f))
+            : (pressed ? UiTokens.Rgba(34, 28, 22, 0.90f) : hovered ? UiTokens.Rgba(44, 36, 28, 0.88f) : UiTokens.Rgba(16, 13, 11, 0.56f));
+        var rim = hidden
+            ? (hovered ? canvas.Tokens.PaperLight with { W = 0.75f } : UiTokens.Hex(0xc86448) with { W = 0.72f })
+            : (hovered ? canvas.Tokens.PaperLight with { W = 0.65f } : canvas.Tokens.Main with { W = 0.28f });
+        float rad = MathF.Max(2f, MathF.Round(2.5f * s));
+        canvas.Renderer.Rect(r, bg, rad, rim, 1f);
+
+        if (c.Action.StartsWith(InventoryLayout.DyeAction, StringComparison.Ordinal))
+        {
+            DrawDyeDrop(canvas, r, hidden);
+            return;
+        }
+
+        int stroke = Math.Max(1, (int)MathF.Round(1.1f * s));
+        int eyeW = SnapParity(rw * 0.62f, rw, 6);
+        int eyeH = SnapParity(rh * 0.38f, rh, 4);
+        int maxPupil = Math.Max(2, eyeH - stroke * 2 - 2);
+        int pupil = SnapParity(MathF.Min(2.4f * s, maxPupil), rw, 2);
+        var ink = hidden
+            ? (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.75f })
+            : (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.80f });
+
+        // Pixel-aligned eye outline (rounded capsule) + centered pupil dot sharing the button's parity so all margins are whole pixels.
+        var eyeR = new UiRect(rx + (rw - eyeW) / 2, ry + (rh - eyeH) / 2, eyeW, eyeH);
+        canvas.Renderer.Rect(eyeR, Vector4.Zero, eyeH * 0.5f, ink, stroke);
+        var pupilR = new UiRect(rx + (rw - pupil) / 2, ry + (rh - pupil) / 2, pupil, pupil);
+        canvas.Renderer.Rect(pupilR, ink, pupil * 0.5f);
+
+        if (hidden)
+        {
+            // Diagonal slash across the eye when the slot is hidden.
+            float cx = rx + rw * 0.5f;
+            float cy = ry + rh * 0.5f;
+            float dx = MathF.Round(rw * 0.34f);
+            float dy = MathF.Round(rh * 0.34f);
+            var slashCol = hovered ? canvas.Tokens.PaperLight : UiTokens.Hex(0xe07050);
+            canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, MathF.Round(1.5f * s)), slashCol);
+        }
+    }
+
+    /// <summary>
+    /// A pointed drop of dye, crossed out when the item is undyed.
+    /// </summary>
+    static void DrawDyeDrop(KitCanvas canvas, UiRect r, bool disabled)
+    {
+        var ink = disabled ? canvas.Tokens.Main : UiTokens.Hex(0xe5ae61);
+        float x = r.X + r.Width * 0.5f;
+        float y = r.Y + r.Height * 0.57f;
+        float radius = r.Width * 0.23f;
+        canvas.Renderer.Rect(new UiRect(x - radius, y - radius, 2 * radius, 2 * radius), ink, radius);
+        for (int i = 0; i < radius * 1.6f; i++)
+        {
+            float half = 0.5f + i * 0.5f;
+            canvas.Renderer.Rect(new UiRect(x - half, y - radius * 1.8f + i, 2 * half, 1), ink);
+        }
+
+        if (disabled)
+            canvas.Renderer.Line(new(x - radius, y + radius), new(x + radius, y - 1.5f * radius), 2f, UiTokens.Hex(0xe07050));
+    }
+
+    /// <summary>
+    /// Rounds <paramref name="value"/> to an integer of at least <paramref name="min"/> that matches the even/odd parity of <paramref name="target"/>
+    /// so <c>(target - result) / 2</c> is an exact pixel offset.
+    /// </summary>
+    static int SnapParity(float value, int target, int min)
+    {
+        int v = Math.Max(min, (int)MathF.Round(value));
+        if ((v & 1) != (target & 1))
+            v += value >= v || v - 1 < min ? 1 : -1;
+
+        return v;
     }
 
     /// <summary>

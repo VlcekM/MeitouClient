@@ -5,7 +5,7 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 ## Original
 
-- **Opening**: `editor_toggle`, Shift+F12 ([keys](ui-input.md); **Observed** in the install's `controls.cfg` and the changelog's "toggle the level editor with shift + F12"). Meitou opens and closes it from the F10 menu's Tools only (upstream moved the VRAM pie to Shift+F12, so the original key is not bound). The game keeps
+- **Opening**: `editor_toggle`, Shift+F12 ([keys](ui-input.md); **Observed** in the install's `controls.cfg` and the changelog's "toggle the level editor with shift + F12"). Meitou opens and closes it from the F10 menu's Tools only (upstream moved the VRAM pie to Shift+F12, so the original key is not bound; the first Shift+F12 press in play shows a one-time notice pointing to F10 / Ctrl+F10 -> Tools -> Level editor and recommending the Meitou UI for player-built buildings, stored in `UserConfig.LevelEditorShortcutHintSeen` and closed with Enter or Ok). The game keeps
   running under it, the normal HUD shows while no tool panel is open (**Observed**, the user's screenshots
   `Meitou/docs/captures/original-level-editor/`).
 - **Top bar** (`Kenshi_LevelEditor.layout`, **Verified** by reading the file; the screenshots show it centred at the top):
@@ -60,7 +60,9 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
 - Placed buildings get ids `<n>-zone<x>.<z>-INGAME` (n from the zone's `nextId`) and state ids `<id>-S23`.
 - **SAVE MOD** writes `<Kenshi>/mods/Meitou Level Editor/leveldata/zone.<x>.<y>.zone` for each edited zone, merged over an
   earlier save there: placed buildings as building-list entries with a state (`is complete`, `destroyed`, `world Y pos`,
-  `version` 270, `floornum` 0, `flags` 1, `name`), cleared ones as entries of the same id with no target. The zone's slot
+  `version` 270, `floornum` 0, `flags` 1, `name`; a finished building's `construction progress` and `<i>construction mats`, and with a
+  functionality `broken` false, `power on`, `gets battery` true and `batterycharge` 0, as the original's live building has once completion
+  switched it on), cleared ones as entries of the same id with no target. The zone's slot
   list is written as the trailer. The folder gets `meitou-level-editor.txt` and an empty `Meitou Level Editor.mod`, so the
   launcher can activate it; Meitou never writes into a folder of that name without the marker, nor into `data/`, another mod or
   `settings.cfg`. `leveldata.level` and `fogfeatures.dat` are not written (towns and fog are not edited).
@@ -74,6 +76,8 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   list and the registries (`RemoveBuilding`: sleepers leave their beds, caged ones are let out, fixtures, property, public flag, room and lamps go; item-slot items stay lying). The doors table follows through `SyncDoors`.
   A building no town takes (`MemberOf`: no town radius holds it and it has no interior near a town, **Observed**, docs/formats/zones.md "Town membership") is in no list, as a loaded one outside every town is: no doors, beds or owner in Meitou.
   A placed building has the state `LevelEdits` writes (no owner, no interior layout name, no residents template): it belongs to its town's faction and takes the default layout, as a loaded building with such a state does.
+  Its power keys make a placed generator give its full output on its town's frame also where the save holds the zone, which reads the state's switch and progress ([NPC generator state](buildings-production.md#npc-generator-state)).
+  **Town Owned** (the TOWNS button, `Town: ON`; on by default on a server replica): ghosts outside a player outpost become complete sites of the nearest non-nest level town's faction (`BuildSite.TownBuilt`, `TownSiteIndex`), kept out of player outposts as NO_TOWN; their machines join that town's power frame, as the original's editor gives the building the containing town's handle (`ProductionSystem.PowerTown`).
   **Player outposts** (**Verified** in 1.0.68: `BuildModeWindow::confirm` `FUN_1404db5a0` -> `FUN_1404d72a0` -> `BuildingFactory::createBuilding` `FUN_14057cc70` looks up the containing town across all towns including player outposts and assigns the building to that town's faction): when a ghost confirmed in the editor's BUILDINGS tool is parented inside a player-owned building or stands inside a player outpost whose centre is closer than any containing non-nest static town, Meitou places it as an already-complete player `BuildSite` (`DebugPlacePlayerBuildings`, skipping research, material and town-block checks) instead of a level-data edit. It joins the outpost's faction, power grid, doors/fixtures and save-game buildings, and right-clicking a player-built site in the editor's BUILDINGS tool removes it (`DebugRemovePlayerBuilding`). A purchased or player-repaired level building cleared in the session keeps its construction site.
 - **In the game save** (Meitou's own, `meitou-level-edits/zone.<x>.<y>.zone` in the save folder, `SaveGame.LevelEdits`; the original ignores the folder, a save without it loads as before): a game save (F5, autosave, the menu) holds the session's placed,
   cleared and moved buildings in the form of the saved mod's zone files (`LevelEdits.Snapshot`: placed buildings with their state, cleared ones as entries with no
@@ -89,7 +93,12 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   towers, walls, gates, half-built sites, furniture) or a session-placed level building is selected with a click, dragged with the handles or nudged
   with `+`/`-` (height), `<`/`>` (yaw) and `[`/`]` (pitch), and undone / redone with Ctrl+Z / Ctrl+Y. A player building carries its parented
   furniture and turrets and updates its room, doors, fixtures and turret mounts (`ConstructionSystem.RelocateSite`); a level building moves through the
-  Transform window's path ([Moving](#moving)).
+  Transform window's path ([Moving](#moving)). A wall's short piece, connector or wedge is selected and moved by itself, and a wall moves without its
+  pieces, as in the original (**Verified** in 1.0.68 on a Defensive Wall IV line of a wall and three shorts: a click on a short opened the Transform
+  window on that short, a short dragged away left the wall and the other shorts standing, and the wall dragged away left its shorts). The gizmo's
+  delete button and a right-click clear a piece by itself too; a wall still goes with the pieces attached to it. After a move the wall links round
+  it are made again by the rule a load uses (`ConstructionSystem.Rejoin`, engine choice), so a piece moved away no longer takes its old wall's
+  work, orders or removal.
 - Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM,
   floors, the mod choice, confirming the save, residents for a building placed in a running town (see Simulation side).
 
@@ -120,9 +129,12 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
 
 `LevelTransformWindow` (window, gizmo, ghost) and `LevelEditorMoves` (the edits). The gizmo is photo mode's (`TransformGizmo`).
 
-- The window follows the original: a click on a level building (or one placed in the session) with no tool on opens it; the state line, the buttons,
+- The window follows the original: a click on a level building, a building placed in the session, or a movable player-built site (houses, towers,
+  walls and individual wall pieces, gates, half-built sites, furniture) with no tool on opens it; the state line, the buttons,
   the tooltips and the precision are the original's. Meitou's orientation values are yaw, pitch and roll in degrees, applied roll first, then pitch,
-  then yaw; RESET in ORIENTATION mode turns the building to no rotation.
+  then yaw; RESET in ORIENTATION mode turns the building to no rotation. A player-built site moves through `MoveBuilding`
+  (`ConstructionSystem.RelocateSite`, carrying its parented furniture and turrets and rejoining wall links, with no mod-layer state or REVERT button)
+  and stays synced with live snapshots in both Faithful and Meitou UIs.
 - A drag shows the building's ghost where it goes; the building moves on the release (the user's choice over moving it live), as does Enter in a box,
   RESET and REVERT.
 - **Within a zone** the building keeps its id and state: a building-list entry of the same id at the new transform over the level data

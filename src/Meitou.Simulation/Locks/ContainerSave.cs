@@ -29,7 +29,8 @@ public static class ContainerSave
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool U = false, string? Co = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool T = false,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Uf = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sf = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sf = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Dye = null);
 
     /// <summary>
     /// The key of the container <paramref name="f"/> of <paramref name="building"/>, or null when it is not an interior item of it.
@@ -60,7 +61,7 @@ public static class ContainerSave
         string? stolenFrom = (uint)i.StolenFrom < (uint)(factions?.Count ?? 0) ? factions![i.StolenFrom].Id : null;
 
         return new Entry(i.Record, i.Quantity, i.X, i.Y, i.Quality, i.Level, i.MaterialId, i.CompanyId, i.Charges, i.Section, bag, i.Unique, colour,
-            i.Rotated, uniform, stolenFrom);
+            i.Rotated, uniform, stolenFrom, i.DyeEnabled);
     }
 
     /// <summary>
@@ -104,6 +105,7 @@ public static class ContainerSave
                 : e.S is { } kept && sections.Any(s => s.Name == kept) ? kept
                 : "main";
             var saved = new SaveItem { BaseId = e.R, Quantity = e.Q, X = e.X, Y = e.Y, Quality = e.Ql, Level = e.Lv, MaterialId = e.M ?? "",
+                    DyeEnabled = e.Dye,
                     CompanyId = e.C ?? "", Charges = e.Ch, ColourId = e.Co ?? "", Section = section, Unique = e.U,
                     Rotated = e.T, Uniform = e.Uf ?? "" };
             if (SavedKit.ItemOf(saved, factory) is not { } item) continue;

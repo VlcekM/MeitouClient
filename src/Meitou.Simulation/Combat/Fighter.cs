@@ -47,22 +47,37 @@ public sealed class Fighter
     #region Weapons and arms
 
     /// <summary>
+    /// Whether <paramref name="weapon"/> requires both arms when carried in the <c>back</c> section (<c>FUN_1405c97a0</c>, <b>Verified</b>:
+    /// Heavy 3, Bow 6, Polearms 8).
+    /// </summary>
+    public static bool NeedsBothArms(WeaponData weapon) =>
+        weapon.SkillCategory is (int)WeaponCategory.Heavy or (int)WeaponCategory.Bow or (int)WeaponCategory.Polearms;
+
+    /// <summary>
     /// The weapon in hand (docs/game/combat.md "Arms"): with both arms working the <see cref="BackWeapon"/>, else the hip one, except that a worn
     /// unarmed weapon on the back yields to a real weapon on the hip (engine extension, docs/characters.md "Worn unarmed weapons"); with only the
-    /// right arm the hip one; without the right arm none (fists). An animal's natural weapon always.
+    /// right arm the <see cref="BackWeapon"/> unless it <see cref="NeedsBothArms"/> (Heavy, Bow, Polearms), else the hip one (<c>FUN_1405c97a0</c>);
+    /// without the right arm none (fists). An animal's natural weapon always.
     /// </summary>
     public WeaponInstance? Weapon =>
         IsAnimal ? _hip
         : !_rightArm ? null
-        : _leftArm ? BothArms
+        : _leftArm || BackWeapon is not null && !NeedsBothArms(BackWeapon.Data) ? BothArms
         : _hip;
 
     /// <summary>
-    /// The weapon in hand with both arms working: the back one, else the hip one; the hip one when the back one is unarmed and the hip one is not.
+    /// The weapon in hand with both arms working: the back one, else the hip one; the hip one when the back one is unarmed and the hip one is not,
+    /// and in a melee indoors when its <c>indoors mod</c> is the higher (<c>FUN_140345c10</c>, <b>Verified</b>).
     /// </summary>
     WeaponInstance? BothArms =>
-        BackWeapon is { Data.IsUnarmed: true } && _hip is { Data.IsUnarmed: false } ? _hip
-        : BackWeapon ?? _hip;
+        BackWeapon is not { } back ? _hip
+        : _hip is { Data.IsUnarmed: false } hip && (back.Data.IsUnarmed || FightsIndoors && hip.Stats.IndoorsMod > back.Stats.IndoorsMod) ? hip
+        : back;
+
+    /// <summary>
+    /// Whether it fights a melee indoors, or did with the weapon it still has out (<see cref="SetHands"/>).
+    /// </summary>
+    public bool FightsIndoors { get; private set; }
 
     /// <summary>
     /// The first weapon in the <c>back</c> section, if any (the constructor's weapon is the <c>hip</c> one).
@@ -165,13 +180,23 @@ public sealed class Fighter
     /// <summary>
     /// Sets which arms work (<see cref="Weapon"/>); true when that changes the weapon in hand. Only in the owner's own Act or a serial phase.
     /// </summary>
-    public bool SetArms(bool right, bool left)
+    public bool SetArms(bool right, bool left) => SetHands(right, left, FightsIndoors);
+
+    /// <summary>
+    /// <see cref="SetArms"/>, with whether it fights a melee indoors (<see cref="FightsIndoors"/>).
+    /// </summary>
+    public bool SetHands(bool right, bool left, bool indoors)
     {
         var before = Weapon;
-        (_rightArm, _leftArm) = (right, left);
+        (_rightArm, _leftArm, FightsIndoors) = (right, left, indoors);
 
         return Weapon != before;
     }
+
+    /// <summary>
+    /// Takes <see cref="FightsIndoors"/> over from <paramref name="other"/>, the same character's fighter before a change of kit.
+    /// </summary>
+    public void KeepPlace(Fighter other) => FightsIndoors = other.FightsIndoors;
 
     #endregion
 

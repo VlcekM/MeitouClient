@@ -22,7 +22,10 @@ How its window starts, goes full screen and stays responsive: [The window on mac
   `libvulkan.1.dylib` before GLFW window initialization and before headless device creation, with installation and launch-path guidance.
 - `MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1` is needed (lifts Metal's 16-sampler cap for regular descriptor sets).
 - The launcher's Play sets both for **Vulkan** and searches the existing `DYLD_LIBRARY_PATH` plus Homebrew for the loader;
-  it then symlinks `libvulkan.1.dylib` and `libMoltenVK.dylib` into `~/Library/Application Support/Meitou/vulkan` and points
+  it then links the loader as both `libvulkan.1.dylib` and `libvulkan.dylib` beside `libMoltenVK.dylib` in
+  `~/Library/Application Support/Meitou/vulkan`. **Observed** in Silk.NET.Vulkan 2.23.0 (`VulkanLibraryNameContainer.MacOS`):
+  it tries the unversioned loader name then the driver directly. The two loader links keep GLFW and Silk on the same instance provider.
+  The launcher points
   the game's `DYLD_LIBRARY_PATH` at that narrow folder, not at all of `/opt/homebrew/lib` (an existing MVK value is kept):
   a Finder-started launcher has neither (#20). A `~/lib` symlink does not help
   (**Observed**, #20). The launcher's **Metal** choice starts the game with `--renderer metal` and removes
@@ -74,7 +77,7 @@ DLSS. `SplashWindow` stays Windows-only.
 
 ## FSR
 
-`FsrUpscaler` loads `libamd_fidelityfx_vk.dylib` and takes `vkGetDeviceProcAddr` from `libvulkan.1.dylib`. AMD ships no
+`FsrUpscaler` loads `libamd_fidelityfx_vk.dylib` and `FfxApi` takes `vkGetDeviceProcAddr` from `libvulkan.1.dylib`. AMD ships no
 macOS build; the FidelityFX SDK 1.1.4 builds for arm64 with patches (frame generation stubbed, upscaling untouched):
 [fsr3-native-macos](https://github.com/SpaceCowboyServer/fsr3-native-macos). **Observed**: correct but slower than TAA
 (28 vs 36–40 fps at render scale 0.5 on M1 Pro; ~12 ms of compute dispatch overhead under MoltenVK).

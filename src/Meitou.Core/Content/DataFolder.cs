@@ -1,10 +1,10 @@
 namespace Meitou.Content;
 
 /// <summary>
-/// Meitou's own data folder (docs/launcher.md "Data folder"): its saves, photo presets, camera shots and every derived-data cache. By default
-/// <c>%LocalAppData%/Meitou</c> (<c>~/.local/share/Meitou</c>, <c>~/Library/Application Support/Meitou</c>); <c>MEITOU_DATA_DIR</c> moves it, which
-/// the launcher sets to its install folder when the player chose one. The game's settings file is in its working directory, which the launcher
-/// starts it in.
+/// Meitou's own data folder (docs/launcher.md "Data folder"): its settings (<c>meitou.user.json</c>, look presets and tutorial state), saves,
+/// photo presets, camera shots and every derived-data cache. By default <c>%LocalAppData%/Meitou</c> (<c>~/.local/share/Meitou</c>,
+/// <c>~/Library/Application Support/Meitou</c>); <c>MEITOU_DATA_DIR</c> moves it, which the launcher sets to its install folder when the player
+/// chose one.
 /// </summary>
 public static class DataFolder
 {

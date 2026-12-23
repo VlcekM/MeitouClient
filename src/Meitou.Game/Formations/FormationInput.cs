@@ -53,7 +53,9 @@ sealed class FormationInput(PlayerInterface player)
         if (!player.FormationDrag || player.InstantMove) return false;
 
         _attack = attack;
-        return _drag.PressSquads(pixel, queued, Squads(player.SelectedIds(), player.Session.CurrentSnapshot, player.SquadFormations));
+        var takers = player.OrderTakers().Select(c => c.Id).ToArray();
+
+        return _drag.PressSquads(pixel, queued, Squads(takers, player.Session.CurrentSnapshot, player.SquadFormations));
     }
 
     /// <summary>

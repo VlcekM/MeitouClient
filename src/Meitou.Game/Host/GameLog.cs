@@ -12,9 +12,35 @@ namespace Meitou.Game.Host;
 sealed class GameLog : TextWriter
 {
     /// <summary>
-    /// Past 10 MiB the log is cut down to its last 8 MiB.
+    /// The environment variable setting <see cref="Cap"/> in MiB (a whole number from 1), for any run.
     /// </summary>
-    const long Cap = 10 << 20, Keep = 8 << 20;
+    public const string CapVariable = "MEITOU_LOG_CAP_MB";
+    /// <summary>
+    /// The default caps in MiB: a player's logs are attached to feedback reports, a dedicated server's are read on its host.
+    /// </summary>
+    const long PlayerCapMiB = 10, ServerCapMiB = 200;
+    /// <summary>
+    /// The largest <see cref="CapVariable"/> taken (1 TiB); a larger one is ignored.
+    /// </summary>
+    const long MostCapMiB = 1 << 20;
+    /// <summary>
+    /// The piece the trim moves the kept tail in, rather than all of it at once.
+    /// </summary>
+    const int TrimChunk = 1 << 20;
+    /// <summary>
+    /// Past this many bytes the log is cut down to its last <see cref="Keep"/> (10 MiB to 8 MiB for a player, 200 to 160 for a dedicated server).
+    /// </summary>
+    static readonly long Cap = ChooseCap();
+    /// <summary>
+    /// The bytes kept when the log passes <see cref="Cap"/>: four fifths of it.
+    /// </summary>
+    static readonly long Keep = Cap / 5 * 4;
+
+    /// <summary>
+    /// How long (ms) <see cref="FlushToDisk"/> waits after a line before it puts the log on the disk: the lines of one burst go together, and a
+    /// line written while the disk flush runs has to wait for it (over 1 ms each on the frame's thread).
+    /// </summary>
+    const int FlushGapMs = 250;
 
     /// <summary>
     /// The log file, opened for appending.
@@ -64,7 +90,9 @@ sealed class GameLog : TextWriter
             Microsoft.Win32.SafeHandles.SafeFileHandle handle;
             lock (_gate)
             {
+                if (!_disposed) Monitor.Wait(_gate, FlushGapMs);
                 if (_disposed) return;
+
                 handle = _file.SafeFileHandle;   // the writes are already with the OS (AutoFlush): writers need not wait for the disk
             }
             try
@@ -120,7 +148,19 @@ sealed class GameLog : TextWriter
     }
 
     /// <summary>
-    /// The run's command line for the header of log.txt; none for the other logs, which the feedback form attaches by default: the
+    /// <see cref="Cap"/>: <see cref="CapVariable"/>'s when set, else a dedicated server's or a player's default.
+    /// </summary>
+    static long ChooseCap()
+    {
+        string? set = Environment.GetEnvironmentVariable(CapVariable);
+        if (long.TryParse(set, NumberStyles.None, CultureInfo.InvariantCulture, out long mib) && mib is > 0 and <= MostCapMiB) return mib << 20;
+
+        bool server = ServerConfigFile.IsDedicated(Environment.GetCommandLineArgs());
+        return (server ? ServerCapMiB : PlayerCapMiB) << 20;
+    }
+
+    /// <summary>
+    /// The run's command line for the header of log.txt; none for the other logs, which every feedback report attaches: the
     /// launcher's <c>--load</c> names a save folder under the player's user folder.
     /// </summary>
     static string Arguments(string name) => name == "log.txt" ? " " + string.Join(' ', Environment.GetCommandLineArgs().Skip(1)) : "";
@@ -226,12 +266,44 @@ sealed class GameLog : TextWriter
     {
         if (lineEnd) _lineEnded.Set();   // FlushToDisk
         if (_file.Length <= Cap) return;
-        var tail = new byte[Keep];
-        _file.Seek(-Keep, SeekOrigin.End);
-        _file.ReadExactly(tail);
-        int start = Array.IndexOf(tail, (byte)'\n') + 1;   // from a whole line
-        _file.SetLength(0);
-        _file.Write(tail, start, tail.Length - start);
+
+        var chunk = new byte[TrimChunk];
+        long start = LineStartFrom(_file.Length - Keep, chunk);
+        long kept = _file.Length - start;
+        MoveToStart(start, kept, chunk);
+        _file.SetLength(kept);
+        _file.Seek(0, SeekOrigin.End);
+    }
+
+    /// <summary>
+    /// Where the first whole line from <paramref name="from"/> starts (just past a line end); <paramref name="from"/> itself when none ends after it.
+    /// </summary>
+    long LineStartFrom(long from, byte[] chunk)
+    {
+        for (long at = from; at < _file.Length; at += chunk.Length)
+        {
+            _file.Seek(at, SeekOrigin.Begin);
+            int read = _file.Read(chunk);
+            int end = Array.IndexOf(chunk, (byte)'\n', 0, read);
+            if (end >= 0) return at + end + 1;
+        }
+        return from;
+    }
+
+    /// <summary>
+    /// Moves the file's last <paramref name="length"/> bytes, from <paramref name="start"/>, to its beginning, a chunk at a time.
+    /// </summary>
+    void MoveToStart(long start, long length, byte[] chunk)
+    {
+        for (long done = 0; done < length;)
+        {
+            int count = (int)Math.Min(chunk.Length, length - done);
+            _file.Seek(start + done, SeekOrigin.Begin);
+            _file.ReadExactly(chunk, 0, count);
+            _file.Seek(done, SeekOrigin.Begin);
+            _file.Write(chunk, 0, count);
+            done += count;
+        }
     }
 
     protected override void Dispose(bool disposing)
@@ -249,6 +321,7 @@ sealed class GameLog : TextWriter
                     _file.Flush(flushToDisk: true);
                     _writer.Dispose();
                     _lineEnded.Set();
+                    Monitor.PulseAll(_gate);
                 }
             }
             if (closing)

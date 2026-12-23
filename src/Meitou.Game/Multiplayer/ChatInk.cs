@@ -32,9 +32,23 @@ static class ChatInk
     public const string AdminTag = "0.38 0.62 1";
 
     /// <summary>
-    /// The colour of the name of <paramref name="entry"/>'s sender: <see cref="AdminTag"/> for an admin, else <see cref="Name"/>.
+    /// The server's own name on announcements (orange).
     /// </summary>
-    public static string NameOf(ChatEntry entry) => entry.IsAdmin ? AdminTag : Name;
+    public const string ServerName = "0.96 0.55 0.22";
+
+    /// <summary>
+    /// The name of a player carrying a Meitou-grade weapon (yellow).
+    /// </summary>
+    public const string MeitouHolder = "0.95 0.82 0.3";
+
+    /// <summary>
+    /// The colour of the name of <paramref name="entry"/>'s sender: orange for the server (<see cref="ServerName"/>), <see cref="AdminTag"/> for an
+    /// admin, yellow for a player carrying a Meitou-grade weapon (<see cref="MeitouHolder"/>), else <see cref="Name"/>.
+    /// </summary>
+    public static string NameOf(ChatEntry entry) => entry.IsServer ? ServerName
+        : entry.IsAdmin ? AdminTag
+        : entry.HasMeitou ? MeitouHolder
+        : Name;
 
     /// <summary>
     /// A mention of this player in another's line (warm gold; the Meitou UI also draws it bold and underlined).
@@ -72,31 +86,42 @@ static class ChatInk
     }
 
     /// <summary>
+    /// The Local channel's tag (saturated green, distinct from Global's beige).
+    /// </summary>
+    const string LocalTag = "0.36 0.84 0.42";
+
+    /// <summary>
     /// The Faction channel's tag (the dialogue log's system colour).
     /// </summary>
     const string FactionTag = "0.776 0.675 0.416";
 
     /// <summary>
-    /// A player joining or leaving (yellow).
+    /// The Coalition channel's tag (warm amber gold).
     /// </summary>
-    const string Presence = "0.95 0.82 0.3";
+    const string CoalitionTag = "0.831 0.651 0.353";
 
     /// <summary>
-    /// The colour of a notice: yellow for a player joining or leaving, the names' for the guide, else the palette's BadBright (<see cref="Tag"/>).
+    /// A player joining or leaving (orange, matching <see cref="ServerName"/>).
+    /// </summary>
+    const string Presence = ServerName;
+
+    /// <summary>
+    /// The colour of a notice: orange for a player joining or leaving, the names' for the guide, else the palette's BadBright (<see cref="Tag"/>).
     /// </summary>
     public static string Notice(ChatEntry entry) => entry.IsPresence ? Presence
         : entry.IsGuide ? Name
         : Tag(null);
 
     /// <summary>
-    /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, Good for Local, gold for Faction; a notice's
-    /// (<paramref name="channel"/> null) is the palette's BadBright.
+    /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, saturated green (<see cref="LocalTag"/>) for Local,
+    /// gold for Faction; a notice's (<paramref name="channel"/> null) is the palette's BadBright.
     /// </summary>
     public static string Tag(ChatChannel? channel) => channel switch
     {
         null => PlayerInterface.BadBrightColour,
-        ChatChannel.Local => PlayerInterface.GoodColour,
+        ChatChannel.Local => LocalTag,
         ChatChannel.Faction => FactionTag,
+        ChatChannel.Coalition => CoalitionTag,
         _ => PlayerInterface.MainColour,
     };
 

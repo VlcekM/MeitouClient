@@ -32,8 +32,13 @@ pools10s idle. Prepare lazy frame globals outside rendering; warm programs/quad/
 
 Atlas budget min(clamp(share*deviceBudget,48MB,cap),12%budget):discrete8%/1024MB,
 integrated5%/256MB, unknown192MB; pressure or ranges clamped*0.75; explicit --impostor-budget overrides (the "Impostor memory budget" row, 0 to 2048 MB, lowest position automatic; read at each scan).
-Nearest-first plan degrades far mips before excluding; lookahead3s, one-level margin plus
-upscaler bias. Refine on approach, retain old atlas until ready; retry refused upload2s.
+Nearest-first plan degrades far mips before excluding; lookahead 3 s, 0.5-level margin (`FarMipMargin`) plus upscaler bias, from group box
+distances (`GroundBoxDistance`) and each group's largest instance scale once known. Atlases wholly behind the pre-warm cone
+([render-objects](render-objects.md#shared-texture-images)) drop two more albedo levels (`BehindConeExtraSkip`); a turn past 5° rescans at once,
+up to 8 refines in flight. The GPU mip feedback on visible billboards (`TEXTURE_FEEDBACK` in `ImpostorShaders`) trims unneeded top levels
+GPU-to-GPU (`ImpostorTextures.TryCoarsenGpu`; coarsens at 0.65 levels to spare, refines under 0.35); unseen atlases in the cone stay
+pre-warmed. **Observed** (RTX 4090, 2560x1440): impostor memory 345 MB at The Hub, 289 MB at Squin, 45 MB at Sho-Battai, no pop-in standing
+still; Metal untested. Refine on approach, retain old atlas until ready; retry refused upload 2 s.
 Unwanted atlases unload after 20 s idle; after a jump of 10000+ units between scans (a save loaded from the menu's
 scene, a teleport) at once. **Observed** (2026-11-01): 1014 MB (the limit) just after a load, 310 MB later; the menu scene's atlases are the inferred cause, not measured.
 Integrated heap/budget adequacy unverified. Never reuse in-flight views/indices prematurely.
@@ -41,6 +46,7 @@ Integrated heap/budget adequacy unverified. Never reuse in-flight views/indices 
 ## Rock and fade rules
 
 TERRAIN atlases use mesh/biome-row/material, cached by RockBakerVersion/BiomeKey/source metadata.
+The rock bake (`ROCK_BAKE` in `TerrainShaders.RockBakeFragmentNative`) skips `makeWet` because `makeWet` brightens dry matte albedo even at `wet = 0` and `ImpostorShaders.RockFragmentNative` applies `makeWet` at draw time.
 Wait for biome textures, otherwise meshes. Runtime matches terrain tint/far fade; complementary
 mesh fade avoids crosshatch. Frame cap256, knee~620 scales transition; area/sphere filter0.06
 excludes thin sticks. Different drawn biome/mirroring remain visual limits.

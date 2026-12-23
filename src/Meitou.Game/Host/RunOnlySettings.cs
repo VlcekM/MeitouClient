@@ -21,6 +21,7 @@ static class RunOnlySettings
     static readonly (string Option, string[] Keys)[] OptionKeys =
     [
         ("--water-grid", [WorldFrame.WaterGridSlider]),
+        ("--water-waves", [WorldFrame.WaterOceanSlider]),
         ("--water-ocean", [WorldFrame.WaterOceanSlider]),
         ("--reflection-samples", [WorldFrame.ReflectionSamplesSlider]),
         ("--fog", [WorldFrame.HazeDistanceSlider]),
@@ -31,22 +32,61 @@ static class RunOnlySettings
     ];
 
     /// <summary>
-    /// The <c>graphics</c> keys this run neither reads from nor writes to meitou.user.json: <see cref="SessionSliders"/>, and the bloom's switch and
-    /// strength when <c>--bloom</c> sets them for one run, and the rows of the options in <see cref="OptionKeys"/> the command line gives.
+    /// The <c>graphics</c> keys this run neither reads from nor writes to meitou.user.json: <see cref="SessionSliders"/>, the bloom's switch and
+    /// strength when <c>--bloom</c> sets them for one run, the rows of the options in <see cref="OptionKeys"/> the command line gives, and the rows of
+    /// the Faithful / Meitou <paramref name="switches"/> it sets (<see cref="CommandLineSwitches"/>) with the technique choice standing for each.
     /// </summary>
-    internal static HashSet<string> Keys()
+    internal static HashSet<string> Keys(IReadOnlyList<Enhancement> switches)
     {
+        var args = Environment.GetCommandLineArgs();
         var keys = new HashSet<string>(SessionSliders);
-        if (Environment.GetCommandLineArgs().Contains("--bloom"))
+        if (args.Contains("--bloom"))
         {
             keys.Add(WorldFrame.BloomStrengthSlider);
             keys.Add(SettingsMenu.SwitchKeyPrefix + WorldFrame.BloomSwitch);
         }
         foreach (var (option, optionKeys) in OptionKeys)
         {
-            if (Environment.GetCommandLineArgs().Contains(option)) keys.UnionWith(optionKeys);
+            if (args.Contains(option)) keys.UnionWith(optionKeys);
+        }
+
+        foreach (var e in CommandLineSwitches(switches, args))
+        {
+            keys.Add(SettingsMenu.SwitchKeyPrefix + e.Name);
+            if (WorldFrame.ChoiceOf(e.Name) is { } choice) keys.Add(choice);
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// Whether <c>--meitou</c> or <c>--faithful</c> is on the command line <paramref name="args"/>: the saved quality preset is not applied (it would
+    /// move the switches they set).
+    /// </summary>
+    internal static bool SwitchesOnCommandLine(string[] args) => args.Any(a => a is "--meitou" or "--faithful");
+
+    /// <summary>
+    /// Whether the command line sets any of the Faithful / Meitou <paramref name="switches"/> for this run: the quality preset is then not written
+    /// (switches it set would read as another preset).
+    /// </summary>
+    internal static bool SetsSwitches(IReadOnlyList<Enhancement> switches) =>
+        CommandLineSwitches(switches, Environment.GetCommandLineArgs()).Any();
+
+    /// <summary>
+    /// The <paramref name="switches"/> <c>--meitou</c> / <c>--faithful &lt;all|id,id...&gt;</c> set: every one for <c>all</c> (the optional ones
+    /// too, which <c>--meitou all</c> leaves at their default), else the named ones. The game does not act on <c>--ab</c> (the model viewer's
+    /// bench flips the switch, and it saves no settings).
+    /// </summary>
+    static IEnumerable<Enhancement> CommandLineSwitches(IReadOnlyList<Enhancement> switches, string[] args)
+    {
+        for (int i = 0; i + 1 < args.Length; i++)
+        {
+            if (args[i] is not ("--meitou" or "--faithful")) continue;
+
+            foreach (var id in args[i + 1].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                foreach (var e in switches.Where(e => id == "all" || e.Id.Equals(id, StringComparison.OrdinalIgnoreCase))) yield return e;
+            }
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -90,6 +91,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
     /// <summary>
+    /// The cache of <see cref="OwnedPropertyKeys"/>, by faction (cleared: made again). Concurrent, so workers may ask for it.
+    /// </summary>
+    readonly ConcurrentDictionary<int, string[]> _ownedPropertyKeys = [];
+    /// <summary>
     /// The cache of <see cref="PlayedProperties"/> and the <see cref="PlayerRoster.Version"/> it was made for (null: made again).
     /// </summary>
     (IReadOnlySet<string> Keys, int Roster)? _playedProperties;
@@ -98,6 +103,11 @@ public sealed partial class FixtureRegistry
     /// Bumped whenever a town building's custom name changes so <see cref="Publishing.LevelViews"/> republishes level building names.
     /// </summary>
     public long CustomNamesRevision { get; private set; }
+
+    /// <summary>
+    /// Bumped whenever a town building's owner changes so <see cref="Publishing.LevelViews"/> republishes level building owners.
+    /// </summary>
+    public long OwnersRevision { get; private set; }
 
     /// <summary>
     /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
@@ -209,6 +219,20 @@ public sealed partial class FixtureRegistry
     internal BuildSite? PropertySite(string building) => _properties.TryGetValue(building, out var p) ? p.Construction : null;
 
     /// <summary>
+    /// The building keys of all town houses currently owned by <paramref name="faction"/>.
+    /// </summary>
+    internal List<string> OwnedHouses(int faction)
+    {
+        var list = new List<string>();
+        foreach (var (key, p) in _properties)
+        {
+            if (p.Owner == faction) list.Add(key);
+        }
+
+        return list;
+    }
+
+    /// <summary>
     /// Gives house <paramref name="building"/> to <paramref name="faction"/> as it stands (docs/simulation.md "Property transfer"): its owner, its
     /// rebuild site's, its own fixtures' and its item slots' (with the items lying in them), without the purchase's emptying, opening of the doors and
     /// turning private (<see cref="TakeOver"/>'s).
@@ -217,7 +241,12 @@ public sealed partial class FixtureRegistry
     {
         if (!_properties.TryGetValue(building, out var p)) return;
 
-        p.Owner = faction;
+        if (p.Owner != faction)
+        {
+            p.Owner = faction;
+            OwnersRevision++;
+        }
+
         if (p.Construction is { } site) site.Owner = faction;
         GiveFixtures(building, faction);
         world.ItemSlots.TransferBuilding(world, p.Building, faction);
@@ -229,7 +258,16 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal void GiveFixtures(string building, int faction)
     {
-        foreach (var f in OfBuilding(building)) f.Owner = faction;
+        bool levelChanged = false;
+        foreach (var f in OfBuilding(building))
+        {
+            if (f.Owner == faction) continue;
+
+            f.Owner = faction;
+            if (f.Site >= 0) levelChanged = true;
+        }
+
+        if (levelChanged) OwnersRevision++;
         DropDerivedLists();
     }
 
@@ -317,44 +355,76 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Whether <paramref name="faction"/> owns the building: as its property's owner, else as owner of one of its fixtures.
     /// </summary>
-    public bool OwnsBuilding(string building, int faction) => faction >= 0 &&
-        (_properties.TryGetValue(building, out var p) ? p.Owner == faction : OfBuilding(building).Any(f => f.Owner == faction));
+    public bool OwnsBuilding(string building, int faction)
+    {
+        if (faction < 0) return false;
+        if (_properties.TryGetValue(building, out var p)) return p.Owner == faction;
+
+        return FixtureOwnedBy(building, faction);
+    }
 
     /// <summary>
-    /// Whether a human faction owns the building (<see cref="OwnsBuilding"/>), other than <paramref name="except"/> (none by default).
+    /// Whether <paramref name="faction"/> owns one of the building's fixtures (looked through by index, allocating nothing).
     /// </summary>
-    internal bool OwnedByHuman(World world, string building, int except = -1)
+    bool FixtureOwnedBy(string building, int faction)
     {
-        foreach (var human in world.Players.Factions)
-        {
-            if (human.Index != except && OwnsBuilding(building, human.Index)) return true;
-        }
+        var fixtures = OfBuilding(building);
+        for (int i = 0; i < fixtures.Count; i++)
+            if (fixtures[i].Owner == faction) return true;
 
         return false;
     }
 
     /// <summary>
-    /// The building keys of the properties <paramref name="faction"/> owns, in registration order (deterministic, unlike
-    /// <see cref="OwnedProperties"/>'s set).
+    /// Whether a human faction owns the building (<see cref="OwnsBuilding"/>), other than <paramref name="except"/> (none by default):
+    /// <see cref="OwnsBuilding"/> for every human faction in one pass over the property's owner or the building's fixtures.
     /// </summary>
-    internal IEnumerable<string> OwnedPropertyKeys(int faction)
+    internal bool OwnedByHuman(World world, string building, int except = -1)
     {
-        if (faction < 0) yield break;
+        var humans = world.Players;
+        if (_properties.TryGetValue(building, out var p)) return IsHumanOtherThan(humans, p.Owner, except);
 
+        var fixtures = OfBuilding(building);
+        for (int i = 0; i < fixtures.Count; i++)
+            if (IsHumanOtherThan(humans, fixtures[i].Owner, except)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a human faction of <paramref name="humans"/> other than <paramref name="except"/> (a negative one
+    /// never is).
+    /// </summary>
+    static bool IsHumanOtherThan(PlayerRoster humans, int faction, int except) => faction != except && humans.Of(faction) is not null;
+
+    /// <summary>
+    /// The building keys of the properties <paramref name="faction"/> owns, in registration order (deterministic, unlike
+    /// <see cref="OwnedProperties"/>'s set). Cached: an engineer asks for its own and each ally's at every look for work.
+    /// </summary>
+    internal string[] OwnedPropertyKeys(int faction)
+    {
+        if (faction < 0) return [];
+        if (_ownedPropertyKeys.TryGetValue(faction, out var cached)) return cached;
+
+        var keys = new List<string>();
         foreach (var (key, p) in _properties)
-            if (p.Owner == faction) yield return key;
+            if (p.Owner == faction) keys.Add(key);
+
+        return _ownedPropertyKeys[faction] = [.. keys];
     }
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns (cached).
     /// </summary>
-    public IReadOnlySet<string> OwnedProperties(int faction)
-    {
-        if (_ownedProperties.TryGetValue(faction, out var cached)) return cached;
+    public IReadOnlySet<string> OwnedProperties(int faction) =>
+        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = PropertiesOf(faction);
 
-        var owned = _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
-        return _ownedProperties[faction] = owned;
-    }
+    /// <summary>
+    /// The building keys of the properties <paramref name="faction"/> owns, looked up anew. Apart from <see cref="OwnedProperties"/>, whose cached
+    /// answer would otherwise allocate this lambda's capture on every call.
+    /// </summary>
+    HashSet<string> PropertiesOf(int faction) =>
+        _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
@@ -373,11 +443,13 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Drops the lists built from the properties' owners (<see cref="OwnedProperties"/>, <see cref="PlayedProperties"/>).
+    /// Drops the lists built from the properties' owners (<see cref="OwnedProperties"/>, <see cref="OwnedPropertyKeys"/>,
+    /// <see cref="PlayedProperties"/>).
     /// </summary>
     void DropOwnedLists()
     {
         _ownedProperties.Clear();
+        _ownedPropertyKeys.Clear();
         _playedProperties = null;
     }
 
@@ -670,6 +742,7 @@ public sealed partial class FixtureRegistry
 
         var p = new Property(data, site, b, OwnerOf(building));
         _properties[building] = p;
+        DropOwnedLists();
         if (!_byBuilding.ContainsKey(building)) IndexBuilding(building, []);   // so a save writes it (WriteBuilding)
         return p;
     }
@@ -710,7 +783,12 @@ public sealed partial class FixtureRegistry
     void TakeOver(World world, Property p, int faction)
     {
         string key = p.Building.Key;
-        p.Owner = faction;
+        if (p.Owner != faction)
+        {
+            p.Owner = faction;
+            OwnersRevision++;
+        }
+
         bool ruin = IsDestroyed(p.Building);
         GiveFixtures(key, p.Owner);
 
@@ -724,7 +802,7 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// A town replaced (docs/game/factions-squads-towns.md "Town overrides"): its buildings that are not the player's go back to their level owner
+    /// A town replaced (docs/game/factions-squads-towns.md "Town overrides"): its buildings that are no human faction's go back to their level owner
     /// under the town's new faction. Those in the town's own zone also lose their saved state, as the original drops it from the zone file
     /// (<c>FUN_1409fe340</c>): they are registered again as the level has them (locks, doors, contents), and a held character is bound to its cage or
     /// bed again. The replacement's homes in every zone are furnished anew (<see cref="IsRebuilt"/>). A town not registered yet takes all of that
@@ -733,9 +811,8 @@ public sealed partial class FixtureRegistry
     public void TownReplaced(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
-        int player = data.PlayerFactionOf(world);
         var reset = town.Buildings
-            .Where(b => b.Zone == town.Zone && !IsPlayers(data, site, b, player))
+            .Where(b => b.Zone == town.Zone && !HumanOwned(data, site, b, world))
             .Select(b => b.Key)
             .ToHashSet(StringComparer.Ordinal);
         var rebuilt = HousedHomes(world, data, site);
@@ -749,12 +826,13 @@ public sealed partial class FixtureRegistry
         if (!_sites.Contains(site)) return;
 
         RegisterAgain(world, data, site, reset, rebuilt);
+        OwnersRevision++;
         Bind(world);
         DropDerivedLists();
     }
 
     /// <summary>
-    /// The keys of a replaced town's homes that are not the player's, in all its zones: the original's housing pass houses the replacement's
+    /// The keys of a replaced town's homes that are no human faction's, in all its zones: the original's housing pass houses the replacement's
     /// residents in the town's buildings wherever they stand (<c>FUN_1409370d0</c>), each home through <c>FUN_14092e4b0</c>, which clears its
     /// interior and lays it out from the template's names.
     /// </summary>
@@ -765,7 +843,7 @@ public sealed partial class FixtureRegistry
         var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
         string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         int player = data.PlayerFactionOf(world);
-        var players = PlayerOwnedIn(data, site, player);
+        var players = data.PlayerOwnedIn(world, site);
         var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players, data.ResidentAdmit(site, player));
         return homes.Keys
             .Where(key => !players.Contains(key))
@@ -795,24 +873,23 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// A registered town's buildings after its override: the reset ones registered again as the level has them, the homes furnished anew in other
-    /// zones registered again with their saved state but new objects (<see cref="Rebuild"/>), and every one that is not the player's handed to its
+    /// zones registered again with their saved state but new objects (<see cref="Rebuild"/>), and every one that is no human faction's handed to its
     /// level owner with its fixtures and item slots.
     /// </summary>
     void RegisterAgain(World world, PopulationData data, int site, HashSet<string> reset, HashSet<string> rebuilt)
     {
         var town = data.Sites[site];
         int townFaction = data.FactionOfSite(site);
-        int player = data.PlayerFactionOf(world);
         foreach (var b in town.Buildings)
         {
             if (reset.Contains(b.Key))
             {
-                Unregister(b.Key);
+                Unregister(world, b.Key);
                 _properties.Remove(b.Key);
                 RegisterBuilding(world, data, site, b, townFaction);
                 world.ItemSlots.PlaceBuilding(world, data, site, b);   // a house stood up again has its slots back
             }
-            else if (IsPlayers(data, site, b, player)) continue;
+            else if (HumanOwned(data, site, b, world)) continue;
             else if (rebuilt.Contains(b.Key)) Rebuild(world, data, site, b, townFaction);
 
             int owner = data.LevelOwnerOf(b, townFaction);
@@ -830,7 +907,7 @@ public sealed partial class FixtureRegistry
     void Rebuild(World world, PopulationData data, int site, TownBuilding b, int townFaction)
     {
         var old = OfBuilding(b.Key).ToList();
-        Unregister(b.Key);
+        Unregister(world, b.Key);
         RegisterBuilding(world, data, site, b, townFaction);
         CarryDoors(b.Key, old);
 
@@ -1025,6 +1102,38 @@ public sealed partial class FixtureRegistry
             WritePropertyKeys(key, p, keys);
             yield return (key, SaveKeys.Of(keys));
         }
+    }
+
+    /// <summary>
+    /// Groups every owned or rebuilding level building by its owning faction in one pass, sorted by building key within each faction, so multi-clan
+    /// capture avoids scanning <see cref="_properties"/> once per clan.
+    /// </summary>
+    internal Dictionary<int, List<(string Building, SaveKeys State)>> ClanPropertiesByOwner()
+    {
+        var byOwner = new Dictionary<int, List<(string Building, Property Property)>>();
+        foreach (var (key, p) in _properties)
+        {
+            if (p.Owner < 0 || !p.Taken && p.Construction is null) continue;
+            if (!byOwner.TryGetValue(p.Owner, out var list)) byOwner[p.Owner] = list = [];
+            list.Add((key, p));
+        }
+
+        var result = new Dictionary<int, List<(string Building, SaveKeys State)>>(byOwner.Count);
+        foreach (var (owner, list) in byOwner)
+        {
+            list.Sort((a, b) => string.CompareOrdinal(a.Building, b.Building));
+            var rows = new List<(string Building, SaveKeys State)>(list.Count);
+            foreach (var (key, p) in list)
+            {
+                var keys = new FcsRecord();
+                WritePropertyKeys(key, p, keys);
+                rows.Add((key, SaveKeys.Of(keys)));
+            }
+
+            result[owner] = rows;
+        }
+
+        return result;
     }
 
     /// <summary>

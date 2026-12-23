@@ -56,7 +56,7 @@ public class ReplicaEqualityTests
     {
         var full = scene.World.PublishedParts.FullFor(client.Seat);
         var current = client.Replica.Current!;
-        var expected = full.Characters.Where(c => Expected(scene, client, view, c, sneaker, tick)).ToList();
+        var expected = full.Characters.Where(c => Expected(scene, client, view, c, sneaker)).ToList();
         var held = current.Characters.ToDictionary(static c => c.Id);
         string where = $"seat {client.Seat.Id} tick {tick}";
 
@@ -111,13 +111,13 @@ public class ReplicaEqualityTests
 
     /// <summary>
     /// Whether the seat's replica holds the character: it is in a zone of the view by the server's position (a sneaker is in no zone), or it is a
-    /// sneaker the seat's faction may see.
+    /// sneaker the seat's faction may see: its own, or the rival's once a character of that faction has detected it.
     /// </summary>
-    static bool Expected(ReplicaScene scene, FakeClient client, HashSet<int> view, CharacterSnapshot c, CharacterId sneaker, int tick)
+    static bool Expected(ReplicaScene scene, FakeClient client, HashSet<int> view, CharacterSnapshot c, CharacterId sneaker)
     {
         if (c.Stealth is null) return view.Contains(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
 
-        return c.Id == sneaker && (client.Seat == scene.First || ReplicaScene.IsSpotted(tick));
+        return c.Id == sneaker && (client.Seat == scene.First || scene.SecondDetects());
     }
 
     /// <summary>

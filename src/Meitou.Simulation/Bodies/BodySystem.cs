@@ -9,6 +9,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Weather;
 using WorldLayout = Meitou.Data.World.WorldLayout;
 
 namespace Meitou.Simulation.Bodies;
@@ -105,7 +106,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// The bed a character lies in (character state 1; <c>FUN_140652000</c>, character-stats.md "Beds"): the one it is held in (the player's beds,
     /// <see cref="Locks.BedSystem"/>), else for an AI asleep at its home's bed spot the bed fixture there. Its kind is the functionality's
     /// <c>function</c> (6 BF_BED, 25 BF_SKELETON_BED) and its factor the Building's <c>+0x3c0</c>: <c>output rate</c> x <c>production mult</c> x the
-    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>). None outside a bed.
+    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>), for a BF_BED times the
+    /// server's bed or bedroll heal rate (<see cref="World.BedHealRate"/>). None outside a bed.
     /// </summary>
     (BedKind Kind, float Factor) BedOf(World world, CharacterCold cold, in CharacterHot n)
     {
@@ -113,6 +115,17 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var fixture = cold.InSomething == Locks.HeldState.Bed && cold.InWhat is { } id ? world.Fixtures.Find(id)
             : n.Task == (byte)CharacterTask.Rest && cold.Ai?.Behaviour == AiBehaviour.Sleep ? world.Fixtures.BedAt(n.Position, BedReach) : null;
         if (fixture is null) return cold.InSomething == Locks.HeldState.Bed ? (BedKind.Bed, 1) : (BedKind.None, 1);
+
+        return BedEffect(world, fixture);
+    }
+
+    /// <summary>
+    /// The same effective multiplier for a sleeper and the selected bed's panel, including research and server rules.
+    /// </summary>
+    internal (BedKind Kind, float Factor) BedEffect(World world, Locks.Fixture fixture)
+    {
+        if (db is null) return (BedKind.None, 1);
+
         var (kind, factor) = _beds.GetOrAdd(fixture.RecordId, rid =>
         {
             if (db.Find(rid) is not { } bed) return (BedKind.Bed, 1);
@@ -123,6 +136,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         });
         factor *= world.Players.UpgradeOf(fixture.RecordId, fixture.Owner).ProductionMult;
         if (kind == BedKind.RepairBed) factor *= RepairShare(world, fixture);
+        else factor *= world.BedHealRate(fixture.Bed.OnFloor);
+
         return (kind, factor);
     }
 
@@ -180,15 +195,15 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     bool[] _unasked = [];
 
     /// <summary>
-    /// How often a character playing dead looks again whether it is safe (engine choice, in ticks; the first test, as its knockout ends, is at once).
-    /// </summary>
-    const int PlayDeadRecheckTicks = 15;
-
-    /// <summary>
     /// Whether the character in <paramref name="slot"/> had an update budget's turn this tick (<see cref="MedicalTimeBudget.HadTurn"/>): its sight
     /// pass takes its next sensed character then.
     /// </summary>
     public bool UpdateTurn(int slot) => _medicalBudget.HadTurn(slot);
+
+    /// <summary>
+    /// Slots whose medical turn permits a sight reaction, in the order the dialogue system consumes them.
+    /// </summary>
+    internal List<int> SightTurns => _medicalBudget.Observers;
 
     /// <summary>
     /// The in-view flag of the character in <paramref name="slot"/> (of <paramref name="generation"/>) as this frame's update pass set it
@@ -198,8 +213,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
 
     /// <summary>
     /// The update budgets' turns of this tick (<see cref="MedicalTimeBudget"/>); then who may not get up this tick: a knocked-out person (not an
-    /// animal, not in a bed or a cage) whose knockout ends, or who plays dead, when <see cref="SafeToGetUp"/> fails, and who is kept down until it
-    /// has looked (<see cref="Unasked"/>). Serial, from the last tick's state.
+    /// animal, not in a bed or a cage) whose knockout ends or is over, or who plays dead, when <see cref="SafeToGetUp"/> fails, and who is kept
+    /// down until it has looked (<see cref="Unasked"/>). Serial, from the last tick's state.
     /// </summary>
     public void Schedule(World world)
     {
@@ -207,20 +222,30 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var table = world.Characters;
         if (_playDead.Length < table.HighWater) Array.Resize(ref _playDead, table.HighWater);
         if (_unasked.Length < table.HighWater) Array.Resize(ref _unasked, table.HighWater);
+        Array.Clear(_unasked, 0, table.HighWater);
         var combat = world.SystemOf<Combat.CombatSystem>();
+        var prevAlive = table.PreviousAlive;
+        var held = table.ColumnOf(ColdColumn.Held);
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        const byte mask = (byte)PostureBits.Incapacitated;
+        const byte wanted = (byte)PostureBits.Unconscious;
+
+        // Clear _playDead for slots no longer unconscious, then evaluate only unconscious non-held living slots.
         for (int i = 0; i < table.HighWater; i++)
         {
+            if (_playDead[i] && ((posture[i] & mask) != wanted || prevAlive[i] == 0 || held[i] != 0)) _playDead[i] = false;
+        }
+
+        foreach (int i in table.MaskSlots(ColdColumn.Posture, mask, wanted))
+        {
             bool was = _playDead[i];
-            _playDead[i] = _unasked[i] = false;
-            if (!table.Previous[i].Alive
+            _playDead[i] = false;
+            if (prevAlive[i] == 0 || held[i] != 0
                 || table.Cold(i) is not { Animal: null, Medical: { Unconscious: true, Dead: false, HasStatsObject: true } medical } cold)
                 continue;
 
-            // The posture is chosen only in a whole-body ragdoll, which a bed or a cage refuses: one held there wakes, and one playing dead
-            // when put in gets up (docs/game/ragdolls.md "Playing dead").
-            if (cold.InSomething != Locks.HeldState.None) continue;
-
-            if (medical.PlayingDead && was && (world.Tick + i) % PlayDeadRecheckTicks != 0)
+            // One playing dead looks again whether it is safe on its periodic turns, whose posture block chooses it (FUN_1405d00b0, Verified).
+            if (medical.PlayingDead && was && !cold.PeriodicDue)
             {
                 _playDead[i] = true;
                 continue;
@@ -287,7 +312,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public void Act(World world, Partition part, EffectBuffer effects)
     {
         List<MedicalEvent>? events = null;
-        for (int i = part.Start; i < part.End; i++) ActOn(world, i, ref events, effects);
+        foreach (int i in world.Awake(part)) ActOn(world, i, ref events, effects);
     }
 
     /// <summary>
@@ -316,7 +341,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     {
         var table = world.Characters;
         var prev = table.Previous;
-        if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) return;
         var cold = table.Cold(i)!;
         if (cold.Medical is not { } medical || cold.Race is not { } race || cold.Stats is not { } stats) return;
         ref var n = ref table.Next[i];
@@ -347,6 +371,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         events.Clear();
         HealthObservers.Before(world, i);
         world.PartMaxFilters.Apply(world, i, medical);
+        bool knockedOut = medical.KnockedOut;
         medical.Tick(dt, ctx, events);
         HealthObservers.After(world, i, HealthChangeKind.Body);
         cold.SwimSpeed = Speed.Swim(race, stats, medical, encumbrance);
@@ -354,6 +379,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         cold.WaterTime = WaterTime(dry, cold, race, medical);
         float now = TopSpeedIn(cold.WaterState, dry, cold, race, medical);
         cold.TopSpeedNow = now;
+
+        // The periodic update's stats step comes after its medical step (FUN_1405d00b0, Verified): the top speed is recomputed right after the
+        // knockout ends, so the mover takes the crawl's at the get-up turn (docs/game/ragdolls.md "Staying low").
+        if (knockedOut && !medical.KnockedOut) TopSpeedDelay.AfterKnockout(cold);
         TopSpeedDelay.Stats(cold, now);
         n.MaxSpeed = TopSpeedDelay.Mover(cold);
 
@@ -365,13 +394,19 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         n.Health = Math.Clamp(medical.Blood / MathF.Max(MedicalState.BloodCapacity(race, stats.Strength), 1) * 100, 0, 100);
         foreach (var e in events)
         {
-            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut)
-            {
-                if (cold.InSomething != Locks.HeldState.Bed) TaskStart.Stand(table, i);   // one in a bed stays in it
-                n.Velocity = Vector3.Zero;
-            }
+            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut) PutDown(table, i, cold);
             else if (e.Kind == MedicalEventKind.PartSevered) effects.Emit(i, i, SeveredEffect, e.Conscious ? 1 : 0, arg: e.Part);
         }
+    }
+
+    /// <summary>
+    /// The one way to stop a character on knock-out or death: clears its task off a seat or machine and zeroes its velocity, while keeping one
+    /// lying in a bed in it; never call <see cref="TaskStart.Stand"/> directly on a medical knock-out or death event.
+    /// </summary>
+    internal static void PutDown(CharacterTable table, int slot, CharacterCold cold)
+    {
+        if (cold.InSomething != Locks.HeldState.Bed) TaskStart.Stand(table, slot);   // one in a bed stays in it
+        table.Next[slot].Velocity = Vector3.Zero;
     }
 
     /// <summary>
@@ -452,6 +487,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             HealMult = cold.InSomething == Locks.HeldState.Imprisoned ? 2 : 1,
             PlayDead = i < _playDead.Length && _playDead[i],
             GetUpUnasked = i < _unasked.Length && _unasked[i],
+            PeriodicTurn = cold.PeriodicDue,
             Still = Still(cold, in n),
             UseHungerRate = UseHungerRate(cold, in n),
             Idle = idle,
@@ -495,10 +531,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             cold.HearingXp = 0;
         }
 
-        // Sneak XP (FUN_1408586d0 / FUN_1408c65a0, Verified): with the player (FUN_140856bc0), not in a bed or cage or carried, while moving, and
-        // only with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1 to a sneaker standing still that a
-        // hostile targets (not modelled: none then).
-        if ((cold.Orders & CharacterOrders.Sneak) != 0 && !medical.Incapacitated
+        // Sneak XP (FUN_1408586d0 / FUN_1408c65a0, Verified): once a frame (World.FrameSeconds), with the player (FUN_140856bc0), not in a bed or
+        // cage or carried, while moving, and only with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1
+        // to a sneaker standing still that a hostile targets (not modelled: none then).
+        if ((cold.Orders & CharacterOrders.Sneak) != 0 && !medical.Incapacitated && world.FrameSeconds(dt) > 0
             && world.Players.WithHuman(world, cold)
             && cold.InSomething == Locks.HeldState.None && cold.CarriedBy.IsNone)
         {
@@ -637,7 +673,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     static float DryTopSpeed(World world, int i, CharacterCold cold, RaceData race, CharacterStats stats, MedicalState medical, float encumbrance)
     {
         float run = Speed.Run(race, stats, medical, encumbrance, statsFactor: cold.Fighter?.AthleticsFactor ?? 1);
-        if (medical.Crawling || medical.Prone) return run;
+        if (medical.Crippled || medical.Prone) return run;
 
         return Orders.TopSpeed(run, cold, CharacterFacts.StealthMode(world, i, cold));
     }
@@ -647,7 +683,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// (<see cref="Speed.InWater"/>); a crawler keeps its speed.
     /// </summary>
     static float TopSpeedIn(int waterState, float dry, CharacterCold cold, RaceData race, MedicalState medical) =>
-        medical.Crawling || medical.Prone ? dry : Speed.InWater(waterState, dry, race, cold.SwimSpeed);
+        medical.Crippled || medical.Prone ? dry : Speed.InWater(waterState, dry, race, cold.SwimSpeed);
 
     /// <summary>
     /// <see cref="CharacterCold.WaterTime"/>: <paramref name="dry"/> over the top speed in each wet state. A race that does not <c>swim</c> has no
@@ -743,18 +779,19 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     }
 
     /// <summary>
-    /// One sneaker's stealth XP (<c>FUN_1408586d0</c> calls <c>FUN_1408c65a0</c> when it is moving or has a pending crime): a mover with someone
-    /// about or watching, a sneaker standing still with a pending crime counts as observed, and at x0.1 for not moving (<b>Verified</b>; the building
-    /// trigger of the original is unresolved and not modelled).
+    /// One sneaker's stealth XP (<c>FUN_1408586d0</c> calls <c>FUN_1408c65a0</c> when someone is watched or sensed and the sneaker is moving or has a
+    /// pending crime): a mover with someone sensed or watching, a sneaker standing still with a pending crime counts as observed, and at x0.1 for not
+    /// moving (<b>Verified</b>; the building trigger of the original is unresolved and not modelled).
     /// </summary>
     void SneakXp(World world, int i, CharacterCold cold, CharacterStats stats, RaceData race, bool moving, float dt)
     {
         if (!moving && cold.Pending is null) return;
-        cold.StealthFactor = 1;   // the sneak XP step resets the hearing checks' exposure factor (FUN_1408c65a0)
         var exposure = PaidExposureOf(world, cold);
+        if (exposure == StealthExposure.Unobserved && !SomeoneAbout(world, i)) return;
+        cold.StealthFactor = 1;   // the sneak XP step resets the hearing checks' exposure factor (FUN_1408c65a0)
         // the 'observed' argument is forced by a pending crime
         if (cold.Pending is not null && exposure == StealthExposure.Unobserved) exposure = StealthExposure.Near;
-        if (exposure != StealthExposure.Unobserved || SomeoneAbout(world, i)) _xp.Sneaking(stats, race, exposure, dt, moving);
+        _xp.Sneaking(stats, race, exposure, dt, moving);
     }
 
     /// <summary>
@@ -779,41 +816,12 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     }
 
     /// <summary>
-    /// The state of <see cref="SomeoneAbout"/>'s grid query.
+    /// Someone the sneaker senses (<c>FUN_1408586d0</c>, <b>Verified</b>: <c>SensoryData</c> <c>numEnemies</c> + <c>numNeutrals</c> &gt;= 1):
+    /// reads the character's <see cref="Perception.SenseBlock"/> counts (<see cref="CharacterFacts.Senses"/>), respecting daylight, weather,
+    /// indoor sight cap, line of sight, and ally exclusion.
     /// </summary>
-    struct AboutScan
-    {
-        /// <summary>
-        /// The characters the query reads.
-        /// </summary>
-        public CharacterTable Table;
-        /// <summary>
-        /// The sneaker's slot and the player's faction.
-        /// </summary>
-        public int Self, PlayerFaction;
-        /// <summary>
-        /// Whether someone the sneaker senses was found.
-        /// </summary>
-        public bool Found;
-    }
-
-    /// <summary>
-    /// Someone the sneaker senses (the original's sensed enemies and neutrals, <b>engine stand-in</b>): a conscious, uncarried character not of the
-    /// player's faction within <see cref="AggroSystem.OutdoorSight"/>.
-    /// </summary>
-    static bool SomeoneAbout(World world, int slot)
-    {
-        var at = world.Characters.Next[slot].Position;
-        int sneakerFaction = world.Players.OfOrFirst(world.Characters.Cold(slot)).Index;
-        var scan = new AboutScan { Table = world.Characters, Self = slot, PlayerFaction = sneakerFaction };
-        world.Grid.Query(at.X, at.Z, AggroSystem.OutdoorSight, ref scan, static (int other, ref AboutScan st) =>
-        {
-            if (st.Found || other == st.Self || !st.Table.Previous[other].Alive || st.Table.Cold(other) is not { IsPlayer: false } c) return;
-            if (c.Faction == st.PlayerFaction || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone) return;
-            st.Found = true;
-        });
-        return scan.Found;
-    }
+    static bool SomeoneAbout(World world, int slot) =>
+        CharacterFacts.Senses(world, slot) is { } b && b.Enemies + b.Neutrals > 0;
 
     /// <summary>
     /// XP outside combat (character-stats.md "Levelling"; the movement tick <c>FUN_1408c6660</c>): athletics while running, strength while carrying a
@@ -844,11 +852,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     const float MoveXpSpeed = 2;
 
     /// <summary>
-    /// The <c>malnourished</c> squads' hunger floors (<see cref="HungerFloor"/>), by squad id; filled from the parallel phase.
-    /// </summary>
-    readonly ConcurrentDictionary<int, float> _squadFloors = new();
-
-    /// <summary>
     /// The hunger level a character is kept at for free (character slot <c>0x348</c>, <c>FUN_1405c9ca0</c>, <b>Verified</b> decompile;
     /// docs/game/character-stats.md "Free food"): a slave 1; held in a cage or restraint, none when the player's faction holds it, else 2 (1.15 for
     /// an escaped slave); the player's faction none (-10); anyone else its squad's level, 3, or 1 + 1.2 x a random number once per squad for a
@@ -872,12 +875,14 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         if (db is null) return none;   // a world without data (tests, tools): nobody is fed for free
         if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return MedicalState.MaxHunger;
 
-        // A static factory with its argument: a capturing lambda would allocate a closure on every call (per character, per tick).
-        return _squadFloors.GetOrAdd(squad.Id, static (id, a) =>
-                a.Db.Find(a.Template)?.GetBool("malnourished") == true
-                    ? 1 + 1.2f * Rng.Float(Rng.Hash(a.Seed, (ulong)id, RngPurpose.Malnourished, 0))
-                    : MedicalState.MaxHunger,
-            (Db: db, Template: squad.TemplateId, world.Seed));
+        float cached = Volatile.Read(ref squad.MalnourishedFloor);
+        if (!float.IsNaN(cached)) return cached;
+
+        float floor = db.Find(squad.TemplateId)?.GetBool("malnourished") == true
+            ? 1 + 1.2f * Rng.Float(Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Malnourished, 0))
+            : MedicalState.MaxHunger;
+        Volatile.Write(ref squad.MalnourishedFloor, floor);
+        return floor;
     }
 
     /// <summary>
@@ -892,40 +897,119 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         table.Next[i].Alive && table.Cold(i) is { } c && (c.Medical is { CollapseOnset: true } || c.Burst is not null || c.DiedTick >= 0);
 
     /// <summary>
+    /// Per-chunk corpse/collapse/burst slots collected during the unified parallel slow-world pass.
+    /// </summary>
+    List<int>[] _bodyChunks = [];
+
+    /// <summary>
+    /// Tick for which <see cref="_bodyChunks"/> was populated (-1: none).
+    /// </summary>
+    long _bodyCollectedTick = -1;
+
+    /// <summary>
+    /// Number of chunks populated in <see cref="_bodyChunks"/>.
+    /// </summary>
+    int _bodyCollectedChunks;
+
+    /// <summary>
+    /// Prepares per-chunk buckets for the unified parallel slow-world collect pass.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int chunks)
+    {
+        _bodyCollectedChunks = chunks;
+        _bodyCollectedTick = world.Tick;
+        if (_bodyChunks.Length < chunks)
+        {
+            int old = _bodyChunks.Length;
+            Array.Resize(ref _bodyChunks, chunks);
+            for (int c = old; c < chunks; c++) _bodyChunks[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _bodyChunks[c].Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Scans slots in <c>[from, to)</c> using the posture column and collects dead, newly collapsed, or burst slots into
+    /// <see cref="_bodyChunks"/>[<paramref name="chunk"/>].
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int chunk, int from, int to)
+    {
+        var table = world.Characters;
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var bucket = _bodyChunks[chunk];
+        bool luckyren = world.Luckyren;
+        const byte interesting = (byte)(PostureBits.Dead | PostureBits.LimbDown);
+
+        for (int i = from; i < to; i++)
+        {
+            if (nextTask[i] == HotColumns.DeadTask) continue;
+            if (!luckyren && (posture[i] & interesting) == 0) continue;
+            if (NeedsSlowStep(table, i)) bucket.Add(i);
+        }
+    }
+
+    /// <summary>
     /// The serial corpse and collapse step: a leg's first collapse stops the character, a burst blows, and a corpse past <see cref="CorpseTicksOf"/>
     /// (or in a zone that is not loaded) is removed; one carried or held in a bed or cage is kept at most <see cref="HeldCorpseHours"/> old.
     /// </summary>
     public void SlowWorld(World world)
     {
         var table = world.Characters;
-        foreach (int i in _stepping.Find(world, NeedsSlowStep))
+        if (_bodyCollectedTick == world.Tick)
         {
-            if (table.Next[i].Alive && table.Cold(i) is { Medical.CollapseOnset: true } collapsed) Collapse(world, i, collapsed);
-            if (table.Next[i].Alive && table.Cold(i) is { Burst: { } blow } burst) Burst(world, i, burst, blow);
-            else if (table.Next[i].Alive && table.Cold(i) is { DiedTick: >= 0 } cold)
+            _bodyCollectedTick = -1;
+            for (int c = 0; c < _bodyCollectedChunks; c++)
             {
-                // A corpse that is carried or held in a bed or cage does not decay: its clock is kept at most 6 hours old, so it lies 6 more hours
-                // once let go.
-                if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
-                    cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
-
-                // "corpse unloaded": a corpse in a zone of the map that is not active goes at once, carried or not (FUN_1405ccd90, after the decay
-                // test; Verified). Meitou (engine choice): once its zone is no longer asked for, not while the zone is still loading, as loose items
-                // go (GroundItemUnload): Meitou ticks while zones load, where the original runs no tick behind its loading screen, so a save's
-                // corpses (the player's dead, a body carried at the save) went in the first tick after a load.
-                bool unloaded = world.RequestedZones is { } requested
-                    && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z) is { IsInsideGrid: true } zone
-                    && !requested.Contains(zone);
-                if (!unloaded && cold.DeadTicks(world.Tick) <= CorpseTicksOf(world))
-                {
-                    Flies(world, i, cold);
-                    continue;
-                }
-                var corpse = new CharacterId(i, table.Next[i].Generation);
-                if (world.RemovalVetoes.Keeps(world, corpse, unloaded ? RemovalKind.CorpseUnloaded : RemovalKind.CorpseDecayed)) continue;
-
-                Deaths.RemoveBody(world, corpse);
+                var bucket = _bodyChunks[c];
+                for (int k = 0; k < bucket.Count; k++) StepSlowSlot(world, table, bucket[k]);
             }
+
+            return;
+        }
+
+        if (!world.Luckyren)
+        {
+            const byte interesting = (byte)(PostureBits.Dead | PostureBits.LimbDown);
+            foreach (int i in table.AnyBitSlots(ColdColumn.Posture, interesting))
+                if (NeedsSlowStep(table, i)) StepSlowSlot(world, table, i);
+            return;
+        }
+
+        foreach (int i in _stepping.Find(world, NeedsSlowStep)) StepSlowSlot(world, table, i);
+    }
+
+    /// <summary>
+    /// Applies collapse, luckyren burst, or corpse decay/unload for one slot <paramref name="i"/>.
+    /// </summary>
+    void StepSlowSlot(World world, CharacterTable table, int i)
+    {
+        if (table.Next[i].Alive && table.Cold(i) is { Medical.CollapseOnset: true } collapsed) Collapse(world, i, collapsed);
+        if (table.Next[i].Alive && table.Cold(i) is { Burst: { } blow } burst) Burst(world, i, burst, blow);
+        else if (table.Next[i].Alive && table.Cold(i) is { DiedTick: >= 0 } cold)
+        {
+            // A corpse that is carried or held in a bed or cage does not decay: its clock is kept at most 6 hours old, so it lies 6 more hours
+            // once let go.
+            if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
+                cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
+
+            // "corpse unloaded": a corpse in a zone of the map that is not active goes at once, carried or not (FUN_1405ccd90, after the decay
+            // test; Verified). Meitou (engine choice): once its zone is no longer asked for, not while the zone is still loading, as loose items
+            // go (GroundItemUnload): Meitou ticks while zones load, where the original runs no tick behind its loading screen, so a save's
+            // corpses (the player's dead, a body carried at the save) went in the first tick after a load.
+            bool unloaded = world.RequestedZones is { } requested
+                && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z) is { IsInsideGrid: true } zone
+                && !requested.Contains(zone);
+            if (!unloaded && cold.DeadTicks(world.Tick) <= CorpseTicksOf(world))
+            {
+                Flies(world, i, cold);
+                return;
+            }
+            var corpse = new CharacterId(i, table.Next[i].Generation);
+            if (world.RemovalVetoes.Keeps(world, corpse, unloaded ? RemovalKind.CorpseUnloaded : RemovalKind.CorpseDecayed)) return;
+
+            Deaths.RemoveBody(world, corpse);
         }
     }
 
@@ -975,12 +1059,13 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// <summary>
     /// Corpse flies (<c>FUN_1405ccd90</c>, docs/game/character-stats.md "Corpses"): a corpse of a race that is not a robot gets them
     /// <see cref="FliesHours"/> after its death while the weather there acts on no one (<see cref="Meitou.Data.World.WeatherAffecting.None"/>) and
-    /// loses them while it does. A world without weather has none.
+    /// loses them while it does, unless a code mod shelters it (<see cref="IShelterSource"/>). A world without weather has none.
     /// </summary>
     static void Flies(World world, int slot, CharacterCold cold)
     {
         var at = world.Characters.Next[slot].Position;
-        bool calm = cold.Race is { IsRobot: false } && world.Weather?.At(at.X, at.Z) is { Affect: Data.World.WeatherAffecting.None };
+        bool calm = cold.Race is { IsRobot: false } && world.Weather?.At(at.X, at.Z) is { } here
+            && (here.Affect == Data.World.WeatherAffecting.None || world.Shelters.At(world, at) != Shelter.None);
         if (!calm) cold.HasFlies = false;
         else if (!cold.HasFlies && cold.DeadTicks(world.Tick) * world.TickSeconds > FliesHours * World.SecondsPerGameHour) cold.HasFlies = true;
     }

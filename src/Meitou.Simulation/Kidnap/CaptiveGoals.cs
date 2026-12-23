@@ -117,6 +117,35 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     readonly bool[] _listed = new bool[Types.Length];
 
     /// <summary>
+    /// Slots that currently hold at least one entry in <see cref="_picks"/>, so forgetting or skipping a slot without picks avoids 24 tree lookups.
+    /// </summary>
+    bool[] _hasPicks = [];
+
+    /// <summary>
+    /// Per-partition mailbox of slots whose <see cref="Ai.AiMind.CommitEnded"/> was set during this tick's parallel think.
+    /// </summary>
+    readonly SlotMailbox _commitEndedMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_commitEndedMailbox"/> in ascending slot order.
+    /// </summary>
+    readonly List<int> _commitEndedSlots = [];
+
+    /// <summary>
+    /// Ensures <see cref="_commitEndedMailbox"/> has buckets for <paramref name="partitions"/> partitions.
+    /// </summary>
+    internal void PrepareCommitEndedMailbox(int partitions) => _commitEndedMailbox.Prepare(partitions);
+
+    /// <summary>
+    /// Posts <paramref name="slot"/> from <paramref name="partitionIndex"/> when its commitment ended during think.
+    /// </summary>
+    internal void NoteCommitEnded(int partitionIndex, int slot)
+    {
+        if (partitionIndex >= 0) _commitEndedMailbox.Post(partitionIndex, slot);
+        else _commitEndedMailbox.PostSerial(slot);
+    }
+
+    /// <summary>
     /// The finders' look (serial, the captive step), for each character on its slot's turn every <paramref name="every"/> ticks, and for one whose
     /// <c>+0x21</c> commitment ended at this tick's think (<see cref="AiMind.CommitEnded"/>): the look skipped its goals while it was committed
     /// (<see cref="MarkListed"/>), and the original's chooser asks their finders at its next choice.
@@ -124,8 +153,44 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     internal void Look(World world, int every)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (world.Turn(s, every) || table.Cold(s)?.Ai is { CommitEnded: true }) LookAt(world, s);
+        bool hasCommitEnded = _commitEndedMailbox.Drain(_commitEndedSlots);
+        int ci = 0;
+        int highWater = table.HighWater;
+        int period = Math.Max(1, every);
+        int firstTurn = (int)(world.Tick % period);
+        _looking = true;
+        try
+        {
+            int nextTurn = firstTurn;
+            while (nextTurn < highWater || hasCommitEnded && ci < _commitEndedSlots.Count)
+            {
+                int commitSlot = hasCommitEnded && ci < _commitEndedSlots.Count ? _commitEndedSlots[ci] : int.MaxValue;
+                int s;
+                if (commitSlot < nextTurn)
+                {
+                    s = commitSlot;
+                    ci++;
+                    if (s >= highWater) continue;
+                    if (table.Cold(s)?.Ai is not { CommitEnded: true } mind) continue;
+                    mind.CommitEnded = false;
+                }
+                else
+                {
+                    s = nextTurn;
+                    nextTurn += period;
+                    if (commitSlot == s) ci++;
+                    if (table.Cold(s)?.Ai is { CommitEnded: true } mind) mind.CommitEnded = false;
+                }
+
+                LookAt(world, s);
+            }
+        }
+        finally
+        {
+            _looking = false;
+            _bodies = null;
+            _mouthfuls = null;
+        }
 
         foreach (var picks in _picks) Prune(table, picks);
     }
@@ -143,15 +208,38 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         var cold = table.Next[s].Alive ? table.Cold(s) : null;
         if (cold is null || ListsOf(world, s, cold) is not var (squad, board, roles, own, obeyed))
         {
-            foreach (var picks in _picks) picks.Remove(s);
+            if (s < _hasPicks.Length && _hasPicks[s])
+            {
+                _hasPicks[s] = false;
+                foreach (var picks in _picks) picks.Remove(s);
+            }
+
             return;
         }
 
         MarkListed(world, roles, own, rungsOnly: cold.Ai!.PlayerSide, obeyed, TierRungs.CommittedTo(world, cold.Ai, world.Hour));
+        bool hadAny = s < _hasPicks.Length && _hasPicks[s];
+        bool any = false;
         for (int k = 0; k < Types.Length; k++)
         {
-            if (_listed[k]) LookFor(world, k, s, cold, squad, board);
-            else _picks[k].Remove(s);
+            if (_listed[k])
+            {
+                if (LookFor(world, k, s, cold, squad, board)) any = true;
+            }
+            else if (hadAny)
+            {
+                _picks[k].Remove(s);
+            }
+        }
+
+        if (any)
+        {
+            if (s >= _hasPicks.Length) Array.Resize(ref _hasPicks, Math.Max(s + 1, _hasPicks.Length * 2));
+            _hasPicks[s] = true;
+        }
+        else if (hadAny)
+        {
+            _hasPicks[s] = false;
         }
     }
 
@@ -211,9 +299,10 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
 
     /// <summary>
     /// One goal's look for the member: its desire first (the chooser asks the finder only for a wanted goal), then its finder, which keeps the target
-    /// its job works while the goal holds the member. 278 keeps no pick: its desire is the member's own and it has no finder.
+    /// its job works while the goal holds the member. 278 keeps no pick: its desire is the member's own and it has no finder. Returns whether a pick
+    /// is kept for the slot.
     /// </summary>
-    void LookFor(World world, int k, int s, CharacterCold cold, Squad squad, Blackboard board)
+    bool LookFor(World world, int k, int s, CharacterCold cold, Squad squad, Blackboard board)
     {
         var type = Types[k];
         var id = world.Characters.IdOf(s);
@@ -221,14 +310,20 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         if (!(desire > 0) || type == TaskType.PlayBecauseIHaveALimbInMouth)
         {
             _picks[k].Remove(s);
-            return;
+            return false;
         }
 
         var found = captives.JobOf(id, type) is { } job
             ? new Found(job.Target, job.Cage, job.Item, job.Site)
             : FindFor(world, s, cold, squad, board, type, site);
-        if (found is { } f) _picks[k][s] = new Pick(id, desire, f);
-        else _picks[k].Remove(s);
+        if (found is { } f)
+        {
+            _picks[k][s] = new Pick(id, desire, f);
+            return true;
+        }
+
+        _picks[k].Remove(s);
+        return false;
     }
 
     /// <summary>
@@ -236,6 +331,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// </summary>
     static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
     {
+        if (picks.Count == 0) return;
+
         List<int>? stale = null;
         foreach (var (slot, pick) in picks)
             if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
@@ -395,6 +492,37 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     #region Finders
 
     /// <summary>
+    /// The loose severed limbs 277's finder tests (<see cref="CaptiveSystem.LimbFor"/>), kept while the ground items do not change: every animal
+    /// on its turn asks, and the limbs are few among the items lying about.
+    /// </summary>
+    readonly Items.GroundItemView _limbs = new(Items.FeedSystem.FreeLimb);
+
+    /// <summary>
+    /// Whether a pass of looks is in progress. A standalone <see cref="LookAt"/> uses live slots.
+    /// </summary>
+    bool _looking;
+
+    /// <summary>
+    /// Gathers loose bodies in slot order when the first eater asks.
+    /// </summary>
+    readonly SlotFinder _bodyFinder = new();
+
+    /// <summary>
+    /// Gathers awake animals carrying something in their mouths in slot order when the first chaser asks.
+    /// </summary>
+    readonly SlotFinder _mouthFinder = new();
+
+    /// <summary>
+    /// The loose bodies for rows 230 and 233. Nothing in the look changes what makes a body loose.
+    /// </summary>
+    IReadOnlyList<int>? _bodies;
+
+    /// <summary>
+    /// The animals for row 279. Their mouths and consciousness do not change during the look.
+    /// </summary>
+    IReadOnlyList<int>? _mouthfuls;
+
+    /// <summary>
     /// The finder of <paramref name="type"/> for the member (serial; null: nothing found). 192 has none: its pick only names the shipping town.
     /// </summary>
     Found? FindFor(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, int site) => type switch
@@ -402,13 +530,13 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.KillARandomCageOccupant or TaskType.EatARandomCageOccupantMeasuredRate or TaskType.EatARandomCageOccupant =>
             FateCage(world, s, cold, board, site),
         TaskType.EatARandomDeadBody or TaskType.EatARandomKoBody =>
-            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody)),
+            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody, Bodies(world))),
         TaskType.FindCropsToEat => Farm(world, s, cold, board),
         TaskType.FogmanWorshipVictim => captives.WorshipTarget(world, s) is { } shrine ? OfCage(shrine) : null,
-        TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold) is { } limb ? OfItem(limb) : null,
+        TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold, _limbs) is { } limb ? OfItem(limb) : null,
         TaskType.EatFoodOnGround => Items.FeedSystem.GroundFood(world, data, s, cold) is { } food ? OfItem(food)
             : OfCharacter(world, Items.FeedSystem.FoodBody(world, s, cold)),
-        TaskType.ChaseAllyDogsWithMouthLimbs => OfCharacter(world, captives.MouthfulAlly(world, s, cold)),
+        TaskType.ChaseAllyDogsWithMouthLimbs => OfCharacter(world, captives.MouthfulAlly(world, s, cold, Mouthfuls(world))),
         TaskType.NewSlaveProcessing or TaskType.SlaveWatching => ToProcess(world, s, cold, board, type),
         TaskType.CaptureNewSlaves => OfCharacter(world, captives.NearestDown(world, s, cold, capture: true)),
         TaskType.CarryWoundedSlaves => captives.Kidnap is null ? null : OfCharacter(world, captives.NearestDown(world, s, cold, capture: false)),
@@ -422,6 +550,17 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.LiberateAllThePrisoners => captives.LiberateTarget(world, s, cold) is { } freed ? Occupant(freed) : null,
         _ => null,
     };
+
+    /// <summary>
+    /// The slots a meal search tests, null (every slot) outside a look.
+    /// </summary>
+    IReadOnlyList<int>? Bodies(World world) => _looking ? _bodies ??= _bodyFinder.Find(world, CaptiveSystem.LooseBody) : null;
+
+    /// <summary>
+    /// The slots a dog's chase finder tests, null (every slot) outside a look.
+    /// </summary>
+    IReadOnlyList<int>? Mouthfuls(World world) =>
+        _looking ? _mouthfuls ??= _mouthFinder.Find(world, ColdColumn.Mouth, CaptiveSystem.HasMouthful) : null;
 
     /// <summary>
     /// The finder of 135, 139 and 282 (<see cref="CaptiveSystem.FateTarget"/>, its memory written here): the cage's occupant, at the cage. A fresh

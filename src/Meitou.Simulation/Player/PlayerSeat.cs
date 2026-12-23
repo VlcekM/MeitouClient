@@ -22,10 +22,22 @@ public sealed class PlayerSeat
     public int Id { get; }
 
     /// <summary>
-    /// The single character this seat may create on joining a new clan, or the creation marker holding a new cooperative start's editor.
+    /// The single character this seat may create on joining a new clan, or the first character of this seat's cooperative creation.
     /// Consumed on confirmation and never restored from a save.
     /// </summary>
     internal CharacterId Starter { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The characters spawned for this seat's cooperative creation while its editor is open (either the initial start's members or a joining
+    /// cooperative player's own spawned squad(s)); null otherwise. Immutable array so <see cref="Publishing.SeatViewCache"/> reuses the same
+    /// reference across publishes. Consumed on <see cref="Editing.FinishCreation"/> and never restored from a save.
+    /// </summary>
+    internal CharacterId[]? CreationMembers { get; set; }
+
+    /// <summary>
+    /// True when this remote seat holds the initial starting squad's creation on a new cooperative server (<see cref="PlayerFaction.InCreation"/>).
+    /// </summary>
+    internal bool OwnsFactionCreation { get; set; }
 
     /// <summary>
     /// The faction the seat plays.
@@ -53,6 +65,30 @@ public sealed class PlayerSeat
     /// How a seat is named to players, in messages, name tags and lists: its player's name, else "Player" and its number.
     /// </summary>
     public static string NameOf(string? playerName, int seat) => playerName ?? Loc.Tr("Player {1}", seat);
+
+    /// <summary>
+    /// Admin cheat: hides this seat's player name from overhead nametags and co-selector labels, and its clan's name tags from other players
+    /// (runtime-only, cleared on admin logout).
+    /// </summary>
+    public bool HideName { get; set; }
+
+    /// <summary>
+    /// Admin cheat: allows this seat to select and issue orders to non-player characters, including hostile NPCs (runtime-only, cleared on admin
+    /// logout).
+    /// </summary>
+    public bool ControlNpcs { get; set; }
+
+    /// <summary>
+    /// Temporary simulation hold while a returning client prepares the world view. Server tick thread only, never saved.
+    /// </summary>
+    internal JoinHold? LoadingView { get; set; }
+
+    /// <summary>
+    /// Whether this seat is waiting for its player to accept the server's join rules (<c>multiplayer/rules.txt</c>): keeps the seat away,
+    /// departed characters out of the world, and any non-departed unattended characters held (<see cref="LoadingView"/>) until accepted. Server
+    /// tick thread only, never saved.
+    /// </summary>
+    internal bool AwaitingRules { get; set; }
 
     /// <summary>
     /// Whether nobody holds the seat: on a server the replication hub sets it while no connection plays the seat (a client left; it is cleared when
@@ -88,6 +124,8 @@ public sealed class PlayerSeat
     {
         Faction = faction;
         Starter = CharacterId.None;
+        CreationMembers = null;
+        OwnsFactionCreation = false;
         Squad = -1;
         Selection.Clear();
         Inspected = CharacterId.None;
@@ -96,11 +134,12 @@ public sealed class PlayerSeat
 
     /// <summary>
     /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's, in a squad its player may control
-    /// (<see cref="FactionRoles.MayControl"/>; seat 0 is not asked: <see cref="PlayerRoster.Ordered"/>).
+    /// (<see cref="FactionRoles.MayControl"/>; seat 0 is not asked: <see cref="PlayerRoster.Ordered"/>), or any non-player character while
+    /// <see cref="ControlNpcs"/> is on.
     /// </summary>
     internal bool MayOrder(CharacterTable table, CharacterId id) =>
-        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { } c && c.Faction == Faction.Index
-        && MayControl(c.SquadId);
+        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { } c
+        && (c.IsPlayer ? c.Faction == Faction.Index && MayControl(c.SquadId) : ControlNpcs);
 
     /// <summary>
     /// Whether the seat's player may control the faction's squad <paramref name="squad"/> (<see cref="FactionRoles.MayControl"/>); seat 0, the host's
@@ -268,6 +307,11 @@ public sealed class PlayerSeat
     public string? InspectedBuilding { get; set; }
 
     /// <summary>
+    /// Per-seat display-only cache of nearby NPC <see cref="World.CanTalk"/> answers (<see cref="Publishing.TalkViews"/>). Not hashed or saved.
+    /// </summary>
+    internal Publishing.TalkCache? TalkCache { get; set; }
+
+    /// <summary>
     /// The characters the pinned inventory windows show (<see cref="ShowInventoryCommand"/>). Display only: not hashed and not saved.
     /// </summary>
     public List<CharacterId> InventoryShown { get; } = [];
@@ -391,7 +435,7 @@ public sealed class PlayerSeat
         // Somebody stays selected (the original keeps one of the player's characters selected): when every selected one is gone or dead, the first
         // living one is.
         if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveKept(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
-            for (int i = 0; i < table.HighWater; i++)
+            foreach (int i in table.Slots(ColdColumn.Player))
                 if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } c && Faction.Includes(c) && !squads.IsIndependent(c.SquadId))
                 {
                     Selection.Clear();

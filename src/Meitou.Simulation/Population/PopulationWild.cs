@@ -107,8 +107,8 @@ public sealed partial class PopulationSystem
     readonly List<int> _wildBuffer = [];
 
     /// <summary>
-    /// The squads an unloaded wild site keeps as their characters (the Meitou <see cref="KeepWild"/> switch), by site; made again, where they stood,
-    /// when it loads.
+    /// The squads an unloaded wild site keeps as their characters (the Meitou <see cref="KeepWild"/> switch, an occupier or a code mod's veto), by
+    /// site; made again, where they stood, when it loads.
     /// </summary>
     readonly SortedDictionary<int, List<KeptWild>> _keptWild = [];
 
@@ -128,10 +128,21 @@ public sealed partial class PopulationSystem
     readonly List<WildSpawn> _wildLog = [];
 
     /// <summary>
-    /// A kept wild squad: its characters, what it was made from and the circle it keeps to.
+    /// The players' side made last (<see cref="SideOf"/>), main thread only.
+    /// </summary>
+    PlayerSide? _side;
+
+    /// <summary>
+    /// The tick <see cref="_side"/> was made in.
+    /// </summary>
+    long _sideTick = -1;
+
+    /// <summary>
+    /// A kept wild squad: its characters, what it was made from, the circle it keeps to, its patrol's group (<see cref="Squad.PatrolGroup"/>) and
+    /// its stay in a town (<see cref="Ai.TownStay"/>).
     /// </summary>
     internal sealed record KeptWild(StoredSquad Stored, string TemplateId, int Faction, long Money, int SpawnSize, Vector2 Centre, float Radius,
-        bool SlaveCreated = false);
+        bool SlaveCreated = false, int PatrolGroup = -1, Ai.TownStay? Stay = null);
 
     /// <summary>
     /// The squads an unloaded wild site keeps (empty: none, or the site is loaded).
@@ -159,6 +170,52 @@ public sealed partial class PopulationSystem
     /// Whether any of <paramref name="players"/> is within <paramref name="radius"/> of <paramref name="at"/>.
     /// </summary>
     static bool PlayerNear(Vector2[] players, Vector2 at, float radius) => players.Any(p => Vector2.DistanceSquared(p, at) < radius * radius);
+
+    /// <summary>
+    /// A town a player built (<see cref="Construction.PlayerTown"/>) as the wild rules see it: its number, position, radius
+    /// (<see cref="Construction.PlayerTown.Radius"/>) and owning faction.
+    /// </summary>
+    readonly record struct OutpostSpot(int Number, Vector3 Position, float Radius, int Owner)
+    {
+        /// <summary>
+        /// Its place on the ground plane.
+        /// </summary>
+        public Vector2 Centre => new(Position.X, Position.Z);
+    }
+
+    /// <summary>
+    /// The players' side of the world as the wild spawn rules read it. The original's spot finder, sector rules and patrol ask its one town list,
+    /// which holds the players' outposts (<c>FUN_140927f10</c>, <b>Verified</b>, docs/game/buildings-production.md "Placement"), where
+    /// <see cref="PopulationData.Sites"/> holds only the placed towns: <see cref="Towns"/> are the towns the players built (a placed town's twin
+    /// left out, <see cref="TownTwins.SiteOf"/>: its placed town stands for it, as in the campaign lists), <see cref="Factions"/> every faction a
+    /// human plays (<see cref="PopulationData.PlayerFactionsOf"/>), <see cref="PlayerSide.TownZones"/> the zones a town stands in, those towns'
+    /// included.
+    /// Taken on the main thread (<see cref="SideOf"/>); the builds on the population thread only read it.
+    /// </summary>
+    sealed record PlayerSide(OutpostSpot[] Towns, int[] Factions, HashSet<ZoneCoordinate> TownZones)
+    {
+        /// <summary>
+        /// Whether a human plays <paramref name="faction"/>.
+        /// </summary>
+        public bool IsPlayer(int faction) => Array.IndexOf(Factions, faction) >= 0;
+    }
+
+    /// <summary>
+    /// The players' side of <paramref name="world"/> now: made at most once a tick (the population's look, a refill pass and the patrols of a tick
+    /// share it).
+    /// </summary>
+    PlayerSide SideOf(World world)
+    {
+        if (_side is { } side && _sideTick == world.Tick) return side;
+
+        var towns = new List<OutpostSpot>();
+        foreach (var t in world.Buildings.Towns)
+            if (TownTwins.SiteOf(_data, t) < 0 && !world.Buildings.IsTownHibernated(t.Number))
+                towns.Add(new OutpostSpot(t.Number, t.Position, t.Radius, t.Owner));
+        OutpostSpot[] built = [.. towns];
+        _sideTick = world.Tick;
+        return _side = new PlayerSide(built, _data.PlayerFactionsOf(world), TownZones(_data, built, world.Maps.Patches));
+    }
 
     /// <summary>
     /// The wild sites (sectors and nests), made at the first look of a world with biomes; empty before or without.
@@ -264,7 +321,7 @@ public sealed partial class PopulationSystem
     {
         if (_wildSites is not null || _data.Biomes is not { } biomes) return;
         var saved = world.Saved;
-        _wildSites = BuildWildSites(_data, _settings, biomes, world.Seed, saved?.Nests, States, world.Walkability.TerrainHeight);
+        _wildSites = BuildWildSites(_data, _settings, biomes, world.Seed, saved?.Nests, States, world.Walkability.TerrainHeight, SideOf(world).Towns);
         _wildStates = new SiteState[_wildSites.Count];
         _wildCentres = new Vector2?[_wildSites.Count];
         _placedNests = null;
@@ -280,18 +337,49 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The save's wild platoons to their sites (a nest platoon to the site of its nest, a homeless one to the sector it stands in), and the nests the
-    /// save's player knows (their states' <c>discovered</c> / <c>explored</c>) to the map.
+    /// The save's wild platoons to their sites (a nest platoon to the site of its nest, a twin's to the nest it repeats, a homeless one to the sector
+    /// it stands in), and the nests the save's player knows (their states' <c>discovered</c> / <c>explored</c>) to the map.
     /// </summary>
     void BindSavedWild(World world, Saving.SavedPopulation saved)
     {
+        var twins = SavedTwins(saved.Nests);
+        var byInstance = SitesByInstance(twins);
+        BindWildPlatoons(saved, byInstance);
+        KnowSavedNests(world, saved, byInstance);
+
+        foreach (var nest in saved.Nests)
+        {
+            if (!twins.ContainsKey(nest) && byInstance.TryGetValue(nest.Instance, out int site))
+            {
+                _nestSaveIds[site] = (nest.Instance, nest.Handle);
+                NestPools(world, _wildSites![site]);   // a save's nest grows from now on, visited or not (rolled ones exist once they load)
+            }
+        }
+    }
+
+    /// <summary>
+    /// The site of each saved nest by its town-list instance; a twin (<paramref name="twins"/>) is the site of the nest it repeats.
+    /// </summary>
+    Dictionary<string, int> SitesByInstance(Dictionary<Saving.SavedNest, Saving.SavedNest> twins)
+    {
         var byInstance = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var site in _wildSites!)
+            if (site.SaveInstance is { } instance) byInstance.TryAdd(instance, site.Index);
+
+        foreach (var (twin, first) in twins)
+            if (byInstance.TryGetValue(first.Instance, out int kept)) byInstance.TryAdd(twin.Instance, kept);
+
+        return byInstance;
+    }
+
+    /// <summary>
+    /// The save's wild platoons to their sites: a nest platoon to its nest's (<paramref name="byInstance"/>), a homeless one to the sector it stands in.
+    /// </summary>
+    void BindWildPlatoons(Saving.SavedPopulation saved, Dictionary<string, int> byInstance)
+    {
         var sectorOf = new Dictionary<ZoneCoordinate, int>();
         foreach (var site in _wildSites!)
-        {
-            if (site.SaveInstance is { } instance) byInstance.TryAdd(instance, site.Index);
             if (site is { Kind: WildKind.Sector, Retired: false }) sectorOf.TryAdd(site.Zone, site.Index);
-        }
 
         foreach (var sp in saved.Platoons)
         {
@@ -299,26 +387,51 @@ public sealed partial class PopulationSystem
             if (kind == WildKind.Nest) sp.WildSite = sp.Nest is { } n && byInstance.TryGetValue(n.Instance, out int s) ? s : -1;
             else sp.WildSite = sectorOf.TryGetValue(WorldLayout.ZoneOf(sp.Source.Position.X, sp.Source.Position.Z), out int s) ? s : -1;
         }
+    }
 
+    /// <summary>
+    /// The save's twin nests, each to the nest it repeats: the same TOWN within 1 (X/Z) of an earlier nest of the save. A save made before #2653's fix
+    /// holds one when a nest's roll had missed its saved nest (<c>WildSiteBuilder.Claim</c>) and made it again; each twin had its own camp, items and
+    /// squads. They load as the one nest.
+    /// </summary>
+    static Dictionary<Saving.SavedNest, Saving.SavedNest> SavedTwins(IReadOnlyList<Saving.SavedNest>? saved)
+    {
+        var twins = new Dictionary<Saving.SavedNest, Saving.SavedNest>(ReferenceEqualityComparer.Instance);
+        var kept = new List<Saving.SavedNest>();
+        foreach (var n in saved ?? [])
+        {
+            if (kept.Find(k => SameSpot(k, n)) is { } first) twins[n] = first;
+            else kept.Add(n);
+        }
+
+        return twins;
+    }
+
+    /// <summary>
+    /// Whether two saved nests are the same TOWN within 1 (X/Z) of each other.
+    /// </summary>
+    static bool SameSpot(Saving.SavedNest a, Saving.SavedNest b)
+    {
+        var d = new Vector2(a.Position.X - b.Position.X, a.Position.Z - b.Position.Z);
+        return a.TownId == b.TownId && d.LengthSquared() < 1;
+    }
+
+    /// <summary>
+    /// The nests the save's player knows (their states' <c>discovered</c> / <c>explored</c>) to the map.
+    /// </summary>
+    void KnowSavedNests(World world, Saving.SavedPopulation saved, Dictionary<string, int> byInstance)
+    {
+        var sites = _wildSites!;
         foreach (var nest in saved.Nests)
         {
             var state = nest.State;
             var flags = (state.Bools.GetValueOrDefault("discovered") ? TownKnowledge.Discovered : 0)
                 | (state.Bools.GetValueOrDefault("explored") ? TownKnowledge.Explored : 0)
                 | (state.Bools.GetValueOrDefault("recently discovered") ? TownKnowledge.Recent : 0);
-            if (flags == 0 || !byInstance.TryGetValue(nest.Instance, out int site) || _wildSites[site].Nest is not { } town) continue;
-            var faction = _wildSites[site].Faction >= 0 ? _data.FactionRecord(_wildSites[site].Faction) : null;
+            if (flags == 0 || !byInstance.TryGetValue(nest.Instance, out int site) || sites[site].Nest is not { } town) continue;
+            var faction = sites[site].Faction >= 0 ? _data.FactionRecord(sites[site].Faction) : null;
             world.Player.KnowCamp(new CampView(site, town.Id, town.Name, faction?.Id ?? town.Faction ?? "", faction?.NotReal ?? false, nest.Position,
                 flags), flags);
-        }
-
-        foreach (var nest in saved.Nests)
-        {
-            if (byInstance.TryGetValue(nest.Instance, out int site))
-            {
-                _nestSaveIds[site] = (nest.Instance, nest.Handle);
-                NestPools(world, _wildSites[site]);   // a save's nest grows from now on, visited or not (rolled ones exist once they load)
-            }
         }
     }
 
@@ -382,7 +495,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// What the save's kept wild platoons bound to the site hold; null when none does.
     /// </summary>
-    WildHold? HoldOf(World world, int site)
+    WildHold? HoldOf(World world, int site, IEnumerable<Platoon>? candidates = null)
     {
         WildHold? hold = null;
         int squads = 0, members = 0;
@@ -395,15 +508,10 @@ public sealed partial class PopulationSystem
         }
 
         if (world.Saved is null) return hold is null ? null : hold with { Squads = squads, Members = members };
-        foreach (var p in world.Platoons.All)
+        foreach (var p in candidates ?? world.Platoons.All)
         {
             if (p.Saved is not { Wild: not null } sp || sp.WildSite != site) continue;
-            // A never-made one (SaveLoader.UnmadeWild) counts its `char count`, then, once made (or made afresh), its squad's living (LivingOf):
-            // it has no saved members that count. A nest's in the world counts its living now, as the pool counts an active platoon
-            // (FUN_140792f90): its saved members only learn of a death when it leaves.
-            int alive = sp.Members.Count == 0 || p.Stored is not null || NestSquadInWorld(world, p, sp)
-                ? LivingOf(world, p)
-                : sp.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
+            int alive = HeldMembers(world, p, sp);
             if (alive == 0) continue;
             hold ??= new WildHold(0, 0, new Dictionary<string, int>(StringComparer.Ordinal));
             squads++;
@@ -412,6 +520,19 @@ public sealed partial class PopulationSystem
         }
 
         return hold is null ? null : hold with { Squads = squads, Members = members };
+    }
+
+    /// <summary>
+    /// Members charged against a site's population by one saved platoon.
+    /// </summary>
+    int HeldMembers(World world, Platoon p, Saving.SavedPlatoon sp)
+    {
+        // A never-made one (SaveLoader.UnmadeWild) counts its `char count`, then, once made (or made afresh), its squad's living (LivingOf):
+        // it has no saved members that count. A nest's in the world counts its living now, as the pool counts an active platoon
+        // (FUN_140792f90): its saved members only learn of a death when it leaves.
+        return sp.Members.Count == 0 || p.Stored is not null || NestSquadInWorld(world, p, sp)
+            ? LivingOf(world, p)
+            : sp.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
     }
 
     /// <summary>
@@ -426,10 +547,19 @@ public sealed partial class PopulationSystem
     /// against <see cref="SpawnFloor"/> with (null: none is).
     /// </summary>
     public static List<WildSite> BuildWildSites(PopulationData data, PopulationSettings settings, BiomeMap biomes, ulong seed,
-        IReadOnlyList<Saving.SavedNest>? saved = null, IWorldStates? states = null, Func<float, float, float>? terrain = null)
+        IReadOnlyList<Saving.SavedNest>? saved = null, IWorldStates? states = null, Func<float, float, float>? terrain = null) =>
+        BuildWildSites(data, settings, biomes, seed, saved, states, terrain, []);
+
+    /// <summary>
+    /// <see cref="BuildWildSites(PopulationData, PopulationSettings, BiomeMap, ulong, IReadOnlyList{Saving.SavedNest}?, IWorldStates?,
+    /// Func{float, float, float}?)"/> in a world whose players built <paramref name="towns"/>: a nest rolled now keeps out of them as out of the
+    /// placed towns, as the original's new nest does of the towns of its time (its spot finder's one town list, <c>FUN_140927f10</c>).
+    /// </summary>
+    static List<WildSite> BuildWildSites(PopulationData data, PopulationSettings settings, BiomeMap biomes, ulong seed,
+        IReadOnlyList<Saving.SavedNest>? saved, IWorldStates? states, Func<float, float, float>? terrain, OutpostSpot[] towns)
     {
         states ??= data.States;
-        var builder = new WildSiteBuilder(data, settings, biomes, seed, states, terrain);
+        var builder = new WildSiteBuilder(data, settings, biomes, seed, states, terrain, towns);
         builder.AddSectors();
         builder.NoteSaved(saved);
         for (int g = 0; g < biomes.Groups.Count; g++) builder.AddNests(g);
@@ -438,7 +568,7 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Builds the wild sites of one world: its sectors, the save's nests and the rolled ones, in <see cref="BuildWildSites"/>'s order.
+    /// Builds the wild sites of one world: its sectors, the save's nests and the rolled ones, in the order <c>BuildWildSites</c> gives.
     /// </summary>
     sealed class WildSiteBuilder
     {
@@ -483,7 +613,7 @@ public sealed partial class PopulationSystem
         readonly List<(int X, int Z)>[] _cellsOf;
 
         /// <summary>
-        /// The cells a town stands in (<see cref="TownZones"/>): no nest is rolled there.
+        /// The cells a town stands in (<see cref="TownZones(PopulationData, OutpostSpot[])"/>): no nest is rolled there.
         /// </summary>
         readonly HashSet<ZoneCoordinate> _townZones;
 
@@ -491,6 +621,21 @@ public sealed partial class PopulationSystem
         /// A save's nests by the group of the cell they stand in.
         /// </summary>
         readonly Dictionary<int, List<Saving.SavedNest>> _savedOf = new();
+
+        /// <summary>
+        /// The group each saved nest is filed under (the group of the cell it stands in; -1: none).
+        /// </summary>
+        readonly Dictionary<Saving.SavedNest, int> _filed = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// A save's nests (its <see cref="SavedTwins"/> left out), in the save's order.
+        /// </summary>
+        readonly List<Saving.SavedNest> _saved = [];
+
+        /// <summary>
+        /// The saved nests a roll took over (<see cref="Claim"/>).
+        /// </summary>
+        readonly HashSet<Saving.SavedNest> _claimed = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
         /// The site index of each saved nest added, until a roll takes it over.
@@ -503,21 +648,26 @@ public sealed partial class PopulationSystem
         readonly List<WildSite> _sites = new();
 
         /// <summary>
+        /// The towns the players built (<see cref="PlayerSide.Towns"/>), in the town list with the placed ones.
+        /// </summary>
+        readonly OutpostSpot[] _towns;
+
+        /// <summary>
         /// The sites, in the order built.
         /// </summary>
         public List<WildSite> Sites => _sites;
 
         /// <summary>
-        /// Takes the world's data; the groups' cell lists start empty.
+        /// Takes the world's data and the towns its players built; the groups' cell lists start empty.
         /// </summary>
         public WildSiteBuilder(PopulationData data, PopulationSettings settings, BiomeMap biomes, ulong seed, IWorldStates states,
-            Func<float, float, float>? terrain)
+            Func<float, float, float>? terrain, OutpostSpot[] towns)
         {
-            (_data, _settings, _biomes, _seed, _states, _terrain) = (data, settings, biomes, seed, states, terrain);
+            (_data, _settings, _biomes, _seed, _states, _terrain, _towns) = (data, settings, biomes, seed, states, terrain, towns);
             _groups = _biomes.Groups;
             _cellsOf = new List<(int X, int Z)>[_groups.Count];
             for (int g = 0; g < _groups.Count; g++) _cellsOf[g] = [];
-            _townZones = TownZones(data);
+            _townZones = TownZones(data, towns);
         }
 
         /// <summary>
@@ -540,17 +690,22 @@ public sealed partial class PopulationSystem
         }
 
         /// <summary>
-        /// Files a save's nests by the group of the cell they stand in (-1: outside every group; they are kept all the same).
+        /// Files a save's nests by the group of the cell they stand in (-1: outside every group; they are kept all the same), each nest once
+        /// (<see cref="SavedTwins"/>).
         /// </summary>
         public void NoteSaved(IReadOnlyList<Saving.SavedNest>? saved)
         {
+            var twins = SavedTwins(saved);
             foreach (var n in saved ?? [])
             {
-                if (_data.Db.Find(n.TownId) is not { Type: Meitou.Data.Fcs.FcsRecordType.Town }) continue;
+                if (twins.ContainsKey(n) || _data.Db.Find(n.TownId) is not { Type: Meitou.Data.Fcs.FcsRecordType.Town }) continue;
+
                 var (cx, cz) = WeatherAreas.CellOf(n.Position.X, n.Position.Z);
                 int g = _biomes.FileGroupOf(cx, cz);
                 if (!_savedOf.TryGetValue(g, out var list)) _savedOf[g] = list = [];
                 list.Add(n);
+                _filed[n] = g;
+                _saved.Add(n);
             }
         }
 
@@ -579,7 +734,7 @@ public sealed partial class PopulationSystem
                 markers = [.. _data.Sites.Where(s => s.Town.Type == TownType.NestMarker
                     && WeatherAreas.CellOf(s.Position.X, s.Position.Z) is var (cx, cz) && _biomes.FileGroupOf(cx, cz) == g)];
                 // A marker within 2500 (3D) of its nearest town (by XZ) is never used (FUN_1408f6350).
-                markers.RemoveAll(m => NearestTown(_data, new Vector2(m.Position.X, m.Position.Z), out _) is { } town
+                markers.RemoveAll(m => NearestTown(_data, new Vector2(m.Position.X, m.Position.Z), _towns, out _) is { } town
                     && Vector3.DistanceSquared(m.Position, town.Position) < MarkerTownGap * MarkerTownGap);
                 count = Math.Min(count, markers.Count);
             }
@@ -587,14 +742,14 @@ public sealed partial class PopulationSystem
             // The roll runs in a fixed order as for a world without a save and leaves out each roll whose nest the save holds (a saved nest stands at
             // one of its spots, or its marker: a Meitou save writes a rolled nest at the spot it loaded at), until the group has its count. A save
             // holds only the nests made so far (docs/formats/save.md "Nests"), so whichever of them it holds, the others come out as before: a
-            // left-out roll takes no room, a held one is never rolled twice, and the saved nest takes over that roll's key. A roll whose cell has no
-            // dry spot makes nothing, so the rolls go on past the count, up to the original's 10 sector draws a nest (FUN_1408f6350); marker
-            // rolls draw without repeats, one per marker.
+            // left-out roll takes no room, a held one is never rolled twice, and the saved nest takes over that roll's key, whatever group the save
+            // filed it under (Claim). A roll whose cell has no dry spot makes nothing, so the rolls go on past the count, up to the original's 10
+            // sector draws a nest (FUN_1408f6350); marker rolls draw without repeats, one per marker.
             int room = count - mine.Count;
             int rolls = markers is null ? count * NestDraws : count;
             for (int i = 0; i < rolls && room > 0; i++)
             {
-                if (RollNest(g, group, mine, markers, groupKey, i, anyCell: false)) room--;
+                if (RollNest(g, group, markers, groupKey, i, anyCell: false)) room--;
             }
 
             // A nest whose 10 draws found no sector takes a random one of the group, a town's too (FUN_1408f6350's fallback), so a group whose
@@ -604,15 +759,16 @@ public sealed partial class PopulationSystem
 
             for (int i = rolls; i < rolls + count * NestDraws && room > 0; i++)
             {
-                if (RollNest(g, group, mine, markers, groupKey, i, anyCell: true)) room--;
+                if (RollNest(g, group, markers, groupKey, i, anyCell: true)) room--;
             }
         }
 
         /// <summary>
         /// One roll of a group's nest: its spots (a marker, else up to 8 in a random cell that takes a nest, <see cref="CellTakesNest"/>), then a
-        /// saved nest there takes it over, else a town is picked. <paramref name="anyCell"/>: the fallback's roll, which takes any cell.
+        /// saved nest there takes it over (<see cref="Claim"/>), else a town is picked. <paramref name="anyCell"/>: the fallback's roll, which takes
+        /// any cell. Returns whether the roll takes a place of the group's count.
         /// </summary>
-        bool RollNest(int g, BiomeGroupData group, List<Saving.SavedNest> mine, List<TownSite>? markers, ulong groupKey, int i, bool anyCell)
+        bool RollNest(int g, BiomeGroupData group, List<TownSite>? markers, ulong groupKey, int i, bool anyCell)
         {
             ulong key = Rng.Mix(groupKey ^ (ulong)i << 16);
             ulong pick = 0, place = SeedSalts.NestPlace;
@@ -634,8 +790,8 @@ public sealed partial class PopulationSystem
                 for (int t = 0; t < 16 && spots.Count < 8; t++)
                 {
                     var raw = new Vector2(minX + Rng.Float(Place()) * (maxX - minX), minZ + Rng.Float(Place()) * (maxZ - minZ));
-                    var p = PushFromTowns(_data, raw, NestNearShare, NestOtherShare, -1);
-                    if (!InsideNearestTown(_data, p) && !Refused(p)) spots.Add(p);
+                    var p = PushFromTowns(_data, raw, NestNearShare, NestOtherShare, -1, _towns);
+                    if (!InsideNearestTown(_data, p, _towns) && !Refused(p)) spots.Add(p);
                 }
 
                 if (spots.Count == 0) return false;
@@ -644,12 +800,7 @@ public sealed partial class PopulationSystem
             }
 
             float near = markers is not null ? 100 : 1;
-            if (mine.FirstOrDefault(n => spots.Any(s => Vector2.DistanceSquared(s, new Vector2(n.Position.X, n.Position.Z)) < near * near))
-                is { } held)
-            {
-                if (_savedSite.Remove(held, out int at)) _sites[at] = _sites[at] with { Key = key };
-                return false;
-            }
+            if (SavedAt(spots, near) is { } held) return Claim(held, g, key);
 
             // After the save's nest took its roll: that nest is its cell's own town, and may stand in a town's zone.
             if (!anyCell && cell is var (x, z) && !CellTakesNest(x, z)) return false;
@@ -664,10 +815,10 @@ public sealed partial class PopulationSystem
 
         /// <summary>
         /// Whether the original draws a sector for a new nest (<c>FUN_1408f6350</c>, <b>Verified</b>): no town stands in it (the sector flag
-        /// +0x30, <see cref="TownZones"/>) and it has no town of its own (<c>FUN_1408f62e0</c>): the town nearest its centre does not stand in
-        /// it. That town is a placed one or a nest made before, at its first spot (<b>Observed</b>: a nest is a sector's own town,
-        /// docs/game/factions-squads-towns.md). So no nest is made in a town's zones, and a cell gets a second nest only when another town is
-        /// nearer its centre than the first.
+        /// +0x30, <see cref="TownZones(PopulationData, OutpostSpot[])"/>) and it has no town of its own (<c>FUN_1408f62e0</c>): the town nearest its
+        /// centre does not stand in it. That town is a placed one, one the players built or a nest made before, at its first spot
+        /// (<b>Observed</b>: a nest is a sector's own town, docs/game/factions-squads-towns.md). So no nest is made in a town's zones, and a cell
+        /// gets a second nest only when another town is nearer its centre than the first.
         /// </summary>
         bool CellTakesNest(int cx, int cz)
         {
@@ -676,8 +827,8 @@ public sealed partial class PopulationSystem
 
             var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(cx, cz);
             var centre = new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2);
-            var town = NearestTown(_data, centre, out float nearest);
-            ZoneCoordinate? own = town is null ? null : WorldLayout.ZoneOf(town.Position.X, town.Position.Z);
+            var town = NearestTown(_data, centre, _towns, out float nearest);
+            ZoneCoordinate? own = town?.Zone;
             foreach (var s in _sites)
             {
                 if (s.Kind != WildKind.Nest || s.Spots.Count == 0) continue;
@@ -695,16 +846,48 @@ public sealed partial class PopulationSystem
         bool Refused(Vector2 p) => _terrain is not null && _terrain(p.X, p.Y) < SpawnFloor || !_biomes.FileIsPainted(p.X, p.Y);
 
         /// <summary>
-        /// A saved nest added as a site of the group.
+        /// A saved nest added as a site of the group: keyed by <paramref name="rollKey"/>, the roll it takes over, else by its instance until a
+        /// roll takes it over.
         /// </summary>
-        void AddSaved(Saving.SavedNest n, int g)
+        void AddSaved(Saving.SavedNest n, int g, ulong? rollKey = null)
         {
-            _savedSite[n] = _sites.Count;
+            if (rollKey is null) _savedSite[n] = _sites.Count;
+
             var town = TownData.From(_data.Db.Find(n.TownId)!);
             int faction = town.Faction is { } f ? _data.FactionIndex(f) : -1;
             _sites.Add(new WildSite(_sites.Count, WildKind.Nest, WorldLayout.ZoneOf(n.Position.X, n.Position.Z), g, town, faction,
                 [new Vector2(n.Position.X, n.Position.Z)], n.Instance,
-                Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(n.Instance))));
+                rollKey ?? Rng.Mix(SeedSalts.NestLayout ^ Rng.StableHash(n.Instance))));
+        }
+
+        /// <summary>
+        /// The save's nest standing at one of <paramref name="spots"/> (within <paramref name="near"/>), whatever group it is filed under; null
+        /// for none.
+        /// </summary>
+        Saving.SavedNest? SavedAt(List<Vector2> spots, float near) =>
+            _saved.FirstOrDefault(n => spots.Any(s => Vector2.DistanceSquared(s, new Vector2(n.Position.X, n.Position.Z)) < near * near));
+
+        /// <summary>
+        /// The save's nest <paramref name="held"/> takes over roll <paramref name="key"/> of group <paramref name="g"/>; returns whether it takes a
+        /// place of that group's count. A nest stands in the cell its roll drew unless the spot was pushed out of a town, which can carry it into
+        /// another group's cell, the group it is filed under (#2653: the roll missed it and made a twin at every load). Such a nest moves to the
+        /// rolling group and takes its place there; one whose group was laid out already stays a site of that group, which rolled one nest fewer.
+        /// A nest taken over before takes nothing.
+        /// </summary>
+        bool Claim(Saving.SavedNest held, int g, ulong key)
+        {
+            if (!_claimed.Add(held)) return false;
+
+            int filed = _filed[held];
+            if (_savedSite.Remove(held, out int at))
+            {
+                _sites[at] = _sites[at] with { Key = key };
+                return filed != g;
+            }
+
+            _savedOf[filed].Remove(held);
+            AddSaved(held, g, key);
+            return true;
         }
 
         /// <summary>
@@ -804,6 +987,28 @@ public sealed partial class PopulationSystem
     readonly List<BuiltWild> _readyWild = [];
 
     /// <summary>
+    /// Active sites waiting to start a background build, replaced in site order at each population check.
+    /// </summary>
+    readonly Queue<int> _wildStarts = [];
+
+    /// <summary>
+    /// Limit the serial preparation of background builds during overload. A closed gate consumes no budget.
+    /// </summary>
+    void StartWildBuilds(World world)
+    {
+        int remaining = world.ReduceBackgroundWork ? 2 : int.MaxValue;
+        while (remaining > 0 && _wildStarts.TryDequeue(out int i))
+        {
+            var site = _wildSites![i];
+            var state = _wildStates[i];
+            if (!_active.Contains(site.Zone) || state.Status != SiteStatus.Unloaded) continue;
+
+            LoadWild(world, site, state);
+            if (state.Status != SiteStatus.Unloaded) remaining--;
+        }
+    }
+
+    /// <summary>
     /// The wild step: the sites of the active zones load, the loaded ones unload once inactive past <paramref name="grace"/>.
     /// </summary>
     void StepWild(World world, long grace)
@@ -815,12 +1020,17 @@ public sealed partial class PopulationSystem
         foreach (var zone in _active)
             if (_wildByZone.TryGetValue(zone, out var list)) _wildBuffer.AddRange(list);
         _wildBuffer.Sort();
+
+        _wildStarts.Clear();
         foreach (int i in _wildBuffer)
         {
             var state = _wildStates[i];
-            if (state.Status == SiteStatus.Unloaded) LoadWild(world, _wildSites[i], state);
-            else state.UnloadAtTick = -1;
+            if (state.Status != SiteStatus.Unloaded) state.UnloadAtTick = -1;
+            else if (world.ReduceBackgroundWork && _work is not null) _wildStarts.Enqueue(i);
+            else LoadWild(world, _wildSites[i], state);
         }
+
+        StartWildBuilds(world);
 
         _wildBuffer.Clear();
         _wildBuffer.AddRange(_wildLoaded);
@@ -832,7 +1042,8 @@ public sealed partial class PopulationSystem
             if (state.UnloadAtTick < 0) state.UnloadAtTick = world.Tick + grace;
             else if (world.Tick >= state.UnloadAtTick)
             {
-                if (KeepWild) KeepWildSquads(world, i, state);
+                if (KeepWild && _wildSites[i].Kind == WildKind.Sector) KeepSectorSquads(world, i, state);
+                else if (KeepWild) KeepWildSquads(world, i, state);
                 else
                 {
                     KeepOccupiers(world, i, state);
@@ -847,9 +1058,10 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The Meitou <see cref="KeepWild"/> unload: each squad of the site with someone alive keeps its characters (<see cref="StoredSquad"/>), so the
-    /// site makes the same ones, wounds and all, where they stood when it loads again; nothing leaves a nest's pool. Faithful: they are dropped and a
-    /// nest pays for the hurt ones (<c>PayNestDespawn</c>).
+    /// The Meitou <see cref="KeepWild"/> unload: each squad of <paramref name="state"/> with someone alive keeps its characters
+    /// (<see cref="StoredSquad"/>), so the site makes the same ones, wounds and all, where they stood when it loads again; nothing leaves a nest's
+    /// pool, and a sector gives only the squads it has room for (<see cref="KeepSectorSquads"/>). Faithful: they are dropped and a nest pays for
+    /// the hurt ones (<c>PayNestDespawn</c>).
     /// </summary>
     void KeepWildSquads(World world, int site, SiteState state)
     {
@@ -857,13 +1069,17 @@ public sealed partial class PopulationSystem
         foreach (int id in state.Squads)
         {
             if (world.Squads.Find(id) is not { } squad) continue;
+            if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
             var stored = new StoredSquad { Name = squad.Name, Shop = squad.Shop, HomeFilled = squad.HomeFilled,
                 Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi, Memory = Memory?.Take(squad.Id) };
+
+            // An occupier takes up its town by itself (AiSystem.Attach).
+            var stay = Occupying(squad) ? null : Ai.TownStay.Of(squad);
             Store(world, squad, stored);
             world.Squads.Remove(id);
             if (stored.Members.Count == 0) continue;
             (kept ??= []).Add(new KeptWild(stored, squad.TemplateId, squad.Faction, squad.Money, squad.SpawnSize, squad.HomeCentre,
-                squad.HomeRadius, squad.SlaveCreated));
+                squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup, stay));
         }
 
         if (kept is not null) _keptWild[site] = kept;
@@ -876,17 +1092,82 @@ public sealed partial class PopulationSystem
     static bool Occupying(Squad squad) => squad.Ai is { CurrentClass: Ai.PackageClass.OccupyTown };
 
     /// <summary>
-    /// The Faithful unload's exception: the site's occupiers are kept as with <see cref="KeepWild"/> (taken out of <paramref name="state"/>), the
-    /// rest left to be dropped.
+    /// Whether a code mod's veto keeps <paramref name="squad"/>, a wild squad about to leave the world unkept
+    /// (<see cref="Bodies.RemovalKind.WildSquadDropped"/>): asked member by member, living or dead while in the world, until one is kept, and not
+    /// while nobody in it lives (such a squad leaves all the same, as one kept would). Serial.
+    /// </summary>
+    static bool VetoKeeps(World world, Squad squad)
+    {
+        var vetoes = world.RemovalVetoes;
+        if (!vetoes.Active || !squad.Members.Any(m => Living(world, m))) return false;
+
+        var table = world.Characters;
+        foreach (var m in squad.Members)
+        {
+            if (table.TryResolveNext(m, out _) && vetoes.Keeps(world, m, Bodies.RemovalKind.WildSquadDropped))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The same for a kept wild squad, out of the world already: asked once, by its characters (<see cref="Bodies.RemovalAsk.Stored"/>).
+    /// </summary>
+    static bool VetoKeeps(World world, StoredSquad stored) => world.RemovalVetoes.KeepsStored(world, stored, Bodies.RemovalKind.WildSquadDropped);
+
+    /// <summary>
+    /// The Faithful unload's exception: the site's occupiers, and the squads a code mod's veto keeps (<see cref="VetoKeeps(World, Squad)"/>) with
+    /// the slave squads that obey those, slaves of slaves too, are kept as with <see cref="KeepWild"/> (taken out of <paramref name="state"/>), the
+    /// rest left to be dropped. A slave squad of the site follows its master, as a refile's do (<c>RefileSlaves</c>), and is asked for itself only
+    /// when its master is not kept by a veto.
     /// </summary>
     void KeepOccupiers(World world, int site, SiteState state)
     {
-        SiteState? occupiers = null;
+        var kept = new SiteState();
         foreach (int id in state.Squads)
-            if (world.Squads.Find(id) is { } squad && Occupying(squad)) (occupiers ??= new SiteState()).Squads.Add(id);
-        if (occupiers is null) return;
-        foreach (int id in occupiers.Squads) state.Squads.Remove(id);
-        KeepAlso(world, site, occupiers);
+            if (world.Squads.Find(id) is { } squad && Occupying(squad)) kept.Squads.Add(id);
+        if (world.RemovalVetoes.Active) KeepVetoed(world, state, kept);
+        KeepChosen(world, site, state, kept);
+    }
+
+    /// <summary>
+    /// Takes the squads of <paramref name="kept"/> out of <paramref name="state"/>, the unloading site's, and keeps them.
+    /// </summary>
+    void KeepChosen(World world, int site, SiteState state, SiteState kept)
+    {
+        if (kept.Squads.Count == 0) return;
+
+        foreach (int id in kept.Squads) state.Squads.Remove(id);
+        KeepAlso(world, site, kept);
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="kept"/> the squads of <paramref name="state"/> a veto keeps: first those that obey no squad of the site, then the
+    /// slave squads, masters before their own slaves: each kept unasked with a master kept so, else asked for itself.
+    /// </summary>
+    static void KeepVetoed(World world, SiteState state, SiteState kept)
+    {
+        var vetoed = new List<int>();
+        var slaves = new List<Squad>();
+        foreach (int id in state.Squads)
+        {
+            if (kept.Squads.Contains(id) || world.Squads.Find(id) is not { } squad) continue;
+
+            if (state.Squads.Exists(m => m != id && ObeysMaster(world, squad, m))) slaves.Add(squad);
+            else if (VetoKeeps(world, squad)) vetoed.Add(id);
+        }
+
+        while (slaves.Count > 0)
+        {
+            // One whose master's turn is over; the first when they all wait for one another.
+            int next = Math.Max(0, slaves.FindIndex(s => !slaves.Exists(m => m != s && ObeysMaster(world, s, m.Id))));
+            var squad = slaves[next];
+            slaves.RemoveAt(next);
+            if (vetoed.Exists(m => ObeysMaster(world, squad, m)) || VetoKeeps(world, squad)) vetoed.Add(squad.Id);
+        }
+
+        kept.Squads.AddRange(vetoed);
     }
 
     /// <summary>
@@ -906,7 +1187,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SpawnKeptWild(World world, int site, SiteState state)
     {
-        if (!_keptWild.Remove(site, out var kept)) return;
+        if (!_keptWild.TryGetValue(site, out var kept)) return;
         foreach (var k in kept)
         {
             if (OffscreenHealing) RecoverStored(world, k.Stored);
@@ -916,10 +1197,15 @@ public sealed partial class PopulationSystem
 
             squad.Money = k.Money;
             squad.SlaveCreated = k.SlaveCreated;
+            squad.PatrolGroup = k.PatrolGroup;
+            if (k.Stay is { } stay) (squad.StayTown, squad.StaySince) = stay;
             state.Squads.Add(squad.Id);
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
             setup.Complete();
         }
+
+        // Only now: slaves still to come are told the squad their master came back as (RepointSlaves).
+        _keptWild.Remove(site);
     }
 
     /// <summary>
@@ -936,6 +1222,7 @@ public sealed partial class PopulationSystem
         var walk = world.Walkability;
         var regions = RegionsOf(world);
         var players = PlayerSpots(world);
+        var side = SideOf(world);
         var hold = HoldOf(world, site.Index);
         if (site.Kind == WildKind.Nest)
         {
@@ -947,9 +1234,11 @@ public sealed partial class PopulationSystem
             int cap = pools.Ded ? 0 : (int)MathF.Floor(pools.Roaming.Current);
             var counts = new int[site.Nest!.RoamingSquads.Count];
             for (int i = 0; hold is not null && i < counts.Length; i++) counts[i] = hold.Templates.GetValueOrDefault(site.Nest.RoamingSquads[i].Id);
+            var customizers = CustomizersOf(world);
+            long tick = world.Tick;
             var budget = new NestBudget(cap, (hold?.Members ?? 0) + remade, counts, 0, 64, 64, Guard: true);
-            if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget));
-            else _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, players, budget)));
+            if (_work is null) SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick));
+            else _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, players, budget, customizers, tick)));
             return;
         }
 
@@ -959,8 +1248,18 @@ public sealed partial class PopulationSystem
         state.Planned = Math.Max(0, Math.Min(share, held + room) - held);
 
         var worldShare = WorldShareOf(world);
-        if (_work is null) SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room));
-        else _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, hold, worldShare, room: room)));
+        var sectorCustomizers = CustomizersOf(world);
+        long sectorTick = world.Tick;
+        if (_work is null)
+        {
+            SpawnWild(world, BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare, room: room,
+                customizers: sectorCustomizers, tick: sectorTick));
+        }
+        else
+        {
+            _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare, room: room,
+                customizers: sectorCustomizers, tick: sectorTick)));
+        }
     }
 
     /// <summary>
@@ -971,6 +1270,17 @@ public sealed partial class PopulationSystem
     /// </summary>
     int IslandRoom(World world)
     {
+        var occupied = new Dictionary<int, int>();
+        if (world.Saved is not null)
+        {
+            foreach (var p in world.Platoons.All)
+            {
+                if (p.Saved is not { Wild: not null } sp || !_wildLoaded.Contains(sp.WildSite)) continue;
+                if (_wildSites![sp.WildSite].Kind != WildKind.Sector) continue;
+                if (HeldMembers(world, p, sp) > 0) occupied[sp.WildSite] = occupied.GetValueOrDefault(sp.WildSite) + 1;
+            }
+        }
+
         float target = 0, load = 0;
         foreach (int i in _wildLoaded)
         {
@@ -979,7 +1289,11 @@ public sealed partial class PopulationSystem
 
             var state = _wildStates[i];
             target += MathF.Max(0, _settings.PopulationMultiplier * _data.Biomes!.Groups[sector.Group].HomelessSpawnAmount);
-            load += state.Planned + state.Squads.Count(id => world.Squads.Find(id) is not null) + (HoldOf(world, i)?.Squads ?? 0);
+            int squads = state.Planned + KeptWildOf(i).Count + occupied.GetValueOrDefault(i);
+            foreach (var id in state.Squads)
+                if (world.Squads.Find(id) is not null) squads++;
+
+            load += squads;
         }
 
         return (int)MathF.Max(0, MathF.Ceiling(target - load - 1e-4f));
@@ -1008,8 +1322,10 @@ public sealed partial class PopulationSystem
     /// </summary>
     bool DrainWild(World world)
     {
+        int waiting = _readyWild.Count;
         while (_builtWild.TryDequeue(out var queued)) _readyWild.Add(queued);
-        _readyWild.Sort(static (a, b) => a.Site.CompareTo(b.Site));
+        if (_readyWild.Count != waiting) _readyWild.Sort(static (a, b) => a.Site.CompareTo(b.Site));
+
         while (true)
         {
             if (_spawningWild is null)
@@ -1183,33 +1499,34 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether a squad template exists, is a template and its world states pass now.
     /// </summary>
-    bool TemplateUsable(string id) =>
+    internal bool TemplateUsable(string id) =>
         _data.Db.Find(id) is { } r && SquadFactory.IsTemplate(r)
             && SquadTemplate.From(r).WorldState.All(w => IWorldStates.Passes(States, _data.Db, w.Id, w.V0));
 
     /// <summary>
     /// A sector's squads as it loads, or with <paramref name="topUp"/> ≥ 0 the one squad of the area tick's refill number <paramref name="topUp"/>
-    /// (<c>PopulationHomeless.cs</c>).
+    /// (<c>PopulationHomeless.cs</c>). The towns the players built (<paramref name="side"/>) count among the towns as the placed ones do.
     /// </summary>
-    BuiltWild BuildSector(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players, WildHold? hold,
-        WorldShare worldShare, int topUp = -1, int room = int.MaxValue)
+    BuiltWild BuildSector(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players,
+        PlayerSide side, WildHold? hold, WorldShare worldShare, int topUp = -1, int room = int.MaxValue, SpawnCustomizers? customizers = null,
+        long tick = 0)
     {
         var squads = new List<BuiltSquad>();
         var group = _data.Biomes!.Groups[site.Group];
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(site.Zone.X, site.Zone.Y);
         var centre = new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2);
 
-        // A sector whose nearest town is the player's makes nothing (6.2).
-        if (NearestTown(centre, out _) is { } nearest && _data.PlayerFaction >= 0 && _data.FactionOfSite(nearest.Index) == _data.PlayerFaction)
+        // A sector whose nearest town is a player's, a placed town or one a player built, makes nothing (6.2).
+        if (NearestTown(_data, centre, side.Towns, out _) is { } nearest && side.IsPlayer(nearest.Faction))
             return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
 
         // A sector a town stands in is never drawn by the area tick (Town::setup's flag +0x30, FUN_1408f9240), so its load-time fill makes none
         // either (#1311: Outlaw Farmers made in a United Cities town's own sector).
-        if (TownZones(_data).Contains(site.Zone)) return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
+        if (side.TownZones.Contains(site.Zone)) return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
 
         // A sector whose own town is a nest with roaming squads makes none of the biome's: the original's maker then draws from the nest's
         // pool within its free budget (docs/game/factions-squads-towns.md "Homeless squads"), which Meitou leaves to the nest's own site.
-        if (OwnNest(site, centre) is { RoamingSquads.Count: > 0 })
+        if (OwnNest(site, centre, side.Towns) is { RoamingSquads.Count: > 0 })
             return new BuiltWild(site.Index, loadId, centre, squads, TopUp: topUp >= 0);
 
         int n = HomelessCount(group, _settings.PopulationMultiplier);
@@ -1233,9 +1550,10 @@ public sealed partial class PopulationSystem
             counts[e]++;
             var template = SquadTemplate.From(_data.Db.Find(group.HomelessSpawns[e].Id)!);
             int faction = _data.SpawnFactionOf(template);
-            if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, players, spawn: true) is not { } spot) continue;
+            if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, players, side.Towns, spawn: true) is not { } spot) continue;
             var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
-            if (BuildOne(template, faction, owner, key, seed, spot) is { } one) squads.Add(one with { Grounded = true });
+            if (BuildOne(template, faction, owner, key, seed, spot, customizers: customizers, tick: tick) is { } one)
+                squads.Add(one with { Grounded = true });
         }
 
         return topUp >= 0
@@ -1255,18 +1573,13 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The placed town nearest <paramref name="p"/> (no nest markers, points of interest or null towns), with its distance.
-    /// </summary>
-    TownSite? NearestTown(Vector2 p, out float distance) => NearestTown(_data, p, out distance);
-
-    /// <summary>
     /// The nest that is a sector's own town (<c>FUN_1408f62e0</c>: the town nearest the sector's centre, when it stands in the sector): the nearest
     /// nest site when no level-data town is nearer and it stands in the sector, or the nearest level-data town when it is a nest standing in the
     /// sector, else null. A rolled nest counts at its first spot (it settles among its spots as it loads).
     /// </summary>
-    TownData? OwnNest(WildSite sector, Vector2 centre)
+    TownData? OwnNest(WildSite sector, Vector2 centre, OutpostSpot[] towns)
     {
-        var town = NearestTown(centre, out float nearest);
+        var town = NearestTown(_data, centre, towns, out float nearest);
         WildSite? own = null;
         foreach (var s in _wildSites!)
         {
@@ -1276,7 +1589,48 @@ public sealed partial class PopulationSystem
         }
 
         if (own is not null) return own.Zone == sector.Zone ? own.Nest : null;
-        return town is { Town.Type: TownType.Nest } && town.Zone == sector.Zone ? town.Town : null;
+        return town is { Site: { Town.Type: TownType.Nest } nest } && nest.Zone == sector.Zone ? nest.Town : null;
+    }
+
+    /// <summary>
+    /// A town as the wild rules see it: a placed town (<see cref="Site"/>) or one a player built (<see cref="Number"/>, no site), with its owner.
+    /// </summary>
+    readonly record struct WildTown(Vector3 Position, float Radius, int Faction, ZoneCoordinate Zone, TownSite? Site, int Number)
+    {
+        /// <summary>
+        /// Its place on the ground plane.
+        /// </summary>
+        public Vector2 Centre => new(Position.X, Position.Z);
+
+        /// <summary>
+        /// A placed town: its <c>getRadius</c> (<see cref="TownData.Radius"/>) and owner.
+        /// </summary>
+        public static WildTown Of(PopulationData data, TownSite site) =>
+            new(site.Position, site.Town.Radius, data.FactionOfSite(site.Index), site.Zone, site, 0);
+
+        /// <summary>
+        /// A town a player built, at the zone of its position.
+        /// </summary>
+        public static WildTown Of(OutpostSpot o) =>
+            new(o.Position, o.Radius, o.Owner, WorldLayout.ZoneOf(o.Position.X, o.Position.Z), null, o.Number);
+    }
+
+    /// <summary>
+    /// The town nearest <paramref name="p"/> in the original's one town list (<c>FUN_140927f10</c> with type filter 10, <b>Verified</b>): the placed
+    /// town <see cref="NearestTown(PopulationData, Vector2, out float)"/> finds, or one of <paramref name="towns"/> (built by players) nearer than
+    /// it, with its distance; null when there is none.
+    /// </summary>
+    static WildTown? NearestTown(PopulationData data, Vector2 p, OutpostSpot[] towns, out float distance)
+    {
+        var site = NearestTown(data, p, out distance);
+        WildTown? best = site is null ? null : WildTown.Of(data, site);
+        foreach (var o in towns)
+        {
+            float d = Vector2.Distance(p, o.Centre);
+            if (d < distance) (best, distance) = (WildTown.Of(o), d);
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -1301,21 +1655,22 @@ public sealed partial class PopulationSystem
     /// The spot of a homeless squad (6.2, <c>FUN_1408f50d0</c>): 40 seeded tries of a point of the sector, pushed out of towns and away from the
     /// player, walkable and not <see cref="SpotRefused"/>. <paramref name="spawn"/>: the maker's call (<c>FUN_1408f8060</c>: camera flag 1, out of
     /// the nearest town's 2 x radius and another faction's 1 x), which also refuses a point inside its nearest town (<see cref="InsideNearestTown"/>);
-    /// else the patrol's (<c>FUN_1408fc730</c>: flag 0, factors 1 and 1, faction none, so every town with a faction pushes; <b>Verified</b>).
+    /// else the patrol's (<c>FUN_1408fc730</c>: flag 0, factors 1 and 1, faction none, so every town with a faction pushes; <b>Verified</b>). The
+    /// towns the players built (<paramref name="towns"/>) push and refuse as the placed towns do.
     /// </summary>
     Vector2? PlaceInSector(float minX, float minZ, float maxX, float maxZ, int faction, ulong seed, ulong key, IWalkability walk,
-        Locks.IGateRegions? regions, Vector2[] players, bool spawn)
+        Locks.IGateRegions? regions, Vector2[] players, OutpostSpot[] towns, bool spawn)
     {
         for (int t = 0; t < 40; t++)
         {
             ulong roll = Rng.Hash(seed, key, RngPurpose.Spawn, SeedSalts.WildPlace + (ulong)t);
             var p = new Vector2(minX + Rng.Float(roll) * (maxX - minX), minZ + Rng.Float(Rng.Mix(roll)) * (maxZ - minZ));
-            p = PushFromTowns(_data, p, spawn ? 2 : 1, 1, faction);
+            p = PushFromTowns(_data, p, spawn ? 2 : 1, 1, faction, towns);
 
             bool tooClose = false;
             foreach (var at in players)
                 if (Vector2.DistanceSquared(at, p) < _settings.HomelessPlayerDistance * _settings.HomelessPlayerDistance) { tooClose = true; break; }
-            if (tooClose || (spawn && InsideNearestTown(_data, p)) || SpotGround(p, walk, regions) is null) continue;
+            if (tooClose || (spawn && InsideNearestTown(_data, p, towns)) || SpotGround(p, walk, regions) is null) continue;
             return p;
         }
 
@@ -1325,9 +1680,10 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether a point stands within the radius of the placed town nearest it, unless that town is Ruins (<c>FUN_1408f50d0</c>'s last test with
     /// <c>FUN_140927f10</c> and <c>FUN_140926d50</c> x 1, <b>Verified</b>): a point the push left inside another town is refused. The finder skips nest
-    /// markers; a null town has radius 0 and holds nothing.
+    /// markers; a null town has radius 0 and holds nothing. The list holds the towns the players built (<paramref name="towns"/>) too: outposts,
+    /// never ruins.
     /// </summary>
-    static bool InsideNearestTown(PopulationData data, Vector2 p)
+    static bool InsideNearestTown(PopulationData data, Vector2 p, OutpostSpot[] towns)
     {
         TownSite? nearest = null;
         float best = float.MaxValue;
@@ -1338,8 +1694,14 @@ public sealed partial class PopulationSystem
             if (d < best) (nearest, best) = (s, d);
         }
 
-        if (nearest is null || nearest.Town.Type == TownType.Ruins) return false;
-        return best < nearest.Town.Radius * nearest.Town.Radius;
+        float radius = nearest is null || nearest.Town.Type == TownType.Ruins ? 0 : nearest.Town.Radius;
+        foreach (var o in towns)
+        {
+            float d = Vector2.DistanceSquared(p, o.Centre);
+            if (d < best) (best, radius) = (d, o.Radius);
+        }
+
+        return best < radius * radius;
     }
 
     /// <summary>
@@ -1378,29 +1740,32 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The spot finder's push (<c>FUN_1408f50d0</c>): out of the nearest town's radius x <paramref name="nearShare"/>, then out of each town of a
-    /// faction other than <paramref name="faction"/> (-1: none, so every town with a faction) to its radius x <paramref name="otherShare"/>.
+    /// faction other than <paramref name="faction"/> (-1: none, so every town with a faction) to its radius x <paramref name="otherShare"/>. The
+    /// towns are the placed ones and those the players built (<paramref name="towns"/>), as the original's one list holds both.
     /// </summary>
-    static Vector2 PushFromTowns(PopulationData data, Vector2 p, float nearShare, float otherShare, int faction)
+    static Vector2 PushFromTowns(PopulationData data, Vector2 p, float nearShare, float otherShare, int faction, OutpostSpot[] towns)
     {
-        if (NearestTown(data, p, out _) is { } nearest) p = PushOut(p, nearest, nearShare);
+        if (NearestTown(data, p, towns, out _) is { } nearest) p = PushOut(p, nearest.Centre, nearest.Radius, nearShare);
         foreach (var s in data.Sites)
         {
             if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null) continue;
-            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, s, otherShare);
+            if (data.FactionOfSite(s.Index) != faction) p = PushOut(p, new Vector2(s.Position.X, s.Position.Z), s.Town.Radius, otherShare);
         }
 
+        foreach (var o in towns)
+            if (o.Owner != faction) p = PushOut(p, o.Centre, o.Radius, otherShare);
         return p;
     }
 
     /// <summary>
-    /// Pushes <paramref name="p"/> out of the town's radius times <paramref name="share"/> (a point at the centre goes +X). The radius is the town's
-    /// <c>getRadius</c> (vfunc 0x2a0, <see cref="TownData.Radius"/>; <b>Verified</b>, <c>FUN_1408f50d0</c>), not its <c>size radius</c> (#1311: a
-    /// United Cities town's small one let Outlaw Farmers spawn in its streets).
+    /// Pushes <paramref name="p"/> out of the town at <paramref name="c"/> to its <paramref name="radius"/> times <paramref name="share"/> (a point
+    /// at the centre goes +X). The radius is the town's <c>getRadius</c> (vfunc 0x2a0, <see cref="TownData.Radius"/>, a player town's
+    /// <see cref="Construction.PlayerTown.Radius"/>; <b>Verified</b>, <c>FUN_1408f50d0</c>), not its <c>size radius</c> (#1311: a United Cities
+    /// town's small one let Outlaw Farmers spawn in its streets).
     /// </summary>
-    static Vector2 PushOut(Vector2 p, TownSite town, float share)
+    static Vector2 PushOut(Vector2 p, Vector2 c, float radius, float share)
     {
-        var c = new Vector2(town.Position.X, town.Position.Z);
-        float r = town.Town.Radius * share;
+        float r = radius * share;
         var d = p - c;
         float len = d.Length();
         if (len >= r || r <= 0) return p;
@@ -1411,7 +1776,8 @@ public sealed partial class PopulationSystem
     /// Builds a nest's roaming squads as it loads: its centre (the budget's, else its first walkable spot not inside town walls) and the squads its
     /// pool lacks.
     /// </summary>
-    BuiltWild BuildNest(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players, NestBudget budget)
+    BuiltWild BuildNest(WildSite site, long loadId, ulong seed, IWalkability walk, Locks.IGateRegions? regions, Vector2[] players, NestBudget budget,
+        SpawnCustomizers? customizers = null, long tick = 0)
     {
         var squads = new List<BuiltSquad>();
         var nest = site.Nest!;
@@ -1476,7 +1842,8 @@ public sealed partial class PopulationSystem
             }
 
             if (spot is null) continue;
-            if (BuildOne(template, faction, faction >= 0 ? _data.FactionRecord(faction) : null, key, seed, spot.Value) is not { } one) continue;
+            var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
+            if (BuildOne(template, faction, owner, key, seed, spot.Value, customizers: customizers, tick: tick) is not { } one) continue;
             squads.Add(one with { Grounded = true });
             members += one.Plan.TotalMembers;
         }

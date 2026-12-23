@@ -49,6 +49,11 @@ public sealed class AnimationClip(string name, float length, BoneTrack?[] tracks
     /// The track of each bone handle; null where the animation does not move the bone.
     /// </summary>
     public readonly BoneTrack?[] Tracks = tracks;
+
+    /// <summary>
+    /// The tracks as posing reads them.
+    /// </summary>
+    internal readonly ClipKeys Keys = new(tracks);
 }
 
 /// <summary>
@@ -83,12 +88,29 @@ public sealed class LayerDef(AnimationClip clip, bool[]? excluded, int[] overrid
     /// the rest.
     /// </summary>
     public readonly int RootMotionBone = rootMotionBone;
+
+    /// <summary>
+    /// The lanes of the clip's rows the layer moves (<see cref="ClipKeys.LanesWithout"/>).
+    /// </summary>
+    internal readonly int[] Moved = clip.Keys.LanesWithout(excluded);
+
+    /// <summary>
+    /// The handles of <see cref="Override"/> that the layer moves, each once.
+    /// </summary>
+    internal readonly int[] Pulled = [.. overrides.Distinct().Intersect(clip.Keys.Bones).Where(h => excluded is null || !excluded[h])];
 }
 
 /// <summary>
-/// One animation of a pose: its definition, the time in seconds (looped over the length) and the blend weight.
+/// One animation of a pose: its definition, the time in seconds and the blend weight.
 /// </summary>
-public readonly record struct ActiveLayer(LayerDef Def, float Time, float Weight);
+public readonly record struct ActiveLayer(LayerDef Def, float Time, float Weight)
+{
+    /// <summary>
+    /// Whether <see cref="Time"/> wraps modulo the clip length (true, looping) or clamps to <c>0..length</c> (false, one-shot), matching Ogre's
+    /// <c>AnimationState::setTimePosition</c>.
+    /// </summary>
+    public bool Loops { get; init; } = true;
+}
 
 /// <summary>
 /// Bone transforms in model space (the skeleton's own space, before the character's placement) that replace the animated ones when posing
@@ -173,6 +195,17 @@ public sealed class SkeletonRig
     public readonly int[] Parent;
 
     /// <summary>
+    /// The binding rotation and position of each handle relative to its parent, in <see cref="BoneLanes"/>: where posing starts. Handles no bone uses
+    /// are neutral.
+    /// </summary>
+    internal readonly float[] LocalRest;
+
+    /// <summary>
+    /// The binding scale of each handle (see <see cref="LocalRest"/>).
+    /// </summary>
+    internal readonly Vector3[] LocalScale;
+
+    /// <summary>
     /// The blend mode the file stores (average in every base-game file). Kenshi switches every character's skeleton instance to cumulative when it
     /// attaches its animation controller (docs/formats/ogre-skeleton.md, <b>Verified</b>), so posing never uses it.
     /// </summary>
@@ -184,14 +217,53 @@ public sealed class SkeletonRig
     readonly Dictionary<string, int> _handles = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The compiled clips by name (case-insensitive), null for a name no source has.
+    /// A compiled clip together with whether Kenshi's startup preprocessing applies to its source skeleton (<c>ANIMATION_FILE.preprocess</c>, true
+    /// for base skeletons).
     /// </summary>
-    readonly ConcurrentDictionary<string, AnimationClip?> _clips = new(StringComparer.OrdinalIgnoreCase);
+    readonly record struct ResolvedClip(AnimationClip Clip, bool Preprocess);
 
     /// <summary>
-    /// The layer definitions by name (animal layers under a <c>\u0001</c> prefix), null for a name without a clip.
+    /// What a key of <see cref="_layers"/> names: a humanoid animation, an animal's, or an exact record.
     /// </summary>
-    readonly ConcurrentDictionary<string, LayerDef?> _layers = new(StringComparer.OrdinalIgnoreCase);
+    enum LayerKey : byte
+    {
+        Name,
+        Animal,
+        Record,
+    }
+
+    /// <summary>
+    /// The keys of <see cref="_layers"/>, their text case-insensitive.
+    /// </summary>
+    sealed class LayerKeys : IEqualityComparer<(string Key, LayerKey Kind)>
+    {
+        /// <summary>
+        /// The one comparer.
+        /// </summary>
+        public static readonly LayerKeys Instance = new();
+
+        /// <summary>
+        /// Whether both name the same layer.
+        /// </summary>
+        public bool Equals((string Key, LayerKey Kind) a, (string Key, LayerKey Kind) b) =>
+            a.Kind == b.Kind && string.Equals(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The hash of the text without its case, and of the kind.
+        /// </summary>
+        public int GetHashCode((string Key, LayerKey Kind) key) =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(key.Key), key.Kind);
+    }
+
+    /// <summary>
+    /// The compiled clips by name (case-insensitive), null for a name no source has.
+    /// </summary>
+    readonly ConcurrentDictionary<string, ResolvedClip?> _clips = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The layer definitions by name or record id, null for one without a clip.
+    /// </summary>
+    readonly ConcurrentDictionary<(string Key, LayerKey Kind), LayerDef?> _layers = new(LayerKeys.Instance);
 
     /// <summary>
     /// The binding pose in model space, with neutral shape: what the skin matrices are relative to (Ogre's <c>OldBone::_getOffsetTransform</c>).
@@ -221,6 +293,12 @@ public sealed class SkeletonRig
     readonly IReadOnlyList<Lazy<OgreSkeleton?>> _linked;
 
     /// <summary>
+    /// Per entry of <see cref="_linked"/>: whether startup track preprocessing runs on that skeleton (<c>ANIMATION_FILE.preprocess</c>); null means
+    /// true for all entries.
+    /// </summary>
+    readonly bool[]? _linkedPreprocess;
+
+    /// <summary>
     /// Reads the skeleton a skeleton file's own animation link names (null: not in the install), for the clips the skeleton lacks.
     /// </summary>
     readonly Func<string, OgreSkeleton?>? _linkSource;
@@ -248,9 +326,19 @@ public sealed class SkeletonRig
     /// handle, and from the skeleton itself only when none does.</param>
     /// <param name="linkSource">Reads a skeleton that a skeleton file's own animation link names; null follows no such link.</param>
     public SkeletonRig(OgreSkeleton skeleton, IReadOnlyList<Lazy<OgreSkeleton?>>? linked = null, Func<string, OgreSkeleton?>? linkSource = null)
+        : this(skeleton, linked, null, linkSource)
+    {
+    }
+
+    /// <summary>
+    /// A rig of <paramref name="skeleton"/> with per-source <c>preprocess</c> flags for <paramref name="linked"/>.
+    /// </summary>
+    internal SkeletonRig(OgreSkeleton skeleton, IReadOnlyList<Lazy<OgreSkeleton?>>? linked, bool[]? linkedPreprocess,
+        Func<string, OgreSkeleton?>? linkSource = null)
     {
         Skeleton = skeleton;
         this._linked = linked ?? [];
+        _linkedPreprocess = linkedPreprocess;
         _linkSource = linkSource;
         BoneCount = skeleton.Bones.Count == 0 ? 0 : skeleton.Bones.Max(b => b.Handle) + 1;
         ByHandle = new OgreBone?[BoneCount];
@@ -275,6 +363,17 @@ public sealed class SkeletonRig
         foreach (var b in skeleton.Bones) Place(b);
         Order = [.. sorted];
         AverageBlend = skeleton.BlendMode == OgreSkeletonBlendMode.Average;
+
+        LocalRest = new float[BoneLanes.SizeOf(BoneCount)];
+        BoneLanes.Clear(LocalRest);
+        for (int h = 0; h < BoneCount; h++)
+        {
+            if (ByHandle[h] is not { } bone) continue;
+            BoneLanes.SetRotation(LocalRest, h, bone.Orientation);
+            BoneLanes.SetPosition(LocalRest, h, bone.Position);
+        }
+
+        LocalScale = [.. ByHandle.Select(b => b?.Scale ?? Vector3.One)];
 
         // The binding pose: derived transforms of the rest pose with neutral shape.
         var scratch = new PoseScratch(this);
@@ -321,7 +420,7 @@ public sealed class SkeletonRig
         skeleton.Animations.AddRange(Skeleton.Animations);
         skeleton.AnimationLinks.AddRange(Skeleton.AnimationLinks);
 
-        return new SkeletonRig(skeleton, _linked, _linkSource);
+        return new SkeletonRig(skeleton, _linked, _linkedPreprocess, _linkSource);
     }
 
     /// <summary>
@@ -380,12 +479,17 @@ public sealed class SkeletonRig
     /// file's animation links reach (null: none has it). A mod's animation file so replaces a base clip of the same name (docs/animation.md,
     /// "Animation files").
     /// </summary>
-    public AnimationClip? Clip(string name)
+    public AnimationClip? Clip(string name) => ResolveClip(name)?.Clip;
+
+    /// <summary>
+    /// Resolves and caches <paramref name="name"/> together with whether its source skeleton is preprocessed.
+    /// </summary>
+    ResolvedClip? ResolveClip(string name)
     {
         if (_clips.TryGetValue(name, out var cached)) return cached;
 
-        var animation = FindLinked(name) ?? FindOwn(Skeleton, name, 0);
-        return _clips[name] = animation is null ? null : Compile(animation);
+        var found = FindLinked(name) ?? (FindOwn(Skeleton, name, 0) is { } own ? (own, true) : ((OgreAnimation, bool)?)null);
+        return _clips[name] = found is { } f ? new ResolvedClip(Compile(f.Item1), f.Item2) : null;
     }
 
     /// <summary>
@@ -404,12 +508,15 @@ public sealed class SkeletonRig
     }
 
     /// <summary>
-    /// The animation called <paramref name="name"/> of the first linked source that has it, or null.
+    /// The animation called <paramref name="name"/> of the first linked source that has it, with that source's <c>preprocess</c> flag, or null.
     /// </summary>
-    OgreAnimation? FindLinked(string name)
+    (OgreAnimation Animation, bool Preprocess)? FindLinked(string name)
     {
-        foreach (var linked in _linked)
-            if (linked.Value is { } source && Find(source, name) is { } animation) return animation;
+        for (int i = 0; i < _linked.Count; i++)
+        {
+            if (_linked[i].Value is { } source && Find(source, name) is { } animation)
+                return (animation, _linkedPreprocess is null || i >= _linkedPreprocess.Length || _linkedPreprocess[i]);
+        }
 
         return null;
     }
@@ -438,41 +545,54 @@ public sealed class SkeletonRig
 
     /// <summary>
     /// The layer for an ANIMATION record name or an Ogre animation name, with that record's deleted tracks and override bones
-    /// (<see cref="AnimationMask.Find"/>), cached; null when the skeleton has no such animation.
+    /// (<see cref="AnimationMask.Find(GameDatabase?, string)"/>), cached; null when the skeleton has no such animation.
     /// </summary>
     /// <param name="animal">The rig of an animal: <paramref name="name"/> is a creature technique's record name or a clip of its own skeleton, never
     /// a humanoid ANIMATION (whose masks, <c>delete tail</c> above all, would hit the animal's like-named bones); ANIMAL_ANIMATION records are not
     /// preprocessed, so a clip plays whole.</param>
-    public LayerDef? Layer(GameDatabase? db, string name, bool animal = false)
+    public LayerDef? Layer(GameDatabase? db, string name, bool animal = false) => Layer(db, name, null, animal);
+
+    /// <summary>
+    /// The layer for an ANIMATION or COMBAT_TECHNIQUE record, preferring the exact record identified by <paramref name="recordId"/> when supplied.
+    /// </summary>
+    public LayerDef? Layer(GameDatabase? db, string name, string? recordId, bool animal = false)
     {
-        if (_layers.TryGetValue(animal ? "\u0001" + name : name, out var cached)) return cached;
-        var def = Build(db, name, animal);
-        _layers[animal ? "\u0001" + name : name] = def;
+        var key = animal ? (name, LayerKey.Animal) : string.IsNullOrEmpty(recordId) ? (name, LayerKey.Name) : (recordId, LayerKey.Record);
+        if (_layers.TryGetValue(key, out var cached)) return cached;
+
+        var def = Build(db, name, recordId, animal);
+        _layers[key] = def;
         return def;
     }
 
     /// <summary>
     /// The layer of <paramref name="name"/>: the record's mask (a creature technique's or a plain one for an animal), its clip, deleted tracks,
-    /// override bones and root-motion bone; null when no clip is found.
+    /// override bones and root-motion bone; null when no clip is found. Clips from an ANIMATION_FILE with <c>preprocess</c> false skip track
+    /// deletion and override marking, matching Kenshi's startup pass (<c>kenshi_x64.exe @ 0x1408725d3</c>).
     /// </summary>
-    LayerDef? Build(GameDatabase? db, string name, bool animal)
+    LayerDef? Build(GameDatabase? db, string name, string? recordId, bool animal)
     {
-        var mask = !animal ? AnimationMask.Find(db, name)
+        var mask = !animal ? AnimationMask.Find(db, name, recordId)
             : db?.OfType(Fcs.FcsRecordType.CombatTechnique).FirstOrDefault(r => r.BaseName == name) is { } technique
                     ? AnimationMask.FromTechnique(technique)
             : AnimationMask.Plain(name);
-        var clip = Clip(mask.AnimationName) ?? Clip(name);
-        LayerDef? def = null;
-        if (clip is not null)
+        var resolved = ResolveClip(mask.AnimationName) ?? ResolveClip(name);
+        if (resolved is not { } entry) return null;
+
+        var clip = entry.Clip;
+        bool[]? excluded = null;
+        int[] overrides = [];
+        if (entry.Preprocess)
         {
-            bool[]? excluded = null;
             foreach (var bone in mask.DeletedBones)
                 if (Handle(bone) is { } h) (excluded ??= new bool[BoneCount])[h] = true;
-            int[] overrides = [.. mask.OverrideBones.Select(Handle).OfType<int>()];
-            def = new LayerDef(clip, excluded, overrides, mask.RecordName is { } r && r != clip.Name ? $"{r} ({clip.Name})" : clip.Name,
-                mask.Relocates && Handle("Bip01") is { } root ? root : -1);
+
+            overrides = [.. mask.OverrideBones.Select(Handle).OfType<int>()];
         }
-        return def;
+
+        string label = mask.RecordName is { } r && r != clip.Name ? $"{r} ({clip.Name})" : clip.Name;
+        int rootMotion = mask.Relocates && Handle("Bip01") is { } root ? root : -1;
+        return new LayerDef(clip, excluded, overrides, label, rootMotion);
     }
 
     /// <summary>
@@ -509,14 +629,14 @@ public sealed class PoseScratch
     internal SkeletonRig Rig => _rig;
 
     /// <summary>
-    /// The local position and scale of each bone while posing.
+    /// The local rotation and position of each bone while posing, in <see cref="BoneLanes"/>.
     /// </summary>
-    readonly Vector3[] _pos, _scale;
+    readonly float[] _local;
 
     /// <summary>
-    /// The local rotation of each bone while posing.
+    /// The local scale of each bone while posing.
     /// </summary>
-    readonly Quaternion[] _rot;
+    readonly Vector3[] _scale;
 
     /// <summary>
     /// The posed model-space position and scale of each bone.
@@ -535,9 +655,8 @@ public sealed class PoseScratch
     {
         this._rig = rig;
         int n = rig.BoneCount;
-        _pos = new Vector3[n];
+        _local = new float[rig.LocalRest.Length];
         _scale = new Vector3[n];
-        _rot = new Quaternion[n];
 
         DerivedPosition = new Vector3[n];
         DerivedScale = new Vector3[n];
@@ -554,6 +673,15 @@ public sealed class PoseScratch
         (float Neck, float Head) pitch = default, bool unitMovement = false)
     {
         PoseDerived(shape, layers, overrides, pitch, unitMovement);
+        WriteSkin(skin);
+    }
+
+    /// <summary>
+    /// Writes each bone's skinning matrix from the current derived transforms (<see cref="DerivedPosition"/>, <see cref="DerivedRotation"/>,
+    /// <see cref="DerivedScale"/>) into <paramref name="skin"/> (<see cref="SkeletonRig.BoneCount"/> entries).
+    /// </summary>
+    public void WriteSkin(Span<Matrix4x4> skin)
+    {
         for (int h = 0; h < _rig.BoneCount; h++) skin[h] = Offset(h);
     }
 
@@ -568,7 +696,7 @@ public sealed class PoseScratch
     /// The posed derived (model-space) transform of a bone: scale, rotation, translation.
     /// </summary>
     public Matrix4x4 BoneTransform(int h) =>
-        Matrix4x4.CreateScale(DerivedScale[h]) * Matrix4x4.CreateFromQuaternion(DerivedRotation[h]) * Matrix4x4.CreateTranslation(DerivedPosition[h]);
+        Placed(DerivedScale[h], DerivedRotation[h], DerivedPosition[h]);
 
     /// <summary>
     /// An object attached to bone <paramref name="h"/> at <paramref name="offset"/> (rotation and translation): Kenshi's tag point takes the bone's
@@ -578,7 +706,20 @@ public sealed class PoseScratch
     public Matrix4x4 TagTransform(int h, Matrix4x4 offset)
     {
         offset.Translation *= DerivedScale[h].Y;
-        return offset * Matrix4x4.CreateFromQuaternion(DerivedRotation[h]) * Matrix4x4.CreateTranslation(DerivedPosition[h]);
+        return offset * Placed(Vector3.One, DerivedRotation[h], DerivedPosition[h]);
+    }
+
+    /// <summary>
+    /// The matrix that scales, then rotates, then moves: composed directly, not by multiplying the three (one per bone and part of every pose).
+    /// </summary>
+    static Matrix4x4 Placed(Vector3 scale, Quaternion rotation, Vector3 position)
+    {
+        var m = Matrix4x4.CreateFromQuaternion(rotation);
+        m.X *= scale.X;
+        m.Y *= scale.Y;
+        m.Z *= scale.Z;
+        m.Translation = position;
+        return m;
     }
 
     /// <summary>
@@ -589,10 +730,9 @@ public sealed class PoseScratch
     public void PoseDerived(BodyShapeData? shape, ReadOnlySpan<ActiveLayer> layers, BonePose? overrides = null, (float Neck, float Head) pitch = default,
         bool unitMovement = false)
     {
-        int count = _rig.BoneCount;
-        BindLocal(count);
+        BindLocal();
         float movement = unitMovement ? 1 : shape?.MovementScale ?? 1;
-        BlendLayers(layers, count, movement);
+        BlendLayers(layers, movement);
         Derive(shape, overrides, pitch);
     }
 
@@ -605,21 +745,16 @@ public sealed class PoseScratch
     /// <summary>
     /// Starts every bone's local transform at its binding one.
     /// </summary>
-    void BindLocal(int count)
+    void BindLocal()
     {
-        for (int h = 0; h < count; h++)
-        {
-            var b = _rig.ByHandle[h];
-            _pos[h] = b?.Position ?? Vector3.Zero;
-            _rot[h] = b?.Orientation ?? Quaternion.Identity;
-            _scale[h] = b?.Scale ?? Vector3.One;
-        }
+        _rig.LocalRest.CopyTo(_local, 0);
+        _rig.LocalScale.CopyTo(_scale, 0);
     }
 
     /// <summary>
     /// Adds the layers' weighted keys to the local transforms: the layers without override bones first, then those with.
     /// </summary>
-    void BlendLayers(ReadOnlySpan<ActiveLayer> layers, int count, float movement)
+    void BlendLayers(ReadOnlySpan<ActiveLayer> layers, float movement)
     {
         // Cumulative blending (Kenshi sets it on every character's skeleton): each layer adds its weighted keys; the simulation keeps each body
         // half's weights at a total of 1 (AnimationSystem.Publish), and the posture libraries add on top.
@@ -631,43 +766,72 @@ public sealed class PoseScratch
                 if ((layer.Def.Override.Length > 0) != overridePass) continue;
                 float w = Math.Max(layer.Weight, 0);
                 if (w <= 0) continue;
-                if (overridePass) PullOverrideBones(layer.Def, w, count);
-                AddLayer(layer, w, count, movement);
+                AddLayer(layer, w, movement);
             }
         }
     }
 
     /// <summary>
-    /// Pulls the accumulated rotations of the layer's override bones back toward their binding ones by <paramref name="w"/>.
+    /// Adds one layer's keys at its time, weighted by <paramref name="w"/>, to the local transforms of the bones it does not exclude. For an
+    /// override bone with an active track, pulls its accumulated rotation toward the binding orientation by <paramref name="w"/> first (snapping at
+    /// 0.99 and above, slerping below; <c>OgreMain_x64.dll</c> <c>OldNodeAnimationTrack::applyToNode</c>).
     /// </summary>
-    void PullOverrideBones(LayerDef def, float w, int count)
+    void AddLayer(in ActiveLayer layer, float w, float movement)
     {
-        foreach (int h in def.Override)
+        var clip = layer.Def.Clip;
+        float time = clip.Length <= 0 ? 0
+            : layer.Loops ? ((layer.Time % clip.Length) + clip.Length) % clip.Length
+            : Math.Clamp(layer.Time, 0, clip.Length);
+        if (clip.Keys.Times.Length == 0) return;
+
+        PullOverrides(layer.Def, w);
+        AddKeys(layer.Def, ClipKeys.KeysAt(clip.Keys.Times, time), w, movement);
+    }
+
+    /// <summary>
+    /// Adds the keys of <paramref name="def"/>'s clip between the rows <paramref name="at"/> gives (<see cref="AddLayer"/>).
+    /// </summary>
+    void AddKeys(LayerDef def, (int From, int To, float Share) at, float w, float movement)
+    {
+        // Of the bone that moves the character only the height is kept.
+        int root = def.RootMotionBone;
+        var held = root >= 0 ? BoneLanes.Position(_local, root) : default;
+
+        var keys = def.Clip.Keys;
+        BoneLanes.Add(_local, keys.Values.AsSpan(at.From * keys.Row, keys.Row), keys.Values.AsSpan(at.To * keys.Row, keys.Row), def.Moved, at.Share, w,
+            w * movement);
+
+        if (root >= 0) BoneLanes.SetPosition(_local, root, held with { Y = BoneLanes.Position(_local, root).Y });
+        if (keys.Scale is not null) AddScales(def, keys.Scale, at, w);
+    }
+
+    /// <summary>
+    /// Pulls the rotation of the bones <paramref name="def"/> overrides toward the binding one (<see cref="AddLayer"/>).
+    /// </summary>
+    void PullOverrides(LayerDef def, float w)
+    {
+        foreach (int h in def.Pulled)
         {
-            // Kenshi's override bones: pull the accumulated rotation back toward the binding one by the weight
-            // (fully at 0.99 and above) before adding this animation's rotation.
-            if (h >= count || _rig.ByHandle[h] is not { } b) continue;
-            _rot[h] = w >= 0.99f ? b.Orientation : Nlerp(_rot[h], b.Orientation, w);
+            if (_rig.ByHandle[h] is not { } bone) continue;
+
+            var pulled = w >= 0.99f ? bone.Orientation : Quaternion.Slerp(BoneLanes.Rotation(_local, h), bone.Orientation, w);
+            BoneLanes.SetRotation(_local, h, pulled);
         }
     }
 
     /// <summary>
-    /// Adds one layer's keys at its time, weighted by <paramref name="w"/>, to the local transforms of the bones it does not exclude.
+    /// Adds a clip's scales between the rows <paramref name="at"/> gives, weighted by <paramref name="w"/>.
     /// </summary>
-    void AddLayer(in ActiveLayer layer, float w, int count, float movement)
+    void AddScales(LayerDef def, Vector3[] scales, (int From, int To, float Share) at, float w)
     {
-        var clip = layer.Def.Clip;
-        var excluded = layer.Def.Excluded;
-        float time = clip.Length > 0 ? ((layer.Time % clip.Length) + clip.Length) % clip.Length : 0;
-        for (int h = 0; h < count; h++)
+        var bones = def.Clip.Keys.Bones;
+        for (int k = 0; k < bones.Length; k++)
         {
-            var track = clip.Tracks[h];
-            if (track is null || excluded is not null && excluded[h]) continue;
-            Sample(track, time, out var t, out var r, out var s);
-            if (h == layer.Def.RootMotionBone) t = new Vector3(0, t.Y, 0);
-            _pos[h] += t * (w * movement);
-            _rot[h] = Quaternion.Normalize(_rot[h] * Nlerp(Quaternion.Identity, r, w));   // Node::rotate, local space
-            if (s != Vector3.One) _scale[h] *= Vector3.One + (s - Vector3.One) * w;
+            int h = bones[k];
+            if (def.Moved[h] == 0) continue;
+
+            var scale = Vector3.Lerp(scales[at.From * bones.Length + k], scales[at.To * bones.Length + k], at.Share);
+            _scale[h] *= Vector3.One + (scale - Vector3.One) * w;
         }
     }
 
@@ -681,14 +845,15 @@ public sealed class PoseScratch
         foreach (int h in _rig.Order)
         {
             int parent = _rig.Parent[h];
+            var (position, rotation) = (BoneLanes.Position(_local, h), BoneLanes.Rotation(_local, h));
 
             // A shape made for a smaller rig (a code mod's rig with bones added after the body's) has no entry for the added handles: they
             // take the neutral size, as bones no slider sets do.
             var size = boneSize is null || h >= boneSize.Length ? Vector3.One : boneSize[h];
             if (parent < 0)
             {
-                DerivedPosition[h] = _pos[h];
-                DerivedRotation[h] = _rot[h];
+                DerivedPosition[h] = position;
+                DerivedRotation[h] = rotation;
                 DerivedScale[h] = size * _scale[h];
             }
             else
@@ -696,9 +861,9 @@ public sealed class PoseScratch
                 // Kenshi's modified Ogre: derived scale = bone size × own scale (not inherited); the child's offset × its positional size
                 // is scaled by the Y component of the parent's derived scale on all axes.
                 var positional = positionalSize is null || h >= positionalSize.Length ? Vector3.One : positionalSize[h];
-                DerivedRotation[h] = DerivedRotation[parent] * _rot[h];
+                DerivedRotation[h] = DerivedRotation[parent] * rotation;
                 DerivedScale[h] = size * _scale[h];
-                DerivedPosition[h] = Vector3.Transform(_pos[h] * positional * DerivedScale[parent].Y,
+                DerivedPosition[h] = Vector3.Transform(position * positional * DerivedScale[parent].Y,
                         DerivedRotation[parent]) + DerivedPosition[parent];
             }
 
@@ -732,8 +897,9 @@ public sealed class PoseScratch
     {
         var s = DerivedScale[h] / _rig.BindScale[h];
         var r = DerivedRotation[h] * _rig.BindRotationInverse[h];
-        return Matrix4x4.CreateTranslation(-_rig.BindPosition[h]) * Matrix4x4.CreateScale(s) * Matrix4x4.CreateFromQuaternion(r)
-            * Matrix4x4.CreateTranslation(DerivedPosition[h]);
+        var m = Placed(s, r, DerivedPosition[h]);
+        m.Translation -= Vector3.TransformNormal(_rig.BindPosition[h], m);
+        return m;
     }
 
     /// <summary>
@@ -742,40 +908,6 @@ public sealed class PoseScratch
     static Quaternion Nlerp(Quaternion a, Quaternion b, float f)
     {
         if (Quaternion.Dot(a, b) < 0) b = -b;
-        return Quaternion.Normalize(new Quaternion(a.X + (b.X - a.X) * f, a.Y + (b.Y - a.Y) * f, a.Z + (b.Z - a.Z) * f, a.W + (b.W - a.W) * f));
-    }
-
-    /// <summary>
-    /// The track's key values at <paramref name="time"/>: clamped to the first and last keys, linearly interpolated between (rotations by nlerp).
-    /// </summary>
-    static void Sample(BoneTrack track, float time, out Vector3 t, out Quaternion r, out Vector3 s)
-    {
-        var times = track.Times;
-        if (times.Length == 1 || time <= times[0])
-        {
-            t = track.Translation[0];
-            r = track.Rotation[0];
-            s = track.Scale[0];
-            return;
-        }
-        int last = times.Length - 1;
-        if (time >= times[last])
-        {
-            t = track.Translation[last];
-            r = track.Rotation[last];
-            s = track.Scale[last];
-            return;
-        }
-        int lo = 0, hi = last;
-        while (hi - lo > 1)
-        {
-            int mid = (lo + hi) / 2;
-            if (times[mid] <= time) lo = mid;
-            else hi = mid;
-        }
-        float f = (time - times[lo]) / Math.Max(times[hi] - times[lo], 1e-6f);
-        t = Vector3.Lerp(track.Translation[lo], track.Translation[hi], f);
-        r = Nlerp(track.Rotation[lo], track.Rotation[hi], f);
-        s = Vector3.Lerp(track.Scale[lo], track.Scale[hi], f);
+        return Quaternion.Normalize(a + (b - a) * f);
     }
 }

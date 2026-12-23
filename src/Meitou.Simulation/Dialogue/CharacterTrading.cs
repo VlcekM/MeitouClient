@@ -231,7 +231,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
         var found = new List<(CharacterId Id, CharacterCold Cold)>();
         string? home = world.Squads.Find(sc.SquadId)?.HomeBuilding?.Key;
         var at = table.Next[slaver].Position;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { SlaveState: 1, Medical.Dead: false } c) continue;
 
@@ -312,12 +312,22 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     };
 
     /// <summary>
-    /// The buyer's money the window shows and gates the confirm by: the slaver's squad purse when selling (its shop's money for a trader), the
-    /// player's when buying.
+    /// The buyer's money the window shows and gates the confirm by: the player's when buying; when selling the slaver's squad purse (its shop's money
+    /// for a trader), with <see cref="World.SlaveSaleFix"/> (Meitou, #2615) at least the price of every row, as the purse is never paid from.
     /// </summary>
-    long BuyerMoney(World world, CharacterTrade t) =>
-        t.Kind != CharacterTradeKind.SlaveSelling ? CustomerFaction(world, t).Money
-        : world.Characters.TryResolveNext(t.Slaver, out int s) && world.Squads.Find(world.Characters.Cold(s)!.SquadId) is { } squad ? squad.Money : 0;
+    long BuyerMoney(World world, CharacterTrade t)
+    {
+        if (t.Kind != CharacterTradeKind.SlaveSelling) return CustomerFaction(world, t).Money;
+
+        long purse = SlaverPurse(world, t);
+        return world.SlaveSaleFix ? Math.Max(purse, t.Rows.Sum(r => r.Price)) : purse;
+    }
+
+    /// <summary>
+    /// The money in the slaver's squad purse (0 when the slaver or its squad is gone).
+    /// </summary>
+    static long SlaverPurse(World world, CharacterTrade t) =>
+        world.Characters.TryResolveNext(t.Slaver, out int s) && world.Squads.Find(world.Characters.Cold(s)!.SquadId) is { } squad ? squad.Money : 0;
 
     /// <summary>
     /// Closes any open window whose seat is gone or whose slaver or customer is no longer awake (engine choice).

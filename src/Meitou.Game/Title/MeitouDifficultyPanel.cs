@@ -26,6 +26,11 @@ internal sealed class MeitouDifficultyPanel
     int _hoveredOption = -1;
 
     /// <summary>
+    /// Option index whose help text was last drawn (resets help scroll when switching options).
+    /// </summary>
+    int _lastHelpOption = -2;
+
+    /// <summary>
     /// Whether the saved-profiles dropdown menu is currently open.
     /// </summary>
     bool _dropdownOpen;
@@ -64,6 +69,7 @@ internal sealed class MeitouDifficultyPanel
             input.CancelEdit();
 
         _hoveredOption = -1;
+        _lastHelpOption = -2;
         _dropdownOpen = false;
         _naming = false;
         _nameBuffer = "";
@@ -382,7 +388,7 @@ internal sealed class MeitouDifficultyPanel
         float rowH = 27f * s;
         float rowGap = 3f * s;
         float colGap = 12f * s;
-        int leftRows = twoColumnSliders ? 4 : sliderCount;
+        int leftRows = twoColumnSliders ? (sliderCount + 1) / 2 : sliderCount;
         float colW = twoColumnSliders ? (width - colGap) * 0.5f : width;
 
         for (int i = 0; i < sliderCount; i++)
@@ -495,6 +501,12 @@ internal sealed class MeitouDifficultyPanel
         float lineStep = canvas.Renderer.LineHeight(bodyPx) + 1.5f * s;
         float contentH = lines.Count * lineStep;
         ulong scrollId = _idPrefix ^ 0x9999UL;
+        if (_lastHelpOption != _hoveredOption)
+        {
+            _lastHelpOption = _hoveredOption;
+            canvas.Input.SetScroll(scrollId, 0f);
+        }
+
         float scroll = canvas.Input.Scroll(scrollId, bodyR, contentH, 22f * s, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(bodyR);

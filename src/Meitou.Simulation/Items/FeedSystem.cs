@@ -16,7 +16,8 @@ public sealed class FeedSettings
 {
     /// <summary>
     /// Ticks between looks at who is hungry. Engine choice: the original looks on every character update (<c>FUN_1405dc650</c>); a bite fills the
-    /// stomach for hours, so a second's delay changes nothing that shows.
+    /// stomach for hours, so a second's delay changes nothing that shows. Food a food run hands over is looked at once
+    /// (<see cref="FeedSystem.EatNow"/>), as the original's next update would, before a job can take it away.
     /// </summary>
     public int CheckEveryTicks { get; init; } = 30;
 }
@@ -79,40 +80,169 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     public ItemFactory Items { get; } = items;
 
     /// <summary>
+    /// Per-chunk hungry or mouth-holding slots collected during the unified parallel slow-world pass.
+    /// </summary>
+    List<int>[] _feedChunks = [];
+
+    /// <summary>
+    /// Tick for which <see cref="_feedChunks"/> was populated (-1: none).
+    /// </summary>
+    long _feedCollectedTick = -1;
+
+    /// <summary>
+    /// Number of chunks populated in <see cref="_feedChunks"/>.
+    /// </summary>
+    int _feedCollectedChunks;
+
+    /// <summary>
+    /// Prepares per-chunk buckets for the unified parallel slow-world collect pass when the feed beat falls on this tick.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int chunks)
+    {
+        if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return false;
+
+        _feedCollectedChunks = chunks;
+        _feedCollectedTick = world.Tick;
+        if (_feedChunks.Length < chunks)
+        {
+            int old = _feedChunks.Length;
+            Array.Resize(ref _feedChunks, chunks);
+            for (int c = old; c < chunks; c++) _feedChunks[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _feedChunks[c].Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Scans slots in <c>[from, to)</c> and collects living characters with an item in their mouth or hungry enough to bite.
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int chunk, int from, int to)
+    {
+        var table = world.Characters;
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var mouth = table.ColumnOf(ColdColumn.Mouth);
+        var bucket = _feedChunks[chunk];
+        const byte mask = (byte)(PostureBits.HasMedical | PostureBits.Dead);
+        const byte living = (byte)PostureBits.HasMedical;
+
+        for (int i = from; i < to; i++)
+        {
+            if (nextTask[i] == HotColumns.DeadTask || (posture[i] & mask) != living) continue;
+            if (mouth[i] != 0)
+            {
+                bucket.Add(i);
+                continue;
+            }
+
+            if (table.Cold(i) is { Medical: { Dead: false, Fed: <= 0, Hunger: < HungryBelow }, Race: { } race, Inventory: not null }
+                && CanEat(world, race))
+            {
+                bucket.Add(i);
+            }
+        }
+    }
+
+    /// <summary>
     /// Every <see cref="FeedSettings.CheckEveryTicks"/>: each living character with medical state, a race and an inventory eats from its mouth or
     /// eats a hungry bite from its own items, its backpack or a mate's.
     /// </summary>
     public void SlowWorld(World world)
     {
-        if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return;
-        var table = world.Characters;
-        var state = table.Next;
-        for (int i = 0; i < table.HighWater; i++)
+        if (_feedCollectedTick == world.Tick)
         {
-            if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold)
-                continue;
-            bool animal = !med.HasStatsObject;
-            bool playerOwn = world.Players.Includes(cold);
-
-            // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
-            // option does not matter to it.
-            if (cold.Mouth is { } held)
+            _feedCollectedTick = -1;
+            for (int c = 0; c < _feedCollectedChunks; c++)
             {
-                if (MouthDue(world, cold, med, playerOwn)) EatFromMouth(world, i, cold, med, held);
-                continue;
+                var bucket = _feedChunks[c];
+                for (int k = 0; k < bucket.Count; k++) Look(world, bucket[k], mouth: true);
             }
 
-            if (animal && (SquadAiRules.For(world, cold) & SquadAi.Feed) == 0) continue;
-            if (!WantsFood(world, cold, med) || med.Fed > 0 || !(med.Hunger < HungryBelow)) continue;
-            Inventory? from = own;
-            var food = Best(own.Items, race, animal);
-            if (food is null && own.Backpack?.Contents is { } bag && Best(bag.Items, race, animal) is { } packed)
-                (from, food) = (bag, packed);
-            if (food is null && world.Players.WithHuman(world, cold) && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
-                (from, food) = FromMates(world, i, cold, race, animal);
-            if (food is null || from is null) continue;
-            Eat(world, i, med, from, food);
+            return;
         }
+
+        if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return;
+        var table = world.Characters;
+        var nextTask = table.NextTaskColumn;
+        const byte mask = (byte)(PostureBits.HasMedical | PostureBits.Dead);
+        const byte living = (byte)PostureBits.HasMedical;
+        foreach (int i in table.MaskSlots(ColdColumn.Posture, mask, living))
+        {
+            if (nextTask[i] != HotColumns.DeadTask) Look(world, i, mouth: true);
+        }
+    }
+
+    /// <summary>
+    /// The look of one character right after a food run handed it food (<c>Task_grabOneFood</c>, 259's fetch): the original looks on every
+    /// character update (<c>FUN_1405dc650</c>), so a hungry character bites before its jobs can carry the food off again (a "Hauling to" job on the
+    /// store it was taken from put it back the next tick, #2876). The limb in the mouth waits for <see cref="SlowWorld"/>. Serial.
+    /// </summary>
+    internal static void EatNow(World world, int slot) => Look(world, slot, mouth: false);
+
+    /// <summary>
+    /// A bite from the store <paramref name="storeId"/> without taking the food into the character's bag (Fixes "Eat from a food store with a full
+    /// bag", <see cref="World.FullBagStoreEatFix"/>): the same choice and bite as <see cref="Look"/>, on the store's inventory. False when there is
+    /// no <see cref="StoreBite"/>.
+    /// </summary>
+    internal static bool EatFromStore(World world, int slot, string storeId, Inventory store)
+    {
+        var table = world.Characters;
+        if (!table.Next[slot].Alive || table.Cold(slot) is not { Medical: { } med } cold || StoreBite(world, cold, store) is not { } food) return false;
+
+        Eat(world, slot, med, store, food, storeId);
+        return true;
+    }
+
+    /// <summary>
+    /// The food in <paramref name="store"/> the character would bite there now (<see cref="Best"/>); null when
+    /// <see cref="World.FullBagStoreEatFix"/> is off, it is not hungry or the store holds none. The food run's room test and the bite both ask this,
+    /// so no run starts for a bite that would be refused at the store. Read-only (the look rounds' workers ask it).
+    /// </summary>
+    internal static ItemInstance? StoreBite(World world, CharacterCold cold, Inventory store)
+    {
+        if (!world.FullBagStoreEatFix || cold is not { Medical: { Dead: false } med, Race: { } race, Mouth: null } || !CanEat(world, race)) return null;
+
+        bool animal = !med.HasStatsObject;
+        if (animal && (SquadAiRules.For(world, cold) & SquadAi.Feed) == 0) return null;
+        if (!WantsFood(world, cold, med) || med.Fed > 0 || !(med.Hunger < HungryBelow)) return null;
+
+        return Best(store.Items, race, animal);
+    }
+
+    /// <summary>
+    /// One character's look for a bite (<see cref="SlowWorld"/>): a limb in the mouth when it is due (only with <paramref name="mouth"/>), else
+    /// the hungry bite from its own items, its backpack or a mate's.
+    /// </summary>
+    static void Look(World world, int i, bool mouth)
+    {
+        var table = world.Characters;
+        if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold
+            || !CanEat(world, race))
+        {
+            return;
+        }
+
+        bool animal = !med.HasStatsObject;
+
+        // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
+        // option does not matter to it.
+        if (cold.Mouth is { } held)
+        {
+            if (mouth && MouthDue(world, cold, med, world.Players.Includes(cold))) EatFromMouth(world, i, cold, med, held);
+            return;
+        }
+
+        if (animal && (SquadAiRules.For(world, cold) & SquadAi.Feed) == 0) return;
+        if (!WantsFood(world, cold, med) || med.Fed > 0 || !(med.Hunger < HungryBelow)) return;
+        Inventory? from = own;
+        var food = Best(own.Items, race, animal);
+        if (food is null && own.Backpack?.Contents is { } bag && Best(bag.Items, race, animal) is { } packed)
+            (from, food) = (bag, packed);
+        if (food is null && world.Players.WithHuman(world, cold) && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
+            (from, food) = FromMates(world, i, cold, race, animal);
+        if (food is null || from is null) return;
+        Eat(world, i, med, from, food);
     }
 
     /// <summary>
@@ -126,6 +256,13 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     public const float FoodOnGroundRange = 100;
 
     /// <summary>
+    /// Whether <paramref name="race"/> can eat and fetch food: organic races always, and robot races with a positive <see cref="RaceData.HungerRate"/>
+    /// (such as the Hive Queen, <c>57335-Newwworld.mod</c>, <c>is robot = true</c>, <c>hunger rate = 3</c>) when <see cref="World.HungryRobotsEatFix"/>
+    /// is on (docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    internal static bool CanEat(World world, RaceData race) => !race.IsRobot || world.HungryRobotsEatFix && race.HungerRate > 0;
+
+    /// <summary>
     /// AI slot 25 (<c>FUN_140597d30</c>, <b>Verified</b>), the eating desire of 243 (after slots 26 and 24) and of 259: 0 unless the character is
     /// hungry (<c>FUN_1405c7f70</c>: it wants food, its stomach is empty, hunger below <see cref="HungryBelow"/>) with hunger at most
     /// <see cref="FoodOnGroundBelow"/>; then 0 under a threat to it (AI <c>+0xb0</c>, <see cref="Perception.SenseBlock.ThreatToMe"/>); with its allies
@@ -135,7 +272,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// </summary>
     internal static float EatDesire(World world, int slot, CharacterCold c)
     {
-        if (c is not { Medical: { Dead: false } med, Race: { } race }) return 0;
+        if (c is not { Medical: { Dead: false } med, Race: { } race } || !CanEat(world, race)) return 0;
         if (!WantsFood(world, c, med) || med.Fed > 0 || !(med.Hunger < HungryBelow) || med.Hunger > FoodOnGroundBelow) return 0;
 
         var senses = CharacterFacts.Senses(world, slot);
@@ -176,11 +313,12 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         float d2Best = FoodOnGroundRange * FoodOnGroundRange;
         foreach (var g in world.GroundItems.All)
         {
+            float d2 = Vector3.DistanceSquared(at, g.Position);
+            if (d2 >= d2Best) continue;
+
             bool wanted = limbs ? FreeLimb(g) : FreeFood(g, cold);
             if (!wanted || world.Sight.PlaceAt(g.Position) != place) continue;
-
-            float d2 = Vector3.DistanceSquared(at, g.Position);
-            if (d2 >= d2Best || locks is not null && !locks.NotBlocked(world, at, g.Position) || !ItemOwnership.MayTake(world, data, cold, at, g)) continue;
+            if (locks is not null && !locks.NotBlocked(world, at, g.Position) || !ItemOwnership.MayTake(world, data, cold, at, g)) continue;
 
             (best, d2Best) = (g, d2);
         }
@@ -241,23 +379,30 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
 
             goals ??= SquadGoals.Of(world);
             if (goals.Working(cold.SquadId, table.IdOf(slot), GoalTarget.Of(table.IdOf(b))) > 0 || !CarrySystem.Reachable(world, slot, b)) continue;
-            if (inv.Items.Exists(item => IsFood(item) && Edible(cold, item))) return b;
+            if (inv.Items.Exists(item => CanFetchFood(cold, item))) return b;
         }
 
         return -1;
     }
 
     /// <summary>
-    /// Whether the character may eat <paramref name="item"/> (<c>FUN_14042ee50</c>): food (function 3) always, raw food (15) for an animal or when its
-    /// race's <c>special food</c> lists it.
+    /// Goal 259 needs room for at least one unit, including an animal's shut grid. Otherwise the same food wins every look ahead of a limb
+    /// that needs no inventory space (#3074). Raw food (15) requires an animal or a race whose <c>special food</c> lists it (<c>FUN_14042ee50</c>).
     /// </summary>
-    static bool Edible(CharacterCold cold, ItemInstance item) =>
-        item.ItemFunction == FoodFunction || cold.Medical is { HasStatsObject: false } || cold.Race?.SpecialFood.Contains(item.Record) == true;
+    static bool CanFetchFood(CharacterCold cold, ItemInstance item)
+    {
+        if (!IsFood(item)) return false;
+
+        bool edible = item.ItemFunction == FoodFunction || cold.Medical is { HasStatsObject: false }
+            || cold.Race?.SpecialFood.Contains(item.Record) == true;
+
+        return edible && cold.Inventory?.HasRoomFor(item) == true;
+    }
 
     /// <summary>
     /// Food the character may take to eat: a loose food item (function 3, or 15 it may eat) in no shop slot.
     /// </summary>
-    internal static bool FreeFood(GroundItem g, CharacterCold cold) => IsFood(g.Item) && Edible(cold, g.Item) && g.Slot is null;
+    internal static bool FreeFood(GroundItem g, CharacterCold cold) => g.Slot is null && CanFetchFood(cold, g.Item);
 
     /// <summary>
     /// Food or raw food (<c>item function</c> 3 or 15).
@@ -328,7 +473,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// <summary>
     /// A squad mate's backpack food within <see cref="ShareReach"/> the character would bite, the first mate in squad order; nulls when none.
     /// </summary>
-    (Inventory? From, ItemInstance? Food) FromMates(World world, int slot, CharacterCold cold, RaceData race, bool animal)
+    static (Inventory? From, ItemInstance? Food) FromMates(World world, int slot, CharacterCold cold, RaceData race, bool animal)
     {
         if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return (null, null);
         var table = world.Characters;
@@ -430,9 +575,10 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// <summary>
     /// One bite (<c>FUN_1405d0780</c>): min(charges, 300 - hunger, 50) comes off the item (a limb, <c>item function</c> 17, is eaten whole for 30),
     /// which goes when nothing is left; the stomach gets a hundredth of it. With more than one unit in the stack the next unit starts full (engine
-    /// choice: food does not stack in the data). Observers hear the bite (<see cref="ItemUseKind.Eaten"/>).
+    /// choice: food does not stack in the data). Observers hear the bite (<see cref="ItemUseKind.Eaten"/>), with
+    /// <paramref name="site"/> the store it was bitten from (null: a character's own or a mate's food).
     /// </summary>
-    static void Eat(World world, int slot, MedicalState med, Inventory? from, ItemInstance item)
+    static void Eat(World world, int slot, MedicalState med, Inventory? from, ItemInstance item, string? site = null)
     {
         bool limb = item.ItemFunction == 17;
         float amount = limb ? 30 : item.Charges;
@@ -450,6 +596,6 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         var at = world.Characters.Next[slot].Position;
         world.Floaters?.Enqueue(Floater.Ate(world.Characters.IdOf(slot), at, item.ShownName()));
         world.EmitSound(SoundKind.Eat, slot, at);
-        ItemUseObservers.Report(world, ItemUseKind.Eaten, item.Record, world.Characters.IdOf(slot), null, amount, finished);
+        ItemUseObservers.Report(world, ItemUseKind.Eaten, item.Record, world.Characters.IdOf(slot), site, amount, finished);
     }
 }

@@ -225,7 +225,7 @@ faction) when no member is a character that is not dead: with the template's `re
 (and may run again); else it logs "Platoon::declareDead: <name>" to death.log, takes the platoon out of its town's pool set (lowering the pool by its living count, 0 here), sets the saved
 `dead` flag (+0x1f0) and clears `persistent` (destroyed at its next unload, its PLATOON record deleted by `FUN_1407ec5e0`; a campaign's platoon stays with its campaign, `FUN_1407ec570`); a save before then leaves it out unless the player is near ([save.md](../formats/save.md#npc-platoons-meitou-mapping)).
 Meitou: `Platoon.Dead` (saved as `dead`, read at load), set in `StepLoaded`; the platoon leaves the pool counts at once, is not kept and is despawned when it unloads (its dead lie where they fell).
-Meitou (g-008): a town unloads with its coverage zones only; a town squad with a living member in the loaded box of an active zone, or one carrying a player character (the carry test of `FUN_1404febd0`), or one with a member on screen (`+0x1a9` below; #1085: a guard carried off and put down in view vanished with Blister Hill), then stays in the world as a loaded pinned platoon (`PopulationSystem.KeepLoaded`) that unloads by its own place after `TownUnloadGraceSeconds` (0), as each original platoon checks itself (the old "town stays loaded while a member is active" engine choice is gone; wild sites keep it).
+Meitou (g-008): a town unloads with its coverage zones only; a town squad with a living member in the loaded box of an active zone, or one carrying a player character (the carry test of `FUN_1404febd0`), or one with a member on screen (`+0x1a9` below; #1085: a guard carried off and put down in view vanished with Blister Hill), or one with no one alive that is not to be made afresh, with a body of it in the loaded zones ("Active platoon out of zone" below), then stays in the world as a loaded pinned platoon (`PopulationSystem.KeepLoaded`) that unloads by its own place after `TownUnloadGraceSeconds` (0), as each original platoon checks itself (the old "town stays loaded while a member is active" engine choice is gone; wild sites keep it).
 A pinned platoon is otherwise wanted and made with its town's zone (engine choice), except one under a contract (hired bodyguards, a base defence;
 `PopulationSystem.TownBound`): that one is wanted, gated and activated by its own place like any original platoon, at game load too, and
 unloads after the original's 4 s outside the loaded zones (#858).
@@ -235,13 +235,21 @@ no path re-running the initial resident placement was found.
 **Active platoon out of zone** (**Verified** `FUN_14079c600`, called by the platoon step `FUN_1405003c0` each frame once `FUN_1404febd0`'s timer has run out): a platoon that is
 kept (`FUN_1407ec570`) is unloaded as above (it stays active only while a member has `Character+0x1a9`, "in view"). One that is not kept is not destroyed whole: each member is tested
 with `FUN_1407c06f0`, **out of zone** when its zone is neither loaded nor requested or it lies outside that zone's box trimmed by 170 (`FUN_140a09770`, as the activation box above; a
-member with `+0x1a9` never is). An out-of-zone member is destroyed (`FUN_140799af0`, reason "wandered out of zone"); when the anchor (`FUN_140792b90`: the leader, else a member that is up
-in a loaded or requested zone) is out of zone, so is every in-zone member not in view within 600 of it (squared 360000, `DAT_141714bd4`; 3D distance; reason "leader wandered out of zone").
+member with `+0x1a9` never is); neither the loop nor that test asks whether the member is dead.
+An out-of-zone member is destroyed (`FUN_140799af0`, reason "wandered out of zone"); when the anchor (`FUN_140792b90`: the leader, else a member
+that is up in a loaded or requested zone) is out of zone, so is every in-zone member not in view within 600 of it (squared 360000, `DAT_141714bd4`; 3D distance; reason "leader wandered out of zone").
 The platoon stays active while any member is left, and the test repeats every frame; with none left it is destroyed as above. Before that, a platoon with 2 or more members whose members include one carried (`+0x3d4`), imprisoned
 (`+0x2f8` = 2) or flagged `+0x320` runs the split pass `FUN_14079c1c0` (see below). Meitou (`PopulationSystem.ThinOutOfZone`, Faithful
-unload of a non-kept roaming squad, after its grace): the same per-member rule on living members, with the effective leader as anchor and the in-view exemption (`MedicalClock.InView` against the host's camera, none headless), except the split;
+unload of a non-kept roaming squad, after its grace): the same per-member rule, dead members too, with the effective leader as anchor and the
+in-view exemption (`MedicalClock.InView` against the host's camera, none headless), after the split;
 a kept or pinned platoon whose timer ran out stays active while any member, dead or alive, is in view (`PopulationSystem.StaysActive`, `MemberInView`);
-when no living member would stay the squad is despawned whole as before.
+a pinned one declared dead (`WipedForGood`) follows the per-member rule, unless a code mod's `PlatoonDespawned` veto keeps it, and a town
+squad so wiped is not stored with its town while a body of it is in the loaded zones. When no member would stay the squad is despawned whole.
+So a corpse the player carries stays on the shoulder wherever its squad's place is: that place no longer moves once no one is alive, while the
+corpse is tested where the carrier is. Engine choices: a wiped town squad that only the server's vendor or boss respawn keeps to be made afresh
+splits off its bodies that are in the loaded zones or in view, a lone one too, and leaves without them (`SplitBodies`), so a body kept on a
+shoulder or in a cage does not hold up the respawn; and a body split off a town squad whose template `regenerates` follows the per-member rule
+(the original only marks its persistent platoon, and so unloads it with the body once no member is in view).
 
 ### Captive squad split
 
@@ -250,10 +258,15 @@ active owner (a chained slave whose owner exists); else it is split off when imp
 squad of the same faction and template record at the member's place through the squad factory `FUN_1407f4420`, moves the member into it, marks it persistent when the old platoon is persistent or the member is unique, and
 copies the old squad's mode fields; when the old platoon is persistent and has just this one member left it is reused instead. The new squad's blackboard gets the AI package `CAPTURED_NPC` ("captured NPC": goals
 self-preservation, not unarmed, flee home, attack, "get out of cage - opportunistic escape"; `unloaded func` 4), or `5344-gamedata.base` ("Slave only squad") when the member's slave state is 1 (`FUN_1405c8aa0`); with no
-blackboard the member is destroyed ("_putTheSpecialCharactersInNewSquads"). So a prisoner stays in the world as a squad of its own when its captors unload. Meitou (`PopulationSystem.SplitCaptives`, called where a roaming platoon with 2+ members unloads, and for each town squad of 2+ when its town unloads, before it is kept or stored): each imprisoned or carried-off member (`CarriedAway`: friendly = same faction or allied) gets a squad and platoon of its own (same origin town, template and faction; loaded at its place, so it keeps or loses its zone by its own test; `Platoon.Persistent` when the old one is persistent or the member unique; the package ids as above, applied as the squad's saved `change AI`). On caging, `SplitOnImprisonment` runs the same pass immediately for multi-member NPC squads, keeping slaves whose master squad has a loaded leader.
-Town templates that spawn prisoners or slaves directly in cages initialize their captive squads together. The unload pass does not check the chain owner.
+blackboard the member is destroyed ("_putTheSpecialCharactersInNewSquads"). So a prisoner stays in the world as a squad of its own when its captors unload. Meitou (`PopulationSystem.SplitCaptives`, called where a platoon with 2+ members has been out of the loaded zones for its grace, before its members are thinned, for each town squad of 2+ when its town unloads, before it is kept or stored, and for a homeless squad of 2+ filed under a sector that is not loaded, `Refile`): each imprisoned or carried-off member (`CarriedAway`: friendly = same faction or allied) gets a squad and platoon of its own (same origin town, template and faction; loaded at its place, so it keeps or loses its zone by its own test; `Platoon.Persistent` when the old one is persistent or the member unique; the package ids as above, applied as the squad's saved `change AI`). On caging, `SplitOnImprisonment` runs the same pass immediately for multi-member NPC squads, keeping slaves whose master squad has a loaded leader.
+Town templates that spawn prisoners or slaves directly in cages initialize their captive squads together. The split before the thinning checks the chain
+owner; the later unload passes do not.
 
-**The way back** (**Verified**, `FUN_14079c1c0`, `FUN_1404ff060`, `FUN_140372ef0`): the split writes the old platoon's own hand, or the hand that one was itself split from, into the new platoon's `+0xb8` (saved as the PLATOON hand `separated`). The new platoon's periodic update, while that platoon is active within squared distance 1.0404496e7 (`DAT_1416e3210`), moves each member that is in nothing, not carried, not down and not slave state 1 into it, clearing its escaped and kidnap victim flags, and drops its own persistence once empty (`FUN_1407ebdd0`). Meitou: `Platoon.SeparatedFrom` (`SeparatedFromSquad` for a town squad without a platoon, not saved), `PopulationSystem.RejoinSeparated` on the population's check cadence, the emptied platoon removed; `SaveCapture.WriteSeparated` writes the hand for platoons split this session and a loaded platoon's hand is read from its record. A platoon split off a squad of no town (a wild or homeless one) is saved townless (`sqt` 2, no `basetown`, `SaveCapture` `TownlessCaptive`) and loads as a homeless wild platoon; its member's new record gets the held keys (`in what`) written afresh. The prisoner counts against its origin town's roaming pool; a platoon left with a caged member only stays put as a stand-in (`Platoon.Imprisoned`).
+**The way back** (**Verified**, `FUN_14079c1c0`, `FUN_1404ff060`, `FUN_140372ef0`): the split writes the old platoon's own hand, or the hand that one was itself split from, into the new platoon's `+0xb8` (saved as the PLATOON hand `separated`). The new platoon's periodic update, while that platoon is active within squared distance 1.0404496e7 (`DAT_1416e3210`), moves each member that is in nothing, not carried, not down and not slave state 1 into it, clearing its escaped and kidnap victim flags, and drops its own persistence once empty (`FUN_1407ebdd0`). Meitou keeps the parent squad id until the town's first unload gives it a platoon id. `SaveCapture` writes the parent's `separated` link by handle
+in either case. For a lone `CAPTURED_NPC` missing that link in a Meitou save, `SaveLoader` accepts only a single town-bound match by placed town,
+faction and template with a home building. `PopulationSystem.RejoinSeparated` keeps the returning member in subsequent saves and removes the empty platoon.
+
+A platoon split off a squad of no town (a wild or homeless one) is saved townless (`sqt` 2, no `basetown`, `SaveCapture` `TownlessCaptive`) and loads as a homeless wild platoon; its member's new record gets the held keys (`in what`) written afresh. The prisoner counts against its origin town's roaming pool; a platoon left with a caged member only stays put as a stand-in (`Platoon.Imprisoned`).
 
 **The player's dead** (**Verified** by decompile; Meitou `SquadManagement.BuryDead`): the death handler (`FUN_1407a6200`, the "{1} is dead." strings) moves a
 character whose faction is the player's (+0x250) out of its platoon (vfunc 0x18) into the faction's `__DEAD_SQUAD__` platoon (vfunc 0x10); NPC platoons keep their
@@ -294,7 +307,12 @@ On the faction's FactionRelations object itself: +0x10 int rank, +0x18 float **g
 - The FACTION loader (`Faction::setup` `FUN_1407fe270`) reads strings `rank0`, `rank1`, ... while the key exists into `Faction::ranks` (+0x18), **Verified**: United Cities 8
   (Foreigner .. General), Holy Nation 6, Shinobi Thieves 4; no reader of the titles exists (display data, **Observed**). `num ranks`, `num negative ranks` and `negative rank0`..`5`
   are not strings in the exe: never read.
-- Meitou: `FactionRelations.Rank` / `RaiseRank`, loaded from and written to `rank`.
+- The Shinobi Thieves are FACTION `14491-rebirth.mod` (**Verified**, `meitou-tools record "Shinobi Thieves"`: defined by gamedata.base, ranks `rank0` Nobody,
+  `rank1` Genin, `rank2` Chunin, `rank3` Jonin).
+- Meitou: `FactionRelations.Rank` / `RaiseRank`, loaded from and written to `rank`. In a world of clans each clan has its own rank (`RankOf` /
+  `RaiseRankOf`, saved with the clan): DC_FACTION_RANK and DA_INCREASE_FACTION_RANK use the conversation's human faction's (`PlayerSide`; **Engine**).
+  The Meitou Faction tab's Information shows "Thieves Guild: Member" while the viewer's faction's rank there is above 0
+  (`PopulationData.ThievesGuildMember`; a replica gets it with the `FactionInfo` answer).
 
 ### 3.3 Thresholds (**Verified**: -30 and 50 appear in the predicate functions, in the threshold-message function `FUN_1406b28f0` and in the declare-war gate `FUN_1406b3000`; re-read independently)
 
@@ -476,8 +494,11 @@ from a save. Meitou (`BuildingSwaps`, `BuildingSwapPass.ApplyBuildingSwaps`, run
   the test never withholds a slot: Meitou's `ItemSlots.Step` is the same without the owner (a squadless owner needs a squad removed while its building stays, which no found path does).
 - Making one: a weighted pick over the group's lists (a roll in [0, total weight) against running sums); a WEAPON pick takes a manufacturer from `weapon manufacturers`
   and the weapon is made by it (**Verified**, `FUN_1409540d0` / `FUN_140580750`): with no manufacturer no item is made and the slot stays empty (tried again next update); a model from its `weapon models` (v1 weight) whose v0 is the level, and a manufacturer with no model or a level-0 model is replaced by manufacturer `1057-gamedata.base` with model `1058-gamedata.base` (level from the 1057 entry for 1058, plus the 1057 `overall level`; shops use the same factory). Every item gets the quality of a weighted grade (0..5 -> 5, 20, 40, 60, 80, 95); the grade weights come from the item list's faction (**Verified**, `FUN_140954c80` builds, `FUN_14063cea0` draws: its `armors 0..5` chances above 0 only, a faction with none gives grade 0, no faction 50 / 80 / 25 / 5 for 0..3; one grade is taken with no draw, one list entry too; Meitou `ShopFiller.Grade`, `ItemSlots.Roll`). Handle-serial draws of the item factory are not reproduced (item rolls use Meitou's own stream).
-  The item gets a value of the group (**Observed**: likely the owner faction) and is put
-  at the slot. A picked BLUEPRINT or MAP_ITEM record is also taken out of the group's pool (`FUN_140969100` from `FUN_1409540d0`), the session's shared table for the group and owner faction, which the slot keeps ([list cache](economy.md#building-shops-observed-decompile); Meitou `ItemSlots`, `VendorTables`).
+  The item is put at the slot (`vfunc 0x2d0`), and `FUN_140547ed0` (`0x140547f46..0x140547fa6`, **Verified** by disassembly and vanilla saves)
+  resolves the building (`+0xc8`), checks its residents handle (`+0xd0`) for type 1 (`CHARACTER`) or `0x22` (`PLATOON`), resolves its squad
+  leader (`0x14000afd8`) and sets the item's owner (`vfunc 0x2b0`) to the leader's handle; when nobody lives in the building
+  (a null residents handle or an empty platoon, e.g. unoccupied for-sale houses in The Hub), `setOwner` is skipped and the loose item stays ownerless
+  (matching containers' `Item::notifyTheftFrom`). Meitou (`ItemSlots.ItemOwner`) mirrors this via `CrimeSystem.ResidentMark`. A picked BLUEPRINT or MAP_ITEM record is also taken out of the group's pool (`FUN_140969100` from `FUN_1409540d0`), the session's shared table for the group and owner faction, which the slot keeps ([list cache](economy.md#building-shops-observed-decompile); Meitou `ItemSlots`, `VendorTables`).
 - The faction's weighted grade (5/20/40/60/80/95, `FUN_140952320`) is the 6th argument of the item factory for every pick but a WEAPON (**Verified**): it becomes the level of ARMOUR, CROSSBOW and LIMB_REPLACEMENT.
 - Saved per group (in its generated interior): `base data sid`, `floornum`, `isInsideBuilding` handle, `is inside building`, `respawn time`, then its item.
 
@@ -729,9 +750,11 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     with the loaded patrol's picker and range (**Verified**, `FUN_1407ee790`: the range (1, 2), or (0, 1) with a home town, `FUN_1407ee130`, then
     `FUN_1408fe0d0` on the platoon's `PatrolInfo` +0x1e8, as [Task_Patrol](#off-screen-world)'s start), but sets no speed: the update zeroes the
     mover's speed (+0xbc) at its top and only the travel branches (5, 6) and the home branch's object case set one, so it does not move (**Observed**). PATROL_TOWN, PATROL_LONGRANGE: no branch, no movement.
-  - Movement is a straight line, no navmesh. Roads (`0x14065f940`, **Verified** unless marked): for a destination over 10000 away with
+  - Movement is a straight line, no navmesh. Roads (`AbstractMovementBase::setDestination` `0x14065fbf0` calls `setRoadDestination` `0x14065f940`
+    over 10000; loaded walkers use `CharMovement::setDestination` `0x140661270` over 1000; **Verified** unless marked): with
     w = max(0, 1 - `road preference`) < 1, the entry and exit are the nearest projected points on any road within 20000 (X/Z; roads with
-    the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9). The road is
+    the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9), and must not
+    fall on the same road and segment (`FUN_14045a8b0`). The road is
     taken when the two access legs together, and the legs plus w × the A* road length (`FUN_14045da60`), are each no longer
     than the straight line; the mover then heads for the first waypoint, keeping the final destination. Road data: ROAD records (`start`, `end`,
     `length`, `width`, `weight`, `hidden`), their instances the polyline points ([by number](../formats/zones.md), not file order); `start`/`end` are junction numbers, each road one edge costing its
@@ -801,7 +824,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
 - **Nests** (`NestPopulationManager::vfunc_4`): pool 2 starts at 0.7 × `nest resident population` and grows as above. While the nest's
   zone is loaded it spawns one squad per visit, and it is visited once every N frames, N = every nest in the list, loaded or not (`TownList::vfunc_4`'s nest cursor, **Verified**) (weight `max(0, v0 − existing) × faction wealth`; an entry passes when its size fits the free budget `floor(pop2)` − living, or
   the pool is empty and more than 4 are free, so a squad bigger than the budget can open a nest: `FUN_1408f7e80`, **Verified** by code) unless a
-  player-faction unit is within 1250, and before any candidate is drawn nothing is made while the squared 3D distance from the nest centre to the camera focus node is under 1250 (35.4 units; `FUN_1408f8740`:154-170, **Verified**; Meitou `PopulationSystem.FocusBlocksNest`, the focus being the `FocusCommand` position). With no candidate and no intact squad the nest is `ded` ("wiped out", game hour stored as `tod`,
+  player-faction unit is within 1250, and before any candidate is drawn nothing is made while the squared 3D distance from the nest centre to the camera focus node is under 1250 (35.4 units; `FUN_1408f8740`:154-170, **Verified**; Meitou `PopulationSystem.FocusBlocksNest`, the focus being the `FocusCommand` position).
+  **Verified** in Kenshi 1.0.68 (`FUN_1408f9210`, `FUN_1408f8740`, `FUN_1407ac7b0`). With no candidate, even at a full pool, only an unresolved handle or an intact platoon keeps the nest. A declared-dead platoon fails, a loaded
+  one refreshes its intact flag from its squad, and an unloaded one uses its stored flag. If no platoon keeps the nest, it is `ded` ("wiped out", game hour stored as `tod`,
   **Observed**) and never spawns again. A wiped nest is not removed: its debris, buildings and map marker stay and it keeps its place in the group's count
   (**Verified**, decompile: the wipe `FUN_140927440` / `FUN_14092f010` only sets the flag, posts the message and stores the time; the nest removal
   `FUN_14092b3c0` ("Town destroyed") is reached in play only from `FUN_1408f5fd0`, which drops an area's nests whose spot has no navmesh, the rest being
@@ -857,8 +882,8 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     ([zones](../formats/zones.md#nest-debris-and-loot)). Its own rolls keyed by the camp's place; a centre snaps to the closest walkable point within 60
     (unsnapped, a centre in a ruin's rubble lost every piece near it); the navmesh query
     is the walkability at the centre's height within 60. The items are loose ground items, laid once per camp in this world and only in a zone the
-    loaded save has no file of. Its pieces are fixtures: cages, locked containers and beds (a bandit camp's Camp Beds, #362). A nest's cage of a kidnapper's faction is always a candidate, and a standing nest is a town for the fogman worship finder
-    (nest markers skipped). Not modelled: the dedupe of a town's saved pieces (Meitou makes them again, not saving them).
+    loaded save has no file of. Its pieces are fixtures: cages, locked containers and beds (a bandit camp's Camp Beds, #362). A standing nest is a town for the cage finders (the status town `+0x88` of a character in it, radius 625 x 1.1:
+    [economy 11.7](economy.md#117-arrest)) and for the fogman worship finder (nest markers skipped). Not modelled: the dedupe of a town's saved pieces (Meitou makes them again, not saving them).
 - **Homeless squads** (area tick `FUN_1408f9240`, every 2 s, per island): the island's load (sum over its loaded sectors of intact +
   0.5 × not-intact squads, [counts](#off-screen-world) above; clamped to [0, 2] for a sector with its own town or the town flag `FUN_1408f62e0` / +0x30) is compared with `FUN_1408f5ca0`, the sum of P × `homeless spawn
   amount` over the loaded zones of the island; while below, one sector is picked by weight max(0, P × amount + 1 − load), halved when its own town stands in it (`FUN_1408f62e0`; only a
@@ -867,7 +892,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   only after the squad is created; **Verified**), so one 2 s tick ends with a squad or an empty tree. Meitou: the sectors in weighted draw order without replacement, built in turn by one job until one makes a squad. The load counts a save's homeless platoons like the squads made since (`AddPlatoonLoad`; **Observed**, a local probe's hold of a save at Sho-Battai: beside its 12 saved desert squads the original made 6 in an hour, 18 in all). Sectors a town stands in never enter the pick: `Town::setup` (`FUN_1409353c0`) sets sector byte +0x30 for every sector of the
   town's zone list (or of its position), +0x31 when the Town int at +0xd8 is 1 (its type, **Observed**), unless the type (+0xd8) is 4 (Ruins) or 9 (point of interest), so a
   Ruins town does not block its sectors and a nest marker (type 8, which `setup` handles itself) does; the pick, the spot fallbacks `FUN_1408f6350` / `FUN_1408fc1a0` and
-  the patrol's town branch (below) read it (**Verified**, decompile). Meitou gives a sector
+  the patrol's town branch (below) read it (**Verified**, decompile). A player town is flagged the same way: its maker `FUN_140934e10` calls
+  `setup` (vtable 0x238, `TownBase::setup` in KenshiLib's headers, not overridden by `Town`) with `player_town_template` (type 1) and the
+  position, so the sector it stands in is flagged (**Verified**, decompile). Meitou gives a sector
   in such a town's zone list (else its position's zone) weight 0, re-read each refill so town overrides apply (the patrol's town draw does not read the flag: it
   lists a sector's towns but nest markers, points of interest and Null, Ruins included). The sector in view is never drawn either: the draw loop redraws a sector equal to
   `DAT_142135230`, which `FUN_1408f6940` (every frame, from the zone update `FUN_140a12c70`) sets to the sector at the GameWorld +0x580 object's position (`FUN_140785f90` → `FUN_1407f2960`: its scene node;
@@ -894,11 +921,22 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   nest markers skipped) are made only when argument 3 is set. Call sites (**Verified**, constants read from the exe): the homeless maker `FUN_1408f8060`
   passes 1, the squad's faction, 2 (`DAT_141682ad0`) and 1; the patrol point `FUN_1408fc730` 0, no faction, 1 and 1, so every town with a faction pushes
   it 1 x radius. Meitou: `PopulationWild.PlaceInSector`, `PushOut`, `InsideNearestTown` (#1311: pushed by `size radius`, 700 for a UC town of radius
-  2500, Outlaw Farmers and Skimmers spawned in its streets). Meitou (`PopulationWild.SpotGround`, sector and nest spots): `SpawnFloor` 95,
+  2500, Outlaw Farmers and Skimmers spawned in its streets). The town list `FUN_140927f10` walks holds the players' outposts too (the maker
+  `FUN_140934e10` adds each; **Verified**, decompile), at a player town's radius ([towns](buildings-production.md#placement)). Meitou hands the
+  towns the players built (`PopulationSystem.PlayerSide`, made once a tick on the main thread; a placed town's twin left out, its placed town
+  standing for it) to every rule that reads that list: the push and the inside-town refusal, a sector's own town (`OwnTown`, `OwnNest`), the
+  town flag (`TownZones`), the load-time fill's and refill's rule that a sector whose nearest town is a player faction's makes no homeless
+  squad (`BuildSector`), a homeless squad's home (`HomeOf`), the patrol's town pick (`TownInSector`, below) and the nest layout's spots, flag
+  and own-town tests (with the towns of the first look; the layout is rolled once per loaded world). So no homeless squad is made in or round
+  a player's base, and a nest rolled then keeps out of it as the original's new nest does. Meitou (`PopulationWild.SpotGround`, sector and
+  nest spots): `SpawnFloor` 95,
   `BiomeMap.IsPainted`, and a walkable surface within the stand range of the terrain (`GroundLevel`), the gate code read there; a spot with only raised
   floors over it (a ruin's storeys, a rock's top) is refused and drawn again rather than moved (engine choice), and each member is made on the ground
   surface at its own offset (`BuiltSquad.Grounded`). **Observed** headless (#731 save, `Nest of Beak Things` beside the Crater's Ancient Citadel): a
   spot under the citadel has navmesh only at 1910 and 1969 over terrain 1606.
+  **Observed** in `rebirth.mod` (read from the BIOME_GROUP record and its squad reference): Venge (`55678-rebirth.mod`)
+  lists Beak Squad Small (`4012-gamedata.base`) in `homeless spawns` at weight 10. A local spawn there does not require a patrol crossing a biome boundary.
+
   Weight of a `homeless spawns` entry: `max(0, v0 - k x n)` (times `FUN_1402dd530`, a constant 1), n = the platoons in that faction's list of that template with a squad object
   (`+0x1d8`, so loaded: an unloaded one, a nest's kept squad included, does not count) that `FUN_140793160(squad, 0)` does not pass (`FUN_1406b9d10`;
   the keep-test argument is 0, the town argument null), k = (sum of the list's v0) / (loaded zones x P x `homeless spawn amount`), the zone count being the size of the zone manager's loaded-zone map
@@ -907,7 +945,14 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
 - **Patrol task** (`Task_Patrol`, loaded; **Verified** by code and disassembly unless marked): the platoon's `PatrolInfo` (+0x1e8: biome
   group, has-home flag and home town position, sector range near/far, `patrol approaches towns`, a smell factor) is made once; the
   start sets the range to (1, 2), or (0, 1) when the platoon has a home town, then orders a move whose destination (`CharMovement`
-  slot 20, mode 3) is drawn by `FUN_1408fc730` from the leader's position:
+  slot 20, mode 3) is drawn by `FUN_1408fc730` from the leader's position.
+  The biome group is set once (**Verified**, decompile): at the spawn from the caller's group (`FUN_14057f4c0`, `FUN_140583a10` → `FUN_1407ecdc0`, which
+  also writes it as the record's `map area sid` / `map area name`), at a save's load from `map area sid` (`FUN_1407ed0f0`; an empty id gives none, an
+  unknown one is looked up as `1357-gamedata.base`, no record of the base data), else at the first patrol from the platoon's place (`FUN_1407ee130`); nothing sets it again, and the neighbour filter below compares with it
+  (`FUN_1408fc730`), as does the fallback, which gets the same group (`FUN_1408fe0d0`), not the group the leader stands in. So a squad that chased or strayed across a region border has no neighbour of its group
+  and takes the fallback (step 3), a point of its own group, and walks back. Meitou (`Squad.PatrolGroup`, `PopulationSystem.PatrolGroupOf`): a save's
+  platoon's `map area sid` (an unknown id as an empty one), else the group of its wild site or of the sector it stands in at its first patrol pass
+  (any loaded squad's, patrolling or not), kept with a kept wild squad and written as a new wild platoon's map area; with no neighbour of its group where it stands, `GroupSpot` (#2655: a Shem beak squad patrolled the Deadlands).
   The picker is reached only through `CharMovement::setPatrolInput` (`FUN_14065eaa0`) in mode 3, which `FUN_1405c6b30` sets when the caller passes the platoon's `PatrolInfo` (+0x1e8); the only callers that do are `Task_Patrol`'s start, update and resume (`FUN_140335fd0`, `FUN_140336120`, `FUN_140336210`, its vtable at `Task_Patrol::vftable`), while the three that pass none (`FUN_140336370`, `FUN_1403364b0`, `FUN_1403365b0`) are the town patrols; off screen uses `FUN_1407ee790` (**Verified**, Ghidra references). So every loaded character acting goal 22 PATROL walks sector to sector, homeless or not, in any package (a town guard included, bound by its home's tether below), and goals 36 Patrolling town and 216 Ransacking (`Task_PatrolTownViolent`) never do. Meitou tests the squad leader's goal (members follow; engine reading). Meitou: `PopulationSystem.PatrolStep` for the homeless sectors' squads and `PatrolLoadedSquads` for all others (a town's, a platoon's).
   1. A coin flip takes the four diagonal or the four straight neighbouring sectors; those of the same biome group with sector flag
      +0x32 clear and weight > 0 enter a cumulative pick.
@@ -1039,12 +1084,18 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
   player's or whose purchase flag +0x3d0 is set, `FUN_140927e40` with 1e8; **Verified** by disassembly). Every town's state saves it as `plevel`
   and a load reads it when present (`FUN_140376b80`, `FUN_1403715c0`), so a level town keeps its level until the next recalculation. Placement-time reassessment merges overlapping same-owner towns: the larger-radius town survives (ties keep the reassessed one) and receives the other town's buildings (`FUN_14054d080`, `FUN_140931840`, `FUN_140927060`):
   over the town's buildings of the player's faction (a `BuildingFinderNearestAllies` through Town slot 89 `FUN_1408d10f0`: every key in the
-  town's zones whose Building +0x1d0 town is this one, kept on the faction alone; no construction, damage or ruin test, so foundations and
-  wrecks count; **Verified** by code) H = with an interior (Building +0x1f0) that are neither walls (slot 89 non-null: WallBuilding only) nor gates
-  (slot 123: GatewayBuilding), T = turrets (key 12), G = gates (key 21), R = the highest research `tech level` (key 3). The key is slot 94's
+  town's zones whose town is this one, kept on the faction alone (the finder's test, `FUN_1408ca5d0`, reads only the owner); the town is
+  that of the object's root (`FUN_1409fb880` tests `FUN_1400f6c20`, which climbs to the root object, furniture through its interior,
+  +0x238 → +0x90, to the building it stands in, and resolves the root's +0x1d0 handle), so furniture counts in its house's town whatever its
+  own handle; no construction, damage or ruin test, so foundations (a placed, unbuilt site) and wrecks count; **Verified** by code) H = with
+  an interior (Building +0x1f0) that are neither walls (slot 89 non-null: WallBuilding only) nor gates (slot 123: GatewayBuilding), T =
+  turrets (key 12), G = gates (key 21), R = the highest research `tech level` (key 3; gamedata's Small Research Bench and Research Bench II
+  to VI have 1 to 6, so any bench of 4 or more meets R > 3). The key is slot 94's
   ([classes](buildings-production.md#classes-and-functions)): `is wall gate` is 21 and `links together` 20 whatever the functionality, so
   Defensive Gate II, with no functionality, is a gate (**Verified**, vtables and gamedata). 1 when R > 1, H > 1, G > 0 or T > 3; with G > 0,
-  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Level`, an outpost over its sites the player's faction owns. Sources: own towns except nests (and, for
+  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Count`, an outpost over the sites the player's faction owns whose town, else the town of the
+  building they stand in (`TownLookup.MemberKey`), is the outpost, so furniture loaded with a null town handle counts in its house's outpost
+  (#3043). Sources: own towns except nests (and, for
   factions with `fundamental type` 1 or `offers bounties`, villages, points of interest, prisons, slave camps); the first source in list
   order with one of its 5 nearest candidates within `range far` is the home (**Observed**).
 - World states (`vfunc_2`): every `world state` query equals its val0, and no `special leader` or one with unique state 1 (**Observed**).
@@ -1226,6 +1277,9 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   outcome: an announcement asked while the campaign has left phase 0
   for a phase with a package of its own, or waits in phase 0 with its lead platoon arrived and the leader's message delivered, is not said, so
   the war manager's next turn ends the wait (`PopulationSystem.AnnouncementOver`).
+  Meitou, on a server: a campaign whose enemy is a played faction with no player connected does not wait for the announcement (no camera of that
+  faction can hear it, and the wait kept its faction's war manager from starting anything against the other clans, #2522); it goes on as one
+  whose announcement was delivered (`PopulationSystem.NobodyToHear`).
 - **The phase-0 wait** (`FUN_1409c70f0`, **Verified**): with a `dialog announcement` (`FUN_1409c6fc0`) the campaign stays in phase 0 until the lead
   platoon's effective leader (`FUN_14079aea0`) exists and `FUN_140673830(its dialogue, 2)` is true, with no time limit and no "has arrived" line of its
   own; an unloaded leader platoon resolves no leader character (**Observed**), so it waits. So a talk with the leader holds phase 0 until it ends.
@@ -1254,7 +1308,7 @@ every message {1} is the campaign's name and {2} the target town's (the cancel m
 | `Global population multiplier` | 1 | P in 6.2 |
 | `npc range` | settings.cfg value | relevance range, see [game-loop.md](game-loop.md) |
 | `raidFrequencyMult` / `raidSizeMult` (`settings.cfg`; options "Town raid events: frequency" 0.25-3, "size" 0.25-4) | 1 | campaign roll chance; required men = int(`num forces` × size) ([campaigns](#campaigns)) |
-| CONSTANTS `max squads` / `max squad size` / `max faction size` | 10 / 20 / 30 | stored by the constants loader (`FUN_14086b2b0`; the squad screen reads them as `DAT_142133f4c` / `DAT_142133f48`); enforced by the squads screen (ADD SQUAD, portrait drops, [ui-screens.md](ui-screens.md#squads-tab)) and recruiting ([dialogue.md](dialogue.md)) (**Observed**). Meitou: Advanced settings sliders (`Max squads`, `Max squad size`, `Max faction size`, 1-256, `BodyOptions`) override them live when set |
+| CONSTANTS `max squads` / `max squad size` / `max faction size` | 10 / 20 / 30 | stored by the constants loader (`FUN_14086b2b0`; the squad screen reads them as `DAT_142133f4c` / `DAT_142133f48`); enforced by the squads screen (ADD SQUAD, portrait drops, [ui-screens.md](ui-screens.md#squads-tab)) and recruiting ([dialogue.md](dialogue.md)) (**Observed**). Meitou: Advanced settings sliders (`Max squads`, `Max squad size`, `Max faction size`, 1-2048 with a hairline at the 256 Squad Limit mods' 256, `BodyOptions`) override them live when set |
 | area tick | 2 s scaled | 6.2 |
 | min distance of a homeless spawn from the player | 1382.4 | 6.2 |
 

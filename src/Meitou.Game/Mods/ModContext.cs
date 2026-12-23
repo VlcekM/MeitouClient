@@ -1,6 +1,8 @@
 using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Ui;
+using Meitou.Game.Audio;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -233,7 +235,7 @@ public sealed class ModContext
     /// </summary>
     bool PostLoose(string sound, CharacterId on, System.Numerics.Vector3 at, bool onInterface, ref Simulation.SoundHandle handle)
     {
-        if (!sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!ModSoundPosts.IsLooseName(sound)) return false;
 
         if (ResolveSound(sound) is { } path)
             _world()?.PostSound(new Simulation.PostedSound(path), on, at, out handle, onInterface);
@@ -256,7 +258,7 @@ public sealed class ModContext
     {
         ArgumentException.ThrowIfNullOrEmpty(sound);
         handle = Simulation.SoundHandle.None;
-        if (!float.IsFinite(volume) || volume < 0 || volume > 4 || ResolveSound(sound) is not { } name) return false;
+        if (!ModSoundPosts.IsVolume(volume) || ResolveSound(sound) is not { } name) return false;
         if (SoundPlace(at) is not var (on, point)) return false;
 
         _world()?.PostSound(new Simulation.PostedSound(name) { Volume = volume }, on, point, out handle);
@@ -287,7 +289,7 @@ public sealed class ModContext
     /// </summary>
     string? ResolveSound(string sound)
     {
-        if (!sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return sound;
+        if (!ModSoundPosts.IsLooseName(sound)) return sound;
 
         string folder = Path.GetFullPath(Folder);
         string full = Path.GetFullPath(Path.Combine(folder, sound));
@@ -496,6 +498,18 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A layer of look bulges for this mod (docs/modding.md "Look bulges"): its systems set each character's list on it with
+    /// <see cref="Simulation.ModLookBulges.Set"/>, and the drawn look combines every mod's layer in load order. A mod may add several.
+    /// </summary>
+    public Simulation.ModLookBulges AddLookBulges()
+    {
+        CheckOpen();
+        var layer = new Simulation.ModLookBulges(Id);
+        Pending.LookBulges.Add(layer);
+        return layer;
+    }
+
+    /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
     /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and
     /// train each character's level through it, and saves keep the levels. An id another skill has refuses it; a column of more lines than it
@@ -621,6 +635,99 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Configures how several characters share a BUILDING record's furniture at once (docs/modding.md "Furniture use"): machines, training dummies,
+    /// seats, and beds of that record put each user at a use node of its own (by priority then distance), play each node's clip in step, and enforce
+    /// private nodes and composable <see cref="Simulation.Production.IFurniturePolicy"/> rules; machines and training dummies work only once
+    /// <see cref="Simulation.Production.FurnitureUse.MinUsers"/> stand at their nodes. Nodes may be listed positionally or matched by FCS
+    /// <see cref="Simulation.Production.FurnitureNode.InstanceId"/>. One static registration per building record (a later call or later mod replaces
+    /// the static entry; register an <see cref="Simulation.Production.IFurniturePolicy"/> system to compose rules across mods).
+    /// </summary>
+    public void SetFurnitureUse(Simulation.Production.FurnitureUse use)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(use);
+        if (use.Refusal() is { } refusal) throw new ArgumentException(refusal, nameof(use));
+        if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building } building)
+            throw new ArgumentException($"'{use.Building}' is not a BUILDING of the loaded data.", nameof(use));
+
+        var nodeIds = Simulation.Locks.FixtureRegistry.UseNodeIds(Data, building) ?? [];
+        CheckCrew(use, building, nodeIds.Length);
+        var resolvedNodes = ResolveFurnitureNodes(use, nodeIds);
+
+        Pending.Furniture[use.Building] = use with { Nodes = resolvedNodes };
+    }
+
+    /// <summary>
+    /// Validates <see cref="Simulation.Production.FurnitureUse.MinUsers"/> when above 1: only operable machines and training dummies wait for a crew
+    /// (not seats, beds, turrets, or automatic machines), and the minimum must not exceed <c>max operators</c> or the building's use-node count.
+    /// </summary>
+    void CheckCrew(Simulation.Production.FurnitureUse use, GameRecord building, int nodeCount)
+    {
+        if (use.MinUsers <= 1) return;
+
+        var machine = global::Meitou.Data.Gameplay.Construction.MachineData.From(Data, building);
+        if (machine is null || machine.IsSeat || machine.IsAutomatic
+            || machine.Function == global::Meitou.Data.World.ObjectRanges.TurretFunction
+            || !(machine.Operable || machine.IsTraining))
+        {
+            throw new ArgumentException($"MinUsers {use.MinUsers} on '{use.Building}' is only supported on operable machines and training dummies (not seats, beds, turrets, or automatic machines).",
+                nameof(use));
+        }
+
+        if (use.MinUsers > machine.MaxOperators)
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the max operators {machine.MaxOperators} of '{use.Building}', so nobody would work it.",
+                nameof(use));
+
+        if (use.MinUsers > nodeCount)
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the {nodeCount} use nodes of '{use.Building}', so nobody would work it.",
+                nameof(use));
+    }
+
+    /// <summary>
+    /// Maps any <see cref="Simulation.Production.FurnitureNode.InstanceId"/> entries onto their canonical use-node index in instance-id order,
+    /// preserving positional entries for nodes without an <c>InstanceId</c>.
+    /// </summary>
+    static Simulation.Production.FurnitureNode[] ResolveFurnitureNodes(Simulation.Production.FurnitureUse use, string[] nodeIds)
+    {
+        bool anyNamed = false;
+        for (int i = 0; i < use.Nodes.Count; i++)
+        {
+            if (use.Nodes[i].InstanceId is not null) { anyNamed = true; break; }
+        }
+
+        if (!anyNamed) return [.. use.Nodes];
+
+        int count = Math.Max(nodeIds.Length, use.Nodes.Count);
+        var resolved = new Simulation.Production.FurnitureNode[count];
+        for (int i = 0; i < resolved.Length; i++) resolved[i] = Simulation.Production.FurnitureUse.Default;
+        var assigned = new bool[count];
+
+        for (int i = 0; i < use.Nodes.Count; i++)
+        {
+            var entry = use.Nodes[i];
+            if (entry.InstanceId is null)
+            {
+                if (assigned[i])
+                    throw new ArgumentException($"Use node index {i} on BUILDING '{use.Building}' was specified more than once.", nameof(use));
+                assigned[i] = true;
+                resolved[i] = entry;
+                continue;
+            }
+
+            int target = Array.IndexOf(nodeIds, entry.InstanceId);
+            if (target < 0)
+                throw new ArgumentException($"Use node instance id '{entry.InstanceId}' was not found on BUILDING '{use.Building}'.", nameof(use));
+            if (assigned[target])
+                throw new ArgumentException($"Use node instance id '{entry.InstanceId}' on BUILDING '{use.Building}' was specified more than once.", nameof(use));
+
+            assigned[target] = true;
+            resolved[target] = entry with { InstanceId = null };
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
     /// A goal type of the mod's own (docs/modding.md "Chooser goals and jobs"): a task type number (<see cref="SimulationExtensions.FirstModCode"/>
     /// and up, so never a game task) that AI_TASK records of a data mod name in AI packages and goal lists; characters whose lists hold it weigh it in
     /// the AI's chooser by the desire of the goal one of the mod's systems registers (<see cref="Meitou.Simulation.Ai.IChooserOwner"/>), and the
@@ -656,6 +763,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Registers a display-side contributor called when the character stats panel builds its controls (docs/modding.md "Stats panel content"), in
+    /// mod load order, with the shown character's id and the panel's <see cref="UiControl"/> list: the MyGUI stats screen of the Faithful
+    /// interface; the Meitou HUD's stats window does not call it. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// contributor and logs once.
+    /// </summary>
+    public void AddStatsContent(Action<CharacterId, List<UiControl>> contributor)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(contributor);
+        Pending.StatsContent.Add(contributor);
+    }
+
+    /// <summary>
     /// The resolved combat hits for display (docs/modding.md "Hit feed"): once a frame on the host's thread, the hits of the ticks since the last
     /// frame, oldest first; not called for a frame without any. A tick may be in flight, so <paramref name="view"/> must not touch the world, and the
     /// list is reused: copy what you keep. A throw is logged and the feed gets no more hits.
@@ -684,7 +804,7 @@ public sealed class ModContext
     /// </summary>
     MeitouUiApi CreateMeitouUiApi()
     {
-        var api = new MeitouUiApi(Id);
+        var api = new MeitouUiApi(Id, Folder, _registry.Interface);
         Pending.MeitouUi.Add(host =>
         {
             foreach (var apply in api.Pending) apply(host);
@@ -715,6 +835,56 @@ public sealed class ModContext
         CheckOpen();
         ArgumentNullException.ThrowIfNull(frame);
         Pending.Frames.Add(new ModFrameView(Id, frame));
+    }
+
+    /// <summary>
+    /// Registers a display-side character pose modifier (docs/modding.md "Pose modifiers"): called during character reposing in ascending
+    /// <see cref="IPoseModifier.Priority"/> order, with zero simulation or <c>World.StateHash</c> impact. <see cref="IPoseModifier.NeedsRepose"/>
+    /// runs on the host thread; <see cref="IPoseModifier.ResolveBonePose"/> and <see cref="IPoseModifier.ModifyPalette"/> may run on worker threads
+    /// in parallel across characters and must be thread-safe. A throw disables the modifier and logs once.
+    /// </summary>
+    public void AddPoseModifier(IPoseModifier modifier)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(modifier);
+        Pending.PoseModifiers.Add(modifier);
+    }
+
+    /// <summary>
+    /// Registers a shot sound filter (docs/modding.md "Shot sounds"): asked on the host thread whenever a crossbow, a turret or a mod's bolt with
+    /// one of the game's turret sounds is heard firing, with the shot and the answer of the mods before it (<see cref="ShotSoundChoice.Keep"/>
+    /// for the first), and giving its own: keep the game's sound, silence it, or play a bank event or a <c>.wav</c> under this mod's folder
+    /// instead. Every mod's filter has its say in load order; return the answer handed in to leave a shot as the mods before chose. Zero
+    /// simulation or <c>World.StateHash</c> impact; a throw, or a sound that cannot play, turns the filter off and logs once.
+    /// <paramref name="sounds"/> names the <c>.wav</c> files it may play (relative paths under this mod's folder), read at load so no shot reads
+    /// a file; one not named is read the first time it plays.
+    /// </summary>
+    public void AddShotSound(Func<ShotSound, ShotSoundChoice, ShotSoundChoice> choose, params string[] sounds)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(choose);
+        ArgumentNullException.ThrowIfNull(sounds);
+
+        var preload = new List<string>();
+        foreach (string sound in sounds)
+        {
+            if (!string.IsNullOrEmpty(sound) && ModSoundPosts.IsLooseName(sound) && ResolveSound(sound) is { } path) preload.Add(path);
+        }
+
+        Pending.ShotSounds.Add(new ModShotSoundFilter(choose, ResolveSound, preload));
+    }
+
+    /// <summary>
+    /// Registers a display-side camera modifier (docs/modding.md "Camera modifiers"): called once per frame on the host thread in ascending
+    /// <see cref="ICameraModifier.Priority"/> order, with scoped <see cref="CameraModifierContext.FieldOfViewOverride"/>, depth-of-field,
+    /// <c>CinematicView</c>, and Photo Mode lifecycle notifications. Zero simulation or <c>World.StateHash</c> impact; a throw disables the
+    /// modifier and logs once.
+    /// </summary>
+    public void AddCameraModifier(ICameraModifier modifier)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(modifier);
+        Pending.CameraModifiers.Add(modifier);
     }
 
     /// <summary>
@@ -756,6 +926,25 @@ public sealed class ModContext
         Pending.PostPasses.Add(pass);
         return pass;
     }
+
+    /// <summary>
+    /// Stamps a display-only terrain decal (scorch mark, blood stain, impact mark) at <paramref name="position"/> (docs/modding.md "Terrain
+    /// decals"), <paramref name="size"/> world units across (<see cref="ModDecals.MinSize"/> to <see cref="ModDecals.MaxSize"/>), fading over
+    /// <paramref name="lifeSeconds"/> of game time (<see cref="ModDecals.MinLifeSeconds"/> to <see cref="ModDecals.MaxLifeSeconds"/>).
+    /// <paramref name="abgrColour"/> is packed ABGR (alpha in the top byte, red in the bottom). Capped at <see cref="ModDecals.MaxPerFrame"/> per
+    /// frame; zero simulation or <c>World.StateHash</c> impact. Returns false if a value is not finite or out of range, or the frame cap is reached.
+    /// </summary>
+    public bool AddTerrainDecal(Data.World.TerrainDecalType type, System.Numerics.Vector3 position, System.Numerics.Vector2 direction, float size,
+        uint abgrColour, float lifeSeconds = 99f) =>
+        _registry.Decals.Add(type, position, direction, size, abgrColour, lifeSeconds);
+
+    /// <summary>
+    /// Queues a display-only tracer streak from <paramref name="tail"/> to <paramref name="head"/> for this frame (docs/modding.md "Tracers"; drawn
+    /// at full resolution by <see cref="Game.Rendering.Particles.ParticleRenderer"/>). Capped at <see cref="ModTracers.MaxPerFrame"/> per frame;
+    /// zero simulation or <c>World.StateHash</c> impact. Returns false if parameters are invalid or the frame cap is reached.
+    /// </summary>
+    public bool AddTracer(System.Numerics.Vector3 head, System.Numerics.Vector3 tail, float width, System.Numerics.Vector4 colour) =>
+        _registry.Tracers.Add(head, tail, width, colour);
 
     /// <summary>
     /// Plays a display-only effect on <paramref name="anchor"/> (docs/modding.md "Visual effects"): a world point, a character's bone or held
@@ -851,6 +1040,18 @@ public sealed class ModContext
         CheckOpen();
         ArgumentNullException.ThrowIfNull(view);
         Pending.ProjectileFeeds.Add(new ModProjectileFeed(Id, view));
+    }
+
+    /// <summary>
+    /// Subscribes to read-only building lifecycle transitions (placed, completed, destroyed/ruined, repaired, removed) observed on the host
+    /// thread across snapshots (docs/modding.md "Building event feed"; <c>WorldSnapshot.Buildings</c> only, not nests or town buildings).
+    /// Strictly display/host-side: zero simulation or <c>World.StateHash</c> impact. A throw disables the subscriber and logs once.
+    /// </summary>
+    public void AddBuildingEventFeed(Action<IReadOnlyList<BuildingLifecycleEvent>> view)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(view);
+        Pending.BuildingEventFeeds.Add(view);
     }
 
     /// <summary>
@@ -1064,6 +1265,56 @@ public sealed class ModContext
     /// Host thread.
     /// </summary>
     public string? GroundEffect(System.Numerics.Vector3 at) => _registry.Meshes.Host?.Splashes.GroundEffectAt(at);
+
+    /// <summary>
+    /// The height of the drawn water's surface over <paramref name="at"/> (world units; docs/modding.md "Water surface"): the water's level
+    /// plus what the open waves lift it by there now, so a body drawn at that height rides the waves the player sees. The level alone where
+    /// the water is flat (the Faithful water, inland, before the first frame). Drawing only: the simulation's water is flat, so nothing saved
+    /// or hashed may depend on the answer. Host thread.
+    /// </summary>
+    public float WaterSurface(System.Numerics.Vector3 at)
+    {
+        const float level = global::Meitou.Data.World.WorldWater.Height;
+        if (_registry.Meshes.Host is not { Gpu.Water: { } water, SimWalkability: { } ground }) return level;
+
+        return level + water.WaveLift(at.X, at.Z, ground.TerrainHeight(at.X, at.Z));
+    }
+
+    /// <summary>
+    /// The drawn water's surface over <paramref name="at"/> (docs/modding.md "Water surface"): its height (<see cref="WaterSurface"/>), how far
+    /// the open waves carry it sideways there (world x and z, units: its change from frame to frame is the water's sideways motion), how far
+    /// it folds (1 − the Jacobian of that sideways motion, the measure the whitecaps come from: 0 on a flat or gently sloping sea, rising as a
+    /// crest sharpens, 1 where the surface folds over) and the way the open waves travel (a unit vector, world x and z). The level and no
+    /// drift, fold or heading where the water is flat (the Faithful water, inland, before the first frame). Drawing only: nothing saved or
+    /// hashed may depend on the answer. Host thread.
+    /// </summary>
+    public WaterSample WaterAt(System.Numerics.Vector3 at)
+    {
+        const float level = global::Meitou.Data.World.WorldWater.Height;
+        if (_registry.Meshes.Host is not { Gpu.Water: { } water, SimWalkability: { } ground }) return new WaterSample(level, 0, default, default);
+
+        var (lift, fold, drift, heading) = water.WaveSample(at.X, at.Z, ground.TerrainHeight(at.X, at.Z));
+        return new WaterSample(level + lift, fold, drift, heading);
+    }
+
+    /// <summary>
+    /// Says that <paramref name="carrier"/> is drawn this frame off its simulated pose (docs/modding.md "Carriers"): turned by
+    /// <paramref name="turn"/> (world) about <paramref name="pivot"/>, then moved by <paramref name="offset"/>. Whoever the carrier holds and
+    /// whoever stands or lies on its floors is drawn moved and turned with it, so they stay on a body the mod draws in a motion the simulation
+    /// does not have (a hull on the water's waves). For this frame only: set it in every frame callback while it lasts. Drawing only. Host thread.
+    /// </summary>
+    public void SetCarrierMotion(Simulation.Carriers.CarrierId carrier, System.Numerics.Vector3 pivot, System.Numerics.Vector3 offset,
+        System.Numerics.Quaternion turn) => _registry.Meshes.Host?.Characters.Motions.Set(carrier, pivot, offset, turn);
+
+    /// <summary>
+    /// Lays foam on the water in the capsule from <paramref name="from"/> to <paramref name="to"/> of <paramref name="radius"/> (world units;
+    /// the heights are not used), <paramref name="strength"/> 0 to 1 at its middle, soft at its edge (docs/modding.md "Water surface"). The
+    /// foam stays where it was laid, takes the look of the water's own foam and fades in about half a minute; laid every frame behind a moving
+    /// body it makes a trail. Shown within about 90 m of the camera's target; at most 64 capsules a frame. False when not laid (the Faithful
+    /// water, no water drawn, a full frame, a value not finite). Drawing only. Host thread.
+    /// </summary>
+    public bool LayWaterFoam(System.Numerics.Vector3 from, System.Numerics.Vector3 to, float radius, float strength = 1) =>
+        _registry.Meshes.Host is { Gpu.Water: { } water } host && water.LayFoam(host.Camera.Target, from, to, radius, strength);
 
     /// <summary>
     /// Claims the WORLD_EVENT_STATE <paramref name="record"/> (docs/modding.md "World states"): while the mod has set a value on it in a world

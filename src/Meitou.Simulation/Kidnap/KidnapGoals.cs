@@ -17,7 +17,7 @@ namespace Meitou.Simulation.Kidnap;
 /// while the goal is wanted, as its desire is 0 while carrying). A serial look keeps each member's victim for the think; a chosen goal's act-out is
 /// the lift and is done when the lift ends. The carried victim is then the carrier's own goals' (112 / 281 put it in a cage).
 /// </summary>
-internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, PopulationData data)
+internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, PopulationData data) : IRoundLook<int>
 {
     #region Picks
 
@@ -32,117 +32,148 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     readonly SortedDictionary<int, Pick> _picks = [];
 
     /// <summary>
-    /// The sets one look builds once, when a finder first needs them.
+    /// Victims indexed at their post-movement positions for this round only.
     /// </summary>
-    struct LookScratch
-    {
-        /// <summary>
-        /// The slots of the downed that may be lifted (or lie in a bed).
-        /// </summary>
-        public List<int>? Downed;
-        /// <summary>
-        /// The characters someone lifts now.
-        /// </summary>
-        public HashSet<CharacterId>? Claimed;
-    }
+    readonly SpatialGrid _victims = new(AggroSystem.OutdoorSight);
 
     /// <summary>
-    /// The finder's look (serial, the kidnap step), for each character on its slot's turn every <paramref name="every"/> ticks: a member with a
-    /// mind of its own that weighs 254 (<see cref="AiSystem.WeighsGoal"/>) keeps the victim 132's finder finds and its town factor; the think's
-    /// desire, finder and states read the picks (engine: the original's finder runs at each score, so a pick is at most a look period old).
+    /// The ordered search proposals. Only the grant may consult town fixtures.
+    /// </summary>
+    readonly LookRound<int> _round = new(slotsPerJob: 4);
+
+    /// <summary>
+    /// Scratch for the census of current pick-ups and available victims.
+    /// </summary>
+    readonly HashSet<CharacterId> _claimed = [];
+
+    /// <summary>
+    /// Candidate slots, reused each round.
+    /// </summary>
+    readonly List<int> _candidates = [];
+
+    /// <summary>
+    /// Parallel census of pick-ups and possible victims in one pass.
+    /// </summary>
+    readonly SlotFinder _census = new();
+
+    /// <summary>
+    /// Gather only characters weighing 254, then find victims from one stable view and resolve town factors in slot order.
     /// </summary>
     internal void Look(World world, int every)
     {
         var table = world.Characters;
-        var scratch = new LookScratch();
-        for (int s = 0; s < table.HighWater; s++)
-            if (world.Turn(s, every)) LookAt(world, s, ref scratch);
+        _round.Begin();
+        bool any = false;
+        foreach (int s in world.SlowTurns(every))
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Ai: { Player: false, Squad.Ai: not null } }
+                || !AiSystem.WeighsGoal(world, s, TaskType.FinalKidnapperCageJob))
+            {
+                _picks.Remove(s);
+                continue;
+            }
+
+            _round.Take(s);
+            any = true;
+        }
+
+        if (any)
+        {
+            Gather(world);
+            _round.Run(world, this);
+        }
 
         Prune(table);
     }
 
     /// <summary>
-    /// The pick of the character at <paramref name="s"/>, or none.
+    /// Exclude claims once per victim before any finder checks faction relations.
     /// </summary>
-    void LookAt(World world, int s, ref LookScratch scratch)
+    void Gather(World world)
     {
         var table = world.Characters;
-        var cold = table.Next[s].Alive ? table.Cold(s) : null;
-        if (cold is not { IsPlayer: false, Ai: { Player: false, Squad.Ai: { } board } }
-            || !AiSystem.WeighsGoal(world, s, TaskType.FinalKidnapperCageJob))
+        _claimed.Clear();
+        _candidates.Clear();
+        foreach (var act in _acting.Values) _claimed.Add(act.Victim);
+
+        foreach (int s in _census.Find(world, Relevant))
         {
-            _picks.Remove(s);
-            return;
+            if (table.Next[s].Task == (byte)CharacterTask.PickUp && table.Cold(s)!.CarryTarget is { IsNone: false } target)
+                _claimed.Add(target);
+
+            if (IsDowned(table, s)) _candidates.Add(s);
         }
 
-        scratch.Downed ??= Downed(world);
-        scratch.Claimed ??= Claimed(table);
-        int victim = Nearest(world, s, cold, scratch.Downed, scratch.Claimed);
-        if (victim < 0)
-        {
-            _picks.Remove(s);
-            return;
-        }
-
-        var at = table.Next[victim].Position;
-        _picks[s] = new Pick(table.IdOf(s), table.IdOf(victim), at, TownFactor(world, s, cold, board));
+        _candidates.RemoveAll(s => _claimed.Contains(table.IdOf(s)));
+        _victims.BuildCurrent(table, _candidates);
     }
 
     /// <summary>
-    /// The finder of <see cref="Downed"/>.
+    /// Both sides of the pick-up census.
     /// </summary>
-    readonly SlotFinder _downedFinder = new();
+    static bool Relevant(CharacterTable table, int s) =>
+        table.Next[s].Alive && (table.Next[s].Task == (byte)CharacterTask.PickUp || IsDowned(table, s));
 
     /// <summary>
-    /// The slots of the living downed of a carriable race that nobody carries or cages, and of those lying in a bed.
-    /// </summary>
-    List<int> Downed(World world) => [.. _downedFinder.Find(world, IsDowned)];
-
-    /// <summary>
-    /// Whether the character at <paramref name="s"/> is a living downed of a carriable race that nobody carries or cages, or one lying in a bed.
+    /// A living downed character of a carriable race, including a sleeper.
     /// </summary>
     static bool IsDowned(CharacterTable table, int s) =>
-        table.Next[s].Alive && table.Cold(s) is { Medical.Dead: false, Race.Carriable: true, IsImprisoned: false } c && c.CarriedBy.IsNone
+        table.Cold(s) is { Medical.Dead: false, Race.Carriable: true, IsImprisoned: false } c && c.CarriedBy.IsNone
         && (c.Medical.Incapacitated || c.InSomething == HeldState.Bed);
 
     /// <summary>
-    /// The characters someone is picking up now (a running pick-up's target) or lifts for 254.
+    /// Local state of a single read-only victim search.
     /// </summary>
-    HashSet<CharacterId> Claimed(CharacterTable table)
-    {
-        var claimed = new HashSet<CharacterId>();
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (table.Next[s].Alive && table.Next[s].Task == (byte)CharacterTask.PickUp && table.Cold(s)!.CarryTarget is { IsNone: false } target)
-                claimed.Add(target);
-        }
+    record struct Search(World World, KidnapSystem System, int Slot, int Faction, Vector2 At, float Distance, int Best);
 
-        foreach (var act in _acting.Values) claimed.Add(act.Victim);
-        return claimed;
+    /// <summary>
+    /// Find a victim within sight without mutating any picks.
+    /// </summary>
+    void IRoundLook<int>.Propose(World world, int slot, ref int proposal)
+    {
+        var cold = world.Characters.Cold(slot)!;
+        var at = Flat(world.Characters.Next[slot].Position);
+        float range = MathF.Abs(AggroSystem.RangeOf(cold, kidnap.Settings.Sight));
+        var search = new Search(world, kidnap, slot, cold.Faction, at, range * range, -1);
+
+        _victims.Query(at.X, at.Y, range, ref search, Consider);
+        proposal = search.Best;
     }
 
     /// <summary>
-    /// 132's finder (<c>FUN_1408cd2d0</c> with the bed allowed, <b>Verified</b>): the nearest victim within sight (<see cref="KidnapSystem.IsVictim"/>)
-    /// that nobody else picks up; -1 for none.
+    /// Equal distances go to the last slot as in the ascending census, independent of cell order.
     /// </summary>
-    int Nearest(World world, int slot, CharacterCold cold, List<int> downed, HashSet<CharacterId> claimed)
+    static void Consider(int v, ref Search search)
     {
-        var next = world.Characters.Next;
-        float range = AggroSystem.RangeOf(cold, kidnap.Settings.Sight), best2 = range * range;
-        int best = -1;
-        foreach (int v in downed)
-        {
-            if (v == slot || claimed.Contains(world.Characters.IdOf(v)) || !kidnap.IsVictim(world, v, cold.Faction)) continue;
+        if (v == search.Slot) return;
 
-            float d2 = Vector2.DistanceSquared(Flat(next[slot].Position), Flat(next[v].Position));
-            if (d2 <= best2) (best, best2) = (v, d2);
-        }
+        float distance = Vector2.DistanceSquared(search.At, Flat(search.World.Characters.Next[v].Position));
+        if (distance > search.Distance || distance == search.Distance && v < search.Best) return;
+        if (!search.System.IsVictim(search.World, v, search.Faction)) return;
 
-        return best;
+        search.Distance = distance;
+        search.Best = v;
     }
 
     /// <summary>
-    /// 254's desire factor of the town the member stands in (<c>FUN_1405a1280</c>, <b>Verified</b>): in its squad's home town the cage desire of an
+    /// Apply the result and evaluate the cage finder on the tick thread.
+    /// </summary>
+    void IRoundLook<int>.Grant(World world, int slot, ref int victim)
+    {
+        if (victim < 0)
+        {
+            _picks.Remove(slot);
+            return;
+        }
+
+        var table = world.Characters;
+        var cold = table.Cold(slot)!;
+        float factor = TownFactor(world, slot, cold, cold.Ai!.Squad.Ai!);
+        _picks[slot] = new Pick(table.IdOf(slot), table.IdOf(victim), table.Next[victim].Position, factor);
+    }
+
+    /// <summary>
+    /// 254's desire factor of the member's status town (<c>FUN_1405a1280</c>, <b>Verified</b>): in its squad's home town or nest the cage desire of an
     /// empty target (<c>FUN_1405a0f10</c>: 0 while the running package's mission town is set and is not this town,
     /// <see cref="TownDutySystem.OtherMissionTown"/>; else 1.0) times the free-cage finder (<c>FUN_1408d0d30</c>: 1.0 with a free cage it may use,
     /// <see cref="KidnapSystem.HasCage"/>, else 0); anywhere else 1.0.
@@ -150,8 +181,8 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     float TownFactor(World world, int slot, CharacterCold cold, Blackboard board)
     {
         var at = world.Characters.Next[slot].Position;
-        var here = AiSystem.TownAt(data, world, at);
-        if (here.IsNone || here != board.HomeTown) return 1;
+        var here = AiSystem.HeldStatusTown(data, world, cold, at);
+        if (here.IsNone || here != SquadTown.Home(world, cold.Ai!.Squad, board)) return 1;
         if (TownDutySystem.OtherMissionTown(world, cold.SquadId, here)) return 0;
 
         return kidnap.HasCage(world, slot, at, cold) ? 1 : 0;

@@ -53,15 +53,30 @@ internal sealed unsafe partial class CharacterRenderer
     const int StudioShadowSize = 2048;
 
     /// <summary>
+    /// Studio shadow map size for 256 px squad portraits (4× fewer depth texels than the full-screen editor stage).
+    /// </summary>
+    const int PortraitStudioShadowSize = 1024;
+
+    /// <summary>
     /// The sky's visibility: the character's depth from this many directions over the whole sphere (a Fibonacci spiral, CharacterShaders' studioSky
     /// makes the same).
     /// </summary>
     const int StudioSkyDirections = 32;
 
     /// <summary>
+    /// Sky visibility directions for 256 px squad portraits: fewer depth draws and nonuniform texture fetches than the full-screen editor stage.
+    /// </summary>
+    const int PortraitStudioSkyDirections = 12;
+
+    /// <summary>
     /// The side in pixels of one direction's tile of the sky atlas.
     /// </summary>
     const int StudioSkyTile = 384;
+
+    /// <summary>
+    /// Sky atlas tile side for 256 px squad portraits (4× fewer pixels per tile than the full-screen editor stage).
+    /// </summary>
+    const int PortraitStudioSkyTile = 192;
 
     /// <summary>
     /// The sky atlas's tiles across.
@@ -144,18 +159,25 @@ internal sealed unsafe partial class CharacterRenderer
     bool StudioOn => _look.Enhanced && _look.Studio;
 
     /// <summary>
-    /// Whether the studio's shadow and sky maps exist, made on first use. When the driver has no memory for them (a 2 GB card near its budget,
-    /// #1477) none is kept and the previews are drawn without the studio, the maps tried again <see cref="StudioRetrySeconds"/> later.
+    /// Whether the studio's shadow and sky maps exist at the requested sizes, made on first use. When the driver has no memory for them (a 2 GB card
+    /// near its budget, #1477) none is kept and the previews are drawn without the studio, the maps tried again <see cref="StudioRetrySeconds"/> later.
     /// </summary>
-    bool StudioMapsReady()
+    bool StudioMapsReady(int shadowSize = StudioShadowSize, int skyDirections = StudioSkyDirections, int skyTile = StudioSkyTile)
     {
-        if (_studioShadowDepth is not null && _studioSkyDepth is not null) return true;
+        int skyW = skyTile * StudioSkyColumns;
+        int skyH = skyTile * ((skyDirections + StudioSkyColumns - 1) / StudioSkyColumns);
+        if (_studioShadowDepth is not null && _studioShadowDepth.Desc.Width == shadowSize
+            && _studioSkyDepth is not null && _studioSkyDepth.Desc.Width == skyW && _studioSkyDepth.Desc.Height == skyH)
+        {
+            return true;
+        }
+
         if (_studioRefusedAt != 0 && Stopwatch.GetElapsedTime(_studioRefusedAt).TotalSeconds < StudioRetrySeconds) return false;
 
         try
         {
-            MakeStudioShadow();
-            MakeStudioSky();
+            MakeStudioShadow(shadowSize);
+            MakeStudioSky(skyDirections, skyTile);
             return true;
         }
         catch (VulkanException e) when (e.OutOfMemory)
@@ -178,7 +200,8 @@ internal sealed unsafe partial class CharacterRenderer
     /// <paramref name="height"/>), outside any pass; returns the view constants of its colour draw.
     /// </summary>
     ViewConstants StudioView(int index, Matrix4x4 viewProjection, Matrix4x4 projection, Vector3 eye, Vector3 toSun, GpuTexture colour,
-        GpuTexture depth, int width, int height)
+        GpuTexture depth, int width, int height, int shadowSize = StudioShadowSize, int skyDirections = StudioSkyDirections,
+        int skyTile = StudioSkyTile)
     {
         _studioUsedAt = Environment.TickCount64;
         ref var l = ref _live[index];
@@ -191,15 +214,16 @@ internal sealed unsafe partial class CharacterRenderer
         var up = MathF.Abs(toSun.Y) > 0.95f ? Vector3.UnitZ : Vector3.UnitY;
         var lightRelative = Matrix4x4.CreateLookAt(toSun * (radius * 2), Vector3.Zero, up)
             * Matrix4x4.CreateOrthographicOffCenter(-radius, radius, -radius, radius, 0, radius * 4);
-        MakeStudioShadow();
+        MakeStudioShadow(shadowSize);
 
         // The camera's eye picks the levels of detail, so the map holds the meshes the picture shows (a coarser level from the sun's distance shaded
         // its own finer one).
         DrawStudioDepth(index, Matrix4x4.CreateTranslation(-centre) * lightRelative, centre + toSun * (radius * 2), eye, null,
-            _studioShadowDepth!, StudioShadowSize, StudioShadowSize, "studio shadow");
+            _studioShadowDepth!, shadowSize, shadowSize, "studio shadow");
 
         // The sky's visibility: the depth from every direction of the spiral, at the camera's levels of detail.
-        DrawStudioSky(index, centre, radius, eye);
+        int directions = Math.Clamp(skyDirections, 1, StudioSkyDirections);
+        DrawStudioSky(index, centre, radius, eye, directions, skyTile);
 
         // The camera's depth, then the occlusion from it.
         DrawStudioDepth(index, viewProjection, eye, eye, colour, depth, width, height, "studio depth");
@@ -209,8 +233,8 @@ internal sealed unsafe partial class CharacterRenderer
         var v = new ViewConstants { ViewProjection = viewProjection, Eye = eye, LightDir = toSun, FogDistance = StudioColour };
         v.CutPad = _studioShadowIndex;
         v.CutVolumes = _studioAoIndex;
-        v.CutRanges[0] = new Vector4(centre, 2 * radius / StudioShadowSize);
-        v.CutRanges[1] = new Vector4(_studioSkyIndex, StudioSkyDirections, radius, StudioSkyTile);
+        v.CutRanges[0] = new Vector4(centre, 2 * radius / shadowSize);
+        v.CutRanges[1] = new Vector4(_studioSkyIndex, directions, radius, skyTile);
         v.CutPlanes[0] = new Vector4(lightRelative.M11, lightRelative.M12, lightRelative.M13, lightRelative.M14);
         v.CutPlanes[1] = new Vector4(lightRelative.M21, lightRelative.M22, lightRelative.M23, lightRelative.M24);
         v.CutPlanes[2] = new Vector4(lightRelative.M31, lightRelative.M32, lightRelative.M33, lightRelative.M34);
@@ -219,37 +243,48 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// The sun's shadow map, made on first use.
+    /// The sun's shadow map, made on first use (or remade if <paramref name="size"/> changed between portraits and the editor stage).
     /// </summary>
-    void MakeStudioShadow()
+    void MakeStudioShadow(int size)
     {
-        if (_studioShadowDepth is not null) return;
+        if (_studioShadowDepth is not null && _studioShadowDepth.Desc.Width == size) return;
+        if (_studioShadowDepth is not null)
+        {
+            Gpu.Bindless.Free(BindlessKind.Texture2D, _studioShadowIndex);
+            _studioShadowDepth.Dispose();
+        }
 
-        _studioShadowDepth = Gpu.CreateTexture(new TextureDesc(InternalFormat.DepthComponent32F, StudioShadowSize, StudioShadowSize,
+        _studioShadowDepth = Gpu.CreateTexture(new TextureDesc(InternalFormat.DepthComponent32F, size, size,
             Use: TextureUse.DepthTarget | TextureUse.Sampled, Name: "studio shadow"));
         _studioShadowIndex = Gpu.Bindless.Register(BindlessKind.Texture2D, new SampledTexture(StudioNearest(), _studioShadowDepth.View()));
     }
 
     /// <summary>
-    /// The sky atlas, made on first use: <see cref="StudioSkyColumns"/> tiles across, as many rows as the directions fill.
+    /// The sky atlas, made on first use (or remade if dimensions changed): <see cref="StudioSkyColumns"/> tiles across, as many rows as
+    /// <paramref name="directions"/> fill.
     /// </summary>
-    void MakeStudioSky()
+    void MakeStudioSky(int directions, int tile)
     {
-        if (_studioSkyDepth is not null) return;
+        int w = tile * StudioSkyColumns;
+        int h = tile * ((directions + StudioSkyColumns - 1) / StudioSkyColumns);
+        if (_studioSkyDepth is not null && _studioSkyDepth.Desc.Width == w && _studioSkyDepth.Desc.Height == h) return;
+        if (_studioSkyDepth is not null)
+        {
+            Gpu.Bindless.Free(BindlessKind.Texture2D, _studioSkyIndex);
+            _studioSkyDepth.Dispose();
+        }
 
-        int w = StudioSkyTile * StudioSkyColumns;
-        int h = StudioSkyTile * ((StudioSkyDirections + StudioSkyColumns - 1) / StudioSkyColumns);
         var depthDesc = new TextureDesc(InternalFormat.DepthComponent32F, w, h, Use: TextureUse.DepthTarget | TextureUse.Sampled, Name: "studio sky");
         _studioSkyDepth = Gpu.CreateTexture(depthDesc);
         _studioSkyIndex = Gpu.Bindless.Register(BindlessKind.Texture2D, new SampledTexture(StudioNearest(), _studioSkyDepth.View()));
     }
 
     /// <summary>
-    /// The spiral's direction <paramref name="i"/> of <see cref="StudioSkyDirections"/> (towards the sky), as the shader's studioSky makes it.
+    /// The spiral's direction <paramref name="i"/> of <paramref name="count"/> (towards the sky), as the shader's studioSky makes it.
     /// </summary>
-    static Vector3 StudioSkyDirection(int i)
+    static Vector3 StudioSkyDirection(int i, int count)
     {
-        float y = 1 - (i + 0.5f) * 2 / StudioSkyDirections;
+        float y = 1 - (i + 0.5f) * 2 / count;
         float r = MathF.Sqrt(MathF.Max(1 - y * y, 0));
         float phi = i * 2.39996323f;
         return new Vector3(MathF.Cos(phi) * r, y, MathF.Sin(phi) * r);
@@ -259,9 +294,9 @@ internal sealed unsafe partial class CharacterRenderer
     /// The character's depth from each spiral direction into its tile of the sky atlas: orthographic boxes round its sphere, their matrices as the
     /// shader's studioSky rebuilds them (look-at from the direction twice the radius out, up +Y or +Z near the poles, depth 0 to 4 radii).
     /// </summary>
-    void DrawStudioSky(int index, Vector3 centre, float radius, Vector3 lodEye)
+    void DrawStudioSky(int index, Vector3 centre, float radius, Vector3 lodEye, int directions, int tile)
     {
-        MakeStudioSky();
+        MakeStudioSky(directions, tile);
 
         var cmd = Gpu.BeginNative("studio sky");
         var target = PassTargets.Of(null, _studioSkyDepth!);
@@ -272,7 +307,7 @@ internal sealed unsafe partial class CharacterRenderer
         _portraitLive = index;
         try
         {
-            for (int i = 0; i < StudioSkyDirections; i++) DrawStudioSkyTile(i, centre, radius, lodEye);
+            for (int i = 0; i < directions; i++) DrawStudioSkyTile(i, directions, tile, centre, radius, lodEye);
         }
         finally
         {
@@ -285,19 +320,19 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// The character's depth from spiral direction <paramref name="i"/> into its tile, inside the sky pass.
+    /// The character's depth from spiral direction <paramref name="i"/> of <paramref name="count"/> into its <paramref name="tile"/>-pixel cell.
     /// </summary>
-    void DrawStudioSkyTile(int i, Vector3 centre, float radius, Vector3 lodEye)
+    void DrawStudioSkyTile(int i, int count, int tile, Vector3 centre, float radius, Vector3 lodEye)
     {
-        var d = StudioSkyDirection(i);
+        var d = StudioSkyDirection(i, count);
         var up = MathF.Abs(d.Y) > 0.95f ? Vector3.UnitZ : Vector3.UnitY;
         var matrix = Matrix4x4.CreateTranslation(-centre) * Matrix4x4.CreateLookAt(d * (radius * 2), Vector3.Zero, up)
             * Matrix4x4.CreateOrthographicOffCenter(-radius, radius, -radius, radius, 0, radius * 4);
 
-        int x = i % StudioSkyColumns * StudioSkyTile;
-        int y = i / StudioSkyColumns * StudioSkyTile;
-        var rect = new PixelRect(x, y, StudioSkyTile, StudioSkyTile);
-        Gpu.SetPassViewport(new PixelViewport(x, y, StudioSkyTile, StudioSkyTile, 0, 1), rect);
+        int x = i % StudioSkyColumns * tile;
+        int y = i / StudioSkyColumns * tile;
+        var rect = new PixelRect(x, y, (uint)tile, (uint)tile);
+        Gpu.SetPassViewport(new PixelViewport(x, y, tile, tile, 0, 1), rect);
 
         DrawView(new ViewConstants { ViewProjection = matrix, Eye = centre + d * (radius * 2), FogDistance = StudioDepth }, lodEye, []);
         _studioCasters?.Invoke(matrix, centre + d * (radius * 2));

@@ -13,6 +13,24 @@ public sealed partial class AiSystem
     /// <summary>
     /// Set by a think that started a shopper's timer (AiMind.NextBuyTick); the step runs while any shopper is waiting.
     /// </summary>
+    /// <summary>
+    /// Per-partition mailbox for shoppers newly arriving at a counter during parallel think.
+    /// </summary>
+    readonly SlotMailbox _shopMailbox = new();
+
+    /// <summary>
+    /// Shoppers currently waiting on <see cref="AiMind.NextBuyTick"/>, kept in ascending slot order.
+    /// </summary>
+    readonly List<int> _activeShoppers = [];
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_shopMailbox"/>.
+    /// </summary>
+    readonly List<int> _newShoppers = [];
+
+    /// <summary>
+    /// Set by the think when a shopper starts waiting at a shop counter; cleared and re-armed by <see cref="BuyForShoppers"/>.
+    /// </summary>
     int _shopping;
     /// <summary>
     /// The trade system that does the buying, resolved on first use.
@@ -32,11 +50,29 @@ public sealed partial class AiSystem
     /// </summary>
     void BuyForShoppers(World world)
     {
-        var table = world.Characters;
-        bool waiting = false;
-        for (int s = 0; s < table.HighWater; s++)
+        if (_shopMailbox.Drain(_newShoppers))
         {
-            if (table.Cold(s) is not { Ai: { NextBuyTick: not 0 } mind } cold) continue;
+            bool added = false;
+            for (int k = 0; k < _newShoppers.Count; k++)
+            {
+                int slot = _newShoppers[k];
+                if (!_activeShoppers.Contains(slot))
+                {
+                    _activeShoppers.Add(slot);
+                    added = true;
+                }
+            }
+
+            if (added && _activeShoppers.Count > 1) _activeShoppers.Sort();
+        }
+
+        var table = world.Characters;
+        int write = 0;
+        for (int k = 0; k < _activeShoppers.Count; k++)
+        {
+            int s = _activeShoppers[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { NextBuyTick: not 0 } mind } cold) continue;
+
             ref var n = ref table.Next[s];
             if (!n.Alive || mind.Behaviour != AiBehaviour.Shop || mind.ShopAt is not { } shop || mind.Walking || !Holds(n, cold))
             {
@@ -44,9 +80,17 @@ public sealed partial class AiSystem
                 continue;
             }
 
-            waiting = true;
-            if (world.Tick < mind.NextBuyTick) continue;
-            if (BuyOnce(world, s, mind, shop)) mind.NextBuyTick = world.Tick + BuyTicks(world);
+            if (world.Tick < mind.NextBuyTick)
+            {
+                _activeShoppers[write++] = s;
+                continue;
+            }
+
+            if (BuyOnce(world, s, mind, shop))
+            {
+                mind.NextBuyTick = world.Tick + BuyTicks(world);
+                _activeShoppers[write++] = s;
+            }
             else
             {
                 mind.NextBuyTick = 0;
@@ -55,7 +99,8 @@ public sealed partial class AiSystem
             }
         }
 
-        if (waiting) Interlocked.Exchange(ref _shopping, 1);
+        if (write < _activeShoppers.Count) _activeShoppers.RemoveRange(write, _activeShoppers.Count - write);
+        if (_activeShoppers.Count > 0) Interlocked.Exchange(ref _shopping, 1);
     }
 
     /// <summary>

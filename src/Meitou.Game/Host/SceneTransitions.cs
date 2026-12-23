@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Gpu.Shaders;
 using Meitou.Game.Title;
 using Meitou.Simulation;
 
@@ -59,6 +60,11 @@ sealed class SceneTransitions(GameHost host)
     /// The warm-up's content was ready once: a later frame with a few things pending pauses the smooth run instead of restarting it.
     /// </summary>
     bool _warmContentReady;
+
+    /// <summary>
+    /// Tracks pending content queues and shader compilation to drive the loading bar during warm-up.
+    /// </summary>
+    readonly WarmProgress _progress = new();
 
     /// <summary>
     /// A load between scenes: its stages in order, the work the last one started and its clock.
@@ -276,6 +282,8 @@ sealed class SceneTransitions(GameHost host)
         _nextWarmReport = 5;
         (_titleWarmFinalized, _warmContentReady) = (false, false);
         host.Loader.SetLoadingStep("view");
+        host.Loader.Screen.Report(0, _progress.Begin());
+        if (host.Loader.DrawsLoadingFrames && !host.Loader.LoadingFrame()) throw new LoadingHost.LoadingCancelledException();
     }
 
     /// <summary>
@@ -346,6 +354,7 @@ sealed class SceneTransitions(GameHost host)
             // Once the content was ready, a few things coming into range (the title's drifting camera, a part resolved the next frame) pause the run:
             // restarting it held the cover up to a second more each time. A long frame restarts it, as when ready.
             if (!_warmContentReady || seconds >= SmoothFrame) SmoothSeconds = ReadySeconds = 0;
+            ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: false);
             if (_warmSeconds >= _nextWarmReport) ReportPreparing(populationReady, charactersReady);
             return;
         }
@@ -355,18 +364,45 @@ sealed class SceneTransitions(GameHost host)
             _titleWarmFinalized = true;
             WorldFrame.FinishLoading(display.Context);
             SmoothSeconds = 0;
+            ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: true);
             return;
         }
         _warmContentReady = true;
         ReadySeconds += seconds;
         SmoothSeconds = seconds < SmoothFrame ? SmoothSeconds + seconds : 0;
+        ReportWarmProgress(seconds, populationReady, charactersReady, sceneReady: true);
         // A machine that cannot draw the view at the smooth pace is let in after WarmLimit seconds of ready content, on the title as in play.
         if ((host.TitleScreen.TitleVisible ? SmoothSeconds < TitleSmoothRun : SmoothSeconds < SmoothRun) && ReadySeconds < WarmLimit) return;
+        ShaderWork.MarkPrimed();
         Warming = false;
         if (host.ActiveCharacters is { } world) world.LoadingFocus = null;
         host.Loader.Screen?.Finish();
         SkyArrival?.Arrive();
         host.Loader.ReportLoading($"the view warmed up in {_warmSeconds:0.0} s");
+    }
+
+    /// <summary>
+    /// Feeds the loading bar's view step from the warm-up's queues, shader work and smooth-frame run.
+    /// </summary>
+    void ReportWarmProgress(double seconds, bool populationReady, bool charactersReady, bool sceneReady)
+    {
+        if (host.Loader.Screen is not { } screen) return;
+
+        bool title = host.TitleScreen.TitleVisible;
+        bool charsDone = title ? host.TitleScreen.TitleCharactersReady : charactersReady;
+        int charPending = charsDone ? 0 : Math.Max(host.ActiveCharacters?.PendingLoads ?? 0, 1);
+        ReadOnlySpan<int> pending =
+        [
+            host.Gpu?.Streamer is { Idle: false } ? 1 : 0,
+            host.Gpu?.Objects?.LoadingPending ?? 0,
+            host.Gpu?.Foliage?.LoadingPending ?? 0,
+            charPending,
+            populationReady ? 0 : 1,
+        ];
+        double run = title ? TitleSmoothRun : SmoothRun;
+        double smooth = sceneReady ? Math.Min(Math.Max(SmoothSeconds / run, ReadySeconds / WarmLimit), 1) : 0;
+        var (done, label) = _progress.Frame(seconds, pending, sceneReady, smooth);
+        screen.Report(done, label);
     }
 
     /// <summary>
@@ -433,8 +469,7 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     void ForgetShownWorld()
     {
-        host.Characters.IndexedFor = null;
-        host.Characters.PreviousById.Clear();
+        host.Characters.ResetWorld();
         host.Player.Reset();
         host.Player.Frontend.CloseFrontend();
         host.NotifyWorldSettled();
@@ -495,7 +530,7 @@ sealed class SceneTransitions(GameHost host)
         if (c.Appearance is null || !InLoadingReach(c)) return false;
 
         // The drawn look may be the one without its hat (Hide hats).
-        var look = host.Characters.HatLooks.WorldLook(c, out _);
+        var look = host.Characters.WorldLook(c, out _);
         return !characters.IsPrepared(look) && !host.Characters.HeldLooks.HeldPrepared(look, c.HeldTool, characters);
     }
 }

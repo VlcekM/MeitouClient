@@ -30,9 +30,10 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     readonly Dictionary<string, List<EffectGroup>> _buildingEffects = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The groups of <see cref="_buildingEffects"/> that are a layout object's, with its place in the floor view (<see cref="HideLayoutEffects"/>).
+    /// The groups of <see cref="_buildingEffects"/> with a place in the floor view (a layout object's or a building's own), each with one of its
+    /// effects, which carries that place (<see cref="HideHeldEffects"/>).
     /// </summary>
-    readonly Dictionary<EffectGroup, Data.World.LayoutObjectView> _layoutViews = [];
+    readonly Dictionary<EffectGroup, Data.World.PlacedEffect> _heldEffects = [];
 
     /// <summary>
     /// The EFFECT records read so far.
@@ -100,6 +101,11 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     public IReadOnlyList<EffectGroup> WeatherGroups => _weatherGroups;
 
     /// <summary>
+    /// Effects from map features alone. Building particles and bursts never supply local weather damage.
+    /// </summary>
+    public IReadOnlyList<EffectGroup> MapGroups { get; private set; } = [];
+
+    /// <summary>
     /// The placers' groups (not the weather's).
     /// </summary>
     public IReadOnlyList<EffectGroup> Placers => _placerGroups;
@@ -126,7 +132,8 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     {
         _toWarm.RemoveAll(_placerGroups.Contains);
         _placerGroups.Clear();
-        _placerGroups.AddRange(MapEffectPlacers.Groups(placements, library, world, Weather.Seed));
+        MapGroups = MapEffectPlacers.Groups(placements, library, world, Weather.Seed);
+        _placerGroups.AddRange(MapGroups);
         _toWarm.AddRange(_placerGroups);
         _placerGroups.AddRange(_bursts.Values);
         foreach (var groups in _buildingEffects.Values) _placerGroups.AddRange(groups);
@@ -143,7 +150,7 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
 
         var groups = new List<EffectGroup>();
         int seed = Weather.Seed + 7000 + (int)(Data.World.WorldObjectLayout.Seed(key) & 0xFFFFFF);
-        foreach (var byEffect in effects.GroupBy(e => (e.Effect, e.Layout)))
+        foreach (var byEffect in effects.GroupBy(e => (e.Effect, e.Layout, e.Standing)))
         {
             var effect = byEffect.Key.Effect;
             if (!_effectRecords.TryGetValue(effect, out var record)) _effectRecords[effect] = record = EffectRecord.From(effect);
@@ -151,7 +158,7 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
 
             var group = new PlacerEffectGroup(record, system, byEffect.Select(e => (e.Position, e.Orientation)), seed + groups.Count, world);
             groups.Add(group);
-            if (byEffect.Key.Layout is { } view) _layoutViews[group] = view;
+            if (byEffect.Key.Layout is not null || byEffect.Key.Standing is not null) _heldEffects[group] = byEffect.First();
         }
         if (groups.Count == 0) return null;
 
@@ -168,7 +175,7 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     {
         if (!_buildingEffects.Remove(key, out var old)) return;
 
-        foreach (var g in old) _layoutViews.Remove(g);
+        foreach (var g in old) _heldEffects.Remove(g);
         _placerGroups.RemoveAll(old.Contains);
         _toWarm.RemoveAll(old.Contains);
     }
@@ -185,11 +192,11 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     }
 
     /// <summary>
-    /// Hides the effects of each layout object while <paramref name="hides"/> says the floor view hides the object (its meshes).
+    /// Hides the building effects with a place in the floor view while <paramref name="hides"/> says the view hides them (the meshes they go with).
     /// </summary>
-    public void HideLayoutEffects(Func<Data.World.LayoutObjectView, bool> hides)
+    public void HideHeldEffects(Func<Data.World.PlacedEffect, bool> hides)
     {
-        foreach (var (group, view) in _layoutViews) group.Hidden = hides(view);
+        foreach (var (group, effect) in _heldEffects) group.Hidden = hides(effect);
     }
 
     /// <summary>

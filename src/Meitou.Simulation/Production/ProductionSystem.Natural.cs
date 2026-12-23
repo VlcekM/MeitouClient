@@ -68,6 +68,97 @@ public sealed partial class ProductionSystem
     readonly Dictionary<string, RockBounds> _naturalBounds = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Cached <see cref="CanonicalSiteId"/> lookups for natural rock ids, cleared whenever <see cref="BuildingRegistry.Revision"/> changes so
+    /// steady-state per-tick checks are O(1) and zero-allocation.
+    /// </summary>
+    readonly Dictionary<string, string> _canonicalSites = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The <see cref="BuildingRegistry.Revision"/> <see cref="_canonicalSites"/> was filled at (-1: never).
+    /// </summary>
+    long _canonicalRevision = -1;
+
+    /// <summary>
+    /// Whether <paramref name="siteRecord"/> at <paramref name="sitePosition"/> is a zone-saved building duplicating the natural rock of
+    /// <paramref name="record"/> at <paramref name="position"/> (an original Kenshi save stores worked foliage rocks in <c>zone.*.zone</c>).
+    /// </summary>
+    public static bool MatchesRock(string record, Vector3 position, string siteRecord, Vector3 sitePosition) =>
+        MatchesRock(record.AsSpan(), position, siteRecord, sitePosition);
+
+    /// <summary>
+    /// Span overload of <see cref="MatchesRock(string, Vector3, string, Vector3)"/> (zero-allocation).
+    /// </summary>
+    public static bool MatchesRock(ReadOnlySpan<char> record, Vector3 position, string siteRecord, Vector3 sitePosition) =>
+        siteRecord.AsSpan().SequenceEqual(record)
+        && MathF.Abs(sitePosition.X - position.X) <= 2f
+        && MathF.Abs(sitePosition.Z - position.Z) <= 2f;
+
+    /// <summary>
+    /// The complete, non-destroyed <see cref="BuildSite"/> in <paramref name="world"/> that already stands at the same spot as the natural rock
+    /// of <paramref name="record"/> at <paramref name="position"/>; null when none does.
+    /// </summary>
+    public static BuildSite? BuildingAtRock(World world, ReadOnlySpan<char> record, Vector3 position)
+    {
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Complete && !site.Destroyed && MatchesRock(record, position, site.Record, site.Position))
+                return site;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Parses the record id span and position out of a <see cref="NaturalId"/> without allocating; false for any other id.
+    /// </summary>
+    static bool TryParseNaturalCoords(string id, out ReadOnlySpan<char> record, out Vector3 position)
+    {
+        record = default;
+        position = default;
+        if (!IsNatural(id)) return false;
+
+        int at = id.LastIndexOf('@');
+        if (at <= NaturalPrefix.Length) return false;
+
+        var span = id.AsSpan(at + 1);
+        int c1 = span.IndexOf(',');
+        if (c1 <= 0) return false;
+        var rest = span[(c1 + 1)..];
+        int c2 = rest.IndexOf(',');
+        if (c2 <= 0) return false;
+        if (!float.TryParse(span[..c1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
+            || !float.TryParse(rest[..c2], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
+            || !float.TryParse(rest[(c2 + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
+            return false;
+
+        record = id.AsSpan(NaturalPrefix.Length, at - NaturalPrefix.Length);
+        position = new Vector3(x, y, z);
+        return true;
+    }
+
+    /// <summary>
+    /// Canonicalizes a natural rock site id to the matching zone-saved <see cref="BuildSite.Id"/> when <paramref name="world"/> already holds one
+    /// at that rock, so clicks, orders, and jobs never split workers across two machines for the same physical rock.
+    /// </summary>
+    internal string CanonicalSiteId(World world, string id)
+    {
+        if (!IsNatural(id)) return id;
+
+        long rev = world.Buildings.Revision;
+        if (_canonicalRevision != rev)
+        {
+            _canonicalSites.Clear();
+            _canonicalRevision = rev;
+        }
+        if (_canonicalSites.TryGetValue(id, out var cached)) return cached;
+
+        string resolved = TryParseNaturalCoords(id, out var record, out var pos)
+            ? BuildingAtRock(world, record, pos)?.Id ?? id
+            : id;
+        _canonicalSites[id] = resolved;
+        return resolved;
+    }
+
+    /// <summary>
     /// The site id of the rock of BUILDING <paramref name="record"/> at <paramref name="at"/>.
     /// </summary>
     public static string NaturalId(string record, Vector3 at) =>
@@ -90,7 +181,69 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A player site of the registry, else the rock a natural id names, else a town seat or training dummy; null for none.
     /// </summary>
-    BuildSite? Site(World world, string id) => world.Buildings.Find(id) ?? Seat(world, id) ?? Natural(id) ?? TownDummy(world, id) ?? TownWorkSite(id);
+    internal BuildSite? Site(World world, string id) => world.Buildings.Find(id) ?? OwnSite(world, id);
+
+    /// <summary>
+    /// The site of an id the registry does not hold: the rock a natural id names, else a town seat or training dummy, else a town building's
+    /// machine site; null for none.
+    /// </summary>
+    BuildSite? OwnSite(World world, string id) => Seat(world, id) ?? Natural(id) ?? TownDummy(world, id) ?? TownWorkSite(id);
+
+    /// <summary>
+    /// A machine's site as <see cref="Site(World, Machine)"/> resolved it, with the <see cref="SiteStamp"/> it was resolved at and whether it is
+    /// the registry's (<see cref="BuildingRegistry.Find"/> gave it).
+    /// </summary>
+    internal sealed record ResolvedSite(long Stamp, BuildSite Site, bool Registered);
+
+    /// <summary>
+    /// Counts the changes of this system's own site sources (the rocks' sites and the restored rocks, the training dummies', the town seats' and
+    /// the town buildings' machine sites), each counted after it is made; part of <see cref="SiteStamp"/>. Bumped atomically: a lookup from a
+    /// think-phase worker can resolve a rock.
+    /// </summary>
+    long _siteSources;
+
+    /// <summary>
+    /// <see cref="Site(World, string)"/> of a machine's site, kept on the machine (<see cref="Machine.Resolved"/>) while <see cref="SiteStamp"/>
+    /// stands: the lookup runs through up to five maps (a town building's machine reaches the last), several times a tick for every machine. A
+    /// site not found is not kept, nor one found while its id's rock may still appear (<see cref="RockPending"/>): either may resolve otherwise
+    /// with no source changed.
+    /// </summary>
+    BuildSite? Site(World world, Machine m)
+    {
+        long stamp = SiteStamp(world);
+        if (m.Resolved is { } known && known.Stamp == stamp) return known.Site;
+
+        var registered = world.Buildings.Find(m.Site);
+        var site = registered ?? OwnSite(world, m.Site);
+        if (site is not null && !RockPending(m.Site)) m.Resolved = new ResolvedSite(stamp, site, registered is not null);
+        return site;
+    }
+
+    /// <summary>
+    /// The registry's site of a machine (<c>world.Buildings.Find(m.Site)</c>): the site <see cref="Site(World, Machine)"/> kept while its
+    /// <see cref="SiteStamp"/> stands, none when the kept one is not the registry's (the registry's map changes only with
+    /// <see cref="BuildingRegistry.Revision"/>, part of the stamp); else the lookup.
+    /// </summary>
+    BuildSite? RegisteredSite(World world, Machine m) =>
+        m.Resolved is { } known && known.Stamp == SiteStamp(world) ? (known.Registered ? known.Site : null) : world.Buildings.Find(m.Site);
+
+    /// <summary>
+    /// The stamp of every source <see cref="Site(World, string)"/> reads: the registry's sites (<see cref="BuildingRegistry.Revision"/>: added,
+    /// removed), the fixtures and town seats (<see cref="Locks.FixtureRegistry.IdsRevision"/>) and this system's own (<see cref="_siteSources"/>).
+    /// Each counter only grows and is bumped after its change, so the sum differs from any stamp taken before a change.
+    /// </summary>
+    long SiteStamp(World world) => world.Buildings.Revision + world.Fixtures.IdsRevision + Volatile.Read(ref _siteSources);
+
+    /// <summary>
+    /// Notes a change of this system's own site sources (<see cref="SiteStamp"/>), after it is made.
+    /// </summary>
+    void SiteSourcesChanged() => Interlocked.Increment(ref _siteSources);
+
+    /// <summary>
+    /// Whether a natural id's rock is not resolved for good: <see cref="Natural"/> does not remember a rock the host's rock source has not placed
+    /// yet, so a lookup of the id may answer otherwise later with no site source changed.
+    /// </summary>
+    bool RockPending(string id) => IsNatural(id) && !_naturalSites.ContainsKey(id);
 
     /// <summary>
     /// The training dummies' sites by id, made on first use.
@@ -109,7 +262,7 @@ public sealed partial class ProductionSystem
             || _db.Find(f.RecordId) is not { Type: FcsRecordType.Building } building)
             return null;
 
-        return _dummySites[id] = new BuildSite
+        var site = _dummySites[id] = new BuildSite
         {
             Id = id,
             Record = f.RecordId,
@@ -120,6 +273,8 @@ public sealed partial class ProductionSystem
             Materials = [],
             Complete = true,
         };
+        SiteSourcesChanged();
+        return site;
     }
 
     /// <summary>
@@ -130,18 +285,42 @@ public sealed partial class ProductionSystem
     {
         if (!IsNatural(id)) return null;
         if (_naturalSites.TryGetValue(id, out var known)) return known;
-        if (ParseNatural(id) is not { } site) return _naturalSites[id] = null;
+        if (ParseNatural(id) is not { } site) return RockRemembered(id, null);
 
         // No rock there is not remembered: the host's rock source may not have placed that zone yet.
         if (_nodes is not null)
         {
-            var at = site.Position;
-            if (_nodes.Near(0, at.X, at.Z, 1).FirstOrDefault(n => n.Record == site.Record) is not { Record.Length: > 0 } rock) return null;
+            if (RockNear(_nodes, site.Record, site.Position) is not { Record.Length: > 0 } rock) return null;
             _naturalBounds[id] = new RockBounds(rock.Centre ?? rock.Position, rock.Radius, rock.Shape?.Footprint(rock.Transform));
         }
 
         if (_restoredRocks.Remove(id, out var restored)) site = restored;
-        return _naturalSites[id] = site;
+        return RockRemembered(id, site);
+    }
+
+    /// <summary>
+    /// Remembers what natural id <paramref name="id"/> resolves to for good (null: no rock) and notes the change (<see cref="SiteSourcesChanged"/>).
+    /// </summary>
+    BuildSite? RockRemembered(string id, BuildSite? site)
+    {
+        _naturalSites[id] = site;
+        SiteSourcesChanged();
+        return site;
+    }
+
+    /// <summary>
+    /// The first rock of BUILDING <paramref name="record"/> within a unit of <paramref name="at"/>, in the source's order; default (no record) for
+    /// none. A loop, not a lambda: <see cref="Natural"/> runs for every site lookup, and a captured local made it allocate on each.
+    /// </summary>
+    static ResourceNode RockNear(IResourceNodes nodes, string record, Vector3 at)
+    {
+        var near = nodes.Near(0, at.X, at.Z, 1);
+        for (int i = 0; i < near.Count; i++)
+        {
+            if (near[i].Record == record) return near[i];
+        }
+
+        return default;
     }
 
     /// <summary>
@@ -152,18 +331,13 @@ public sealed partial class ProductionSystem
     /// </summary>
     BuildSite? ParseNatural(string id)
     {
-        int at = id.LastIndexOf('@');
-        var parts = at > 0 ? id[(at + 1)..].Split(',') : [];
-        if (parts.Length != 3 || !float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
-            || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y)
-            || !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
-            return null;
+        if (!TryParseNaturalCoords(id, out var recordSpan, out var position)) return null;
 
-        string record = id[NaturalPrefix.Length..at];
+        string record = recordSpan.ToString();
         if (_db.Find(record) is not { Type: FcsRecordType.Building } building) return null;
         if (Data(record) is not { Operable: true }) return null;
 
-        return new BuildSite { Id = id, Record = record, Name = building.Name, Position = new Vector3(x, y, z), Owner = -1, Materials = [],
+        return new BuildSite { Id = id, Record = record, Name = building.Name, Position = position, Owner = -1, Materials = [],
             Complete = true };
     }
 
@@ -179,12 +353,14 @@ public sealed partial class ProductionSystem
     public Machine? RestoreRock(World world, string id, int owner, int town)
     {
         if (!IsNatural(id) || world.Machines.Find(id) is not null || ParseNatural(id) is not { } site) return null;
+        if (BuildingAtRock(world, site.Record, site.Position) is not null) return null;
         if (Create(world, site) is not { } m) return null;
 
         site.Owner = owner;
         site.Town = town;
         _restoredRocks[id] = site;
         _naturalSites.Remove(id);
+        SiteSourcesChanged();
 
         world.Machines.Add(m);
         return m;

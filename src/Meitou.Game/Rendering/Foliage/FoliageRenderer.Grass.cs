@@ -77,7 +77,7 @@ public sealed unsafe partial class FoliageRenderer
                 // As Patch does on each call: counts as use, and brings an unloaded texture back.
                 uint spriteId = sprite?.Key ?? 0, colourId = colour?.Key ?? 0;
                 bool wind = patch.Layer.Wind;
-                bool isActive = spriteId != 0 && (!motion || (wind && g.SwayLength != 0));
+                bool isActive = spriteId != 0 && (!motion || (wind && g.SwayLength != 0) || GrassBend.Moving);
                 bool hasColour = !motion && options.Textures && colourId != 0;
                 uint flags = (g.CrossQuads ? FoliageGrassShaders.FlagCross : 0) | (hasColour ? FoliageGrassShaders.FlagColourMap : 0) |
                     (!motion && coverage ? FoliageGrassShaders.FlagCoverage : 0) |
@@ -88,9 +88,9 @@ public sealed unsafe partial class FoliageRenderer
                 {
                     Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
                     ColourBounds = new Vector4(patch.X0, patch.Z0, patch.X1, patch.Z1),
-                    Sway = motion || wind ? g.SwayLength : 0f,
+                    Sway = wind ? g.SwayLength : 0f,
                     Range = GrassRange(patch),
-                    Frequency = 2f,
+                    Dense = GrassDenseRange(patch),
                     Flags = flags,
                     Sprite = motion || options.Textures ? spriteId : 0,
                     ColourMap = hasColour ? colourId : 0,
@@ -262,9 +262,9 @@ public sealed unsafe partial class FoliageRenderer
     }
 
     /// <summary>
-    /// <see cref="DrawGrassMotion"/> on the GPU: the same cull for the scene camera over the patches that sway, one indirect draw.
+    /// <see cref="DrawGrassMotion"/> on the GPU: the same cull for the scene camera over the patches that sway or bend, one indirect draw.
     /// </summary>
-    void DrawGrassMotionGpu(MotionTargets targets, Vector3 eye, float time, float previousTime, Matrix4x4 previous)
+    void DrawGrassMotionGpu(MotionTargets targets, Vector3 eye, float time, float previousTime, Matrix4x4 previous, float bendMotionReach)
     {
         if (_grass.Store.SlotHigh == 0 || _motionFrustum.Length > 8) return;
         if (BuildGrassRows(true, default!, false) == 0) return;
@@ -293,7 +293,7 @@ public sealed unsafe partial class FoliageRenderer
         var tables = BindRows(NearDepthIndex(targets.Depth));
         var (prefixIndex, fraction) = FoliageGrassGpu.DensityStep(Math.Min(GrassDensitySetting, MaxGrassDensity) / MaxGrassDensity);
         var result = _grass.Store.Dispatch(_motionFrustum, new Vector2(eye.X, eye.Z), PageSize, prefixIndex, fraction, in tables, _motionScale, default,
-            AppearFade);
+            AppearFade, bendMotionReach);
         _grass.Frame!.Bind(cmd, p, in view, [tables.Patches.Binding, result.IsEmpty ? tables.Patches.Binding : result.Bounds]);
         if (!result.IsEmpty)
         {

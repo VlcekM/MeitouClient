@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -20,6 +21,11 @@ sealed class InventoryLayout(PlayerInterface player)
     bool _inventoryPlaced;
 
     /// <summary>
+    /// A Meitou inventory row awaiting its bag sizes. An empty string repacks the existing windows in place.
+    /// </summary>
+    string? _pendingRow;
+
+    /// <summary>
     /// A window's geometry at the inventory scale: a bag window sized to its bag, the trader's own.
     /// </summary>
     internal void BindInventoryGeometry(string id, UiBindings b)
@@ -38,21 +44,24 @@ sealed class InventoryLayout(PlayerInterface player)
         if (InventoryWindows.ScreenKind(id) is "inventory" or "loot"
             && player.InventoryWindows.WindowCharacter(id) is { ItemGrid: { } grid } character)
         {
-            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character));
+            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character), character.ClosedSlots.Contains("main"));
         }
 
         if (id == "trader") player.TradeWindows.BindTraderGeometry(b);
     }
 
     /// <summary>
-    /// Keeps room for the height-scaled equipment cells when a narrow viewport compresses the layout's horizontal fractions.
+    /// Keeps room for the height-scaled equipment cells when a narrow viewport compresses the layout's horizontal fractions, and grows animal
+    /// windows whose open <c>main</c> grid exceeds the stock slot (e.g. Cleanser Unit's 18 x 18 grid).
     /// </summary>
-    void BindCharacterGeometry(string id, UiBindings bindings, InventoryView grid, bool animal)
+    void BindCharacterGeometry(string id, UiBindings bindings, InventoryView grid, bool animal, bool mainClosed)
     {
         // The stock human and animal layouts expect different widths for their equipment columns at the same cell size.
         int layoutWidth = WidthAtReferenceAspect(animal ? 1920 : 2048);
         var geometry = new InventoryGeometry(player.FaithfulScreens.Layout(id), layoutWidth, player.Height, player.InterfaceScale, player.UiScale);
-        if (!animal) geometry.FitCharacter(new(grid.Width * player.InventoryCell, grid.Height * player.InventoryCellHeight));
+        var mainSize = new System.Numerics.Vector2(grid.Width * player.InventoryCell, grid.Height * player.InventoryCellHeight);
+        if (!animal) geometry.FitCharacter(mainSize);
+        else if (!mainClosed) geometry.FitAnimal(mainSize);
 
         geometry.Bind(bindings);
     }
@@ -97,26 +106,130 @@ sealed class InventoryLayout(PlayerInterface player)
     }
 
     /// <summary>
-    /// Places a newly opened independent character inventory after the other inventory windows, using another row when necessary.
+    /// Places a newly opened independent character inventory after the other inventory windows, using another row when necessary. One that keeps its
+    /// place comes back onto the screen if it was left off it.
     /// </summary>
-    internal void PlaceCharacterWindow(bool newCharacter = false)
+    internal void PlaceCharacterWindow(bool newCharacter = false, string screen = "inventory")
     {
-        if (_inventoryPlaced && !newCharacter) return;
+        if (QueueInventoryRow(screen)) return;
+        if (_inventoryPlaced && !newCharacter)
+        {
+            BringOntoScreen(screen);
+            return;
+        }
 
         var roots = WindowRoots();
-        if (!roots.TryGetValue("inventory", out var own)) return;
+        if (!roots.TryGetValue(screen, out var own)) return;
 
-        _inventoryPlaced = true;
+        if (screen == "inventory") _inventoryPlaced = true;
 
-        var occupied = roots.Where(p => p.Key != "inventory" && InventoryWindows.ScreenKind(p.Key) is "inventory" or "bag")
-            .Select(p => p.Value).ToArray();
+        var occupied = roots
+            .Where(p => p.Key != screen && InventoryWindows.IsCharacterWindow(p.Key))
+            .Select(p => p.Value)
+            .ToArray();
         var position = InventoryPlacement.FindSpace(player.Width, player.Height, own.Width, occupied);
         foreach (string machine in ProductionWindows.MachineScreens)
         {
             if (roots.TryGetValue(machine, out var r)) position.X = Math.Max(position.X, r.X + r.Width);
         }
 
-        player.FaithfulScreens.SetOffset("inventory", player.FaithfulScreens.GetOffset("inventory") + position - new Vector2(own.X, own.Y));
+        // Beside a wide machine window there may be no room left: it overlaps that window rather than leave the screen.
+        MoveWindow(screen, own, OnScreen(own, position));
+    }
+
+    /// <summary>
+    /// Moves <paramref name="screen"/>'s window back inside the screen when a part of it is outside (<b>Engine</b>: its caption, which drags it, could
+    /// be out of reach).
+    /// </summary>
+    void BringOntoScreen(string screen)
+    {
+        if (!WindowRoots().TryGetValue(screen, out var own)) return;
+
+        var at = new Vector2(own.X, own.Y);
+        var inside = OnScreen(own, at);
+        if (inside != at) MoveWindow(screen, own, inside);
+    }
+
+    /// <summary>
+    /// <paramref name="position"/> moved so <paramref name="window"/> lies inside the screen; one larger than the screen keeps its top left on it.
+    /// </summary>
+    Vector2 OnScreen(UiRect window, Vector2 position) =>
+        new(Math.Clamp(position.X, 0, Math.Max(0, player.Width - window.Width)), Math.Clamp(position.Y, 0, Math.Max(0, player.Height - window.Height)));
+
+    /// <summary>
+    /// Wait until both the main and pinned bags have synced before measuring independent Meitou inventories. Linked screens keep their own layout.
+    /// </summary>
+    internal bool QueueInventoryRow(string? opening = null)
+    {
+        if (player.UiMode != UiMode.Meitou || InWindowRow() || !player.TradeWindows.ShownTrader.IsNone) return false;
+
+        int count = player.InventoryWindows.PinnedInventories.Count;
+        if (player.FaithfulScreens.IsOpen("inventory")) count++;
+        if (count < 2) return false;
+
+        _pendingRow = opening ?? _pendingRow ?? "";
+        return true;
+    }
+
+    /// <summary>
+    /// Append the newly opened character to the existing windows in screen order. Each open backpack travels immediately before its inventory.
+    /// </summary>
+    internal void PlacePendingInventories()
+    {
+        if (_pendingRow is not { } opening) return;
+
+        _pendingRow = null;
+        var roots = WindowRoots();
+        var row = roots.Keys
+            .Where(id => InventoryWindows.ScreenKind(id) == "inventory")
+            .OrderBy(id => id == opening)
+            .ThenBy(id => roots[id].Y)
+            .ThenBy(id => roots[id].X)
+            .ToArray();
+        if (row.Length < 2) return;
+
+        if (roots.ContainsKey("inventory")) _inventoryPlaced = true;
+        PlaceInventoryGroups(row, roots);
+    }
+
+    /// <summary>
+    /// Keep the first group's position where possible, sliding left to fit the row before wrapping whole groups.
+    /// </summary>
+    void PlaceInventoryGroups(string[] row, Dictionary<string, UiRect> roots)
+    {
+        float Width(string id) => roots[id].Width + roots.GetValueOrDefault(InventoryWindows.BagOf(id)).Width;
+        var first = roots[row[0]];
+        float total = row.Sum(Width);
+        float start = first.X + first.Width - Width(row[0]);
+        var position = new Vector2(Math.Clamp(start, 0, Math.Max(0, player.Width - total)), first.Y);
+        var occupied = new List<UiRect>();
+
+        foreach (string id in row)
+        {
+            float width = Width(id);
+            if (total > player.Width) position = InventoryPlacement.FindSpace(player.Width, player.Height, width, occupied);
+
+            occupied.Add(new(position.X, position.Y, width, roots[id].Height));
+
+            string bag = InventoryWindows.BagOf(id);
+            if (roots.TryGetValue(bag, out var backpack))
+            {
+                MoveWindow(bag, backpack, position);
+                position.X += backpack.Width;
+            }
+
+            MoveWindow(id, roots[id], position);
+            position.X += roots[id].Width;
+        }
+    }
+
+    /// <summary>
+    /// Moves a window from its measured bounds to a screen position, retaining the layout's own origin.
+    /// </summary>
+    void MoveWindow(string screen, UiRect bounds, Vector2 position)
+    {
+        var offset = player.FaithfulScreens.GetOffset(screen) + position - new Vector2(bounds.X, bounds.Y);
+        player.FaithfulScreens.SetOffset(screen, offset);
     }
 
     /// <summary>
@@ -124,7 +237,7 @@ sealed class InventoryLayout(PlayerInterface player)
     /// partner's right edge and top, nothing held on the screen): limbs, own bag, own inventory, the linked machine or container, looted bag, looted
     /// character. <paramref name="opening"/>, an order opening the pair: from the opening margin with its top at the margin, where the original's
     /// looter window opens once the order has closed every inventory window (<c>FUN_1407918a0</c>, <b>Verified</b>); otherwise from the inventory
-    /// where it is, at the margin at the least.
+    /// where it is, at the margin at the least, and further left when the row would leave the screen (<b>Engine</b>).
     /// </summary>
     internal void PlaceWindowRow(bool opening = false)
     {
@@ -136,12 +249,13 @@ sealed class InventoryLayout(PlayerInterface player)
         var own = roots.GetValueOrDefault("inventory", new(margin, margin, 0, 0));
         if (opening) own = own with { X = margin + before, Y = margin };
 
-        float x = Math.Max(margin, own.X - before), y = own.Y;
+        float x = own.X - before, y = own.Y;
+        if (!opening) x = Math.Min(x, player.Width - row.Sum(s => roots[s].Width));
+        x = Math.Max(margin, x);
         foreach (string screen in row)
         {
             var r = roots[screen];
-            var move = new Vector2(x - r.X, (screen == "limbs" ? margin : y) - r.Y);
-            player.FaithfulScreens.SetOffset(screen, player.FaithfulScreens.GetOffset(screen) + move);
+            MoveWindow(screen, r, new(x, screen == "limbs" ? margin : y));
             x += r.Width;
         }
     }
@@ -305,6 +419,144 @@ sealed class InventoryLayout(PlayerInterface player)
             var closed = new Dictionary<string, string>(controls[index].Properties) { ["State"] = "disabled" };
             controls[index] = controls[index] with { Properties = closed };
         }
+    }
+
+    /// <summary>
+    /// Control name prefixes and property keys for per-character equipment slot visibility toggles.
+    /// </summary>
+    internal const string DyeAction = "slot-dye:", SlotTogglePrefix = "slot-vis-", SlotVeilPrefix = "slot-hidden-veil-",
+        SlotToggleActionPrefix = "slot-vis:", SlotHiddenProp = "SlotHidden";
+
+    /// <summary>
+    /// Adds a small corner visibility toggle button (and a subtle dimming veil when hidden) to every enabled, hideable worn equipment slot of
+    /// <paramref name="lead"/> (vanilla armour/clothing/belt/backpack plus any mod-added <see cref="ModSlots"/>, and in the limbs window each open
+    /// prosthetic slot). Shown only on the viewer's own character inventory and limbs windows, never on looted NPCs or other player factions'
+    /// characters.
+    /// </summary>
+    internal void AddSlotVisibilityToggles(List<UiControl> controls, CharacterSnapshot lead)
+    {
+        float scale = player.UiScale;
+        float pad = MathF.Round(2f * scale);
+        int count = controls.Count;
+
+        for (int i = 0; i < count; i++)
+        {
+            var slot = controls[i];
+            if (!InventoryCommands.IsHideableSlot(slot.Name)) continue;
+            if (string.Equals(slot.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase)) continue;
+            if (slot.Bounds.Width < 12f || slot.Bounds.Height < 12f) continue;
+
+            bool hidden = lead.HiddenSlots.Contains(slot.Name);
+            if (hidden) AddSlotVeil(controls, slot);
+
+            float size = MathF.Round(MathF.Min(Math.Clamp(16f * scale, 14f, 22f), MathF.Min(slot.Bounds.Width, slot.Bounds.Height) * 0.55f));
+            var btnRect = new UiRect(
+                MathF.Round(slot.Bounds.X + slot.Bounds.Width - size - pad),
+                MathF.Round(slot.Bounds.Y + pad),
+                size,
+                size);
+            AddEyeToggle(controls, slot, btnRect, hidden);
+            AddDyeToggle(controls, lead, slot, btnRect, pad);
+        }
+    }
+
+    /// <summary>
+    /// Dims the slot below both controls when its gear is hidden.
+    /// </summary>
+    static void AddSlotVeil(List<UiControl> controls, UiControl slot)
+    {
+        var clip = slot.Clip is { } c ? slot.Bounds.Intersect(c) : slot.Bounds;
+        controls.Add(new UiControl(
+            SlotVeilPrefix + slot.Name,
+            "Widget",
+            slot.Bounds,
+            "",
+            "",
+            "",
+            false,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["NeedMouse"] = "false" },
+            new Vector4(0.05f, 0.04f, 0.04f, 0.48f),
+            Clip: clip));
+    }
+
+    /// <summary>
+    /// Adds the visibility toggle with the current server visibility rules.
+    /// </summary>
+    void AddEyeToggle(List<UiControl> controls, UiControl slot, UiRect btnRect, bool hidden)
+    {
+        var rules = player.Session.CurrentSnapshot.Rules;
+        string tip = hidden ? Loc.Tr("Show slot") : Loc.Tr("Hide slot");
+
+        var props = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NeedMouse"] = "true",
+            ["StateSelected"] = hidden ? "true" : "false",
+            [SlotHiddenProp] = hidden ? "true" : "false",
+            ["TextAlign"] = "Center",
+        };
+
+        if (rules.LocalHiddenSlots || rules.PvpHiddenSlots)
+        {
+            props[UiTooltips.Type] = "1";
+            props[UiTooltips.Size] = "2";
+            props[UiTooltips.KeyPrefix + "0"] = tip;
+            string warning = rules.PvpHiddenSlots
+                ? Loc.Tr("Hostile clans see this gear. In PvP zones all other clans see it.")
+                : Loc.Tr("Only applies to your own view; other players still see it.");
+            props[UiTooltips.KeyPrefix + "1"] = "#777777" + warning;
+        }
+        else
+        {
+            props[UiTooltips.Type] = "0";
+            props[UiTooltips.Text] = tip;
+        }
+
+        controls.Add(new UiControl(
+            SlotTogglePrefix + slot.Name,
+            "Button",
+            btnRect,
+            hidden ? "X" : "o",
+            SlotToggleActionPrefix + slot.Name,
+            "Kenshi_Button1Skin",
+            true,
+            props,
+            default,
+            Clip: slot.Clip));
+    }
+
+    /// <summary>
+    /// Returns the current dye choice for a worn item with a mask and a visible control.
+    /// </summary>
+    internal bool? DyeState(InventoryItemView item)
+    {
+        if (player.GameDb?.Invoke() is not { } db || db.Find(item.Record) is not { } record) return null;
+        if (!ItemColours.CanDye(db, record, item.Material)) return null;
+        if (item.DyeEnabled.HasValue) return item.DyeEnabled;
+        if (!ItemColours.IsExempt(record, playerFaction: true)) return true;
+
+        return ItemColours.PerItem ? false : null;
+    }
+
+    /// <summary>
+    /// Places the item dye button immediately below the slot eye. Its tooltip never inherits the visibility warning.
+    /// </summary>
+    void AddDyeToggle(List<UiControl> controls, CharacterSnapshot lead, UiControl slot, UiRect eye, float pad)
+    {
+        var item = lead.ItemGrid?.Items.FirstOrDefault(i => i.Section == slot.Name);
+        if (item is null || DyeState(item) is not bool enabled) return;
+
+        var bounds = eye with { Y = eye.Y + eye.Height + pad };
+        var props = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NeedMouse"] = "true",
+            [SlotHiddenProp] = enabled ? "false" : "true",
+            ["TextAlign"] = "Center",
+            [UiTooltips.Type] = "0",
+            [UiTooltips.Text] = Loc.Tr("Faction colour"),
+        };
+
+        controls.Add(new UiControl(SlotTogglePrefix + "dye-" + slot.Name, "Button", bounds, enabled ? "+" : "-",
+            DyeAction + slot.Name, "Kenshi_Button1Skin", true, props, default, Clip: slot.Clip));
     }
 
     /// <summary>

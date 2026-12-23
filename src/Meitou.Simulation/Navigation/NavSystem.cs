@@ -127,6 +127,11 @@ public sealed class NavSystem : IDisposable
     public Task<NavZoneReady> LoadZone(ZoneCoordinate zone) => _service.Request(zone);
 
     /// <summary>
+    /// Where a zone whose mesh is not live is on its way (<see cref="NavMeshService.StepOf"/>).
+    /// </summary>
+    internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);
+
+    /// <summary>
     /// Has the builder serve the asked-for zones in the order <paramref name="world"/>'s player characters reach them: those their paths enter,
     /// nearest along the path first, then the others by distance (<see cref="NavBuildQueue"/>). Call between ticks.
     /// </summary>
@@ -455,9 +460,28 @@ public sealed class NavSystem : IDisposable
         lock (_terrainGate)
             (seen, mapsSeen) = (_terrainSeen, _mapsSeen);
         if (!ReferenceEquals(seen, terrain)) zones.UnionWith(ZonesUnder(terrain.ChangedSince(seen)));
-        if (!ReferenceEquals(mapsSeen, maps)) zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+        if (!ReferenceEquals(mapsSeen, maps))
+        {
+            zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+            AddClearZones(zones, maps.Clear, mapsSeen.Clear);
+        }
 
         return zones;
+    }
+
+    /// <summary>
+    /// Adds every zone whose 3 x 3 neighbour ring touches a rectangle where <paramref name="now"/> differs from <paramref name="seen"/>.
+    /// </summary>
+    internal static void AddClearZones(HashSet<ZoneCoordinate> zones, MapPatches now, MapPatches seen)
+    {
+        if (ReferenceEquals(now, seen)) return;
+        foreach (var r in now.ChangedSince(seen))
+        {
+            int x0 = Math.Max(0, r.Column0 - 1), x1 = Math.Min(WorldLayout.ZoneCount - 1, r.Column1);
+            int z0 = Math.Max(0, r.Row0 - 1), z1 = Math.Min(WorldLayout.ZoneCount - 1, r.Row1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++) zones.Add(new ZoneCoordinate(x, z));
+        }
     }
 
     /// <summary>
@@ -515,6 +539,11 @@ public sealed class NavSystem : IDisposable
 
         zones.UnionWith(ZonesUnder(current.ChangedSince(seen)));
         zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+        if (!ReferenceEquals(maps.Clear, mapsSeen.Clear))
+        {
+            AddClearZones(zones, maps.Clear, mapsSeen.Clear);
+            UpdatePlayerRoute();
+        }
         return true;
     }
 
@@ -584,15 +613,20 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
-    /// Gives the long-range grid the player's buildings now, on the pool (their footprints may need reading). Runs one at a time, each from the
-    /// overlay as it is then, so the last one leaves the newest set.
+    /// Gives the long-range grid the player's buildings and their gates now, on the pool (their footprints may need reading). Runs one at a time,
+    /// each from the overlay as it is then, so the last one leaves the newest set.
     /// </summary>
     void UpdatePlayerRoute()
     {
         Task.Run(() =>
         {
             lock (_playerRouteGate)
-                Walkability.Coarse.SetPlayerObstacles(_footprints.Value.Obstacles(Runtime.All(), _levels, _placementHeight));
+            {
+                var placed = Runtime.All();
+                var footprints = _footprints.Value;
+                var obstacles = footprints.Obstacles(placed, _levels, _placementHeight);
+                Walkability.Coarse.SetPlayerObstacles(obstacles, footprints.Gateways(placed, _levels, _placementHeight));
+            }
         });
     }
 
@@ -606,6 +640,16 @@ public sealed class NavSystem : IDisposable
     readonly object _labelGate = new();
 
     /// <summary>
+    /// The connection tests of the labellings so far, taken again where the zones they read did not change (under <see cref="_labelGate"/>).
+    /// </summary>
+    readonly GateConnectionMemo _connections = new();
+
+    /// <summary>
+    /// A labelling that takes this many seconds or more is logged, with how many of its connection tests it had to search for.
+    /// </summary>
+    const double SlowLabellingSeconds = 1;
+
+    /// <summary>
     /// The footprint radius the gate-code pass's connection tests keep clear: RACE <c>17-gamedata.quack</c>'s (Greenlander, the default race)
     /// <c>pathfind footprint radius</c>, as <c>FUN_1402ef4a0</c> reads it.
     /// </summary>
@@ -614,14 +658,28 @@ public sealed class NavSystem : IDisposable
 
     /// <summary>
     /// The gate codes of the meshes loaded now (<see cref="NavGateRegions"/>: the gate-code pass over the gates their zones hold). Slow (floods over
-    /// the loaded navmesh): call it off the simulation thread. One labelling at a time.
+    /// the loaded navmesh, and a path search for each connection test a navmesh change reached since the last labelling,
+    /// <see cref="GateConnectionMemo"/>): call it off the simulation thread. One labelling at a time.
     /// </summary>
     public NavGateRegions LabelGates()
     {
         lock (_labelGate)
         {
-            return NavGateRegions.Label(Walkability.World, GateFootprint);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var regions = NavGateRegions.Label(Walkability.World, GateFootprint, _connections);
+            if (watch.Elapsed.TotalSeconds >= SlowLabellingSeconds) LogSlowLabelling(regions, watch.Elapsed.TotalSeconds);
+
+            return regions;
         }
+    }
+
+    /// <summary>
+    /// Logs a labelling that took <paramref name="seconds"/>.
+    /// </summary>
+    void LogSlowLabelling(NavGateRegions regions, double seconds)
+    {
+        Console.WriteLine($"navmesh   gate labelling took {seconds:0.0} s: {regions.Gates.Count} gate(s), {_connections.Searched} of " +
+            $"{_connections.Asked} connection tests searched");
     }
 
     #endregion

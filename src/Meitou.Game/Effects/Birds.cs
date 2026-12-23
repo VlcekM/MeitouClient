@@ -14,6 +14,12 @@ sealed class Birds(GameHost host)
     #region Flight
 
     /// <summary>
+    /// Largest time step handed to the birds per frame (seconds): prevents a load hitch or alt-tab stall from warping flocks across the map or
+    /// overshooting turns (#3056).
+    /// </summary>
+    const float MaxFrameDt = 0.5f;
+
+    /// <summary>
     /// The flocks, made on the first frame with game data (<see cref="CreateFlocks"/>).
     /// </summary>
     BirdFlocks? _flocks;
@@ -126,7 +132,7 @@ sealed class Birds(GameHost host)
     void SetStepInputs(float aspect)
     {
         double now = host.EffectSeconds;   // still in a paused photo
-        _dt = double.IsNaN(_clock) ? 0 : (float)(now - _clock);
+        _dt = double.IsNaN(_clock) ? 0 : MathF.Min((float)Math.Max(now - _clock, 0), MaxFrameDt);
         _clock = now;
 
         _eye = host.Camera.Eye;

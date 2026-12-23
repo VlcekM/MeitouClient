@@ -26,10 +26,11 @@ public sealed partial class MedicalState
     /// <paramref name="limbLoss"/> (the original's <c>DAT_142133504</c>, read as the dismemberment setting) and its limb is original or crushed.
     /// While any of those parts still has flesh above 0 the frame is busy; once none has, the parts without a side (head, torso) are stretched the
     /// same way, each frame busy while one still takes damage. The progress is 0.5 - 0.25 x (the best level of the sideless parts + the best of the
-    /// sided parts, each as (flesh - 1.1 stun) / maximum, -1 with none).
+    /// sided parts, each as (flesh - 1.1 stun) / maximum, -1 with none). Every frame reassesses the collapse (<see cref="_reassessed"/>).
     /// </summary>
     public RackStretch StretchLimbs(float dt, in MedicalContext ctx, bool limbLoss, List<MedicalEvent>? events = null)
     {
+        _reassessed = true;
         bool anyFlesh = false, busy = false;
         for (int i = 0; i < _parts.Length; i++)
         {
@@ -37,7 +38,7 @@ public sealed partial class MedicalState
             if (p.Template.Side == BodySide.None) continue;
             if (RackLevel(p) <= -p.MaxHp)
             {
-                if (limbLoss && p.Limb is LimbState.Original or LimbState.Crushed) Sever(i, LimbCause.Rack, ctx, events);
+                if (limbLoss && HasStatsObject && p.Limb is LimbState.Original or LimbState.Crushed) Sever(i, LimbCause.Rack, ctx, events);
             }
             else Stretch(i, p, dt, ctx, events);
             anyFlesh |= p.Flesh > 0;
@@ -47,7 +48,10 @@ public sealed partial class MedicalState
             for (int i = 0; i < _parts.Length; i++)
             {
                 var p = _parts[i];
-                if (p.Template.Side != BodySide.None || RackLevel(p) <= -p.MaxHp) continue;
+                if (p.Template.Side != BodySide.None) continue;
+                // Vital parts must keep stretching until CheckPart's death threshold (Flesh - Stun < -MaxHp) is crossed; stopping at
+                // RackLevel (Flesh - 1.1 * Stun <= -MaxHp) leaves a stunned victim alive just short of -MaxHp.
+                if (p.IsVital ? p.Flesh - p.Stun < -p.MaxHp : RackLevel(p) <= -p.MaxHp) continue;
                 Stretch(i, p, dt, ctx, events);
                 busy = true;
             }

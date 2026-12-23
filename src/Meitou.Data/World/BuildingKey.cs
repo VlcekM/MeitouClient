@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Meitou.Data.World;
 
 /// <summary>
@@ -9,7 +11,35 @@ namespace Meitou.Data.World;
 public static class BuildingKey
 {
     /// <summary>
+    /// The most keys <see cref="Keys"/> keeps before it starts over: several times the placed buildings of a world, so a session whose
+    /// buildings come and go (the level editor, mods) cannot grow it without end.
+    /// </summary>
+    const int MaxKept = 1 << 18;
+
+    /// <summary>
+    /// The keys made so far, by zone and instance id. A level building's key is read many times a tick (<see cref="TownBuilding.Key"/>,
+    /// <see cref="BuildingPlacement.Key"/>) from several threads, and making its text anew on each read was the server's largest single source
+    /// of garbage; the text of one never changes.
+    /// </summary>
+    static readonly ConcurrentDictionary<(ZoneCoordinate Zone, string InstanceId), string> Keys = new();
+
+    /// <summary>
     /// The key of instance <paramref name="instanceId"/> of <paramref name="zone"/>'s file.
     /// </summary>
-    public static string Of(ZoneCoordinate zone, string instanceId) => $"{zone.X}.{zone.Y}:{instanceId}";
+    public static string Of(ZoneCoordinate zone, string instanceId)
+    {
+        if (Keys.TryGetValue((zone, instanceId), out string? key)) return key;
+
+        return Remember(zone, instanceId);
+    }
+
+    /// <summary>
+    /// Makes the key's text and keeps it for the next asks.
+    /// </summary>
+    static string Remember(ZoneCoordinate zone, string instanceId)
+    {
+        if (Keys.Count >= MaxKept) Keys.Clear();
+
+        return Keys.GetOrAdd((zone, instanceId), $"{zone.X}.{zone.Y}:{instanceId}");
+    }
 }

@@ -116,11 +116,12 @@ public sealed partial class CombatSystem
     #region Attack zone
 
     /// <summary>
-    /// Builds fighter <paramref name="i"/>'s attack zone list for blow <paramref name="blow"/> (its own slot of the write buffer: partition-safe).
+    /// Builds fighter <paramref name="i"/>'s attack zone list for blow <paramref name="blow"/> along the heading <paramref name="forward"/> (its own
+    /// slot of the write buffer: partition-safe).
     /// </summary>
-    void RecordZone(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow)
+    void RecordZone(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow, Vector2 forward)
     {
-        var scan = Scan(world, i, s, cold, tech, blow);
+        var scan = Scan(world, i, s, cold, tech, blow, forward);
         _zones.Keep(i, in scan.Slots, scan.Count);
     }
 
@@ -136,7 +137,7 @@ public sealed partial class CombatSystem
     /// </summary>
     void Strike(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow, EffectBuffer effects)
     {
-        var scan = Scan(world, i, s, cold, tech, blow);
+        var scan = Scan(world, i, s, cold, tech, blow, HeadingOf(world.Characters.Previous[i].Yaw));
         _zones.Keep(i, in scan.Slots, scan.Count);
         int hits = Math.Min(scan.Count, Math.Max(1, tech.MaxSimultaneousHits));
         for (int n = 0; n < hits; n++)
@@ -147,11 +148,11 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The characters in blow <paramref name="blow"/>'s attack zone, in the list's order (<see cref="Strike"/>).
+    /// The characters in blow <paramref name="blow"/>'s attack zone along <paramref name="forward"/>, in the list's order (<see cref="Strike"/>).
     /// </summary>
-    ZoneScan Scan(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow)
+    ZoneScan Scan(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow, Vector2 forward)
     {
-        var zone = ZoneOf(world, i, s, cold, tech, blow);
+        var zone = ZoneOf(world, i, s, cold, tech, blow, forward);
         var scan = new ZoneScan
         {
             Table = world.Characters,
@@ -221,10 +222,15 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The attack zone of blow <paramref name="blow"/> (<see cref="Strike"/>), from the last tick's positions, so the act and the apply see the
-    /// same box.
+    /// The unit heading (X/Z) of <paramref name="yaw"/>.
     /// </summary>
-    static Zone ZoneOf(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow)
+    static Vector2 HeadingOf(float yaw) => new(StrictMathF.Sin(yaw), StrictMathF.Cos(yaw));
+
+    /// <summary>
+    /// The attack zone of blow <paramref name="blow"/> (<see cref="Strike"/>) along <paramref name="forward"/>, from the last tick's positions, so
+    /// the act and the apply see the same box.
+    /// </summary>
+    static Zone ZoneOf(World world, int i, in CombatSlot s, CharacterCold cold, CombatTechnique tech, int blow, Vector2 forward)
     {
         var prev = world.Characters.Previous;
         var p = prev[i].Position;
@@ -233,7 +239,6 @@ public sealed partial class CombatSystem
         float scale = WeaponStats.Lerp(k, 0.45f, 1);
         float r = CombatTuning.Footprint(cold);
         float length = cold.Fighter!.WeaponLength;
-        var forward = new Vector2(StrictMathF.Sin(prev[i].Yaw), StrictMathF.Cos(prev[i].Yaw));
         float moved = Vector3.Distance(p, s.AttackFrom);
         float ahead = (length * 0.25f + r + MathF.Max(-1, tech.AttackDistance - moved)) * scale;
         bool sweep = tech.DirectionOf(blow) is 2 or 3;   // CUT_LEFT, CUT_RIGHT
@@ -274,16 +279,20 @@ public sealed partial class CombatSystem
     internal static bool StrikeWall(World world, Construction.BuildSite wall, float f, int attacker)
     {
         var line = wall.WallParent is { } parent && world.Buildings.Find(parent) is { } p ? p : wall;
+        if (line.Destroyed || world.Offline.Frozen(line.Owner)) return line.Destroyed;
+
         line.Progress -= Math.Clamp(f * 0.5f, 10, 60) * 0.003f;
         if (line.Progress <= 0)
         {
             line.Progress = 0;
             line.Destroyed = true;
             world.EmitSound(SoundKind.WallBroken, attacker, line.Position);
+            world.Buildings.Changed();
+            return true;
         }
 
-        world.Buildings.Changed();
-        return line.Destroyed;
+        world.Buildings.Touch();
+        return false;
     }
 
     #endregion

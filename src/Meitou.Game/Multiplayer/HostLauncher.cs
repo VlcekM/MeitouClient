@@ -59,6 +59,46 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     /// The most players the server seats at once, the host among them (<c>--max-players</c>); 0: no limit.
     /// </summary>
     public int MaxPlayers { get; init; }
+
+    /// <summary>
+    /// Whether the server asks to be on the public server list (<c>--public</c>; a UDP server only).
+    /// </summary>
+    public bool Public { get; init; }
+
+    /// <summary>
+    /// The server's name in the server browser (<c>--server-name</c>); empty: the server's default.
+    /// </summary>
+    public string ServerName { get; init; } = "";
+
+    /// <summary>
+    /// Characters per player in a faction in Clans mode (<c>--characters-per-player</c>).
+    /// </summary>
+    public int CharactersPerPlayer { get; init; } = Simulation.ServerScaling.DefaultCharactersPerPlayer;
+
+    /// <summary>
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>).
+    /// </summary>
+    public int CoopFactionSize { get; init; } = Simulation.ServerScaling.DefaultCoopMaxFactionSize;
+
+    /// <summary>
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>).
+    /// </summary>
+    public int CoopSquadSize { get; init; } = Simulation.ServerScaling.DefaultCoopMaxSquadSize;
+
+    /// <summary>
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>).
+    /// </summary>
+    public int CoopMaxSquads { get; init; } = Simulation.ServerScaling.DefaultCoopMaxSquads;
+
+    /// <summary>
+    /// More server options, as the command line takes them: the Server rules list's (<see cref="ServerRules.Arguments"/>).
+    /// </summary>
+    public IReadOnlyList<string> RuleArguments { get; init; } = [];
+
+    /// <summary>
+    /// Per-world advanced difficulty arguments (<see cref="Title.NewGameSettings.ToArguments"/>), passed only when hosting a new game.
+    /// </summary>
+    public IReadOnlyList<string> WorldSettingArguments { get; init; } = [];
 }
 
 /// <summary>
@@ -221,11 +261,19 @@ sealed class HostLauncher
     /// <summary>
     /// The server's command line for <paramref name="request"/>.
     /// </summary>
-    static List<string> ServerArguments(HostGameRequest request)
+    internal static List<string> ServerArguments(HostGameRequest request)
     {
         List<string> args = ["--server", "--no-gpu", "--listen", request.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--player-mode", request.Mode, "--stop-with-host", .. HostTransports.ServerArguments(request.Transport)];
         if (request.MaxPlayers > 0) args.AddRange(["--max-players", request.MaxPlayers.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (request.CharactersPerPlayer != Simulation.ServerScaling.DefaultCharactersPerPlayer)
+            args.AddRange(["--characters-per-player", request.CharactersPerPlayer.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (request.CoopFactionSize != Simulation.ServerScaling.DefaultCoopMaxFactionSize)
+            args.AddRange(["--coop-faction-size", request.CoopFactionSize.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (request.CoopSquadSize != Simulation.ServerScaling.DefaultCoopMaxSquadSize)
+            args.AddRange(["--coop-squad-size", request.CoopSquadSize.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (request.CoopMaxSquads != Simulation.ServerScaling.DefaultCoopMaxSquads)
+            args.AddRange(["--coop-max-squads", request.CoopMaxSquads.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (request.FreezeOffline) args.Add("--freeze-offline");
         if (request.NoOfflineRaids) args.Add("--no-offline-raids");
         if (request.FreeCamera) args.Add("--no-camera-leash");
@@ -234,11 +282,24 @@ sealed class HostLauncher
         if (request.InteractionTime != 1)
             args.AddRange(["--interaction-time", request.InteractionTime.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (!string.IsNullOrWhiteSpace(request.Motd)) args.AddRange(["--motd", request.Motd]);
+        if (request.Public) args.Add("--public");
+        if (request.ServerName.Length > 0) args.AddRange(["--server-name", request.ServerName]);
+        args.AddRange(request.RuleArguments);
 
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);
-        else args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);
+        else
+        {
+            args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);
+            args.AddRange(request.WorldSettingArguments);
+        }
 
-        if (GameRelaunch.ValueOf("--control-dir") is { } control) args.AddRange(["--control-dir", control + "-server"]);
+        string? control = GameRelaunch.ValueOf("--control-port") ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_PORT");
+        if (int.TryParse(control, out int port))
+        {
+            int serverPort = port is > 0 and < 65535 ? port + 1 : 0;
+            args.AddRange(["--control-port", serverPort.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        }
+
         return args;
     }
 
@@ -252,9 +313,10 @@ sealed class HostLauncher
         {
             [ServerHubHost.HostTokenVariable] = _token,
             [GameConsole.LogNameVariable] = ServerLogName,
-            ["MEITOU_CONTROL_DIR"] = Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR") is { Length: > 0 } dir ? dir + "-server" : null,
+            ["MEITOU_CONTROL_PORT"] = null,
         };
 
+        Relaunch.ServerDefaults((name, value) => environment[name] = value);
         if (request.AdminPassword.Length > 0) environment[ServerHubHost.AdminPasswordVariable] = request.AdminPassword;
         return environment;
     }

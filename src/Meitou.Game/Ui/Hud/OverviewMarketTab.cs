@@ -30,6 +30,11 @@ internal sealed class OverviewMarketTab
     const int MaxPreviewIcons = 10;
 
     /// <summary>
+    /// How many house rows one notch of the mouse wheel scrolls the list.
+    /// </summary>
+    const float ScrollRows = 3f;
+
+    /// <summary>
     /// Modal dialog inspecting the full For sale and Buy order lists of a selected shop or town.
     /// </summary>
     readonly MarketShopDialog _dialog = new();
@@ -49,6 +54,68 @@ internal sealed class OverviewMarketTab
     /// </summary>
     readonly record struct ShopRow(MarketOutpostListing Outpost, string Title, string Subtitle, bool IsTown,
         List<MarketOrderEntry> SaleOrders, List<MarketOrderEntry> BuyOrders);
+
+    /// <summary>
+    /// The sortable columns of the shops and towns table.
+    /// </summary>
+    enum ShopColumn
+    {
+        /// <summary>
+        /// The shop's or town's title.
+        /// </summary>
+        Name,
+
+        /// <summary>
+        /// How many items are for sale.
+        /// </summary>
+        ForSale,
+
+        /// <summary>
+        /// How many buy orders are posted.
+        /// </summary>
+        BuyOrders,
+    }
+
+    /// <summary>
+    /// The sortable columns of the houses table.
+    /// </summary>
+    enum HouseColumn
+    {
+        /// <summary>
+        /// The house's name.
+        /// </summary>
+        Name,
+
+        /// <summary>
+        /// For sale or for rent.
+        /// </summary>
+        Type,
+
+        /// <summary>
+        /// The asking price (a day's rent for a house for rent).
+        /// </summary>
+        Price,
+
+        /// <summary>
+        /// The town the house stands in.
+        /// </summary>
+        Location,
+
+        /// <summary>
+        /// The selling faction's name.
+        /// </summary>
+        Owner,
+    }
+
+    /// <summary>
+    /// The shops and towns table's sort, by its clickable headers.
+    /// </summary>
+    readonly TableSort<ShopColumn> _shopSort = new();
+
+    /// <summary>
+    /// The houses table's sort, by its clickable headers.
+    /// </summary>
+    readonly TableSort<HouseColumn> _houseSort = new();
 
     #endregion
 
@@ -72,8 +139,8 @@ internal sealed class OverviewMarketTab
         var snapshot = player.Session.CurrentSnapshot;
         if (!MarketTab.Available(snapshot)) return;
 
-        var shops = CollectMatchingShops(snapshot.MarketListings, snapshot.PlayerShops);
-        var houses = CollectMatchingHouses(snapshot.HouseListings);
+        var shops = _shopSort.Sorted(CollectMatchingShops(snapshot.MarketListings, snapshot.PlayerShops), CompareShops);
+        var houses = _houseSort.Sorted(CollectMatchingHouses(snapshot.HouseListings), CompareHouses);
 
         float barH = 30f * s;
         DrawTopBar(canvas, new UiRect(r.X, r.Y, r.Width, barH), shops.Count, houses.Count, s);
@@ -84,7 +151,7 @@ internal sealed class OverviewMarketTab
         float pad = 10f * s;
         float headerH = 24f * s;
         var headerR = new UiRect(wellR.X + pad, wellR.Y + 6f * s, wellR.Width - pad * 2f - 10f * s, headerH);
-        if (_filterMode == 3) DrawHouseHeaders(canvas, headerR, s);
+        if (_filterMode == 3 || (shops.Count == 0 && houses.Count > 0)) DrawHouseHeaders(canvas, headerR, s);
         else DrawShopHeaders(canvas, headerR, s);
 
         float ruleY = headerR.Y + headerH + 4f * s;
@@ -146,37 +213,53 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws aligned column headers for the player shops and towns table.
+    /// Draws aligned column headers for the player shops and towns table, all but Actions sorting it when clicked.
     /// </summary>
-    static void DrawShopHeaders(KitCanvas canvas, UiRect r, float s)
+    void DrawShopHeaders(KitCanvas canvas, UiRect r, float s)
     {
         var cols = ComputeShopColumns(r, s);
         float px = 11f * s;
         float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        var col = canvas.Tokens.BrassLight;
+        float gap = cols.SaleX - cols.InfoX - cols.InfoW;
 
-        canvas.Renderer.DrawText(Loc.Tr("Shop / Town"), cols.InfoX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("For sale"), cols.SaleX, ty, px, canvas.Tokens.Good, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Buy orders"), cols.BuyX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Actions"), cols.ActionX, ty, px, col, 0.7f * s, uppercase: true);
+        ShopHeader(canvas, ShopColumn.Name, Loc.Tr("Shop / Town"), new UiRect(cols.InfoX, r.Y, cols.InfoW, r.Height), s);
+        ShopHeader(canvas, ShopColumn.ForSale, Loc.Tr("For sale"), new UiRect(cols.SaleX - 4f * s, r.Y, cols.PreviewW + gap, r.Height), s,
+            canvas.Tokens.Good);
+        ShopHeader(canvas, ShopColumn.BuyOrders, Loc.Tr("Buy orders"), new UiRect(cols.BuyX - 4f * s, r.Y, cols.PreviewW + gap, r.Height), s);
+        canvas.Renderer.DrawText(Loc.Tr("Actions"), cols.ActionX, ty, px, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
     }
 
     /// <summary>
-    /// Draws aligned column headers for the Houses-only table.
+    /// Draws the clickable header of the shops table's <paramref name="column"/>.
     /// </summary>
-    static void DrawHouseHeaders(KitCanvas canvas, UiRect r, float s)
+    void ShopHeader(KitCanvas canvas, ShopColumn column, string label, UiRect r, float s, Vector4? restInk = null) =>
+        _shopSort.Header(canvas, KitMotion.Id(BaseId + 0x900u, (int)column), r, label, column, s, restInk);
+
+    /// <summary>
+    /// Draws aligned column headers for the houses table, all but Actions sorting it when clicked. Each header's text starts at its column's
+    /// (<see cref="KitCanvas.SortHeader"/> indents it by 4 px).
+    /// </summary>
+    void DrawHouseHeaders(KitCanvas canvas, UiRect r, float s)
     {
         var cols = ComputeHouseColumns(r, s);
         float px = 11f * s;
         float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-        var col = canvas.Tokens.BrassLight;
 
-        canvas.Renderer.DrawText(Loc.Tr("House"), cols.ItemX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Type"), cols.TypeX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Price / Qty"), cols.PriceX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Location"), cols.OutpostX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Owner"), cols.OwnerX, ty, px, col, 0.7f * s, uppercase: true);
-        canvas.Renderer.DrawText(Loc.Tr("Map"), cols.PinX, ty, px, col, 0.7f * s, uppercase: true);
+        HouseHeader(canvas, HouseColumn.Name, Loc.Tr("House"), cols.ItemX, cols.TypeX, r, s);
+        HouseHeader(canvas, HouseColumn.Type, Loc.Tr("Type"), cols.TypeX, cols.PriceX, r, s);
+        HouseHeader(canvas, HouseColumn.Price, Loc.Tr("Price / Qty"), cols.PriceX, cols.OutpostX, r, s);
+        HouseHeader(canvas, HouseColumn.Location, Loc.Tr("Location"), cols.OutpostX, cols.OwnerX, r, s);
+        HouseHeader(canvas, HouseColumn.Owner, Loc.Tr("Owner"), cols.OwnerX, cols.PinX, r, s);
+        canvas.Renderer.DrawText(Loc.Tr("Actions"), cols.PinX, ty, px, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+    }
+
+    /// <summary>
+    /// Draws the clickable header of the houses table's <paramref name="column"/>, from <paramref name="x"/> to <paramref name="end"/>.
+    /// </summary>
+    void HouseHeader(KitCanvas canvas, HouseColumn column, string label, float x, float end, UiRect r, float s)
+    {
+        var headerR = new UiRect(x - 4f * s, r.Y, MathF.Max(10f, end - x), r.Height);
+        _houseSort.Header(canvas, KitMotion.Id(BaseId + 0x980u, (int)column), headerR, label, column, s);
     }
 
     /// <summary>
@@ -203,7 +286,8 @@ internal sealed class OverviewMarketTab
         float houseRowH = 38f * s;
         float contentH = shops.Count * shopRowH + houseHeaderH + houses.Count * houseRowH;
         ulong scrollId = KitMotion.Id(BaseId + 0x10u);
-        float scroll = canvas.Input.Scroll(scrollId, area, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, stepPx: ScrollRows * houseRowH, viewHeight: innerR.Height, barPadY: 5f * s,
+            barHitW: 14f * s);
         var shopCols = ComputeShopColumns(innerR, s);
         var houseCols = ComputeHouseColumns(innerR, s);
 
@@ -223,8 +307,7 @@ internal sealed class OverviewMarketTab
         if (houseHeaderH > 0f)
         {
             var secR = new UiRect(innerR.X, y + 4f * s, innerR.Width, houseHeaderH - 4f * s);
-            if (secR.Y + secR.Height >= innerR.Y && secR.Y <= innerR.Y + innerR.Height)
-                MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Houses"), secR, s);
+            if (secR.Y + secR.Height >= innerR.Y && secR.Y <= innerR.Y + innerR.Height) DrawHouseHeaders(canvas, secR, s);
             y += houseHeaderH;
         }
 
@@ -251,12 +334,17 @@ internal sealed class OverviewMarketTab
         var outpost = row.Outpost;
         float topPad = 8f * s;
 
-        // Shop or town name + Allies-only tag and subtitle.
-        string title = outpost.Visibility == OutpostTradeVisibility.AlliesOnly
-            ? row.Title + " [" + Loc.Tr("Allies") + "]"
-            : row.Title;
+        // Shop or town name + visibility tag and subtitle.
+        string visBadge = outpost.Visibility switch
+        {
+            OutpostTradeVisibility.AlliesOnly => " [" + Loc.Tr("Allies") + "]",
+            OutpostTradeVisibility.Coalition => " [" + Loc.Tr("Coalition") + "]",
+            OutpostTradeVisibility.Private => " [" + Loc.Tr("Private") + "]",
+            _ => "",
+        };
+        string title = row.Title + visBadge;
         float titlePx = 13f * s;
-        var titleCol = outpost.Visibility == OutpostTradeVisibility.AlliesOnly ? canvas.Tokens.BrassLight : canvas.Tokens.Main;
+        var titleCol = outpost.Visibility != OutpostTradeVisibility.Everyone ? canvas.Tokens.BrassLight : canvas.Tokens.Main;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(title, cols.InfoW, titlePx), cols.InfoX + 4f * s, rowR.Y + topPad + 2f * s, titlePx,
             titleCol);
 
@@ -336,7 +424,7 @@ internal sealed class OverviewMarketTab
                 canvas.Renderer.Rect(slotR, Vector4.Zero, 2f * s, rim, 1f);
             }
 
-            if (slotR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            if (canvas.Input.PointerIn(slotR))
             {
                 canvas.Input.HoveredTooltip = OrderTooltip(order);
                 canvas.Input.HoveredRect = slotR;
@@ -345,11 +433,17 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws a single listed town house row with Buy/Unlist and Map focus buttons.
+    /// Draws a single listed town house row with its building icon, details, Buy/Unlist, Show (camera focus when in range), and Map focus buttons.
     /// </summary>
     static void DrawHouseRow(KitCanvas canvas, PlayerInterface player, int viewerFaction, HouseMarketListing house, HouseColumns cols,
         UiRect rowR, int index, float s)
     {
+        if (!string.IsNullOrEmpty(house.BuildingRecord))
+        {
+            var iconR = new UiRect(cols.IconX, rowR.Y + (rowR.Height - cols.IconSize) * 0.5f, cols.IconSize, cols.IconSize);
+            MeitouPanelHelpers.TryDrawBuildingIcon(canvas, player, house.BuildingRecord, iconR, radius: 2f * s);
+        }
+
         float px = 12f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
 
@@ -384,6 +478,20 @@ internal sealed class OverviewMarketTab
                 PropertyGifts.ConfirmBuyListed(player, house);
         }
 
+        bool inRange = player.Session.Camera.InRange(house.Position);
+        var showR = new UiRect(cols.ShowBtnX, rowR.Y + 5f * s, cols.ShowBtnW, rowR.Height - 10f * s);
+        string showTip = inRange
+            ? Loc.Tr("Fly the camera to {1} and select it.", house.Name)
+            : Loc.Tr("Out of camera range.");
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x600u, index), showR, Loc.Tr("Show"), disabled: !inRange, fontSize: 10.5f, uppercase: false,
+            tooltip: showTip))
+            PropertyGifts.FocusListedHouse(player, house);
+        if (!inRange && canvas.Input.PointerIn(showR))
+        {
+            canvas.Input.HoveredTooltip = showTip;
+            canvas.Input.HoveredRect = showR;
+        }
+
         var mapR = new UiRect(cols.MapBtnX, rowR.Y + 5f * s, cols.MapBtnW, rowR.Height - 10f * s);
         string focusName = house.TownName.Length > 0 ? house.TownName : house.Name;
         string mapTip = Loc.Tr("Center the Map on {1}.", focusName);
@@ -401,10 +509,10 @@ internal sealed class OverviewMarketTab
     readonly record struct ShopColumns(float InfoX, float InfoW, float SaleX, float BuyX, float PreviewW, float ActionX, float ActionW);
 
     /// <summary>
-    /// Column X offsets and button widths for the Houses table.
+    /// Column X offsets, icon slot geometry, and button widths for the Houses table.
     /// </summary>
-    readonly record struct HouseColumns(float ItemX, float TypeX, float PriceX, float OutpostX, float OwnerX, float PinX, float PinBtnW,
-        float MapBtnX, float MapBtnW);
+    readonly record struct HouseColumns(float IconX, float IconSize, float ItemX, float TypeX, float PriceX, float OutpostX, float OwnerX,
+        float PinX, float PinBtnW, float ShowBtnX, float ShowBtnW, float MapBtnX, float MapBtnW);
 
     /// <summary>
     /// Resolves the display title, subtitle, and town flag for <paramref name="outpost"/>, enriching town shops with custom building names from
@@ -473,18 +581,22 @@ internal sealed class OverviewMarketTab
     static HouseColumns ComputeHouseColumns(UiRect r, float s)
     {
         float mapBtnW = 50f * s;
+        float showBtnW = 54f * s;
         float pinBtnW = 68f * s;
         float gap = 5f * s;
         float mapBtnX = r.X + r.Width - mapBtnW;
-        float pinX = mapBtnX - gap - pinBtnW;
+        float showBtnX = mapBtnX - gap - showBtnW;
+        float pinX = showBtnX - gap - pinBtnW;
         float leftW = MathF.Max(200f * s, pinX - r.X - 10f * s);
 
-        float itemX = r.X;
-        float typeX = itemX + leftW * 0.30f;
-        float priceX = itemX + leftW * 0.43f;
-        float outpostX = itemX + leftW * 0.60f;
-        float ownerX = itemX + leftW * 0.82f;
-        return new(itemX, typeX, priceX, outpostX, ownerX, pinX, pinBtnW, mapBtnX, mapBtnW);
+        float iconX = r.X;
+        float iconSize = 28f * s;
+        float itemX = iconX + iconSize + 8f * s;
+        float typeX = MathF.Max(itemX + 48f * s, r.X + leftW * 0.30f);
+        float priceX = r.X + leftW * 0.43f;
+        float outpostX = r.X + leftW * 0.60f;
+        float ownerX = r.X + leftW * 0.82f;
+        return new(iconX, iconSize, itemX, typeX, priceX, outpostX, ownerX, pinX, pinBtnW, showBtnX, showBtnW, mapBtnX, mapBtnW);
     }
 
     /// <summary>
@@ -520,6 +632,28 @@ internal sealed class OverviewMarketTab
 
         return result;
     }
+
+    /// <summary>
+    /// The comparison of two shop rows by <paramref name="column"/>, smallest first.
+    /// </summary>
+    static Comparison<ShopRow> CompareShops(ShopColumn column) => column switch
+    {
+        ShopColumn.ForSale => (a, b) => a.SaleOrders.Count.CompareTo(b.SaleOrders.Count),
+        ShopColumn.BuyOrders => (a, b) => a.BuyOrders.Count.CompareTo(b.BuyOrders.Count),
+        _ => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Title, b.Title),
+    };
+
+    /// <summary>
+    /// The comparison of two house listings by <paramref name="column"/>, smallest first (Type: for sale before for rent).
+    /// </summary>
+    static Comparison<HouseMarketListing> CompareHouses(HouseColumn column) => column switch
+    {
+        HouseColumn.Type => (a, b) => a.Rent.CompareTo(b.Rent),
+        HouseColumn.Price => (a, b) => a.Price.CompareTo(b.Price),
+        HouseColumn.Location => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.TownName, b.TownName),
+        HouseColumn.Owner => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.SellerName, b.SellerName),
+        _ => (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name),
+    };
 
     /// <summary>
     /// Returns whether <paramref name="outpost"/> or any of its orders matches <paramref name="needle"/>.

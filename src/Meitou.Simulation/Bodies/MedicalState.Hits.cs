@@ -11,6 +11,11 @@ public sealed partial class MedicalState
     #region Hits
 
     /// <summary>
+    /// The wound of a severed limb, times <c>bleed rate</c> (<see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>).
+    /// </summary>
+    const float SeveredWound = 200;
+
+    /// <summary>
     /// The game's F10 debug heal (Meitou only, not the original's): every part whole (no wear, stun, bandage or splint), full blood, no wounds and no
     /// KO time left and awake (also a character playing dead). A dead character stays dead; a stump or crushed limb stays one
     /// (<see cref="RestoreLimbs"/> gives it back).
@@ -35,6 +40,7 @@ public sealed partial class MedicalState
         // is.
         if (PlayingDead) StandUp();
         Unconscious = false;
+        KnockoutOver = false;
     }
 
     /// <summary>
@@ -220,7 +226,9 @@ public sealed partial class MedicalState
             if (inHitPath && ctx.Options.Decapitation && blowSevers && p.Template.Type == BodyPartType.Head) Decapitate(events);
             return;
         }
-        bool severs = inHitPath ? blowSevers : setting >= Dismemberment.Frequent && p.Limb == LimbState.Original && p.Template.Severance;
+        bool severs = inHitPath
+            ? blowSevers
+            : setting >= Dismemberment.Frequent && HasStatsObject && p.Limb == LimbState.Original && p.Template.Severance;
         if (severs) Sever(index, cause, ctx, events);
     }
 
@@ -262,27 +270,60 @@ public sealed partial class MedicalState
     /// </summary>
     internal void Sever(int part, LimbCause cause, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
+        if (!HasStatsObject) return;   // FUN_14064edc0 returns at once when Character vfunc 0x248 (asAnimal) is non-null (Verified)
+        Sever(part, cause, CharacterId.None, SeveredBlood(ctx), ctx.Constants.BleedRate * SeveredWound, events);
+    }
+
+    /// <summary>
+    /// The blood a severed limb takes: rand(5, 30) (<see cref="Sever(int, in MedicalContext, List{MedicalEvent})"/>).
+    /// </summary>
+    float SeveredBlood(in MedicalContext ctx) => 5 + 25 * NextRoll(ctx);
+
+    /// <summary>
+    /// Makes the part a stump, taking <paramref name="blood"/> and leaving a wound of strength <paramref name="wound"/> (none at 0 or less).
+    /// </summary>
+    void Sever(int part, LimbCause cause, CharacterId by, float blood, float wound, List<MedicalEvent>? events)
+    {
+        if (!HasStatsObject) return;
         var p = Parts[part];
         p.LossCause = cause;
-        p.LossBy = CharacterId.None;
+        p.LossBy = by;
         p.Limb = LimbState.Stump;
         p.Replacement = null;
-        Blood -= 5 + 25 * NextRoll(ctx);
-        _wounds.Add(ctx.Constants.BleedRate * 200);
+        Blood -= blood;
+        if (wound > 0) _wounds.Add(wound);
         events?.Add(new MedicalEvent(MedicalEventKind.PartSevered, part) { Conscious = !Incapacitated });
     }
 
     /// <summary>
-    /// Cuts limb <paramref name="part"/> off directly (debug menu's Remove limb): severs it, drops its flesh to the freshly severed stump level
-    /// (-M), and runs <see cref="LegCollapse"/> when a leg is lost while standing.
+    /// Cuts limb <paramref name="part"/> off outside a hit (<see cref="LimbSurgery.Amputate"/>): severs it as <paramref name="how"/> says, leaves a
+    /// treated stump or one at the freshly severed level (-M), and runs <see cref="LegCollapse"/> when a leg is lost while standing.
     /// </summary>
-    internal void SeverLimb(int part, in MedicalContext ctx, List<MedicalEvent>? events = null)
+    internal void Amputate(int part, LimbAmputation how, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
-        Sever(part, LimbCause.Other, ctx, events);
+        if (!HasStatsObject) return;
+        float blood = how.BloodLoss is { } given
+            ? (given > 0 ? given : 0)
+            : SeveredBlood(ctx);
+        Sever(part, how.Cause, how.By, blood, ctx.Constants.BleedRate * SeveredWound * how.Bleeding, events);
+
         var p = Parts[part];
-        p.Flesh = MathF.Min(p.Flesh, -p.MaxHp);
-        p.WasDown = true;
+        if (how.TreatedStump) TreatStump(p);
+        else p.Flesh = MathF.Min(p.Flesh, -p.MaxHp);
+        p.WasDown = p.IsDown;
+
         LegCollapse(events);
+    }
+
+    /// <summary>
+    /// The state of a stump that has been treated: flesh 0, the treated pool 5 and nothing else on it.
+    /// </summary>
+    static void TreatStump(HealthPart p)
+    {
+        p.Flesh = 0;
+        p.Bandage = 5;
+        p.Stun = 0;
+        p.Rig = 0;
     }
 
     /// <summary>
@@ -407,8 +448,7 @@ public sealed partial class MedicalState
         if (p.Template.LimbSlot is >= 0 and < 4 && (value < -max || p.Limb != LimbState.Original))
         {
             p.Limb = LimbState.Stump;
-            p.Flesh = 0;
-            p.Bandage = 5;
+            TreatStump(p);
         }
         else
         {
@@ -447,8 +487,8 @@ public sealed partial class MedicalState
     public void KnockOut(float seconds, List<MedicalEvent>? events = null) => ApplyKo(seconds, events);
 
     /// <summary>
-    /// Knocks the character out for <paramref name="seconds"/>, or keeps the longer of the running KO and it; ends playing dead. Nothing for
-    /// one dead.
+    /// Knocks the character out for <paramref name="seconds"/>, or keeps the longer of the running KO and it; ends playing dead and a knockout
+    /// that was over (<see cref="KnockoutOver"/>). Nothing for one dead.
     /// </summary>
     void ApplyKo(float seconds, List<MedicalEvent>? events)
     {
@@ -461,6 +501,7 @@ public sealed partial class MedicalState
         }
         else KoTimer = MathF.Max(KoTimer, seconds);
         PlayingDead = false;
+        KnockoutOver = false;
     }
 
     /// <summary>
@@ -473,6 +514,7 @@ public sealed partial class MedicalState
         if (Dead || !Unconscious) return false;
         Unconscious = false;
         PlayingDead = false;
+        KnockoutOver = false;
         KoTimer = 0;
         if (Blood <= 25) BloodKo = true;
         events?.Add(new MedicalEvent(MedicalEventKind.WokeUp));

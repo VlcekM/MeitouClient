@@ -8,7 +8,8 @@ namespace Meitou.Game.Audio;
 /// <summary>
 /// The player's audio options (the original's <c>settings.cfg</c> keys, docs/formats/settings.md#audio): the six category volumes (0..1, the game
 /// sends them as the <c>User_Volume_*</c> parameters × 100) and how often biome music starts (<see cref="MusicFrequency"/>, minutes); and Meitou's
-/// own <see cref="Voices"/>, the most sounds mixed at once, and <see cref="Range"/>, how far sounds carry (neither in <c>settings.cfg</c>).
+/// own <see cref="Voices"/>, the most sounds mixed at once, <see cref="Range"/>, how far sounds carry, and <see cref="Machine"/>, the machines'
+/// volume (none in <c>settings.cfg</c>).
 /// </summary>
 public sealed record AudioSettings(float Music = 0.5f, float Ambient = 0.5f, float Footstep = 0.5f, float Sfx = 0.5f, float Ui = 0.5f, float Vo = 0.5f,
     float MusicFrequency = 5, int Voices = AudioSettings.MeitouVoices, float Range = AudioSettings.MeitouRange)
@@ -32,6 +33,12 @@ public sealed record AudioSettings(float Music = 0.5f, float Ambient = 0.5f, flo
     /// What <see cref="WwisePlayer.VoiceCap"/> takes: the cap, 0 at <see cref="MaxVoices"/> (no cap).
     /// </summary>
     public int VoiceCap => Voices >= MaxVoices ? 0 : Math.Max(Voices, MinVoices);
+
+    /// <summary>
+    /// The machines' volume, 0..1 (docs/audio.md "Machine sounds (Meitou)", Machine volume): a gain on every emitter that runs on its building's
+    /// machine, on top of the category volumes; 1, the default, is the game's level.
+    /// </summary>
+    public float Machine { get; init; } = 1;
 
     /// <summary>
     /// The install's <c>settings.cfg</c>; every missing key takes the original's default.
@@ -87,6 +94,11 @@ public sealed class AudioSystem : IDisposable
     /// The bank player: loads banks, posts events and mixes the voices.
     /// </summary>
     public WwisePlayer Player { get; }
+
+    /// <summary>
+    /// Proximity voice chat mixer blended into the output stream after <see cref="Player"/> (unaffected by Wwise pause ducking or voice caps).
+    /// </summary>
+    public VoiceMixer Voice { get; }
     /// <summary>
     /// The biome, day/night and weather ambience rules.
     /// </summary>
@@ -106,6 +118,11 @@ public sealed class AudioSystem : IDisposable
     public IReadOnlyList<string> OutputDevices => _output.Devices;
 
     /// <summary>
+    /// The microphone capture devices available (refreshed twice a second); empty when OpenAL cannot list them.
+    /// </summary>
+    public IReadOnlyList<string> InputDevices => _output.InputDevices;
+
+    /// <summary>
     /// Plays on the output <paramref name="device"/> from <see cref="OutputDevices"/>; null: the system default, followed when it changes.
     /// </summary>
     public void UseOutputDevice(string? device) => _output.UseDevice(device);
@@ -118,9 +135,10 @@ public sealed class AudioSystem : IDisposable
     /// <summary>
     /// Wires the parts made by <see cref="TryCreate(GameInstall, AudioSettings, out string?)"/> and loads the ambience's start banks.
     /// </summary>
-    AudioSystem(WwisePlayer player, AudioOutput output, MusicDirector music, AudioSettings settings)
+    AudioSystem(WwisePlayer player, VoiceMixer voice, AudioOutput output, MusicDirector music, AudioSettings settings)
     {
         Player = player;
+        Voice = voice;
         this._output = output;
         Music = music;
         Settings = settings;
@@ -156,14 +174,20 @@ public sealed class AudioSystem : IDisposable
             return null;
         }
         var player = new WwisePlayer(library, Path.Combine(install.DataDirectory, "audio"), SampleRate, ReKenshiFile.ModSoundBanks(install));
+        var voice = new VoiceMixer(SampleRate);
         var music = new MusicDirector(player, settings.MusicFrequency, settings.Music);
-        var output = AudioOutput.TryOpen(SampleRate, player.Mix, device, out error);
+        var output = AudioOutput.TryOpen(SampleRate, (mix, frames) =>
+        {
+            player.Mix(mix, frames);
+            voice.Mix(mix, frames);
+        }, device, out error);
         if (output is null)
         {
+            voice.Dispose();
             player.Dispose();
             return null;
         }
-        var system = new AudioSystem(player, output, music, settings);
+        var system = new AudioSystem(player, voice, output, music, settings);
         system.Apply(settings);
         return system;
     }
@@ -295,11 +319,12 @@ public sealed class AudioSystem : IDisposable
         float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
 
     /// <summary>
-    /// Closes the output device, then the player.
+    /// Closes the output device, then the voice mixer and the player.
     /// </summary>
     public void Dispose()
     {
         _output.Dispose();
+        Voice.Dispose();
         Player.Dispose();
     }
 }

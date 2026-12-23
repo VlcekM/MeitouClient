@@ -516,7 +516,8 @@ public static class TaskStart
 
         PlayerOrders.Replacing(world, slot, request, step);
         // CharBody::setCurrentAction (FUN_1405c6ec0:48-50): any task other than MoveCusOrdered (29) leaves the character's speed group.
-        if (request.Row != TaskType.MoveCusOrdered) cold.SpeedGroup = -1;
+        if (request.Row != TaskType.MoveCusOrdered && !(request.Task == CharacterTask.Attack && GroupSpeeds.KeepsCombatPace(world, cold)))
+            cold.SpeedGroup = -1;
         if (request.Task != CharacterTask.Attack) world.Tasks.Of(CharacterTask.Attack)?.End(world, slot, CharacterTask.Attack, TaskEnd.Replaced);
         if (current != CharacterTask.Attack && world.Tasks.Of(cold, current) is { } before
             && (current != request.Task || before != handler))
@@ -532,9 +533,8 @@ public static class TaskStart
         if (handler is not null) handler.Start(world, slot, request);
         else
         {
-            ref var n = ref table.Next[slot];
-            n.Task = (byte)request.Task;
-            n.TaskTime = 0;
+            table.SetTask(slot, request.Task);
+            table.Next[slot].TaskTime = 0;
         }
 
         Stamp(table, slot);
@@ -616,9 +616,8 @@ public static class TaskStart
         else
         {
             MovementSystem.Stop(table, slot);
-            ref var n = ref table.Next[slot];
-            n.Task = (byte)request.Task;
-            n.TaskTime = 0;
+            table.SetTask(slot, request.Task);
+            table.Next[slot].TaskTime = 0;
         }
 
         Stamp(table, slot);
@@ -630,7 +629,7 @@ public static class TaskStart
     /// </summary>
     public static void Step(CharacterTable table, int slot, CharacterTask task)
     {
-        table.Next[slot].Task = (byte)task;
+        table.SetTask(slot, task);
         Stamp(table, slot);
     }
 
@@ -767,9 +766,8 @@ public static class TaskStart
         }
         if (reason == TaskEnd.Done)
         {
-            ref var n = ref table.Next[slot];
-            n.Task = (byte)resume;
-            n.TaskTime = 0;
+            table.SetTask(slot, resume);
+            table.Next[slot].TaskTime = 0;
         }
 
         cold.Running = null;

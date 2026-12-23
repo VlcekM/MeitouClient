@@ -23,14 +23,16 @@ internal sealed class GateCodePass
     readonly List<int> _failed = [];
 
     /// <summary>
-    /// A pass over <paramref name="world"/> for <paramref name="gates"/>; its connection tests keep <paramref name="footprint"/> clear.
+    /// A pass over <paramref name="world"/> for <paramref name="gates"/>; its connection tests keep <paramref name="footprint"/> clear and
+    /// take the answers <paramref name="connections"/> still holds from earlier passes (null: every test is searched for).
     /// </summary>
-    public GateCodePass(NavWorld world, List<GateSide> gates, float footprint)
+    public GateCodePass(NavWorld world, List<GateSide> gates, float footprint, GateConnectionMemo? connections = null)
     {
         _gates = gates;
-        _flood = new GateCodeFlood(world, footprint);
+        _flood = new GateCodeFlood(world, footprint, connections);
         First = new int[gates.Count];
         Second = new int[gates.Count];
+        Codes = new int[]?[world.ZoneCount];
     }
 
     /// <summary>
@@ -44,9 +46,9 @@ internal sealed class GateCodePass
     public int[] Second { get; }
 
     /// <summary>
-    /// The faces' codes by polygon key.
+    /// The faces' codes per loaded zone slot (null when a zone has no labelled faces; 0 for an unlabelled face).
     /// </summary>
-    public Dictionary<long, int> Codes { get; } = [];
+    public int[]?[] Codes { get; }
 
     /// <summary>
     /// The pass's log lines.

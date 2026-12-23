@@ -86,10 +86,10 @@ static class MeitouShadowShaders
 
         // The traced sun's map (ShadowPass.PutSunMap), on while the sun is traced (uMsLandmark.z 1); its tiles and slices from ShadowPass.SunMapSlot (msSun). Tile msSun + l takes the
         // position relative to the eye to layer l's (u, v, distance from its plane), uMsSlice[msSun].x the layers, uMsSlice[msSun + 1].xyz towards the sun and w the view depth the rays
-        // end at, uMsSlice[msSun + 2] each layer's texel. It serves every depth (no cascade is drawn with it). Outside its squares: lit.
+        // end at, uMsSlice[msSun + 2] each layer's texel. It serves every depth (no cascade is drawn with it). Returns -1 outside its squares so callers can hand off to msTerrain/msLandmark.
         const int msSun = {{ShadowPass.SunMapSlot}};
         bool msVolumeOn() { return uMsLandmark.z > 0.5 && uShadowOrigin.w > 0.5; }
-        float msVolumeAt(vec3 world)
+        float msVolumeLookup(vec3 world)
         {
             vec3 rel = world - uShadowOrigin.xyz;
             for (int l = 0; l < int(uMsSlice[msSun].x); l++)
@@ -105,10 +105,15 @@ static class MeitouShadowShaders
                     texelFetch(uShadowSunMap, ivec3(i + ivec2(0, 1), l), 0).r >= reach ? 1.0 : 0.0, texelFetch(uShadowSunMap, ivec3(i + ivec2(1, 1), l), 0).r >= reach ? 1.0 : 0.0);
                 return mix(mix(lit.x, lit.y, a.x), mix(lit.z, lit.w, a.x), a.y);
             }
-            return 1.0;
+            return -1.0;
         }
-        // A surface's: looked up a little towards the sun, so that it does not shade itself.
-        float msVolumeSurface(vec3 world, float depth) { return msVolumeAt(world + uMsSlice[msSun + 1].xyz * 2.0); }
+        float msVolumeAt(vec3 world)
+        {
+            float v = msVolumeLookup(world);
+            return v >= 0.0 ? v : 1.0;
+        }
+        // A surface's: looked up a little towards the sun, so that it does not shade itself (-1 outside the sun map's squares).
+        float msVolumeSurface(vec3 world, float depth) { return msVolumeLookup(world + uMsSlice[msSun + 1].xyz * 2.0); }
 
         // The terrain's own shadow beyond the cascades: a world point is shadowed by the land towards the sun when it lies below the
         // top of that land's shadow (precomputed per sun direction, TerrainShadowMap), softened by the occluder's distance.
@@ -239,34 +244,37 @@ static class MeitouShadowShaders
             return mix(1.0, lit / 8.0, w);
         }
 
-        // The first cascade whose slice and box hold the point, blended into the next over the last part of its slice; 1 in none.
+        // The first cascade whose slice and box hold the point, blended into the next over the last part of its slice; 1 in none. One call of
+        // msCascade serves both reads (the next cascade's on the following step): a second call site made the NVIDIA driver compile the
+        // filter once more per kenshiShadow call (docs/renderer-native.md "Pipeline creation time").
         float msCascades(vec3 world, float depth, vec3 ng, vec3 nl, float noise)
         {
-            int count = int(uShadowForward.w);
-            for (int c = 0; c < {{ShadowSettings.MaxCascades}}; c++)
+            int count = min(int(uShadowForward.w), {{ShadowSettings.MaxCascades}});
+            float s = 1.0, b = 0.0;
+            bool blending = false;
+            for (int c = 0; c < count; c++)
             {
-                if (c >= count || depth > uMsSlice[c].y) continue;
-                float s = msCascade(c, world, ng, nl, noise);
-                if (s < 0.0) continue;   // not in this box: the next, coarser cascade
+                if (!blending && depth > uMsSlice[c].y) continue;
+                float v = msCascade(c, world, ng, nl, noise);
+                if (blending) return v >= 0.0 ? mix(s, v, b) : s;
+                if (v < 0.0) continue;   // not in this box: the next, coarser cascade
+                s = v;
                 // Over the last part of the slice the next cascade is blended in (it covers that band too): no seam.
-                if (c + 1 < count)
-                {
-                    float band = uMsSlice[c + 1].x;
-                    float b = clamp((depth - band) / max(uMsSlice[c].y - band, 1e-3), 0.0, 1.0);
-                    if (b > 0.0)
-                    {
-                        float s2 = msCascade(c + 1, world, ng, nl, noise);
-                        if (s2 >= 0.0) s = mix(s, s2, b);
-                    }
-                }
-                return s;
+                if (c + 1 >= count) return s;
+                float band = uMsSlice[c + 1].x;
+                b = clamp((depth - band) / max(uMsSlice[c].y - band, 1e-3), 0.0, 1.0);
+                if (b <= 0.0) return s;
+                blending = true;
             }
-            return 1.0;
+            return s;
         }
 
         float kenshiShadowMeitou(vec3 world, vec3 n)
         {
             if (uShadowOrigin.w < 0.5) return 1.0;
+            float depth = dot(world - uShadowOrigin.xyz, uShadowForward.xyz);
+            // Uniform fast path for reflections (ShadowPass.TryGetReflectionTerrainBlocks): skips cascades, landmarks and derivatives for 1-tap terrain shadow only.
+            if (uMsParams.y < 0.0 && uMsLandmark.w < 0.5) return msTerrain(world, depth);
             // The surface's own plane (the triangle's, not the shading normal, which may carry a normal map), facing like n.
             vec3 ng = msPlaneSet ? msPlane : cross(dFdx(world), dFdy(world));
             float len = length(ng);
@@ -274,17 +282,22 @@ static class MeitouShadowShaders
             if (dot(ng, n) < 0.0) ng = -ng;
             vec3 nl = mat3(uShadowLight) * ng;
             float noise = msNoise(gl_FragCoord.xy + uMsParams.x);
-            float depth = dot(world - uShadowOrigin.xyz, uShadowForward.xyz);
             float csm = 1.0;
+            float mapDepth = depth;
             // The traced sun's term (ShadowPass.Traced) takes no cascade: the rays hold everything the cascades held, the terrain and landmark maps stay.
             if (depth < uMsParams.y && !msTraced)
             {
-                // Traced, what draws no traced pixel (impostors, the reflection, foam, skin entry) reads the sun map at every depth.
-                if (msVolumeOn() && !msCascadesOnly) csm = msVolumeSurface(world, depth);
+                // Traced, what draws no traced pixel (impostors, the reflection, foam, skin entry) reads the sun map; outside its squares, hand off immediately to msTerrain/msLandmark.
+                if (msVolumeOn() && !msCascadesOnly)
+                {
+                    float v = msVolumeSurface(world, depth);
+                    if (v >= 0.0) csm = v;
+                    else mapDepth = max(depth, uMsFlags.y);
+                }
                 else csm = msCascades(world, depth, ng, nl, noise);
                 csm = mix(csm, 1.0, smoothstep(uMsParams.z, uMsParams.y, depth));   // no hard edge where the range ends
             }
-            return min(csm, min(msTerrain(world, depth), msLandmark(world, ng, depth, noise)));
+            return min(csm, min(msTerrain(world, mapDepth), msLandmark(world, ng, mapDepth, noise)));
         }
         #else
         float kenshiShadowMeitou(vec3 world, vec3 n) { return kenshiShadowFaithful(world, n); }
@@ -313,7 +326,7 @@ static class MeitouShadowShaders
             bool outside = any(lessThan(there, vec2(0.5))) || any(greaterThan(there, vec2(uSize - 0.5)));
             if (uFirst == 1)
             {
-                float h = outside ? -1e6 : texture(uSource, there / uSize).r * 9800.0 - uDrop;
+                float h = outside ? -60000.0 : max(texture(uSource, there / uSize).r * 9800.0 - uDrop, -60000.0);
                 fragColour = vec4(h, uDistance, 0.0, 1.0);
                 return;
             }

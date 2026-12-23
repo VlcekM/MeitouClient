@@ -167,24 +167,16 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     }
 
     /// <summary>
-    /// The effective strength the cut and break tests use (stat x the CharStats scale +0x34, FUN_140641480: 1 for people, the age for animals).
+    /// The effective strength the cut and break tests use (<c>FUN_140359f80</c>, <c>FUN_140338090</c>): <see cref="StatGetter.Get"/> for
+    /// <see cref="StatsEnumerated.Strength"/> (hunger, limbs, robotics and gear terms, times the stats' scale).
     /// </summary>
-    static float Strength(CharacterCold c)
-            => (c.Stats?[StatsEnumerated.Strength] ?? 0) * (c.Stats?.Scale ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength) ?? 1);
-
-    /// <summary>
-    /// The strength the cut tasks use (<c>FUN_140359f80</c>): the stat times the multiplier asked with the hunger term only (<c>FUN_1406457e0(stats,
-    /// 1, 1)</c>), no limb, light or damage terms.
-    /// </summary>
-    static float CutStrength(CharacterCold c)
-            => (c.Stats?[StatsEnumerated.Strength] ?? 0) * (c.Stats?.Scale
-                    ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength, StatUse.Hunger) ?? 1);
+    static float Strength(CharacterCold c) => StatGetter.Get(c, StatsEnumerated.Strength, unmodified: false);
 
     /// <summary>
     /// The hardness one update of cutting takes off: <c>clamp(0.01 x strength, 0.05, 0.2) x dt x 2</c> (Task_CutShackles 185, Task_CutLock 285,
-    /// <b>Observed</b>), over the worked time.
+    /// <b>Verified</b> <c>FUN_140359f80</c>), over the worked time.
     /// </summary>
-    static float CutAmount(World world, CharacterCold c, float dt) => Math.Clamp(0.01f * CutStrength(c), 0.05f, 0.2f) * Worked(world, dt) * 2;
+    static float CutAmount(World world, CharacterCold c, float dt) => Math.Clamp(0.01f * Strength(c), 0.05f, 0.2f) * Worked(world, dt) * 2;
 
     /// <summary>
     /// The time an update of <paramref name="dt"/> game seconds works a lock for: <paramref name="dt"/> over the server's
@@ -294,9 +286,7 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
         var c = world.Characters.Cold(picker);
         if (c is null || target.Lock is not { } l || l.Broken) return false;
         Crime(world, picker, c, target, crimes);
-        float strength = (c.Stats?[StatsEnumerated.Strength] ?? 0) * (c.Stats?.Scale ?? 1) * (c.Medical?.StatMultiplier(StatsEnumerated.Strength)
-                ?? 1);
-        if (strength <= 3 * l.Hardness) return false;
+        if (Strength(c) <= 3 * l.Hardness) return false;
         l.Hardness = 0;
         l.Broken = true;
         if (target.Kind == FixtureKind.Door) target.DoorBroken = true;
@@ -305,22 +295,15 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     }
 
     /// <summary>
-    /// The pending crime of every update (<b>Verified</b>, <c>FUN_140359160</c>, <c>FUN_140359d90</c>): a cage holding a character resolves the
-    /// task's target to that character, so it books code 7 against the captive's slave owner faction (a captive that is no slave books nothing, as
-    /// <see cref="CrimeSystem.SetPending"/> refuses a faction that does not exist; the original books it against a null faction, <b>Unknown</b>); a
-    /// self-pick is the same case. Any other fixture owned by another faction is Burglary (2) against its owner.
+    /// The pending crime of every update (<c>FUN_140359160</c>): a fixture owned by another faction is Burglary (2) against its owner, a cage or
+    /// pole holding a prisoner too. The task's target is the fixture, not its captive: the code 7 branch is taken only for a target that resolves
+    /// to a character (<c>FUN_140798090</c>), which no fixture does (<b>Verified</b>, #2943: in the original, Pick Lock from a Shek police
+    /// prisoner pole's menu, with a jailed non-slave on it, set Burglary against Shek Kingdom on the picker).
     /// </summary>
     static void Crime(World world, int picker, CharacterCold c, Fixture target, CrimeSystem? crimes)
     {
-        if (crimes is null) return;
-        var table = world.Characters;
-        bool captive = target.Kind == FixtureKind.Cage && !FixtureRegistry.IsFree(table, target);
-        if (captive)
-        {
-            if (table.TryResolveNext(target.Occupant, out int o) && table.Cold(o) is { SlaveOwner: >= 0 } oc)
-                crimes.SetPending(world, picker, CrimeCode.Terrorism, oc.SlaveOwner, target.Occupant, CrimeSystem.MinTimer);
-        }
-        else if (target.Owner >= 0 && target.Owner != c.Faction)
-            crimes.SetPending(world, picker, CrimeCode.Burglary, target.Owner, CharacterId.None, CrimeSystem.MinTimer);
+        if (crimes is null || target.Owner < 0 || target.Owner == c.Faction) return;
+
+        crimes.SetPending(world, picker, CrimeCode.Burglary, target.Owner, CharacterId.None, CrimeSystem.MinTimer);
     }
 }

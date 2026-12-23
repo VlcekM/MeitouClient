@@ -1,11 +1,13 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Scripting;
 
 namespace Meitou.Lua;
 
@@ -128,7 +130,7 @@ internal sealed class LuaWorldScanner
             if (cold is null) continue;
 
             CharacterId id = table.IdOf(slot);
-            chars.Add(CharacterSnap(id, in hot, cold, playerFaction));
+            chars.Add(CharacterSnap(world, id, in hot, cold, playerFaction));
 
             if (cold.IsPlayer && cold.Inventory is { } inv && inv.Items.Count > 0)
                 invs[(id.Slot, id.Generation)] = ItemSnaps(inv);
@@ -136,15 +138,29 @@ internal sealed class LuaWorldScanner
     }
 
     /// <summary>
+    /// Resolves a handle independently of the scan's character limit.
+    /// </summary>
+    public LuaCharSnap? Resolve(World world, CharacterId id, int playerFaction)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) return null;
+
+        ref readonly var hot = ref table.Next[slot];
+        if (!hot.Alive || hot.Dormant) return null;
+
+        return CharacterSnap(world, id, in hot, cold, playerFaction);
+    }
+
+    /// <summary>
     /// The snapshot of one character.
     /// </summary>
-    LuaCharSnap CharacterSnap(CharacterId id, in CharacterHot hot, CharacterCold cold, int playerFaction)
+    LuaCharSnap CharacterSnap(World world, CharacterId id, in CharacterHot hot, CharacterCold cold, int playerFaction)
     {
         bool uncon = cold.Medical?.Unconscious ?? false;
         bool dead = cold.Medical?.Dead ?? false;
-        bool down = uncon || dead;
+        bool down = Simulation.Bodies.CharacterFacts.Down(cold);
         double blood = BloodOf(cold.Medical);
-        List<LuaBodyPartSnap>? parts = PartSnaps(cold.Medical);
+        List<LuaBodyPartSnap>? parts = PartSnaps(cold.Medical, cold.Race);
         double tough = ToughnessOf(cold.Stats);
         (int rel, bool isAlly) = RelationOf(cold, playerFaction);
 
@@ -161,7 +177,36 @@ internal sealed class LuaWorldScanner
             TemplateId: cold.RecordId ?? "",
             IsAnimal: cold.Animal is not null,
             Age: float.IsFinite(cold.Age) ? cold.Age : 1.0,
-            RaceId: RaceName(cold.Race));
+            RaceId: RaceName(cold.Race),
+            RaceStringId: cold.Race?.StringId ?? "",
+            IsFemale: cold.Appearance?.Female ?? false,
+            IsHuman: cold.Animal is null)
+        {
+            SquadSize = world.Squads.Find(cold.SquadId)?.Members.Count ?? 1,
+            KnockoutTimer = cold.Medical?.KoTimer ?? 0,
+            SlaveState = cold.SlaveState,
+            Chained = LockSystem.Chained(cold),
+            Kidnapped = CharacterFacts.Kidnapped(cold),
+            FreeToGo = FixtureRegistry.SentenceServed(cold, world.GameHours),
+            InWhat = ScriptFurniture.Of(cold, in hot)
+        };
+    }
+
+    /// <summary>
+    /// Captures the KenshiLua stat table for a character on demand; null when the character has no stats.
+    /// </summary>
+    internal static Dictionary<string, double>? CaptureStats(CharacterStats? stats)
+    {
+        if (stats is null) return null;
+
+        Dictionary<string, double> map = new(LuaStatMap.All.Length, StringComparer.Ordinal);
+        foreach (var (key, stat) in LuaStatMap.All)
+        {
+            float v = stats.Stored(stat);
+            map[key] = float.IsFinite(v) ? Math.Clamp(v, 0, 1000) : 1;
+        }
+
+        return map;
     }
 
     /// <summary>
@@ -187,7 +232,7 @@ internal sealed class LuaWorldScanner
     /// <summary>
     /// The first <see cref="MaxPartsPerChar"/> body parts; null when the character has no medical state or no parts.
     /// </summary>
-    static List<LuaBodyPartSnap>? PartSnaps(MedicalState? medical)
+    static List<LuaBodyPartSnap>? PartSnaps(MedicalState? medical, RaceData? race)
     {
         if (medical is not { } m || m.Parts.Count == 0) return null;
 
@@ -198,7 +243,8 @@ internal sealed class LuaWorldScanner
             HealthPart pt = m.Parts[pi];
             string pName = pt.Template?.StringId ?? $"part{pi}";
             bool fatal = pi < FatalLeadingParts || IsFatalPartName(pName);
-            parts.Add(new LuaBodyPartSnap(pName, pt.Flesh, pt.Stun, Math.Max(1, pt.MaxHp), fatal, pt.Wear, pt.Rig));
+            bool robotic = race is not null ? pt.IsRobotic(race) : pt.Limb == LimbState.Replaced;
+            parts.Add(new LuaBodyPartSnap(pName, pt.Flesh, pt.Stun, Math.Max(1, pt.MaxHp), fatal, pt.Wear, pt.Rig, robotic, Math.Max(1, pt.StoredMaxHp)));
         }
 
         return parts;

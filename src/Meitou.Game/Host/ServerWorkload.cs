@@ -1,0 +1,138 @@
+using Meitou.Simulation;
+using Meitou.Simulation.Session;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// Dedicated server pressure at normal speed. Counts work on the loop thread including capture, excluding the frame limiter.
+/// A sustained overrun limits catch-up batches and either shifts the world to 15 Hz or slows only background NPC work.
+/// </summary>
+sealed class ServerWorkload(bool slowshift = true)
+{
+    /// <summary>
+    /// Both thresholds are relative to normal cadence, even while the server is running at half rate.
+    /// </summary>
+    const double Budget = 1 / SimulationClock.TickRate;
+
+    /// <summary>
+    /// Normal recovery threshold in seconds per step.
+    /// </summary>
+    const double Release = Budget * LoadSpeedLimit.ReleaseShare;
+
+    /// <summary>
+    /// The ticks an overloaded loop may be late by and still make up (0.1 s of game time at full cadence).
+    /// </summary>
+    const int Backlog = 3;
+
+    /// <summary>
+    /// The world observed last frame and its tick after the frame.
+    /// </summary>
+    (long Epoch, long Tick) _last;
+
+    /// <summary>
+    /// Smoothed seconds of work per completed tick.
+    /// </summary>
+    double _seconds;
+
+    /// <summary>
+    /// Unpaused seconds over budget or below the recovery threshold.
+    /// </summary>
+    double _pending;
+
+    /// <summary>
+    /// After a recovery, require a further drop in reduced work if full cadence cannot hold for one settling interval.
+    /// </summary>
+    double _release = Release;
+
+    /// <summary>
+    /// Consecutive unpaused time within budget since trying full cadence again.
+    /// </summary>
+    double _stable;
+
+    /// <summary>
+    /// Control-only frames between steps still cost work and count toward the settling interval.
+    /// </summary>
+    (double Time, double Work) _between;
+
+    /// <summary>
+    /// Samples a completed frame, changing cadence only after the load has settled. A new world starts at full cadence.
+    /// </summary>
+    public void Observe(World world, SimulationClock clock, double dt, double work)
+    {
+        var previous = _last;
+        _last = (world.Epoch, world.Tick);
+        if (previous.Epoch != world.Epoch || world.Tick < previous.Tick)
+        {
+            _between = default;
+            _seconds = _pending = _stable = 0;
+            _release = Release;
+            Set(world, clock, false);
+            return;
+        }
+
+        if (clock.IsPaused)
+        {
+            _between = default;
+            return;
+        }
+
+        _between.Time += Math.Min(dt, ServerClockPolicy.MaxTrackedFrameSeconds);
+        _between.Work += work;
+        if (world.Tick == previous.Tick) return;
+
+        double cost = _between.Work / (world.Tick - previous.Tick);
+        double elapsed = _between.Time;
+        _between = default;
+        Track(world, clock, cost, elapsed);
+    }
+
+    /// <summary>
+    /// Compare smoothed work per simulation step against the original budget in both modes.
+    /// </summary>
+    void Track(World world, SimulationClock clock, double cost, double elapsed)
+    {
+        _seconds += (cost - _seconds) * 0.1;
+        bool busy = world.ReduceBackgroundWork || clock.Slowshift;
+        if (busy ? _seconds >= _release : _seconds <= Budget)
+        {
+            if (!busy && _release < Release)
+            {
+                _stable += elapsed;
+                if (_stable >= LoadSpeedLimit.SettleSeconds) _release = Release;
+            }
+
+            _pending = 0;
+            return;
+        }
+
+        _stable = 0;
+        _pending += elapsed;
+        if (_pending < LoadSpeedLimit.SettleSeconds) return;
+
+        // Reduced work alone can cross the release threshold even when demand is unchanged.
+        if (busy) _release = _seconds * LoadSpeedLimit.ReleaseShare;
+
+        Set(world, clock, !busy);
+        _pending = 0;
+    }
+
+    /// <summary>
+    /// At 1x, give the hub a chance to process commands and send after each tick instead of alternating one and two ticks per loop. The second tick
+    /// waits for the next frame (<see cref="Backlog"/>), which then starts without a sleep.
+    /// </summary>
+    void Set(World world, SimulationClock clock, bool busy)
+    {
+        bool shift = busy && slowshift;
+        if (clock.Slowshift != shift)
+        {
+            clock.Slowshift = shift;
+            Console.WriteLine($"slowshift target {1 / clock.TickSeconds:0} ticks per game second, work {_seconds * 1000:0.00} ms per tick");
+        }
+
+        // Halving both the world rate and the background turn rate would leave routine AI at a quarter of its normal cadence.
+        world.SetTickSeconds(shift ? (float)clock.TickSeconds : world.Settings.TickSeconds);
+        world.ReduceBackgroundWork = busy && !shift;
+        clock.MaxTicksPerFrame = busy ? 1 : SimulationClock.DefaultMaxTicksPerFrame;
+        clock.MaxBacklog = busy ? Backlog : 0;
+    }
+}

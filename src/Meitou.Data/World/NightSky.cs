@@ -117,12 +117,11 @@ public sealed record SkyPlanet(string Material, string Texture, Vector3 Directio
 public static class Planetshine
 {
     /// <summary>
-    /// Below <see cref="FullBelow"/> the planet is the only light (the game's sun light is zero from −0.093: <see cref="KenshiLighting.Daylight"/>);
-    /// above <see cref="NoneAbove"/> (2.3° under the horizon, the sun still a quarter as bright as at the horizon) it adds nothing; smoothstep
-    /// between, so the planet comes in only as the sun's last light fades, in deep twilight, and never overlaps the light shafts (which end
-    /// at −0.02).
+    /// Below <see cref="FullBelow"/> the planet reaches full night strength; above <see cref="NoneAbove"/> it adds nothing; smoothstep between.
+    /// <see cref="NoneAbove"/> sits below where <see cref="KenshiLighting.Daylight"/> reaches zero (<c>−0.0926</c>), so sunset/sunrise light fades
+    /// out along the sun's own direction before moonlight fades in along the planet's, with no fast-spinning shadows during twilight.
     /// </summary>
-    public const float FullBelow = -0.093f, NoneAbove = -0.04f;
+    public const float FullBelow = -0.17f, NoneAbove = -0.095f;
 
     /// <summary>
     /// The mean albedo (grey) assumed when the planet's texture is missing: Unknown, a plausible rocky world.
@@ -133,6 +132,18 @@ public static class Planetshine
     /// The first mip level at most this wide is averaged for the albedo (a 4096-wide map: level 5, 128 × 64).
     /// </summary>
     const int AlbedoWidth = 128;
+
+    /// <summary>
+    /// Minimum effective phase of the big planet at night: because the planet is fixed at (1, 0.3, −1) while Kenshi's 54° latitude sweeps the sun
+    /// through −Z behind it from 01:00 to 05:00, a pure Lambert phase drops to 0.004–0.13 and erases moon shadows for most of the night. Blending
+    /// from this floor keeps moon shadows visible across the whole night without over-brightening midnight hills against the dark sky.
+    /// </summary>
+    public const float MinPhase = 0.28f;
+
+    /// <summary>
+    /// Direct moonlight gain over the physical ratio (1 keeps midnight natural while <see cref="MinPhase"/> preserves late-night moon shadows).
+    /// </summary>
+    public const float DirectGain = 1.0f;
 
     /// <summary>
     /// The phase angle in radians: at the planet, between the directions to the sun and to the observer. Both are far away, so the sun's direction
@@ -158,11 +169,19 @@ public static class Planetshine
     public static float IrradianceRatio(float albedo, float solidAngle, float alpha) => albedo * solidAngle / MathF.PI * LambertPhase(alpha);
 
     /// <summary>
-    /// The planet's light in the unit of <paramref name="sunLight"/> (the game's <c>uAtmoSunLight</c> scale), for the sun in direction
-    /// <paramref name="sun"/>: <c>sunLight · albedo · Ω / π · Φ(α) · strength</c>, the albedo per colour channel.
+    /// The planet's effective phase factor for night lighting: smooth from <see cref="MinPhase"/> (thin crescent) to 1 (full).
     /// </summary>
-    public static Vector3 Light(Vector3 sun, SkyPlanet planet, Vector3 albedo, float sunLight, float strength) =>
-        sunLight * strength * albedo * IrradianceRatio(1, SolidAngle(planet.AngularRadius), PhaseAngle(sun, planet.Towards));
+    public static float EffectivePhase(float alpha) => MinPhase + (1 - MinPhase) * MathF.Max(LambertPhase(alpha), 0);
+
+    /// <summary>
+    /// The planet's light in the unit of <paramref name="sunLight"/> (the game's <c>uAtmoSunLight</c> scale), for the sun in direction
+    /// <paramref name="sun"/>: <c>sunLight · strength · DirectGain · albedo · Ω / π · EffectivePhase(α)</c>, the albedo per colour channel.
+    /// </summary>
+    public static Vector3 Light(Vector3 sun, SkyPlanet planet, Vector3 albedo, float sunLight, float strength)
+    {
+        float ratio = SolidAngle(planet.AngularRadius) / MathF.PI * EffectivePhase(PhaseAngle(sun, planet.Towards));
+        return sunLight * (strength * DirectGain) * albedo * ratio;
+    }
 
     /// <summary>
     /// The radiance of the planet's disc, without any strength: what a mirror shows of it, and what the water's glint should be (the strength-scaled
@@ -235,6 +254,55 @@ public static class Planetshine
 }
 
 /// <summary>
+/// The shape of the ambient light once the sun is low (Meitou's <c>planetshine</c> switch, docs/render-sky.md "Night ambient shape"). The game's
+/// irradiance cube is one still, about as bright from below as from above, so in the dark, where that ambient is nearly all the light, a face looks
+/// the same whichever way it is turned. The shape <c>s</c> multiplies the cube's irradiance by <c>1 + n · s</c>: a sky brighter over its lit side
+/// (the afterglow's, then the planet's) than over the other and than the ground, the sum over all directions unchanged.
+/// </summary>
+public static class NightAmbientShape
+{
+    /// <summary>
+    /// The length of the shape at night: a face turned to the lit side gets <c>1 + Strength</c> times the game's ambient, one turned from it
+    /// <c>1 - Strength</c> times. Under 1, so no direction's light is negative.
+    /// </summary>
+    public const float Strength = 0.60f;
+
+    /// <summary>
+    /// The sine of the lit side's height over the horizon (55 degrees): keeps the overhead night sky brighter than the horizon so vertical
+    /// rock faces and walls never read brighter than open ground while preserving strong directional shading.
+    /// </summary>
+    public const float Height = 0.8192f;
+
+    /// <summary>
+    /// The sun's heights between which the lit side turns from the sun's to the planet's.
+    /// </summary>
+    public const float SunSideAbove = -0.05f, PlanetSideBelow = -0.25f;
+
+    /// <summary>
+    /// The shape for the sun in direction <paramref name="sun"/>: none from the sun's height 0.2 up, whole from the horizon down (the night ambient's
+    /// own fade).
+    /// </summary>
+    public static Vector3 At(Vector3 sun)
+    {
+        float night = 1 - Math.Clamp(sun.Y * 5, 0, 1);
+        if (night <= 0) return Vector3.Zero;
+
+        float t = Math.Clamp((SunSideAbove - sun.Y) / (SunSideAbove - PlanetSideBelow), 0, 1);
+        var side = Vector2.Lerp(Side(sun), Side(SkyPlanet.All[0].Towards), t * t * (3 - 2 * t)) * MathF.Sqrt(1 - Height * Height);
+        return new Vector3(side.X, Height, side.Y) * (Strength * night);
+    }
+
+    /// <summary>
+    /// The compass direction of <paramref name="d"/> (unit, x and z; zero for a vertical one).
+    /// </summary>
+    static Vector2 Side(Vector3 d)
+    {
+        var flat = new Vector2(d.X, d.Z);
+        return flat.LengthSquared() > 1e-8f ? Vector2.Normalize(flat) : Vector2.Zero;
+    }
+}
+
+/// <summary>
 /// Meitou's <c>night</c> switch, "night air" (docs/formats/sky.md "Night air"; the viewer's own feature, the game has nothing like it). The game's
 /// haze colour is SkyX's sunlit in-scattering, which is black once the sun is down, so everything past 0.6 D fades to black against a black sky.
 /// Meitou gives the air a faint radiance of its own at night: airglow, plus the big planet's light scattered by the air. The haze fades the far land
@@ -274,11 +342,15 @@ public static class NightAir
     public static Vector3 Colour(Vector3 planetLight) => Airglow + PlanetGain * Planetshine.Luminance(planetLight) * PlanetTint;
 
     /// <summary>
-    /// How much night air there is at the sun's height <paramref name="sunY"/>: the planetshine's deep-twilight window (1 up to −0.093, 0 from −0.04,
+    /// How much night air there is at the sun's height <paramref name="sunY"/>: the deep-twilight window (1 up to −0.093, 0 from −0.04,
     /// smoothstep between), so the sunlit haze fades out as the sun's last light does and the night air comes in while it does, never over
     /// the daylight.
     /// </summary>
-    public static float Weight(float sunY) => Planetshine.Weight(sunY);
+    public static float Weight(float sunY)
+    {
+        float t = Math.Clamp((sunY - -0.093f) / (-0.04f - -0.093f), 0, 1);
+        return 1 - t * t * (3 - 2 * t);
+    }
 
     /// <summary>
     /// The glow's share at the direction's height <paramref name="y"/> (its sine of elevation): 1 at and below the horizon, <c>exp(−y /

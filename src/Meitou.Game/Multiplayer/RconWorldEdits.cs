@@ -44,13 +44,19 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         ("time", "time <hh:mm> | +<hours>", "move the clock forward to the next hh:mm, or by hours"),
         ("speed", "speed <pause|0.25-10|auto>", "hold the game speed over every vote and the empty-server pause; auto gives it back"),
         ("towns", "towns [text]", "list towns and outposts (no nest markers), or those whose name holds the text: number, name, owner, position"),
+        ("buildings",
+            "buildings <place> [--radius <m>] [--children] [--filter <text>] | buildings --player <player|clan> [--children] [--filter <text>]",
+            "list up to 50 buildings in a town/outpost, within --radius (default 50 m) of a place, or owned by a player/clan"),
         ("property", "property <outpost number|name|building id> <player>", "give an outpost, house or building to a player's faction"),
         ("reclaim", "reclaim <house id> | --player <player|clan> [town] [--list]",
             "reclaim town houses for their towns by eminent domain: the town pays the holder after the server's notice; --list only lists them"),
         ("ruin", "ruin <house id>", "make a town house no player holds a ruin again (reclaim it first)"),
-        ("respawnvendor", "respawnvendor <town>",
-            "town shops without their vendor get the new one now instead of after a day (vendorRespawn); a wiped shop at the town's next load"),
+        ("respawnvendor", "respawnvendor <town>|--all [--squads]",
+            "town shops without their vendor get the new one now instead of after a day (vendorRespawn); a wiped shop at the town's next load; "
+            + "--all: every town; --squads: also rebuild missing NPC shop squads"),
         ("build", "build \"<building>\" <x> <z> --player <p> [--yaw <deg>]", "place a finished building owned by a player's faction"),
+        ("dismantle", "dismantle <building id>",
+            "dismantle a player-built building at once with refund (destroys interior furniture; refuses mounted buildings)"),
         ("unbuild", "unbuild <building id>", "remove a player-built building and what is mounted in it, without refund"),
         ("restartclan", "restartclan <player>", "restart a player in a new clan; a clan they were alone in dies and is dissolved"),
     ];
@@ -86,11 +92,13 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         "relation" => Relation(world, data, args),
         "damagemult" => DamageMultiplier(world, args),
         "towns" => Towns(world, data, args),
+        "buildings" => Buildings(world, data, args),
         "property" => Property(world, data, args),
         "reclaim" => Reclaim(world, data, args),
         "ruin" => Ruin(world, args),
         "respawnvendor" => RespawnVendor(world, data, args),
         "build" => Build(world, data, args),
+        "dismantle" => Dismantle(world, args),
         "unbuild" => Unbuild(world, args),
         "restartclan" => RestartClan(world, args),
         _ => $"unknown command '{cmd}'",
@@ -385,12 +393,293 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         var sb = new StringBuilder();
         foreach (var town in towns)
         {
-            string owner = town.Outpost is { } outpost ? OwnerName(world, data, outpost.Owner) : "placed town";
+            string owner = town.Outpost is { } outpost ? FactionName(world, data, outpost.Owner) : "placed town";
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"{town.Number}  {town.Name}  {owner}  {town.Position.X:0}, {town.Position.Z:0}"));
         }
 
         return sb.Length > 0 ? sb.ToString().TrimEnd() : "no towns";
+    }
+
+    /// <summary>
+    /// One row of the <c>buildings</c> listing.
+    /// </summary>
+    readonly record struct BuildingRow(string Id, string Name, int Owner, string State, string Town, Vector3 Position, float? Distance, string Extra);
+
+    /// <summary>
+    /// Filter settings parsed for <see cref="Buildings"/>.
+    /// </summary>
+    readonly record struct BuildingQuery(PlayerFaction? Owner, TownEntry? Town, Vector2? Centre, float Radius, bool Children, string Filter);
+
+    /// <summary>
+    /// The <c>buildings</c> command: up to 50 buildings in a town/outpost, within a radius of a place, or owned by a player/clan.
+    /// </summary>
+    static string Buildings(World world, PopulationData data, List<string> args)
+    {
+        const int limit = 50;
+        if (!TryParseBuildingQuery(world, data, args, out var query, out string error)) return error;
+
+        var rows = CollectBuildings(world, data, query);
+        if (rows.Count == 0) return "no matching buildings";
+
+        var sorted = query.Centre is not null
+            ? rows.OrderBy(r => r.Distance ?? float.MaxValue).ThenBy(r => r.Id, StringComparer.Ordinal).ToList()
+            : rows.OrderBy(r => r.Town, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(r => r.Id, StringComparer.Ordinal)
+                .ToList();
+
+        var sb = new StringBuilder();
+        foreach (var row in sorted.Take(limit)) sb.AppendLine(BuildingLine(world, data, row));
+        if (sorted.Count > limit)
+            sb.AppendLine($"showing {limit} of {sorted.Count} buildings (narrow with --radius, --filter or omit --children)");
+
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Parses the options and target of the <c>buildings</c> command.
+    /// </summary>
+    static bool TryParseBuildingQuery(World world, PopulationData data, List<string> args, out BuildingQuery query, out string error)
+    {
+        query = default;
+        if (!RconTargets.TakeOption(args, "--radius", out string? radiusText, out error)
+            || !RconTargets.TakeOption(args, "--player", out string? player, out error)
+            || !RconTargets.TakeOption(args, "--filter", out string? filter, out error))
+        {
+            error = $"error: {error}";
+            return false;
+        }
+
+        bool children = RconTargets.TakeFlag(args, "--children");
+        float radius = 50;
+        if (radiusText is not null && (!RconTargets.Number(radiusText, out radius) || radius <= 0))
+        {
+            error = Usage("buildings");
+            return false;
+        }
+
+        if (player is null && args.Count == 0)
+        {
+            error = Usage("buildings");
+            return false;
+        }
+
+        PlayerFaction? owner = null;
+        if (player is not null && !RconTargets.Faction(world, data, player, out owner, out error))
+        {
+            error = $"error: {error}";
+            return false;
+        }
+
+        TownEntry? town = null;
+        Vector2? centre = null;
+        if (args.Count > 0)
+        {
+            bool isCoords = args.Count == 2 && RconTargets.Number(args[0], out _) && RconTargets.Number(args[1], out _);
+            bool isAtPlayer = args.Count == 1 && args[0].StartsWith('@');
+            if (!isCoords && !isAtPlayer && radiusText is null)
+                town = TownReport.Find(world, data, string.Join(' ', args), out _);
+
+            if (town is null)
+            {
+                if (!RconTargets.Position(world, data, args, out var at, out _, out error))
+                {
+                    error = $"error: {error}";
+                    return false;
+                }
+
+                centre = new Vector2(at.X, at.Z);
+            }
+        }
+
+        query = new BuildingQuery(owner, town, centre, radius, children, filter?.Trim() ?? "");
+        return true;
+    }
+
+    /// <summary>
+    /// Collects matching sites, owned town houses, and (for a placed town query) level buildings.
+    /// </summary>
+    static List<BuildingRow> CollectBuildings(World world, PopulationData data, BuildingQuery query)
+    {
+        var rows = new List<BuildingRow>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var childCounts = query.Children ? null : CountChildren(world.Buildings);
+
+        foreach (var site in world.Buildings.All)
+        {
+            seen.Add(site.Id);
+            if (!MatchesSite(world, site, query, out float? distance)) continue;
+
+            string name = site.CustomName ?? (site.Name.Length > 0 ? site.Name : data.Db.Find(site.Record)?.Name ?? site.Record);
+            if (!MatchesFilter(query.Filter, site.Id, site.Record, name)) continue;
+
+            rows.Add(new BuildingRow(site.Id, name, site.Owner, SiteState(site), SiteTownName(world, data, site), site.Position, distance,
+                SiteExtra(site, childCounts)));
+        }
+
+        AddTownHouses(world, data, query, seen, rows);
+        if (query.Town?.Placed is { } placed) AddPlacedBuildings(world, data, placed, query, seen, rows);
+        return rows;
+    }
+
+    /// <summary>
+    /// Adds bought or owned town houses from <see cref="Simulation.Locks.FixtureRegistry.TownHouses"/> not already listed as sites.
+    /// </summary>
+    static void AddTownHouses(World world, PopulationData data, BuildingQuery query, HashSet<string> seen, List<BuildingRow> rows)
+    {
+        foreach (string key in world.Fixtures.TownHouses(world))
+        {
+            if (!seen.Add(key)) continue;
+
+            int owner = world.Fixtures.PropertyOwner(key) ?? -1;
+            if (query.Owner is not null && owner != query.Owner.Index) continue;
+            if (world.Fixtures.PropertyPosition(key) is not { } pos) continue;
+
+            int? siteIndex = world.Fixtures.TownSiteOf(world, key);
+            if (query.Town is not null && (query.Town.Placed is not { } p || siteIndex != p.Index)) continue;
+            if (!MatchesRadius(pos, query, out float? distance)) continue;
+
+            string name = world.Fixtures.PropertyName(key) ?? key;
+            if (!MatchesFilter(query.Filter, key, "", name)) continue;
+
+            string town = siteIndex is { } idx && idx >= 0 && idx < data.Sites.Count ? data.Sites[idx].Town.Name : "";
+            rows.Add(new BuildingRow(key, name, owner, "owned", town, pos, distance, "town-house"));
+        }
+    }
+
+    /// <summary>
+    /// Adds static level buildings when querying a placed town by name or number.
+    /// </summary>
+    static void AddPlacedBuildings(World world, PopulationData data, TownSite placed, BuildingQuery query, HashSet<string> seen,
+        List<BuildingRow> rows)
+    {
+        int townFaction = data.FactionOfSite(placed.Index);
+        foreach (var b in placed.Buildings)
+        {
+            if (!seen.Add(b.Key)) continue;
+
+            int owner = world.Fixtures.OwnerNow(data, b, townFaction);
+            if (query.Owner is not null && owner != query.Owner.Index) continue;
+            if (!MatchesFilter(query.Filter, b.Key, b.BuildingId, b.Name)) continue;
+
+            string state = world.Fixtures.IsDestroyed(b) ? "destroyed" : "level";
+            rows.Add(new BuildingRow(b.Key, b.Name, owner, state, placed.Town.Name, b.Position, null, ""));
+        }
+    }
+
+    /// <summary>
+    /// Counts direct child sites (furniture, mounted turrets, wall subsections) per parent id.
+    /// </summary>
+    static Dictionary<string, int> CountChildren(BuildingRegistry reg)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var site in reg.All)
+        {
+            if (site.Container is { } container) counts[container] = counts.GetValueOrDefault(container) + 1;
+            if (site.WallParent is { } wall && wall != site.Container) counts[wall] = counts.GetValueOrDefault(wall) + 1;
+        }
+
+        return counts;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> passes the owner, children, town and radius filters of <paramref name="query"/>.
+    /// </summary>
+    static bool MatchesSite(World world, BuildSite site, BuildingQuery query, out float? distance)
+    {
+        distance = null;
+        if (query.Owner is not null && site.Owner != query.Owner.Index) return false;
+        if (!query.Children && (site.Container is not null || site.WallParent is not null)) return false;
+
+        if (query.Town is { Outpost: { } outpost } && site.Town != outpost.Number) return false;
+        if (query.Town is { Placed: { } placed })
+        {
+            bool inPlaced = site.TownSiteIndex == placed.Index
+                || site.LevelTown == placed.Town
+                || world.Fixtures.TownSiteOf(world, site.Id) == placed.Index;
+            if (!inPlaced) return false;
+        }
+
+        return MatchesRadius(site.Position, query, out distance);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="pos"/> is within <see cref="BuildingQuery.Radius"/> of <see cref="BuildingQuery.Centre"/> when set.
+    /// </summary>
+    static bool MatchesRadius(Vector3 pos, BuildingQuery query, out float? distance)
+    {
+        distance = null;
+        if (query.Centre is not { } centre) return true;
+
+        float d = Vector2.Distance(new Vector2(pos.X, pos.Z), centre);
+        if (d > query.Radius) return false;
+
+        distance = d;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="filter"/> is empty or appears in the building's id, record id or name (any case).
+    /// </summary>
+    static bool MatchesFilter(string filter, string id, string record, string name) =>
+        filter.Length == 0
+        || name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+        || id.Contains(filter, StringComparison.OrdinalIgnoreCase)
+        || record.Contains(filter, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Short build state of <paramref name="site"/>.
+    /// </summary>
+    static string SiteState(BuildSite site)
+    {
+        string state = site.Ruined ? "ruined"
+            : site.Destroyed ? "destroyed"
+            : site.Complete ? "complete"
+            : string.Create(CultureInfo.InvariantCulture, $"{(site.Target > 0 ? Math.Clamp((int)(site.Progress / site.Target * 100), 0, 99) : 0)}%");
+        return site.Paused ? state + ",paused" : state;
+    }
+
+    /// <summary>
+    /// The town or outpost name of <paramref name="site"/>, empty when in none.
+    /// </summary>
+    static string SiteTownName(World world, PopulationData data, BuildSite site)
+    {
+        if (site.Town != 0 && world.Buildings.FindTown(site.Town) is { } outpost) return outpost.Name;
+        if (site.LevelTown is { } levelTown) return levelTown.Name;
+        if (site.TownSiteIndex >= 0 && site.TownSiteIndex < data.Sites.Count) return data.Sites[site.TownSiteIndex].Town.Name;
+        if (world.Fixtures.TownSiteOf(world, site.Id) is { } idx && idx >= 0 && idx < data.Sites.Count) return data.Sites[idx].Town.Name;
+        return "";
+    }
+
+    /// <summary>
+    /// Extra tags describing <paramref name="site"/>'s kind, parent or direct child count.
+    /// </summary>
+    static string SiteExtra(BuildSite site, Dictionary<string, int>? childCounts)
+    {
+        var tags = new List<string>(3);
+        if (site.TownBuilt) tags.Add("town-built");
+        else if (site.LevelPlacement is not null) tags.Add("level");
+
+        if (site.WallParent is not null) tags.Add($"wall-part={site.WallParent}");
+        if (site.Parent is not null) tags.Add($"in={site.Parent}");
+        else if (site.MountedOn is not null) tags.Add($"mounted={site.MountedOn}");
+
+        if (childCounts is not null && childCounts.TryGetValue(site.Id, out int count)) tags.Add($"children={count}");
+        return string.Join(' ', tags);
+    }
+
+    /// <summary>
+    /// Formats one <c>buildings</c> row.
+    /// </summary>
+    static string BuildingLine(World world, PopulationData data, BuildingRow row)
+    {
+        string owner = FactionName(world, data, row.Owner);
+        string town = row.Town.Length > 0 ? $"  town={row.Town}" : "";
+        string dist = row.Distance is { } d ? string.Create(CultureInfo.InvariantCulture, $"  {d:0} m") : "";
+        string extra = row.Extra.Length > 0 ? $"  {row.Extra}" : "";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{row.Id}  {row.Name}  owner={owner}  {row.State}{town}  {row.Position.X:0}, {row.Position.Z:0}{dist}{extra}");
     }
 
     /// <summary>
@@ -486,27 +775,56 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     }
 
     /// <summary>
-    /// The <c>respawnvendor</c> command (<see cref="PopulationSystem.HastenVendors"/>): one line per shop of the town that was without its vendor.
+    /// The <c>respawnvendor</c> command (<see cref="PopulationSystem.HastenVendors"/>): one line per shop of the town that was without its vendor;
+    /// with <c>--all</c> of every placed town (<see cref="RespawnAllVendors"/>).
     /// </summary>
     static string RespawnVendor(World world, PopulationData data, List<string> args)
     {
-        if (args.Count == 0) return Usage("respawnvendor");
+        bool all = RconTargets.TakeFlag(args, "--all");
+        bool squads = RconTargets.TakeFlag(args, "--squads");
+        if (all != (args.Count == 0)) return Usage("respawnvendor");
         if (!world.VendorRespawn) return "error: vendor respawn is off on this server (vendorRespawn)";
         if (world.SystemOf<PopulationSystem>() is not { } population) return "error: the world has no population";
+        if (all) return RespawnAllVendors(world, data, population, squads);
         if (PlacedTown(world, data, args, out string error) is not { } town) return $"error: {error}";
 
-        List<(string TemplateId, bool Now)> shops = [];
-        world.RunOperatorStep(() => shops = population.HastenVendors(world, town.Index));
-        if (shops.Count == 0) return $"no shop in {town.Town.Name} is without its vendor";
-
         var sb = new StringBuilder();
-        foreach (var (template, now) in shops)
+        AppendRespawnedVendors(sb, world, data, population, town, squads, townNamed: false);
+        return sb.Length == 0 ? $"no eligible vendor respawns in {town.Town.Name}" : sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// <c>respawnvendor --all</c>: every placed town the <c>towns</c> list names (<see cref="TownReport.Entries"/>), each shop's line led by its
+    /// town's name.
+    /// </summary>
+    static string RespawnAllVendors(World world, PopulationData data, PopulationSystem population, bool squads)
+    {
+        var sb = new StringBuilder();
+        foreach (var entry in TownReport.Entries(world, data))
         {
-            string name = data.Db.Find(template)?.Name ?? template;
-            sb.AppendLine(now ? $"{name}: new vendor now" : $"{name}: new vendor once {town.Town.Name} is loaded");
+            if (entry.Placed is { } town) AppendRespawnedVendors(sb, world, data, population, town, squads, townNamed: true);
         }
 
-        return sb.ToString().TrimEnd();
+        return sb.Length == 0 ? "no eligible vendor respawns in any town" : sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Cuts short the wait of each shop of <paramref name="town"/> without its vendor and adds its line: the shop squad's name and whether its
+    /// vendor came now, after the town's name when <paramref name="townNamed"/>.
+    /// </summary>
+    static void AppendRespawnedVendors(StringBuilder sb, World world, PopulationData data, PopulationSystem population,
+        TownSite town, bool squads, bool townNamed)
+    {
+        List<(string TemplateId, bool Now, bool Squad)> shops = [];
+        world.RunOperatorStep(() => shops = population.HastenVendors(world, town.Index, squads));
+
+        foreach (var (template, now, squad) in shops)
+        {
+            string name = data.Db.Find(template)?.Name ?? template;
+            if (townNamed) name = $"{town.Town.Name}, {name}";
+            string subject = squad ? "shop squad" : "vendor";
+            sb.AppendLine(now ? $"{name}: new {subject} now" : $"{name}: {subject} queued for {town.Town.Name}'s next load");
+        }
     }
 
     /// <summary>
@@ -547,6 +865,19 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     }
 
     /// <summary>
+    /// The <c>dismantle</c> command (<see cref="ConstructionSystem.OperatorDismantle"/>): confirmed dismantle of a player-built site with refund.
+    /// </summary>
+    static string Dismantle(World world, List<string> args)
+    {
+        if (args.Count != 1) return Usage("dismantle");
+        if (world.SystemOf<ConstructionSystem>() is not { } construction) return "error: construction system is not available";
+        if (construction.OperatorDismantle(world, args[0], out string error) is not var (id, name, furniture)) return $"error: {error}";
+
+        string extra = furniture > 0 ? $" ({furniture} furniture destroyed)" : "";
+        return $"dismantled {name} ({id}){extra}";
+    }
+
+    /// <summary>
     /// The <c>unbuild</c> command (<see cref="DebugRemovePlayerBuilding"/>): only a player-built site, not a level building.
     /// </summary>
     static string Unbuild(World world, List<string> args)
@@ -574,10 +905,14 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     }
 
     /// <summary>
-    /// The name of the human faction at <paramref name="index"/>: its rename, else the data's; "nobody" for none.
+    /// The name of faction <paramref name="index"/>: a human faction's label (<see cref="Simulation.Factions.ClanMembership.FactionLabel"/>), else
+    /// the data's faction name; "nobody" for none.
     /// </summary>
-    static string OwnerName(World world, PopulationData data, int index) =>
-        world.Players.Of(index) is { } faction ? Simulation.Factions.ClanMembership.FactionLabel(data, faction) : "nobody";
+    static string FactionName(World world, PopulationData data, int index)
+    {
+        if (world.Players.Of(index) is { } faction) return Simulation.Factions.ClanMembership.FactionLabel(data, faction);
+        return index >= 0 && index < data.Relations.Total ? data.Relations.Record(index).Name : "nobody";
+    }
 
     #endregion
 

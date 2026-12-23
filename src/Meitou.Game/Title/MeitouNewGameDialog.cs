@@ -92,6 +92,11 @@ internal sealed class MeitouNewGameDialog
     /// </summary>
     int _customTab;
 
+    /// <summary>
+    /// Record ID of the start whose description was last displayed (resets description scroll when switching starts).
+    /// </summary>
+    string? _descStartId;
+
     #endregion
 
     #region Entry Point & Input
@@ -156,6 +161,7 @@ internal sealed class MeitouNewGameDialog
         if (isOpen && !_wasOpen)
         {
             _searchQuery = "";
+            _descStartId = null;
             _difficultyPanel.Reset();
         }
 
@@ -307,6 +313,7 @@ internal sealed class MeitouNewGameDialog
     {
         if (_customChosen)
         {
+            _descStartId = null;
             DrawCustomStart(canvas, player, r, s);
             return;
         }
@@ -346,14 +353,21 @@ internal sealed class MeitouNewGameDialog
     /// <summary>
     /// Draws the chosen start's title, Difficulty/Cash/Play Style badges, and scrollable description well.
     /// </summary>
-    static void DrawStartDetail(KitCanvas canvas, NewGameStart? start, UiRect r, float s)
+    void DrawStartDetail(KitCanvas canvas, NewGameStart? start, UiRect r, float s)
     {
         var t = canvas.Tokens;
         if (start is null)
         {
+            _descStartId = null;
             canvas.Well(r, 6f);
             canvas.DrawCenteredText(Loc.Tr("No game starts available"), r, 12f * s, t.GreyedBright);
             return;
+        }
+
+        if (_descStartId != start.Id)
+        {
+            _descStartId = start.Id;
+            canvas.Input.SetScroll(IdDescScroll, 0f);
         }
 
         string name = ShownText.Record(start.Id, start.Name);
@@ -377,7 +391,7 @@ internal sealed class MeitouNewGameDialog
         var descR = new UiRect(r.X, descY, r.Width, MathF.Max(48f * s, r.Y + r.Height - descY));
         canvas.Well(descR, 6f);
 
-        string desc = ShownText.Record(start.Id, start.Description, "description");
+        string desc = ShownText.Record(start.Id, start.Description, "description").Replace("\\n", "\n", StringComparison.Ordinal);
         float padX = 10f * s, padY = 8f * s;
         var innerR = new UiRect(descR.X + padX, descR.Y + padY, MathF.Max(20f, descR.Width - padX * 2f - 6f * s),
             MathF.Max(16f, descR.Height - padY * 2f));
@@ -385,7 +399,7 @@ internal sealed class MeitouNewGameDialog
         var lines = canvas.Renderer.WrapText(desc, innerR.Width, bodyPx);
         float step = canvas.Renderer.LineHeight(bodyPx) + 2f * s;
         float contentH = lines.Count * step;
-        float scroll = canvas.Input.Scroll(IdDescScroll, descR, contentH, 28f * s, barPadY: 4f * s, barHitW: 14f * s);
+        float scroll = canvas.Input.Scroll(IdDescScroll, descR, contentH, 28f * s, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
         for (int i = 0; i < lines.Count; i++)
@@ -396,7 +410,7 @@ internal sealed class MeitouNewGameDialog
         }
 
         canvas.Renderer.PopClip();
-        MeitouDialogWidgets.DrawScrollbar(canvas, IdDescScroll, descR, contentH);
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdDescScroll, descR, contentH, innerR.Height);
     }
 
     /// <summary>

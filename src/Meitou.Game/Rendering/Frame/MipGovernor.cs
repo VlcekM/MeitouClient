@@ -15,6 +15,31 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     int _requalifiedLevel = -1;
 
     /// <summary>
+    /// Last <see cref="TextureFeedback.Generation"/> and <see cref="TextureFeedback.TrimGeneration"/> processed by <see cref="Rebalance"/>.
+    /// </summary>
+    int _seenFeedbackGen, _seenTrimGen;
+
+    /// <summary>
+    /// True after initial GPU feedback coverage completes until all initial GPU-to-GPU mip drops finish.
+    /// </summary>
+    bool _initialTrimPending;
+
+    /// <summary>
+    /// Safety headroom in mip levels required before GPU feedback drops a top mip (keeps trilinear mip 0 weight at zero).
+    /// </summary>
+    const double FeedbackCoarsenMargin = 0.65;
+
+    /// <summary>
+    /// Proactive headroom in mip levels below which GPU feedback requests a finer mip before approaching surfaces can magnify mip 0.
+    /// </summary>
+    const double FeedbackRefineMargin = 0.35;
+
+    /// <summary>
+    /// Smallest top-mip dimension kept when GPU feedback confirms a distant texture spans fewer texels on screen.
+    /// </summary>
+    const int FeedbackMinSize = 128;
+
+    /// <summary>
     /// Images replaced by one with more levels (finer, as something came near).
     /// </summary>
     public int Refined { get; private set; }
@@ -36,9 +61,9 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     public double CoarsenAfterSeconds { get; set; } = 10;
 
     /// <summary>
-    /// Finer replacements loading at once (the worker threads are few and shared with the foliage's layouts).
+    /// Finer replacements loading at once (high enough that off-camera pre-warm refines land before entering the screen edge).
     /// </summary>
-    public int MaxRefines { get; set; } = 6;
+    public int MaxRefines { get; set; } = 12;
 
     /// <summary>
     /// Coarser replacements loading at once.
@@ -50,6 +75,12 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     /// <see cref="Rebalance"/>).
     /// </summary>
     public long UnstreamedBytes { get; private set; }
+
+    /// <summary>
+    /// Whether <paramref name="fb"/> has new completed readback data or a pending initial post-settle trim for <see cref="Rebalance"/>.
+    /// </summary>
+    internal bool NeedsFeedbackRebalance(TextureFeedback fb) =>
+        _initialTrimPending || fb.Generation != _seenFeedbackGen || fb.TrimGeneration != _seenTrimGen;
 
     /// <summary>
     /// The texture quality moved (the Tab slider): resident images loaded at another level are loaded again at the new one, a few at a time
@@ -101,54 +132,199 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
     {
         long now = Environment.TickCount64;
         bool pressure = cache.Guard?.Pressure ?? false;
+        var fb = TakeFeedback();
         cache.Mips.Extra = pressure ? 1 : 0;
         cache.Mips.Compact = cache.CompactMips;
-        double waitMs = pressure ? 500 : CoarsenAfterSeconds * 1000;
-        int coarsens = pressure ? Math.Max(MaxCoarsens, 16) : MaxCoarsens;
-        long unstreamed = 0;
+        var pass = new Pass(now, pressure, fb, fb is not null && _initialTrimPending, MaxCoarsens, CoarsenAfterSeconds);
 
         // replacements being loaded: finer ones are limited so they do not crowd out the other streaming work on the few worker threads
-        int replacing = 0;
-        foreach (var t in cache.Textures) if (t.Replacing) replacing++;
+        foreach (var t in cache.Textures) if (t.Replacing) pass.Replacing++;
+
+        long unstreamed = 0;
         foreach (var t in cache.Textures)
         {
             if (t.State != WorldTexture.Residency.Resident || t.Native is null) continue;
+
             unstreamed += t.Bytes << (2 * Math.Max(t.Dropped - t.QualityDrop, 0));
-            if (t.Replacing || t.Pending is not null || t.KeepAllMips || t.CannotDrop || t.FileWidth == 0 || !float.IsFinite(t.Need) && !t.Lean)
-                continue;
-            // A lean image whose need is unknown is refined to the quality's levels.
-            int target = Math.Max(float.IsFinite(t.Need) ? cache.Mips.Drop(t.FileWidth, t.FileHeight, t.Need) : 0, t.QualityDrop);
-
-            // Another cache holds the file at the target levels: taken (a coarser one after the same wait as a load), nothing loaded.
-            bool ready = t.TooFineSince != 0 && now - t.TooFineSince >= waitMs;
-            if ((target < t.Dropped && !pressure || target > t.Dropped && ready)
-                && cache.Shared(t, t.Need, exact: true) is { } shared)
-            {
-                cache.Adopt(t, shared);
-                continue;
-            }
-
-            if (target < t.Dropped)
-            {
-                t.TooFineSince = 0;
-                if (pressure || replacing >= MaxRefines || !cache.MayStart(t)) continue;
-
-                Refined++;
-                t.Refine = true;
-                Refining++;
-                cache.Start(t, replacing: true);
-                replacing++;
-            }
-            else if (target > t.Dropped)
-            {
-                if (t.TooFineSince == 0) t.TooFineSince = now;
-                if (!ready || replacing >= coarsens) continue;
-                Coarsened++;
-                cache.Start(t, replacing: true);
-                replacing++;
-            }
-            else t.TooFineSince = 0;
+            RebalanceTexture(t, pass);
         }
+
+        if (pass.InitialTrim && pass.GpuCoarsened < pass.GpuCoarsenLimit) _initialTrimPending = false;
         UnstreamedBytes = unstreamed;
+    }
+
+    /// <summary>
+    /// One <see cref="Rebalance"/> pass: its moment, the guard's pressure, the feedback in use, the coarsening wait and limits, and its counts.
+    /// </summary>
+    sealed class Pass(long now, bool pressure, TextureFeedback? feedback, bool initialTrim, int maxCoarsens, double coarsenAfterSeconds)
+    {
+        /// <summary>
+        /// The pass's timestamp (<see cref="Environment.TickCount64"/>).
+        /// </summary>
+        public readonly long Now = now;
+
+        /// <summary>
+        /// The guard's pressure: no refining, faster and more coarsening.
+        /// </summary>
+        public readonly bool Pressure = pressure;
+
+        /// <summary>
+        /// The settled GPU feedback, or null to go by the CPU need alone.
+        /// </summary>
+        public readonly TextureFeedback? Feedback = feedback;
+
+        /// <summary>
+        /// The one-shot trim after the feedback first covers the screen: coarsening without the wait.
+        /// </summary>
+        public readonly bool InitialTrim = initialTrim;
+
+        /// <summary>
+        /// Milliseconds a texture must have been too fine before it is coarsened.
+        /// </summary>
+        public readonly double WaitMs = initialTrim ? 0 : pressure ? 500 : coarsenAfterSeconds * 1000;
+
+        /// <summary>
+        /// Replacements in flight up to which a coarser reload may start.
+        /// </summary>
+        public readonly int Coarsens = pressure ? Math.Max(maxCoarsens, 16) : maxCoarsens;
+
+        /// <summary>
+        /// GPU-to-GPU coarsenings this pass may make.
+        /// </summary>
+        public readonly int GpuCoarsenLimit = pressure ? 64 : 16;
+
+        /// <summary>
+        /// GPU-to-GPU coarsenings made so far.
+        /// </summary>
+        public int GpuCoarsened;
+
+        /// <summary>
+        /// Replacements in flight, counting the ones this pass started.
+        /// </summary>
+        public int Replacing;
+    }
+
+    /// <summary>
+    /// The settled feedback (null while there is none), noting a new generation and arming the initial trim when one has just settled.
+    /// </summary>
+    TextureFeedback? TakeFeedback()
+    {
+        if (cache.Feedback is not { Active: true } fb) return null;
+
+        _seenFeedbackGen = fb.Generation;
+        if (fb.TrimGeneration != _seenTrimGen)
+        {
+            _seenTrimGen = fb.TrimGeneration;
+            _initialTrimPending = true;
+        }
+
+        return fb;
+    }
+
+    /// <summary>
+    /// Brings resident <paramref name="t"/> towards its target levels: takes a shared image that has them, or starts a finer or coarser one.
+    /// </summary>
+    void RebalanceTexture(WorldTexture t, Pass pass)
+    {
+        if (t.Replacing || t.Pending is not null || t.KeepAllMips || t.CannotDrop || t.FileWidth == 0 || !float.IsFinite(t.Need) && !t.Lean)
+            return;
+
+        // A lean image whose need is unknown is refined to the quality's levels.
+        int cpuTarget = Math.Max(float.IsFinite(t.Need) ? cache.Mips.Drop(t.FileWidth, t.FileHeight, t.Need) : 0, t.QualityDrop);
+        int target = pass.Feedback is { } fb ? FeedbackTarget(t, fb, cpuTarget) : cpuTarget;
+
+        // Another cache holds the file at the target levels: taken (a coarser one after the same wait as a load), nothing loaded.
+        bool ready = pass.InitialTrim || t.TooFineSince != 0 && pass.Now - t.TooFineSince >= pass.WaitMs;
+        if ((target < t.Dropped && !pass.Pressure || target > t.Dropped && ready)
+            && cache.Shared(t, t.Need, exact: true, targetDrop: target) is { } shared)
+        {
+            cache.Adopt(t, shared);
+            return;
+        }
+
+        if (target < t.Dropped) Refine(t, target, pass);
+        else if (target > t.Dropped) Coarsen(t, target, ready, pass);
+        else t.TooFineSince = 0;
+    }
+
+    /// <summary>
+    /// Starts a finer image of <paramref name="t"/> unless the guard's pressure or the replacement limit holds it back.
+    /// </summary>
+    void Refine(WorldTexture t, int target, Pass pass)
+    {
+        t.TooFineSince = 0;
+        if (pass.Pressure || pass.Replacing >= MaxRefines || !cache.MayStart(t)) return;
+
+        Refined++;
+        t.Refine = true;
+        Refining++;
+        cache.Start(t, replacing: true, targetDrop: target);
+        pass.Replacing++;
+    }
+
+    /// <summary>
+    /// Once <paramref name="t"/> has been too fine long enough (<paramref name="ready"/>), drops its top levels on the GPU, or else starts a
+    /// coarser image within the replacement limit.
+    /// </summary>
+    void Coarsen(WorldTexture t, int target, bool ready, Pass pass)
+    {
+        if (t.TooFineSince == 0) t.TooFineSince = pass.Now;
+        if (!ready) return;
+
+        if (pass.GpuCoarsened < pass.GpuCoarsenLimit && cache.TryCoarsenGpu(t, target))
+        {
+            Coarsened++;
+            pass.GpuCoarsened++;
+            return;
+        }
+
+        if (pass.Replacing >= pass.Coarsens) return;
+
+        Coarsened++;
+        cache.Start(t, replacing: true, targetDrop: target);
+        pass.Replacing++;
+    }
+
+    /// <summary>
+    /// Computes the target dropped mip count for <paramref name="t"/> from GPU visibility feedback <paramref name="fb"/>: visible textures track
+    /// exact screen footprint with proactive refinement (<see cref="FeedbackRefineMargin"/>) and a hysteresis deadband; off-screen textures are
+    /// capped at <see cref="MipStreaming.SpinSafeDrop"/> so an instant 180° camera whip never shows a low-res frame.
+    /// </summary>
+    int FeedbackTarget(WorldTexture t, TextureFeedback fb, int cpuTarget)
+    {
+        if ((t.HasA && t.IndexA >= TextureFeedback.Slots) || (t.HasB && t.IndexB >= TextureFeedback.Slots)) return cpuTarget;
+
+        uint raw = 0;
+        if (t.HasA) raw = Math.Max(raw, fb.PeakOf(t.IndexA));
+        if (t.HasB) raw = Math.Max(raw, fb.PeakOf(t.IndexB));
+
+        int maxDrop = MaxDropTo(t.FileWidth, t.FileHeight, FeedbackMinSize);
+        if (raw > 0 && t.Native is { } native)
+        {
+            double minUvLod = 1.0 - raw / 15.0;
+            int curSize = Math.Max(native.Desc.Width, native.Desc.Height);
+            double effLod = minUvLod + Math.Log2(Math.Max(curSize, 1)) + cache.Mips.Bias;
+            int delta = 0;
+            if (effLod < FeedbackRefineMargin) delta = (int)Math.Floor(effLod - FeedbackRefineMargin);
+            else if (effLod >= 1.0 + FeedbackCoarsenMargin) delta = (int)Math.Floor(effLod - FeedbackCoarsenMargin);
+            return Math.Clamp(t.Dropped + delta + cache.Mips.Extra, t.QualityDrop, Math.Max(maxDrop, t.QualityDrop));
+        }
+
+        if (fb.Frames - t.FeedbackFrame < TextureFeedback.InitialTrimFrames) return t.Dropped;
+        if (cache.Guard is { Pressure: true }) return Math.Max(Math.Max(cpuTarget, maxDrop), t.QualityDrop);
+        int spinSafe = float.IsFinite(t.Need) ? cache.Mips.SpinSafeDrop(t.FileWidth, t.FileHeight, t.Need) : 0;
+        return Math.Max(Math.Max(cpuTarget, spinSafe), t.QualityDrop);
+    }
+
+    /// <summary>
+    /// Maximum top mip levels that can be dropped while keeping the smaller side of <paramref name="width"/>×<paramref name="height"/> at least
+    /// <paramref name="minSize"/>.
+    /// </summary>
+    static int MaxDropTo(int width, int height, int minSize)
+    {
+        int n = Math.Min(width, height);
+        int drop = 0;
+        while ((n >> (drop + 1)) >= minSize) drop++;
+        return drop;
     }
 }

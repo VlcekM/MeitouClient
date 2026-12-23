@@ -1,16 +1,20 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Multiplayer;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
+using Meitou.Simulation.Towns;
 using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
@@ -31,7 +35,7 @@ public enum MapStanding
     Ally,
 
     /// <summary>
-    /// Relations below -30.
+    /// Relations of -30 or less.
     /// </summary>
     Enemy,
 
@@ -76,6 +80,12 @@ sealed class WorldMap(PlayerInterface player)
     internal bool MapRightPressed, MapShown;
 
     /// <summary>
+    /// Whether <see cref="FocusWorldPosition"/> centred the map while it was closed, so <see cref="UpdateMap"/> keeps that centre on open instead of
+    /// snapping to the camera.
+    /// </summary>
+    bool _focusedOnOpen;
+
+    /// <summary>
     /// The world point of the last move order given on the map, where the movement marker stands.
     /// </summary>
     Vector3 _movementMarker;
@@ -96,11 +106,15 @@ sealed class WorldMap(PlayerInterface player)
     const float MapPickSlop = 4;
 
     /// <summary>
-    /// <see cref="MapExtent"/>: half the world's width in units. <see cref="MapCanvas"/>: the map canvas's size in pixels.
-    /// <see cref="MovementMarkerSeconds"/>: how long the movement marker shows. <see cref="NestShowRange"/>: how near a player character must be
-    /// for a nest to show (units).
+    /// Half the world's width in units (<see cref="MapPoint"/>).
     /// </summary>
-    const float MapExtent = 147456, MapCanvas = 4096, MovementMarkerSeconds = 3, NestShowRange = 3258;
+    internal const float MapExtent = 147456;
+
+    /// <summary>
+    /// <see cref="MapCanvas"/>: the map canvas's size in pixels. <see cref="MovementMarkerSeconds"/>: how long the movement marker shows.
+    /// <see cref="NestShowRange"/>: how near a player character must be for a nest to show (units).
+    /// </summary>
+    const float MapCanvas = 4096, MovementMarkerSeconds = 3, NestShowRange = 3258;
 
     /// <summary>
     /// Debug (the F10 tool "Teleport on map"): while set, a left click on the map (a press and release within <see cref="MapPickSlop"/> pixels,
@@ -143,7 +157,8 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// The overview is open on its Map tab (tab 0) and the interface shows.
     /// </summary>
-    bool MapTabOpen => player.UiVisible && player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == 0;
+    bool MapTabOpen => !Hud.HudComposer.HardHidden(player) && player.FaithfulScreens.IsOpen("overview")
+        && player.FaithfulScreens.GetTab("overview", "TabsMain") == 0;
 
     /// <summary>
     /// Whether <paramref name="p"/> is over the map viewport of the open Map tab, with no modal window up.
@@ -176,8 +191,15 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     internal bool MapPointerDown(Vector2 p, MouseButton button)
     {
-        if (!OverMap(p) || OverModControl(p)) return false;
+        if (!OverMap(p) || OverMapControl(p)) return false;
         if (ModMapPress(p, button)) return true;
+
+        if (button == MouseButton.Left && player.AltHeld && player.TacticalPings.Available && WorldAt(p) is { } pingWorld)
+        {
+            pingWorld.Y = player.Ground(pingWorld.X, pingWorld.Z);
+            player.TacticalPings.BeginDrag(p, pingWorld);
+            return true;
+        }
 
         MapDrag = p;
         _mapPickFrom = p;
@@ -203,17 +225,40 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// The left button up: a click on the map (not a pan) hands its world point to <see cref="MapPick"/>.
+    /// A short left click on the Faithful map picks a debug target, places a pin with Shift or edits a clicked pin.
     /// </summary>
-    internal void MapPickUp(Vector2 p)
+    internal void MapPickUp(Vector2 p, bool shift)
     {
         var from = _mapPickFrom;
         _mapPickFrom = null;
-        if (MapPick is not { } pick || from is not { } start || Vector2.Distance(start, p) > MapPickSlop * MathF.Max(1, UiScale) || !OverMap(p))
-            return;
-        if (!MapPickSticky) MapPick = null;
+        if (from is not { } start || Vector2.Distance(start, p) > MapPickSlop * MathF.Max(1, UiScale) || !OverMap(p)) return;
+        if (TryPickAt(p) || !FaithfulPinsEnabled(IsMultiplayer(player.Session.CurrentSnapshot))) return;
 
-        pick(MapWorld(Vector2.Clamp(_mapView.At(_mapViewport, p), Vector2.Zero, Vector2.One)));
+        if (shift && WorldAt(p) is { } world) PromptNewPin(world);
+        else if (ShowCustomPins && HitTestUserPin(p) is { } pin) PromptEditPin(pin);
+    }
+
+    /// <summary>
+    /// Names and colours a private pin using the Faithful text dialog.
+    /// </summary>
+    void PromptNewPin(Vector3 world)
+    {
+        var palette = new Title.MessagePalette(PinColours, 0);
+        player.PromptText(Loc.Tr("New map pin"), FormatCoords(world.X, world.Z), Loc.Tr("Pin name..."), "", MapPinStore.MaxNameLength,
+            name => player.Say(new AddMapPinCommand(name, world.X, world.Z, MapPinScope.Private, palette.Selected) { Tick = player.Session.CommandTick }),
+            Loc.Tr("Place pin"), Loc.Tr("Cancel"), palette: palette);
+    }
+
+    /// <summary>
+    /// Renames, recolours or removes a pin while preserving its sharing scope.
+    /// </summary>
+    void PromptEditPin(MapPin pin)
+    {
+        var palette = new Title.MessagePalette(PinColours, pin.ColourIndex);
+        player.PromptText(Loc.Tr("Edit map pin"), FormatCoords(pin.X, pin.Z), Loc.Tr("Pin name..."), pin.Name, MapPinStore.MaxNameLength,
+            name => player.Say(new UpdateMapPinCommand(pin.Id, name, pin.Scope, palette.Selected) { Tick = player.Session.CommandTick }),
+            Loc.Tr("Save"), Loc.Tr("Cancel"),
+            (Loc.Tr("Delete"), () => player.Say(new RemoveMapPinCommand(pin.Id) { Tick = player.Session.CommandTick })), palette);
     }
 
     /// <summary>
@@ -233,7 +278,7 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     internal bool MapRightDown(Vector2 p)
     {
-        if (!OverMap(p) || OverModControl(p)) return false;
+        if (!OverMap(p) || OverMapControl(p)) return false;
         if (ModMapPress(p, MouseButton.Right)) return true;
 
         MapRightPressed = true;
@@ -241,10 +286,11 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether a code mod's control (screen controls, <see cref="ScreenControls.OwnerProperty"/>) is under <paramref name="p"/>.
+    /// Whether a filter or a code mod's control takes the press at <paramref name="p"/>.
     /// </summary>
-    bool OverModControl(Vector2 p) =>
-        player.FaithfulScreens.HitTest(p) is { } hit && hit.Control.Properties.ContainsKey(ScreenControls.OwnerProperty);
+    bool OverMapControl(Vector2 p) =>
+        player.FaithfulScreens.HitTest(p) is { } hit
+        && (hit.Control.Properties.ContainsKey(ScreenControls.OwnerProperty) || hit.Control.Name.StartsWith("MapFilter", StringComparison.Ordinal));
 
     /// <summary>
     /// A press over the map handed to the code mods (<see cref="UiRegistration.AddMapInput"/>), from the Faithful map's pointer path and the
@@ -331,7 +377,7 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// A Map tab button: centre on the camera's target, or zoom in or out by the whole-map scale about the viewport's middle.
+    /// A Map tab button: centre on the camera's target, zoom in/out, or toggle a map pin visibility filter checkbox (Faithful UI).
     /// </summary>
     internal void MapAction(string widget)
     {
@@ -341,7 +387,61 @@ sealed class WorldMap(PlayerInterface player)
             MapScaleAt(new(_mapViewport.X + _mapViewport.Width / 2, _mapViewport.Y + _mapViewport.Height / 2),
                 MapScale + (widget == "MapZoomInButton" ? MapMinScale : -MapMinScale));
         }
+        else if (widget == "MapFilterOwn") ShowOwnPins = !ShowOwnPins;
+        else if (widget == "MapFilterCoalition") ShowCoalitionPins = !ShowCoalitionPins;
+        else if (widget == "MapFilterAlly") ShowAllyPins = !ShowAllyPins;
+        else if (widget == "MapFilterOther") ShowOtherPlayerPins = !ShowOtherPlayerPins;
+        else if (widget == "MapFilterCustom") ShowCustomPins = !ShowCustomPins;
+        else if (widget == "MapFilterPings") ShowPings = !ShowPings;
+        else if (widget == "MapFilterRoads") ShowRoads = !ShowRoads;
     }
+
+    /// <summary>
+    /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
+    /// </summary>
+    internal bool ShowOwnPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live coalition mate player pins show on the map.
+    /// </summary>
+    internal bool ShowCoalitionPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live permanent ally player pins show on the map.
+    /// </summary>
+    internal bool ShowAllyPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether other visible human factions' player pins show on the map.
+    /// </summary>
+    internal bool ShowOtherPlayerPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether custom user pins and pinned market outposts show on the map.
+    /// </summary>
+    internal bool ShowCustomPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether active tactical pings show on the map.
+    /// </summary>
+    internal bool ShowPings { get; set; } = true;
+
+    /// <summary>
+    /// Whether the world road network shows on the map (and no-build corridors when <c>--no-road-building</c> is active).
+    /// </summary>
+    internal bool ShowRoads { get; set; }
+
+    /// <summary>
+    /// Road polyline and no-build corridor colours used on the world map.
+    /// </summary>
+    internal static readonly Vector4 RoadColour = new(0.95f, 0.78f, 0.36f, 0.85f),
+        RoadOutlineColour = new(0.14f, 0.1f, 0.06f, 0.55f),
+        RoadMarginColour = new(0.95f, 0.25f, 0.18f, 0.2f);
+
+    /// <summary>
+    /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
+    /// </summary>
+    internal bool SingleplayerMapPins { get; set; }
 
     /// <summary>
     /// Once a frame: opening the map centres it on the camera and hides the movement marker; closing the overview on it marks the new discoveries
@@ -353,7 +453,8 @@ sealed class WorldMap(PlayerInterface player)
 
         if (shown && !MapShown)
         {
-            _mapView.CentreOn(MapPoint(player.Session.Camera.Current.Target));
+            if (!_focusedOnOpen) _mapView.CentreOn(MapPoint(player.Session.Camera.Current.Target));
+            _focusedOnOpen = false;
             _movementMarkerUntil = 0;
         }
 
@@ -367,12 +468,14 @@ sealed class WorldMap(PlayerInterface player)
 
         if (!shown)
         {
+            _mapViewport = default;
             MapDrag = null;
             MapRightPressed = false;
             PlacingPinCursor = false;
             if (!MapPickSticky) MapPick = null;
 
             _mapPickFrom = null;
+            if (MapShown) _focusedChatPlace = null;
         }
 
         MapShown = shown;
@@ -403,9 +506,24 @@ sealed class WorldMap(PlayerInterface player)
     readonly Dictionary<string, int> _modMarkerCounts = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Cached lookup of <see cref="WorldSnapshot.MapPlacePopulations"/> by place kind and id, rebuilt only when the snapshot's list changes.
+    /// </summary>
+    readonly Dictionary<(MapPlaceKind Kind, int Id), MapPlacePopulation> _placePopulations = [];
+
+    /// <summary>
+    /// The snapshot list <see cref="_placePopulations"/> was built from.
+    /// </summary>
+    IReadOnlyList<MapPlacePopulation>? _placePopulationsSource;
+
+    /// <summary>
     /// The placed towns (the population's sites, in the order of <see cref="WorldSnapshot.Towns"/>); the host sets it.
     /// </summary>
     public Func<IReadOnlyList<TownSite>>? MapTowns { get; set; }
+
+    /// <summary>
+    /// The road network for the optional Roads map overlay; the host sets it.
+    /// </summary>
+    public Func<RoadNetwork?>? MapRoads { get; set; }
 
     /// <summary>
     /// A faction (by string id) as the map shows it, null when unknown; the host sets it.
@@ -457,16 +575,20 @@ sealed class WorldMap(PlayerInterface player)
         var frame = new MapFrame { Controls = controls, At = 0, Bounds = bounds, Ui = UiScale, Level = level, Players = players };
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
-        AddMarketPins(ref frame, snapshot);
-        AddUserPins(ref frame, snapshot);
-        AddChatPlaces(ref frame);
-
-        if (level > 0)
+        if (ShowCustomPins)
         {
-            AddSquadMarkers(ref frame, snapshot.MapSquads);
-            AddOtherClanMarkers(ref frame);
-            AddCharacterMarkers(ref frame);
+            AddMarketPins(ref frame, snapshot);
+            AddUserPins(ref frame, snapshot);
         }
+
+        AddChatPlaces(ref frame);
+        if (level > 0) AddSquadMarkers(ref frame, snapshot.MapSquads);
+
+        // Player pins (own, coalition, allies, other visible players) remain visible even when zoomed out (level == 0).
+        if (ShowOtherPlayerPins) AddOtherClanMarkers(ref frame);
+        AddCoalitionAndAllyPips(ref frame, snapshot);
+        AddCharacterMarkers(ref frame);
+        if (ShowPings) AddTacticalPingMarkers(ref frame, snapshot);
 
         if (Stopwatch.GetTimestamp() < _movementMarkerUntil)
         {
@@ -533,7 +655,7 @@ sealed class WorldMap(PlayerInterface player)
     /// built-in one (not in the file); MemberColour, another player's characters of the viewer's faction in multiplayer, is Meitou's.
     /// </summary>
     internal static readonly Vector4 AllyColour = Rgb(0x5cb473), NeutralColour = Rgb(0xdfdfdf), EnemyColour = Rgb(0xe65139), PlayerColour = Rgb(0x8dcdff),
-        MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1), MemberColour = Rgb(0xf2cc3d);
+        MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1), MemberColour = Rgb(0xf2cc3d), CoalitionColour = Rgb(0xd4a65a);
 
     /// <summary>
     /// A <c>0xrrggbb</c> colour as an opaque RGBA vector.
@@ -609,20 +731,23 @@ sealed class WorldMap(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         var players = snapshot.Characters.Where(c => c.IsPlayer).ToList();
         var frame = new MapFrame { Controls = controls, At = imageIndex, Bounds = bounds, Ui = ui, Level = level, Players = players };
+        if (ShowRoads) AddFaithfulRoads(ref frame, snapshot);
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
-        AddMarketPins(ref frame, snapshot);
-        AddUserPins(ref frame, snapshot);
-        AddChatPlaces(ref frame);
-
-        // The tracked squads, the other clans' characters on the host's or an admin's map and, over them, the player's characters; all hidden at the least
-        // zoom level.
-        if (level > 0)
+        if (ShowCustomPins)
         {
-            AddSquadMarkers(ref frame, snapshot.MapSquads);
-            AddOtherClanMarkers(ref frame);
-            AddCharacterMarkers(ref frame);
+            AddMarketPins(ref frame, snapshot);
+            AddUserPins(ref frame, snapshot);
         }
+
+        AddChatPlaces(ref frame);
+        if (level > 0) AddSquadMarkers(ref frame, snapshot.MapSquads);
+
+        // Player pins (own, coalition, allies, other visible players) remain visible even when zoomed out (level == 0).
+        if (ShowOtherPlayerPins) AddOtherClanMarkers(ref frame);
+        AddCoalitionAndAllyPips(ref frame, snapshot);
+        AddCharacterMarkers(ref frame);
+        if (ShowPings) AddTacticalPingMarkers(ref frame, snapshot);
 
         // The movement marker stands on the ordered point (its bottom centre) for 3 s.
         if (Stopwatch.GetTimestamp() < _movementMarkerUntil)
@@ -633,6 +758,7 @@ sealed class WorldMap(PlayerInterface player)
         }
 
         AddCameraMarker(ref frame);
+        AddFaithfulFilterCheckboxes(controls, snapshot, ui);
     }
 
     /// <summary>
@@ -712,6 +838,7 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     void AddPlaces(ref MapFrame frame, WorldSnapshot snapshot)
     {
+        var populations = PlacePopulationsOf(snapshot);
         if (MapTowns?.Invoke() is { } towns)
         {
             for (int i = 0; i < towns.Count && i < snapshot.Towns.Count; i++)
@@ -719,8 +846,9 @@ sealed class WorldMap(PlayerInterface player)
                 if ((snapshot.Towns[i] & TownKnowledge.Discovered) != 0 && towns[i].Town.Type is not (TownType.NestMarker or TownType.Null))
                 {
                     var town = towns[i].Town;
+                    populations.TryGetValue((MapPlaceKind.Town, i), out var pop);
                     AddPlace(ref frame, "map-town-" + i, town.Type, town.ShownName(), town.ShownName(unexplored: true), town.Faction,
-                        towns[i].Position, snapshot.Towns[i], TwinLevel(snapshot, i));
+                        towns[i].Position, snapshot.Towns[i], TwinLevel(snapshot, i), pop);
                 }
             }
         }
@@ -728,7 +856,10 @@ sealed class WorldMap(PlayerInterface player)
         foreach (var camp in snapshot.Camps)
         {
             if ((camp.Known & TownKnowledge.Discovered) != 0 && camp.Position is { } at)
-                AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known, level: null);
+            {
+                populations.TryGetValue((MapPlaceKind.Camp, camp.Site), out var pop);
+                AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known, level: null, pop);
+            }
         }
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
@@ -737,23 +868,38 @@ sealed class WorldMap(PlayerInterface player)
         {
             if (outpost.Twin) continue;
 
+            populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out var pop);
             AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
                 player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
-                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level);
+                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level, pop);
         }
     }
 
     /// <summary>
-    /// The level of placed town <paramref name="site"/>: its twin's (every placed town of the player's faction has one), 0 without.
+    /// Indexed lookup of <see cref="WorldSnapshot.MapPlacePopulations"/>, refreshed only when the snapshot publishes a new list.
     /// </summary>
-    static int TwinLevel(WorldSnapshot snapshot, int site)
+    Dictionary<(MapPlaceKind Kind, int Id), MapPlacePopulation> PlacePopulationsOf(WorldSnapshot snapshot)
+    {
+        var list = snapshot.MapPlacePopulations;
+        if (ReferenceEquals(list, _placePopulationsSource)) return _placePopulations;
+
+        _placePopulationsSource = list;
+        _placePopulations.Clear();
+        for (int i = 0; i < list.Count; i++) _placePopulations[(list[i].Kind, list[i].Id)] = list[i];
+        return _placePopulations;
+    }
+
+    /// <summary>
+    /// The level of placed town <paramref name="site"/>: its twin's (every placed town of a human faction has one), null without.
+    /// </summary>
+    static int? TwinLevel(WorldSnapshot snapshot, int site)
     {
         foreach (var outpost in snapshot.Outposts)
         {
             if (outpost.Twin && outpost.Site == site) return outpost.Level;
         }
 
-        return 0;
+        return null;
     }
 
     /// <summary>
@@ -790,21 +936,26 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// One place: its marker when the zoom level shows its kind, sized and coloured by the faction's standing, a New Discovered mark and its label.
-    /// A town (<paramref name="level"/> not null; a nest has none) of the player's faction shows at every zoom level with its level's group
-    /// (<c>FUN_14048bcb0</c>, <see cref="PlayerTownGroup"/>), sized by its type all the same (<c>FUN_14048fd10</c>).
+    /// Any non-nest of the viewer's faction shows at every zoom level (<c>FUN_14048bcb0</c>), and any human outpost or twin (<paramref name="level"/>
+    /// not null, or a non-nest of the viewer's faction without one) takes its level's group (<see cref="PlayerTownGroup"/>), sized by its type all
+    /// the same (<c>FUN_14048fd10</c>).
     /// </summary>
     void AddPlace(ref MapFrame frame, string name, TownType type, string townName, string unexploredName, string? factionId, Vector3 position,
-        TownKnowledge known, int? level)
+        TownKnowledge known, int? level, MapPlacePopulation? population)
     {
         bool nest = type == TownType.Nest, recent = (known & TownKnowledge.Recent) != 0, explored = (known & TownKnowledge.Explored) != 0;
         if (nest && !PlayerNear(frame.Players, position)) return;
 
         var faction = MapFactionOf?.Invoke(factionId);
-        bool players = level is not null && faction?.Standing == MapStanding.Player;
+        bool players = !nest && faction?.Standing == MapStanding.Player;
         int least = nest ? 2 : players || recent || type == TownType.Town ? 0 : type == TownType.PointOfInterest ? 2 : 1;
         if (frame.Level < least) return;
 
-        string group = players ? PlayerTownGroup(level!.Value) : TownGroup(type, faction);
+        string group = level is { } lv
+            ? PlayerTownGroup(lv)
+            : players
+                ? PlayerTownGroup(0)
+                : TownGroup(type, faction);
         float factor = frame.Level == 0 ? 0.5f : type == TownType.Town ? (frame.Level == 1 ? 0.75f : 1) : 0.85f;
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);
@@ -813,8 +964,8 @@ sealed class WorldMap(PlayerInterface player)
         string shownName = explored || unexploredName.Length == 0 ? townName : unexploredName;
         if (!Shown(UiMapMarkerKind.Place, name, position, group, ref colour)) return;
 
-        // An explored place's tooltip: its name, its faction and the player's relation to it.
-        string? tooltip = explored ? PlaceTooltip(shownName, faction) : null;
+        // An explored place's tooltip: its name, faction, relations, population figures and (for towns) resident factions and hostile occupiers.
+        string? tooltip = explored ? PlaceTooltip(shownName, faction, nest, population) : null;
         AddMarker(ref frame, name, group, box, colour, tooltip: tooltip);
 
         if (recent)
@@ -828,13 +979,84 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// An explored place's tooltip rows: its name, Faction and Relations ("-" when unknown); <paramref name="factionName"/> names the faction in
-    /// place of its record's.
+    /// A clan marker's tooltip rows: its name, Faction and Relations ("-" when unknown); <paramref name="factionName"/> names the faction in place
+    /// of its record's.
     /// </summary>
     static string PlaceTooltip(string shownName, MapFaction? faction, string? factionName = null)
     {
         string relation = faction is { } f ? MathF.Round(f.Relation).ToString(CultureInfo.InvariantCulture) : "-";
         return $"{shownName}\nFaction:\t{factionName ?? faction?.Name ?? "-"}\nRelations:\t{relation}";
+    }
+
+    /// <summary>
+    /// An explored town's, camp's or outpost's tooltip rows (<c>FUN_140922e60</c>, <c>FUN_1408f9c50</c>): name, Faction, Relations, the five
+    /// population rows (with <c>???</c> before <c>started</c> and <c>DEAD</c> in Bad red on <c>ded</c>), and for non-nests Residents and any
+    /// Hostile Occupiers.
+    /// </summary>
+    string PlaceTooltip(string shownName, MapFaction? faction, bool nest, MapPlacePopulation? population)
+    {
+        var sb = new StringBuilder(160);
+        string relation = faction is { } f ? MathF.Round(f.Relation).ToString(CultureInfo.InvariantCulture) : "-";
+        sb.Append("#492620").Append(shownName);
+        AppendRow(sb, "Faction:", faction?.Name ?? "-", "#492620");
+        AppendRow(sb, "Relations:", relation);
+
+        AppendPopulationRows(sb, population);
+        if (!nest) AppendTownDetailRows(sb, population);
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Appends one tab-separated tooltip row to <paramref name="sb"/>, with an optional leading colour tag on the label.
+    /// </summary>
+    static void AppendRow(StringBuilder sb, string label, string value, string tag = "") =>
+        sb.Append('\n').Append(tag).Append(label).Append('\t').Append(value);
+
+    /// <summary>
+    /// Appends the five <c>TownPopulationManager</c> tooltip rows (<c>FUN_1408f9c50</c>) to <paramref name="sb"/>.
+    /// </summary>
+    static void AppendPopulationRows(StringBuilder sb, MapPlacePopulation? population)
+    {
+        bool started = population?.Started == true;
+        bool dead = population?.Dead == true;
+        string deadText = dead ? "#59231a" + Loc.Tr("Dead").ToUpperInvariant() : "";
+
+        string residentsMax = dead ? deadText
+            : !started ? "???/???"
+            : Loc.Format("{1,num}/{2,num}", population!.ResidentsCurrent, population.ResidentsDesired);
+        string actualResidents = dead ? deadText
+            : !started ? "???"
+            : Loc.Format("{1,num}", population!.ActualResidents);
+        string roamingMax = dead ? deadText
+            : Loc.Format("{1,num}/{2,num}", population?.RoamingCurrent ?? 0, population?.RoamingDesired ?? 0);
+        string roamingPop = Loc.Format("{1,num}", population?.RoamingPopulation ?? 0);
+        string roamingSquads = Loc.Format("{1,num}", population?.RoamingSquads ?? 0);
+
+        AppendRow(sb, "Residents max:", residentsMax);
+        AppendRow(sb, "Actual Num Residents:", actualResidents);
+        AppendRow(sb, "Roaming currentMax/desiredMax:", roamingMax);
+        AppendRow(sb, "Roaming Population:", roamingPop);
+        AppendRow(sb, "Num Roaming Squads:", roamingSquads);
+    }
+
+    /// <summary>
+    /// Appends a town's <c>Residents:</c> faction list and, when non-empty, its <c>Hostile Occupiers:</c> list (<c>FUN_140922e60</c>).
+    /// </summary>
+    void AppendTownDetailRows(StringBuilder sb, MapPlacePopulation? population)
+    {
+        sb.Append('\n').Append("#492620").Append("Residents:");
+        if (population is null) return;
+
+        foreach (int faction in population.ResidentFactions)
+        {
+            if (player.ShownFactionName(faction) is { Length: > 0 } name) sb.Append("\n-").Append(name);
+        }
+
+        if (population.HostileOccupiers.Count == 0) return;
+
+        sb.Append('\n').Append("#59231a").Append("Hostile Occupiers:");
+        foreach (string occupier in population.HostileOccupiers)
+            sb.Append("\n-").Append(string.IsNullOrEmpty(occupier) ? "???" : occupier);
     }
 
     /// <summary>
@@ -883,25 +1105,259 @@ sealed class WorldMap(PlayerInterface player)
 
     /// <summary>
     /// The player characters the snapshot holds: the viewer's faction's (<see cref="CharacterColour"/>), and another human faction's (in
-    /// multiplayer, those near the viewer) in the viewer's standing to it.
+    /// multiplayer, those near the viewer) in the viewer's standing to it. Shown at all zoom levels (scaled down slightly when zoomed out).
     /// </summary>
     void AddCharacterMarkers(ref MapFrame frame)
     {
-        var size = GroupSize("Character") * frame.Ui;
+        float zoomScale = frame.Level == 0 ? 0.78f : 1f;
+        var size = GroupSize("Character") * frame.Ui * zoomScale;
         var others = OthersCharacters();
+        var snap = player.Session.CurrentSnapshot;
 
         foreach (var character in frame.Players)
         {
+            bool viewers = player.IsViewers(character);
+            if (viewers && !ShowOwnPins) continue;
+
+            if (!viewers)
+            {
+                bool isCoal = DiplomacySection.IsCoalitionMate(snap, snap.Viewer.Faction, character.Faction);
+                bool isAlly = !isCoal && snap.Treaties.Any(t => ((t.First == snap.Viewer.Faction && t.Second == character.Faction)
+                    || (t.First == character.Faction && t.Second == snap.Viewer.Faction)) && t.Treaty == Data.Gameplay.FactionTreaty.Allied);
+                if (isCoal && !ShowCoalitionPins) continue;
+                if (isAlly && !ShowAllyPins) continue;
+                if (!isCoal && !isAlly && !ShowOtherPlayerPins) continue;
+            }
+
             string name = "map-character-" + character.Id;
             var where = player.Where(character);
-            bool viewers = player.IsViewers(character);
-            var colour = viewers ? CharacterColour(character, others) : OtherFactionColour(character.Faction);
+            var colour = viewers ? CharacterColour(character, others)
+                : DiplomacySection.IsCoalitionMate(snap, snap.Viewer.Faction, character.Faction) ? CoalitionColour
+                : OtherFactionColour(character.Faction);
             if (!Shown(UiMapMarkerKind.Character, name, where, "Character", ref colour, character.Id, character.Selected)) continue;
 
             var at = MapScreen(ref frame, where);
-            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour);
+            string? tip = viewers ? null : (character.Name + "\n" + (player.ShownFactionName(character.Faction) ?? ""));
+            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tip);
         }
     }
+
+    /// <summary>
+    /// Live world map pins for coalition mates and permanent allies (<see cref="WorldSnapshot.CoalitionMapPips"/>), visible at all zoom levels
+    /// unless disabled by <see cref="ShowCoalitionPins"/> / <see cref="ShowAllyPins"/>.
+    /// </summary>
+    void AddCoalitionAndAllyPips(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        var pips = snapshot.CoalitionMapPips;
+        if (pips.Count == 0) return;
+
+        float zoomScale = frame.Level == 0 ? 0.78f : 1f;
+        var size = GroupSize("Character") * frame.Ui * zoomScale;
+        HashSet<CharacterId>? localIds = null;
+        for (int i = 0; i < frame.Players.Count; i++) (localIds ??= []).Add(frame.Players[i].Id);
+
+        for (int i = 0; i < pips.Count; i++)
+        {
+            var pip = pips[i];
+            if (pip.CoalitionMate && !ShowCoalitionPins) continue;
+            if (!pip.CoalitionMate && !ShowAllyPins) continue;
+            if (localIds is not null && localIds.Contains(pip.Character)) continue;
+
+            string facName = player.ShownFactionName(pip.Faction) ?? "";
+            string role = pip.CoalitionMate ? Loc.Tr("Coalition") : Loc.Tr("Ally");
+            string status = pip.Downed ? " [" + Loc.Tr("Downed") + "]" : "";
+            string tip = pip.Name + status + "\n" + facName + " (" + role + ")";
+            var colour = pip.Downed ? EnemyColour : pip.CoalitionMate ? CoalitionColour : AllyColour;
+            var point = new Vector3(pip.X, 0f, pip.Z);
+            string name = "map-ally-" + pip.Faction + "-" + i;
+            if (!Shown(UiMapMarkerKind.OtherClan, name, point, "Character", ref colour)) continue;
+
+            var at = MapScreen(ref frame, point);
+            AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tip);
+        }
+    }
+
+    /// <summary>
+    /// Renders active tactical pings (<see cref="WorldSnapshot.ActivePings"/>) on the world map.
+    /// </summary>
+    void AddTacticalPingMarkers(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        var pings = snapshot.ActivePings;
+        if (pings.Count == 0) return;
+
+        var size = GroupSize("SmallPlace") * frame.Ui * 0.9f;
+        for (int i = 0; i < pings.Count; i++)
+        {
+            var ping = pings[i];
+            if (ping.ExpiresTick <= snapshot.Tick) continue;
+
+            var colour = PingColour(ping.Kind);
+            string tip = PingKindLabel(ping.Kind) + "\n" + Loc.Tr("By:") + "\t" + ping.SenderName;
+            var at = MapScreen(ref frame, new Vector3(ping.X, ping.Y, ping.Z));
+            AddMarker(ref frame, "map-ping-" + ping.Id, "SmallPlace",
+                new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tip);
+        }
+    }
+
+    /// <summary>
+    /// Converts world XZ position to current map viewport screen coordinates for overlays (e.g. animated ping rings in <see cref="Hud.OverviewMapTab"/>).
+    /// </summary>
+    internal Vector2? ScreenPointOf(Vector3 world, UiRect imageBounds)
+    {
+        var pt = MapPoint(world);
+        return new Vector2(imageBounds.X + pt.X * imageBounds.Width, imageBounds.Y + pt.Y * imageBounds.Height);
+    }
+
+    /// <summary>
+    /// Colour tint for a <see cref="Simulation.Factions.PingKind"/>.
+    /// </summary>
+    internal static Vector4 PingColour(Simulation.Factions.PingKind kind) => kind switch
+    {
+        Simulation.Factions.PingKind.Target => EnemyColour,
+        Simulation.Factions.PingKind.Defend => PlayerColour,
+        Simulation.Factions.PingKind.Medic => AllyColour,
+        _ => CoalitionColour,
+    };
+
+    /// <summary>
+    /// Localized display label for a <see cref="Simulation.Factions.PingKind"/>.
+    /// </summary>
+    internal static string PingKindLabel(Simulation.Factions.PingKind kind) => kind switch
+    {
+        Simulation.Factions.PingKind.Target => Loc.Tr("Target"),
+        Simulation.Factions.PingKind.Defend => Loc.Tr("Defend"),
+        Simulation.Factions.PingKind.Medic => Loc.Tr("Need medic"),
+        _ => Loc.Tr("Rally"),
+    };
+
+    /// <summary>
+    /// The Faithful map offers pin controls and placement together.
+    /// </summary>
+    bool FaithfulPinsEnabled(bool multiplayer) => !player.NativeMeitouHud && (multiplayer || SingleplayerMapPins);
+
+    /// <summary>
+    /// Adds Faithful UI map filter checkboxes in the top-right corner of the map viewport.
+    /// </summary>
+    void AddFaithfulFilterCheckboxes(List<UiControl> controls, WorldSnapshot snapshot, float ui)
+    {
+        bool mp = IsMultiplayer(snapshot);
+        var items = new List<(string Name, string Label, bool Checked)>();
+        if (FaithfulPinsEnabled(mp))
+        {
+            items.Add(("MapFilterOwn", Loc.Tr("Own pins"), ShowOwnPins));
+            if (mp)
+            {
+                items.Add(("MapFilterCoalition", Loc.Tr("Coalition"), ShowCoalitionPins));
+                items.Add(("MapFilterAlly", Loc.Tr("Allies"), ShowAllyPins));
+                items.Add(("MapFilterOther", Loc.Tr("Other players"), ShowOtherPlayerPins));
+            }
+
+            items.Add(("MapFilterCustom", Loc.Tr("Custom pins"), ShowCustomPins));
+            items.Add(("MapFilterPings", Loc.Tr("Pings"), ShowPings));
+        }
+
+        items.Add(("MapFilterRoads", Loc.Tr("Roads"), ShowRoads));
+
+        float rowH = 22f * ui;
+        float pad = 6f * ui;
+        float panelW = 148f * ui;
+        float panelH = items.Count * rowH + pad * 2f;
+        var panelR = new UiRect(_mapViewport.X + _mapViewport.Width - panelW - 10f * ui, _mapViewport.Y + 10f * ui, panelW, panelH);
+
+        controls.Add(new("MapFiltersPanel", "Widget", panelR, "", "", "Kenshi_FloatingPanelSkin", true,
+            new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: _mapViewport));
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var (name, label, ticked) = items[i];
+            var btnR = new UiRect(panelR.X + pad, panelR.Y + pad + i * rowH, panelR.Width - pad * 2f, rowH - 2f * ui);
+            var props = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["StateSelected"] = ticked ? "true" : "false",
+                ["TextAlign"] = "Left VCenter",
+            };
+            controls.Add(new(name, "Button", btnR, (ticked ? "[x] " : "[ ] ") + label, name, "Kenshi_TickButton2", true,
+                props, Vector4.Zero, Pickable: true, Clip: _mapViewport));
+        }
+    }
+
+    /// <summary>
+    /// Adds road polylines (and translucent no-build corridors when <c>--no-road-building</c> is active) as <see cref="UiPainter.LineType"/> controls
+    /// directly over the Faithful map image.
+    /// </summary>
+    void AddFaithfulRoads(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        var roads = MapRoads?.Invoke();
+        if (roads is null || roads.Count == 0) return;
+
+        bool showMargin = snapshot.Rules.NoRoadBuilding;
+        float pxPerUnit = frame.Bounds.Width / (2f * MapExtent);
+        float roadThickness = Math.Clamp(frame.Bounds.Width / 2200f, 1.4f, 3.2f) * frame.Ui;
+        float minSegSq = 9f;
+        int lineId = 0;
+
+        if (showMargin)
+        {
+            for (int r = 0; r < roads.Count; r++)
+            {
+                float widthPx = MathF.Max(3f * frame.Ui, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
+                AddRoadPolyline(ref frame, roads.PointsOf(r), widthPx, RoadMarginColour, minSegSq, ref lineId);
+            }
+        }
+
+        for (int r = 0; r < roads.Count; r++)
+            AddRoadPolyline(ref frame, roads.PointsOf(r), roadThickness, RoadColour, minSegSq, ref lineId);
+    }
+
+    /// <summary>
+    /// Emits clipped, simplified <see cref="UiPainter.LineType"/> segments for one road polyline into <paramref name="frame"/>.
+    /// </summary>
+    void AddRoadPolyline(ref MapFrame frame, ReadOnlySpan<Vector2> points, float thickness, Vector4 colour, float minSegSq, ref int lineId)
+    {
+        if (points.Length < 2) return;
+
+        float pad = thickness * 0.5f + 2f;
+        var prev = MapScreen2D(frame.Bounds, points[0]);
+        for (int i = 1; i < points.Length; i++)
+        {
+            var cur = MapScreen2D(frame.Bounds, points[i]);
+            bool last = i == points.Length - 1;
+            if (!last && Vector2.DistanceSquared(prev, cur) < minSegSq) continue;
+
+            if (SegmentTouchesViewport(prev, cur, _mapViewport, pad))
+            {
+                float x0 = MathF.Min(prev.X, cur.X) - pad, y0 = MathF.Min(prev.Y, cur.Y) - pad;
+                float w = MathF.Abs(cur.X - prev.X) + pad * 2f, h = MathF.Abs(cur.Y - prev.Y) + pad * 2f;
+                var props = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [UiPainter.LineFrom] = string.Format(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##}", prev.X, prev.Y),
+                    [UiPainter.LineTo] = string.Format(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##}", cur.X, cur.Y),
+                    [UiPainter.LineWidth] = thickness.ToString("0.##", CultureInfo.InvariantCulture),
+                };
+                frame.Controls.Insert(++frame.At, new($"map-road-{lineId++}", UiPainter.LineType, new(x0, y0, w, h), "", "", "", true,
+                    props, colour, Pickable: false, Clip: _mapViewport));
+            }
+
+            prev = cur;
+        }
+    }
+
+    /// <summary>
+    /// Converts a world X/Z coordinate to screen pixels within <paramref name="bounds"/>.
+    /// </summary>
+    internal static Vector2 MapScreen2D(UiRect bounds, Vector2 worldXz) => new(
+        bounds.X + (worldXz.X + MapExtent) / (2f * MapExtent) * bounds.Width,
+        bounds.Y + (worldXz.Y + MapExtent) / (2f * MapExtent) * bounds.Height);
+
+    /// <summary>
+    /// Whether the bounding box of segment <paramref name="a"/>..<paramref name="b"/> expanded by <paramref name="pad"/> overlaps
+    /// <paramref name="viewport"/>.
+    /// </summary>
+    internal static bool SegmentTouchesViewport(Vector2 a, Vector2 b, UiRect viewport, float pad) =>
+        MathF.Max(a.X, b.X) + pad >= viewport.X
+        && MathF.Min(a.X, b.X) - pad <= viewport.X + viewport.Width
+        && MathF.Max(a.Y, b.Y) + pad >= viewport.Y
+        && MathF.Min(a.Y, b.Y) - pad <= viewport.Y + viewport.Height;
 
     /// <summary>
     /// The colour of one of the viewer's faction's characters: selected, another player's of the faction (<see cref="MemberColour"/>), or the
@@ -946,7 +1402,8 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     void AddOtherClanMarkers(ref MapFrame frame)
     {
-        var size = GroupSize("Character") * frame.Ui;
+        float zoomScale = frame.Level == 0 ? 0.78f : 1f;
+        var size = GroupSize("Character") * frame.Ui * zoomScale;
 
         foreach (var clan in player.HostPlayerMap.Clans())
         {
@@ -1072,6 +1529,11 @@ sealed class WorldMap(PlayerInterface player)
     const int MaxChatPlaces = 8;
 
     /// <summary>
+    /// The seconds the map marks a place shared in chat at full strength after its line arrived, then the seconds it fades out over.
+    /// </summary>
+    const double ChatPlaceHoldSeconds = 300, ChatPlaceFadeSeconds = 10;
+
+    /// <summary>
     /// The least zoom the map opens at on a place shared in chat (<see cref="FocusPlace"/>): near enough to tell the places around it apart.
     /// </summary>
     const float PlaceZoom = 6;
@@ -1085,6 +1547,12 @@ sealed class WorldMap(PlayerInterface player)
     /// Screen hit rectangles for the visible places shared in chat from the most recent map frame, each with the pin name it offers.
     /// </summary>
     readonly List<(UiRect Bounds, string Name, Vector2 Place)> _chatPlaceHits = [];
+
+    /// <summary>
+    /// The place last opened from a chat link (<see cref="FocusPlace"/>), kept marked until the Map tab closes even if its line has faded out, been
+    /// pushed past <see cref="MaxChatPlaces"/>, or its sender left.
+    /// </summary>
+    Vector2? _focusedChatPlace;
 
     /// <summary>
     /// Returns the colour for custom pin palette index <paramref name="index"/>.
@@ -1121,6 +1589,7 @@ sealed class WorldMap(PlayerInterface player)
     internal void FocusWorldPosition(Vector3 position)
     {
         CenterOnWorld(position);
+        if (!MapShown) _focusedOnOpen = true;
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", 0);
     }
@@ -1131,6 +1600,7 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     internal void FocusPlace(Vector3 position)
     {
+        _focusedChatPlace = new(position.X, position.Z);
         _mapView.ZoomTo(Math.Max(_mapView.Zoom, PlaceZoom));
         FocusWorldPosition(position);
     }
@@ -1223,7 +1693,8 @@ sealed class WorldMap(PlayerInterface player)
             string qty = o.IsBuyOrder
                 ? "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " x " + o.Count.ToString(CultureInfo.InvariantCulture)
                 : "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " (x" + o.Count.ToString(CultureInfo.InvariantCulture) + ")";
-            lines.Add(kind + " " + o.ItemName + "\t" + qty);
+            string label = o.QualityTag.Length > 0 ? o.ItemName + " [" + o.QualityTag + "]" : o.ItemName;
+            lines.Add(kind + " " + label + "\t" + qty);
         }
 
         if (listing.Orders.Count > maxShown)
@@ -1262,40 +1733,80 @@ sealed class WorldMap(PlayerInterface player)
     Vector2 PinSize(ref MapFrame frame) => GroupSize("SmallPlace") * frame.Ui * (frame.Level == 0 ? 0.72f : 0.92f);
 
     /// <summary>
-    /// Adds map markers, labelled with their senders, for the newest places shared in the chat's lines (<see cref="ChatLocation"/>).
+    /// Adds map markers, labelled with their senders, for the newest places shared in the chat's lines (<see cref="ChatLocation"/>), fading out
+    /// <see cref="ChatPlaceHoldSeconds"/> after their line arrived.
     /// </summary>
     void AddChatPlaces(ref MapFrame frame)
     {
         _chatPlaceHits.Clear();
         var size = PinSize(ref frame);
-        foreach (var (sender, place) in SharedPlaces(player.Chat.Log.Lines))
+        var online = OnlineNames(player.Session.CurrentSnapshot);
+        foreach (var (sender, place, alpha) in SharedPlaces(player.Chat.Log.Lines, online, _focusedChatPlace))
         {
             var centre = MapScreen(ref frame, new(place.X, 0f, place.Y));
             var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
+            var colour = ChatPlaceColour with { W = ChatPlaceColour.W * alpha };
             string name = Loc.Tr("{1}'s location", sender);
             string id = "map-chat-place-" + _chatPlaceHits.Count.ToString(CultureInfo.InvariantCulture);
-            AddMarker(ref frame, id, "SmallPlace", box, ChatPlaceColour, tooltip: ChatPlaceTooltip(name, place));
-            AddLabel(ref frame, id + "-label", sender, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), ChatPlaceColour);
+            AddMarker(ref frame, id, "SmallPlace", box, colour, tooltip: ChatPlaceTooltip(name, place));
+            AddLabel(ref frame, id + "-label", sender, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), colour);
             _chatPlaceHits.Add((box, name, place));
         }
     }
 
     /// <summary>
-    /// The newest <see cref="MaxChatPlaces"/> different places shared in <paramref name="lines"/>, newest first, each with its sender.
+    /// The names of the seats held now (not away): a place shared by a player who has left is no longer marked.
     /// </summary>
-    static List<(string Sender, Vector2 Place)> SharedPlaces(IReadOnlyList<ChatEntry> lines)
+    static HashSet<string> OnlineNames(WorldSnapshot snapshot) =>
+        [.. snapshot.Players
+            .Where(static s => !s.Away)
+            .Select(static s => s.Name)];
+
+    /// <summary>
+    /// The newest <see cref="MaxChatPlaces"/> different places shared in <paramref name="lines"/>, newest first, each with its sender and how
+    /// strongly it shows: only lines not yet faded out, of the server or of a sender in <paramref name="online"/>, plus <paramref name="focused"/>
+    /// (a place just opened from a chat link) at full strength when not already listed.
+    /// </summary>
+    static List<(string Sender, Vector2 Place, float Alpha)> SharedPlaces(IReadOnlyList<ChatEntry> lines, HashSet<string> online, Vector2? focused)
     {
-        var found = new List<(string Sender, Vector2 Place)>();
+        var found = new List<(string Sender, Vector2 Place, float Alpha)>();
         for (int i = lines.Count - 1; i >= 0 && found.Count < MaxChatPlaces; i--)
         {
-            foreach (var span in lines[i].Mentions)
+            var line = lines[i];
+            float alpha = ChatLog.FadeOf(line, ChatPlaceHoldSeconds, ChatPlaceFadeSeconds);
+
+            // The lines are in arrival order: the older ones have faded out too.
+            if (alpha <= 0) break;
+            if (!line.IsServer && !online.Contains(line.Sender)) continue;
+
+            foreach (var span in line.Mentions)
             {
                 if (span.Place is { } place && found.Count < MaxChatPlaces && !found.Exists(f => f.Place == place))
-                    found.Add((lines[i].Sender, place));
+                    found.Add((line.Sender, place, place == focused ? 1f : alpha));
             }
         }
 
+        if (focused is { } target && !found.Exists(f => f.Place == target) && SenderOfPlace(lines, target) is { } sender)
+            found.Add((sender, target, 1f));
+
         return found;
+    }
+
+    /// <summary>
+    /// The sender of the newest line in <paramref name="lines"/> that shares <paramref name="place"/>, or null if none.
+    /// </summary>
+    static string? SenderOfPlace(IReadOnlyList<ChatEntry> lines, Vector2 place)
+    {
+        for (int i = lines.Count - 1; i >= 0; i--)
+        {
+            var line = lines[i];
+            foreach (var span in line.Mentions)
+            {
+                if (span.Place == place) return line.Sender;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1330,6 +1841,7 @@ sealed class WorldMap(PlayerInterface player)
         MapPinScope.Private => Loc.Tr("Only me"),
         MapPinScope.Faction => Loc.Tr("My faction"),
         MapPinScope.Allies => Loc.Tr("Allies"),
+        MapPinScope.Coalition => Loc.Tr("Coalition"),
         _ => Loc.Tr("Only me"),
     };
 
@@ -1366,6 +1878,19 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// A worn lock cannot be transferred. Start its hold before quick moves, including in a loot or pinned window.
+    /// </summary>
+    bool ShackleRightClick(Vector2 p, string screen, UiControl control)
+    {
+        if (!control.Properties.TryGetValue("InventoryItem", out var index)) return false;
+        if (player.InventoryWindows.WindowCharacter(screen) is not { ItemGrid: { } grid } wearer) return false;
+
+        int slot = int.Parse(index, CultureInfo.InvariantCulture);
+        var item = grid.Items.FirstOrDefault(i => i.Index == slot);
+        return item?.Lock is { LockedOn: true } && player.ContextMenuWindow.ShacklePress(p, wearer.Id, item.Section);
+    }
+
+    /// <summary>
     /// A right click on an item of the shown inventory (the original's release handler <c>FUN_140714a20</c>, <b>Observed</b> by decompile): while a
     /// trade is open it moves one unit to the other side, buying a stock item or selling the customer's own; with Shift all the units (the original
     /// repeats the move until one fails, here the sim's affordable and fits clamp ends it). With another window open it moves to it
@@ -1379,6 +1904,7 @@ sealed class WorldMap(PlayerInterface player)
         if (player.Frontend.PendingConfirmation is not null)
             return true;   // an open question (the fencing prompt) swallows the click, as the original's pending state does
         if (player.FaithfulScreens.HitTest(p) is not { } picked || !picked.Control.Enabled) return false;
+        if (ShackleRightClick(p, picked.Screen, picked.Control)) return true;
 
         var trade = player.Session.CurrentSnapshot.Trade;
 
@@ -1387,7 +1913,7 @@ sealed class WorldMap(PlayerInterface player)
             if (trade.Stock.FirstOrDefault(i => i.Index == int.Parse(stockIndex, CultureInfo.InvariantCulture)) is not { } stock)
                 return false;
 
-            if (ReadsInPlace(stock.Material))
+            if (ReadsInPlace(stock.Record, stock.Material))
             {
                 ReadInPlace(trade.Customer, ItemOwner.Stock, stock.Token);
                 return true;
@@ -1441,11 +1967,12 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether a right click reads an item of <paramref name="material"/> where it lies: the server's Learn in place rule is on and the item is a
-    /// blueprint or a map item (docs/game/loot-recovery.md "Learn in place").
+    /// Whether a right click reads the item of <paramref name="record"/> and <paramref name="material"/> where it lies: the server's Learn in place
+    /// rule is on and the item is a blueprint (its material is the research) or a map item (its record is the map; its material is empty)
+    /// (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
-    bool ReadsInPlace(string material) =>
-        player.Session.CurrentSnapshot.Rules.LearnInPlace && (IsResearch?.Invoke(material) == true || MapItemTowns?.Invoke(material) is not null);
+    bool ReadsInPlace(string record, string material) =>
+        player.Session.CurrentSnapshot.Rules.LearnInPlace && (IsResearch?.Invoke(material) == true || MapItemTowns?.Invoke(record) is not null);
 
     /// <summary>
     /// Reads the blueprint or map item <paramref name="token"/> of <paramref name="from"/>'s window in place, for <paramref name="reader"/>'s faction.
@@ -1457,18 +1984,23 @@ sealed class WorldMap(PlayerInterface player)
     /// The other player character whose window a right click in <paramref name="screen"/> moves to (the inventory or a pinned one,
     /// docs/game/ui-screens.md section 6): of several, the one on top (engine choice); null when only <paramref name="own"/>'s windows are open.
     /// </summary>
-    CharacterId? OtherCharacterWindow(string screen, CharacterId own)
-    {
-        if (InventoryWindows.ScreenKind(screen) is not ("inventory" or "bag")) return null;
+    CharacterId? OtherCharacterWindow(string screen, CharacterId own) =>
+        InventoryWindows.IsCharacterWindow(screen) ? TopCharacterWindow(withInventory: true, own)?.Id : null;
 
+    /// <summary>
+    /// The character of the open character window on top, the pinned ones and, <paramref name="withInventory"/>, the inventory, other than
+    /// <paramref name="except"/>'s; null when none is open.
+    /// </summary>
+    CharacterSnapshot? TopCharacterWindow(bool withInventory, CharacterId except)
+    {
         var open = player.FaithfulScreens.OpenScreens;
 
         for (int i = open.Count - 1; i >= 0; i--)
         {
-            if ((open[i] == "inventory" || InventoryWindows.IsPinnedInventory(open[i]))
-                && player.InventoryWindows.WindowCharacter(open[i]) is { } other && other.Id != own)
+            if ((withInventory && open[i] == "inventory" || InventoryWindows.IsPinnedInventory(open[i]))
+                && player.InventoryWindows.WindowCharacter(open[i]) is { } other && other.Id != except)
             {
-                return other.Id;
+                return other;
             }
         }
 
@@ -1476,17 +2008,32 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right click on an item while the character's inventory and another item window are open (the original's release handler
+    /// The character a right click in <paramref name="screen"/> moves between with a machine, storage, container or loot window: the inventory's for a
+    /// click in the inventory or its bag; for a click in one of those other windows the inventory's while it is open, else the pinned window's on
+    /// top (the original links every inventory window, <c>FUN_140714a20</c>; the pinned one on top is an engine choice). Null otherwise, also for a
+    /// click in a pinned window, which goes to another character's window or stays its own (<see cref="InventoryRightClick"/>).
+    /// </summary>
+    CharacterSnapshot? WindowPartner(string screen)
+    {
+        var windows = player.InventoryWindows;
+        bool inventory = player.FaithfulScreens.IsOpen("inventory");
+        if (InventoryWindows.IsCharacterWindow(screen)) return inventory && screen is "inventory" or "bag" ? windows.InventoryOwner() : null;
+        if (inventory && windows.InventoryOwner() is { } owner) return owner;
+
+        return TopCharacterWindow(withInventory: false, CharacterId.None);
+    }
+
+    /// <summary>
+    /// A right click on an item while a character window and another item window are open (the original's release handler
     /// <c>FUN_140714a20</c>, move <c>FUN_140713d20</c>): one unit goes to the other window, with Shift the whole stack (the original repeats the
     /// one-unit move until it fails); into a character, its open bag window first, then its slots, then its grid
-    /// (<see cref="InventoryCommands.MoveInto"/>). Between the lead's inventory or bag and the shown machine, storage or container window, or the
-    /// open loot (true: taken).
+    /// (<see cref="InventoryCommands.MoveInto"/>). Between <see cref="WindowPartner"/>'s character (the inventory's, or a pinned one's) and the shown
+    /// machine, storage or container window, or the open loot (true: taken).
     /// </summary>
     bool WindowRightClick(string screen, UiControl control, bool shift)
     {
         int count = shift ? 0 : 1;
-        if (!player.FaithfulScreens.IsOpen("inventory") || player.InventoryWindows.InventoryOwner() is not { ItemGrid: { } grid } lead)
-            return false;
+        if (WindowPartner(screen) is not { ItemGrid: { } grid } lead) return false;
 
         // An item of a machine window comes out of that window's machine; the inventory's go to the shown (target) window.
         string machineScreen = ProductionWindows.IsMachineScreen(screen) ? screen : "storage";
@@ -1502,7 +2049,7 @@ sealed class WorldMap(PlayerInterface player)
         {
             int code = int.Parse(raw, CultureInfo.InvariantCulture);
             var stored = code >= 1000 ? machine.Storage?.Items.FirstOrDefault(i => i.Index == code - 1000) : null;
-            if (stored is not null && ReadsInPlace(stored.Material))
+            if (stored is not null && ReadsInPlace(stored.Record, stored.Material))
             {
                 ReadInPlace(lead.Id, ItemOwner.AtSite(machine.Site), Token(stored));
                 return true;
@@ -1511,7 +2058,7 @@ sealed class WorldMap(PlayerInterface player)
             player.Say(new TakeFromMachine(lead.Id, machine.Site, code >= 1000 ? -1 : code - 10, Math.Max(0, code - 1000), Count: count)
             {
                 Tick = player.Session.CommandTick,
-                BagFirst = player.FaithfulScreens.IsOpen("bag"),
+                BagFirst = player.InventoryWindows.BagShown(lead.Id),
             });
             return true;
         }
@@ -1525,7 +2072,7 @@ sealed class WorldMap(PlayerInterface player)
             if (!loot || player.TradeWindows.LootBody()?.ItemGrid?.Items.FirstOrDefault(i => i.Index == at) is not { } looted)
                 return false;
 
-            if (ReadsInPlace(looted.Material))
+            if (ReadsInPlace(looted.Record, looted.Material))
             {
                 ReadInPlace(looter, ItemOwner.Of(player.TradeWindows.LootBody()!.Id), Token(looted));
                 return true;
@@ -1536,7 +2083,7 @@ sealed class WorldMap(PlayerInterface player)
                 Tick = player.Session.CommandTick,
                 Receiver = lead.Id == looter ? CharacterId.None : lead.Id,
                 Count = count,
-                BagFirst = player.FaithfulScreens.IsOpen("bag"),
+                BagFirst = player.InventoryWindows.BagShown(lead.Id),
             });
             return true;
         }

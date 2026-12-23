@@ -59,7 +59,7 @@ sealed class AgentPlay(GameHost host)
         add("follow", "follow <id> [--guard]", "the selected characters follow a character (--guard: bodyguard, also fights the target's "
             + "attackers)", ControlFollow);
 
-        add("stance", "stance block|hold|passive|ranged|taunt|sneak|jobs [on|off]", "flip (or set) a stance toggle of the selected characters, "
+        add("stance", "stance block|hold|passive|ranged|taunt|sneak|jobs|alljobsoff [on|off]", "flip (or set) a stance toggle of the selected characters, "
             + "as the orders panel does; no on|off flips it. observe.squad[].stance lists what is on", ControlStance);
 
         add("pickup", "pickup <item id | nearest>", "the selected characters (the nearest able one) walk to a loose item and take it; "
@@ -173,7 +173,7 @@ sealed class AgentPlay(GameHost host)
         if (!Loaded(con)) return;
         if (args.Count is < 1 or > 2 || (args.Count == 2 && args[1].ToLowerInvariant() is not ("on" or "off")))
         {
-            con.Error("usage: stance block|hold|passive|ranged|taunt|sneak|jobs [on|off]");
+            con.Error("usage: stance block|hold|passive|ranged|taunt|sneak|jobs|alljobsoff [on|off]");
             return;
         }
 
@@ -1278,18 +1278,12 @@ sealed class AgentPlay(GameHost host)
     /// </summary>
     void RegisterControlAskCommands(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
-        add("ask", "ask <text>", "queue a question for the AI agent: one line `<iso time><TAB>ask<TAB><text>` is appended to asks.log in the control "
-            + "directory (else next to the game's log.txt); the agent answers in game with say; text at most 300 characters; "
-            + "the world is not changed, the game is not paused; replies `queued ask #<n>`", (args, con) => AskQueue("ask", args, con));
-        add("task", "task <text>", "queue an instruction for the AI agent: one line `<iso time><TAB>task<TAB><text>` is appended to asks.log in the "
-            + "control directory (else next to the game's log.txt); the agent plans, does it with the normal commands and reports with say; "
-            + "text at most 300 characters; the world is not changed, the game is not paused; replies `queued task #<n>`", (args, con) =>
-            AskQueue("task", args, con));
+        add("ask", "ask <text>", "queue a question for the agent (up to 300 characters)", (args, con) => AskQueue("ask", args, con));
+        add("task", "task <text>", "queue an instruction for the agent (up to 300 characters)", (args, con) => AskQueue("task", args, con));
     }
 
     /// <summary>
-    /// Appends a <paramref name="kind"/> line (time, kind, text on one line) to <c>asks.log</c> in the control directory (else beside the game) and
-    /// prints its number.
+    /// Sends player messages to the agent and keeps a local transcript.
     /// </summary>
     void AskQueue(string kind, IReadOnlyList<string> args, DevConsole con)
     {
@@ -1306,8 +1300,9 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        string dir = host.AgentChannel.ControlDir ?? AppContext.BaseDirectory;
-        string path = Path.Combine(dir, "asks.log");
+        string path = Path.Combine(AppContext.BaseDirectory, "asks.log");
+        host.AgentChannel.ControlEvent(kind, w => w.WriteString("text", text));
+
         try
         {
             int n;
@@ -1317,7 +1312,7 @@ sealed class AgentPlay(GameHost host)
                 File.AppendAllText(path, $"{DateTimeOffset.Now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)}\t{kind}\t{text}\n",
                     new UTF8Encoding(false));
             }
-            con.Print($"queued {kind} #{n}" + (host.AgentChannel.ControlDir is null ? $" (no control dir: {path})" : ""));
+            con.Print($"queued {kind} #{n} ({path})");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

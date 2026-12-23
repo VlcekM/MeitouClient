@@ -15,9 +15,9 @@ sealed class TownChanges(GameHost host)
     // furniture, so each replaces its level placement in the renderer's runtime placements, the navmesh overlay and the lamps, by its key, as
     // standing and with BuildingPlacement.WithoutInterior set. A bought ruin is a construction site instead, whose own placement says it.
     /// <summary>
-    /// The snapshot's <see cref="WorldSnapshot.EmptiedHousesRevision"/> last diffed; -1 diffs the next snapshot.
+    /// The last visible <see cref="WorldSnapshot.EmptiedHouses"/> list. A replica entering or leaving a zone can change it without a world revision.
     /// </summary>
-    long _emptiedRevision = -1;
+    IReadOnlyList<TownBuilding>? _emptiedList;
     /// <summary>
     /// The bought houses shown, by key.
     /// </summary>
@@ -33,8 +33,9 @@ sealed class TownChanges(GameHost host)
     /// </summary>
     internal void UpdateEmptiedHouses(WorldSnapshot snapshot)
     {
-        if (snapshot.EmptiedHousesRevision == _emptiedRevision) return;
-        _emptiedRevision = snapshot.EmptiedHousesRevision;
+        if (ReferenceEquals(snapshot.EmptiedHouses, _emptiedList)) return;
+        _emptiedList = snapshot.EmptiedHouses;
+
         var current = new Dictionary<string, TownBuilding>(StringComparer.Ordinal);
         foreach (var b in snapshot.EmptiedHouses) current[b.Key] = b;
         foreach (string key in _shownEmptied.Keys.Where(k => !current.ContainsKey(k)).ToArray()) HideEmptied(key);
@@ -68,7 +69,10 @@ sealed class TownChanges(GameHost host)
     {
         if (!_shownEmptied.Remove(key, out var building)) return;
         if (host.BuildingSync.ShownBuildings.ContainsKey(key) || ShownRuins.ContainsKey(key)) return;   // another overlay draws it now
-        EmptiedEffects(building, emptied: false);
+
+        if (host.LevelEditorHost.LevelEdits.IsCleared(key)) ReplaceEffects(building, null);
+        else EmptiedEffects(building, emptied: false);
+
         host.ObjectSpace?.RemoveRuntime(key);
         host.Nav?.RemoveRuntimeBuilding(key);
         host.ActiveLamps?.RemoveRuntime(key);
@@ -93,7 +97,7 @@ sealed class TownChanges(GameHost host)
     {
         if (!keepNav && _shownEmptied.Count > 0) host.Nav?.UpdateRuntimeBuildings(_shownEmptied.Keys, []);
         _shownEmptied.Clear();
-        _emptiedRevision = -1;
+        _emptiedList = null;
     }
 
     #endregion
@@ -105,13 +109,20 @@ sealed class TownChanges(GameHost host)
     // placement in the renderer's runtime placements, the navmesh overlay and the lamps, by its key, with BuildingPlacement.DestroyedOverride set and
     // its layout names; a ruin's particle effects go, a standing one's come.
     /// <summary>
-    /// The snapshot's <see cref="WorldSnapshot.RuinsRevision"/> last diffed; -1 diffs the next snapshot.
+    /// The last visible <see cref="WorldSnapshot.Ruins"/> list. A replica entering or leaving a zone can change it without a world revision.
     /// </summary>
-    long _ruinsRevision = -1;
+    IReadOnlyList<RuinedBuilding>? _ruinsList;
     /// <summary>
     /// The ruined or stood-up town buildings shown, by key.
     /// </summary>
     internal readonly Dictionary<string, RuinedBuilding> ShownRuins = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The town building <paramref name="key"/> as it is drawn: the world's own of <see cref="ShownRuins"/>, whose layouts can be others than the
+    /// host's population data has (a replica's data stays as its boot laid it out), else <paramref name="building"/>, that data's.
+    /// </summary>
+    internal TownBuilding? Drawn(string key, TownBuilding? building) =>
+        ShownRuins.TryGetValue(key, out var ruin) ? ruin.Building : building;
 
     /// <summary>
     /// Once a frame, before the player's sites are diffed (a ruin the player buys becomes one of them). The navmesh takes the frame's ruins in one
@@ -120,8 +131,9 @@ sealed class TownChanges(GameHost host)
     internal void UpdateRuins(WorldSnapshot snapshot)
     {
         RedoPendingEffects();
-        if (snapshot.RuinsRevision == _ruinsRevision) return;
-        _ruinsRevision = snapshot.RuinsRevision;
+        if (ReferenceEquals(snapshot.Ruins, _ruinsList)) return;
+        _ruinsList = snapshot.Ruins;
+
         var current = new Dictionary<string, RuinedBuilding>(StringComparer.Ordinal);
         foreach (var r in snapshot.Ruins) current[r.Building.Key] = r;
         var navRemoves = new List<string>();
@@ -189,7 +201,7 @@ sealed class TownChanges(GameHost host)
     {
         if (!keepNav && ShownRuins.Count > 0) host.Nav?.UpdateRuntimeBuildings(ShownRuins.Keys, []);
         ShownRuins.Clear();
-        _ruinsRevision = -1;
+        _ruinsList = null;
     }
 
     /// <summary>
@@ -210,6 +222,11 @@ sealed class TownChanges(GameHost host)
     /// they are in.
     /// </summary>
     bool _effectsPending;
+    /// <summary>
+    /// The placements whose effects are no longer the level's (<see cref="ReplaceEffects"/>), by key, whatever shows them now: a ruin the player
+    /// bought is a site by then. <see cref="RestoreLevelEffects"/> gives them back.
+    /// </summary>
+    readonly HashSet<string> _replacedEffects = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Replaces a town building's particle effects (its own and its layouts', under its key and <c>key/item</c>, as the world's are laid out,
@@ -224,12 +241,45 @@ sealed class TownChanges(GameHost host)
             return;
 
         if (host.LevelEffectsPending) _effectsPending = true;
+        _replacedEffects.Add(resolved.Placement.Key);
         particles.RemovePlacementEffects(resolved.Placement.Key);
         if (building.Key != resolved.Placement.Key) particles.RemovePlacementEffects(building.Key);
         if (shown is null) return;
 
-        var standing = BuildingEffects.ForBuilding(db, objects.Levels, resolved with { Placement = shown, Destroyed = false }, objects.Layouts);
-        foreach (var group in standing.GroupBy(e => e.PlacementId)) particles.SetBuildingEffects(group.Key, [.. group]);
+        SetEffects(particles,
+            BuildingEffects.ForBuilding(db, objects.Levels, resolved with { Placement = shown, Destroyed = false }, objects.Layouts));
+    }
+
+    /// <summary>
+    /// A new world: the buildings the old one changed (<see cref="ReplaceEffects"/>) and <paramref name="sites"/>, its level buildings drawn as
+    /// sites, get the level's own effects back, as the world's read laid them. The new world's ruins and bought houses then replace their own.
+    /// Nothing while that read is still to come: it sets every building's.
+    /// </summary>
+    internal void RestoreLevelEffects(IEnumerable<string> sites)
+    {
+        var changed = new HashSet<string>(_replacedEffects, StringComparer.Ordinal);
+        changed.UnionWith(sites);
+        _replacedEffects.Clear();
+        if (changed.Count == 0 || host.LevelEffectsPending || host.ActiveEffects is not { } particles
+                || host.Scene.Database is not { } db || host.Scene.Objects is not { } objects)
+            return;
+
+        foreach (string key in changed) particles.RemovePlacementEffects(key);
+        foreach (var b in objects.Levels.Buildings())
+        {
+            if (!changed.Contains(b.Key)) continue;
+            if (BuildingPlacements.Resolve(b, db, objects.Levels, (x, z) => host.ActiveGround((float)x, (float)z)) is not { } resolved) continue;
+
+            SetEffects(particles, BuildingEffects.ForBuilding(db, objects.Levels, resolved, objects.Layouts));
+        }
+    }
+
+    /// <summary>
+    /// Sets <paramref name="effects"/> under their placements.
+    /// </summary>
+    static void SetEffects(Rendering.Particles.IEffectGroups particles, List<PlacedEffect> effects)
+    {
+        foreach (var group in effects.GroupBy(e => e.PlacementId)) particles.SetBuildingEffects(group.Key, [.. group]);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Frame;
@@ -168,12 +169,23 @@ sealed class DebugOverlays(GameHost host)
         /// Meitou's and the original's.
         /// </summary>
         Both,
+
+        /// <summary>
+        /// The road network ribbons alone (with no-build margins when <c>--no-road-building</c> is active).
+        /// </summary>
+        Roads,
     }
 
     /// <summary>
-    /// How far above the meshes the view is drawn, so the ground does not hide them (the original's a little higher, so the two do not fight).
+    /// How far above the meshes the view is drawn, so the ground does not hide them (the original's a little higher, roads above both, so layers do
+    /// not fight).
     /// </summary>
-    const float NavOverlayLift = 3, OriginalOverlayLift = 4;
+    const float NavOverlayLift = 3, OriginalOverlayLift = 4, RoadOverlayLift = 5;
+
+    /// <summary>
+    /// Whether the last built nav overlay included the <c>--no-road-building</c> clearance margin.
+    /// </summary>
+    bool _navOverlayRoadMargin;
 
     /// <summary>
     /// The navmesh view's step.
@@ -201,7 +213,8 @@ sealed class DebugOverlays(GameHost host)
     readonly ConcurrentDictionary<ZoneCoordinate, OriginalNavMesh?> _originalTiles = new();
 
     /// <summary>
-    /// Steps the navmesh view (off, Meitou's, the original's, both) and says which on the console; nothing without a navmesh.
+    /// Steps the navmesh view (off, Meitou's + roads, the original's, both + roads, roads alone) and says which on the console; nothing without a
+    /// navmesh.
     /// </summary>
     internal void ToggleNavOverlay()
     {
@@ -211,7 +224,7 @@ sealed class DebugOverlays(GameHost host)
             return;
         }
 
-        NavViewMode = (NavView)(((int)NavViewMode + 1) % 4);
+        NavViewMode = (NavView)(((int)NavViewMode + 1) % 5);
         overlay.Visible = NavViewMode != NavView.Off;
         if (NavViewMode == NavView.Off)
         {
@@ -221,15 +234,16 @@ sealed class DebugOverlays(GameHost host)
 
         Console.WriteLine(NavViewMode switch
         {
-            NavView.Meitou => "navmesh   Meitou's (Shift+F11: the original's)",
+            NavView.Meitou => "navmesh   Meitou's + roads (Shift+F11: the original's)",
             NavView.Original => "navmesh   the original's cached tiles (Shift+F11: both)",
-            NavView.Both => "navmesh   both: Meitou's cyan, the original's magenta (Shift+F11 hides them)",
+            NavView.Both => "navmesh   both + roads: Meitou's cyan, original magenta, roads amber (Shift+F11: roads only)",
+            NavView.Roads => "navmesh   roads only (Shift+F11 hides them)",
             _ => "navmesh   hidden",
         });
     }
 
     /// <summary>
-    /// Once a frame: a finished build goes to the renderer; a changed world or view starts the next.
+    /// Once a frame: a finished build goes to the renderer; a changed world, view or road-building rule starts the next.
     /// </summary>
     internal void UpdateNavOverlay()
     {
@@ -244,20 +258,22 @@ sealed class DebugOverlays(GameHost host)
             else Console.Error.WriteLine($"navmesh   view not built: {done.Exception?.GetBaseException().Message}");
             NavOverlayBuild = null;
         }
+        bool roadMargin = host.Session.CurrentSnapshot.Rules.NoRoadBuilding;
         var shown = (host.Nav.Walkability.World, NavViewMode);
-        if (NavOverlayBuild is null && NavOverlayShown != shown)
+        if (NavOverlayBuild is null && (NavOverlayShown != shown || _navOverlayRoadMargin != roadMargin))
         {
             NavOverlayShown = shown;
+            _navOverlayRoadMargin = roadMargin;
             var (world, view) = shown;
-            NavOverlayBuild = Task.Run(() => BuildNavOverlay(world, view));
+            NavOverlayBuild = Task.Run(() => BuildNavOverlay(world, view, roadMargin));
         }
     }
 
     /// <summary>
-    /// The navmesh view's geometry for <paramref name="view"/>: Meitou's mesh and the original's tiles of the zones in use, as fill triangles and
-    /// edge lines round one origin.
+    /// The navmesh view's geometry for <paramref name="view"/>: Meitou's mesh, the original's tiles of the zones in use, and the road network over
+    /// those zones, as fill triangles and edge lines round one origin.
     /// </summary>
-    (Vector3, float[], float[]) BuildNavOverlay(NavWorld world, NavView view)
+    (Vector3, float[], float[]) BuildNavOverlay(NavWorld world, NavView view, bool roadMargin)
     {
         var fill = new List<float>();
         var edges = new List<float>();
@@ -271,7 +287,38 @@ sealed class DebugOverlays(GameHost host)
                     AddOriginalMesh(mesh, fill, edges, ref origin);
             }
         }
+
+        if (view is NavView.Meitou or NavView.Both or NavView.Roads) AddRoads(world, roadMargin, fill, edges, ref origin);
         return (origin ?? Vector3.Zero, [.. fill], [.. edges]);
+    }
+
+    /// <summary>
+    /// Appends terrain-draped road ribbons (and outer clearance strips when <paramref name="roadMargin"/> is set) covering the zones of
+    /// <paramref name="world"/>.
+    /// </summary>
+    void AddRoads(NavWorld world, bool roadMargin, List<float> fill, List<float> edges, ref Vector3? origin)
+    {
+        var roads = host.PopData?.Roads ?? host.Nav?.Walkability.Roads;
+        if (roads is null || host.Nav is not { } nav) return;
+
+        float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
+        foreach (var zone in world.Zones)
+        {
+            var (x0, z0) = WorldLayout.ZoneOrigin(zone);
+            minX = MathF.Min(minX, (float)x0);
+            minZ = MathF.Min(minZ, (float)z0);
+            maxX = MathF.Max(maxX, (float)(x0 + WorldLayout.ZoneSize));
+            maxZ = MathF.Max(maxZ, (float)(z0 + WorldLayout.ZoneSize));
+        }
+
+        if (minX > maxX)
+        {
+            var target = host.Session.Camera.Current.Target;
+            (minX, minZ, maxX, maxZ) = (target.X - 6000, target.Z - 6000, target.X + 6000, target.Z + 6000);
+        }
+
+        float margin = roadMargin ? PlacementRules.RoadBlockMargin : 0;
+        RoadOverlayGeometry.Append(roads, nav.Walkability.TerrainHeight, minX, minZ, maxX, maxZ, RoadOverlayLift, margin, ref origin, fill, edges);
     }
 
     /// <summary>

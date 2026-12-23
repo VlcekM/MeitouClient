@@ -315,12 +315,14 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         }
 
         // The scene targets are Metal's own depth and albedo (the GI resolve is off, but the lit programs always write albedo).
-        SceneTargets = PassTargets.Of(_sceneColour, _ctx.Depth, _ctx.Albedo, EnsureTracedTerm(sceneWidth, sceneHeight));
+        var lamps = (_linearLight ??= new LinearLightPass(_ctx)).Light(sceneWidth, sceneHeight, read: GiResolve > 0);
+        SceneTargets = PassTargets.Of(_sceneColour, _ctx.Depth, _ctx.Albedo, EnsureTracedTerm(sceneWidth, sceneHeight)).WithLampLight(lamps);
 
         // The full-size particles draw after the GI resolve and were built without the albedo attachment on Metal.
         SceneTargetsForParticles = PassTargets.Of(_sceneColour, _ctx.Depth);
         Target = _ctx.Picture;
         foreach (var low in _lowTargets) low.Drawn = false;
+        _tracedSunRan = false;
         _frame++;
         JitterPixels = _jitter(_frame, sceneWidth, _displayWidth);
 
@@ -455,17 +457,13 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         float pixelSlope = 2 * MathF.Tan(_fov * 0.5f) / height;
         var sun = ((Gi.MetalProbeGi)Probes!).Sun;
         sun.Run(scene, _ctx.Depth, _ctx.Albedo, term, inverse, _eye, toSun, pixelSlope);
-        if (sun.Filtered is not { } filtered) return;
+        if (sun.Filtered is null) return;
 
         _giResolve ??= new Gi.MetalGiResolve(_ctx);
-        var add = _tracedAdd ??= MakeTracedAdd(_giResolve);
         var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
-        _giResolve.SetView(add.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
-        add.Pass.P.Bind(add.Term, new SampledTexture(_giResolve.Point, term.View()));
-        add.Pass.P.Bind(add.Mask, new SampledTexture(_giResolve.Point, filtered.View()));
-        add.Pass.P.ApplyGlobals();
         var cmd = (MetalCommandList)_ctx.BeginNative("traced sun add");
-        _giResolve.Fullscreen(cmd, add.Pass.P, _sceneColour, blend: true);
+        DrawTracedSun(cmd);
+        _tracedSunRan = true;
         if (TracedDebug)
         {
             var dbg = _tracedDebug ??= MakeTracedDebug(_giResolve);
@@ -475,6 +473,78 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
             _giResolve.Fullscreen(cmd, dbg.Pass.P, _sceneColour, blend: false, load: true);
         }
         _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Whether the traced sun was added to the scene this frame (<see cref="RunTracedSun"/>).
+    /// </summary>
+    bool _tracedSunRan;
+
+    /// <summary>
+    /// The sun the rays let through (term x mask x the haze's multiplier) added over the scene colour.
+    /// </summary>
+    void DrawTracedSun(MetalCommandList cmd)
+    {
+        var sun = ((Gi.MetalProbeGi)Probes!).Sun;
+        if (_tracedTerm is not { } term || sun.Filtered is not { } filtered || _sceneColour is null) return;
+
+        var resolve = _giResolve ??= new Gi.MetalGiResolve(_ctx);
+        var add = _tracedAdd ??= MakeTracedAdd(resolve);
+        var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
+        resolve.SetView(add.Pass, _ctx.Depth, _ctx.Albedo, view, _sceneColour.Desc.Width, _sceneColour.Desc.Height, 1);
+        add.Pass.P.Bind(add.Term, new SampledTexture(resolve.Point, term.View()));
+        add.Pass.P.Bind(add.Mask, new SampledTexture(resolve.Point, filtered.View()));
+        add.Pass.P.ApplyGlobals();
+        resolve.Fullscreen(cmd, add.Pass.P, _sceneColour, blend: true, load: true);
+    }
+
+    /// <summary>
+    /// GTAO's apply pass keeping the traced sun out of the occlusion and its slots (made on first use).
+    /// </summary>
+    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Ao, SamplerSlot Term, SamplerSlot Mask, UniformHandle AoSize, UniformHandle Curve)? _gtaoTraced;
+
+    /// <summary>
+    /// <see cref="Post.GtaoShaders.ApplyTracedSun"/>'s blend: <c>sun * (1 - v) + scene * v</c> over red, green and blue.
+    /// </summary>
+    static readonly BlendState AoKeepSun = new(true, BlendingFactor.One, BlendingFactor.SrcAlpha);
+
+    /// <summary>
+    /// GTAO keeps the sun out of its occlusion (docs/render-post.md "GTAO"): while the sun was traced this frame, the occlusion <paramref name="ao"/>
+    /// multiplied onto the scene with the traced sun kept out of it in one pass, <c>(scene - sun) * v + sun</c> (Vulkan's
+    /// <c>DrawGtaoApplyTraced</c>); false while the sun stays in the colour (the plain multiply then).
+    /// </summary>
+    bool ApplyOcclusionKeepingSun(IGpuCommandList cmd, GpuTexture ao)
+    {
+        if (!_tracedSunRan || Probes is not Gi.MetalProbeGi probes || _tracedTerm is not { } term
+            || probes.Sun.Filtered is not { } filtered || _sceneColour is not { } scene)
+            return false;
+
+        var resolve = _giResolve ??= new Gi.MetalGiResolve(_ctx);
+        var a = _gtaoTraced ??= MakeGtaoTraced(resolve);
+        var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
+        int width = scene.Desc.Width, height = scene.Desc.Height;
+        resolve.SetView(a.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
+        a.Pass.P.Bind(a.Ao, new SampledTexture(resolve.Point, ao.View()));
+        a.Pass.P.Bind(a.Term, new SampledTexture(resolve.Point, term.View()));
+        a.Pass.P.Bind(a.Mask, new SampledTexture(resolve.Point, filtered.View()));
+        a.Pass.P.Set(a.AoSize, (float)ao.Desc.Width, (float)ao.Desc.Height);
+
+        // A half-size texel's gather read the depth texel past its centre (GtaoShaders' floor): a quarter of that texel, as the plain apply.
+        float shift = ao.Desc.Width < width ? 0.25f : 0f;
+        a.Pass.P.Set(a.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift);
+        a.Pass.P.ApplyGlobals();
+        resolve.Fullscreen((MetalCommandList)cmd, a.Pass.P, scene, AoKeepSun, load: true);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="Post.GtaoShaders.ApplyTracedSun"/> and its slots.
+    /// </summary>
+    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot, SamplerSlot, UniformHandle, UniformHandle) MakeGtaoTraced(Gi.MetalGiResolve resolve)
+    {
+        var pass = resolve.Program(Post.GtaoShaders.ApplyTracedSun, "metal gtao apply traced");
+        var p = pass.P;
+        return (pass, p.Sampler("uAo"), p.Sampler("uTerm"), p.Sampler("uMask"), p.Uniform("uAoSize"), p.Uniform("uCurve"));
     }
 
     /// <summary>
@@ -521,8 +591,8 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// <summary>
     /// See <see cref="_lampShadows"/>.
     /// </summary>
-    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Lost, SamplerSlot Total, SamplerSlot Total1, SamplerSlot Plain, SamplerSlot Specular,
-        UniformHandle SpecularOn)? _lampApply;
+    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Lost, SamplerSlot Total, SamplerSlot Total1, SamplerSlot Specular,
+        UniformHandle SpecularOn, UniformHandle LampLinear)? _lampApply;
 
     /// <summary>
     /// The floor pass after a take-back (made on first use), shared with the characters' light apply.
@@ -534,6 +604,21 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     static readonly BlendState LampTakeBack = new(true, BlendingFactor.One, BlendingFactor.One, BlendOperation.ReverseSubtract),
         LampFloor = new(true, BlendingFactor.One, BlendingFactor.One, BlendOperation.Max);
+
+    /// <summary>
+    /// Linear lighting's lamps (docs/render-lights.md "Linear lighting"): their light target (while linear lighting is on) and the scene's copy.
+    /// </summary>
+    LinearLightPass? _linearLight;
+
+    /// <summary>
+    /// Linear lighting's merge (<see cref="LinearLightPass.Merge"/>) and its samplers, made on first use.
+    /// </summary>
+    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Scene, SamplerSlot Lamps)? _linearMerge;
+
+    /// <summary>
+    /// The merge written over the scene's red, green and blue as it is.
+    /// </summary>
+    static readonly BlendState LinearReplace = new(true, BlendingFactor.One, BlendingFactor.Zero);
 
     /// <summary>
     /// The lamps' traced shadows after the GI resolve (docs/render-lights.md "Traced lamp shadows"): what occluded lamps gave a surface is taken back
@@ -567,31 +652,74 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         var a = _lampApply ??= MakeLampApply(resolve);
         var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
         resolve.SetView(a.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
+        var term = TracedSun ? _tracedTerm : null;   // its alpha: the lamps' highlights a fragment took
         foreach (var (slot, texture) in (ReadOnlySpan<(SamplerSlot, GpuTexture)>)[(a.Lost, filtered), (a.Total, total), (a.Total1, total1),
-            (a.Plain, total), (a.Specular, total)])
+            (a.Specular, term ?? total)])
         {
             a.Pass.P.Bind(slot, new SampledTexture(resolve.Point, texture.View()));
         }
 
-        a.Pass.P.Set(a.SpecularOn, 0f);
+        a.Pass.P.Set(a.SpecularOn, term is not null ? 1f : 0f);
+
+        // Linear lighting's lamps written apart: the lost light comes off their own light, unhazed.
+        var apart = LampsApart;
+        a.Pass.P.Set(a.LampLinear, apart is not null ? Sky.LightModel.LampResponse : 0f);
         a.Pass.P.ApplyGlobals();
+        var target = apart ?? _sceneColour!;
         var floor = _lampFloor ??= resolve.Program(Rendering.Gi.LampShadowShaders.Floor, "metal lamp shadow floor");
         var cmd = (MetalCommandList)_ctx.BeginNative("lamp shadows apply");
-        resolve.Fullscreen(cmd, a.Pass.P, _sceneColour!, LampTakeBack, load: true);
-        resolve.Fullscreen(cmd, floor.P, _sceneColour!, LampFloor, load: true);
+        resolve.Fullscreen(cmd, a.Pass.P, target, LampTakeBack, load: true);
+        resolve.Fullscreen(cmd, floor.P, target, LampFloor, load: true);
         _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Linear lighting's lamps written apart this frame: their light target, else null.
+    /// </summary>
+    GpuTexture? LampsApart => _linearLight?.Apart;
+
+    /// <summary>
+    /// See <see cref="IWorldPostChain.RunLinearLight"/>.
+    /// </summary>
+    public void RunLinearLight()
+    {
+        if (LampsApart is not { } light || _sceneColour is not { } scene || !_haveScene) return;
+
+        _giResolve ??= new Gi.MetalGiResolve(_ctx);
+        var resolve = _giResolve;
+        var m = _linearMerge ??= MakeLinearMerge(resolve);
+        int width = scene.Desc.Width, height = scene.Desc.Height;
+        var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
+        resolve.SetView(m.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
+
+        var cmd = (MetalCommandList)_ctx.BeginNative("linear lamps");
+        var copy = _linearLight!.Copy(cmd, scene);
+        m.Pass.P.Bind(m.Scene, new SampledTexture(resolve.Point, copy.View()));
+        m.Pass.P.Bind(m.Lamps, new SampledTexture(resolve.Point, light.View()));
+        m.Pass.P.ApplyGlobals();   // the haze
+        resolve.Fullscreen(cmd, m.Pass.P, scene, LinearReplace, load: true);
+        _ctx.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// Linear lighting's merge pass and its samplers.
+    /// </summary>
+    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot) MakeLinearMerge(Gi.MetalGiResolve resolve)
+    {
+        var pass = resolve.Program(LinearLightPass.Merge, "metal linear lamps");
+        return (pass, pass.P.Sampler("uScene"), pass.P.Sampler("uLamps"));
     }
 
     /// <summary>
     /// The lamp shadows' apply pass and its handles.
     /// </summary>
-    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot, SamplerSlot, SamplerSlot, SamplerSlot, UniformHandle) MakeLampApply(
+    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot, SamplerSlot, SamplerSlot, UniformHandle, UniformHandle) MakeLampApply(
         Gi.MetalGiResolve resolve)
     {
         var pass = resolve.Program(Rendering.Gi.LampShadowShaders.Apply, "metal lamp shadows");
         var p = pass.P;
-        return (pass, p.Sampler("uLost"), p.Sampler("uTotal"), p.Sampler("uTotal1"), p.Sampler("uPlain"), p.Sampler("uSpecular"),
-            p.Uniform("uSpecularOn"));
+        return (pass, p.Sampler("uLost"), p.Sampler("uTotal"), p.Sampler("uTotal1"), p.Sampler("uSpecular"),
+            p.Uniform("uSpecularOn"), p.Uniform("uLampLinear"));
     }
 
     #endregion
@@ -649,9 +777,9 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     (Gi.MetalGiResolve.Pass Pass, SamplerSlot Traced, UniformHandle Strength, SamplerSlot Term, UniformHandle TermOn)? _characterApply;
 
     /// <summary>
-    /// The characters' gathered light runs this frame: its switch, GTAO and the GI resolve, as on Vulkan.
+    /// The characters' gathered light runs this frame: its switch and the GI resolve, as on Vulkan.
     /// </summary>
-    public bool CharacterOcclusionWanted => Options is { CharacterOcclusion: true, Ssao: true, Gtao: true } && GiResolve > 0 && GiShade;
+    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GiResolve > 0 && GiShade;
 
     /// <summary>
     /// The characters' indirect light gathered by rays (docs/render-gi.md "Characters"), after the lamps' shadows: the gather, then the ambient light
@@ -663,7 +791,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
         int width = _sceneColour.Desc.Width, height = _sceneColour.Desc.Height;
         _screenRays ??= new Gi.MetalScreenRays(_ctx, probes);
-        if (_screenRays.GatherCharacters(_ctx.Depth, _ctx.Albedo, ScreenRayView(width, height)) is { } gathered)
+        if (_screenRays.GatherCharacters(_ctx.Depth, _ctx.Albedo, ScreenRayView(width, height), Options is { Ssao: true, Gtao: true }) is { } gathered)
             ApplyCharacterLight(gathered, width, height);
     }
 
@@ -676,7 +804,8 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         float tanY = MathF.Tan(_fov * 0.5f);
         var rot = _view with { M41 = 0, M42 = 0, M43 = 0 };
         return new Gi.MetalScreenRays.View(_eye, new Vector3(rot.M11, rot.M21, rot.M31), -new Vector3(rot.M12, rot.M22, rot.M32),
-            ViewWindow.BackFor(rot, _fov, _aspect), ViewWindow.Tan(tanY * _aspect, tanY), new Vector2(_nearPlane, _farPlane), width, height);
+            ViewWindow.DepthBack(rot, tanY * _aspect, tanY, JitterPixels, width, height), ViewWindow.Tan(tanY * _aspect, tanY),
+            new Vector2(_nearPlane, _farPlane), width, height);
     }
 
     /// <summary>
@@ -766,7 +895,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
             float noise = Temporal ? _frame % 64 * 5.588238f : 0f;
             var surface = GiResolve > 0 ? _ctx.Albedo : null;
-            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface);
+            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface, ApplyOcclusionKeepingSun);
         }
     }
 
@@ -984,6 +1113,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         _fireLight.Dispose();
         _giResolve?.Dispose();
         _lampShadows?.Dispose();
+        _linearLight?.Dispose();
         _screenRays?.Dispose();
         _reflections?.Dispose();
         _tracedTerm?.Dispose();

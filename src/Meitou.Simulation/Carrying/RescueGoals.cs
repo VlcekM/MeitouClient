@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Carrying;
 /// <c>[1, 68, goal]</c>: 68 Lifting is 48's only provider (docs/game/ai-tasks.md "Arrest chain"). The finders' picks are kept in a serial look for
 /// the think to read; a goal the chooser starts is acted out by the lift of the plan's body as the goal's task, and is done when the lift ends.
 /// </summary>
-internal sealed class RescueGoals
+internal sealed class RescueGoals : IRoundLook<RescueGoals.Proposal>
 {
     #region Picks
 
@@ -28,6 +28,32 @@ internal sealed class RescueGoals
     }
 
     /// <summary>
+    /// Parallel round proposal for one character's rescue and leader-rescue looks.
+    /// </summary>
+    internal struct Proposal
+    {
+        /// <summary>
+        /// Leader slot to rescue (-1 when none).
+        /// </summary>
+        public int Leader;
+
+        /// <summary>
+        /// Body slot to rescue (-1 when none).
+        /// </summary>
+        public int Body;
+
+        /// <summary>
+        /// Action-log note for goal 148.
+        /// </summary>
+        public BedRescueNote Note;
+
+        /// <summary>
+        /// Keep the existing <see cref="_bodies"/> pick because goal 148 is already acting for this character.
+        /// </summary>
+        public bool KeepBody;
+    }
+
+    /// <summary>
     /// The body each character that weighs 148 found at its last look (148's finder <c>FUN_1408cd550</c>, with its desire's bed search), by slot
     /// (hashed).
     /// </summary>
@@ -39,6 +65,21 @@ internal sealed class RescueGoals
     readonly SortedDictionary<int, Pick> _leaders = [];
 
     /// <summary>
+    /// Reused list of unconscious liftable body slots collected once per rescue beat.
+    /// </summary>
+    readonly List<int> _downBodies = [];
+
+    /// <summary>
+    /// Server-only parallel look round for rescue finders.
+    /// </summary>
+    readonly LookRound<Proposal> _round = new(slotsPerJob: 2);
+
+    /// <summary>
+    /// Active round state read by <see cref="IRoundLook{T}.Propose"/> during <see cref="Look"/>.
+    /// </summary>
+    (CarrySystem Carry, HashSet<int> Taken, bool AnyDown) _roundState;
+
+    /// <summary>
     /// The finders' look (serial, the carry step's rescue beat), for every character with a mind: one whose lists weigh a rescue goal
     /// (<see cref="AiSystem.WeighsGoal"/>) keeps what its finder finds; the think's desire, finder and states read the picks (engine: the
     /// original's finders run at each score, so a pick is at most a beat old). Goal 148's note for the action log is written here.
@@ -47,23 +88,116 @@ internal sealed class RescueGoals
     {
         var table = world.Characters;
         var taken = CarrySystem.Lifting(table);
-        bool? down = null;
+        bool anyDown = CarrySystem.AnyDown(table);
+        if (anyDown) CarrySystem.CollectDownBodies(table, taken, _downBodies);
+        else _downBodies.Clear();
+
+        if (world.Settings.Server is not null && !world.BedFilters.Active && !world.Furniture.HasRegistered)
+        {
+            LookParallel(world, carry, table, taken, anyDown);
+        }
+        else
+        {
+            for (int s = 0; s < table.HighWater; s++)
+            {
+                var cold = table.Next[s].Alive ? table.Cold(s) : null;
+                if (cold?.Ai is not { } mind)
+                {
+                    _bodies.Remove(s);
+                    _leaders.Remove(s);
+                    continue;
+                }
+
+                LookForLeader(world, s, cold);
+                mind.BedRescueNote = LookForBody(world, carry, s, cold, taken, anyDown);
+            }
+        }
+
+        Prune(table, _bodies);
+        Prune(table, _leaders);
+    }
+
+    /// <summary>
+    /// Server-only parallel rescue look: drops non-mind picks on the tick thread, runs leader and bed-rescue finders on workers, and applies picks
+    /// in ascending slot order.
+    /// </summary>
+    void LookParallel(World world, CarrySystem carry, CharacterTable table, HashSet<int> taken, bool anyDown)
+    {
+        carry.PrepareBedSearch(world);
+        _round.Begin();
         for (int s = 0; s < table.HighWater; s++)
         {
             var cold = table.Next[s].Alive ? table.Cold(s) : null;
-            if (cold?.Ai is not { } mind)
+            if (cold?.Ai is null)
             {
                 _bodies.Remove(s);
                 _leaders.Remove(s);
                 continue;
             }
 
-            LookForLeader(world, s, cold);
-            mind.BedRescueNote = LookForBody(world, carry, s, cold, taken, ref down);
+            _round.Take(s);
         }
 
-        Prune(table, _bodies);
-        Prune(table, _leaders);
+        _roundState = (carry, taken, anyDown);
+        try
+        {
+            _round.Run(world, this);
+        }
+        finally
+        {
+            _roundState = default;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates goal 142 and 148 finders for <paramref name="slot"/> on a worker thread.
+    /// </summary>
+    void IRoundLook<Proposal>.Propose(World world, int slot, ref Proposal proposal)
+    {
+        var (carry, taken, anyDown) = _roundState;
+        var table = world.Characters;
+        var cold = table.Cold(slot)!;
+
+        int leader = AiSystem.WeighsGoal(world, slot, TaskType.FindAndRescueLeader) ? CarrySystem.LeaderToRescue(world, slot) : -1;
+        proposal.Leader = leader >= 0 && CarrySystem.CouldLift(world, cold) ? leader : -1;
+
+        if (!AiSystem.WeighsGoal(world, slot, TaskType.FindAndRescueIfTheresBeds))
+        {
+            proposal.Body = -1;
+            proposal.Note = BedRescueNote.None;
+            return;
+        }
+
+        if (Acts(slot, table.IdOf(slot), TaskType.FindAndRescueIfTheresBeds))
+        {
+            proposal.Body = -1;
+            proposal.KeepBody = true;
+            proposal.Note = BedRescueNote.Lifting;
+            return;
+        }
+
+        int body = carry.RescueTarget(world, slot, cold, taken, anyDown, _downBodies, out var note);
+        proposal.Body = body;
+        proposal.Note = body < 0 ? note : BedRescueNote.NotChosen;
+    }
+
+    /// <summary>
+    /// Applies one character's rescue proposals on the tick thread in ascending slot order.
+    /// </summary>
+    void IRoundLook<Proposal>.Grant(World world, int slot, ref Proposal proposal)
+    {
+        var table = world.Characters;
+        var id = table.IdOf(slot);
+        if (proposal.Leader >= 0) _leaders[slot] = new Pick(id, table.IdOf(proposal.Leader), table.Next[proposal.Leader].Position);
+        else _leaders.Remove(slot);
+
+        if (!proposal.KeepBody)
+        {
+            if (proposal.Body >= 0) _bodies[slot] = new Pick(id, table.IdOf(proposal.Body), table.Next[proposal.Body].Position);
+            else _bodies.Remove(slot);
+        }
+
+        table.Cold(slot)!.Ai!.BedRescueNote = proposal.Note;
     }
 
     /// <summary>
@@ -88,7 +222,7 @@ internal sealed class RescueGoals
     /// 148's pick of the character at <paramref name="slot"/> (<see cref="CarrySystem.RescueTarget"/>: the desire <c>FUN_1405994c0</c> and the
     /// finder), or none; returns where the goal stands for the action log. One the goal holds keeps its act-out's body.
     /// </summary>
-    BedRescueNote LookForBody(World world, CarrySystem carry, int slot, CharacterCold cold, HashSet<int> taken, ref bool? down)
+    BedRescueNote LookForBody(World world, CarrySystem carry, int slot, CharacterCold cold, HashSet<int> taken, bool anyDown)
     {
         var table = world.Characters;
         if (!AiSystem.WeighsGoal(world, slot, TaskType.FindAndRescueIfTheresBeds))
@@ -99,7 +233,7 @@ internal sealed class RescueGoals
 
         if (Acts(slot, table.IdOf(slot), TaskType.FindAndRescueIfTheresBeds)) return BedRescueNote.Lifting;
 
-        int body = carry.RescueTarget(world, slot, cold, taken, ref down, out var note);
+        int body = carry.RescueTarget(world, slot, cold, taken, anyDown, _downBodies, out var note);
         if (body < 0)
         {
             _bodies.Remove(slot);

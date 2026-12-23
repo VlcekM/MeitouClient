@@ -146,7 +146,7 @@ public static class CrimeTable
 public sealed class BountyEntry
 {
     /// <summary>
-    /// The faction index the entry is kept under (a booking faction, <see cref="CrimeFactions.BookingOf"/>).
+    /// The faction index the entry is kept under (a booking faction, <see cref="CrimeFactions.BookingOf"/>), or <see cref="BountyLedger.NoFaction"/>.
     /// </summary>
     public required int Faction { get; init; }
     /// <summary>
@@ -162,8 +162,8 @@ public sealed class BountyEntry
     /// </summary>
     public int Crimes { get; set; }
     /// <summary>
-    /// The player turned the character in for it already (the claim of economy.md 11.4, <see cref="ArrestSystem.Claim"/>): it never pays twice, and
-    /// the police no longer go after it.
+    /// The player turned the character in for it already (the claim of economy.md 11.4, <see cref="ArrestSystem.Claim"/>): it never pays twice.
+    /// Nothing else reads it: the character stays wanted for it (<see cref="CrimeSystem.IsWantedBy"/>).
     /// </summary>
     public bool Claimed { get; set; }
     /// <summary>
@@ -178,6 +178,14 @@ public sealed class BountyEntry
 /// </summary>
 public sealed class BountyLedger
 {
+    /// <summary>
+    /// The key of a bounty no faction books (the original's null key, docs/game/economy.md 11.1): a spawn bounty or a crime whose faction has no
+    /// legal system and books none. A lookup by such a faction reads it (<see cref="BookedFor"/>), as does the local bounty where no booking
+    /// faction is local (outside towns, in a town whose faction books none) and the largest bounty; a perceived bounty, the panel's faction rows
+    /// and the save skip it. Distinct from -1 (no faction known), so no "none" value reads it by accident.
+    /// </summary>
+    public const int NoFaction = int.MinValue;
+
     /// <summary>
     /// The entries in faction order.
     /// </summary>
@@ -207,15 +215,23 @@ public sealed class BountyLedger
     public int AmountFor(int faction) => Of(faction)?.Amount ?? 0;
 
     /// <summary>
-    /// The entry <paramref name="faction"/>'s bounties are kept under: its booking faction's (<see cref="CrimeFactions.BookingKey"/>), or null.
+    /// The entry <paramref name="faction"/>'s bounties are kept under (the game's <c>getActualBounty</c> <c>FUN_140854080</c> with a faction,
+    /// <b>Verified</b>): its booking key's (<see cref="CrimeFactions.BookingKey"/>), the null key's for a faction that books none; null for a
+    /// faction the relations do not know.
     /// </summary>
-    public BountyEntry? BookedFor(FactionRelations relations, int faction) =>
-        CrimeFactions.BookingKey(relations, faction) is var key and >= 0 ? Of(key) : null;
+    public BountyEntry? BookedFor(FactionRelations relations, int faction) => Of(CrimeFactions.BookingKey(relations, faction));
 
     /// <summary>
-    /// The bounty <paramref name="faction"/> sees on the character: its booking faction's entry (0: none).
+    /// The bounty <paramref name="faction"/> sees on the character: its booking key's entry (0: none).
     /// </summary>
     public int BookedAmount(FactionRelations relations, int faction) => BookedFor(relations, faction)?.Amount ?? 0;
+
+    /// <summary>
+    /// The bounty a looker of <paramref name="faction"/> perceives, before the caller's recently-wanted or down test (the game's
+    /// <c>getPercievedBounty</c> <c>FUN_140853fd0</c>, <b>Verified</b>): <see cref="BookedAmount"/>, but 0 under the null key.
+    /// </summary>
+    public int PerceivedAmount(FactionRelations relations, int faction) =>
+        BookedFor(relations, faction) is { Faction: not NoFaction } e ? e.Amount : 0;
 
     /// <summary>
     /// Any faction has a bounty on the character (the game's "has any bounty", which gives others permission to loot it).
@@ -399,8 +415,8 @@ public sealed record PutInCageOrder(IReadOnlyList<CharacterId> Carriers) : Order
 
 /// <summary>
 /// A bounty line for the HUD (selected characters only): who wants the character, how much, for what, and the hours left (infinity: never
-/// expires). <see cref="Local"/>: the local faction's (the cage owner's while imprisoned, else the town the character stands in;
-/// docs/game/ui-screens.md section 4).
+/// expires). <see cref="Local"/>: the entry under the local key (<see cref="CrimeSystem.LocalKey(World, int, System.Numerics.Vector3)"/>,
+/// docs/game/ui-screens.md section 4), the null key's too where that is local.
 /// </summary>
 public readonly record struct BountyLine(string Faction, int Amount, string Crimes, double HoursLeft, bool Local = false)
 {
@@ -596,8 +612,9 @@ public sealed class CrimeFactions
 
     /// <summary>
     /// The faction whose ledger entry <paramref name="f"/>'s bounties use (the game's <c>FUN_140851fb0</c> / <c>FUN_140852010</c>, economy.md 11.2,
-    /// <b>Verified</b>): its <c>legal system</c> when it has one, else itself when it books bounties, else -1 (no entry). The booking, the claims and
-    /// every bounty lookup by a faction go through it.
+    /// <b>Verified</b>): its <c>legal system</c> when it has one, else itself when it books bounties, else the null key
+    /// (<see cref="BountyLedger.NoFaction"/>); -1 for a faction the relations do not know. The booking, the claims and every bounty lookup by a
+    /// faction go through it.
     /// </summary>
     public int BookingOf(int f) => Relations.Contains(f) ? _booking[f] : -1;
 
@@ -609,7 +626,7 @@ public sealed class CrimeFactions
         if (!relations.Knows(f)) return -1;
         var data = relations.Record(f);
         int legal = data.LegalSystem is { } id ? relations.IndexOf(id) : -1;
-        return legal >= 0 ? legal : data.BooksBounties ? f : -1;
+        return legal >= 0 ? legal : data.BooksBounties ? f : BountyLedger.NoFaction;
     }
 
     /// <summary>

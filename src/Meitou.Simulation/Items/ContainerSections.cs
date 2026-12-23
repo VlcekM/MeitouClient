@@ -19,10 +19,10 @@ namespace Meitou.Simulation.Items;
 public sealed record ContainerSection(string Name, int Width, int Height);
 
 /// <summary>
-/// A move the player makes by hand into or out of a mod container's section (<see cref="IContainerSource.Refuses"/>): the tick, the container's
-/// key, the section, the item, the character that moves it (the inventory window's or the selected
-/// one), whether it goes in (<see cref="StorageUse.Put"/>) or comes out (<see cref="StorageUse.Take"/>), and the answer so far: the game's (null,
-/// the move is allowed), then each earlier source's.
+/// A move the player makes by hand into or out of a mod container's section or its main grid (<see cref="IContainerSource.Refuses"/>): the
+/// tick, the container's key, the section (the main grid: <see cref="ContainerSections.MainGrid"/>, with the grid's size), the item, the
+/// character that moves it (the inventory window's or the selected one), whether it goes in (<see cref="StorageUse.Put"/>) or comes out
+/// (<see cref="StorageUse.Take"/>), and the answer so far: the game's (null, the move is allowed), then each earlier source's.
 /// </summary>
 public readonly record struct ContainerSectionAsk(long Tick, string Site, ContainerSection Section, ItemInstance Item, CharacterId Actor,
     StorageUse Use, string? Refusal)
@@ -67,6 +67,24 @@ readonly record struct ContainerSpot(string Site, Locks.Fixture Fixture, Contain
 /// </summary>
 static class ContainerSections
 {
+    /// <summary>
+    /// The name an ask about a mod container's main grid carries for its section.
+    /// </summary>
+    internal const string MainGrid = "main";
+
+    /// <summary>
+    /// Why <paramref name="item"/> may not go into (<see cref="StorageUse.Put"/>) or come out of (<see cref="StorageUse.Take"/>) the main grid
+    /// of <paramref name="fixture"/>, the mod container <paramref name="site"/> names (<see cref="IContainerSource.Refuses"/>, posted unless
+    /// empty); null when it may, and for a container that is no mod's.
+    /// </summary>
+    internal static string? GridRefusal(World world, string? site, Locks.Fixture fixture, ItemInstance item, CharacterId actor, StorageUse use)
+    {
+        if (site is null || fixture.Contents is not { } grid || ContainerSources.Find(world, site) is null) return null;
+
+        var section = new ContainerSection(MainGrid, grid.Width, grid.Height);
+        return world.ContainerSectionRules.Refusal(world, new(world.Tick, site, section, item, actor, use, null));
+    }
+
     /// <summary>
     /// The sections the mod that has container <paramref name="site"/> declares for it, with the container; none for any other key.
     /// </summary>

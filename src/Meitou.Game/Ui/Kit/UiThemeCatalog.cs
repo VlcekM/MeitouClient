@@ -67,7 +67,7 @@ public sealed class UiThemeCatalog
             ? found
             : _byId[DefaultId];
 
-        float rust = Math.Clamp(rustOpacity, 0.25f, 0.90f);
+        float rust = Math.Clamp(rustOpacity, 0f, 0.90f);
         float plate = Math.Clamp(plateOpacity, 0.50f, 1.00f);
         var key = (entry.Id, rust, plate, paperInk, _version);
         if (_resolvedCache is not null && _resolvedKey == key) return _resolvedCache;
@@ -190,7 +190,7 @@ public sealed class UiThemeCatalog
         }
 
         if (root.TryGetProperty("rustOpacity", out var ro) && ro.ValueKind == JsonValueKind.Number)
-            t.RustOpacity = Math.Clamp(ro.GetSingle(), 0.25f, 0.90f);
+            t.RustOpacity = Math.Clamp(ro.GetSingle(), 0f, 0.90f);
         if (root.TryGetProperty("plateOpacity", out var po) && po.ValueKind == JsonValueKind.Number)
             t.PlateOpacity = Math.Clamp(po.GetSingle(), 0.50f, 1.00f);
 

@@ -68,6 +68,11 @@ public static class Enhancements
     public const float MeitouHazeStrength = 0.93f;
 
     /// <summary>
+    /// The Meitou <c>volhaze</c> switch's default day and night strength multipliers on the volumetric haze's near dust and sun glow.
+    /// </summary>
+    public const float MeitouVolumetricHazeDayStrength = 0.2f, MeitouVolumetricHazeNightStrength = 1f;
+
+    /// <summary>
     /// The Meitou <c>planetshine</c> switch's strength: a multiple of the physical value (<see cref="Meitou.Data.World.Planetshine"/>; the Tab slider
     /// moves it). The physical light is a hundredth of a percent to a fifth of a percent of the game's noon sun, against a game night ambient that is
     /// a quarter of the noon sun's: 60 brings the planet's light on a face turned to it to about the ambient's level at the brightest part of the
@@ -129,6 +134,19 @@ public static class Enhancements
         .. InteriorSwitches(interiorGi, setInteriorGi, characterLod, setCharacterLod, skin, setSkin, interiorLamps, setInteriorLamps, icons, setIcons),
         .. SurfaceSwitches(blood, setBlood, bloodSurfaces, setBloodSurfaces, footprints, setFootprints),
         .. EffectSwitches(post, tracers, setTracers, chars2, setChars2),
+    ];
+
+    /// <summary>
+    /// The optional volumetric haze switch, off by default, appended to <see cref="Create"/>'s list by its callers (last, so the keys before it stay).
+    /// </summary>
+    internal static Enhancement[] HazeSwitches(Func<bool> volumetricHaze, Action<bool> setVolumetricHaze) =>
+    [
+        new("volhaze", WorldFrame.VolumetricHazeSwitch, "off", "on",
+            volumetricHaze, setVolumetricHaze,
+            "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view "
+                + "as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the "
+                + "game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)",
+            optional: true),
     ];
 
     /// <summary>
@@ -348,11 +366,17 @@ public static class Enhancements
                 + "and leave a few fading prints on the terrain (docs/game/blood-decals.md \"Bloody footprints\")"),
         // The ground relief's settings are static (GroundRelief), so these two need no delegates. The labels are the saved keys of the on/off toggles
         // they replace.
-        new("parallax", "Ground parallax", "off", "relief march",
+        new("parallax", WorldFrame.GroundParallaxSwitch, "off", "relief march",
             () => GroundRelief.ParallaxActive, v => GroundRelief.ParallaxActive = v,
             "the game's ground is flat, its normal maps only shading it; "
                 + "Meitou marches the view ray through a height made from each layer's normal map near the eye, "
                 + "and toward the sun for a self-shadow (docs/render-terrain.md \"Ground relief\")"),
+        new("normalframe", "Ground normal maps", "as shipped", "mirrored maps fixed",
+            () => NormalFrame.Fix, v => NormalFrame.Fix = v,
+            "the game lights some ground normal maps, such as the sand's, mirrored, "
+                + "because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; "
+                + "Meitou finds those maps by whether their slopes form a surface in the game's frame "
+                + "and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"),
         new("displace", "Ground displacement (tessellation)", "off", "tessellated",
             () => GroundRelief.DisplaceActive, v => GroundRelief.DisplaceActive = v,
             "the game's ground is its height map's mesh; "
@@ -399,6 +423,10 @@ public static class Enhancements
                 + "resolution, with no noise, on characters too (armour plates, straps, feet on the ground). Off by default: what the screen does "
                 + "not show casts nothing; for the cascades, the Traced sun shadows hold theirs",
             optional: true),
+        new("movers", "Moving shadows", "off", "on",
+            () => Shadows.ShadowPass.MoverPatch, v => Shadows.ShadowPass.MoverPatch = v,
+            "Meitou keeps its far shadow cascades from frame to frame, so a fast character or object stood in the shadow it cast a few frames "
+                + "before and flickered dark; with this, what moves is drawn into them again whenever it moved (docs/render-shadows.md \"Movers\")"),
         new("gihybrid", "Hybrid GI", "off", "on",
             () => post.GiHybrid, v => post.GiHybrid = v,
             "the probes' grid leaves many probes inside walls, where they only go dark; Meitou moves them out of the geometry, lets the clouds "
@@ -423,6 +451,24 @@ public static class Enhancements
                 + "scene's depth behind the surface, and the posed bodies of the characters and animals in the water near the camera push a "
                 + "simulated surface: legs raise bow waves and ripples that spread, slow in the shallows, stop at the shore and leave a wake with "
                 + "foam behind (Vulkan; needs the depth the refraction copies; docs/render-water.md \"Contact foam, wakes and ripples\")"),
+        new("watershadows", "Water surface shadows", "off", "on",
+            () => WaterFeatures.SurfaceShadows, v => WaterFeatures.SurfaceShadows = v,
+            "Cast sun and cloud shadows onto the water surface, glint and caustics."),
+        new("waterpbr", "Physical water shading", "off", "on",
+            () => WaterFeatures.PhysicalShading, v => WaterFeatures.PhysicalShading = v,
+            "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."),
+        new("waterclouds", "Clouds in water reflections", "off", "on",
+            () => WaterFeatures.CloudReflections, v => WaterFeatures.CloudReflections = v,
+            "Include volumetric clouds and weather fog in the reflected sky."),
+        new("watercaustics", "Optical wave caustics", "off", "on",
+            () => WaterFeatures.OpticalCaustics, v => WaterFeatures.OpticalCaustics = v,
+            "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."),
+        new("waterscum", "Water algae and scum", "off", "on",
+            () => WaterFeatures.Scum, v => WaterFeatures.Scum = v,
+            "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."),
+        new("underwater", "Underwater view", "off", "on",
+            () => WaterFeatures.Underwater, v => WaterFeatures.Underwater = v,
+            "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."),
         new("objmetal", "Metal on buildings", "off", "metal textures",
             () => Objects.MetalTextures.Enabled, v => Objects.MetalTextures.Enabled = v,
             "the game's buildings are matte unless a material names a metalness map, and few do; Meitou treats the textures of plate, tank and "
@@ -450,6 +496,27 @@ public static class Enhancements
             "the game lights every bump of a normal map as if nothing stood between it and the sun, so ground and walls the sun only grazes break "
                 + "into bright and black patches, and bumps stay lit on a surface facing away; Meitou fades the normal map out of the sun's light "
                 + "as the sun nears the surface's own plane (from 24 degrees down to 6), where the bumps would shadow each other"),
+        new("pbrspec", "PBR highlights", "the game's", "normalised",
+            () => Sky.LightModel.NormalisedSpecular, v => Sky.LightModel.NormalisedSpecular = v,
+            "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term "
+                + "leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps "
+                + "as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"),
+        new("groundblend", "Ground blend", "off", "blended",
+            () => GroundBandShaders.Enabled, v => GroundBandShaders.Enabled = v,
+            "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou "
+                + "drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it "
+                + "as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"),
+        new("linear", "Linear lighting", "the game's", "linear",
+            () => Sky.LightModel.Linear, v => Sky.LightModel.Linear = v,
+            "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or "
+                + "fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum "
+                + "encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; "
+                + "docs/render-lights.md \"Linear lighting\")"),
+        new("grasslight", "Light through grass", "solid", "light passes",
+            () => Gi.GrassTransmission.Enabled, v => Gi.GrassTransmission.Enabled = v,
+            "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's "
+                + "sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades "
+                + "(docs/render-shadows.md \"Grass coverage\")"),
         new("dof", "Depth of field", "off", "thin lens",
             () => post.DepthOfField, v => post.DepthOfField = v,
             "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number "
@@ -508,6 +575,16 @@ public static class Enhancements
             "the game's ceiling lamps, spotlights and searchlights are a pale yellow with more green than red, which reads as a sickly "
                 + "yellow-green on walls and skin; Meitou draws such lamps a warm yellow, halfway to the game's own torch colour and as bright as they were; "
                 + "torches, fires and the blue-green street lamps stay as they are (docs/render-lights.md)"),
+        new("closedinteriors", "People in closed buildings", "shown", "hidden",
+            () => Objects.ClosedBuildings.HideInside, v => Objects.ClosedBuildings.HideInside = v,
+            "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; "
+                + "Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; "
+                + "they live on as before (docs/render-objects.md)"),
+        new("dayfires", "Fires by day", "night only", "day and night",
+            () => Objects.DayFires.Enabled, v => Objects.DayFires.Enabled = v,
+            "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just "
+                + "before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only "
+                + "(docs/render-lights.md)"),
         new("glass", "Glass bottles", "solid", "see-through",
             () => Objects.GlassBottles.Enabled, v => Objects.GlassBottles.Enabled = v,
             "the game draws its sake and rum bottles solid; Meitou draws them as glass: the scene behind bent and tinted through the walls, "
@@ -524,6 +601,15 @@ public static class Enhancements
                 + "shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; "
                 + "the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")",
             optional: true),
+        new("ik", "Full-body IK", "off", "terrain alignment",
+            () => Characters.CharacterIk.Enabled, v => Characters.CharacterIk.Enabled = v,
+            "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, "
+                + "legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; "
+                + "docs/character-renderer.md \"Full-body IK and terrain alignment\")"),
+        new("grassbend", "Interactive grass", "off", "bends under bodies",
+            () => Foliage.GrassBend.Enabled, v => Foliage.GrassBend.Enabled = v,
+            "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby "
+                + "characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"),
     ];
 
     #endregion

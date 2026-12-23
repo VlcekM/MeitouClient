@@ -2,10 +2,12 @@
 
 ## Reports service
 
-`services/Meitou.Reports` (ASP.NET minimal API, PostgreSQL), image `ghcr.io/vlcekm/meitou-reports` from `reports-image.yml`, runs on
+`services/Meitou.Services` (ASP.NET minimal API, PostgreSQL), image `ghcr.io/vlcekm/meitou-reports` from `services-image.yml`, runs on
 Cloudovna (stack `meitou-reports`, database `meitou-reports db`; redeployed by the `REPORTS_REDEPLOY_WEBHOOK_URL` secret). Published
-Native AOT on the chiseled `runtime-deps` image: Npgsql (slim builder) is the only package; JSON goes through the `ReportsJson`
-source-generated context (add new wire types there). It serves the game's feedback button (below), the launcher's benchmarks (below) and
+Native AOT on the chiseled `runtime-deps` image: Npgsql (slim builder) is the only package; JSON goes through the `ServicesJson`
+source-generated context (add new wire types there). It serves the game's feedback button (below), the launcher's benchmarks (below), the
+public server list ([replication](replication.md#server-list); `Servers.cs`, kept in memory, with the game's own `Meitou.Core/Online/Server*.cs`
+linked into the project and copied by the Dockerfile) and
 `GET /latest`: `{release, any}`, the newest full game release's version and the newest of any kind (nightlies included), no `v`.
 GitHub's releases (`v*` tags, every page up to 1000, with the GitHub App's or `GITHUB_TOKEN`'s token when set) are read at most every
 10 minutes.
@@ -24,8 +26,12 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
   game version in both, and `game.version` equal to `target`, which must be a benchmark target. The runs are stored as they came (`data` = `{runs: [...]}`; jsonb reorders keys), the
   machine with its texts cut. The sender is the salted HMAC of `install:<installId>`, never served; it keeps at most 2 sessions per
   target, scenario, tier, version and platform (a third deletes its oldest). 20 posts per IP per 10 minutes.
-- `GET /bench/data` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, fingerprint, legacy, data}]}`, newest
-  first, cached 60 s (a write clears it).
+- `GET /bench/data` → `{sessions: [{id, at, handle, machine, platform, scenario, target, tier, version, legacy, data}]}`, newest
+  first, cached 60 s (a write clears it; one request rebuilds it, the rest wait). Cut to what the page draws (`BenchFeed`, row by row): a
+  run keeps `scenario`, `startedAt`, `resolution`, `game`, `hardware` and each group's own values; a legacy row drops its `cpu_*_ms` and
+  `gpu_*_ms` stage columns: served whole, the 36 MB answer ran the 512 MB service out of memory.
+- `GET /bench/session/{id}` → `{id, data}`, one session's stored `data` whole (stage timings included), `404` when there is none; cached
+  an hour. The page fetches it when a chart dot is clicked.
 - `GET /bench/targets` → `{targets: [{tag, version, kind, publishedAt}]}`, newest first: every full release (`release`) and every nightly
   whose notes start with `Daily build` (`daily`, the 17:00 UTC run of nightly.yml); `503 {error}` while GitHub was never read. The benchmarks
   page hides sessions on other builds (off target) until its Builds toggle is set to All builds; legacy kit commits are always shown.
@@ -33,8 +39,10 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
   benchmark version and its first build (`since`, compared by publish time; a range whose build is not yet published holds nothing); a performance regression or optimisation, or a new benchmark
   version, gets a new item. A range's builds are drawn together, a dot per machine, platform and build at an X from a hash of the machine
   id, the same in every scenario, tier and segment. The fingerprint is stored but not shown. Its machine table filters, pages 20 rows and draws only the checked rows when any are.
-- Both GETs send `Access-Control-Allow-Origin` for `https://meitou.kenshi.wiki` and `http://localhost:4321` (`Vary: Origin`).
-- Admin `POST /admin/bench/legacy` `{sessions: [...]}` (as `/bench/data` lists them, the id ignored; at most 64 MB) replaces every
+  A click on a dot opens that session in a dialog: both runs' metrics, the selected group's stage times of run 2 or run 1 (CPU and GPU
+  p50/p99, costliest first, the stages that took no time left out; the old kit's `cpu_<stage>_p50_ms` columns alike) and the machine.
+- The GETs send `Access-Control-Allow-Origin` for `https://meitou.kenshi.wiki` and `http://localhost:4321` (`Vary: Origin`).
+- Admin `POST /admin/bench/legacy` `{sessions: [...]}` (the `/bench/data` fields plus `fingerprint`, `data` whole; the id ignored; at most 64 MB) replaces every
   legacy session in one transaction → `{imported}`. `meitou-tools bench-import [--commit 1e317e343~1] (--url <service> --token <admin>
   | --dry)`, run in the repo, builds them from the old Python kit's files in git history: one session per machine, 8-digit commit
   (the target) and scenario (`play` or `bases`, from the rows' segments), tier `baseline`, version 0, fingerprint `""`, `at` the first run's local date and time taken as UTC, the
@@ -43,36 +51,76 @@ legacy, data jsonb, summary). A session is one scenario at one tier benchmarked 
 
 ## Feedback
 
-The game's FEEDBACK button (top right in both UI modes, title included; shifted left of the character editor's right-hand panel while the editor is open so it stays clear of the Hair tab button; the Interface setting "Feedback button" (`UserConfig.FeedbackButton`,
+The game's FEEDBACK button (top right in both UI modes, title included, drawn over the Esc menu, its dimming and every dialog;
+shifted left of the character editor's right-hand panel while the editor is open so it stays clear of the Hair tab button; the Interface
+setting "Feedback button" (`UserConfig.FeedbackButton`,
 default on) hides it during play except with the Esc menu open; `FeedbackPanel`, `FeedbackCapture`,
-`FeedbackSender.cs`) opens a modal form: title (required, 100 chars), text (5000), and ticks for a screenshot, a navmesh screenshot, a save, log.txt (it
-shows folder names; on by default), the action and dialogue logs (log_actions.txt and log_dialogue.txt, [simulation](simulation.md#action-log);
-on by default), and the player's Discord name (64 chars, ticked by default). The ticks and the name are kept in meitou.user.json
-(`feedback`) and saved on each send. The screenshot is the frame after the press, drawn without the game menu and what it opens, the form, the settings
-panel, debug overlays and pointer; PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (only
-in a game, not on a multiplayer client, whose world is the server's; the rest of the report sends from a client as from a game), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs ticked go as the
+`FeedbackSender.cs`) opens a modal form: title (required, 100 chars), text (5000), the report's kind (Bug, Feature request or Other, one of the
+three required: Send stays off until one is chosen, chosen anew for each report), ticks for a screenshot, a navmesh screenshot and a save, and the
+player's Discord name and GitHub account (64 chars each, each ticked by default). log.txt and the action and dialogue logs (log_actions.txt and
+log_dialogue.txt, [simulation](simulation.md#action-log)) always go along, those that exist. A red note above the status warns when neither a
+Discord name nor a GitHub account will be sent (the report may be closed if the player cannot be asked about it), and when 100 mods or more
+are active (`FeedbackPanel.ManyMods`) that the player should check none of them causes it. The mods active are counted when the form opens
+(`FeedbackCapture.LoadedMods`): the loaded data files beside the core ones (`LoadOrder.BaseFiles`; `GameDatabase.Files`, read from memory) and the loaded code mods whose `.mod` file is not among them. Sending a Bug with any mod
+active first asks "Mods active" (a mod may cause it; check whether it also happens without mods): "Send anyway" sends, "Go back" returns to
+the form as it was (text, kind, ticks and the screenshot kept); a Feature request or Other is never asked, nor a bug without mods. Each question
+(this one and the newer version's, below, asked first) is asked once until the form is opened again. The ticks, the name and the account are kept
+in meitou.user.json (`feedback`) and saved on each send. The form is one layout in both UI styles; the logs line wraps over two lines, and
+`FeedbackFormFit` measures the arranged form each frame as the painter draws it: a one-line label or button caption wider than its box widens
+the window, a wrapped text taller than its box widens it too and, once the window is as wide as the viewport less 24 px, makes it taller. The
+size only grows, is kept for that viewport and interface scale, and starts again from the layout's (0.36 × 0.84 of the screen) when the form
+opens (Meitou's choice, as `MessageBoxFit` for the message box). **Observed** (the Faithful form's pictures at 1920 × 1080 and 1280 × 720 in English,
+German and Russian, the Meitou form's in German): the logs line does not fit on one line of the window in any of them.
+In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer, and the save is the server's: once the
+report has its upload token and the other attachments are up, the game asks the server with the host request `FeedbackSave` (the token as its
+text; `ReplicaConnection.AskHost`). Any seated player may ask, at most once a minute (`HubSettings.FeedbackSaveInterval`); the server
+(`ServerHostActions.FeedbackSave`, one at a time, refused as `Busy` while a save or load is under way or asked for) writes a feedback save on its
+next loop frame (`GameSaves.FeedbackSaveRequested`), zips it and uploads it to the report itself (`FeedbackSender.SendServerSave`), then answers
+`Ok`, or `Failed`, `TooLarge` (over 95 MB zipped) or `Busy`. A feedback save names no player: every player id in it (the clans' bindings and
+roles, the squads' control lists), which on a server is the player's identity, is written as `player-1`, `player-2` and so on, the same id the
+same name (`SaveIdentities.Hide`). A server started with `--no-feedback-saves`
+answers `Off`, and its world rules say so (`WorldRules.NoFeedbackSaves`), so the form greys the save tick ("not on this server") before sending.
+The form waits for the answer as long as the server's upload may take and a few minutes more, less if the connection ends, and opens the issue
+only after `Ok`; any other answer stops the send with a message to untick the save. The screenshot is the frame after the press, drawn without the game menu and what it opens, the form, the settings
+panel, debug overlays and pointer (the classic screens and Meitou UI's own windows alike ask `FeedbackPanel.HiddenInShot`); PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (in multiplayer by the server, above), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs go as the
 service's one log attachment, gzipped: a single file as it is, several one after another, each after a `======== <file> ========` line
-(each is kept under 10 MiB, `GameLog`). The logs are written with the player's home folder (`Environment.SpecialFolder.UserProfile`)
-shown with its last part, the user name, as `<username>` (`C:\Users\<username>`, either slash, any case; `UserName`), since players share the
+(each is kept under 10 MiB, `GameLog`; [`MEITOU_LOG_CAP_MB`](launch-options.md#environment-variables)). The logs are written with the player's home folder (`Environment.SpecialFolder.UserProfile`)
+shown with its last part, the user name, as `<username>` (`C:\Users\<username>`, either slash, any case; `UserName`), and the legacy automatic
+multiplayer name (`player-` and the user name) as `player-<username>`, since players share the
 files by hand too; lines an older game wrote are rewritten so when the log opens, and the sent copy is hidden the same way.
+What is uploaded also hides the save names the player chose (`SaveNames`, the one step for the logs, the `meitou.user.json` copy and the form's
+title and body; the files on disk keep them). Each part of a save path under a save root (Meitou's `save`, the install's `save`, the original's
+per-user ones; `SaveModList.Roots`), the last part of the save folders the run used outside them (the loaded save, `continueSave`), `--load`'s
+folder as typed, and the save named by the lines of earlier versions that printed a bare name (`continue`, the main menu scene's save) are
+written `<save-1a2b3c4d>`: the first 4 bytes in hex of an HMAC-SHA-256 of the upper-cased name under a key made for each report, so one save
+reads the same in every line of a report and differs between reports, and a common name can't be looked up from its hash. A slot or playthrough
+folder on disk is matched whole (names hold spaces), ending where a separator, a character no name holds, a closing quote, bracket, comma or
+full stop, or a space before ` (` or ` --` follows; after a slot the rest is the save's own files and stays, after a playthrough folder the path
+goes on. A path not on disk is hidden part by part up to the first character no save name holds but a separator (`: * ? " < > |`) or the line
+end, less closing spaces and punctuation, so it fails closed and may take following text with it. Names the game chooses stay readable:
+`quicksave`, `autosave` and a number (`QuickSave.IsGameNamed`), and a hosted game's `Hosted game <time>` in the language the game runs in
+(`HostedServerStop.HostedNameTest`); the game proposes no name for a new game's first save. The log lines that name a save print its folder.
+The attached save needs no change: it is written to `feedback-<time>` in a temporary folder and zipped as `save.zip` with that folder, never
+under the player's name; its content is sent as it is. The reports service stores the files as they come and parses none of them.
 Opening the form also asks the service's `GET /latest` for the newest game versions (`LatestRelease.cs`, the answer reused for 15
 minutes; the service reads GitHub's releases at most every 10 minutes, so players never meet GitHub's rate limit); a nightly compares with
 the newest release of any kind, a release with the newest full release (SemVer, `CodeModVersion`). When a
 newer one is out, the form says so in red and Send first asks the player to update and check there ("Send anyway" sends); offline, rate-limited or
-an untagged build, nothing is shown. The navmesh screenshot (off by default, in a game only) is made when Send is pressed: Meitou's debug view (`DebugOverlays`) is switched on, the navmesh of the zones round the camera (ring 1) loads, and once the view is built one more frame is kept like the screenshot (form hidden), then the view goes back; it gives up after 10-30 s and the report goes without it. The camera's location (target, eye, yaw, pitch, boom, as text) is always sent from a game and shown as a "Camera:" line in the issue; outside a game there is none. **Observed** (built, not yet run against the live service). Also sent: `BuildVersion` tag and commit, platform (as the launcher), session mode (`singleplayer`, `multiplayer-host`, `multiplayer-client` or `title`), the load order's data files with each one's Steam workshop item id (`WorkshopItem.IdOf`: a workshop mod's folder name, else the `id` of a local mod's `_<name>.info`; none for the core files and mods never uploaded), which the issue's load order links to the item's workshop page; when every link would pass GitHub's 65,536-character issue limit, only the first entries that fit are linked and the issue links `GET /feedback/{token}/load-order.html`, the whole load order with every link (HTML, `Content-Security-Policy: default-src 'none'`).
+an untagged build, nothing is shown. The navmesh screenshot (off by default, in a game only) is made when Send is pressed: Meitou's debug view (`DebugOverlays`) is switched on, the navmesh of the zones round the camera (ring 1) loads, and once the view is built one more frame is kept like the screenshot (form hidden), then the view goes back; it gives up after 10-30 s and the report goes without it. The camera's location (target, eye, yaw, pitch, boom, as text) is always sent from a game and shown as a "Camera:" line in the issue; outside a game there is none. **Observed** (built, not yet run against the live service). Also sent: `BuildVersion` tag and commit, platform (as the launcher), session mode (`singleplayer`, `multiplayer-host`, `multiplayer-client` or `title`), the player's `meitou.user.json` settings (`UserConfig.FeedbackJson`: `multiplayer` and `feedback` omitted, user folder and save names hidden via `SaveNames`), the load order's data files with each one's Steam workshop item id (`WorkshopItem.IdOf`: a workshop mod's folder name, else the `id` of a local mod's `_<name>.info`; none for the core files and mods never uploaded), which the issue's load order links to the item's workshop page; when every link would pass GitHub's 65,536-character issue limit, only the first entries that fit are linked and the issue links `GET /feedback/{token}/load-order.html`, the whole load order with every link (HTML, `Content-Security-Policy: default-src 'none'`).
 
-Service side (`Feedback.cs`, table `feedback`): `POST /feedback` (JSON form, which attachments follow) returns a 32-hex token; each
-attachment is `PUT /feedback/{token}/{screenshot|navmesh|save|log}` with the raw body (save at most 95,000,000 bytes, others 16 MiB: Cloudflare
-takes 100 MB a request); `POST /feedback/{token}/send` opens the issue on `GITHUB_REPO` labelled `feedback` (the session mode and Discord name, when sent, in its details table) (@ in the player's text gets a zero-width space) and returns `{number, url}`, again on a repeat. Files live in
-`FEEDBACK_DIR/{token}/` and are public at `GET /feedback/{token}/{screenshot.png|navmesh.png|save.zip|log.txt}` (the log stored gzipped, served with
+Service side (`Feedback.cs`, `DiscordSuggestions.cs`, table `feedback`): `POST /feedback` (JSON form, which attachments follow) returns a 32-hex token; each
+attachment is `PUT /feedback/{token}/{screenshot|navmesh|save|log|settings}` with the raw body (save at most 95,000,000 bytes, settings 1 MiB, others 16 MiB: Cloudflare
+takes 100 MB a request); `POST /feedback/{token}/send` posts `feature` reports as a forum thread in Discord `#suggestions` via the Tinfist bot (title as the thread name, body chunked across replies when over 1,950 chars with mentions defused and `allowed_mentions.parse: []`, details embed with Discord/GitHub contact, version/platform/mode and the screenshot when attached, skipping save/logs/load order/settings; stored with `issue = 0` and returned as `{number: 0, url, destination: "discord"}` so older clients keep reading an integer and copying the link), and opens all other kinds on `GITHUB_REPO`, labelled `creator difficult to contact` when neither a Discord name nor a GitHub account was sent, with the issue type of the form's `kind` (`bug` Bug, `other` Task; none for an older game's form, and when GitHub refuses the type the issue is opened again without it) (the session mode, Discord name and GitHub account, when sent, in its details table; the account links its profile when it has the form of a GitHub user name, never as an @mention) (@ in the player's text gets a zero-width space) and returns `{number, url, destination: "github"}`, again on a repeat. Files live in
+`FEEDBACK_DIR/{token}/` and are public at `GET /feedback/{token}/{screenshot.png|navmesh.png|save.zip|log.txt|meitou.user.json}` (the log stored gzipped, served with
 `Content-Encoding: gzip`), kept forever; admin `DELETE /feedback/{token}` removes one. Limits: 20 forms per reporter (the salted IP hash)
 per day, 60 requests per IP per 10 minutes; forms never sent are deleted after a day. Env: `GITHUB_APP_ID` and
 `GITHUB_APP_PRIVATE_KEY` (PEM; `\n` escapes allowed) of the GitHub App "Sane Cat-Lon" (Issues read/write, installed on the repo), so issues are
 authored by its bot (`GithubAuth.cs`: JWT → installation token, cached for its hour); else `GITHUB_TOKEN` (fine-grained, Issues read/write;
-issues then show its owner); with neither, sends are refused. `FEEDBACK_DIR` (default `/data/feedback`, a persistent volume: the image creates it
+issues then show its owner); with neither, GitHub sends are refused. Discord feature requests use `DISCORD_BOT_TOKEN` (Tinfist bot; without it, feature sends are refused), `DISCORD_SUGGESTIONS_CHANNEL` (default `1564766188372762685`, `#suggestions`) and `DISCORD_SUGGESTIONS_TAG` (default `1564768378126868620`, `Miscellaneous`, since `#suggestions` has `REQUIRE_TAG`; `"none"` omits tags). `FEEDBACK_DIR` (default `/data/feedback`, a persistent volume: the image creates it
 owned by the app user), `PUBLIC_URL` (the links' base, default the Cloudovna address).
 
-A crash .NET cannot catch (a native access violation, a stack overflow, a fail-fast) cuts log.txt off with no line. On Windows the next
+A crash .NET cannot catch (a native access violation, a stack overflow, a fail-fast) cuts log.txt off with no line. The lines before it are in the file (each is handed to the system at once; only a power cut or a
+system crash can lose the last 250 ms, `GameLog.FlushGapMs`). On Windows the next
 start (`PreviousCrash`, after the log's header) reads the Application event log's Windows Error Reporting record (Application Error 1000) and the
 .NET Runtime's (1023, 1025, 1026) of this executable since the previous run's header into `crash` lines: the exception code, the faulting module,
 its version and offset, and the runtime's text. A crashed run's own lines therefore end abruptly, and its cause is in the next run's start (#1619).
@@ -88,12 +136,17 @@ the reporter's workshop items) to run under the reporter's mods instead of the i
 
 ## GitHub automation
 
-- `.github/labels.json` (kept by hand): `bug`, `parity`, `feedback` and the `area:<id>` labels, each described in one line.
-  `issue-labels.yml` syncs it to GitHub on push (labels missing from the file are left alone, not deleted).
-- New issues: `issue-labels.yml` runs `.github/scripts/label-issue.mjs`, where Claude Haiku 5.5 (`claude-haiku-5-5`, effort low,
-  structured output) reads the title and text and picks one `area:` label from `labels.json`, or none. An issue that already has an
-  area is skipped; a refusal (Haiku has no server-side fallback) leaves it unlabelled. Feedback issues, opened by the GitHub App,
-  are labelled too. Needs the `ANTHROPIC_API_KEY` secret (skipped without it). Run by hand with `issues` (space-separated
-  numbers) to label older issues.
+- `.github/labels.json` (kept by hand): `bug`, `parity`, `multiplayer`, `possible duplicate` and the area labels (marked `area`),
+  each described in one line. `issue-labels.yml` syncs it to GitHub on push (labels missing from the file are left alone, not deleted;
+  a rename is done on GitHub first, or the sync makes a second label). Feedback issues are told apart by their `Feedback:` title.
+- New issues: `issue-labels.yml` runs `.github/scripts/label-issue.mjs` with Claude Haiku 5.5 (`claude-haiku-5-5`, structured output).
+  One call (effort medium) picks the area (none when nothing fits; an issue with an area keeps it) and whether `bug`, `parity` (the reporter
+  says the original differs) and `multiplayer` (playing together, not just sent from a multiplayer session) fit; labels are only added.
+  Then, unless it reports nothing (no area, not a bug: thanks, praise), the repeat check: a shortlist (effort medium) from the titles and the reporter's first words of every open issue and every issue
+  updated in the last 90 days, and a verdict (effort high, told a wrong flag costs more than a missed one) over the shortlisted issues'
+  text; only a shortlisted number counts. A repeat gets `possible duplicate` and
+  one comment, `Possible duplicate of #N.`; an issue already labelled so is not checked again. A refusal (Haiku has no server-side
+  fallback) skips that step. Feedback issues, opened by the GitHub App, are labelled too. Needs the `ANTHROPIC_API_KEY` secret (skipped
+  without it). Run by hand with `issues` (space-separated numbers) to label older issues, `dry_run` to only print the changes.
 - `.github/ISSUE_TEMPLATE/bug.yml`: the bug form (version, platform, copy, mods, what happened, the original, steps, log.txt).
 - `site-check.yml`: builds `site/` on pull requests.

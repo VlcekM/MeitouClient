@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Objects;
@@ -114,8 +115,9 @@ public sealed class BuildMenu(IReadOnlyList<BuildingBuildData> catalog)
 /// the town gives none; <paramref name="PublicDay"/> / <paramref name="PublicNight"/> are the state's flags; <paramref name="Turret"/> marks a town's
 /// turret building (<c>TownBuilding.Turret</c>); <paramref name="Pieces"/> are the furniture standing in it that a click selects
 /// (<c>TownBuilding.Pieces</c>), none once it is bought or ruined; <paramref name="Machine"/> marks a town's building whose record is a machine
-/// its workers operate (a farm, a mine, a refinery: <c>ProductionSystem.TownWork</c>). The name, type, town and owner are as the mods' text sources
-/// show them (display only).
+/// characters operate or that runs alone (a farm, a mine, a refinery, a bench, a generator: <c>ProductionSystem.TownWork</c>) or one worked by hand
+/// that makes nothing (<see cref="Data.Gameplay.Construction.MachineData.IsProductlessInTown"/>). The name, type, town and owner are as the mods'
+/// text sources show them (display only).
 /// </summary>
 public sealed record WorldBuildingInfo(
     string Name,
@@ -127,7 +129,13 @@ public sealed record WorldBuildingInfo(
     bool Destroyed = false,
     bool Turret = false,
     IReadOnlyList<Data.World.TownPiece>? Pieces = null,
-    bool Machine = false);
+    bool Machine = false)
+{
+    /// <summary>
+    /// Whether this placed town building is a corpse disposal (BUILDING_FUNCTIONALITY <c>function</c> 11, e.g. a Corpse Furnace).
+    /// </summary>
+    public bool CorpseDisposal { get; init; }
+}
 
 /// <summary>
 /// What the game interface needs from the host to run build mode: the catalog, names, the parts of a building, the placement services and the ghost
@@ -157,6 +165,16 @@ public sealed class BuildServices
     /// </summary>
     public required Func<string, IReadOnlyList<PlacedMesh>> Parts { get; init; }
     /// <summary>
+    /// Optional lookup for a BUILDING's parts laid out at the origin using the random part pick for a world position (null: falls back to
+    /// <see cref="Parts"/>).
+    /// </summary>
+    public Func<string, Vector3, IReadOnlyList<PlacedMesh>>? PartsAtPosition { get; init; }
+    /// <summary>
+    /// A BUILDING's parts laid out at the origin with no rotation, seeded from <paramref name="position"/>'s X and Z when the building has random
+    /// part choices so a placement ghost matches what will be built there.
+    /// </summary>
+    public IReadOnlyList<PlacedMesh> PartsAt(string id, Vector3 position) => PartsAtPosition is { } at ? at(id, position) : Parts(id);
+    /// <summary>
     /// A BUILDING's usage node markers laid out at the origin with no rotation (<see cref="UseNodeMarkerLayout"/>; the same list for the same
     /// record).
     /// </summary>
@@ -181,6 +199,15 @@ public sealed class BuildServices
     /// What the panel shows of a level-data building: its name, type, town, owner faction and public flags.
     /// </summary>
     public Func<BuildingPlacement, WorldBuildingInfo> WorldInfo { get; init; } = p => new(p.BuildingId, null, null, null);
+    /// <summary>
+    /// Of the furniture a click selects in a level building (<see cref="WorldBuildingInfo.Pieces"/>), the machines and corpse disposals; the same
+    /// list for the same town buildings, so the pointer asks it every frame.
+    /// </summary>
+    public Func<BuildingPlacement, IReadOnlyList<TownPiece>> MachinePieces { get; init; } = _ => [];
+    /// <summary>
+    /// Whether a container is also a town's machine characters operate (a research bench): a town building or a layout object of one.
+    /// </summary>
+    public Func<Simulation.Locks.ContainerSpot, bool> IsTownBench { get; init; } = _ => false;
     /// <summary>
     /// Hands the renderer the ghosts to draw this frame (empty: none).
     /// </summary>

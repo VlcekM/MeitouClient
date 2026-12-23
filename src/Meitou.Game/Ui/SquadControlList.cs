@@ -74,8 +74,11 @@ sealed class SquadControlList(PlayerInterface player)
     /// </summary>
     public void AddBox(List<UiControl> controls, SquadView squad, UiRect box, UiRect clip)
     {
-        var others = ClanSection.ControlMembers(player.Session.CurrentSnapshot);
-        if (others.Count == 0) return;
+        var snapshot = player.Session.CurrentSnapshot;
+        if (!ClanSection.OwnsFaction(snapshot)) return;
+
+        var others = ClanSection.ControlMembers(snapshot);
+        if (others.Count == 0 && squad.OfflineControllers == 0) return;
 
         string id = squad.Id.ToString(CultureInfo.InvariantCulture);
         controls.Add(SquadShapeControls.Button($"squad-{id}-control", SquadShapeControls.Part(box, ButtonShare), Loc.Tr("CONTROL"),
@@ -115,6 +118,13 @@ sealed class SquadControlList(PlayerInterface player)
         if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seat)) return;
         if (player.Session.CurrentSnapshot.PlayerSquads.FirstOrDefault(s => s.Id == squad) is not { } view) return;
 
+        if (seat == SquadControlCommand.OfflineMembers)
+        {
+            if (view.OfflineControllers > 0)
+                player.Say(new SquadControlCommand(squad, SquadControlCommand.OfflineMembers, false) { Tick = player.Session.CommandTick });
+            return;
+        }
+
         bool allowed = view.ControlledBy(seat, false);
         player.Say(new SquadControlCommand(squad, seat, !allowed) { Tick = player.Session.CommandTick });
     }
@@ -128,8 +138,9 @@ sealed class SquadControlList(PlayerInterface player)
         _list.Add(new($"squad-{id}-control-list", "Widget", area, "", "", SquadShapeControls.ListSkin, true, new Dictionary<string, string>(),
             Vector4.Zero, Clip: clip));
 
-        int columns = others.Count > OneColumn ? 2 : 1;
-        int rows = (others.Count + columns - 1) / columns;
+        int total = others.Count + (squad.OfflineControllers > 0 ? 1 : 0);
+        int columns = total > OneColumn ? 2 : 1;
+        int rows = (total + columns - 1) / columns;
         float row = (area.Height - 4) / Math.Max(rows, 4), column = (area.Width - 4) / columns;
         for (int k = 0; k < others.Count; k++)
         {
@@ -141,5 +152,14 @@ sealed class SquadControlList(PlayerInterface player)
             var colour = allowed ? SquadShapeControls.ChosenColour : SquadShapeControls.TextColour;
             _list.Add(SquadShapeControls.Button($"squad-{id}-control-{seat}", rect, caption, $"{PickAction}{id}:{seat}", clip, "", colour));
         }
+
+        if (squad.OfflineControllers <= 0) return;
+
+        int slot = others.Count;
+        var offlineRect = new UiRect(area.X + 2 + slot / rows * column, area.Y + 2 + slot % rows * row, column, row);
+        string offlineCaption = Loc.Tr("{1}: may control", Loc.Tr("Offline ({1})", squad.OfflineControllers));
+        string offlineTip = Loc.Tr("Remove offline players from this squad's control list.");
+        _list.Add(SquadShapeControls.Button($"squad-{id}-control-offline", offlineRect, offlineCaption,
+            $"{PickAction}{id}:{SquadControlCommand.OfflineMembers}", clip, offlineTip, SquadShapeControls.ChosenColour));
     }
 }

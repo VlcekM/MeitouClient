@@ -8,6 +8,7 @@ using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Saving;
 
@@ -16,8 +17,9 @@ namespace Meitou.Simulation.Saving;
 /// place is an entry of its own in the zone's building list (id <c>&lt;n&gt;-zone&lt;X&gt;.&lt;Y&gt;-INGAME</c>) with a GAMESTATE_BUILDING and a
 /// handle, each loose-item group an entry with an ITEM_PLACEMENT_GROUP, and the house's state has <c>serialised interior</c> 1 and names the
 /// furniture by <c>internalbuildings-&lt;k&gt;</c>. A zone file Meitou made has none of it (the original makes the interior again from the layout
-/// names), so nothing there can name a cage: a house with a prisoner in one of its cages is written whole, and the prisoner's <c>in what</c> names
-/// the cage's entry (<see cref="HeldSave"/>). The machine and furniture-inventory writers after it fill the new entries as they do the original's.
+/// names), so nothing there can name a cage or hold a machine's state: a house with a prisoner in one of its cages, or with a machine that is no
+/// longer as it was made (<see cref="MachineSave.Differs"/>), is written whole, and the prisoner's <c>in what</c> names the cage's entry
+/// (<see cref="HeldSave"/>). The machine and furniture-inventory writers after it fill the new entries as they do the original's.
 /// </summary>
 public sealed class InteriorSave
 {
@@ -45,19 +47,27 @@ public sealed class InteriorSave
     readonly Dictionary<string, string> _entryIds = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Writes the interior of each house that holds a prisoner in one of its layout's cages and has none saved, then adds each such cage's entry
-    /// state to <paramref name="buildings"/> under the cage's fixture id, its lock as it is now, and names it on the prisoners whose records the
-    /// capture leaves as read. After the buildings' own states, before the machines' and the furniture inventories'.
+    /// Writes the interior of each house that has none saved and holds a prisoner in one of its layout's cages or a changed machine
+    /// (<see cref="ChangedMachines"/>), then adds each such cage's entry state to <paramref name="buildings"/> under the cage's fixture id, its lock
+    /// as it is now, and names it on the prisoners whose records the capture leaves as read. After the buildings' own states, before the machines'
+    /// and the furniture inventories'.
     /// </summary>
     public void Write(SaveGame game, World world, PopulationData data, Dictionary<string, FcsRecord> buildings, ulong seed)
     {
         var waiting = PassedThrough(game, world);
-        var cages = Cages(data, OccupiedCages(world, waiting));
-        if (cages.Count == 0) return;
+        var cages = Pieces(data, OccupiedCages(world, waiting));
+        var houses = cages
+            .Concat(Pieces(data, ChangedMachines(world)))
+            .Select(p => p.House)
+            .Distinct()
+            .ToList();
+        if (houses.Count == 0) return;
 
         string? player = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
-        foreach (var b in cages.Select(c => c.House).Distinct())
+        foreach (var b in houses)
             if (buildings.TryGetValue(b.Key, out var house) && CanFurnish(world, b, house, player)) Furnish(game, world, data.Db, b, house, seed);
+
+        if (cages.Count == 0) return;
 
         var saved = new SavedPieces(game);
         foreach (var (house, cage) in cages) NameCage(world, house, cage, saved, buildings);
@@ -109,19 +119,31 @@ public sealed class InteriorSave
     }
 
     /// <summary>
-    /// The layout object of each cage id with the town building whose layout places it (the id is the building's key, "/" and the object's place).
+    /// The ids of the layout objects whose town machine is no longer as it was made (<see cref="MachineSave.Differs"/>).
     /// </summary>
-    static List<(TownBuilding House, TownLayoutBuilding Cage)> Cages(PopulationData data, HashSet<string> ids)
+    static HashSet<string> ChangedMachines(World world) =>
+        world.Machines.All
+            .Where(m => ProductionSystem.IsTownWork(m.Site) && MachineSave.Differs(m))
+            .Select(m => m.Site[ProductionSystem.TownWorkPrefix.Length..])
+            .Where(key => key.Contains('/'))
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The layout object of each id with the town building whose layout places it (the id is the building's key, "/" and the object's place).
+    /// </summary>
+    static List<(TownBuilding House, TownLayoutBuilding Piece)> Pieces(PopulationData data, HashSet<string> ids)
     {
+        if (ids.Count == 0) return [];
+
         var keys = ids
             .Where(id => id.Contains('/'))
             .Select(id => id[..id.IndexOf('/')])
             .ToHashSet(StringComparer.Ordinal);
-        var cages = new List<(TownBuilding, TownLayoutBuilding)>();
+        var pieces = new List<(TownBuilding, TownLayoutBuilding)>();
         foreach (var b in data.Sites.SelectMany(s => s.Buildings).Where(b => keys.Contains(b.Key)))
-            cages.AddRange(b.LayoutBuildings.Where(p => ids.Contains(p.Id)).Select(p => (b, p)));
+            pieces.AddRange(b.LayoutBuildings.Where(p => ids.Contains(p.Id)).Select(p => (b, p)));
 
-        return cages;
+        return pieces;
     }
 
     /// <summary>
@@ -351,8 +373,7 @@ public sealed class InteriorSave
         WriteConstruction(state, record);
         WriteBase(state, record, piece, house);
 
-        var functionality = record.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
-        if (functionality is null) return state;
+        if (Functionality(db, record) is not { } functionality) return state;
 
         int function = functionality.GetInt("function", -1);
         WritePower(state);
@@ -408,6 +429,23 @@ public sealed class InteriorSave
         house.Handle.Write(state, "isInsideBuilding");
         state.Ints["floornum"] = floor;
     }
+
+    /// <summary>
+    /// The keys of a finished, switched-on building of <paramref name="record"/> that the level editor placed (<c>LevelEdits</c>): its construction
+    /// keys and, with a functionality, its power keys, as the original's live building has them once completion switched it on (<c>FUN_140562340</c>
+    /// calls <c>FUN_1402973f0</c>) and as an object of a house's interior has them.
+    /// </summary>
+    internal static void WriteFinished(FcsRecord state, GameDatabase db, GameRecord record)
+    {
+        WriteConstruction(state, record);
+        if (Functionality(db, record) is not null) WritePower(state);
+    }
+
+    /// <summary>
+    /// The FUNCTIONALITY record a BUILDING links to; null when it has none.
+    /// </summary>
+    static GameRecord? Functionality(GameDatabase db, GameRecord record) =>
+        record.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
 
     /// <summary>
     /// A finished building's construction keys: each material delivered in full and the progress at its target.

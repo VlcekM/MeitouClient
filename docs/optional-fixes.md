@@ -48,9 +48,10 @@ original's behaviour), or is to get one.
   caged slave left it back in its cage within seconds, its panel `[SLAVE]` (not `[ESCAPED SLAVE]`); a freed slave the save held out in the street (state 1, running
   home) was locked in a pen cage again 1.8 game hours later, still `[SLAVE]`. It becomes an escaped slave only when a looker of its owner's faction sees it escape
   ([escaping slave spotted](game/ai-tasks.md#slave-work-shout-and-capture)) or it leaves its owner's reach.
-- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
-  slave's obedience, splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
-  dialogue and keeps its job) and marks it an escaped slave at once (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
+- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character, or its pick,
+  cut or break of the slave's cage lock or shackles (#2693; not while the slave is still locked in a cage), ends an NPC slave's obedience,
+  splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape dialogue and keeps its
+  job) and marks it an escaped slave at once, unless it still sits in its unlocked cage (`LockSystem.StayFreeIfSlave`) (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
   owner kept, wanted marker 250 s, the hour stamped). It is then treated as any escaped slave: the owner's guards and slavers who see it
   while marked wanted call it out (event 36) and catch it, its owner's watchers take it up for processing, and it lies low into an ex-slave
   after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
@@ -79,6 +80,12 @@ original's behaviour), or is to get one.
   it carries it. A builder with no room for the material passes its builder job over until something makes room
   ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
+
+## Repair beds for skeletons (#3060)
+
+- **Original** (**Observed**, [bed search](game/locks.md#beds)): the automatic search considers regular beds only.
+- **Fix** (on by default, host setting `FixRepairBeds`): carriers try eligible repair beds first for a robot, then regular beds. A repair bed alone
+  can enable a robot rescue. Explicit bed orders and characters choosing their own beds are unchanged.
 
 ## Leaders get up from bed to reign (#1670)
 
@@ -231,6 +238,53 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Shop restock clears all containers", `World.ShopRestockClearFix`, on by default): `TradeSystem.RefillBuilding` clears
   non-unique items from every stock container in the shop on restock (still preserving unique items). Off keeps the original's usable-only clearing.
 
+## Slavers cannot pay for slaves (#2615)
+
+- **Original** (**Verified**, decompile of `FUN_1407281c0` and `FUN_1406a7740`, [slave windows](game/economy.md#12-slaves-prisoners-animals)): the Selling
+  Slaves window (DA 41) allows a sale only when its total is within the slaver's squad purse, and the confirm never takes from that purse.
+  **Observed** (base data, #2615): the Slaver Boss squad templates carry no money, so nobody can be sold through the window; base dialogue sells a
+  carried captive through DA 25 at a flat 400 instead.
+- **Fix** (Fixes setting "Slavers pay for slaves", `World.SlaveSaleFix`, on by default): `CharacterTrading.BuyerMoney` counts the slaver's money as at
+  least the price of every row the window offers, so any selection can be sold; the purse is still not taken from. Off gates by the purse alone.
+
+## Failed stealth KO ignored by neutral NPCs (#2683)
+
+- **Original** (**Verified**, decompile of `Task_StealthKO` `FUN_14034cd80`, `FUN_1405cb0a0`, `FUN_14050df10`, and `rebirth.mod` records): a missed
+  stealth knock-out fires event 56 (`ASSASSINATION_FAILED`), tags both squads `TEMP_ENEMY`, and pushes the attacker via `Character::attackTarget`
+  (`FUN_1405cb0a0`), whose entry is cleared by the sense pass before `32 Self preservation` scores. A neutral faction that does not book crimes and
+  lacks `Attack enemies` on its leader (such as `Mad Cat-Lon`, faction `Second Empire Exile` at default relation 0, `not real = true`, `offers bounties = false`,
+  leader AI `throne room / king 24hr nosleep ambush`, dialogue `mad cat-lon` with 6-hour `repetition limit = 2` on events 3 and 66) never retaliates
+  unless its speech fires `DA 6` / `DA 56`, allowing repeated free assassination training.
+- **Fix** (Fixes setting "Failed stealth KO provokes retaliation", `World.StealthKoRetaliationFix`, on by default): `CarrySystem.StealthKo.Missed`
+  records a 20-second direct provocation (`AggroSystem.Provoke`, `SenseBlock.Provoked`) on an awake, non-friendly, uncaged NPC victim so the attacker
+  stays on `SenseBlock.Threats` while sensed and `32 Self preservation` answers (fighting back or fleeing). Off keeps the original's push-only
+  behaviour.
+
+## Hungry robots never eat
+
+- **Original** (**Verified**, merged base data `Newwworld.mod` and `FUN_14064da70`): two base `RACE` records carry `is robot = true` alongside a
+  positive `hunger rate`, `Hive Queen` (`57335-Newwworld.mod`, `hunger rate = 3`) and `Crimper` (`65260-Newwworld.mod`, `hunger rate = 5`); every
+  other base robot race has `hunger rate = 0`. Hunger drain (`MedicalState.TickHunger`) reads `hunger rate` rather than `is robot`, so a Hive Queen
+  without free food (imprisoned by the player or in a player squad) drains hunger at 3x rate and starves at 0, while the robot gate in `FeedSystem`
+  and `TownDutySystem.NpcFoodDesire` skips every `is robot` race so skeletons do not fetch food.
+- **Fix** (Fixes setting "Hive Queens can eat", `World.HungryRobotsEatFix`, on by default): `FeedSystem.CanEat` allows robot races with
+  `HungerRate > 0` to eat from inventory, backpacks and the ground (`FeedSystem.SlowWorld`, `FeedSystem.EatDesire`) and to fetch food from storage
+  (`TownDutySystem.NpcFoodDesire`), while zero-hunger-rate robots still do not eat or fetch food. Off gates eating on `!race.IsRobot` alone.
+
+## Full bags cannot eat from a food store
+
+- **Original** (**Verified**, [state 82](game/ai-tasks.md#statetype-ids), [244](game/ai-tasks.md#perma-jobs),
+  [eating](game/character-stats.md#eating)): 243 starts only when the bag has room for the item 244 would take. Without room the plan ditches
+  cargo first (114, 93). Eating then bites from the character's own items or backpack, not from the store. Any item that fills the grid does
+  this: Greenfruit (`42309-changes_otto.mod` in `rebirth.mod`: `item function` 0, 3 x 3, `stackable` 1), Wheatstraw (`1913-gamedata.base`:
+  `item function` 0, 5 x 5, `stackable` 1), Raw Iron (`1866-gamedata.base`: `item function` 0, 3 x 4, `stackable` 1; `rebirth.mod` 2 x 3) and
+  Steel bars (`579-gamedata.base`: `item function` 0, 6 x 1, `stackable` 1) are not food, so they fill the grid and do not count as carried
+  food. A bag with no room for the take, and nowhere the ditch step will put the cargo, leaves the character idle and hungry.
+- **Fix** (Fixes setting "Eat from a food store with a full bag", `World.FullBagStoreEatFix`, on by default): when the take would not fit and
+  the character is hungry and the store holds a meal it would bite (`FeedSystem.StoreBite`), 243 still starts, with no ditch first (`TownDutySystem.FoodRoom`). At the store, if
+  the take still moves nothing, `FeedSystem.EatFromStore` takes one bite from the store's inventory and leaves the bag as it is. Off keeps
+  the original's room test and ditch-or-idle path.
+
 ## Colourable armour and backpacks marked `dont colorise`
 
 - **Original** (**Verified**, merged base data `gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`; [clothing colours](characters.md#clothing-colours)):
@@ -239,8 +293,20 @@ original's behaviour), or is to get one.
   `Small / Medium / Large Backpack` and 13 helmets on `helmets_masks_HI.dds`). Because `dont colorise` suppresses dye display, 34 base `CHARACTER`
   records carrying a faction or character colour scheme (such as `Holy Priest`, `Ninja Guard`, `Samurai`, `Elite Hunter`, `The Vault Warden`) and
   player-crafted copies wearing a faction dye show those pieces undyed.
-- **Tweak** (Advanced optional setting "Dye all colourable player gear", `UserConfig.DyeAllPlayerGear`, `ItemColours.ColouriseAll`, off by default):
-  bypasses `dont colorise` for player faction characters and their inventory icons in `ItemColours.IsExempt`, `ItemIcons.ColourOf`,
-  `CharacterRenderer` and `FactionDyePreviewHost`, so player faction `ARMOUR` and `CONTAINER` items whose material has a `color map` display their
-  assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal), while NPC factions stay untouched. Off honours `dont colorise` as in
-  the original.
+- **Observed** in Meitou (Advanced, "Dye all colourable player gear"). Off respects `dont colorise`. Per item lets player factions opt in
+  on individual pieces with a colour map. On shows dye on all such player gear by default. Normally dyeable gear starts enabled in all modes.
+  The drop below the inventory eye toggles dye on that item. Its explicit choice (`meitou dye`) travels with it and overrides client defaults
+  for everyone who sees it, including when PvP reveals hidden gear. The eye still controls whether the gear itself is visible.
+  On servers, `--dye-all-gear <off|per-item|on>` (`dyeAllGear` in `meitou.server.json`, default `per-item`) overrides this setting for every
+  client (`WorldRules.DyeAllGear`, shown as "Overridden by host"), and `off` blocks enabling dye on `dont colorise` items server-side.
+  A config file from before 0.28.1 whose `fixColouriseAll` (the switch's earlier name, on by default) is on
+  has the setting turned on when it is read (`UserConfig.MigrateDyeAllGear`, layout 9; #2690).
+
+## Shots through a closed gate (#2949)
+
+- **Original** (**Verified** with the harness, [line of fire](game/combat.md#line-of-fire-and-the-hit-shape)): door parts are in neither the line of
+  fire's nor the bolt flight's mask, so crossbowmen and turrets shoot through a closed, locked gate and their bolts hit.
+- **Fix** (Fixes setting "Gates stop shots", `CombatSystem.GatesStopShots`, off by default): a gate's leaf that is whole and less than 0.6 open (as the
+  navmesh counts it shut) stops the line of fire, the closing ray and bolts as a building does, an upright rectangle at its closed place
+  (`GateLeaves`, `CombatSystem.ShotHit`): a crossbowman walks closer instead, a turret holds, a bolt lands on the leaf. Other doors and sight are
+  unchanged. The server's value rules in multiplayer. Off keeps the original's shots.

@@ -207,17 +207,58 @@ static class GearSway
     public static float Clearance(ReadOnlySpan<SwayCollider> limbs, ReadOnlySpan<Matrix4x4> skin, int ownBone, Vector3 from, Vector3 to,
         Vector3 side, float thickness)
     {
-        float clear = float.MaxValue;
+        Span<PosedLimb> posed = limbs.Length <= MostLimbs ? stackalloc PosedLimb[limbs.Length] : new PosedLimb[limbs.Length];
+        int count = PoseLimbs(limbs, skin, ownBone, thickness, from, float.PositiveInfinity, posed);
+        return Clearance(posed[..count], from, to, side);
+    }
+
+    /// <summary>
+    /// The limbs posed on the stack at once; a wearer with more has them on the heap.
+    /// </summary>
+    const int MostLimbs = 32;
+
+    /// <summary>
+    /// A limb as posed (model space), and how near a gear's span may come to its axis: its radius and the gear's half thickness.
+    /// </summary>
+    readonly record struct PosedLimb(Vector3 From, Vector3 To, float Reach);
+
+    /// <summary>
+    /// The limbs of <see cref="Clearance(ReadOnlySpan{SwayCollider}, ReadOnlySpan{Matrix4x4}, int, Vector3, Vector3, Vector3, float)"/> as posed, into
+    /// <paramref name="into"/>, without those that gear within <paramref name="reach"/> of <paramref name="centre"/> cannot touch; their number.
+    /// </summary>
+    static int PoseLimbs(
+        ReadOnlySpan<SwayCollider> limbs, ReadOnlySpan<Matrix4x4> skin, int ownBone, float thickness, Vector3 centre, float reach, Span<PosedLimb> into)
+    {
+        int count = 0;
         foreach (ref readonly var limb in limbs)
         {
             if (limb.Bone == ownBone || (uint)limb.Bone >= (uint)skin.Length) continue;
             ref readonly var m = ref skin[limb.Bone];
             float scale = Vector3.TransformNormal(Vector3.UnitX, m).Length();
-            Vector3 a = Vector3.Transform(limb.From, m), b = Vector3.Transform(limb.To, m);
-            float away = MathF.Min(SegmentDistance(from, to, a, b),
-                MathF.Min(SegmentDistance(from + side, to + side, a, b), SegmentDistance(from - side, to - side, a, b)));
-            clear = MathF.Min(clear, away - limb.Radius * scale - thickness);
+            var posed = new PosedLimb(Vector3.Transform(limb.From, m), Vector3.Transform(limb.To, m), limb.Radius * scale + thickness);
+            if (SegmentDistance(centre, centre, posed.From, posed.To) <= reach + posed.Reach) into[count++] = posed;
         }
+
+        return count;
+    }
+
+    /// <summary>
+    /// How far a gear's span and its two edges, <paramref name="side"/> to either side, stand clear of the posed <paramref name="limbs"/>.
+    /// </summary>
+    static float Clearance(ReadOnlySpan<PosedLimb> limbs, Vector3 from, Vector3 to, Vector3 side)
+    {
+        float clear = float.MaxValue, half = side.Length();
+        foreach (ref readonly var limb in limbs)
+        {
+            float middle = SegmentDistance(from, to, limb.From, limb.To);
+
+            // An edge is at most half the gear's width nearer than its middle: most limbs need no look at the edges.
+            if (middle - half - limb.Reach >= clear) continue;
+
+            float edges = MathF.Min(SegmentDistance(from + side, to + side, limb.From, limb.To), SegmentDistance(from - side, to - side, limb.From, limb.To));
+            clear = MathF.Min(clear, MathF.Min(middle, edges) - limb.Reach);
+        }
+
         return clear;
     }
 
@@ -229,11 +270,17 @@ static class GearSway
     public static float PushAngle(ReadOnlySpan<SwayCollider> limbs, ReadOnlySpan<Matrix4x4> skin, int ownBone, Vector3 pivot, Vector3 from,
         Vector3 to, Vector3 side, Vector3 axis, float thickness, float floor)
     {
-        if (Turned(limbs, skin, ownBone, pivot, from, to, side, axis, thickness, 0) >= floor) return 0;
+        // However it turns, the gear stays this near the pivot. A limb beyond is clear of it at every angle, and the floor asks for no more than that.
+        float reach = MathF.Max(Vector3.Distance(from, pivot), Vector3.Distance(to, pivot)) + side.Length();
+        Span<PosedLimb> all = limbs.Length <= MostLimbs ? stackalloc PosedLimb[limbs.Length] : new PosedLimb[limbs.Length];
+        var near = all[..PoseLimbs(limbs, skin, ownBone, thickness, pivot, reach, all)];
+
+        if (Turned(near, pivot, from, to, side, axis, 0) >= floor) return 0;
+
         float last = 0, best = 0, bestClear = float.MinValue;
         for (int k = 1; k <= PushSteps; k++)
         {
-            float angle = MaxPush * k / PushSteps, clear = Turned(limbs, skin, ownBone, pivot, from, to, side, axis, thickness, angle);
+            float angle = MaxPush * k / PushSteps, clear = Turned(near, pivot, from, to, side, axis, angle);
             if (clear >= floor)
             {
                 // Between the last turn still inside and this one: halved four times.
@@ -241,7 +288,7 @@ static class GearSway
                 for (int i = 0; i < 4; i++)
                 {
                     float mid = (low + high) / 2;
-                    if (Turned(limbs, skin, ownBone, pivot, from, to, side, axis, thickness, mid) >= floor) high = mid; else low = mid;
+                    if (Turned(near, pivot, from, to, side, axis, mid) >= floor) high = mid; else low = mid;
                 }
                 return high;
             }
@@ -252,14 +299,12 @@ static class GearSway
     }
 
     /// <summary>
-    /// <see cref="Clearance"/> of the span turned by <paramref name="angle"/> about <paramref name="axis"/> through <paramref name="pivot"/>.
+    /// The clearance of the span turned by <paramref name="angle"/> about <paramref name="axis"/> through <paramref name="pivot"/>.
     /// </summary>
-    static float Turned(ReadOnlySpan<SwayCollider> limbs, ReadOnlySpan<Matrix4x4> skin, int ownBone, Vector3 pivot, Vector3 from, Vector3 to,
-        Vector3 side, Vector3 axis, float thickness, float angle)
+    static float Turned(ReadOnlySpan<PosedLimb> limbs, Vector3 pivot, Vector3 from, Vector3 to, Vector3 side, Vector3 axis, float angle)
     {
         var q = Quaternion.CreateFromAxisAngle(axis, angle);
-        return Clearance(limbs, skin, ownBone, pivot + Vector3.Transform(from - pivot, q), pivot + Vector3.Transform(to - pivot, q),
-            Vector3.Transform(side, q), thickness);
+        return Clearance(limbs, pivot + Vector3.Transform(from - pivot, q), pivot + Vector3.Transform(to - pivot, q), Vector3.Transform(side, q));
     }
 
     #endregion

@@ -56,7 +56,7 @@ public readonly record struct HoverMask(GpuTexture Colour, GpuTexture Depth, flo
 /// are outlined in their colours and their visible parts tinted in them, over the finished picture. The outline shows through walls; the tint only
 /// where the scene's depth does not cover them.
 /// </summary>
-public sealed class HoverOutlineRenderer
+public sealed class HoverOutlineRenderer : IDisposable
 {
     /// <summary>
     /// The vertex shader: a full-screen triangle.
@@ -252,6 +252,11 @@ public sealed class HoverOutlineRenderer
             }
         }
     }
+
+    /// <summary>
+    /// Frees the program.
+    /// </summary>
+    public void Dispose() => _program.Dispose();
 
     /// <summary>
     /// The scissor round the sphere's projection, <paramref name="pad"/> pixels wider, in the picture's attachment rows: measured from the bottom

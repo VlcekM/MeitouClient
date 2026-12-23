@@ -1,6 +1,8 @@
 using System.Numerics;
+using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.World;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Game.Building;
 
@@ -151,29 +153,36 @@ public sealed class LevelEdits
     /// building-list entry. Merged into the running world's level data with <see cref="WorldLevelData.ApplyEdit"/>, the building is then a level
     /// building like one read at load.
     /// </summary>
-    public static FcsFile PlacedFile(BuildingPlacement placement, string recordName) => EditFile(placement, recordName, cleared: false);
+    public static FcsFile PlacedFile(BuildingPlacement placement, string recordName) => EditFile(placement, recordName, null, cleared: false);
+
+    /// <summary>
+    /// <see cref="PlacedFile(BuildingPlacement, string)"/> with the state of a finished, switched-on building of its record in
+    /// <paramref name="db"/> (<see cref="State"/>).
+    /// </summary>
+    internal static FcsFile PlacedFile(BuildingPlacement placement, string recordName, GameDatabase? db) =>
+        EditFile(placement, recordName, db, cleared: false);
 
     /// <summary>
     /// The zone file that clears <paramref name="placement"/>: an entry of its id with no target, which empties the instance of the layers before.
     /// </summary>
-    public static FcsFile ClearedFile(BuildingPlacement placement) => EditFile(placement, "", cleared: true);
+    public static FcsFile ClearedFile(BuildingPlacement placement) => EditFile(placement, "", null, cleared: true);
 
     /// <summary>
     /// The zone file that puts a level building cleared earlier back (its state record was never taken out of the zone).
     /// </summary>
-    public static FcsFile RestoredFile(BuildingPlacement placement) => EditFile(placement, "", cleared: false, withState: false);
+    public static FcsFile RestoredFile(BuildingPlacement placement) => EditFile(placement, "", null, cleared: false, withState: false);
 
     /// <summary>
     /// The zone file that stands a level building at another transform in its zone: its building-list entry again (same id, target and state) at
     /// the new position and rotation; its state record stays the level data's.
     /// </summary>
-    public static FcsFile MovedFile(BuildingPlacement placement) => EditFile(placement, "", cleared: false, withState: false);
+    public static FcsFile MovedFile(BuildingPlacement placement) => EditFile(placement, "", null, cleared: false, withState: false);
 
     /// <summary>
     /// A zone file with the building list entry of <paramref name="p"/>: no target when <paramref name="cleared"/>, else its building with its state
-    /// id (and, with <paramref name="withState"/>, its state record).
+    /// id (and, with <paramref name="withState"/>, its state record, whose record <paramref name="db"/> finds).
     /// </summary>
-    static FcsFile EditFile(BuildingPlacement p, string recordName, bool cleared, bool withState = true)
+    static FcsFile EditFile(BuildingPlacement p, string recordName, GameDatabase? db, bool cleared, bool withState = true)
     {
         var data = new FcsFile { FileType = FcsFileType.V15 };
         var list = new FcsRecord { Type = (int)FcsRecordType.InstanceCollection, Name = "0", StringId = WorldLevelData.BuildingListId };
@@ -182,7 +191,7 @@ public sealed class LevelEdits
         if (!cleared)
         {
             if (p.StateId is { } stateId) instance.States.Add(stateId);
-            if (withState) data.Records.Insert(0, State(p, recordName));
+            if (withState) data.Records.Insert(0, State(p, recordName, db));
         }
         list.Instances.Add(instance);
         return data;
@@ -203,7 +212,14 @@ public sealed class LevelEdits
     /// same id with no target (the merge rule that removes an instance, docs/formats/zones.md). The zone's slot list
     /// (<see cref="ZoneLevelInfo.Slots"/>) is written as the trailer, because a layer without one empties it. Returns the zones written.
     /// </summary>
-    public IReadOnlyList<ZoneCoordinate> Save(string folder, WorldLevelData levels, Func<string, string> recordName)
+    public IReadOnlyList<ZoneCoordinate> Save(string folder, WorldLevelData levels, Func<string, string> recordName) =>
+        Save(folder, levels, recordName, null);
+
+    /// <summary>
+    /// <see cref="Save(string, WorldLevelData, Func{string, string})"/> with the states of finished, switched-on buildings of their records in
+    /// <paramref name="db"/> (<see cref="State"/>).
+    /// </summary>
+    internal IReadOnlyList<ZoneCoordinate> Save(string folder, WorldLevelData levels, Func<string, string> recordName, GameDatabase? db)
     {
         Directory.CreateDirectory(folder);
         var zones = EditedZones();
@@ -211,7 +227,7 @@ public sealed class LevelEdits
         {
             string path = Path.Combine(folder, zone.FileName);
             var data = File.Exists(path) ? LevelFile.ReadFile(path).Data : new FcsFile { FileType = FcsFileType.V15 };
-            File.WriteAllBytes(path, ZoneBytes(zone, data, levels, recordName));
+            File.WriteAllBytes(path, ZoneBytes(zone, data, levels, recordName, db));
         }
         return zones;
     }
@@ -220,11 +236,18 @@ public sealed class LevelEdits
     /// The session's edits as one zone file per edited zone, in the saved mod's form but without an earlier file to merge over: what a game save
     /// stores (docs/game/level-editor.md "In the game save").
     /// </summary>
-    public SortedDictionary<ZoneCoordinate, byte[]> Snapshot(WorldLevelData levels, Func<string, string> recordName)
+    public SortedDictionary<ZoneCoordinate, byte[]> Snapshot(WorldLevelData levels, Func<string, string> recordName) =>
+        Snapshot(levels, recordName, null);
+
+    /// <summary>
+    /// <see cref="Snapshot(WorldLevelData, Func{string, string})"/> with the states of finished, switched-on buildings of their records in
+    /// <paramref name="db"/> (<see cref="State"/>).
+    /// </summary>
+    internal SortedDictionary<ZoneCoordinate, byte[]> Snapshot(WorldLevelData levels, Func<string, string> recordName, GameDatabase? db)
     {
         var order = Comparer<ZoneCoordinate>.Create((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
         var files = new SortedDictionary<ZoneCoordinate, byte[]>(order);
-        foreach (var zone in EditedZones()) files[zone] = ZoneBytes(zone, new FcsFile { FileType = FcsFileType.V15 }, levels, recordName);
+        foreach (var zone in EditedZones()) files[zone] = ZoneBytes(zone, new FcsFile { FileType = FcsFileType.V15 }, levels, recordName, db);
         return files;
     }
 
@@ -238,7 +261,7 @@ public sealed class LevelEdits
     /// A zone's file: <paramref name="data"/> with the zone's cleared entries and placed buildings (with their states) put in, the building list
     /// last, the next id raised past the edits', and the zone's slot list as the trailer.
     /// </summary>
-    byte[] ZoneBytes(ZoneCoordinate zone, FcsFile data, WorldLevelData levels, Func<string, string> recordName)
+    byte[] ZoneBytes(ZoneCoordinate zone, FcsFile data, WorldLevelData levels, Func<string, string> recordName, GameDatabase? db)
     {
         var list = data.Records.FirstOrDefault(r => r.StringId == WorldLevelData.BuildingListId);
         if (list is null)
@@ -263,7 +286,7 @@ public sealed class LevelEdits
             instance.States.Add(p.StateId!);
             Put(list, instance);
             data.Records.RemoveAll(r => r.StringId == p.StateId);
-            data.Records.Insert(data.Records.IndexOf(list), State(p, recordName(p.BuildingId)));
+            data.Records.Insert(data.Records.IndexOf(list), State(p, recordName(p.BuildingId), db));
         }
         // The building list stays the last record, as in the game's files.
         data.Records.Remove(list);
@@ -364,9 +387,11 @@ public sealed class LevelEdits
 
     /// <summary>
     /// The placed building's state: complete, not destroyed, its absolute height (the keys a level building's state carries; the full set a save
-    /// writes is in docs/formats/zones.md).
+    /// writes is in docs/formats/zones.md). With its record in <paramref name="db"/>, also the construction and power keys of a finished building
+    /// switched on (<see cref="InteriorSave.WriteFinished"/>), as the original's editor makes it live: a generator placed in a town whose zone the
+    /// save holds takes its switch and health from them (docs/game/level-editor.md "Simulation side").
     /// </summary>
-    static FcsRecord State(BuildingPlacement p, string name)
+    static FcsRecord State(BuildingPlacement p, string name, GameDatabase? db)
     {
         var state = new FcsRecord { Type = (int)FcsRecordType.GamestateBuilding, Name = "0", StringId = p.StateId! };
         state.Bools["is complete"] = true;
@@ -376,6 +401,8 @@ public sealed class LevelEdits
         state.Ints["floornum"] = 0;
         state.Ints["flags"] = 1;   // bit 0: outside
         state.Strings["name"] = name;
+        if (db?.Find(p.BuildingId) is { } record) InteriorSave.WriteFinished(state, db, record);
+
         // The layouts the player (or the agent-playtest place-building command) chose: the keys a level building's state
         // carries (docs/formats/zones.md).
         if (p.InteriorLayout is { Length: > 0 } interior) state.Strings["interior layout name"] = interior;

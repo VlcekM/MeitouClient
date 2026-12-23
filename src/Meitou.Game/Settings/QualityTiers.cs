@@ -61,6 +61,10 @@ sealed class QualityTiers(SettingsMenu menu)
         new(WorldFrame.GrassDistanceSlider, float.NaN, 0.5f, 2, Scale: true),
         new(WorldFrame.GrassDensitySlider, WorldOptions.LowEndGrassDensity, 0.5f, float.NaN),
         new(WorldFrame.WaterReflectionSlider, 0, 1, 4),
+
+        // The water's grid (read at start-up, so a tier's value draws from the next start): 512 at High saved 2.0 ms of the frame at sea on an M6
+        // (1080p) against 1024, each wave shifting about a pixel. Low's water is Faithful (no grid); a player who turns it on gets Medium's.
+        new(WorldFrame.WaterGridSlider, 256, 256, 1024, High: 512),
         new(WorldFrame.ReflectionRangeSlider, float.NaN, 1, 6),
 
         // The samples are 4x by default (docs/render-water.md). Low draws no reflection, but a player may turn it on: 2x, as Medium.
@@ -117,9 +121,19 @@ sealed class QualityTiers(SettingsMenu menu)
         // The simple terrain material: Low only (docs/render-terrain.md "Simple material": 1.3-2.7 ms of terrain on an Iris Xe at --low-end).
         new(WorldFrame.SimpleTerrainSwitch, true, false, false, High: false),
         new("Advanced materials", false, true, true, High: true),
+        // The parallax alone was 0.3 to 0.5 ms of a 1.7 ms terrain stage near the ground at Medium (docs/render-terrain.md "Cost at Medium").
+        new(WorldFrame.GroundParallaxSwitch, false, false, true, High: true),
         new("Ground trails", false, true, true, High: true),
         new("Water contact foam, wakes and ripples", false, true, true, High: true),
+        // The water surface shadows: on from Ultra. Off, the water's program has no cascade lookup (docs/render-water.md): 1.7 ms of the frame at
+        // sea at High on an M6 (1080p), 0.9 at a lake. The caustics: within the runs' noise (0.15 ms of the GPU frame) at Shark (RTX 3060 Laptop,
+        // 1080p, default settings, rain, switched in one session, two sessions), left at their start value. The underwater view draws nothing
+        // above water.
+        new("Water surface shadows", false, false, true, High: false),
+        new("Optical wave caustics", false, false, true, High: true),
+        new("Underwater view", false, true, true, High: true),
         new(WorldFrame.GrassCoverSwitch, false, true, true, High: true),
+        new("Interactive grass", false, true, true, High: true),
 
         // Effects whose cost shows only in their content (Radeon 8060S, 1080p, High; Observed with fresh blood, in forced rain): the blood on walls
         // and objects 2.5 ms, the water beads up to 0.6 ms close up, the rain's drops and puddles 0.6-0.7 ms. On from High, as they start.
@@ -127,8 +141,16 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Water beads", false, false, true, High: true),
         new("Rain drops and puddles", false, false, true, High: true),
 
+        // The terrain-object blend (docs/render-objects.md "Terrain-object blend"): GPU +0.9 ms at the Hub and +0.5 ms in Heft's rocks (RTX 3060
+        // Laptop, 1080p, switched in one session), the objects' band pass and the ground side pass. On from High.
+        new("Ground blend", false, false, true, High: true),
+
         // The contact shadows: 0.4-0.8 ms at High (same machine). From Ultra, where they act only without the traced sun (it replaces them).
         new("Contact shadows", false, false, true, High: false),
+
+        // The cascades' movers drawn again as they move: GPU shadows +0.25 ms, CPU +0.15-0.25 ms at Medium and High (an Apple M-series, a town
+        // and a squad of twenty walking; docs/render-shadows.md "Movers"). Low draws no shadows; with the traced sun it does not run.
+        new("Moving shadows", false, true, true, High: true),
         new("Reflections", false, false, true, High: true),
         new("Ground-truth occlusion", false, false, true, High: true),
 
@@ -190,19 +212,16 @@ sealed class QualityTiers(SettingsMenu menu)
     internal static readonly IReadOnlySet<string> OutsideTiers = new HashSet<string>(
     [
         // The anti-aliasing's: the player's, by hardware and taste (the launcher benchmark pins TAA).
-        WorldFrame.DlssPresetSlider, WorldFrame.SmaaQualitySlider, WorldFrame.UpscalerSliders[2],
+        WorldFrame.DlssPresetSlider, WorldFrame.FsrVersionSlider, WorldFrame.Fsr4VariantSlider,
+        WorldFrame.SmaaQualitySlider, WorldFrame.UpscalerSliders[2],
 
         // Follows the hardware by itself.
         WorldFrame.ImpostorBudgetSlider,
 
         // A matter of taste or content, not of cost.
         WorldFrame.NearTreeFadeDistanceSlider,
-        .. SwitchKeys("Gear sway", WorldFrame.HairFittingSwitch, "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch,
-            "Soft grazing sun", "Item icons", "Portrait and editor sun", "Character editor bar"),
-
-        // The sky's or the ground's art, not cost.
-        SettingsMenu.SwitchKey("High Altitude Clouds"), WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider,
-        WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
+        .. SwitchKeys("Gear sway", "Full-body IK", WorldFrame.HairFittingSwitch, "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
+            "Item icons", "Portrait and editor sun", "Character editor bar"),
 
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),
@@ -215,12 +234,9 @@ sealed class QualityTiers(SettingsMenu menu)
         .. SwitchKeys("Character levels", "Foliage levels", "Far impostors"),
 
         // No measurable cost (same machine and tier, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at their start
-        // values. The water at 128 segments or the smallest wave grid, the GI parts (with the hybrid GI on) and the characters' and buildings'
-        // detail effects off all stayed within the noise.
-        // With fresh blood about the decal cap (64 to 2048), the blood cells, the bloody footprints and the blood on weapons and gear too.
-        WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
-        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch, "Hair highlights", "Cloth sheen", "Skin sheen and glow",
-            "Eye catchlights", "Metal on characters", "Metal on buildings"),
+        // values. The water's smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed within the noise.
+        WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
+        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch),
 
         // The game's NPC View Range: the simulation's on-screen test reads it too (docs/formats/settings.md), so a tier would change play. Observed:
         // 8000 to 2000 saved 0.5 ms at High and 2.0 at Ultra in a wide low view, nothing near.
@@ -237,7 +253,7 @@ sealed class QualityTiers(SettingsMenu menu)
     /// the preset, unless kept on (<see cref="UserConfig.KeepAtLow"/>).
     /// </summary>
     internal static readonly string[] LowOffSwitches =
-        ["Ambient occlusion", "Light shafts", "Water", "Shadows", "Ground parallax", "Ground displacement (tessellation)"];
+        ["Ambient occlusion", "Light shafts", "Water", "Shadows", WorldFrame.GroundDisplaceSwitch];
 
     /// <summary>
     /// The on/off effects Low turns off too (the tessellation's rocks; not a Faithful / Meitou switch).
@@ -300,6 +316,20 @@ sealed class QualityTiers(SettingsMenu menu)
             start = mark;
         }
 
+        float value = TierValue(p, start, slider.Min, slider.Max, preset);
+
+        // A Faithful shadow distance stays within the game's slider.
+        if (p.Mode == "Shadows" && !SwitchOn("Shadows") && value > slider.Min) value = Math.Min(value, Data.World.KenshiShadows.MaxRange);
+
+        return value;
+    }
+
+    /// <summary>
+    /// <paramref name="p"/>'s value at <paramref name="preset"/> from the slider's start value and range (<see cref="PresetTarget"/>, and the
+    /// launcher's presets, <see cref="LauncherSchema"/>).
+    /// </summary>
+    internal static float TierValue(PresetSlider p, float start, float min, float max, int preset)
+    {
         float factor = preset switch
         {
             LowPreset => p.Low,
@@ -310,15 +340,11 @@ sealed class QualityTiers(SettingsMenu menu)
         };
         float value = preset == HighPreset ? p.High ?? start
             : float.IsNaN(factor) ? p.High ?? start
-            : float.IsNegativeInfinity(factor) ? slider.Min
+            : float.IsNegativeInfinity(factor) ? min
             : (p.Scale || p.Mode is not null) && !(preset == 0 && p.LowFixed) ? start * factor
             : factor;
 
-        // A Faithful shadow distance stays within the game's slider.
-        if (p.Mode == "Shadows" && !menu.Values.Toggles.Any(t => t.Label == "Shadows" && t.Get()) && value > slider.Min)
-            value = Math.Min(value, Data.World.KenshiShadows.MaxRange);
-
-        return Math.Clamp(value, slider.Min, slider.Max);
+        return Math.Clamp(value, min, max);
     }
 
     /// <summary>
@@ -412,15 +438,29 @@ sealed class QualityTiers(SettingsMenu menu)
     }
 
     /// <summary>
-    /// At start, after the saved sliders and switches: applies the saved preset when the settings do not sit at it, so a preset the launcher chose
-    /// (docs/launcher.md "Graphics") takes effect; the launcher saves Custom once it changes a setting the preset sets.
+    /// The quality preset index to apply from <paramref name="config"/>: its saved <see cref="UserConfig.GraphicsPreset"/> when that names a tier
+    /// (not Custom), or <see cref="HighPreset"/> (<see cref="DefaultPreset"/>) when neither a preset nor any graphics setting is saved yet (a fresh
+    /// or reset config, matching the launcher's preset row); -1 otherwise.
     /// </summary>
-    internal void ApplySavedPreset()
+    internal static int SavedPresetIndex(UserConfig config)
     {
-        int preset = Array.IndexOf(PresetNames, menu.Config.GraphicsPreset);
-        if (preset is >= 0 and < CustomPreset && preset != CurrentPreset())
+        int preset = Array.IndexOf(PresetNames, config.GraphicsPreset);
+        if (preset is >= 0 and < CustomPreset) return preset;
+
+        return config.GraphicsPreset is null && config.Graphics.Count == 0 ? HighPreset : -1;
+    }
+
+    /// <summary>
+    /// At start, after the saved sliders and switches: applies the saved preset (or <see cref="HighPreset"/> on a fresh/reset config via
+    /// <see cref="SavedPresetIndex"/>) when the settings do not sit at it, so a preset the launcher chose (docs/launcher.md "Graphics") or the
+    /// default tier takes effect; sliders <paramref name="keepSlider"/> names (command-line overrides) are left untouched.
+    /// </summary>
+    internal void ApplySavedPreset(Func<string, bool>? keepSlider = null)
+    {
+        int preset = SavedPresetIndex(menu.Config);
+        if (preset >= 0 && preset != CurrentPreset())
         {
-            ApplyPreset(preset);
+            ApplyPreset(preset, keepSlider);
             menu.Notice = "";
         }
 
@@ -431,6 +471,7 @@ sealed class QualityTiers(SettingsMenu menu)
         }
 
         LastTier = CurrentPreset();
+        if (LastTier == LowPreset && !menu.LookPresets.FaithfulLook) SeedLowOffOutsideLook();
         ApplyReflectionScale(LastTier);
     }
 
@@ -549,7 +590,11 @@ sealed class QualityTiers(SettingsMenu menu)
         bool leftLow = LastTier == LowPreset;
         LastTier = now;
         ApplyReflectionScale(now);
-        if (leftLow && !menu.LookPresets.FaithfulLook) menu.LookPresets.ApplyLowCut();
+        if (leftLow && !menu.LookPresets.FaithfulLook)
+        {
+            menu.LookPresets.ApplyLowCut();
+            ApplyLowOffOutsideLook(now);
+        }
     }
 
     /// <summary>
@@ -581,14 +626,19 @@ sealed class QualityTiers(SettingsMenu menu)
     /// <summary>
     /// Applies <paramref name="preset"/> (nothing for Custom) with the Low cut following it, and says so in the notice.
     /// </summary>
-    void ApplyPreset(int preset)
+    void ApplyPreset(int preset) => ApplyPreset(preset, null);
+
+    /// <summary>
+    /// Applies <paramref name="preset"/> (nothing for Custom) with the Low cut following it, skipping sliders <paramref name="keepSlider"/> names.
+    /// </summary>
+    void ApplyPreset(int preset, Func<string, bool>? keepSlider)
     {
         if (preset is < 0 or >= CustomPreset) return;
 
         TierOverride = preset;
         try
         {
-            ApplyTier(preset);
+            ApplyTier(preset, keepSlider);
         }
         finally
         {
@@ -602,11 +652,13 @@ sealed class QualityTiers(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Sets a tier's switches (Meitou look), Low's other cuts and render scale, High's render scale and the preset sliders.
+    /// Sets a tier's switches (Meitou look), Low's other cuts and render scale, High's render scale and the preset sliders, leaving sliders
+    /// <paramref name="keepSlider"/> names untouched.
     /// </summary>
-    void ApplyTier(int preset)
+    void ApplyTier(int preset, Func<string, bool>? keepSlider)
     {
-        if (preset == LowPreset && menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.ParticleSliders[0]) is { } particles)
+        if (preset == LowPreset && menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.ParticleSliders[0]) is { } particles
+            && keepSlider?.Invoke(particles.Label) != true)
         {
             particles.Set(1);   // a quarter of the render size
         }
@@ -620,6 +672,9 @@ sealed class QualityTiers(SettingsMenu menu)
             }
 
             menu.LookPresets.ApplyLowCut();
+
+            // Again after the Low cut: the traced sun needs the Meitou shadows, which a file saved at Low has off until here (#3491).
+            ApplyTracedSwitches(preset);
             if (preset == LowPreset)
             {
                 foreach (var label in LowOffToggles)
@@ -629,21 +684,65 @@ sealed class QualityTiers(SettingsMenu menu)
             }
         }
 
+        ApplyLowOffOutsideLook(preset);
         if (preset == LowPreset)
         {
-            // --low-end's switches outside the look (anti-aliasing), then no anti-aliasing at all (not even FXAA) at its render scale.
-            var lowOff = menu.Values.Toggles
-                .Where(t => t.Remaster && LowOffSwitches.Contains(t.Label) && !LookPresets.IsLook(t.Label, true) && t.Get());
-            foreach (var toggle in lowOff) toggle.Set(false);
+            // No anti-aliasing at all (not even FXAA) at --low-end's render scale.
+            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]) is { } antiAliasing
+                && keepSlider?.Invoke(antiAliasing.Label) != true)
+                antiAliasing.Set(0);
 
-            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]) is { } antiAliasing) antiAliasing.Set(0);
-            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is { } scale)
+            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is { } scale
+                && keepSlider?.Invoke(scale.Label) != true)
                 scale.Set(WorldOptions.LowEndRenderScale);
         }
 
-        if (preset == HighPreset) SetHighRenderScale();
+        if (preset == HighPreset) SetHighRenderScale(keepSlider);
         ApplyReflectionScale(preset);
-        foreach (var (p, slider) in PresetPairs()) slider.Set(PresetTarget(p, slider, preset));
+        foreach (var (p, slider) in PresetPairs())
+        {
+            if (keepSlider?.Invoke(slider.Label) != true) slider.Set(PresetTarget(p, slider, preset));
+        }
+    }
+
+    /// <summary>
+    /// The switches outside the look that the Low tier turned off (<see cref="ApplyLowOffOutsideLook"/>), for another tier to turn on again.
+    /// </summary>
+    readonly HashSet<string> _lowTurnedOff = [];
+
+    /// <summary>
+    /// --low-end's switches outside the look (<see cref="LowOffSwitches"/> that are no look switch: the ground displacement): Low turns
+    /// them off, another tier turns on again those Low turned off; the look's are <see cref="LookPresets.ApplyLowCut"/>'s. Left off, a later tier
+    /// read back as that tier without them (Observed, M6, Metal, High at a sea view after Low: the parallax off, 2.5 ms less terrain).
+    /// </summary>
+    void ApplyLowOffOutsideLook(int preset)
+    {
+        foreach (var toggle in menu.Values.Toggles)
+        {
+            if (!toggle.Remaster || !LowOffSwitches.Contains(toggle.Label) || LookPresets.IsLook(toggle.Label, true)) continue;
+
+            if (preset == LowPreset && toggle.Get())
+            {
+                toggle.Set(false);
+                _lowTurnedOff.Add(toggle.Label);
+            }
+            else if (preset != LowPreset && !menu.LookPresets.FaithfulLook && _lowTurnedOff.Remove(toggle.Label) && !toggle.Get())
+                toggle.Set(true);
+        }
+    }
+
+    /// <summary>
+    /// Seeds <see cref="_lowTurnedOff"/> when the game starts saved at Low, so leaving Low later restores the switches outside the look whose
+    /// start default is on.
+    /// </summary>
+    void SeedLowOffOutsideLook()
+    {
+        for (int i = 0; i < menu.Values.Toggles.Count; i++)
+        {
+            var toggle = menu.Values.Toggles[i];
+            if (!toggle.Remaster || !LowOffSwitches.Contains(toggle.Label) || LookPresets.IsLook(toggle.Label, true)) continue;
+            if (menu.ToggleDefaults[i] && !toggle.Get()) _lowTurnedOff.Add(toggle.Label);
+        }
     }
 
     /// <summary>
@@ -657,12 +756,15 @@ sealed class QualityTiers(SettingsMenu menu)
         });
 
     /// <summary>
-    /// High's render scale: Quality with an upscaler (TAA, FSR, DLSS), native without one (no plain scaling).
+    /// High's render scale: Quality with an upscaler (TAA, FSR, DLSS), native without one (no plain scaling), unless
+    /// <paramref name="keepSlider"/> keeps it.
     /// </summary>
-    void SetHighRenderScale()
+    void SetHighRenderScale(Func<string, bool>? keepSlider)
     {
         var antiAliasing = menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]);
-        if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is not { } scale) return;
+        if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is not { } scale
+            || keepSlider?.Invoke(scale.Label) == true)
+            return;
 
         bool upscaler = antiAliasing is not null && antiAliasing.Get() >= 3;
         scale.Set(upscaler ? UpscaleOptions.DefaultScale : 1);

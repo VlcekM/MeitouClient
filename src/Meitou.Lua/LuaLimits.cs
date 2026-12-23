@@ -1,5 +1,4 @@
 using MoonSharp.Interpreter;
-using MoonSharp.Interpreter.Debugging;
 
 namespace Meitou.Lua;
 
@@ -20,8 +19,9 @@ public sealed class LuaLimits
 }
 
 /// <summary>
-/// Isolated, instruction-budgeted MoonSharp Lua 5.2 sandbox for a single KenshiLua mod.
-/// Strips unsafe host libraries (io, os, debug, loadfile, dofile) and replaces <c>math.random</c> with a deterministic per-mod PRNG.
+/// One KenshiLua mod's instruction-budgeted MoonSharp Lua 5.2 environment on a <see cref="LuaRuntime"/>, alone or shared with other mods.
+/// Its plain globals and its API are its own; only names set on <c>_G</c> are seen by the runtime's other mods.
+/// Leaves out the unsafe host libraries (io, os, debug, loadfile, dofile) and replaces <c>math.random</c> with a deterministic per-mod PRNG.
 /// <c>package</c> stays as MoonSharp's bare table holding only <c>loaded</c>: no loaders, path, cpath or loadlib.
 /// </summary>
 public sealed class LuaSandbox
@@ -39,9 +39,14 @@ public sealed class LuaSandbox
     readonly Action<string> _log;
 
     /// <summary>
-    /// Counts instructions and aborts a call that goes over its budget.
+    /// The script this sandbox's code is compiled and run on.
     /// </summary>
-    readonly BudgetDebugger _debugger;
+    readonly LuaRuntime _runtime;
+
+    /// <summary>
+    /// What <c>_G</c> answers this mod for a name nobody set on it: the libraries, and the host API once <see cref="CaptureApi"/> ran.
+    /// </summary>
+    readonly Dictionary<string, DynValue> _api = [];
 
     /// <summary>
     /// Human-readable mod identifier.
@@ -49,12 +54,22 @@ public sealed class LuaSandbox
     public string Name { get; }
 
     /// <summary>
-    /// Underlying MoonSharp script instance (host-internal).
+    /// Underlying MoonSharp script instance (host-internal), shared by the runtime's sandboxes.
     /// </summary>
-    internal Script Script { get; }
+    internal Script Script => _runtime.Script;
 
     /// <summary>
-    /// Whether this sandbox has faulted (budget exceeded or fatal load error).
+    /// This mod's own global table: its plain globals and its API. A name it lacks is looked up in the runtime's shared <c>_G</c>.
+    /// </summary>
+    internal Table Globals { get; }
+
+    /// <summary>
+    /// Receives the mod's <c>print</c> output.
+    /// </summary>
+    internal Action<string> Print { get; }
+
+    /// <summary>
+    /// Whether this sandbox has faulted (budget exceeded or the interpreter itself failed).
     /// </summary>
     public bool Faulted { get; private set; }
 
@@ -71,30 +86,46 @@ public sealed class LuaSandbox
     /// <summary>
     /// Instructions consumed by the most recent call.
     /// </summary>
-    public long LastCallInstructions => _debugger.CallInstructions;
+    public long LastCallInstructions => _runtime.CallInstructions;
 
     /// <summary>
-    /// Creates a new sandboxed Lua environment.
+    /// Creates a sandboxed Lua environment with a runtime of its own.
     /// </summary>
     public LuaSandbox(string name, LuaLimits limits, ulong seed, Action<string> print, Action<string> log)
+        : this(new LuaRuntime(), name, limits, seed, print, log) { }
+
+    /// <summary>
+    /// Creates a sandboxed Lua environment on <paramref name="runtime"/>, sharing <c>_G</c> with the runtime's other sandboxes.
+    /// </summary>
+    internal LuaSandbox(LuaRuntime runtime, string name, LuaLimits limits, ulong seed, Action<string> print, Action<string> log)
     {
         Name = name;
+        Print = print;
+        _runtime = runtime;
         _limits = limits;
         _log = log;
-        var random = new LuaRandom(seed);
 
-        Script = new Script(SafeModules());
-        Script.Options.DebugPrint = print;
-
-        // Strip file-loading globals that bypass SafePath
-        Script.Globals["dofile"] = DynValue.Nil;
-        Script.Globals["loadfile"] = DynValue.Nil;
-
-        ReplaceMathRandom(random);
-
-        _debugger = new BudgetDebugger();
-        Script.AttachDebugger(_debugger);
+        Globals = runtime.NewEnvironment(this);
+        ReplaceMathRandom(new LuaRandom(seed));
+        CaptureApi();
     }
+
+    /// <summary>
+    /// Makes the globals set so far readable through <c>_G</c> by this mod's code. The host calls it once its API is installed and before the
+    /// mod runs, so the mod's own plain globals never show up in <c>_G</c>.
+    /// </summary>
+    internal void CaptureApi()
+    {
+        foreach (TablePair pair in Globals.Pairs)
+        {
+            if (pair.Key.Type == DataType.String) _api[pair.Key.String] = pair.Value;
+        }
+    }
+
+    /// <summary>
+    /// The library or host API entry this mod sees under <paramref name="name"/>; nil when there is none.
+    /// </summary>
+    internal DynValue ApiEntry(string name) => _api.GetValueOrDefault(name, DynValue.Nil);
 
     /// <summary>
     /// Exposes a host callback either as a global or inside a named global table.
@@ -103,7 +134,7 @@ public sealed class LuaSandbox
     {
         if (string.IsNullOrEmpty(tableName))
         {
-            Script.Globals[funcName] = fn;
+            Globals[funcName] = fn;
             return;
         }
 
@@ -113,7 +144,13 @@ public sealed class LuaSandbox
     /// <summary>
     /// Loads and executes a chunk of Lua source under the instruction budget.
     /// </summary>
-    public DynValue Load(string chunkName, string code) => Faulted ? DynValue.Nil : Budgeted(() => Script.DoString(code, null, chunkName));
+    public DynValue Load(string chunkName, string code) => Faulted ? DynValue.Nil : Budgeted(() => Run(chunkName, code));
+
+    /// <summary>
+    /// Runs a chunk of Lua source on the script outside the budget (for a caller already inside a budgeted call, or the host's own prelude),
+    /// with its bare locals given explicit initializers (<see cref="LuaLocalInitializer"/>). Every load of Lua source goes through here.
+    /// </summary>
+    internal DynValue Run(string? chunkName, string code) => Script.DoString(LuaLocalInitializer.Rewrite(code), Globals, chunkName);
 
     /// <summary>
     /// Evaluates a Lua snippet under the instruction budget.
@@ -134,23 +171,22 @@ public sealed class LuaSandbox
     /// Invokes a global Lua function by name under the instruction budget without compiling new bytecode.
     /// </summary>
     public DynValue CallGlobal(string funcName, params object[] args) =>
-        Faulted ? DynValue.Nil : Call(Script.Globals.Get(funcName), args);
+        Faulted ? DynValue.Nil : Call(Globals.Get(funcName), args);
 
     /// <summary>
-    /// Runs <paramref name="run"/> under a fresh instruction budget: running out faults the sandbox, a Lua error sets
-    /// <see cref="LastError"/>; both return nil.
+    /// Runs <paramref name="run"/> under a fresh instruction budget, spent by this mod whoever's functions it calls: running out or crashing the
+    /// interpreter (a stack overflow) faults the sandbox, a Lua error sets <see cref="LastError"/>; all return nil.
     /// </summary>
     DynValue Budgeted(Func<DynValue> run)
     {
         LastError = null;
-        _debugger.Begin(_limits.InstructionsPerCall);
         try
         {
-            return run();
+            return _runtime.RunFor(this, _limits.InstructionsPerCall, run);
         }
-        catch (BudgetExceededException e)
+        catch (LuaBudgetExceededException e)
         {
-            Fault(e);
+            Fault("budget", e);
             return DynValue.Nil;
         }
         catch (InterpreterException e)
@@ -158,30 +194,20 @@ public sealed class LuaSandbox
             LastError = e.DecoratedMessage ?? e.Message;
             return DynValue.Nil;
         }
+        catch (Exception e)
+        {
+            // MoonSharp's stacks are plain arrays: endless recursion runs past their end.
+            Fault(e is IndexOutOfRangeException ? "stack overflow" : "crash", e);
+            return DynValue.Nil;
+        }
     }
-
-    /// <summary>
-    /// The MoonSharp modules a mod may use: no io, os or debug.
-    /// The Basic module still registers a bare <c>package</c> table with only <c>loaded</c>.
-    /// </summary>
-    static CoreModules SafeModules() =>
-        CoreModules.Basic
-        | CoreModules.GlobalConsts
-        | CoreModules.TableIterators
-        | CoreModules.Metatables
-        | CoreModules.String
-        | CoreModules.Table
-        | CoreModules.ErrorHandling
-        | CoreModules.Math
-        | CoreModules.Coroutine
-        | CoreModules.Bit32;
 
     /// <summary>
     /// Replaces math.random / math.randomseed with the deterministic xorshift64* of <paramref name="random"/>.
     /// </summary>
     void ReplaceMathRandom(LuaRandom random)
     {
-        Table mathTbl = Script.Globals.Get("math").Table;
+        Table mathTbl = Globals.Get("math").Table;
         mathTbl["randomseed"] = (Func<CallbackArguments, DynValue>)random.Seed;
         mathTbl["random"] = (Func<CallbackArguments, DynValue>)random.Next;
     }
@@ -191,22 +217,22 @@ public sealed class LuaSandbox
     /// </summary>
     Table GlobalTable(string tableName)
     {
-        DynValue existing = Script.Globals.Get(tableName);
+        DynValue existing = Globals.Get(tableName);
         if (existing.Type == DataType.Table) return existing.Table;
 
         var tbl = new Table(Script);
-        Script.Globals[tableName] = tbl;
+        Globals[tableName] = tbl;
 
         return tbl;
     }
 
     /// <summary>
-    /// Marks the sandbox as faulted by a budget overrun and logs it.
+    /// Marks the sandbox as faulted for <paramref name="reason"/> and logs it.
     /// </summary>
-    void Fault(BudgetExceededException e)
+    void Fault(string reason, Exception e)
     {
         Faulted = true;
-        FaultReason = "budget";
+        FaultReason = reason;
         LastError = e.Message;
         _log($"[Meitou.Lua:{Name}] faulted ({FaultReason}): {e.Message}");
     }
@@ -282,102 +308,6 @@ public sealed class LuaSandbox
         }
 
         return false;
-    }
-
-    #endregion
-
-    #region Instruction budget
-
-    /// <summary>
-    /// Thrown by <see cref="BudgetDebugger"/> when a call goes over its instruction budget.
-    /// </summary>
-    sealed class BudgetExceededException(string message) : Exception(message);
-
-    /// <summary>
-    /// A MoonSharp debugger that only counts instructions and throws once the call's budget is spent.
-    /// </summary>
-    sealed class BudgetDebugger : IDebugger
-    {
-        /// <summary>
-        /// The instructions the current call may run.
-        /// </summary>
-        long _budget;
-
-        /// <summary>
-        /// Instructions run by the current call.
-        /// </summary>
-        public long CallInstructions { get; private set; }
-
-        /// <summary>
-        /// Starts a call with <paramref name="budget"/> instructions.
-        /// </summary>
-        public void Begin(long budget)
-        {
-            _budget = budget;
-            CallInstructions = 0;
-        }
-
-        /// <summary>
-        /// The debugger only needs the source-code capability.
-        /// </summary>
-        public DebuggerCaps GetDebuggerCaps() => DebuggerCaps.CanDebugSourceCode;
-
-        /// <summary>
-        /// Not used: the debugger keeps no service.
-        /// </summary>
-        public void SetDebugService(DebugService debugService) { }
-
-        /// <summary>
-        /// Not used: the debugger shows no source.
-        /// </summary>
-        public void SetSourceCode(SourceCode sourceCode) { }
-
-        /// <summary>
-        /// Not used: the debugger shows no byte code.
-        /// </summary>
-        public void SetByteCode(string[] byteCode) { }
-
-        /// <summary>
-        /// Called once per VM instruction: counts it and throws past the budget; never pauses.
-        /// </summary>
-        public bool IsPauseRequested()
-        {
-            CallInstructions++;
-            if (CallInstructions > _budget)
-                throw new BudgetExceededException($"exceeded {_budget} instructions in one call");
-
-            return false;
-        }
-
-        /// <summary>
-        /// Not used: runtime exceptions are left to the interpreter.
-        /// </summary>
-        public bool SignalRuntimeException(ScriptRuntimeException ex) => false;
-
-        /// <summary>
-        /// Always keeps running.
-        /// </summary>
-        public DebuggerAction GetAction(int ip, SourceRef sourceref) => new() { Action = DebuggerAction.ActionType.Run };
-
-        /// <summary>
-        /// Not used: nothing waits for the end of execution.
-        /// </summary>
-        public void SignalExecutionEnded() { }
-
-        /// <summary>
-        /// Not used: no watches.
-        /// </summary>
-        public void Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex) { }
-
-        /// <summary>
-        /// Not used: no watches.
-        /// </summary>
-        public List<DynamicExpression> GetWatchItems() => [];
-
-        /// <summary>
-        /// Not used: no breakpoints.
-        /// </summary>
-        public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
     }
 
     #endregion

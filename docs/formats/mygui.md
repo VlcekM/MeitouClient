@@ -116,7 +116,9 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
 - Meitou draws text through `UiFont` (`src/Meitou.Game/Rendering/Ui/`): FreeType 2.13.2 (via
   FreeTypeSharp), one face per file, one size per `UiFont`, glyphs rasterised into an atlas
   on demand (any code point, UTF-16 pairs as one), the atlas grows to 2048 square and then
-  starts over; text geometry caches are dropped when it moves. Measuring, wrapping and
+  starts over; text geometry caches are dropped when it moves. A glyph rasterised while a line is
+  drawn is uploaded before the draw returns, as cached geometry (a replayed HUD dock) never draws
+  the line again. Measuring, wrapping and
   drawing read the same glyph records, so they agree for every script. `UiPainter.Mode`
   selects the look:
   - **Faithful** follows the rules above: the resource's `Hinting`, `Codes`,
@@ -152,6 +154,8 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
     text uses the `Kenshi_StandardFont_Medium` resource's file, so a locale's font.
   Pre-built glyphs: the `Codes` ranges up to 1024 code points (Faithful), else ASCII and
   Latin-1; the rest on demand. Lines wrap at spaces and between CJK characters.
+  A box a player types in keeps every space (`DebugOverlay.WrapEditLines`): those after a word end its line, past the box if they must, and a
+  word longer than the box is cut where it is full.
   macOS key symbols: shortcuts are written there with the keyboard's own symbols (`Binding.DisplayName`: ⌃ Control, ⌥ Option, ⇧ Shift
   in Apple's order with nothing between, "⌃⇧P"; the modifier keys themselves "Left Control", "Left Option"; the config form
   `Binding.ToString` and every other system keep "Ctrl+Shift+P"). The four symbols U+2303, U+2325, U+21E7 and U+2318 are asked of a
@@ -394,7 +398,7 @@ change that gave every Widget a `Client` (its `Widget::initialiseOverride` is em
 - **Window** (Verified, `Window.cpp`; layouts): a window moves only from a part with a move scale: its `Caption` (given `Scale` `1 1 0 0`), an
   `Action` or resize part, or `Client` with `MainMove`; a press elsewhere on it does not move it. Kenshi's window templates give only the caption
   (`Kenshi_WindowCX`: `3 3 315 36` in its 38 px header), so a window drags by its caption as laid out, at the template scale. `Snap` (set by every Kenshi window template) snaps an edge to the viewport's within 10 px (`|left| <= 10`, `|right - width| < 10`, likewise top / bottom) while dragging,
-  without clamping; Meitou lets a dragged window leave the screen but keeps its top edge and 48 px of it in view (`KeepVisible`), and places others fully on screen. `Movable` false (`Kenshi_MessageBox`, `Kenshi_AdvancedOptionsWindow`) stops the drag; `MinSize` / `MaxSize` (`Kenshi_OpenSaveFileDialog` 200 200) bound the
+  without clamping; Meitou lets a dragged window leave the screen but keeps its top edge and 48 px of it in view (`KeepVisible`), and places others fully on screen; held at that limit, the drag starts over from there on that axis, so pulling back moves the window at once (#2677). `Movable` false (`Kenshi_MessageBox`, `Kenshi_AdvancedOptionsWindow`) stops the drag; `MinSize` / `MaxSize` (`Kenshi_OpenSaveFileDialog` 200 200) bound the
   size a resize gives. **Observed**: no Kenshi window template has a child with the user strings `Action` or `Scale` (MyGUI's resize / move markers), so the original has no user resizing; the generic grips (`Scale`
   = left, top, width, height multipliers of the pointer's travel, or `Action` Move / Left / Right / Top / Bottom) are supported for mods. On a viewport change a moved window keeps its distance to the edges its alignment
   names (Right / Bottom / centre; Left / Top by default; Stretch keeps both) and a pixel-positioned Stretch root grows by the change; an unmoved window stays centred.

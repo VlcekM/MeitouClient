@@ -43,7 +43,7 @@ internal sealed class ShoreField : IDisposable
     /// <summary>
     /// A finished bake: the world rectangle, and the texels, or the one value every texel has.
     /// </summary>
-    sealed record Baked(float X0, float Z0, float X1, float Z1, bool Uniform, Vector2 Value, float[]? Texels, double Ms);
+    sealed record Baked(float X0, float Z0, float X1, float Z1, bool Uniform, Vector2 Value, float[]? Texels, double Ms, float[]? Coarse = null);
 
     /// <summary>
     /// The walls and posts standing in the water round a point (centre, radius; X/Z segments where the buildings' collision cuts the water's
@@ -100,6 +100,27 @@ internal sealed class ShoreField : IDisposable
     /// upload while the next bake fills the other.
     /// </summary>
     readonly float[][] _texelBuffers = new float[2][];
+
+    /// <summary>
+    /// Every how many texels <see cref="TrySample"/>'s copy of a field keeps one.
+    /// </summary>
+    const int CoarseStep = 4;
+
+    /// <summary>
+    /// The copies <see cref="TrySample"/> reads (distance and exposure interleaved, every <see cref="CoarseStep"/>th texel each way, made on
+    /// first use), three in turn: the shown field's, the one being uploaded and the one being baked never share one.
+    /// </summary>
+    readonly float[][] _coarseBuffers = new float[3][];
+
+    /// <summary>
+    /// The copy the next bake fills (0 to 2).
+    /// </summary>
+    int _nextCoarse;
+
+    /// <summary>
+    /// The bake the shown texture holds (null before the first).
+    /// </summary>
+    Baked? _shown;
 
     /// <summary>
     /// The shown texture (null before the first bake is uploaded).
@@ -171,6 +192,45 @@ internal sealed class ShoreField : IDisposable
     /// True once the first bake has been uploaded.
     /// </summary>
     public bool Ready => _texture is not null;
+
+    /// <summary>
+    /// True when the uploaded shore field is a 1×1 uniform all-land field (zero water anywhere within half the field's span, 5,120 units in all 360°).
+    /// </summary>
+    internal bool IsUniformDry => _texture is not null && _textureIsUniform && _uniformValue.X < 0f;
+
+    /// <summary>
+    /// Frees cached full-size shore-field textures kept in <see cref="_spare"/> when inland.
+    /// </summary>
+    internal void ReleaseSpares()
+    {
+        foreach (var s in _spare) s.Dispose();
+        _spare.Clear();
+    }
+
+    /// <summary>
+    /// Releases all GPU shore-field textures while inland so dry regions hold zero shore-field VRAM, preserving CPU scratch for instant rebake on
+    /// return to water.
+    /// </summary>
+    internal void ReleaseGpu()
+    {
+        if (_job is { IsCompleted: true }) _job = null;
+        if (_uploading is { } u)
+        {
+            u.Target.Dispose();
+            _uploading = null;
+        }
+        if (_texture is not null)
+        {
+            _texture.Dispose();
+            _texture = null;
+        }
+        foreach (var r in _retired) r.Texture.Dispose();
+        _retired.Clear();
+        ReleaseSpares();
+        _textureIsUniform = false;
+        _shown = null;
+        _centre = null;
+    }
 
     /// <summary>
     /// The world rectangle the texture covers (x0, z0, x1, z1), edge to edge.
@@ -298,9 +358,10 @@ internal sealed class ShoreField : IDisposable
         var wallsAt = _walls;
 
         // Two bakes in flight never share a buffer: this one fills the one the shown field's upload is not reading.
-        int buffer = _nextBuffer;
+        int buffer = _nextBuffer, coarse = _nextCoarse;
         _nextBuffer ^= 1;
-        _job = Task.Run(() => BakeOnWorker(heights, cx, cz, n, t, buffer, wallsAt));
+        _nextCoarse = (_nextCoarse + 1) % _coarseBuffers.Length;
+        _job = Task.Run(() => BakeOnWorker(heights, cx, cz, n, t, buffer, coarse, wallsAt));
 
         // The next bake is centred on this snapped point however long it takes, so a long bake is not restarted every frame.
         _centre = (cx, cz);
@@ -308,9 +369,9 @@ internal sealed class ShoreField : IDisposable
 
     /// <summary>
     /// The worker's bake: the grid (its waves stopped by <paramref name="wallsAt"/>), then either its one value or its texels interleaved into
-    /// buffer <paramref name="buffer"/>, timed.
+    /// buffer <paramref name="buffer"/> and its coarse copy into <paramref name="coarse"/>, timed.
     /// </summary>
-    Baked BakeOnWorker(HeightSnapshot heights, float cx, float cz, int n, float t, int buffer,
+    Baked BakeOnWorker(HeightSnapshot heights, float cx, float cz, int n, float t, int buffer, int coarse,
         Func<Vector2, float, IReadOnlyList<(Vector2 A, Vector2 B)>>? wallsAt)
     {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -334,11 +395,63 @@ internal sealed class ShoreField : IDisposable
         {
             var texels = _texelBuffers[buffer] ??= new float[n * n * 4];
             grid.InterleaveInto(texels);
-            baked = new Baked(grid.X0, grid.Z0, grid.X1, grid.Z1, false, default, texels, 0);
+            baked = new Baked(grid.X0, grid.Z0, grid.X1, grid.Z1, false, default, texels, 0, CoarseCopy(grid, coarse));
         }
 
         double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         return baked with { Ms = ms };
+    }
+
+    /// <summary>
+    /// The grid's distance and exposure at every <see cref="CoarseStep"/>th texel, into copy <paramref name="coarse"/>.
+    /// </summary>
+    float[] CoarseCopy(ShoreGrid grid, int coarse)
+    {
+        int side = grid.Size / CoarseStep;
+        var copy = _coarseBuffers[coarse] ??= new float[side * side * 2];
+        for (int y = 0; y < side; y++)
+        {
+            for (int x = 0; x < side; x++)
+            {
+                int from = y * CoarseStep * grid.Size + x * CoarseStep, to = (y * side + x) * 2;
+                (copy[to], copy[to + 1]) = (grid.Distance[from], grid.Exposure[from]);
+            }
+        }
+
+        return copy;
+    }
+
+    /// <summary>
+    /// The shown field at a world point, on the CPU: the signed distance to the waterline (units, positive in the water) and the exposure, the
+    /// latter faded out over the field's last 600 units as the shaders do. False before the first field is shown.
+    /// </summary>
+    public bool TrySample(float x, float z, out float distance, out float exposure)
+    {
+        (distance, exposure) = (0, 0);
+        if (_shown is not { } shown) return false;
+
+        float u = (x - shown.X0) / (shown.X1 - shown.X0), v = (z - shown.Z0) / (shown.Z1 - shown.Z0);
+        var value = shown.Coarse is { } coarse ? Filtered(coarse, u, v) : shown.Value;
+        float inside = MathF.Min(MathF.Min(u, 1 - u) * (shown.X1 - shown.X0), MathF.Min(v, 1 - v) * (shown.Z1 - shown.Z0));
+        float edge = Math.Clamp(inside / 600, 0, 1);
+        (distance, exposure) = (value.X, value.Y * edge * edge * (3 - 2 * edge));
+        return true;
+    }
+
+    /// <summary>
+    /// A coarse copy's (distance, exposure) at (<paramref name="u"/>, <paramref name="v"/>) of its rectangle, between its four nearest
+    /// samples, clamped to the edge.
+    /// </summary>
+    Vector2 Filtered(float[] coarse, float u, float v)
+    {
+        int side = _size / CoarseStep;
+        float fx = Math.Clamp(u * _size / CoarseStep - 0.5f / CoarseStep, 0, side - 1), fy = Math.Clamp(v * _size / CoarseStep - 0.5f / CoarseStep, 0, side - 1);
+        int x0 = (int)fx, y0 = (int)fy, x1 = Math.Min(x0 + 1, side - 1), y1 = Math.Min(y0 + 1, side - 1);
+        Vector2 At(int x, int y) => new(coarse[(y * side + x) * 2], coarse[(y * side + x) * 2 + 1]);
+
+        var top = Vector2.Lerp(At(x0, y0), At(x1, y0), fx - x0);
+        var bottom = Vector2.Lerp(At(x0, y1), At(x1, y1), fx - x0);
+        return Vector2.Lerp(top, bottom, fy - y0);
     }
 
     /// <summary>
@@ -371,6 +484,7 @@ internal sealed class ShoreField : IDisposable
             else
             {
                 Rect = new Vector4(baked.X0, baked.Z0, baked.X1, baked.Z1);
+                _shown = baked;
             }
 
             Log(start, "uniform");
@@ -436,6 +550,7 @@ internal sealed class ShoreField : IDisposable
         _texture = next;
         _textureIsUniform = uniform;
         Rect = new Vector4(baked.X0, baked.Z0, baked.X1, baked.Z1);
+        _shown = baked;
     }
 
     /// <summary>

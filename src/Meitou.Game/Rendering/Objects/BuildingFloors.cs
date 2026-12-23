@@ -47,9 +47,19 @@ sealed class BuildingFloor
     public required Func<FloorSurfaces> Make { get; init; }
 
     /// <summary>
+    /// Makes the visual floor surfaces for procedural foot IK (run lazily on a worker when nearby characters request it).
+    /// </summary>
+    public Func<FloorSurfaces>? MakeVisual { get; init; }
+
+    /// <summary>
     /// The job making the collision (null: not asked for yet).
     /// </summary>
     Task<FloorSurfaces>? _job;
+
+    /// <summary>
+    /// The job making the visual floor surfaces (null: not asked for yet).
+    /// </summary>
+    Task<FloorSurfaces>? _visualJob;
 
     /// <summary>
     /// The floor collision, or null while it is being made.
@@ -57,9 +67,22 @@ sealed class BuildingFloor
     public FloorSurfaces? Surfaces => _job is { IsCompletedSuccessfully: true } j ? j.Result : null;
 
     /// <summary>
+    /// The visual floor surfaces, or null while they are not requested or still being made.
+    /// </summary>
+    public FloorSurfaces? VisualSurfaces => _visualJob is { IsCompletedSuccessfully: true } j ? j.Result : null;
+
+    /// <summary>
     /// Starts making the floor collision on a worker, once.
     /// </summary>
     public void Request() => _job ??= BackgroundWork.Run(Make);
+
+    /// <summary>
+    /// Starts making the visual floor surfaces on a worker, once.
+    /// </summary>
+    public void RequestVisual()
+    {
+        if (MakeVisual is { } make) _visualJob ??= BackgroundWork.Run(make);
+    }
 }
 
 /// <summary>
@@ -135,6 +158,47 @@ sealed class BuildingFloors(WorldObjects objects)
         foreach (var (floor, surfaces) in Near(x, z))
             if (surfaces.HighestUpTo(x, z, floorOf(floor.Key)) is { } h && (best is null || h > best)) best = h;
         return best;
+    }
+
+    /// <summary>
+    /// Appends every ready building floor surface whose horizontal reach overlaps the disc (<paramref name="centre"/>, <paramref name="radius"/>)
+    /// into <paramref name="into"/>, requesting the rest (and visual floor refinements) lazily. Called once per frame on the render thread so worker
+    /// threads can sample floors lock-free.
+    /// </summary>
+    public void CollectNear(
+        Vector3 centre, float radius, List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual)> into)
+    {
+        using var held = _gate.EnterScope();
+        float reach = ZoneReach + radius;
+        var minZone = WorldLayout.ZoneOf(centre.X - reach, centre.Z - reach);
+        var maxZone = WorldLayout.ZoneOf(centre.X + reach, centre.Z + reach);
+        int x0 = Math.Clamp(minZone.X, 0, WorldLayout.ZoneCount - 1), x1 = Math.Clamp(maxZone.X, 0, WorldLayout.ZoneCount - 1);
+        int z0 = Math.Clamp(minZone.Y, 0, WorldLayout.ZoneCount - 1), z1 = Math.Clamp(maxZone.Y, 0, WorldLayout.ZoneCount - 1);
+        var at = new Vector2(centre.X, centre.Z);
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                foreach (var floor in Listed(new ZoneCoordinate(x, z)))
+                {
+                    var pos = new Vector2(floor.Position.X, floor.Position.Z);
+                    float limit = floor.Reach + radius;
+                    if (Vector2.DistanceSquared(pos, at) > limit * limit) continue;
+
+                    if (floor.Surfaces is { } surfaces)
+                    {
+                        var visual = floor.VisualSurfaces;
+                        if (visual is null) floor.RequestVisual();
+                        into.Add((pos, floor.Reach * floor.Reach, surfaces, visual));
+                    }
+                    else
+                    {
+                        floor.Request();
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>

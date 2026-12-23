@@ -279,8 +279,11 @@ sealed class CharacterAssembly(PopulationData data)
         pair.MaterialId = old.MaterialId;
         pair.CompanyId = old.CompanyId;
         pair.Crafter = old.Crafter;
+        pair.CrafterClan = old.CrafterClan;
+        pair.CrafterPlayers = old.CrafterPlayers;
         pair.Uniform = old.Uniform;
         pair.ColourId = old.ColourId;
+        pair.DyeEnabled = old.DyeEnabled;
         inv.Items.Remove(old);
     }
 
@@ -296,6 +299,7 @@ sealed class CharacterAssembly(PopulationData data)
             : FighterOf(data.Db.Find(cold.RecordId), inventory, cold.Medical, cold.Race?.StringId, 0);
         fighter.Guarding = cold.Fighter?.Guarding ?? false;
         fighter.EncumbranceFactor = cold.Fighter?.EncumbranceFactor ?? 1;
+        if (cold.Fighter is { } before) fighter.KeepPlace(before);
         cold.Fighter = fighter;
 
         // A weapon already drawn follows the new kit (a weapon picked up or put away in a fight, a limb fitted): a swing with the old hold would play
@@ -317,7 +321,7 @@ sealed class CharacterAssembly(PopulationData data)
 
     /// <summary>
     /// Builds the character's look again from its body, worn kit, limbs and shave (an animal's: from the bag it wears); one without an inventory
-    /// stays as it is.
+    /// stays as it is. Also builds <see cref="CharacterCold.OwnAppearance"/> when the character has hidden equipment slots.
     /// </summary>
     internal void RefreshLook(CharacterCold cold)
     {
@@ -329,24 +333,78 @@ sealed class CharacterAssembly(PopulationData data)
         }
 
         var body = look.Loadout?.Appearance.Record ?? look.Body?.Record;
-        if (Saving.SavedKit.LoadoutOf(body, Saving.SavedKit.FromInventory(inventory), data.Db, look.Loadout?.Seed ?? 0, FactionRecord(cold))
-            is not { } kit)
-            return;
+        var items = Saving.SavedKit.FromInventory(inventory);
+        int seed = look.Loadout?.Seed ?? 0;
+        var faction = FactionRecord(cold);
 
-        Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db);
-        if (data.Appearances?.Create(cold.RecordId, kit, cold.Shaved) is { } updated) cold.Appearance = updated;
+        if (BuildLook(data, cold, body, items, seed, faction, null) is { } updated) cold.Appearance = updated;
+
+        cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
+            ? BuildLook(data, cold, body, items, seed, faction, hidden)
+            : null;
     }
 
     /// <summary>
-    /// Gives an animal the look of its species wearing the bag in its <c>backpack_attach</c> slot, when its look shows another (or none).
+    /// Builds one look for <paramref name="cold"/> from <paramref name="body"/> and <paramref name="items"/>, omitting
+    /// <paramref name="hiddenSlots"/>.
+    /// </summary>
+    internal static CharacterAppearance? BuildLook(PopulationData data, CharacterCold cold, FcsRecord? body, IReadOnlyList<Data.Save.SaveItem> items,
+        int seed, GameRecord? faction, IReadOnlySet<string>? hiddenSlots)
+    {
+        if (Saving.SavedKit.LoadoutOf(body, items, data.Db, seed, faction, hiddenSlots) is not { } kit) return null;
+
+        Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db, hiddenSlots);
+        return data.Appearances?.Create(cold.RecordId, kit, cold.Shaved);
+    }
+
+    /// <summary>
+    /// Rebuilds <paramref name="cold"/>'s shown look and <see cref="CharacterCold.OwnAppearance"/> from <paramref name="record"/> wearing its
+    /// current inventory and limbs; returns false without changing the character if the look cannot be built or the character is an animal.
+    /// </summary>
+    internal static bool ApplyLook(PopulationData data, CharacterCold cold, FcsRecord record, GameRecord? faction = null)
+    {
+        if (cold.Appearance is not { Animal: null } look || cold.Animal is not null) return false;
+
+        var worn = cold.Inventory is { } inventory ? Saving.SavedKit.FromInventory(inventory) : [];
+        int seed = look.Loadout?.Seed ?? 0;
+        GameRecord? resolvedFaction = faction ?? FactionRecordOf(data, cold);
+        if (BuildLook(data, cold, record, worn, seed, resolvedFaction, null) is not { } updated) return false;
+
+        cold.Appearance = updated;
+        cold.LookEdited = true;
+        cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
+            ? BuildLook(data, cold, record, worn, seed, resolvedFaction, hidden)
+            : null;
+        return true;
+    }
+
+    /// <summary>
+    /// The FACTION record of <paramref name="cold"/>'s faction in <paramref name="data"/> (null when none or out of range).
+    /// </summary>
+    static GameRecord? FactionRecordOf(PopulationData data, CharacterCold cold) =>
+        (uint)cold.Faction < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(cold.Faction).Id) : null;
+
+    /// <summary>
+    /// Gives an animal the look of its species wearing the bag in its <c>backpack_attach</c> slot, when its look shows another (or none), and builds
+    /// <see cref="CharacterCold.OwnAppearance"/> without the bag when <c>backpack_attach</c> is hidden.
     /// </summary>
     void MatchAnimalBag(CharacterCold cold)
     {
         if (cold.Inventory is not { } inventory || cold.Appearance is not { Animal: { } animal } look) return;
-        var bag = inventory.Backpack?.Record;
-        if (bag == look.AnimalBackpack?.StringId) return;
 
-        if (data.Appearances?.CreateAnimal(animal.StringId, bag) is { } updated) cold.Appearance = updated;
+        var bag = inventory.Backpack?.Record;
+        string raceId = look.Race.StringId;
+        if (bag != look.AnimalBackpack?.StringId && data.Appearances?.CreateAnimal(animal.StringId, bag, raceId) is { } updated)
+            cold.Appearance = updated;
+
+        if (bag is null || cold.HiddenSlots?.Contains("backpack_attach") != true)
+        {
+            cold.OwnAppearance = null;
+            return;
+        }
+
+        if (cold.OwnAppearance is not { AnimalBackpack: null } && data.Appearances?.CreateAnimal(animal.StringId, null, raceId) is { } bare)
+            cold.OwnAppearance = bare;
     }
 
     /// <summary>
@@ -446,11 +504,7 @@ sealed class CharacterAssembly(PopulationData data)
         cold.Inventory = data.Items.Build(record, cold.Appearance?.Loadout, seed, Rng.Key(id));
         if (npc) data.Items.AddSpawnMoney(cold.Inventory, record, seed, Rng.Key(id));
 
-        // CHARACTER `wears uniform` (CharacterHuman::setupInventorySections, Verified read; Observed use): the armour it is made wearing is its
-        // faction's uniform.
-        if (record is { Type: FcsRecordType.Character } && record.GetBool("wears uniform") && (uint)cold.Faction < (uint)data.Factions.Count)
-            foreach (var piece in cold.Inventory.Items)
-                if (piece.Type == FcsRecordType.Armour && piece.Section != "main") piece.Uniform = data.FactionRecord(cold.Faction).Id;
+        MarkUniform(cold, record, cold.Inventory);
 
         // CHARACTER `shaved`: a character made shaven-headed (Character vslot 124 isHeadShaven); a loaded one takes its saved state instead
         // (Saving.SlaveSave).
@@ -466,6 +520,53 @@ sealed class CharacterAssembly(PopulationData data)
 
         // A start without a limb (CHARACTER `starting health`) shows its stump, one made with a prosthetic (`robot limbs`) its prosthetic.
         if (Enumerable.Range(0, 4).Any(k => medical.LimbPart(k) is { Limb: not LimbState.Original })) RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// CHARACTER <c>wears uniform</c> (<c>CharacterHuman::setupInventorySections</c>, <b>Verified</b> read; <b>Observed</b> use): the armour a
+    /// character is made wearing (<paramref name="gear"/>) is its faction's uniform.
+    /// </summary>
+    void MarkUniform(CharacterCold cold, GameRecord? record, Inventory gear)
+    {
+        if (record is not { Type: FcsRecordType.Character } || !record.GetBool("wears uniform")) return;
+        if ((uint)cold.Faction >= (uint)data.Factions.Count) return;
+
+        foreach (var piece in gear.Items)
+            if (piece.Type == FcsRecordType.Armour && piece.Section != "main") piece.Uniform = data.FactionRecord(cold.Faction).Id;
+    }
+
+    /// <summary>
+    /// Gives a person new gear rolled from its CHARACTER record (<see cref="CharacterGenerator.RollGear"/>) in those of <paramref name="sections"/>
+    /// that are empty, and ammunition with a new crossbow when it has none. What it wears or carries stays. Returns the pieces put on; the caller
+    /// calls <see cref="RefreshEquipment"/>.
+    /// </summary>
+    internal int WearNewGear(CharacterCold cold, IReadOnlySet<string> sections, int seed, int crossbowLevels)
+    {
+        if (cold.Inventory is not { } inventory || cold.Appearance?.Loadout is not { } body) return 0;
+        if (data.Db.Find(cold.RecordId) is not { Type: FcsRecordType.Character } record) return 0;
+
+        var gear = data.Items.Build(null, CharacterGenerator.RollGear(data.Db, record, body, FactionRecord(cold), seed, crossbowLevels));
+        MarkUniform(cold, record, gear);
+
+        // Free sections are found before anything goes on, so a hip and a back weapon of one roll both fit.
+        var free = sections.Where(s => !inventory.Items.Any(i => i.Section == s)).ToHashSet(StringComparer.Ordinal);
+        var pieces = gear.Items.Where(i => free.Contains(i.Section) && !InventoryCommands.SectionClosedFor(cold, i.Section, i)).ToList();
+        inventory.Items.AddRange(pieces);
+
+        if (pieces.Any(i => i.Type == FcsRecordType.Crossbow)) AddMissingAmmo(inventory, gear);
+        return pieces.Count;
+    }
+
+    /// <summary>
+    /// The ammunition <see cref="Items.ItemFactory.Build"/> put in <paramref name="gear"/> with its crossbow, into <paramref name="inventory"/>
+    /// when that holds none of its kind and has room.
+    /// </summary>
+    static void AddMissingAmmo(Inventory inventory, Inventory gear)
+    {
+        var bolts = gear.Items.Find(i => i.Section == "main" && i.Type == FcsRecordType.Item);
+        if (bolts is null || inventory.All().Any(i => i.Record == bolts.Record)) return;
+
+        inventory.Add(bolts);
     }
 
     /// <summary>

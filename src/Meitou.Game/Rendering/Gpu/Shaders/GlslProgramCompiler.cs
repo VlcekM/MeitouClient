@@ -23,6 +23,11 @@ public sealed partial class GlslProgramCompiler
     static readonly Lazy<Shaderc> Api = new(LoadApi);
 
     /// <summary>
+    /// The shaderc library this assembly ships, 0 when it is not found there.
+    /// </summary>
+    static readonly Lazy<nint> Library = new(LoadLibrary);
+
+    /// <summary>
     /// Part of the cache key; bump when the output for the same source and options can change.
     /// </summary>
     public const int CacheVersion = 4;   // 4: clip depth remap removed, MEITOU_DEPTH_REVERSED; 3: bindings shifted after compiling, shaderc pinned
@@ -198,25 +203,152 @@ public sealed partial class GlslProgramCompiler
     /// </summary>
     static Shaderc LoadApi()
     {
-        // With the assembly given, .NET resolves the name through deps.json (runtimes/<rid>/native) or beside the assembly; PATH is not searched.
-        if (NativeLibrary.TryLoad("shaderc_shared", typeof(Shaderc).Assembly, DllImportSearchPath.AssemblyDirectory, out nint lib))
+        if (Library.Value is var lib && lib != 0)
             return new Shaderc(new LamdaNativeContext(name => NativeLibrary.TryGetExport(lib, name, out nint p) ? p : 0));
 
         return Shaderc.GetApi();
     }
 
     /// <summary>
-    /// Compiles both stages, then stores the pair in the disk cache when it is on.
+    /// The shaderc library this assembly ships (also SPIRV-Tools' optimizer: <see cref="RelaxedToHalf"/>); throws when it is not found.
+    /// </summary>
+    internal static nint ShadercLibrary => Library.Value != 0 ? Library.Value
+        : throw new DllNotFoundException("shaderc_shared is not beside the Silk.NET.Shaderc assembly");
+
+    /// <summary>
+    /// Loads the shaderc library this assembly ships: with the assembly given, .NET resolves the name through deps.json
+    /// (runtimes/&lt;rid&gt;/native) or beside the assembly; PATH is not searched.
+    /// </summary>
+    static nint LoadLibrary() =>
+        NativeLibrary.TryLoad("shaderc_shared", typeof(Shaderc).Assembly, DllImportSearchPath.AssemblyDirectory, out nint lib) ? lib : 0;
+
+    /// <summary>
+    /// Compiles both stages in parallel, then stores the pair in the disk cache when it is on.
     /// </summary>
     CompiledProgram CompileFresh(string vs, string fs, ShaderCompileOptions options, string dir, string key)
     {
-        byte[] v = CompileStage(vs, ShaderKind.VertexShader, "vertex", options.VertexBindingBase);
-        byte[] f = CompileStage(fs, ShaderKind.FragmentShader, "fragment", options.FragmentBindingBase);
+        var fragTask = Task.Run(() => CompileStage(fs, ShaderKind.FragmentShader, "fragment", options.FragmentBindingBase,
+            options.HalfPrecision));
+        byte[] v = CompileStage(vs, ShaderKind.VertexShader, "vertex", options.VertexBindingBase, options.HalfPrecision);
+        byte[] f = fragTask.GetAwaiter().GetResult();
         var program = new CompiledProgram(v, f, vs, fs, ProgramSource.Compiled);
         if (options.UseDiskCache) ShaderCache.Write(dir, key, CacheVersion, v, f);
 
         return program;
     }
+
+    /// <summary>
+    /// Compiles every uncached native stage in <paramref name="stages"/> in parallel into the memory and disk caches.
+    /// </summary>
+    internal void PrecompileNative(IReadOnlyList<(string Glsl, string Stage)> stages, ShaderCompileOptions? options = null) =>
+        PrecompileBatch(stages, [], progress: null, options);
+
+    /// <summary>
+    /// Compiles every uncached native stage in <paramref name="nativeStages"/> and legacy program in <paramref name="legacyPrograms"/> in parallel
+    /// across worker threads into the memory and disk caches, reporting <c>(done, total)</c> after each compiled item.
+    /// </summary>
+    internal void PrecompileBatch(IReadOnlyList<(string Glsl, string Stage)> nativeStages,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacyPrograms, Action<int, int>? progress = null, ShaderCompileOptions? options = null)
+    {
+        if (nativeStages.Count == 0 && legacyPrograms.Count == 0) return;
+
+        options ??= DefaultOptions;
+        string dir = options.CacheDirectory ?? ShaderCache.DefaultDirectory;
+        var coldNative = CollectColdNative(nativeStages, options, dir);
+        var coldLegacy = CollectColdLegacy(legacyPrograms, options, dir);
+        int total = coldNative.Count + coldLegacy.Count;
+        if (total == 0) return;
+
+        progress?.Invoke(0, total);
+        int done = 0;
+        if (total == 1)
+        {
+            if (coldNative.Count == 1) CompileNativeStage(coldNative[0].Glsl, coldNative[0].Kind, coldNative[0].Stage, options);
+            else Compile(coldLegacy[0].VertexGlsl, coldLegacy[0].FragmentGlsl, options);
+            progress?.Invoke(1, 1);
+            return;
+        }
+
+        Parallel.For(0, total, i =>
+        {
+            if (i < coldNative.Count)
+            {
+                var item = coldNative[i];
+                CompileNativeStage(item.Glsl, item.Kind, item.Stage, options);
+            }
+            else
+            {
+                var pair = coldLegacy[i - coldNative.Count];
+                Compile(pair.VertexGlsl, pair.FragmentGlsl, options);
+            }
+
+            progress?.Invoke(Interlocked.Increment(ref done), total);
+        });
+    }
+
+    /// <summary>
+    /// Deduplicates <paramref name="stages"/> and returns only those absent from both memory and disk caches.
+    /// </summary>
+    List<(string Glsl, ShaderKind Kind, string Stage)> CollectColdNative(IReadOnlyList<(string Glsl, string Stage)> stages,
+        ShaderCompileOptions options, string dir)
+    {
+        var cold = new List<(string Glsl, ShaderKind Kind, string Stage)>();
+        if (stages.Count == 0) return cold;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < stages.Count; i++)
+        {
+            var (raw, stage) = stages[i];
+            string glsl = ShaderOverrides.Source(raw, stage.Replace(' ', '-'));
+            string key = ShaderCache.Key(stage + ":native", glsl, options, NativeCacheVersion);
+            if (!seen.Add(key)) continue;
+            if (options.UseMemoryCache && _nativeMemory.ContainsKey(key)) continue;
+            if (options.UseDiskCache && ShaderCache.HasFile(dir, key)) continue;
+
+            cold.Add((raw, NativeKind(stage), stage));
+        }
+
+        return cold;
+    }
+
+    /// <summary>
+    /// Deduplicates <paramref name="programs"/> and returns only those absent from both memory and disk caches.
+    /// </summary>
+    List<(string VertexGlsl, string FragmentGlsl)> CollectColdLegacy(IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> programs,
+        ShaderCompileOptions options, string dir)
+    {
+        var cold = new List<(string VertexGlsl, string FragmentGlsl)>();
+        if (programs.Count == 0) return cold;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < programs.Count; i++)
+        {
+            var (rawVs, rawFs) = programs[i];
+            string vs = ShaderOverrides.Source(rawVs, "vertex");
+            string fs = ShaderOverrides.Source(rawFs, "fragment");
+            string key = ShaderCache.Key(vs, fs, options, CacheVersion);
+            if (!seen.Add(key)) continue;
+            if (options.UseMemoryCache && _memory.ContainsKey(key)) continue;
+            if (options.UseDiskCache && ShaderCache.HasFile(dir, key)) continue;
+
+            cold.Add((rawVs, rawFs));
+        }
+
+        return cold;
+    }
+
+    /// <summary>
+    /// Maps a native stage label to its shaderc <see cref="ShaderKind"/>.
+    /// </summary>
+    static ShaderKind NativeKind(string stage) => stage switch
+    {
+        "vertex" => ShaderKind.VertexShader,
+        "fragment" => ShaderKind.FragmentShader,
+        "tess control" => ShaderKind.TessControlShader,
+        "tess evaluation" => ShaderKind.TessEvaluationShader,
+        "compute" => ShaderKind.ComputeShader,
+        _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, "unknown native shader stage"),
+    };
 
     /// <summary>
     /// One native stage's SPIR-V: from the memory cache, the disk cache or compiled now (strict rules, no binding shift).
@@ -237,7 +369,7 @@ public sealed partial class GlslProgramCompiler
         }
         else
         {
-            spirv = CompileStage(Define(glsl, options, kind == ShaderKind.FragmentShader), kind, stage, 0, legacy: false);
+            spirv = CompileStage(Define(glsl, options, kind == ShaderKind.FragmentShader), kind, stage, 0, options.HalfPrecision, legacy: false);
 
             // The cache file holds a pair; a single stage is stored twice.
             if (options.UseDiskCache) ShaderCache.Write(dir, key, NativeCacheVersion, spirv, spirv);
@@ -249,10 +381,11 @@ public sealed partial class GlslProgramCompiler
 
     /// <summary>
     /// Compiles one stage with shaderc for Vulkan 1.3 (relaxed rules, auto-bound uniforms and a forced GLSL 450 core profile when
-    /// <paramref name="legacy"/>), unoptimised so names survive.
+    /// <paramref name="legacy"/>), unoptimised so names survive; <c>HALF</c> is <c>mediump</c> with <paramref name="half"/>, else nothing.
     /// </summary>
-    static unsafe byte[] CompileStage(string source, ShaderKind kind, string stage, uint bindingBase, bool legacy = true)
+    static unsafe byte[] CompileStage(string source, ShaderKind kind, string stage, uint bindingBase, bool half, bool legacy = true)
     {
+        ShaderWork.CountCompile();
         var api = Api.Value;
         Compiler* compiler = api.CompilerInitialize();
         CompileOptions* opts = api.CompileOptionsInitialize();
@@ -272,7 +405,12 @@ public sealed partial class GlslProgramCompiler
             // GLSL has no stage macro; code shared by both stages (the shadow receiver) needs one for gl_FragCoord and derivatives.
             if (kind == ShaderKind.FragmentShader) api.CompileOptionsAddMacroDefinition(opts, "MEITOU_FRAGMENT", 15, "1", 1);
 
-            return CompileToSpirv(api, compiler, opts, source, kind, stage, bindingBase);
+            // The values a shader may compute at 16 bits (docs/metal-backend.md "Half precision"): relaxed precision where the backend makes it
+            // half (Metal), else no qualifier, so the other backend's SPIR-V carries no RelaxedPrecision a driver could act on.
+            if (half) api.CompileOptionsAddMacroDefinition(opts, "HALF", 4, "mediump", 7);
+            else api.CompileOptionsAddMacroDefinition(opts, "HALF", 4, "", 0);
+
+            return CompileToSpirv(api, compiler, opts, source, kind, stage, bindingBase, half);
         }
         finally
         {
@@ -282,11 +420,12 @@ public sealed partial class GlslProgramCompiler
     }
 
     /// <summary>
-    /// Compiles the source into SPIR-V and shifts its bindings by <paramref name="bindingBase"/>; throws a <see cref="ShaderCompileException"/> with
+    /// Compiles the source into SPIR-V, its relaxed arithmetic made 16-bit with <paramref name="half"/> (<see cref="RelaxedToHalf"/>), and shifts
+    /// its bindings by <paramref name="bindingBase"/>; throws a <see cref="ShaderCompileException"/> with
     /// shaderc's log and the numbered source lines on failure.
     /// </summary>
     static unsafe byte[] CompileToSpirv(Shaderc api, Compiler* compiler, CompileOptions* opts, string source, ShaderKind kind, string stage,
-        uint bindingBase)
+        uint bindingBase, bool half)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(source);
         CompilationResult* result;
@@ -304,6 +443,9 @@ public sealed partial class GlslProgramCompiler
             int length = (int)api.ResultGetLength(result);
             var spirv = new byte[length];
             System.Runtime.InteropServices.Marshal.Copy((nint)api.ResultGetBytes(result), spirv, 0, length);
+
+            // On shaderc's own module: the Metal backend's binding patches leave a type used before its definition, which SPIRV-Tools rejects.
+            if (half) spirv = RelaxedToHalf.Apply(spirv);
             ShiftBindings(spirv, bindingBase);
             return spirv;
         }

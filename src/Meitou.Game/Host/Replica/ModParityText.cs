@@ -1,4 +1,5 @@
 using Meitou.Data.Parity;
+using Meitou.Game.Settings;
 using Meitou.Localisation;
 
 namespace Meitou.Game.Host.Replica;
@@ -34,18 +35,65 @@ static class ModParityText
     /// </summary>
     public static string Body(ModParityRefusal refusal)
     {
-        var lines = new List<string> { Loc.Tr("{1} runs other mods than you. To join, these must match:", refusal.Address) };
-        lines.AddRange(refusal.Differences.Take(MaxLines).Select(Line));
-        if (refusal.Differences.Count > MaxLines) lines.Add(Loc.Tr("And {1} more.", refusal.Differences.Count - MaxLines));
+        var lines = new List<string>();
+        var core = refusal.Differences
+            .Where(d => d.IsCore)
+            .Select(d => d.Subject)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (refusal.Plan.Unobtainable.Count > 0)
+        if (core.Count > 0)
         {
-            string names = string.Join(", ", refusal.Plan.Unobtainable);
+            lines.Add(Loc.Tr("Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."));
+        }
+
+        foreach (var setting in refusal.Differences.Where(d => d.Kind == ModDifferenceKind.Config))
+            AddSetting(lines, setting);
+
+        var mods = refusal.Differences
+            .Where(d => !d.IsCore && d.Kind != ModDifferenceKind.Config)
+            .ToList();
+
+        if (mods.Count > 0)
+        {
+            lines.Add(Loc.Tr("{1} runs other mods than you. To join, these must match:", refusal.Address));
+            lines.AddRange(mods.Take(MaxLines).Select(Line));
+
+            if (mods.Count > MaxLines) lines.Add(Loc.Tr("And {1} more.", mods.Count - MaxLines));
+        }
+
+        string names = string.Join(", ", refusal.Plan.Unobtainable.Where(name => !core.Contains(name)));
+        if (names.Length > 0)
+        {
             lines.Add(Loc.Tr("Steam Workshop items are fetched through Steam only. Install these yourself: {1}", names));
         }
 
         return string.Join("\n", lines);
     }
+
+    /// <summary>
+    /// Show the setting under its menu name. The ground repair takes effect only at startup.
+    /// </summary>
+    static void AddSetting(List<string> lines, ModParityDifference setting)
+    {
+        bool ground = setting.Subject == ModParityBuilder.FixGroundKey;
+        string label = ground ? Loc.Tr(GamePages.GroundLabel) : setting.Subject;
+
+        if (ground) lines.Add(Loc.Tr("Fixes"));
+
+        lines.Add(Loc.Tr("{1}: the server has {2}, you have {3}", label, Value(setting.Server), Value(setting.Local)));
+
+        if (ground) lines.Add(Loc.Tr("Needs restart"));
+    }
+
+    /// <summary>
+    /// Match the translated toggle values while retaining unfamiliar settings verbatim.
+    /// </summary>
+    static string Value(string value) => value switch
+    {
+        "on" => Loc.Tr("On"),
+        "off" => Loc.Tr("Off"),
+        _ => value,
+    };
 
     /// <summary>
     /// One difference as a line of the prompt; a code mod says so.
@@ -56,7 +104,6 @@ static class ModParityText
         return difference.Kind switch
         {
             ModDifferenceKind.Engine => Loc.Tr("The server runs another version of the game ({1}, you run {2}).", difference.Server, difference.Local),
-            ModDifferenceKind.Config => Loc.Tr("{1}: the server has {2}, you have {3}", difference.Subject, difference.Server, difference.Local),
             ModDifferenceKind.CodeEdits => Loc.Tr("Code mods changed the game data differently."),
             ModDifferenceKind.Missing => Loc.Tr("Missing: {1}", mod),
             ModDifferenceKind.Extra => Loc.Tr("Not on the server: {1}", mod),

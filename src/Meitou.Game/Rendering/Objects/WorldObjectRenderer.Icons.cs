@@ -187,16 +187,17 @@ public sealed unsafe partial class WorldObjectRenderer
     /// </summary>
     void PrepareBuildingIconPipelines()
     {
+        var colour = ColourProg();
         var solid = SolidProg();
-        if (_iconPipelinesPrepared == (_colourProg.P, solid.P)) return;
+        if (_iconPipelinesPrepared == (colour.P, solid.P)) return;
 
-        _iconPipelinesPrepared = (_colourProg.P, solid.P);
+        _iconPipelinesPrepared = (colour.P, solid.P);
         var formats = new AttachmentFormats(IconColourFormat, IconDepthFormat);
         var state = DrawState.Scene(formats) with { Cull = CullMode.None };
         Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
         GpuVertex.ObjectFormats().AsSpan().CopyTo(attributes);
         AddRows(attributes);
-        foreach (var p in (ReadOnlySpan<ReflectedProgram>)[_colourProg, solid])
+        foreach (var p in (ReadOnlySpan<ReflectedProgram>)[colour, solid])
             Gpu.Pipelines.Get(state.Pipeline(p.P, p.Layout(attributes), PrimitiveType.Triangles, formats, "objects"));
     }
 
@@ -290,7 +291,7 @@ public sealed unsafe partial class WorldObjectRenderer
 
             // The picture shows no weather (the game's has no dust), as an impostor bake.
             for (int d = 0; d < _drawCount; d++) _draws[d].Push.Spare = MeshSurface.NoWeather;
-            RecordDraws(_colourProg, wire: false, in constants, default);
+            RecordDraws(ColourProg(), wire: false, in constants, default);
         }
         Gpu.EndHostPass(cmd);
         cmd.EndRendering();

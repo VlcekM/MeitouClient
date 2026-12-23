@@ -44,7 +44,7 @@ public sealed partial class CarrySystem
     /// </summary>
     public static float KidnapChance(CharacterCold kidnapper, CharacterCold target, long tick)
     {
-        if (CharacterFacts.Down(target) && !CharacterFacts.GettingUp(target, tick)) return 100;
+        if (LiftedUnrolled(target, tick)) return 100;
         if (kidnapper.Stats is not { } a || target.Stats is not { } t) return 0;
         static float Skill(CharacterCold c, CharacterStats s, StatsEnumerated stat) =>
             s[stat] * (c.Medical?.StatMultiplier(stat) ?? 1) * Combat.CombatSystem.GearFactor(c, stat);
@@ -56,6 +56,31 @@ public sealed partial class CarrySystem
         float x = Skill(kidnapper, a, StatsEnumerated.Assassination) - defence;
         float k = x < 0 ? 15 : 30;
         return (x + k) / (2 * k) * 100;
+    }
+
+    /// <summary>
+    /// A kidnap target taken without a roll of skills (<c>Character::getKidnappingChance</c>'s 100): down and not getting up.
+    /// </summary>
+    static bool LiftedUnrolled(CharacterCold target, long tick) => CharacterFacts.Down(target) && !CharacterFacts.GettingUp(target, tick);
+
+    /// <summary>
+    /// The kidnap chance against a boss the server keeps from it (<see cref="BossImmune"/>): below every roll (a roll may be 0), shown as 0.
+    /// </summary>
+    const float NoKidnapChance = -1;
+
+    /// <summary>
+    /// The live kidnap chance of the character in <paramref name="kidnapper"/> against the one in <paramref name="target"/>, the one the
+    /// interface shows and the arrival rolls: <see cref="KidnapChance(CharacterCold, CharacterCold, long)"/>, but none against a boss the server
+    /// keeps from it (<see cref="BossImmune"/>) that is not down (a sleeper), where the kidnap is the knock-out by another name; a down one is
+    /// lifted as ever.
+    /// </summary>
+    public static float KidnapChance(World world, int kidnapper, int target)
+    {
+        var table = world.Characters;
+        if (table.Cold(kidnapper) is not { } cold || table.Cold(target) is not { } victim) return 0;
+        if (BossImmune(world, target) && !LiftedUnrolled(victim, world.Tick)) return NoKidnapChance;
+
+        return KidnapChance(cold, victim, world.Tick);
     }
 
     /// <summary>
@@ -75,7 +100,7 @@ public sealed partial class CarrySystem
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
         talk?.TagEnemy(world, b, i);
         Crimes?.SetPending(world, i, Crime.CrimeCode.Kidnapping, victim.Faction, victimId, Crime.CrimeSystem.MinTimer);
-        float chance = KidnapChance(cold, victim, world.Tick);
+        float chance = KidnapChance(world, i, b);
         float roll = Rng.Float(Rng.Hash(world.Seed, Rng.Key(kidnapperId), RngPurpose.Kidnap, (ulong)world.Tick)) * 100;
         bool success = roll <= chance;
 

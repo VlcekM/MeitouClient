@@ -15,6 +15,7 @@ using Avalonia.VisualTree;
 using Meitou.Content;
 using Meitou.Join;
 using Meitou.Localisation;
+using Meitou.Settings;
 using Meitou.Steam;
 
 namespace Meitou.Launcher;
@@ -173,6 +174,7 @@ public sealed partial class MainWindow : Window
         RefreshPresets();
         RefreshInstalled();
         AttachBenchmark();
+        AttachServers();
         UseKenshi(found);
         if (!config.FoldersConfirmed) ShowSetup();
         WireWindowEvents();
@@ -230,6 +232,11 @@ public sealed partial class MainWindow : Window
         NightlyBox.IsChecked = config.IncludePrereleases;
         AutoUpdateBox.IsChecked = config.AutoUpdateLauncher;
         AutoUpdateBox.IsEnabled = _updater.IsInstalled;
+
+        HideDisabledMods.IsChecked = config.HideDisabledMods;
+        LeaveNewModsDisabled.IsChecked = config.LeaveNewModsDisabled;
+        SetLauncherScale(config.LauncherScale);
+        AddHandler(KeyDownEvent, ResetScale, RoutingStrategies.Tunnel);
     }
 
     /// <summary>
@@ -242,11 +249,15 @@ public sealed partial class MainWindow : Window
             SaveWindowSize();
             _workshopSync.Stop();
             BenchmarkPage.Stop();
+            ServersPage.Stop();
             if (_graphicsSave?.IsEnabled == true) SaveGame();
         };
 
         // A save made in the game since: Continue names it.
         Activated += (_, _) => _ = RefreshContinueAsync();
+        _serverRefresh.Tick += RefreshServerCount;
+        _serverRefresh.Start();
+        Closed += (_, _) => _serverRefresh.Stop();
         Opened += async (_, _) =>
         {
             // Apply after Avalonia has attached control templates; the constructor pass runs before some text presenters exist.
@@ -439,6 +450,7 @@ public sealed partial class MainWindow : Window
         ShowModsSummary();
         ShowReleases();
         BenchmarkPage.LanguageChanged();
+        ServersPage.LanguageChanged();
 
         // Refilling the box inside its own SelectionChanged throws (Avalonia's selection is still committing), so it waits for the next turn.
         Dispatcher.UIThread.Post(() => PopulateLanguageOptions(_install));
@@ -532,7 +544,7 @@ public sealed partial class MainWindow : Window
         var pages = new (ToggleButton, Control)[]
         {
             (NavHome, HomePage), (NavMods, ModsPage), (NavVersions, VersionsPage), (NavGraphics, GraphicsPage), (NavBenchmark, BenchmarkPage),
-            (NavSettings, SettingsPage),
+            (NavServers, ServersPage), (NavSettings, SettingsPage),
         };
         foreach (var (nav, page) in pages)
         {
@@ -541,6 +553,7 @@ public sealed partial class MainWindow : Window
         }
         if (sender == NavGraphics) ShowGraphics();
         if (sender == NavBenchmark) BenchmarkPage.Shown();
+        if (sender == NavServers) ServersPage.Shown();
         Control? selectedPage = sender == NavHome ? HomePage
             : sender == NavMods ? ModsPage
             : sender == NavVersions ? VersionsPage
@@ -557,6 +570,11 @@ public sealed partial class MainWindow : Window
             selectedPage.LayoutUpdated += applyAfterLayout;
         }
     }
+
+    /// <summary>
+    /// Gives the Servers page the window's HTTP client, the version Play starts and the game's start on a server.
+    /// </summary>
+    void AttachServers() => ServersPage.Attach(new ServersHost(Http, () => PlayVersion, (join, mods) => StartGame(false, join, mods)));
 
     /// <summary>
     /// Gives the Benchmark page the window's HTTP client, installer, settings, release list, Kenshi folder, the game Play starts (for its tier
@@ -1123,6 +1141,23 @@ public sealed partial class MainWindow : Window
     bool _checksSuspended;
 
     /// <summary>
+    /// The rows the last load found new to the launcher (<see cref="ModEntry.New"/>), ticked or not by its setting rather than the player:
+    /// <b>Leave new mods disabled</b> flips them in place until the list is next saved, and Hide disabled mods keeps showing them.
+    /// </summary>
+    readonly HashSet<string> _newMods = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Workshop ids of the ports the player just subscribed to from the port question: the next load enables them whatever the setting.
+    /// </summary>
+    readonly HashSet<ulong> _subscribedPorts = [];
+
+    /// <summary>
+    /// What the version Play starts holds its code mods to (<see cref="ReadPlayTerms"/>): its release, null when not known (then <c>gameVersion</c>
+    /// is left to the game), and its code-mod API range, null for a release whose schema does not say (then this launcher's own is used).
+    /// </summary>
+    (CodeModVersion? Game, CodeModApiRange? Api) _playTerms;
+
+    /// <summary>
     /// The check for mods that blank earlier ones, with the scans of the data files it has read.
     /// </summary>
     readonly ModBlankingCheck _blanking = new();
@@ -1150,6 +1185,8 @@ public sealed partial class MainWindow : Window
     /// </summary>
     async void LoadMods()
     {
+        _beforeImport = null;
+        UndoImport.IsVisible = false;
         int load = ++_modsLoad;
         _modsReady = false;
         UpdateSaveCurrentPreset();
@@ -1162,12 +1199,18 @@ public sealed partial class MainWindow : Window
         var gameInstall = _install;
         if (gameInstall is not null && ModRemoval.ForgetDeleted(_config.WorkshopUnsubscribed, gameInstall)) _config.Save();
         var unsubscribed = _config.WorkshopUnsubscribed.ToHashSet();
+        bool newModsEnabled = !_config.LeaveNewModsDisabled;
+        var subscribedPorts = _subscribedPorts.ToHashSet();
+        _subscribedPorts.Clear();
         List<ModRow> rows;
         List<MisnamedModFolder> misnamed;
+        List<string> newMods;
 
         try
         {
-            (rows, misnamed) = gameInstall is null ? ([], []) : await Task.Run(() => ReadModRows(gameInstall, unsubscribed));
+            (rows, misnamed, newMods) = gameInstall is null
+                ? ([], [], [])
+                : await Task.Run(() => ReadModRows(gameInstall, unsubscribed, newModsEnabled, subscribedPorts));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1181,13 +1224,18 @@ public sealed partial class MainWindow : Window
 
         foreach (var row in rows) _mods.Add(row);
         ShowMisnamedFolders(misnamed);
+        _newMods.Clear();
+        _newMods.UnionWith(newMods);
 
         // Only a toggle changes the checks; the checks' own Notes changes must not start them again.
         foreach (var row in _mods)
         {
             row.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(ModRow.Enabled)) ModListChanged();
+                if (e.PropertyName != nameof(ModRow.Enabled)) return;
+                if (_config.HideDisabledMods && !_checksSuspended) ApplyModFilters();
+
+                ModListChanged();
             };
         }
 
@@ -1199,21 +1247,54 @@ public sealed partial class MainWindow : Window
         ShowPortPairs();
         ApplyModFilters();
         ShowModSort();
+        ShowNewModsLeftDisabled();
         OfferPorts();
     }
 
     /// <summary>
-    /// The rows of the mods of <paramref name="install"/> in the launcher's order, and the folders of its <c>mods</c> directory whose
-    /// <c>.mod</c> file is named unlike them. File work: off the UI thread.
+    /// Under <b>Leave new mods disabled</b>, names the new mods the load left disabled in the status line, so a subscription is not missed.
     /// </summary>
-    static (List<ModRow> Rows, List<MisnamedModFolder> Misnamed) ReadModRows(GameInstall install, IReadOnlySet<ulong> unsubscribed)
+    void ShowNewModsLeftDisabled()
     {
-        var rows = ModList.LauncherOrder(install, ModList.Discover(install, unsubscribed))
+        var waiting = _mods
+            .Where(m => !m.Enabled && _newMods.Contains(m.Name))
+            .Select(m => m.Name)
+            .ToList();
+        if (!_config.LeaveNewModsDisabled || waiting.Count == 0) return;
+
+        Status(Tr("New mods left disabled (tick to load them): {1}.", string.Join(", ", waiting)));
+    }
+
+    /// <summary>
+    /// The rows of the mods of <paramref name="install"/> in the launcher's order, and the folders of its <c>mods</c> directory whose
+    /// <c>.mod</c> file is named unlike them, and the names of the mods new to the launcher. A new mod starts enabled when
+    /// <paramref name="newModsEnabled"/>, and always when it is a port in <paramref name="subscribedPorts"/>, which then counts as the
+    /// player's choice, not a new mod. File work: off the UI thread.
+    /// </summary>
+    static (List<ModRow> Rows, List<MisnamedModFolder> Misnamed, List<string> NewMods) ReadModRows(GameInstall install,
+        IReadOnlySet<ulong> unsubscribed, bool newModsEnabled, IReadOnlySet<ulong> subscribedPorts)
+    {
+        var entries = ModList.LauncherOrder(install, ModList.Discover(install, unsubscribed), newModsEnabled)
+            .Select(e => EnableSubscribed(e, subscribedPorts))
+            .ToList();
+        var newMods = entries
+            .Where(e => e.New)
+            .Select(e => e.Mod.Name)
+            .ToList();
+        var rows = entries
             .Select(ReadModRow)
             .ToList();
 
-        return (rows, ModList.FindMisnamedFolders(install));
+        return (rows, ModList.FindMisnamedFolders(install), newMods);
     }
+
+    /// <summary>
+    /// <paramref name="entry"/> enabled, and no longer new, when it is a new mod whose workshop item is in <paramref name="subscribedPorts"/>.
+    /// </summary>
+    static ModEntry EnableSubscribed(ModEntry entry, IReadOnlySet<ulong> subscribedPorts) =>
+        entry.New && CoveredMods.WorkshopId(entry.Mod) is { } id && subscribedPorts.Contains(id)
+            ? entry with { Enabled = true, New = false }
+            : entry;
 
     /// <summary>
     /// Warns above the list of each folder of the <c>mods</c> directory that no mod is taken from because its <c>.mod</c> file is named
@@ -1314,7 +1395,36 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// Updates visibility when the compatibility filter changes.
     /// </summary>
-    void ModFilter_Click(object? sender, RoutedEventArgs e) => ApplyModFilters();
+    void ModFilter_Click(object? sender, RoutedEventArgs e)
+    {
+        _config.HideDisabledMods = HideDisabledMods.IsChecked == true;
+        _config.Save();
+        ApplyModFilters();
+    }
+
+    /// <summary>
+    /// <b>Leave new mods disabled</b>: saves the choice and, until the list is next saved, ticks or unticks the new mods of this load in
+    /// place (nothing is saved, as at load; the selection and the import's Undo stay).
+    /// </summary>
+    void LeaveNewModsDisabled_Click(object? sender, RoutedEventArgs e)
+    {
+        _config.LeaveNewModsDisabled = LeaveNewModsDisabled.IsChecked == true;
+        _config.Save();
+        if (!_modsReady || _newMods.Count == 0) return;
+
+        _checksSuspended = true;
+        try
+        {
+            foreach (var row in _mods.Where(m => _newMods.Contains(m.Name))) row.Enabled = !_config.LeaveNewModsDisabled;
+        }
+        finally
+        {
+            _checksSuspended = false;
+        }
+
+        ApplyModFilters();
+        ShowNewModsLeftDisabled();
+    }
 
     /// <summary>
     /// Shows only rows passing the search and compatibility filters, with an empty message when no rows pass.
@@ -1325,7 +1435,10 @@ public sealed partial class MainWindow : Window
         bool hidePlugins = HideIncompatiblePlugins?.IsChecked == true;
 
         foreach (var row in _mods)
-            row.IsShown = (!hidePlugins || !row.HasIncompatiblePlugin) && row.Matches(search);
+        {
+            bool shownByState = !_config.HideDisabledMods || row.Enabled || _newMods.Contains(row.Name);
+            row.IsShown = shownByState && (!hidePlugins || !row.HasIncompatiblePlugin) && row.Matches(search);
+        }
 
         if (ModListBox?.SelectedItems is { } selected)
         {
@@ -1387,7 +1500,7 @@ public sealed partial class MainWindow : Window
         if (SetupHost.IsVisible) return;
 
         var rows = _mods
-            .Where(r => r.Enabled && r.PortPage is not null && !_config.OfferedPorts.Contains(r.Name))
+            .Where(r => (r.Enabled || _newMods.Contains(r.Name)) && r.PortPage is not null && !_config.OfferedPorts.Contains(r.Name))
             .ToList();
         if (rows.Count == 0) return;
 
@@ -1460,7 +1573,10 @@ public sealed partial class MainWindow : Window
         Status(SubscribeSummary(result, ports, failed));
         if (failed.Count > 0) await OfferPagesOfFailed(result, failed);
 
-        if (failed.Count < ports.Count) LoadMods();
+        if (failed.Count == ports.Count) return;
+
+        _subscribedPorts.UnionWith(ports.Except(failed).Select(p => p.PortWorkshopId));
+        LoadMods();
     }
 
     /// <summary>
@@ -1554,13 +1670,37 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// The code-mod rules the game applies at start that need no code (docs/modding-dependencies.md "Launcher"), shown on each row as the list
-    /// changes. A preliminary check: DLLs and initialization are tried only by the game. Mods set to data only cannot serve as dependencies.
+    /// changes and when another version is picked to play. A preliminary check: DLLs and initialization are tried only by the game. Mods set to
+    /// data only cannot serve as dependencies. Judged as the version Play starts judges them (<see cref="_playTerms"/>): its release against
+    /// <c>gameVersion</c>, its API range against <c>apiVersion</c>.
     /// </summary>
     void ShowDependencyProblems()
     {
         if (_checksSuspended) return;
-        var problems = CodeModChecks.Check(DependencyEntries());
-        foreach (var row in _mods) row.DependencyProblems = problems.TryGetValue(row.Name, out var lines) ? lines : [];
+        var (game, api) = _playTerms;
+        var problems = CodeModChecks.Check(DependencyEntries(), game, api ?? CodeModApiRange.Current);
+        foreach (var row in _mods)
+        {
+            row.DependencyProblems = problems.TryGetValue(row.Name, out var lines) ? lines : [];
+            row.GameVersionJudged = game is not null;
+        }
+    }
+
+    /// <summary>
+    /// Reads <see cref="_playTerms"/> from the version Play starts: what its <c>settings-schema.json</c> says
+    /// (<see cref="SettingsSchema.ReadCodeModTerms"/>), its release otherwise taken from its folder's name (an install's folder is its tag without
+    /// the <c>v</c>, <see cref="Releases.VersionDirectory"/>).
+    /// </summary>
+    void ReadPlayTerms()
+    {
+        if (PlaySchemaPath() is not { } path)
+        {
+            _playTerms = default;
+            return;
+        }
+
+        var (game, api) = SettingsSchema.ReadCodeModTerms(path);
+        _playTerms = (game ?? CodeModVersion.ParseOrNull(PlayVersion), api);
     }
 
     /// <summary>
@@ -1685,6 +1825,11 @@ public sealed partial class MainWindow : Window
         try
         {
             ModList.Save(_install, _mods.Select(m => new ModEntry(m.Mod, m.Enabled)));
+            if (_newMods.Count == 0) return true;
+
+            _newMods.Clear();
+            if (_config.HideDisabledMods) ApplyModFilters();
+
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -2146,6 +2291,101 @@ public sealed partial class MainWindow : Window
     #region Presets
 
     /// <summary>
+    /// The load order before the last clipboard import, valid until the installation is refreshed.
+    /// </summary>
+    List<PresetMod>? _beforeImport;
+
+    /// <summary>
+    /// Captures hidden rows too, as saved presets do.
+    /// </summary>
+    List<PresetMod> CurrentMods() => [.. _mods.Select(m => new PresetMod { Name = m.Name, Enabled = m.Enabled })];
+
+    /// <summary>
+    /// Copies the active order and switches without paths, files or launcher settings.
+    /// </summary>
+    async void CopyMods_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!ModsReady() || GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+
+        try
+        {
+            await clipboard.SetValueAsync(DataFormat.Text, SharedModList.Format(CurrentMods()));
+            Status(Tr("Copied to the clipboard."));
+        }
+        catch (Exception ex)
+        {
+            Status(Tr("Could not write the preset: {1}", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Shows the resulting list before applying it through the regular preset path.
+    /// </summary>
+    async void PasteMods_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!ModsReady() || GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+
+        string? text;
+        try
+        {
+            text = await clipboard.TryGetTextAsync();
+        }
+        catch (Exception ex)
+        {
+            Status(Tr("Could not read the mods: {1}", ex.Message));
+            return;
+        }
+
+        if (SharedModList.Parse(text) is not { } incoming)
+        {
+            Status(Tr("No valid mod list on the clipboard."));
+            return;
+        }
+
+        int load = _modsLoad;
+        var order = ResolveOrder(incoming.Select(m => (m.Name, m.Enabled)), out var missing, includeDisabled: true);
+        if (missing.Count == incoming.Count)
+        {
+            Status(NotOnDisk(missing).Trim());
+            return;
+        }
+
+        if (!await ConfirmImport(order, missing)) return;
+        if (load != _modsLoad || !ModsReady()) return;
+
+        _beforeImport = CurrentMods();
+        UndoImport.IsVisible = true;
+        InstallOrder(order);
+    }
+
+    /// <summary>
+    /// Shows the ordered switches, including disabled local extras and unavailable entries.
+    /// </summary>
+    Task<bool> ConfirmImport(List<(ModRow Row, bool Enabled)> order, List<string> missing)
+    {
+        var rows = order.Select(item => new PresetMod { Name = item.Row.Name, Enabled = item.Enabled });
+        var preview = new ScrollViewer
+        {
+            MaxHeight = Math.Min(360, Bounds.Height * 0.45),
+            Content = Wrapped(SharedModList.Lines(rows) + "\n" + NotOnDisk(missing)),
+        };
+
+        return ChooseAsync(Tr("Preview a shared mod list"), [preview], [(Tr("Cancel"), false), (Tr("Apply"), true)], cancel: false);
+    }
+
+    /// <summary>
+    /// Restores the order and enabled flags from before the last import.
+    /// </summary>
+    void UndoImport_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_beforeImport is not { } previous || !ModsReady()) return;
+
+        ApplyOrder(previous.Select(m => (m.Name, m.Enabled)));
+        _beforeImport = null;
+        UndoImport.IsVisible = false;
+    }
+
+    /// <summary>
     /// Fills the preset box, by name, selecting <paramref name="select"/>.
     /// </summary>
     void RefreshPresets(string? select = null)
@@ -2201,7 +2441,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     void SavePreset(ModPreset preset)
     {
-        preset.Mods = [.. _mods.Select(m => new PresetMod { Name = m.Name, Enabled = m.Enabled })];
+        preset.Mods = CurrentMods();
         _config.Save();
         Status(Tr("Preset '{1}' saved.", preset.Name));
     }
@@ -2224,38 +2464,59 @@ public sealed partial class MainWindow : Window
     /// </remarks>
     List<string> ApplyOrder(IEnumerable<(string Name, bool Enabled)> order)
     {
+        var ordered = ResolveOrder(order, out var missing);
+        InstallOrder(ordered);
+
+        return missing;
+    }
+
+    /// <summary>
+    /// Resolves a local load order without changing it so the preview matches what Apply installs.
+    /// </summary>
+    List<(ModRow Row, bool Enabled)> ResolveOrder(IEnumerable<(string Name, bool Enabled)> order, out List<string> missing, bool includeDisabled = false)
+    {
         var byName = _mods.ToDictionary(m => m.Name, StringComparer.Ordinal);
-        var ordered = new List<ModRow>();
-        var missing = new List<string>();
+        var ordered = new List<(ModRow, bool)>();
+        missing = [];
+
+        foreach (var (name, enabled) in order)
+        {
+            if (byName.Remove(name, out var row)) ordered.Add((row, enabled));
+            else if (enabled || includeDisabled) missing.Add(name);
+        }
+
+        foreach (var row in _mods)
+        {
+            if (byName.ContainsKey(row.Name)) ordered.Add((row, false));
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Applies a resolved order while dependencies and visibility are suspended, then refreshes both once.
+    /// </summary>
+    void InstallOrder(List<(ModRow Row, bool Enabled)> ordered)
+    {
         _checksSuspended = true;
         try
         {
-            foreach (var (name, enabled) in order)
-            {
-                if (byName.Remove(name, out var row))
-                {
-                    row.Enabled = enabled;
-                    ordered.Add(row);
-                }
-                else if (enabled) missing.Add(name);
-            }
-            foreach (var row in _mods.Where(m => byName.ContainsKey(m.Name)))
-            {
-                row.Enabled = false;
-                ordered.Add(row);
-            }
             _mods.Clear();
-            foreach (var row in ordered) _mods.Add(row);
+            foreach (var (row, enabled) in ordered)
+            {
+                row.Enabled = enabled;
+                _mods.Add(row);
+            }
         }
         finally
         {
             _checksSuspended = false;
         }
         ShowModSort();
+        ApplyModFilters();
         ShowDependencyProblems();
         ShowPortPairs();
         SaveMods();
-        return missing;
     }
 
     /// <summary>
@@ -2286,13 +2547,15 @@ public sealed partial class MainWindow : Window
         MenuIcon = Avalonia.Media.Geometry.Parse("M0,0 H4 V18 H0 Z M7,0 L7,18 L20,9 Z");
 
     /// <summary>
-    /// Reads the installed versions again and updates Play, the footer and the preset detection.
+    /// Reads the installed versions again and updates Play, the footer, the code mods' checks and the preset detection.
     /// </summary>
     void RefreshInstalled()
     {
         _installedVersions = Releases.Installed();
         ShowPlay();
         ShowFooter();
+        ReadPlayTerms();
+        ShowDependencyProblems();
         _ = AutoDetectPresetAsync();
     }
 
@@ -2431,6 +2694,8 @@ public sealed partial class MainWindow : Window
         _config.Save();
         ShowPlay();
         ShowReleases();
+        ReadPlayTerms();
+        ShowDependencyProblems();
         Status(version is null ? Tr("Play starts the latest installed version.") : Tr("Play starts Meitou {1}.", version));
     }
 
@@ -2917,6 +3182,40 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Applies a launcher-only multiplier on top of the desktop DPI.
+    /// </summary>
+    void SetLauncherScale(int percent)
+    {
+        _config.LauncherScale = Math.Clamp(percent, 75, 150);
+        double factor = _config.LauncherScale / 100d;
+        LauncherContent.LayoutTransform = new Avalonia.Media.ScaleTransform(factor, factor);
+        ScaleValue.Text = _config.LauncherScale + "%";
+    }
+
+    /// <summary>
+    /// Adjusts the live preview and remembers it across launches.
+    /// </summary>
+    void Scale_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { Tag: string tag } || !int.TryParse(tag, out int step)) return;
+
+        SetLauncherScale(step == 0 ? 100 : _config.LauncherScale + step);
+        _config.Save();
+    }
+
+    /// <summary>
+    /// Restores the default even when the Settings page no longer fits.
+    /// </summary>
+    void ResetScale(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.D0 or Key.NumPad0) || e.KeyModifiers != KeyModifiers.Control) return;
+
+        SetLauncherScale(100);
+        _config.Save();
+        e.Handled = true;
+    }
+
+    /// <summary>
     /// Saves whether the launcher updates itself at startup.
     /// </summary>
     void AutoUpdate_Click(object? sender, RoutedEventArgs e)
@@ -2989,10 +3288,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Starts the played version; with continueSave, in the newest save (ContinueSave.cs), not at all when its mods are other ones; with a join, on
-    /// that game (<c>+connect</c>).
+    /// Starts the played version with the newest save's mods for Continue or the server's advertised order for Join.
     /// </summary>
-    async Task StartGame(bool continueSave, JoinTarget? join = null)
+    async Task StartGame(bool continueSave, JoinTarget? join = null, string[]? launchMods = null)
     {
         if (_install is null)
         {
@@ -3015,22 +3313,49 @@ public sealed partial class MainWindow : Window
         }
 
         SaveModSlot? save = null;
-        if (continueSave && (save = await ContinueTarget(_install)) is null) return;
+        if (continueSave)
+        {
+            if (await ContinueTarget(_install) is not { } targetSave) return;
+
+            (save, launchMods) = targetSave;
+        }
+
+        if (launchMods is not null && !await ConfirmCodeMods(launchMods, continueSave)) return;
+        if (_running is { HasExited: false }) return;
+        if (!TryWriteLaunchMods(launchMods, continueSave, out var modsPath)) return;
+
         if (!SaveMods()) return;
         if (_graphicsSave?.IsEnabled == true) SaveGame();
-        if (_running is { HasExited: false })
-            return;   // a second click while the save was checked started the game already
+
+        LaunchGame(exe, version, save, join, modsPath);
+    }
+
+    /// <summary>
+    /// Starts the selected build with the chosen save or server and its load order.
+    /// </summary>
+    void LaunchGame(string exe, string version, SaveModSlot? save, JoinTarget? join, string? modsPath)
+    {
+        if (_install is null) return;
 
         var start = GameStartInfo(exe, _install);
         var steamAppIdFiles = SteamAppIdFiles.SetUp(start, exe, _install, _config.LaunchAsSteamKenshi);
         if (!SetUpRenderer(start, steamAppIdFiles, out string? renderer, out bool metalFallback)) return;
-        AddArguments(start, renderer, save, join);
+        AddArguments(start, renderer, save, join, modsPath);
 
         string started = renderer is null ? Tr("Meitou {1} started.", version)
             : Tr("Meitou {1} started with {2}{3}.", version, RendererLabel(renderer), metalFallback ? " (Vulkan loader missing)" : "");
         if (save is not null) started += Tr(" Continuing '{1}'.", save.Name);
         if (join is { } target) started += Tr(" Joining {1}.", target.ConnectValue);
         Launch(start, exe, version, started, steamAppIdFiles);
+        if (_running is not { HasExited: false }) return;
+
+        if (save is not null)
+        {
+            _config.LastContinueUtc = DateTime.UtcNow;
+            _config.Save();
+        }
+
+        if (join is { IsLobby: false } direct) ServersPage.RememberServer(direct.HostAndPort);
     }
 
     /// <summary>
@@ -3126,9 +3451,16 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// The launch arguments, then the renderer, the save to load and the join.
     /// </summary>
-    void AddArguments(ProcessStartInfo start, string? renderer, SaveModSlot? save, JoinTarget? join)
+    void AddArguments(ProcessStartInfo start, string? renderer, SaveModSlot? save, JoinTarget? join, string? modsPath)
     {
         foreach (var arg in SplitArguments(_config.LaunchArguments)) start.ArgumentList.Add(arg);
+
+        if (modsPath is not null)
+        {
+            start.ArgumentList.Add("--mods-cfg");
+            start.ArgumentList.Add(modsPath);
+        }
+
         if (renderer is not null)
         {
             // Appended last so the selector wins over a hand-written --renderer in Launch arguments.
@@ -3165,6 +3497,7 @@ public sealed partial class MainWindow : Window
 #if DEBUG
             DebugGame.ForwardOutput(game);
 #endif
+            if (GraphicsPage.IsVisible) ShowGraphics();   // the note that the game saves over changes made here
             WatchExit(game, version, Path.Combine(Path.GetDirectoryName(exe)!, "log.txt"), steamAppIdFiles);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
@@ -3190,6 +3523,9 @@ public sealed partial class MainWindow : Window
                 if (code != 0)
                     Status(Tr("Meitou {1} stopped with an error (exit code {2}); its log is {3}", version, code, log));
                 _ = RefreshContinueAsync();
+
+                // The game saved its settings as it closed: the page shows them, and a change made here must not write the older ones back (#3491).
+                if (GraphicsPage.IsVisible) ShowGraphics();
             });
         };
     }

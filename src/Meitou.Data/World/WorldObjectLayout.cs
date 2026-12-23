@@ -106,12 +106,12 @@ public sealed record PlacedMesh(
 
     /// <summary>
     /// For a <see cref="Contained"/> player building, or one with an <see cref="OwnFloor"/>: the building it was placed in (its parent, a site's id or
-    /// a level building's instance id); null when unknown.
+    /// a level building's key or instance id); null when unknown.
     /// </summary>
     public string? ContainerId { get; init; }
 
     /// <summary>
-    /// For a player building placed in or on another: the floor it stores (the save's <c>floornum</c>, the floor of the surface the build cursor met, a
+    /// For a building placed in or on another: the floor it stores (the save's <c>floornum</c>, the floor of the surface the build cursor met, a
     /// ceiling lamp's the room's under it), which the interior view tests against the viewed floor instead of where it hangs (docs/render-objects.md
     /// "Closed interiors"); null for any other.
     /// </summary>
@@ -170,7 +170,14 @@ public sealed record PlacedLight(
     Vector3 Position,
     Vector3 Direction,
     float Power,
-    int Function = -1);
+    int Function = -1)
+{
+    /// <summary>
+    /// The light of an open fire (docs/formats/lights.md "Open fires"): it flickers or shimmers and its building carries an EFFECT, the flame. True
+    /// of the campfire, the cooking pit and the torches; of no electric lamp.
+    /// </summary>
+    public bool OpenFire { get; init; }
+}
 
 /// <summary>
 /// An EFFECT instance of a placed building (docs/formats/lights.md, "Effects on buildings"): a campfire's fire, a furnace's smoke.
@@ -193,6 +200,50 @@ public sealed record PlacedEffect(
     /// while they do (the game runs a building's effects while it is visible). Null for a building's own effects.
     /// </summary>
     public LayoutObjectView? Layout { get; init; }
+
+    /// <summary>
+    /// Where the building of a building's own effect stands for the floor view, as its meshes carry it, so the effect shows while they do: a player's
+    /// campfire on an upper floor goes with that floor. Null for a layout object's effects (<see cref="Layout"/>) and where no one set it.
+    /// </summary>
+    public StandingView? Standing { get; init; }
+}
+
+/// <summary>
+/// Where a building of its own stands for the floor view (a placed torch post, a player's campfire): what its meshes carry
+/// (<see cref="PlacedMesh.Contained"/>, <see cref="PlacedMesh.OutsideWhenUncovered"/>, <see cref="PlacedMesh.ContainerId"/>,
+/// <see cref="PlacedMesh.OwnFloor"/>), for what follows their visibility.
+/// </summary>
+/// <param name="Placement">The building's placement key (its meshes' <see cref="PlacedMesh.PlacementId"/>).</param>
+/// <param name="Position">The building's world position: where the floor view looks for the hull holding it.</param>
+/// <param name="Contained">Its meshes' <see cref="PlacedMesh.Contained"/>.</param>
+/// <param name="OutsideWhenUncovered">Its meshes' <see cref="PlacedMesh.OutsideWhenUncovered"/>.</param>
+/// <param name="ContainerId">Its meshes' <see cref="PlacedMesh.ContainerId"/>.</param>
+/// <param name="OwnFloor">Its meshes' <see cref="PlacedMesh.OwnFloor"/>.</param>
+public sealed record StandingView(string Placement, Vector3 Position, bool Contained, bool OutsideWhenUncovered, string? ContainerId, int? OwnFloor)
+{
+    /// <summary>
+    /// Where placement <paramref name="b"/> at <paramref name="position"/> stands, with its zone state <paramref name="state"/> (null: none).
+    /// Contained: inside another building and not outside (a player's own building says so; a zone's by its state), hidden while that one is closed.
+    /// A building placed in or on another keeps the floor it stores, tested against the viewed floor of the building it was placed in, so it
+    /// names that building even when it stands outside.
+    /// </summary>
+    public static StandingView Of(BuildingPlacement b, GameRecord? state, Vector3 position)
+    {
+        bool contained = b.Contained || state is not null && state.GetBool("is inside building") && !BuildingLayouts.IsOutside(state);
+        string? container = contained || b.OwnFloor is not null ? b.ContainerId : null;
+        return new(b.Key, position, contained, contained && b.OutsideWhenUncovered, container, b.OwnFloor);
+    }
+
+    /// <summary>
+    /// Whether the floor view tests where the building stands at all: it is contained or stores a floor.
+    /// </summary>
+    public bool Held => Contained || OwnFloor is not null;
+
+    /// <summary>
+    /// <paramref name="part"/>, one of the building's meshes, carrying where the building stands.
+    /// </summary>
+    public PlacedMesh Stamp(PlacedMesh part) =>
+        part with { Contained = Contained, OutsideWhenUncovered = OutsideWhenUncovered, ContainerId = ContainerId, OwnFloor = OwnFloor };
 }
 
 /// <summary>
@@ -235,6 +286,12 @@ public sealed record BuildingState(bool Destroyed = false, GameRecord? TownMater
     /// placement id, which also seeds the material choice either way.
     /// </summary>
     public string? Identity { get; init; }
+
+    /// <summary>
+    /// World position whose X and Z seed <see cref="BuildingRandom"/> when laying out parts at another transform (such as a placement ghost laid out
+    /// at the origin for the world spot it stands at); null uses the layout's own <c>worldPosition</c>.
+    /// </summary>
+    public Vector3? SeedPosition { get; init; }
 }
 
 /// <summary>
@@ -625,6 +682,11 @@ public static class WorldObjectLayout
         public int DoorIndex = -1;
 
         /// <summary>
+        /// An EFFECT instance was met, whether or not <see cref="Effects"/> are wanted.
+        /// </summary>
+        public bool HasEffect;
+
+        /// <summary>
         /// The last position-marker part's marker (<see cref="PositionMarker"/>).
         /// </summary>
         public Vector3? Marker;
@@ -671,6 +733,7 @@ public static class WorldObjectLayout
         if (building.GetBool("is node")) return null;
 
         float scale = parentScale ?? building.GetFloat("scale", 1);
+        var seedPosition = state.SeedPosition ?? position;
         var a = new Assembly(db, building, placementId, state, result, lights, effects, snapNodes)
         {
             Scale = scale > 0 ? scale : 1,
@@ -679,23 +742,36 @@ public static class WorldObjectLayout
             BaseMaterial = building.GetReferences("material") is { Count: > 0 } m
                 ? ResolveCollection(db, BaseMaterialSpec(db, m[0]), placementId + building.StringId)
                 : state.TownMaterial,
-            Random = new BuildingRandom(BuildingRandom.Seed(position.X, position.Z)),
+            Random = new BuildingRandom(BuildingRandom.Seed(seedPosition.X, seedPosition.Z)),
             DoorIndex = doorIndex,
         };
 
         // The building's scene node: position and rotation, no scale (each part node carries the scale).
         a.Node = Matrix4x4.CreateFromQuaternion(Normalized(rotation)) * Matrix4x4.CreateTranslation(position);
+        int firstLight = lights?.Count ?? 0;
         AddParts(a, building, a.Node, 0);
 
         // The interior parts are chosen from the "interior" list after the generator is seeded again with the same seed (zones.md).
         if (state.WithInterior && building.GetReferences("interior").Count > 0)
         {
-            a.Random = new BuildingRandom(BuildingRandom.Seed(position.X, position.Z));
+            a.Random = new BuildingRandom(BuildingRandom.Seed(seedPosition.X, seedPosition.Z));
             a.Interior = true;
             AddParts(a, building, a.Node, 0, "interior");
         }
 
+        if (a.HasEffect && lights is not null) MarkOpenFires(lights, firstLight);
         return a;
+    }
+
+    /// <summary>
+    /// Marks the fires (<see cref="PlacedLight.OpenFire"/>) among the lights from <paramref name="first"/> on, of a building that carries an EFFECT:
+    /// a Holy torch lists its light on the BUILDING and its flame on a part, so the building decides, not the light's holder.
+    /// </summary>
+    static void MarkOpenFires(List<PlacedLight> lights, int first)
+    {
+        for (int i = first; i < lights.Count; i++)
+            if ((WorldLightEffect)lights[i].Light.GetInt("effect") is WorldLightEffect.Flicker or WorldLightEffect.Shimmer)
+                lights[i] = lights[i] with { OpenFire = true };
     }
 
     /// <summary>
@@ -955,8 +1031,11 @@ public static class WorldObjectLayout
                 a.Random.Next();
                 a.Lights?.Add(PlaceLight(a, holder, holderNode, instance, target, power));
             }
-            else if (target.Type == FcsRecordType.Effect && a.Effects is { } effects)
+            else if (target.Type == FcsRecordType.Effect)
             {
+                a.HasEffect = true;
+                if (a.Effects is not { } effects) continue;
+
                 // Unlike a light's, the effect node's offset is not multiplied by the building scale.
                 Matrix4x4.Decompose(holderNode, out _, out var turn, out _);
                 var position = Vector3.Transform(instance.Position, holderNode);
@@ -1065,8 +1144,9 @@ public static class WorldObjectLayout
     /// The <c>parts</c> entries the game uses, drawing from <paramref name="random"/> exactly as it does (<c>FUN_140848950</c>, val0 group, val1
     /// chance). A group 0 entry is kept without a draw at chance 0 or 100, else when an int roll 0..100 is at most its chance (a missing target rolls
     /// too). Every other group, in ascending group number, draws one float in [0, total) (total: the chance of every entry, 0 counting as 100,
-    /// missing targets too), then walks its entries in list order: one whose chance (0 as 100) is below the roll takes it off and goes on, else it is
-    /// taken (a missing target yields no part) and the walk stops; a roll past the sum takes nothing. Group 0 picks come first, in list order.
+    /// missing targets too), then walks its entries in list order: one whose own chance is below the roll takes it off and goes on, else it is taken
+    /// (a missing target yields no part) and the walk stops. The walk reads the chance as written, so a chance-0 entry is passed over unless the roll
+    /// is 0, and what the 0s add to the total is a roll that takes nothing (#2981). Group 0 picks come first, in list order.
     /// </summary>
     public static List<GameReference> ChooseParts(IReadOnlyList<GameReference> parts, Func<string, bool> exists, BuildingRandom random)
     {
@@ -1092,9 +1172,9 @@ public static class WorldObjectLayout
             float roll = random.NextFloat(0, list.Sum(e => GroupChance(e)));
             foreach (var entry in list)
             {
-                if (GroupChance(entry) < roll)
+                if (entry.Values.Value1 < roll)
                 {
-                    roll -= GroupChance(entry);
+                    roll -= entry.Values.Value1;
                     continue;
                 }
 
@@ -1107,7 +1187,56 @@ public static class WorldObjectLayout
     }
 
     /// <summary>
-    /// An entry's chance in a non-zero group: 0 stands for 100.
+    /// Whether <paramref name="building"/> (or any of its parts or doors) has a <c>parts</c> choice that varies with <see cref="BuildingRandom"/>
+    /// (a group-0 part with chance between 1 and 99, or a non-zero group with more than one candidate or a chance-0 entry).
+    /// </summary>
+    public static bool HasRandomParts(GameDatabase db, GameRecord building)
+    {
+        if (building.GetBool("is node")) return false;
+        if (HasRandomPartTree(db, building, 0)) return true;
+
+        foreach (var doorRef in building.GetReferences("doors"))
+            if (db.Find(doorRef.TargetStringId) is { Type: FcsRecordType.Building } door && HasRandomPartTree(db, door, 0))
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Recursive part of <see cref="HasRandomParts"/> over <paramref name="holder"/>'s <c>parts</c> list.
+    /// </summary>
+    static bool HasRandomPartTree(GameDatabase db, GameRecord holder, int depth)
+    {
+        if (depth > 8) return false;
+
+        var parts = holder.GetReferences("parts");
+        if (parts.Count == 0) return false;
+
+        HashSet<int>? groups = null;
+        foreach (var p in parts)
+        {
+            int group = p.Values.Value0;
+            int chance = p.Values.Value1;
+            if (group == 0)
+            {
+                if (chance != 0 && chance != 100) return true;
+            }
+            else
+            {
+                if (chance == 0) return true;
+                groups ??= [];
+                if (!groups.Add(group)) return true;
+            }
+
+            if (db.Find(p.TargetStringId) is { Type: FcsRecordType.BuildingPart } child && HasRandomPartTree(db, child, depth + 1))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// An entry's share of its non-zero group's total: 0 stands for 100 (the walk itself reads the chance as written).
     /// </summary>
     static int GroupChance(GameReference entry) => entry.Values.Value1 == 0 ? 100 : entry.Values.Value1;
 

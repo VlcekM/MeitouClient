@@ -32,35 +32,110 @@ internal sealed class GateCodeFlood
     readonly NavAgent _agent;
 
     /// <summary>
-    /// The walks over <paramref name="world"/>; the connection search keeps <paramref name="footprint"/> clear.
+    /// The connection tests remembered from earlier passes; null: every test is searched for.
     /// </summary>
-    public GateCodeFlood(NavWorld world, float footprint)
+    readonly GateConnectionMemo? _memo;
+
+    /// <summary>
+    /// The zone slots the last connection search reached (a scratch set).
+    /// </summary>
+    readonly HashSet<int> _searched = [];
+
+    /// <summary>
+    /// The walks over <paramref name="world"/>; the connection search keeps <paramref name="footprint"/> clear, and a test
+    /// <paramref name="memo"/> still holds the answer of is not searched for again.
+    /// </summary>
+    public GateCodeFlood(NavWorld world, float footprint, GateConnectionMemo? memo = null)
     {
         _world = world;
         _query = new NavQuery(world);
         _agent = new NavAgent { Radius = footprint, DoorsClosed = true };
+        _memo = memo;
     }
 
     /// <summary>
     /// <c>FUN_1402ec580</c>: whether a path search under the gate filter, for the footprint, joins the faces at <paramref name="a"/> and
-    /// <paramref name="b"/> within the search's iterations; false when either point finds no face (<c>FUN_1402ea530</c>).
+    /// <paramref name="b"/> within the search's iterations; false when either point finds no face (<c>FUN_1402ea530</c>). The answer of an
+    /// earlier pass is taken while the zones that search read are as they were (<see cref="GateConnectionMemo"/>).
     /// </summary>
     public bool Connected(Vector3 a, Vector3 b)
     {
+        if (_memo is null) return Search(a, b, null);
+        if (_memo.TryGet(_world, a, b, out bool known)) return known;
+
+        _memo.Reading.Clear();
+        bool connected = Search(a, b, _memo.Reading);
+        _memo.Put(_world, a, b, connected);
+        return connected;
+    }
+
+    /// <summary>
+    /// The connection test itself. The zones its answer comes from are added to <paramref name="read"/> (null: not wanted): the 3 x 3 blocks
+    /// the two points' faces are looked for in (<see cref="GateFaces.TryFaceAbove"/>) and the zones the search reached.
+    /// </summary>
+    bool Search(Vector3 a, Vector3 b, HashSet<ZoneCoordinate>? read)
+    {
+        if (read is not null)
+        {
+            AddBlock(read, a);
+            AddBlock(read, b);
+        }
+
         if (!GateFaces.TryFaceAbove(_world, a, out var from) || !GateFaces.TryFaceAbove(_world, b, out var to)) return false;
         if (from == to) return true;
 
-        return _query.FindCorridor(from, a, to, b, _agent) is not null;
+        bool found = _query.FindCorridor(from, a, to, b, _agent) is not null;
+        if (read is not null) AddSearched(read);
+
+        return found;
+    }
+
+    /// <summary>
+    /// Adds the zone of <paramref name="at"/> and the eight round it, loaded or not.
+    /// </summary>
+    static void AddBlock(HashSet<ZoneCoordinate> read, Vector3 at)
+    {
+        var zone = WorldLayout.ZoneOf(at.X, at.Z);
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                read.Add(new ZoneCoordinate(zone.X + dx, zone.Y + dz));
+        }
+    }
+
+    /// <summary>
+    /// Adds the zones the search just run reached (<see cref="NavQuery.AddZonesOfLastSearch"/>). A zone's stamp covers its mesh, its links
+    /// and the meshes next to it (<see cref="NavWorld.StampOf"/>), which is all the search read while it expanded that zone's polygons.
+    /// </summary>
+    void AddSearched(HashSet<ZoneCoordinate> read)
+    {
+        _searched.Clear();
+        NavQuery.AddZonesOfLastSearch(_searched);
+        foreach (int slot in _searched)
+        {
+            var mesh = _world.Mesh(slot);
+            read.Add(new ZoneCoordinate(mesh.ZoneX, mesh.ZoneZ));
+        }
     }
 
     /// <summary>
     /// <c>NavMesh::getGateCode</c> at <paramref name="at"/> over <paramref name="codes"/>.
     /// </summary>
-    public int CodeAt(Vector3 at, Dictionary<long, int> codes) => GateFaces.CodeAt(_world, codes, at);
+    public int CodeAt(Vector3 at, int[]?[] codes) => GateFaces.CodeAt(_world, codes, at);
 
     #endregion
 
     #region Flood
+
+    /// <summary>
+    /// Breadth-first walk order, also the list to label after a successful flood. Reused for each seed of this pass.
+    /// </summary>
+    readonly List<NavRef> _reached = [];
+
+    /// <summary>
+    /// Polygon keys enqueued for the current seed.
+    /// </summary>
+    readonly HashSet<long> _seen = [];
 
     /// <summary>
     /// The flood crosses only edges whose nearest point lies within this of its start, seen from above (<b>Verified</b>, <c>FUN_1402ed460</c>: search
@@ -106,14 +181,20 @@ internal sealed class GateCodeFlood
     /// <c>FUN_1402ed460</c> for one code: floods from the face at <paramref name="seed"/> under the gate filter, within <see cref="FloodRadius"/>,
     /// and writes <paramref name="code"/> into every face reached, unless the start face has a code already or the flood fails.
     /// </summary>
-    public Outcome Flood(int code, Vector3 seed, Dictionary<long, int> codes)
+    public Outcome Flood(int code, Vector3 seed, int[]?[] codes)
     {
         if (!GateFaces.TryFaceAbove(_world, seed, out var start)) return Outcome.NoStart;
-        if (codes.ContainsKey(start.Key)) return Outcome.Labelled;
+        if (codes[start.Zone] is { } startZone && startZone[start.Polygon] > 0) return Outcome.Labelled;
         if (Reach(start, new Vector2(seed.X, seed.Z)) is not { } reached) return Outcome.Failed;
 
         foreach (var r in reached)
-            if (!GateFaces.IsDoor(_world.Mesh(r.Zone), r.Polygon)) codes[r.Key] = code;
+        {
+            var mesh = _world.Mesh(r.Zone);
+            if (GateFaces.IsDoor(mesh, r.Polygon)) continue;
+
+            var zone = codes[r.Zone] ??= new int[mesh.PolygonCount];
+            zone[r.Polygon] = code;
+        }
 
         return Outcome.Written;
     }
@@ -125,31 +206,50 @@ internal sealed class GateCodeFlood
     /// </summary>
     List<NavRef>? Reach(NavRef start, Vector2 seed)
     {
-        var reached = new List<NavRef> { start };
-        var seen = new HashSet<long> { start.Key };
-        var queue = new Queue<NavRef>();
-        queue.Enqueue(start);
         if (AtOpenEdge(start)) return null;
 
-        int steps = 0;
-        while (queue.TryDequeue(out var r))
+        _seen.Clear();
+        _seen.Add(start.Key);
+        _reached.Clear();
+        _reached.Add(start);
+
+        for (int i = 0; i < _reached.Count; i++)
         {
-            if (++steps > FloodIterations) return null;
+            if (i >= FloodIterations) return null;
 
-            foreach (var (n, edge, a, b) in Around(r))
+            var from = _reached[i];
+            var mesh = _world.Mesh(from.Zone);
+            var edges = mesh.EdgesOf(from.Polygon);
+            while (edges.Next(out int edge, out int to))
             {
-                if (!Passable(n) || DistanceToEdge(seed, a, b) > FloodRadius || seen.Contains(n.Key)) continue;
-                if (!_query.Fits(r, edge, n, _agent.Radius)) continue;
+                if (!Visit(seed, from, mesh, edge, new NavRef(from.Zone, to))) return null;
+            }
 
-                seen.Add(n.Key);
-                if (AtOpenEdge(n)) return null;
-
-                reached.Add(n);
-                queue.Enqueue(n);
+            foreach (var link in _world.LinksOf(from))
+            {
+                if (!Visit(seed, from, mesh, link.Edge, link.To)) return null;
             }
         }
 
-        return reached;
+        return _reached;
+    }
+
+    /// <summary>
+    /// Enqueues an unseen neighbour across a usable portal. Only an open boundary aborts the flood.
+    /// </summary>
+    bool Visit(Vector2 seed, NavRef from, ZoneNavMesh mesh, int edge, NavRef to)
+    {
+        if (_seen.Contains(to.Key) || !Passable(to)) return true;
+
+        var poly = mesh.Polygons[from.Polygon];
+        var a = mesh.Vertices[poly[edge]];
+        var b = mesh.Vertices[poly[(edge + 1) % poly.Length]];
+        if (DistanceToEdge(seed, a, b) > FloodRadius || !_query.Fits(from, edge, to, _agent.Radius)) return true;
+        if (AtOpenEdge(to)) return false;
+
+        _seen.Add(to.Key);
+        _reached.Add(to);
+        return true;
     }
 
     /// <summary>
@@ -220,28 +320,6 @@ internal sealed class GateCodeFlood
     {
         var m = _world.Mesh(r.Zone);
         return m.Kept[r.Polygon] && !GateFaces.IsDoor(m, r.Polygon);
-    }
-
-    /// <summary>
-    /// The polygons next to <paramref name="r"/> with the edge between (its index in <paramref name="r"/> and its ends): behind its edges, across its
-    /// own links and across the zone borders.
-    /// </summary>
-    IEnumerable<(NavRef To, int Edge, Vector3 A, Vector3 B)> Around(NavRef r)
-    {
-        var m = _world.Mesh(r.Zone);
-        var poly = m.Polygons[r.Polygon];
-        for (int k = 0; k < poly.Length; k++)
-        {
-            int q = m.Neighbours[r.Polygon][k];
-            if (q >= 0) yield return (new NavRef(r.Zone, q), k, m.Vertices[poly[k]], m.Vertices[poly[(k + 1) % poly.Length]]);
-        }
-
-        var own = m.LinksOf(r.Polygon).ToArray();
-        for (int i = 0; i + 1 < own.Length; i += 2)
-            yield return (new NavRef(r.Zone, own[i + 1]), own[i], m.Vertices[poly[own[i]]], m.Vertices[poly[(own[i] + 1) % poly.Length]]);
-
-        foreach (var link in _world.LinksOf(r).ToArray())
-            yield return (link.To, link.Edge, m.Vertices[poly[link.Edge]], m.Vertices[poly[(link.Edge + 1) % poly.Length]]);
     }
 
     #endregion

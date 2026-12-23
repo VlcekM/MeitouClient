@@ -15,7 +15,8 @@ static class SessionCommands
     /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
     /// </summary>
     internal static bool Is(SimCommand command) =>
-        command is SeatJoinCommand or PlayerModeCommand or MutualWarCommand or TreatyCommand or SeatFactionCommand or RestartClanCommand;
+        command is SeatJoinCommand or PlayerModeCommand or MutualWarCommand or TreatyCommand or SeatFactionCommand
+            or RecoverOwnershipCommand or RestartClanCommand;
 
     /// <summary>
     /// Applies <paramref name="command"/> when it is a session command from an eligible seat.
@@ -38,15 +39,11 @@ static class SessionCommands
             case SeatFactionCommand give:
                 Give(world, population, data, give);
                 break;
+            case RecoverOwnershipCommand recovery:
+                Leadership.RecoverOwnership(world, recovery);
+                break;
             case PlayerModeCommand mode:
-                world.Players.Mode = mode.Mode;
-                if (mode.Mode == PlayerMode.FreeClans && world.Players.Factions[0].InCreation)
-                {
-                    var shared = world.Players.Factions[0];
-                    shared.InCreation = false;
-                    foreach (var s in world.Players.Seats)
-                        if (s.Faction == shared) s.Starter = CharacterId.None;
-                }
+                SetMode(world, mode.Mode);
                 break;
             case MutualWarCommand mutual:
                 Diplomacy.SetMutualWar(world, mutual.On);
@@ -54,6 +51,34 @@ static class SessionCommands
             case TreatyCommand treaty:
                 SetTreaty(world, data, treaty);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Puts the roster in <paramref name="mode"/> where the world may change to it (<see cref="PlayerModes.MayBecome"/>: clans stay clans); going
+    /// to clans ends a creation the shared faction was still in.
+    /// </summary>
+    static void SetMode(World world, PlayerMode mode)
+    {
+        if (!world.Players.Mode.MayBecome(mode)) return;
+
+        world.Players.Mode = mode;
+        if (mode == PlayerMode.FreeClans && world.Players.Factions[0].InCreation) EndSharedCreation(world.Players);
+    }
+
+    /// <summary>
+    /// Ends the creation of the shared faction and of the seats that owned it.
+    /// </summary>
+    static void EndSharedCreation(PlayerRoster players)
+    {
+        var shared = players.Factions[0];
+        shared.InCreation = false;
+        shared.InitialCreationMembers = null;
+        foreach (var seat in players.Seats.Where(s => s.Faction == shared && s.OwnsFactionCreation))
+        {
+            seat.OwnsFactionCreation = false;
+            seat.Starter = CharacterId.None;
+            seat.CreationMembers = null;
         }
     }
 
@@ -68,26 +93,49 @@ static class SessionCommands
         if (join.PlayerId is { } playerId && players.IsSeated(playerId)) return;
 
         if (players.FactionOfPlayer(join.PlayerId) is { } bound) SeatAsItStands(world, population, bound, join);
-        else if (players.Mode == PlayerMode.SharedCoop) JoinCoop(world, population, players, join);
         else if (NamesPlayerFaction(data, players, join)) SeatAsItStands(world, population, players.Factions[0], join);
+        else if (players.Mode == PlayerMode.SharedCoop) JoinCoop(world, population, data, join);
         else JoinClan(world, population, data, join);
     }
 
     /// <summary>
-    /// Seats <paramref name="join"/> on the shared player faction, wakes its sleepers, returns departed characters and hands creation ownership to a
-    /// present seat while the start is still open.
+    /// Seats <paramref name="join"/> on the shared player faction, wakes its sleepers and returns departed characters. The first player on a new
+    /// cooperative server takes over the initial start's creation; every subsequent new player gets their own squad(s) in the same faction mimicking
+    /// the configured start and opens the character editor on them.
     /// </summary>
-    static void JoinCoop(World world, PopulationSystem population, PlayerRoster players, SeatJoinCommand join)
+    static void JoinCoop(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
-        players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
-        population.WakeSleepers(world, players.Factions[0]);
-        world.Departures.Return(world);
-        EnsureCoopCreator(world);
+        var players = world.Players;
+        var faction = players.Factions[0];
+        var seat = players.AddSeat(faction, join.PlayerId, join.PlayerName);
+        if (!seat.AwaitingRules)
+        {
+            population.WakeSleepers(world, faction);
+            world.Departures.Return(world);
+        }
+
+        bool hasInitialCreator = players.Seats.Any(s => s.Id > 0 && s.Faction == faction && s.OwnsFactionCreation && !s.Away);
+        if (faction.InCreation && !hasInitialCreator)
+        {
+            EnsureCoopCreator(world);
+            return;
+        }
+
+        if (GameStart(data, players) is not { } start) return;
+
+        var squads = population.StartCoopJoiner(world, start, faction, seat);
+        CharacterId[] members = [.. squads.SelectMany(s => s.Members)];
+        if (seat.PlayerId is not null && members.Length > 0)
+        {
+            seat.Starter = members[0];
+            seat.CreationMembers = members;
+        }
     }
 
     /// <summary>
-    /// While the shared player faction is in cooperative creation, ensures one present remote seat holds <see cref="PlayerSeat.Starter"/> so
-    /// creation never stalls if the previous creator disconnects or reconnects.
+    /// While the shared player faction is in cooperative creation, ensures one present remote seat (not already creating its own joiner squad)
+    /// holds <see cref="PlayerSeat.OwnsFactionCreation"/>, <see cref="PlayerSeat.Starter"/> and the initial start's
+    /// <see cref="PlayerSeat.CreationMembers"/> so initial creation never stalls on disconnect and never bleeds into joiner squads.
     /// </summary>
     internal static void EnsureCoopCreator(World world)
     {
@@ -99,17 +147,32 @@ static class SessionCommands
         foreach (var s in players.Seats)
         {
             if (s.Id == 0 || s.Faction != faction || s.PlayerId is null || s.Away) continue;
-            if (!s.Starter.IsNone) return;
+            if (s.OwnsFactionCreation && !s.Starter.IsNone) return;
+            if (s.CreationMembers is { Length: > 0 }) continue;
             present ??= s;
         }
 
         if (present is null) return;
 
         foreach (var s in players.Seats)
-            if (s.Id > 0 && s.Faction == faction && !s.Starter.IsNone) s.Starter = CharacterId.None;
+        {
+            if (s.Id > 0 && s.Faction == faction && s.OwnsFactionCreation)
+            {
+                s.OwnsFactionCreation = false;
+                s.Starter = CharacterId.None;
+                s.CreationMembers = null;
+            }
+        }
 
-        var first = SquadManagement.PlayerSquads(world, faction).SelectMany(s => s.Members).FirstOrDefault();
-        if (!first.IsNone) present.Starter = first;
+        CharacterId[] members = faction.InitialCreationMembers is { Length: > 0 } initial
+            ? initial
+            : [.. SquadManagement.PlayerSquads(world, faction).SelectMany(s => s.Members)];
+        if (members.Length > 0)
+        {
+            present.OwnsFactionCreation = true;
+            present.Starter = members[0];
+            present.CreationMembers = members;
+        }
     }
 
     /// <summary>
@@ -118,7 +181,10 @@ static class SessionCommands
     /// </summary>
     static void SeatAsItStands(World world, PopulationSystem population, PlayerFaction faction, SeatJoinCommand join)
     {
-        SquadManagement.SelectLeader(world, world.Players.AddSeat(faction, join.PlayerId, join.PlayerName));
+        var seat = world.Players.AddSeat(faction, join.PlayerId, join.PlayerName);
+        SquadManagement.SelectLeader(world, seat);
+        if (seat.AwaitingRules) return;
+
         population.WakeSleepers(world, faction);
         world.Departures.Return(world);
     }
@@ -172,6 +238,7 @@ static class SessionCommands
         string name = ClanMembership.FreeName(world, data, ClanMembership.DefaultName(seat.Name), alone ? old : null);
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
 
+        ClanMembership.ForgetJoinedWith(world, seat);
         players.MoveSeat(seat, clan);
         Start(world, population, start, seat);
         if (alone) End(world, data, old);
@@ -201,12 +268,17 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// Gives a joining or restarting player the start's squads and opens creation for the first character.
+    /// Gives a joining or restarting player the start's squads and opens creation for all of its starting characters.
     /// </summary>
     static void Start(World world, PopulationSystem population, NewGameStart start, PlayerSeat seat)
     {
-        var squad = population.StartClan(world, start, seat.Faction, seat);
-        if (seat.PlayerId is not null && squad.Members.Count > 0) seat.Starter = squad.Members[0];
+        population.StartClan(world, start, seat.Faction, seat);
+        CharacterId[] members = [.. SquadManagement.PlayerSquads(world, seat.Faction).SelectMany(s => s.Members)];
+        if (seat.PlayerId is not null && members.Length > 0)
+        {
+            seat.Starter = members[0];
+            seat.CreationMembers = members;
+        }
     }
 
     /// <summary>
@@ -238,6 +310,7 @@ static class SessionCommands
             return;
         }
 
+        ClanMembership.ForgetJoinedWith(world, seat);
         players.MoveSeat(seat, faction);
         SquadManagement.SelectLeader(world, seat);
         population.WakeSleepers(world, faction);

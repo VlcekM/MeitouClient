@@ -19,7 +19,7 @@ static class Clans
         if (world.Players.Mode != PlayerMode.FreeClans) return;
 
         var table = world.Characters;
-        var movers = world.Ordered(found, found.Characters).Where(id => Movable(table, seat, id)).ToList();
+        var movers = world.Ordered(found, found.Characters).Where(id => CanTake(table, seat, id)).ToList();
         if (movers.Count == 0) return;   // a clan with nobody comes only of a seat join (SessionCommands)
         if (Add(world, data, found.Id, found.Name) is not { } clan) return;
 
@@ -27,12 +27,11 @@ static class Clans
     }
 
     /// <summary>
-    /// The new clan keeps the founding faction's completed research and known factions. Returns the founders' new squad.
+    /// The new clan inherits the founding faction's knowledge. Returns the founders' new squad.
     /// </summary>
     internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, List<CharacterId> movers)
     {
-        clan.Research.Set(data.Db, from.Research.Completed);
-        clan.KnownFactions = from.KnownFactions;
+        clan.InheritKnowledge(data, from);
 
         return Join(world, data, clan, movers);
     }
@@ -67,6 +66,7 @@ static class Clans
             squad.Members.Add(id);
             SquadManagement.Join(table, id, squad);
             var cold = table.Cold(id.Slot)!;
+            cold.JoinedWith = null;
             cold.Faction = clan.Index;
             cold.RoadPreference = data.RoadPreferenceOf(clan.Index);
         }
@@ -104,6 +104,36 @@ static class Clans
     /// </summary>
     static string? NameOf(CharacterTable table, CharacterId id) =>
         table.TryResolveNext(id, out int slot) && table.Cold(slot) is { Name.Length: > 0 } cold ? cold.Name : null;
+
+    /// <summary>
+    /// A tagged member suspended for logout still returns to the player. Ordinary transfers still require an active character.
+    /// </summary>
+    internal static bool AvailableForSplit(CharacterTable table, PlayerSeat seat, CharacterId id) =>
+        Movable(table, seat, id) || table.TryResolveKept(id, out int slot)
+            && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 } cold && seat.Faction.Includes(cold) && cold.JoinedWith == seat.MemberKey;
+
+    /// <summary>
+    /// The member whose <paramref name="cold"/> is (<see cref="CharacterCold.JoinedWith"/>), null when nobody's. The owner's characters in a squad only
+    /// one other member controls are given to that member, so they are nobody's while it stays so. The one way to read whose a character is for
+    /// taking, trading or dismissing it; never test the mark alone.
+    /// </summary>
+    internal static string? ClaimOf(PlayerFaction faction, CharacterCold cold)
+    {
+        if (cold.JoinedWith is not { } member || member != faction.Roles.Owner) return cold.JoinedWith;
+
+        return faction.Roles.ControllersOf(cold.SquadId) is { Count: 1 } only && only[0] != member ? null : member;
+    }
+
+    /// <summary>
+    /// A character who joined with a member can leave with that member even after reassignment. Others follow normal squad control.
+    /// </summary>
+    internal static bool CanTake(CharacterTable table, PlayerSeat seat, CharacterId id)
+    {
+        if (!AvailableForSplit(table, seat, id)) return false;
+
+        var cold = table.Cold(id.Slot)!;
+        return ClaimOf(seat.Faction, cold) is { } member ? member == seat.MemberKey : seat.MayControl(cold.SquadId);
+    }
 
     /// <summary>
     /// Whether <paramref name="id"/> is a living player character of <paramref name="seat"/>'s faction.

@@ -68,8 +68,8 @@ sealed unsafe class MetalLampShadows(MetalContext ctx, MetalTracedSun penumbra) 
             LightGrid = lamps.Grid,
             Right = new Vector4(view.Right, view.Footprint),
             Up = new Vector4(view.Up, 0),
-            Back = new Vector4(view.Back, 0),
-            Eye = new Vector4(view.Eye, 0),
+            Back = new Vector4(view.Back, Sky.LightModel.Apart ? Sky.LightModel.LampResponse : 0),   // linear lighting's lamps, written apart
+            Eye = new Vector4(view.Eye, Sky.LightModel.NormalisedSpecular ? 1 : 0),
             Origin = new Vector4(scene.Origin, skinTable),
             PlanesTan = new Vector4(view.Planes, view.Tan.X, view.Tan.Y),
             Size = new Vector4(view.Width, view.Height, TracedSunShaders.LampMask, 0),
@@ -124,10 +124,7 @@ sealed unsafe class MetalLampShadows(MetalContext ctx, MetalTracedSun penumbra) 
     /// </summary>
     void Bind(SharpMetal.Metal.MTLComputeCommandEncoder e, MetalProgram program, int binding, SampledTexture sampled)
     {
-        var (texture, sampler) = ctx.Sampled(sampled);
-        e.SetTexture(texture, (ulong)binding);
-        int slot = program.SamplerSlot(binding);
-        if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
+        program.BindSampled(e, binding, ctx.Sampled(sampled));
     }
 
     /// <summary>

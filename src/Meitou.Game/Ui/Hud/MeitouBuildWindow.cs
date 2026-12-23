@@ -76,6 +76,7 @@ internal sealed class MeitouBuildWindow
     static readonly ulong IdViewList = KitMotion.Id(0x7111u);
     static readonly ulong IdViewGrid = KitMotion.Id(0x7112u);
     static readonly ulong IdGizmoRotate = KitMotion.Id(0x7113u);
+    static readonly ulong IdRoadsToggle = KitMotion.Id(0x7114u);
 
     /// <summary>
     /// Modern sleek gizmo axis colours (normal, hovered/active, and subtle drop shadow).
@@ -245,11 +246,7 @@ internal sealed class MeitouBuildWindow
         _player = player;
         _gizmoVisible = false;
 
-        bool hardHidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.HideHudForSettings;
+        bool hardHidden = HudComposer.HardHidden(player);
         if (hardHidden || (!editPreview && visibility <= 0.001f))
         {
             if (_wasEditingSearch && canvas.Input.EditingId == IdSearchBox) canvas.Input.CancelEdit();
@@ -310,17 +307,19 @@ internal sealed class MeitouBuildWindow
         LastDetailsBounds = detailsR;
         LastActionsBounds = actionsR;
 
-        // World-space 1 mm grid overlay, floating delete X buttons, gizmo, and placement drag-rotate cue draw first.
+        // Snap grid overlay, floating delete X buttons, gizmo, and placement drag-rotate cue draw first.
         if (interactive)
         {
             canvas.Scale = ps;
-            bool pointerOverPlates = (selPlace.Visible && selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            bool pointerOverPlates = canvas.Input.BlockedByWindow
+                || (selPlace.Visible && selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
                 || (detPlace.Visible && activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
                 || (actPlace.Visible && actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y));
             canvas.Renderer.PushOpacity(visibility);
-            if (player.Build.Gizmo.IsGridSnap) DrawWorldGridOverlay(canvas, player, viewportW, viewportH, ps);
+            var target = SelectedTarget(player.Build);
+            if (player.Build.Gizmo.IsGridSnap) DrawWorldGridOverlay(canvas, player, viewportW, viewportH, ps, target);
             DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
-            DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
+            DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates, target);
             DrawPlacementRotateGuide(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
             canvas.Renderer.PopOpacity();
         }
@@ -400,7 +399,7 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     void DrawSelectorPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
-        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-40f, -60f));
 
         float pad = 8f * s;
@@ -857,7 +856,7 @@ internal sealed class MeitouBuildWindow
     void DrawDetailsPlate(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s, bool interactive)
     {
         var t = canvas.Tokens;
-        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-210f, -60f));
 
         float pad = 9f * s;
@@ -871,7 +870,11 @@ internal sealed class MeitouBuildWindow
         float titlePx = 15f * s;
         float headH = 22f * s;
         string shownName = ShownText.Record(building.Id, building.Name);
-        string fittedTitle = canvas.Renderer.FitText(shownName, innerW - stepperW - (hasVariants ? 6f * s : 0f), titlePx);
+        float titleWidth = innerW - stepperW - (hasVariants ? 6f * s : 0f);
+        string fittedTitle = canvas.Renderer.FitText(shownName, titleWidth, titlePx);
+        var titleRect = new UiRect(r.X + pad, y, titleWidth, headH);
+        if (fittedTitle != shownName && canvas.Input.Hovers(titleRect)) canvas.Input.SetTooltip(titleRect, shownName);
+
         canvas.Renderer.DrawText(fittedTitle, r.X + pad, y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, t.PaperLight);
 
         if (hasVariants && group is not null)
@@ -1016,7 +1019,7 @@ internal sealed class MeitouBuildWindow
     void DrawActionsPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
         var t = canvas.Tokens;
-        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterHitArea(r);
         canvas.Plate(r, t.RadiusCard, tileOffset: new Vector2(-120f, -220f));
 
         float pad = 11f * s;
@@ -1033,15 +1036,28 @@ internal sealed class MeitouBuildWindow
 
         y += rowH + 7f * s;
 
-        // Row 2: Precision (slows movement only) + 1 mm Grid option (locks to 1 mm grid & enables grid overlay).
-        float halfW = (innerW - 8f * s) * 0.5f;
+        // Row 2: Precision, Grid Snap, and world Roads overlay toggle.
+        float optGap = 6f * s;
+        float precW = 124f * s;
+        float gridW = 104f * s;
+        float roadsW = MathF.Max(40f * s, innerW - precW - gridW - optGap * 2f);
         bool precOn = gizmo.IsPrecision(player.SlowModifier);
-        if (DrawPrecisionToggle(canvas, new UiRect(x, y, halfW, rowH), precOn, s))
+        if (DrawPrecisionToggle(canvas, new UiRect(x, y, precW, rowH), precOn, s))
             gizmo.PrecisionToggled = !gizmo.PrecisionToggled;
 
-        bool gridOn = gizmo.IsGridSnap;
-        if (DrawGridToggle(canvas, new UiRect(x + halfW + 8f * s, y, halfW, rowH), gridOn, s))
-            gizmo.GridSnapToggled = !gizmo.GridSnapToggled;
+        if (DrawGridToggle(canvas, new UiRect(x + precW + optGap, y, gridW, rowH), gizmo.Grid, s))
+        {
+            gizmo.Grid = gizmo.Grid switch
+            {
+                GridMode.Off => GridMode.Global,
+                GridMode.Global => GridMode.Local,
+                _ => GridMode.Off,
+            };
+        }
+
+        bool roadsOn = player.ShowWorldRoads || player.Build.ShowRoads;
+        if (DrawRoadsToggle(canvas, new UiRect(x + precW + gridW + optGap * 2f, y, roadsW, rowH), roadsOn, s))
+            ToggleBuildRoads(player, roadsOn);
 
         y += rowH + 8f * s;
 
@@ -1132,20 +1148,25 @@ internal sealed class MeitouBuildWindow
         var t = canvas.Tokens;
         canvas.Well(r, 5f);
 
+        int floor = player.Floor?.Get() ?? 0;
+        var (minFloor, maxFloor) = player.Floor?.Bounds() ?? (0, 0);
+        bool atMin = floor <= minFloor;
+        bool atMax = floor >= maxFloor;
+
         float btnW = 24f * s;
         var dnR = new UiRect(r.X + 3f * s, r.Y + 3f * s, btnW, r.Height - 6f * s);
         var upR = new UiRect(r.X + r.Width - btnW - 3f * s, r.Y + 3f * s, btnW, r.Height - 6f * s);
         var midR = new UiRect(dnR.X + dnR.Width + 2f * s, r.Y, upR.X - (dnR.X + dnR.Width) - 4f * s, r.Height);
 
-        if (canvas.ForgedButton(IdFloorDown, dnR, "-", fontSize: 12f)) player.Floor?.Step(-1);
-        if (canvas.ForgedButton(IdFloorUp, upR, "+", fontSize: 12f)) player.Floor?.Step(1);
+        if (canvas.ForgedButton(IdFloorDown, dnR, "-", disabled: atMin, fontSize: 12f, silent: true))
+            CommandDock.StepFloor(player, floor, minFloor, maxFloor, -1);
+        if (canvas.ForgedButton(IdFloorUp, upR, "+", disabled: atMax, fontSize: 12f, silent: true))
+            CommandDock.StepFloor(player, floor, minFloor, maxFloor, 1);
 
-        var (hov, _, clicked, _, rClicked) = canvas.Input.Interact(IdFloorLabel, midR, null, focusable: false);
-        int floor = player.Floor?.Get() ?? 0;
-        string floorText = canvas.Renderer.FitText(Loc.Tr("Floor {1}", floor), MathF.Max(12f * s, midR.Width - 4f * s), 12f * s);
-        canvas.DrawCenteredText(floorText, midR, 12f * s, hov ? t.PaperLight : t.Main);
-        if (clicked) player.Floor?.Step(1);
-        else if (rClicked) player.Floor?.Step(-1);
+        var (hov, _, clicked, _, rClicked) = canvas.Input.Interact(IdFloorLabel, midR, null, focusable: false, silent: true);
+        CommandDock.DrawFloorLabel(canvas, midR, floor, 12f * s, 4f * s, s, hov ? t.PaperLight : t.Main);
+        if (clicked) CommandDock.StepFloor(player, floor, minFloor, maxFloor, 1);
+        else if (rClicked) CommandDock.StepFloor(player, floor, minFloor, maxFloor, -1);
     }
 
     /// <summary>
@@ -1279,11 +1300,12 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// Draws the Grid Snap toggle button (snaps placement, drag-rotation, and gizmo movement directly onto the visible world grid overlay).
     /// </summary>
-    static bool DrawGridToggle(KitCanvas canvas, UiRect r, bool active, float s)
+    static bool DrawGridToggle(KitCanvas canvas, UiRect r, GridMode mode, float s)
     {
+        bool active = mode != GridMode.Off;
         var t = canvas.Tokens;
         var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(IdGridToggle, r, selected: active, danger: false, disabled: false,
-            tooltip: null);
+            tooltip: Loc.Tr("Grid Snap"));
 
         // Tiny 2x2 grid glyph on the left.
         float gx = drawR.X + 8f * s;
@@ -1303,7 +1325,70 @@ internal sealed class MeitouBuildWindow
         float lblX = gx + gs + 6f * s;
         float lblW = MathF.Max(10f, dotX - dotR - lblX - 4f * s);
         float px = 10.5f * s;
-        string lbl = canvas.Renderer.FitText(Loc.Tr("Grid Snap"), lblW, px, uppercase: true);
+        string label = mode switch
+        {
+            GridMode.Global => Loc.Tr("Global"),
+            GridMode.Local => Loc.Tr("Local"),
+            _ => Loc.Tr("Off"),
+        };
+        string lbl = canvas.Renderer.FitText(label, lblW, px, uppercase: true);
+        canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
+            active || hovered ? t.PaperLight : textCol, letterSpacing: 0.3f * s, uppercase: true);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Toggles the build mode Roads button: turning on enables <see cref="BuildMode.ShowRoads"/> only while in build mode; turning off clears both
+    /// it and <see cref="PlayerInterface.ShowWorldRoads"/> if set.
+    /// </summary>
+    static void ToggleBuildRoads(PlayerInterface player, bool roadsOn)
+    {
+        if (!roadsOn)
+        {
+            player.Build.ShowRoads = true;
+            return;
+        }
+
+        player.Build.ShowRoads = false;
+        if (!player.ShowWorldRoads) return;
+
+        player.ShowWorldRoads = false;
+        if (player.HudComposer?.Config is { } cfg)
+        {
+            cfg.ShowWorldRoads = false;
+            cfg.Save();
+        }
+    }
+
+    /// <summary>
+    /// Draws the build mode Roads overlay toggle button.
+    /// </summary>
+    static bool DrawRoadsToggle(KitCanvas canvas, UiRect r, bool active, float s)
+    {
+        var t = canvas.Tokens;
+        var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(IdRoadsToggle, r, selected: active, danger: false, disabled: false,
+            tooltip: Loc.Tr("Show world roads"));
+
+        // Tiny perspective road glyph on the left.
+        float gx = drawR.X + 7f * s;
+        float gy = drawR.Y + (drawR.Height - 11f * s) * 0.5f;
+        float gs = 11f * s;
+        var rCol = active ? WorldMap.RoadColour : t.GreyedBright;
+        canvas.Renderer.Line(new Vector2(gx + 3f * s, gy), new Vector2(gx, gy + gs), 1.2f * s, rCol);
+        canvas.Renderer.Line(new Vector2(gx + gs - 3f * s, gy), new Vector2(gx + gs, gy + gs), 1.2f * s, rCol);
+        canvas.Renderer.Line(new Vector2(gx + gs * 0.5f, gy + 1.5f * s), new Vector2(gx + gs * 0.5f, gy + 4.5f * s), 1f * s, rCol);
+        canvas.Renderer.Line(new Vector2(gx + gs * 0.5f, gy + 7f * s), new Vector2(gx + gs * 0.5f, gy + 10f * s), 1f * s, rCol);
+
+        float dotR = 2.8f * s;
+        float dotX = drawR.X + drawR.Width - 9f * s;
+        float dotY = drawR.Y + drawR.Height * 0.5f;
+        canvas.Renderer.Rect(new UiRect(dotX - dotR, dotY - dotR, dotR * 2f, dotR * 2f),
+            active ? WorldMap.RoadColour : t.GreyedBright with { W = 0.40f }, dotR);
+
+        float lblX = gx + gs + 5f * s;
+        float lblW = MathF.Max(10f, dotX - dotR - lblX - 4f * s);
+        float px = 10.5f * s;
+        string lbl = canvas.Renderer.FitText(Loc.Tr("Roads"), lblW, px, uppercase: true);
         canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
             active || hovered ? t.PaperLight : textCol, letterSpacing: 0.3f * s, uppercase: true);
         return clicked;
@@ -1326,25 +1411,48 @@ internal sealed class MeitouBuildWindow
 
     #endregion
 
-    #region World Gizmo, 1mm Grid Overlay & Floating Delete X
+    #region World Gizmo, Grid Overlay & Floating Delete X
+
+    /// <summary>
+    /// Shared projection inputs for the selected item's grid and handles.
+    /// </summary>
+    readonly record struct GizmoTarget(Vector3 Position, Vector3 BoundsSize, BuildGrid Grid);
+
+    /// <summary>
+    /// Resolve the supporting building once per draw.
+    /// </summary>
+    static GizmoTarget? SelectedTarget(BuildMode build)
+    {
+        if (build.Gizmo.TargetInfo(build) is not { } info) return null;
+
+        var grid = build.Gizmo.TargetGrid(build, info.Parent, info.Position, info.Floor);
+        return new GizmoTarget(info.Position, info.BoundsSize, grid);
+    }
 
     /// <summary>
     /// Draws a world-space snap grid overlay around the active cursor ghost or selected gizmo target whenever Grid Snap is enabled, matching the
     /// exact cell step (<see cref="BuildGizmo.GridStepFor"/>) used by placement and gizmo snapping.
     /// </summary>
-    static void DrawWorldGridOverlay(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s)
+    static void DrawWorldGridOverlay(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, GizmoTarget? selected)
     {
         var build = player.Build;
+        BuildGrid grid;
+        float fineStep;
         Vector3 anchor;
         Vector3 bounds;
-        if (build.Gizmo.TargetInfo(build) is { } target)
+        if (selected is { } target)
         {
             anchor = target.Position;
             bounds = target.BoundsSize;
+            grid = target.Grid;
+            fineStep = build.Gizmo.GridStepFor(anchor, build.Gizmo.IsPrecision(player.SlowModifier));
         }
         else if (build.Ghost is { } ghost)
         {
             anchor = ghost.Position;
+            grid = build.Gizmo.GridFor(ghost.On);
+            fineStep = build.GhostGridStep;
+            if (fineStep <= 0f) return;
             bounds = build.BoundsSizeOf(ghost.Building);
         }
         else
@@ -1355,16 +1463,15 @@ internal sealed class MeitouBuildWindow
         if (player.Project(anchor) is not { } anchor2) return;
         if (anchor2.X < -200f || anchor2.X > viewportW + 200f || anchor2.Y < -200f || anchor2.Y > viewportH + 200f) return;
 
-        bool precision = build.Gizmo.IsPrecision(player.SlowModifier);
-        float fineStep = build.Gizmo.GridStepFor(anchor, precision);
         float majorStep = fineStep >= 4.5f ? fineStep * 5f : fineStep * 10f;
 
         float extent = Math.Clamp(MathF.Max(bounds.X, bounds.Z) * 1.15f, fineStep * 8f, fineStep * 16f);
         int halfCells = Math.Clamp((int)MathF.Ceiling(extent / fineStep), 6, 16);
         float radius = halfCells * fineStep;
 
-        float baseX = MathF.Round(anchor.X / fineStep) * fineStep;
-        float baseZ = MathF.Round(anchor.Z / fineStep) * fineStep;
+        var local = grid.Coordinates(anchor);
+        float baseX = BuildGrid.SnapAxis(local.X, fineStep);
+        float baseZ = BuildGrid.SnapAxis(local.Z, fineStep);
         float y = anchor.Y + 0.04f;
 
         var t = canvas.Tokens;
@@ -1376,27 +1483,27 @@ internal sealed class MeitouBuildWindow
             float gx = baseX + offset;
             float gz = baseZ + offset;
 
-            bool majorX = MathF.Abs(MathF.Round(gx / majorStep) * majorStep - gx) < fineStep * 0.1f;
-            bool majorZ = MathF.Abs(MathF.Round(gz / majorStep) * majorStep - gz) < fineStep * 0.1f;
+            bool majorX = MathF.Abs(BuildGrid.SnapAxis(gx, majorStep) - gx) < fineStep * 0.1f;
+            bool majorZ = MathF.Abs(BuildGrid.SnapAxis(gz, majorStep) - gz) < fineStep * 0.1f;
 
             // Line parallel to Z at X = gx.
             DrawProjectedGridLine(canvas, player,
-                new Vector3(gx, y, baseZ - radius), new Vector3(gx, y, baseZ + radius),
+                grid.Point(gx, y, baseZ - radius), grid.Point(gx, y, baseZ + radius),
                 (majorX ? 1.5f : 1.0f) * s,
                 (majorX ? t.BrassLight : t.Main) with { W = (majorX ? 0.42f : 0.18f) * alphaScale });
 
             // Line parallel to X at Z = gz.
             DrawProjectedGridLine(canvas, player,
-                new Vector3(baseX - radius, y, gz), new Vector3(baseX + radius, y, gz),
+                grid.Point(baseX - radius, y, gz), grid.Point(baseX + radius, y, gz),
                 (majorZ ? 1.5f : 1.0f) * s,
                 (majorZ ? t.BrassLight : t.Main) with { W = (majorZ ? 0.42f : 0.18f) * alphaScale });
         }
 
         // Highlighted snapped crosshair through the active anchor point.
         float cross = MathF.Min(radius, fineStep * 3f);
-        DrawProjectedGridLine(canvas, player, new Vector3(anchor.X - cross, y, anchor.Z), new Vector3(anchor.X + cross, y, anchor.Z),
+        DrawProjectedGridLine(canvas, player, grid.Point(local.X - cross, y, local.Z), grid.Point(local.X + cross, y, local.Z),
             2.0f * s, t.Good with { W = 0.78f });
-        DrawProjectedGridLine(canvas, player, new Vector3(anchor.X, y, anchor.Z - cross), new Vector3(anchor.X, y, anchor.Z + cross),
+        DrawProjectedGridLine(canvas, player, grid.Point(local.X, y, local.Z - cross), grid.Point(local.X, y, local.Z + cross),
             2.0f * s, t.Good with { W = 0.78f });
 
         // Compact floating grid-scale readout showing the exact active snap increment.
@@ -1405,7 +1512,7 @@ internal sealed class MeitouBuildWindow
         float px = 10f * s;
         float pw = canvas.Renderer.MeasureText(label, px) + 16f * s;
         float ph = 20f * s;
-        if (player.Project(new Vector3(baseX + radius * 0.8f, y, baseZ + radius * 0.8f)) is { } corner2)
+        if (player.Project(grid.Point(baseX + radius * 0.8f, y, baseZ + radius * 0.8f)) is { } corner2)
         {
             var tagR = new UiRect(Math.Clamp(corner2.X, 12f, viewportW - pw - 12f),
                 Math.Clamp(corner2.Y, 12f, viewportH - ph - 12f), pw, ph);
@@ -1510,7 +1617,7 @@ internal sealed class MeitouBuildWindow
         if (screen.X < -width || screen.X > viewportW + width || screen.Y < -height || screen.Y > viewportH + height) return false;
 
         var rect = new UiRect(screen.X - width * 0.5f, screen.Y - height * 0.5f, width, height);
-        canvas.Input.RegisterOverlayHitArea(rect);
+        canvas.Input.RegisterHitArea(rect);
 
         var t = canvas.Tokens;
         var (hov, _, clicked, _, _) = pointerOverPlates
@@ -1533,11 +1640,11 @@ internal sealed class MeitouBuildWindow
     /// Projects and draws the 3D gizmo on the currently selected target: the X/Y/Z arrows, centre handle and yaw ring, or in the level editor's
     /// Rotate mode the pitch, yaw and roll rings.
     /// </summary>
-    void DrawWorldGizmo(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates)
+    void DrawWorldGizmo(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates,
+        GizmoTarget? selected)
     {
-        var build = player.Build;
-        var gizmo = build.Gizmo;
-        if (gizmo.TargetInfo(build) is not { } info)
+        var gizmo = player.Build.Gizmo;
+        if (selected is not { } info)
         {
             gizmo.HoveredAxis = GizmoAxis.None;
             return;
@@ -1547,16 +1654,17 @@ internal sealed class MeitouBuildWindow
         if (player.Project(origin3) is not { } origin2) return;
         if (origin2.X < -140f || origin2.X > viewportW + 140f || origin2.Y < -140f || origin2.Y > viewportH + 140f) return;
 
-        if (!gizmo.Dragging) FaceCamera(player, origin3);
+        var grid = info.Grid;
+        if (!gizmo.Dragging) FaceCamera(player, origin3, grid);
         float dist = MathF.Max(15f, Vector3.Distance(player.Eye, origin3));
         float worldLen = Math.Clamp(dist * 0.16f, 7f, 140f);
         _gizmoShowingRotate = gizmo.RotateMode && player.LevelEditorPanel.LevelBuild;
 
         ReadOnlySpan<AxisSpec> specs =
         [
-            new(GizmoAxis.X, Vector3.UnitX * _gizmoSignX, "X", AxisXCol, AxisXHot),
+            new(GizmoAxis.X, grid.X * _gizmoSignX, "X", AxisXCol, AxisXHot),
             new(GizmoAxis.Y, Vector3.UnitY * _gizmoSignY, "Y", AxisYCol, AxisYHot),
-            new(GizmoAxis.Z, Vector3.UnitZ * _gizmoSignZ, "Z", AxisZCol, AxisZHot),
+            new(GizmoAxis.Z, grid.Z * _gizmoSignZ, "Z", AxisZCol, AxisZHot),
         ];
         ProjectHandles(player, origin2, origin3, worldLen, specs, s);
         gizmo.HoveredAxis = !pointerOverPlates && !gizmo.Dragging ? HitTestGizmo(canvas.Input.Pointer) : gizmo.ActiveAxis;
@@ -1573,11 +1681,13 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// The 180° camera-facing axis flip (with a small deadzone; frozen while dragging) so the arrows always point toward the camera side.
     /// </summary>
-    void FaceCamera(PlayerInterface player, Vector3 origin3)
+    void FaceCamera(PlayerInterface player, Vector3 origin3, BuildGrid grid)
     {
         var toCam = Vector3.Normalize(player.Eye - origin3);
-        if (MathF.Abs(toCam.X) > 0.08f) _gizmoSignX = toCam.X >= 0f ? 1f : -1f;
-        if (MathF.Abs(toCam.Z) > 0.08f) _gizmoSignZ = toCam.Z >= 0f ? 1f : -1f;
+        float x = Vector3.Dot(toCam, grid.X);
+        float z = Vector3.Dot(toCam, grid.Z);
+        if (MathF.Abs(x) > 0.08f) _gizmoSignX = x >= 0f ? 1f : -1f;
+        if (MathF.Abs(z) > 0.08f) _gizmoSignZ = z >= 0f ? 1f : -1f;
         if (MathF.Abs(toCam.Y) > 0.18f) _gizmoSignY = toCam.Y >= 0f ? 1f : -1f;
     }
 
@@ -1655,9 +1765,9 @@ internal sealed class MeitouBuildWindow
     {
         if (gizmo.ActiveAxis == GizmoAxis.XZ)
         {
-            DrawProjectedGridLine(canvas, player, origin3 - Vector3.UnitX * (worldLen * 2.2f), origin3 + Vector3.UnitX * (worldLen * 2.2f),
+            DrawProjectedGridLine(canvas, player, origin3 - specs[0].Dir * (worldLen * 2.2f), origin3 + specs[0].Dir * (worldLen * 2.2f),
                 1.3f * s, AxisXHot with { W = 0.40f });
-            DrawProjectedGridLine(canvas, player, origin3 - Vector3.UnitZ * (worldLen * 2.2f), origin3 + Vector3.UnitZ * (worldLen * 2.2f),
+            DrawProjectedGridLine(canvas, player, origin3 - specs[2].Dir * (worldLen * 2.2f), origin3 + specs[2].Dir * (worldLen * 2.2f),
                 1.3f * s, AxisZHot with { W = 0.40f });
             return;
         }
@@ -1973,24 +2083,15 @@ internal sealed class MeitouBuildWindow
     #region Icon & Drawing Helpers
 
     /// <summary>
-    /// Draws a building or furniture icon inside <paramref name="r"/> using <see cref="UiPainter.TryGetIconSampled"/>.
+    /// Draws a building or furniture icon inside <paramref name="r"/> using <see cref="MeitouPanelHelpers.TryDrawBuildingIcon"/>.
     /// </summary>
     static void DrawBuildingIcon(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s)
     {
-        if (player.Build.Services is not { } host || player.UiTextures is not { } textures) return;
+        if (player.Build.Services is null || player.UiTextures is null) return;
+        if (MeitouPanelHelpers.TryDrawBuildingIcon(canvas, player, building.Id, r, radius: 4f * s)) return;
 
-        string? file = host.IconFile(building.Id);
-        string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(building.Id) : null;
-        if (textures.TryGetIconSampled(file, rendered) is { } tex)
-        {
-            var fit = FitAspect(r, tex.Width, tex.Height);
-            canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 4f * s, flipV: tex.FlipV);
-        }
-        else
-        {
-            // Subtle recessed placeholder while async decode or offscreen render finishes.
-            canvas.Renderer.Rect(r, canvas.Tokens.WellFill, 4f * s, canvas.Tokens.PlateRimSoft, 0.8f * s);
-        }
+        // Subtle recessed placeholder while async decode or offscreen render finishes.
+        canvas.Renderer.Rect(r, canvas.Tokens.WellFill, 4f * s, canvas.Tokens.PlateRimSoft, 0.8f * s);
     }
 
     /// <summary>

@@ -29,6 +29,11 @@ sealed class HeadlessGameLoop(GameHost host)
     const int DefaultFpsLimit = 30;
 
     /// <summary>
+    /// The exit code of a server that cannot open a port of its own (<see cref="StartServer"/>; docs/dedicated-server.md).
+    /// </summary>
+    internal const int ListenFailedExit = 8;
+
+    /// <summary>
     /// The frame limit (0: uncapped).
     /// </summary>
     int _fpsLimit;
@@ -94,6 +99,21 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerClockPolicy? _clockPolicy;
 
     /// <summary>
+    /// The dedicated server's load controller, absent in a hosted game and in local headless runs.
+    /// </summary>
+    ServerWorkload? _workload;
+
+    /// <summary>
+    /// Background paced Linux huge-page promoter (null when disabled or on non-Linux hosts).
+    /// </summary>
+    Platform.LinuxHugePages? _hugePages;
+
+    /// <summary>
+    /// Dedicated-server background GC safety net (null outside dedicated servers).
+    /// </summary>
+    ServerGcMonitor? _gcMonitor;
+
+    /// <summary>
     /// The run ends after this frame (the exit button, Esc, the script's end).
     /// </summary>
     bool _quit;
@@ -103,24 +123,26 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     internal int Run()
     {
+        bool dedicated = host.GameOptions.Server && !host.GameOptions.StopWithHost;
+        var serverOptions = host.GameOptions.ServerSettings();
+        if (dedicated && serverOptions is { PinCores: true })
+        {
+            Platform.LinuxAffinity.Configure(enabled: true);
+            Platform.LinuxAffinity.PinCurrentToTick();
+        }
+
         if (LoadWorld() is { } exit) return exit;
 
         ConnectInterface();
         host.AgentChannel.InitControl();
         ConnectPlayBench();
-        var commands = host.Modding.WorldExtensions?.Commands;
-        var hostActions = new Multiplayer.ServerHostActions(host);
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
-        host.ServerHub = _hub;
-        if (_hub is not null)
-        {
-            _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? true);
-            _rcon = Multiplayer.RconServer.Start(host.GameOptions);
-            _site = Administration.AdminSite.Start(host, _hub.Hub);
-            if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
-            if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
-        }
+        if (StartServer() is { } failed) return failed;
+
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
+        if (host.Nav is not null) host.Nav.Covered = false;
+        WorldFrame.FinishLoadingGc(sustainedLowLatency: !host.GameOptions.Server);
+        if (dedicated) _gcMonitor = new ServerGcMonitor();
+        if (dedicated && serverOptions is { HugePages: true }) _hugePages = Platform.LinuxHugePages.Start();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
 
@@ -129,6 +151,47 @@ sealed class HeadlessGameLoop(GameHost host)
 
         ShutDown();
         return host.AgentChannel.ControlExitCode;
+    }
+
+    /// <summary>
+    /// Starts the hub of <c>--listen</c>, then RCON and the admin page when set; the exit code <see cref="ListenFailedExit"/> when one of them cannot
+    /// open its port (<see cref="ListenFailure"/>), the reason logged in one line, else null. The Host dialog points its player to that log.
+    /// </summary>
+    int? StartServer()
+    {
+        try
+        {
+            StartListeners();
+            return null;
+        }
+        catch (ListenFailedException e)
+        {
+            Console.Error.WriteLine($"{e.Service,-10}cannot listen: {e.Message}");
+            host.ServerHub = null;
+            _rcon?.Dispose();
+            _hub?.Dispose();
+            return ListenFailedExit;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="StartServer"/>'s listeners, which throw what they meet: the hub, then RCON and the admin page, which act through the host's
+    /// actions and the server's clock.
+    /// </summary>
+    void StartListeners()
+    {
+        var hostActions = new Multiplayer.ServerHostActions(host);
+        var commands = host.Modding.WorldExtensions?.Commands;
+        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
+        host.ServerHub = _hub;
+        if (_hub is null) return;
+
+        _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
+        if (!host.GameOptions.StopWithHost) _workload = new ServerWorkload(host.GameOptions.Slowshift ?? true);
+        _rcon = Multiplayer.RconServer.Start(host.GameOptions);
+        _site = Administration.AdminSite.Start(host, _hub.Hub);
+        if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
+        if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
     }
 
     /// <summary>
@@ -151,7 +214,9 @@ sealed class HeadlessGameLoop(GameHost host)
 
         // The whole heightmap under the patches is the ground the picks and the session stand on (the renderers stream a window of it).
         var weather = host.Scene.Database is { } db ? WorldWeather.Create(db, host.Install, host.WorldOptions) : null;
-        var effects = host.WorldOptions.NoParticles ? null : HeadlessEffects.Create(host.Install, host.Assets, host.Scene, host.Scene.GroundAt, weather);
+        var effects = host.WorldOptions.NoParticles
+            ? null
+            : HeadlessEffects.Create(host.Install, host.Assets, host.Scene, host.Scene.GroundAt, weather, hazardsOnly: host.GameOptions.Server);
         var objects = host.Scene.Objects is { } placed ? new HeadlessObjects(placed) : null;
         host.KeepCpuWorld(weather, host.Scene.GroundAt, effects, objects);
         (_effects, _objects) = (effects, objects);
@@ -238,6 +303,8 @@ sealed class HeadlessGameLoop(GameHost host)
         }
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
+        _hugePages?.Dispose();
+        _hugePages = null;
         host.Player.DisposeUi();
         _site?.Dispose();
         _rcon?.Dispose();
@@ -282,12 +349,32 @@ sealed class HeadlessGameLoop(GameHost host)
         UpdateWorldFeeds();
         UpdateInterface();
         RefusePictures();
-        host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(work).TotalMilliseconds, 0);
+
+        var elapsed = Stopwatch.GetElapsedTime(work);
+        if (!host.Transitions.Covered && host.LocalWorld is { } world)
+            _workload?.Observe(world, host.Session.Simulation, dt, elapsed.TotalSeconds);
+
+        _gcMonitor?.Observe();
+        host.PlayBench.PlayBenchRendered(elapsed.TotalMilliseconds, 0);
         _frames++;
 
         if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter) return false;
-        if (_fpsLimit > 0) GameLoop.Limit(_clock, now, 1.0 / _fpsLimit);
+        if (_fpsLimit > 0) GameLoop.Limit(_clock, now, FramePeriod());
         return true;
+    }
+
+    /// <summary>
+    /// The seconds from this frame's start to the next one's. A dedicated server wakes for its next step's deadline: a frame after a long one then
+    /// makes up the time it lost, where a full limiter interval would add a sleep to it. An explicit frame cap still wins. Under a load's cover
+    /// no step falls due.
+    /// </summary>
+    double FramePeriod()
+    {
+        double period = 1.0 / _fpsLimit;
+        var clock = host.Session.Simulation;
+        if (_workload is null || host.Transitions.Covered || clock.IsPaused || host.GameOptions.FpsLimit is not null) return period;
+
+        return Math.Min(period, (1 - clock.Alpha) * clock.TickSeconds / clock.Speed);
     }
 
     /// <summary>
@@ -307,21 +394,46 @@ sealed class HeadlessGameLoop(GameHost host)
     }
 
     /// <summary>
+    /// Whether this loop is currently running as a headless dedicated server with no local viewer (<see cref="AnyoneLooks"/> false).
+    /// </summary>
+    bool IsUnwatchedServer => _hub is not null && host.GameOptions.Server && !AnyoneLooks();
+
+    /// <summary>
     /// The world's ticks for the frame, then what follows them between ticks: news, saves, loads, the navmesh and the buildings.
     /// </summary>
     void AdvanceWorld(double dt)
     {
         long started = Stopwatch.GetTimestamp();
+        bool headlessServer = IsUnwatchedServer;
         host.Session.Camera.Strategy.EdgePointer = null;   // no window edge to scroll at
-        host.CameraSync.UpdateCameraLeash(false);
-        if (host.LocalWorld is { } world) world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        if (headlessServer)
+        {
+            var leash = host.Session.Camera.Leash;
+            leash.Restricted = false;
+            leash.Enabled = false;
+        }
+        else host.CameraSync.UpdateCameraLeash(false);
+
+        // A server's hub logs the tick profile after its line (ServerHubHost.LogTickProfile); measuring costs a few clock reads per system,
+        // phase and parallel job a tick.
+        if (host.LocalWorld is { } world)
+            world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled || _hub is not null;
+
         host.CameraSync.UpdateLoadingPause();
 
-        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt);
+        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt, host.Session.TickMs);
 
+        bool hasMods = host.Modding.Mods is not null || host.Modding.Lua is { HasRunningMods: true };
+        if (host.Session is WorldSession local)
+        {
+            local.PublishPrevious = false;
+            local.DeferPublish = headlessServer && !hasMods;
+        }
+        if (host.LocalWorld is { } pubWorld) pubWorld.PublicOnlyPublish = headlessServer;
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
+        _site?.Measure(host.Session.TickMs);
         if (_hub?.StopRequested == true && !_quit) _quit = (_hostedStop ??= new Multiplayer.HostedServerStop(host)).Step();   // saved first
 
         host.Duel.DuelHoldClock();
@@ -330,7 +442,12 @@ sealed class HeadlessGameLoop(GameHost host)
         host.PlayBench.PlayBenchUpdated(ms);
         host.PlayBench.BenchLap(1);
         host.FrameRunner.StepBetweenTicks(dt);
-        host.BuildingSync.UpdateBuildings();
+        if (host.LocalWorld is { } syncWorld && syncWorld.Tick != syncWorld.Snapshot.Tick
+            && syncWorld.Buildings.Revision != syncWorld.Snapshot.BuildingsRevision)
+        {
+            syncWorld.EnsurePublished();
+        }
+        host.BuildingSync.UpdateBuildings(visual: !headlessServer);
         host.PlayBench.BenchLap(2);
     }
 
@@ -340,6 +457,12 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     void MoveCamera()
     {
+        if (IsUnwatchedServer)
+        {
+            host.PlayBench.BenchLap(3);
+            return;
+        }
+
         host.AgentWorld.ControlCameraMoveTick();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
         host.Session.ViewEye = null;
@@ -362,16 +485,21 @@ sealed class HeadlessGameLoop(GameHost host)
 
     /// <summary>
     /// What the world reads from the host each frame besides its ticks, in the rendered frame's order: the buildings near the camera and the
-    /// player's characters, the interior view (the buildings it shows the simulation), the weather's clocks, the code mods' frames and the Lua mods'
-    /// view, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>), then the weather scheduler and the effect groups stepped, as
-    /// the world's draw steps them.
+    /// player's characters, the interior view (the buildings it shows the simulation; what it hides only while <see cref="AnyoneLooks"/>), the
+    /// weather's clocks, the code mods' frames and the Lua mods' view, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>), then
+    /// the weather scheduler and the effect groups stepped, as the world's draw steps them.
     /// </summary>
     void UpdateWorldFeeds()
     {
         if (host.TitleScreen.TitleVisible || host.Player.CharacterEditor.EditorOpen) return;
 
-        StepObjects();
-        host.Interiors.UpdateInteriorView();
+        bool unwatched = IsUnwatchedServer;
+        if (!unwatched)
+        {
+            StepObjects();
+            host.Interiors.UpdateInteriorView(AnyoneLooks());
+        }
+
         host.FrameRunner.FeedFrameClocks();
         host.Modding.UpdateModsFrame();
         host.WeatherFeed.UpdateWeatherSource();
@@ -401,7 +529,7 @@ sealed class HeadlessGameLoop(GameHost host)
     {
         if (host.ActiveWeather is not { } weather) return;
 
-        float hour = (float)host.Session.Clock.HourOfDay;
+        float hour = host.FrameRunner.ShownHourOfDay();
         weather.Update(host.Camera.Eye, hour, host.Scene.Clock, held: false);
     }
 
@@ -419,19 +547,40 @@ sealed class HeadlessGameLoop(GameHost host)
 
     /// <summary>
     /// The interface's frame without a picture: steering, its per-frame polls and its controls arranged (what the control channel's
-    /// <c>ui-tree</c> and clicks read), as the rendered loops' interface draw does.
+    /// <c>ui-tree</c> and clicks read), as the rendered loops' interface draw does. A frame nothing reads the arrangement of
+    /// (<see cref="AnyoneLooks"/>) only follows the world (<see cref="PlayerInterface.SyncUi"/>).
     /// </summary>
     void UpdateInterface()
     {
+        if (IsUnwatchedServer)
+        {
+            host.PlayBench.BenchLap(5);
+            return;
+        }
+
         bool covered = host.Transitions.Covered;
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !covered && !host.GameOptions.NoPopulation;
         if (!host.GameOptions.NoPopulation && !covered) host.Player.Steer();
         host.Player.MoveMarker.FadeMarker();
 
         host.Player.PollFrame(host.WorldOptions.Width, host.WorldOptions.Height);
-        if (host.Player.UiVisible) host.Player.ArrangeUi();
+        if (host.Player.UiVisible && AnyoneLooks()) host.Player.ArrangeUi();
+        else if (host.Player.UiVisible) host.Player.SyncUi();
         host.PlayBench.BenchLap(5);
     }
+
+    /// <summary>
+    /// Whether anything may read what this frame shows (the arranged controls, the characters and ground items the interior view hides): always but
+    /// on a server with a hub (<c>--listen</c>), where nobody sees the world or the interface; there only while the agent's orders can run
+    /// (<see cref="DevTools.Agents.AgentChannel.OrdersCanRun"/>; a dedicated server has no debug listener), the play benchmark runs, a pointer
+    /// step waits or a screen is open.
+    /// </summary>
+    bool AnyoneLooks() =>
+        _hub is null
+        || host.AgentChannel.OrdersCanRun
+        || host.GameOptions.PlayBench is not null
+        || host.DevConsoleHost.PointerSteps.Count > 0
+        || host.Player.FaithfulScreens.HasWindows;
 
     /// <summary>
     /// The pictures a frame would be saved as: refused (the control channel's screenshot says why), and the feedback form opens without one.

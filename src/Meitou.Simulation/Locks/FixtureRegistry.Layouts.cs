@@ -17,7 +17,7 @@ public sealed partial class FixtureRegistry
 {
     /// <summary>
     /// A loaded save's layouts: every town building whose saved state names its interior layout takes the saved interior and exterior names (the
-    /// original's furniture was generated from them). When a non-player building in a saved zone has no saved interior layout name (e.g. a save whose
+    /// original's furniture was generated from them). When a building no human faction owns in a saved zone has no saved interior layout name (e.g. a save whose
     /// zone file lacked its building state), falls back to the layout of a saved resident platoon whose <c>homebuilding</c> names it. Before the
     /// replaced towns' own zones are laid out (<see cref="ApplyTownRuins(World, PopulationData, int)"/>).
     /// </summary>
@@ -26,14 +26,13 @@ public sealed partial class FixtureRegistry
         if (Saved is null) return;
 
         var resident = save is not null && handles is not null ? ResidentLayouts(save, handles, data) : null;
-        int player = data.PlayerFactionOf(world);
         foreach (var site in data.Sites)
         {
             foreach (var b in site.Buildings.ToList())
             {
                 if (Saved.GetValueOrDefault(b.Key) is { } saved && saved.Strings.TryGetValue(ResidentRuins.InteriorKey, out string? interior))
                     Relay(world, data, site.Index, b, interior, saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, ""));
-                else if (resident is not null && world.SavedZones.Contains(b.Zone) && !IsPlayers(data, site.Index, b, player)
+                else if (resident is not null && world.SavedZones.Contains(b.Zone) && !HumanOwned(data, site.Index, b, world)
                     && TryResidentLayout(resident, b, out var fallback) && b.InteriorLayouts.Contains(fallback.Interior))
                     Relay(world, data, site.Index, b, fallback.Interior, fallback.Exterior);
             }
@@ -103,7 +102,7 @@ public sealed partial class FixtureRegistry
         var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
         string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         int player = data.PlayerFactionOf(world);
-        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, PlayerOwnedIn(data, site, player),
+        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, data.PlayerOwnedIn(world, site),
             data.ResidentAdmit(site, player));
         foreach (var b in town.Buildings.ToList())
         {

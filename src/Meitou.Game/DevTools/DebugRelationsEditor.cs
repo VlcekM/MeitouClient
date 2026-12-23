@@ -1,296 +1,377 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Gameplay;
-using Meitou.Game.Rendering.Overlays;
+using Meitou.Data.Ui;
+using Meitou.Game.Host;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
-using EngineKey = Meitou.Game.Host.Input.Key;
+using Meitou.Simulation.Factions;
 
 namespace Meitou.Game.DevTools;
 
 /// <summary>
-/// The debug menu's "Faction relations" sub-view (docs/game/ui-input.md "Debug menu"): first the faction whose relations are edited (the player's
-/// first), then "All factions" and every other faction with the live relation both ways. A value typed in a row and Enter sets that pair both ways
-/// (<see cref="DebugSetRelation"/>). Keys only: Up and Down pick, Left and Right page, Enter chooses or sets, Backspace edits, Esc steps back.
+/// The debug menu's Faction relations window (docs/game/ui-input.md "Faction relations window"): a non-modal window standing above the squad bar,
+/// rendered natively by <see cref="MeitouRelationsWindow"/> in Meitou UI mode and via <see cref="MyGuiScreenHost"/> in Faithful mode. Lists all
+/// real factions on the left (defaulting to the player's own) and every other faction on the right with a -100 to 100 slider and number box per row,
+/// both searchable, plus an "All factions" bulk slider along the bottom. Slider drags apply on pointer release and typed numbers on Enter or focus
+/// loss (<see cref="DebugSetRelation"/>). Layout: <see cref="DebugRelationsLayout"/>.
 /// </summary>
-sealed class DebugRelationsEditor(GameHost host)
+sealed class DebugRelationsEditor(PlayerInterface player)
 {
     #region State
 
     /// <summary>
-    /// The most lines the list shows at once; a longer list scrolls.
+    /// Debounce delay (seconds) after the last search keystroke in Faithful mode.
     /// </summary>
-    const int MaxRows = 18;
+    const double SearchDelay = 0.25;
 
     /// <summary>
-    /// The share of the screen's height the panel may reach, so it stays clear of the game's own interface below.
+    /// Minimum window height in layout pixels when the squad bar leaves less room.
     /// </summary>
-    const float MaxPanelHeight = 0.7f;
+    const float MinHeight = 380;
 
     /// <summary>
-    /// How far Left and Right move.
+    /// Extra offscreen rows kept bound above and below the viewport in Faithful mode so scrolling stays seamless.
     /// </summary>
-    const int Page = 10;
+    const int FaithfulRowBuffer = 2;
 
     /// <summary>
-    /// The longest value the keys can type.
+    /// Cached real faction index and its resolved shown name, kept sorted by name for fast O(N) filtering without re-sorting.
     /// </summary>
-    const int MaxField = 6;
+    readonly record struct FactionItem(int Index, string Name);
 
     /// <summary>
-    /// The width of the faction name column.
+    /// Cached widget names for each built Faithful target row, avoiding per-frame string concatenations in <see cref="BindTargets"/>.
     /// </summary>
-    const int NameWidth = 32;
+    readonly record struct RowWidgets(string Panel, string Name, string Bar, string Value, string Info);
 
     /// <summary>
-    /// The colour of the heading's crumb and the hint.
+    /// Debounced search boxes for the subject factions list and the target factions scroll view in Faithful mode.
     /// </summary>
-    static readonly Vector4 Dim = new(0.7f, 0.75f, 0.8f, 1);
+    readonly DebouncedText _subjectSearch = new(SearchDelay), _targetSearch = new(SearchDelay);
 
     /// <summary>
-    /// The highlight's colour.
+    /// Active trimmed filter queries for the subject and target lists (shared by Meitou and Faithful views).
     /// </summary>
-    static readonly Vector4 Highlight = new(0.25f, 0.4f, 0.65f, 0.6f);
+    string _subjectQuery = "", _targetQuery = "";
 
     /// <summary>
-    /// Whether the list of other factions is shown (else the faction to edit is picked).
+    /// Window origin and size in pixels, computed on <see cref="Open"/> for Faithful mode.
     /// </summary>
-    bool _editing;
+    Vector2 _origin, _size;
 
     /// <summary>
-    /// The factions the first step lists, as table positions: the player's first, then the rest by name.
+    /// All real factions sorted by shown name, rebuilt only when <see cref="WorldSnapshot.FactionsRevision"/> or faction count changes.
     /// </summary>
-    int[] _subjects = [];
+    FactionItem[] _sortedFactions = [];
 
     /// <summary>
-    /// The second step's rows: -1 for "All factions", then the other factions by name.
+    /// Shown names indexed directly by faction index for O(1) lookup.
     /// </summary>
-    int[] _others = [];
+    string[] _namesByIndex = [];
 
     /// <summary>
-    /// The highlighted line of the first step.
+    /// Filtered subject faction indices (viewer's own faction first when matching).
     /// </summary>
-    int _subjectCursor;
+    int[] _subjectFactions = [];
 
     /// <summary>
-    /// The highlighted line of the second step.
+    /// Filtered subject list items for Faithful <see cref="DebugRelationsLayout.SubjectsList"/>, built lazily when Faithful binds.
     /// </summary>
-    int _otherCursor;
+    List<UiListItem> _subjects = [];
 
     /// <summary>
-    /// The first line shown, kept while the highlight moves.
+    /// Whether <see cref="_subjects"/> needs rebuilding from <see cref="_subjectFactions"/> before Faithful binding.
     /// </summary>
-    int _scroll;
+    bool _subjectsDirty = true;
 
     /// <summary>
-    /// The second step's typed values, one per row.
+    /// Filtered target faction indices for <see cref="_subject"/>.
     /// </summary>
-    string[] _fields = [];
+    int[] _targets = [];
 
     /// <summary>
-    /// The last action's result, shown in the sub-view; empty before one.
+    /// Total number of other real factions for the currently selected subject (before target search filtering).
+    /// </summary>
+    int _totalTargets;
+
+    /// <summary>
+    /// Currently selected subject faction index (<c>-1</c> before first open; defaults to the viewer's faction).
+    /// </summary>
+    int _subject = -1;
+
+    /// <summary>
+    /// Cached viewer's own faction index, updated whenever the faction cache refreshes.
+    /// </summary>
+    int _ownFaction = -1;
+
+    /// <summary>
+    /// Row sliders currently being dragged in Faithful mode (row index to preview relation in -100..100); sent on <see cref="PointerUp"/>.
+    /// </summary>
+    readonly Dictionary<int, float> _sliding = [];
+
+    /// <summary>
+    /// Uncommitted text typed into a Faithful row's number box while it has focus (row index to raw text).
+    /// </summary>
+    readonly Dictionary<int, string> _rowTexts = [];
+
+    /// <summary>
+    /// Current value of the bottom "All factions" slider/box (-100..100), and its uncommitted typed text while focused in Faithful mode.
+    /// </summary>
+    float _allValue;
+
+    /// <summary>
+    /// Uncommitted text typed into the Faithful "All factions" box while focused.
+    /// </summary>
+    string? _allText;
+
+    /// <summary>
+    /// Last focused Faithful widget observed in <see cref="Sync"/>, used to apply a row's number box on focus loss.
+    /// </summary>
+    (string Screen, string Widget)? _lastFocus;
+
+    /// <summary>
+    /// Last <see cref="WorldSnapshot.FactionsRevision"/> and total faction count observed, so renames or world switches refresh the cache.
+    /// </summary>
+    long _seenFactionsRev = -1;
+
+    /// <summary>
+    /// Total faction count when <see cref="_sortedFactions"/> was last built.
+    /// </summary>
+    int _seenFactionCount = -1;
+
+    /// <summary>
+    /// Cached replica human faction set and subject-to-other standings, avoiding O(N) scans of treaties/coalitions per row every frame.
+    /// </summary>
+    WorldSnapshot? _replicaCacheSnapshot;
+
+    /// <summary>
+    /// Subject index <see cref="_replicaHumanStandings"/> was built for.
+    /// </summary>
+    int _replicaCacheSubject = -1;
+
+    /// <summary>
+    /// Whether <see cref="_replicaCacheSubject"/> is a human faction in <see cref="_replicaCacheSnapshot"/>.
+    /// </summary>
+    bool _replicaSubjectIsHuman;
+
+    /// <summary>
+    /// Set of human faction indices in <see cref="_replicaCacheSnapshot"/>.
+    /// </summary>
+    readonly HashSet<int> _replicaHumans = [];
+
+    /// <summary>
+    /// Replicated treaty/coalition standings for <see cref="_replicaCacheSubject"/> against other human factions.
+    /// </summary>
+    readonly Dictionary<int, float> _replicaHumanStandings = [];
+
+    /// <summary>
+    /// Per-row widget names for the currently built Faithful layout.
+    /// </summary>
+    RowWidgets[] _rowWidgets = [];
+
+    /// <summary>
+    /// Number of target rows currently built into the registered Faithful layout.
+    /// </summary>
+    int _builtRowCount = -1;
+
+    /// <summary>
+    /// Last relation value sent by this window for non-viewer pairs on a multiplayer replica (where only the viewer's own faction standings are
+    /// replicated), keyed by sorted pair <c>(min(a, b), max(a, b))</c>.
+    /// </summary>
+    readonly Dictionary<(int A, int B), float> _replicaSent = [];
+
+    /// <summary>
+    /// Status message describing the last applied relation change.
     /// </summary>
     string _status = "";
 
     /// <summary>
-    /// The list's lines as last drawn, with their rectangles; a click hit-tests them.
+    /// Whether the Faction relations window is currently open.
     /// </summary>
-    readonly List<(int Index, Vector4 Rect)> _drawnLines = [];
+    internal bool Shown => player.FaithfulScreens.IsRegistered(DebugRelationsLayout.Screen)
+        && player.FaithfulScreens.IsOpen(DebugRelationsLayout.Screen);
 
     /// <summary>
-    /// The "back" button's rectangle as last drawn; null before the first draw.
+    /// The live relations table on a local or host session; null on a server replica client or before a world is loaded.
     /// </summary>
-    Vector4? _backButton;
+    FactionRelations? LocalRelations => player.Session is WorldSession ? player.PopulationOf?.Invoke()?.Relations : null;
 
     /// <summary>
-    /// The panel's rectangle as last drawn (x0, y0, x1, y1); a click outside it is not the sub-view's.
+    /// Whether any faction source (local relations table or replica faction directory) is available.
     /// </summary>
-    Vector4? _panelRect;
+    internal bool HasFactions => LocalRelations is not null || player.Session.CurrentSnapshot.FactionDirectory.Count > 0;
 
     /// <summary>
-    /// The sub-view is shown (the debug menu gives it the keys).
+    /// Currently selected subject faction index.
     /// </summary>
-    internal bool Open { get; private set; }
+    internal int Subject => _subject;
 
     /// <summary>
-    /// Whether the sub-view takes typed text: the second step's values (the first only picks, so the rest of the keys are the game's).
+    /// The viewer's own faction index.
     /// </summary>
-    internal bool TakesText => _editing;
+    internal int OwnFactionIndex => _ownFaction;
 
     /// <summary>
-    /// The live relations table; null before a world is loaded.
+    /// Whether <see cref="Subject"/> is a valid selectable faction in the current session.
     /// </summary>
-    FactionRelations? Relations => host.PopData?.Relations;
+    internal bool HasValidSubject => HasLocalSubject(_subject);
+
+    /// <summary>
+    /// Filtered subject faction indices (viewer's own faction first when matching).
+    /// </summary>
+    internal ReadOnlySpan<int> SubjectFactions => _subjectFactions;
+
+    /// <summary>
+    /// Total number of real factions available as subjects.
+    /// </summary>
+    internal int TotalSubjects => _sortedFactions.Length;
+
+    /// <summary>
+    /// Filtered target faction indices for <see cref="Subject"/>.
+    /// </summary>
+    internal ReadOnlySpan<int> TargetFactions => _targets;
+
+    /// <summary>
+    /// Total number of other real factions for <see cref="Subject"/> before target search filtering.
+    /// </summary>
+    internal int TotalTargets => _totalTargets;
+
+    /// <summary>
+    /// Active subject search query.
+    /// </summary>
+    internal string SubjectSearchText => _subjectQuery;
+
+    /// <summary>
+    /// Active target search query.
+    /// </summary>
+    internal string TargetSearchText => _targetQuery;
+
+    /// <summary>
+    /// Current value of the bottom "All factions" slider/box (-100..100).
+    /// </summary>
+    internal float AllValue
+    {
+        get => _allValue;
+        set => _allValue = Math.Clamp(value, DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMax);
+    }
+
+    /// <summary>
+    /// Status message describing the last applied relation change.
+    /// </summary>
+    internal string Status => _status;
 
     #endregion
 
-    #region Keys
+    #region Lifetime
 
     /// <summary>
-    /// Opens the sub-view at the faction list; nothing (the reason in the returned status) without a world.
+    /// Opens the Faction relations window above the squad bar, defaulting to the player's own faction and clearing searches.
     /// </summary>
-    internal string Begin()
+    internal void Open()
     {
-        if (Relations is not { } relations) return "no world loaded";
+        if (!HasFactions) return;
 
-        _subjects = ListedFactions(relations, host.LocalSession.World.Player.Faction, f => NameOf(relations, f));
-        (_editing, _subjectCursor, _otherCursor, _scroll, _status) = (false, 0, 0, 0, "");
-        Open = true;
-        return "";
-    }
+        var screens = player.FaithfulScreens;
+        _subjectSearch.Clear();
+        _targetSearch.Clear();
+        _subjectQuery = "";
+        _targetQuery = "";
+        _sliding.Clear();
+        _rowTexts.Clear();
+        _allText = null;
+        _status = "";
+        _lastFocus = null;
 
-    /// <summary>
-    /// A key in the sub-view: Up and Down pick, Left and Right page, Enter chooses or sets, Backspace edits, Esc steps back.
-    /// </summary>
-    internal void Key(EngineKey key)
-    {
-        switch (key)
+        RefreshFactionCache(force: true);
+        if (!HasLocalSubject(_subject)) _subject = _ownFaction;
+
+        RebuildSubjects();
+        RebuildTargets(resetScroll: true);
+
+        if (!player.NativeMeitouHud)
         {
-            case EngineKey.Up:
-                Move(-1);
-                break;
-            case EngineKey.Down:
-                Move(1);
-                break;
-            case EngineKey.Left:
-                Move(-Page, wrap: false);
-                break;
-            case EngineKey.Right:
-                Move(Page, wrap: false);
-                break;
-            case EngineKey.Backspace when _editing:
-                if (_fields[_otherCursor].Length > 0) _fields[_otherCursor] = _fields[_otherCursor][..^1];
-                break;
-            case EngineKey.Enter:
-                Choose();
-                break;
-            case EngineKey.Escape:
-                StepBack();
-                break;
+            screens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectSearchBox, "");
+            screens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.TargetSearchBox, "");
+            screens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.AllValue, Format(_allValue));
+            (_origin, _size) = DebugWindowParts.AboveSquadBar(player, DebugRelationsLayout.WindowWidth, DebugRelationsLayout.WindowHeight, MinHeight);
         }
+
+        screens.Open(DebugRelationsLayout.Screen);
+        screens.SetOffset(DebugRelationsLayout.Screen, Vector2.Zero);
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> lies on the panel as last drawn.
+    /// Closes the Faction relations window.
     /// </summary>
-    internal bool Contains(Vector2 at) => _panelRect is { } rect && DebugMenu.Inside(rect, at);
+    internal void Close()
+    {
+        if (player.FaithfulScreens.IsRegistered(DebugRelationsLayout.Screen))
+            player.FaithfulScreens.Close(DebugRelationsLayout.Screen);
+    }
 
     /// <summary>
-    /// A left click: the "back" button steps back as Esc does; a faction of the first step is picked and opened, a row of the second only picked.
+    /// Per-frame sync while open: commits any blurred Faithful number box, refreshes on faction renames, and applies debounced Faithful searches.
     /// </summary>
-    internal void Click(Vector2 at)
+    internal void Sync()
     {
-        if (_backButton is { } back && DebugMenu.Inside(back, at))
+        if (!Shown)
         {
-            StepBack();
+            _lastFocus = null;
+            _sliding.Clear();
+            _rowTexts.Clear();
+            _allText = null;
             return;
         }
 
-        foreach (var (index, rect) in _drawnLines)
+        if (!player.NativeMeitouHud) CheckFocus();
+
+        if (!HasFactions) return;
+
+        if (NeedsFactionRefresh())
         {
-            if (!DebugMenu.Inside(rect, at)) continue;
-            if (_editing)
+            RefreshFactionCache(force: false);
+            RebuildSubjects();
+            RebuildTargets(resetScroll: false);
+            return;
+        }
+
+        if (!player.NativeMeitouHud)
+        {
+            if (_subjectSearch.Settle())
             {
-                _otherCursor = index;
-                return;
+                _subjectQuery = _subjectSearch.Settled;
+                RebuildSubjects();
             }
 
-            _subjectCursor = index;
-            Choose();
-            return;
+            if (_targetSearch.Settle())
+            {
+                _targetQuery = _targetSearch.Settled;
+                RebuildTargets(resetScroll: true);
+            }
         }
     }
 
     /// <summary>
-    /// A typed character: the highlighted row's value.
+    /// Detects when keyboard focus leaves a Faithful row's number box (or the "All factions" box) and commits its typed value.
     /// </summary>
-    internal void Type(char c)
+    void CheckFocus()
     {
-        if (!_editing || char.IsControl(c) || _fields[_otherCursor].Length >= MaxField) return;
-        _fields[_otherCursor] += c;
-    }
-
-    /// <summary>
-    /// The mouse wheel: moves the highlight by <paramref name="lines"/> rows (stopping at the ends), so the list scrolls with it.
-    /// </summary>
-    internal void Scroll(int lines) => Move(lines, wrap: false);
-
-    /// <summary>
-    /// Moves the highlight by <paramref name="delta"/> lines, round the ends or stopping at them.
-    /// </summary>
-    void Move(int delta, bool wrap = true)
-    {
-        int count = _editing ? _others.Length : _subjects.Length;
-        if (count == 0) return;
-
-        ref int cursor = ref _editing ? ref _otherCursor : ref _subjectCursor;
-        int at = cursor + delta;
-        cursor = wrap ? (at % count + count) % count : Math.Clamp(at, 0, count - 1);
-    }
-
-    /// <summary>
-    /// Enter: opens the highlighted faction's relations, or sets the highlighted row to its typed value.
-    /// </summary>
-    void Choose()
-    {
-        if (_editing) Apply();
-        else if (_subjects.Length > 0 && Relations is { } relations) OpenSubject(relations);
-    }
-
-    /// <summary>
-    /// Esc: from the relations back to the faction list, from it out of the sub-view.
-    /// </summary>
-    void StepBack()
-    {
-        if (!_editing)
+        var focus = player.FaithfulScreens.Focus is { } f ? (f.Screen, f.Widget) : ((string, string)?)null;
+        if (_lastFocus is { } last && last != focus && last.Screen == DebugRelationsLayout.Screen)
         {
-            Open = false;
-            return;
+            if (IndexOf(last.Widget, DebugRelationsLayout.RowValuePrefix) is >= 0 and var row)
+                CommitRowText(row);
+            else if (last.Widget == DebugRelationsLayout.AllValue)
+                NormalizeAllText();
         }
 
-        _editing = false;
-        _scroll = 0;
-        _status = "";
+        _lastFocus = focus;
     }
 
     #endregion
 
-    #region Actions
-
-    /// <summary>
-    /// Opens the highlighted faction's rows: "All factions", then every other listed faction, each with an empty value.
-    /// </summary>
-    void OpenSubject(FactionRelations relations)
-    {
-        int subject = _subjects[_subjectCursor];
-        _others = [-1, .. ListedFactions(relations, -1, f => NameOf(relations, f)).Where(f => f != subject)];
-        _fields = new string[_others.Length];
-        Array.Fill(_fields, "");
-        (_editing, _otherCursor, _scroll, _status) = (true, 0, 0, "");
-    }
-
-    /// <summary>
-    /// Sets the highlighted pair (or the faction and every other one) to the typed value, both ways.
-    /// </summary>
-    void Apply()
-    {
-        if (Relations is not { } relations) return;
-
-        string field = _fields[_otherCursor];
-        if (!float.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) || !float.IsFinite(value)
-            || value < -100 || value > 100)
-        {
-            _status = "type a relation from -100 to 100";
-            return;
-        }
-
-        int subject = _subjects[_subjectCursor];
-        int other = _others[_otherCursor];
-        host.Session.Enqueue(new DebugSetRelation(subject, other < 0 ? null : other, value) { Tick = host.Session.CommandTick });
-        _fields[_otherCursor] = "";
-        string whom = other < 0 ? "every faction" : NameOf(relations, other);
-        _status = $"{NameOf(relations, subject)} and {whom}: {Format(value)}";
-        host.DebugMenu.ApplyWhilePaused();
-    }
+    #region Lists & Caching
 
     /// <summary>
     /// The factions worth listing (not <c>not real</c>, not the generation template), <paramref name="first"/> at the head and the rest by their
@@ -298,137 +379,801 @@ sealed class DebugRelationsEditor(GameHost host)
     /// </summary>
     internal static int[] ListedFactions(FactionRelations relations, int first, Func<int, string> name)
     {
-        return [.. Enumerable.Range(0, relations.Count)
-            .Where(i => i == first || (!relations.Factions[i].NotReal && relations.Factions[i].Id != "GENERATION_TEMPLATE_FACTION"))
+        return [.. Enumerable.Range(0, relations.Total)
+            .Where(i => i == first || (!relations.Record(i).NotReal && relations.Record(i).Id != "GENERATION_TEMPLATE_FACTION"))
             .OrderBy(i => i != first)
             .ThenBy(name, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
-    /// Faction <paramref name="faction"/>'s name: a human faction's as its players renamed it, else the data's.
+    /// Whether the cached sorted faction directory needs rebuilding due to a faction rename or world switch.
     /// </summary>
-    string NameOf(FactionRelations relations, int faction) =>
-        host.InterfaceServices.FactionNameOf(faction) ?? relations.Factions[faction].Name;
+    bool NeedsFactionRefresh()
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        int total = LocalRelations is { } relations ? relations.Total : snapshot.FactionDirectory.Count;
+        return snapshot.FactionsRevision != _seenFactionsRev || total != _seenFactionCount;
+    }
 
     /// <summary>
-    /// A relation as a row shows it.
+    /// Rebuilds the cached name array and pre-sorted list of all real factions once per revision so searches filter in linear time without sorting.
     /// </summary>
-    static string Format(float value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+    void RefreshFactionCache(bool force)
+    {
+        if (!force && !NeedsFactionRefresh()) return;
+
+        var snapshot = player.Session.CurrentSnapshot;
+        _seenFactionsRev = snapshot.FactionsRevision;
+        _ownFaction = OwnFaction();
+
+        if (LocalRelations is { } relations)
+        {
+            int total = relations.Total;
+            _seenFactionCount = total;
+            _namesByIndex = new string[total];
+            var items = new List<FactionItem>(total);
+            for (int i = 0; i < total; i++)
+            {
+                string name = ResolveName(i, relations, snapshot.FactionDirectory);
+                _namesByIndex[i] = name;
+                var rec = relations.Record(i);
+                if (i == _ownFaction || (!rec.NotReal && rec.Id != "GENERATION_TEMPLATE_FACTION"))
+                    items.Add(new(i, name));
+            }
+
+            items.Sort(CompareFactionItems);
+            _sortedFactions = [.. items];
+        }
+        else
+        {
+            var dir = snapshot.FactionDirectory;
+            int total = dir.Count;
+            _seenFactionCount = total;
+            _namesByIndex = new string[total];
+            var items = new List<FactionItem>(total);
+            for (int i = 0; i < total; i++)
+            {
+                string name = ResolveName(i, null, dir);
+                _namesByIndex[i] = name;
+                if (i == _ownFaction || (!dir[i].NotReal && dir[i].Id != "GENERATION_TEMPLATE_FACTION"))
+                    items.Add(new(i, name));
+            }
+
+            items.Sort(CompareFactionItems);
+            _sortedFactions = [.. items];
+        }
+
+        _replicaCacheSnapshot = null;
+    }
+
+    /// <summary>
+    /// Compares two cached factions alphabetically by name (case-insensitive), breaking ties by index.
+    /// </summary>
+    static int CompareFactionItems(FactionItem a, FactionItem b)
+    {
+        int cmp = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+        return cmp != 0 ? cmp : a.Index.CompareTo(b.Index);
+    }
+
+    /// <summary>
+    /// Resolves faction <paramref name="faction"/>'s shown name from any human rename, else the local record or replica directory.
+    /// </summary>
+    string ResolveName(int faction, FactionRelations? relations, IReadOnlyList<FactionEntry> dir)
+    {
+        if (player.FactionName?.Invoke(faction) is { Length: > 0 } renamed) return renamed;
+        if (relations is not null && relations.Knows(faction)) return relations.Record(faction).Name;
+        return (uint)faction < (uint)dir.Count ? dir[faction].Name : "";
+    }
+
+    /// <summary>
+    /// Updates the subject search filter immediately (used by <see cref="MeitouRelationsWindow"/>).
+    /// </summary>
+    internal void SetSubjectSearchImmediate(string query)
+    {
+        string trimmed = query.Trim();
+        if (string.Equals(_subjectQuery, trimmed, StringComparison.Ordinal)) return;
+
+        _subjectQuery = trimmed;
+        RebuildSubjects();
+    }
+
+    /// <summary>
+    /// Updates the target search filter immediately (used by <see cref="MeitouRelationsWindow"/>).
+    /// </summary>
+    internal void SetTargetSearchImmediate(string query)
+    {
+        string trimmed = query.Trim();
+        if (string.Equals(_targetQuery, trimmed, StringComparison.Ordinal)) return;
+
+        _targetQuery = trimmed;
+        RebuildTargets(resetScroll: true);
+    }
+
+    /// <summary>
+    /// Selects subject faction <paramref name="picked"/> and rebuilds the target list.
+    /// </summary>
+    internal void SelectSubjectIndex(int picked)
+    {
+        if (picked == _subject || !HasLocalSubject(picked)) return;
+
+        _subject = picked;
+        _replicaCacheSubject = -1;
+        RebuildTargets(resetScroll: true);
+    }
+
+    /// <summary>
+    /// Rebuilds the left-column subject faction indices from the pre-sorted cache and <see cref="_subjectQuery"/>, putting the viewer's own
+    /// faction first.
+    /// </summary>
+    void RebuildSubjects()
+    {
+        string query = _subjectQuery;
+        int own = _ownFaction;
+        var filtered = new List<int>(_sortedFactions.Length);
+
+        if (own >= 0 && own < _namesByIndex.Length
+            && (query.Length == 0 || _namesByIndex[own].Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            filtered.Add(own);
+        }
+
+        for (int i = 0; i < _sortedFactions.Length; i++)
+        {
+            var item = _sortedFactions[i];
+            if (item.Index == own) continue;
+            if (query.Length > 0 && !item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            filtered.Add(item.Index);
+        }
+
+        _subjectFactions = [.. filtered];
+        _subjectsDirty = true;
+
+        if (!HasLocalSubject(_subject) && _sortedFactions.Length > 0)
+            _subject = own >= 0 && HasLocalSubject(own) ? own : _sortedFactions[0].Index;
+
+        var screens = player.FaithfulScreens;
+        if (!player.NativeMeitouHud && screens.IsRegistered(DebugRelationsLayout.Screen))
+        {
+            screens.ClearSelection(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectsList);
+            screens.SetScroll(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectsList, 0);
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the right-column target faction indices for <see cref="_subject"/> and <see cref="_targetQuery"/> from the pre-sorted cache,
+    /// avoiding XML layout rebuilds in Meitou UI mode.
+    /// </summary>
+    void RebuildTargets(bool resetScroll)
+    {
+        _sliding.Clear();
+        _rowTexts.Clear();
+
+        if (!HasLocalSubject(_subject))
+        {
+            _targets = [];
+            _totalTargets = 0;
+        }
+        else
+        {
+            string query = _targetQuery;
+            var filtered = new List<int>(_sortedFactions.Length);
+            int totalOthers = 0;
+            for (int i = 0; i < _sortedFactions.Length; i++)
+            {
+                var item = _sortedFactions[i];
+                if (item.Index == _subject) continue;
+
+                totalOthers++;
+                if (query.Length > 0 && !item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                filtered.Add(item.Index);
+            }
+
+            _totalTargets = totalOthers;
+            _targets = [.. filtered];
+        }
+
+        var screens = player.FaithfulScreens;
+        if (player.NativeMeitouHud)
+        {
+            // Keep only an empty shell registered so FaithfulScreens tracks open/close/Escape without parsing hundreds of MyGUI rows.
+            if (!screens.IsRegistered(DebugRelationsLayout.Screen))
+            {
+                screens.Register(DebugRelationsLayout.Screen, DebugRelationsLayout.Build(0));
+                _builtRowCount = 0;
+                _rowWidgets = [];
+            }
+
+            return;
+        }
+
+        EnsureFaithfulLayout();
+        if (resetScroll) screens.SetScroll(DebugRelationsLayout.Screen, DebugRelationsLayout.TargetsView, 0);
+    }
+
+    /// <summary>
+    /// Ensures the Faithful MyGUI layout matches the current <see cref="_targets"/> row count.
+    /// </summary>
+    void EnsureFaithfulLayout()
+    {
+        var screens = player.FaithfulScreens;
+        if (screens.IsRegistered(DebugRelationsLayout.Screen) && _builtRowCount == _targets.Length) return;
+
+        var layout = DebugRelationsLayout.Build(_targets.Length);
+        if (screens.IsRegistered(DebugRelationsLayout.Screen)) screens.Replace(DebugRelationsLayout.Screen, layout);
+        else screens.Register(DebugRelationsLayout.Screen, layout);
+        _builtRowCount = _targets.Length;
+        _rowWidgets = BuildRowWidgets(_targets.Length);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a valid selectable subject in the current session.
+    /// </summary>
+    bool HasLocalSubject(int faction)
+    {
+        if (faction < 0) return false;
+        if (LocalRelations is { } relations) return relations.Knows(faction);
+        return faction < player.Session.CurrentSnapshot.FactionDirectory.Count;
+    }
+
+    /// <summary>
+    /// The viewer's own faction index, or <see cref="FactionRelations.PlayerFaction"/> as fallback.
+    /// </summary>
+    int OwnFaction()
+    {
+        int viewer = player.Session.CurrentSnapshot.Viewer.Faction;
+        if (LocalRelations is { } relations) return relations.Knows(viewer) ? viewer : relations.PlayerFaction;
+        return viewer >= 0 && viewer < player.Session.CurrentSnapshot.FactionDirectory.Count ? viewer : -1;
+    }
+
+    /// <summary>
+    /// Faction <paramref name="faction"/>'s shown name in O(1) from the cached name table, falling back to a live lookup if uncached.
+    /// </summary>
+    internal string NameOf(int faction)
+    {
+        if ((uint)faction < (uint)_namesByIndex.Length) return _namesByIndex[faction];
+        return ResolveName(faction, LocalRelations, player.Session.CurrentSnapshot.FactionDirectory);
+    }
+
+    /// <summary>
+    /// Reads the live relation pair (towards, back) between <see cref="_subject"/> and <paramref name="other"/>, and whether the value is known
+    /// (on a multiplayer replica, only the viewer's own faction standings and human-to-human treaties/coalitions are replicated; other pairs show
+    /// values sent in this session).
+    /// </summary>
+    internal (float Towards, float Back, bool Known) LiveRelation(int other)
+    {
+        if (LocalRelations is { } relations) return (relations.Get(_subject, other), relations.Get(other, _subject), true);
+
+        int own = _ownFaction;
+        if (_subject == own)
+        {
+            float standing = player.StandingTo(other).Value;
+            return (standing, standing, true);
+        }
+
+        if (other == own)
+        {
+            float standing = player.StandingTo(_subject).Value;
+            return (standing, standing, true);
+        }
+
+        var snapshot = player.Session.CurrentSnapshot;
+        EnsureReplicaCache(snapshot);
+        if (_replicaSubjectIsHuman && _replicaHumans.Contains(other))
+        {
+            float humanRelation = _replicaHumanStandings.GetValueOrDefault(other, 0f);
+            return (humanRelation, humanRelation, true);
+        }
+
+        var key = _subject < other ? (_subject, other) : (other, _subject);
+        return _replicaSent.TryGetValue(key, out float sent) ? (sent, sent, true) : (0f, 0f, false);
+    }
+
+    /// <summary>
+    /// Builds the O(1) lookup tables of human factions and <see cref="_subject"/>'s replicated treaties/coalitions for <paramref name="snapshot"/>.
+    /// </summary>
+    void EnsureReplicaCache(WorldSnapshot snapshot)
+    {
+        if (ReferenceEquals(_replicaCacheSnapshot, snapshot) && _replicaCacheSubject == _subject) return;
+
+        _replicaCacheSnapshot = snapshot;
+        _replicaCacheSubject = _subject;
+        _replicaHumans.Clear();
+        _replicaHumanStandings.Clear();
+
+        var humans = snapshot.HumanFactions;
+        for (int i = 0; i < humans.Count; i++) _replicaHumans.Add(humans[i].Index);
+
+        _replicaSubjectIsHuman = _replicaHumans.Contains(_subject);
+        if (!_replicaSubjectIsHuman) return;
+
+        var coalitions = snapshot.Coalitions;
+        for (int i = 0; i < coalitions.Count; i++)
+        {
+            var members = coalitions[i].Members;
+            if (!members.Contains(_subject)) continue;
+
+            for (int j = 0; j < members.Count; j++)
+            {
+                int m = members[j];
+                if (m != _subject) _replicaHumanStandings[m] = 100f;
+            }
+        }
+
+        // Treaties take precedence over coalitions, and earlier treaties over later ones (matching ReplicaHumanRelation).
+        var treaties = snapshot.Treaties;
+        for (int i = treaties.Count - 1; i >= 0; i--)
+        {
+            var t = treaties[i];
+            int other;
+            if (t.First == _subject) other = t.Second;
+            else if (t.Second == _subject) other = t.First;
+            else continue;
+
+            if (t.Treaty == FactionTreaty.War) _replicaHumanStandings[other] = -100f;
+            else if (t.Treaty == FactionTreaty.Allied) _replicaHumanStandings[other] = 100f;
+        }
+    }
+
+    /// <summary>
+    /// Formats a relation number for display in boxes and status text.
+    /// </summary>
+    internal static string Format(float value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Sets the bottom status line text.
+    /// </summary>
+    internal void SetStatus(string text) => _status = text;
 
     #endregion
 
-    #region Drawing
+    #region Faithful Bindings
 
     /// <summary>
-    /// Draws the sub-view in the debug menu's place: the heading, the list in a window of at most <see cref="MaxRows"/> lines that scrolls with the
-    /// highlight, the keys and the last action. All sizes are multiplied by <paramref name="scale"/> (the framebuffer's pixels per point).
+    /// Binds the Faithful MyGUI window's geometry, search bars, subject list, visible target relation rows and bottom bulk controls.
     /// </summary>
-    internal void Draw(DebugOverlay o, int width, int height, float top, float scale, string close, bool atRight,
-        DebugOverlay.OverlayPass? pass = null)
+    internal void Bind(UiBindings b)
     {
-        if (Relations is not { } relations) return;
+        EnsureFaithfulLayout();
+        if (_size == Vector2.Zero)
+            (_origin, _size) = DebugWindowParts.AboveSquadBar(player, DebugRelationsLayout.WindowWidth, DebugRelationsLayout.WindowHeight, MinHeight);
 
-        float lineHeight = o.LineHeight * scale;
-        float pad = 10 * scale;
-        float y0 = top + 16 * scale;
-        string title = $"Faction relations   ({close} closes)";
-        string hint = _editing
-            ? "Up/Down or click pick   type -100 to 100   Enter set both ways   Esc back"
-            : "Up/Down or click pick   Enter choose   Esc back";
+        float scale = player.UiScale;
+        b.TemplateScale = scale;
+        b.WindowPosition = _origin;
+        b.Positions[DebugRelationsLayout.Root] = new(0, 0, _size.X, _size.Y);
 
-        var lines = DisplayLines(relations);
-        int room = Math.Clamp((int)((height * MaxPanelHeight - y0 - 2 * pad) / lineHeight) - 8, 5, MaxRows);
-        int first = ScrollTo(room, lines.Count);
-        int count = Math.Min(room, lines.Count - first);
-        string crumbLine = CrumbLine(relations, first, count, room, lines.Count);
+        bool validSubject = HasLocalSubject(_subject);
+        string subjectName = validSubject ? NameOf(_subject) : "";
+        b.Text[DebugRelationsLayout.Root] = DebugRelationsLayout.CaptionFor(subjectName);
+        b.Text[DebugRelationsLayout.SubjectSearchLabel] = "Search";
+        b.Text[DebugRelationsLayout.TargetSearchLabel] = "Search targets";
+        b.Text[DebugRelationsLayout.SubjectClearButton] = "CLEAR";
+        b.Text[DebugRelationsLayout.TargetClearButton] = "CLEAR";
+        b.Text[DebugRelationsLayout.SubjectsHead] = "FACTION";
+        b.Text[DebugRelationsLayout.TargetsHead] = TargetsHeading();
+        b.Text[DebugRelationsLayout.AllLabel] = "All factions";
+        b.Text[DebugRelationsLayout.ApplyAllButton] = "APPLY ALL";
+        b.Text[DebugRelationsLayout.StatusText] = _status;
+        b.Text[DebugRelationsLayout.HelpText] =
+            "Drag a slider or type -100 to 100 and press Enter to set both ways. Use All factions to set every relation at once.";
 
-        int chars = new[] { title.Length, hint.Length, crumbLine.Length, _status.Length, 48 }.Max();
-        for (int i = first; i < first + count; i++) chars = Math.Max(chars, lines[i].Length + 2);
-        float w = chars * o.CharWidth * scale + 2 * pad;
-        float h = (count + (_status.Length > 0 ? 8 : 7)) * lineHeight + 2 * pad;
-        float x0 = atRight ? Math.Max(8 * scale, width - w - 16 * scale) : 16 * scale;
-        o.Rect(x0, y0, x0 + w, y0 + h, DebugOverlay.PanelColour);
-        _panelRect = new Vector4(x0, y0, x0 + w, y0 + h);
+        Enable(b, DebugRelationsLayout.SubjectClearButton, DebugRelationsLayout.SubjectClearAction,
+            player.FaithfulScreens.GetText(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectSearchBox).Length > 0);
+        Enable(b, DebugRelationsLayout.TargetClearButton, DebugRelationsLayout.TargetClearAction,
+            player.FaithfulScreens.GetText(DebugRelationsLayout.Screen, DebugRelationsLayout.TargetSearchBox).Length > 0);
+        Enable(b, DebugRelationsLayout.ApplyAllButton, DebugRelationsLayout.ApplyAllAction, validSubject);
 
-        float y = y0 + pad;
-        o.TextScaled(title, x0 + pad, y, DebugOverlay.TextColour, scale);
-        y += 1.5f * lineHeight;
-        o.TextScaled(crumbLine, x0 + pad, y, Dim, scale);
-        y += 1.5f * lineHeight;
-        DrawLines(o, x0, y, w, first, count, lines, scale);
-        y += (count + 0.5f) * lineHeight;
-        _backButton = DebugMenu.DrawBackButton(o, x0 + pad, y, scale, host.Player.Mouse);
-        y += lineHeight;
-        o.TextScaled(hint, x0 + pad, y, Dim, scale);
-        if (_status.Length > 0) o.TextScaled(_status, x0 + pad, y + lineHeight, new Vector4(1f, 0.9f, 0.4f, 1), scale);
-        o.Flush(width, height, null, pass);
+        BindSubjects(b);
+        BindTargets(b);
+        BindAllBar();
     }
 
     /// <summary>
-    /// The heading's second line: where the sub-view is, and the visible range of the list (or its length when it all shows).
+    /// Heading for the right column, showing visible vs total faction count when filtered.
     /// </summary>
-    string CrumbLine(FactionRelations relations, int first, int count, int room, int total)
+    internal string TargetsHeading()
     {
-        string crumb = _editing ? $"Relations > {NameOf(relations, _subjects[_subjectCursor])}" : "Relations > pick a faction";
-        string range = total > room ? $"{first + 1}-{first + count} of {total}" : total.ToString(CultureInfo.InvariantCulture);
-        return $"{crumb}   ({range})";
+        if (_totalTargets == 0) return "RELATIONS";
+        return _targets.Length == _totalTargets
+            ? $"RELATIONS ({_totalTargets.ToString(CultureInfo.InvariantCulture)})"
+            : $"RELATIONS ({_targets.Length.ToString(CultureInfo.InvariantCulture)} of {_totalTargets.ToString(CultureInfo.InvariantCulture)})";
     }
 
     /// <summary>
-    /// The current step's lines: the factions to pick, or each other faction with the relation towards it, its relation back, and the typed value.
+    /// Binds the left Faithful subject list and its empty placeholder.
     /// </summary>
-    List<string> DisplayLines(FactionRelations relations)
+    void BindSubjects(UiBindings b)
     {
-        int player = host.LocalSession.World.Player.Faction;
-        if (!_editing)
-            return [.. _subjects.Select(f => NameOf(relations, f) + (f == player ? "   (yours)" : ""))];
-
-        int subject = _subjects[_subjectCursor];
-        var lines = new List<string>(_others.Length);
-        for (int i = 0; i < _others.Length; i++)
+        if (_subjectsDirty)
         {
-            int other = _others[i];
-            string field = "set " + _fields[i] + (i == _otherCursor ? "_" : "");
-            string name = other < 0 ? "All factions" : NameOf(relations, other);
-            if (name.Length > NameWidth) name = name[..NameWidth];
-            string now = other < 0 ? "" : $"{Format(relations.Get(subject, other)),6} / {Format(relations.Get(other, subject)),-6}";
-            lines.Add($"{name.PadRight(NameWidth)} {now,-15} {field}");
+            _subjectsDirty = false;
+            var rows = new List<UiListItem>(_subjectFactions.Length);
+            for (int i = 0; i < _subjectFactions.Length; i++)
+            {
+                int f = _subjectFactions[i];
+                string name = NameOf(f);
+                string caption = f == _ownFaction ? $"{name} (yours)" : name;
+                rows.Add(new(f.ToString(CultureInfo.InvariantCulture), caption));
+            }
+
+            _subjects = rows;
         }
 
-        return lines;
+        b.Lists[DebugRelationsLayout.SubjectsList] = _subjects;
+        b.SelectedItems[DebugRelationsLayout.SubjectsList] = Array.IndexOf(_subjectFactions, _subject);
+        if (_subjects.Count == 0) b.Text[DebugRelationsLayout.SubjectsEmpty] = "Nothing found";
+        else b.Hidden.Add(DebugRelationsLayout.SubjectsEmpty);
     }
 
     /// <summary>
-    /// The first line to show of a window of <paramref name="room"/> lines: the one kept from before, moved just far enough to hold the highlight.
+    /// Binds only the currently visible target faction rows (plus a small scroll buffer) in Faithful mode, hiding offscreen row panels so MyGUI
+    /// skips laying out and painting hundreds of offscreen widgets.
     /// </summary>
-    int ScrollTo(int room, int total)
+    void BindTargets(UiBindings b)
     {
-        int cursor = _editing ? _otherCursor : _subjectCursor;
-        int first = Math.Clamp(_scroll, 0, Math.Max(total - room, 0));
-        if (cursor < first) first = cursor;
-        else if (cursor >= first + room) first = cursor - room + 1;
-        return _scroll = first;
-    }
-
-    /// <summary>
-    /// The <paramref name="count"/> lines from <paramref name="first"/>, the highlighted one marked.
-    /// </summary>
-    void DrawLines(DebugOverlay o, float x0, float y, float w, int first, int count, List<string> lines, float scale)
-    {
-        float lineHeight = o.LineHeight * scale;
-        float pad = 10 * scale;
-        int cursor = _editing ? _otherCursor : _subjectCursor;
-        _drawnLines.Clear();
-        for (int i = first; i < first + count; i++, y += lineHeight)
+        if (!HasFactions || _targets.Length == 0)
         {
-            var rect = new Vector4(x0 + 4 * scale, y, x0 + w - 4 * scale, y + lineHeight);
-            bool current = i == cursor;
-            if (current) o.Rect(rect.X, rect.Y, rect.Z, rect.W, Highlight);
-            DebugMenu.DrawHover(o, rect, host.Player.Mouse);
-            _drawnLines.Add((i, rect));
-            o.TextScaled((current ? "> " : "  ") + lines[i], x0 + pad, y, DebugOverlay.TextColour, scale);
+            b.Text[DebugRelationsLayout.TargetsEmpty] = !HasFactions ? "No world loaded" : "Nothing found";
+            b.Hidden.Add(DebugRelationsLayout.TargetsView);
+            return;
+        }
+
+        b.Hidden.Add(DebugRelationsLayout.TargetsEmpty);
+
+        var screens = player.FaithfulScreens;
+        float scale = player.UiScale;
+        float rowHeight = DebugRelationsLayout.RowHeight * scale;
+        float total = _targets.Length * rowHeight;
+        b.Canvas[DebugRelationsLayout.TargetsView] = (0, total);
+
+        float scrollY = screens.GetScroll(DebugRelationsLayout.Screen, DebugRelationsLayout.TargetsView);
+        float viewH = _size.Y > 1f ? _size.Y * 0.676f : total;
+        int first = Math.Max(0, (int)MathF.Floor(scrollY / rowHeight) - FaithfulRowBuffer);
+        int last = Math.Min(_targets.Length, (int)MathF.Ceiling((scrollY + viewH) / rowHeight) + FaithfulRowBuffer);
+
+        var focus = screens.Focus;
+        for (int i = 0; i < _targets.Length; i++)
+        {
+            var w = _rowWidgets[i];
+            if (i < first || i >= last)
+            {
+                b.Hidden.Add(w.Panel);
+                continue;
+            }
+
+            int other = _targets[i];
+            var (live, back, known) = LiveRelation(other);
+            bool sliding = _sliding.TryGetValue(i, out float preview);
+            float shown = sliding ? preview : live;
+
+            b.Text[w.Name] = NameOf(other);
+            screens.SetScroll(DebugRelationsLayout.Screen, w.Bar,
+                Math.Clamp(MathF.Round(shown) - DebugRelationsLayout.RelationMin, 0, DebugRelationsLayout.SliderRange - 1));
+
+            bool typing = focus is { } f && f.Screen == DebugRelationsLayout.Screen && f.Widget == w.Value;
+            if (!typing) screens.SetText(DebugRelationsLayout.Screen, w.Value, known || sliding ? Format(shown) : "");
+
+            b.Text[w.Info] = known || sliding ? StandingLabel(shown, sliding ? shown : back) : "Not synced";
         }
     }
+
+    /// <summary>
+    /// Keeps the bottom Faithful "All factions" slider and number box in sync with <see cref="_allValue"/>.
+    /// </summary>
+    void BindAllBar()
+    {
+        var screens = player.FaithfulScreens;
+        screens.SetScroll(DebugRelationsLayout.Screen, DebugRelationsLayout.AllBar,
+            Math.Clamp(MathF.Round(_allValue) - DebugRelationsLayout.RelationMin, 0, DebugRelationsLayout.SliderRange - 1));
+
+        bool typing = screens.Focus is { } f && f.Screen == DebugRelationsLayout.Screen && f.Widget == DebugRelationsLayout.AllValue;
+        if (!typing) screens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.AllValue, Format(_allValue));
+    }
+
+    /// <summary>
+    /// Builds the cached widget-name table for <paramref name="count"/> target rows.
+    /// </summary>
+    static RowWidgets[] BuildRowWidgets(int count)
+    {
+        var result = new RowWidgets[count];
+        for (int i = 0; i < count; i++)
+        {
+            string n = i.ToString(CultureInfo.InvariantCulture);
+            result[i] = new(DebugRelationsLayout.RowPanelName + n, DebugRelationsLayout.RowNamePrefix + n,
+                DebugRelationsLayout.RowBarPrefix + n, DebugRelationsLayout.RowValuePrefix + n, DebugRelationsLayout.RowInfoPrefix + n);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Human-readable standing label for a relation value, appending the reverse relation when asymmetric.
+    /// </summary>
+    internal static string StandingLabel(float towards, float back)
+    {
+        string standing = towards >= FactionRelations.AllyThreshold ? "Allied"
+            : towards <= FactionRelations.HostileThreshold ? "Hostile"
+            : "Neutral";
+        return MathF.Abs(towards - back) > 0.5f ? $"{standing} (back {Format(back)})" : standing;
+    }
+
+    /// <summary>
+    /// Enables or disables a Faithful button and binds its action when enabled.
+    /// </summary>
+    static void Enable(UiBindings b, string name, string action, bool on)
+    {
+        if (!on)
+        {
+            b.Disabled.Add(name);
+            return;
+        }
+
+        b.Disabled.Remove(name);
+        b.Actions[name] = action;
+    }
+
+    #endregion
+
+    #region Events & Commands
+
+    /// <summary>
+    /// Handles Faithful widget events from the Faction relations window: searches, faction selection, sliders, number boxes and Apply All.
+    /// </summary>
+    internal void Action(MyGuiEvent e)
+    {
+        if (e.Action == "scroll")
+        {
+            if (e.Widget == DebugRelationsLayout.AllBar)
+            {
+                _allValue = SliderToRelation(e.Value);
+                _allText = null;
+                player.FaithfulScreens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.AllValue, Format(_allValue));
+                return;
+            }
+
+            if (IndexOf(e.Widget, DebugRelationsLayout.RowBarPrefix) is >= 0 and var bar && bar < _targets.Length)
+            {
+                _rowTexts.Remove(bar);
+                _sliding[bar] = SliderToRelation(e.Value);
+                return;
+            }
+        }
+
+        if (e.Action == "text")
+        {
+            if (e.Widget == DebugRelationsLayout.SubjectSearchBox) { _subjectSearch.Type(e.Text); return; }
+            if (e.Widget == DebugRelationsLayout.TargetSearchBox) { _targetSearch.Type(e.Text); return; }
+            if (e.Widget == DebugRelationsLayout.AllValue) { OnAllTyped(e.Text); return; }
+            if (IndexOf(e.Widget, DebugRelationsLayout.RowValuePrefix) is >= 0 and var typed && typed < _targets.Length)
+            {
+                OnRowTyped(typed, e.Text);
+                return;
+            }
+        }
+
+        if (e.Action == DebugRelationsLayout.RowSubmitAction
+            && IndexOf(e.Widget, DebugRelationsLayout.RowValuePrefix) is >= 0 and var submitted && submitted < _targets.Length)
+        {
+            OnRowTyped(submitted, e.Text);
+            CommitRowText(submitted);
+            return;
+        }
+
+        if (e.Action == DebugRelationsLayout.AllSubmitAction && e.Widget == DebugRelationsLayout.AllValue)
+        {
+            OnAllTyped(e.Text);
+            ApplyAll();
+            return;
+        }
+
+        switch (e.Widget, e.Action)
+        {
+            case (DebugRelationsLayout.SubjectClearButton, DebugRelationsLayout.SubjectClearAction):
+                ClearSubjectSearch();
+                break;
+            case (DebugRelationsLayout.TargetClearButton, DebugRelationsLayout.TargetClearAction):
+                ClearTargetSearch();
+                break;
+            case (DebugRelationsLayout.SubjectsList, "select"):
+                SelectSubject(e.Text);
+                break;
+            case (DebugRelationsLayout.ApplyAllButton, DebugRelationsLayout.ApplyAllAction):
+                ApplyAll();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Pointer release anywhere: commits any Faithful target row sliders that were dragged.
+    /// </summary>
+    internal void PointerUp()
+    {
+        if (_sliding.Count == 0) return;
+
+        var moved = _sliding.ToArray();
+        _sliding.Clear();
+        if (!Shown || !HasLocalSubject(_subject)) return;
+
+        foreach (var (row, value) in moved)
+        {
+            if ((uint)row < (uint)_targets.Length) SendRelation(_targets[row], value);
+        }
+    }
+
+    /// <summary>
+    /// Clears the subject search box and refreshes the subject list at once.
+    /// </summary>
+    void ClearSubjectSearch()
+    {
+        _subjectSearch.Clear();
+        _subjectQuery = "";
+        player.FaithfulScreens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.SubjectSearchBox, "");
+        if (HasFactions) RebuildSubjects();
+    }
+
+    /// <summary>
+    /// Clears the target search box and refreshes the target rows at once.
+    /// </summary>
+    void ClearTargetSearch()
+    {
+        _targetSearch.Clear();
+        _targetQuery = "";
+        player.FaithfulScreens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.TargetSearchBox, "");
+        if (HasFactions) RebuildTargets(resetScroll: true);
+    }
+
+    /// <summary>
+    /// Selects a new subject faction from Faithful <see cref="DebugRelationsLayout.SubjectsList"/> and rebuilds the target rows.
+    /// </summary>
+    void SelectSubject(string id)
+    {
+        if (!int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int picked)) return;
+        SelectSubjectIndex(picked);
+    }
+
+    /// <summary>
+    /// Filters typed characters in a Faithful row's number box to a signed number and stores it until Enter or blur.
+    /// </summary>
+    void OnRowTyped(int row, string text)
+    {
+        string clean = SanitizeNumber(text);
+        _rowTexts[row] = clean;
+        if (clean != text)
+            player.FaithfulScreens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.RowValuePrefix + row, clean);
+    }
+
+    /// <summary>
+    /// Parses and sends the uncommitted text in Faithful row <paramref name="row"/>'s number box, if valid.
+    /// </summary>
+    void CommitRowText(int row)
+    {
+        if (!_rowTexts.Remove(row, out var raw) || raw.Length == 0) return;
+        if (!HasLocalSubject(_subject) || (uint)row >= (uint)_targets.Length) return;
+
+        if (!TryParseRelation(raw, out float value))
+        {
+            _status = "Type a relation from -100 to 100.";
+            return;
+        }
+
+        SendRelation(_targets[row], value);
+    }
+
+    /// <summary>
+    /// Filters typed characters in the Faithful "All factions" box and updates <see cref="_allValue"/> live when parseable.
+    /// </summary>
+    void OnAllTyped(string text)
+    {
+        string clean = SanitizeNumber(text);
+        _allText = clean;
+        if (clean != text)
+            player.FaithfulScreens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.AllValue, clean);
+        if (TryParseRelation(clean, out float value)) _allValue = value;
+    }
+
+    /// <summary>
+    /// Normalizes the Faithful "All factions" box when it loses focus.
+    /// </summary>
+    void NormalizeAllText()
+    {
+        if (_allText is { Length: > 0 } raw && TryParseRelation(raw, out float value)) _allValue = value;
+        _allText = null;
+        player.FaithfulScreens.SetText(DebugRelationsLayout.Screen, DebugRelationsLayout.AllValue, Format(_allValue));
+    }
+
+    /// <summary>
+    /// Applies <see cref="_allValue"/> to every other faction for the selected subject.
+    /// </summary>
+    internal void ApplyAll()
+    {
+        if (!HasLocalSubject(_subject)) return;
+        if (_allText is { Length: > 0 } raw)
+        {
+            if (!TryParseRelation(raw, out float parsed))
+            {
+                _status = "Type a relation from -100 to 100.";
+                return;
+            }
+
+            _allValue = parsed;
+            _allText = null;
+        }
+
+        _rowTexts.Clear();
+        SendRelation(other: null, _allValue);
+    }
+
+    /// <summary>
+    /// Enqueues <see cref="DebugSetRelation"/> for <see cref="_subject"/> and <paramref name="other"/> (null for all factions), stepping once if
+    /// paused so the window reflects the change immediately.
+    /// </summary>
+    internal void SendRelation(int? other, float value)
+    {
+        float clamped = Math.Clamp(value, DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMax);
+        player.Session.Enqueue(new DebugSetRelation(_subject, other, clamped) { Tick = player.Session.CommandTick });
+        if (LocalRelations is null)
+        {
+            if (other is { } target)
+                _replicaSent[_subject < target ? (_subject, target) : (target, _subject)] = clamped;
+            else
+            {
+                int count = player.Session.CurrentSnapshot.FactionDirectory.Count;
+                for (int t = 0; t < count; t++)
+                {
+                    if (t != _subject) _replicaSent[_subject < t ? (_subject, t) : (t, _subject)] = clamped;
+                }
+            }
+        }
+
+        string whom = other is { } targetName ? NameOf(targetName) : "every faction";
+        _status = $"{NameOf(_subject)} and {whom}: {Format(clamped)}";
+        DebugWindowParts.ApplyWhilePaused(player.Session);
+    }
+
+    /// <summary>
+    /// Maps a Faithful slider position (0..200) to a relation value (-100..100).
+    /// </summary>
+    static float SliderToRelation(float sliderPos) =>
+        Math.Clamp(MathF.Round(sliderPos) + DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMax);
+
+    /// <summary>
+    /// Keeps an optional leading minus sign, ASCII digits and at most one decimal point.
+    /// </summary>
+    internal static string SanitizeNumber(string text)
+    {
+        Span<char> buf = stackalloc char[Math.Min(text.Length, 16)];
+        int len = 0;
+        bool dot = false;
+        for (int i = 0; i < text.Length && len < buf.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsAsciiDigit(c)) buf[len++] = c;
+            else if (c == '-' && len == 0) buf[len++] = c;
+            else if (c == '.' && !dot) { buf[len++] = c; dot = true; }
+        }
+
+        return new string(buf[..len]);
+    }
+
+    /// <summary>
+    /// Parses a finite number and clamps it to -100..100.
+    /// </summary>
+    internal static bool TryParseRelation(string text, out float value)
+    {
+        if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) || !float.IsFinite(value))
+            return false;
+        value = Math.Clamp(value, DebugRelationsLayout.RelationMin, DebugRelationsLayout.RelationMax);
+        return true;
+    }
+
+    /// <summary>
+    /// Parses the non-negative suffix index from a widget name with prefix <paramref name="prefix"/>, or -1 if it does not match.
+    /// </summary>
+    static int IndexOf(string name, string prefix) =>
+        name.StartsWith(prefix, StringComparison.Ordinal)
+        && int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int n)
+            ? n
+            : -1;
 
     #endregion
 }

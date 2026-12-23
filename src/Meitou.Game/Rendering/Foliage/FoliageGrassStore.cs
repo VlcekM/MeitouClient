@@ -18,20 +18,25 @@ sealed class FoliageGrassStore
     #region Store
 
     /// <summary>
-    /// Bytes of the packed blade arena (64 MB at 8 bytes per blade, holding 8M blades) and slots of the cull table at the default grass distance;
-    /// <see cref="StoreScale"/> times them for a longer one.
+    /// Bytes of one packed blade arena unit (16 MB at 8 bytes per blade, holding 2M blades) and slots of one cull-table unit;
+    /// starts at 1 unit and doubles on demand up to the range's cap (<see cref="StoreScale"/>).
     /// </summary>
-    const ulong GrassArenaBytes = 64ul << 20;
+    const ulong GrassArenaBytes = 16ul << 20;
 
     /// <summary>
-    /// Slots of the cull table at the default grass distance.
+    /// Slots of one cull-table unit (4 units = 32,768 slots at the default 64 MB cap).
     /// </summary>
-    const int GrassSlotCapacity = 32768;
+    const int GrassSlotCapacity = 8192;
 
     /// <summary>
-    /// The largest <see cref="StoreScale"/>: 512 MB of packed blades, a grass distance of about 2.8 times the default.
+    /// Units at the default grass distance (4 × 16 MB = 64 MB).
     /// </summary>
-    const int MaxGrassStoreScale = 8;
+    const int DefaultGrassScale = 4;
+
+    /// <summary>
+    /// The largest <see cref="StoreScale"/>: 512 MB of packed blades (32 × 16 MB), a grass distance of about 2.8 times the default.
+    /// </summary>
+    const int MaxGrassStoreScale = 32;
 
     /// <summary>
     /// The share of the device's memory budget a larger store may take (an 11 GB card fits the largest, an 8 GB one 6 times the default).
@@ -123,7 +128,7 @@ sealed class FoliageGrassStore
         float grassRange, int areas)
     {
         (_gpu, _grassProgram, _grassMotionProgram, _uploads) = (gpu, grassProgram, grassMotionProgram, uploads);
-        _grassStoreScale = StoreScale(grassRange, areas, gpu.VideoMemoryBudget);
+        _grassStoreScale = 1;
         Store = new FoliageGrassGpu(gpu, GrassArenaBytes * (ulong)_grassStoreScale, GrassSlotCapacity * _grassStoreScale);
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
@@ -149,70 +154,74 @@ sealed class FoliageGrassStore
         ulong budget = guard is { BudgetBytes: > 0 } g ? (ulong)g.BudgetBytes : _gpu.VideoMemoryBudget;
         bool guarded = guard?.Active == true;
         float range = guard is { Active: true } active ? grassRange * active.RangeScale : grassRange;
-        int scale = StoreScale(range, guarded ? 1 : areas, budget);
-        if (scale == _grassStoreScale)
+        int cap = StoreScale(range, guarded ? 1 : areas, budget);
+
+        if (Full && _grassStoreScale < cap)
         {
             _shrinkSince = 0;
-            return;
-        }
+            int next = Math.Min(_grassStoreScale * 2, cap);
+            if (GpuContext.DiagNoGrow || guarded || next <= _grassStoreRefused) return;
 
-        if (scale < _grassStoreScale)
-        {
-            long now = Environment.TickCount64;
-            if (guard?.Pressure == true)
+            if (guard is { } vram && !vram.AllowsGrowth(GrassArenaBytes * (ulong)next))
             {
-                _shrinkSince = 0;
-                if (_lastShrinkAt != 0 && now - _lastShrinkAt < PressureShrinkCooldownMs) return;
-            }
-            else if (!guarded)
-            {
-                if (_shrinkSince == 0) _shrinkSince = now;
-                if (now - _shrinkSince < IdleShrinkHoldMs || !Fits(scale)) return;
-            }
-            else
-            {
-                _shrinkSince = 0;
+                _grassStoreRefused = next;
+                Console.WriteLine($"foliage   grass store not grown to {GrassArenaBytes * (ulong)next >> 20} MB: memory budget (VramGuard)");
                 return;
             }
+            Resize(next, zones);
+            Console.WriteLine($"foliage   grass store grown to {GrassArenaBytes * (ulong)next >> 20} MB " +
+                $"for grass distance x {grassRange / FoliageRenderer.DefaultGrassRange:0.##}");
+            return;
+        }
 
-            bool kept = Resize(scale, zones);
-            Console.WriteLine($"foliage   grass store shrunk to {GrassArenaBytes * (ulong)scale >> 20} MB" +
-                (kept ? "" : " (memory pressure: pages made again)"));
-            _grassStoreRefused = 0;
-            _lastShrinkAt = now;
+        int shrinkTo = _grassStoreScale > cap ? cap
+            : !guarded && !Full && _grassStoreScale > 1 && Fits(_grassStoreScale / 2) ? _grassStoreScale / 2
+            : _grassStoreScale;
+
+        if (shrinkTo >= _grassStoreScale)
+        {
             _shrinkSince = 0;
             return;
         }
 
-        _shrinkSince = 0;
-
-        int wanted = scale;
-        if (GpuContext.DiagNoGrow || guard?.Active == true || wanted <= _grassStoreRefused) return;
-
-        if (guard is { } vram && !vram.AllowsGrowth(GrassArenaBytes * (ulong)scale))
+        long now = Environment.TickCount64;
+        if (guard?.Pressure == true)
         {
-            _grassStoreRefused = wanted;
-            Console.WriteLine($"foliage   grass store not grown to {GrassArenaBytes * (ulong)scale >> 20} MB: memory budget (VramGuard)");
+            _shrinkSince = 0;
+            if (_lastShrinkAt != 0 && now - _lastShrinkAt < PressureShrinkCooldownMs) return;
+        }
+        else if (!guarded)
+        {
+            if (_shrinkSince == 0) _shrinkSince = now;
+            if (now - _shrinkSince < IdleShrinkHoldMs || !Fits(shrinkTo)) return;
+        }
+        else
+        {
+            _shrinkSince = 0;
             return;
         }
-        Resize(scale, zones);
-        Console.WriteLine($"foliage   grass store grown to {GrassArenaBytes * (ulong)scale >> 20} MB " +
-            $"for grass distance x {grassRange / FoliageRenderer.DefaultGrassRange:0.##}");
+
+        bool kept = Resize(shrinkTo, zones);
+        Console.WriteLine($"foliage   grass store shrunk to {GrassArenaBytes * (ulong)shrinkTo >> 20} MB" +
+            (kept ? "" : " (memory pressure: pages made again)"));
+        _grassStoreRefused = 0;
+        _lastShrinkAt = now;
+        _shrinkSince = 0;
     }
 
     /// <summary>
-    /// How many times the default store a grass distance needs: the pages in reach grow with the square of the distance, so x 2 needs 4 (256 MB);
-    /// at most <see cref="MaxGrassStoreScale"/> and <see cref="GrassStoreBudgetPercent"/> percent of the memory budget, at least 1 (a shorter distance
-    /// keeps the default store). Pages past a smaller store wait for room (<see cref="TryQueuePage"/>).
+    /// Maximum <see cref="GrassArenaBytes"/> units a grass distance may grow to: at the default grass distance 4 units (64 MB), scaling with the
+    /// square of the distance and <paramref name="areas"/> up to <see cref="MaxGrassStoreScale"/> (512 MB) and <see cref="GrassStoreBudgetPercent"/>
+    /// percent of the memory budget.
     /// </summary>
     static int StoreScale(float grassRange, int areas, ulong budget)
     {
         int fits = budget > 0 ? (int)Math.Clamp(budget * GrassStoreBudgetPercent / 100 / GrassArenaBytes, 1, MaxGrassStoreScale) : MaxGrassStoreScale;
 
-        // Each place kept loaded besides the eye's (Areas) holds its own pages: the store is that many times larger, within the same caps.
+        // Each place kept loaded besides the eye's (Areas) holds its own pages: the store cap is that many times larger, within the same limits.
         const float defaultRange = FoliageRenderer.DefaultGrassRange;
-        return Math.Min((int)Math.Ceiling(Math.Clamp(grassRange * grassRange / (defaultRange * defaultRange) * areas, 1,
-            MaxGrassStoreScale)), fits);
+        double ratio = grassRange * grassRange / (defaultRange * defaultRange) * areas * DefaultGrassScale;
+        return Math.Min((int)Math.Ceiling(Math.Clamp(ratio, DefaultGrassScale, MaxGrassStoreScale)), fits);
     }
 
     /// <summary>
@@ -257,9 +266,8 @@ sealed class FoliageGrassStore
     {
         var old = Store;
         _grassStoreScale = scale;
-        Store = keep
-            ? new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale, old)
-            : new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale) { Misses = old.Misses };
+        Store = new FoliageGrassGpu(_gpu, GrassArenaBytes * (ulong)scale, GrassSlotCapacity * scale, old, takeOver: keep);
+        if (!keep) Store.Misses = old.Misses;
         MeshCpu = ArenaMesh(_grassProgram);
         MeshMotionCpu = ArenaMesh(_grassMotionProgram);
         if (GpuProgram is not null && MotionGpuProgram is not null)

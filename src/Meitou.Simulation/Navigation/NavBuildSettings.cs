@@ -26,7 +26,12 @@ public sealed record NavBuildSettings
     /// <summary>
     /// characterHeight 1.8 Havok units.
     /// </summary>
-    public float AgentHeight { get; init; } = 18f;
+    public float AgentHeight { get; init; } = DefaultAgentHeight;
+
+    /// <summary>
+    /// <see cref="AgentHeight"/>'s default, for what is built without the settings (a foliage carver's headroom).
+    /// </summary>
+    public const float DefaultAgentHeight = 18f;
 
     /// <summary>
     /// edgeMatchingParams.maxStepHeight 0.5 Havok units.
@@ -78,12 +83,6 @@ public sealed record NavBuildSettings
     /// How far (in cells) a door hull is grown before it paints cells, so a thin leaf closes its doorway.
     /// </summary>
     public float DoorInflateCells { get; init; } = 1f;
-
-    /// <summary>
-    /// Whether the polygons keep the contour vertices Recast drops on the tile's edge (<see cref="NavContourJoints.KeepBorderVertices"/>): set for
-    /// an interior cut by a zone border (<see cref="NavMeshPipeline.InteriorSettings"/>), whose edge on the border line has to meet the other piece's.
-    /// </summary>
-    internal bool KeepBorderVertices { get; init; }
 }
 
 /// <summary>

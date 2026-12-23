@@ -26,25 +26,62 @@ public sealed partial class World
     const int BlueprintFunction = 11;
 
     /// <summary>
-    /// The towns one of a faction's characters can stand in this publish (<see cref="GatherTownsNear"/>); a field for its storage only.
+    /// The lists one walk of <see cref="PublishTutorialFacts"/> fills, for their storage only: the thread that ticks the world keeps one
+    /// (<see cref="_tutorialScratch"/>), and each job that walks a faction beside others' has its own.
     /// </summary>
-    readonly List<TownSite> _tutorialTowns = [];
+    internal sealed class TutorialScratch
+    {
+        /// <summary>
+        /// The towns one of the faction's characters can stand in this publish (<see cref="GatherTutorialCharacters"/>).
+        /// </summary>
+        public readonly List<TownSite> Towns = [];
+
+        /// <summary>
+        /// The living character slots of the faction being walked.
+        /// </summary>
+        public readonly List<int> Slots = [];
+    }
+
+    /// <summary>
+    /// The tutorial walk's lists of the thread that ticks the world (<see cref="FactionViewsOf(PlayerFaction)"/>).
+    /// </summary>
+    readonly TutorialScratch _tutorialScratch = new();
+
+    /// <summary>
+    /// How often (in game ticks) dedicated servers rescan all player bags for tutorial trigger hints.
+    /// </summary>
+    const int ServerTutorialIntervalTicks = 30;
 
     /// <summary>
     /// What the tutorial triggers of <paramref name="faction"/>'s players read this tick (<see cref="TutorialFacts"/>): its own characters only
     /// (<see cref="PlayerFaction.Includes"/>), so another human faction's never set them. A fact already found is not looked for again, and the walk
-    /// ends once every one is found.
+    /// ends once every one is found. Fills <paramref name="scratch"/> and writes nothing else: runs on a worker in a send's capture
+    /// (<see cref="ScanFaction"/>), with the methods below, so no shared cache, no mod and no <see cref="ParallelFor(int, Action{int})"/> here.
     /// </summary>
-    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population)
+    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population, TutorialScratch scratch,
+        IReadOnlyList<int>? factionSlots = null)
     {
+        if (Settings.Server is not null && Tick > faction.TutorialFactsTick
+            && Tick - faction.TutorialFactsTick < Every(ServerTutorialIntervalTicks))
+        {
+            return faction.CachedTutorialFacts;
+        }
+
         var facts = new TutorialFacts();
         var table = Characters;
-        if (population is not null) GatherTownsNear(faction, population);
-
-        for (int i = 0; i < table.HighWater && !AllFound(facts); i++)
+        GatherTutorialCharacters(faction, population, scratch, factionSlots);
+        if (scratch.Slots.Count == 0)
         {
-            if (TutorialCharacter(i, faction) is not { } c) continue;
-            if (!facts.InTown && population is not null && InTown(_tutorialTowns, table.Next[i].Position))
+            faction.CachedTutorialFacts = facts;
+            faction.TutorialFactsTick = Tick;
+            return facts;
+        }
+
+        for (int k = 0; k < scratch.Slots.Count && !AllFound(facts); k++)
+        {
+            int i = scratch.Slots[k];
+            var c = table.Cold(i)!;
+            if (!facts.InTown && population is not null && InTown(scratch.Towns, table.Next[i].Position))
                 facts = facts with { InTown = true };
 
             if (c.Inventory is { } inv) facts = ItemFacts(facts, c, inv, population);
@@ -52,6 +89,8 @@ public sealed partial class World
                 facts = PrisonFacts(facts, held, population);
         }
 
+        faction.CachedTutorialFacts = facts;
+        faction.TutorialFactsTick = Tick;
         return facts;
     }
 
@@ -62,35 +101,59 @@ public sealed partial class World
         Characters.Next[slot].Alive && Characters.Cold(slot) is { IsPlayer: true } c && faction.Includes(c) ? c : null;
 
     /// <summary>
-    /// Fills <see cref="_tutorialTowns"/> with the towns whose radius reaches the box around <paramref name="faction"/>'s characters, in the order of
-    /// <see cref="PopulationData.Sites"/>: the only towns one of them can stand in, so each character is tested against these few and not against
-    /// every town of the world (a base of 160 characters outside any town walked all of them for each character, every tick).
+    /// Collects <paramref name="faction"/>'s living character slots into <paramref name="scratch"/>'s slots in a single scan and, when
+    /// <paramref name="population"/> is present and at least one character exists, fills its towns with the towns whose radius reaches their
+    /// bounding box.
     /// </summary>
-    void GatherTownsNear(PlayerFaction faction, PopulationData population)
+    void GatherTutorialCharacters(PlayerFaction faction, PopulationData? population, TutorialScratch scratch,
+        IReadOnlyList<int>? factionSlots = null)
     {
-        _tutorialTowns.Clear();
+        var slots = scratch.Slots;
+        var towns = scratch.Towns;
+        slots.Clear();
+        towns.Clear();
         var table = Characters;
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
 
-        // Compared, not Math.Min: a position that is not a number leaves the box as it is.
-        for (int i = 0; i < table.HighWater; i++)
+        if (factionSlots is not null)
         {
-            if (TutorialCharacter(i, faction) is null) continue;
+            for (int k = 0; k < factionSlots.Count; k++)
+            {
+                int i = factionSlots[k];
+                if (TutorialCharacter(i, faction) is null) continue;
 
-            var p = table.Next[i].Position;
-            if (p.X < minX) minX = p.X;
-            if (p.X > maxX) maxX = p.X;
-            if (p.Z < minZ) minZ = p.Z;
-            if (p.Z > maxZ) maxZ = p.Z;
+                slots.Add(i);
+                var p = table.Next[i].Position;
+                if (p.X < minX) minX = p.X;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Z < minZ) minZ = p.Z;
+                if (p.Z > maxZ) maxZ = p.Z;
+            }
+        }
+        else
+        {
+            // Compared, not Math.Min: a position that is not a number leaves the box as it is.
+            foreach (int i in table.Slots(ColdColumn.Player))
+            {
+                if (TutorialCharacter(i, faction) is null) continue;
+
+                slots.Add(i);
+                var p = table.Next[i].Position;
+                if (p.X < minX) minX = p.X;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Z < minZ) minZ = p.Z;
+                if (p.Z > maxZ) maxZ = p.Z;
+            }
         }
 
-        var sites = population.Sites;
+        if (population is null || slots.Count == 0) return;
 
+        var sites = population.Sites;
         for (int s = 0; s < sites.Count; s++)
         {
             var at = sites[s].Position;
             float r = MathF.Abs(sites[s].Town.Radius);   // the test below squares the radius, so its sign does not count
-            if (at.X + r >= minX && at.X - r <= maxX && at.Z + r >= minZ && at.Z - r <= maxZ) _tutorialTowns.Add(sites[s]);
+            if (at.X + r >= minX && at.X - r <= maxX && at.Z + r >= minZ && at.Z - r <= maxZ) towns.Add(sites[s]);
         }
     }
 

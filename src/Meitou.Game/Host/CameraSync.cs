@@ -38,6 +38,11 @@ sealed class CameraSync(GameHost host)
     internal float ViewAspect = 16f / 9;
 
     /// <summary>
+    /// Reused buffer for <see cref="LeashAnchors"/> so per-frame and per-row range checks do not allocate.
+    /// </summary>
+    readonly List<Vector3> _leashAnchors = [];
+
+    /// <summary>
     /// The character draw distance: the renderer's slider, else the settings' <c>npc range</c> (read once).
     /// </summary>
     float NpcRange => host.ActiveCharacters?.DrawDistance ?? (_npcRange ??= GameplaySettings.NpcRange(host.Install));
@@ -116,7 +121,7 @@ sealed class CameraSync(GameHost host)
             && !host.GameOptions.Server;
 
     /// <summary>
-    /// Switches the camera leash for the frame: always while the server forces it (<see cref="LeashForced"/>), else on with its setting, except while
+    /// Switches the camera leash for the frame: always while the server forces it (<see cref="ClientSession.LeashForced"/>), else on with its setting, except while
     /// <paramref name="held"/> (a flight or the cinematic camera has the view), on the title, in photo mode and in the play benchmark (its script pans
     /// far from the squad).
     /// </summary>
@@ -124,16 +129,12 @@ sealed class CameraSync(GameHost host)
     {
         var leash = host.Session.Camera.Leash;
         leash.Anchors ??= LeashAnchors;
-        leash.Enabled = LeashForced
-            || host.Config.CameraLeash && !held && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
+        bool restricted = host.Session.LeashForced
+            || host.Config.CameraLeash && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
             && host.GameOptions.PlayBench is null;
+        leash.Restricted = restricted;
+        leash.Enabled = host.Session.LeashForced || restricted && !held;
     }
-
-    /// <summary>
-    /// Whether the server holds this client's camera near its own squads (<see cref="Simulation.Session.WorldRules.ForceCameraLeash"/>); an
-    /// admin's (the host's among them) follows its own setting.
-    /// </summary>
-    bool LeashForced => host.Session.CurrentSnapshot.Rules.ForceCameraLeash && !host.Session.MayCheat;
 
     /// <summary>
     /// The camera leash's anchors: every one of the player's characters where the camera would track it (a carried one at its carrier); only the
@@ -141,12 +142,12 @@ sealed class CameraSync(GameHost host)
     /// </summary>
     IReadOnlyList<Vector3> LeashAnchors()
     {
-        bool forced = LeashForced;
-        var anchors = new List<Vector3>();
+        bool forced = host.Session.LeashForced;
+        _leashAnchors.Clear();
         foreach (var c in host.Session.CurrentSnapshot.Characters)
             if (c.IsPlayer && (!forced || host.Player.IsViewers(c)))
-                anchors.Add(host.Characters.Tracked(c).Position);
+                _leashAnchors.Add(host.Characters.TrackedPosition(c));
 
-        return anchors;
+        return _leashAnchors;
     }
 }

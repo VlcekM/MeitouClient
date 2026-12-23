@@ -144,11 +144,8 @@ public sealed class KidnapSystem : ITickSystem, IStateHashed, IDutyGoalOwner
     /// <see cref="FixtureRegistry.FindCage"/>: the original's weights, its own faction's x100, any other faction's only when
     /// <see cref="FixtureRegistry.CanUse"/> passes).
     /// </summary>
-    public bool HasCage(World world, Vector3 at, CharacterCold carrier)
-    {
-        var candidate = world.Fixtures.CageCandidates(world, _data, carrier, at);
-        return world.Fixtures.FindCage(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), f => !candidate(f)) is not null;
-    }
+    public bool HasCage(World world, Vector3 at, CharacterCold carrier) =>
+        world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), _data) is not null;
 
     #endregion
 

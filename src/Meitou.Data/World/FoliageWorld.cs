@@ -24,6 +24,12 @@ public sealed class FoliageWorld : IDisposable
     /// The world's level data (towns).
     /// </summary>
     readonly WorldLevelData _world;
+
+    /// <summary>
+    /// Level building floors shared with the other foliage workers.
+    /// </summary>
+    FoliageFloors? _floors;
+
     /// <summary>
     /// The layout cache; null places every zone.
     /// </summary>
@@ -66,6 +72,18 @@ public sealed class FoliageWorld : IDisposable
     /// The overlay tiles shared between workers, by tile; null keeps a cache of this instance's own.
     /// </summary>
     readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), Lazy<byte[]>>? _sharedTiles;
+    /// <summary>
+    /// Reusable overlay window buffer (<see cref="FoliageOverlay.Window"/>² × 4 bytes) kept on this worker so placement avoids per-zone LOH arrays.
+    /// </summary>
+    byte[]? _overlayScratch;
+    /// <summary>
+    /// Reusable height grid buffer (<see cref="FoliageGround.Size"/>² floats) used by <see cref="ZoneMeshes"/> when the ground grid is not kept.
+    /// </summary>
+    float[]? _groundScratch;
+    /// <summary>
+    /// Reusable instance list backing <see cref="ZoneMeshes"/> across zones placed on this pooled world.
+    /// </summary>
+    List<FoliageInstance>? _instancesScratch;
 
     /// <summary>
     /// The placer's inputs for <paramref name="world"/>: the catalog read from <paramref name="db"/> unless given, overlay tiles shared through
@@ -144,6 +162,7 @@ public sealed class FoliageWorld : IDisposable
         _blend = BlendInfoFile.Open(_install);
         _biomes = FoliageBiomeMap.Open(_install);
         _map ??= TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(_install));
+        _floors = FoliageFloors.For(_install, _db, _world, _map);
     }
 
     /// <summary>
@@ -210,6 +229,34 @@ public sealed class FoliageWorld : IDisposable
     public FoliageZone Zone(ZoneCoordinate zone) => Load(zone).Zone;
 
     /// <summary>
+    /// The placed mesh instances of one zone without grass patches or a retained ground grid, reusing this worker's scratch buffers. The returned
+    /// <see cref="FoliageZone.Instances"/> list is reused by the next <see cref="ZoneMeshes"/> call on this <see cref="FoliageWorld"/>.
+    /// </summary>
+    public FoliageZone ZoneMeshes(ZoneCoordinate zone)
+    {
+        if (!zone.IsInsideGrid) return new FoliageZone { Zone = zone };
+
+        var owned = PlayerTowns;
+        Open();
+        UseTowns(owned);
+        var maps = Terrain?.Maps ?? GroundMaps.Empty;
+        bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
+        var scratch = _instancesScratch ??= [];
+        FoliageZone laid;
+        if (cached && _cache?.TryLoadMeshes(zone, owned, scratch) is { } hit)
+        {
+            laid = hit;
+        }
+        else
+        {
+            bool save = cached && _cache is not null;
+            laid = Place(zone, farOnly: false, maps, save, owned, skipGrass: !save, reuseGround: !save, reuseInstances: scratch).Zone;
+        }
+
+        return FollowGround((laid, null)).Zone;
+    }
+
+    /// <summary>
     /// The foliage of one zone and the ground it was placed on (for grass blades); null ground outside the grid.
     /// <paramref name="farOnly"/>: only the far layers when that is exact (<see cref="FoliageLayout.Place"/>).
     /// With a layout cache a zone placed before (same data and code) is read back instead.
@@ -222,10 +269,12 @@ public sealed class FoliageWorld : IDisposable
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
         bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
-        var (laid, ground) = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit
+        var placed = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit
             ? (hit.Zone, hit.Ground)
             : Place(zone, farOnly, maps, cached, owned);
-        return FollowGround(laid, ground);
+
+        if (maps.HasOrigin) _floors!.ClearPlants(placed.Zone);
+        return maps.HasOrigin ? placed : FollowGround(placed);
     }
 
     /// <summary>
@@ -240,9 +289,14 @@ public sealed class FoliageWorld : IDisposable
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
         bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
-        if (cached && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
+        bool filter = _floors!.Reaches(zone);
+        if (cached && !filter && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
 
-        var (laid, ground) = FollowGround(Place(zone, farOnly, maps, cached, owned));
+        var placed = cached && filter && _cache is not null
+            ? Load(zone, farOnly)
+            : Place(zone, farOnly, maps, cached, owned);
+        if (maps.HasOrigin) _floors!.ClearPlants(placed.Zone);
+        var (laid, ground) = maps.HasOrigin ? placed : FollowGround(placed);
         var grouped = FoliageGrouping.Group(laid, ground);
         laid.Instances.Clear();
         laid.Instances.TrimExcess();
@@ -276,7 +330,8 @@ public sealed class FoliageWorld : IDisposable
     /// Places one zone's foliage from the maps with the map patches <paramref name="maps"/> (docs/game/map-patches.md), and saves it to the layout
     /// cache when there is one and <paramref name="save"/> is set.
     /// </summary>
-    (FoliageZone Zone, FoliageGround? Ground) Place(ZoneCoordinate zone, bool farOnly, GroundMaps maps, bool save, IReadOnlySet<(int X, int Z)>? owned)
+    (FoliageZone Zone, FoliageGround? Ground) Place(ZoneCoordinate zone, bool farOnly, GroundMaps maps, bool save,
+        IReadOnlySet<(int X, int Z)>? owned, bool skipGrass = false, bool reuseGround = false, List<FoliageInstance>? reuseInstances = null)
     {
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         Open();
@@ -289,21 +344,28 @@ public sealed class FoliageWorld : IDisposable
             if (_tiles.Count >= 4) _tiles.Clear();
             _tiles[key] = tile = FoliageOverlay.ReadTile(_install, zone);
         }
-        var ground = FoliageGround.Read(_map!, zone);
+        var groundScratch = reuseGround ? (_groundScratch ??= new float[FoliageGround.Size * FoliageGround.Size]) : null;
+        var ground = maps.HasOrigin && FollowGround(zone)
+            ? FoliageGround.Read(_patched!, zone, groundScratch)
+            : FoliageGround.Read(_map!, zone, groundScratch);
+        var overlayScratch = _overlayScratch ??= new byte[FoliageOverlay.Window * FoliageOverlay.Window * 4];
         var land = FoliageMapReach.ReachesBiomes(maps, zone) ? BiomeLand.Of(_install, _db, maps.Biome) : null;
+        var (ox, oz) = maps.OriginWorld;
         var input = new FoliageZoneInput
         {
             Zone = zone,
             Ground = ground,
-            Overlay = new FoliageOverlay(zone, tile, maps.Paint),
+            Overlay = new FoliageOverlay(zone, tile, maps.Paint, overlayScratch),
             Biomes = ZoneBiomes(zone, land),
             BiomeAt = land is null ? _biomes!.At : land.BiomeAt,
-            NearestTown = NearestTown,
+            NearestTown = maps.ClearsBuildings(zone) ? null : NearestTown,
+            OriginX = ox,
+            OriginZ = oz,
         };
-        var laid = FoliageLayout.Place(input, Catalog, farOnly);
+        var laid = FoliageLayout.Place(input, Catalog, farOnly, skipGrass, reuseInstances);
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         if (save) _cache?.Save(zone, farOnly, laid, ground, took, owned ?? _townsOwned!);
-        return (laid, ground);
+        return (laid, reuseGround ? null : ground);
     }
 
     #region Terrain patches
@@ -320,14 +382,11 @@ public sealed class FoliageWorld : IDisposable
     /// <paramref name="placed"/> on the patched ground (<see cref="FollowGround(ZoneCoordinate)"/>): each instance over a patch carried by the change
     /// of the ground under it, and the ground read again with the patches.
     /// </summary>
-    (FoliageZone Zone, FoliageGround? Ground) FollowGround((FoliageZone Zone, FoliageGround? Ground) placed) =>
-        FollowGround(placed.Zone, placed.Ground);
-
-    /// <summary>
-    /// <paramref name="zone"/> and <paramref name="ground"/> on the patched ground, as <see cref="FollowGround((FoliageZone, FoliageGround?))"/>.
-    /// </summary>
-    (FoliageZone Zone, FoliageGround? Ground) FollowGround(FoliageZone zone, FoliageGround? ground)
+    (FoliageZone Zone, FoliageGround? Ground) FollowGround((FoliageZone Zone, FoliageGround? Ground) placed)
     {
+        var (zone, ground) = placed;
+        _floors!.ClearPlants(zone);
+
         if (!FollowGround(zone.Zone)) return (zone, ground);
 
         var instances = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(zone.Instances);

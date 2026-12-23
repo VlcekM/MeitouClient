@@ -76,11 +76,12 @@ internal sealed class OutpostDock
         var snapshot = player.Session.CurrentSnapshot;
         bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
         bool showTradeVis = town.Number > 0 && player.Chat.OnServer && !snapshot.Viewer.NoPlayerShops;
+        bool showAllyBuild = ShowAllyBuild(player, snapshot, town);
         var modLines = player.HasModTownLines ? player.ModTownLines(town, own, snapshot) : [];
 
         // The card slides between its collapsed and expanded sizes; the body fades with it.
         float open = canvas.Motion.Approach(KitMotion.Id(0x406u), placement.Collapsed ? 0f : 1f, KitMotion.DrawerTau);
-        float bodyH = 140f + (showTradeVis ? 30f : 0f) + modLines.Count * 18f;
+        float bodyH = 140f + (showTradeVis ? 30f : 0f) + (showAllyBuild ? 30f : 0f) + modLines.Count * 18f;
         float logicalW = Lerp(CollapsedWidth, ExpandedWidth, open);
         float logicalH = Lerp(36f, 44f + bodyH, open);
 
@@ -104,9 +105,31 @@ internal sealed class OutpostDock
         }
 
         y += headerH + 8f * s;
-        DrawSlidingBody(canvas, player, town, own, showTradeVis, modLines, bounds, open, x, y, w, s);
+        DrawSlidingBody(canvas, player, town, own, showTradeVis, showAllyBuild, modLines, bounds, open, x, y, w, s);
         canvas.Scale = prevScale;
     }
+
+    /// <summary>
+    /// Whether the outpost's ally building permission row is shown: a player outpost on a multiplayer server in Free Clans mode.
+    /// </summary>
+    internal static bool ShowAllyBuild(PlayerInterface player, Simulation.WorldSnapshot snapshot, OutpostSnapshot town) =>
+        town.Number > 0 && player.Chat.OnServer && snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
+
+    /// <summary>
+    /// Tooltip for the outpost's ally building permission setting.
+    /// </summary>
+    internal static string AllyBuildTip =>
+        Loc.Tr("Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition.");
+
+    /// <summary>
+    /// Localized label for a single <see cref="OutpostBuildAccess"/> value.
+    /// </summary>
+    internal static string AllyBuildLabel(OutpostBuildAccess access) => access switch
+    {
+        OutpostBuildAccess.Ally => Loc.Tr("Ally"),
+        OutpostBuildAccess.Coalition => Loc.Tr("Coalition"),
+        _ => Loc.Tr("Off"),
+    };
 
     /// <summary>
     /// The value <paramref name="t"/> of the way from <paramref name="from"/> to <paramref name="to"/>.
@@ -251,7 +274,7 @@ internal sealed class OutpostDock
     /// <summary>
     /// Draws the body clipped to the card and faded by <paramref name="open"/>; while the card is still sliding its controls take no input.
     /// </summary>
-    void DrawSlidingBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, bool showTradeVis,
+    void DrawSlidingBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, bool showTradeVis, bool showAllyBuild,
         IReadOnlyList<UiTownLine> modLines, UiRect bounds, float open, float x, float y, float w, float s)
     {
         bool prevBlocked = canvas.Input.BlockedByWindow;
@@ -259,7 +282,7 @@ internal sealed class OutpostDock
         canvas.Renderer.PushClip(bounds);
         canvas.Renderer.PushOpacity(open);
 
-        DrawBody(canvas, player, town, own, showTradeVis, x, ref y, w, s);
+        DrawBody(canvas, player, town, own, showTradeVis, showAllyBuild, x, ref y, w, s);
         DrawModLines(canvas, modLines, x, y, w, s);
 
         canvas.Renderer.PopOpacity();
@@ -268,10 +291,10 @@ internal sealed class OutpostDock
     }
 
     /// <summary>
-    /// Draws the Open to public tick, the market visibility row and the Research, Power and Battery charge meters.
+    /// Draws the Open to public tick, multiplayer outpost permission rows, and the Research, Power and Battery charge meters.
     /// </summary>
-    void DrawBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, bool showTradeVis, float x, ref float y, float w,
-        float s)
+    void DrawBody(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, bool showTradeVis, bool showAllyBuild, float x,
+        ref float y, float w, float s)
     {
         // Open to public tickbox row
         float checkRowH = 22f * s;
@@ -286,6 +309,7 @@ internal sealed class OutpostDock
         y += checkRowH + 7f * s;
 
         if (showTradeVis) DrawTradeVisibilityRow(canvas, player, town, own, x, ref y, w, s);
+        if (showAllyBuild) DrawAllyBuildRow(canvas, player, town, own, x, ref y, w, s);
 
         long world = player.Session.Epoch;
         using (canvas.Motion.SnapBars(_shownTown.Show((town.Number, town.Position, world))))
@@ -339,26 +363,68 @@ internal sealed class OutpostDock
     }
 
     /// <summary>
-    /// Draws the multiplayer market visibility toggle row (<c>Everyone</c> / <c>Allies only</c>) for a player outpost.
+    /// Draws the multiplayer market visibility dropdown (<c>Private</c> / <c>Ally</c> / <c>Coalition</c> / <c>Public</c>) for a player outpost.
     /// </summary>
     static void DrawTradeVisibilityRow(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, float x, ref float y, float w,
         float s)
     {
         float rowH = 23f * s;
-        float btnW = 92f * s;
-        string tip = Loc.Tr("Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab.");
+        float btnW = 96f * s;
+        string tip = Loc.Tr("Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public.");
         canvas.Renderer.DrawText(Loc.Tr("Market visibility"), x, y + (rowH - canvas.Renderer.LineHeight(12f * s)) * 0.5f,
             12f * s, own ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
 
-        bool alliesOnly = town.TradeVisibility == OutpostTradeVisibility.AlliesOnly;
-        string caption = alliesOnly ? Loc.Tr("Allies only") : Loc.Tr("Everyone");
-        var btnR = new UiRect(x + w - btnW, y, btnW, rowH);
-        if (canvas.ForgedButton(KitMotion.Id(0x405u), btnR, caption, selected: alliesOnly, disabled: !own, fontSize: 10.5f, uppercase: false,
-            tooltip: tip))
+        int selected = town.TradeVisibility switch
         {
-            var next = alliesOnly ? OutpostTradeVisibility.Everyone : OutpostTradeVisibility.AlliesOnly;
+            OutpostTradeVisibility.Private => 0,
+            OutpostTradeVisibility.AlliesOnly => 1,
+            OutpostTradeVisibility.Coalition => 2,
+            _ => 3,
+        };
+        var btnR = new UiRect(x + w - btnW, y, btnW, rowH);
+        canvas.Dropdown(KitMotion.Id(0x405u), btnR, Building.BuildingSelection.AccessTierOptions(), selected, picked =>
+        {
+            var next = picked switch
+            {
+                0 => OutpostTradeVisibility.Private,
+                1 => OutpostTradeVisibility.AlliesOnly,
+                2 => OutpostTradeVisibility.Coalition,
+                _ => OutpostTradeVisibility.Everyone,
+            };
             player.Say(new SetTownTradeVisibility(town.Number, next) { Tick = player.Session.CommandTick });
-        }
+        }, fontSize: 10.5f, disabled: !own, tooltip: tip);
+
+        y += rowH + 7f * s;
+    }
+
+    /// <summary>
+    /// Draws the multiplayer ally building dropdown (<c>Off</c> / <c>Ally</c> / <c>Coalition</c>) for a player outpost.
+    /// </summary>
+    static void DrawAllyBuildRow(KitCanvas canvas, PlayerInterface player, OutpostSnapshot town, bool own, float x, ref float y, float w, float s)
+    {
+        float rowH = 23f * s;
+        float btnW = 96f * s;
+        canvas.Renderer.DrawText(Loc.Tr("Ally building"), x, y + (rowH - canvas.Renderer.LineHeight(12f * s)) * 0.5f,
+            12f * s, own ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
+
+        int selected = town.AllyBuildAccess switch
+        {
+            OutpostBuildAccess.Ally => 1,
+            OutpostBuildAccess.Coalition => 2,
+            _ => 0,
+        };
+        string[] options = [Loc.Tr("Off"), Loc.Tr("Ally"), Loc.Tr("Coalition")];
+        var btnR = new UiRect(x + w - btnW, y, btnW, rowH);
+        canvas.Dropdown(KitMotion.Id(0x408u), btnR, options, selected, picked =>
+        {
+            var next = picked switch
+            {
+                1 => OutpostBuildAccess.Ally,
+                2 => OutpostBuildAccess.Coalition,
+                _ => OutpostBuildAccess.Off,
+            };
+            player.Say(new SetTownAllyBuildAccess(town.Number, next) { Tick = player.Session.CommandTick });
+        }, fontSize: 10.5f, disabled: !own, tooltip: AllyBuildTip);
 
         y += rowH + 7f * s;
     }

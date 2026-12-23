@@ -1,5 +1,6 @@
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.World;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Saving;
 using Meitou.Simulation.Trading;
@@ -174,6 +175,12 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
+    /// Whether a squad template plans a vendor (<see cref="PostsOf"/>); false in a world with no dialogue to ask.
+    /// </summary>
+    internal bool KeepsTrader(World world, string templateId) =>
+        world.SystemOf<Dialogue.DialogueSystem>() is { } talk && PostsOf(talk, templateId).Count > 0;
+
+    /// <summary>
     /// Adds the post of CHARACTER <paramref name="recordId"/> in <paramref name="role"/> when it trades there and is not listed yet.
     /// </summary>
     void AddPost(Dialogue.DialogueSystem talk, string templateId, List<VendorPost> posts, string recordId, SquadRole role)
@@ -228,18 +235,25 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     #region Operator
 
     /// <summary>
+    /// Missing shop squads requested for the next town load, by site and building. A changed resident assignment cancels the request.
+    /// </summary>
+    readonly Dictionary<int, Dictionary<string, string>> _queued = [];
+
+    /// <summary>
     /// The operator's early respawn (RCON <c>respawnvendor</c>, serial): every shop of town site <paramref name="site"/> without its vendor has its
     /// wait cut short. A watched squad in the world gets its new vendor now (<see cref="Respawn"/>), else at the next roam check that can make it
     /// (its town loaded, its unique record free); a wiped one kept out of the world (<see cref="Holds"/>) is made afresh at its town's next load.
     /// Returns each such shop's squad template and whether its vendor came now. Nothing while the option is off.
     /// </summary>
-    internal List<(string TemplateId, bool Now)> Hasten(World world, int site)
+    internal List<(string TemplateId, bool Now, bool Squad)> Hasten(World world, int site, bool squads)
     {
-        var hastened = new List<(string TemplateId, bool Now)>();
+        var hastened = new List<(string TemplateId, bool Now, bool Squad)>();
         if (!world.VendorRespawn || world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return hastened;
 
         HastenInWorld(world, talk, site, hastened);
         HastenKept(world, site, hastened);
+        if (squads) RestoreMissing(world, data.Sites[site], hastened);
+
         return hastened;
     }
 
@@ -247,7 +261,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// <see cref="Hasten"/> for the watched shop squads of the town in the world whose vendor is off duty: the wait starts if no look started it,
     /// is made <see cref="GoneHours"/> old, and the new vendor is made when it can be; one made ends the wait.
     /// </summary>
-    void HastenInWorld(World world, Dialogue.DialogueSystem talk, int site, List<(string TemplateId, bool Now)> hastened)
+    void HastenInWorld(World world, Dialogue.DialogueSystem talk, int site, List<(string TemplateId, bool Now, bool Squad)> hastened)
     {
         foreach (var squad in world.Squads.All.ToArray())
         {
@@ -259,7 +273,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
             if (!shop.VendorAway) StartWait(world, squad, shop, posts);
             shop.VendorGoneHours = world.GameHours - GoneHours;
             Respawn(world, squad, shop, posts);
-            hastened.Add((squad.TemplateId, !shop.VendorAway));
+            hastened.Add((squad.TemplateId, !shop.VendorAway, false));
         }
     }
 
@@ -267,15 +281,98 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     /// <see cref="Hasten"/> for the town's wiped shop squads kept out of the world for their new vendor (<see cref="Holds"/>): the wait is made
     /// <see cref="GoneHours"/> old, so the town's next load makes them afresh.
     /// </summary>
-    void HastenKept(World world, int site, List<(string TemplateId, bool Now)> hastened)
+    void HastenKept(World world, int site, List<(string TemplateId, bool Now, bool Squad)> hastened)
     {
         foreach (var p in world.Platoons.All)
         {
             if (p.Origin != site || p.State != PlatoonState.Unloaded || !Holds(world, p)) continue;
 
             population.KeptShop(world, p)!.VendorGoneHours = world.GameHours - GoneHours;
-            hastened.Add((p.TemplateId, false));
+            hastened.Add((p.TemplateId, false, false));
         }
+    }
+
+    /// <summary>
+    /// Rechecks requested buildings after the town has placed its own residents and dealt with regeneration.
+    /// </summary>
+    internal void RestoreQueued(World world, TownSite site)
+    {
+        if (!_queued.Remove(site.Index, out var requested)) return;
+
+        foreach (var home in site.Buildings)
+        {
+            if (!requested.TryGetValue(home.Key, out string? id) || world.Fixtures.ResidentsTemplate(home) != id) continue;
+            if (MissingShop(world, site, home, id) is { } template) population.SpawnTownSquad(world, site, template, home);
+        }
+    }
+
+    /// <summary>
+    /// Restores only resident shops still assigned to their buildings. An unloaded town must finish its normal load first.
+    /// </summary>
+    void RestoreMissing(World world, TownSite site, List<(string TemplateId, bool Now, bool Squad)> hastened)
+    {
+        bool loaded = population.TownLoaded(site.Index);
+        if (!loaded && population.PoolsOf(site.Index) is not { Started: true }) return;
+
+        foreach (var home in site.Buildings)
+        {
+            string id = world.Fixtures.ResidentsTemplate(home);
+            if (MissingShop(world, site, home, id) is not { } template) continue;
+
+            if (loaded)
+            {
+                if (population.SpawnTownSquad(world, site, template, home) is not { Members.Count: > 0 }) continue;
+            }
+            else
+            {
+                if (!_queued.TryGetValue(site.Index, out var requests)) _queued[site.Index] = requests = [];
+                requests[home.Key] = id;
+            }
+
+            hastened.Add((id, loaded, true));
+        }
+    }
+
+    /// <summary>
+    /// A standing NPC shop with a usable trader template, an available vendor and no squad to take the building.
+    /// </summary>
+    SquadTemplate? MissingShop(World world, TownSite site, TownBuilding home, string id)
+    {
+        if (id.Length == 0 || !home.CanHouse || !home.Fixtures.Any(f => f.HoldsShopStock)) return null;
+        if (population.PoolsOf(site.Index) is { Ded: true } || world.Fixtures.IsDestroyed(home)) return null;
+        if (TradeSystem.TemplateRecord(data, id) is not { HasShop: true } template || !population.TemplateUsable(id)) return null;
+        if (data.KeepsResidentsOut(world, site.Index, home.Key)) return null;
+        if (data.ResidentAdmit(site.Index, data.PlayerFactionAt(world, site.Index))?.Invoke(template) == false) return null;
+        if (data.IsPlayerFaction(world, data.SpawnFactionOf(template, data.FactionOfSite(site.Index)))) return null;
+        if (world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return null;
+
+        var posts = PostsOf(talk, id);
+        if (posts.Count == 0 || posts.Any(p => world.Uniques.IsClaimed(p.Record))) return null;
+
+        return Occupied(world, site, home, id) ? null : template;
+    }
+
+    /// <summary>
+    /// An existing squad or an offscreen platoon reserves its home. A platoon without a resolved home might still return to this shop.
+    /// </summary>
+    static bool Occupied(World world, TownSite site, TownBuilding home, string id)
+    {
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Dead) continue;
+            if (squad.HomeBuilding?.Key == home.Key || squad.Shop?.Building == home.Key) return true;
+            if (squad.Town == site.Index && squad.HomeBuilding is null && squad.TemplateId == id) return true;
+        }
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.Origin != site.Index || p.State == PlatoonState.Loaded || p.Dead && !p.Regenerate) continue;
+
+            var building = PopulationSystem.HomeOf(world, p, site);
+            if (building?.Key == home.Key || building is null && p.TemplateId == id) return true;
+        }
+
+        return false;
     }
 
     #endregion
@@ -363,18 +460,15 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Retires a vendor out of the world: a member of a platoon's stored squad (<see cref="StoredSquad"/>, living or dead), or of a save's platoon,
-    /// as it left the world or, never in it this session, in its save record (<see cref="FormerVendorSave.Mark"/>), which it is made from.
+    /// Retires a vendor out of the world: a member of a stored squad (<see cref="StoredSquad"/>, a platoon's or an unloaded wild site's, living or
+    /// dead), or of a save's platoon, as it left the world or, never in it this session, in its save record (<see cref="FormerVendorSave.Mark"/>),
+    /// which it is made from.
     /// </summary>
-    static void RetireStored(World world, LastingId vendor)
+    internal static void RetireStored(World world, LastingId vendor)
     {
-        foreach (var p in world.Platoons.All)
-        {
-            if (p.Stored is not { } stored) continue;
-
+        foreach (var stored in PopulationSystem.EveryStored(world))
             foreach (var m in stored.Members.Concat(stored.Dead))
                 if (m.Cold.LastingId == vendor) m.Cold.FormerVendor = true;
-        }
 
         foreach (var sp in world.Saved?.Platoons ?? [])
             foreach (var m in sp.Members)

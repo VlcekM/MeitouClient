@@ -9,8 +9,8 @@ namespace Meitou.Game.Rendering.Sky;
 /// <c>fog_beam_fs</c> (post/fog.hlsl). The game draws each volume's hull once after the opaque scene, the water and the haze, reading the G-buffer
 /// depth; Meitou does the same in one full-screen pass (<see cref="PostProcessShaders.FogVolumes"/>, run by
 /// <c>PostProcess.RunFogVolumes</c>)
-/// that rebuilds each pixel's distance from the depth (the haze's far distance D for the sky, the water plane where it covers the pixel), and in
-/// SSAO's air visibility. In the world shaders only for a puddle's mirrored sky (<c>ATMO_PUDDLE_FOG</c>, <c>atmoSkyFogVolumes</c>). This text
+/// that rebuilds each pixel's distance from the depth (the haze's far distance D for the sky; the water, which it does not hold, does not count),
+/// and in SSAO's air visibility. In the world shaders only for a puddle's mirrored sky (<c>ATMO_PUDDLE_FOG</c>, <c>atmoSkyFogVolumes</c>). This text
 /// uses <c>hazeTarget</c> (the haze colour plus the night air) and the atmosphere's uniforms (so follows <see cref="AtmosphereShaders.Functions"/>).
 /// The data come from <see cref="FogVolumes"/>: every volume in view, packed into <c>uFogVolumeData</c> farthest first, each starting with a vec4
 /// whose w is its type.
@@ -63,6 +63,7 @@ static class FogVolumeShaders
     public const string Functions = """
 
         // ---- placed fog volumes (fogfeatures.dat and the weather's EFFECT_FOG_VOLUME spheres) ----
+        float fogFront = 0.0;          // distance from the eye to the last volume's entry face (0 when inside)
         #ifdef FOG_VOLUME_SHADOW
         float fogLight = 1.0;          // the last volume's sun share along its path (1 unshadowed)
         #endif
@@ -120,8 +121,9 @@ static class FogVolumeShaders
             fog.rgb *= fogLight;
             #endif
             #endif
-            if (near == 0.0) return fog;
-            // The eye outside: far volumes give way to the haze at their near side, then the weather's fog over it.
+            fogFront = near;
+            if (near == 0.0 || uAtmoVolume.x > 0.5) return fog;
+            // The eye outside (non-volumetric haze): far volumes give way to the haze at their near side, then the weather's fog over it.
             float toHaze = uAtmoHaze.x > 0.5 ? clamp((near - 12000.0) * 0.0001, 0.0, 1.0) : 0.0;
             vec4 r = fog;
             if (toHaze > 0.0)
@@ -147,6 +149,7 @@ static class FogVolumeShaders
             if (disc <= 0.0) return vec4(0.0);   // the ray misses: the game's path is then zero or less
             float root = sqrt(disc);
             float t0 = clamp(-b - root, 0.0, dist), t1 = clamp(-b + root, 0.0, dist);
+            fogFront = t0;
             float far = clamp((t0 - 10000.0) * 0.0001, 0.0, 1.0);
             if (far > 0.0)
             {
@@ -189,6 +192,7 @@ static class FogVolumeShaders
             t0 = max(t0, nd > 0.0 ? e0 : e1);
             t1 = min(t1, nd < 0.0 ? e0 : e1);
             if (t1 <= t0) return vec4(0.0);
+            fogFront = t0;
             float along = dot(d * ((t0 + t1) * 0.5), axis.xyz);
             float edge = clamp((along - e0 * nd) * shape.y, 0.0, 1.0) * clamp((e1 * nd - along) * shape.y, 0.0, 1.0);
             edge = 1.0 - (1.0 - edge) * (1.0 - edge);
@@ -220,15 +224,32 @@ static class FogVolumeShaders
             dist = min(dist, uAtmoFog.w);
             while (o < used)
             {
+                fogFront = 0.0;
                 int type = int(uFogVolumeData[o].w);
                 if (type == 1)
                 {
                     vec4 f = fogVolumeBlock(o, eye, d, dist);
-                    #ifdef FOG_VOLUME_DELTA
-                    fogAddLit = fogAddLit * (1.0 - f.a) + f.rgb * (fogLight * f.a);
-                    #endif
-                    add = add * (1.0 - f.a) + f.rgb * f.a;
-                    trans *= 1.0 - f.a;
+                    if (f.a > 0.0)
+                    {
+                        vec3 rgb = f.rgb;
+                        #ifdef FOG_VOLUME_DELTA
+                        vec3 rgbLit = f.rgb * fogLight;
+                        #endif
+                        if (fogFront > 0.0 && uAtmoVolume.x > 0.5)
+                        {
+                            vec3 hMul, hAdd;
+                            atmoVolume(d * fogFront, fogFront, hMul, hAdd);
+                            rgb = rgb * hMul + hAdd;
+                            #ifdef FOG_VOLUME_DELTA
+                            rgbLit = rgbLit * hMul + hAdd;
+                            #endif
+                        }
+                        #ifdef FOG_VOLUME_DELTA
+                        fogAddLit = fogAddLit * (1.0 - f.a) + rgbLit * f.a;
+                        #endif
+                        add = add * (1.0 - f.a) + rgb * f.a;
+                        trans *= 1.0 - f.a;
+                    }
                     o += 10;
                     continue;
                 }
@@ -237,11 +258,36 @@ static class FogVolumeShaders
                 if (type == 2) { f = fogVolumeSphere(o, eye, d, dist); additive = uFogVolumeData[o + 1].w; o += 3; }
                 else if (type == 3) { f = fogVolumeBeam(o, eye, d, dist); additive = uFogVolumeData[o + 2].w; o += 4; }
                 else break;
+                if (f.a <= 0.0) continue;
+                vec3 rgb = f.rgb;
                 #ifdef FOG_VOLUME_DELTA
-                fogAddLit = additive > 0.5 ? fogAddLit + f.rgb * (fogLight * f.a) : fogAddLit * (1.0 - f.a) + f.rgb * (fogLight * f.a);
+                vec3 rgbLit = f.rgb * fogLight;
                 #endif
-                if (additive > 0.5) add += f.rgb * f.a;
-                else { add = add * (1.0 - f.a) + f.rgb * f.a; trans *= 1.0 - f.a; }
+                // Distant spheres (such as The Eye) and beams are seen through the haze and weather fog in front of their entry face.
+                if (fogFront > 0.0 && uAtmoParams.x > 0.5)
+                {
+                    vec3 hMul, hAdd;
+                    atmoApplyCoefficients(eye, eye + d * fogFront, hMul, hAdd);
+                    if (additive > 0.5)
+                    {
+                        rgb *= hMul;
+                        #ifdef FOG_VOLUME_DELTA
+                        rgbLit *= hMul;
+                        #endif
+                    }
+                    else
+                    {
+                        rgb = rgb * hMul + hAdd;
+                        #ifdef FOG_VOLUME_DELTA
+                        rgbLit = rgbLit * hMul + hAdd;
+                        #endif
+                    }
+                }
+                #ifdef FOG_VOLUME_DELTA
+                fogAddLit = additive > 0.5 ? fogAddLit + rgbLit * f.a : fogAddLit * (1.0 - f.a) + rgbLit * f.a;
+                #endif
+                if (additive > 0.5) add += rgb * f.a;
+                else { add = add * (1.0 - f.a) + rgb * f.a; trans *= 1.0 - f.a; }
             }
         }
         // The share of what is behind the volumes that shows through them (SSAO's air visibility).

@@ -67,18 +67,28 @@ sealed class NavPrebaker
     }
 
     /// <summary>
-    /// Between ticks: takes up the plan once it is made, counts the zones that went live and asks for more up to <see cref="InFlight"/>.
+    /// Between ticks: takes up the plan once it is made, counts the zones that went live and asks for more up to <see cref="InFlight"/>, while
+    /// fewer than <paramref name="mostLoaded"/> zones are loaded or asked for here (the low-water mark of the server's zone budget,
+    /// <see cref="ServerNavBudget.LowWater"/>: a zone pre-baked past it would only push out one a player left). Once that many are, the
+    /// pre-bake ends with the rest of its plan left out.
     /// </summary>
-    public void Step(NavSystem nav)
+    public void Step(NavSystem nav, int mostLoaded)
     {
         if (Finished || !TakePlan()) return;
 
         CountDone();
-        while (_running.Count < InFlight && _todo!.TryDequeue(out var zone))
+        while (_running.Count < InFlight && HasRoom(nav, mostLoaded) && _todo!.TryDequeue(out var zone))
             _running.Add(nav.LoadZone(zone));
 
-        if (_todo!.Count == 0 && _running.Count == 0) Finish();
+        if (_running.Count > 0) return;
+
+        if (_todo!.Count == 0 || !HasRoom(nav, mostLoaded)) Finish();
     }
+
+    /// <summary>
+    /// Whether one more zone may be asked for: the loaded zones and those in flight are fewer than <paramref name="mostLoaded"/>.
+    /// </summary>
+    bool HasRoom(NavSystem nav, int mostLoaded) => nav.Walkability.World.ZoneCount + _running.Count < mostLoaded;
 
     /// <summary>
     /// Takes the plan when it is made; false while it is not (or when it failed: logged, and the pre-bake ends).
@@ -119,13 +129,15 @@ sealed class NavPrebaker
     }
 
     /// <summary>
-    /// Logs the end of the pre-bake.
+    /// Logs the end of the pre-bake, with the zones of the plan it left out at the zone budget.
     /// </summary>
     void Finish()
     {
         Finished = true;
         long workingSet = Environment.WorkingSet;
-        Console.WriteLine($"navmesh   pre-bake done: {_done} zone(s), {_built} built, {_done - _built} from the cache, " +
+        int leftOut = _todo?.Count ?? 0;
+        string budget = leftOut > 0 ? $", {leftOut} left out at the zone budget" : "";
+        Console.WriteLine($"navmesh   pre-bake done: {_done} zone(s), {_built} built, {_done - _built} from the cache{budget}, " +
             $"{_watch.Elapsed.TotalSeconds:0} s, working set {workingSet / 1048576} MB");
     }
 }

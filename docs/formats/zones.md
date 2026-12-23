@@ -252,7 +252,14 @@ zone's list. **Observed** (a count over the install's base `features.dat` with M
 before them exactly (a First Civ_WreckBit06 in zone 52.31 and a Barge WreckPiece02 in 46.33, each the same record, scale and rotation); of the
 other 1819, 5 lie outside their zone (FloodedForest_Processor04, BlockyCubeCliff01, First Civ_Full-Wreck and 2 naming records the data lacks) and
 11 name records the data lacks, so the game's zone lists hold 1805. Meitou (`MapFeatureFile.Read`) skips a placement at the position of the last
-one it read in the zone that lies in its zone, keeps the 1819, and draws a placement lying outside its zone (engine choice).
+one it read in the zone that lies in its zone, keeps 1818 of the 1819 (one is left out, below), and draws a placement lying outside its zone
+(engine choice). A placement whose position, scale or rotation is not a finite number is left out, so it is neither drawn nor collides, but
+still counts as the last one read for the repeat test (engine choice: a NaN pose places nothing, and its collision's NaN bounds would empty the
+navmesh tile at the lowest X and Z corner of every zone round it, #3236). The game has no such test: it copies the pose as read to the object and
+its scene node (`FUN_14039a820`, `FUN_14039c7e0`), and the collision body's pose is the matrix of the same rotation, with no replacement for a
+broken one (`FUN_140399ac0`, `FUN_1407e5580`; **Verified**), so a NaN rotation gives a NaN pose there too. **Observed** (Meitou's reader over the
+base `features.dat`): one, zone 54.44's `Minetown_Woodbeam01` (`5684-Newwworld.mod`) at 104158, 1056, 57178 with rotation NaN, NaN, NaN, NaN; the
+game's shipped navmesh has floor there and in the nine corner tiles round it.
 
 ## Town membership
 
@@ -272,7 +279,8 @@ A TOWN with `debris`, `debris building` or `loot spawn` lists lays them out when
 TownBase, Town, Nest and TownNull), which seeds `rand()` from the town's position xor `0xdeadbeef` (a layout fixed by the place). **Verified** (decompile):
 - `debris` (NEST_ITEM link, v0..v1 the count, v2 the scale per cent, 0 = 1): `FUN_140937510`. An item **with a `physics file`** is a real item (3 records in the base game: Beak Thing
   Egg, Crab Egg, Gurgler Egg, each `trade item`, values 7000 / 400 / 400): for each of the count, `cluster min`..`cluster max` copies, each at the centre plus a random direction
-  times 0..`cluster range`, on the ground; only when the flag byte +0xa8 of the object the zone's slot 25 returns allows it (Meitou: always). Any other (13 records:
+  times 0..`cluster range`, on the ground (`Nest of Beak Things`: rebirth.mod's 1..10 clusters of 1..3 eggs within 40, so 1 to 30 eggs, 11 on average; **Observed**:
+an original save's three nests hold 10, 11 and 1, and Meitou's lay on a multiplayer server 1 to 21, about 12 on average, by `persist` handle over 45 nests); only when the flag byte +0xa8 of the object the zone's slot 25 returns allows it (Meitou: always). Any other (13 records:
   bones, dung, trash, carpets, awnings; `trade item` mostly set, value 0..25) is a mesh node from `ground mesh` (else `mesh`; with `number of meshes` above 1 a numbered
   variant) at a random yaw within `size radius` of the centre, plus cluster copies; the item's own `cluster` links then repeat this with their v0..v1 and v2. Heights:
   [nest furniture](../game/factions-squads-towns.md) (a home's ray from 1000 over the point before, else the terrain). Meitou draws these (`NestDebris.cs`).

@@ -40,7 +40,7 @@ public sealed class LuaTickTests
             var logs = new List<string>();
             var db = SyntheticTown.Database(anatomy: true);
             var bridge = new SimulationLuaBridge(db);
-            using var host = new KenshiLuaHost(bridge, new LuaHudState(), log: logs.Add, stateDir: Path.Combine(tmp, "state"));
+            using var host = new KenshiLuaHost(bridge, new LuaHudState(), log: logs.Add);
             Assert.Equal(1, host.DiscoverEnabledMods([("TickMod", modDir)]));
             Assert.Contains("TickMod", host.StartAll());
             var step = new LuaSimulationStep(host, bridge);

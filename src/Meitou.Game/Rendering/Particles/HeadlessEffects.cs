@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Content;
 using Meitou.Data.Ogre;
 using Meitou.Data.Particles;
@@ -23,6 +24,21 @@ sealed class HeadlessEffects : IEffectGroups
     /// The groups: the weather's, the map's placers and the buildings' effects.
     /// </summary>
     readonly EffectGroupSet _groups;
+
+    /// <summary>
+    /// Whether only hazard effects (burning or gas with positive radius) are kept (a dedicated server's mode).
+    /// </summary>
+    readonly bool _hazardsOnly;
+
+    /// <summary>
+    /// Cached hazard-only effect lists keyed by the source weather's effect list, keeping reference identity for <see cref="WeatherEffectInput.SameEffects"/>.
+    /// </summary>
+    readonly ConditionalWeakTable<IReadOnlyList<Meitou.Data.Particles.WeatherEffectEntry>, IReadOnlyList<Meitou.Data.Particles.WeatherEffectEntry>> _hazardWeatherCache = [];
+
+    /// <summary>
+    /// Reusable list of hazard-filtered region weather inputs for <see cref="SetRegionWeathers"/>.
+    /// </summary>
+    readonly List<RegionWeatherInput> _filteredRegions = [];
 
     /// <summary>
     /// The groups whose textures the renderer would preload (unused: nothing is drawn), reused each frame.
@@ -52,13 +68,22 @@ sealed class HeadlessEffects : IEffectGroups
     /// <summary>
     /// The groups over <paramref name="library"/>.
     /// </summary>
-    HeadlessEffects(ParticleLibrary library) => _groups = new EffectGroupSet(library, World);
+    HeadlessEffects(ParticleLibrary library, bool hazardsOnly)
+    {
+        _groups = new EffectGroupSet(library, World);
+        _hazardsOnly = hazardsOnly;
+    }
 
     /// <inheritdoc/>
     public EffectWorld World { get; } = new();
 
     /// <inheritdoc/>
     public IReadOnlyList<EffectGroup> Groups => _groups.WeatherGroups;
+
+    /// <summary>
+    /// Map feature groups eligible to supply local weather damage.
+    /// </summary>
+    public IReadOnlyList<EffectGroup> MapGroups => _groups.MapGroups;
 
     /// <inheritdoc/>
     public IReadOnlyList<EffectGroup> PlacerGroups => _groups.Placers;
@@ -73,39 +98,110 @@ sealed class HeadlessEffects : IEffectGroups
 
     /// <summary>
     /// The groups of the scripts and materials of the base game and the enabled mods, on <paramref name="ground"/>, with the map's placers and the
-    /// level's building effects (read on a worker), as the renderer's are made (<c>WorldGpuBuilder.CreateParticles</c>).
+    /// level's building effects (read on a worker), as the renderer's are made (<c>WorldGpuBuilder.CreateParticles</c>). When
+    /// <paramref name="hazardsOnly"/> is true, only burning and gas effects with a positive radius are kept.
     /// </summary>
     internal static HeadlessEffects Create(GameInstall install, AssetLocator assets, WorldScene scene, Func<float, float, float> ground,
-        WorldWeather? weather)
+        WorldWeather? weather, bool hazardsOnly = false)
     {
         BackgroundWork.Run(EffectGroups.PrimeJit);
-        var effects = new HeadlessEffects(ParticleLibrary.Load(assets.Configured, assets.Materials));
+        var effects = new HeadlessEffects(ParticleLibrary.Load(assets.Configured, assets.Materials), hazardsOnly);
         effects.World.GroundHeight = ground;
         effects.World.FreezeGroundHeight = () => ground;
         effects.World.Area = RegionArea.At(weather?.World.Areas ?? WeatherAreas.Load(install), scene.Focus.X, scene.Focus.Z);
         if (scene.Database is not { } db) return effects;
 
         var placers = MapEffectPlacers.Find(db, MapFeatureFile.Open(install));
+        if (hazardsOnly) placers.RemoveAll(static p => !IsHazard(p.Effect));
         effects._groups.SetPlacers(placers);
-        if (scene.Heightmap is { } map) effects._buildingEffects = WorldGpuBuilder.ReadBuildingEffects(db, WorldGpuBuilder.LaidLevels(db, install), map);
+        if (!hazardsOnly && scene.Heightmap is { } map)
+            effects._buildingEffects = WorldGpuBuilder.ReadBuildingEffects(db, WorldGpuBuilder.LaidLevels(db, install), map);
         Console.WriteLine($"effects   {placers.Count} map placers in {effects.PlacerGroups.Count} groups, without a renderer (--no-gpu)");
         return effects;
     }
 
     /// <inheritdoc/>
-    public void SetWeather(WeatherEffectInput weather) => _groups.Weather.Want(weather, Now());
+    public void SetWeather(WeatherEffectInput weather) => _groups.Weather.Want(_hazardsOnly ? FilterWeather(weather) : weather, Now());
 
     /// <inheritdoc/>
-    public void SetRegionWeathers(IReadOnlyList<RegionWeatherInput> regions) => _groups.SetRegionWeathers(regions, Now());
+    public void SetRegionWeathers(IReadOnlyList<RegionWeatherInput> regions)
+    {
+        if (!_hazardsOnly)
+        {
+            _groups.SetRegionWeathers(regions, Now());
+            return;
+        }
+
+        _filteredRegions.Clear();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            var r = regions[i];
+            _filteredRegions.Add(r with { Input = FilterWeather(r.Input) });
+        }
+
+        _groups.SetRegionWeathers(_filteredRegions, Now());
+    }
 
     /// <inheritdoc/>
-    public void SetBuildingEffects(string key, IReadOnlyList<PlacedEffect> effects) => _groups.SetBuildingEffects(key, effects);
+    public void SetBuildingEffects(string key, IReadOnlyList<PlacedEffect> effects)
+    {
+        if (_hazardsOnly) return;
+
+        _groups.SetBuildingEffects(key, effects);
+    }
 
     /// <inheritdoc/>
     public void RemoveBuildingEffects(string key) => _groups.RemoveBuildingEffects(key);
 
     /// <inheritdoc/>
     public void RemovePlacementEffects(string placementId) => _groups.RemovePlacementEffects(placementId);
+
+    /// <summary>
+    /// Whether <paramref name="e"/> is a local hazard effect (burning or gas with a positive radius).
+    /// </summary>
+    static bool IsHazard(EffectRecord e) => e.AffectType is WeatherAffecting.Burning or WeatherAffecting.Gas && e.EffectRadius > 0;
+
+    /// <summary>
+    /// Returns <paramref name="weather"/> with its <see cref="WeatherEffectInput.Effects"/> reduced to hazards only.
+    /// </summary>
+    WeatherEffectInput FilterWeather(WeatherEffectInput weather)
+    {
+        if (weather.Effects.Count == 0) return weather;
+
+        var filtered = _hazardWeatherCache.GetValue(weather.Effects, FilterEntries);
+        if (ReferenceEquals(filtered, weather.Effects)) return weather;
+
+        return new WeatherEffectInput
+        {
+            Effects = filtered,
+            Strength = weather.Strength,
+            Wind = weather.Wind,
+            WindDirection = weather.WindDirection,
+            WindPush = weather.WindPush,
+            Version = weather.Version,
+            Region = weather.Region,
+        };
+    }
+
+    /// <summary>
+    /// Filters a weather's effect entries to hazards only, returning the input list unchanged if all entries qualify or an empty array if none do.
+    /// </summary>
+    static IReadOnlyList<Meitou.Data.Particles.WeatherEffectEntry> FilterEntries(IReadOnlyList<Meitou.Data.Particles.WeatherEffectEntry> entries)
+    {
+        int count = 0;
+        for (int i = 0; i < entries.Count; i++)
+            if (IsHazard(entries[i].Effect)) count++;
+
+        if (count == 0) return [];
+        if (count == entries.Count) return entries;
+
+        var result = new Meitou.Data.Particles.WeatherEffectEntry[count];
+        int k = 0;
+        for (int i = 0; i < entries.Count; i++)
+            if (IsHazard(entries[i].Effect)) result[k++] = entries[i];
+
+        return result;
+    }
 
     /// <summary>
     /// The time in seconds on the high-resolution clock (the weather groups' rebuild timing, as the renderer's).

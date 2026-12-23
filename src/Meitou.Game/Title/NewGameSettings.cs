@@ -1,5 +1,7 @@
+using System.Globalization;
 using Meitou.Data.Save;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Game.Title;
@@ -124,13 +126,88 @@ internal sealed record NewGameSettings
     /// <summary>
     /// The body options of a new world: these and the Gameplay settings' <paramref name="dismemberment"/>.
     /// </summary>
-    public PopulationData Apply(PopulationData data, Simulation.Bodies.Dismemberment dismemberment) => data.WithBodyOptions(data.BodyOptions with
+    public PopulationData Apply(PopulationData data, Dismemberment dismemberment) =>
+        data.WithBodyOptions(ApplyTo(data.BodyOptions) with { Dismemberment = dismemberment });
+
+    /// <summary>
+    /// Applies the body-related difficulty sliders (<c>ht</c>, <c>cod</c>, <c>gdm</c>) onto <paramref name="body"/>.
+    /// </summary>
+    public BodyOptions ApplyTo(BodyOptions body) => body with
     {
         HungerTime = this[0],
         ChanceOfDeath = this[1],
         GlobalDamageMultiplier = this[2],
-        Dismemberment = dismemberment,
-    });
+    };
+
+    /// <summary>
+    /// Command-line arguments (<c>--world-setting key=value</c>) for every option and tick that differs from its default, iterating
+    /// <see cref="Options"/> and <see cref="Ticks"/> dynamically.
+    /// </summary>
+    public List<string> ToArguments()
+    {
+        var args = new List<string>();
+        for (int i = 0; i < Options.Length; i++)
+        {
+            if (MathF.Abs(_values[i] - 1f) > 0.0001f)
+                args.AddRange(["--world-setting", $"{Options[i].Key}={_values[i].ToString("0.####", CultureInfo.InvariantCulture)}"]);
+        }
+
+        for (int i = 0; i < Ticks.Length; i++)
+        {
+            if (_ticks[i] != Ticks[i].Default)
+                args.AddRange(["--world-setting", $"{Ticks[i].Key}={(_ticks[i] ? "true" : "false")}"]);
+        }
+
+        return args;
+    }
+
+    /// <summary>
+    /// Parses <c>key=value</c> pairs against <see cref="Options"/> and <see cref="Ticks"/> (case-insensitive keys), starting from the defaults.
+    /// Throws <see cref="ArgumentException"/> for an unknown key, bad syntax or out-of-range value.
+    /// </summary>
+    public static NewGameSettings FromArguments(IReadOnlyList<string> pairs)
+    {
+        var settings = new NewGameSettings();
+        foreach (string pair in pairs)
+        {
+            int eq = pair.IndexOf('=');
+            if (eq <= 0 || eq == pair.Length - 1)
+                throw new ArgumentException($"--world-setting must be <key>=<value>, got '{pair}'");
+
+            string key = pair[..eq].Trim();
+            string raw = pair[(eq + 1)..].Trim();
+            int optionIndex = Array.FindIndex(Options, o => o.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (optionIndex >= 0)
+            {
+                var opt = Options[optionIndex];
+                if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float value)
+                    || !float.IsFinite(value) || value < opt.Min || value > opt.Max)
+                {
+                    string min = opt.Min.ToString("0.##", CultureInfo.InvariantCulture);
+                    string max = opt.Max.ToString("0.##", CultureInfo.InvariantCulture);
+                    throw new ArgumentException($"--world-setting {key} must be a number from {min} to {max}");
+                }
+
+                settings = settings.Set(optionIndex, value);
+                continue;
+            }
+
+            int tickIndex = Array.FindIndex(Ticks, t => t.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (tickIndex >= 0)
+            {
+                if (!bool.TryParse(raw, out bool enabled))
+                    throw new ArgumentException($"--world-setting {key} must be true or false");
+
+                settings = settings.SetTick(tickIndex, enabled);
+                continue;
+            }
+
+            string valid = string.Join(", ", Options.Select(o => o.Key).Concat(Ticks.Select(t => t.Key)));
+            throw new ArgumentException($"--world-setting unknown key '{key}' (valid: {valid})");
+        }
+
+        return settings;
+    }
 
     /// <summary>
     /// Writes the options into a save. <c>bl</c> is the world's too (<c>PlayerState.BanditsLoot</c>, which the capture writes): both hold the same

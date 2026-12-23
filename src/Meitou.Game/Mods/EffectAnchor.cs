@@ -115,6 +115,16 @@ public readonly record struct EffectAnchor
     public bool SceneLit { get; init; }
 
     /// <summary>
+    /// Whether the scene-lit particles let the light through (<see cref="LitTranslucent"/>).
+    /// </summary>
+    public bool SceneTranslucent { get; init; }
+
+    /// <summary>
+    /// Whether the particles bypass low-resolution downscaling (<see cref="AtFullResolution"/>).
+    /// </summary>
+    public bool FullResolution { get; init; }
+
+    /// <summary>
     /// A fixed world point, turned by <paramref name="turn"/>.
     /// </summary>
     public static EffectAnchor At(Vector3 point, Quaternion? turn = null) =>
@@ -187,6 +197,17 @@ public readonly record struct EffectAnchor
     /// colour alone: for the ground's dust (<see cref="ModContext.GroundEffect"/>), smoke and spray; not for fire or sparks.
     /// </summary>
     public EffectAnchor Lit() => this with { SceneLit = true };
+
+    /// <summary>
+    /// <see cref="Lit"/> for a medium the light goes through (thrown water): a shadow over it darkens it far less, so spray beside the body that
+    /// shades it stays bright.
+    /// </summary>
+    public EffectAnchor LitTranslucent() => this with { SceneLit = true, SceneTranslucent = true };
+
+    /// <summary>
+    /// The anchor with its particles drawn at full resolution (skipping low-resolution particle target downscaling for crisp hero bursts).
+    /// </summary>
+    public EffectAnchor AtFullResolution() => this with { FullResolution = true };
 
     /// <summary>
     /// The anchor without its scale (and a tracked point's without its place): what a kept effect or trail is keyed by.

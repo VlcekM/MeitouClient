@@ -30,6 +30,8 @@ public static class PlayerRelations
     public static void Event(
         World world, FactionRelations relations, int a, int b, RelationEventKind kind, float x, CharacterId doer, CharacterId victim)
     {
+        if (Fixed(world, relations, a, b)) return;
+
         var (before, after) = relations.Event(a, b, kind, x);
         if (before == after) return;
 
@@ -49,6 +51,9 @@ public static class PlayerRelations
     /// </summary>
     public static void Add(World world, FactionRelations relations, int a, int b, float delta, RelationCause cause, string? log = null)
     {
+        // The operator's own change (RCON relation, the debug menu) is no part of the game's.
+        if (cause.Type != RelationCauseType.Debug && Fixed(world, relations, a, b)) return;
+
         var (before, after) = relations.Add(a, b, delta);
         if (before == after) return;
 
@@ -64,6 +69,8 @@ public static class PlayerRelations
     /// </summary>
     public static void DeclareWar(World world, FactionRelations relations, int a, int b, CharacterId speaker)
     {
+        if (Fixed(world, relations, a, b)) return;
+
         var (before, after, started) = relations.DeclareWar(a, b);
         if (started)
         {
@@ -82,12 +89,21 @@ public static class PlayerRelations
     /// </summary>
     public static void EndWar(World world, FactionRelations relations, int a, int b, CharacterId speaker)
     {
+        if (Fixed(world, relations, a, b)) return;
+
         bool atWar = relations.AtWar(a, b);
         var (before, after) = relations.EndWar(a, b);
         if (before != after) Posted(world, relations, a, b, before, after);
         if (atWar || before != after) Observed(world, relations, a, b, before, after, new(RelationCauseType.WarEnded, speaker));
         if (before != after) Logged(world, relations, a, b, before, after, "war ended (dialogue)");
     }
+
+    /// <summary>
+    /// Whether the relation of <paramref name="a"/> and <paramref name="b"/> is held as it is: the server's fixed NPC relations
+    /// (<see cref="World.FixedNpcRelations"/>) and neither faction a human's (the player's or a clan).
+    /// </summary>
+    static bool Fixed(World world, FactionRelations relations, int a, int b) =>
+        world.FixedNpcRelations && !relations.IsHuman(a) && !relations.IsHuman(b);
 
     /// <summary>
     /// The event log's line of a relation change (<see cref="EventLog"/>): faction <paramref name="a"/>'s relation with <paramref name="b"/>, before

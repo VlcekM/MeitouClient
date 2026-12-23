@@ -8,7 +8,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// The server side of replication (docs/replication.md "Transport and fan-out"): clients connect through an <see cref="IListener"/>, are seated, send
 /// commands and where they look, and get the world's state in frames. The host calls <see cref="Frame"/> once per loop frame on the thread that runs
 /// the world's ticks, after the ticks: it takes what the clients sent (commands into the world's queue, views into the seats), seats new clients,
-/// and, once in <see cref="ServerScaling.SendTicks"/> ticks, encodes the publish and fans the clients' frames out on worker threads. A disconnect
+/// and, <see cref="ServerScaling.SendRate"/> times a second, encodes the publish and fans the clients' frames out on worker threads. A disconnect
 /// leaves the seat (the offline sleepers look after it, docs/simulation.md "Server scaling").
 /// </summary>
 public sealed class ReplicationHub : IDisposable
@@ -61,6 +61,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubChat _chat;
 
     /// <summary>
+    /// The proximity voice relay.
+    /// </summary>
+    readonly HubVoice _voice;
+
+    /// <summary>
     /// Optional dedicated operator feed of accepted messages on the tick thread.
     /// </summary>
     internal Action<ChatLine>? Published
@@ -77,6 +82,12 @@ public sealed class ReplicationHub : IDisposable
     /// What is sent to the clients.
     /// </summary>
     readonly HubSender _sender;
+
+    /// <summary>
+    /// The threads a send is encoded and fanned out on. Not the thread pool: its threads share the E-cores with the navmesh builds, the path
+    /// searches and the gate labelling, where the encode took over twice as long and every tenth send was skipped.
+    /// </summary>
+    readonly ThreadScheduler _sendThreads;
 
     /// <summary>
     /// The world the clients are seated in.
@@ -99,12 +110,16 @@ public sealed class ReplicationHub : IDisposable
         Stats = new HubStats();
         var allowlist = new HubAllowlist(_settings.AllowlistFile);
         _moderation = new HubModeration(_settings, _replies);
+        var rules = new HubRules(_settings.RulesFile, _replies, _moderation);
         _host = new HubHost(_settings, _replies, allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
         _chat = new HubChat(_settings, _moderation);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat);
-        _joiner = new SeatJoiner(_settings, _replies);
-        _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
+        _voice = new HubVoice(_settings, _moderation, _chat);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, rules, _chat, _voice);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules);
+        int threads = Math.Max(1, Math.Max(_settings.EncodeThreads, _settings.FanOutThreads));
+        _sendThreads = new ThreadScheduler("meitou-send", threads, Platform.LinuxAffinity.PinCurrentToSend);
+        _sender = new HubSender(Stats, new FanOut(_settings, Stats, _sendThreads), _sendThreads, _settings);
     }
 
     /// <summary>
@@ -146,13 +161,15 @@ public sealed class ReplicationHub : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _sender.Settle();
+        _sender.Dispose();
+        _sendThreads.Dispose();
         _listener.Dispose();
         foreach (var client in _clients) client.Connection.Dispose();
 
         _clients.Clear();
         _replies.Dispose();
         _chat.Dispose();
+        _voice.Dispose();
     }
 
     #endregion
@@ -174,13 +191,15 @@ public sealed class ReplicationHub : IDisposable
         EnsureCollector(world);
         _inbound.Accept(_listener, _clients);
         _inbound.Receive(world, _clients);
-        _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
+        _host.AnswerEndedSaves();
+        int sendRate = Math.Max(1, server.SendRate);
+        _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
-        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(world, _clients, line);
+        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
 
-        _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));
+        _sender.Publish(world, _clients, sendRate);
         ReadRates();
     }
 
@@ -227,10 +246,16 @@ public sealed class ReplicationHub : IDisposable
     /// </summary>
     public HostResult Announce(string text)
     {
-        if (_world is not { } world) return HostResult.Busy;
+        if (_world is null) return HostResult.Busy;
 
-        return _chat.Announce(world, _clients, text) ? HostResult.Ok : HostResult.BadText;
+        return _chat.Announce(_clients, text) ? HostResult.Ok : HostResult.BadText;
     }
+
+    /// <summary>
+    /// Tells the hosted game's player alone <paramref name="text"/> in the chat, as the server (what a server has to say of itself: its public
+    /// listing), on the tick thread. False while no host is seated to read it.
+    /// </summary>
+    public bool TellHost(string text) => _chat.TellHost(_clients, text);
 
     /// <summary>
     /// The players' list the host and the admins are shown (empty before the first frame).
@@ -257,6 +282,11 @@ public sealed class ReplicationHub : IDisposable
     /// The bans in force, the newest first.
     /// </summary>
     public IReadOnlyList<HostBan> Bans => _moderation.Bans();
+
+    /// <summary>
+    /// Every warning, the newest first.
+    /// </summary>
+    public IReadOnlyList<HostWarning> Warnings => _moderation.Warnings();
 
     /// <summary>
     /// Whether the identity <paramref name="playerId"/> is muted in the chat.

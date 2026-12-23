@@ -48,12 +48,19 @@ public sealed class AnimationLengths
     (GameDatabase Db, Func<string, string?> Find)? _linking;
 
     /// <summary>
+    /// Per-sex base humanoid skeleton tables (<c>male_skeleton.skeleton</c> and <c>female_skeleton.skeleton</c>), so a person gets its own
+    /// skeleton's clip lengths where male and female lengths differ (<c>guard5</c>, <c>stance3</c>, <c>ma 2strike</c>, <c>badpunch</c>).
+    /// </summary>
+    AnimationLengths? _maleBase, _femaleBase;
+
+    /// <summary>
     /// A table with no clips.
     /// </summary>
     public static readonly AnimationLengths Empty = new();
 
     /// <summary>
-    /// The clips of every <c>*_skeleton.skeleton</c> under <c>data/character/meshes</c> (the first file to name a clip wins); with
+    /// The clips of every <c>*_skeleton.skeleton</c> under <c>data/character/meshes</c> (each resolved by bare name through <paramref name="find"/>
+    /// first so mod-replaced base skeletons win, as <see cref="CharacterRigs"/> loads them; the first file to name a clip wins); with
     /// <paramref name="db"/> also the clips of the skeleton each ANIMAL_CHARACTER's race's body mesh links (<see cref="For"/>), read in
     /// parallel, one table per skeleton file. With <paramref name="find"/> (a bare file name to its full path, as the game's resource groups find it)
     /// the clips of the ANIMATION_FILE skeletons follow, in link order (<see cref="AnimationFiles"/>), for the clips no base skeleton has; a person
@@ -62,10 +69,38 @@ public sealed class AnimationLengths
     public static AnimationLengths Load(string installRoot, GameDatabase? db = null, Func<string, string?>? find = null)
     {
         var result = new AnimationLengths();
-        foreach (var file in BaseSkeletons(installRoot)) result.AddSkeleton(file);
+        foreach (var file in BaseSkeletons(installRoot))
+        {
+            string baseName = Path.GetFileName(file);
+            string resolved = find?.Invoke(baseName) is { } found && File.Exists(found) ? found : file;
+            result.AddBaseSkeleton(resolved, baseName);
+        }
         if (db is not null && find is not null) result.LoadLinked(db, find);
         if (db is not null) result.LoadAnimals(installRoot, db, find);
         return result;
+    }
+
+    /// <summary>
+    /// Reads one base humanoid skeleton into the shared table and keeps separate tables for <c>male_skeleton.skeleton</c> and
+    /// <c>female_skeleton.skeleton</c>.
+    /// </summary>
+    void AddBaseSkeleton(string file, string baseName)
+    {
+        if (TryRead(file) is not { } skeleton) return;
+
+        AddSkeleton(skeleton);
+        if (baseName.Equals("male_skeleton.skeleton", StringComparison.OrdinalIgnoreCase))
+        {
+            var table = new AnimationLengths();
+            table.AddSkeleton(skeleton);
+            _maleBase = table;
+        }
+        else if (baseName.Equals("female_skeleton.skeleton", StringComparison.OrdinalIgnoreCase))
+        {
+            var table = new AnimationLengths();
+            table.AddSkeleton(skeleton);
+            _femaleBase = table;
+        }
     }
 
     /// <summary>
@@ -174,7 +209,8 @@ public sealed class AnimationLengths
     void LoadAnimals(string installRoot, GameDatabase db, Func<string, string?>? find)
     {
         var races = db.OfType(FcsRecordType.AnimalCharacter)
-            .Select(a => CharacterAppearance.AnimalRaceId(a) is { } id ? db.Find(id) : null)
+            .SelectMany(a => a.GetReferences("race"))
+            .Select(r => db.Find(r.TargetStringId))
             .OfType<GameRecord>().Where(r => r.Type == FcsRecordType.Race).DistinctBy(r => r.StringId).ToList();
         var keyOf = new System.Collections.Concurrent.ConcurrentDictionary<string, (string File, string[] Linked)?>(StringComparer.Ordinal);
         Parallel.ForEach(races, race =>
@@ -199,20 +235,22 @@ public sealed class AnimationLengths
     }
 
     /// <summary>
-    /// The skeleton file a mesh (an FCS path) links: beside the mesh, else the first file of that name under <c>data</c>; null when either
-    /// is missing.
+    /// The skeleton file a mesh (an FCS path) links: mesh and skeleton are each resolved by bare name through <paramref name="find"/> first so
+    /// mod-replaced animal meshes and skeletons win, falling back to the install path, beside the mesh, and the first file of that name under
+    /// <c>data</c>; null when either is missing.
     /// </summary>
     static string? SkeletonFile(string installRoot, string fcsMesh, Func<string, string?>? find)
     {
         if (fcsMesh.Length == 0) return null;
         string relative = fcsMesh.Replace('\\', Path.DirectorySeparatorChar).TrimStart('.', Path.DirectorySeparatorChar);
-        var mesh = GameFiles.Resolve(Path.Combine(installRoot, relative));
+        var mesh = find?.Invoke(AnimationFiles.BareName(fcsMesh)) is { } found && File.Exists(found)
+            ? found
+            : GameFiles.Resolve(Path.Combine(installRoot, relative));
         try
         {
-            // a mod's mesh away from its FCS path (a workshop folder)
-            if (!File.Exists(mesh) && find?.Invoke(AnimationFiles.BareName(fcsMesh)) is { } found) mesh = found;
             if (!File.Exists(mesh)) return null;
             if (OgreMeshReader.ReadFile(mesh).SkeletonName is not { Length: > 0 } name) return null;
+            if (find?.Invoke(AnimationFiles.BareName(name)) is { } foundSkeleton && File.Exists(foundSkeleton)) return foundSkeleton;
             var beside = GameFiles.Resolve(Path.Combine(Path.GetDirectoryName(mesh)!, name));
             if (File.Exists(beside)) return beside;
             return Directory.EnumerateFiles(Path.Combine(installRoot, "data"), Path.GetFileName(name), SearchOption.AllDirectories)
@@ -239,36 +277,41 @@ public sealed class AnimationLengths
     /// </summary>
     public AnimationLengths ForPerson(CharacterAppearance? look)
     {
-        if (look is null || _linking is null) return this;
+        if (look is null || _linking is null && _maleBase is null && _femaleBase is null) return this;
 
         var key = (look.Race.StringId, (look.Character ?? look.Animal)?.StringId, look.Female);
         return _people.GetOrAdd(key, static (_, s) => s.Self.Linking(s.Look), (Self: this, Look: look));
     }
 
     /// <summary>
-    /// The table of a body linking <paramref name="look"/>'s animation files: their clips in link order, then this table's; this table when none of
-    /// them was read.
+    /// The table of a body linking <paramref name="look"/>'s animation files: their clips in link order, then its sex's base skeleton, then this
+    /// table's; this table when none of them adds anything.
     /// </summary>
     AnimationLengths Linking(CharacterAppearance look)
     {
-        var (db, find) = _linking!.Value;
-        var files = AnimationFiles.Of(db, look.Race, look.Character ?? look.Animal, look.Female);
         var paths = new List<string>();
-        foreach (var file in files)
-            if (find(AnimationFiles.BareName(file)) is { } path && _files.ContainsKey(path)) paths.Add(path);
+        if (_linking is { } link)
+        {
+            var files = AnimationFiles.Of(link.Db, look.Race, look.Character ?? look.Animal, look.Female);
+            foreach (var file in files)
+                if (link.Find(AnimationFiles.BareName(file)) is { } path && _files.ContainsKey(path)) paths.Add(path);
+        }
 
-        if (paths.Count == 0) return this;
+        var sexBase = look.Female ? _femaleBase : _maleBase;
+        if (paths.Count == 0 && sexBase is null) return this;
 
-        return _linkSets.GetOrAdd(string.Join("|", paths), static (_, s) => s.Self.Layered(s.Paths), (Self: this, Paths: paths));
+        string key = (look.Female ? "F|" : "M|") + string.Join("|", paths);
+        return _linkSets.GetOrAdd(key, static (_, s) => s.Self.Layered(s.Paths, s.SexBase), (Self: this, Paths: paths, SexBase: sexBase));
     }
 
     /// <summary>
-    /// A table of the clips of the files at <paramref name="paths"/> (read ones, in link order), then this table's.
+    /// A table of the clips of the files at <paramref name="paths"/> (read ones, in link order), then <paramref name="sexBase"/>, then this table's.
     /// </summary>
-    AnimationLengths Layered(List<string> paths)
+    AnimationLengths Layered(List<string> paths, AnimationLengths? sexBase)
     {
         var result = new AnimationLengths();
         foreach (var path in paths) result.AddTable(_files[path]);
+        if (sexBase is not null) result.AddTable(sexBase);
         result.AddTable(this);
         return result;
     }

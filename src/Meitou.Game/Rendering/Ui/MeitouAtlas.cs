@@ -127,12 +127,12 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion PaperDeckled { get; }
 
     /// <summary>
-    /// Raised forged button skin (<c>Button1Skin</c> normal, <c>612, 766, 118, 45</c>).
+    /// Raised forged button skin (<c>Button1Skin</c> normal, <see cref="MenuArt.ButtonSkin"/>).
     /// </summary>
     public AtlasRegion ButtonRaised { get; }
 
     /// <summary>
-    /// Sunken forged button skin (<c>Button1Skin</c> pushed, <c>741, 766, 118, 45</c>).
+    /// Sunken forged button skin (<c>Button1Skin</c> pushed, <see cref="MenuArt.ButtonSkin"/>).
     /// </summary>
     public AtlasRegion ButtonPressed { get; }
 
@@ -145,6 +145,11 @@ internal sealed class MeitouAtlas : IDisposable
     /// Vanilla disabled inventory grid cell tile (<c>Kenshi_InventorySlotSkin</c>, disabled state).
     /// </summary>
     public AtlasRegion InventorySlotDisabled { get; }
+
+    /// <summary>
+    /// Vanilla biome banner underline (<c>Kenshi_WhiteLine2</c>, <c>429, 300, 291, 8</c>).
+    /// </summary>
+    public AtlasRegion BiomeLine { get; }
 
     /// <summary>
     /// Message banner skin (<c>MessageSkin</c>, <c>761, 251, 170, 70</c>).
@@ -323,6 +328,11 @@ internal sealed class MeitouAtlas : IDisposable
     /// </summary>
     public AtlasRegion PortraitBgHurt { get; }
 
+    /// <summary>
+    /// Vanilla Kenshi being-eaten squad portrait overlay (<c>Kenshi_PortraitImage</c> <c>FrontOverlay/Eaten</c>).
+    /// </summary>
+    public AtlasRegion PortraitEaten { get; }
+
     #endregion
 
     #region Construction
@@ -354,10 +364,11 @@ internal sealed class MeitouAtlas : IDisposable
         Rust = Region(w, h, 1620, 136, 200, 510);
         PaperInner = Region(w, h, 351, 456, 166, 83);
         PaperDeckled = Region(w, h, 344, 449, 180, 96);
-        ButtonRaised = Region(w, h, 612, 766, 118, 45);
-        ButtonPressed = Region(w, h, 741, 766, 118, 45);
+        ButtonRaised = Region(w, h, MenuArt.ButtonSkin(image, pushed: false));
+        ButtonPressed = Region(w, h, MenuArt.ButtonSkin(image, pushed: true));
         InventorySlot = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "normal", default);
         InventorySlotDisabled = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "disabled", default);
+        BiomeLine = SkinBoundsRegion(resources, w, h, "Kenshi_WhiteLine2", "normal", new(429, 300, 291, 8));
         MessageBanner = Region(w, h, 761, 251, 170, 70);
         CloseNormal = Region(w, h, 697, 542, 31, 32);
         CloseHover = Region(w, h, 733, 542, 31, 32);
@@ -407,6 +418,8 @@ internal sealed class MeitouAtlas : IDisposable
         if (!PortraitBgNormal.Valid) PortraitBgNormal = Region(w, h, 456, 335, 60, 60);
         PortraitBgHurt = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "Background", "Hurt");
         if (!PortraitBgHurt.Valid) PortraitBgHurt = Region(w, h, 392, 335, 60, 60);
+        PortraitEaten = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "FrontOverlay", "Eaten");
+        if (!PortraitEaten.Valid) PortraitEaten = Region(w, h, 808, 88, 122, 131);
 
         var ribCrop = BuildRibCageTexture(image, resources, out var ribHoles);
         if (ribCrop is not null)
@@ -445,8 +458,9 @@ internal sealed class MeitouAtlas : IDisposable
         {
             if (resolve("Kenshi_UI.png") is { } path) return TextureLoader.LoadFile(path, allMips: false).Levels[0];
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
         {
+            Console.Error.WriteLine($"ui        Meitou HUD atlas did not load ({e.Message})");
         }
 
         return null;
@@ -477,6 +491,11 @@ internal sealed class MeitouAtlas : IDisposable
         if (atlasW <= 0 || atlasH <= 0 || w <= 0 || h <= 0) return default;
         return new AtlasRegion(new Vector4(x / atlasW, y / atlasH, w / atlasW, h / atlasH), w, h);
     }
+
+    /// <summary>
+    /// The region of the pixel rectangle <paramref name="r"/> in an atlas of <paramref name="atlasW"/> by <paramref name="atlasH"/>.
+    /// </summary>
+    static AtlasRegion Region(float atlasW, float atlasH, UiRect r) => Region(atlasW, atlasH, r.X, r.Y, r.Width, r.Height);
 
     /// <summary>
     /// Fills <see cref="SpeedButtons"/> from the <c>Kenshi_TimeSpeedButton*Skin</c> skins. A skin without a selected state shows the current speed
@@ -522,6 +541,33 @@ internal sealed class MeitouAtlas : IDisposable
                 if (part.States.TryGetValue("normal", out var r) && r.Width > 0 && r.Height > 0)
                     return Region(atlasW, atlasH, r.X, r.Y, r.Width, r.Height);
             }
+        }
+
+        return Region(atlasW, atlasH, fallback.X, fallback.Y, fallback.Width, fallback.Height);
+    }
+
+    /// <summary>
+    /// Reads the union rectangle of all parts of <paramref name="skinName"/> in <paramref name="state"/> (for multi-part strips such as
+    /// <c>Kenshi_WhiteLine2</c>), falling back to <paramref name="fallback"/> when absent.
+    /// </summary>
+    static AtlasRegion SkinBoundsRegion(MyGuiResources resources, float atlasW, float atlasH, string skinName, string state, UiRect fallback)
+    {
+        if (resources.Skins.TryGetValue(skinName, out var skin))
+        {
+            float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+            foreach (var part in skin.Parts)
+            {
+                if (!part.States.TryGetValue(state, out var r) && !part.States.TryGetValue("normal", out r)) continue;
+                if (r.Width <= 0 || r.Height <= 0) continue;
+
+                minX = MathF.Min(minX, r.X);
+                minY = MathF.Min(minY, r.Y);
+                maxX = MathF.Max(maxX, r.X + r.Width);
+                maxY = MathF.Max(maxY, r.Y + r.Height);
+            }
+
+            if (maxX > minX && maxY > minY) return Region(atlasW, atlasH, minX, minY, maxX - minX, maxY - minY);
         }
 
         return Region(atlasW, atlasH, fallback.X, fallback.Y, fallback.Width, fallback.Height);

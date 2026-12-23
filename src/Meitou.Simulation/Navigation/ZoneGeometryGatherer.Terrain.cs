@@ -24,25 +24,16 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Heightmap samples per terrain quad edge.
-    /// </summary>
-    const int TerrainSampleStep = 2;
-
-    /// <summary>
-    /// <paramref name="value"/> rounded down to a multiple of <paramref name="step"/> (towards negative infinity).
-    /// </summary>
-    static int FloorTo(int value, int step) => (int)Math.Floor(value / (double)step) * step;
-
-    /// <summary>
     /// Adds the terrain over the zone and its margin on every second heightmap sample, each quad cut along the same diagonal as the original's; under
-    /// the water the vertices stand on the water surface and the triangles take the water areas by depth.
+    /// the water the vertices stand on the water surface and the triangles take the water areas by depth. <see cref="NavTerrainTriangles"/> reads
+    /// heights off the same triangles (it builds no geometry, so the cut and the water rule are written there too).
     /// </summary>
     void AddTerrain(ZoneGeometry g)
     {
         // Every second sample (36 units), on even samples, as the original's generator (docs/game/pathfinding.md, terrain grid).
-        int step = TerrainSampleStep;
-        int c0 = FloorTo((int)Math.Floor(WorldLayout.ToSample(g.ZoneMin.X - g.Margin, g.ZoneMin.Y - g.Margin).Column), step);
-        int r0 = FloorTo((int)Math.Floor(WorldLayout.ToSample(g.ZoneMin.X - g.Margin, g.ZoneMin.Y - g.Margin).Row), step);
+        int step = NavTerrainTriangles.SampleStep;
+        int c0 = NavTerrainTriangles.FloorTo((int)Math.Floor(WorldLayout.ToSample(g.ZoneMin.X - g.Margin, g.ZoneMin.Y - g.Margin).Column), step);
+        int r0 = NavTerrainTriangles.FloorTo((int)Math.Floor(WorldLayout.ToSample(g.ZoneMin.X - g.Margin, g.ZoneMin.Y - g.Margin).Row), step);
         int c1 = (int)Math.Ceiling(WorldLayout.ToSample(g.ZoneMax.X + g.Margin, g.ZoneMax.Y + g.Margin).Column);
         int r1 = (int)Math.Ceiling(WorldLayout.ToSample(g.ZoneMax.X + g.Margin, g.ZoneMax.Y + g.Margin).Row);
         int cols = (c1 - c0 + step - 1) / step + 1;

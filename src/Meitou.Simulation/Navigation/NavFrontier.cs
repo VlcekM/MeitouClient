@@ -11,6 +11,18 @@ namespace Meitou.Simulation.Navigation;
 public static class NavFrontier
 {
     /// <summary>
+    /// Reused only within synchronous goal queries on this thread. Callers keep the open sides, never the visited set.
+    /// </summary>
+    [ThreadStatic]
+    static HashSet<int>? s_reached;
+
+    /// <summary>
+    /// Pending polygons of this thread's goal flood.
+    /// </summary>
+    [ThreadStatic]
+    static Queue<int>? s_queue;
+
+    /// <summary>
     /// The four sides of a zone, as (dx, dz) steps to the neighbour across each.
     /// </summary>
     static readonly (int Dx, int Dz)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
@@ -27,6 +39,23 @@ public static class NavFrontier
 
             long slotKey = (long)slot << 32;
             AddOpenSides(w, zone, w.Mesh(slot), p => Array.BinarySearch(ground, slotKey | (uint)p) >= 0, open);
+        }
+
+        return open;
+    }
+
+    /// <summary>
+    /// The zones not loaded that the polygons of <paramref name="ground"/> (sorted <see cref="NavKeyRange"/> runs) border.
+    /// </summary>
+    internal static HashSet<ZoneCoordinate> OfGround(NavWorld w, NavKeyRange[] ground)
+    {
+        var open = new HashSet<ZoneCoordinate>();
+        foreach (var zone in w.Zones)
+        {
+            if (!w.TryGetSlot(zone, out int slot)) continue;
+
+            long slotKey = (long)slot << 32;
+            AddOpenSides(w, zone, w.Mesh(slot), p => NavKeyRange.Contains(ground, slotKey | (uint)p), open);
         }
 
         return open;
@@ -51,15 +80,85 @@ public static class NavFrontier
     }
 
     /// <summary>
+    /// Whether the ground <paramref name="start"/> lies on goes on into a zone that is not loaded: its kept walkable polygons, followed through their
+    /// edges, their links and the links across the loaded zones' borders (water and doors too, whatever a door's state), reach an unlinked edge on a
+    /// border line whose neighbour is not loaded. False on ground closed inside the loaded zones, which no way leaves: a pocket among rock arches
+    /// (the original's tiles have them too) or a roof. <paramref name="known"/> holds the answer for every polygon walked
+    /// (by <see cref="NavRef.Key"/>, valid for <paramref name="w"/> only), so a search asking about many polygons walks each piece of ground once;
+    /// the walk stops at the first open edge.
+    /// </summary>
+    internal static bool LeadsOut(NavWorld w, NavRef start, Dictionary<long, bool> known)
+    {
+        if (known.TryGetValue(start.Key, out bool answer)) return answer;
+
+        var walked = new List<NavRef> { start };
+        var seen = new HashSet<long> { start.Key };
+        bool leads = false;
+        for (int i = 0; i < walked.Count && !leads; i++)
+        {
+            var at = walked[i];
+            var mesh = w.Mesh(at.Zone);
+            leads = (known.TryGetValue(at.Key, out bool was) && was) || OpensOut(w, mesh, at.Polygon);
+            var edges = mesh.EdgesOf(at.Polygon);
+            while (edges.Next(out _, out int q)) Walk(walked, seen, mesh, new NavRef(at.Zone, q));
+
+            foreach (var link in w.LinksOf(at))
+                Walk(walked, seen, w.Mesh(link.To.Zone), link.To);
+        }
+
+        foreach (var at in walked) known[at.Key] = leads;
+        return leads;
+    }
+
+    /// <summary>
+    /// Queues <paramref name="to"/> for <see cref="LeadsOut"/> when it is kept, walkable (no <see cref="NavArea.Null"/> ground: paths never cross
+    /// it) and not yet seen.
+    /// </summary>
+    static void Walk(List<NavRef> walked, HashSet<long> seen, ZoneNavMesh mesh, NavRef to)
+    {
+        if (mesh.Kept[to.Polygon] && NavArea.IsWalkable(mesh.Areas[to.Polygon]) && seen.Add(to.Key)) walked.Add(to);
+    }
+
+    /// <summary>
+    /// Whether an unlinked edge of <paramref name="polygon"/> lies on a border line of its zone whose neighbour is not loaded.
+    /// </summary>
+    static bool OpensOut(NavWorld w, ZoneNavMesh mesh, int polygon)
+    {
+        var nb = mesh.Neighbours[polygon];
+        for (int k = 0; k < nb.Length; k++)
+        {
+            if (nb[k] >= 0 || mesh.HasLink(polygon, k)) continue;
+
+            foreach (var (dx, dz) in Sides)
+            {
+                if (mesh.OnBorderLine(polygon, k, dx, dz) && !w.Contains(new ZoneCoordinate(mesh.ZoneX + dx, mesh.ZoneZ + dz))) return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The kept polygons of <paramref name="mesh"/> that <paramref name="start"/> reaches through its edges and links.
     /// </summary>
     static HashSet<int> Flood(ZoneNavMesh mesh, int start)
     {
-        var reached = new HashSet<int> { start };
-        var queue = new Queue<int>([start]);
+        var reached = s_reached ??= [];
+        reached.Clear();
+        reached.Add(start);
+
+        var queue = s_queue ??= new Queue<int>();
+        queue.Clear();
+        queue.Enqueue(start);
         while (queue.TryDequeue(out int p))
-            foreach (int q in mesh.NeighboursOf(p))
+        {
+            var edges = mesh.EdgesOf(p);
+            while (edges.Next(out _, out int q))
+            {
                 if (mesh.Kept[q] && reached.Add(q)) queue.Enqueue(q);
+            }
+        }
+
         return reached;
     }
 

@@ -38,7 +38,14 @@ public sealed unsafe partial class PostProcess
         /// <summary>
         /// Compiles the gather, reading the surface target for its normals when <paramref name="surface"/>, and looks up its slots.
         /// </summary>
-        public GtaoGatherPass(GpuContext gpu, bool surface) : base(gpu, GtaoShaders.Gather(surface), "post gtao")
+        public GtaoGatherPass(GpuContext gpu, bool surface) : this(gpu, GtaoShaders.Gather(surface), "post gtao")
+        {
+        }
+
+        /// <summary>
+        /// Compiles <paramref name="source"/>, a program with the gather's declarations (the blur's guide), and looks up its slots.
+        /// </summary>
+        public GtaoGatherPass(GpuContext gpu, string source, string name) : base(gpu, source, name)
         {
             (Packed, Surface) = (P.Sampler("uPacked"), P.Sampler("uSurface"));
             Levels = P.Uniform("uLevels");
@@ -54,9 +61,9 @@ public sealed unsafe partial class PostProcess
     sealed class GtaoPackPass : FullscreenProgram
     {
         /// <summary>
-        /// The scene depth and colour (its alpha marks characters).
+        /// The scene depth, colour (its alpha marks characters), and optional surface target (fillet bit).
         /// </summary>
-        public readonly SamplerSlot Depth, Scene;
+        public readonly SamplerSlot Depth, Scene, Surface;
 
         /// <summary>
         /// The scene depth's planes.
@@ -66,8 +73,8 @@ public sealed unsafe partial class PostProcess
         /// <summary>
         /// Compiles the pack and looks up its slots.
         /// </summary>
-        public GtaoPackPass(GpuContext gpu) : base(gpu, GtaoShaders.Pack, "post gtao pack") =>
-            (Depth, Scene, NearFar) = (P.Sampler("uDepth"), P.Sampler("uScene"), P.Uniform("uNearFar"));
+        public GtaoPackPass(GpuContext gpu, bool surface) : base(gpu, GtaoShaders.Pack(surface), "post gtao pack") =>
+            (Depth, Scene, Surface, NearFar) = (P.Sampler("uDepth"), P.Sampler("uScene"), P.Sampler("uSurface"), P.Uniform("uNearFar"));
     }
 
     /// <summary>
@@ -93,14 +100,39 @@ public sealed unsafe partial class PostProcess
     }
 
     /// <summary>
+    /// One direction of the occlusion's blur (<see cref="GtaoShaders.Blur"/>).
+    /// </summary>
+    sealed class GtaoBlurPass : FullscreenProgram
+    {
+        /// <summary>
+        /// The occlusion to blur, its guide and the characters' mask.
+        /// </summary>
+        public readonly SamplerSlot Ao, Guide, Mask;
+
+        /// <summary>
+        /// One tap's step and how much occlusion the characters keep.
+        /// </summary>
+        public readonly UniformHandle Step, CharacterAo;
+
+        /// <summary>
+        /// Compiles the blur and looks up its slots.
+        /// </summary>
+        public GtaoBlurPass(GpuContext gpu) : base(gpu, GtaoShaders.Blur, "post gtao blur")
+        {
+            (Ao, Guide, Mask) = (P.Sampler("uAo"), P.Sampler("uGuide"), P.Sampler("uMask"));
+            (Step, CharacterAo) = (P.Uniform("uStep"), P.Uniform("uCharacterAo"));
+        }
+    }
+
+    /// <summary>
     /// The occlusion onto the scene (<see cref="GtaoShaders.Apply"/>).
     /// </summary>
     sealed class GtaoApplyPass : FullscreenProgram
     {
         /// <summary>
-        /// The blurred occlusion, the scene depth and the GI resolve's surface target.
+        /// The blurred occlusion and the scene depth.
         /// </summary>
-        public readonly SamplerSlot Ao, Depth, Surface;
+        public readonly SamplerSlot Ao, Depth;
 
         /// <summary>
         /// The render size, the occlusion's size, the depth's planes and the contrast curve.
@@ -108,14 +140,48 @@ public sealed unsafe partial class PostProcess
         public readonly UniformHandle Size, AoSize, NearFar, Curve;
 
         /// <summary>
-        /// Compiles the apply, reading the surface target for its albedo when <paramref name="surface"/>, and looks up its slots.
+        /// Compiles the apply and looks up its slots.
         /// </summary>
-        public GtaoApplyPass(GpuContext gpu, bool surface) : base(gpu, GtaoShaders.Apply(surface), "post gtao apply")
+        public GtaoApplyPass(GpuContext gpu) : base(gpu, GtaoShaders.Apply, "post gtao apply")
         {
-            (Ao, Depth, Surface) = (P.Sampler("uAo"), P.Sampler("uDepth"), P.Sampler("uSurface"));
+            (Ao, Depth) = (P.Sampler("uAo"), P.Sampler("uDepth"));
             (Size, AoSize, NearFar, Curve) = (P.Uniform("uSize"), P.Uniform("uAoSize"), P.Uniform("uNearFar"), P.Uniform("uCurve"));
         }
     }
+
+    /// <summary>
+    /// Single-pass GTAO apply keeping the traced sun out of the occlusion (<see cref="GtaoShaders.ApplyTracedSun"/>).
+    /// </summary>
+    sealed class GtaoApplyTracedPass : GiPass
+    {
+        /// <summary>
+        /// The blurred occlusion, the sun term and the filtered sun mask.
+        /// </summary>
+        public readonly SamplerSlot Ao, Term, Mask;
+
+        /// <summary>
+        /// The occlusion's size and the contrast curve.
+        /// </summary>
+        public readonly UniformHandle AoSize, Curve;
+
+        /// <summary>
+        /// Compiles the fused apply and looks up its slots.
+        /// </summary>
+        public GtaoApplyTracedPass(GpuContext gpu) : base(gpu, GtaoShaders.ApplyTracedSun, "post gtao apply traced")
+        {
+            (Ao, Term, Mask) = (P.Sampler("uAo"), P.Sampler("uTerm"), P.Sampler("uMask"));
+            (AoSize, Curve) = (P.Uniform("uAoSize"), P.Uniform("uCurve"));
+        }
+    }
+
+    /// <summary>
+    /// Hardware blend for <see cref="GtaoShaders.ApplyTracedSun"/>: <c>sun * (1 - v) + scene * v = (scene - sun) * v + sun</c> over RGB only.
+    /// </summary>
+    static readonly DrawState AoKeepSunState = PassState with
+    {
+        Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.SrcAlpha),
+        ColourMask = DrawState.Rgb,
+    };
 
     #endregion
 
@@ -137,9 +203,9 @@ public sealed unsafe partial class PostProcess
     GtaoDepthLevelPass? _gtaoDepthLevel;
 
     /// <summary>
-    /// The pack, made when first used.
+    /// The packs, each made when first used: [0] without the surface target, [1] with it.
     /// </summary>
-    GtaoPackPass? _gtaoPack;
+    readonly GtaoPackPass?[] _gtaoPack = new GtaoPackPass?[2];
 
     /// <summary>
     /// The gather's depth at the render size (<see cref="GtaoShaders.Pack"/>).
@@ -147,14 +213,29 @@ public sealed unsafe partial class PostProcess
     Target2D? _gtaoPacked;
 
     /// <summary>
-    /// The gathers, each made when first used: [0] without the surface target, [1] with it.
+    /// The gathers (writing both the occlusion and the blur's guide), each made when first used: [0] without the surface target, [1] with it.
     /// </summary>
     readonly GtaoGatherPass?[] _gtaoGather = new GtaoGatherPass?[2];
 
     /// <summary>
-    /// The applies, each made when first used: [0] without the surface target, [1] with it.
+    /// The blur, made when first used.
     /// </summary>
-    readonly GtaoApplyPass?[] _gtaoApply = new GtaoApplyPass?[2];
+    GtaoBlurPass? _gtaoBlur;
+
+    /// <summary>
+    /// The blur's guide at the occlusion's size: each texel's normal and view depth, written alongside the gather.
+    /// </summary>
+    Target2D? _gtaoGuideTarget;
+
+    /// <summary>
+    /// The apply, made when first used.
+    /// </summary>
+    GtaoApplyPass? _gtaoApply;
+
+    /// <summary>
+    /// The fused traced-sun apply, made when first used.
+    /// </summary>
+    GtaoApplyTracedPass? _gtaoApplyTraced;
 
     /// <summary>
     /// The gather's far taps read coarser levels of its depth (docs/render-post.md "GTAO"; <c>MEITOU_GTAO_LEVELS=0</c>: every tap reads the pixels,
@@ -202,11 +283,37 @@ public sealed unsafe partial class PostProcess
         if (!_haveScene || _sceneColour is null || _occlusion.A is null) return;
 
         RunGtao();
-        DrawGtaoApply();
+        if (_tracedSunRan && _tracedTerm is not null && _tracedMask is not null && _giAlbedo is not null)
+        {
+            DrawGtaoApplyTraced();
+        }
+        else
+        {
+            KeepSunOutOfOcclusion(GiSubtractState);
+            DrawGtaoApply();
+            KeepSunOutOfOcclusion(GiAddState);
+        }
         Stamp("ssao");
         CloseSegment();
         _aoApplied = true;
     }
+
+    /// <summary>
+    /// The sun written apart this frame drawn over the scene with <paramref name="state"/>: taken off before the occlusion's multiply and put back
+    /// after it, so GTAO darkens the ambient, bounced and lamp light and not the sun, as KenshiNative's occlusion (docs/render-post.md "GTAO"). The
+    /// traced sun's pass or the contact shadows' sun draws the same light it added; nothing where the sun stayed in the colour (no GI resolve).
+    /// </summary>
+    void KeepSunOutOfOcclusion(DrawState state)
+    {
+        if (_tracedSunRan) DrawTracedSun(state);
+        else if (_contactSunRan) DrawContactSun(state);
+    }
+
+    /// <summary>
+    /// GTAO keeps the sun out of its occlusion: the sun is written apart for it whenever the GI resolve runs (<see cref="ContactSun"/>), as for the
+    /// contact shadows.
+    /// </summary>
+    internal bool OcclusionWantsSunApart => GtaoOn;
 
     /// <summary>
     /// The occlusion into <see cref="AmbientOcclusion.B"/>, as <see cref="RunSsao"/> leaves it: the mask, the gather, the blur.
@@ -229,9 +336,28 @@ public sealed unsafe partial class PostProcess
     void DisposeGtao()
     {
         foreach (var p in _gtaoGather) p?.P.Dispose();
-        foreach (var p in _gtaoApply) p?.P.Dispose();
-        _gtaoPack?.P.Dispose();
+        _gtaoBlur?.P.Dispose();
+        _gtaoApply?.P.Dispose();
+        _gtaoApplyTraced?.P.Dispose();
+        foreach (var p in _gtaoPack) p?.P.Dispose();
         _gtaoDepthLevel?.P.Dispose();
+    }
+
+    /// <summary>
+    /// Single-pass GTAO apply keeping the traced sun out of the occlusion.
+    /// </summary>
+    void DrawGtaoApplyTraced()
+    {
+        var p = _gtaoApplyTraced ??= new GtaoApplyTracedPass(Gpu);
+        SetGiView(p);
+        Bind(p.P, p.Ao, _occlusion.B);
+        Bind(p.P, p.Term, _tracedTerm);
+        Bind(p.P, p.Mask, _tracedMask);
+        p.P.Set(p.AoSize, (float)_occlusion.B!.Width, (float)_occlusion.B.Height);
+        float shift = _occlusion.B.Width < _width ? 0.25f : 0f;
+        p.P.Set(p.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift);
+        p.P.ApplyGlobals();   // the haze's uniforms, through the frame globals
+        Draw(p.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, AoKeepSunState);
     }
 
     /// <summary>
@@ -239,11 +365,9 @@ public sealed unsafe partial class PostProcess
     /// </summary>
     void DrawGtaoApply()
     {
-        bool surface = SurfaceReady;
-        var p = _gtaoApply[surface ? 1 : 0] ??= new GtaoApplyPass(Gpu, surface);
+        var p = _gtaoApply ??= new GtaoApplyPass(Gpu);
         Bind(p.P, p.Ao, _occlusion.B);
         Bind(p.P, p.Depth, _sceneDepth);
-        if (surface) Bind(p.P, p.Surface, _giAlbedo);
 
         p.P.Set(p.Size, (float)_width, (float)_height);
         p.P.Set(p.AoSize, (float)_occlusion.B!.Width, (float)_occlusion.B.Height);
@@ -251,7 +375,7 @@ public sealed unsafe partial class PostProcess
 
         // A half-size texel's gather read the depth texel past its centre (GtaoShaders.GatherMain's floor): a quarter of that texel.
         float shift = _occlusion.B.Width < _width ? 0.25f : 0f;
-        p.P.Set(p.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, PostOptions.GtaoAlbedo, shift);
+        p.P.Set(p.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift);
         Draw(p.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, AoMultiplyState);
     }
 
@@ -270,9 +394,11 @@ public sealed unsafe partial class PostProcess
 
         Gpu.BeginTransientPhase(TransientPhase.FogAndAo);
 
-        var pack = _gtaoPack ??= new GtaoPackPass(Gpu);
+        bool surface = SurfaceReady;
+        var pack = _gtaoPack[surface ? 1 : 0] ??= new GtaoPackPass(Gpu, surface);
         Bind(pack.P, pack.Depth, _sceneDepth);
         Bind(pack.P, pack.Scene, _sceneColour);
+        if (surface) Bind(pack.P, pack.Surface, _giAlbedo);
         pack.P.Set(pack.NearFar, _nearPlane, _farPlane);
         Draw(pack.P, _gtaoPacked);
     }
@@ -299,6 +425,8 @@ public sealed unsafe partial class PostProcess
     /// </summary>
     void GtaoGather(bool characters)
     {
+        var ao = _occlusion.A!;
+        EnsureGtaoGuide(ao.Width, ao.Height);
         bool surface = SurfaceReady;
         var g = _gtaoGather[surface ? 1 : 0] ??= new GtaoGatherPass(Gpu, surface);
         Bind(g.P, g.Packed, _gtaoPacked);
@@ -309,7 +437,7 @@ public sealed unsafe partial class PostProcess
         SetGtaoView(g);
         SetGtaoMarch(g);
         g.P.ApplyGlobals();   // the atmosphere's and the fog volumes' uniforms, through the frame globals
-        Draw(g.P, _occlusion.A!);
+        DrawBoth(g.P, ao, _gtaoGuideTarget!);
     }
 
     /// <summary>
@@ -348,31 +476,47 @@ public sealed unsafe partial class PostProcess
     /// The gather's reach as the gather and the depth filter read it: the radius in world units, the most and the least pixels, the full-weight share.
     /// </summary>
     void SetGtaoReach(LegacyProgram program, UniformHandle reach) =>
-        program.Set(reach, PostOptions.GtaoRadius, PostOptions.GtaoMaxPixels * _height, PostOptions.GtaoMinPixels * _height, PostOptions.GtaoFalloff);
+        program.Set(reach, PostOptions.GtaoReach(_height, Options.GtaoFullSize));
 
     /// <summary>
-    /// The SSAO's blur over the gather; the second pass takes the occlusion off the characters' pixels. Leaves the result in <see cref="AmbientOcclusion.B"/>.
+    /// KenshiNative's blur over the gather (<see cref="GtaoShaders.Blur"/>) after its guide; the second pass takes the occlusion off the characters'
+    /// pixels. Leaves the result in <see cref="AmbientOcclusion.B"/>.
     /// </summary>
     void GtaoBlur(bool characters)
     {
         var a = _occlusion.A!;
         var b = _occlusion.B!;
-        var bl = _occlusion.Blur;
+        var bl = _gtaoBlur ??= new GtaoBlurPass(Gpu);
+        float spacing = PostOptions.GtaoBlurSpacing(Options.GtaoFullSize);
+        Bind(bl.P, bl.Guide, _gtaoGuideTarget);
 
         Bind(bl.P, bl.Ao, a);
         Bind(bl.P, bl.Mask, null);
-        bl.P.Set(bl.Step, 1f / a.Width, 0f);
+        bl.P.Set(bl.Step, spacing / a.Width, 0f);
         bl.P.Set(bl.CharacterAo, 1f);
         Draw(bl.P, b);
 
         Bind(bl.P, bl.Ao, b);
         Bind(bl.P, bl.Mask, characters ? _sceneColour : null);
-        bl.P.Set(bl.Step, 0f, 1f / a.Height);
+        bl.P.Set(bl.Step, 0f, spacing / a.Height);
         bl.P.Set(bl.CharacterAo, characters ? PostOptions.SsaoCharacterStrength : 1f);
         Draw(bl.P, a);
         if (AmbientOcclusion.Stamps) Stamp("gtao blur");
 
         (_occlusion.A, _occlusion.B) = (_occlusion.B, _occlusion.A);
+    }
+
+    /// <summary>
+    /// Ensures the blur's guide target at the occlusion's size <paramref name="w"/> x <paramref name="h"/>, written alongside the gather.
+    /// </summary>
+    void EnsureGtaoGuide(int w, int h)
+    {
+        if (_gtaoGuideTarget is not null && _gtaoGuideTarget.Width == w && _gtaoGuideTarget.Height == h) return;
+
+        _gtaoGuideTarget?.Texture.Dispose();   // released after the frames in flight
+        using var batch = Gpu.Uploads.Begin();
+        _gtaoGuideTarget = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gtao guide",
+            transient: TransientLifetime.Single(TransientPhase.FogAndAo));
     }
 
     #endregion

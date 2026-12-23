@@ -36,9 +36,13 @@ textures stay local, and resizable BAR is not used for uploads. **Observed** in 
 PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). Before it makes one it writes a `pipeline` line to
 log.txt (name, program, model, target formats, samples, vertex inputs, topology, blend and raster state; `compute` for a compute one): a driver
 that faults in the call ends the game with nothing thrown, so the last line names the pipeline (#2142). A renderer with a fallback guards its
-program (`IGpuContext.GuardPipelines`, `PipelineFaultGuard`): while one of its pipelines is made, `pipeline-making.txt` in the data folder names
-the device, driver and program; the next start that finds it logs it, records the program as faulted for that device and driver in
-`pipeline-faults.txt` (a made one is recorded as made, once) and the renderer does without it. Deleting `pipeline-faults.txt` tries again; a
+program, or a pipeline by its name when its program is shared (`IGpuContext.GuardPipelines`, `PipelineFaultGuard`): while one is made,
+`pipeline-making.txt` in the data folder holds a line (device, driver, name) per guarded pipeline in flight (they are made on several threads);
+the next start that finds it logs each, records them as faulted for that device and driver in `pipeline-faults.txt` (a made one is recorded as
+made, once) and the renderer does without them (`SkyRenderer` falls back to the simple sky; `WorldObjectRenderer` falls back to `objects lean` /
+`objects solid lean`, dithers see-through items in the opaque pass, and turns off building mip feedback; `CharacterRenderer` dithers its
+see-through items when `characters see-through` faulted, #2596). Foliage mesh colour variants and debris switch independently to
+[lean lighting](render-objects.md#lean-lighting) after a fault, keeping geometry, cut-outs and texture feedback. Deleting `pipeline-faults.txt` tries again; a
 new driver version starts clean. Only the game's device guards (tests' devices do not); Metal guards nothing (every program counts as
 made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
@@ -47,12 +51,14 @@ Lost device: submissions, fence waits, acquire and present go through `VulkanDev
 before the call throws (`vulkan    device lost at ...`: frames, video memory, then VK_EXT_device_fault's description, fault addresses and vendor
 codes where the device has the extension). `MEITOU_DIAG_FAULT=1` adds what the addresses need to be read: `GpuAddressLog` (the ranges the driver
 reports bound and unbound, VK_EXT_device_address_binding_report, plus the allocator's placement of each image and buffer in its block; the last
-16384 unbound of each are kept; a freed image's line says when and on which thread its release was asked for and which frame's end was to run
-it) and `PassMarkers` (a host-visible word filled when the pre-frame buffer and each native segment begins, another when it ends: per frame
+65536 unbound of each are kept; when no range covers a fault address, it also reports the nearest bound and unbound ranges below and above it
+with their edge placement; a freed image or buffer's line says when and on which thread its release was asked for and which frame's end was to
+run it) and `PassMarkers` (a host-visible word filled when the pre-frame buffer and each native segment begins, another when it ends: per frame
 slot, the pass the GPU began and finished last). A segment's parts can be told apart with `IGpuContext.MarkStep` (the terrain resolve marks its
-relief pass and its shading). For the pass the GPU is inside, the report lists the passes up to it and the images its renderings write, with
-their addresses. A segment begins after a full barrier, so a segment begun and not finished holds the fault; the steps within one have no
-barrier between them, so the step named is where the GPU had got to, not proof that the fault is in it.
+relief pass and its shading; `GiScene` marks its compaction, terrain, object, foliage, grass, character, surfel and top-level steps). For the
+pass the GPU is inside, the report lists the passes up to it and the images its renderings write, with their addresses. A segment begins after a
+full barrier, so a segment begun and not finished holds the fault; the steps within one have no barrier between them, so the step named is where
+the GPU had got to, not proof that the fault is in it.
 
 ## Which GPU
 
@@ -62,11 +68,14 @@ software renderer, then the preferred kind (discrete; `VulkanDeviceOptions.Prefe
 device-local memory. A software renderer is a CPU device or one named llvmpipe, lavapipe, softpipe, SwiftShader or Microsoft Basic Render
 Driver. Ranking by kind first matters: llvmpipe reports one device-local heap the size of system memory (**Verified** Mesa 25 llvmpipe in a
 16 GB container: CPU type, one 15.7 GB device-local heap), so memory alone would put it above an integrated GPU's shared heap. A device that
-fails a requirement (above) is skipped with its reason. A software renderer is still used when nothing else is (CI and cloud runs on llvmpipe).
+fails a requirement (above) is skipped with its reason; the Graphics card list shows it greyed out after the usable ones, not selectable, its
+reason in the row's hint. A software renderer is still used when nothing else is (CI and cloud runs on llvmpipe).
 log.txt names the device in use (`vulkan    <name>, driver <its name and info> (<version>), Vulkan <API version>`), lists
 every device (`gpu       1: <name>, <kind>, <GB> (in use | skipped: <why>)`), why an asked-for card is not in use, and a
 `warning` line on a software renderer; the game then shows the player a notice after every load and new game (`SoftwareRendererNotice`), and the
-launcher's preset detection names it and recommends Low. Metal (macOS) has one GPU and no such choice.
+launcher's preset detection names it and recommends Low. When no device is usable or there is none (`NoUsableGpuException`), the game exits
+with code 1 instead of crashing: log.txt's `error` line names the requirement with the same `gpu` lines, and a run with the splash tells the
+player in a message box to update the graphics driver. Metal (macOS) has one GPU and no such choice.
 The driver's version is `driverVersion` unpacked the vendor's way (`PackedVersion.Driver`): NVIDIA 10, 8, 8 and 6 bits, Intel on Windows 18 and
 14, else a Vulkan version. **Observed**: vulkan.gpuinfo.org's HD Graphics 620 report 50395 (plain unpacking 0.404.2140) gives Intel's
 101.2140, and an RTX 4070 on Linux gives 620.85.2.0 beside the driver's own "620.85.02".
@@ -80,7 +89,8 @@ tracks the hazards). The renderers that know nothing of each other's resources o
 against everything (`cmd.Order()`); the ones that do declare their uses (`Sync.PassUse`/`ResourceStates`
 track whole-resource identity, not independent subresource histories: read/read no barrier, write→access
 requires visibility, read→write execution ordering; `GpuPass` applies the merged dependencies and the
-label immediately, no pass reordering). Repeated upload writes require transfer ordering;
+label immediately, no pass reordering). `Uploader` tracks touched buffer and texture subresources per frame wave and inserts a transfer barrier
+only on repeated writes to the same target or before image-to-image copies (`CopyTextureLayers` / `CopyTextureMips`) on the upload buffer;
 draw-buffer blits/mips/readback follow command order.
 
 A texture made while a frame is open gets its move from UNDEFINED to GENERAL on the frame's pre-frame buffer, submitted after any immediate
@@ -127,7 +137,7 @@ has less than a whole stride left for the buffer's last vertex. Every buffer wit
 (`GpuAllocator.VertexTailBytes`, at least the largest stride, 64), so the last vertex has a whole stride in every binding.
 - **Verified** (Vulkan spec, "Shader Out-of-Bounds Memory Access"): with robust buffer access a vertex input read "may instead be bounds
   checked against a range rounded down to the nearest multiple of the stride of its binding", and one read outside lets the binding's others
-  behave as outside too. The device does not enable `robustBufferAccess`; what a driver does without it is its own.
+  behave as outside too. `VulkanDevice` enables `robustBufferAccess` and Vulkan 1.3's `robustImageAccess` where supported.
 - **Verified** (`--screenshot` of #661's save and camera, RTX 4070, a scratch build zeroing bytes 12-43 of each object mesh's last vertex):
   the picture has the report's dark, texture-smeared triangles in the same places (the half of each `carpet1.mesh` quad that uses its last
   vertex). With the tail and without the zeroing the picture is pixel-identical to the one before, and the
@@ -176,6 +186,18 @@ Debug aid (`ShaderOverrides`): with `MEITOU_SHADER_DIR=<dir>` every GLSL source 
 `<dir>/<hash>.<stage>.glsl` (first 16 hex digits of its SHA-256; stages `vertex`, `fragment`, `compute`, `tess-control`, `tess-evaluation`),
 and a file there whose text differs from the source is compiled instead, before the SPIR-V caches are keyed. Grep the folder for a
 function, edit the file, start the game again: no rebuild. A changed C# source gets a new hash (a new file); delete the folder to start clean.
+
+### Pipeline creation time
+
+A pipeline missing from `pipeline-cache.bin` (the first start after an update or a driver change) is made on the main thread under the loading
+screen's "the view". The NVIDIA driver's time to make one grows much faster than the number of inlined copies of the Meitou shadow receiver
+(`kenshiShadowMeitou` and its cascade filter `msCascade`, 32 taps each) in it, so two groups of call sites were merged: `msCascades` reads a
+cascade and the next one it blends into through one `msCascade` call, and `kenshiLight` takes the sun's and the traced sun's shadow through one
+`kenshiShadow` call, a loop pass each. Other `kenshiShadow` calls are not merged: the character programs keep one more for the skin light
+entry (`CharacterSurface`) and the water shader has four (`WaterRenderer`). **Observed** (RTX 5070 Ti, Linux driver 620.85.02, no pipeline
+cache): the first start's "the view" took 248 s before and 73 s after, with the same pictures and 8-10 % less GPU time in the launcher benchmark.
+The SPIR-V `DontInline` control on the receiver (one body, real calls) is no alternative: it made those pipelines fast but the drawn frames hit
+GPU exceptions (Xid 13, warp PC overflow, device lost).
 
 ## Render origin
 

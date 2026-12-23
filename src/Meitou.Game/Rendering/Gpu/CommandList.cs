@@ -29,7 +29,13 @@ public readonly record struct RenderTarget(GpuView View, LoadOp Load = LoadOp.Lo
 /// made for it, <see cref="AttachmentFormats.ShadingRate"/>).
 /// </summary>
 public readonly record struct RenderingDesc(RenderTarget Colour, RenderTarget Depth, int Width, int Height, int X = 0, int Y = 0,
-    GpuView ShadingRate = default, int ShadingRateTexel = 0, RenderTarget Extra = default, RenderTarget Extra2 = default);
+    GpuView ShadingRate = default, int ShadingRateTexel = 0, RenderTarget Extra = default, RenderTarget Extra2 = default)
+{
+    /// <summary>
+    /// The fourth colour attachment (location 3; <see cref="AttachmentFormats.Extra3"/>), none by default.
+    /// </summary>
+    public RenderTarget Extra3 { get; init; }
+}
 
 /// <summary>
 /// A command buffer being recorded (docs/renderer-native.md 2.7). Thin: every method records what it says. It keeps only a redundancy
@@ -214,18 +220,13 @@ public sealed unsafe class CommandList : IGpuCommandList
     public void BeginRendering(in RenderingDesc d, bool secondaries = false)
     {
         // The colour attachments: the main one, then the extra one (location 1) when there is one.
-        _device.Faults.Markers?.Rendered([d.Colour.View.Index, d.Extra.View.Index, d.Extra2.View.Index, d.Depth.View.Index]);
-        var colours = stackalloc RenderingAttachmentInfo[3];
+        _device.Faults.Markers?.Rendered([d.Colour.View.Index, d.Extra.View.Index, d.Extra2.View.Index, d.Extra3.View.Index, d.Depth.View.Index]);
+        var colours = stackalloc RenderingAttachmentInfo[4];
         colours[0] = ColourAttachment(d.Colour);
         colours[1] = ColourAttachment(d.Extra);
         colours[2] = ColourAttachment(d.Extra2);
-        uint colourCount = d.Colour.IsNull
-            ? 0u
-            : d.Extra.IsNull
-                ? 1u
-                : d.Extra2.IsNull
-                    ? 2u
-                    : 3u;
+        colours[3] = ColourAttachment(d.Extra3);
+        uint colourCount = AttachmentFormats.CountOf(!d.Colour.IsNull, !d.Extra.IsNull, !d.Extra2.IsNull, !d.Extra3.IsNull);
         var depth = new RenderingAttachmentInfo
         {
             SType = StructureType.RenderingAttachmentInfo,
@@ -297,11 +298,12 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     internal void BeginSecondary(in AttachmentFormats formats)
     {
-        var colours = stackalloc Format[3]
+        var colours = stackalloc Format[4]
         {
             GlConventions.VkFormatOrUndefined(formats.Colour),
             GlConventions.VkFormatOrUndefined(formats.Extra),
             GlConventions.VkFormatOrUndefined(formats.Extra2),
+            GlConventions.VkFormatOrUndefined(formats.Extra3),
         };
         var rendering = new CommandBufferInheritanceRenderingInfo
         {
@@ -656,6 +658,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public void CopyBuffer(GpuBuffer src, GpuBuffer dst, in GpuBufferCopy region)
     {
+        _ctx.Uploads.Flush(Handle);
         var copy = new BufferCopy(region.SourceOffset, region.DestinationOffset, region.Size);
         _vk.CmdCopyBuffer(Handle, _device.BufferAt(src.Index), _device.BufferAt(dst.Index), 1, &copy);
     }
@@ -675,6 +678,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     public unsafe void CopyTextureToBuffer(GpuTexture src, int level, int layer, in PixelRect region, GpuBuffer dst, ulong offset)
     {
+        _ctx.Uploads.Flush(Handle);
         var copy = new BufferImageCopy
         {
             BufferOffset = offset,
@@ -683,6 +687,21 @@ public sealed unsafe class CommandList : IGpuCommandList
             ImageExtent = new Extent3D(region.Width, region.Height, 1),
         };
         _vk.CmdCopyImageToBuffer(Handle, _device.NativeImage(src), ImageLayout.General, _device.BufferAt(dst.Index), 1, &copy);
+    }
+
+    /// <inheritdoc/>
+    public unsafe void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region)
+    {
+        _ctx.Uploads.Flush(Handle);
+        var copy = new ImageCopy
+        {
+            SrcSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(src.Desc), 0, (uint)srcLayer, 1),
+            DstSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(dst.Desc), 0, (uint)dstLayer, 1),
+            SrcOffset = new Offset3D(region.X, region.Y, 0),
+            DstOffset = new Offset3D(region.X, region.Y, 0),
+            Extent = new Extent3D(region.Width, region.Height, 1),
+        };
+        _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, 1, &copy);
     }
 
     /// <inheritdoc/>
@@ -695,6 +714,54 @@ public sealed unsafe class CommandList : IGpuCommandList
             ImageExtent = new Extent3D((uint)Math.Max(dst.Desc.Width >> level, 1), (uint)Math.Max(dst.Desc.Height >> level, 1), 1),
         };
         _vk.CmdCopyBufferToImage(Handle, _device.BufferAt(src.Index), _device.NativeImage(dst), ImageLayout.General, 1, &copy);
+    }
+
+    /// <inheritdoc/>
+    public unsafe void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer) =>
+        CopyTextureLayers(src, srcLayer, dst, dstLayer, 1);
+
+    /// <inheritdoc/>
+    public unsafe void CopyTextureLayers(GpuTexture src, int srcFirstLayer, GpuTexture dst, int dstFirstLayer, int layerCount)
+    {
+        if (layerCount <= 0) return;
+
+        _ctx.Uploads.Flush(Handle);
+        int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
+        var aspect = GlConventions.VkAspect(src.Desc);
+        var regions = stackalloc ImageCopy[levels];
+        for (int level = 0; level < levels; level++)
+        {
+            regions[level] = new ImageCopy
+            {
+                SrcSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)srcFirstLayer, (uint)layerCount),
+                DstSubresource = new ImageSubresourceLayers(aspect, (uint)level, (uint)dstFirstLayer, (uint)layerCount),
+                Extent = new Extent3D((uint)Math.Max(src.Desc.Width >> level, 1), (uint)Math.Max(src.Desc.Height >> level, 1), 1),
+            };
+        }
+        _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, (uint)levels,
+            regions);
+        Uploader.TransferBarrier(_vk, Handle);
+    }
+
+    /// <inheritdoc/>
+    public unsafe void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount)
+    {
+        _ctx.Uploads.Flush(Handle);
+        var aspect = GlConventions.VkAspect(src.Desc);
+        var regions = stackalloc ImageCopy[levelCount];
+        for (int i = 0; i < levelCount; i++)
+        {
+            int sl = srcBaseLevel + i, dl = dstBaseLevel + i;
+            regions[i] = new ImageCopy
+            {
+                SrcSubresource = new ImageSubresourceLayers(aspect, (uint)sl, 0, 1),
+                DstSubresource = new ImageSubresourceLayers(aspect, (uint)dl, 0, 1),
+                Extent = new Extent3D((uint)Math.Max(dst.Desc.Width >> dl, 1), (uint)Math.Max(dst.Desc.Height >> dl, 1), 1),
+            };
+        }
+        _vk.CmdCopyImage(Handle, _device.NativeImage(src), ImageLayout.General, _device.NativeImage(dst), ImageLayout.General, (uint)levelCount,
+            regions);
+        Uploader.TransferBarrier(_vk, Handle);
     }
 
     /// <summary>
@@ -782,6 +849,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     public void BlitLevel(GpuTexture texture, int srcLevel, int dstLevel, TextureMinFilter filter)
     {
+        _ctx.Uploads.Flush(Handle);
         var d = texture.Desc;
         uint layers = (uint)(d.Kind == TextureKind.Cube ? 6 * Math.Max(d.Layers, 1) : d.Layers);
         var blit = new ImageBlit

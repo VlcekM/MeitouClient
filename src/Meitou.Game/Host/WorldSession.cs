@@ -73,6 +73,17 @@ public sealed class WorldSession : ClientSession
     /// The snapshot before <see cref="CurrentSnapshot"/> (held while ticks run ahead).
     /// </summary>
     public override WorldSnapshot PreviousSnapshot => _held ? _heldPrevious! : World.PreviousSnapshot;
+
+    /// <summary>
+    /// Whether multi-tick frames also publish the second-to-last tick for renderer interpolation; headless loops set this false.
+    /// </summary>
+    internal bool PublishPrevious { get; set; } = true;
+
+    /// <summary>
+    /// When true (dedicated servers), simulation ticks skip <see cref="World.Publish"/> and <c>HubSender</c> publishes lazily only when a send is
+    /// actually due.
+    /// </summary>
+    internal bool DeferPublish { get; set; }
     /// <summary>
     /// The world tick the shown snapshot is of (<see cref="World.Tick"/> less the ticks run ahead).
     /// </summary>
@@ -115,6 +126,13 @@ public sealed class WorldSession : ClientSession
             throw;
         }
         var old = World;
+        // The replacement starts at its configured tick length even when the previous world was overloaded.
+        if (Simulation.Slowshift)
+        {
+            Simulation.Slowshift = false;
+            Simulation.MaxTicksPerFrame = SimulationClock.DefaultMaxTicksPerFrame;
+        }
+
         World = next;
         _epoch = SessionEpochs.Next();
         old.Terrain.PublishTo(null);
@@ -228,11 +246,20 @@ public sealed class WorldSession : ClientSession
     }
 
     /// <inheritdoc/>
+    public override bool ThievesGuildMember => World.SystemOf<Simulation.Population.PopulationSystem>()?.Data is { } data
+        && data.ThievesGuildMember(data.PlayerFactionOf(World));
+
+    /// <inheritdoc/>
     public override bool Luckyren
     {
         get => World.Luckyren;
         set => World.Luckyren = value;
     }
+
+    /// <summary>
+    /// Reads the local setting immediately, even when the paused world has yet to publish a new snapshot.
+    /// </summary>
+    internal override bool RotateItems => World.RotateItems;
 
     /// <inheritdoc/>
     public override int GroundItemLimit
@@ -346,7 +373,9 @@ public sealed class WorldSession : ClientSession
             // A speed change scales the estimate at once: a batch sized for 5x would hold the picture for frames at 1x.
             if (_owedSpeed > 0 && Math.Abs(Simulation.Speed - _owedSpeed) > 0.0001) _owedPerFrame *= Simulation.Speed / _owedSpeed;
             _owedSpeed = Simulation.Speed;
-            _owedPerFrame += (n - _owedPerFrame) * 0.25;
+            double maxOwed = Math.Ceiling(Simulation.MaxTicksPerFrame * Simulation.Speed);
+            double owed = Math.Min(Math.Min(realSeconds, Simulation.FrameLimitSeconds) * Simulation.Speed / Simulation.TickSeconds, maxOwed);
+            _owedPerFrame += (owed - _owedPerFrame) * 0.25;
         }
         int run = n;
         // Ticks run ahead are the first ones owed; the shown pair moves on once the last of them is due. Paused, they are taken at once (the shown
@@ -360,8 +389,10 @@ public sealed class WorldSession : ClientSession
             if (_aheadTicks == 0) (_held, _heldPrevious, _heldCurrent) = (false, null, null);
         }
         // Only a frame's last two ticks publish: the host draws between those two snapshots, and the ones before would go unseen. Of the two only
-        // the last is shown whole; the host reads the one before for its motion alone.
-        for (int i = 0; i < run; i++) SimulationTick(publish: i >= run - 2, views: i == run - 1);
+        // the last is shown whole; the host reads the one before for its motion alone. Without a renderer (PublishPrevious = false) only the last
+        // tick publishes; on a dedicated server (DeferPublish = true) HubSender publishes right before a send captures.
+        int publishFrom = DeferPublish ? run : PublishPrevious ? run - 2 : run - 1;
+        for (int i = 0; i < run; i++) SimulationTick(publish: i >= publishFrom, views: i == run - 1);
         if (Simulation.IsPaused) World.ApplyPausedInterfaceCommands();
         return n;
     }
@@ -397,7 +428,7 @@ public sealed class WorldSession : ClientSession
     /// Hands the world what the clocks do besides the hours (<see cref="World.ClockMode"/>): the speed, the pause, the loading hold and the speed
     /// buttons, which its snapshot shows.
     /// </summary>
-    void TakeClockMode() => World.ClockMode = ClockMode.Of(Simulation, Clock, World.ClockMode);
+    void TakeClockMode() => World.ClockMode = ClockMode.Of(Simulation, Clock, World.ClockMode, _tickMs);
 
     /// <summary>
     /// Hands the world the host's view inputs at a tick's start: the eye, the near radius, the interiors shown and whether the storage levels count.
@@ -527,9 +558,14 @@ public sealed class WorldSession : ClientSession
     {
         EnsureNotRunning();
         if (_aheadTicks > 0 || Simulation.IsPaused) return;
-        // Rounded down (a tick short runs in the next frame; one too many holds the picture a frame), plus a hair: the average nears a steady count
-        // from below. The limit at least 1: under half speed (photo mode's slow motion) it fell below the least.
-        int count = (int)Math.Clamp(Math.Floor(_owedPerFrame + 0.1), 1, Math.Max(1, Simulation.MaxTicksPerFrame * Simulation.Speed));
+        // Origin shifts must run synchronously on the host thread so the shifted snapshot, terrain layer and camera move publish together.
+        if (World.Commands.AnyPending(static c => c is Meitou.Simulation.Ground.SetMapOrigin)) return;
+        // Rounded down (a tick short runs in the next frame; one too many holds the picture a frame), including the fractional tick already
+        // accumulated in Simulation.Alpha plus a small jitter margin so non-integer rates (e.g. 1.5 at 3x/60 fps, 2.5 at 5x/60 fps) predict
+        // the extra tick on the frames where Alpha crosses the threshold. The limit at least 1: under half speed (photo mode's slow motion) it fell
+        // below the least.
+        double limit = Math.Max(1, Simulation.MaxTicksPerFrame * Simulation.Speed);
+        int count = (int)Math.Clamp(Math.Floor(_owedPerFrame + Simulation.Alpha + 0.08), 1, limit);
         (_heldPrevious, _heldCurrent, _heldTick, _held) = (World.PreviousSnapshot, World.Snapshot, World.Tick, true);
         // Each tick's start, as SimulationTick sets it (the clock summed tick by tick); the game clock moves when the ticks fall due.
         var starts = new (double Hours, bool Daytime)[count];

@@ -109,9 +109,13 @@ static class MacSupport
         try
         {
             var directory = Path.GetFullPath(Path.Combine(LauncherConfig.HomeDirectory, "vulkan"));
-            if (Path.GetFullPath(source) == directory) return directory;
             Directory.CreateDirectory(directory);
-            Link(Path.Combine(directory, "libvulkan.1.dylib"), Path.Combine(source, "libvulkan.1.dylib"));
+
+            // Silk.NET 2.23 looks for libvulkan.dylib, then calls MoltenVK directly if missing. GLFW needs instances from the same loader.
+            var loader = Path.Combine(directory, "libvulkan.1.dylib");
+            Link(loader, Path.Combine(source, "libvulkan.1.dylib"));
+            Link(Path.Combine(directory, "libvulkan.dylib"), loader);
+
             if (molten is not null)
                 Link(Path.Combine(directory, "libMoltenVK.dylib"), Path.Combine(molten, "libMoltenVK.dylib"));
             return directory;

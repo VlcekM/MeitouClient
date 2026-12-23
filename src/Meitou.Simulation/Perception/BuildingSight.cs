@@ -41,6 +41,9 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     public bool EnforcesCeiling(string record) => db.Find(record)?.GetBool("enforce ceiling") == true;
 
     /// <inheritdoc/>
+    public bool IsCavernous(string record) => db.Find(record)?.GetBool("cavernous") == true;
+
+    /// <inheritdoc/>
     public InteriorVolume? SiteRoom(Construction.BuildSite site) =>
         db.Find(site.Record) is { } record ? InteriorVolume.For(db, record, site.Id, site.Position, site.Rotation, _collisions) : null;
 
@@ -58,6 +61,9 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     public float BoundsRadius(TownBuilding building, bool destroyed) => building.Resolved is { } r
         ? BuildingShape.BoundsRadius(db, r.Record, building.Key, r.Position, r.Placement.Rotation, destroyed, _collisions)
         : 0;
+
+    /// <inheritdoc/>
+    public (Vector3 Min, Vector3 Max)? OwnBox(GameRecord building) => BuildingShape.OwnBox(db, building, _collisions);
 
     /// <inheritdoc/>
     public bool HangsFromCeiling(string record) => db.Find(record)?.GetBool("ceiling placement") == true;

@@ -113,6 +113,8 @@ internal sealed class MarketShopDialog
         float innerW = winR.Width - pad * 2f;
         var (title, subtitle, _) = OverviewMarketTab.DescribeListing(listing, snapshot.PlayerShops);
         if (listing.Visibility == OutpostTradeVisibility.AlliesOnly) title += " [" + Loc.Tr("Allies") + "]";
+        else if (listing.Visibility == OutpostTradeVisibility.Coalition) title += " [" + Loc.Tr("Coalition") + "]";
+        else if (listing.Visibility == OutpostTradeVisibility.Private) title += " [" + Loc.Tr("Private") + "]";
 
         float headH = 38f * s;
         var headR = new UiRect(winR.X + pad, winR.Y + pad, innerW, headH);
@@ -298,7 +300,7 @@ internal sealed class MarketShopDialog
         canvas.Renderer.DrawText(priceText, priceX, ty, px, isBuyOrder ? canvas.Tokens.BrassLight : canvas.Tokens.Good);
         canvas.Renderer.DrawText(qtyText, qtyX, ty, px, canvas.Tokens.GreyedBright);
 
-        if (rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+        if (canvas.Input.PointerIn(rowR))
         {
             canvas.Input.HoveredTooltip = OverviewMarketTab.OrderTooltip(order);
             canvas.Input.HoveredRect = rowR;

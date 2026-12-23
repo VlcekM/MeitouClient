@@ -60,6 +60,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// </summary>
         public bool Clothes = true;
         /// <summary>
+        /// Whether simulation bulge layers marked <see cref="ModLookBulges.HideableInEditor"/> are shown in the editor preview.
+        /// </summary>
+        public bool ShowModShapes = true;
+        /// <summary>
         /// The drafts made so far, by character.
         /// </summary>
         public Dictionary<CharacterId, CharacterDraft> Drafts { get; } = [];
@@ -132,6 +136,11 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal EditorRaceStats RaceStats => field ??= new(player, this);
 
+    /// <summary>
+    /// The name box's retry button: takes a new name from the name pool.
+    /// </summary>
+    internal EditorNames Names => field ??= new();
+
     #endregion
 
     #region Editor control
@@ -155,22 +164,30 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         if (starter.IsNone || starter == _presentedStarter || EditorOpen || player.TitleOpen || player.ModalOpen) return;
 
-        var characters = player.Viewer.InCreation ? CreationSquad() : [starter];
+        var characters = player.Viewer.CreationMembers.Count > 0
+            ? ReadyMembers(player.Viewer.CreationMembers)
+            : player.Viewer.InCreation ? CreationSquad() : [starter];
         if (characters.Count == 0) return;
 
         if (OpenEditor(EditKind.Creation, characters)) _presentedStarter = starter;
     }
 
     /// <summary>
-    /// Every member of the starting squads once all of them have arrived in the current snapshot; empty while waiting.
+    /// Returns <paramref name="members"/> once all of them have arrived in the current snapshot with their appearances; empty while waiting.
+    /// </summary>
+    IReadOnlyList<CharacterId> ReadyMembers(IReadOnlyList<CharacterId> members)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        return members.All(id => snapshot.Characters.Any(c => c.Id == id && c.Appearance is not null)) ? members : [];
+    }
+
+    /// <summary>
+    /// Every member of the starting squads once all of them have arrived in the current snapshot with their appearances; empty while waiting.
     /// </summary>
     IReadOnlyList<CharacterId> CreationSquad()
     {
-        var snapshot = player.Session.CurrentSnapshot;
-        var members = snapshot.PlayerSquads.SelectMany(s => s.Members).ToList();
-        if (members.Count == 0) return [];
-
-        return members.All(id => snapshot.Characters.Any(c => c.Id == id)) ? members : [];
+        var members = player.Session.CurrentSnapshot.PlayerSquads.SelectMany(s => s.Members).ToList();
+        return members.Count == 0 ? [] : ReadyMembers(members);
     }
 
     /// <summary>
@@ -419,12 +436,13 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Steps the list row under <paramref name="p"/> one choice: back for the wheel up, on for the wheel down (as a bar moves); false off a list row.
+    /// Steps the list row under <paramref name="p"/> one choice: back for the wheel up, on for the wheel down (as a bar moves); false off a list
+    /// row or on a disabled one.
     /// </summary>
     bool PickerWheel(EditorSession s, Vector2 p, float steps)
     {
         if (steps == 0 || Draft(s.Current) is not { } draft || EditorRowAt(p) is not { } row) return false;
-        if (draft.Controls(s.Tab).ElementAtOrDefault(row) is not { IsPicker: true } control) return false;
+        if (draft.Controls(s.Tab).ElementAtOrDefault(row) is not { IsPicker: true, Enabled: true } control) return false;
 
         draft.Step(control, steps > 0 ? -1 : 1);
         return true;
@@ -493,6 +511,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             case "ClothesButton":
                 s.Clothes = !s.Clothes;
                 return;
+            case "ShapesButton":
+                s.ShowModShapes = !s.ShowModShapes;
+                return;
             case "CharLeftArrow" or "CharRightArrow":
                 ChangeEditorCharacter(s, e.Widget);
                 return;
@@ -551,6 +572,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 return;
             case "ClothesButton":
                 s.Clothes = !s.Clothes;
+                return;
+            case "ShapesButton":
+                s.ShowModShapes = !s.ShowModShapes;
                 return;
             case "CharLeftArrow" or "CharRightArrow":
                 ChangeEditorCharacter(s, e.Widget);
@@ -676,7 +700,8 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     void SendEdits(EditorSession s, long tick)
     {
-        bool singleStarter = s.Kind == EditKind.Creation && player.Viewer.SeatId != 0 && !player.Viewer.InCreation;
+        bool squadCreation = player.Viewer.SeatId == 0 || player.Viewer.InCreation || player.Viewer.CreationMembers.Count > 0;
+        bool singleStarter = s.Kind == EditKind.Creation && !squadCreation;
         foreach (var (id, draft) in s.Drafts)
         {
             bool changed = draft.Version > 0 || draft.Name != s.StartNames[id];
@@ -750,6 +775,73 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// Returns the localised upper-case caption for the preview shapes toggle button.
+    /// </summary>
+    internal static string ShapesCaption() => Loc.Tr("Shapes").ToUpperInvariant();
+
+    /// <summary>
+    /// Whether the currently shown character has at least one drawn simulation bulge layer marked <see cref="ModLookBulges.HideableInEditor"/>.
+    /// </summary>
+    internal bool CurrentHasHideableShapes
+    {
+        get
+        {
+            if (Editor is not { } s) return false;
+            var chars = player.Session.CurrentSnapshot.Characters;
+            var current = s.Current;
+            for (int i = 0; i < chars.Count; i++)
+                if (chars[i].Id == current) return chars[i].DrawnLook()?.HasHideableBulges == true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Adds the hidden-by-default <c>ShapesButton</c> toggle beside <c>ClothesButton</c> inside <c>NamePanel</c> of the original MyGUI editor
+    /// layout, so both interfaces offer the same preview-only hide switch whenever a mod marks a shown layer hideable.
+    /// </summary>
+    internal static MyGuiLayout WithShapesButton(MyGuiLayout layout)
+    {
+        static MyGuiWidget Add(MyGuiWidget w)
+        {
+            if (w.Name == "NamePanel" && w.Children.FirstOrDefault(c => c.Name == "ClothesButton") is { } clothes
+                && !w.Children.Any(c => c.Name == "ShapesButton"))
+            {
+                var shapes = new MyGuiWidget("Button", "ShapesButton", "Kenshi_TickButton1", "", "",
+                    new(0.51f, clothes.Position.Y, 0.44f, clothes.Position.Height), true,
+                    new Dictionary<string, string> { ["Caption"] = "SHAPES", ["StateSelected"] = "true", ["TextAlign"] = "Center" },
+                    new Dictionary<string, string>(), []);
+                return w with { Children = [.. w.Children, shapes] };
+            }
+            return w with { Children = [.. w.Children.Select(Add)] };
+        }
+        return layout with { Roots = [.. layout.Roots.Select(Add)] };
+    }
+
+    /// <summary>
+    /// Binds <c>ClothesButton</c> and the optional <c>ShapesButton</c> beside it: when the shown character has no hideable simulation shape layers,
+    /// <c>ShapesButton</c> stays hidden and <c>ClothesButton</c> keeps its original centred layout slot.
+    /// </summary>
+    void BindPreviewToggles(UiBindings b, EditorSession s)
+    {
+        string clothes = s.Clothes ? "true" : "false";
+        b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = clothes, ["StateSelected"] = clothes };
+
+        if (!CurrentHasHideableShapes)
+        {
+            b.Hidden.Add("ShapesButton");
+            return;
+        }
+
+        b.Disabled.Remove("ShapesButton");
+        b.Actions["ShapesButton"] = "ShapesButton";
+        b.Text["ShapesButton"] = ShapesCaption();
+        string shapes = s.ShowModShapes ? "true" : "false";
+        b.Properties["ShapesButton"] = new Dictionary<string, string> { ["Checked"] = shapes, ["StateSelected"] = shapes };
+        if (player.FaithfulScreens.Layout("editor").Find("ClothesButton") is { } clothesWidget)
+            b.RelativePositions[clothesWidget] = new(0.05f, clothesWidget.Position.Y, 0.44f, clothesWidget.Position.Height);
+    }
+
+    /// <summary>
     /// Fills the editor window's bindings for the current character and tab (an animal's own for one).
     /// </summary>
     internal void BindEditor(UiBindings b)
@@ -805,8 +897,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         foreach (var (name, key) in EditorCaptions) b.Text[name] = Loc.Tr(key).ToUpperInvariant();
         string tabButton = s.Tab switch { EditorTab.Face => "FaceTabButton", EditorTab.Hair => "HairTabButton", _ => "BodyTabButton" };
         b.Properties[tabButton] = new Dictionary<string, string> { ["Checked"] = "true" };
-        b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = s.Clothes ? "true" : "false",
-            ["StateSelected"] = s.Clothes ? "true" : "false" };
+        BindPreviewToggles(b, s);
         b.Text["RaceText"] = RaceCaption(groups, g, data.Db, draft.Race);
         b.Text["SubRaceText"] = draft.Race.ShownName();
         // "-" without a choice of gender (FUN_1405ee0c0: the race's gender list has fewer than two entries).
@@ -845,8 +936,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         else b.Disabled.Add("CharIndexText");
         foreach (var (name, key) in EditorCaptions) b.Text[name] = Loc.Tr(key).ToUpperInvariant();
 
-        string clothes = s.Clothes ? "true" : "false";
-        b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = clothes, ["StateSelected"] = clothes };
+        BindPreviewToggles(b, s);
         b.Text["RaceText"] = look.Race.ShownName();
         b.Text["SubRaceText"] = look.Race.ShownName();
         b.Text["GenderText"] = "-";
@@ -1011,6 +1101,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 b.Text[owner + ".ElementText"] = c.Kind switch { EditorControlKind.Head => "Face", EditorControlKind.Beard => "Beard", _ => "Hair" };
                 b.Text[owner + ".ElementValueText"] = draft.ShownOptionName(c.Kind);
                 b.Text[owner + ".NumberText"] = $"{draft.OptionIndex(c.Kind) + 1}/{options.Count}";
+                if (!c.Enabled) b.Disabled.Add(owner);   // the whole ListScrollBar disabled, arrows included (FUN_1405ebd50)
                 continue;
             }
             int value = draft.Value(c);

@@ -190,10 +190,13 @@ public static class SavedKit
         if (s.MaterialId.Length > 0) item.MaterialId = s.MaterialId;
         item.CompanyId = s.CompanyId;
         item.Crafter = s.Crafter;
+        item.CrafterClan = s.CrafterClan;
+        item.CrafterPlayers = s.CrafterPlayers;
         item.Uniform = s.Uniform;
         item.Tags = s.ModTag;
 
         // "" keeps the record's colour the factory gave: saves from before Meitou kept colours wrote "" for every item.
+        item.DyeEnabled = s.DyeEnabled;
         if (s.ColourId.Length > 0) item.ColourId = s.ColourId;
 
         item.Charges = s.Charges;
@@ -229,10 +232,18 @@ public static class SavedKit
     }
 
     /// <summary>
-    /// The inventory as saved items, a container with its contents; each keeps the record it was read from (<see cref="ItemInstance.Saved"/>).
+    /// The inventory as saved items, a container with its contents; each keeps the record it was read from (<see cref="ItemInstance.Saved"/>). Made
+    /// straight into a list of the inventory's size, which a save asks of every character it writes.
     /// </summary>
-    public static List<SaveItem> FromInventory(Inventory inventory) =>
-        [.. inventory.Items.Where(i => !InventoryCommands.IsLimbSection(i.Section)).Select(FromItem)];
+    public static List<SaveItem> FromInventory(Inventory inventory)
+    {
+        var all = inventory.Items;
+        var items = new List<SaveItem>(all.Count);
+        foreach (var i in all)
+            if (!InventoryCommands.IsLimbSection(i.Section)) items.Add(FromItem(i));
+
+        return items;
+    }
 
     /// <summary>
     /// The saved item of <paramref name="i"/>, under its own section.
@@ -289,9 +300,12 @@ public static class SavedKit
             MaterialId = i.MaterialId,
             CompanyId = i.CompanyId,
             Crafter = i.Crafter,
+            CrafterClan = i.CrafterClan,
+            CrafterPlayers = i.CrafterPlayers,
             Uniform = i.Uniform,
             ModTag = i.Tags,
             ColourId = i.ColourId,
+            DyeEnabled = i.DyeEnabled,
             Section = section,
             X = i.X,
             Y = i.Y,
@@ -326,14 +340,21 @@ public static class SavedKit
     /// <summary>
     /// Puts the non-natural limbs of <paramref name="medical"/> (stumps, prosthetics, crushed) and a cut-off head into <paramref name="loadout"/>.
     /// </summary>
-    public static void SetLimbs(Loadout loadout, Bodies.MedicalState? medical, GameDatabase db)
+    public static void SetLimbs(Loadout loadout, Bodies.MedicalState? medical, GameDatabase db) => SetLimbs(loadout, medical, db, null);
+
+    /// <summary>
+    /// As <see cref="SetLimbs(Loadout, Bodies.MedicalState, GameDatabase)"/>, a prosthetic whose section is in <paramref name="hiddenSlots"/>
+    /// drawn as the natural limb (<see cref="ShownLimb"/>).
+    /// </summary>
+    public static void SetLimbs(Loadout loadout, Bodies.MedicalState? medical, GameDatabase db, IReadOnlySet<string>? hiddenSlots)
     {
         for (int k = 0; k < loadout.Limbs.Length; k++)
         {
-            loadout.Limbs[k] = medical?.LimbPart(k) is { Limb: not Bodies.LimbState.Original } p
+            var limb = medical?.LimbPart(k) is { Limb: not Bodies.LimbState.Original } p
                 ? new LoadoutLimb((int)p.Limb, p.Limb == Bodies.LimbState.Replaced && p.Replacement is { } r ? db.Find(r.StringId) : null,
                     Colour: ColourOf(db, p.ReplacementItem?.ColourId))
                 : null;
+            loadout.Limbs[k] = ShownLimb(limb, k, hiddenSlots);
         }
 
         loadout.Decapitated = medical?.Decapitated == true;
@@ -344,7 +365,13 @@ public static class SavedKit
     /// <see cref="Bodies.MedicalState"/>, as <see cref="SavedLimbs.Apply"/> reads them: a replaced slot whose prosthetic record is missing is a
     /// stump.
     /// </summary>
-    public static void SetLimbs(Loadout loadout, SaveFile file, FcsRecord medical, GameDatabase db)
+    public static void SetLimbs(Loadout loadout, SaveFile file, FcsRecord medical, GameDatabase db) => SetLimbs(loadout, file, medical, db, null);
+
+    /// <summary>
+    /// As <see cref="SetLimbs(Loadout, SaveFile, FcsRecord, GameDatabase)"/>, a prosthetic whose section is in <paramref name="hiddenSlots"/>
+    /// drawn as the natural limb (<see cref="ShownLimb"/>).
+    /// </summary>
+    public static void SetLimbs(Loadout loadout, SaveFile file, FcsRecord medical, GameDatabase db, IReadOnlySet<string>? hiddenSlots)
     {
         int bits = medical.Ints.GetValueOrDefault(SaveLimbs.Key);
         var fitted = SaveLimbs.Read(file, medical);
@@ -355,14 +382,25 @@ public static class SavedKit
             var prosthetic = state == 2 && fitted[k] is { } item && db.Find(item.BaseId) is { Type: FcsRecordType.LimbReplacement } record
                 ? record
                 : null;
-            loadout.Limbs[k] = state switch
+            var limb = state switch
             {
                 0 => null,
                 2 when prosthetic is not null => new LoadoutLimb(2, prosthetic, fitted[k]!.Level, ColourOf(db, fitted[k]!.ColourId)),
                 2 => new LoadoutLimb(1),
                 _ => new LoadoutLimb(state),
             };
+            loadout.Limbs[k] = ShownLimb(limb, k, hiddenSlots);
         }
+    }
+
+    /// <summary>
+    /// How limb <paramref name="k"/> is drawn: a prosthetic whose section is hidden (<see cref="CharacterCold.HiddenSlots"/>) as the natural limb
+    /// (null); a stump or crushed limb, which is no gear, as it is.
+    /// </summary>
+    static LoadoutLimb? ShownLimb(LoadoutLimb? limb, int k, IReadOnlySet<string>? hiddenSlots)
+    {
+        if (limb is not { State: (int)Bodies.LimbState.Replaced } || hiddenSlots is null) return limb;
+        return hiddenSlots.Contains(Meitou.Data.Gameplay.Bodies.LimbReplacement.SlotOf(k)) ? null : limb;
     }
 
     /// <summary>
@@ -434,12 +472,54 @@ public static class SavedKit
     }
 
     /// <summary>
+    /// GAMESTATE_CHARACTER string key holding a character's hidden equipment sections (comma-separated, sorted).
+    /// </summary>
+    public const string HiddenSlotsKey = "meitou hidden slots";
+
+    /// <summary>
+    /// Reads a character's hidden equipment sections from its GAMESTATE_CHARACTER record; null when absent or empty.
+    /// </summary>
+    public static HashSet<string>? ReadHiddenSlots(FcsRecord? state)
+    {
+        if (state is null || !state.Strings.TryGetValue(HiddenSlotsKey, out var raw) || raw.Length == 0) return null;
+
+        HashSet<string>? set = null;
+        foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (part.Length == 0) continue;
+            set ??= new HashSet<string>(StringComparer.Ordinal);
+            set.Add(part);
+        }
+
+        return set;
+    }
+
+    /// <summary>
+    /// Writes <see cref="CharacterCold.HiddenSlots"/> to <paramref name="state"/>, or removes the key when no slot is hidden.
+    /// </summary>
+    public static void WriteHiddenSlots(FcsRecord state, CharacterCold cold)
+    {
+        if (cold.HiddenSlots is { Count: > 0 } hidden)
+            state.Strings[HiddenSlotsKey] = string.Join(',', hidden.Order(StringComparer.Ordinal));
+        else
+            state.Strings.Remove(HiddenSlotsKey);
+    }
+
+    /// <summary>
     /// The loadout a saved character is drawn from: its CHARACTER_APPEARANCE (race, sex, head, hair, beard, skin, sliders: the body-file keys) and
     /// what it wears: ARMOUR in the clothing sections, the backpack, the weapons and crossbow at <c>hip</c> and <c>back</c> (company = manufacturer,
     /// material = model). Null without an appearance record or a race. <paramref name="seed"/> only names it (nothing is rolled);
     /// <paramref name="faction"/> is the wearer's (its uniform scheme).
     /// </summary>
-    public static Loadout? LoadoutOf(FcsRecord? appearance, IReadOnlyList<SaveItem> items, GameDatabase db, int seed, GameRecord? faction = null)
+    public static Loadout? LoadoutOf(FcsRecord? appearance, IReadOnlyList<SaveItem> items, GameDatabase db, int seed, GameRecord? faction = null) =>
+        LoadoutOf(appearance, items, db, seed, faction, hiddenSlots: null);
+
+    /// <summary>
+    /// As <see cref="LoadoutOf(FcsRecord?, IReadOnlyList{SaveItem}, GameDatabase, int, GameRecord?)"/>, omitting items in
+    /// <paramref name="hiddenSlots"/> from the visual look.
+    /// </summary>
+    public static Loadout? LoadoutOf(FcsRecord? appearance, IReadOnlyList<SaveItem> items, GameDatabase db, int seed, GameRecord? faction,
+        IReadOnlySet<string>? hiddenSlots)
     {
         if (appearance is null) return null;
 
@@ -459,6 +539,7 @@ public static class SavedKit
 
         foreach (var s in items)
         {
+            if (hiddenSlots is not null && hiddenSlots.Contains(s.Section)) continue;
             if (db.Find(s.BaseId) is not { } record) continue;
 
             GameRecord? Find(string id) => id.Length > 0 ? db.Find(id) : null;
@@ -468,11 +549,12 @@ public static class SavedKit
                 loadout.Clothing.Add(new LoadoutItem(record)
                 {
                     Quality = (int)s.Quality, Material = Find(s.MaterialId), Colour = ColourOf(db, s.ColourId),
+                    DyeEnabled = s.DyeEnabled,
                     Section = ModSlots.Of(s.Section) is not null ? s.Section : null,
                 });
             }
             else if (s.Section == "backpack_attach")
-                loadout.Backpack = new LoadoutItem(record) { Quality = (int)s.Quality, Colour = ColourOf(db, s.ColourId) };
+                loadout.Backpack = new LoadoutItem(record) { Quality = (int)s.Quality, Colour = ColourOf(db, s.ColourId), DyeEnabled = s.DyeEnabled };
             else if ((s.Section == "belt" || ModSlots.Of(s.Section) is not null) && record.Type == FcsRecordType.Item)
                 loadout.Carried.Add(new LoadoutItem(record) { Colour = ColourOf(db, s.ColourId) });
             else if (s.Section is "hip" or "back" && record.Type is FcsRecordType.Weapon or FcsRecordType.Crossbow)

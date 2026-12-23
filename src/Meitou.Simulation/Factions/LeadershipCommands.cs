@@ -13,6 +13,18 @@ public sealed record FactionRoleCommand(int Member, bool Leader) : LeadershipCom
 
 /// <summary>
 /// The owner lets the player of seat <paramref name="Member"/>, of the same faction, control the faction's squad <paramref name="Squad"/>
-/// (<paramref name="Allowed"/>) or not.
+/// (<paramref name="Allowed"/>) or not. With <paramref name="Member"/> set to <see cref="OfflineMembers"/> and <paramref name="Allowed"/> false,
+/// removes all unseated offline members from the squad's control list.
 /// </summary>
-public sealed record SquadControlCommand(int Squad, int Member, bool Allowed) : LeadershipCommand;
+public sealed record SquadControlCommand(int Squad, int Member, bool Allowed) : LeadershipCommand
+{
+    /// <summary>
+    /// Sentinel <see cref="Member"/> seat id for clearing unseated offline members from a squad's control list.
+    /// </summary>
+    public const int OfflineMembers = -1;
+}
+
+/// <summary>
+/// The owner transfers faction ownership to the player of seat <paramref name="Member"/>, of the same faction, becoming a leader themselves.
+/// </summary>
+public sealed record TransferOwnershipCommand(int Member) : LeadershipCommand;

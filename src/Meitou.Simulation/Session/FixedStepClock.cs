@@ -43,7 +43,12 @@ public sealed class FixedStepClock
     /// <summary>
     /// Ticks per second.
     /// </summary>
-    public double TickRate { get; }
+    public double TickRate { get; private set; }
+
+    /// <summary>
+    /// Change the simulation rate at a frame boundary, keeping the fraction of a tick already accumulated and both lifetime counters.
+    /// </summary>
+    internal void SetRate(double rate) => TickRate = rate;
 
     /// <summary>
     /// Length of one tick in seconds.
@@ -56,12 +61,17 @@ public sealed class FixedStepClock
     public int MaxCatchUp { get; }
 
     /// <summary>
+    /// Whole ticks above a call's limit that wait for the next calls instead of being dropped (0: none wait).
+    /// </summary>
+    internal int MaxBacklog { get; set; }
+
+    /// <summary>
     /// Ticks returned so far.
     /// </summary>
     public long TotalTicks { get; private set; }
 
     /// <summary>
-    /// Ticks dropped so far because a stall exceeded <see cref="MaxCatchUp"/>.
+    /// Ticks dropped so far because a stall exceeded <see cref="MaxCatchUp"/> and <see cref="MaxBacklog"/>.
     /// </summary>
     public long DroppedTicks { get; private set; }
 
@@ -85,7 +95,8 @@ public sealed class FixedStepClock
     public int Advance(double realSeconds) => Advance(realSeconds, MaxCatchUp);
 
     /// <summary>
-    /// Adds seconds and returns how many ticks to run now, at most <paramref name="maxTicks"/> (the rest are dropped).
+    /// Adds seconds and returns how many ticks to run now, at most <paramref name="maxTicks"/> (of the rest, those over <see cref="MaxBacklog"/> are
+    /// dropped).
     /// </summary>
     public int Advance(double realSeconds, int maxTicks)
     {
@@ -96,7 +107,9 @@ public sealed class FixedStepClock
         _accumulated = Math.Max(_accumulated - whole, 0);
         long due = (long)whole;
         int run = (int)Math.Min(due, maxTicks);
-        DroppedTicks += due - run;
+        long kept = Math.Min(due - run, MaxBacklog);
+        _accumulated += kept;
+        DroppedTicks += due - run - kept;
         TotalTicks += run;
         // Rounding up to a tick boundary can leave a hair below zero or at one: keep alpha in [0, 1).
         Alpha = (float)Math.Clamp(_accumulated, 0, 1 - 1e-7);

@@ -41,4 +41,19 @@ public sealed partial class World
     /// The weather (<see cref="WeatherSystem"/>); null (the default, every test): no weather acts on anyone.
     /// </summary>
     public IWeatherSource? Weather { get; set; }
+
+    /// <summary>
+    /// The WEATHER record id forced by an admin (<see cref="DebugSetWeather"/>), or null when each region follows its own schedule.
+    /// </summary>
+    public string? ForcedWeatherId { get; internal set; }
+
+    /// <summary>
+    /// How often <see cref="ForcedWeatherId"/> was changed by <see cref="DebugSetWeather"/>.
+    /// </summary>
+    public long ForcedWeatherRevision { get; internal set; }
+
+    /// <summary>
+    /// The systems that shelter places no building covers (<see cref="IShelterSource"/>).
+    /// </summary>
+    internal ShelterSources Shelters { get; } = new();
 }

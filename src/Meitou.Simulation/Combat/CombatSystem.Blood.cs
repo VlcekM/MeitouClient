@@ -19,8 +19,7 @@ public sealed partial class CombatSystem
 
         var id = world.Characters.IdOf(victim);
         var prev = world.Characters.Previous;
-        if (direction.LengthSquared() < 1e-6f)
-            direction = new Vector2(StrictMathF.Sin(prev[victim].Yaw), StrictMathF.Cos(prev[victim].Yaw));
+        if (direction.LengthSquared() < 1e-6f) direction = HeadingOf(prev[victim].Yaw);
 
         direction = Vector2.Normalize(direction);
         ulong counter = ~(ulong)world.Tick * 2;

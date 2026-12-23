@@ -213,9 +213,15 @@ public sealed record TownBuilding(string InstanceId, string BuildingId, string N
     /// </summary>
     public ZoneCoordinate Zone { get; init; }
     /// <summary>
+    /// <see cref="Key"/> of each building once computed from <see cref="Zone"/> and <see cref="InstanceId"/>, by the building itself: kept off the
+    /// record, whose equality and copies take in every field (a cached field changed a building's hash when its key was first read, and a copy
+    /// with another zone kept the old key), and off the wire.
+    /// </summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TownBuilding, string> KeysByBuilding = new();
+    /// <summary>
     /// Its run-time name (<see cref="BuildingKey"/>): what fixtures, doors and the renderer's placements know it by.
     /// </summary>
-    public string Key => RuntimeKey ?? BuildingKey.Of(Zone, InstanceId);
+    public string Key => RuntimeKey ?? KeysByBuilding.GetValue(this, static b => BuildingKey.Of(b.Zone, b.InstanceId));
     /// <summary>
     /// The run-time name of a building that is no level placement (a player-built one, known by its instance id alone); null: the zone's key.
     /// </summary>
@@ -686,13 +692,7 @@ public static class TownBuildings
     public static GameRecord? FunctionOf(GameDatabase db, GameRecord building, Dictionary<string, GameRecord?> cache)
     {
         if (cache.TryGetValue(building.StringId, out var known)) return known;
-        GameRecord? found = null;
-        foreach (var list in building.ReferenceLists)
-        {
-            foreach (var r in building.GetReferences(list))
-                if (db.Find(r.TargetStringId) is { Type: FcsRecordType.BuildingFunctionality } f) { found = f; break; }
-            if (found is not null) break;
-        }
+        var found = building.FirstLinked(db, FcsRecordType.BuildingFunctionality);
         cache[building.StringId] = found;
         return found;
     }

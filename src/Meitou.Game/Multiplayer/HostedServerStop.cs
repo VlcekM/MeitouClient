@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Meitou.Data.Save;
 using Meitou.Game.Host;
 using Meitou.Simulation.Saving;
@@ -15,6 +16,11 @@ sealed class HostedServerStop(GameHost host)
     /// How long the save may take before the server stops without it (the host's game waits a little longer, <see cref="ServerSessions"/>).
     /// </summary>
     internal static readonly TimeSpan SaveLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The time a new hosted save's name carries (<see cref="Folder"/>).
+    /// </summary>
+    const string StampFormat = "yyyy-MM-dd HH-mm-ss";
 
     /// <summary>
     /// The clock when the host was found gone; 0 while it was not.
@@ -53,7 +59,7 @@ sealed class HostedServerStop(GameHost host)
             return false;
         }
 
-        if (host.Saves.Busy()) return true;
+        if (host.Saves.Busy() || host.Saves.RequestPending) return true;
 
         string folder = Folder();
         host.Saves.SaveRequestedFolder = folder;
@@ -71,7 +77,34 @@ sealed class HostedServerStop(GameHost host)
         string root = QuickSave.DefaultRoot;
         if (host.Saves.LoadedFolder is { } loaded && SaveCatalog.IsUnder(root, loaded)) return loaded;
 
-        string name = Loc.Tr("Hosted game {1}", DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture));
-        return SaveCatalog.SlotFolder(root, name);
+        return SaveCatalog.SlotFolder(root, HostedName(DateTime.Now.ToString(StampFormat, CultureInfo.InvariantCulture)));
     }
+
+    /// <summary>
+    /// A test of whether a name is a hosted save's name as the game makes it (<see cref="Folder"/>) in the language it runs in now: a name the game
+    /// chose, not the player, which a feedback report keeps readable (<see cref="SaveNames"/>). The language is read here, on the calling thread, so
+    /// the test itself runs on any thread.
+    /// </summary>
+    internal static Func<string, bool> HostedNameTest()
+    {
+        string[] around = HostedName("\n").Split('\n');
+        return name => IsHostedName(name, around);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is a time stamp between <paramref name="around"/>'s two parts (<see cref="HostedName"/> split at its stamp).
+    /// </summary>
+    static bool IsHostedName(string name, string[] around)
+    {
+        if (around.Length != 2 || name.Length <= around[0].Length + around[1].Length) return false;
+        if (!name.StartsWith(around[0], StringComparison.Ordinal) || !name.EndsWith(around[1], StringComparison.Ordinal)) return false;
+
+        string stamp = name[around[0].Length..^around[1].Length];
+        return DateTime.TryParseExact(stamp, StampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    }
+
+    /// <summary>
+    /// A hosted save's name around <paramref name="stamp"/>.
+    /// </summary>
+    static string HostedName(string stamp) => Loc.Tr("Hosted game {1}", stamp);
 }

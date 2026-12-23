@@ -1,3 +1,5 @@
+using Meitou.Simulation.Factions;
+
 namespace Meitou.Simulation.Player;
 
 /// <summary>
@@ -139,18 +141,34 @@ public sealed class FactionRoles
     }
 
     /// <summary>
+    /// Removes every unseated member key (where <paramref name="isSeated"/> returns false) from squad <paramref name="squad"/>'s control list,
+    /// leaving an open squad untouched. False when nothing changed.
+    /// </summary>
+    internal bool ClearOfflineControl(int squad, Func<string, bool> isSeated)
+    {
+        if (!_squads.TryGetValue(squad, out var list)) return false;
+
+        return list.RemoveAll(key => !isSeated(key)) > 0;
+    }
+
+    /// <summary>
     /// Puts back a squad's list a save held (none for an empty one: an open squad).
     /// </summary>
     internal void RestoreControl(int squad, IEnumerable<string> keys) => _squads[squad] = [.. keys.Distinct()];
 
     /// <summary>
-    /// Drops the lists of the squads <paramref name="exists"/> no longer finds.
+    /// Drops the lists of the squads <paramref name="squads"/> no longer finds.
     /// </summary>
-    internal void PruneSquads(Func<int, bool> exists)
+    internal void PruneSquads(SquadRegistry squads)
     {
         if (_squads.Count == 0) return;
 
-        foreach (int squad in _squads.Keys.Where(s => !exists(s)).ToList()) _squads.Remove(squad);
+        List<int>? gone = null;
+        foreach (int squad in _squads.Keys)
+            if (squads.Find(squad) is null) (gone ??= []).Add(squad);
+        if (gone is null) return;
+
+        foreach (int squad in gone) _squads.Remove(squad);
     }
 
     #endregion

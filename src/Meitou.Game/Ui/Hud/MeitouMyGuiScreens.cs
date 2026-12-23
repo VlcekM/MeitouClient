@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
@@ -55,9 +56,13 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by
     /// this class in Meitou UI mode.
     /// </summary>
-    public static bool HandlesOverlayControl(UiControl c) =>
-        c.Name == FeedbackPanel.FeedbackButton
-        || c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
+    public static bool HandlesOverlayControl(UiControl c) => c.Name == FeedbackPanel.FeedbackButton || IsTutorialOverlay(c);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> belongs to the tutorial hint strip or popup (<see cref="DrawOverlays"/>).
+    /// </summary>
+    static bool IsTutorialOverlay(UiControl c) =>
+        c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
         || c.Name.StartsWith("Tutorial", StringComparison.Ordinal);
 
     #endregion
@@ -65,8 +70,8 @@ internal sealed class MeitouMyGuiScreens
     #region Entry Points
 
     /// <summary>
-    /// Draws the left-edge tutorial hint strip, floating tutorial popup (<c>tutorial-window-*</c>), and top-right <c>FEEDBACK</c> button from
-    /// <paramref name="controls"/> onto <paramref name="canvas"/> with smooth slide-in and pop-in animations.
+    /// Draws the left-edge tutorial hint strip and floating tutorial popup (<c>tutorial-window-*</c>) from <paramref name="controls"/> onto
+    /// <paramref name="canvas"/> with smooth slide-in and pop-in animations. The <c>FEEDBACK</c> button is <see cref="DrawFeedbackButton"/>'s.
     /// </summary>
     public bool DrawOverlays(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
     {
@@ -88,7 +93,7 @@ internal sealed class MeitouMyGuiScreens
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
-            if (!HandlesOverlayControl(c) || c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (!IsTutorialOverlay(c) || MeitouPanelHelpers.TooSmall(c)) continue;
 
             if (c.Name.StartsWith("tutorial-window-", StringComparison.Ordinal))
             {
@@ -98,12 +103,7 @@ internal sealed class MeitouMyGuiScreens
             }
 
             canvas.Input.CoverWith(c);
-            if (c.Name == FeedbackPanel.FeedbackButton)
-            {
-                DrawForgedButton(canvas, c, ptr, mouseDown, primary: false, danger: false, baseScale);
-                drew = true;
-            }
-            else if (c.Name == "tutorial-highlight" || (c.Type == "Widget" && c.Background.W > 0.01f && c.Background.X > 0.7f && c.Background.Y > 0.7f))
+            if (c.Name == "tutorial-highlight" || (c.Type == "Widget" && c.Background.W > 0.01f && c.Background.X > 0.7f && c.Background.Y > 0.7f))
             {
                 // Preserve the pulsing tutorial highlight box with restrained brass tint.
                 var tint = new Vector4(canvas.Tokens.BrassLight.X, canvas.Tokens.BrassLight.Y, canvas.Tokens.BrassLight.Z, MathF.Min(c.Background.W, 0.28f));
@@ -167,6 +167,31 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
+    /// Draws the top-right <c>FEEDBACK</c> button (<see cref="FeedbackPanel.AddFeedbackButton"/>) from <paramref name="controls"/>: the last of the
+    /// frontend layer, over the HUD, the title menu, the Esc menu and every dialog, wherever the classic screens show it (the Graphics settings'
+    /// hidden HUD included), as its press is taken before anything else; returns whether it was drawn.
+    /// </summary>
+    public bool DrawFeedbackButton(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
+    {
+        if (!player.UiVisible) return false;
+
+        // The frame adds the button among its last controls (PlayerInterface.AddFrameControls), so look from the end.
+        for (int i = controls.Count - 1; i >= 0; i--)
+        {
+            var c = controls[i];
+            if (c.Name != FeedbackPanel.FeedbackButton || MeitouPanelHelpers.TooSmall(c)) continue;
+
+            float prevScale = canvas.Scale;
+            canvas.Scale = baseScale;
+            canvas.Input.CoverWith(c);
+            DrawForgedButton(canvas, c, player.Mouse, canvas.Input.LeftDown, primary: false, danger: false, baseScale);
+            canvas.Scale = prevScale;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Draws all open non-modal skinned screens (<c>tutorials</c>, <c>character-trade</c>, <c>leveleditor</c>) or modal skinned screens
     /// (<c>file</c>, <c>feedback</c>) from <see cref="MyGuiScreenHost.LastFrame"/> with smooth pop-in animations.
     /// </summary>
@@ -185,7 +210,7 @@ internal sealed class MeitouMyGuiScreens
         for (int i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
-            if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0) continue;
+            if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0 || player.FeedbackPanel.HiddenInShot(frame.Id)) continue;
             bool isModal = player.FaithfulScreens.IsModal(frame.Id);
             if (isModal != modalPass) continue;
 
@@ -283,7 +308,7 @@ internal sealed class MeitouMyGuiScreens
             var c = controls[i];
             if (c.Type == "ScrollBar") scrollBar = c;
             if (c.Type == "Window" || windowHeaders.Contains(c)) continue;
-            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.TooSmall(c)) continue;
             if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             if (IsHiddenChrome(c))
@@ -515,27 +540,74 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws an edit box's text unshortened on its one line, then hands it to <see cref="MeitouControlPainter.PaintEditCaret"/> for its caret,
-    /// selection and click-to-caret; a wrapped box is drawn as plain text.
+    /// Draws an edit box's text (single-line or wrapped) and hands it to <see cref="MeitouControlPainter"/> for its caret, selection and
+    /// click-to-caret.
     /// </summary>
     void DrawEditText(KitCanvas canvas, UiControl c, float s)
     {
         var (plain, inlineHex) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
-        if (IsWrapped(c, plain))
-        {
-            DrawControlText(canvas, c, onPaper: false, s);
-            return;
-        }
-
         var colour = TextColour(canvas, c, onPaper: false, inlineHex);
         float px = TextPixels(c, s);
         float lineH = canvas.Renderer.LineHeight(px);
+
+        if (IsWrapped(c, plain))
+        {
+            float padX = 6f * s, padY = 4f * s;
+            float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
+            float innerH = MathF.Max(1f, c.Bounds.Height - padY * 2f);
+            var lines = UiPainter.IsTypedCaption(c) ? canvas.Renderer.WrapEditText(plain, innerW, px) : canvas.Renderer.WrapText(plain, innerW, px);
+            float step = lineH + 1f;
+            bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
+            int[][]? map = focused && lines.Count > 0 ? UiPainter.MapLineIndices(plain, lines) : null;
+            float drawY = c.Bounds.Y + padY - WrappedEditScroll(c, plain, map, innerH, step);
+            var wrappedOrigin = new Vector2(c.Bounds.X + padX, drawY);
+
+            canvas.Renderer.PushClip(c.Bounds);
+            _painter.PaintWrappedEditCaret(canvas.Renderer, c, plain, lines, c.Bounds, wrappedOrigin, px, lineH, step, colour,
+                precomputedMap: map);
+            for (int i = 0; i < lines.Count; i++)
+                if (lines[i].Length > 0) canvas.Renderer.DrawText(lines[i], wrappedOrigin.X, drawY + i * step, px, colour);
+            canvas.Renderer.PopClip();
+            return;
+        }
+
         var origin = new Vector2(EditTextLeft(canvas, c, plain, px, s), c.Bounds.Y + (c.Bounds.Height - lineH) * 0.5f);
 
         canvas.Renderer.PushClip(c.Bounds);
-        canvas.Renderer.DrawText(plain, origin.X, origin.Y, px, colour);
         _painter.PaintEditCaret(canvas.Renderer, c, plain, c.Bounds, origin, px, lineH, colour);
+        canvas.Renderer.DrawText(plain, origin.X, origin.Y, px, colour);
         canvas.Renderer.PopClip();
+    }
+
+    /// <summary>
+    /// Reads the non-negative <c>TextScroll</c> property from <paramref name="c"/> when present.
+    /// </summary>
+    static bool TryReadTextScroll(UiControl c, out float scroll)
+    {
+        if (c.Properties.TryGetValue("TextScroll", out string? scrollText)
+            && float.TryParse(scrollText, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed))
+        {
+            scroll = MathF.Max(0f, parsed);
+            return true;
+        }
+
+        scroll = 0f;
+        return false;
+    }
+
+    /// <summary>
+    /// Vertical scroll for a wrapped edit box: explicit <c>TextScroll</c> when given, else enough to keep the caret line in view when focused.
+    /// </summary>
+    static float WrappedEditScroll(UiControl c, string plain, int[][]? map, float innerH, float step)
+    {
+        if (TryReadTextScroll(c, out float scroll)) return scroll;
+        if (map is null) return 0f;
+
+        int caret = int.TryParse(c.Properties.GetValueOrDefault("CaretIndex"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)
+            ? Math.Clamp(v, 0, plain.Length)
+            : plain.Length;
+        var (caretLine, _) = UiPainter.IndexToLineCol(map, caret);
+        return MathF.Max(0f, (caretLine + 1) * step - innerH);
     }
 
     /// <summary>
@@ -649,6 +721,11 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
+    /// How far wrapped non-edit text is scrolled up: the control's <c>TextScroll</c>, else 0.
+    /// </summary>
+    static float WrappedTextScroll(UiControl c) => TryReadTextScroll(c, out float scroll) ? scroll : 0f;
+
+    /// <summary>
     /// Draws aligned single-line or wrapped text from a <see cref="UiControl"/>.
     /// </summary>
     static void DrawControlText(KitCanvas canvas, UiControl c, bool onPaper, float s)
@@ -662,7 +739,12 @@ internal sealed class MeitouMyGuiScreens
 
         if (IsWrapped(c, plain))
         {
-            canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, c.Bounds.Y + padY, MathF.Max(16f, c.Bounds.Width - padX * 2f), px, col);
+            float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
+            float drawY = c.Bounds.Y + padY - WrappedTextScroll(c);
+
+            canvas.Renderer.PushClip(c.Bounds);
+            canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, drawY, innerW, px, col);
+            canvas.Renderer.PopClip();
             return;
         }
 
@@ -687,17 +769,18 @@ internal sealed class MeitouMyGuiScreens
     static float TextPixels(UiControl c, float s) => Math.Clamp(12.5f * s * (c.TextScale is { } ts and > 0.01f ? ts : 1f), 10f * s, 16f * s);
 
     /// <summary>
-    /// The ink of <paramref name="c"/>'s text: its inline colour (<paramref name="inlineHex"/>) or its own, mapped onto parchment or a dark well.
+    /// The ink of <paramref name="c"/>'s text: its inline colour (<paramref name="inlineHex"/>), else its <c>TextColour</c> property (the layout's
+    /// or a binding's, as <see cref="MyGuiColours.Text"/> reads it for the classic painter), else its own, mapped onto parchment or a dark well.
     /// </summary>
     static Vector4 TextColour(KitCanvas canvas, UiControl c, bool onPaper, string? inlineHex)
     {
-        if (onPaper) return MeitouPanelHelpers.PaperInkFor(canvas.Tokens, inlineHex);
-        if (inlineHex is not null) return MeitouPanelHelpers.DarkInkFor(canvas.Tokens, inlineHex);
+        string? colour = inlineHex ?? c.Properties.GetValueOrDefault("TextColour");
+        if (onPaper) return MeitouPanelHelpers.PaperInkFor(canvas.Tokens, colour);
+        if (colour is not null) return MeitouPanelHelpers.DarkInkFor(canvas.Tokens, colour);
         if (c.TextColour is not { } tc) return canvas.Tokens.Main;
 
         // Kenshi's parchment EditBoxes carry dark Secondary ink; lift dark ink onto warm off-white for dark iron wells.
-        float luma = tc.X * 0.299f + tc.Y * 0.587f + tc.Z * 0.114f;
-        return luma < 0.35f ? canvas.Tokens.Main : tc;
+        return MeitouPanelHelpers.LiftDarkInk(canvas.Tokens, tc);
     }
 
     #endregion

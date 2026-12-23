@@ -92,9 +92,9 @@ sealed class WorldOptions
     public int WaterGrid = WaterRenderer.DefaultGridSegments;
 
     /// <summary>
-    /// <c>--water-ocean</c>: the Meitou water's FFT size per cascade (64, 128 or 256).
+    /// <c>--water-waves</c>: the Meitou water's wave resolution, the texels a side of each wave map (128 or 256).
     /// </summary>
-    public int WaterOcean = OceanWaves.DefaultSize;
+    public int WaterOcean = WindWaveMaps.DefaultSize;
 
     /// <summary>
     /// <c>--object-distance</c> as given (null: the reach switch's mode default).
@@ -400,6 +400,22 @@ sealed class WorldOptions
     /// strength.
     /// </summary>
     public bool CloudFog = true;
+
+    /// <summary>
+    /// The optional <c>volhaze</c> switch (off by default): the game's haze as the volumetric medium (<c>SkyRenderer.VolumetricHaze</c>); false: the game's
+    /// flat blend.
+    /// </summary>
+    public bool VolumetricHaze = false;
+
+    /// <summary>
+    /// Volumetric haze near dust and sun glow strength during the day (<c>SkyRenderer.VolumetricHazeDayStrength</c>).
+    /// </summary>
+    public float VolumetricHazeDayStrength = Enhancements.MeitouVolumetricHazeDayStrength;
+
+    /// <summary>
+    /// Volumetric haze near dust and glow strength at night (<c>SkyRenderer.VolumetricHazeNightStrength</c>).
+    /// </summary>
+    public float VolumetricHazeNightStrength = Enhancements.MeitouVolumetricHazeNightStrength;
 
     #endregion
 
@@ -733,7 +749,9 @@ sealed class WorldOptions
     /// <summary>
     /// The Faithful / Meitou switches over the options (for <c>--meitou</c> / <c>--faithful</c>).
     /// </summary>
-    internal static IReadOnlyList<Enhancement> Switches(WorldOptions o) => Enhancements.Create(o.Post, () => o.MeitouHaze, v => o.MeitouHaze = v,
+    internal static IReadOnlyList<Enhancement> Switches(WorldOptions o) =>
+    [
+        .. Enhancements.Create(o.Post, () => o.MeitouHaze, v => o.MeitouHaze = v,
         () => o.MeitouShadows, v => o.MeitouShadows = v, () => o.MeitouRange, v => o.MeitouRange = v,
         () => o.Impostors, v => o.Impostors = v, () => o.MeitouReach, v => o.MeitouReach = v,
         () => o.MeitouWater, v => o.MeitouWater = v, () => o.FoliageLod, v => o.FoliageLod = v, () => o.GiProbes, v => o.GiProbes = v,
@@ -751,7 +769,9 @@ sealed class WorldOptions
         () => o.MeitouBloodSurfaces, v => o.MeitouBloodSurfaces = v,
         () => o.MeitouTracers, v => o.MeitouTracers = v,
         () => o.Chars2, v => o.Chars2 = v,
-        () => o.MeitouFootprints, v => o.MeitouFootprints = v);
+        () => o.MeitouFootprints, v => o.MeitouFootprints = v),
+        .. Enhancements.HazeSwitches(() => o.VolumetricHaze, v => o.VolumetricHaze = v),
+    ];
 
     /// <summary>
     /// The world options from the command line (<see cref="WorldCommandLine.Parse"/>); null for <c>--help</c>.

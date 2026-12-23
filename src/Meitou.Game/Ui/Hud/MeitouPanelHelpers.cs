@@ -16,6 +16,16 @@ namespace Meitou.Game.Ui.Hud;
 internal static class MeitouPanelHelpers
 {
     /// <summary>
+    /// The fill of a queue row lifted by a drag (<see cref="QueueRowDrag{TOwner, TRow}"/>).
+    /// </summary>
+    public static readonly Vector4 LiftedRowFill = UiTokens.Rgba(52, 44, 37, 0.97f);
+
+    /// <summary>
+    /// The rim of a queue row lifted by a drag (<see cref="QueueRowDrag{TOwner, TRow}"/>).
+    /// </summary>
+    public static Vector4 LiftedRowRim(UiTokens tokens) => tokens.BrassLight with { W = 0.55f };
+
+    /// <summary>
     /// Draws an uppercase brass section label with an extending soft hairline rule across <paramref name="r"/>.
     /// </summary>
     public static void DrawSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)
@@ -77,6 +87,11 @@ internal static class MeitouPanelHelpers
     public static bool ClippedAway(UiControl c) => c.Clip is { } clip && (clip.Width <= 0f || clip.Height <= 0f);
 
     /// <summary>
+    /// The one way the native painters tell a control too small to draw (half a pixel or less either way); never test its bounds' size inline.
+    /// </summary>
+    public static bool TooSmall(UiControl c) => c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f;
+
+    /// <summary>
     /// Draws a weathered dark iron-umber recessed well (warmer and more legible than flat pitch black).
     /// </summary>
     public static void DrawWarmWell(KitCanvas canvas, UiRect r, float radius = 4f)
@@ -106,7 +121,17 @@ internal static class MeitouPanelHelpers
         if (string.Equals(colour, PlayerInterface.GreyColour, StringComparison.OrdinalIgnoreCase))
             return tokens.GreyedBright;
 
-        return MyGuiColours.Parse(colour, tokens.Main);
+        return LiftDarkInk(tokens, MyGuiColours.Parse(colour, tokens.Main));
+    }
+
+    /// <summary>
+    /// Lifts dark ink (luma below 0.35, such as Kenshi's parchment text) to <see cref="UiTokens.Main"/> so it stays readable on dark plates and
+    /// wells.
+    /// </summary>
+    public static Vector4 LiftDarkInk(UiTokens tokens, Vector4 colour)
+    {
+        float luma = colour.X * 0.299f + colour.Y * 0.587f + colour.Z * 0.114f;
+        return luma < 0.35f ? tokens.Main : colour;
     }
 
     /// <summary>
@@ -204,7 +229,7 @@ internal static class MeitouPanelHelpers
                 }
 
                 var rowR = new UiRect(innerR.X, y, innerR.Width, step);
-                if (rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) && !string.IsNullOrEmpty(line.Tooltip))
+                if (canvas.Input.PointerIn(rowR) && !string.IsNullOrEmpty(line.Tooltip))
                 {
                     canvas.Input.HoveredTooltip = line.Tooltip;
                     canvas.Input.HoveredRect = rowR;
@@ -219,6 +244,23 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Draws a building icon for <paramref name="buildingRecord"/> aspect-fitted inside <paramref name="box"/> using the shared
+    /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> when the texture was ready and drawn.
+    /// </summary>
+    public static bool TryDrawBuildingIcon(KitCanvas canvas, PlayerInterface player, string buildingRecord, UiRect box, float radius = 0f)
+    {
+        if (string.IsNullOrEmpty(buildingRecord) || player.UiTextures is not { } textures) return false;
+
+        string? file = player.Build.Services?.IconFile(buildingRecord);
+        string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(buildingRecord) : null;
+        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
+
+        var fit = FitAspect(box, tex.Width, tex.Height);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return true;
+    }
+
+    /// <summary>
     /// Draws a building or item icon for <paramref name="unlock"/> aspect-fitted inside <paramref name="box"/> using the shared
     /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> if the icon texture is ready and drawn.
     /// </summary>
@@ -226,22 +268,14 @@ internal static class MeitouPanelHelpers
     {
         if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return false;
 
-        string? file;
-        string? rendered;
         if (unlock.Field == "enable buildings")
-        {
-            file = player.Build.Services?.IconFile(unlock.RecordId);
-            rendered = file is null ? UiPainter.RenderedBuildingIconTexture(unlock.RecordId) : null;
-        }
-        else
-        {
-            string mat = unlock.MaterialId ?? "";
-            if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
+            return TryDrawBuildingIcon(canvas, player, unlock.RecordId, box, radius);
 
-            file = choice.Source == ItemIconSource.File ? choice.File : null;
-            rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
-        }
+        string mat = unlock.MaterialId ?? "";
+        if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
 
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
         if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);
@@ -436,6 +470,71 @@ internal static class MeitouPanelHelpers
         var rim = highlight ? t.BrassLight with { W = 0.72f } : t.PlateRim with { W = 0.50f };
         canvas.Renderer.Rect(pillR, Vector4.Zero, 5f * s, rim, 1f * s);
         canvas.DrawCenteredText(text, pillR, px, highlight ? t.PaperLight : t.Main);
+    }
+
+    /// <summary>
+    /// Advances an active native Meitou window header drag before its bounds are resolved, so this frame's pointer drives the clamp with no frame
+    /// of lag; the drag ends when the left button is released.
+    /// </summary>
+    internal static void AdvanceHeaderDrag(KitCanvas canvas, float scale, ref bool dragging, ref Vector2 dragOffset,
+        Vector2 dragStartMouse, Vector2 dragStartOffset)
+    {
+        if (!dragging) return;
+
+        if (canvas.Input.LeftDown)
+            dragOffset = dragStartOffset + (canvas.Input.Pointer - dragStartMouse) / MathF.Max(scale, 0.1f);
+        else
+            dragging = false;
+    }
+
+    /// <summary>
+    /// Starts a native Meitou window header drag when the left button is pressed inside <paramref name="dragArea"/>.
+    /// </summary>
+    internal static void BeginHeaderDrag(KitCanvas canvas, ulong id, UiRect dragArea, ref bool dragging,
+        Vector2 dragOffset, ref Vector2 dragStartMouse, ref Vector2 dragStartOffset)
+    {
+        var (_, pressed, _, _, _) = canvas.Input.Interact(id, dragArea, silent: true);
+        if (pressed && !dragging)
+        {
+            dragging = true;
+            dragStartMouse = canvas.Input.Pointer;
+            dragStartOffset = dragOffset;
+        }
+    }
+
+    /// <summary>
+    /// A draggable native Meitou window's top-left, rounded, from its drag offset: kept within <paramref name="minX"/>..<paramref name="maxX"/> and
+    /// <paramref name="minY"/>..<paramref name="maxY"/>, with <paramref name="dragOffset"/> clamped to match and an active drag re-anchored on a
+    /// clamped axis (<see cref="ReanchorDrag"/>), so dragging past a screen edge builds up no dead travel to pull back (#2677).
+    /// </summary>
+    internal static (float X, float Y) ClampDraggedPosition(
+        float defaultX, float defaultY, float minX, float maxX, float minY, float maxY, float scale,
+        Vector2 pointer, bool dragging, ref Vector2 dragOffset, ref Vector2 dragStartMouse, ref Vector2 dragStartOffset)
+    {
+        var raw = new Vector2(defaultX + dragOffset.X * scale, defaultY + dragOffset.Y * scale);
+        var placed = new Vector2(Math.Clamp(raw.X, minX, maxX), Math.Clamp(raw.Y, minY, maxY));
+        if (scale > 0.001f)
+        {
+            float offsetX = placed.X != raw.X ? (placed.X - defaultX) / scale : dragOffset.X;
+            float offsetY = placed.Y != raw.Y ? (placed.Y - defaultY) / scale : dragOffset.Y;
+            dragOffset = new(offsetX, offsetY);
+            if (dragging) ReanchorDrag(raw, placed, pointer, dragOffset, ref dragStartMouse, ref dragStartOffset);
+        }
+
+        return (MathF.Round(placed.X), MathF.Round(placed.Y));
+    }
+
+    /// <summary>
+    /// A drag whose position was clamped at a screen edge (<paramref name="placed"/> differs from the unclamped <paramref name="raw"/>) starts over
+    /// on each clamped axis: its start pointer becomes <paramref name="pointer"/> and its start value <paramref name="value"/> (the clamped offset
+    /// or position), so pulling the pointer back moves the window at once (#2677). Unclamped axes keep their start.
+    /// </summary>
+    internal static void ReanchorDrag(Vector2 raw, Vector2 placed, Vector2 pointer, Vector2 value, ref Vector2 startPointer, ref Vector2 startValue)
+    {
+        bool clampedX = placed.X != raw.X;
+        bool clampedY = placed.Y != raw.Y;
+        startPointer = new(clampedX ? pointer.X : startPointer.X, clampedY ? pointer.Y : startPointer.Y);
+        startValue = new(clampedX ? value.X : startValue.X, clampedY ? value.Y : startValue.Y);
     }
 
     /// <summary>

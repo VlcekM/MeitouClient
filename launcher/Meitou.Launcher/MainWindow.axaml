@@ -8,6 +8,7 @@
         WindowStartupLocation="CenterScreen" Width="1400" Height="936" MinWidth="800" MinHeight="540">
   <!-- No system frame: a floating Meitou rust plate with sculpted title and footer bands; the margin holds its drop shadow and resize grips. -->
   <Panel>
+    <LayoutTransformControl x:Name="LauncherContent">
     <Border x:Name="Plate" Classes="plate" Margin="8" Padding="0">
       <Border x:Name="PlateTintBorder" Background="{DynamicResource PlateSurface}" CornerRadius="7" ClipToBounds="True">
         <Border Background="{StaticResource PlateTintOverlay}">
@@ -86,7 +87,10 @@
                         <Path Data="M0,0 L0,18 L15,9 Z" Width="14" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
                         <StackPanel VerticalAlignment="Center">
                           <TextBlock Text="Continue" FontSize="19" LineHeight="22" />
-                          <TextBlock x:Name="ContinueSaveText" Classes="sub" FontSize="11" LineHeight="13" MaxWidth="176" TextTrimming="CharacterEllipsis" />
+                          <Grid Width="184" ColumnDefinitions="*,Auto">
+                            <TextBlock x:Name="ContinueSaveText" Classes="sub" FontSize="11" LineHeight="13" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ContinuePlayers" Grid.Column="1" Classes="sub" FontSize="11" LineHeight="13" Margin="4,0,0,0" />
+                          </Grid>
                         </StackPanel>
                       </StackPanel>
                     </Button>
@@ -161,6 +165,12 @@
                     <StackPanel Orientation="Horizontal">
                       <Path Data="F1 M6,0 H10 V7 H14 L8,13 L2,7 H6 Z M0,14 H16 V16 H0 Z" />
                       <TextBlock Text="VERSIONS" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="NavServers" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M0,0 H16 V4.5 H0 Z M2,1.5 V3 H4 V1.5 Z M0,5.75 H16 V10.25 H0 Z M2,7.25 V8.75 H4 V7.25 Z M0,11.5 H16 V16 H0 Z M2,13 V14.5 H4 V13 Z" />
+                      <TextBlock Text="SERVERS" />
                     </StackPanel>
                   </ToggleButton>
                   <ToggleButton x:Name="NavGraphics" Classes="nav" Click="Nav_Click">
@@ -310,12 +320,21 @@
 
                     <Border Classes="rule-soft" />
 
-                    <!-- Row 2: presets left; RE_Kenshi filter right -->
+                    <!-- Row 2: presets left; view filters and the new mods choice right -->
                     <DockPanel>
-                      <CheckBox x:Name="HideIncompatiblePlugins" DockPanel.Dock="Right" Click="ModFilter_Click"
+                      <StackPanel DockPanel.Dock="Right">
+                      <CheckBox x:Name="HideDisabledMods" Click="ModFilter_Click" Margin="10,0,0,0">
+                        <TextBlock Text="Hide disabled mods" FontSize="13" FontWeight="Medium" />
+                      </CheckBox>
+                      <CheckBox x:Name="HideIncompatiblePlugins" Click="ModFilter_Click"
                                 VerticalAlignment="Center" Margin="10,0,0,0">
                         <TextBlock Text="Hide incompatible RE_Kenshi plugins" FontSize="13" FontWeight="Medium" />
                       </CheckBox>
+                      <CheckBox x:Name="LeaveNewModsDisabled" Click="LeaveNewModsDisabled_Click" Margin="10,0,0,0"
+                                ToolTip.Tip="Newly subscribed or added mods start unticked, so they only load once you tick them">
+                        <TextBlock Text="Leave new mods disabled" FontSize="13" FontWeight="Medium" />
+                      </CheckBox>
+                      </StackPanel>
 
                       <WrapPanel ItemSpacing="6" LineSpacing="6">
                         <ComboBox x:Name="PresetBox" MinWidth="135" MaxWidth="170" PlaceholderText="Presets"
@@ -326,6 +345,9 @@
                             <TextBlock Text="Apply" />
                           </StackPanel>
                         </Button>
+                        <Button Click="CopyMods_Click" Content="Copy" ToolTip.Tip="Copy the current mod list" />
+                        <Button Click="PasteMods_Click" Content="Paste" ToolTip.Tip="Preview a shared mod list" />
+                        <Button x:Name="UndoImport" Click="UndoImport_Click" Content="Undo" IsVisible="False" />
                         <Button x:Name="SaveCurrentPresetButton" Click="SaveCurrentPreset_Click" Content="Save current preset" IsEnabled="False" />
                         <Button Classes="danger" Click="DeletePreset_Click" ToolTip.Tip="Delete the chosen preset">
                           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -487,7 +509,11 @@
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,12">
                     <DockPanel>
-                      <TextBlock x:Name="GraphicsFileText" DockPanel.Dock="Right" Classes="aside" />
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="GraphicsFileText" Classes="aside" />
+                        <Button x:Name="GraphicsCollapse" Classes="aside" Content="Collapse all" IsVisible="False" Click="OnCollapseGraphics" />
+                        <Button x:Name="GraphicsExpand" Classes="aside" Content="Expand all" IsVisible="False" Click="OnExpandGraphics" />
+                      </StackPanel>
                       <TextBlock Text="Graphics" />
                     </DockPanel>
                   </Border>
@@ -499,6 +525,9 @@
 
               <!-- Benchmark: builds, benchmarks and tiers to run, and the sessions to submit (Benchmarks/BenchmarkPage.cs) -->
               <bench:BenchmarkPage x:Name="BenchmarkPage" IsVisible="False" />
+
+              <!-- Servers: the public server list, Join starts the game on a server (ServersPage.cs) -->
+              <l:ServersPage x:Name="ServersPage" IsVisible="False" />
 
               <!-- Settings: grouped into weathered warm-well cards for clear visual hierarchy -->
               <DockPanel x:Name="SettingsPage" IsVisible="False">
@@ -664,6 +693,17 @@
                             <Button Grid.Column="1" x:Name="LauncherUpdateButton" Classes="update" Click="LauncherUpdate_Click" IsVisible="False" />
                           </Grid>
                         </Border>
+                        <Border Classes="row">
+                          <DockPanel>
+                            <TextBlock Classes="name" Text="Interface scale" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                              <Button Click="Scale_Click" Tag="-5" Content="−" />
+                              <TextBlock x:Name="ScaleValue" VerticalAlignment="Center" />
+                              <Button Click="Scale_Click" Tag="5" Content="+" />
+                              <Button Click="Scale_Click" Tag="0" Content="Reset" ToolTip.Tip="Ctrl+0" />
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
                         <Border Classes="row last">
                           <Grid ColumnDefinitions="*,Auto">
                             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
@@ -684,6 +724,8 @@
         </Border>
       </Border>
     </Border>
+
+    </LayoutTransformControl>
 
     <!-- First start and modal questions over the dimmed plate, below the title bar so the window can still be moved and closed -->
     <Border x:Name="SetupHost" Margin="8,54,8,8" CornerRadius="0,0,8,8" Background="#BF080605" IsVisible="False" />

@@ -95,11 +95,25 @@ public static class BuildingShape
     /// collision-only part makes no entity, <c>FUN_14055f6e0</c> mode 2); 0 when no part's bounds can be read.
     /// </summary>
     public static float BoundsRadius(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
-        bool destroyed, InteriorCollisions meshes)
+        bool destroyed, InteriorCollisions meshes) =>
+        Box(OwnParts(db, building, placementId, position, rotation, destroyed), meshes) is { } box ? (box.Max - box.Min).Length() / 2 : 0;
+
+    /// <summary>
+    /// The box round the building's drawn parts' render-mesh bounds in its own space (at the origin, unturned, standing); null when no part's
+    /// bounds can be read.
+    /// </summary>
+    public static (Vector3 Min, Vector3 Max)? OwnBox(GameDatabase db, GameRecord building, InteriorCollisions meshes) =>
+        Box(OwnParts(db, building, "", Vector3.Zero, Quaternion.Identity, destroyed: false), meshes);
+
+    /// <summary>
+    /// The box round <paramref name="parts"/>' render-mesh bounds placed by their transforms, skipping the hidden ones; null when no part's bounds
+    /// can be read.
+    /// </summary>
+    static (Vector3 Min, Vector3 Max)? Box(IEnumerable<PlacedMesh> parts, InteriorCollisions meshes)
     {
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
-        foreach (var part in OwnParts(db, building, placementId, position, rotation, destroyed))
+        foreach (var part in parts)
         {
             if (part.RenderHidden || meshes.RenderBounds(part.MeshPath) is not { } b) continue;
 
@@ -112,7 +126,7 @@ public static class BuildingShape
             }
         }
 
-        return min.X > max.X ? 0 : (max - min).Length() / 2;
+        return min.X > max.X ? null : (min, max);
     }
 
     /// <summary>

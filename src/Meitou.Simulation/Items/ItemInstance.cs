@@ -161,6 +161,16 @@ public sealed class ItemInstance
     /// </summary>
     public string Crafter { get; set; } = "";
     /// <summary>
+    /// In a multiplayer game, the name of the clan whose smith crafted the item when it was made (Meitou's save key; empty: not stamped); the
+    /// tooltip prints it in place of the viewer's faction.
+    /// </summary>
+    public string CrafterClan { get; set; } = "";
+    /// <summary>
+    /// In a multiplayer game, the names of the players of <see cref="CrafterClan"/> when the item was made, joined by commas (Meitou's save key;
+    /// empty: not stamped): the tooltip's crafted-by heading names them.
+    /// </summary>
+    public string CrafterPlayers { get; set; } = "";
+    /// <summary>
     /// The faction whose uniform the piece is (the save key <c>uniform</c>, the faction record id; empty: none): armour with one sells and buys at
     /// 0.3 of its price (<c>Armour+0x1e8</c>, <c>FUN_1408a9c20</c>, <b>Verified</b>).
     /// </summary>
@@ -196,6 +206,11 @@ public sealed class ItemInstance
     /// wearer (<see cref="Meitou.Data.Gameplay.ItemColours"/>).
     /// </summary>
     public string ColourId { get; set; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; set; }
     /// <summary>
     /// The item function (the save's <c>item function</c>, <see cref="ItemInfo.Function"/> when made).
     /// </summary>
@@ -391,9 +406,12 @@ public sealed class ItemInstance
         Quantity = quantity,
         Level = Level,
         Crafter = Crafter,
+        CrafterClan = CrafterClan,
+        CrafterPlayers = CrafterPlayers,
         Uniform = Uniform,
         Tags = Tags,
         ColourId = ColourId,
+        DyeEnabled = DyeEnabled,
         ItemFunction = ItemFunction,
         Quality = Quality,
         Charges = quantity < Quantity && MaxCharges > 1 ? MaxCharges : Charges,

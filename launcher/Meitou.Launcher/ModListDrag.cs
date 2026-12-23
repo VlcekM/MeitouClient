@@ -83,6 +83,7 @@ sealed class ModListDrag(ListBox list, ObservableCollection<ModRow> mods)
     {
         for (int i = 0; i < mods.Count; i++)
         {
+            if (!mods[i].IsShown) continue;
             if (list.ContainerFromIndex(i) is not Control item || item.TranslatePoint(new Point(0, 0), list) is not { } top)
                 continue;
 

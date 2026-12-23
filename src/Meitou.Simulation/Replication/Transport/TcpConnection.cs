@@ -203,6 +203,12 @@ public sealed class TcpConnection : IConnection
     public bool TrySend(ReadOnlySpan<byte> message) => IsOpen && message.Length <= IConnection.MaxMessageBytes && _outbound.TryWrite(message);
 
     /// <summary>
+    /// Queues a small unreliable message over TCP only when the outbound queue is light, so voice never adds latency to a congested stream.
+    /// </summary>
+    public bool TrySendUnreliable(ReadOnlySpan<byte> message) =>
+        IsOpen && message.Length <= IConnection.MaxUnreliableBytes && QueuedBytes <= 64 * 1024 && _outbound.TryWrite(message);
+
+    /// <summary>
     /// Takes the oldest message read.
     /// </summary>
     public bool TryReceive(out PooledMessage message)

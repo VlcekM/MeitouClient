@@ -107,7 +107,7 @@ public static class JoinProof
     /// </summary>
     public static bool Verify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> signature)
     {
-        using var key = ECDsa.Create();
+        using var key = PlayerKeyAlgorithm.New();
         try
         {
             key.ImportSubjectPublicKeyInfo(publicKey, out int read);

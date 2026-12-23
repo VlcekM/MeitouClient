@@ -68,6 +68,9 @@ internal static class CommandGuards
         TakeOffShacklesOrder c => Own(world, seat, c.Wearer) ? c : null,
         ReadMapItem c => Own(world, seat, c.Character) ? c : null,
         ArrangeInventory c => Own(world, seat, c.Character) ? c : null,
+        SetItemDye c => Own(world, seat, c.Character) && c.Section is { Length: <= MaxKey } && c.Record is { Length: <= MaxKey } ? c : null,
+        SetSlotHidden c => Own(world, seat, c.Character) && c.Section is { Length: <= MaxKey } ? c : null,
+        RotateHeld or RotateItem when !world.RotateItems => null,
         RotateItem c => Own(world, seat, c.Character) ? c : null,
         QuickMoveItem c => Own(world, seat, c.Character) && OwnOrNone(world, seat, c.Into) ? c : null,
         PutInMachine c => Own(world, seat, c.Character) ? c : null,
@@ -76,8 +79,9 @@ internal static class CommandGuards
         Trading.ReadBlueprint c => Own(world, seat, c.Reader) ? c : null,
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
+        SetJobHaulReach c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
-        FinishCreation c => !seat.Starter.IsNone && seat.Faction.InCreation ? c : null,
+        FinishCreation c => !seat.Starter.IsNone && (seat.OwnsFactionCreation && seat.Faction.InCreation || seat.CreationMembers is { Length: > 0 }) ? c : null,
         RestartClanCommand c => (c.StartId?.Length ?? 0) <= MaxKey && c.Faction == seat.Faction.Index ? c : null,
         Factions.ClanFoundCommand c => c.Name.Length <= MaxName && OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanLeaveCommand c => (c.Name?.Length ?? 0) <= MaxName && OwnBounded(world, seat, c.Characters) is { } own
@@ -100,6 +104,10 @@ internal static class CommandGuards
         LinkInnChestCommand c => c.Chest.Length <= MaxKey && (c.Bed?.Length ?? 0) <= MaxKey ? c : null,
         RentInnUnitCommand c => c.Site.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
         EndInnLeaseCommand c => c.Site.Length <= MaxKey ? c : null,
+        SparCommand c => c.MaySend(Own(world, seat, c.From), Own(world, seat, c.Target)) ? c : null,
+        OfferPickUpCommand c => OwnList(world, seat, c.Carriers) is { } own ? c with { Carriers = own } : null,
+        AcceptPickUpOfferCommand c => Own(world, seat, c.Target) ? c : null,
+        DeclinePickUpOfferCommand c => Own(world, seat, c.Target) || Own(world, seat, c.Carrier) ? c : null,
         _ => GuardSites(world, seat, command)
     };
 
@@ -117,6 +125,7 @@ internal static class CommandGuards
         MoveCraft c => UsableSite(world, seat, c.Site) && c.Expected is not null ? c : null,
         RepeatCrafts c => UsableSite(world, seat, c.Site) ? c : null,
         SetMachinePower c => OwnSite(world, seat, c.Site) ? c : null,
+        SetStorageShopStock c => OwnSite(world, seat, c.Site) ? c : null,
         ArrangeMachine c => UsableSite(world, seat, c.Site) || c.Site == seat.OpenContainer ? c : null,
         PlaceBuildings c => c.Plans.Count <= MaxPlans && c.Plans.All(SoundPlan) ? c : null,
         MoveBuilding c => Sound(c.Position) && Sound(c.Rotation) ? c : null,
@@ -153,10 +162,16 @@ internal static class CommandGuards
     }
 
     /// <summary>
-    /// <see cref="OwnList"/> of at most <see cref="MaxMovers"/> characters (null for a longer list).
+    /// Clan moves respect the character's original member even when the squad has been delegated since joining.
     /// </summary>
-    static IReadOnlyList<CharacterId>? OwnBounded(World world, PlayerSeat seat, IReadOnlyList<CharacterId> ids) =>
-        ids.Count <= MaxMovers ? OwnList(world, seat, ids) : null;
+    static IReadOnlyList<CharacterId>? OwnBounded(World world, PlayerSeat seat, IReadOnlyList<CharacterId> ids)
+    {
+        if (ids.Count > MaxMovers) return null;
+        if (ids.Count == 0) return ids;
+
+        var own = ids.Where(id => Factions.Clans.CanTake(world.Characters, seat, id)).ToArray();
+        return own.Length == 0 ? null : own;
+    }
 
     /// <summary>
     /// Whether <paramref name="site"/> is a building site of the seat's faction.
@@ -164,13 +179,13 @@ internal static class CommandGuards
     static bool OwnSite(World world, PlayerSeat seat, string site) => world.Buildings.Find(site) is { } found && found.Owner == seat.Faction.Index;
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a building site of the seat's faction, one leased to it as an inn rental, or one marked for public use
-    /// (<see cref="BuildSite.PublicUse"/>): its crafting queue and inventory are usable. An active inn rental restricts access to its tenant alone.
+    /// Whether <paramref name="site"/> is a building site usable by <paramref name="seat"/>'s faction under ownership, inn rental, or
+    /// <see cref="BuildSite.UseAccess"/>. An active inn rental restricts access to its tenant alone.
     /// </summary>
     static bool UsableSite(World world, PlayerSeat seat, string site) =>
         world.Players.InnRentals.TenantOfSite(site) is >= 0 and var tenant
             ? seat.Faction.Index == tenant
-            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { PublicUse: true };
+            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { } found && world.Players.MayUseSite(seat.Faction.Index, found);
 
     /// <summary>
     /// Whether a planned building has a numeric position, rotation and size.

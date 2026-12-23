@@ -149,6 +149,11 @@ public sealed record CharacterPart
     public GameRecord? Colour { get; init; }
 
     /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
+
+    /// <summary>
     /// When the part shows: always, or only while the weapon in hand is sheathed or drawn (the first weapon's meshes).
     /// </summary>
     public WeaponShown Shown { get; init; }
@@ -207,7 +212,13 @@ public enum WeaponShown : byte
 /// A clothing texture layered onto the body (ARMOUR <c>vest texture</c>; character.hlsl "vest"), dyed with <paramref name="Colour"/> as the item's
 /// meshes are.
 /// </summary>
-public sealed record BodyLayer(GameRecord Record, string Diffuse, string? Normal, string? ColourMap, GameRecord? Colour = null);
+public sealed record BodyLayer(GameRecord Record, string Diffuse, string? Normal, string? ColourMap, GameRecord? Colour = null)
+{
+    /// <summary>
+    /// Whether this layer bypasses the record dye restriction for every viewer.
+    /// </summary>
+    public bool ForceDye { get; init; }
+}
 
 /// <summary>
 /// Where a bone-attached part sits: a bone and an offset from it in the bone's binding frame.
@@ -259,6 +270,12 @@ public sealed record CharacterOptions
     /// <c>race</c> list when it has any.
     /// </summary>
     public IReadOnlyList<GameReference>? RaceOverride { get; init; }
+
+    /// <summary>
+    /// With <see cref="Seed"/>: optional set of allowed RACE string ids that narrows the candidate pool (race override, CHARACTER races, or faction
+    /// races) while preserving relative weights; falls back to the normal race roll when no candidate matches.
+    /// </summary>
+    public IReadOnlySet<string>? AllowedRaces { get; init; }
 
     /// <summary>
     /// With <see cref="Seed"/>: the squad template's <c>crossbow levels</c>, around which a rolled crossbow's grade spreads (1 with no template,
@@ -313,6 +330,29 @@ public sealed class CharacterAppearance
     public bool Female { get; private init; }
 
     /// <summary>
+    /// Cached result of <see cref="CharacterShape.MovementScaleOf"/>; <see cref="float.NaN"/> before first read. Not on the wire (a receiver computes
+    /// it).
+    /// </summary>
+    [NonSerialized]
+    float _movementScale = float.NaN;
+
+    /// <summary>
+    /// Cached movement scale from <see cref="Body"/> (<see cref="CharacterShape.MovementScaleOf"/>).
+    /// </summary>
+    internal float MovementScale
+    {
+        get
+        {
+            if (!float.IsNaN(_movementScale)) return _movementScale;
+            if (Body is not { } body) return _movementScale = 1;
+
+            float h = body.Floats.TryGetValue("Height", out var height) ? height : 100;
+            float l = body.Floats.TryGetValue("Leg length", out var leg) ? leg : 100;
+            return _movementScale = h * 0.01f + l * 0.01f - 1;
+        }
+    }
+
+    /// <summary>
     /// Its appearance: the loadout's, else the body file (.bod2) read for it; null when none.
     /// </summary>
     public AppearanceFile? Body { get; private init; }
@@ -333,7 +373,7 @@ public sealed class CharacterAppearance
     public GameRecord? Faction { get; private init; }
 
     /// <summary>
-    /// Race <c>male mesh</c> / <c>female mesh</c>, or CHARACTER <c>mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>).
+    /// Race <c>male mesh</c> / <c>female mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>); CHARACTER <c>mesh</c> is not read.
     /// </summary>
     public string BodyMesh { get; private set; } = "";
 
@@ -401,6 +441,28 @@ public sealed class CharacterAppearance
     public GameRecord? Beard { get; private set; }
 
     /// <summary>
+    /// Optional facial hair tint independent of the scalp.
+    /// </summary>
+    public Vector3? BeardColour { get; private set; }
+
+    /// <summary>
+    /// Replace the beard on a derived look using the shared skeleton and the standard mesh even on bodies without a beard picker.
+    /// </summary>
+    public CharacterAppearance WithBeard(GameRecord beard, Vector3 colour)
+    {
+        if (Headless || beard.Type != FcsRecordType.Attachment || beard.GetInt("attach slot") != (int)AttachSlot.Beard) return this;
+        if (beard.GetPath("mesh").Length == 0) return this;
+
+        var copy = CopyFull();
+        copy.Parts.RemoveAll(part => part.Slot == AttachSlot.Beard);
+        copy.Beard = beard;
+        copy.BeardColour = colour;
+        copy.AddWorn(beard, false, []);
+
+        return copy;
+    }
+
+    /// <summary>
     /// Linear RGB multiplier the body shader gets as <c>skintone</c>: 1 − <c>Skin Tone</c> (white = no change).
     /// </summary>
     public Vector3 SkinToneParameter { get; private init; } = Vector3.Zero;
@@ -440,6 +502,27 @@ public sealed class CharacterAppearance
     /// The colour tints code mods lay over the skin (<see cref="ModLooks.Extras"/>, docs/modding.md "Look extras"); none without them.
     /// </summary>
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
+
+    /// <summary>
+    /// The combined radial edits code mods apply to this look (<see cref="LookExtras.Bulges"/> and <see cref="WithBulges"/>); empty when none.
+    /// </summary>
+    public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
+
+    /// <summary>
+    /// How many leading entries of <see cref="Bulges"/> came from <see cref="LookExtras.Bulges"/> (the rest came from live simulation layers).
+    /// </summary>
+    public int BaseBulgeCount { get; private set; }
+
+    /// <summary>
+    /// Marks which entries of <see cref="Bulges"/> came from a simulation layer with <c>HideableInEditor</c> set; null when none did (zero
+    /// allocation when unused).
+    /// </summary>
+    public IReadOnlyList<bool>? HideableBulges { get; private set; }
+
+    /// <summary>
+    /// Whether this look has at least one drawn simulation bulge layer marked hideable in the character editor preview.
+    /// </summary>
+    public bool HasHideableBulges => HideableBulges is { Count: > 0 };
 
     /// <summary>
     /// What the build could not resolve or chose to leave out, as readable lines.
@@ -507,7 +590,14 @@ public sealed class CharacterAppearance
         options ??= new CharacterOptions();
         var record = Find(db, nameOrId, FcsRecordType.Character, FcsRecordType.Race, FcsRecordType.AnimalCharacter)
             ?? throw new KeyNotFoundException($"No CHARACTER, RACE or ANIMAL_CHARACTER record '{nameOrId}'.");
-        if (record.Type == FcsRecordType.AnimalCharacter) return BuildAnimal(db, installRoot, record);
+        if (record.Type == FcsRecordType.AnimalCharacter)
+        {
+            if (options.Seed is not { } animalSeed) return BuildAnimal(db, installRoot, record);
+
+            var animalFaction = options.Faction is { } fName ? Find(db, fName, FcsRecordType.Faction) : null;
+            var animalRace = CharacterGenerator.ChooseAnimalRace(db, record, animalSeed, animalFaction, options.RaceOverride, options.AllowedRaces);
+            return BuildAnimal(db, installRoot, record, DefaultAnimalBackpack(db, record), animalRace);
+        }
 
         // With a seed the generator rolls everything (docs/characters.md, "Generating a character").
         var faction = options.Faction is { } factionName ? Find(db, factionName, FcsRecordType.Faction) : null;
@@ -550,7 +640,8 @@ public sealed class CharacterAppearance
     static Loadout? RollLoadout(GameDatabase db, string installRoot, GameRecord record, CharacterOptions options, GameRecord? faction)
     {
         return options.Loadout ?? (options.Seed is { } seed
-            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels)
+            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels,
+                options.AllowedRaces)
             : null);
     }
 
@@ -646,7 +737,11 @@ public sealed class CharacterAppearance
         GameRecord? faction, Random? random, List<string> notes)
     {
         string g = female ? "female" : "male";
-        string bodyMesh = character?.GetPath("mesh") is { Length: > 0 } own ? own : race.GetPath($"{g} mesh");
+
+        // Only the race names the body: the original's chooseBodyMesh never reads CHARACTER "mesh" (docs/characters.md "Characters that
+        // cannot be drawn").
+        string bodyMesh = race.GetPath($"{g} mesh");
+
         // A race with no body mesh: a mod's record left as a stub when the mod that defines it is not loaded.
         if (bodyMesh.Length == 0)
         {
@@ -681,7 +776,7 @@ public sealed class CharacterAppearance
 
     /// <summary>
     /// The code mods' extras for a person's look (docs/modding.md "Look extras"): their pose weights set over the body's (0 takes one off), their
-    /// tints and their body in place of the race's.
+    /// tints, their body in place of the race's and their radial bulges.
     /// </summary>
     static void AddExtras(CharacterAppearance result, AppearanceFile body, GameRecord race, bool female)
     {
@@ -695,6 +790,11 @@ public sealed class CharacterAppearance
         }
 
         result.Tints = extras.Tints;
+        if (extras.Bulges.Count > 0)
+        {
+            result.Bulges = extras.Bulges.AsReadOnly();
+            result.BaseBulgeCount = result.Bulges.Count;
+        }
 
         if (extras.Body is { } swapped) result.UseBody(swapped);
     }
@@ -728,26 +828,26 @@ public sealed class CharacterAppearance
     /// The clothing and backpack of the character with each item's material and colour: a loadout's items keep their instance's colour (null: none,
     /// the scheme applies), any other item is new and coloured by its record. Nothing when naked.
     /// </summary>
-    static (List<GameRecord> Items, Dictionary<GameRecord, GameRecord> Materials, Dictionary<GameRecord, GameRecord?> Colours) CollectItems(
+    static (List<GameRecord> Items, Dictionary<GameRecord, GameRecord> Materials, Dictionary<GameRecord, LoadoutItem> Colours) CollectItems(
         GameDatabase db, CharacterOptions options, GameRecord? character, Loadout? loadout, Random? random)
     {
         // Equipment: CHARACTER lists (unless naked) plus --equip, then hair/beard unless a worn item hides them.
         var items = new List<GameRecord>();
         var materials = new Dictionary<GameRecord, GameRecord>();
-        var colours = new Dictionary<GameRecord, GameRecord?>();
+        var colours = new Dictionary<GameRecord, LoadoutItem>();
         if (loadout is not null && !options.Naked)
         {
             foreach (var c in loadout.Clothing)
             {
                 items.Add(c.Record);
                 if (c.Material is { } m) materials[c.Record] = m;
-                colours[c.Record] = c.Colour;
+                colours[c.Record] = c;
             }
 
             if (loadout.Backpack is { } pack)
             {
                 items.Add(pack.Record);
-                colours[pack.Record] = pack.Colour;
+                colours[pack.Record] = pack;
             }
         }
         else if (character is not null && !options.Naked)
@@ -857,28 +957,23 @@ public sealed class CharacterAppearance
     /// </summary>
     static void AddWornItems(
         GameDatabase db, CharacterAppearance result, GameRecord race, bool female, List<GameRecord> items, List<GameRecord> worn,
-        Dictionary<GameRecord, GameRecord> materials, Dictionary<GameRecord, GameRecord?> colours, GameRecord? character, GameRecord? faction,
+        Dictionary<GameRecord, GameRecord> materials, Dictionary<GameRecord, LoadoutItem> colours, GameRecord? character, GameRecord? faction,
         Loadout? loadout)
     {
-        foreach (var item in worn)
-            result.AddWorn(item, female, worn, materials.GetValueOrDefault(item), DyeOf(db, colours, character, faction, item));
-        foreach (var item in items.Where(i => i.Type is FcsRecordType.Attachment or FcsRecordType.Container))
-            result.AddWorn(item, female, worn, colour: DyeOf(db, colours, character, faction, item));
+        foreach (var item in worn.Concat(items.Where(i => i.Type is FcsRecordType.Attachment or FcsRecordType.Container)))
+        {
+            var instance = colours.GetValueOrDefault(item);
+            var own = instance is null ? Gameplay.ItemColours.Of(db, item) : instance.Colour;
+            var dye = instance?.DyeEnabled == false ? null : Gameplay.ItemColours.Assigned(db, own, character, faction);
+
+            result.AddWorn(item, female, worn, materials.GetValueOrDefault(item), dye, instance?.DyeEnabled);
+        }
 
         // A limb's item is dyed like clothing: its own colour (a new one's: its record's), else the wearer's scheme.
         result.AddLimbParts(
             db, race, female, items.Where(i => i.Type == FcsRecordType.LimbReplacement), loadout,
             (limb, own) => LimbDye(db, character, faction, limb, own));
     }
-
-    /// <summary>
-    /// The dye colour carried by a worn item: its loadout colour, else (a new item) its record's, else the wearer's scheme. Kept on the part even
-    /// when <c>dont colorise</c> is set so the renderer can toggle <see cref="Gameplay.ItemColours.ColouriseAll"/> live and per client.
-    /// </summary>
-    static GameRecord? DyeOf(
-        GameDatabase db, Dictionary<GameRecord, GameRecord?> colours, GameRecord? character, GameRecord? faction, GameRecord item) =>
-        Gameplay.ItemColours.Assigned(
-            db, colours.TryGetValue(item, out var own) ? own : Gameplay.ItemColours.Of(db, item), character, faction);
 
     /// <summary>
     /// The dye colour carried by a fitted limb: its own colour, else the wearer's scheme.
@@ -987,20 +1082,26 @@ public sealed class CharacterAppearance
     /// (<c>ItemFactory.AddAnimalBackpacks</c>).
     /// </summary>
     public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal) =>
-        BuildAnimal(db, installRoot, animal, DefaultBackpack(db, animal));
+        BuildAnimal(db, installRoot, animal, DefaultAnimalBackpack(db, animal), race: null);
+
+    /// <summary>
+    /// An animal's look using its default race (<see cref="AnimalRaceId"/>) and wearing <paramref name="backpack"/> (null: none).
+    /// </summary>
+    public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal, GameRecord? backpack) =>
+        BuildAnimal(db, installRoot, animal, backpack, race: null);
 
     /// <summary>
     /// An animal's look (docs/game/animals.md "Appearance", <b>Verified</b> against the records): the ANIMAL_CHARACTER names no mesh or texture; its
     /// race does, as a person's: <c>male mesh</c> (every animal race names the same file for both genders, so the male one is used), <c>body texture
     /// male</c>, <c>nm male</c>, and the fur as its <c>hairs</c> ATTACHMENT (a mesh on the body's skeleton, coloured by the race's <c>hair
     /// colors</c>). No head, no body file, no clothing, no visible weapon (the natural weapon has no mesh). The worn <paramref name="backpack"/>
-    /// (null: none) is drawn on the body's skeleton like a person's and carries its lantern. Nothing is rolled: every animal of a record wearing the
-    /// same bag looks the same, so callers can share one instance.
+    /// (null: none) is drawn on the body's skeleton like a person's and carries its lantern. <paramref name="race"/> (null: the record's default
+    /// race via <see cref="AnimalRaceId"/>, else Greenlander) picks the variant race; callers can share one instance per animal record, race and bag.
     /// </summary>
-    public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal, GameRecord? backpack)
+    public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal, GameRecord? backpack, GameRecord? race)
     {
         // No race: the original logs "Missing race" and uses the Greenlander RACE by id (docs/characters.md "Generating a character").
-        var race = AnimalRaceId(animal) is { } raceId && db.Find(raceId) is { Type: FcsRecordType.Race } found
+        race ??= AnimalRaceId(animal) is { } raceId && db.Find(raceId) is { Type: FcsRecordType.Race } found
             ? found
             : db.Find(CharacterGenerator.DefaultRaceId) is { Type: FcsRecordType.Race } fallback
                 ? fallback
@@ -1030,7 +1131,7 @@ public sealed class CharacterAppearance
     /// <summary>
     /// The first CONTAINER of the animal's <c>backpack</c> list, whatever its values; null when it lists none.
     /// </summary>
-    static GameRecord? DefaultBackpack(GameDatabase db, GameRecord animal) =>
+    public static GameRecord? DefaultAnimalBackpack(GameDatabase db, GameRecord animal) =>
         animal.GetReferences("backpack").Select(r => db.Find(r.TargetStringId)).FirstOrDefault(r => r is { Type: FcsRecordType.Container });
 
     #endregion
@@ -1118,9 +1219,10 @@ public sealed class CharacterAppearance
     /// A worn item (ATTACHMENT, ARMOUR) on the body's skeleton by gender, its overlap mesh when an <c>overlap items</c> item is worn too, and
     /// an ARMOUR's vest texture as a body layer.
     /// </summary>
-    void AddWorn(GameRecord item, bool female, List<GameRecord> worn, GameRecord? material = null, GameRecord? colour = null)
+    void AddWorn(GameRecord item, bool female, List<GameRecord> worn, GameRecord? material = null, GameRecord? colour = null,
+        bool? dyeEnabled = null)
     {
-        if (ResolveWornPart(item, female, worn, material, colour, recordNotes: true) is { } part) Parts.Add(part);
+        if (ResolveWornPart(item, female, worn, material, colour, dyeEnabled, recordNotes: true) is { } part) Parts.Add(part);
     }
 
     /// <summary>
@@ -1128,7 +1230,7 @@ public sealed class CharacterAppearance
     /// true, records an ARMOUR's shirt vest layer and missing-mesh note. Null when the item has no mesh for this gender.
     /// </summary>
     CharacterPart? ResolveWornPart(GameRecord item, bool female, List<GameRecord> worn, GameRecord? material = null, GameRecord? colour = null,
-        bool recordNotes = true)
+        bool? dyeEnabled = null, bool recordNotes = true)
     {
         AttachSlot? slot = item.Type == FcsRecordType.Attachment ? (AttachSlot)item.GetInt("attach slot", (int)AttachSlot.Hair)
             : item.Ints.ContainsKey("slot") ? (AttachSlot)item.GetInt("slot") : null;
@@ -1149,7 +1251,10 @@ public sealed class CharacterAppearance
             // Only the shirt slot's vest texture reaches the body (FUN_140533b50); mods put one on body armour and collars too (#533).
             string vest = female ? " female" : "";
             if (recordNotes && slot == AttachSlot.Shirt && item.GetPath("vest texture" + vest) is { Length: > 0 } diffuse)
-                BodyLayers.Add(new BodyLayer(item, diffuse, FilePath(item, "vest normalmap" + vest), FilePath(item, "vest colormap" + vest), colour));
+            {
+                var layer = new BodyLayer(item, diffuse, FilePath(item, "vest normalmap" + vest), FilePath(item, "vest colormap" + vest), colour);
+                BodyLayers.Add(layer with { ForceDye = dyeEnabled == true });
+            }
         }
 
         if (mesh.Length == 0)
@@ -1167,6 +1272,7 @@ public sealed class CharacterAppearance
             Slot = slot,
             Material = material,
             Colour = colour,
+            DyeEnabled = dyeEnabled,
         };
     }
 
@@ -1317,16 +1423,96 @@ public sealed class CharacterAppearance
     {
         if (item.GetPath("mesh") is not { Length: > 0 } mesh) return this;
 
-        var copy = CopyLook();
-        copy.HiddenLimbs = HiddenLimbs;
-        copy.HiddenParts = HiddenParts;
-        copy.HiddenHands = HiddenHands;
-        copy.Headless = Headless;
+        var copy = CopyFull();
         copy.Parts.Add(new CharacterPart { Record = item, Mesh = mesh, Field = "mesh", Mode = AttachMode.Bone, Slot = AttachSlot.Weapon,
                 Point = "hands" });
-        copy.Lights.AddRange(Lights);
-        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
         return copy;
+    }
+
+    /// <summary>
+    /// This look with <paramref name="bulges"/> moving the body and every part worn on the shared skeleton together (docs/modding.md
+    /// "Look bulges"); this look itself when it has those bulges already.
+    /// </summary>
+    public CharacterAppearance WithBulges(IReadOnlyList<LookBulge> bulges)
+    {
+        if (ReferenceEquals(bulges, Bulges) || bulges.SequenceEqual(Bulges)) return this;
+
+        var copy = CopyFull();
+        copy.Bulges = bulges;
+        copy.BaseBulgeCount = bulges.Count;
+        copy.HideableBulges = null;
+        return copy;
+    }
+
+    /// <summary>
+    /// Engine helper for stacking simulation layers onto a built look: combines <paramref name="bulges"/> where the first
+    /// <paramref name="baseBulgeCount"/> entries are base <see cref="LookExtras.Bulges"/> and <paramref name="hideableBulges"/> (null when none)
+    /// marks simulation entries hideable in the editor. Mods should register bulges via <c>AddLookExtras</c> or <c>AddLookBulges</c> instead.
+    /// </summary>
+    public CharacterAppearance WithSimulationBulges(IReadOnlyList<LookBulge> bulges, int baseBulgeCount,
+        IReadOnlyList<bool>? hideableBulges = null)
+    {
+        if (ReferenceEquals(bulges, Bulges) && baseBulgeCount == BaseBulgeCount && ReferenceEquals(hideableBulges, HideableBulges)) return this;
+
+        var copy = CopyFull();
+        copy.Bulges = bulges;
+        copy.BaseBulgeCount = baseBulgeCount;
+        copy.HideableBulges = hideableBulges;
+        return copy;
+    }
+
+    /// <summary>
+    /// Engine helper for character editor previews: appends the live simulation bulge layers from <paramref name="own"/> after this look's base
+    /// <see cref="LookExtras.Bulges"/> in exact load order, optionally omitting entries marked hideable when <paramref name="hideHideable"/> is true.
+    /// Mods should register bulges via <c>AddLookExtras</c> or <c>AddLookBulges</c> instead.
+    /// </summary>
+    public CharacterAppearance WithSimulationBulgesFrom(CharacterAppearance own, bool hideHideable = false)
+    {
+        int simStart = own.BaseBulgeCount;
+        if (own.Bulges.Count <= simStart) return this;
+
+        List<LookBulge>? list = null;
+        List<bool>? mask = null;
+        bool anyHideable = false;
+        var ownMask = own.HideableBulges;
+        for (int i = simStart; i < own.Bulges.Count; i++)
+        {
+            bool isHideable = ownMask is not null && i < ownMask.Count && ownMask[i];
+            if (hideHideable && isHideable) continue;
+
+            if (list is null)
+            {
+                list = new List<LookBulge>(Bulges.Count + own.Bulges.Count - simStart);
+                for (int b = 0; b < Bulges.Count; b++) list.Add(Bulges[b]);
+            }
+
+            if (isHideable && mask is null)
+            {
+                mask = new List<bool>(list.Capacity);
+                for (int m = 0; m < list.Count; m++) mask.Add(false);
+            }
+
+            list.Add(own.Bulges[i]);
+            mask?.Add(isHideable);
+            anyHideable |= isHideable;
+        }
+
+        if (list is null) return this;
+        return WithSimulationBulges(list.AsReadOnly(), Bulges.Count, anyHideable ? Array.AsReadOnly(mask!.ToArray()) : null);
+    }
+
+    /// <summary>
+    /// Engine helper for character editor previews: returns this look with hideable simulation bulges removed, or this look itself when it has none.
+    /// Mods control visibility with <c>ModLookBulges.HideableInEditor</c> rather than calling this directly.
+    /// </summary>
+    public CharacterAppearance WithoutHideableBulges()
+    {
+        if (HideableBulges is not { Count: > 0 } mask) return this;
+
+        var kept = new List<LookBulge>(Bulges.Count);
+        for (int i = 0; i < Bulges.Count; i++)
+            if (i >= mask.Count || !mask[i]) kept.Add(Bulges[i]);
+        return WithSimulationBulges(kept.AsReadOnly(), BaseBulgeCount, hideableBulges: null);
     }
 
     /// <summary>
@@ -1341,7 +1527,28 @@ public sealed class CharacterAppearance
         var options = new CharacterOptions { Loadout = Loadout, Shaved = Shaved, Faction = Faction?.StringId, HideHat = true };
         var bare = Build(db, installRoot, Character.StringId, options);
         bare.Shape = Shape;
+        if (Bulges.Count > 0)
+        {
+            bare.Bulges = Bulges;
+            bare.BaseBulgeCount = BaseBulgeCount;
+            bare.HideableBulges = HideableBulges;
+        }
         return bare;
+    }
+
+    /// <summary>
+    /// <see cref="CopyLook"/> plus the hidden masks, lights and attachment points kept by whole-character derived looks.
+    /// </summary>
+    CharacterAppearance CopyFull()
+    {
+        var copy = CopyLook();
+        copy.HiddenLimbs = HiddenLimbs;
+        copy.HiddenParts = HiddenParts;
+        copy.HiddenHands = HiddenHands;
+        copy.Headless = Headless;
+        copy.Lights.AddRange(Lights);
+        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        return copy;
     }
 
     /// <summary>
@@ -1374,8 +1581,12 @@ public sealed class CharacterAppearance
             HiddenHairPart = HiddenHairPart,
             Shape = Shape,
             Beard = Beard,
+            BeardColour = BeardColour,
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
+            Bulges = Bulges,
+            BaseBulgeCount = BaseBulgeCount,
+            HideableBulges = HideableBulges,
             HairColour = HairColour,
         };
         copy.Parts.AddRange(Parts);

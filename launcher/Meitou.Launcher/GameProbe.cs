@@ -31,13 +31,15 @@ static class GameProbe
     }
 
     /// <summary>
-    /// The preset and the summary line a <c>--recommend-preset</c> report in <paramref name="file"/> holds; the preset is null when it names none.
+    /// The preset, the summary line and whether the card runs DLSS frame generation, from a <c>--recommend-preset</c> report in
+    /// <paramref name="file"/>; the preset is null when it names none, and an older game's report never has the frame generation.
     /// </summary>
-    public static async Task<(string? Preset, string Summary)> ReadPresetAsync(string file)
+    public static async Task<(string? Preset, string Summary, bool DlssFrameGeneration)> ReadPresetAsync(string file)
     {
         var report = JsonNode.Parse(await File.ReadAllTextAsync(file)) as JsonObject;
         string? preset = report?["preset"] is JsonValue pv && pv.TryGetValue(out string? name) ? name : null;
         string summary = report?["summary"] is JsonValue sv && sv.TryGetValue(out string? line) ? line : preset ?? "";
-        return (preset, summary);
+        bool frameGeneration = report?["dlssFrameGeneration"] is JsonValue fv && fv.TryGetValue(out bool runs) && runs;
+        return (preset, summary, frameGeneration);
     }
 }

@@ -34,7 +34,49 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
     /// Whether part of the path is provisional (see <see cref="Exact"/>).
     /// </summary>
     public bool IsProvisional => Exact < Points.Count;
+
+    /// <summary>
+    /// Whether the navmesh part only leads to the reachable point nearest a goal not proven unreachable yet: no way on toward the goal is known.
+    /// </summary>
+    internal bool IsDeadEnd { get; init; }
+
+    /// <summary>
+    /// Full road waypoints for the active road trip (ending at the final goal, each carrying its road's <c>width</c> or 0 for off-road points) when
+    /// this path follows the road network; null for non-road paths.
+    /// </summary>
+    internal RoadWaypoint[]? RoadWaypoints { get; init; }
+
+    /// <summary>
+    /// Index in <see cref="RoadWaypoints"/> that <see cref="RoadStopCursors"/> starts from (0 for a fresh road route, the continuation index when
+    /// continuing an existing route without slicing <see cref="RoadWaypoints"/>).
+    /// </summary>
+    internal int RoadStartIndex { get; init; }
+
+    /// <summary>
+    /// For each resolved prefix entry of <see cref="RoadWaypoints"/> starting at <see cref="RoadStartIndex"/>, the index in <c>Points.Skip(1)</c>
+    /// (movement's <c>Path</c>) where that waypoint's exact navmesh leg ends.
+    /// </summary>
+    internal int[]? RoadStopCursors { get; init; }
+
+    /// <summary>
+    /// The navmesh snapshot and door version on which exit-to-goal reachability was already proved for this road trip, so continuations on an
+    /// unchanged world do not repeat the exit reachability search.
+    /// </summary>
+    internal RoadExitProof RoadExitChecked { get; init; }
 }
+
+/// <summary>
+/// One waypoint of an active road route: its world position and the ROAD <c>width</c> used as its X/Z arrival radius (<b>Verified</b>,
+/// <c>FUN_14045b850</c> checks X/Z distance below road <c>+0x30</c>, loaded from ROAD <c>width</c> in <c>FUN_14045e760</c>; 0 for off-road detour
+/// points and the final goal).
+/// </summary>
+internal readonly record struct RoadWaypoint(Vector3 Position, float Width);
+
+/// <summary>
+/// Cached proof that the road exit reaches the final goal on a specific navmesh snapshot (<see cref="World"/>) and door table version
+/// (<see cref="DoorsVersion"/>); transient, never saved or hashed.
+/// </summary>
+internal readonly record struct RoadExitProof(object? World, int DoorsVersion);
 
 /// <summary>
 /// Where characters can stand and walk (docs/simulation.md, "Movement and paths"). The open-ground stand-in comes first;
@@ -113,6 +155,12 @@ public interface IWalkability
     /// sight a fight's chase test asks, docs/game/combat.md "Combat stance"). Default: clear.
     /// </summary>
     bool LineOfSight(Vector3 from, Vector3 to) => true;
+
+    /// <summary>
+    /// <see cref="LineOfSight(Vector3, Vector3)"/> to a body that may lie off the surface (a sleeper over the hole its bed cuts): such a goal is
+    /// taken at the surface's point nearest it, when that lies within <paramref name="beside"/> units of it. A path to it may end elsewhere.
+    /// </summary>
+    bool LineOfSight(Vector3 from, Vector3 to, float beside) => LineOfSight(from, to);
 
     /// <summary>
     /// The building whose interior navmesh holds the walkable face nearest <paramref name="at"/> within <paramref name="reach"/>, water and closed

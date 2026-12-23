@@ -17,6 +17,11 @@ public sealed partial class AiSystem
     CombatSystem? _combat;
 
     /// <summary>
+    /// Per-partition mailbox for slots asking to start an assault during parallel think.
+    /// </summary>
+    readonly SlotMailbox _assaultMailbox = new();
+
+    /// <summary>
     /// Set by a think that picked someone to assault (<see cref="AiMind.AssaultTarget"/>).
     /// </summary>
     int _assaulting;
@@ -93,10 +98,13 @@ public sealed partial class AiSystem
     /// </summary>
     void SendAssaults(World world)
     {
+        if (!_assaultMailbox.Drain(_requestSlots)) return;
+
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        for (int k = 0; k < _requestSlots.Count; k++)
         {
-            if (table.Cold(s)?.Ai is not { } mind || mind.AssaultTarget.IsNone) continue;
+            int s = _requestSlots[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s)?.Ai is not { } mind || mind.AssaultTarget.IsNone) continue;
 
             var foe = mind.AssaultTarget;
             mind.AssaultTarget = CharacterId.None;

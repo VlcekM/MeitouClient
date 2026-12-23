@@ -104,6 +104,17 @@ public sealed record AnimalData
     public static string AgeWord(float age) => age < 0.4f ? "Pup" : age < 0.6f ? "Teen" : age <= 1.1f ? "Adult" : "Elder";
 
     /// <summary>
+    /// The age set where one is picked by its word (the custom start's Age, the <c>animalage</c> console command), youngest first: an engine
+    /// choice inside each word's band of <see cref="AgeWord"/>, Adult the age 1 a spawned animal has by default.
+    /// </summary>
+    public static IReadOnlyList<float> NamedAges { get; } = [0.2f, 0.5f, 1, 1.2f];
+
+    /// <summary>
+    /// The index of Adult (age 1) in <see cref="NamedAges"/>.
+    /// </summary>
+    public const int AdultAgeIndex = 2;
+
+    /// <summary>
     /// The animal fields of a record; null when it is not an ANIMAL_CHARACTER.
     /// </summary>
     public static AnimalData? From(GameRecord? r)

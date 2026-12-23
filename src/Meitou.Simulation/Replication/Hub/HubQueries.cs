@@ -37,15 +37,16 @@ sealed class HubQueries(HubReplies replies, HubHost host)
     }
 
     /// <summary>
-    /// The Faction tab's contracts and events for the seat's faction.
+    /// The Faction tab's contracts and events for the seat's faction, and the Thieves Guild membership.
     /// </summary>
     void WriteFactionInfo(World world, Player.PlayerSeat seat)
     {
         var population = world.SystemOf<PopulationSystem>();
         Func<int, string?> name = faction => FactionName(world, population?.Data, faction);
-        var contracts = world.ActiveContracts(name);
+        var contracts = world.ActiveContracts(name, seat.Faction);
         var events = population?.UpcomingEvents(world, name, seat.Faction.Index) ?? [];
-        QueryAnswers.WriteFactionInfo(_writer, contracts, events);
+        bool thievesGuild = population?.Data.ThievesGuildMember(seat.Faction.Index) ?? false;
+        QueryAnswers.WriteFactionInfo(_writer, contracts, events, thievesGuild);
     }
 
     /// <summary>

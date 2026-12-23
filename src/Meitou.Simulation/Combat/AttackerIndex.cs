@@ -33,6 +33,26 @@ sealed class AttackerIndex
     (int X, int Z)[] _cells = [];
 
     /// <summary>
+    /// Whether the last <see cref="Build"/> skipped any slot with a target because it was not alive in <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    bool _skippedTargets;
+
+    /// <summary>
+    /// Number of attackers indexed by the last <see cref="Build"/>.
+    /// </summary>
+    public int AttackerCount => _attackerCount;
+
+    /// <summary>
+    /// Whether the last <see cref="Build"/> skipped any slot with a target because it was not alive in <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    public bool SkippedTargets => _skippedTargets;
+
+    /// <summary>
+    /// The slot of the <paramref name="index"/>-th attacker in ascending slot order (from <see cref="_gathered"/>).
+    /// </summary>
+    public int AttackerSlot(int index) => _gathered[index].Slot;
+
+    /// <summary>
     /// Indexes the last tick's targets and yields (<paramref name="read"/>) of the characters alive in <paramref name="table"/>'s previous state,
     /// with their cells in <paramref name="grid"/> (serial).
     /// </summary>
@@ -53,31 +73,50 @@ sealed class AttackerIndex
             _yieldersAt = new int[_cells.Length + 1];
         }
         _attackerCount = _yielderCount = 0;
+        _skippedTargets = false;
         _size = n;
         Array.Clear(_attackersAt, 0, n + 1);
         for (int o = 0; o < n && o < read.Length; o++)
         {
-            if (!prev[o].Alive) continue;
-            var cell = _cells[o] = grid.Cell(prev[o].Position);
             ref readonly var s = ref read[o];
-            if ((uint)s.TargetSlot < (uint)n)
+            bool hasTarget = (uint)s.TargetSlot < (uint)n;
+            bool hasYield = (uint)s.YieldTo < (uint)n;
+            if (!hasTarget && !hasYield) continue;
+            if (!prev[o].Alive)
+            {
+                if (hasTarget) _skippedTargets = true;
+                continue;
+            }
+
+            var cell = _cells[o] = grid.Cell(prev[o].Position);
+            if (hasTarget)
             {
                 _gathered[_attackerCount++] = (s.TargetSlot, cell.X, cell.Z, o);
                 _attackersAt[s.TargetSlot + 1]++;
             }
-            if ((uint)s.YieldTo < (uint)n) _yielders[_yielderCount++] = (s.YieldTo, o);
+            if (hasYield) _yielders[_yielderCount++] = (s.YieldTo, o);
         }
 
-        // Sorted as whole tuples (unique, the slot is in each, so the order is total), done as a bucket per target and each bucket sorted by cell and
-        // slot: a crowd round few targets made the tuple sort a large part of the tick.
-        for (int t = 0; t < n; t++) _attackersAt[t + 1] += _attackersAt[t];
-        if (_fill.Length < n) _fill = new int[_attackersAt.Length];
-        Array.Copy(_attackersAt, _fill, n);
-        for (int k = 0; k < _attackerCount; k++) _attackers[_fill[_gathered[k].Target]++] = _gathered[k];
-        for (int t = 0; t < n; t++)
-            if (_attackersAt[t + 1] - _attackersAt[t] > 1)
-                _attackers.AsSpan(_attackersAt[t], _attackersAt[t + 1] - _attackersAt[t]).Sort(static (a, b) =>
-                    a.X != b.X ? a.X.CompareTo(b.X) : a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.Slot.CompareTo(b.Slot));
+        if (_attackerCount > 0)
+        {
+            // Sorted as whole tuples (unique, the slot is in each, so the order is total), done as a bucket per target and each bucket sorted by
+            // cell and slot: a crowd round few targets made the tuple sort a large part of the tick.
+            for (int t = 0; t < n; t++) _attackersAt[t + 1] += _attackersAt[t];
+            if (_fill.Length < n) _fill = new int[_attackersAt.Length];
+            Array.Copy(_attackersAt, _fill, n);
+            for (int k = 0; k < _attackerCount; k++) _attackers[_fill[_gathered[k].Target]++] = _gathered[k];
+            for (int t = 0; t < n; t++)
+                if (_attackersAt[t + 1] - _attackersAt[t] > 1)
+                    _attackers.AsSpan(_attackersAt[t], _attackersAt[t + 1] - _attackersAt[t]).Sort(static (a, b) =>
+                        a.X != b.X ? a.X.CompareTo(b.X) : a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.Slot.CompareTo(b.Slot));
+        }
+
+        if (_yielderCount == 0)
+        {
+            Array.Clear(_yieldersAt, 0, n + 1);
+            return;
+        }
+
         Array.Sort(_yielders, 0, _yielderCount);
         int y = 0;
         for (int t = 0; t <= n; t++)

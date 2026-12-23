@@ -39,15 +39,24 @@ internal sealed class CharacterUnit
     public Func<CharacterSnapshot, byte[]>? Shared { get; init; }
 
     /// <summary>
+    /// Optional fast-path predicate: returns true when the unit's value matches a default <see cref="CharacterSnapshot"/>'s bytes, so
+    /// <see cref="CharSetEncoder"/> can emit <see cref="UnitTable.FramedDefaultOf"/> directly without resetting the scratch writer or invoking the
+    /// codec.
+    /// </summary>
+    public Func<CharacterSnapshot, bool>? IsDefault { get; init; }
+
+    /// <summary>
     /// For a unit of a collection: how a record that changes a character carries only the elements that changed (<see cref="ElementUnits"/>). Null
     /// for the other units, which a changing record carries whole.
     /// </summary>
     public ElementDelta? Delta { get; init; }
 
     /// <summary>
-    /// A unit of one member, written by its generic codec.
+    /// A unit of one member, written by its generic codec, with an optional <paramref name="isDefault"/> fast-path predicate matching the default
+    /// <see cref="CharacterSnapshot"/>'s bytes.
     /// </summary>
-    public static CharacterUnit Value<T>(string name, Func<CharacterSnapshot, T> get, Action<CharacterSnapshot, T> set)
+    public static CharacterUnit Value<T>(string name, Func<CharacterSnapshot, T> get, Action<CharacterSnapshot, T> set,
+        Func<CharacterSnapshot, bool>? isDefault = null)
     {
         var codec = WireCodecs.For<T>();
 
@@ -58,6 +67,7 @@ internal sealed class CharacterUnit
             Write = (w, c, _) => codec.Write(w, get(c)),
             Read = (r, c, _) => set(c, codec.Read(r)),
             Copy = (from, to) => set(to, get(from)),
+            IsDefault = isDefault,
         };
     }
 
@@ -75,6 +85,7 @@ internal sealed class CharacterUnit
             Write = (w, c, _) => WriteReference(w, codec, get(c)),
             Read = (r, c, _) => set(c, r.ReadBit() ? codec.Read(r) : null),
             Copy = (from, to) => set(to, get(from)),
+            IsDefault = c => get(c) is null,
         };
     }
 

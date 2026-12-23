@@ -189,9 +189,40 @@ public interface IGpuCommandList
     void CopyTextureToBuffer(GpuTexture src, int level, int layer, in PixelRect region, GpuBuffer dst, ulong offset);
 
     /// <summary>
+    /// Copies every mip level of array slice <paramref name="srcLayer"/> of <paramref name="src"/> into slice <paramref name="dstLayer"/> of
+    /// <paramref name="dst"/> (same format, dimensions and mip count; preserves block-compressed layers across array resizes).
+    /// </summary>
+    void CopyTextureLayer(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer) =>
+        throw new NotSupportedException("CopyTextureLayer is not implemented by this backend.");
+
+    /// <summary>
+    /// Copies every mip level of <paramref name="layerCount"/> consecutive array slices starting at <paramref name="srcFirstLayer"/> of
+    /// <paramref name="src"/> into <paramref name="dst"/> starting at <paramref name="dstFirstLayer"/>.
+    /// </summary>
+    void CopyTextureLayers(GpuTexture src, int srcFirstLayer, GpuTexture dst, int dstFirstLayer, int layerCount)
+    {
+        for (int i = 0; i < layerCount; i++) CopyTextureLayer(src, srcFirstLayer + i, dst, dstFirstLayer + i);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="levelCount"/> consecutive mip levels of layer 0 from <paramref name="src"/> starting at
+    /// <paramref name="srcBaseLevel"/> into <paramref name="dst"/> starting at <paramref name="dstBaseLevel"/> (same format; coarsens resident
+    /// textures GPU-to-GPU without re-reading from disk).
+    /// </summary>
+    void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount) =>
+        throw new NotSupportedException("CopyTextureMips is not implemented by this backend.");
+
+    /// <summary>
     /// Resolves a multisample texture into a single-sample one.
     /// </summary>
     void Resolve(GpuTexture src, GpuTexture dst);
+
+    /// <summary>
+    /// Copies a region of one layer of a texture's level 0 onto the same place in a layer of another texture of the same format and size,
+    /// outside any rendering.
+    /// </summary>
+    void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region) =>
+        throw new NotSupportedException("this command list copies no texture regions");
 
     /// <summary>
     /// Copies a texture into another (a filter says how).

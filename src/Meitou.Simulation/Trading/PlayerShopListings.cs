@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
@@ -18,7 +19,13 @@ namespace Meitou.Simulation.Trading;
 /// <param name="TownPosition">The town's centre.</param>
 /// <param name="TownRadius">The town's radius.</param>
 public sealed record PlayerShopListing(string Building, string Name, int OwnerFaction, string OwnerName, Vector3 Position, int Town,
-    string TownName, Vector3 TownPosition, float TownRadius);
+    string TownName, Vector3 TownPosition, float TownRadius)
+{
+    /// <summary>
+    /// The faction that owns the town (<see cref="MarketListings.ResolvePlace"/>): an outpost's owner, a placed town's faction; -1 for none.
+    /// </summary>
+    public int TownOwner { get; init; } = -1;
+}
 
 /// <summary>
 /// The world's player shops (<see cref="WorldSnapshot.PlayerShops"/>): every building with a complete, standing shop counter its human owner built
@@ -58,9 +65,13 @@ internal sealed class PlayerShopListings
     static List<PlayerShopListing> Make(World world, PopulationData data)
     {
         var list = new List<PlayerShopListing>();
+        var counters = CounterSites(world);
+        if (counters.Count == 0) return list;
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
         {
+            if (!counters.Contains(site)) continue;
             if (world.Players.Of(site.Owner) is not { Exists: true, Dissolved: false } owner) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is null) continue;
 
@@ -71,9 +82,23 @@ internal sealed class PlayerShopListings
             var at = PlayerShops.PositionOf(world, building) ?? site.Position;
             string ownerName = ClanMembership.FactionLabel(data, owner);
             list.Add(new(building, PlayerShops.NameOf(world, building), owner.Index, ownerName, at, place.Number, place.Name, place.Position,
-                place.Radius));
+                place.Radius) { TownOwner = place.Owner });
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// The sites whose machine is a shop counter, whoever owns them.
+    /// </summary>
+    static HashSet<BuildSite> CounterSites(World world)
+    {
+        var sites = new HashSet<BuildSite>(ReferenceEqualityComparer.Instance);
+        foreach (var counter in world.Machines.Counters)
+        {
+            if (world.Buildings.Find(counter.Site) is { } site) sites.Add(site);
+        }
+
+        return sites;
     }
 }

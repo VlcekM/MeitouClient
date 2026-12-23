@@ -144,7 +144,7 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
             var result = device.Vk.GetQueryPoolResults(device.Device, _pool, (uint)(slot * Capacity), (uint)count,
                 (nuint)(count * sizeof(ulong)), output, sizeof(ulong), QueryResultFlags.Result64Bit);
             if (result == Result.NotReady) return [];
-            VulkanException.Check(result, "vkGetQueryPoolResults(BLAS sizes)");
+            device.Check(result, "vkGetQueryPoolResults(BLAS sizes)");
         }
 
         return sizes;

@@ -36,7 +36,7 @@ public sealed unsafe class GpuAddressLog : IDisposable
     /// <summary>
     /// How many unbound ranges and freed placements are kept (the newest).
     /// </summary>
-    const int Kept = 16384;
+    const int Kept = 65536;
     /// <summary>
     /// How many past objects one address lists at most.
     /// </summary>
@@ -301,9 +301,130 @@ public sealed unsafe class GpuAddressLog : IDisposable
             {
                 lines.Add($"  no object is or recently was bound there ({_bound.Count} objects bound, {Reported} ranges reported, "
                     + $"{Math.Min(_unboundCount, Kept)} unbound kept)");
+                DescribeNearest(low, high, lines);
             }
         }
     }
+
+    /// <summary>
+    /// Under the lock: when no range covers <paramref name="low"/>..<paramref name="high"/>, reports the closest bound and unbound ranges below and
+    /// above it (and their nearest edge placement for a memory block), so an out-of-bounds read past a live or recently freed buffer names it.
+    /// </summary>
+    void DescribeNearest(ulong low, ulong high, List<string> lines)
+    {
+        var (boundBelow, boundBelowGap, boundAbove, boundAboveGap) = NearestBound(low, high);
+        if (boundBelow is { } bb) DescribeNeighbor("nearest bound below", "past end", bb, boundBelowGap, below: true, lines);
+        if (boundAbove is { } ba) DescribeNeighbor("nearest bound above", "before start", ba, boundAboveGap, below: false, lines);
+
+        var (unboundBelow, unboundBelowGap, unboundAbove, unboundAboveGap) = NearestUnbound(low, high);
+        if (unboundBelow is { } ub) DescribeNeighbor("nearest unbound below", "past end", ub, unboundBelowGap, below: true, lines);
+        if (unboundAbove is { } ua) DescribeNeighbor("nearest unbound above", "before start", ua, unboundAboveGap, below: false, lines);
+    }
+
+    /// <summary>
+    /// Under the lock: the closest live bound ranges immediately below <paramref name="low"/> and above <paramref name="high"/>.
+    /// </summary>
+    (Range? Below, ulong BelowGap, Range? Above, ulong AboveGap) NearestBound(ulong low, ulong high)
+    {
+        Range? below = null, above = null;
+        ulong belowGap = ulong.MaxValue, aboveGap = ulong.MaxValue;
+        foreach (var list in _bound.Values)
+        {
+            foreach (var r in list)
+                ConsiderNeighbor(r, low, high, ref below, ref belowGap, ref above, ref aboveGap);
+        }
+
+        return (below, belowGap, above, aboveGap);
+    }
+
+    /// <summary>
+    /// Under the lock: the closest recently unbound ranges immediately below <paramref name="low"/> and above <paramref name="high"/>.
+    /// </summary>
+    (Range? Below, ulong BelowGap, Range? Above, ulong AboveGap) NearestUnbound(ulong low, ulong high)
+    {
+        Range? below = null, above = null;
+        ulong belowGap = ulong.MaxValue, aboveGap = ulong.MaxValue;
+        for (long i = _unboundCount - 1; i >= Math.Max(_unboundCount - Kept, 0); i--)
+            ConsiderNeighbor(_unbound[i % Kept], low, high, ref below, ref belowGap, ref above, ref aboveGap);
+
+        return (below, belowGap, above, aboveGap);
+    }
+
+    /// <summary>
+    /// Updates the closest range below <paramref name="low"/> or above <paramref name="high"/> with <paramref name="r"/>.
+    /// </summary>
+    static void ConsiderNeighbor(Range r, ulong low, ulong high, ref Range? below, ref ulong belowGap, ref Range? above, ref ulong aboveGap)
+    {
+        if (r.Size == 0) return;
+
+        ulong end = EndOf(r.Base, r.Size);
+        if (end <= low)
+        {
+            ulong gap = low - end;
+            if (gap < belowGap) (below, belowGap) = (r, gap);
+        }
+        else if (r.Base > high)
+        {
+            ulong gap = r.Base - high;
+            if (gap < aboveGap) (above, aboveGap) = (r, gap);
+        }
+    }
+
+    /// <summary>
+    /// Under the lock: one line for a neighboring range plus, for a memory block, the placement closest to the faulted edge.
+    /// </summary>
+    void DescribeNeighbor(string label, string side, Range r, ulong gap, bool below, List<string> lines)
+    {
+        string? known = r.Name ?? (_placed.TryGetValue((r.Type, r.Handle), out var p) ? p.Name : null);
+        string name = known is null ? "" : $" '{known}'";
+        string life = r.Gone < 0 ? $"bound since frame {r.Bound}" : $"UNBOUND in frame {r.Gone} (bound in frame {r.Bound})";
+        lines.Add($"  {label} ({FormatGap(gap)} {side}): {r.Type} 0x{r.Handle:x}{name}, 0x{r.Base:x} + {r.Size / 1024.0:0.#} KB, {life}");
+        if (r.Type == ObjectType.DeviceMemory) DescribeEdgePlacement(r, below, lines);
+    }
+
+    /// <summary>
+    /// Under the lock: the placement in block <paramref name="r"/> closest to its end (<paramref name="below"/>) or start.
+    /// </summary>
+    void DescribeEdgePlacement(Range r, bool below, List<string> lines)
+    {
+        Placement? best = null;
+        ulong bestEdge = below ? 0 : ulong.MaxValue;
+
+        foreach (var live in _placed.Values)
+            ConsiderEdgePlacement(live, r, below, ref best, ref bestEdge);
+
+        for (long i = _freedCount - 1; i >= Math.Max(_freedCount - Kept, 0); i--)
+            ConsiderEdgePlacement(_freed[i % Kept], r, below, ref best, ref bestEdge);
+
+        if (best is { } edge) DescribePlacement(edge, lines);
+    }
+
+    /// <summary>
+    /// Updates <paramref name="best"/> when placement <paramref name="p"/> belongs to <paramref name="r"/> and lies closer to its end or start.
+    /// </summary>
+    static void ConsiderEdgePlacement(Placement p, Range r, bool below, ref Placement? best, ref ulong bestEdge)
+    {
+        if (p.Memory != r.Handle || !Within(p, r)) return;
+
+        ulong edge = below ? EndOf(p.Offset, p.Size) : p.Offset;
+        if (best is null || (below ? edge > bestEdge : edge < bestEdge)) (best, bestEdge) = (p, edge);
+    }
+
+    /// <summary>
+    /// Formats a byte gap as hex plus a human-readable unit.
+    /// </summary>
+    static string FormatGap(ulong bytes) => bytes switch
+    {
+        >= 1UL << 30 => $"0x{bytes:x} ({bytes / (double)(1UL << 30):0.##} GB)",
+        >= 1UL << 20 => $"0x{bytes:x} ({bytes / (double)(1UL << 20):0.##} MB)",
+        >= 1UL << 10 => $"0x{bytes:x} ({bytes / 1024.0:0.#} KB)",
+        _ => $"0x{bytes:x} ({bytes} B)",
+    };
+
+    /// <summary>
+    /// Overflow-safe exclusive end of a range.
+    /// </summary>
+    static ulong EndOf(ulong start, ulong size) => start <= ulong.MaxValue - size ? start + size : ulong.MaxValue;
 
     /// <summary>
     /// Where the image or buffer <paramref name="handle"/> sits in GPU addresses (its block's bound range plus its offset), with its name and state.
@@ -335,7 +456,7 @@ public sealed unsafe class GpuAddressLog : IDisposable
     /// <summary>
     /// Whether the range of <paramref name="size"/> bytes at <paramref name="start"/> reaches into <paramref name="low"/>..<paramref name="high"/>.
     /// </summary>
-    static bool Covers(ulong start, ulong size, ulong low, ulong high) => start <= high && start + size > low;
+    static bool Covers(ulong start, ulong size, ulong low, ulong high) => start <= high && EndOf(start, size) > low;
 
     /// <summary>
     /// Under the lock: one line for a range at the address, and for a memory block the placements at that offset of it.

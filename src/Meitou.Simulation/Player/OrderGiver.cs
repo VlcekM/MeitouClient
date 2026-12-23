@@ -7,10 +7,10 @@ namespace Meitou.Simulation.Player;
 
 /// <summary>
 /// Meitou's stand-in for the original's order giver <c>FUN_1407f9e20</c> (and the nearest-character giver <c>FUN_1407fae70</c>) over the interface's
-/// order commands (docs/game/ai-tasks.md "Order givers", <b>Verified</b>): the characters each right-click order goes to, and the giver's skip of a
-/// player's character that is getting up (Character <c>+0x278</c>, set by Task_GetUp's start <c>FUN_14033ca10</c> and cleared at its end; Meitou
-/// <see cref="CharacterFacts.GettingUp"/>), which gets neither the order nor <c>playerWantsMeToGetUp</c>. The job giver <c>FUN_1407f5a90</c> has no
-/// such skip, and its orders are not listed here.
+/// order commands (docs/game/ai-tasks.md "Order givers", <b>Verified</b>): the characters each right-click order goes to, a carried character's
+/// carrier in its place (<see cref="ToCarriers"/>), and the giver's skip of a player's character that is getting up (Character <c>+0x278</c>, set by
+/// Task_GetUp's start <c>FUN_14033ca10</c> and cleared at its end; Meitou <see cref="CharacterFacts.GettingUp"/>), which gets neither the order nor
+/// <c>playerWantsMeToGetUp</c>. The job giver <c>FUN_1407f5a90</c> has no such skip, and its orders are not listed here.
 /// </summary>
 public static class OrderGiver
 {
@@ -105,6 +105,43 @@ public static class OrderGiver
 
     #endregion
 
+    #region Carriers
+
+    /// <summary>
+    /// <paramref name="who"/> with each of the player's carried characters replaced by its carrier when <paramref name="mayOrder"/> lets the order's
+    /// seat order that one, each once and in place of the first it stands for; <paramref name="who"/> itself when none is. Both of the original's
+    /// givers (<c>FUN_1407f9e20</c>, <c>FUN_1407fae70</c>) swap a selected character whose carried byte <c>+0x3d4</c> is set for the carrier its
+    /// handle <c>+0x380</c> names when that one passes the giver's faction test (<c>+0x250</c>), so an order given to a carried body is its
+    /// carrier's: a move walks the carrier there with it. The original gives a carrier selected beside its body the order twice; Meitou once (engine
+    /// choice). <see cref="PlayerRoster.Ordered"/> applies it to the giver's orders (<see cref="Ordered(SimCommand)"/>); the interface's picks mirror
+    /// it on the snapshot (<c>PlayerInterface.OrderTakers</c>).
+    /// </summary>
+    internal static IReadOnlyList<CharacterId> ToCarriers(CharacterTable table, IReadOnlyList<CharacterId> who, Func<CharacterId, bool> mayOrder)
+    {
+        List<CharacterId>? swapped = null;
+        for (int k = 0; k < who.Count; k++)
+        {
+            var taker = CarrierOf(table, who[k], mayOrder);
+            if (taker != who[k] && swapped is null) swapped = [.. who.Take(k)];
+            if (swapped is not null && !swapped.Contains(taker)) swapped.Add(taker);
+        }
+
+        return swapped ?? who;
+    }
+
+    /// <summary>
+    /// The carrier of the player's character in <paramref name="id"/> when it is carried by one <paramref name="mayOrder"/> allows, else
+    /// <paramref name="id"/>.
+    /// </summary>
+    internal static CharacterId CarrierOf(CharacterTable table, CharacterId id, Func<CharacterId, bool> mayOrder)
+    {
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true, CarriedBy: { IsNone: false } carrier }) return id;
+
+        return table.TryResolveNext(carrier, out int c) && table.Cold(c) is { IsPlayer: true } && mayOrder(carrier) ? carrier : id;
+    }
+
+    #endregion
+
     #region Getting-up skip
 
     /// <summary>
@@ -165,6 +202,10 @@ public static class OrderGiver
     /// </summary>
     internal static void AssignSpeedGroup(World world, SimCommand command, IReadOnlyList<CharacterId> ordered)
     {
+        // A per-character combat reaction or Attack Move continuation is not a new selection.
+        if (world.KeepGroupSpeedInCombat && command is AttackOrder attack
+            && (attack.FromAttackMove || attack.Defensive || attack.Source is Ai.TaskSource.Goal or Ai.TaskSource.Reaction)) return;
+
         if (world.Players.SeatOf(command) is not { } seat) return;
 
         var table = world.Characters;
@@ -213,14 +254,7 @@ public static class OrderGiver
     /// <summary>
     /// How many live characters are in speed group <paramref name="group"/>.
     /// </summary>
-    static int SpeedGroupMembers(CharacterTable table, int group)
-    {
-        int members = 0;
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Previous[s].Alive && table.Cold(s) is { SpeedGroup: var g } && g == group) members++;
-
-        return members;
-    }
+    static int SpeedGroupMembers(CharacterTable table, int group) => table.CountPreviousSpeedGroup(group);
 
     #endregion
 }

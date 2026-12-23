@@ -144,6 +144,11 @@ public sealed class WeatherWorld
     public WeatherDef? ForcedWeather => _forced;
 
     /// <summary>
+    /// The forced weather's strength (0..1).
+    /// </summary>
+    public float ForcedStrength => _forcedStrength;
+
+    /// <summary>
     /// The wind direction a forced weather blows in (the schedule's own wind is not used then).
     /// </summary>
     public Vector2 ForcedWindDirection { get; set; } = Vector2.UnitX;
@@ -444,6 +449,17 @@ public sealed class WeatherWorld
         }
 
         Snap();
+    }
+
+    /// <summary>
+    /// Takes a server's schedules (<see cref="WeatherRegion.Follow"/>), matched by StringId, without a snap: what changed fades in.
+    /// </summary>
+    public void Follow(IEnumerable<WeatherRegionSnapshot> snapshots, WeatherTime now)
+    {
+        foreach (var s in snapshots)
+        {
+            if (_regionIndex.TryGetValue(s.RegionId, out int i)) Regions[i].Follow(s, now);
+        }
     }
 
     #endregion

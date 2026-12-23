@@ -4,7 +4,9 @@ Every command-line option and environment variable read by the project's executa
 
 ### How Meitou finds settings and your Kenshi install
 
-- User settings are saved in `meitou.user.json`; a dedicated server's options can also be kept in `meitou.server.json`
+- User settings are saved in `meitou.user.json` in Meitou's data folder (`MEITOU_DATA_DIR`, default `%LocalAppData%\Meitou`,
+  `~/.local/share/Meitou`, or `~/Library/Application Support/Meitou`; an existing file in the working directory or next to the executable is
+  migrated there on first run). A dedicated server's options can also be kept in `meitou.server.json`
   ([server config](dedicated-server.md#server-config)).
 - Meitou looks for your Kenshi installation in this order:
   1. The `KENSHI_PATH` environment variable.
@@ -23,58 +25,99 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--new-game [start]` | start name | `Wanderer` | Jumps straight into a new game with your squad at its starting town. |
+| `--world-setting <key>=<value>` | `key=number\|bool` | defaults | With `--new-game`: sets a per-world advanced difficulty option by its key (`ht`, `cod`, `gdm`, `ps`, `rs`, `bs`, `nnm`, `bl`, `ep`); repeatable. |
 | `--list-starts` | | | Lists all available game starts and exits. |
 | `--mods-cfg <file>` | file path | `data/mods.cfg` | Loads enabled mods, load order, language, and code mods from a custom file instead of `data/mods.cfg` (relative paths resolve from the working directory; exits with code `2` if missing). Overrides `MEITOU_MODS_CFG`. Read-only: the launcher still writes `data/mods.cfg`. A client that must change its mods to join a server starts itself again with `--mods-cfg <data folder>/mp-session/mods.cfg` ([replication](replication.md#mod-parity)). |
-| `--server` | | off | The world scales as a dedicated server's for many players ([server scaling](simulation.md#server-scaling)), and the loading pause is off; a single player's game never sets it. |
+| `--server` | | off | The world scales as a dedicated server's for many players ([server scaling](simulation.md#server-scaling)), and the loading pause is off; a single player's game never sets it. Enables [server PGO](#server-pgo). |
 | `--listen <port>` | port | off | With `--server --no-gpu`: accepts replica clients on this port, over UDP unless `--transport tcp` ([replication](replication.md#transport-and-fan-out), [UDP transport](replication.md#udp-transport); a UDP server needs its UDP port reachable, a TCP one its TCP port): each whose mods are the server's ([mod parity](replication.md#mod-parity)) is seated, sends commands and its view, and gets the world's state in frames; a client with other mods is refused with the server's manifest. The game logs the hub's figures every 10 s. |
+| `--listen-bind <address>` | IP address | every address | With `--listen` over UDP (an IPv4 address) or TCP (either), not `--transport steam`: the address the listener binds to; `0.0.0.0` or `::` is every address. `127.0.0.1` keeps the server to this machine, so a local test opens nothing to the network and Windows Firewall does not ask to allow it ([UDP transport](replication.md#udp-transport)). |
 | `--stop-with-host` | | off | With `--listen` and `MEITOU_HOST_TOKEN`: the server ends when its host's connection has been gone 8 s, or when no host came within 3 minutes (the title's Host page starts its servers so; [host and join](replication.md#host-and-join)). |
 | `--max-players <n>` | 0-200 | `0` (no limit) | With `--listen`: the most players seated at once, the host among them; a new player beyond it is refused ("the server is full"), a reconnect never ([joining](replication.md#transport-and-fan-out)). A Steam lobby is made that large. The Host window's *Max players* box passes it. |
+| `--public` | | off | With `--listen` over UDP (not `tcp` or `steam`): the server asks Meitou's service to put it on the public server list, under the address its request came from, and stays listed while it runs ([server list](replication.md#server-list)). Its IP address becomes public. The Host window's *List publicly* switch passes it. |
+| `--server-name <text>` | text, up to 48 characters | `Meitou server` | With `--listen`: the name the server gives to anyone who asks on its UDP port, shown in the server browser; control and invisible characters are dropped. The Host window's *Server name* box passes it (empty: the player's name and "'s game"). |
+| `--public-port <port>` | 1-65535 | the `--listen` port | With `--public`: the UDP port players reach the server on from the internet, when it differs (a container's published port, a router's forwarded one). |
+| `--admin-pause-key <on\|off>` | `on`, `off` | `off` on dedicated servers | With `--listen`: allow admins to toggle pause with Space or its replacement binding. HUD buttons still work. |
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
-| `--release-normal-speed <on\|off>` | `on`, `off` | `on` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
-| `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD`. |
+| `--slowshift <on\|off>` | `on`, `off` | `on` | Dedicated server with `--listen`. Automatically switch between 30 and 15 simulation ticks per game second [under load](dedicated-server.md#server-config). |
+| `--release-normal-speed <on\|off>` | `on`, `off` | `off` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
+| `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD` (or `adminPassword` in `meitou.server.json`). |
 | `--admin-bind <address>` | IP address | `127.0.0.1` | HTTP bind address for `--admin-port`. |
-| `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD`: opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |
+| `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD` (or `rconPassword` in `meitou.server.json`): opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |
 | `--rcon-bind <address>` | IP address | `127.0.0.1` | With `--rcon-port`: the IP address the Source RCON listener binds to ([RCON](dedicated-server.md#rcon)). |
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--offline-cages-open` | | off | With `--server`: an offline clan's locked cages, poles and peelers do not hold other clans' player characters ([offline cages](simulation.md#server-scaling)). |
 | `--no-camera-leash` | | off | Let clients' cameras leave their own faction; without it only admins' may ([server rules](replication.md#server-rules)). |
 | `--force-camera-leash` | | on | Keep clients' cameras but admins' near their own faction regardless of local settings; turns a `--no-camera-leash` before it off. |
+| `--free-building-moves` | | off | With `--server`: each client's build gizmo follows its own *Limit building move distance* setting; without it a dedicated server holds every client's gizmo moves to half the building's size ([server rules](replication.md#server-rules)). |
+| `--local-hidden-slots` | | off | Only the wearer's faction sees gear as hidden. With both switches off, other factions see the full outfit when hostile or when the wearer is inside a PvP zone. |
+| `--shared-hidden-slots` | | off | Honour hidden slots for everyone, even in PvP. The last visibility switch wins. |
+| `--dye-all-gear <mode>` | `off`, `per-item`, `on` | `per-item` | With `--server`: overrides clients' *Dye all colourable player gear* setting (`WorldRules.DyeAllGear`, protocol 80): `off` honours `dont colorise`, `per-item` allows dyeing extra colourable player gear when enabled per item, `on` dyes it by default. |
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
+| `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
+| `--player-quicksaves` | | off | With `--listen`: any seated player may quicksave and quickload the server with the `/quicksave` and `/quickload` chat commands (in Clans: admins only), in the players' own save slot, each at most once a minute ([Chat](replication.md#chat)). |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
+| `--max-coalition-factions <n>` | 0-64 | `0` (unlimited) | With `--server`: maximum human factions allowed in one [coalition](simulation.md#coalitions-and-n-to-n-wars) (`0`: no cap). |
+| `--boss-loot-claim-seconds <s>` | 0-600 | `120` | With `--server`: exclusive loot/carry claim window on a downed unique boss for the solo faction or coalition that dealt strictly more than 50% of its damage received (`0`: disabled; [boss loot claim](simulation.md#boss-loot-claim)). |
+| `--allow-non-latin-names` | | off | Allow any script in new faction and building names. By default servers accept Latin letters, digits, spaces and punctuation. Existing names stay. Faction names need at least three characters including a letter or digit either way. |
+| `--no-sparring` | | off | In Clans, disable sparring. Otherwise select one fighter and right-click another clan’s fighter to invite them to fight until KO. |
+| `--war-open-reinforcements` | | off | With `--server`: allows factions joining an active [N-to-N war](simulation.md#coalitions-and-n-to-n-wars) mid-war with only the joined side's war leader approving instead of both war leaders. |
 | `--pvp-zone` | `<names>` | `Bast` | With `--listen`: the biome groups (comma-separated names or string ids) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none; `off`: no zone. |
 | `--learn-in-place` | | off | Blueprints and map items are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
-| `--daily-restock` | | off | With `--server`: a trader restocks 24 game hours after the first trade a player opens with it since its last restock, and the trader window shows the time left ([daily restock](simulation.md#daily-restock-meitou-only)). |
+| `--daily-restock` | | off | With `--server`: NPC traders restock at midnight each game day, and the trader window shows the time left ([daily restock](simulation.md#daily-restock-meitou-only)). |
 | `--per-player-vendor-cats` | | off | With `--server`: each player faction trades with its own share of a trader's purse; without it all share one, as in the game ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)). |
 | `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
+| `--boss-attack-slots <n>` | 1-5 | `1` | With `--server`, maximum simultaneous melee attackers per NPC boss. Replaces the normal count including race bonuses. A swinging or staggered boss still has one slot. |
 | `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead or imprisoned for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |
+| `--boss-leash <metres>` | 0-500 | `500` | With `--server`, [bosses and guards](simulation.md#boss-pursuit-meitou-only) chase within this radius of home. 0 disables the limit. |
+| `--boss-guards <factor>` | 1-10 | `1` | With `--server`: the guard squads of a living unique character at home are brought to this many times their template's most members ([boss guards](simulation.md#boss-guards-meitou-only)). |
+| `--boss-guard-respawn <hours>` | 0-2400 | `0` (never) | With `--server` and `--boss-guards` above 1: boss guards under that size for that many game hours are made again up to it. |
 | `--nest-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest wiped out for that many game hours stands again as a new nest ([nest respawn](simulation.md#nest-respawn-meitou-only)). |
 | `--loot-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest's or camp's laid items that are gone are laid again that many game hours after one was first missed, and a town building's containers are filled again (what lies in them cleared) that many game hours after a player first opened one ([loot respawn](simulation.md#loot-respawn-meitou-only)). |
 | `--unique-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a town's artifacts and its homes' special items that are gone from its containers are put back that many game hours after one was first missed ([unique respawn](simulation.md#unique-respawn-meitou-only)). |
+| `--bar-recruit-respawn <hours>` | 0-2400 | `24` (0 disables) | With `--server`: depleted non-unique bar recruit squads in living non-player towns are replenished that many game hours after first found short ([bar recruit respawn](simulation.md#bar-recruit-respawn-meitou-only)). |
+| `--npc-redress <hours>` | 0-2400 | `24` (0 disables) | With `--server`: an NPC whose worn clothes, armour or weapons a player took gets new ones in the emptied slots that many game hours after a player last took from it or gave to it ([NPC redress](simulation.md#npc-redress-meitou-only)). |
 | `--blueprint-recovery <days>` | 0, 1-60 | `0` (never) | With `--server`: an ordinary blueprint from a one-time loot site comes back once in its container that many game days after its last copy anywhere was destroyed ([recovery](game/loot-recovery.md#recovery)). |
+| `--no-meitou-chat-highlight` | | off | With `--listen`: disables highlighting the chat names of players carrying a Meitou-grade weapon in yellow with an explanatory tooltip ([chat](replication.md#chat)); on by default. |
 | `--no-takeovers` | | off | With `--server`: no town changes to one of its override versions, whatever the world states say ([no takeovers](simulation.md#no-takeovers-meitou-only)). |
+| `--npc-relations-change` | | off | With `--server`: deeds, witnessed crimes and dialogue change the relations between NPC factions as in the original; without it they stay as they are ([fixed NPC relations](simulation.md#fixed-npc-relations-meitou-only)). |
+| `--no-boss-assassination` | | off | With `--server`: a unique character no player plays is never knocked out from behind or kidnapped in its sleep ([no boss assassination](simulation.md#no-boss-assassination-meitou-only)). |
 | `--reclaim-notice <hours>` | 0-2400 | `24` | With `--server`: the notice a reclaim by [eminent domain](simulation.md#eminent-domain) gives a house's holder, and a landlord a tenant, in game hours (0: at once). |
 | `--max-houses-per-town <n>` | 0-1000 | `0` | With `--server`: the most houses one human faction may own or rent in one town ([house cap](simulation.md#house-cap)); 0: no cap. |
+| `--characters-per-player <n>` | 1-2048 | `10` | With `--server`: in Clans mode, characters each human player adds to their faction's character cap ([server rules](replication.md#server-rules)). |
+| `--coop-faction-size <n>` | 1-2048 | `30` | With `--server`: in Co-op mode, total character limit of the shared faction ([server rules](replication.md#server-rules)). |
+| `--coop-squad-size <n>` | 1-2048 | `20` | With `--server`: in Co-op mode, maximum members in one squad ([server rules](replication.md#server-rules)). |
+| `--coop-max-squads <n>` | 1-2048 | `10` | With `--server`: in Co-op mode, maximum squads the shared faction may create ([server rules](replication.md#server-rules)). |
 | `--chat-local-radius <units>` | 1-100000 | `2250` | With `--listen`: how far a Local chat message carries from the speaker, X/Z world units ([chat](replication.md#chat)); the default is the camera leash's radius. |
+| `--no-voice` | | off | With `--listen`: disables proximity voice chat on this server ([proximity voice chat](replication.md#proximity-voice-chat)); on by default. |
+| `--voice-radius <units>` | 1-100000 | same as `--chat-local-radius` (`2250`) | With `--listen`: how far proximity voice chat carries from the speaker, in world units ([proximity voice chat](replication.md#proximity-voice-chat)). |
 | `--no-landlords` | | off | With `--server`: no landlords: houses of outposts are not sold, given or traded on their own and nobody reclaims a house by [eminent domain](simulation.md#eminent-domain) (pending reclaims are called off), and nothing is [rented out](simulation.md#renting) (leases end). Town-house sales stay. |
+| `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
+| `--bed-heal-rate <x>` | 0.25-10 | `2` | With `--server`: a raised bed's (Bed, Old Bed) healing bonus is multiplied by x; 1 is the game's ([beds](game/character-stats.md#beds-fun_140652000-verified-decompile)). |
+| `--bedroll-heal-rate <x>` | 0.25-10 | `2` | With `--server`: the same for a bedroll (Camp Bed, Fish Bed). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
-| `--send-ticks <n>` | integer | `2` | With `--listen`: ticks between the sends to the clients (2: 15 Hz at the 30 Hz tick; `ServerScaling.SendTicks`). |
-| `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). |
+| `--send-rate <n>` | integer | `15` | With `--listen`, target updates per real second at every game speed (`ServerScaling.SendRate`). |
+| `--adaptive-send-rate <on\|off>` | `on`, `off` | `on` | Dedicated server with `--listen`. Below 15 actual ticks per second, send twice every three ticks ([server config](dedicated-server.md#server-config)). |
+| `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). A world already in clans stays in clans. |
 | `--connect <address>` | `host:port`, `udp://host:port`, `tcp://host:port` | | Without `--bots`: plays as a client of a server (`--server --listen`): no world of its own, saving, loading and the level editor are the server's, and the debug menu's cheats are an admin's ([replication](replication.md#replica-session), [admin](replication.md#host-and-join)); conflicts with `--server`, `--new-game`, `--load`, `--continue`, `--sandbox`, `--duel` and `--battle`; `--no-gpu` works. The hello carries the hash of this run's mods; when the server refuses them, the differences are logged (`mods` lines) and the run exits with `3` under `--no-gpu`, else starts on the title with a prompt that offers to sync them ([mod parity](replication.md#mod-parity)). With `--bots`: the hub the bots connect to. |
 | `--transport <name>` | `udp`, `tcp`, `steam` | `udp` | With `--listen` or `--connect`: the links: UDP ([replication](replication.md#udp-transport)) or TCP, which a server listens on one of and a client uses the same of (a `--connect` address may say it, `udp://host:port`, `tcp://host:port`, and must not contradict `--transport`). `steam`: peer to peer over Steam Datagram Relay, `--listen <virtual port>` and `--connect <steamid64>[:<port>]`; needs the Steam client and Kenshi's Steam App ID ([replication](replication.md#steam)). |
 | `+connect <target>` | `lobby:<id>`, `ip:<host>:<port>` | | Joins a game as `--connect` does (what Steam's Join Game starts the game with); also `+connect_lobby <id>` and a `meitou://join/...` link as an argument. A malformed one exits with 2, a lobby that cannot be joined with 3. |
 | `--no-steam-online` | | off | Does not connect to the Steam client for lobbies, Rich Presence, Join Game and `--transport steam`. |
 | `--title-notice <text>` | text | | Shows the text in a message box when the title opens (a game the Multiplayer window started that could not connect explains itself there). |
-| `--player-id <id>` | text | the Multiplayer window's name, else `player-<user name>` | The name a `--connect` client plays as, which the other players see; its seat is its key's (docs/replication.md "Identity"). A Steam invite's game plays as the window's name too. |
+| `--player-id <id>` | text | saved name, else prompt (required headless) | The name a `--connect` client plays as, which the other players see; its seat is its key's (docs/replication.md "Identity"). A Steam invite's game plays as the window's name too. |
 | `--net-delay <ms>` | milliseconds | `0` | With `--connect` (no `--bots`): a test aid, adds `ms` to the replica link's round trip, half to each direction, in the transport (`DelayedConnection`; the link stays reliable and ordered). Pings measure it (`rttMs` of the control channel's `latency net`). See [responsiveness](replication.md#responsiveness). |
 | `--net-jitter <ms>` | milliseconds | `0` | With `--connect`: each message's delay moves by up to `ms` either way, per direction (a message never passes one sent before it). |
 | `--net-loss <percent>` | percent, up to 90 | `0` | With `--connect`: that share of the messages is held back by a retransmission timeout (the larger of 200 ms and 1.5 round trips), as a reliable link does after a loss; none is dropped. |
 | `--bots <n>` | integer | `0` | With `--connect`: runs `n` bot clients in this process instead of the game (no world, window or sound; the install and its mods are loaded for the game data), until `--quit-after` or a signal. Each joins as player `bot-0000`, `bot-0001`, ... (a restart takes the same seats), keeps its view on its characters and now and then selects and moves them. |
 | `--bot-order <seconds>` | number | `6` | With `--bots`: the mean time between a bot's orders. |
-| `--nav-prebake <set>` | `none`, `towns`, `all` | `towns` | With `--server`: the zones whose navmesh is loaded from the cache or built in the background from boot, behind the zones the players need: `towns` the zones of the level's towns, `all` every zone with land too (about 3,000 zones, 6-7 MB each: ~20 GB), `none` only on demand. A zone loaded stays loaded on a server ([server scaling](simulation.md#server-scaling)). |
+| `--nav-prebake <set>` | `none`, `towns`, `all` | `towns` | With `--server`: the zones whose navmesh is loaded from the cache or built in the background from boot, behind the zones the players need: `towns` the zones of the level's towns, `all` every zone with land too (about 3,000 zones, 2.5 MB each: ~7.5 GB), `none` only on demand. It stops at the server's navmesh zone budget (a third of the memory the process may use), past which the zones unwanted the longest are dropped ([server scaling](simulation.md#server-scaling)). |
 | `--nav-prebake-radius <n>` | integer | `0` | With `--nav-prebake towns`: also the land zones within `n` zones of a town's zones (`1`: ~1,900 zones instead of ~390). |
 | `--ragdoll-proxy <on\|off>` | `on`, `off` | `on` | With `--server`: a whole-body ragdoll is a single root body on the server and a replica runs the articulated ragdolls itself; `off`: the server simulates every ragdoll as a single player's game does ([ragdolls](simulation.md#ragdolls), [on a replica](replication.md#ragdolls-on-a-replica)). |
+| `--animation-proxy <on\|off>` | `on`, `off` | `on` | With `--server`: the server runs only gameplay-coupled animation steps (drawn facing, combat strafing, relocating root motion, movement-disabling holds and posture timers) and publishes compact `AnimationIntent` instead of blended layers; a replica runs `AnimationSystem` locally ([animations on a replica](replication.md#animations-on-a-replica)). |
+| `--sim-threads <n>` | `>= 1` | auto | With `--server`: fixed simulation thread count (default: physical P-core count when `--pin-cores` is active, else `cores - 2` up to 16). |
+| `--pin-cores <on\|off>` | `on`, `off` | `on` | With `--server` (dedicated servers on Linux hybrid CPUs): pins the tick thread to a dedicated P-core, simulation workers and the send threads (encoding, fan-out) to the remaining P-cores, and background threads (pathfinding, navmesh, gate labels, the thread pool, huge pages) to E-cores. |
+| `--huge-pages <on\|off>` | `on`, `off` | `on` | With `--server` (dedicated servers on Linux): runs a paced background `MADV_COLLAPSE` thread to promote anonymous heap mappings to 2 MiB pages. |
 | `--utf8-names` | | off | File and mod names as UTF-8 on Windows too, as on Linux and macOS ([name encoding](formats/overview.md#name-encoding)): for multiplayer sessions across systems; a `mods.cfg` with non-ASCII names written in the Windows code page is then misread. |
 | `--data-check` | | | Scans the active load order for data and level file errors (missing mods, changed record types, etc.) and exits (`0` = clean, `1` = problems found). |
 | `--load <folder>` | save folder | none | Loads a Meitou or vanilla Kenshi save directly. Works with `--screenshot`. |
@@ -85,7 +128,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--ticks <n>` | integer | `0` | With `--screenshot`: runs `n` simulation ticks before capturing. |
 | `--quit-after <s>` | seconds | none | Exits automatically after `s` seconds and prints the frame rate (smoke test). |
 | `--no-precompile` | | off | Disables background JIT precompilation; methods compile on first use instead. |
-| `--play-bench <dir>` | folder | none | Runs a scripted benchmark, logs every frame to `frames.csv` and `summary.md`, and exits. Forces unlimited FPS and vsync off (a later `--vsync` turns vsync back on). Works with `--load` or `--new-game` on Vulkan and Metal ([bench](bench.md#play-benchmark)). |
+| `--play-bench <dir>` | folder | none | Runs a scripted benchmark, logs every frame to `frames.csv` and `summary.md`, and exits. Forces unlimited FPS and vsync off (a later `--vsync` turns vsync back on). Works with `--load` or `--new-game` on Vulkan and Metal. Reads `meitou.user.json` but never writes it ([bench](bench.md#play-benchmark)). |
+| `--play-sweep <file>` | sweep file (JSON) | none | With `--play-bench`: measures the file's quality tiers at its camera views, each settled first, and attributes its switches, instead of the script; also writes `sweep.csv` and `attribution.csv`. A malformed file exits 2, a sweep the run cannot do (unknown switch, other weather) or did not finish exits 1 ([bench](bench.md#sweep)). |
 | `--benchmark <tier>` | `low`, `medium`, `high`, `ultra`, `extreme` | none | Runs the launcher benchmark at the given quality tier using default settings (ignores and doesn't touch `meitou.user.json`). Requires `--benchmark-out`. On macOS runs on Vulkan or, with `--renderer metal`, in a full-screen Space with a fixed 1920x1080 scene. Exit codes: `0` ok, `5` GPU lacks ray queries required by tier, `6` wrong save for scenario, `7` unknown scenario ([bench](bench.md#launcher-benchmark)). |
 | `--benchmark-scenario <id>` | `bases`, `shark-flyby`, `stress-base` | `bases` | Selects the benchmark scenario. `bases` and `stress-base` require `--load` with their saves; `shark-flyby` forbids `--load`. |
 | `--benchmark-out <dir>` | folder | none | Output directory for `--benchmark` (`frames.csv`, `summary.md`, `result.json`). |
@@ -96,16 +140,22 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--wiki-export <dir>` | folder | | Exports game data (zones, towns, factions, squads, NPCs, items, buildings, shops, characters, research, animals, spawns, including active mods) as JSON for agent playtesting and exits ([agent playtest](agent-playtest.md)). |
 | `--facts-only` | | off | With `--wiki-export`: strips description text and exports only names, IDs, numbers, coordinates, conditions, and relations. |
 
+### Server PGO
+
+`--server` enables tiered compilation and dynamic PGO, including the Host menu's server process. The client keeps its original defaults.
+The runtime reads both switches before startup. A direct launch with missing switches restarts once (on Windows the parent waits for the
+child). Set `DOTNET_TieredCompilation=1` and `DOTNET_TieredPGO=1` before launch to skip this step, or both to `0` to opt out.
+
 ### Agent channel (debug)
 
 Used by automated playtesting ([agent playtest](agent-playtest.md)); not intended for normal play or benchmarks.
 
 | Option | Value | Default | What it does |
 |---|---|---|---|
-| `--control-dir <dir>` | folder | `MEITOU_CONTROL_DIR` | Ignored on dedicated servers. Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
+| `--control-port <port>` | 0-65535 | `MEITOU_CONTROL_PORT` | [Agent TCP socket](agent-playtest.md#4-the-control-channel) on 127.0.0.1. Zero selects a free port. Ignored on dedicated servers. |
 | `--exec "<cmd; cmd>"` | console commands | none | Runs console commands in order once the world loads and settles. If a command fails, prints `setup failed: ...`, skips the rest, and exits with code `3`. Alias: `--setup`. |
 | `--screenshot-after <s>` | seconds | none | Waits `s` seconds after setup, saves a screenshot, and exits (`0` ok, `3` setup failed, `4` screenshot failed). |
-| `--screenshot-out <png>` | file path | `<control-dir>/shot.png` or `./meitou-shot.png` | Output file for `--screenshot-after`. |
+| `--screenshot-out <png>` | file path | `./meitou-shot.png` | Output file for `--screenshot-after`. |
 
 ### Without a GPU
 
@@ -127,6 +177,13 @@ run lists none; only their managed wrapper assemblies are mapped).
 - No pictures: `--screenshot` and `--benchmark` are refused (exit `2`); the channel's `screenshot` and `--screenshot-after` fail with
   `--no-gpu draws no picture`; a feedback report is taken without one. `--play-bench` writes its summary with the GPU columns at 0.
 - The pointer moves only through the control channel (`mouse`, `click`, `press`, `release`). The run never writes `meitou.user.json`.
+- A server with a hub (`--listen`) arranges the interface's controls only on frames something may read them: while the agent's orders can run
+  (`--control-port`, `--exec`, the console), the play benchmark runs, a pointer step waits or a screen is open. On other frames the interface only
+  follows the world (`PlayerInterface.SyncUi`: the screens that open and close with it, the town panel), and code mods' interface factories are not
+  called. On those frames the interior view is made and handed on as always (the buildings shown to the simulation, which its dialogue reads,
+  `ModFrame.ShownFloors` and `ViewedFloor`, the camera's floors), but marks no character or ground item hidden (`InteriorView.HiddenIndoors`,
+  `GroundItemSync.HiddenGround`: only the draw, the picks, the interface and the agent's reports read them). A save's ground item poses are the
+  shown items' and do not depend on it.
 
 ### Graphics and UI
 
@@ -220,7 +277,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--windowed` | | off (fullscreen) | Opens a bordered window (at `--size`, else the Resolution setting, else maximized). |
 | `--background` | | off | Shows the window behind the others without taking the focus; it comes forward when the user brings it there (taskbar, Dock icon, Alt/Cmd+Tab), and full screen (or maximising) waits until then. On Linux the window manager may still focus it. On macOS without it, the game takes the focus once at start, and a window the user left while it loads is shown behind the others the same way. |
 | `--hidden-window` | | off | Creates an invisible window (implies `--windowed`) for unattended runs like `--play-bench`. Renders and presents normally. |
-| `--headless` | | off | Runs without a window, swapchain, or audio, rendering offscreen at `--size` (default `1920x1080`, 30 FPS unless `--fps-limit` is set). Designed for the agent channel. Also enabled by `MEITOU_HEADLESS=1`. |
+| `--headless` | | off | Runs without a window, swapchain, or audio, rendering offscreen at `--size` (default `1920x1080`, 30 FPS unless `--fps-limit` is set). Designed for the agent channel. On Metal the window exists but is never shown ([Headless](metal-backend.md#headless)). Also enabled by `MEITOU_HEADLESS=1`. |
 | `--no-gpu` | | off | Game only: runs without any graphics device ([Without a GPU](#without-a-gpu)). Implies `--headless` and `--no-audio`. Also enabled by `MEITOU_NO_GPU=1`. |
 | `--gpu <n or name>` | number in log.txt's `gpu` list, or a part of the name | the Graphics card setting | Draws on that Vulkan device for this run; a missing or unusable one falls back to the best ([native renderer](renderer-native.md#which-gpu)). |
 | `--monitor <n>` | 1-based index | the Monitor setting | Starts the window and its full screen on monitor `n` (GLFW's order) for this run; a missing one is automatic ([viewer](viewer.md), Alt+Enter). |
@@ -262,8 +319,8 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--no-foliage` | | off | Hides trees, bushes, rocks, and grass. |
 | `--grass-density <x>` | `0.1` to `2` | `1` | Scales grass blade density. |
 | `--no-water` | | off | Disables water rendering. |
-| `--water-grid <n>` | `64` to `1024` | `1024` | Water mesh grid segments around the camera (Graphics > World > Water, steps of 64, startup only). |
-| `--water-ocean <n>` | `64`, `128`, or `256` | `256` | Ocean wave FFT resolution per cascade; defaults to `128` on integrated GPUs (Water wave resolution, startup only). |
+| `--water-grid <n>` | `64` to `1024` | `512` | Water mesh grid segments around the camera (Graphics > World > Water, steps of 64, startup only; the quality tiers set 256 at Medium, 512 at High and 1024 from Ultra). |
+| `--water-waves <n>` | `128` or `256` | `256` | Wave resolution of the Meitou water: the texels a side of each of its four wave maps (Graphics > Water: Water wave resolution, startup only). `--water-ocean <n>`, its old name, is still taken (`64` runs `128`). |
 | `--water-reflection <0..4>` | `0` to `4` | `4` | Water reflection detail (`0` = sky only, `4` = includes trees and rocks). |
 | `--reflection-samples <n>` | samples | `4` | Samples per texel for half-res reflections (Reflection samples: off, 2x, 4x, 8x, live). |
 | `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). |
@@ -294,7 +351,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--post <meitou\|kenshi\|off>` | preset | `meitou` | Selects the post-processing chain preset (applied before the options below). |
-| `--upscaler <off\|taa\|fsr\|dlss\|metalfx>` | upscaler | `taa` (Meitou), `off` (Faithful) | Chooses temporal upscaling. FSR and DLSS require vendor libraries; MetalFX is macOS Metal only (falls back to TAA). |
+| `--upscaler <off\|taa\|fsr\|dlss\|metalfx>` | upscaler | `taa` (Meitou), `off` (Faithful) | Chooses temporal upscaling. FSR and DLSS require vendor libraries; FSR runs FSR 4 or 3.1 by the FSR version setting; MetalFX is macOS Metal only (falls back to TAA). |
 | `--render-scale <0.25..1 or name>` | `0.25..1` or `native`, `ultra-quality`, `quality`, `balanced`, `performance`, `ultra` | `0.67` (Quality) with Meitou upscaler, else `1` | Internal render resolution multiplier per axis. |
 | `--no-fxaa` | | FXAA on | Disables FXAA when no temporal upscaler is active. |
 | `--smaa` | | off | Uses SMAA instead of FXAA when no temporal upscaler is active. |
@@ -310,7 +367,12 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--meitou <ids>` | comma list or `all` | `all` | Enables the listed Meitou visual enhancements. |
 | `--faithful <ids>` | comma list or `all` | | Disables the listed enhancements to match original Kenshi's look. |
 
-Available switch IDs (`Enhancements.cs`): `ao`, `contact` (off by default, not enabled by `--meitou all`), `dither`, `haze`, `aa`, `shadows`, `range`, `impostors`, `reach`, `water`, `particles`, `lod`, `gi`, `tonemap`, `shafts`, `heathaze`, `night`, `planetshine`, `stars`, `nightgrade`, `clouds`, `cloudshadows`, `cloudfog`, `interiorgi`, `charlod`, `skin`, `interiorlamps`, `icons`, `blood`, `bloodsurfaces`, `footprints`, `parallax`, `displace`, `weld`, `tracers`, `dustlight`, `fog`, `gihybrid`, `chars2` (off by default), `trails`, `contactfoam`, `objmetal` (off by default, not enabled by `--meitou all`), `gearblood` (off by default; enabled by `--meitou all`), `sway` (off by default, not enabled by `--meitou all`), `grazesun` (off by default; enabled by `--meitou all`), `dof` (off by default, not enabled by `--meitou all`), `vignette` (off by default, not enabled by `--meitou all`), `grain` (off by default, not enabled by `--meitou all`), `letterbox` (off by default, not enabled by `--meitou all`), `gtao` (off by default; requires `ao`; enabled by `--meitou all`), `lampshadows` (off by default, not in any preset), `ssr` (off by default), `traced` (off by default; enabled by `--meitou all`), `lampwarmth`, `glass`, `exposure`, `previewsun`, `editorbar`, `highclouds` (off by default, not enabled by `--meitou all`). Each switch's strength can also be adjusted from the Tab overlay.
+Available switch IDs (`Enhancements.cs`): `ao`, `contact` (off by default, not enabled by `--meitou all`), `dither`, `haze`, `aa`, `shadows`, `range`, `impostors`, `reach`, `water`, `particles`, `lod`, `gi`, `tonemap`, `shafts`, `heathaze`, `night`, `planetshine`, `stars`, `nightgrade`, `clouds`, `cloudshadows`, `cloudfog`, `interiorgi`, `charlod`, `skin`, `interiorlamps`, `dayfires`, `closedinteriors`, `icons`, `blood`, `bloodsurfaces`, `footprints`, `parallax`, `displace`, `weld`, `tracers`, `dustlight`, `fog`, `movers`, `gihybrid`, `chars2` (off by default), `trails`, `contactfoam`, `objmetal` (off by default, not enabled by `--meitou all`), `gearblood` (off by default; enabled by `--meitou all`), `sway` (off by default, not enabled by `--meitou all`), `grazesun` (off by default; enabled by `--meitou all`), `dof` (off by default, not enabled by `--meitou all`), `vignette` (off by default, not enabled by `--meitou all`), `grain` (off by default, not enabled by `--meitou all`), `letterbox` (off by default, not enabled by `--meitou all`), `gtao` (off by default; requires `ao`; enabled by `--meitou all`), `lampshadows` (off by default, not in any preset), `ssr` (off by default), `traced` (off by default; enabled by `--meitou all`), `lampwarmth`, `glass`, `exposure`, `previewsun`, `editorbar`, `pbrspec`, `groundblend`, `linear`, `grasslight`, `highclouds` (off by default, not enabled by `--meitou all`), `ik`, `volhaze` (off by default, not enabled by `--meitou all`). Each switch's strength can also be adjusted from the Tab overlay.
+
+The switches these flags set are this run's alone (`RunOnlySettings.Keys`): neither read from nor written to `meitou.user.json`,
+nor the technique choice standing for one (`ao`/`gtao`: ambient occlusion type, `shadows`/`traced`: sun shadows, `gi`/`gihybrid`: global
+illumination). The run reads every other switch as saved, and keeps the saved quality preset and look: `--meitou` / `--faithful` skip applying
+the preset, and neither flag writes it or the look back.
 
 ### Offscreen benchmarks and A/B comparisons (`--screenshot`)
 
@@ -391,7 +453,7 @@ The launcher accepts no command-line options of its own. When launching the game
 Environment variables managed by the launcher:
 
 - Sets `KENSHI_PATH`.
-- On Windows and Linux, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
+- On Windows, Linux and macOS, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
 - On macOS, clears any inherited `MEITOU_METAL_GPU_BUDGET_MB`, then sets it (when using Metal with a non-Auto budget) or the Vulkan loader path (`DYLD_LIBRARY_PATH`, `MacSupport.cs`). The Benchmark page clears every inherited `MEITOU_METAL_*` variable (the result must not depend on them).
 
 ## Development executables
@@ -408,13 +470,14 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 |---|---|---|
 | `KENSHI_PATH` | `src/Meitou.Core/Content/GameInstall.cs`, `tools/scripts/*.ps1` | Path to your Kenshi install folder. Also used by the test suite via `GameInstall.Locate`. |
 | `MEITOU_LOG_TIMES` | `src/Meitou.Game/Host/GameConsole.cs` | Any non-empty value: prefixes every log line with elapsed seconds since startup. |
-| `MEITOU_MODS_CFG` | `src/Meitou.Game/Host/Program.cs` | Same as `--mods-cfg <file>` (the CLI flag wins if both are set). |
-| `MEITOU_CONTROL_DIR` | `src/Meitou.Game/DevTools/Agents/AgentChannel.cs` | Same as `--control-dir <dir>` (the CLI flag wins). |
+| `MEITOU_MODS_CFG` | `src/Meitou.Game/Host/Program.cs`, `tools/Meitou.ModelViewer/Program.cs` | Same as `--mods-cfg <file>` (the CLI flag wins if both are set); the model viewer reads it too. |
+| `MEITOU_CONTROL_PORT` | `src/Meitou.Game/Host/GameOptions.cs` | Same as `--control-port <port>` (the CLI flag wins). |
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
 | `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |
-| `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token, and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
-| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
-| `MEITOU_RCON_PASSWORD` | `src/Meitou.Game/Multiplayer/RconServer.cs` | Source RCON password for `--rcon-port` ([RCON](dedicated-server.md#rcon)). Unset or empty: RCON does not start. Never on the command line. |
+| `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token (overrides `hostToken` in `meitou.server.json`), and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
+| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)), and `--admin-port` uses it for web administration. Overrides `adminPassword` in `meitou.server.json`; unset/empty with neither set: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
+| `MEITOU_RCON_PASSWORD` | `src/Meitou.Game/Multiplayer/RconServer.cs` | Source RCON password for `--rcon-port` ([RCON](dedicated-server.md#rcon)). Overrides `rconPassword` in `meitou.server.json`; unset/empty with neither set: RCON does not start. Never on the command line. |
+| `MEITOU_LOG_CAP_MB` | `src/Meitou.Game/Host/GameLog.cs` | Each log's cap in MiB (a whole number from 1): past it the log is cut to its last four fifths. Unset: 200 for a dedicated server (`--server` without `--stop-with-host`), else 10. |
 | `MEITOU_LOG_NAME` | `src/Meitou.Game/Host/GameConsole.cs` | A plain file name next to the executable the run logs to instead of `log.txt` (a hosted server's `server.log`). |
 | `MEITOU_RETURN_TO_TITLE` | `src/Meitou.Game/Multiplayer/GameRelaunch.cs` | `1`: a `--connect` game that cannot connect starts the title with the reason instead of ending, and one whose link ends while it plays goes back to its title (set for the restart of a mod switch from the title). |
 | `DYLD_LIBRARY_PATH` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs`, `launcher/Meitou.Launcher/MacSupport.cs` | macOS Vulkan loader search path (set by the launcher). |
@@ -442,18 +505,19 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_DIAG_IDLE` | `src/Meitou.Game/Rendering/Gpu/FrameLoop.cs` | `1`: diagnostic (issue #108) - waits for all in-flight frames before starting the next. Slower. |
 | `MEITOU_DIAG_NO_MATERIAL_CACHE` | `src/Meitou.Game/Rendering/Gpu/FrameLoop.cs` | `1`: diagnostic (issue #319) - disables the terrain material cache so every pixel shades all layers. |
 | `MEITOU_DIAG_NO_GROW` | `src/Meitou.Game/Rendering/Gpu/FrameLoop.cs` | `1`: diagnostic (issue #319) - prevents terrain layer arrays and grass buffers from growing. |
-| `MEITOU_DIAG_FAULT` | `src/Meitou.Game/Rendering/Gpu/Core/DeviceFault.cs` | `1`: diagnostic (issue #319) - tracks GPU addresses (`VK_EXT_device_address_binding_report`) and pass markers for device-lost crash reports, and logs freed character texture accesses (`diagnostic #319:`). |
+| `MEITOU_DIAG_FAULT` | `src/Meitou.Game/Rendering/Gpu/Core/DeviceFault.cs` | `1`: diagnostic (issue #319) - tracks GPU addresses (`VK_EXT_device_address_binding_report`) and pass markers for device-lost crash reports, logs freed character texture accesses (`diagnostic #319:`), and shows a startup warning dialog in interactive sessions. |
 | `MEITOU_VRAM_GUARD` | `src/Meitou.Game/Rendering/Frame/WorldGpuBuilder.cs`, `MetalGameLoop.cs` | `0`: disables the VRAM pressure guard (enabled by default). |
-| `MEITOU_DATA_DIR` | `src/Meitou.Core/Content/DataFolder.cs` | Meitou's data folder: saves, photo presets, camera shots and the caches (default `%LOCALAPPDATA%\Meitou`); the launcher sets it to the install folder ([launcher](launcher.md#data-folder)). Ignored unless a fully qualified path. |
+| `MEITOU_DISCORD_APP_ID` | `src/Meitou.Game/Host/DiscordPresence.cs` | Overrides Meitou’s built-in Discord application ID. Turn sharing off under Interface → Discord Rich Presence. Only interactive clients share activity, elapsed time, day and squad or online player count. |
+| `MEITOU_DATA_DIR` | `src/Meitou.Core/Content/DataFolder.cs` | Meitou's data folder: `meitou.user.json`, look presets, tutorial state, saves, photo presets, camera shots and the caches (default `%LOCALAPPDATA%\Meitou`); the launcher sets it to the install folder ([launcher](launcher.md#data-folder)). Ignored unless a fully qualified path. |
 | `MEITOU_OBJECT_LOD_CACHE` | `src/Meitou.Game/Rendering/Objects/ObjectLodGen.cs` | Custom folder for the object LOD cache (default under `%LOCALAPPDATA%\Meitou`). |
 | `MEITOU_CHARACTER_LOD_CACHE` | `src/Meitou.Game/Rendering/Characters/CharacterContent.cs` | Custom folder for the character LOD cache. |
 | `MEITOU_IMPOSTOR_CACHE` | `src/Meitou.Game/Rendering/Impostors/ImpostorCache.cs` | Custom folder for the impostor cache. |
 | `MEITOU_SSAO_STAMPS` | `src/Meitou.Game/Rendering/Post/AmbientOcclusion.cs` | `1`: records GPU timestamps around the SSAO pass (diagnostic). |
 | `MEITOU_SHAFT_STAMPS` | `src/Meitou.Game/Rendering/Post/LightShafts.cs` | `1`: records GPU timestamps around the light-shaft pass (diagnostic). |
-| `MEITOU_UPSCALER_LOG` | `src/Meitou.Game/Rendering/Upscalers/Streamline.cs`, `FsrUpscaler.cs`, `FrameGeneration.cs` | `1`: logs verbose upscaler info (errors are always logged). |
+| `MEITOU_UPSCALER_LOG` | `src/Meitou.Game/Rendering/Upscalers/Streamline.cs`, `FfxUpscaleContext.cs`, `FrameGeneration.cs` | `1`: logs verbose upscaler info (errors are always logged). |
 | `MEITOU_DLSS_PATH` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Folder containing the DLSS runtime (Streamline DLLs on Windows; DLSS model and `libmeitou_ngx.so` on Linux). |
 | `MEITOU_STREAMLINE_PATH` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Legacy alias for `MEITOU_DLSS_PATH` (used if that is unset). |
-| `MEITOU_FFX_PATH` | `src/Meitou.Game/Rendering/Upscalers/FsrUpscaler.cs` | Path to the AMD FidelityFX library (FSR). |
+| `MEITOU_FFX_PATH` | `src/Meitou.Game/Rendering/Upscalers/FfxApi.cs` | The AMD FidelityFX libraries, looked for there before the executable's folder: FSR 3.1 and frame generation's `libamd_fidelityfx_vk.so` / `amd_fidelityfx_vk.dll`, FSR 4's `libamd_fidelityfx_upscaler_vk.so` / `amd_fidelityfx_loader_vk.dll`. A folder holds them under those names; a file is the library its name says (named as FSR 4's: FSR 4's, any other name: FSR 3.1's) and the other is looked for in its folder, then the executable's. On Windows AMD's loader takes `amd_fidelityfx_upscaler_vk.dll` from the executable's folder when one is there ([FSR 4](render-post.md#fsr-4)). |
 | `MEITOU_DLSS_PRESET` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Overrides the DLSS preset number from settings. |
 | `MEITOU_NGX_LOG` | `src/Meitou.Game/Rendering/Upscalers/Ngx.cs` | `1`: prints the full NGX log (DLSS on Linux). |
 | `MEITOU_DLSS` | `src/Meitou.Game/Rendering/Upscalers/Ngx.cs` | `0`: disables NGX/DLSS loading on Linux (falls back to TAA). |

@@ -4,7 +4,8 @@ namespace Meitou.Data.World;
 /// How a sign BUILDING (<c>is sign</c>) is mounted, by the folder of its parts' meshes: the wall brackets of <c>data\buildings\signs</c>, the
 /// signboards of <c>data\buildings\misc</c> and the banners of the furniture. <b>Verified</b> (base game exterior layouts, 2026-12-14, listing every
 /// sign of Outpost s-III's layouts): each family is placed at its own angle on the same wall (the signboards turned about 90 degrees from the
-/// brackets), so a sign stands right only at a spot made for its family. docs/simulation.md "Shop signs".
+/// brackets), so a sign stands right only at a spot made for its family. The brackets' arms reach out of the wall along their +X; the police sign
+/// faces both ways and is set either way round. docs/simulation.md "Shop signs".
 /// </summary>
 public static class SignFamilies
 {

@@ -3,6 +3,7 @@ using Meitou.Data.World;
 using Meitou.Game.Building;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 
@@ -58,6 +59,29 @@ sealed class LevelEditorHost(GameHost host)
         host.Player.LevelEditorPanel.LevelHost ??= MakeLevelEditorServices();
         host.DebugMenu.DebugMenuOpen = false;
         host.Player.LevelEditorPanel.OpenLevelEditor();
+    }
+
+    /// <summary>
+    /// First-time Shift+F12 notice explaining where to open the level editor (<paramref name="debugMenuKey"/> -&gt; Tools) and recommending the
+    /// Meitou UI for player-built buildings; dismissed with Enter or Ok. Returns <see langword="true"/> when shown.
+    /// </summary>
+    internal bool ShowShiftF12Hint(string debugMenuKey)
+    {
+        if (host.Config.LevelEditorShortcutHintSeen || !host.Player.UiVisible || host.Player.TitleOpen || host.Player.ModalOpen)
+            return false;
+
+        host.Config.LevelEditorShortcutHintSeen = true;
+        host.Config.Save();
+
+        string text = Loc.Tr(
+            "The level editor is now in {1} -> Tools -> Level editor.\n\n"
+            + "For player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, "
+            + "or click any building with the editor bar open for the Transform window.\n\n"
+            + "Press Enter to close.",
+            debugMenuKey);
+        host.Player.PlainMessageBox(Loc.Mark("Level editor"), text, large: true);
+        host.Player.UpdateMenuPause();
+        return true;
     }
 
     /// <summary>
@@ -164,7 +188,7 @@ sealed class LevelEditorHost(GameHost host)
     {
         game.LevelEdits.Clear();
         if (_levelEditsWorld != host.Session.Epoch || LevelEdits.IsEmpty || host.Scene.Objects is not { } objects) return;
-        foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id))
+        foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))
             game.LevelEdits[zone] = bytes;
     }
 
@@ -363,10 +387,7 @@ sealed class LevelEditorHost(GameHost host)
             }
         }
 
-        if (target is null) return false;
-
-        target = host.Player.Build.WallOf(target);
-        if (target.LevelPlacement is not null) return false;
+        if (target is null || target.LevelPlacement is not null) return false;
         if (!mayCheat && target.Owner != playerFaction) return false;
 
         host.Session.Enqueue(new DebugRemovePlayerBuilding(target.Id) { Tick = host.Session.CommandTick });
@@ -380,7 +401,8 @@ sealed class LevelEditorHost(GameHost host)
     internal void ApplyPlaced(WorldObjects objects, BuildingPlacement placement, int pathMode, TownBuildingBuilder? townBuilder)
     {
         objects.Levels.ApplyEdit(placement.Zone,
-            LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId), LevelEdits.ModName);
+            LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId, host.Scene.Database),
+            LevelEdits.ModName);
         host.ObjectSpace?.AddRuntime(placement);
         if (pathMode != 0) host.Nav?.AddRuntimeBuilding(placement);
         else host.Nav?.LevelChanged(placement.Position);
@@ -483,7 +505,8 @@ sealed class LevelEditorHost(GameHost host)
             if (!File.Exists(data))
                 Data.Fcs.FcsWriter.WriteFile(new Data.Fcs.FcsFile { Author = "Meitou", Description = "Buildings placed with Meitou's level editor" },
                     data);
-            var zones = LevelEdits.Save(Path.Combine(mod, "leveldata"), objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id);
+            var zones = LevelEdits.Save(Path.Combine(mod, "leveldata"), objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id,
+                host.Scene.Database);
             Console.WriteLine($"level     saved {LevelEdits.Added.Count} placed, {LevelEdits.Cleared.Count} cleared and "
                 + $"{LevelEdits.MovedEntries.Count} moved buildings in {zones.Count} zones to {mod}");
             return $"Saved mod {LevelEdits.ModName}";

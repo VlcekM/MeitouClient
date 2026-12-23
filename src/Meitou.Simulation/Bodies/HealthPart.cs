@@ -78,6 +78,12 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public float BaseHp { get; set { if (field != value) { field = value; Version++; } } } = baseHp;
 
     /// <summary>
+    /// Optional script-set base HP override (<see cref="Scripting.ScriptSetPartHealth"/>), saved as <c>meitou basehp&lt;k&gt;</c> when set;
+    /// null for untouched parts (no key written to saves).
+    /// </summary>
+    public float? ScriptBaseHp { get; set { if (field != value) { field = value; Version++; } } }
+
+    /// <summary>
     /// The HP multiplier (the character's scale slot; 1.0 for humans).
     /// </summary>
     public float HpMultiplier { get; set { if (field != value) { field = value; Version++; } } } = 1;
@@ -95,7 +101,17 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// <summary>
     /// The part's limb state; a change bumps <see cref="Version"/>.
     /// </summary>
-    public LimbState Limb { get; set { if (field != value) { field = value; Version++; } } }
+    public LimbState Limb
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Version++;
+            _changes?.OnLimbChanged();
+        }
+    }
 
     /// <summary>
     /// How the engine last cut this limb off, for the next limb notice (<see cref="LimbChange.Cause"/>), which clears it. Not saved or hashed.
@@ -103,8 +119,8 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public LimbCause LossCause { get; set; }
 
     /// <summary>
-    /// The attacker of a <see cref="LimbCause.Blow"/> loss, for the next limb notice (<see cref="LimbChange.By"/>), which clears it. Not saved or
-    /// hashed.
+    /// The attacker of a <see cref="LimbCause.Blow"/> loss or the surgeon of a <see cref="LimbCause.Surgery"/> one, for the next limb notice (<see
+    /// cref="LimbChange.By"/>), which clears it. Not saved or hashed.
     /// </summary>
     public CharacterId LossBy { get; set; } = CharacterId.None;
 
@@ -128,7 +144,25 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// Counts the changes to the values the health figures read (flesh, stun, bandage, rig, wear, the maximum's terms, the limb):
     /// <see cref="MedicalState"/> keeps its part summaries until it moves. Only grows.
     /// </summary>
-    internal int Version { get; private set; }
+    internal int Version
+    {
+        get;
+        private set
+        {
+            field = value;
+            _changes?.OnPartChanged(Template.Collapses);
+        }
+    }
+
+    /// <summary>
+    /// Shared by the parts of one body. The simulation writes a character on one worker at a time.
+    /// </summary>
+    PartChanges? _changes;
+
+    /// <summary>
+    /// Attach once so constructing another medical state with the same parts cannot steal the first body's notifications.
+    /// </summary>
+    internal bool Attach(PartChanges changes) => Interlocked.CompareExchange(ref _changes, changes, null) is null;
 
     /// <summary>
     /// The part's own state flag for edge detection of <see cref="MedicalEventKind.PartDown"/> events.
@@ -142,7 +176,7 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     {
         LimbState.Stump => 5,
         LimbState.Replaced when Replacement is not null => Replacement.Hp(ReplacementQuality),
-        _ => BaseHp,
+        _ => ScriptBaseHp ?? BaseHp,
     };
 
     /// <summary>
@@ -201,4 +235,46 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// Parts of robots, and parts with a prosthetic, heal by repair, wear and do not degenerate (unless vital).
     /// </summary>
     public bool IsRobotic(RaceData race) => race.IsRobot || Limb == LimbState.Replaced;
+}
+
+/// <summary>
+/// A body's change counter. Retaining a detached part need not keep its former body alive.
+/// </summary>
+internal sealed class PartChanges
+{
+    /// <summary>
+    /// Advances whenever a part changes a value used by a cached health figure.
+    /// </summary>
+    internal int Version;
+
+    /// <summary>
+    /// The owning <see cref="MedicalState"/> bound to a table slot, if any; cleared when unbound so a detached part never holds a table alive.
+    /// </summary>
+    internal MedicalState? BoundOwner;
+
+    /// <summary>
+    /// Records a part change and notifies the bound medical state (if any) to refresh dirty and posture columns.
+    /// </summary>
+    internal void OnPartChanged(bool collapses)
+    {
+        Version++;
+        BoundOwner?.NotifyPartChanged(collapses);
+    }
+
+    /// <summary>
+    /// Records a limb state change for character state observers.
+    /// </summary>
+    internal void OnLimbChanged() => BoundOwner?.NotifyLimbChanged();
+
+    /// <summary>
+    /// An independent body gets constant-time version reads. A second body sharing parts still checks their individual versions.
+    /// </summary>
+    internal static PartChanges? Track(ReadOnlySpan<HealthPart> parts)
+    {
+        var changes = new PartChanges();
+        foreach (var part in parts)
+            if (!part.Attach(changes)) return null;
+
+        return changes;
+    }
 }

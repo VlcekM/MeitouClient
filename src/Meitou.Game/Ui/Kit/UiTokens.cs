@@ -149,7 +149,7 @@ public sealed class UiTokens
     public Vector4 Vignette { get; set; } = Hex(0x080605, 1f);
 
     /// <summary>
-    /// Rust grain blend opacity (<c>0.25..0.90</c>, default <c>0.65</c>).
+    /// Rust grain blend opacity (<c>0.00..0.90</c>, default <c>0.65</c>).
     /// </summary>
     public float RustOpacity { get; set; } = 0.65f;
 

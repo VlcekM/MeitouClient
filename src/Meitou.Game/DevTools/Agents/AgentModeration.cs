@@ -26,8 +26,9 @@ sealed class AgentModeration(GameHost host)
         add("server-bans", "server-bans [search]", "JSON of the server's bans in force, the newest first; a search keeps those whose name, identity, "
             + "reason or banner holds it", ControlBans);
         add("server-kick", "server-kick <identity>", "disconnects the player and refuses them for 10 minutes", Request(HostRequestKind.Kick));
-        add("server-ban", "server-ban <identity> <minutes|0> [reason...]", "bans the identity for the minutes given (0: for good), written to the "
-            + "server's moderation file before the player is disconnected", ControlBan);
+        add("server-ban", "server-ban <identity> <minutes|0> [reason...] [--no-ip | --ip <address>]",
+            "bans the identity (and its IP by default) for the minutes given (0: for good), written to the server's moderation file before the player "
+            + "is disconnected", ControlBan);
         add("server-unban", "server-unban <identity>", "lifts the identity's ban", Request(HostRequestKind.Unban));
         add("server-mute", "server-mute <identity>", "mutes the identity in the chat", Request(HostRequestKind.Mute));
         add("server-unmute", "server-unmute <identity>", "lifts the identity's mute", Request(HostRequestKind.Unmute));
@@ -81,14 +82,15 @@ sealed class AgentModeration(GameHost host)
     /// </summary>
     void ControlBan(IReadOnlyList<string> args, DevConsole con)
     {
-        if (args.Count < 2)
+        const string usage = "usage: server-ban <identity> <minutes|0> [reason...] [--no-ip | --ip <address>]";
+        if (!Multiplayer.RconCommands.TryParseBanArgs(args, out string identity, out string minutes, out string reason, out string? option,
+            out string error, usage))
         {
-            con.Error("usage: server-ban <identity> <minutes|0> [reason...]");
+            con.Error(error);
             return;
         }
 
-        string text = args[0] + "\n" + args[1] + "\n" + string.Join(' ', args.Skip(2));
-        Carry(con, HostRequestKind.Ban, text);
+        Carry(con, HostRequestKind.Ban, Multiplayer.RconCommands.BanPayload(identity, minutes, reason, option));
     }
 
     /// <summary>
@@ -195,6 +197,7 @@ sealed class AgentModeration(GameHost host)
         w.WriteStartObject();
         w.WriteString("identity", ban.PlayerId);
         w.WriteString("name", ban.Name);
+        if (ban.Ip is { Length: > 0 }) w.WriteString("ip", ban.Ip);
         w.WriteString("reason", ban.Reason);
         w.WriteString("by", ban.ByName);
         w.WriteString("at", new DateTime(ban.AtUtcTicks, DateTimeKind.Utc));

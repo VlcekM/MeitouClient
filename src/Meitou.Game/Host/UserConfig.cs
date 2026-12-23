@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 12;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -181,15 +181,30 @@ sealed class UserConfig
     /// </summary>
     public const float MinCorpseFlyRange = 0.1f, MaxCorpseFlyRange = 2, DefaultCorpseFlyRange = 0.3f;
     /// <summary>
+    /// The range and default of proximity voice volume (<see cref="VoiceVolume"/>) and microphone gain (<see cref="VoiceMicGain"/>): 0% to 200%.
+    /// </summary>
+    public const float MinVoiceGain = 0, MaxVoiceGain = 2, DefaultVoiceGain = 1;
+    /// <summary>
+    /// Default voice activation threshold (<see cref="VoiceThreshold"/>).
+    /// </summary>
+    public const float DefaultVoiceThreshold = 0.12f;
+    /// <summary>
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
     /// </summary>
     public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000, DefaultPlayerTagRange = 3000;
     /// <summary>
-    /// The Advanced settings' player squad and faction cap sliders: 1 to 256, with the base game's CONSTANTS values (30, 20, 10) as defaults.
+    /// The Advanced settings' player squad and faction cap sliders: the server caps' range (<see cref="Simulation.ServerScaling.MaxCharacterCap"/>), with
+    /// the base game's CONSTANTS values (30, 20, 10) as defaults.
     /// </summary>
-    public const int MinSquadLimit = 1, MaxSquadLimit = 256,
+    public const int MinSquadLimit = Simulation.ServerScaling.MinCharacterCap, MaxSquadLimit = Simulation.ServerScaling.MaxCharacterCap,
         DefaultMaxFactionSize = 30, DefaultMaxSquadSize = 20, DefaultMaxSquads = 10;
+
+    /// <summary>
+    /// The cap the covered "256 Squad Limit" mods set, the sliders' top before they reached
+    /// <see cref="MaxSquadLimit"/>: marked with a hairline on their tracks.
+    /// </summary>
+    public const int ModSquadLimit = 256;
 
     /// <summary>
     /// The file's layout: <see cref="CurrentVersion"/>, or the newer one of a later release whose file this is (kept, so that release does not
@@ -411,6 +426,19 @@ sealed class UserConfig
     public string HudSquadPortraitEdge { get; set; } = "fade";
 
     /// <summary>
+    /// Whether the Meitou squad bar draws small floating status icons (injury cross and sleep <c>zZz</c>) on portraits (off by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudSquadStatusIcons { get; set; }
+
+    /// <summary>
+    /// Whether the Meitou squad bar keeps normal portrait sizes across two rows for larger squads when enough space is available,
+    /// instead of shrinking to compact portraits past 9 members.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudSquadTwoRowNormal { get; set; } = true;
+
+    /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
     /// </summary>
     [BenchmarkNeutral]
@@ -429,6 +457,12 @@ sealed class UserConfig
     public bool HudStatHairlines { get; set; } = true;
 
     /// <summary>
+    /// Whether the Meitou HUD Left Inspector shows effective stat totals coloured by modifier (matching original Kenshi) instead of trained base levels.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudEffectiveStats { get; set; } = true;
+
+    /// <summary>
     /// Active Meitou UI theme ID (<c>meitou</c> default, built-in or mod-supplied).
     /// </summary>
     [BenchmarkNeutral]
@@ -439,6 +473,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public Ui.Hud.HudLayoutConfig? HudLayout { get; set; }
+
+    /// <summary>
+    /// Whether the one-time Shift+F12 notice explaining where to find the level editor has been shown.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool LevelEditorShortcutHintSeen { get; set; }
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
     /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
@@ -486,6 +526,26 @@ sealed class UserConfig
     /// </summary>
     public bool ShowNames { get; set; } = true;
     /// <summary>
+    /// The mods line at the bottom of an item tooltip and a building description (Interface settings, on by default).
+    /// </summary>
+    public bool ShowModInformation { get; set; } = true;
+
+    /// <summary>
+    /// Hovering an unequipped item shows the matching worn item (Interface settings, off by default).
+    /// </summary>
+    public bool ItemComparison { get; set; }
+
+    /// <summary>
+    /// With <see cref="ItemComparison"/>, the hovered tooltip also shows the signed difference on shared number rows (Interface settings, on by
+    /// default).
+    /// </summary>
+    public bool ItemComparisonDeltas { get; set; } = true;
+
+    /// <summary>
+    /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
+    /// </summary>
+    public bool SingleplayerMapPins { get; set; }
+    /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer (Interface settings,
     /// <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; 0 hides them).
     /// </summary>
@@ -496,6 +556,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public bool HighlightIdlePortraits { get; set; }
+
+    /// <summary>
+    /// Draws the world road network overlay over the terrain in normal view (Interface settings and Meitou UI map filters, off by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ShowWorldRoads { get; set; }
     /// <summary>
     /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
     /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).
@@ -507,6 +573,12 @@ sealed class UserConfig
     /// open.
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
+
+    /// <summary>
+    /// Share the current activity with the local Discord desktop client.
+    /// </summary>
+    public bool DiscordPresence { get; set; } = true;
+
     /// <summary>
     /// The low video memory warning at the top left during play (Interface settings, default on); off, the memory guard still acts, unannounced.
     /// </summary>
@@ -570,10 +642,10 @@ sealed class UserConfig
     /// </summary>
     public bool MeitouMainMenu { get; set; } = true;
     /// <summary>
-    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad was in the save Continue loads
-    /// (<see cref="Title.TitleSpots"/>). Read at boot. Off by default.
+    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad last played
+    /// (<see cref="Title.TitleSpots"/>). Read at boot. On by default.
     /// </summary>
-    public bool MainMenuSceneFromSave { get; set; }
+    public bool MainMenuSceneFromSave { get; set; } = true;
     /// <summary>
     /// The sky arrival's flight over a load during play (Meitou UI only), on by default.
     /// </summary>
@@ -653,12 +725,8 @@ sealed class UserConfig
     /// The setting for the combat system: null (the loaded CONSTANTS <c>max num attack slots</c>, 1 in the base game) at the Faithful value, else the
     /// chosen 1 to 5.
     /// </summary>
-    public int? AttackSlotsOption => AttackSlots == FaithfulAttackSlots ? null : Math.Clamp(AttackSlots, 1, 5);
-    /// <summary>
-    /// A late but successfully rolled dodge or block still counts (Advanced settings; off by default and in both presets, so fights feel as the
-    /// game's): a balance change for fights against several enemies.
-    /// </summary>
-    public bool LateDefences { get; set; } = false;
+    public int? AttackSlotsOption =>
+        AttackSlots == FaithfulAttackSlots ? null : Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
     /// <summary>
     /// The off-screen switches (Advanced settings; Faithful off, Meitou on; docs/simulation.md "Off-screen tier"): roaming squads keep their
     /// characters off screen, hostile squads that meet off screen fight it out, a squad coming back has healed for the time away.
@@ -851,6 +919,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixIndoorShots { get; set; } = true;
     /// <summary>
+    /// A closed gate stops the lines of fire and bolts (Fixes settings; off by default: shots pass it, as the game's do; docs/game/combat.md "Line
+    /// of fire and the hit shape").
+    /// </summary>
+    public bool FixGateShots { get; set; }
+    /// <summary>
     /// An animal fighting with a weapon drawn from its manufacturer (the Swamp Turtle) attacks with the elephant creature moves (Fixes settings;
     /// off: its weapon's moves, which its body cannot play, as the game does).
     /// </summary>
@@ -945,6 +1018,11 @@ sealed class UserConfig
     /// reign").
     /// </summary>
     public bool FixSleepersStay { get; set; } = true;
+
+    /// <summary>
+    /// Prefer free repair beds for rescued robots on the Fixes page.
+    /// </summary>
+    public bool FixRepairBeds { get; set; } = true;
     /// <summary>
     /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued, or stands ahead of the one it
     /// needs (Fixes settings, <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does;
@@ -993,6 +1071,29 @@ sealed class UserConfig
     /// </summary>
     public bool FixShopRestockClear { get; set; } = true;
     /// <summary>
+    /// A slaver can pay for every character offered in the Selling Slaves window (Fixes settings, <see cref="Simulation.World.SlaveSaleFix"/>; off:
+    /// its squad purse gates the sale, and base slavers carry none, as in the game; docs/optional-fixes.md "Slavers cannot pay for slaves").
+    /// </summary>
+    public bool FixSlaveSale { get; set; } = true;
+    /// <summary>
+    /// An awake, non-friendly NPC victim of a failed stealth knock-out treats the attacker as an active threat (Fixes settings,
+    /// <see cref="Simulation.World.StealthKoRetaliationFix"/>; off: neutral NPCs that book no crimes ignore missed attempts unless their speech
+    /// triggers hostility, as in the game; docs/optional-fixes.md "Failed stealth KO ignored by neutral NPCs").
+    /// </summary>
+    public bool FixStealthKoRetaliation { get; set; } = true;
+    /// <summary>
+    /// Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage (Fixes settings,
+    /// <see cref="Simulation.World.HungryRobotsEatFix"/>; off: robot races never eat, so a captured or recruited Hive Queen starves;
+    /// docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    public bool FixHungryRobotsEat { get; set; } = true;
+    /// <summary>
+    /// A hungry character whose bag has no room for the food a store would hand over eats a bite from the store (Fixes settings,
+    /// <see cref="Simulation.World.FullBagStoreEatFix"/>; off: the take needs room, as in the game, so a bag filled with anything leaves the
+    /// character idle and hungry; docs/optional-fixes.md "Full bags cannot eat from a food store").
+    /// </summary>
+    public bool FixFullBagStoreEat { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
@@ -1018,6 +1119,12 @@ sealed class UserConfig
     /// </summary>
     public bool CopperDrills { get; set; } = true;
     /// <summary>
+    /// The stock town buildings Meitou adds (the swamp towns' buildings, the Lagoon houses, the Metal Wallhouse and Warehouse, storage, lights, cages
+    /// and tier V walls) are offered once their research is done (Advanced settings, off by default and left alone by the Faithful and Meitou looks:
+    /// not offered, as in the game; <c>World.StockBuildings</c>).
+    /// </summary>
+    public bool StockBuildings { get; set; }
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>
@@ -1033,10 +1140,10 @@ sealed class UserConfig
     /// </summary>
     public bool FixRuinGround { get; set; } = true;
     /// <summary>
-    /// A head a task turned toward something turns back to the front once nothing is looked at (Fixes settings; off by default: it stays turned
+    /// A head a task turned toward something turns back to the front once nothing is looked at (Fixes settings; on by default; off: it stays turned
     /// until the next look, as the game does; docs/animation.md "Head turning").
     /// </summary>
-    public bool FixHeadTurnBack { get; set; }
+    public bool FixHeadTurnBack { get; set; } = true;
     /// <summary>
     /// Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is
     /// supplied (Fixes settings; on by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
@@ -1101,7 +1208,12 @@ sealed class UserConfig
     /// </summary>
     public bool ShiftPanBoost { get; set; } = true;
     /// <summary>
-    /// Picked-up and looted items go into the backpack first (Controls settings, an on / off switch; off by default, as in the game;
+    /// Keep player characters at their group's pace during combat, including retaliation and Attack Move (Advanced settings).
+    /// </summary>
+    public bool KeepGroupSpeedInCombat { get; set; } = true;
+
+    /// <summary>
+    /// Picked-up and looted items go into the backpack first (Advanced settings, an on / off switch; off by default, as in the game;
     /// <c>World.TakeIntoBackpack</c>).
     /// </summary>
     public bool TakeIntoBackpack { get; set; }
@@ -1219,6 +1331,19 @@ sealed class UserConfig
     /// by default, not part of the all Faithful / all Meitou switches; docs/game/luckyren.md).
     /// </summary>
     public bool LuckyrenMode { get; set; }
+
+    /// <summary>
+    /// Opt out of the annual Christmas special, including the main menu.
+    /// </summary>
+    public bool DisableChristmas { get; set; }
+
+    /// <summary>
+    /// Local time from midnight on 23 December up to, but excluding, New Year's Day.
+    /// </summary>
+    internal int ChristmasMask => !DisableChristmas && DateTime.Now is { Month: 12, Day: >= 23 }
+        ? Simulation.ChristmasState.Part("all")
+        : 0;
+
     /// <summary>
     /// Classic arcade big-head mode: enlarges every character's head (humans, custom races and animals) around the neck-head joint
     /// (Advanced settings; an easter egg, off by default; <see cref="Rendering.Characters.BigHeadMode"/>).
@@ -1271,6 +1396,19 @@ sealed class UserConfig
     /// docs/optional-fixes.md).
     /// </summary>
     public bool DyeAllPlayerGear { get; set; }
+
+    /// <summary>
+    /// Allow extra player gear to be dyed individually, starting undyed.
+    /// </summary>
+    public bool DyeGearPerItem { get; set; }
+
+    /// <summary>
+    /// The local player's equipment dye mode (<see cref="DyeAllPlayerGear"/>, <see cref="DyeGearPerItem"/>).
+    /// </summary>
+    internal Data.Gameplay.GearDyeMode LocalGearDyeMode() =>
+        DyeAllPlayerGear ? Data.Gameplay.GearDyeMode.On
+        : DyeGearPerItem ? Data.Gameplay.GearDyeMode.PerItem
+        : Data.Gameplay.GearDyeMode.Off;
     /// <summary>
     /// The second and third speed buttons' (and keys') game speeds (Advanced settings; the game's 2 and 5 by default; <see
     /// cref="Meitou.Simulation.Session.SimulationClock.SetFastSpeeds"/>).
@@ -1300,6 +1438,36 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public string? AudioDevice { get; set; }
     /// <summary>
+    /// Proximity voice chat enabled in multiplayer (Audio settings, docs/replication.md "Proximity voice chat"; on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool VoiceChatEnabled { get; set; } = true;
+    /// <summary>
+    /// Voice activation mode instead of push-to-talk (Audio settings; off, the default: push-to-talk).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool VoiceActivation { get; set; }
+    /// <summary>
+    /// Microphone capture device, by OpenAL's name for it (Audio settings); null, or one no longer there, is the system default.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? VoiceInputDevice { get; set; }
+    /// <summary>
+    /// Proximity voice playback volume (0..2 = 0%..200%, default 100%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceVolume { get; set; } = DefaultVoiceGain;
+    /// <summary>
+    /// Proximity voice microphone input gain (0..2 = 0%..200%, default 100%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceMicGain { get; set; } = DefaultVoiceGain;
+    /// <summary>
+    /// Voice activation sensitivity threshold (0..1 = 0%..100%, default 12%; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceThreshold { get; set; } = DefaultVoiceThreshold;
+    /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>
     public GameplaySettings? Gameplay { get; set; }
@@ -1318,6 +1486,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public string? ContinueSave { get; set; }
+
+    /// <summary>
+    /// The local player's last title region across singleplayer and multiplayer. Null until the first session ends.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? LastTitleRegion { get; set; }
+
     /// <summary>
     /// The code mods' settings the player changed (docs/modding.md "Settings"): mod id to setting key to the value as text; a default is not kept.
     /// </summary>
@@ -1367,6 +1542,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public Dictionary<string, string> Bindings { get; set; } = [];
+    /// <summary>
+    /// The physical outline in Controls > Overview, independent of the labels and saved key bindings.
+    /// </summary>
+    [BenchmarkNeutral]
+    public KeyboardLayoutMode KeyboardLayout { get; set; } = KeyboardLayoutMode.Auto;
     /// <summary>
     /// The code mods' key actions whose keys differ from their defaults (docs/modding.md "Key actions"): mod id to action name to comma-separated
     /// keys, as <see cref="Bindings"/>; an empty value unbinds. Null, and not written, until a mod's action is rebound; a mod not running keeps its
@@ -1438,7 +1618,7 @@ sealed class UserConfig
     #region File
 
     /// <summary>
-    /// The file's name, looked for in the working directory, then next to the executable.
+    /// The file's name, stored in <see cref="DataFolder.Root"/> (<see cref="DefaultPath"/>).
     /// </summary>
     public const string FileName = "meitou.user.json";
     /// <summary>
@@ -1455,7 +1635,19 @@ sealed class UserConfig
     };
 
     /// <summary>
-    /// The file this config was read from and is written back to; for a config made new, the working directory's.
+    /// The settings file in Meitou's data folder (<see cref="DataFolder.Root"/>: <c>%LocalAppData%/Meitou</c>, <c>~/.local/share/Meitou</c>,
+    /// <c>~/Library/Application Support/Meitou</c>, or <c>MEITOU_DATA_DIR</c>).
+    /// </summary>
+    public static string DefaultPath => DataFolder.Folder(FileName);
+
+    /// <summary>
+    /// Path equality comparer for the current OS (case-insensitive on Windows and macOS, case-sensitive on Linux).
+    /// </summary>
+    static StringComparer PathComparer =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>
+    /// The file this config was read from and is written back to; for a config made new, <see cref="DefaultPath"/>.
     /// </summary>
     [JsonIgnore]
     public string Path { get; private set; } = FileName;
@@ -1468,11 +1660,11 @@ sealed class UserConfig
 
     /// <summary>
     /// The launcher benchmark's config (docs/bench.md "Launcher benchmark"): the defaults with the tutorials off (else the install's settings.cfg
-    /// decides, and their state file in the working directory carries from run to run), the file neither read nor written.
+    /// decides, and their state file carries from run to run), the file neither read nor written.
     /// </summary>
     public static UserConfig ForBenchmark() => new()
     {
-        Path = System.IO.Path.Combine(Directory.GetCurrentDirectory(), FileName),
+        Path = DefaultPath,
         ReadOnly = true,
         Tutorials = false,
     };
@@ -1481,6 +1673,44 @@ sealed class UserConfig
     /// <see cref="ForBenchmark"/>'s config as compact JSON, its benchmark-neutral settings left out (the benchmark's fingerprint, BenchmarkSpec).
     /// </summary>
     internal static string BenchmarkText() => JsonSerializer.Serialize(ForBenchmark(), BenchmarkJson);
+
+    /// <summary>
+    /// This config as indented JSON for a feedback report: omits <c>multiplayer</c> (server addresses and MOTD) and <c>feedback</c> (remembered
+    /// Discord name when unticked), and hides the player's user folder and save names in every text (<see cref="SaveNames.Hide"/>:
+    /// <c>continueSave</c>'s save). The file on disk is not changed.
+    /// </summary>
+    internal string FeedbackJson(SaveNames names)
+    {
+        var node = JsonSerializer.SerializeToNode(this, Json)!.AsObject();
+        node.Remove("multiplayer");
+        node.Remove("feedback");
+        HideTexts(node, names);
+        return node.ToJsonString(Json);
+    }
+
+    /// <summary>
+    /// Hides the user folder and save names in each text under <paramref name="node"/>: done on the values, as the written JSON doubles the
+    /// backslashes the paths' Windows form is matched with.
+    /// </summary>
+    static void HideTexts(JsonNode? node, SaveNames names)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (var (key, child) in obj.ToList())
+            {
+                if (child is JsonValue v && v.TryGetValue(out string? text)) obj[key] = names.Hide(text);
+                else HideTexts(child, names);
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            for (int i = 0; i < array.Count; i++)
+            {
+                if (array[i] is JsonValue v && v.TryGetValue(out string? text)) array[i] = names.Hide(text);
+                else HideTexts(array[i], names);
+            }
+        }
+    }
 
     /// <summary>
     /// Removes the config's properties marked <see cref="BenchmarkNeutralAttribute"/> from <paramref name="info"/>.
@@ -1497,27 +1727,108 @@ sealed class UserConfig
     }
 
     /// <summary>
-    /// Reads the config from the working directory, else from next to the executable; without either file, the defaults, for the working directory.
+    /// Reads the config from <see cref="DefaultPath"/>; without one there, migrates a legacy file from the working directory or next to the
+    /// executable (and its <c>presets</c> folder) into <see cref="DefaultPath"/>, else returns the defaults for <see cref="DefaultPath"/>.
     /// </summary>
-    public static UserConfig Load() =>
-        FindFile(FileName) is { } file ? Load(file) : new UserConfig { Path = System.IO.Path.Combine(Directory.GetCurrentDirectory(), FileName) };
+    public static UserConfig Load() => Load(readOnly: false);
 
     /// <summary>
-    /// The config file <paramref name="name"/> in the working directory, else next to the executable; null without either.
+    /// <see cref="Load()"/> with <paramref name="readOnly"/>: when true, nothing is written or migrated on disk.
+    /// </summary>
+    internal static UserConfig Load(bool readOnly) =>
+        LoadFrom(DefaultPath, [Directory.GetCurrentDirectory(), AppContext.BaseDirectory], readOnly);
+
+    /// <summary>
+    /// Loads <paramref name="targetFile"/> when it exists; otherwise migrates the first <see cref="FileName"/> found in
+    /// <paramref name="legacyDirectories"/> to <paramref name="targetFile"/> (and copies its <c>presets</c> folder alongside it), or returns
+    /// defaults bound to <paramref name="targetFile"/>. When <paramref name="readOnly"/> is true, nothing is written to disk.
+    /// </summary>
+    internal static UserConfig LoadFrom(string targetFile, IEnumerable<string> legacyDirectories, bool readOnly = false)
+    {
+        if (File.Exists(targetFile)) return Load(targetFile, readOnly);
+
+        string? legacy = FindLegacyFile(FileName, targetFile, legacyDirectories);
+        if (legacy is null) return new UserConfig { Path = targetFile, ReadOnly = readOnly };
+
+        var read = Read(legacy, out _);
+        var config = read ?? new UserConfig();
+        config.Path = targetFile;
+        config.ReadOnly = readOnly;
+        config.Normalize();
+        if (!readOnly && read is not null)
+        {
+            config.Save();
+            CopyLegacyPresets(System.IO.Path.GetDirectoryName(legacy), System.IO.Path.GetDirectoryName(targetFile));
+            Console.WriteLine($"config    migrated {legacy} to {targetFile}");
+        }
+        return config;
+    }
+
+    /// <summary>
+    /// The config file <paramref name="name"/> in <see cref="DataFolder.Root"/>, else the working directory, else next to the executable;
+    /// null without any.
     /// </summary>
     internal static string? FindFile(string name) =>
-        new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory }
-            .Select(dir => System.IO.Path.Combine(dir, name))
+        DistinctPaths(name, [DataFolder.Root, Directory.GetCurrentDirectory(), AppContext.BaseDirectory])
             .FirstOrDefault(File.Exists);
 
     /// <summary>
-    /// Reads an existing <paramref name="file"/> (see <see cref="Read"/>); <see cref="Save"/> writes back to it.
+    /// The first existing <paramref name="name"/> in <paramref name="legacyDirectories"/> that is not <paramref name="targetFile"/>; null when none.
     /// </summary>
-    internal static UserConfig Load(string file)
+    internal static string? FindLegacyFile(string name, string targetFile, IEnumerable<string> legacyDirectories)
     {
-        var config = Read(file) ?? new UserConfig();
+        string targetFull = System.IO.Path.GetFullPath(targetFile);
+        return DistinctPaths(name, legacyDirectories)
+            .Where(path => !PathComparer.Equals(path, targetFull))
+            .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>
+    /// Full paths to <paramref name="name"/> in each directory of <paramref name="directories"/>, deduplicated in order.
+    /// </summary>
+    static IEnumerable<string> DistinctPaths(string name, IEnumerable<string> directories) =>
+        directories
+            .Select(dir => System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, name)))
+            .Distinct(PathComparer);
+
+    /// <summary>
+    /// Copies any player look presets (<c>presets/*.json</c>) sitting beside a migrated config into <paramref name="targetDir"/>'s presets folder,
+    /// without overwriting files already there.
+    /// </summary>
+    static void CopyLegacyPresets(string? sourceDir, string? targetDir)
+    {
+        if (string.IsNullOrEmpty(sourceDir) || string.IsNullOrEmpty(targetDir)) return;
+
+        string from = System.IO.Path.Combine(sourceDir, LookPresets.LookFolder);
+        if (!Directory.Exists(from)) return;
+
+        string to = System.IO.Path.Combine(targetDir, LookPresets.LookFolder);
+        try
+        {
+            Directory.CreateDirectory(to);
+            foreach (string file in Directory.GetFiles(from, "*.json"))
+            {
+                string dest = System.IO.Path.Combine(to, System.IO.Path.GetFileName(file));
+                if (!File.Exists(dest)) File.Copy(file, dest);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"config    could not migrate presets from {from}: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Reads an existing <paramref name="file"/> (see <see cref="Read"/>); <see cref="Save"/> writes back to it. When the read migrated an older
+    /// layout, saves right away so a later crash does not leave the launcher locked on the old version.
+    /// </summary>
+    internal static UserConfig Load(string file, bool readOnly = false)
+    {
+        var config = Read(file, out bool migrated) ?? new UserConfig();
         config.Path = file;
+        config.ReadOnly = readOnly;
         config.Normalize();
+        if (migrated && !readOnly) config.Save();
         return config;
     }
 
@@ -1525,8 +1836,9 @@ sealed class UserConfig
     /// Reads the file key by key: a value this release cannot read (a newer release changed its type, a hand edit) is dropped and takes its
     /// default, the rest are kept. Before anything is dropped the file is copied aside, as the next save writes over it.
     /// </summary>
-    static UserConfig? Read(string file)
+    static UserConfig? Read(string file, out bool migrated)
     {
+        migrated = false;
         JsonObject? json;
         try
         {
@@ -1545,7 +1857,8 @@ sealed class UserConfig
             return null;
         }
         int version = json["version"] is JsonValue v && v.TryGetValue(out int n) ? n : 1;
-        if (version < CurrentVersion) Migrate(json, version);
+        bool older = version < CurrentVersion;
+        if (older) Migrate(json, version);
         else if (version > CurrentVersion)
             Console.WriteLine($"config    {file} is from a newer Meitou (layout {version}, this one reads {CurrentVersion}); its new keys are kept");
         json["version"] = Math.Max(version, CurrentVersion);
@@ -1554,7 +1867,9 @@ sealed class UserConfig
         {
             try
             {
-                return json.Deserialize<UserConfig>(Json);
+                var result = json.Deserialize<UserConfig>(Json);
+                migrated = older && result is not null;
+                return result;
             }
             catch (JsonException e) when (attempt < 100)
             {
@@ -1602,6 +1917,40 @@ sealed class UserConfig
         if (from < 6) MigrateMetalDisplayDefaults(json);
         if (from < 7) MigrateMetalSwitchNames(json);
         if (from < 8) MigrateArmourClipping(json);
+        if (from < 9) MigrateDyeAllGear(json);
+        if (from < 10) MigrateEffectiveStats(json);
+        if (from < 11) MigrateHeadTurnBack(json);
+
+        // Every old file wrote the scene choice, even when untouched. Take the new default once.
+        if (from < 12) json.Remove("mainMenuSceneFromSave");
+    }
+
+    /// <summary>
+    /// Layout 11 turns the head-turn-back fix on by default (#3038): a file's off (the earlier default, which every file wrote) becomes on.
+    /// </summary>
+    static void MigrateHeadTurnBack(JsonObject json)
+    {
+        if (json["fixHeadTurnBack"] is JsonValue value && value.TryGetValue(out bool on) && !on) json["fixHeadTurnBack"] = true;
+    }
+
+    /// <summary>
+    /// Layout 10 turns effective stat values on by default: a file's off (the earlier default, which every file wrote) becomes on.
+    /// </summary>
+    static void MigrateEffectiveStats(JsonObject json)
+    {
+        if (json["hudEffectiveStats"] is JsonValue value && value.TryGetValue(out bool on) && !on) json["hudEffectiveStats"] = true;
+    }
+
+    /// <summary>
+    /// Layout 9 carries the dye-all switch over its rename: <c>fixColouriseAll</c> (on by default before 0.28.1) became <c>dyeAllPlayerGear</c> (off by
+    /// default) with nothing moved, so gear that showed its dye stopped showing it on the upgrade (#2690). A file whose old key is on turns
+    /// the new one on, also over the off every later save wrote; the old key goes either way.
+    /// </summary>
+    static void MigrateDyeAllGear(JsonObject json)
+    {
+        bool wasOn = json["fixColouriseAll"] is JsonValue value && value.TryGetValue(out bool on) && on;
+        json.Remove("fixColouriseAll");
+        if (wasOn) json["dyeAllPlayerGear"] = true;
     }
 
     /// <summary>
@@ -1784,7 +2133,7 @@ sealed class UserConfig
         if (!Enum.IsDefined(MetalUpscaler) || MetalUpscaler == MetalUpscalerMode.Disabled) MetalUpscaler = MetalUpscalerMode.Temporal;
         if (MetalUpscaler is MetalUpscalerMode.Temporal or MetalUpscalerMode.Spatial) MetalRenderScale = Math.Clamp(MetalRenderScale, 0.4f, 1f);
         if (!float.IsFinite(HudRustOpacity)) HudRustOpacity = 0.65f;
-        HudRustOpacity = Math.Clamp(HudRustOpacity, 0.25f, 0.90f);
+        HudRustOpacity = Math.Clamp(HudRustOpacity, 0f, 0.90f);
         if (!float.IsFinite(HudPlateOpacity)) HudPlateOpacity = 1.00f;
         HudPlateOpacity = Math.Clamp(HudPlateOpacity, 0.50f, 1.00f);
         if (HudBarStyle is not ("cage" or "clean")) HudBarStyle = "cage";
@@ -1799,6 +2148,7 @@ sealed class UserConfig
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
+        AttackSlots = Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
@@ -1821,6 +2171,7 @@ sealed class UserConfig
 
         try
         {
+            if (System.IO.Path.GetDirectoryName(Path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
             AtomicFile.WriteAllText(Path, JsonSerializer.Serialize(this, Json));
         }
         catch (IOException e)

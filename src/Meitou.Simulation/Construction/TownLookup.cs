@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
+using Meitou.Data.World;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Construction;
@@ -15,6 +16,12 @@ public static class TownLookup
     /// The key <see cref="KeyOf"/> gives a building of a town of the level data that has no player town number (a bought NPC-town house).
     /// </summary>
     public const int LevelOwned = int.MinValue;
+
+    /// <summary>
+    /// Maximum squared horizontal distance from a site to a same-zone property before <see cref="ResolveHostKey"/> falls back to searching all
+    /// towns for a cross-zone level building with the same instance id.
+    /// </summary>
+    const float SameZoneHostRadiusSq = 200f * 200f;
 
     /// <summary>
     /// The nearest town to <paramref name="at"/> by horizontal distance: a player town's number, a town of the level data <c>-(index + 1)</c> (nests
@@ -45,6 +52,27 @@ public static class TownLookup
     }
 
     /// <summary>
+    /// The index of the closest non-nest level town in <paramref name="data"/> whose radius contains <paramref name="at"/> (horizontal distance),
+    /// with its distance in <paramref name="bestDistance"/>; -1 when none contains it.
+    /// </summary>
+    internal static int ClosestContainingLevelSite(PopulationData data, Vector3 at, out float bestDistance)
+    {
+        int closest = -1;
+        bestDistance = float.MaxValue;
+        foreach (var town in data.Sites)
+        {
+            if (town.Town.Type is TownType.Nest or TownType.NestMarker) continue;
+
+            float distance = Vector2.Distance(new Vector2(town.Position.X, town.Position.Z), new Vector2(at.X, at.Z));
+            if (distance > town.Town.Radius || distance >= bestDistance) continue;
+
+            (closest, bestDistance) = (town.Index, distance);
+        }
+
+        return closest;
+    }
+
+    /// <summary>
     /// The town a building belongs to: its <see cref="BuildSite.Town"/> while that outpost exists; a building of the level data without one is
     /// <see cref="LevelOwned"/> (its level town's, by its saved handle in the original), and so is a building whose saved handle names a live town that
     /// is no player outpost (<see cref="BuildSite.ForeignTown"/>: a level town or NO_TOWN); any other building (a handle that is null or dangling, as
@@ -56,6 +84,22 @@ public static class TownLookup
 
         return site.LevelPlacement is not null || site.ForeignTown is not null ? LevelOwned : NearestKey(world, site.Position);
     }
+
+    /// <summary>
+    /// The town <paramref name="site"/> belongs to (<see cref="KeyOf"/>) as a <see cref="CampaignTown"/> (<see cref="TownOfKey"/>).
+    /// </summary>
+    public static CampaignTown TownOf(World world, BuildSite site) => TownOfKey(KeyOf(world, site));
+
+    /// <summary>
+    /// A town key of <see cref="KeyOf"/> or <see cref="NearestKey"/> as a <see cref="CampaignTown"/>: a player outpost, a town of the level data; none
+    /// for 0 (no town) and for <see cref="LevelOwned"/>, whose town the key does not name.
+    /// </summary>
+    public static CampaignTown TownOfKey(int key) =>
+        key > 0
+            ? CampaignTown.OfPlayer(key)
+            : key is < 0 and not LevelOwned
+                ? CampaignTown.OfSite(-key - 1)
+                : CampaignTown.None;
 
     /// <summary>
     /// The player outpost a building belongs to (<see cref="KeyOf"/>); null when it belongs to a town of the level data or to none.
@@ -86,12 +130,93 @@ public static class TownLookup
 
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != faction || site.Container is not null) continue;
-            if (PropertyScope.PlotRefOf(world, site.Id, faction) is { } plot && plot.Town == town.Number) return true;
+            if (PlotTown(world, site, faction) == town.Number) return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Adds to <paramref name="into"/> every outpost <paramref name="faction"/> holds a house in (<see cref="HoldsIn"/>), in one pass over the
+    /// buildings.
+    /// </summary>
+    public static void HeldOutposts(World world, int faction, HashSet<int> into)
+    {
+        if (faction < 0) return;
+
+        world.Players.InnRentals.TenantTowns(world, faction, into);
+        foreach (var site in world.Buildings.All)
+        {
+            if (PlotTown(world, site, faction) is > 0 and var town) into.Add(town);
+        }
+
+        into.RemoveWhere(number => world.Buildings.FindTown(number) is not { } town || town.Owner == faction);
+    }
+
+    /// <summary>
+    /// Collects every faction's held plot outposts into <paramref name="byFaction"/> in a single pass over <see cref="BuildingRegistry.All"/>,
+    /// avoiding repeated full-building scans across factions.
+    /// </summary>
+    internal static void CollectPlotOutposts(World world, Dictionary<int, HashSet<int>> byFaction)
+    {
+        byFaction.Clear();
+        if (!world.Landlords) return;
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner < 0 || site.Container is not null) continue;
+
+            // The plot's own outpost, its root's, before its record tests, which cost more: nearly every building stands in none or its owner's.
+            if (MemberTown(world, world.Buildings.TownRoot(site)) is not { } member || member.Owner == site.Owner) continue;
+            if (PropertyScope.PlotRefOf(world, site.Id, site.Owner) is not { } plot || plot.Town <= 0) continue;
+            if (world.Buildings.FindTown(plot.Town) is not { } town || town.Owner == site.Owner) continue;
+
+            if (!byFaction.TryGetValue(site.Owner, out var set)) byFaction[site.Owner] = set = [];
+            set.Add(plot.Town);
+        }
+    }
+
+    /// <summary>
+    /// The outpost <paramref name="site"/> is a plot of when <paramref name="faction"/> owns it (<see cref="PropertyScope.PlotRefOf"/>); 0 otherwise.
+    /// </summary>
+    static int PlotTown(World world, BuildSite site, int faction) =>
+        site.Owner == faction && site.Container is null && PropertyScope.PlotRefOf(world, site.Id, faction) is { } plot ? plot.Town : 0;
+
+    /// <summary>
+    /// The canonical building key of <paramref name="site"/>'s <see cref="BuildSite.Container"/> (a player site's id, or a level building's
+    /// zone-qualified <see cref="BuildingKey"/>), or null when <paramref name="site"/> has no container. Furniture placed in Meitou names a level
+    /// building by its bare instance id, whereas saves from the original and <see cref="Locks.FixtureRegistry"/> key by <see cref="BuildingKey"/>.
+    /// </summary>
+    internal static string? ContainerKeyOf(World world, BuildSite site) => ResolveHostKey(world, site, site.Container);
+
+    /// <summary>
+    /// The canonical building key of <paramref name="site"/>'s <see cref="BuildSite.Parent"/> (<see cref="ContainerKeyOf"/>), or null when
+    /// <paramref name="site"/> stands outdoors.
+    /// </summary>
+    internal static string? ParentKeyOf(World world, BuildSite site) => ResolveHostKey(world, site, site.Parent);
+
+    /// <summary>
+    /// Resolves <paramref name="container"/> (<see cref="BuildSite.Parent"/> or <see cref="BuildSite.MountedOn"/>) of <paramref name="site"/> to its
+    /// canonical building key: a full <see cref="BuildingKey"/> or player site id as-is, else a bare level instance id qualified with its building's
+    /// zone (using <paramref name="site"/>'s zone when that property stands nearby, else the nearest matching level town building, else
+    /// <see cref="BuildingKey.Of"/> with <paramref name="site"/>'s zone).
+    /// </summary>
+    static string? ResolveHostKey(World world, BuildSite site, string? container)
+    {
+        if (container is not { Length: > 0 }) return null;
+        if (container.Contains(':') || world.Buildings.Find(container) is not null) return container;
+
+        string sameZone = BuildingKey.Of(site.Zone, container);
+        if (world.Fixtures.PropertyPosition(sameZone) is { } pos && DistanceSquaredXz(pos, site.Position) <= SameZoneHostRadiusSq)
+            return sameZone;
+
+        return ConstructionSystem.NearestLevelBuilding(world, container, site.Position)?.Building.Key ?? sameZone;
+    }
+
+    /// <summary>
+    /// Squared horizontal distance between <paramref name="a"/> and <paramref name="b"/>.
+    /// </summary>
+    static float DistanceSquaredXz(Vector3 a, Vector3 b) => Vector2.DistanceSquared(new(a.X, a.Z), new(b.X, b.Z));
 
     /// <summary>
     /// The outpost whose gate <paramref name="building"/> is (by membership), when <paramref name="faction"/> holds a house in it
