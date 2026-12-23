@@ -12043,3 +12043,183 @@ msgstr "雪と曇り空をオンにする"
 
 msgid "Disable all"
 msgstr "すべてオフにする"
+
+msgid "Joined channel [{1}]."
+msgstr "チャンネル [{1}] に参加しました。"
+
+msgid "Created channel [{1}]."
+msgstr "チャンネル [{1}] を作成しました。"
+
+msgid "Left channel [{1}]."
+msgstr "チャンネル [{1}] から退出しました。"
+
+msgid "Channel [{1}] was deleted."
+msgstr "チャンネル [{1}] は削除されました。"
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} からチャンネル [{2}] に招待されました。/join \"{2}\" で参加できます。"
+
+msgid "Invited {1} to [{2}]."
+msgstr "{1} を [{2}] に招待しました。"
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "{2} によってチャンネル [{1}] からキックされました。"
+
+msgid "Kicked {1} from [{2}]."
+msgstr "{1} を [{2}] からキックしました。"
+
+msgid "Updated settings for channel [{1}]."
+msgstr "チャンネル [{1}] の設定を更新しました。"
+
+msgid "Channel [{1}] does not exist."
+msgstr "チャンネル [{1}] は存在しません。"
+
+msgid "Channel [{1}] already exists."
+msgstr "チャンネル [{1}] はすでに存在します。"
+
+msgid "Invalid channel name: {1}."
+msgstr "無効なチャンネル名: {1}。"
+
+msgid "Wrong password for channel [{1}]."
+msgstr "チャンネル [{1}] のパスワードが違います。"
+
+msgid "Channel [{1}] is invite-only."
+msgstr "チャンネル [{1}] は招待制です。"
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "[{1}] からキックされたため、再参加には新しい招待が必要です。"
+
+msgid "You cannot leave channel [{1}]."
+msgstr "チャンネル [{1}] からは退出できません。"
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "[{1}] を管理する権限がありません。"
+
+msgid "Player-created channels are disabled on this server."
+msgstr "このサーバーではプレイヤー作成チャンネルが無効です。"
+
+msgid "Channel limit reached."
+msgstr "チャンネル数の上限に達しました。"
+
+msgid "Player '{1}' is not online."
+msgstr "プレイヤー '{1}' はオンラインではありません。"
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "{1} を [{2}] からキックすることはできません。"
+
+msgid "You are not in channel [{1}]."
+msgstr "チャンネル [{1}] に参加していません。"
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "このサーバーでは全体チャットからの退出は無効です。"
+
+msgid "The server could not save channel changes."
+msgstr "サーバーはチャンネルの変更を保存できませんでした。"
+
+msgid "You are already in channel [{1}]."
+msgstr "すでにチャンネル [{1}] に参加しています。"
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} はすでにチャンネル [{2}] に参加しています。"
+
+msgid "That channel password is too long."
+msgstr "そのチャンネルのパスワードは長すぎます。"
+
+msgid "Channel action failed."
+msgstr "チャンネル操作に失敗しました。"
+
+msgid "default"
+msgstr "デフォルト"
+
+msgid "invite"
+msgstr "招待"
+
+msgid "password"
+msgstr "パスワード"
+
+msgid "Usage: /join name [password]"
+msgstr "使い方: /join 名前 [パスワード]"
+
+msgid "Usage: /leave name"
+msgstr "使い方: /leave 名前"
+
+msgid "Usage: /delete name"
+msgstr "使い方: /delete 名前"
+
+msgid "Usage: /invite name player"
+msgstr "使い方: /invite 名前 プレイヤー"
+
+msgid "Usage: /kick name player"
+msgstr "使い方: /kick 名前 プレイヤー"
+
+msgid "Usage: /password name [password]"
+msgstr "使い方: /password 名前 [パスワード]"
+
+msgid "Global (joined)"
+msgstr "グローバル (参加中)"
+
+msgid "Global (hidden)"
+msgstr "グローバル (非表示)"
+
+msgid "No custom channels are available."
+msgstr "利用可能なカスタムチャンネルはありません。"
+
+msgid "joined"
+msgstr "参加中"
+
+msgid "not joined"
+msgstr "未参加"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}、オンライン {3})"
+
+msgid "Usage: /create name [password]"
+msgstr "使い方: /create 名前 [パスワード]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "使い方: /channel <invite|default|optout> 名前 <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels でチャンネル一覧を開き、/channels list でチャットに表示します。"
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join 名前 [パスワード] で参加または作成、/leave 名前 で退出または非表示にします。"
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create 名前 [パスワード] でカスタムチャンネルを作成し、/delete 名前 で管理中のものを削除します。"
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite 名前 プレイヤー と /kick 名前 プレイヤー でメンバーを管理します。"
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password 名前 [パスワード] でチャンネルのパスワードを設定または解除します。"
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite 名前 on|off で招待制を切り替えます。"
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default 名前 on|off と /channel optout 名前 on|off で管理者チャンネルを設定します。"
+
+msgid "You are not in that channel."
+msgstr "そのチャンネルに参加していません。"
+
+msgid "Channels"
+msgstr "チャンネル"
+
+msgid "Prev"
+msgstr "前へ"
+
+msgid "Required"
+msgstr "必須"
+
+msgid "Player-created chat channels"
+msgstr "プレイヤー作成チャットチャンネル"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "非管理者プレイヤーによるカスタムチャットチャンネルの作成、招待、キック、パスワード設定、削除を許可します。"
+
+msgid "Allow leaving Global chat"
+msgstr "全体チャットからの退出を許可"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "プレイヤーが全体チャットを非表示にできるようにします。サーバーのお知らせは全員に届きます。"

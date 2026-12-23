@@ -30,6 +30,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     internal Action<ChatLine>? Published { get; set; }
 
     /// <summary>
+    /// Custom chat channels and Global opt-out state (attached by <see cref="ReplicationHub"/>).
+    /// </summary>
+    internal HubChatChannels? Channels { get; set; }
+
+    /// <summary>
     /// The sender's name on the server's own lines (<see cref="Announce"/>), for a client that does not know them by their empty tag; one that does
     /// shows its own word for the server.
     /// </summary>
@@ -38,7 +43,8 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// <summary>
     /// A message from <paramref name="client"/> on <paramref name="channel"/>: refused (and the client told why) or delivered to its audience.
     /// </summary>
-    public void Receive(World world, HubClient client, IReadOnlyList<HubClient> clients, ChatChannel channel, string text)
+    public void Receive(World world, HubClient client, IReadOnlyList<HubClient> clients, ChatChannel channel, string text,
+        ushort customChannelId = 0)
     {
         if (client.Seat is not { } seat || client.PlayerId is not { } identity) return;
 
@@ -51,22 +57,26 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         }
 
         var speaker = Speaker(world, seat);
-        if (Refusal(world, seat, identity, channel, text, line, speaker) is { } refused)
+        ChatChannelState? custom = channel == ChatChannel.Custom ? Channels?.FindById(customChannelId) : null;
+        if (Refusal(world, seat, identity, channel, text, line, speaker, custom) is { } refused)
         {
             Refuse(client, refused);
             return;
         }
 
-        var audience = Audience(world, seat, clients, channel, speaker);
+        var audience = Audience(world, seat, clients, channel, speaker, custom);
         bool hasMeitou = settings.MeitouChatHighlight && CarriesMeitou(world, seat);
         var message = new ChatLine(channel, seat.Name, TagOf(identity), line)
         {
             Speaker = speaker?.Id ?? CharacterId.None,
             IsAdmin = client.IsAdmin,
             HasMeitou = hasMeitou,
+            CustomChannelId = custom?.Id ?? 0,
+            CustomChannelName = custom?.Name ?? "",
         };
         Send(message, audience);
-        Console.WriteLine($"chat      {channel} {client.LogName} to {audience.Count}: {line}");
+        string chLabel = custom is not null ? $"Custom({custom.Name})" : channel.ToString();
+        Console.WriteLine($"chat      {chLabel} {client.LogName} to {audience.Count}: {line}");
     }
 
     /// <summary>
@@ -189,15 +199,18 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
-    /// Why a message is refused: not a channel or no text (too long before it was cleaned), a muted sender, a Local message without a speaker, the rate
-    /// spent; null when it goes out (which spends the rate).
+    /// Why a message is refused: not a channel or no text (too long before it was cleaned), a muted sender, a Local message without a speaker,
+    /// missing coalition/channel membership, or the rate spent; null when it goes out (which spends the rate).
     /// </summary>
-    ChatRefusal? Refusal(World world, PlayerSeat seat, string identity, ChatChannel channel, string text, string line, CharacterSnapshot? speaker)
+    ChatRefusal? Refusal(World world, PlayerSeat seat, string identity, ChatChannel channel, string text, string line, CharacterSnapshot? speaker,
+        ChatChannelState? custom)
     {
         if (!Enum.IsDefined(channel) || line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return ChatRefusal.BadText;
         if (moderation.IsMuted(identity)) return ChatRefusal.Muted;
         if (channel == ChatChannel.Local && speaker is null) return ChatRefusal.NoSpeaker;
         if (channel == ChatChannel.Coalition && world.Players.Coalitions.OfFaction(seat.Faction.Index) is null) return ChatRefusal.NoCoalition;
+        if (channel == ChatChannel.Global && Channels is { } chs && !chs.IsGlobalMember(identity)) return ChatRefusal.NotInChannel;
+        if (channel == ChatChannel.Custom && (custom is null || !custom.IsMember(identity))) return ChatRefusal.NotInChannel;
 
         return TakeRate(identity) ? null : ChatRefusal.TooFast;
     }
@@ -245,7 +258,8 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// sender's faction (Faction), or those whose faction has a living character within <see cref="HubSettings.ChatLocalRadius"/> of the speaker
     /// (Local; the camera does not count). The sender is among them on every channel.
     /// </summary>
-    List<HubClient> Audience(World world, PlayerSeat seat, IReadOnlyList<HubClient> clients, ChatChannel channel, CharacterSnapshot? speaker)
+    List<HubClient> Audience(World world, PlayerSeat seat, IReadOnlyList<HubClient> clients, ChatChannel channel, CharacterSnapshot? speaker,
+        ChatChannelState? custom)
     {
         var seated = Seated(clients);
         return channel switch
@@ -253,7 +267,8 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
             ChatChannel.Faction => [.. seated.Where(c => c.Seat!.Faction.Index == seat.Faction.Index)],
             ChatChannel.Coalition => CoalitionAudience(world, seat, seated),
             ChatChannel.Local => LocalAudience(world, speaker!, seated),
-            _ => [.. seated],
+            ChatChannel.Custom => [.. seated.Where(c => c.PlayerId is { } pid && custom!.IsMember(pid))],
+            _ => Channels is { } chs ? [.. seated.Where(c => c.PlayerId is { } pid && chs.IsGlobalMember(pid))] : [.. seated],
         };
     }
 

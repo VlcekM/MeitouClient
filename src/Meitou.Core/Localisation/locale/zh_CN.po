@@ -12853,3 +12853,183 @@ msgstr "开启降雪和阴天"
 
 msgid "Disable all"
 msgstr "全部关闭"
+
+msgid "Joined channel [{1}]."
+msgstr "已加入频道 [{1}]。"
+
+msgid "Created channel [{1}]."
+msgstr "已创建频道 [{1}]。"
+
+msgid "Left channel [{1}]."
+msgstr "已离开频道 [{1}]。"
+
+msgid "Channel [{1}] was deleted."
+msgstr "频道 [{1}] 已被删除。"
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} 邀请你加入频道 [{2}]。输入 /join \"{2}\" 加入。"
+
+msgid "Invited {1} to [{2}]."
+msgstr "已邀请 {1} 加入 [{2}]。"
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "你已被 {2} 移出频道 [{1}]。"
+
+msgid "Kicked {1} from [{2}]."
+msgstr "已将 {1} 移出 [{2}]。"
+
+msgid "Updated settings for channel [{1}]."
+msgstr "已更新频道 [{1}] 的设置。"
+
+msgid "Channel [{1}] does not exist."
+msgstr "频道 [{1}] 不存在。"
+
+msgid "Channel [{1}] already exists."
+msgstr "频道 [{1}] 已存在。"
+
+msgid "Invalid channel name: {1}."
+msgstr "无效的频道名称：{1}。"
+
+msgid "Wrong password for channel [{1}]."
+msgstr "频道 [{1}] 的密码错误。"
+
+msgid "Channel [{1}] is invite-only."
+msgstr "频道 [{1}] 仅限受邀加入。"
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "你已被移出 [{1}]，需要重新受邀才能加入。"
+
+msgid "You cannot leave channel [{1}]."
+msgstr "你无法离开频道 [{1}]。"
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "你没有权限管理 [{1}]。"
+
+msgid "Player-created channels are disabled on this server."
+msgstr "此服务器已禁用玩家创建频道。"
+
+msgid "Channel limit reached."
+msgstr "已达到频道数量上限。"
+
+msgid "Player '{1}' is not online."
+msgstr "玩家 '{1}' 不在线。"
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "你无法将 {1} 移出 [{2}]。"
+
+msgid "You are not in channel [{1}]."
+msgstr "你不在频道 [{1}] 中。"
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "此服务器不允许退出全局聊天。"
+
+msgid "The server could not save channel changes."
+msgstr "服务器无法保存频道更改。"
+
+msgid "You are already in channel [{1}]."
+msgstr "你已在频道 [{1}] 中。"
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} 已在频道 [{2}] 中。"
+
+msgid "That channel password is too long."
+msgstr "该频道密码过长。"
+
+msgid "Channel action failed."
+msgstr "频道操作失败。"
+
+msgid "default"
+msgstr "默认"
+
+msgid "invite"
+msgstr "邀请"
+
+msgid "password"
+msgstr "密码"
+
+msgid "Usage: /join name [password]"
+msgstr "用法：/join 名称 [密码]"
+
+msgid "Usage: /leave name"
+msgstr "用法：/leave 名称"
+
+msgid "Usage: /delete name"
+msgstr "用法：/delete 名称"
+
+msgid "Usage: /invite name player"
+msgstr "用法：/invite 名称 玩家"
+
+msgid "Usage: /kick name player"
+msgstr "用法：/kick 名称 玩家"
+
+msgid "Usage: /password name [password]"
+msgstr "用法：/password 名称 [密码]"
+
+msgid "Global (joined)"
+msgstr "全局（已加入）"
+
+msgid "Global (hidden)"
+msgstr "全局（已隐藏）"
+
+msgid "No custom channels are available."
+msgstr "没有可用的自定义频道。"
+
+msgid "joined"
+msgstr "已加入"
+
+msgid "not joined"
+msgstr "未加入"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}，{3} 人在线)"
+
+msgid "Usage: /create name [password]"
+msgstr "用法：/create 名称 [密码]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "用法：/channel <invite|default|optout> 名称 <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels 打开频道列表；/channels list 在聊天中列出频道。"
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join 名称 [密码] 加入（或创建）频道；/leave 名称 离开或隐藏频道。"
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create 名称 [密码] 创建自定义频道；/delete 名称 删除你管理的频道。"
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite 名称 玩家 与 /kick 名称 玩家 用于管理频道成员。"
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password 名称 [密码] 设置或清除频道密码。"
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite 名称 on|off 切换仅限邀请模式。"
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default 名称 on|off 与 /channel optout 名称 on|off 配置管理员频道。"
+
+msgid "You are not in that channel."
+msgstr "你不在该频道中。"
+
+msgid "Channels"
+msgstr "频道"
+
+msgid "Prev"
+msgstr "上一页"
+
+msgid "Required"
+msgstr "必需"
+
+msgid "Player-created chat channels"
+msgstr "玩家创建聊天频道"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "允许非管理员玩家创建、邀请、踢出、设置密码和删除自己的自定义聊天频道。"
+
+msgid "Allow leaving Global chat"
+msgstr "允许退出全局聊天"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "允许玩家退出全局聊天；服务器公告仍会发送给所有人。"

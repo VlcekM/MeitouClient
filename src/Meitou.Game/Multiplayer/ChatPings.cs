@@ -34,15 +34,25 @@ sealed class ChatPings
     /// Rings once when one of the newest <paramref name="arrived"/> of <paramref name="lines"/> names this player and may ring: plays the sound
     /// through <paramref name="sounds"/> and starts the flash. Each such line the <paramref name="view"/> hides marks its channel's tab unread.
     /// </summary>
-    public void Check(IReadOnlyList<ChatEntry> lines, int arrived, ChatChannel? view, InterfaceSounds sounds)
+    public void Check(IReadOnlyList<ChatEntry> lines, int arrived, ChatChannel? view, InterfaceSounds sounds) =>
+        Check(lines, arrived, view is { } ch ? new ChatTopic(ch) : null, sounds);
+
+    /// <summary>
+    /// Rings once when one of the newest <paramref name="arrived"/> of <paramref name="lines"/> names this player and may ring; marks hidden topics
+    /// unread in <see cref="_unread"/> (opted-out server announcements and unjoined topics are skipped so no invisible tab stays unread).
+    /// </summary>
+    public void Check(IReadOnlyList<ChatEntry> lines, int arrived, ChatTopic? view, InterfaceSounds sounds, bool globalJoined = true,
+        Func<ChatTopic, bool>? inAll = null)
     {
         bool rang = false;
         for (int i = Math.Max(0, lines.Count - arrived); i < lines.Count; i++)
         {
-            if (!Rings(lines[i])) continue;
+            var entry = lines[i];
+            if (!entry.IsServer && entry.Topic is { } topic && inAll is not null && !inAll(topic)) continue;
+            if (!Rings(entry)) continue;
 
             rang = true;
-            MarkUnread(lines[i], view);
+            MarkUnread(entry, view, globalJoined, inAll);
         }
 
         if (!rang) return;
@@ -75,39 +85,71 @@ sealed class ChatPings
     #region Unread
 
     /// <summary>
-    /// Which channels (by <see cref="ChatChannel"/> number) hold a ping the chat window's view has not shown yet.
+    /// Which channels hold a ping the chat window's view has not shown yet.
     /// </summary>
-    readonly bool[] _unread = new bool[4];
+    readonly HashSet<ChatTopic> _unread = [];
 
     /// <summary>
     /// Whether the tab of <paramref name="tab"/> marks an unread ping; never All (null), which shows every line.
     /// </summary>
-    public bool Unread(ChatChannel? tab) => tab is { } channel && (uint)channel < (uint)_unread.Length && _unread[(int)channel];
+    public bool Unread(ChatChannel? tab) => tab is { } channel && _unread.Contains(new ChatTopic(channel));
+
+    /// <summary>
+    /// Whether the tab of <paramref name="tab"/> marks an unread ping; never All (null).
+    /// </summary>
+    public bool Unread(ChatTopic? tab) => tab is { } topic && _unread.Contains(topic);
+
+    /// <summary>
+    /// Whether any unread ping sits in a topic outside <paramref name="shown"/>.
+    /// </summary>
+    public bool HasUnreadOutside(ReadOnlySpan<ChatTopic?> shown)
+    {
+        if (_unread.Count == 0) return false;
+
+        foreach (var topic in _unread)
+        {
+            bool visible = false;
+            for (int i = 0; i < shown.Length; i++)
+            {
+                if (shown[i] == topic) { visible = true; break; }
+            }
+
+            if (!visible) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The chat window now shows <paramref name="view"/> (null: All): the pings in it are read.
     /// </summary>
-    public void Read(ChatChannel? view)
+    public void Read(ChatChannel? view) => Read(view is { } ch ? new ChatTopic(ch) : null);
+
+    /// <summary>
+    /// The chat window now shows <paramref name="view"/> (null: All): the pings in it are read.
+    /// </summary>
+    public void Read(ChatTopic? view)
     {
-        if (view is { } channel)
-        {
-            if ((uint)channel < (uint)_unread.Length) _unread[(int)channel] = false;
-        }
-        else
-        {
-            Array.Clear(_unread);
-        }
+        if (view is { } topic) _unread.Remove(topic);
+        else _unread.Clear();
     }
 
     /// <summary>
-    /// Marks the channel of <paramref name="entry"/> unread when <paramref name="view"/> hides it (a channel number the server made up has no tab).
+    /// Drops unread marks for a channel the player is no longer in.
     /// </summary>
-    void MarkUnread(ChatEntry entry, ChatChannel? view)
-    {
-        if (entry.Channel is not { } channel || (int)channel >= _unread.Length) return;
-        if (ChatLog.MatchesChannel(entry, view)) return;
+    public void Forget(ChatTopic topic) => _unread.Remove(topic);
 
-        _unread[(int)channel] = true;
+    /// <summary>
+    /// Marks the topic of <paramref name="entry"/> unread when <paramref name="view"/> hides it.
+    /// </summary>
+    void MarkUnread(ChatEntry entry, ChatTopic? view, bool globalJoined, Func<ChatTopic, bool>? inAll)
+    {
+        if (entry.Topic is not { } topic) return;
+        if (entry.IsServer && !globalJoined) return;
+        if (!entry.IsServer && inAll is not null && !inAll(topic)) return;
+        if (ChatLog.MatchesTopic(entry, view, null)) return;
+
+        _unread.Add(topic);
     }
 
     #endregion

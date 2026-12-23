@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <see cref="HubChat"/>), and the drop of connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubAllowlist allowlist, HubModeration moderation, HubRules rules, HubChat chat, HubVoice voice)
+    HubAllowlist allowlist, HubModeration moderation, HubRules rules, HubChat chat, HubChatChannels chatChannels, HubVoice voice)
 {
     #region Connections
 
@@ -54,6 +54,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     public void Cull(World world, List<HubClient> clients)
     {
+        bool anyLeftSeat = false;
         for (int i = 0; i < clients.Count;)
         {
             var client = clients[i];
@@ -67,11 +68,15 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 continue;
             }
 
+            bool wasSeated = client.Seat is { AwaitingRules: false };
             clients.RemoveAt(i);
             connection.Dispose();
             if (client.MemberId is { } memberId && !clients.Any(c => c.MemberId == memberId)) world.Players.ClearAwaitingRules(memberId);
             LeaveSeat(world, client, clients);
+            if (wasSeated) anyLeftSeat = true;
         }
+
+        if (anyLeftSeat) chatChannels.BroadcastRosters(clients);
     }
 
     /// <summary>
@@ -232,7 +237,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 AdminAuth(client);
                 break;
             case ClientMessage.AdminLogout:
-                admins.LogOut(world, client);
+                admins.LogOut(world, client, _clients);
                 break;
             case ClientMessage.Bye:
                 host.SaidBye(client);
@@ -243,6 +248,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 break;
             case ClientMessage.Chat:
                 Chat(world, client);
+                break;
+            case ClientMessage.ChatChannelAction:
+                ChatChannelAction(client);
                 break;
             case ClientMessage.Voice:
                 Voice(world, client);
@@ -375,7 +383,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         byte[] answer = HubProtocol.ReadAnswer(_reader);
         if (client.Phase < ClientPhase.Joining) client.BadMessages++;
-        else admins.Authenticate(client, client.Nonce!, answer);
+        else admins.Authenticate(client, client.Nonce!, answer, _clients);
     }
 
     /// <summary>
@@ -476,14 +484,23 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     void Chat(World world, HubClient client)
     {
-        var (channel, text) = HubProtocol.ReadChat(_reader);
+        var (channel, text, customId) = HubProtocol.ReadChatMessage(_reader);
         if (world.Settings.Server?.PlayerQuicksaves == true && HubChat.IsQuickCommand(text, out var kind))
         {
             if (chat.QuickCommandChecked(client)) host.Commands(world, client, kind);
             return;
         }
 
-        chat.Receive(world, client, _clients, channel, text);
+        chat.Receive(world, client, _clients, channel, text, customId);
+    }
+
+    /// <summary>
+    /// A custom chat channel action (join, create, leave, delete, invite, kick, or setting update).
+    /// </summary>
+    void ChatChannelAction(HubClient client)
+    {
+        var (kind, channel, arg, flags) = HubProtocol.ReadChatChannelAction(_reader);
+        chatChannels.HandleAction(client, _clients, kind, channel, arg, flags);
     }
 
     /// <summary>
@@ -533,6 +550,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         {
             SeatJoiner.ReleaseRules(world, client, seat);
             if (seat.ViewPosition is null) client.FallbackView = FirstCharacter(world, seat.Faction.Index);
+            chatChannels.BroadcastRosters(_clients);
         }
     }
 

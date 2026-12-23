@@ -88,6 +88,12 @@ public enum ClientMessage : byte
     RulesAccepted = 14,
 
     /// <summary>
+    /// A custom chat channel action (<see cref="ChatChannelActionKind"/>, docs/replication.md "Chat"): join, create, leave, delete, invite, kick, or
+    /// change channel settings.
+    /// </summary>
+    ChatChannelAction = 15,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -427,6 +433,16 @@ public enum ServerMessage : byte
     ServerRules = 12,
 
     /// <summary>
+    /// The visible custom chat channels and chat settings for this client (<see cref="ChatChannelRoster"/>, docs/replication.md "Chat").
+    /// </summary>
+    ChatChannels = 13,
+
+    /// <summary>
+    /// The outcome of a custom chat channel action or an invitation/kick notice (<see cref="ChatChannelNotice"/>, docs/replication.md "Chat").
+    /// </summary>
+    ChatChannelNotice = 14,
+
+    /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
@@ -472,6 +488,11 @@ public enum ChatChannel : byte
     /// The seated players of every faction in the sender's temporary coalition.
     /// </summary>
     Coalition = 3,
+
+    /// <summary>
+    /// A persistent administrator-created or player-created custom channel (<see cref="ChatLine.CustomChannelId"/>).
+    /// </summary>
+    Custom = 4,
 }
 
 /// <summary>
@@ -503,7 +524,108 @@ public enum ChatRefusal : byte
     /// The sender is not in a coalition and cannot speak in Coalition chat.
     /// </summary>
     NoCoalition = 5,
+
+    /// <summary>
+    /// The sender has opted out of or is not a member of the channel.
+    /// </summary>
+    NotInChannel = 6,
 }
+
+/// <summary>
+/// An action requested on a chat channel (<see cref="ClientMessage.ChatChannelAction"/>). Keys are append-only.
+/// </summary>
+public enum ChatChannelActionKind : byte
+{
+    Join = 0,
+    Create = 1,
+    Leave = 2,
+    Delete = 3,
+    Invite = 4,
+    Kick = 5,
+    SetPassword = 6,
+    SetInviteOnly = 7,
+    SetDefaultJoined = 8,
+    SetAllowOptOut = 9,
+}
+
+/// <summary>
+/// Flags describing a custom chat channel (<see cref="ChatChannelView.Flags"/>) or creation options.
+/// </summary>
+[Flags]
+public enum ChatChannelFlags : byte
+{
+    None = 0,
+    AdminChannel = 1,
+    DefaultJoined = 2,
+    AllowOptOut = 4,
+    InviteOnly = 8,
+    HasPassword = 16,
+    Joined = 32,
+    Invited = 64,
+    CanManage = 128,
+}
+
+/// <summary>
+/// Flags describing server-wide chat channel settings for this client (<see cref="ChatChannelRoster.ServerFlags"/>).
+/// </summary>
+[Flags]
+public enum ChatServerFlags : byte
+{
+    None = 0,
+    AllowPlayerChannels = 1,
+    AllowGlobalOptOut = 2,
+    GlobalJoined = 4,
+}
+
+/// <summary>
+/// One custom chat channel visible to a client (<see cref="ServerMessage.ChatChannels"/>).
+/// </summary>
+public sealed record ChatChannelView(ushort Id, string Name, ChatChannelFlags Flags, string OwnerName, int MemberCount);
+
+/// <summary>
+/// A client's view of custom chat channels and Global opt-out state (<see cref="ServerMessage.ChatChannels"/>).
+/// </summary>
+public sealed record ChatChannelRoster(ChatServerFlags ServerFlags, IReadOnlyList<ChatChannelView> Channels);
+
+/// <summary>
+/// Outcomes and events sent via <see cref="ServerMessage.ChatChannelNotice"/>. Keys are append-only.
+/// </summary>
+public enum ChatChannelNoticeKind : byte
+{
+    Joined = 0,
+    Created = 1,
+    Left = 2,
+    Deleted = 3,
+    Invited = 4,
+    InviteSent = 5,
+    Kicked = 6,
+    KickSent = 7,
+    Updated = 8,
+    NotFound = 9,
+    Exists = 10,
+    BadName = 11,
+    WrongPassword = 12,
+    InviteRequired = 13,
+    BannedFromChannel = 14,
+    OptOutForbidden = 15,
+    NotAllowed = 16,
+    PlayerChannelsOff = 17,
+    TooManyChannels = 18,
+    PlayerNotFound = 19,
+    Protected = 20,
+    NotMember = 21,
+    GlobalOptOutOff = 22,
+    Muted = 23,
+    TooFast = 24,
+    StorageError = 25,
+    AlreadyMember = 26,
+    PasswordTooLong = 27,
+}
+
+/// <summary>
+/// A notice about a chat channel action, invitation, or kick (<see cref="ServerMessage.ChatChannelNotice"/>).
+/// </summary>
+public sealed record ChatChannelNotice(ChatChannelNoticeKind Kind, string Channel, string Detail = "");
 
 /// <summary>
 /// A chat line as the hub delivers it.
@@ -536,6 +658,16 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// Whether this operator announcement also goes to the client's on-screen message panel.
     /// </summary>
     public bool IsAnnouncement { get; init; }
+
+    /// <summary>
+    /// The server-assigned id of a <see cref="ChatChannel.Custom"/> line's channel (0 for built-in channels).
+    /// </summary>
+    public ushort CustomChannelId { get; init; }
+
+    /// <summary>
+    /// The display name of a <see cref="ChatChannel.Custom"/> line's channel (empty for built-in channels).
+    /// </summary>
+    public string CustomChannelName { get; init; } = "";
 }
 
 /// <summary>
@@ -700,8 +832,11 @@ public static class HubProtocol
     /// Version 100 publishes the Local chat radius with the world rules.
     /// Version 101 adds sleigh passengers and the parked deck pose.
     /// Version 102 identifies the carried passenger in sleigh transfers.
+    /// Version 103 adds custom chat channels, Global chat opt-out, channel actions, rosters and notices
+    /// (<see cref="ChatChannel.Custom"/>, <see cref="ChatRefusal.NotInChannel"/>, <see cref="ClientMessage.ChatChannelAction"/>,
+    /// <see cref="ServerMessage.ChatChannels"/>, <see cref="ServerMessage.ChatChannelNotice"/>).
     /// </summary>
-    public const int Version = 102;
+    public const int Version = 103;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -727,6 +862,26 @@ public static class HubProtocol
     /// The longest chat message (UTF-16 characters) the hub takes and a client sends.
     /// </summary>
     public const int MaxChatChars = 300;
+
+    /// <summary>
+    /// The longest custom chat channel name (UTF-16 characters).
+    /// </summary>
+    public const int MaxChannelNameChars = 24;
+
+    /// <summary>
+    /// The longest custom chat channel password (UTF-16 characters).
+    /// </summary>
+    public const int MaxChannelPasswordChars = 64;
+
+    /// <summary>
+    /// The most persistent custom chat channels allowed on a server.
+    /// </summary>
+    public const int MaxCustomChannels = 128;
+
+    /// <summary>
+    /// The most custom chat channels one non-admin player may own at once.
+    /// </summary>
+    public const int MaxChannelsPerPlayer = 8;
 
     /// <summary>
     /// The longest greeting (UTF-16 characters) the hub sends; a longer one is cut.
@@ -994,17 +1149,39 @@ public static class HubProtocol
     /// <summary>
     /// Writes a chat message of the player on <paramref name="channel"/>.
     /// </summary>
-    public static void WriteChat(WireWriter writer, ChatChannel channel, string text)
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text) => WriteChat(writer, channel, text, 0);
+
+    /// <summary>
+    /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
+    /// <see cref="ChatChannel.Custom"/>.
+    /// </summary>
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId)
     {
         writer.WriteByte((byte)ClientMessage.Chat);
         writer.WriteByte((byte)channel);
         writer.WriteString(text);
+        if (channel == ChatChannel.Custom) writer.WriteVarUInt(customChannelId);
     }
 
     /// <summary>
     /// Reads a chat message (the kind byte already taken): its channel and text (empty for none).
     /// </summary>
     public static (ChatChannel Channel, string Text) ReadChat(WireReader reader) => ((ChatChannel)reader.ReadByte(), reader.ReadString() ?? "");
+
+    /// <summary>
+    /// Reads a chat message (the kind byte already taken), including the custom channel id when <see cref="ChatChannel.Custom"/>.
+    /// </summary>
+    public static (ChatChannel Channel, string Text, ushort CustomChannelId) ReadChatMessage(WireReader reader)
+    {
+        var channel = (ChatChannel)reader.ReadByte();
+        string text = reader.ReadString() ?? "";
+        if (channel != ChatChannel.Custom) return (channel, text, 0);
+
+        ulong customId = reader.ReadVarUInt();
+        if (customId == 0 || customId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+
+        return (channel, text, (ushort)customId);
+    }
 
     /// <summary>
     /// Writes a chat line the hub delivers.
@@ -1018,6 +1195,11 @@ public static class HubProtocol
         writer.WriteString(line.Text);
         writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0)));
         writer.WriteCharacterId(line.Speaker);
+        if (line.Channel == ChatChannel.Custom)
+        {
+            writer.WriteVarUInt(line.CustomChannelId);
+            writer.WriteString(Truncate(line.CustomChannelName, MaxChannelNameChars));
+        }
     }
 
     /// <summary>
@@ -1029,8 +1211,111 @@ public static class HubProtocol
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
         byte flags = reader.ReadByte();
         line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0, IsAnnouncement = (flags & 4) != 0 };
+        var speaker = reader.ReadCharacterId();
+        if (channel != ChatChannel.Custom) return line with { Speaker = speaker };
 
-        return line with { Speaker = reader.ReadCharacterId() };
+        ulong customId = reader.ReadVarUInt();
+        if (customId == 0 || customId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+
+        string customName = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
+        return line with { Speaker = speaker, CustomChannelId = (ushort)customId, CustomChannelName = customName };
+    }
+
+    /// <summary>
+    /// Writes a custom chat channel action (<see cref="ClientMessage.ChatChannelAction"/>), allowing one character past the max so the server
+    /// reports <see cref="ChatChannelNoticeKind.BadName"/> or <see cref="ChatChannelNoticeKind.PasswordTooLong"/> instead of silently truncating.
+    /// </summary>
+    public static void WriteChatChannelAction(WireWriter writer, ChatChannelActionKind kind, string channel, string arg = "", byte flags = 0)
+    {
+        int maxArg = Math.Max(MaxChannelPasswordChars + 1, MaxPlayerIdBytes);
+        writer.WriteByte((byte)ClientMessage.ChatChannelAction);
+        writer.WriteByte((byte)kind);
+        writer.WriteString(Truncate(channel, MaxChannelNameChars + 1));
+        writer.WriteString(Truncate(arg, maxArg));
+        writer.WriteByte(flags);
+    }
+
+    /// <summary>
+    /// Reads a custom chat channel action (the kind byte already taken).
+    /// </summary>
+    public static (ChatChannelActionKind Kind, string Channel, string Arg, byte Flags) ReadChatChannelAction(WireReader reader)
+    {
+        int maxArg = Math.Max(MaxChannelPasswordChars + 1, MaxPlayerIdBytes);
+        var kind = (ChatChannelActionKind)reader.ReadByte();
+        string channel = Truncate(reader.ReadString() ?? "", MaxChannelNameChars + 1);
+        string arg = Truncate(reader.ReadString() ?? "", maxArg);
+        byte flags = reader.ReadByte();
+        return (kind, channel, arg, flags);
+    }
+
+    /// <summary>
+    /// Writes the visible custom chat channels and chat flags (<see cref="ServerMessage.ChatChannels"/>).
+    /// </summary>
+    public static void WriteChatChannels(WireWriter writer, ChatChannelRoster roster)
+    {
+        writer.WriteByte((byte)ServerMessage.ChatChannels);
+        writer.WriteByte((byte)roster.ServerFlags);
+        int count = Math.Min(MaxCustomChannels, roster.Channels.Count);
+        writer.WriteVarUInt((uint)count);
+        for (int i = 0; i < count; i++)
+        {
+            var ch = roster.Channels[i];
+            writer.WriteVarUInt(ch.Id);
+            writer.WriteString(Truncate(ch.Name, MaxChannelNameChars));
+            writer.WriteByte((byte)ch.Flags);
+            writer.WriteString(Truncate(ch.OwnerName, MaxPlayerIdBytes));
+            writer.WriteVarUInt((uint)Math.Max(0, ch.MemberCount));
+        }
+    }
+
+    /// <summary>
+    /// Reads the visible custom chat channels and chat flags (the kind byte already taken).
+    /// </summary>
+    public static ChatChannelRoster ReadChatChannels(WireReader reader)
+    {
+        var serverFlags = (ChatServerFlags)reader.ReadByte();
+        ulong rawCount = reader.ReadVarUInt();
+        if (rawCount > MaxCustomChannels) throw new WireException("Too many custom chat channels.");
+
+        int count = (int)rawCount;
+        var channels = new ChatChannelView[count];
+        for (int i = 0; i < count; i++)
+        {
+            ulong rawId = reader.ReadVarUInt();
+            if (rawId == 0 || rawId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+
+            string name = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
+            var flags = (ChatChannelFlags)reader.ReadByte();
+            string owner = Truncate(reader.ReadString() ?? "", MaxPlayerIdBytes);
+            ulong rawMembers = reader.ReadVarUInt();
+            if (rawMembers > int.MaxValue) throw new WireException("Invalid custom chat channel member count.");
+
+            channels[i] = new ChatChannelView((ushort)rawId, name, flags, owner, (int)rawMembers);
+        }
+
+        return new ChatChannelRoster(serverFlags, channels);
+    }
+
+    /// <summary>
+    /// Writes a custom chat channel notice (<see cref="ServerMessage.ChatChannelNotice"/>).
+    /// </summary>
+    public static void WriteChatChannelNotice(WireWriter writer, ChatChannelNotice notice)
+    {
+        writer.WriteByte((byte)ServerMessage.ChatChannelNotice);
+        writer.WriteByte((byte)notice.Kind);
+        writer.WriteString(Truncate(notice.Channel, MaxChannelNameChars));
+        writer.WriteString(Truncate(notice.Detail, MaxPlayerIdBytes));
+    }
+
+    /// <summary>
+    /// Reads a custom chat channel notice (the kind byte already taken).
+    /// </summary>
+    public static ChatChannelNotice ReadChatChannelNotice(WireReader reader)
+    {
+        var kind = (ChatChannelNoticeKind)reader.ReadByte();
+        string channel = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
+        string detail = Truncate(reader.ReadString() ?? "", MaxPlayerIdBytes);
+        return new ChatChannelNotice(kind, channel, detail);
     }
 
     /// <summary>
@@ -1240,6 +1525,45 @@ public static class HubProtocol
     /// <paramref name="text"/> with each control character (a line break, a tab) made a space: one line of plain text (a chat message, a ban's reason).
     /// </summary>
     public static string Flatten(string text) => string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c));
+
+    /// <summary>
+    /// Splits <paramref name="text"/> into whitespace-separated arguments, keeping double-quoted phrases together and handling <c>\"</c>/<c>\\</c>
+    /// escapes inside quotes.
+    /// </summary>
+    public static List<string> SplitArgs(string text)
+    {
+        var result = new List<string>();
+        int i = 0;
+        while (i < text.Length)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+            if (i >= text.Length) break;
+
+            var sb = new System.Text.StringBuilder();
+            bool inQuotes = false;
+            while (i < text.Length && (inQuotes || !char.IsWhiteSpace(text[i])))
+            {
+                char c = text[i++];
+                if (inQuotes && c == '\\' && i < text.Length && text[i] is '"' or '\\')
+                {
+                    sb.Append(text[i++]);
+                    continue;
+                }
+
+                if (c == '"')
+                {
+                    inQuotes = !inQuotes;
+                    continue;
+                }
+
+                sb.Append(c);
+            }
+
+            result.Add(sb.ToString());
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// Whether <paramref name="id"/> is an id a hello may carry: not empty, at most <see cref="MaxPlayerIdBytes"/> bytes, no control characters.

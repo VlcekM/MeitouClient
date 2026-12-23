@@ -23,7 +23,7 @@ internal sealed class MeitouChatPanel
     #region Drawing
 
     /// <summary>
-    /// Base widget ID for the chat panel's channel filter buttons (5 consecutive IDs: All, Global, Local, Faction, Coalition).
+    /// Scoped widget ID for the chat panel's channel filter buttons.
     /// </summary>
     const uint ChannelTabIdBase = 0xC4C0u;
 
@@ -33,9 +33,30 @@ internal sealed class MeitouChatPanel
     const uint VoiceMuteId = 0xC4C8u;
 
     /// <summary>
-    /// The ordered channel filter tabs: All (null), then Global, Local, Faction, Coalition.
+    /// Scoped widget IDs for the public channels popup list and its top-bar toggle button.
     /// </summary>
-    static readonly ChatChannel?[] ChannelTabs = [null, ChatChannel.Global, ChatChannel.Local, ChatChannel.Faction, ChatChannel.Coalition];
+    const uint PopupScope = 0xC4C9u, ChannelsBtnId = 0xC4CAu;
+
+    /// <summary>
+    /// Channel popup layout in logical pixels.
+    /// </summary>
+    const float PopupWidth = 290f, PopupRowH = 26f, PopupHeaderH = 26f, PopupPad = 6f, PopupMaxVisible = 8f;
+
+    /// <summary>
+    /// Bounds of the last drawn channels toggle button and open popup so clicks outside both dismiss it cleanly.
+    /// </summary>
+    UiRect _lastPlusRect, _lastPopupRect;
+    bool _lastPopupFromTop;
+    float _lastPopupScale = 1f;
+
+    /// <summary>
+    /// Reusable scratch lists for <see cref="DrawChannelTabs"/> to avoid per-frame allocations.
+    /// </summary>
+    static readonly List<ChatTopic?> TabsScratch = [];
+    static readonly List<string> LabelsScratch = [];
+    static readonly List<float> WidthsScratch = [];
+    static readonly List<int> VisibleIdxScratch = [];
+    static readonly List<ChatTopic?> ShownScratch = [];
 
     /// <summary>
     /// Layout in logical pixels: the text size, the padding, the typing well's height and the gap between lines.
@@ -79,17 +100,22 @@ internal sealed class MeitouChatPanel
         var chat = player.Chat;
         _scrollback.Track(chat);
         if (!chat.OnServer || !(chat.Shown || editPreview)) return;
-        if (!placement.Visible && !chat.Typing && !editPreview) return;
+        if (!placement.Visible && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview) return;
 
         var box = Box(placement, viewportW, viewportH, baseScale);
         LastBounds = box;
-        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !editPreview && !player.Voice.ServerEnabled) return;
+        if (chat.Log.Lines.Count == 0 && chat.ViewTopic is null && !chat.Typing && !chat.ChannelsPopupOpen && !editPreview
+            && !player.Voice.ServerEnabled && chat.Roster.Channels.Count == 0 && !chat.AllowGlobalOptOut)
+            return;
 
         bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
+        _lastPopupFromTop = fromTop;
+        _lastPopupScale = baseScale * placement.Scale;
+        if (!chat.ChannelsPopupOpen) _lastPopupRect = default;
 
         // The dock's opacity, but whole while typing so the draft and the scrollback read.
-        canvas.Renderer.PushOpacity(chat.Typing ? 1f : placement.Opacity);
-        DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, baseScale * placement.Scale, editPreview, fromTop);
+        canvas.Renderer.PushOpacity(chat.Typing || chat.ChannelsPopupOpen ? 1f : placement.Opacity);
+        DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, _lastPopupScale, editPreview, fromTop);
         canvas.Renderer.PopOpacity();
     }
 
@@ -131,11 +157,17 @@ internal sealed class MeitouChatPanel
         var panel = new UiRect(box.X, top, box.Width, height);
         DrawPlate(canvas, panel, s, chat.Pings.Flash());
 
+        bool popupBlocksPointer = chat.ChannelsPopupOpen && _lastPopupRect.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+        bool barInteractive = !fill && !popupBlocksPointer;
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
-        var tabsArea = voice.ServerEnabled ? DrawVoiceMuteToggle(canvas, voice, tabBar, s, interactive: !fill) : tabBar;
-        bool clicked = DrawChannelTabs(canvas, chat, chat.ViewChannel, tabsArea, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase,
-            chat.Pings, out var picked);
-        if (clicked) chat.SetViewChannel(picked);
+        var tabsArea = voice.ServerEnabled ? DrawVoiceMuteToggle(canvas, voice, tabBar, s, interactive: barInteractive) : tabBar;
+        var (tabsOnly, plusR) = SplitChannelsButton(tabsArea, s);
+        _lastPlusRect = plusR;
+        bool clicked = DrawChannelTabs(canvas, chat, chat.ViewTopic, tabsOnly, s, interactive: barInteractive, registerHitArea: !fill,
+            ChannelTabIdBase, chat.Pings, out var picked, out int overflow, out bool hiddenUnread);
+        if (clicked) chat.SetViewTopic(picked);
+
+        DrawChannelsButton(canvas, chat, plusR, overflow, hiddenUnread, s, interactive: barInteractive);
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, normalRowH, shoutRowH, view.Height) : 0f;
@@ -144,16 +176,85 @@ internal sealed class MeitouChatPanel
             renderer.PushClip(view);
             var shownRows = CollectionsMarshal.AsSpan(rows);
             ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, normalRowH, shoutRowH, px, view,
-                fill ? null : chat.ShowPlace);
+                fill || popupBlocksPointer ? null : chat.ShowPlace);
             renderer.PopClip();
         }
 
-        if (!chat.Typing) return;
+        if (chat.Typing)
+        {
+            var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, box.Width - pad * 2f, InputHeight * s);
+            _scrollback.DrawBar(canvas, view, contentH, pad);
+            DrawTyping(canvas, chat, well, px);
+            DrawSuggestions(canvas, chat.Suggestions, well, px, s, below: fromTop);
+        }
+    }
 
-        var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, box.Width - pad * 2f, InputHeight * s);
-        _scrollback.DrawBar(canvas, view, contentH, pad);
-        DrawTyping(canvas, chat, well, px);
-        DrawSuggestions(canvas, chat.Suggestions, well, px, s, below: fromTop);
+    /// <summary>
+    /// Draws the open channels popup in the overlay layer above HUD docks and windows; returns true when drawn.
+    /// </summary>
+    public bool DrawPopupOverlay(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
+    {
+        var chat = player.Chat;
+        if (!chat.OnServer || !chat.Shown || !chat.ChannelsPopupOpen || _lastPlusRect.Width <= 0f)
+        {
+            _lastPopupRect = default;
+            return false;
+        }
+
+        DrawChannelsPopup(canvas, chat, _lastPlusRect, viewportW, viewportH, _lastPopupScale, _lastPopupFromTop);
+        return true;
+    }
+
+    /// <summary>
+    /// Closes the channels popup when a press lands outside both the popup and its toggle button (world clicks included).
+    /// </summary>
+    public void ClosePopupIfOutside(Vector2 p)
+    {
+        if (_lastPlusRect.Contains(p.X, p.Y) || _lastPopupRect.Contains(p.X, p.Y)) return;
+
+        _lastPopupRect = default;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> lies over the currently open channels popup or its toggle button.
+    /// </summary>
+    public bool ContainsPopup(Vector2 p) => _lastPopupRect.Contains(p.X, p.Y) || _lastPlusRect.Contains(p.X, p.Y);
+
+    static (UiRect TabsArea, UiRect ButtonRect) SplitChannelsButton(UiRect bar, float s)
+    {
+        float btnW = 28f * s, gap = TabGap * s;
+        if (bar.Width < btnW + 60f * s) return (bar, default);
+
+        var btnR = new UiRect(bar.X + bar.Width - btnW, bar.Y, btnW, bar.Height);
+        var tabsR = new UiRect(bar.X, bar.Y, MathF.Max(0f, bar.Width - btnW - gap), bar.Height);
+        return (tabsR, btnR);
+    }
+
+    static void DrawChannelsButton(KitCanvas canvas, ChatBox chat, UiRect r, int overflow, bool hiddenUnread, float s, bool interactive)
+    {
+        if (r.Width <= 0f) return;
+
+        bool hovered = false;
+        if (interactive)
+        {
+            canvas.Input.RegisterHitArea(r);
+            var (isHovered, _, isClicked, _, _) = canvas.Input.Interact(KitMotion.Id(ChannelsBtnId), r, Loc.Tr("Channels"));
+            hovered = isHovered;
+            if (isClicked) chat.ChannelsPopupOpen = !chat.ChannelsPopupOpen;
+        }
+
+        var tokens = canvas.Tokens;
+        bool active = chat.ChannelsPopupOpen;
+        var fill = active
+            ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.25f) with { W = 0.92f }
+            : hovered
+                ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.20f) with { W = 0.85f }
+                : tokens.WellFill with { W = 0.65f };
+        var rim = active || hovered ? tokens.BrassLight with { W = 0.80f } : tokens.PlateRim with { W = 0.50f };
+        canvas.Renderer.Rect(r, fill, 3f * s, rim);
+        string label = overflow > 0 ? $"+{overflow}" : "+";
+        canvas.DrawCenteredText(label, r, TabFontSize * s, active || hovered ? tokens.PaperLight : tokens.GreyedBright);
+        if (hiddenUnread) DrawUnread(canvas, r, s);
     }
 
     /// <summary>
@@ -234,47 +335,54 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// Draws the compact row of visible channel filter buttons (<c>All</c>, <c>Global</c>, <c>Local</c>, plus <c>Faction</c> and <c>Coalition</c>
-    /// when available in <paramref name="chat"/>) inside <paramref name="bar"/> and returns true with the clicked view in <paramref name="clicked"/>
-    /// when one is pressed; a tab with an unread ping in <paramref name="pings"/> (none when null) is marked.
+    /// Draws the compact row of visible channel filter buttons (<c>All</c>, built-in channels, and joined custom channels) inside
+    /// <paramref name="bar"/>, keeping <c>All</c> and <paramref name="active"/> visible and reporting overflow and hidden unread pings.
     /// </summary>
-    internal static bool DrawChannelTabs(KitCanvas canvas, ChatBox chat, ChatChannel? active, UiRect bar, float s, bool interactive,
-        bool registerHitArea, uint idBase, ChatPings? pings, out ChatChannel? clicked)
+    internal static bool DrawChannelTabs(KitCanvas canvas, ChatBox chat, ChatTopic? active, UiRect bar, float s, bool interactive,
+        bool registerHitArea, uint idBase, ChatPings? pings, out ChatTopic? clicked, out int overflowCount, out bool hiddenUnread)
     {
         clicked = active;
+        overflowCount = 0;
+        hiddenUnread = false;
         if (bar.Width <= 0f || bar.Height <= 0f) return false;
 
         var renderer = canvas.Renderer;
         var tokens = canvas.Tokens;
         float tabPx = TabFontSize * s, gap = TabGap * s, padX = TabPadX * s;
+        TabsScratch.Clear();
+        chat.FillAvailableTabs(TabsScratch);
+        if (TabsScratch.Count == 0) return false;
 
-        Span<ChatChannel?> visible = stackalloc ChatChannel?[ChannelTabs.Length];
-        int count = 0;
-        for (int i = 0; i < ChannelTabs.Length; i++)
+        LabelsScratch.Clear();
+        WidthsScratch.Clear();
+        for (int i = 0; i < TabsScratch.Count; i++)
         {
-            if (chat.IsTabVisible(ChannelTabs[i])) visible[count++] = ChannelTabs[i];
+            string label = chat.TopicLabel(TabsScratch[i]);
+            LabelsScratch.Add(label);
+            WidthsScratch.Add(MathF.Max(32f * s, renderer.MeasureText(label, tabPx) + padX * 2f));
         }
 
-        if (count == 0) return false;
+        VisibleIdxScratch.Clear();
+        SelectVisibleTabs(TabsScratch, WidthsScratch, active, bar.Width, gap, VisibleIdxScratch);
+        overflowCount = TabsScratch.Count - VisibleIdxScratch.Count;
+        ShownScratch.Clear();
+        for (int i = 0; i < VisibleIdxScratch.Count; i++) ShownScratch.Add(TabsScratch[VisibleIdxScratch[i]]);
+        hiddenUnread = pings?.HasUnreadOutside(CollectionsMarshal.AsSpan(ShownScratch)) == true;
 
-        Span<float> widths = stackalloc float[count];
-        float totalW = gap * (count - 1);
-        for (int i = 0; i < count; i++)
-        {
-            string label = ChatLog.ViewName(visible[i]);
-            widths[i] = MathF.Max(32f * s, renderer.MeasureText(label, tabPx) + padX * 2f);
-            totalW += widths[i];
-        }
+        float totalW = gap * (VisibleIdxScratch.Count - 1);
+        for (int i = 0; i < VisibleIdxScratch.Count; i++) totalW += WidthsScratch[VisibleIdxScratch[i]];
 
-        float avail = MathF.Max(1f, bar.Width - gap * (count - 1));
-        float content = MathF.Max(1f, totalW - gap * (count - 1));
+        float avail = MathF.Max(1f, bar.Width - gap * (VisibleIdxScratch.Count - 1));
+        float content = MathF.Max(1f, totalW - gap * (VisibleIdxScratch.Count - 1));
         float shrink = totalW > bar.Width ? MathF.Max(0.2f, avail / content) : 1f;
+
         bool changed = false;
         float x = bar.X;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < VisibleIdxScratch.Count; i++)
         {
-            var tab = visible[i];
-            float w = widths[i] * shrink;
+            int idx = VisibleIdxScratch[i];
+            var tab = TabsScratch[idx];
+            float w = WidthsScratch[idx] * shrink;
             var r = new UiRect(x, bar.Y, w, bar.Height);
             x += w + gap;
 
@@ -284,8 +392,8 @@ internal sealed class MeitouChatPanel
             {
                 if (registerHitArea) canvas.Input.RegisterHitArea(r);
 
-                uint slot = tab is { } ch ? (uint)ch + 1u : 0u;
-                var (isHovered, _, isClicked, _, _) = canvas.Input.Interact(KitMotion.Id(idBase + slot), r);
+                int slot = tab is not { } t ? 0 : t.IsCustom ? 100 + t.CustomId : (int)t.Channel + 1;
+                var (isHovered, _, isClicked, _, _) = canvas.Input.Interact(KitMotion.Id(idBase, slot), r);
                 hovered = isHovered;
                 if (isClicked)
                 {
@@ -294,11 +402,153 @@ internal sealed class MeitouChatPanel
                 }
             }
 
-            DrawChannelTab(canvas, r, ChatLog.ViewName(tab), tab, isSelected, hovered, tabPx, s, tokens);
+            DrawChannelTab(canvas, r, LabelsScratch[idx], tab, isSelected, hovered, tabPx, s, tokens);
             if (pings?.Unread(tab) == true) DrawUnread(canvas, r, s);
         }
 
         return changed;
+    }
+
+    static void SelectVisibleTabs(List<ChatTopic?> tabs, List<float> widths, ChatTopic? active, float barWidth, float gap, List<int> chosen)
+    {
+        int activeIdx = active is null ? -1 : tabs.IndexOf(active);
+        float used = 0f;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            float needed = widths[i] + (chosen.Count > 0 ? gap : 0f);
+            if (chosen.Count > 0 && used + needed > barWidth) continue;
+
+            chosen.Add(i);
+            used += needed;
+        }
+
+        if (activeIdx >= 0 && !chosen.Contains(activeIdx))
+        {
+            while (chosen.Count > 1 && used + gap + widths[activeIdx] > barWidth)
+            {
+                int drop = chosen[^1];
+                used -= widths[drop] + gap;
+                chosen.RemoveAt(chosen.Count - 1);
+            }
+
+            chosen.Add(activeIdx);
+        }
+    }
+
+    /// <summary>
+    /// Draws the floating popup list of public, joined, and opt-outable channels, clamped within the viewport.
+    /// </summary>
+    void DrawChannelsPopup(KitCanvas canvas, ChatBox chat, UiRect anchor, float viewportW, float viewportH, float s, bool fromTop)
+    {
+        var renderer = canvas.Renderer;
+        var tokens = canvas.Tokens;
+        float pad = PopupPad * s, headerH = PopupHeaderH * s, rowH = PopupRowH * s;
+        float width = MathF.Min(PopupWidth * s, MathF.Max(180f * s, viewportW - 12f * s));
+
+        bool showGlobal = chat.AllowGlobalOptOut || !chat.GlobalJoined;
+        int rowCount = (showGlobal ? 1 : 0) + chat.Roster.Channels.Count;
+        int visibleRows = Math.Clamp(rowCount == 0 ? 1 : rowCount, 1, (int)PopupMaxVisible);
+        float listH = visibleRows * rowH;
+        float height = headerH + listH + pad * 3f;
+
+        float x = Math.Clamp(anchor.X + anchor.Width - width, 6f * s, MathF.Max(6f * s, viewportW - width - 6f * s));
+        float y = fromTop ? anchor.Y + anchor.Height + 4f * s : anchor.Y - height - 4f * s;
+        y = Math.Clamp(y, 6f * s, MathF.Max(6f * s, viewportH - height - 6f * s));
+        var popup = new UiRect(x, y, width, height);
+        _lastPopupRect = popup;
+
+        canvas.Input.RegisterOverlayHitArea(popup);
+        renderer.Rect(popup, tokens.Plate with { W = 0.96f }, 5f * s, tokens.BrassLight with { W = 0.72f });
+
+        float px = TabFontSize * s;
+        var titleR = new UiRect(popup.X + pad * 1.5f, popup.Y + pad, popup.Width - pad * 3f - 22f * s, headerH);
+        renderer.DrawText(Loc.Tr("Channels"), titleR.X, titleR.Y + (titleR.Height - renderer.LineHeight(px)) * 0.5f, px, tokens.PaperLight);
+
+        var closeR = new UiRect(popup.X + popup.Width - pad - 20f * s, popup.Y + pad + 2f * s, 20f * s, headerH - 4f * s);
+        var (closeHov, _, closeClicked, _, _) = canvas.Input.Interact(KitMotion.Id(PopupScope, 0, 1), closeR);
+        renderer.Rect(closeR, closeHov ? tokens.BadBright with { W = 0.35f } : tokens.WellFill with { W = 0.65f }, 3f * s, tokens.PlateRim);
+        canvas.DrawCenteredText("X", closeR, px, closeHov ? tokens.PaperLight : tokens.GreyedBright);
+        if (closeClicked)
+        {
+            chat.ChannelsPopupOpen = false;
+            _lastPopupRect = default;
+            return;
+        }
+
+        var listR = new UiRect(popup.X + pad, popup.Y + pad + headerH + pad, popup.Width - pad * 2f, listH);
+        if (rowCount == 0)
+        {
+            canvas.DrawCenteredText(Loc.Tr("No custom channels are available."), listR, px, tokens.GreyedBright);
+        }
+        else
+        {
+            float contentH = rowCount * rowH;
+            float scroll = canvas.Input.Scroll(KitMotion.Id(PopupScope, 999), listR, contentH, listR.Height, barPadY: 2f * s, barHitW: 12f * s);
+            float innerW = contentH > listH ? listR.Width - 10f * s : listR.Width;
+            renderer.PushClip(listR);
+            float curY = listR.Y - scroll;
+            int idx = 0;
+            if (showGlobal)
+            {
+                DrawPopupRow(canvas, chat, new UiRect(listR.X, curY, innerW, rowH), idx++, true, null, px, s);
+                curY += rowH;
+            }
+
+            foreach (var ch in chat.Roster.Channels)
+            {
+                DrawPopupRow(canvas, chat, new UiRect(listR.X, curY, innerW, rowH), idx++, false, ch, px, s);
+                curY += rowH;
+            }
+
+            renderer.PopClip();
+            if (contentH > listH) canvas.Scrollbar(KitMotion.Id(PopupScope, 999), listR, contentH, listR.Height, insetRight: 1f, padY: 2f);
+        }
+
+        if (canvas.Input.LeftJustPressed && !canvas.Input.Hovers(popup) && !canvas.Input.Hovers(_lastPlusRect))
+            chat.ChannelsPopupOpen = false;
+    }
+
+    static void DrawPopupRow(KitCanvas canvas, ChatBox chat, UiRect r, int index, bool isGlobal, ChatChannelView? ch, float px, float s)
+    {
+        var renderer = canvas.Renderer;
+        var tokens = canvas.Tokens;
+        bool joined = isGlobal ? chat.GlobalJoined : ch!.Flags.HasFlag(ChatChannelFlags.Joined);
+        bool locked = !isGlobal && ChatBox.IsChannelLocked(ch!);
+        float btnW = 58f * s;
+        var nameR = new UiRect(r.X + 4f * s, r.Y + 2f * s, MathF.Max(20f, r.Width - btnW - 10f * s), r.Height - 4f * s);
+        var btnR = new UiRect(r.X + r.Width - btnW - 2f * s, r.Y + 2f * s, btnW, r.Height - 4f * s);
+
+        if (joined)
+        {
+            var (rowHov, _, rowClick, _, _) = canvas.Input.Interact(KitMotion.Id(PopupScope, index + 1, 0), nameR);
+            if (rowHov) renderer.Rect(r, tokens.Paper with { W = 0.14f }, 3f * s);
+            if (rowClick)
+            {
+                chat.SetViewTopic(isGlobal ? ChatTopic.Global : ChatTopic.Custom(ch!.Id));
+                chat.ChannelsPopupOpen = false;
+                return;
+            }
+        }
+
+        string label = isGlobal ? ChatLog.ChannelName(ChatChannel.Global) : ChatBox.PopupLabel(ch!);
+        var accent = ChatRows.Ink(ChatInk.Tag(isGlobal ? ChatTopic.Global : ChatTopic.Custom(ch!.Id)));
+        float textY = nameR.Y + (nameR.Height - renderer.LineHeight(px)) * 0.5f;
+        renderer.DrawText(renderer.FitText(label, nameR.Width, px), nameR.X, textY, px, joined ? accent : tokens.GreyedBright);
+
+        if (joined && locked)
+        {
+            canvas.DrawCenteredText(Loc.Tr("Required"), btnR, px * 0.9f, tokens.GreyedBright);
+            return;
+        }
+
+        string actionLabel = joined ? (isGlobal ? Loc.Tr("Hide") : Loc.Tr("Leave")) : Loc.Tr("Join");
+        var (btnHov, _, btnClick, _, _) = canvas.Input.Interact(KitMotion.Id(PopupScope, index + 1, 1), btnR);
+        var btnFill = joined
+            ? (btnHov ? tokens.BadBright with { W = 0.35f } : tokens.WellFill with { W = 0.72f })
+            : (btnHov ? Vector4.Lerp(tokens.Plate, accent, 0.35f) : tokens.WellFill with { W = 0.72f });
+        canvas.Renderer.Rect(btnR, btnFill, 3f * s, btnHov ? tokens.BrassLight : tokens.PlateRim);
+        canvas.DrawCenteredText(actionLabel, btnR, px * 0.92f, btnHov ? tokens.PaperLight : tokens.GreyedBright);
+        if (btnClick) chat.JoinOrLeave(isGlobal, ch);
     }
 
     /// <summary>
@@ -314,11 +564,11 @@ internal sealed class MeitouChatPanel
     /// <summary>
     /// Draws one compact channel button with channel-tinted active styling (fill, border rim and text brightness).
     /// </summary>
-    static void DrawChannelTab(KitCanvas canvas, UiRect r, string label, ChatChannel? channel, bool active, bool hovered, float px, float s,
+    static void DrawChannelTab(KitCanvas canvas, UiRect r, string label, ChatTopic? topic, bool active, bool hovered, float px, float s,
         UiTokens tokens)
     {
-        var accent = channel is { } ch ? ChatRows.Ink(ChatInk.Tag(ch)) : tokens.PaperLight;
-        var activeRim = channel is { } ? accent : tokens.BrassLight;
+        var accent = topic is { } t ? ChatRows.Ink(ChatInk.Tag(t)) : tokens.PaperLight;
+        var activeRim = topic is { } ? accent : tokens.BrassLight;
         var fill = active
             ? Vector4.Lerp(tokens.Plate, accent, 0.22f) with { W = 0.92f }
             : hovered
@@ -333,7 +583,7 @@ internal sealed class MeitouChatPanel
             ? accent
             : hovered
                 ? tokens.PaperLight
-                : channel is { } ? Vector4.Lerp(tokens.GreyedBright, accent, 0.45f) : tokens.GreyedBright;
+                : topic is { } ? Vector4.Lerp(tokens.GreyedBright, accent, 0.45f) : tokens.GreyedBright;
 
         canvas.Renderer.Rect(r, fill, 3f * s, rim);
         string text = canvas.Renderer.FitText(label, MathF.Max(8f, r.Width - 6f * s), px);
@@ -392,8 +642,8 @@ internal sealed class MeitouChatPanel
         var renderer = canvas.Renderer;
         canvas.Well(r, 4f);
         float pad = 6f * canvas.Scale, y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
-        string tag = ChatInk.Prefix(chat.Channel);
-        renderer.DrawText(tag, r.X + pad, y, px, ChatRows.Ink(ChatInk.Tag(chat.Channel)));
+        string tag = ChatInk.Prefix(chat.Topic, chat.TopicLabel(chat.Topic));
+        renderer.DrawText(tag, r.X + pad, y, px, ChatRows.Ink(ChatInk.Tag(chat.Topic)));
         float x = r.X + pad + renderer.MeasureText(tag, px);
         var field = new UiRect(x, r.Y, r.X + r.Width - pad - x, r.Height);
         if (chat.Draft.Length == 0)

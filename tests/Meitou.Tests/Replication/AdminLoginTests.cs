@@ -92,7 +92,7 @@ public class AdminLoginTests
     /// <paramref name="client"/> logs in with <paramref name="password"/>, proven for its challenge as a client proves it.
     /// </summary>
     static void Login(HubAdmins admins, HubClient client, string password) =>
-        admins.Authenticate(client, client.Nonce!, JoinProof.AdminAnswer(password, client.Nonce));
+        admins.Authenticate(client, client.Nonce!, JoinProof.AdminAnswer(password, client.Nonce), []);
 
     /// <summary>
     /// The admin answer that reached <paramref name="peer"/>.
