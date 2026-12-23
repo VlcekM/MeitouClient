@@ -57,38 +57,25 @@ def pixels(image, side):
 
 
 def imported(objects, sleigh):
-    """Fit the supplied deck under the rider and the decorated spruce to the original tree height."""
+    """Fit the supplied deck under the rider and the decorated tree to the original tree height."""
     from mathutils import Vector
     groups = defaultdict(bytearray)
-    colours = {'bauble_gold': (255, 184, 56, 1), 'bauble_silver': (215, 224, 224, 1),
-               'bauble_red': (208, 35, 29, 1), 'bauble_cap': (178, 136, 65, 1),
-               'bulb': (255, 227, 151, 4), 'straw': (243, 181, 73, 1), 'red_thread': (170, 35, 29, 3),
-               'tree_needles_1': (255, 255, 255, 6), 'light_wire': (27, 38, 29, 0),
-               'tree_branch_1': (99, 69, 45, 2), 'tree_bark_1': (95, 63, 39, 2)}
+    paint = bytes((255, 255, 255, 5 if sleigh else 6))
+    target = groups[paint]
     for obj in objects:
         mesh = obj.data
         matrix = obj.matrix_world
         normals = matrix.to_3x3().inverted().transposed()
         mesh.calc_loop_triangles()
         for triangle in mesh.loop_triangles:
-            name = mesh.materials[triangle.material_index].name.removesuffix('_satin')
-            paint = (255, 255, 255, 5) if sleigh else colours.get(name, (48, 65, 49, 1))
-            target = groups[bytes(paint)]
-            # The spruce's needle cards are double sided, but the marker pass culls back faces.
-            indices = triangle.loops
-            if paint[3] == 6:
-                indices = (*indices, *reversed(indices))
-            for index in indices:
+            for index in triangle.loops:
                 v = matrix @ mesh.vertices[mesh.loops[index].vertex_index].co
                 n = (normals @ mesh.corner_normals[index].vector).normalized()
-                v = (v + Vector((0, .30, .192))) * 30 if sleigh else v * 25
-                if paint[3] in (5, 6):
-                    uv = mesh.uv_layers.active.data[index].uv
-                    # A 24-bit RGB normal fits exactly in the third float of the shared marker attribute.
-                    packed = sum(round((c + 1) * 127.5) << (8 * i) for i, c in enumerate((n.x, n.z, -n.y)))
-                    target.extend(struct.pack("<6f", v.x, v.z, -v.y, uv.x, uv.y, packed))
-                else:
-                    target.extend(vertex_bytes(v, n))
+                v = (v + Vector((0, .30, .192))) * 30 if sleigh else (v + Vector((0, 0, .5))) * 65
+                uv = mesh.uv_layers.active.data[index].uv
+                # A 24-bit RGB normal fits exactly in the third float of the shared marker attribute.
+                packed = sum(round((c + 1) * 127.5) << (8 * i) for i, c in enumerate((n.x, n.z, -n.y)))
+                target.extend(struct.pack("<6f", v.x, v.z, -v.y, uv.x, uv.y, packed))
     return groups
 
 
@@ -138,19 +125,22 @@ def collect(root, obj, graph, groups):
         evaluated.to_mesh_clear()
 
 
+def atlas(objects):
+    """Both imports carry one base colour texture."""
+    shader = next(n for n in objects[0].active_material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    return pixels(shader.inputs['Base Color'].links[0].from_node.image, 1024)
+
+
 def bake():
     """Each top-level collection has a same-named empty marking the attachment pivot."""
     props = list(bpy.context.scene.collection.children)
     sleigh = import_meshes("Sleigh.glb")
-    tree = import_meshes("Spruce.glb")
-    shader = next(n for n in sleigh[0].active_material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    wood = shader.inputs['Base Color'].links[0].from_node.image
-    needles = bpy.data.images.load(str(Path(__file__).with_name('Needles.png')))
+    tree = import_meshes("Tree.glb")
     graph = bpy.context.evaluated_depsgraph_get()
-    data = bytearray(b"MTX4")
+    data = bytearray(b"MTX5")
     data.extend(weathering())
-    data.extend(pixels(wood, 1024))
-    data.extend(pixels(needles, 512))
+    data.extend(atlas(sleigh))
+    data.extend(atlas(tree))
     for collection in sorted(props, key=lambda c: c.name):
         # Workshop costume pieces are references. Players wear skinned meshes.
         if collection.name in {"Beard", "Hat", "Jacket", "Sleeve", "Cuff"}:

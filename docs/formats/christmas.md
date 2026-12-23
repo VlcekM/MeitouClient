@@ -18,12 +18,11 @@ Commit the source and `Christmas.mtx.gz` together. The game embeds the bake in i
 into the marker buffer once, independently of FCS, mods and the working directory. Ordinary builds need no Blender.
 
 **Observed** in the writer and reader. The Tree and Sleigh collections supply names only. Their geometry comes from
-`Spruce.glb` and `Sleigh.glb`. The spruce is the [tevy decorated spruce](https://tevy.dev/models/christmas-tree)
-v1 LOD1 (CC0), decoded from meshopt with the needle colour and opacity extracted to `Needles.png`. The bake adds
-reverse faces for the two-sided cards, uses colour groups for ornaments and places the pilot on the front deck.
+`Tree.glb` and `Sleigh.glb`. The decorated tree is a 19,198-triangle Blender reduction of the supplied model
+with a 1024-square colour map. Both assets use embedded base colour images.
 
-Gzip wraps `MTX4`, three RGBA8 squares (256 weathering, 1024 sleigh, 512 needles), then models to EOF.
+Gzip wraps `MTX5`, three RGBA8 squares (256 weathering, 1024 sleigh, 1024 tree), then models to EOF.
 Each model starts with a byte-length ASCII name and byte surface count. A surface has RGB8, a finish byte,
 little-endian uint32 vertex count and unindexed triangles of six little-endian floats per vertex. After position
 come either the normal (paint, metal, wood, textile, light) or UV and a 24-bit RGB normal stored as a float
-(sleigh 5, cutout needles 6). Blender (X, Y, Z) maps to game (X, Z, -Y).
+(sleigh 5, tree 6). Blender (X, Y, Z) maps to game (X, Z, -Y).

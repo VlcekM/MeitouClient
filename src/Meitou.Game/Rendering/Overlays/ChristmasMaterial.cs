@@ -42,7 +42,7 @@ sealed class ChristmasMaterial : IDisposable
         """;
 
     /// <summary>
-    /// Finishes 5 and 6 use the sleigh atlas and cutout spruce needles. The remaining finishes share the weathering masks.
+    /// Finishes 5 and 6 use the sleigh atlas and tree atlas. The remaining finishes share the weathering masks.
     /// </summary>
     const string Fragment = """
         #version 330 core
@@ -63,7 +63,6 @@ sealed class ChristmasMaterial : IDisposable
             if (uPaint.a >= 5.0)
             {
                 vec4 texel = texture(uMasks, vLocal.xy);
-                if (uPaint.a == 6.0 && texel.a < 0.44) discard;
                 float light = uPaint.a == 6.0 ? 0.81 + 0.36 * vLight.x : 0.53 + 0.69 * vLight.x;
                 fragColour = vec4(texel.rgb * light, 1.0);
                 return;
@@ -111,7 +110,7 @@ sealed class ChristmasMaterial : IDisposable
     /// <summary>
     /// The repeating detail map with a full mip chain.
     /// </summary>
-    readonly GpuTexture _texture, _boards, _needles;
+    readonly GpuTexture _texture, _boards, _treeAtlas;
 
     /// <summary>
     /// Shared binding for the two repeating maps.
@@ -121,7 +120,7 @@ sealed class ChristmasMaterial : IDisposable
     /// <summary>
     /// Views with the same linear mip-filtering sampler.
     /// </summary>
-    readonly SampledTexture _weathering, _timber, _spruce;
+    readonly SampledTexture _weathering, _timber, _tree;
 
     /// <summary>
     /// Prepare the tile views once for both backends.
@@ -139,14 +138,14 @@ sealed class ChristmasMaterial : IDisposable
         _depth = _program.Sampler("uSceneDepth");
 
         _texture = Upload(gpu, models.Masks, ChristmasModels.Size, "Christmas weathering");
-        _boards = Upload(gpu, models.Boards, ChristmasModels.BoardSize, "Sleigh planks");
-        _needles = Upload(gpu, models.Needles, ChristmasModels.NeedleSize, "Spruce needles");
+        _boards = Upload(gpu, models.Boards, ChristmasModels.AtlasSize, "Sleigh planks");
+        _treeAtlas = Upload(gpu, models.TreeAtlas, ChristmasModels.AtlasSize, "Christmas tree");
         const TextureWrapMode wrap = TextureWrapMode.Repeat;
         var sampler = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear,
             wrap, wrap, wrap, false, DepthFunction.Lequal, false, 1, false, 0));
         _masks = _program.Sampler("uMasks");
         _weathering = new SampledTexture(sampler, _texture.View());
-        _spruce = new SampledTexture(sampler, _needles.View());
+        _tree = new SampledTexture(sampler, _treeAtlas.View());
         _timber = new SampledTexture(sampler, _boards.View());
     }
 
@@ -188,7 +187,7 @@ sealed class ChristmasMaterial : IDisposable
         _program.Set(_offset, relative);
         _program.Set(_rotation, in turn);
         _program.Set(_paint, surface.Paint);
-        _program.Bind(_masks, surface.Paint.W switch { 5 => _timber, 6 => _spruce, _ => _weathering });
+        _program.Bind(_masks, surface.Paint.W switch { 5 => _timber, 6 => _tree, _ => _weathering });
         _program.Flush(cmd);
         cmd.Draw((uint)surface.Count, 1, (uint)surface.First, 0);
     }
@@ -201,6 +200,6 @@ sealed class ChristmasMaterial : IDisposable
         _program.Dispose();
         _texture.Dispose();
         _boards.Dispose();
-        _needles.Dispose();
+        _treeAtlas.Dispose();
     }
 }
