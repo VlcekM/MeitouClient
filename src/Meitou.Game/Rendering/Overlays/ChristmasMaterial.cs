@@ -42,7 +42,7 @@ sealed class ChristmasMaterial : IDisposable
         """;
 
     /// <summary>
-    /// Finishes 5 and 6 use the sleigh atlas and tree atlas. The remaining finishes share the weathering masks.
+    /// Finishes 5 through 7 use the sleigh, tree and Skeleton Arm atlases. The remaining finishes share the weathering masks.
     /// </summary>
     const string Fragment = """
         #version 330 core
@@ -113,6 +113,11 @@ sealed class ChristmasMaterial : IDisposable
     readonly GpuTexture _texture, _boards, _treeAtlas;
 
     /// <summary>
+    /// Optional installed Skeleton Arm texture.
+    /// </summary>
+    readonly GpuTexture? _arms;
+
+    /// <summary>
     /// Shared binding for the two repeating maps.
     /// </summary>
     readonly SamplerSlot _masks;
@@ -120,7 +125,7 @@ sealed class ChristmasMaterial : IDisposable
     /// <summary>
     /// Views with the same linear mip-filtering sampler.
     /// </summary>
-    readonly SampledTexture _weathering, _timber, _tree;
+    readonly SampledTexture _weathering, _timber, _tree, _limbs;
 
     /// <summary>
     /// Prepare the tile views once for both backends.
@@ -147,6 +152,9 @@ sealed class ChristmasMaterial : IDisposable
         _weathering = new SampledTexture(sampler, _texture.View());
         _tree = new SampledTexture(sampler, _treeAtlas.View());
         _timber = new SampledTexture(sampler, _boards.View());
+
+        if (models.Arms is { } arms) _arms = Upload(gpu, arms.Pixels, arms.Width, "Skeleton Arms");
+        _limbs = _arms is null ? _weathering : new SampledTexture(sampler, _arms.View());
     }
 
     /// <summary>
@@ -187,7 +195,13 @@ sealed class ChristmasMaterial : IDisposable
         _program.Set(_offset, relative);
         _program.Set(_rotation, in turn);
         _program.Set(_paint, surface.Paint);
-        _program.Bind(_masks, surface.Paint.W switch { 5 => _timber, 6 => _tree, _ => _weathering });
+        _program.Bind(_masks, surface.Paint.W switch
+        {
+            5 => _timber,
+            6 => _tree,
+            SnowmanArms.Finish => _limbs,
+            _ => _weathering,
+        });
         _program.Flush(cmd);
         cmd.Draw((uint)surface.Count, 1, (uint)surface.First, 0);
     }
@@ -201,5 +215,6 @@ sealed class ChristmasMaterial : IDisposable
         _texture.Dispose();
         _boards.Dispose();
         _treeAtlas.Dispose();
+        _arms?.Dispose();
     }
 }

@@ -331,7 +331,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
         var arrow = Append(data, find, "arrow.mesh", 1);
         var ring = Append(data, find, "rotate.mesh", 1);
         var sphere = Append(data, find, "unit_sphere.mesh", BlueNodeScale);
-        var models = new ChristmasModels(data);
+        var models = new ChristmasModels(data, find);
         return new MarkerRenderer(gpu, models, [.. data], marker, arrow, ring, sphere);
     }
 

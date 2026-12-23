@@ -49,14 +49,19 @@ sealed class ChristmasModels
     internal readonly byte[] TreeAtlas = new byte[AtlasSize * AtlasSize * 4];
 
     /// <summary>
+    /// Installed limb diffuse map when the snowman uses Skeleton Arms.
+    /// </summary>
+    internal readonly Meitou.Data.Textures.RgbaImage? Arms;
+
+    /// <summary>
     /// Props indexed by their Blender collection names.
     /// </summary>
     internal readonly Surface[] Present, Sleigh, Tree, Snowman, Garland, Reins, Traces, Spark;
 
     /// <summary>
-    /// Read once when the shared vertex buffer is assembled, independently of the installed game and mods.
+    /// Build the shared vertex buffer once. The installed Skeleton Arms replace the workshop pair when available.
     /// </summary>
-    internal ChristmasModels(List<float> data)
+    internal ChristmasModels(List<float> data, Func<string, string?> find)
     {
         using var pack = typeof(ChristmasModels).Assembly.GetManifestResourceStream("Christmas.mtx.gz")
             ?? throw new InvalidDataException("Missing Christmas mesh pack.");
@@ -80,7 +85,7 @@ sealed class ChristmasModels
         Present = models[nameof(Present)];
         Sleigh = models[nameof(Sleigh)];
         Tree = models[nameof(Tree)];
-        Snowman = models[nameof(Snowman)];
+        Snowman = SnowmanArms.Fit(data, models[nameof(Snowman)], find, out Arms);
         Garland = models[nameof(Garland)];
         Traces = models[nameof(Traces)];
         Spark = models[nameof(Spark)];
