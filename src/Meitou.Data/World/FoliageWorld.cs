@@ -273,7 +273,8 @@ public sealed class FoliageWorld : IDisposable
             ? (hit.Zone, hit.Ground)
             : Place(zone, farOnly, maps, cached, owned);
 
-        return FollowGround(placed);
+        if (maps.HasOrigin) _floors!.ClearPlants(placed.Zone);
+        return maps.HasOrigin ? placed : FollowGround(placed);
     }
 
     /// <summary>
@@ -291,9 +292,11 @@ public sealed class FoliageWorld : IDisposable
         bool filter = _floors!.Reaches(zone);
         if (cached && !filter && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
 
-        var (laid, ground) = cached && filter && _cache is not null
+        var placed = cached && filter && _cache is not null
             ? Load(zone, farOnly)
-            : FollowGround(Place(zone, farOnly, maps, cached, owned));
+            : Place(zone, farOnly, maps, cached, owned);
+        if (maps.HasOrigin) _floors!.ClearPlants(placed.Zone);
+        var (laid, ground) = maps.HasOrigin ? placed : FollowGround(placed);
         var grouped = FoliageGrouping.Group(laid, ground);
         laid.Instances.Clear();
         laid.Instances.TrimExcess();
@@ -342,9 +345,12 @@ public sealed class FoliageWorld : IDisposable
             _tiles[key] = tile = FoliageOverlay.ReadTile(_install, zone);
         }
         var groundScratch = reuseGround ? (_groundScratch ??= new float[FoliageGround.Size * FoliageGround.Size]) : null;
-        var ground = FoliageGround.Read(_map!, zone, groundScratch);
+        var ground = maps.HasOrigin && FollowGround(zone)
+            ? FoliageGround.Read(_patched!, zone, groundScratch)
+            : FoliageGround.Read(_map!, zone, groundScratch);
         var overlayScratch = _overlayScratch ??= new byte[FoliageOverlay.Window * FoliageOverlay.Window * 4];
         var land = FoliageMapReach.ReachesBiomes(maps, zone) ? BiomeLand.Of(_install, _db, maps.Biome) : null;
+        var (ox, oz) = maps.OriginWorld;
         var input = new FoliageZoneInput
         {
             Zone = zone,
@@ -352,7 +358,9 @@ public sealed class FoliageWorld : IDisposable
             Overlay = new FoliageOverlay(zone, tile, maps.Paint, overlayScratch),
             Biomes = ZoneBiomes(zone, land),
             BiomeAt = land is null ? _biomes!.At : land.BiomeAt,
-            NearestTown = NearestTown,
+            NearestTown = maps.ClearsBuildings(zone) ? null : NearestTown,
+            OriginX = ox,
+            OriginZ = oz,
         };
         var laid = FoliageLayout.Place(input, Catalog, farOnly, skipGrass, reuseInstances);
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;

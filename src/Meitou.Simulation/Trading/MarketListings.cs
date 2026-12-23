@@ -174,6 +174,7 @@ internal static class MarketListings
         var standsIn = TownLookup.MemberTown(world, site);
         foreach (var town in world.Buildings.Towns)
         {
+            if (world.Buildings.IsTownHibernated(town.Number)) continue;
             if (town.Owner != site.Owner && town != standsIn) continue;
 
             float dx = town.Position.X - site.Position.X;

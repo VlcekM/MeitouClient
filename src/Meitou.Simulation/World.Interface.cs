@@ -246,7 +246,7 @@ public sealed partial class World
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
             or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
-            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch
+            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch or Ground.SetMapOrigin
             or Scripting.ScriptCommand;
 
     /// <summary>

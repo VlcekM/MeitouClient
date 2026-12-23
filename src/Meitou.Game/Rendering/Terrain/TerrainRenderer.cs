@@ -1929,6 +1929,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// The layered material baked round the eye (docs/render-terrain.md "Material cache").
     /// </summary>
     readonly MaterialCache _materialCache;
+    (int X, int Z) _originSeen;
 
     /// <summary>
     /// The world rectangles whose drawn ground paint or biomes changed, taken from the textures for the material cache (reused).
@@ -1947,6 +1948,13 @@ public sealed unsafe class TerrainRenderer : IDisposable
     /// </summary>
     public void RecordMaterialCache(Vector3 eye, Vector3 focus, float fieldOfView, float aspect, int height)
     {
+        var maps = TerrainEditLayer.Shared.Maps;
+        if (_originSeen != (maps.OriginZoneX, maps.OriginZoneZ))
+        {
+            _originSeen = (maps.OriginZoneX, maps.OriginZoneZ);
+            _materialCache.OriginChanged();
+        }
+
         if (_textures?.TakePainted(_painted) == true)
         {
             foreach (var rect in _painted) _materialCache.GroundChanged(rect);

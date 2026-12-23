@@ -156,6 +156,21 @@ public sealed class CommandQueue
             return last;
         }
     }
+
+    /// <summary>
+    /// Whether any queued command matches <paramref name="predicate"/> (left in the queue).
+    /// </summary>
+    public bool AnyPending(Func<SimCommand, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        lock (_gate)
+        {
+            foreach (var (command, _) in _pending)
+                if (predicate(command)) return true;
+
+            return false;
+        }
+    }
 }
 
 /// <summary>

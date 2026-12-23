@@ -72,6 +72,31 @@ public sealed class ModMaps
     public MapPatch? Find(MapKind kind, string id) => _world()?.Maps.Patches[kind].Find(_prefix + id)?.WithId(id);
 
     /// <summary>
+    /// Queues the virtual zone origin offset (<paramref name="zoneX"/>, <paramref name="zoneZ"/>) for the running world, applied at its next tick
+    /// (or while paused, before the next frame). False before the first world.
+    /// </summary>
+    public bool SetOrigin(int zoneX, int zoneZ) => SetOrigin(zoneX, zoneZ, 0f, 0f);
+
+    /// <summary>
+    /// Queues the virtual zone origin offset (<paramref name="zoneX"/>, <paramref name="zoneZ"/>) and an optional same-frame camera shift
+    /// (<paramref name="cameraShiftX"/>, <paramref name="cameraShiftZ"/>) in world units. False before the first world.
+    /// </summary>
+    public bool SetOrigin(int zoneX, int zoneZ, float cameraShiftX, float cameraShiftZ)
+    {
+        if (!float.IsFinite(cameraShiftX) || !float.IsFinite(cameraShiftZ))
+            throw new ArgumentOutOfRangeException(nameof(cameraShiftX), "Camera shift must be finite.");
+        if (_world() is not { } world) return false;
+
+        world.Commands.Enqueue(new SetMapOrigin(zoneX, zoneZ, cameraShiftX, cameraShiftZ) { Tick = world.Tick });
+        return true;
+    }
+
+    /// <summary>
+    /// The virtual zone origin offset in force in the running world; (0, 0) before the first world.
+    /// </summary>
+    public (int ZoneX, int ZoneZ) Origin => _world()?.Maps.Patches is { } m ? (m.OriginZoneX, m.OriginZoneZ) : (0, 0);
+
+    /// <summary>
     /// The patches over <paramref name="kind"/>'s map in force in the running world; none before the first.
     /// </summary>
     IReadOnlyList<MapPatch> Patches(MapKind kind) => _world()?.Maps.Patches[kind].All ?? [];

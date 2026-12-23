@@ -1527,7 +1527,7 @@ sealed class BuildMode(PlayerInterface player)
             : [];
         return Building.WallLine.Links(
             BuildQueue.Select(q => (q.Building, q.Position, q.Rotation))
-                .Concat(sites.Where(s => !s.Stowed)
+                .Concat(sites.Where(s => !s.Hibernated && !s.Stowed)
                     .Select(s => (Data: BuildData(s.Record), s.Position, s.Rotation))
                     .Where(w => w.Data is not null)
                     .Select(w => (w.Data!, w.Position, w.Rotation)))

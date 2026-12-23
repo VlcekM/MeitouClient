@@ -151,6 +151,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     double _frameSeconds;
 
     /// <summary>
+    /// Epoch and cumulative camera offset last applied from <see cref="WorldSnapshot.MapOriginShiftSeq"/>.
+    /// </summary>
+    long _originEpoch = -1, _originShiftSeq = -1;
+    (double X, double Z) _originCamOffset;
+
+    /// <summary>
     /// Whether <see cref="AdvanceSimulation"/> runs before the frame's control ticks (true on a replica, whose snapshot interpolation and visual
     /// clocks feed the camera leash before <see cref="Tick"/> runs; false on a local world so inputs enqueued in <see cref="Tick"/> run this frame).
     /// </summary>
@@ -168,7 +174,45 @@ public abstract class ClientSession : ISessionView, IDisposable
         int n = Ticks.Advance(realSeconds);
         for (int i = 0; i < n; i++) Tick();
         if (!AdvanceSimulationBeforeTicks) AdvanceSimulation(realSeconds);
+        ApplyOriginCameraShift();
         return n;
+    }
+
+    /// <summary>
+    /// Applies any pending <see cref="Meitou.Simulation.Ground.SetMapOrigin"/> camera shift on the same frame the snapshot publishes so the camera
+    /// moves atomically with shifted characters, buildings, terrain and foliage.
+    /// </summary>
+    void ApplyOriginCameraShift()
+    {
+        var snap = CurrentSnapshot;
+        long epoch = Epoch;
+        if (_originEpoch != epoch)
+        {
+            _originEpoch = epoch;
+            _originShiftSeq = snap.MapOriginShiftSeq;
+            _originCamOffset = snap.MapOriginCameraOffset;
+            return;
+        }
+
+        if (snap.MapOriginShiftSeq == _originShiftSeq) return;
+
+        float dx = (float)(snap.MapOriginCameraOffset.X - _originCamOffset.X);
+        float dz = (float)(snap.MapOriginCameraOffset.Z - _originCamOffset.Z);
+        _originShiftSeq = snap.MapOriginShiftSeq;
+        _originCamOffset = snap.MapOriginCameraOffset;
+        if (dx == 0f && dz == 0f) return;
+
+        if (!Camera.IsFree)
+        {
+            var s = Camera.Strategy;
+            Camera.Place(s.PivotXz + new Vector2(dx, dz), s.Yaw, s.Pitch, s.Distance);
+        }
+        else
+        {
+            var cur = Camera.Free.State;
+            var delta = new Vector3(dx, 0f, dz);
+            Camera.TakeOver(cur with { Eye = cur.Eye + delta, Target = cur.Target + delta }, strategy: false);
+        }
     }
 
     /// <summary>

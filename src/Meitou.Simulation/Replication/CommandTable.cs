@@ -386,6 +386,7 @@ public static class CommandTable
         new(286, typeof(Construction.SetTownAllyBuildAccess), CommandAccess.Seat),
         new(287, typeof(DebugChristmas), CommandAccess.Debug),
         new(288, typeof(ChristmasCostume), CommandAccess.Seat),
+        new(289, typeof(Ground.SetMapOrigin), CommandAccess.Mod),
     ];
 
     /// <summary>

@@ -108,10 +108,10 @@ sealed class IdleSeatPolicy : IHookHolder
     /// </summary>
     internal static bool BuiltSeatOpen(World world, BuildSite site)
     {
-        if (!site.Complete || site.Destroyed || !site.Public) return false;
+        if (!site.Complete || site.Destroyed || site.Hibernated || !site.Public) return false;
 
         var building = site.Parent is { } parent ? world.Buildings.Find(parent) : site;
-        return building is { Complete: true, Destroyed: false, Public: true } && !world.Fixtures.AllDoorsLocked(building.Id);
+        return building is { Complete: true, Destroyed: false, Hibernated: false, Public: true } && !world.Fixtures.AllDoorsLocked(building.Id);
     }
 
     /// <summary>

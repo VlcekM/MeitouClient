@@ -693,8 +693,10 @@ public static class HubProtocol
     /// <see cref="Construction.BuildingSnapshot.Town"/>, <see cref="Construction.SetTownAllyBuildAccess"/>).
     /// Version 95 adds Christmas rules and commands.
     /// Version 96 adds <see cref="Player.SeatView.CharactersStayOnLeave"/> for the disconnect warning when characters cannot leave the world yet.
+    /// Version 97 adds <see cref="Meitou.Data.World.MapKind.Clear"/> patches, virtual zone origin / atomic camera shift fields on
+    /// <see cref="WorldSnapshot"/>, and <see cref="Construction.BuildingSnapshot.Hibernated"/>.
     /// </summary>
-    public const int Version = 96;
+    public const int Version = 97;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

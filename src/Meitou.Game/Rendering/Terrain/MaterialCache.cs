@@ -866,6 +866,21 @@ sealed class MaterialCache : IDisposable
     #region Baking
 
     /// <summary>
+    /// When set by <see cref="OriginChanged"/>, the next <see cref="BakeWanted"/> refreshes every wanted page in view in one frame.
+    /// </summary>
+    bool _flushAll;
+
+    /// <summary>
+    /// Marks every cached page dirty after a virtual zone origin shift and lifts the per-frame refresh cap for the next frame.
+    /// </summary>
+    public void OriginChanged()
+    {
+        GroundChanged(new Vector4(-Data.World.WorldLayout.HalfWorldSize, -Data.World.WorldLayout.HalfWorldSize,
+            Data.World.WorldLayout.HalfWorldSize, Data.World.WorldLayout.HalfWorldSize));
+        _flushAll = true;
+    }
+
+    /// <summary>
     /// World rectangles (x0, z0, x1, z1) whose ground changed (<see cref="GroundChanged"/>) since the last <see cref="Record"/>.
     /// </summary>
     readonly List<Vector4> _groundChanged = [];
@@ -983,7 +998,9 @@ sealed class MaterialCache : IDisposable
     void BakeWanted(ref TerrainConstants c)
     {
         IGpuCommandList? cmd = null;
-        int bakes = PageBakes, refreshes = PageRefreshes;
+        bool flush = _flushAll;
+        _flushAll = false;
+        int bakes = flush ? _wanted.Count : PageBakes, refreshes = flush ? _wanted.Count : PageRefreshes;
         foreach (var (key, _) in _wanted)
         {
             if (bakes <= 0 && refreshes <= 0) break;

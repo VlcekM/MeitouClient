@@ -95,6 +95,11 @@ internal sealed class WeatherSurfaces : IDisposable
         g.PublishUniform("uWetClock", () => Seconds);
         g.PublishUniform("uWetWorld", () => WetWorld ? 1f : 0f);
         g.PublishUniform("uWaterShore", () => Water.WaterFeatures.PhysicalShading ? 1f : 0f);
+        g.PublishUniform("uWorldOrigin", () =>
+        {
+            var (ox, oz) = Meitou.Data.World.TerrainEditLayer.Shared.Maps.OriginWorld;
+            return new Vector4(ox, oz, 0, 0);
+        });
         g.PublishUniformArray("uWetSplash", _splashes, () => _splashes.Length);
         g.PublishUniform("uWeatherDust", () => new Vector4(Dust, 1));   // w 1: triplanar map features get dust too (always on)
         g.Publish("uWeatherDustNoise", () => _noise is { } n ? n.Sampled() : default);

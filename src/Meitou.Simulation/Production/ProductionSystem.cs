@@ -1132,6 +1132,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
     {
+        if (site.Hibernated) return false;
         // Stowed in a carrier's closed space (Meitou, docs/modding.md "Carriers"): only a turret and a seat are used, from within their use
         // range of where they stand now and on the deck's floor (a floor's height limit: with the open ground's, a gunner standing on the
         // ground under the deck manned it); the other machines wait for the deck to open.
@@ -1198,7 +1199,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     internal bool AtInventory(World world, in CharacterHot n, string siteId)
     {
-        if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { } site) return false;
+        if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { Hibernated: false } site) return false;
 
         return site.Stowed ? InTradingReach(site, n.Position) : AtSite(world, n, site, m);
     }
@@ -1208,7 +1209,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// when there is no such machine.
     /// </summary>
     internal BuildSite? MachineSite(World world, string siteId) =>
-        world.Machines.Find(siteId) is not null && Site(world, siteId) is { Complete: true } site ? site : null;
+        world.Machines.Find(siteId) is not null && Site(world, siteId) is { Complete: true, Hibernated: false } site ? site : null;
 
     /// <summary>
     /// Where a character at <paramref name="from"/> walks to reach machine <paramref name="siteId"/>, as its operators do (<see cref="GoalOf"/>); null
@@ -1586,6 +1587,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         float bestD2 = float.MaxValue;
         foreach (var t in world.Buildings.Towns)
         {
+            if (world.Buildings.IsTownHibernated(t.Number)) continue;
             var centre = new Vector2(t.Position.X, t.Position.Z);
             float d2 = Vector2.DistanceSquared(centre, at);
             if (t.Owner != cold.Faction || d2 > t.Radius * t.Radius || d2 >= bestD2) continue;

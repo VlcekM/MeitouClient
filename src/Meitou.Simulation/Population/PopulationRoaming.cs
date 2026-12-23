@@ -63,10 +63,22 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether a platoon should have its characters: it is inside the trimmed box of an active zone (<see cref="ZoneActivation.InLoadedBox"/>,
     /// <c>FUN_1404febd0</c>), or (a town's own saved squad, <see cref="TownBound"/>) its town's zone is, as the town's fresh squads are made with the
-    /// town.
+    /// town. False when suppressed by <see cref="MapKind.Clear"/> (<see cref="SuppressedByClear"/>).
     /// </summary>
     bool Wanted(World world, Platoon p) =>
-        ZoneActivation.InLoadedBox(p.Position.X, p.Position.Y, _active) || TownBound(world, p) && _active.Contains(_data.Sites[p.Origin].Zone);
+        !SuppressedByClear(world, p)
+        && (ZoneActivation.InLoadedBox(p.Position.X, p.Position.Y, _active) || TownBound(world, p) && _active.Contains(_data.Sites[p.Origin].Zone));
+
+    /// <summary>
+    /// Whether a platoon is suppressed by a <see cref="MapKind.Clear"/> (<see cref="MapPatch.ClearBuildings"/>) patch on its town or saved position.
+    /// </summary>
+    bool SuppressedByClear(World world, Platoon p)
+    {
+        var maps = world.Maps.Patches;
+        if (maps.Clear.IsEmpty) return false;
+        if (TownBound(world, p) && maps.ClearsBuildings(_data.Sites[p.Origin].Zone)) return true;
+        return (p.Saved is not null || p.Pinned) && maps.ClearsBuildings(WorldLayout.ZoneOf(p.Position.X, p.Position.Y));
+    }
 
     /// <summary>
     /// Whether a wanted platoon may be made now: the host's <see cref="ZoneGate"/> holds it back until the navmesh is ready, in its town's zones for
@@ -839,6 +851,12 @@ public sealed partial class PopulationSystem
 
         p.Position = PlatoonPosition(world, squad, p.Position);
         if (!p.Dead && (p.Faction < 0 || !_data.IsPlayerFaction(world, p.Faction)) && AllDead(world, squad)) DeclareDead(world, p, squad);
+
+        if (SuppressedByClear(world, p) && !PlayerCarryKeepsLoaded(world, squad))
+        {
+            Unload(world, p, squad);
+            return;
+        }
 
         // Away from every active zone for long enough: only the stand-in goes on.
         if (Wanted(world, p) || PlayerCarryKeepsLoaded(world, squad) || MemberDownInZone(world, p, squad)) p.UnloadAtTick = -1;

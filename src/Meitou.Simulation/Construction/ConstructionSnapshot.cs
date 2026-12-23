@@ -68,6 +68,11 @@ public sealed record BuildingSnapshot(
     public bool Stowed { get; init; }
 
     /// <summary>
+    /// Parked off-map (<see cref="BuildSite.Hibernated"/>): excluded from rendering, navmesh, fixtures and active gameplay.
+    /// </summary>
+    public bool Hibernated { get; init; }
+
+    /// <summary>
     /// A camp building's town (<see cref="Population.NestBuildings"/>: the nest or town that stood it up), for the owner its name bar shows; none
     /// for any other.
     /// </summary>

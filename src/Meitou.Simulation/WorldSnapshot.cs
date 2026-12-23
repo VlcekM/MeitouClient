@@ -1921,7 +1921,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public long TerrainPatchesRevision { get; init; }
     /// <summary>
-    /// The map patches in force (<see cref="Ground.WorldMaps.Patches"/>): paint, then biome, then area patches, each kind oldest first.
+    /// The map patches in force (<see cref="Ground.WorldMaps.Patches"/>): paint, then biome, then area, then clear patches, each kind oldest first.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Meitou.Data.World.MapPatch> MapPatches { get; init; } = [];
@@ -1930,6 +1930,21 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public long MapPatchesRevision { get; init; }
+    /// <summary>
+    /// Virtual zone origin offset in whole zones (<see cref="Ground.WorldMaps.Patches"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public (int X, int Z) MapOrigin { get; init; }
+    /// <summary>
+    /// Monotonic counter incremented when <see cref="Ground.SetMapOrigin"/> includes a nonzero camera shift.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long MapOriginShiftSeq { get; init; }
+    /// <summary>
+    /// Cumulative camera shift offset in world units from <see cref="Ground.SetMapOrigin"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public (double X, double Z) MapOriginCameraOffset { get; init; }
     /// <summary>
     /// The state of every town building of the level data: its town, owner, destroyed flag and the name a save or town override gave it
     /// (<see cref="Publishing.LevelBuildingState"/>); the same list while unchanged.

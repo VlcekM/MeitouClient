@@ -135,7 +135,7 @@ sealed class BuildingSync(GameHost host)
         if (host.ObjectSpace is not { } objects) return;
         _constructionLook.Clear();
         foreach (var site in snapshot.Buildings)
-            if (!site.Complete && !site.Destroyed) _constructionLook[site.Id] = ConstructionLook(site);
+            if (!site.Complete && !site.Destroyed && !site.Hibernated) _constructionLook[site.Id] = ConstructionLook(site);
         objects.Construction = _constructionLook.Count == 0 ? null : _constructionLook;
     }
 
@@ -246,8 +246,8 @@ sealed class BuildingSync(GameHost host)
         var navAdds = new List<BuildingPlacement>();
         foreach (var site in snapshot.Buildings)
         {
-            // One stowed in a carrier's closed space is drawn by the carrier's mod (docs/modding.md "Carriers").
-            if (site.Stowed)
+            // One hibernated off-map or stowed in a carrier's closed space stays out of the world overlays.
+            if (site.Hibernated || site.Stowed)
             {
                 if (host.Nav is not null && host.Nav.Runtime.Contains(site.Id))
                 {

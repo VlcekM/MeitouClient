@@ -126,7 +126,7 @@ public static class TownExit
         var centre = Flat(town.Position);
         foreach (var site in world.Buildings.All)
         {
-            if (site.Town != town.Number || site.Destroyed || site.Ruined) continue;
+            if (site.Town != town.Number || site.Destroyed || site.Hibernated || site.Ruined) continue;
             if (db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
 
             var at = Flat(site.Position);
@@ -278,7 +278,7 @@ public static class TownExit
         for (int i = 0; i < sites.Count; i++)
         {
             var site = sites[i];
-            if (site.Town == 0 || site.Destroyed || !IsPlayerGate(data.Db, site.Record)) continue;
+            if (site.Town == 0 || site.Destroyed || site.Hibernated || !IsPlayerGate(data.Db, site.Record)) continue;
 
             lists ??= [];
             if (!lists.TryGetValue(site.Town, out var list)) lists[site.Town] = list = [];
@@ -307,7 +307,7 @@ public static class TownExit
         for (int i = 0; i < gates.Length; i++)
         {
             var site = gates[i];
-            if (site.Destroyed) continue;
+            if (site.Destroyed || site.Hibernated) continue;
 
             float d = Vector3.DistanceSquared(site.Position, at);
             if (d < bestD) (best, bestD) = (site, d);

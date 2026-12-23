@@ -20,9 +20,9 @@ public static class SaveMapPatches
     static ReadOnlySpan<byte> Magic => "MMAP"u8;
 
     /// <summary>
-    /// The file format this code writes and reads.
+    /// The file format this code writes and reads: 1 (paint, biome, area) or 2 (adds clear patches and virtual zone origin).
     /// </summary>
-    const int Format = 1;
+    const int Format = 1, Format2 = 2;
 
     /// <summary>
     /// The most patches a file may hold for each map.
@@ -30,9 +30,10 @@ public static class SaveMapPatches
     public const int MaxPatches = SaveTerrainPatches.MaxPatches;
 
     /// <summary>
-    /// The maps in the file's order.
+    /// The maps in format 1 and format 2 file order.
     /// </summary>
-    static readonly MapKind[] Kinds = [MapKind.Paint, MapKind.Biome, MapKind.Area];
+    static readonly MapKind[] KindsV1 = [MapKind.Paint, MapKind.Biome, MapKind.Area];
+    static readonly MapKind[] KindsV2 = [MapKind.Paint, MapKind.Biome, MapKind.Area, MapKind.Clear];
 
     #region Writing
 
@@ -43,14 +44,22 @@ public static class SaveMapPatches
     {
         if (maps.IsEmpty) return null;
 
+        bool v2 = maps.HasOrigin || !maps.Clear.IsEmpty;
+        var kinds = v2 ? KindsV2 : KindsV1;
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic);
-        writer.Write(Format);
-        writer.Write(Kinds.Sum(k => maps[k].Count));
-        foreach (var kind in Kinds)
+        writer.Write(v2 ? Format2 : Format);
+        writer.Write(kinds.Sum(k => maps[k].Count));
+        foreach (var kind in kinds)
         {
             foreach (var patch in maps[kind].All) WritePatch(writer, patch);
+        }
+
+        if (v2)
+        {
+            writer.Write(maps.OriginZoneX);
+            writer.Write(maps.OriginZoneZ);
         }
 
         writer.Flush();
@@ -98,20 +107,34 @@ public static class SaveMapPatches
     static GroundMaps ReadFile(byte[] file)
     {
         if (file.Length < 12 || !file.AsSpan(0, 4).SequenceEqual(Magic)) throw new InvalidDataException("not a map patch file");
-        if (BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4)) != Format) throw new InvalidDataException("another format");
+        int format = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
+        if (format != Format && format != Format2) throw new InvalidDataException("another format");
 
+        var maxKind = format == Format2 ? MapKind.Clear : MapKind.Area;
+        int kindCount = format == Format2 ? KindsV2.Length : KindsV1.Length;
         using var reader = new BinaryReader(new MemoryStream(file, 8, file.Length - 8));
         int count = reader.ReadInt32();
-        if (count < 0 || count > MaxPatches * Kinds.Length) throw new InvalidDataException($"{count} patches");
+        if (count < 0 || count > MaxPatches * kindCount) throw new InvalidDataException($"{count} patches");
 
         var maps = GroundMaps.Empty;
         for (int k = 0; k < count; k++)
         {
-            var patch = ReadPatch(reader);
+            var patch = ReadPatch(reader, maxKind);
             var set = maps[patch.Kind].With(patch);
             if (set.Count > MaxPatches) throw new InvalidDataException($"more than {MaxPatches} {patch.Kind} patches");
 
             maps = maps.With(set);
+        }
+
+        if (format == Format2)
+        {
+            const int maxOriginZones = 1_000_000;
+            int ox = reader.ReadInt32(), oz = reader.ReadInt32();
+            if (Math.Abs((long)ox) > maxOriginZones || Math.Abs((long)oz) > maxOriginZones)
+                throw new InvalidDataException($"origin ({ox}, {oz}) out of bounds");
+            if (reader.BaseStream.Position != reader.BaseStream.Length)
+                throw new InvalidDataException("trailing bytes in map patch file");
+            maps = maps.WithOrigin(ox, oz);
         }
 
         return maps;
@@ -120,10 +143,10 @@ public static class SaveMapPatches
     /// <summary>
     /// One patch.
     /// </summary>
-    static MapPatch ReadPatch(BinaryReader reader)
+    static MapPatch ReadPatch(BinaryReader reader, MapKind maxKind)
     {
         byte kindByte = reader.ReadByte();
-        if (kindByte > (byte)MapKind.Area) throw new InvalidDataException($"map kind {kindByte}");
+        if (kindByte > (byte)maxKind) throw new InvalidDataException($"map kind {kindByte}");
 
         var kind = (MapKind)kindByte;
         string id = SavePatchParts.ReadText(reader, GridPatch.MaxIdBytes);

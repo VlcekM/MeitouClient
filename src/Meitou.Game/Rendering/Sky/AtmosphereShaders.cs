@@ -220,6 +220,7 @@ static class AtmosphereShaders
         // ---- the wet world (Meitou, docs/formats/weather.md "Wet world"; uWetWorld 1 with the row on) ----
         uniform float uWetClock;   // game seconds wrapping at 4096 (WeatherSurfaces.Seconds)
         uniform float uWetWorld;
+        uniform vec4 uWorldOrigin;   // xy virtual zone origin offset in world units (0, 0 in normal play)
         uniform vec4 uWetSplash[8];   // the last feet in the puddles: x, z, the wet clock at the step, the strength (0: none)
         {{WetNoiseFunctions}}
         // One size of drops standing on a surface: p a position that stays with the surface, in world units (1 = 10 cm); in each cell one drop at most, anywhere
@@ -400,6 +401,7 @@ static class AtmosphereShaders
         float wetPuddleOver(vec2 xz, vec3 level, float absorbance, float wet, float hollow, float pixel)
         {
             float even = smoothstep(0.975, 0.997, level.y);
+            xz += uWorldOrigin.xy;
             vec3 at = vec3(xz.x, 0.0, xz.y);
             return wetPuddleBase(xz, even, absorbance, wet, hollow) - 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel));
         }
@@ -424,7 +426,7 @@ static class AtmosphereShaders
             if (fine > 0.0)
             {
                 vec2 s = wetSteps(world.xz) * 0.5 * fine;
-                if (rain > 0.0) s += wetRings(world.xz) * 0.35 * rain * fine;
+                if (rain > 0.0) s += wetRings(world.xz + uWorldOrigin.xy) * 0.35 * rain * fine;
                 up = normalize(vec3(-s.x, 1.0, -s.y));
             }
             n = normalize(mix(n, up, smoothstep(0.0, 0.5, water)));   // level before it shines: a bumpy mirror along the edge outlined every puddle in white glints

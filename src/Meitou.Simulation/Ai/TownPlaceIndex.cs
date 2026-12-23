@@ -397,7 +397,7 @@ sealed class TownPlaceIndex(PopulationData data)
 
         foreach (var site in world.Buildings.All)
         {
-            if (!site.Complete || site.Destroyed) continue;
+            if (!site.Complete || site.Destroyed || site.Hibernated) continue;
             if (Construction.TownLookup.PlayerTownOf(world, site) is not { } town || !buckets.TryGetValue(town.Number, out var bucket)) continue;
 
             int fn = ai.FunctionOf(site.Record);

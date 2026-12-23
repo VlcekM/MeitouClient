@@ -210,10 +210,11 @@ public sealed partial class PopulationSystem
 
         var towns = new List<OutpostSpot>();
         foreach (var t in world.Buildings.Towns)
-            if (TownTwins.SiteOf(_data, t) < 0) towns.Add(new OutpostSpot(t.Number, t.Position, t.Radius, t.Owner));
+            if (TownTwins.SiteOf(_data, t) < 0 && !world.Buildings.IsTownHibernated(t.Number))
+                towns.Add(new OutpostSpot(t.Number, t.Position, t.Radius, t.Owner));
         OutpostSpot[] built = [.. towns];
         _sideTick = world.Tick;
-        return _side = new PlayerSide(built, _data.PlayerFactionsOf(world), TownZones(_data, built));
+        return _side = new PlayerSide(built, _data.PlayerFactionsOf(world), TownZones(_data, built, world.Maps.Patches));
     }
 
     /// <summary>

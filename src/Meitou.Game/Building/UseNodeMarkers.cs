@@ -245,7 +245,8 @@ sealed class UseNodeMarkers
     {
         foreach (var site in sites)
         {
-            if (site.Stowed || SameParent(site, ghost.Parent, floor) || OtherFloor(ghost, site) || passThrough?.Invoke(site.Record) == true)
+            if (site.Hibernated || site.Stowed || SameParent(site, ghost.Parent, floor) || OtherFloor(ghost, site)
+                || passThrough?.Invoke(site.Record) == true)
                 continue;
             if (host.Placement.Footprint(site.Record) is not { } footprint) continue;
             if (bottom > site.Position.Y + footprint.YMax || site.Position.Y + footprint.YMin > top) continue;

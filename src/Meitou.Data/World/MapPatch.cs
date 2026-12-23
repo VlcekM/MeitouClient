@@ -23,6 +23,12 @@ public enum MapKind
     /// <c>0xRRGGBB</c> (0 the unpainted area, where nothing spawns).
     /// </summary>
     Area,
+
+    /// <summary>
+    /// Boot-time static content suppression per zone (64 a side, 4608 units each): bitwise-OR flags across mods
+    /// (<see cref="MapPatch.ClearFeatures"/>, <see cref="MapPatch.ClearBuildings"/>, <see cref="MapPatch.ClearAll"/>).
+    /// </summary>
+    Clear,
 }
 
 /// <summary>
@@ -36,6 +42,26 @@ public sealed class MapPatch : GridPatch
     /// The most bytes a biome patch's BIOMES record id may take as UTF-8 (matched by <see cref="Save.SaveMapPatches"/>).
     /// </summary>
     public const int MaxBiomeBytes = 1024;
+
+    /// <summary>
+    /// <see cref="MapKind.Clear"/> flags: nothing cleared.
+    /// </summary>
+    public const uint ClearNone = 0;
+
+    /// <summary>
+    /// <see cref="MapKind.Clear"/> flag: suppress <c>features.dat</c> map features (visuals, floors, navmesh geometry) in the zone.
+    /// </summary>
+    public const uint ClearFeatures = 1;
+
+    /// <summary>
+    /// <see cref="MapKind.Clear"/> flag: suppress boot-time <c>leveldata</c> buildings, distant towns, town residents and unloaded saved platoons.
+    /// </summary>
+    public const uint ClearBuildings = 2;
+
+    /// <summary>
+    /// <see cref="MapKind.Clear"/> flags: suppress both map features and boot-time buildings/towns.
+    /// </summary>
+    public const uint ClearAll = ClearFeatures | ClearBuildings;
 
     /// <summary>
     /// The samples, row-major.
@@ -82,6 +108,7 @@ public sealed class MapPatch : GridPatch
         MapKind.Paint => 8192,
         MapKind.Biome => 1024,
         MapKind.Area => 64,
+        MapKind.Clear => 64,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -163,6 +190,7 @@ public sealed class MapPatch : GridPatch
         {
             MapKind.Biome => 0xFF,
             MapKind.Area => 0xFFFFFF,
+            MapKind.Clear => ClearAll,
             _ => uint.MaxValue,
         };
         if (max == uint.MaxValue) return;
@@ -210,6 +238,11 @@ public sealed class MapPatches
     static readonly MapPatches NoArea = new(MapKind.Area, GridPatchList<MapPatch>.Empty);
 
     /// <summary>
+    /// No static-content clear patches.
+    /// </summary>
+    static readonly MapPatches NoClear = new(MapKind.Clear, GridPatchList<MapPatch>.Empty);
+
+    /// <summary>
     /// The patches, oldest first.
     /// </summary>
     readonly GridPatchList<MapPatch> _list;
@@ -227,6 +260,7 @@ public sealed class MapPatches
         MapKind.Paint => NoPaint,
         MapKind.Biome => NoBiome,
         MapKind.Area => NoArea,
+        MapKind.Clear => NoClear,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -361,6 +395,31 @@ public sealed record GroundMaps(MapPatches Paint, MapPatches Biome, MapPatches A
         new(MapPatches.Empty(MapKind.Paint), MapPatches.Empty(MapKind.Biome), MapPatches.Empty(MapKind.Area));
 
     /// <summary>
+    /// Per-zone static-content suppression patches (<see cref="MapKind.Clear"/>).
+    /// </summary>
+    public MapPatches Clear { get; init; } = MapPatches.Empty(MapKind.Clear);
+
+    /// <summary>
+    /// Virtual zone origin offset in whole zones along X (0 in normal play).
+    /// </summary>
+    public int OriginZoneX { get; init; }
+
+    /// <summary>
+    /// Virtual zone origin offset in whole zones along Z (0 in normal play).
+    /// </summary>
+    public int OriginZoneZ { get; init; }
+
+    /// <summary>
+    /// Whether a nonzero virtual zone origin offset is active.
+    /// </summary>
+    public bool HasOrigin => OriginZoneX != 0 || OriginZoneZ != 0;
+
+    /// <summary>
+    /// Virtual zone origin offset in world units.
+    /// </summary>
+    public (float X, float Z) OriginWorld => (OriginZoneX * WorldLayout.ZoneSize, OriginZoneZ * WorldLayout.ZoneSize);
+
+    /// <summary>
     /// The patches of <paramref name="kind"/>'s map.
     /// </summary>
     public MapPatches this[MapKind kind] => kind switch
@@ -368,13 +427,14 @@ public sealed record GroundMaps(MapPatches Paint, MapPatches Biome, MapPatches A
         MapKind.Paint => Paint,
         MapKind.Biome => Biome,
         MapKind.Area => Area,
+        MapKind.Clear => Clear,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     /// <summary>
-    /// Whether no map has a patch.
+    /// Whether no map has a patch and the virtual zone origin is (0, 0).
     /// </summary>
-    public bool IsEmpty => Paint.IsEmpty && Biome.IsEmpty && Area.IsEmpty;
+    public bool IsEmpty => Paint.IsEmpty && Biome.IsEmpty && Area.IsEmpty && Clear.IsEmpty && !HasOrigin;
 
     /// <summary>
     /// These maps with <paramref name="patches"/> in place of their kind's.
@@ -383,6 +443,39 @@ public sealed record GroundMaps(MapPatches Paint, MapPatches Biome, MapPatches A
     {
         MapKind.Paint => this with { Paint = patches },
         MapKind.Biome => this with { Biome = patches },
-        _ => this with { Area = patches },
+        MapKind.Area => this with { Area = patches },
+        _ => this with { Clear = patches },
     };
+
+    /// <summary>
+    /// These maps with virtual zone origin (<paramref name="zoneX"/>, <paramref name="zoneZ"/>).
+    /// </summary>
+    public GroundMaps WithOrigin(int zoneX, int zoneZ) =>
+        OriginZoneX == zoneX && OriginZoneZ == zoneZ ? this : this with { OriginZoneX = zoneX, OriginZoneZ = zoneZ };
+
+    /// <summary>
+    /// Bitwise-OR of all active <see cref="MapKind.Clear"/> flags covering zone (<paramref name="column"/>, <paramref name="row"/>).
+    /// </summary>
+    public uint ClearAt(int column, int row)
+    {
+        if (Clear.IsEmpty || !Clear.Touches(column, row, column + 1, row + 1)) return MapPatch.ClearNone;
+
+        uint flags = MapPatch.ClearNone;
+        foreach (var patch in Clear.All)
+        {
+            if (patch.TryGet(column, row, out uint value)) flags |= value;
+        }
+
+        return flags;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="zone"/> has <see cref="MapPatch.ClearFeatures"/> set by any active patch.
+    /// </summary>
+    public bool ClearsFeatures(ZoneCoordinate zone) => (ClearAt(zone.X, zone.Y) & MapPatch.ClearFeatures) != 0;
+
+    /// <summary>
+    /// Whether <paramref name="zone"/> has <see cref="MapPatch.ClearBuildings"/> set by any active patch.
+    /// </summary>
+    public bool ClearsBuildings(ZoneCoordinate zone) => (ClearAt(zone.X, zone.Y) & MapPatch.ClearBuildings) != 0;
 }

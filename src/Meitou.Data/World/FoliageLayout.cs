@@ -25,7 +25,18 @@ public readonly record struct FoliageInstance(FoliageMesh Mesh, FoliageLayer Lay
 /// <summary>
 /// A grass layer of a zone: its grass types and the zone's 129² coverage map (0..255, row = +Z) they grow by.
 /// </summary>
-public sealed record FoliageGrassPatch(FoliageLayer Layer, FoliageGrass Grass, int Channel, byte[] Density, float X0, float Z0, float X1, float Z1);
+public sealed record FoliageGrassPatch(FoliageLayer Layer, FoliageGrass Grass, int Channel, byte[] Density, float X0, float Z0, float X1, float Z1)
+{
+    /// <summary>
+    /// Virtual world-unit origin offset added when seeding grass blades; 0 in normal play.
+    /// </summary>
+    public float OriginX { get; init; }
+
+    /// <summary>
+    /// See <see cref="OriginX"/>.
+    /// </summary>
+    public float OriginZ { get; init; }
+}
 
 /// <summary>
 /// Everything the foliage system puts into one zone.
@@ -110,6 +121,14 @@ public sealed class FoliageZoneInput
     /// Water surface height for <c>floating</c> meshes.
     /// </summary>
     public float WaterHeight { get; init; } = WorldWater.Height;
+    /// <summary>
+    /// Virtual world-unit origin offset added when seeding foliage placement and noise; 0 in normal play.
+    /// </summary>
+    public float OriginX { get; init; }
+    /// <summary>
+    /// See <see cref="OriginX"/>.
+    /// </summary>
+    public float OriginZ { get; init; }
 }
 
 /// <summary>
@@ -211,7 +230,7 @@ public static class FoliageLayout
                 continue;
             }
             if (layer.Meshes.Count == 0) continue;
-            rng.Seed(FoliageRandom.LayerSeed(layer.StringId, x0, z0));
+            rng.Seed(FoliageRandom.LayerSeed(layer.StringId, x0 + input.OriginX, z0 + input.OriginZ));
             var ctx = new Context(input, zone, layer, rng, x0, z0, x1, z1);
             foreach (var (mesh, count) in layer.Meshes) PlaceMesh(ctx, mesh, count, filter);
         }
@@ -312,7 +331,8 @@ public static class FoliageLayout
             float qScale = Quantise(scale, MinScale, MaxScale);
             float qYaw = (byte)(long)(yaw / 360 * 255) * (360f / 255);
             var position = new Vector3(LoaderSnap(p.X, c.X0), y, LoaderSnap(p.Y, c.Z0));
-            c.Zone.Instances.Add(new FoliageInstance(mesh, c.Layer, position, qScale, qYaw, Orientation(mesh, input.Ground, position, qYaw)));
+            var orientation = Orientation(mesh, input.Ground, position, qYaw, input.OriginX, input.OriginZ);
+            c.Zone.Instances.Add(new FoliageInstance(mesh, c.Layer, position, qScale, qYaw, orientation));
             if (mesh.BuildingType is not null) c.Zone.Resources++;
             if (mesh.Sound is { } sound) AddEmitter(c.Zone, mesh, sound, new Vector3(p.X, y, p.Y));
         }
@@ -371,7 +391,14 @@ public static class FoliageLayout
     /// A tree's orientation when its page is built: yaw about +Y; <c>slope align</c> turns its up axis onto the terrain normal;
     /// otherwise, unless <c>keep upright</c>, a random axis and angle from the C runtime's <c>rand()</c> seeded by the position.
     /// </summary>
-    public static Quaternion Orientation(FoliageMesh mesh, FoliageGround ground, Vector3 position, float yawDegrees)
+    public static Quaternion Orientation(FoliageMesh mesh, FoliageGround ground, Vector3 position, float yawDegrees) =>
+        Orientation(mesh, ground, position, yawDegrees, 0, 0);
+
+    /// <summary>
+    /// See <see cref="Orientation(FoliageMesh, FoliageGround, Vector3, float)"/>, adding (<paramref name="originX"/>, <paramref name="originZ"/>)
+    /// when seeding the random axis so a virtual origin wrap keeps identical orientations.
+    /// </summary>
+    public static Quaternion Orientation(FoliageMesh mesh, FoliageGround ground, Vector3 position, float yawDegrees, float originX, float originZ)
     {
         var q = SimRotation.AroundAxis(Vector3.UnitY, yawDegrees * MathF.PI / 180);
         if (mesh.SlopeAlign)
@@ -381,7 +408,7 @@ public static class FoliageLayout
             return SimRotation.RotationTo(up, n) * q;
         }
         if (mesh.KeepUpright) return q;
-        float noise = (float)FoliageNoise.Value((int)position.X, (int)position.Z);
+        float noise = (float)FoliageNoise.Value((int)(position.X + originX), (int)(position.Z + originZ));
         var rand = new BuildingRandom((uint)(long)(noise * 1000000f));
         int r1 = rand.Next(), r2 = rand.Next(), r3 = rand.Next();
         var axis = Vector3.Normalize(new Vector3(r3, r2, r1) + new Vector3(1e-9f));
@@ -425,6 +452,10 @@ public static class FoliageLayout
                 density[j * FoliageGround.Size + i] = o.Get(c, pi, pj);
             }
         float x0 = input.Ground.X0, z0 = input.Ground.Z0;
-        return new FoliageGrassPatch(layer, grass, channel, density, x0, z0, x0 + WorldLayout.ZoneSize, z0 + WorldLayout.ZoneSize);
+        return new FoliageGrassPatch(layer, grass, channel, density, x0, z0, x0 + WorldLayout.ZoneSize, z0 + WorldLayout.ZoneSize)
+        {
+            OriginX = input.OriginX,
+            OriginZ = input.OriginZ,
+        };
     }
 }

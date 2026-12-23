@@ -1375,6 +1375,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         ReleaseUnusedTargets();
         (_previousRotation, _previousEye, _previousRest, _previousFov, _previousAspect, _previousValid) =
             (_viewRotation, _eyeNow, _eyeRestNow, _fovNow, _aspectNow, Temporal);
+        var maps = Data.World.TerrainEditLayer.Shared.Maps;
+        (_previousOriginX, _previousOriginZ) = (maps.OriginZoneX, maps.OriginZoneZ);
     }
 
     /// <summary>
@@ -1720,6 +1722,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     Vector3 _eyeNow, _previousEye;
     /// <summary>
+    /// Virtual zone origin when <see cref="_previousEye"/> was captured (0, 0 in normal play).
+    /// </summary>
+    int _previousOriginX, _previousOriginZ;
+    /// <summary>
     /// What the float eyes leave out of the eye the scene is drawn from (WorldCamera.EyeResidual) this frame and last.
     /// </summary>
     Vector3 _eyeRestNow, _previousRest;
@@ -1809,6 +1815,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public void SetCamera(Vector3 eye, Matrix4x4 view, float fieldOfView, float aspectRatio, Vector3 eyeResidual = default)
     {
+        if (_previousValid)
+        {
+            var maps = Data.World.TerrainEditLayer.Shared.Maps;
+            int dvx = maps.OriginZoneX - _previousOriginX, dvz = maps.OriginZoneZ - _previousOriginZ;
+            if (dvx != 0 || dvz != 0)
+            {
+                _previousEye += new Vector3(-dvx * Data.World.WorldLayout.ZoneSize, 0f, -dvz * Data.World.WorldLayout.ZoneSize);
+                (_previousOriginX, _previousOriginZ) = (maps.OriginZoneX, maps.OriginZoneZ);
+            }
+        }
         _eyeNow = eye;
         _eyeRestNow = eyeResidual;
         _viewRotation = view with { M41 = 0, M42 = 0, M43 = 0 };

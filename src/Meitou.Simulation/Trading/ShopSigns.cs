@@ -188,7 +188,7 @@ internal sealed class ShopSigns
     {
         if (world.Buildings.Find(building) is { } site)
         {
-            if (!site.Complete || site.Destroyed || data.Db.Find(site.Record) is not { } record) return null;
+            if (!site.Complete || site.Destroyed || site.Hibernated || data.Db.Find(site.Record) is not { } record) return null;
 
             return new(record, site.Position, site.Rotation, site.LevelPlacement?.ExteriorLayout ?? "");
         }
