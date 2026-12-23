@@ -1151,7 +1151,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   the limit like any other squad. A nest's squads are bounded by its pool.
   A kept squad holds the town it is in and the hour it came in (`TownStay`, saved as `currenttown` / `towntime`), so a trader's stay of
   5 to 8 hours runs on while it is away, as in the original, whose platoon keeps its blackboard across the unload (`FUN_1407ee2d0`,
-  `FUN_1407ef4b0`, `FUN_1407ebdf0`, **Verified**).
+  `FUN_1407ef4b0`, `FUN_1407ebdf0`, **Verified**). So does a travelling platoon that is kept (`KeepRoamers`, a campaign's, a persistent one), until
+  its stand-in is out of that town (`PopulationSystem.LeftTown`, engine choice: the original does not keep a roaming one): a raid squad left in an
+  outpost goes on patrol 8 hours after it came in, however often the outpost unloads (#3450).
 - **Towns keep their schedule** (`ResidentSchedule`). Meitou: a town squad that comes back after at least an hour unloaded (`ScheduleAfterHours`) is
   marked `Squad.Resume`; each member's first think picks where its plan's walk ends (its bed at night, the counter, its node, seat or gun; a ring of 4 by member index, walkable only), the serial step moves it there (Movement would overwrite a move from the parallel think) and
   the act-out goes on from there, so the town looks as if it had lived through the time; nothing runs while it is unloaded. Faithful (the

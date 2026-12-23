@@ -5462,11 +5462,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             platoon.SavedTown = null;
         }
 
-        // Likewise the stay a wild platoon left the world with.
-        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { Stay: { } kept } wild)
+        // Likewise the stay a wild or travelling platoon left the world with.
+        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { Stay: { } kept } away)
         {
             (squad.Ai.InTown, squad.Ai.InTownSince) = kept;
-            wild.Stay = null;
+            away.Stay = null;
         }
 
         if (squad.SavedAi is { } saved)
