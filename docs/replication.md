@@ -315,7 +315,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `ContainerSections` | Seat | `ContainerSections.Published(world, seat)`: the sections of the containers the seat shows | neutral empty |
 | `Research` | Faction | `ProductionSystem.ResearchView(world, faction)` | the cost counts use the benches near the camera focus the simulation keeps (seat 0's on a server too) |
 | `CraftStations` | Faction | crafting machines of the faction, its allies and [public use](simulation.md#public-use) sites |  |
-| `Crafts` | Faction | bench options unlocked by the faction's research |  |
+| `Crafts` | Faction | options of the stations in `CraftStations`, unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
 | `Epoch` | Public | `World.Epoch`: a counter of the worlds the process made | another value after a new game or a load |
 | `Clock` | Public | `ClockView`: the world's `GameHours` and tick length with the host's `ClockMode` (speed, last speed, requested pause, loading hold, speed buttons, sunrise, sunset, days a year, and `TickMs`: the host's smoothed world tick time, rounded to 0.5 ms, which F11 shows first); `ToGameClock()` and `ToSimulationClock()` make a replica session's clocks | `World.ClockMode` is an input like `GameHours` (not hashed or saved) that `WorldSession` sets with each tick and each paused step (the paused step publishes again when it changes). Made each publish; a world with no host clock shows 1x running |

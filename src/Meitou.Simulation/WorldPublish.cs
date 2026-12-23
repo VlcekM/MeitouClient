@@ -568,6 +568,7 @@ public sealed partial class World
     {
         var population = SystemOf<PopulationSystem>()?.Data;
         var (standings, standingsRevision) = FactionViews.StandingsOf(faction, population?.Relations);
+        var craftStations = _production?.CraftStationsView(this, faction) ?? [];
 
         return new WorldSnapshot(Tick, [])
         {
@@ -582,8 +583,8 @@ public sealed partial class World
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
-            CraftStations = _production?.CraftStationsView(this, faction) ?? [],
-            Crafts = _production?.CraftsView(this, faction) ?? Snapshot.Crafts,
+            CraftStations = craftStations,
+            Crafts = _production?.CraftsView(this, faction, craftStations) ?? Snapshot.Crafts,
             Standings = standings,
             StandingsRevision = standingsRevision,
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),

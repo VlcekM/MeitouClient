@@ -5,9 +5,10 @@ namespace Meitou.Simulation.Production;
 
 /// <summary>
 /// The benches' craft options as the host shows them (<see cref="ProductionSystem.CraftsView"/>, docs/simulation.md "Snapshots"): one option list
-/// per bench record, shared by every bench of that record and kept until research unlocks change; the site map is made again only when the benches
-/// or the unlocks changed. Exact: an option reads only its bench record (its options, tech level and inputs), the static game data and the unlocks.
-/// One cache per human faction: the unlocks are its research's.
+/// per bench record, shared by every bench of that record and kept until research unlocks change; the site map holds the stations the faction lists
+/// (<see cref="CraftStationViews"/>) and is made again only when those or the unlocks changed, so a bench of another town or clan costs nothing.
+/// Exact: an option reads only its bench record (its options, tech level and inputs), the static game data and the unlocks. One cache per human
+/// faction: the unlocks are its research's.
 /// </summary>
 sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList<CraftOptionView>> build)
 {
@@ -23,15 +24,16 @@ sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList
     int _shownRevision;
 
     /// <summary>
-    /// The crafting machines <see cref="_published"/> was made from, in the registry's order. A machine's site, record and bench state are fixed when
+    /// The crafting machines <see cref="_published"/> was made from, in the stations' order. A machine's site, record and bench state are fixed when
     /// it is made, so a bench added, dropped or replaced (an upgrade to another record) shows as a different machine here.
     /// </summary>
-    Machine[] _benches = [];
+    Machine?[] _benches = [];
 
     /// <summary>
-    /// The registry and structural revision last checked against the crafting benches. Other machines can change without altering the site map.
+    /// The stations, registry and structural revision last checked against <see cref="_benches"/>. Other machines can change without altering the
+    /// site map.
     /// </summary>
-    (MachineRegistry? Registry, long Revision) _checked;
+    (IReadOnlyList<CraftStationView>? Stations, MachineRegistry? Registry, long Revision) _checked;
 
     /// <summary>
     /// The unlocked crafts the option lists were made with. Research replaces the set whenever its unlocks change (<c>ResearchState.Refresh</c>: a
@@ -46,21 +48,22 @@ sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList
     readonly Dictionary<MachineData, IReadOnlyList<CraftOptionView>> _lists = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Every crafting bench's options by site (an empty list for a bench record without crafts).
+    /// The options of each of <paramref name="stations"/> by site (an empty list for a bench record without crafts).
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> Of(World world, ResearchState research)
+    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> Of(World world, ResearchState research, IReadOnlyList<CraftStationView> stations)
     {
         Sync(research);
-        var current = (world.Machines, world.Machines.Revision);
-        if (_published is not null && (_checked == current || SameBenches(world)))
+        var current = (stations, world.Machines, world.Machines.Revision);
+        if (_published is not null && (_checked == current || SameBenches(world, stations)))
         {
             _checked = current;
             return _published;
         }
 
-        _benches = [.. world.Machines.All.Where(m => m.Craft is not null)];
-        var map = new Dictionary<string, IReadOnlyList<CraftOptionView>>(StringComparer.Ordinal);
-        foreach (var m in _benches) map[m.Site] = ListOf(world, research, m);
+        _benches = [.. stations.Select(s => world.Machines.Find(s.Site))];
+        var map = new Dictionary<string, IReadOnlyList<CraftOptionView>>(_benches.Length, StringComparer.Ordinal);
+        foreach (var m in _benches)
+            if (m is not null) map[m.Site] = ListOf(world, research, m);
 
         _checked = current;
         return _published = map;
@@ -90,19 +93,16 @@ sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList
     }
 
     /// <summary>
-    /// Whether the registry's crafting machines are still <see cref="_benches"/>, the same machines in the same order.
+    /// Whether the machines of <paramref name="stations"/> are still <see cref="_benches"/>, the same machines in the same order.
     /// </summary>
-    bool SameBenches(World world)
+    bool SameBenches(World world, IReadOnlyList<CraftStationView> stations)
     {
-        int k = 0;
-        foreach (var m in world.Machines.All)
-        {
-            if (m.Craft is null) continue;
-            if (k == _benches.Length || !ReferenceEquals(m, _benches[k])) return false;
-            k++;
-        }
+        if (stations.Count != _benches.Length) return false;
 
-        return k == _benches.Length;
+        for (int i = 0; i < _benches.Length; i++)
+            if (!ReferenceEquals(world.Machines.Find(stations[i].Site), _benches[i])) return false;
+
+        return true;
     }
 
     /// <summary>
