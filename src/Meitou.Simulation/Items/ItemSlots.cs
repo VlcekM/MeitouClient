@@ -316,6 +316,7 @@ public sealed class ItemSlots
             {
                 int claimedOwner = itemOwner >= 0 ? itemOwner : world.GroundItems.Find(found)?.OwnedBy ?? -1;
                 world.GroundItems.Claim(found, slot.Id, claimedOwner);
+                loose.RemoveAll(g => g.Id == found);   // the list's record still shows it in no slot
                 slot.Item = found;
                 slot.OwnerPending = claimedOwner < 0 && !string.IsNullOrEmpty(world.Fixtures.ResidentsTemplate(b));
             }

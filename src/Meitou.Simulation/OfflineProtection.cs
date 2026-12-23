@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation;
@@ -36,6 +37,11 @@ sealed class OfflineProtection
     readonly List<int> _slots = [];
 
     /// <summary>
+    /// The slots suspended in the tick before (<see cref="Changes"/>).
+    /// </summary>
+    readonly List<int> _before = [];
+
+    /// <summary>
     /// Whether to suspend offline characters and bases.
     /// </summary>
     bool _freeze;
@@ -54,6 +60,12 @@ sealed class OfflineProtection
     /// How many characters the last <see cref="Begin"/> left out of its tick (a host's figure).
     /// </summary>
     public int Suspended { get; private set; }
+
+    /// <summary>
+    /// How many times other characters were suspended than in the tick before: a pass waiting for a character to be in the world runs again when this
+    /// has changed, as at a spawn (<see cref="CharacterTable.Spawns"/>).
+    /// </summary>
+    internal long Changes { get; private set; }
 
     /// <summary>
     /// Whether the owner and its property are suspended.
@@ -117,6 +129,19 @@ sealed class OfflineProtection
             Suspend(world.Characters, world.TickSeconds);
 
         Suspended = _slots.Count;
+        CountChange();
+    }
+
+    /// <summary>
+    /// Counts this tick into <see cref="Changes"/> when it suspends other slots than the last one.
+    /// </summary>
+    void CountChange()
+    {
+        if (CollectionsMarshal.AsSpan(_slots).SequenceEqual(CollectionsMarshal.AsSpan(_before))) return;
+
+        Changes++;
+        _before.Clear();
+        _before.AddRange(_slots);
     }
 
     /// <summary>

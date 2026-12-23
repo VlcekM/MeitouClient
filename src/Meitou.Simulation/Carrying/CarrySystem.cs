@@ -1255,9 +1255,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The <see cref="CharacterTable.Spawns"/> at the last <see cref="RestoreSavedLinks"/>: a link opens and its partner arrives only with a spawn.
+    /// The <see cref="CharacterTable.Spawns"/> and <see cref="OfflineProtection.Changes"/> at the last <see cref="RestoreSavedLinks"/>: a link opens
+    /// and its partner arrives only with a spawn or with a player who comes back.
     /// </summary>
-    long _savedLinksCheckedSpawns = -1;
+    (long Spawns, long Offline) _savedLinksChecked = (-1, -1);
 
     /// <summary>
     /// The characters whose saved carry link waited for its partner at the last <see cref="RestoreSavedLinks"/>, with their slots.
@@ -1274,7 +1275,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void RestoreSavedLinks(World world)
     {
         var table = world.Characters;
-        if (_savedLinksCheckedSpawns == table.Spawns)
+        var arrivals = (table.Spawns, world.Offline.Changes);
+        if (_savedLinksChecked == arrivals)
         {
             DropCarriedLinks(table);
             return;
@@ -1317,11 +1319,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             Relink(world, carrier, body);
         }
 
-        _savedLinksCheckedSpawns = table.Spawns;
+        _savedLinksChecked = arrivals;
     }
 
     /// <summary>
-    /// The look between spawns, when no waiting partner can have arrived: only the bodies carried meanwhile lose their link.
+    /// The look between arrivals, when no waiting partner can have arrived: only the bodies carried meanwhile lose their link.
     /// </summary>
     void DropCarriedLinks(CharacterTable table)
     {

@@ -365,13 +365,14 @@ sealed class HeadlessGameLoop(GameHost host)
 
     /// <summary>
     /// The seconds from this frame's start to the next one's. A dedicated server wakes for its next step's deadline: a frame after a long one then
-    /// makes up the time it lost, where a full limiter interval would add a sleep to it. An explicit frame cap still wins.
+    /// makes up the time it lost, where a full limiter interval would add a sleep to it. An explicit frame cap still wins. Under a load's cover
+    /// no step falls due.
     /// </summary>
     double FramePeriod()
     {
         double period = 1.0 / _fpsLimit;
         var clock = host.Session.Simulation;
-        if (_workload is null || clock.IsPaused || host.GameOptions.FpsLimit is not null) return period;
+        if (_workload is null || host.Transitions.Covered || clock.IsPaused || host.GameOptions.FpsLimit is not null) return period;
 
         return Math.Min(period, (1 - clock.Alpha) * clock.TickSeconds / clock.Speed);
     }

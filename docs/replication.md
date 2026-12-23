@@ -1382,9 +1382,10 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
 - **NPC movement** (`NpcMotion`). A [busy server](simulation.md#server-scaling) steps an NPC every few ticks and sends do not line up with the steps, so the
   positions stand still and leap by turns. The drawn position follows them at the mean speed of the last steps, about half a step behind and never past the
   server's position, and `ReplicaAnimations` takes the walking speed from the drawn movement. Players, downed or carried characters and special poses are shown
-  where the server has them; an NPC that starts fighting catches up within a few ticks. A step over 20 ticks after the last starts a new walk, one over
-  150 units is a teleport; a pause, a backwards jump or a world change clears the history. **Observed** (both classes fed an NPC walking at 60 units/s, stepped every
-  3 to 15 ticks, sends 2 or 3 ticks apart): drawn speed 60 with a standard deviation of 3 to 4, against 26 to 84 when each step was spread over the gap before it.
+  where the server has them; an NPC that starts fighting catches up within a few ticks. A step over 20 ticks after the last starts a new walk, its
+  first step drawn at a run at most; one over 150 units is a teleport; a pause, a backwards jump or a world change clears the history.
+  **Observed** (both classes fed an NPC walking at 60 units/s, stepped every 3 to 15 ticks, sends 2 or 3 ticks apart): drawn speed 60 with a standard
+  deviation of 3 to 4, against 26 to 84 when each step was spread over the gap before it.
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 16 frames (`ReplicaConnection.Recent`) and slews the shown tick towards `Delay` behind the newest (bounded playback adjustment of `-20%` to `+25%`, snapping past 0.5 s) instead of freezing or jumping when the buffer depth changes. The timeline holds an
   anchor at the fastest arrivals, following earlier frames at once and later ones by 5% of their lateness. The shown tick never goes backwards or past the newest tick.
   `ReplicaRate` fits arrival time against tick number over at least one second and four intervals. Correcting anchor drift leaves that measurement intact.

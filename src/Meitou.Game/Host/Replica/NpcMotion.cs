@@ -26,6 +26,12 @@ sealed class NpcMotion
     const int FirstStep = 3;
 
     /// <summary>
+    /// The speed the first step of a walk is taken to be made at, at most, in units per game second: a run. A long first step then covers the ticks a
+    /// run needs, as an NPC stepped rarely would otherwise dash over it and stand until the next.
+    /// </summary>
+    const float FirstSpeed = 120;
+
+    /// <summary>
     /// The longest distance of one step that is walked; a longer one is a teleport and shown at once.
     /// </summary>
     const float LongestWalk = 150;
@@ -80,7 +86,7 @@ sealed class NpcMotion
         public float Gap;
 
         /// <summary>
-        /// Whether the NPC is shown where the server has it, but for what is left to catch up.
+        /// Whether the NPC is shown where the server has it, but for what is left to catch up (a fight, a teleport).
         /// </summary>
         public bool Released;
 
@@ -99,6 +105,11 @@ sealed class NpcMotion
     /// The ticks the shown frame starts and ends at (-1: none yet).
     /// </summary>
     long _from = -1, _to = -1;
+
+    /// <summary>
+    /// The length of the shown frame's ticks in game seconds.
+    /// </summary>
+    float _tickSeconds;
 
     /// <summary>
     /// The frame's number: a track with another one after a frame is dropped.
@@ -121,7 +132,7 @@ sealed class NpcMotion
     {
         if (current.Tick < _to || current.Clock.IsPaused) _tracks.Clear();
 
-        (_from, _to) = (_to, current.Tick);
+        (_from, _to, _tickSeconds) = (_to, current.Tick, current.Clock.TickSeconds);
         _frame++;
         foreach (var c in current.Characters)
         {
@@ -165,7 +176,7 @@ sealed class NpcMotion
         if (step.LengthSquared() > LongestWalk * LongestWalk)
         {
             var before = track.Position;
-            track = StandAt(c.Position) with { Before = before, From = before };
+            track = StandAt(c.Position) with { Before = before, From = before, Released = true };
             return;
         }
 
@@ -192,7 +203,7 @@ sealed class NpcMotion
         track.Changed = _to;
         if (gap > LongestStep)
         {
-            gap = Math.Max(ticks, FirstStep);
+            gap = Math.Clamp(distance / (FirstSpeed * _tickSeconds), Math.Max(ticks, FirstStep), LongestStep);
             (track.Distance, track.Ticks, track.Gap) = (0, 0, 0);
         }
 
