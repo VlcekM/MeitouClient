@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
@@ -2539,7 +2540,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The research facts of each record, by record id (null: not research); derived from the data.
     /// </summary>
-    readonly Dictionary<string, ResearchData?> _researchData = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, ResearchData?> _researchData = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Every research record's facts (built on first use).
@@ -2593,13 +2594,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The research facts of the record <paramref name="id"/> (null: not research), cached.
     /// </summary>
-    ResearchData? Research(string id)
-    {
-        if (!_researchData.TryGetValue(id, out var data))
-            _researchData[id] = data = _db.Find(id) is { Type: FcsRecordType.Research } r ? ResearchData.From(r) : null;
-
-        return data;
-    }
+    ResearchData? Research(string id) =>
+        _researchData.GetOrAdd(id, static (id, db) => db.Find(id) is { Type: FcsRecordType.Research } r ? ResearchData.From(r) : null, _db);
 
     /// <summary>
     /// Applies a research queue drop between two entries still in the queue.
@@ -2933,7 +2929,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Pre-warms shared batch caches and pre-sizes per-faction view caches up to <paramref name="maxOrdinal"/> on the tick thread so parallel
     /// <see cref="World.CachedFactionViewsOf"/> workers touch only their own faction ordinal slot.
     /// </summary>
-    internal void PrepareFactionViewBatch(World world, int maxOrdinal)
+    internal void PrepareFactionViewBatch(World world, IReadOnlyList<PlayerFaction> factions, int maxOrdinal)
     {
         EnsureResearchBatch(world);
         CraftStations.PrepareBatch(world, maxOrdinal);
@@ -2942,22 +2938,31 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         while (_heldOutposts.Count <= maxOrdinal) _heldOutposts.Add(new HeldOutpostViews());
         while (_ownedTowns.Count <= maxOrdinal) _ownedTowns.Add(new OwnedTownViews());
 
-        bool anyNeedsOutposts = false;
+        PrepareOutposts(world, maxOrdinal);
+        for (int i = 0; i < factions.Count; i++) PrepareUnframedPower(world, factions[i]);
+    }
+
+    /// <summary>
+    /// Makes the shared outpost list (<see cref="OutpostView"/>) when a faction up to <paramref name="maxOrdinal"/> holds a house in another's
+    /// outpost or looks for one now, and the plots' outposts for the looks that are due.
+    /// </summary>
+    void PrepareOutposts(World world, int maxOrdinal)
+    {
+        bool look = false;
+        bool held = false;
         for (int i = 0; i <= maxOrdinal; i++)
         {
-            if (_heldOutposts[i].NeedsLook(world))
-            {
-                anyNeedsOutposts = true;
-                break;
-            }
+            look |= _heldOutposts[i].NeedsLook(world);
+            held |= _heldOutposts[i].HoldsAny;
         }
 
-        if (anyNeedsOutposts && !world.ViewBatch.Holds(_plotOutpostsBatch))
+        if (look && !world.ViewBatch.Holds(_plotOutpostsBatch))
         {
             _plotOutpostsBatch = world.ViewBatch.Current;
             TownLookup.CollectPlotOutposts(world, _plotOutposts);
-            _ = OutpostView(world);
         }
+
+        if (look || held) _ = OutpostView(world);
     }
 
     /// <summary>

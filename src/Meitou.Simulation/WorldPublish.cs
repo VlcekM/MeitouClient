@@ -803,7 +803,7 @@ public sealed partial class World
         if (maxOrdinal < 0) return;
 
         var population = SystemOf<PopulationSystem>()?.Data;
-        _production?.PrepareFactionViewBatch(this, maxOrdinal);
+        _production?.PrepareFactionViewBatch(this, factions, maxOrdinal);
         MarketViews.PrepareBatch(this, population);
     }
 
