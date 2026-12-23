@@ -903,10 +903,11 @@ public sealed partial class World
         {
             for (int i = 0; i < members.Length; i++)
             {
-                if (!Characters.TryResolveNext(members[i], out int slot) || Characters.Cold(slot)?.JoinedWith is not { } key) continue;
+                if (!Characters.TryResolveNext(members[i], out int slot) || Characters.Cold(slot) is not { } cold) continue;
+                if (Factions.Clans.ClaimOf(faction, cold) is not { } key) continue;
 
                 joined ??= new int[members.Length];
-                joined[i] = Players.Seats.FirstOrDefault(s => s.Faction == faction && s.MemberKey == key)?.Id ?? -1;
+                joined[i] = Players.Seats.FirstOrDefault(s => s.Id > 0 && s.Faction == faction && s.MemberKey == key)?.Id ?? -1;
             }
         }
 

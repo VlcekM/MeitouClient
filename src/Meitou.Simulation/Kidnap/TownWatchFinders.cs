@@ -87,7 +87,7 @@ internal sealed class TownWatchFinders(PopulationData data)
             if (Resolves(world, board.Destination)) return board.Destination;
         }
 
-        return AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
+        return AiSystem.HeldStatusTown(data, world, slot);
     }
 
     /// <summary>
@@ -119,6 +119,9 @@ internal sealed class TownWatchFinders(PopulationData data)
 
             return houses;
         }
+
+        // Engine choice: a nest's huts are left out. A house of no outpost has the number 0 too, so it must not be compared.
+        if (town.PlayerTown <= 0) return houses;
 
         foreach (var site in world.Buildings.All)
         {

@@ -790,7 +790,7 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// A town replaced (docs/game/factions-squads-towns.md "Town overrides"): its buildings that are not the player's go back to their level owner
+    /// A town replaced (docs/game/factions-squads-towns.md "Town overrides"): its buildings that are no human faction's go back to their level owner
     /// under the town's new faction. Those in the town's own zone also lose their saved state, as the original drops it from the zone file
     /// (<c>FUN_1409fe340</c>): they are registered again as the level has them (locks, doors, contents), and a held character is bound to its cage or
     /// bed again. The replacement's homes in every zone are furnished anew (<see cref="IsRebuilt"/>). A town not registered yet takes all of that
@@ -799,9 +799,8 @@ public sealed partial class FixtureRegistry
     public void TownReplaced(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
-        int player = data.PlayerFactionOf(world);
         var reset = town.Buildings
-            .Where(b => b.Zone == town.Zone && !IsPlayers(data, site, b, player))
+            .Where(b => b.Zone == town.Zone && !HumanOwned(data, site, b, world))
             .Select(b => b.Key)
             .ToHashSet(StringComparer.Ordinal);
         var rebuilt = HousedHomes(world, data, site);
@@ -821,7 +820,7 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The keys of a replaced town's homes that are not the player's, in all its zones: the original's housing pass houses the replacement's
+    /// The keys of a replaced town's homes that are no human faction's, in all its zones: the original's housing pass houses the replacement's
     /// residents in the town's buildings wherever they stand (<c>FUN_1409370d0</c>), each home through <c>FUN_14092e4b0</c>, which clears its
     /// interior and lays it out from the template's names.
     /// </summary>
@@ -832,7 +831,7 @@ public sealed partial class FixtureRegistry
         var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
         string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         int player = data.PlayerFactionOf(world);
-        var players = PlayerOwnedIn(data, site, player);
+        var players = data.PlayerOwnedIn(world, site);
         var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players, data.ResidentAdmit(site, player));
         return homes.Keys
             .Where(key => !players.Contains(key))
@@ -862,14 +861,13 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// A registered town's buildings after its override: the reset ones registered again as the level has them, the homes furnished anew in other
-    /// zones registered again with their saved state but new objects (<see cref="Rebuild"/>), and every one that is not the player's handed to its
+    /// zones registered again with their saved state but new objects (<see cref="Rebuild"/>), and every one that is no human faction's handed to its
     /// level owner with its fixtures and item slots.
     /// </summary>
     void RegisterAgain(World world, PopulationData data, int site, HashSet<string> reset, HashSet<string> rebuilt)
     {
         var town = data.Sites[site];
         int townFaction = data.FactionOfSite(site);
-        int player = data.PlayerFactionOf(world);
         foreach (var b in town.Buildings)
         {
             if (reset.Contains(b.Key))
@@ -879,7 +877,7 @@ public sealed partial class FixtureRegistry
                 RegisterBuilding(world, data, site, b, townFaction);
                 world.ItemSlots.PlaceBuilding(world, data, site, b);   // a house stood up again has its slots back
             }
-            else if (IsPlayers(data, site, b, player)) continue;
+            else if (HumanOwned(data, site, b, world)) continue;
             else if (rebuilt.Contains(b.Key)) Rebuild(world, data, site, b, townFaction);
 
             int owner = data.LevelOwnerOf(b, townFaction);

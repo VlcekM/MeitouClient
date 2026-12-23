@@ -1377,14 +1377,16 @@ Its id is `clan_<n>`. Typed names must be unique and meet the [naming rules](lau
 left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` (owner only) asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
 the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, a repeat replaces it, and `ClanWithdrawInviteCommand(seat)` withdraws it. `ClanAcceptCommand(from, characters)` moves the invited seat
 to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters into new squad(s) there, as many as the faction's character cap
-(`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares.
+(`SquadManagement.HeadCap`), the squad limit and a squad's size take (a solo player joins only when all of theirs fit: see below); a seat that came without characters can leave only with ones it is given or the faction shares.
 **Engine** (`FreeClans`): accepting keeps the previous selection in order among characters who joined and shows the first selected character's squad.
 Switching squads with Tab or the squad bar selects the new squad's first member. Neither action issues orders.
-When a solo player accepts an invitation (leaving no member in their old faction), all of their living characters, money (`ClanMembership.BringMoney`), houses/outposts/buildings (`PropertyTransfers.TransferAll`), completed research (`ResearchState.Merge`) and known factions transfer automatically into the target faction. `ClanDeclineCommand` closes one. `ClanKickCommand(member)` (owner only) moves another member (not seat 0) into a fresh clan of their own, inheriting the same knowledge as a voluntary split and taking the living characters they brought first, then unclaimed ones in exclusively delegated squads.
+When a solo player accepts an invitation (leaving no member in their old faction), all of their living characters, money (`ClanMembership.BringMoney`), houses/outposts/buildings (`PropertyTransfers.TransferAll`), completed research (`ResearchState.Merge`) and known factions transfer automatically into the target faction. When the target's character cap (counting the new member) or squad limit cannot
+take all of them the join is refused, the player is told so and the invitation stays open: nobody would play the characters left behind (#3455). `ClanDeclineCommand` closes one. `ClanKickCommand(member)` (owner only) moves another member (not seat 0) into a fresh clan of their own, inheriting the same knowledge as a voluntary split and taking the living characters they brought first, then unclaimed ones in exclusively delegated squads.
+Characters of offline members that left the world count as the faction's here, and an exclusively delegated squad's go with a kicked member who is offline.
 A split leaves one character behind unless all survivors came with the departing member. Their returning characters can span squads
 and count towards the new clan's cap even if it has since shrunk. Departed characters return too.
 **Engine** (#3193) Accept tags only characters actually admitted with the joining member's key ([save](formats/save.md#clans)).
-The leave picker defaults to those characters even after squad changes or delegation. Only that member may take, trade or dismiss them.
+The leave picker defaults to those characters even after squad changes or delegation. Only that member may take, trade or dismiss them. The characters of a faction played by one member are tagged as that member's when a second one joins (#3455); those in a squad the owner lets one other member alone control count as given to that member.
 Characters left behind on a split become shared again.
 Except for a member reclaiming their own characters, founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
@@ -1592,7 +1594,9 @@ actions. Zero stops a listing. Customers within 20 units buy or sell one unit pe
 character with an open inventory within 20 units of the counter that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
-buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats. Orders and offers last for the current world session.
+buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
+The counter's Trade switch, prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
+[house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
 with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.
 
@@ -2418,7 +2422,9 @@ Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on
 
 `Locks/`: `World.Fixtures` (`FixtureRegistry`) holds every door, `has lock` container, cage (function 8, pole/peeler
 `Restrains`) and bed of a town (a destroyed building: no doors or own lock, `TownBuilding.Destroyed`), registered once when the population first spawns the town (`RegisterSite`), kept on
-unload, hashed only once non-empty. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
+unload, hashed only once non-empty. A town in which a loaded save gives a human faction a house is registered as soon as that house's zone is
+active (`PopulationSystem.RegisterHumanHouses`, engine choice, #3409): the town itself waits for its own zone and the navmesh of all its zones,
+and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
 - **Player orders on locks and cages** (`LockSystem.Force.cs`, `LockSystem.Cages.cs`; [locks](game/locks.md#player-orders-on-locks)): `ForceLockOrder` (Use Tools / Use Strength / Smash), `SetFreeOrder`, `GetInCageOrder`, `PutInCageOrder.Cage`,
   `PickLockOrder.Cage`; cages are published as `WorldSnapshot.Cages` and a prisoner's `PrisonView` names its cage and owner. Per-character state `ForcingLock`, `BashOrdered`, `Freeing`, `EnteringCage` is hashed only while set.
 - **Ids** (engine): a building's own lock = its instance id; door i `<inst>#i`; interior item `<inst>/<layout index>`
@@ -2659,7 +2665,9 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   provenance: the fight (4 or 262, deferred to the next tick; combat then takes the guard, `DutyEnd.Taken`), the strip (181, `ArrestSystem.Strip`) or the lift (68); a strip walk that ends short of the target or a lift with no path to it is a lost walk on the target. Each ends the act-out (`Done`), as the original's plan ends at row 203, which does not act: the chooser plans
   afresh, and a lifted target is 129 (carried by another faction), so the carrier's own goals (112 / 281) cage it. A body that leaves the shoulder before a
   cage ends 129, and the next score finds it again (uncarried, down, a bounty: `FUN_14099bfc0`): with 7 and 118 holding the new plan is the lift, so the guard
-  lifts it again as a fresh 204 (**Verified**, `FUN_14059a380`, `FUN_14099bfc0`). A target another act-out or an ordered arrest works is refused. In
+  lifts it again as a fresh 204 (**Verified**, `FUN_14059a380`, `FUN_14099bfc0`). A guard who weighs none of 112, 281, 224 and 274 (only a mod's package: every base package with 204 has 112)
+  would so lift and put down the same body without end. Engine choice (#3443, under **Guards stop passing bodies**): row 68's desire is then 0 (`TownGoals.NowhereToTake`), so he
+  still fights and strips the target and leaves it lying for a guard who cages it; 273's and 223's lift the same. A target another act-out or an ordered arrest works is refused. In
   `Gate guard  -turrets -arrests` 149 Man the turrets (weight 1.2, desire 1 idle within 1500 of a free turret, 0.3 farther) beats 204's 1.0, so only members with no free
   turret in reach arrest (**Verified**, `FUN_140598080`, `FUN_1408ccc70`, `gamedata_base.txt`). Picks and act-outs are hashed only while any exist.
 - **Bounty desk** (dialogue, [economy 11.4](game/economy.md#114-claiming)): `DA_PAY_BOUNTY` (`ArrestSystem.PayBounty`) pays the carried body's
@@ -2809,7 +2817,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   223's desire is AI slot 59 (`FUN_14059e1a0`, **Verified**): 0 while carrying, 1.0 for a character target, 0.5 for any other (`DAT_14167e8d8`); the scorer clears a fresh
   candidate's target, so a new 273 or 223 scores 0.5 and the one held 1.0. 273's (slot 60 `FUN_140597f20`, **Verified**) is that, 0 in a current town that is no Town (a nest:
   vfunc `0x268` null; the town builder `FUN_140581770` makes the cut-down class only for TOWN `type` 0, **Verified**), has no gates (`Town::hasGates`,
-  `TownExit.HasGates`: a building whose record has `is gateway`, gates and gateway walls alike, [condition 49](game/dialogue.md)) or has its walls locked up (Town slot 96, `LockSystem.TownLockedUp`) for a member of the player's faction. 138's is 1.0, 0 on Hold or while carrying (**Verified**).
+  `TownExit.HasGates`: a building whose record has `is gateway`, gates and gateway walls alike, [condition 49](game/dialogue.md)) or has its walls locked up (Town slot 96, `LockSystem.TownLockedUp`, a player town's `PlayerTownLockedUp`) for a member of the player's faction. 138's is 1.0, 0 on Hold or while carrying (**Verified**).
   - **273** (finder `FUN_14099c250`): in its home town, the town its occupation holds or a town of its faction (`Ownerships::isMyTown`), the nearest knocked-out character it
     senses within its sight in that town inside its walls (`amInsideTownWalls` > 0: its [gate code](game/pathfinding.md#gate-codes) is a walled region; where the codes are
     unknown, the built-up area: a placed town's radius, a player town's farthest building from its centre), not carried or caged (Meitou: nor in a bed; the original lifts a
@@ -3413,7 +3421,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     and one under way stops when its gate shuts (a delivery's carrier keeps the body): its walk's state 90 has only restricted providers ([lift and delivery](game/ai-tasks.md#perma-jobs),
     #1640). A gated disposal does not stop 137's lift (its plan then is only the lift's), so the body is lifted and held. The Corpse Disposal order (136) is not held back. With 223 and 224 (or 273 and 274) it lifts
     a knocked-out, alive character of another faction in the player's building (with doors) it stands in and puts it down just outside the door (273: outside the town's gates, `TownExit.Of`); a
-    carry-out drops the body where its walk ends or after 5 minutes standing (`CarryOutOver`). 274's walk out of the town does not run while a gate that is not open shuts it (its list B 90,
+    carry-out drops the body where its walk ends or after 5 minutes standing (`CarryOutOver`); a walk that found no way keeps the body, as the plan step's lost walk (`FUN_14050d970`) and the NPC duty do, and is tried again (#3457). 274's walk out of the town does not run while a gate that is not open shuts it (its list B 90,
     `CarryOutShut`; 224 has no 90): the carrier keeps the body until the gate opens (#1690). Engine choices: the building test (a footprint round the origin), the friendly exclusion, the reach,
     and 223's "home" (the building the carrier is in).
   - 234 Turret guard (Shift + quick right click on a turret: 146 becomes 234): mans the turret as an operator; blocked while someone else mans it, and while a melee attacker is within

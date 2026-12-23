@@ -7545,6 +7545,9 @@ msgstr "{1}의 세력"
 msgid "Not every character could join {1}."
 msgstr "일부 캐릭터는 {1}에 가입하지 못했습니다."
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1}에 당신의 캐릭터를 모두 받을 자리가 없습니다. 참가하려면 먼저 그 세력의 캐릭터나 분대 수를 줄여야 합니다."
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "같은 세력의 다른 플레이어가 선택한 캐릭터는 남습니다."
 

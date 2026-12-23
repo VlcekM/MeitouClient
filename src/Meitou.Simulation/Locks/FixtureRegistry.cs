@@ -351,7 +351,43 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Visitor for <see cref="ForEachContainerInRange{TState}"/> and <see cref="ForEachContainerNearZone{TState}"/>.
+    /// The containers whose own town (<see cref="TownOfFixture(World, Fixture)"/>) is not the one whose radius holds them
+    /// (<see cref="AiSystem.TownAt(PopulationData, World, Vector3)"/>), as in a house past its town's radius or in a nest: the ones a search round
+    /// the town's centre can miss. Replaced as a whole when the containers or the player's buildings change.
+    /// </summary>
+    sealed record OutlyingContainers(IReadOnlyList<Fixture> Of, long Revision, int Moves, (Fixture Fixture, int Order)[] List);
+
+    /// <summary>
+    /// The last <see cref="OutlyingContainers"/> found.
+    /// </summary>
+    OutlyingContainers? _outlying;
+
+    /// <summary>
+    /// Visits every container of <see cref="OutlyingContainers"/> with its registration order in <see cref="Containers"/>. Thread-safe.
+    /// </summary>
+    internal void ForEachOutlyingContainer<TState>(World world, PopulationData data, ref TState state, ContainerVisitor<TState> visit)
+    {
+        var containers = Containers;
+        var found = Volatile.Read(ref _outlying);
+        if (found is null || found.Of != containers || found.Revision != world.Buildings.Revision || found.Moves != world.Buildings.Moves)
+        {
+            var list = new List<(Fixture, int)>();
+            for (int i = 0; i < containers.Count; i++)
+            {
+                var f = containers[i];
+                if (TownOfFixture(world, f, data) != AiSystem.TownAt(data, world, f.Position)) list.Add((f, i));
+            }
+
+            found = new OutlyingContainers(containers, world.Buildings.Revision, world.Buildings.Moves, [.. list]);
+            Volatile.Write(ref _outlying, found);
+        }
+
+        foreach (var (f, order) in found.List) visit(f, order, ref state);
+    }
+
+    /// <summary>
+    /// Visitor for <see cref="ForEachContainerInRange{TState}"/>, <see cref="ForEachContainerNearZone{TState}"/> and
+    /// <see cref="ForEachOutlyingContainer{TState}"/>.
     /// </summary>
     internal delegate void ContainerVisitor<TState>(Fixture fixture, int order, ref TState state);
 
@@ -1894,6 +1930,11 @@ public sealed partial class FixtureRegistry
         foreach (var (s, f) in boundBeds)
         {
             var c = table.Cold(s)!;
+
+            // One that took up a job or an order before its bed registered gets up for it (BedSystem). Put back to sleep, it lay there for good: the
+            // job counted as started (#3438).
+            if ((CharacterTask)next[s].Task is not (CharacterTask.Sleep or CharacterTask.Idle) && BedSystem.CanLeave(world, c)) continue;
+
             var id = table.IdOf(s);
             if (BedSpot(world, s, f, claim: true) is { } spot)
             {

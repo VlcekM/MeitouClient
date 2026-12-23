@@ -312,6 +312,13 @@ public sealed partial class LockSystem
     public static bool TownLockedUp(World world, TownSite site) => GatesLockedUp(world, site.Buildings.Select(b => b.Key));
 
     /// <summary>
+    /// Whether the player town of the number <paramref name="town"/> has its walls locked up (Town slot 96, <see cref="GatesLockedUp"/>): an outpost
+    /// is a town like any other, over its buildings.
+    /// </summary>
+    internal static bool PlayerTownLockedUp(World world, int town) =>
+        GatesLockedUp(world, world.Buildings.All.Where(s => s.Town == town).Select(s => s.Id));
+
+    /// <summary>
     /// Town slot 96 (<c>FUN_140929820</c>, <b>Verified</b>), shared by DC 58 and the campaign assault's breach test: over the town's buildings in
     /// the gate set (<see cref="InGateSet"/>) that have a first door (Building slot 124; a ruin has none) whose gate splits two gate codes
     /// (<see cref="SplitsCodes"/>), true when there is at least one and none of those first doors is open (state 1); closed, opening and closing

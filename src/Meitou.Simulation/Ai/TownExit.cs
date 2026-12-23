@@ -140,12 +140,13 @@ public static class TownExit
 
     /// <summary>
     /// A town's point by its handle: a placed town's (destroyed buildings left out), a player town's over its sites built or not, ruins left out
-    /// (a gate outside the walls, or a building that links together with an interior). <paramref name="cache"/> is the caller's functionality
-    /// cache (not shared between threads).
+    /// (a gate outside the walls, or a building that links together with an interior), a nest's centre (it has no gates).
+    /// <paramref name="cache"/> is the caller's functionality cache (not shared between threads).
     /// </summary>
     public static Vector2 Of(World world, PopulationData data, IGateRegions? regions, CampaignTown town, Dictionary<string, GameRecord?> cache)
     {
         if (town.Site >= 0) return Of(data.Sites[town.Site], regions, world.Fixtures.IsDestroyed);
+        if (town.Nest > 0) return Centre(world, data, town);
 
         return world.Buildings.FindTown(town.PlayerTown) is { } player ? Of(world, data.Db, regions, player, cache) : default;
     }
@@ -184,14 +185,9 @@ public static class TownExit
     static bool IsGateway(PopulationData data, string id) => data.Db.Find(id)?.GetBool("is gateway") == true;
 
     /// <summary>
-    /// The centre of a town (its site's, else its player town's).
+    /// The centre of a town (a placed one's site, a nest's, a player town's); the map's origin for one that is not there.
     /// </summary>
-    public static Vector2 Centre(World world, PopulationData data, CampaignTown town)
-    {
-        if (town.Site >= 0) return Flat(data.Sites[town.Site].Position);
-
-        return world.Buildings.FindTown(town.PlayerTown) is { } t ? Flat(t.Position) : default;
-    }
+    public static Vector2 Centre(World world, PopulationData data, CampaignTown town) => AiSystem.TownCircle(data, world, town)?.Centre ?? default;
 
     /// <summary>
     /// A gate's point (<c>FUN_140929560</c>, <b>Verified</b> by disassembly): its first door's outer marker (<c>doorClosedPositionOut</c>

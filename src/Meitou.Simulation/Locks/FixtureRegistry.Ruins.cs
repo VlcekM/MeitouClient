@@ -67,7 +67,7 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Whether a code mod may damage, ruin or stand up town building <paramref name="building"/> (its key; docs/modding.md "Damaging town buildings";
-    /// engine API, not in the original): a building of a registered town that is not the player's and has a ruin (<see
+    /// engine API, not in the original): a building of a registered town that is no human faction's and has a ruin (<see
     /// cref="ResidentRuins.CanBeDestroyed"/>: a <c>destroyed mesh</c>, or a wall gate). Serial phases only.
     /// </summary>
     public bool CanRuin(World world, string building) => Ruinable(world, building) is not null;
@@ -146,8 +146,7 @@ public sealed partial class FixtureRegistry
     (PopulationData Data, int Site, TownBuilding Building)? Ruinable(World world, string building)
     {
         if (RegisteredBuilding(world, building) is not var (data, site, b)) return null;
-        int player = data.PlayerFactionOf(world);
-        if (IsPlayers(data, site, b, player) || data.Db.Find(b.BuildingId) is not { } record) return null;
+        if (HumanOwned(data, site, b, world) || data.Db.Find(b.BuildingId) is not { } record) return null;
 
         return ResidentRuins.CanBeDestroyed(data.Db, record) ? (data, site, b) : null;
     }
@@ -169,7 +168,7 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The ruins of a replaced town's residents (the original reads the town's zone back from the level file and houses the replacement's residents,
-    /// whose ruined templates ruin their homes and whose others stand theirs up, <c>FUN_14057f1f0</c>), for its buildings that are not the player's:
+    /// whose ruined templates ruin their homes and whose others stand theirs up, <c>FUN_14057f1f0</c>), for its buildings that are no human faction's:
     /// in its own zone a home is a ruin as its template says, any other building as its level file has it; in other zones (which keep their state)
     /// a home of a ruined template becomes a ruin, and one saved standing stands. A loaded save applies them again from its replacements; a ruin a
     /// code mod made or stood up after the replacement (<see cref="SetRuined"/>) stays as the mod left it.
@@ -177,8 +176,7 @@ public sealed partial class FixtureRegistry
     public void ApplyTownRuins(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
-        int player = data.PlayerFactionOf(world);
-        bool Own(TownBuilding b) => b.Zone == town.Zone && !IsPlayers(data, site, b, player) && !_conditions.SetByMod(b.Key);
+        bool Own(TownBuilding b) => b.Zone == town.Zone && !HumanOwned(data, site, b, world) && !_conditions.SetByMod(b.Key);
 
         HashSet<string> own = [.. town.Buildings.Where(Own).Select(b => b.Key)];
         RelayTown(world, data, site,
@@ -198,14 +196,14 @@ public sealed partial class FixtureRegistry
         var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
         string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         int player = data.PlayerFactionOf(world);
-        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, PlayerOwnedIn(data, site, player),
+        var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, data.PlayerOwnedIn(world, site),
             data.ResidentAdmit(site, player));
         foreach (var b in town.Buildings.ToList())
         {
             bool home = homes.TryGetValue(b.Key, out var template);
             bool ruined = home && ResidentRuins.Ruins(data.Db, template!, b);
             if (reset.Contains(b.Key)) SetRuin(world, data, site, b, home ? ruined : b.LevelDestroyed);
-            else if (IsPlayers(data, site, b, player)) continue;
+            else if (HumanOwned(data, site, b, world)) continue;
             else if (ruined || home && (housed || SavedIntact(b))) SetRuin(world, data, site, b, ruined);
         }
     }
@@ -216,7 +214,7 @@ public sealed partial class FixtureRegistry
     bool SavedIntact(TownBuilding b) => Saved?.GetValueOrDefault(b.Key) is { } saved && !saved.Bools.GetValueOrDefault("destroyed", true);
 
     /// <summary>
-    /// A loaded save's ruins of standing level buildings that are not the player's (an override's homes outside its zone, kept by later overrides
+    /// A loaded save's ruins of standing level buildings that are no human faction's (an override's homes outside its zone, kept by later overrides
     /// too): their saved <c>destroyed</c>; and its standing homes that housing would ruin now (<see cref="SavedStanding"/>); the condition code
     /// mods' damage left on them (<see cref="Condition"/>) and the level-file ruins a code mod stood up, which stand. Before
     /// <see cref="ApplyTownRuins(World, PopulationData, int)"/> sets the replaced towns' own zones.
@@ -224,12 +222,11 @@ public sealed partial class FixtureRegistry
     public void RuinsFromSave(World world, PopulationData data)
     {
         if (Saved is null) return;
-        int player = data.PlayerFactionOf(world);
         foreach (var site in data.Sites)
         {
             foreach (var b in site.Buildings)
             {
-                if (Saved.GetValueOrDefault(b.Key) is not { } saved || IsPlayers(data, site.Index, b, player)) continue;
+                if (Saved.GetValueOrDefault(b.Key) is not { } saved || HumanOwned(data, site.Index, b, world)) continue;
 
                 _conditions.Read(b.Key, saved);
                 if (!b.Destroyed && saved.Bools.GetValueOrDefault("destroyed") && !SavedLevelRuin(b, saved))
@@ -440,10 +437,12 @@ public sealed partial class FixtureRegistry
         : SavedHousingOwner(data, b) == player;
 
     /// <summary>
-    /// The same ownership test for all human factions together, looking up each owner once in the roster.
+    /// The same ownership test for all human factions together, looking up each owner once in the roster; before a game starts, for the game data's
+    /// <see cref="PopulationData.PlayerFaction"/>.
     /// </summary>
     bool HumanOwned(PopulationData data, int site, TownBuilding b, World world)
     {
+        if (!world.Player.Exists) return IsPlayers(data, site, b, data.PlayerFaction);
         if (_properties.TryGetValue(b.Key, out var p)) return p.Purchased || world.Players.Of(p.Owner) is not null;
         if (_sites.Contains(site)) return OwnedByHuman(world, b.Key);
 

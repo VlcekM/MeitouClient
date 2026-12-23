@@ -2218,8 +2218,8 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     public int OfflineControllers { get; init; }
 
     /// <summary>
-    /// Who brought each member on joining, in member order. Zero for unclaimed, -1 for a player without a seat, null when none are claimed.
-    /// The host (seat zero) cannot accept invitations.
+    /// Whose each member is (brought on joining, or the faction's from before anyone joined it), in member order. Zero for unclaimed, -1 for the
+    /// host's or those of a player without a seat, null when none are claimed.
     /// </summary>
     public IReadOnlyList<int>? JoinedWithSeats { get; init; }
 
