@@ -50,7 +50,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
         Sweep(world, every, round);
         if (round) RunRound(world);
 
-        Prune(world.Characters);
+        GoalPicks.Prune(world.Characters, _picks, static p => p.Id);
     }
 
     /// <summary>
@@ -219,18 +219,6 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
         if (world.SystemOf<ArrestSystem>() is not { } arrests) return !cold.StatusTown.IsNone;
 
         return arrests.Towns is not null ? !cold.StatusTown.IsNone : arrests.InOwnTown(world, s);
-    }
-
-    /// <summary>
-    /// Drops the picks of slots that no longer hold the character that looked.
-    /// </summary>
-    void Prune(CharacterTable table)
-    {
-        List<int>? stale = null;
-        foreach (var (slot, pick) in _picks)
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-
-        if (stale is not null) foreach (int slot in stale) _picks.Remove(slot);
     }
 
     /// <summary>
