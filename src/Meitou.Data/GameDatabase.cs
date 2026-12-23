@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Meitou.Content;
 using Meitou.Data.Fcs;
 using Meitou.Localisation;
@@ -214,6 +215,11 @@ public sealed class GameDatabase
     public void LoadTranslation(string? path)
     {
         if (path is null) return;
+        if (path.EndsWith(".translation.json", StringComparison.OrdinalIgnoreCase))
+        {
+            LoadRecordTexts(path);
+            return;
+        }
 
         string fileName = Path.GetFileName(path);
         FcsGameLoader loader;
@@ -232,6 +238,52 @@ public sealed class GameDatabase
         while (loader.Next() is { } source)
             ApplyTranslated(source, fileName);
         ReportLoad(loader, fileName, path);
+    }
+
+    /// <summary>
+    /// Applies Meitou's text form of a translation (<see cref="RecordTextFile"/>) as the <c>.translation</c> file with the same changes would be:
+    /// each entry renames its record and sets its string fields. An entry for a record no data file defined is skipped (a binary translation's
+    /// would be dropped after loading, <see cref="DropTranslationOnlyRecords"/>). A file that cannot be read is reported and skipped.
+    /// </summary>
+    void LoadRecordTexts(string path)
+    {
+        string fileName = Path.GetFileName(path);
+        List<RecordTextFile.Entry> entries;
+        try
+        {
+            entries = RecordTextFile.Read(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            Issues.Add(new GameDataIssue(GameDataIssueKind.TranslationNotLoaded, fileName, null, e.Message));
+            return;
+        }
+
+        Version++;
+        Translations.Add(fileName);
+        foreach (var entry in entries)
+        {
+            if (_records.GetValueOrDefault(entry.StringId) is { } record)
+                ApplyTranslated(TranslationRecord(entry, record), fileName);
+        }
+    }
+
+    /// <summary>
+    /// The <c>.translation</c> record that says what <paramref name="entry"/> says about <paramref name="record"/>: a change (MODIFIED) that
+    /// renames it when the entry has a name.
+    /// </summary>
+    static FcsRecord TranslationRecord(RecordTextFile.Entry entry, GameRecord record)
+    {
+        var source = new FcsRecord
+        {
+            StringId = entry.StringId,
+            RecordType = record.Type,
+            Name = entry.Name ?? record.Name,
+            Flags = entry.Name is null ? 1u : 3u,
+        };
+        foreach (var (key, text) in entry.Strings)
+            source.Strings[key] = text;
+        return source;
     }
 
     /// <summary>

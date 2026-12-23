@@ -13,8 +13,8 @@ namespace Meitou.Localisation;
 /// the mods': the install's, else Meitou's own (<see cref="BuiltInLocaleRoot"/>); null for English or when neither has one.</param>
 /// <param name="MessagesDirectory">The <c>LC_MESSAGES</c> folder the source-code strings (<c>main.mo</c>) are read from; null when there is
 /// none.</param>
-/// <param name="CoreTranslationFile"><c>locale/&lt;code&gt;/&lt;code&gt;.translation</c>, applied after the core data files; null for English, a
-/// mod's language or a missing file.</param>
+/// <param name="CoreTranslationFile"><c>locale/&lt;code&gt;/&lt;code&gt;.translation</c> (or its text form <c>.translation.json</c>), applied after
+/// the core data files; null for English, a mod's language or a missing file.</param>
 /// <param name="ModTranslationFile">The first mod's <c>locale/&lt;code&gt;/&lt;code&gt;.translation</c>, applied after all mods; null when no mod has
 /// one.</param>
 /// <param name="ModName">The mod whose translation set <see cref="Code"/>; null when the user's setting did.</param>
@@ -80,7 +80,7 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
     /// starting with <c>_</c>; Meitou also accepts a code it has built-in texts for (<see cref="MeitouTranslations.HasEmbedded"/>). Other unknown
     /// or absent values are English.</item>
     /// <item>A non-English choice with a <c>locale/&lt;code&gt;</c> folder registers it as an overlay; its <c>&lt;code&gt;.translation</c> follows
-    /// the core files.</item>
+    /// the core files (Meitou also takes its text form <c>&lt;code&gt;.translation.json</c> when there is no binary one).</item>
     /// <item>The first mod in load order whose <c>locale/&lt;X&gt;</c> has <c>LC_MESSAGES/main.mo</c> or <c>X.translation</c> makes X the active
     /// language (messages from that mod, no core translation); the first mod with an existing <c>X.translation</c> supplies the translation applied
     /// after all mods.</item>
@@ -101,8 +101,7 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
         string? folder = isDefault ? null : LanguageFolder(code, localeRoot, builtInLocaleRoot);
 
         string? messages = folder is not null && Directory.Exists(Path.Combine(folder, "LC_MESSAGES")) ? Path.Combine(folder, "LC_MESSAGES") : null;
-        string? core = folder is not null && File.Exists(Path.Combine(folder, code + ".translation")) ? Path.Combine(folder,
-                code + ".translation") : null;
+        string? core = folder is null ? null : CoreTranslation(folder, code);
         string? modTranslation = null, modName = null;
         bool languageFromMod = false;
 
@@ -125,6 +124,20 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
         }
         return new(code, isDefault && !languageFromMod, folder, messages, core, modTranslation, languageFromMod ? modName : null,
             MeitouFilesOf(code, localeRoot, mods));
+    }
+
+    /// <summary>
+    /// The translation of the language folder <paramref name="folder"/>: <c>&lt;code&gt;.translation</c>, else Meitou's text form
+    /// <c>&lt;code&gt;.translation.json</c> (Meitou's own rule, <c>RecordTextFile</c>); null when it has neither.
+    /// </summary>
+    static string? CoreTranslation(string folder, string code)
+    {
+        foreach (string name in (ReadOnlySpan<string>)[code + ".translation", code + ".translation.json"])
+        {
+            string path = Path.Combine(folder, name);
+            if (File.Exists(path)) return path;
+        }
+        return null;
     }
 
     /// <summary>

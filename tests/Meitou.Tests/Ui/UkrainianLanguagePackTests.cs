@@ -1,8 +1,9 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Meitou.Content;
-using Meitou.Localisation;
+using Meitou.Data.Fcs;
 using Meitou.Data.Ui;
+using Meitou.Localisation;
 
 namespace Meitou.Tests.Ui;
 
@@ -70,6 +71,54 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
 
         Assert.True(language.IsDefault);
         Assert.Null(language.OverlayFolder);
+    }
+
+    // The built-in folder's record translation is the language's core translation when the folder has no binary one.
+    [Fact]
+    public void Built_in_folder_supplies_its_record_translation()
+    {
+        var install = FakeInstall("uk_UA");
+        string folder = Path.Combine(_root, "builtin", "uk_UA");
+        Directory.CreateDirectory(folder);
+        string texts = Path.Combine(folder, "uk_UA.translation.json");
+        File.WriteAllText(texts, "{}");
+
+        Assert.Equal(texts, GameLanguage.Detect(install, [], Path.Combine(_root, "builtin")).CoreTranslationFile);
+
+        string binary = Path.Combine(folder, "uk_UA.translation");
+        File.WriteAllBytes(binary, []);
+        Assert.Equal(binary, GameLanguage.Detect(install, [], Path.Combine(_root, "builtin")).CoreTranslationFile);
+    }
+
+    // The shipped record translation: item, place, building, character and research names and texts, keyed by record id, in letters the shipped
+    // fonts draw, with no dashes or semicolons, and only the string fields the original's translations set.
+    [Fact]
+    public void Shipped_record_translation_is_Ukrainian()
+    {
+        var entries = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json"));
+        var codes = MyGuiTrueTypeFont.Read(XDocument.Load(Path.Combine(Shipped, "gui", "fonts", "kenshi_fonts.xml")).Root!.Element("Resource")!)!.Codes;
+        string[] fields = ["Description", "description", "building category", "building group", "category", "inventory content name",
+            "building name", "string", "company description", "unexplored name", "display name"];
+
+        Assert.True(entries.Count > 2500, $"only {entries.Count} records");
+        Assert.True(entries.Count(e => e.Name is not null && Cyrillic().IsMatch(e.Name)) > 2000);
+        foreach (var entry in entries)
+        {
+            Assert.Matches(RecordId(), entry.StringId);
+            Assert.All(entry.Strings.Keys, k => Assert.Contains(k, fields));
+            foreach (string text in entry.Strings.Values.Append(entry.Name ?? ""))
+            {
+                Assert.DoesNotContain('—', text);
+                Assert.DoesNotContain('–', text);
+                Assert.DoesNotContain(';', text);
+                Assert.All(text.Where(c => c is not '\n' and not '\t'), c => Assert.True(codes.Contains(c), $"{entry.StringId}: no glyph for {c}"));
+            }
+        }
+
+        var byId = entries.ToDictionary(e => e.StringId);
+        Assert.Equal("Сталеві злитки", byId["579-gamedata.base"].Name);
+        Assert.Equal("Катана", byId["476-gamedata.base"].Name);
+        Assert.Equal("Барк", byId["1076-gamedata.base"].Name);
     }
 
     // The shipped catalogue of Kenshi's interface: every message translated, its placeholders kept, no dashes, Ukrainian plurals.
@@ -145,6 +194,9 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
 
     [GeneratedRegex(@"\{\d+[^}]*\}")]
     private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"^\S+$")]
+    private static partial Regex RecordId();
 
     [GeneratedRegex(@"[\u0400-\u04FF]")]
     private static partial Regex Cyrillic();
