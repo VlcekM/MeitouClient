@@ -1391,6 +1391,7 @@ sealed class GamePages(SettingsMenu menu)
         Add(Loc.Tr("Christmas tree"), Xmas.Tree);
         Add(Loc.Tr("Snowman"), Xmas.Snowman);
         Add(Loc.Tr("Christmas lights"), Xmas.Lights);
+        Add(Loc.Tr("Menu and HUD lights"), Xmas.UiLights);
         Add(Loc.Tr("Wrap dropped items"), Xmas.Gifts);
         Add(Loc.Tr("Santa hats"), Xmas.Hats);
         Add(Loc.Tr("White beards"), Xmas.Beards);

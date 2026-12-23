@@ -11996,6 +11996,9 @@ msgstr "雪だるま"
 msgid "Christmas lights"
 msgstr "クリスマスの電飾"
 
+msgid "Menu and HUD lights"
+msgstr "メニューとHUDの電飾"
+
 msgid "Wrap dropped items"
 msgstr "落としたアイテムを包装"
 

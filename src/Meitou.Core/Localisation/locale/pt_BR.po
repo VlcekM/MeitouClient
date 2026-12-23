@@ -12416,6 +12416,9 @@ msgstr "Boneco de neve"
 msgid "Christmas lights"
 msgstr "Luzes de Natal"
 
+msgid "Menu and HUD lights"
+msgstr "Luzes do menu e do HUD"
+
 msgid "Wrap dropped items"
 msgstr "Embrulhar itens no chão"
 

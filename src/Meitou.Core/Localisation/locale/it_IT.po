@@ -12000,6 +12000,9 @@ msgstr "Pupazzo di neve"
 msgid "Christmas lights"
 msgstr "Luci di Natale"
 
+msgid "Menu and HUD lights"
+msgstr "Luci del menu e dell’HUD"
+
 msgid "Wrap dropped items"
 msgstr "Incartare gli oggetti a terra"
 

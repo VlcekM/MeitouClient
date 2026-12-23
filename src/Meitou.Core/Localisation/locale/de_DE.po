@@ -12000,6 +12000,9 @@ msgstr "Schneemann"
 msgid "Christmas lights"
 msgstr "Weihnachtsbeleuchtung"
 
+msgid "Menu and HUD lights"
+msgstr "Lichter für Menü und HUD"
+
 msgid "Wrap dropped items"
 msgstr "Abgelegte Gegenstände verpacken"
 

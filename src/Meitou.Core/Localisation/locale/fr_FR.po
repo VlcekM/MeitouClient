@@ -12000,6 +12000,9 @@ msgstr "Bonhomme de neige"
 msgid "Christmas lights"
 msgstr "Guirlandes lumineuses"
 
+msgid "Menu and HUD lights"
+msgstr "Guirlandes du menu et du HUD"
+
 msgid "Wrap dropped items"
 msgstr "Emballer les objets au sol"
 

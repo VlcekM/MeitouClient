@@ -62,13 +62,6 @@ sealed class SettingsMenuArt
     /// </summary>
     public void EnsureLuckyrenImage(UiTextureStore textures)
     {
-        if (textures.HasTexture(LuckyrenImage)) return;
-
-        using var stream = typeof(SettingsMenuArt).Assembly.GetManifestResourceStream("luckyren-mode.png");
-        if (stream is null) return;
-
-        using var bytes = new MemoryStream();
-        stream.CopyTo(bytes);
-        textures.SetImage(LuckyrenImage, TextureLoader.LoadImage(bytes.ToArray()));
+        textures.EnsureEmbeddedImage(LuckyrenImage, "luckyren-mode.png");
     }
 }

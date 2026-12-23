@@ -22,6 +22,11 @@ public sealed record ChristmasState
         Wardrobe = Hats | Beards | Belly | Clothing;
 
     /// <summary>
+    /// Decorative lights on the Meitou menu and HUD.
+    /// </summary>
+    public const int UiLights = 65536;
+
+    /// <summary>
     /// Foot height above the runners, shared by terrain sampling and the mounted pilot transform.
     /// </summary>
     public const float DeckHeight = 3.75f;
@@ -37,6 +42,7 @@ public sealed record ChristmasState
         "tree" => Tree,
         "snowman" => Snowman,
         "lights" => Lights,
+        "ui-lights" => UiLights,
         "sleigh" => Sleigh,
         "belly" => Belly,
         "jacket" => Jacket,
@@ -47,7 +53,7 @@ public sealed record ChristmasState
         "bells" => Bells,
         "calls" => Calls,
         "garru" => Garru,
-        "all" => Wardrobe | Gifts | Tree | Snowman | Lights | Sleigh | Trails | Bells | Calls | Snow | Cloudy | Garru,
+        "all" => Wardrobe | Gifts | Tree | Snowman | Lights | UiLights | Sleigh | Trails | Bells | Calls | Snow | Cloudy | Garru,
         _ => 0,
     };
 

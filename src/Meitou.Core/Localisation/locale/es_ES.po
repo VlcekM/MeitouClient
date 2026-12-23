@@ -12000,6 +12000,9 @@ msgstr "Muñeco de nieve"
 msgid "Christmas lights"
 msgstr "Luces de Navidad"
 
+msgid "Menu and HUD lights"
+msgstr "Luces del menú y del HUD"
+
 msgid "Wrap dropped items"
 msgstr "Envolver objetos del suelo"
 

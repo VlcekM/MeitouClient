@@ -65,6 +65,9 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   display more than its points: Retina's twice), at least 0.35 and no upper limit, so it fills the same share of the screen at any resolution.
 - Title, both modes: game data or level file problems of the load (missing mod, changed record type...) show bottom right as
   `N game data problems, see log.txt` (13, `InkDanger`); log.txt lists a count by kind and the first 20.
+- **Observed** in `ChristmasLights` and `GamePages.ChristmasRows`. The seasonal Menu and HUD lights switch controls click-through strands
+  across the top of the Meitou menu options, inspector and command dock independently of world lights. Render `assets/christmas/MenuLights.svg`
+  at intrinsic size with resvg to refresh the adjacent PNG. Vulkan and Metal share the atlas (Metal runtime untested).
 - In-game HUD docks (`HudComposer`), the same state as the Faithful panels:
   - Per-widget options: options relating to a specific HUD widget go next to that widget in HUD Edit Mode (`MeitouDockOption` chips in `HudComposer` / `HudEditOverlay`), not in Settings -> Interface (which only holds global HUD settings such as theme, layout preset, opacity and rust grain).
   - HUD Edit Mode opens from Settings -> Interface or the Edit HUD key (`InputAction.EditHud`, unbound by default), which pressed again saves the layout and leaves it (`HudComposer.ToggleEditMode`). Its control bar (Normal/Build, Snap, preset, Reset all, Cancel, Save) sits at the top and stays there to be clicked; it moves to the other edge (bottom or top) only when the pointer comes near it dragging or resizing a dock (`HudEditOverlay.PlaceControlBar`). It is drawn over the docks and takes the pointer ahead of them: a press on it never grabs a dock under it (`HudEditOverlay.DrawDockHandles`).
