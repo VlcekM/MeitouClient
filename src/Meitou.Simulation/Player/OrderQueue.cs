@@ -520,6 +520,8 @@ public static class PlayerOrders
     /// </summary>
     public static void Stop(World world, int slot, CharacterCold cold)
     {
+        if (world.Christmas.Rider?.Slot == slot) world.Sleigh.Hover();
+
         Wipe(cold);
         TaskStart.End(world, slot, TaskEnd.Stopped);
         cold.FollowOrder = CharacterId.None;

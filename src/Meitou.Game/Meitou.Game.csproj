@@ -84,6 +84,8 @@
     <EmbeddedResource Include="../../assets/branding/meitou-128.png" LogicalName="meitou-128.png" Link="Assets/meitou-128.png" />
     <!-- The Meitou title's wordmark (TitleLogo). -->
     <EmbeddedResource Include="../../assets/branding/kenshi-logo.png" LogicalName="kenshi-logo.png" Link="Assets/kenshi-logo.png" />
+    <!-- Blender bake, consumed by ChristmasModels on both graphics backends. -->
+    <EmbeddedResource Include="../../assets/christmas/Christmas.mtx.gz" LogicalName="Christmas.mtx.gz" Link="Assets/Christmas.mtx.gz" />
     <!-- The picture under the luckyren Mode setting (SettingsMenuArt). -->
     <EmbeddedResource Include="../../assets/luckyren-mode.png" LogicalName="luckyren-mode.png" Link="Assets/luckyren-mode.png" />
     <!-- Clans mode onboarding slide screenshots (ClansGuideSlides). -->

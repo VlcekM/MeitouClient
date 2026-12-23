@@ -166,6 +166,11 @@ public sealed partial class World : IDisposable
     internal ChristmasState Christmas { get; set; } = new();
 
     /// <summary>
+    /// The admin sleigh's server-side flight plan.
+    /// </summary>
+    internal Movement.SleighFlight Sleigh { get; } = new();
+
+    /// <summary>
     /// The systems in tick order.
     /// </summary>
     readonly List<ITickSystem> _systems;
@@ -2000,6 +2005,8 @@ public sealed partial class World : IDisposable
 
             prof?.Lap(TickProfile.Inputs, k);
         }
+
+        if (Christmas.Rider.HasValue) Sleigh.Advance(this);
     }
 
     /// <summary>

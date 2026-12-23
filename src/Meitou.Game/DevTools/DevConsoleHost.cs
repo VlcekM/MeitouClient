@@ -458,7 +458,7 @@ sealed class DevConsoleHost(GameHost host)
 
         Add("christmas", "christmas all|hats|beards|belly|gifts|tree|snowman|lights|sleigh|faction on|off",
             "set decorations as admin, or toggle your own faction's costumes", ConsoleChristmas);
-        Add("sleigh", "sleigh spawn|despawn", "admin: ride with the selected character or remove the sleigh", ConsoleSleigh);
+        Add("sleigh", "sleigh spawn|despawn", "admin: fly the selected character with move orders or land and remove the sleigh", ConsoleSleigh);
 
         Add("spawn", "spawn \"<character record>\"", "spawn a hostile character at the cursor",
             ConsoleSpawn, (i, typed) => i == 0 ? ConsoleMatch(ConsoleRecordNames(character: true), typed) : []);
@@ -570,12 +570,14 @@ sealed class DevConsoleHost(GameHost host)
         }
 
         bool spawn = args[0] == "spawn";
-        var rider = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Selected && c.IsPlayer && !c.Animal && c.Body is not { Dead: true });
+        var rider = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Selected && c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone);
         if (spawn && rider is null)
         {
-            con.Error("Select a living player character first.");
+            con.Error("Select a standing player character first.");
             return;
         }
+
+        if (spawn) host.Player.Follow = rider!.Id;
 
         Send(tick => new DebugChristmas("ride", spawn, rider?.Id) { Tick = tick });
         con.Print($"sleigh {args[0]} requested");

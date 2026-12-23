@@ -15,7 +15,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// <summary>
     /// Visible prop instances for this frame.
     /// </summary>
-    internal readonly List<(FestiveMesh.Surface[] Mesh, Vector3 At, Matrix4x4 Turn)> Draws = [];
+    internal readonly List<(ChristmasModels.Surface[] Mesh, Vector3 At, Matrix4x4 Turn)> Draws = [];
 
     /// <summary>
     /// Drop meshes have a runtime key. Leave the item and its label in place while replacing the drawing.
@@ -114,7 +114,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
 
             long key = host.Characters.DrawKey(c.Id);
             bool rider = state.Rider == c.Id && state.Has(Sleigh) && c.Body is not { Dead: true };
-            if (rider) Draws.Add((models.Sleigh, host.Characters.DrawnPosition(c), Matrix4x4.CreateRotationY(c.Yaw)));
+            if (rider) Team(c);
             if (state.Undressed.Contains(c.Faction)) continue;
 
             if (characters.CostumeFrame(key, "Bip01 Head") is { } head)
@@ -124,7 +124,77 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
             }
 
             if (rider && state.Has(Belly) && characters.CostumeFrame(key, "Bip01 Spine") is { } spine)
+            {
                 Draws.Add((models.Belly, spine.Translation, spine));
+                Sleeve(key, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand");
+                Sleeve(key, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fit two padded pieces to the pilot's actual pose.
+    /// </summary>
+    void Sleeve(long key, string upper, string lower, string hand)
+    {
+        if (host.ActiveCharacters is not { } characters || characters.BonePosition(key, upper) is not { } shoulder
+            || characters.BonePosition(key, lower) is not { } elbow || characters.BonePosition(key, hand) is not { } wrist) return;
+
+        Segment(models.Sleeve, shoulder, elbow);
+        Segment(models.Cuff, elbow, wrist);
+    }
+
+    /// <summary>
+    /// A three-unit sleeve points along positive Z in the bake, with its pivot at the proximal joint.
+    /// </summary>
+    void Segment(ChristmasModels.Surface[] mesh, Vector3 start, Vector3 end)
+    {
+        var axis = end - start;
+        if (axis.LengthSquared() < .01f) return;
+
+        var up = MathF.Abs(Vector3.Normalize(axis).Y) > .95f ? Vector3.UnitX : Vector3.UnitY;
+        var turn = Matrix4x4.CreateWorld(Vector3.Zero, -axis, up);
+        Draws.Add((mesh, start, Matrix4x4.CreateScale(1, 1, axis.Length() / 3) * turn));
+    }
+
+    /// <summary>
+    /// The pilot's feet rest on the deck. Both traces run to the inner collar rings of the paired Garru.
+    /// </summary>
+    void Team(CharacterSnapshot pilot)
+    {
+        var (feet, turn) = host.Characters.HeldPose(pilot);
+        var origin = feet - Vector3.TransformNormal(new Vector3(0, 2.45f, 0), turn);
+        Draws.Add((models.Sleigh, origin, turn));
+        Draws.Add((models.Reins, origin, turn));
+
+        float phase = (float)(host.Session.ShownGameSeconds % 1) * MathF.Tau;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var centre = origin + Vector3.TransformNormal(new Vector3(side * 11.2f, -1.25f, 28.35f), turn);
+            Draws.Add((models.Garru, centre, turn));
+            Legs(centre, turn, phase + side * .56f);
+        }
+    }
+
+    /// <summary>
+    /// Opposite fore and hind legs swing together from the four hip joints. The clock stops with the world.
+    /// </summary>
+    void Legs(Vector3 centre, Matrix4x4 turn, float phase)
+    {
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int end = -1; end <= 1; end += 2)
+            {
+                var joint = new Vector3(side * 2.68f, 8, end * 4.65f);
+                float swing = .53f * side * end * MathF.Sin(phase) - end * .16f;
+                var hip = centre + Vector3.TransformNormal(joint, turn);
+                var thigh = Matrix4x4.CreateRotationX(swing) * turn;
+                Draws.Add((models.Leg, hip, thigh));
+
+                var knee = hip + Vector3.TransformNormal(new Vector3(0, -3.69f, -.55f), thigh);
+                float flex = .66f * MathF.Max(0, side * end * MathF.Cos(phase));
+                Draws.Add((models.Shin, knee, Matrix4x4.CreateRotationX(flex) * thigh));
+            }
         }
     }
 

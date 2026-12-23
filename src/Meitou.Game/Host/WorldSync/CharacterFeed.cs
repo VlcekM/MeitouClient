@@ -248,6 +248,18 @@ sealed class CharacterFeed(GameHost host)
     internal Vector3 TrackedPosition(CharacterSnapshot c) => DrawnPosition(Tracked(c));
 
     /// <summary>
+    /// Interpolated held pose for a carrier drawn from its pilot's replicated transform.
+    /// </summary>
+    internal (Vector3 At, Matrix4x4 Turn) HeldPose(CharacterSnapshot c)
+    {
+        IndexPrevious();
+        var (position, yaw, rotation, _) = DrawnPlace(host.Session.CurrentSnapshot, c, host.Session.SimulationAlpha);
+        var turn = rotation is { } q ? Matrix4x4.CreateFromQuaternion(q) : Matrix4x4.CreateRotationY(yaw);
+
+        return (position, turn);
+    }
+
+    /// <summary>
     /// The drawn facing of <paramref name="body"/>'s carrier between the last two snapshots (<paramref name="fallback"/> without it).
     /// </summary>
     float CarrierYaw(WorldSnapshot now, CharacterSnapshot body, float fallback, float alpha)

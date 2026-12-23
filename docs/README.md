@@ -61,6 +61,7 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 
 - [boost-unordered](formats/boost-unordered.md): iteration order of the exe's hash tables
 - [camera](formats/camera.md)
+- [Christmas meshes](formats/christmas.md)
 - [clouds](formats/clouds.md)
 - [collision](formats/collision.md)
 - [dds](formats/dds.md)

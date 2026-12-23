@@ -888,8 +888,11 @@ setting. Multiplayer world switches belong to the server session (`WorldRules.Ch
 - `christmas all on|off` or replace `all` with `hats`, `beards`, `belly`, `gifts`, `tree`, `snowman`, `lights` or `sleigh`.
   Switching off the sleigh removes the ride. Enabling it alone leaves it unoccupied.
 - `christmas faction off|on` opts the issuing player's faction out of or back into costumes. Everyone starts opted in.
-- `sleigh spawn` assigns the world's one sleigh to the selected living player humanoid. Normal movement orders drive
-  it with the rider's speed and collision. The padded coat follows the rider's spine. `sleigh despawn` dismisses it.
+- `sleigh spawn` mounts the selected free, conscious player humanoid. The camera follows the pilot. Right-click flies,
+  Shift queues destinations and Stop hovers. `sleigh despawn` lands the pilot. Airborne saves resume on the ground.
+- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
+  walkable surface, with a 105-unit cruise clearance and 48-unit lookahead. Both Garru and the reins share the
+  interpolated pilot pose. The team is visual and adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Only the faction command is seat-accessible. The other controls
   require admin access on a server. Rides and faction preferences clear with the world.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.

@@ -1,7 +1,7 @@
 namespace Meitou.Simulation;
 
 /// <summary>
-/// Cosmetics for a world session. The rider keeps the ordinary movement controller and collision hull.
+/// Cosmetics for a world session. The mounted character's world position drives the sleigh and its team.
 /// </summary>
 public sealed record ChristmasState
 {
@@ -73,18 +73,18 @@ public sealed record DebugChristmas(string Part, bool On, CharacterId? Rider) : 
     /// </summary>
     internal void Apply(World world)
     {
-        var state = world.Christmas;
         if (Part == "ride")
         {
-            if (On && (Rider is not { } id || !world.Characters.TryResolveNext(id, out int slot)
-                || world.Characters.Cold(slot) is not { IsPlayer: true, Animal: null, DiedTick: < 0 })) return;
+            if (On && Rider is { } id) world.Sleigh.Mount(world, id);
+            else if (!On) world.Sleigh.Land(world);
 
-            world.Christmas = state with { Rider = On ? Rider : null, Parts = On ? state.Parts | ChristmasState.Sleigh : state.Parts };
             return;
         }
 
         int mask = ChristmasState.Part(Part);
-        int parts = On ? state.Parts | mask : state.Parts & ~mask;
-        world.Christmas = state with { Parts = parts, Rider = (parts & ChristmasState.Sleigh) != 0 ? state.Rider : null };
+        if (!On && (mask & ChristmasState.Sleigh) != 0) world.Sleigh.Land(world);
+
+        var state = world.Christmas;
+        world.Christmas = state with { Parts = On ? state.Parts | mask : state.Parts & ~mask };
     }
 }
