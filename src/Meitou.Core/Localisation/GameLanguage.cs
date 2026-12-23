@@ -10,7 +10,7 @@ namespace Meitou.Localisation;
 /// mod's own.</param>
 /// <param name="IsDefault">The built-in English (<c>en_GB</c>): no files are added.</param>
 /// <param name="OverlayFolder"><c>locale/&lt;code&gt;</c> of the user's language, registered as a resource folder after the base game's and before
-/// the mods'; null for English or a missing folder.</param>
+/// the mods': the install's, else Meitou's own (<see cref="BuiltInLocaleRoot"/>); null for English or when neither has one.</param>
 /// <param name="MessagesDirectory">The <c>LC_MESSAGES</c> folder the source-code strings (<c>main.mo</c>) are read from; null when there is
 /// none.</param>
 /// <param name="CoreTranslationFile"><c>locale/&lt;code&gt;/&lt;code&gt;.translation</c>, applied after the core data files; null for English, a
@@ -56,6 +56,12 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
     public static string? SteamClientLanguage { get; set; }
 
     /// <summary>
+    /// The <c>locale</c> folder beside Meitou's executable: language folders Meitou ships for languages Kenshi lacks (<c>uk_UA</c>), laid out as
+    /// the install's <c>locale/&lt;code&gt;</c>. Meitou's own rule: the original has no such folder.
+    /// </summary>
+    public static string BuiltInLocaleRoot { get; } = Path.Combine(AppContext.BaseDirectory, "locale");
+
+    /// <summary>
     /// The language of the install with its enabled mods (<see cref="ModList.ReadEnabled"/> in <c>mods.cfg</c> order).
     /// </summary>
     public static GameLanguage Detect(GameInstall install)
@@ -80,14 +86,19 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
     /// after all mods.</item>
     /// </list>
     /// </summary>
-    public static GameLanguage Detect(GameInstall install, IEnumerable<string> modFolders)
+    public static GameLanguage Detect(GameInstall install, IEnumerable<string> modFolders) => Detect(install, modFolders, BuiltInLocaleRoot);
+
+    /// <summary>
+    /// <see cref="Detect(GameInstall, IEnumerable{string})"/> with the folders Meitou ships under <paramref name="builtInLocaleRoot"/>: one stands
+    /// in for a <c>locale/&lt;code&gt;</c> the install lacks (Meitou's own rule).
+    /// </summary>
+    public static GameLanguage Detect(GameInstall install, IEnumerable<string> modFolders, string? builtInLocaleRoot)
     {
         var mods = modFolders.ToList();
         string localeRoot = Path.Combine(install.Root, "locale");
         string code = Choose(install).Code;
         bool isDefault = code == DefaultCode;
-        string? folder = isDefault ? null : Path.Combine(localeRoot, code);
-        if (folder is not null && !Directory.Exists(folder)) folder = null;
+        string? folder = isDefault ? null : LanguageFolder(code, localeRoot, builtInLocaleRoot);
 
         string? messages = folder is not null && Directory.Exists(Path.Combine(folder, "LC_MESSAGES")) ? Path.Combine(folder, "LC_MESSAGES") : null;
         string? core = folder is not null && File.Exists(Path.Combine(folder, code + ".translation")) ? Path.Combine(folder,
@@ -114,6 +125,21 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
         }
         return new(code, isDefault && !languageFromMod, folder, messages, core, modTranslation, languageFromMod ? modName : null,
             MeitouFilesOf(code, localeRoot, mods));
+    }
+
+    /// <summary>
+    /// The folder of language <paramref name="code"/>: the install's <c>locale/&lt;code&gt;</c>, else Meitou's own under
+    /// <paramref name="builtInLocaleRoot"/>, so a translation in the install (a newer or corrected one) wins; null when neither exists.
+    /// </summary>
+    static string? LanguageFolder(string code, string localeRoot, string? builtInLocaleRoot)
+    {
+        foreach (var root in new[] { localeRoot, builtInLocaleRoot })
+        {
+            if (root is null) continue;
+            var folder = Path.Combine(root, code);
+            if (Directory.Exists(folder)) return folder;
+        }
+        return null;
     }
 
     /// <summary>

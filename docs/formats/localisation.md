@@ -48,6 +48,12 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   `GameLanguage.StoreChoice` writes the two lines back (only when they change, other lines and bytes kept), then the language is
   detected. The launcher's Settings page
   picks the language for the game and itself: it writes only the `language` line of `settings.cfg` ([launcher](../launcher.md)).
+- **Built-in language folders** (Meitou's rule): `assets/locale/<code>` is copied beside the executable as `locale/<code>`
+  (`GameLanguage.BuiltInLocaleRoot`) and stands in for an install without `locale/<code>`; the install's own folder wins. It is laid out as an
+  install's (overlay, `LC_MESSAGES/main.po` read as `.po`, no `.translation`). `uk_UA` ships one: Kenshi's interface catalogue (`main.po`,
+  English msgids as keys), `tips.txt`, `names*.txt` and a `gui/fonts/kenshi_fonts.xml` that draws every resource in the game's Exo 2 faces
+  (Sentencia and Mailart Rubberstamp have no Cyrillic) with Codes 32-126, 1025-1169 and U+2019, so Faithful mode shows є і ї ґ and the
+  apostrophe. Item, place and dialogue text (the `.translation`) is not in it: those stay English.
 - **Catalog** (`GettextCatalog`): `main.mo` (LE/BE, plural splits, `\x04` context), else `main.po` (fuzzy and obsolete skipped). Plural rule
   (`PluralRule`) is parsed from the header `Plural-Forms`; Germanic when absent. Verified for all eight locales: `.mo` and `.po` give the same messages.
 - **Placeholders**: `{N}`, `{N,num}`, `{N,num=fix,p=K}` (1-based, boost-format). `num` uses the language's culture. Translations may reorder them.
@@ -70,7 +76,7 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   [ui-screens](../game/ui-screens.md#title-screen-and-its-windows)) are bound from the same msgids.
 - **Meitou's own texts** (`MeitouTranslations`): the launcher, the title menu (`UpperTr`) and the settings menu's drawn captions, hints and choices
   are not in Kenshi's catalog, so after it `Loc.Tr` looks them up in a second gettext catalog: `src/Meitou.Core/Localisation/locale/<code>.po`
-  (embedded; one per Kenshi language: `de_DE`, `es_ES`, `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU`, `zh_CN`, and `uk_UA`, which Kenshi lacks: chosen in the launcher, it shows Kenshi's own texts in English). Over it go `locale/<code>/meitou.po` of the Kenshi folder, then of each loaded mod in load order, a
+  (embedded; one per Kenshi language: `de_DE`, `es_ES`, `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU`, `zh_CN`, and `uk_UA`, which Kenshi lacks and the built-in folder below fills in). Over it go `locale/<code>/meitou.po` of the Kenshi folder, then of each loaded mod in load order, a
   later file winning a message as a later resource location wins a file (`GameLanguage.MeitouFiles`; `<code>` is the active code, a translation
   mod's too), so a user or mod adds a language or overrides a string without a rebuild. Meitou's rule: the original has no such file. Same format
   and rules as the game's catalog, exact lookups, English msgids; the launcher reads the built-in and Kenshi folder files for its own labels.

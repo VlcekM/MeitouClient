@@ -2475,7 +2475,7 @@ msgid "Nobody here to bail out."
 msgstr "Тут нікого викуповувати."
 
 msgid "Not enough money: the bail is c.{1}."
-msgstr "Недостатньо грошей: застава c.{1}."
+msgstr "Недостатньо грошей: застава к.{1}."
 
 msgid "Numbers that float over a character when a blow lands, with the damage armour stopped in brackets. Simple shows the total, Full one number per damage type and the part hit."
 msgstr "Числа, що спливають над персонажем, коли влучає удар, із шкодою, яку зупинила броня, у дужках. \"Просто\" показує загальне, \"Повно\" одне число на тип шкоди й уражену частину."
@@ -4456,10 +4456,10 @@ msgid "{1} and {2} more"
 msgstr "{1} і ще {2}"
 
 msgid "{1} bought {2} for c.{3}"
-msgstr "{1} купує {2} за c.{3}"
+msgstr "{1} купує {2} за к.{3}"
 
 msgid "{1} cannot pay the fine of c.{2}"
-msgstr "{1} не може сплатити штраф c.{2}"
+msgstr "{1} не може сплатити штраф к.{2}"
 
 msgid "{1} changes from the game"
 msgstr "Відмінностей від гри: {1}"
@@ -4498,7 +4498,7 @@ msgid "{1} is not installed."
 msgstr "{1} не встановлено."
 
 msgid "{1} is wanted by {2} for {3}: bounty c.{4}"
-msgstr "{2} розшукує {1} за {3}: нагорода c.{4}"
+msgstr "{2} розшукує {1} за {3}: нагорода к.{4}"
 
 msgid "{1} issue"
 msgid_plural "{1} issues"
@@ -4513,10 +4513,10 @@ msgid "{1} item stack(s) of a closed shop were left on the ground."
 msgstr "Стосів предметів закритої крамниці, що лишилися на землі: {1}."
 
 msgid "{1} paid a bail of c.{2} for {3}"
-msgstr "{1} сплачує заставу c.{2} за {3}"
+msgstr "{1} сплачує заставу к.{2} за {3}"
 
 msgid "{1} paid a fine of c.{2} to {3}; the bounty is cleared"
-msgstr "{1} сплачує {3} штраф c.{2}, нагороду знято"
+msgstr "{1} сплачує {3} штраф к.{2}, нагороду знято"
 
 msgid "{1} pasted and loaded (made on Meitou {2})."
 msgstr "{1} вставлено й завантажено (створено в Meitou {2})."
@@ -4543,7 +4543,7 @@ msgid "{1} seconds"
 msgstr "{1} секунд"
 
 msgid "{1} sold {2} for c.{3}"
-msgstr "{1} продає {2} за c.{3}"
+msgstr "{1} продає {2} за к.{3}"
 
 msgid "{1} uninstalled."
 msgstr "{1} видалено."
@@ -9227,7 +9227,7 @@ msgid "Place pin"
 msgstr "Поставити мітку"
 
 msgid "Post a buy order for {1} x {2} at c.{3} each."
-msgstr "Розмістити замовлення на купівлю {1} x {2} по c.{3} за штуку."
+msgstr "Розмістити замовлення на купівлю {1} x {2} по к.{3} за штуку."
 
 msgid "Price / Qty"
 msgstr "Ціна / К-сть"
@@ -9239,7 +9239,7 @@ msgid "Search item, outpost, or owner..."
 msgstr "Пошук предмета, аванпосту чи власника..."
 
 msgid "Sell {1} at c.{2} each from this counter's storage."
-msgstr "Продавати {1} по c.{2} за штуку зі сховища цього прилавка."
+msgstr "Продавати {1} по к.{2} за штуку зі сховища цього прилавка."
 
 msgid "Sells"
 msgstr "Продає"
@@ -9422,7 +9422,7 @@ msgid "Minimum or exact quality required for gear buy orders (ignored for non-ge
 msgstr "Найменша чи точна якість для замовлень на спорядження (для інших предметів не враховується)."
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
-msgstr "Розмістити замовлення на купівлю {1} x {2} ({3}) по c.{4} за штуку."
+msgstr "Розмістити замовлення на купівлю {1} x {2} ({3}) по к.{4} за штуку."
 
 msgid "Profile"
 msgstr "Профіль"
@@ -9542,7 +9542,7 @@ msgid "Your faction cannot list that house for sale."
 msgstr "Ваша фракція не може виставити цей будинок на продаж."
 
 msgid "Listed {1} for sale at c.{2,num}."
-msgstr "{1} виставлено на продаж за c.{2,num}."
+msgstr "{1} виставлено на продаж за к.{2,num}."
 
 msgid "That house is no longer for sale at that price."
 msgstr "Цей будинок більше не продається за цією ціною."
@@ -9551,10 +9551,10 @@ msgid "The listing for {1} expired: the property changed."
 msgstr "Пропозиція {1} закінчилася: власність змінилася."
 
 msgid "Bought {1} for c.{2,num}."
-msgstr "{1} куплено за c.{2,num}."
+msgstr "{1} куплено за к.{2,num}."
 
 msgid "{1} bought {2} for c.{3,num}."
-msgstr "{1} купує {2} за c.{3,num}."
+msgstr "{1} купує {2} за к.{3,num}."
 
 msgid "Listed by {1}. Click to buy this house."
 msgstr "Виставив {1}. Клацніть, щоб купити цей будинок."
@@ -9566,7 +9566,7 @@ msgid "Unlist"
 msgstr "Зняти"
 
 msgid "Listed for c.{1,num}. Click to remove from the market."
-msgstr "Виставлено за c.{1,num}. Клацніть, щоб зняти з ринку."
+msgstr "Виставлено за к.{1,num}. Клацніть, щоб зняти з ринку."
 
 msgid "Market:"
 msgstr "Ринок:"
@@ -9590,7 +9590,7 @@ msgid "Enter a price between 1 and {1,num} cats."
 msgstr "Введіть ціну від 1 до {1,num} котів."
 
 msgid "Buy {1} from {2} for c.{3,num}?"
-msgstr "Купити {1} у {2} за c.{3,num}?"
+msgstr "Купити {1} у {2} за к.{3,num}?"
 
 msgid "Houses"
 msgstr "Будинки"
@@ -9611,7 +9611,7 @@ msgid "No houses are currently listed for sale."
 msgstr "Зараз жоден будинок не виставлено на продаж."
 
 msgid "Buy c.{1,num}"
-msgstr "Купити c.{1,num}"
+msgstr "Купити к.{1,num}"
 
 msgid "Nobody can reclaim that."
 msgstr "Ніхто не може це повернути."
@@ -9620,13 +9620,13 @@ msgid "Only the leaders of the town's faction can reclaim its houses."
 msgstr "Повертати будинки міста можуть лише лідери його фракції."
 
 msgid "The compensation for {1} changed to c.{2,num}."
-msgstr "Компенсація за {1} змінилася на c.{2,num}."
+msgstr "Компенсація за {1} змінилася на к.{2,num}."
 
 msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
-msgstr "{1} буде примусово викуплено через {2,num} год із виплатою вам c.{3,num}. Звільніть його до того."
+msgstr "{1} буде примусово викуплено через {2,num} год із виплатою вам к.{3,num}. Звільніть його до того."
 
 msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
-msgstr "Викуп {1} через {2,num} год за c.{3,num}."
+msgstr "Викуп {1} через {2,num} год за к.{3,num}."
 
 msgid "Reclaiming {1} for its town in {2,num} hours."
 msgstr "Викуп {1} для його міста через {2,num} год."
@@ -9638,10 +9638,10 @@ msgid "The reclaim of {1} is void: the house changed hands."
 msgstr "Викуп {1} недійсний: будинок змінив власника."
 
 msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
-msgstr "Викуп {1} не вдався: компенсацію c.{2,num} не вдалося сплатити."
+msgstr "Викуп {1} не вдався: компенсацію к.{2,num} не вдалося сплатити."
 
 msgid "{1} was reclaimed by eminent domain for c.{2,num}."
-msgstr "{1} примусово викуплено за c.{2,num}."
+msgstr "{1} примусово викуплено за к.{2,num}."
 
 msgid "Your faction holds a building in this outpost, so it may open and close its gates."
 msgstr "Ваша фракція має будівлю на цьому аванпості, тож може відчиняти й зачиняти його ворота."
@@ -9650,7 +9650,7 @@ msgid "Gate:"
 msgstr "Ворота:"
 
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
-msgstr "Примусовий викуп через {1,num} год; вашій фракції сплатять c.{2,num}. Звільніть його до того."
+msgstr "Примусовий викуп через {1,num} год; вашій фракції сплатять к.{2,num}. Звільніть його до того."
 
 msgid "Reclaimed in:"
 msgstr "Викуп через:"
@@ -9659,7 +9659,7 @@ msgid "{1,num} h"
 msgstr "{1,num} год"
 
 msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
-msgstr "Викуп через {1,num} год за c.{2,num}. Клацніть, щоб скасувати."
+msgstr "Викуп через {1,num} год за к.{2,num}. Клацніть, щоб скасувати."
 
 msgid "Eminent domain:"
 msgstr "Примусовий викуп:"
@@ -9668,7 +9668,7 @@ msgid "Call off"
 msgstr "Скасувати"
 
 msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
-msgstr "Примусово викупити в {1}: компенсація c.{2,num} після попередження за {3,num} год."
+msgstr "Примусово викупити в {1}: компенсація к.{2,num} після попередження за {3,num} год."
 
 msgid "Reclaim"
 msgstr "Викупити"
@@ -9680,7 +9680,7 @@ msgid "Your faction pays it when the notice runs out."
 msgstr "Ваша фракція платить, коли мине строк попередження."
 
 msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
-msgstr "Примусово викупити {1} у {2}? Вони отримають попередження за {3,num} год і компенсацію c.{4,num}."
+msgstr "Примусово викупити {1} у {2}? Вони отримають попередження за {3,num} год і компенсацію к.{4,num}."
 
 msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
 msgstr "Примусовий викуп через {1,num} год; тоді оренда закінчиться, а невикористану плату повернуть. Звільніть його до того."
@@ -9692,10 +9692,10 @@ msgid "Listed by {1}. Click to rent this house: the first day is paid now, each 
 msgstr "Виставив {1}. Клацніть, щоб орендувати цей будинок: перший день оплачується зараз, кожен наступний, коли настане строк."
 
 msgid "c.{1,num} a day"
-msgstr "c.{1,num} на день"
+msgstr "к.{1,num} на день"
 
 msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
-msgstr "Виставлено в оренду за c.{1,num} на день. Клацніть, щоб зняти з ринку."
+msgstr "Виставлено в оренду за к.{1,num} на день. Клацніть, щоб зняти з ринку."
 
 msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
 msgstr "Виставити цей будинок в оренду на загальному ринку: орендар платить щоігрового дня, а будинок повертається до вас, коли оренда закінчується, з усім, що в ньому."
@@ -9716,7 +9716,7 @@ msgid "Rent in cats"
 msgstr "Плата в котах"
 
 msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
-msgstr "Орендувати {1} у {2} за c.{3,num} на день? Перший день оплачується зараз. Якщо плату не внесено протягом дня після строку або оренда закінчиться, будинок повертається з усім, що в ньому."
+msgstr "Орендувати {1} у {2} за к.{3,num} на день? Перший день оплачується зараз. Якщо плату не внесено протягом дня після строку або оренда закінчиться, будинок повертається з усім, що в ньому."
 
 msgid "Rent"
 msgstr "Орендувати"
@@ -9725,7 +9725,7 @@ msgid "For rent"
 msgstr "В оренду"
 
 msgid "Rent c.{1,num} a day"
-msgstr "Оренда c.{1,num} на день"
+msgstr "Оренда к.{1,num} на день"
 
 msgid "That house is rented out; it can't be changed while the lease lasts."
 msgstr "Цей будинок здано в оренду; його не можна змінювати, поки триває оренда."
@@ -9734,13 +9734,13 @@ msgid "Your faction cannot rent out that house."
 msgstr "Ваша фракція не може здати цей будинок в оренду."
 
 msgid "Listed {1} for rent at c.{2,num} a day."
-msgstr "{1} виставлено в оренду за c.{2,num} на день."
+msgstr "{1} виставлено в оренду за к.{2,num} на день."
 
 msgid "Rented {1} for c.{2,num} a day."
-msgstr "{1} орендовано за c.{2,num} на день."
+msgstr "{1} орендовано за к.{2,num} на день."
 
 msgid "{1} rented {2} for c.{3,num} a day."
-msgstr "{1} орендує {2} за c.{3,num} на день."
+msgstr "{1} орендує {2} за к.{3,num} на день."
 
 msgid "That house is no longer for rent at that price."
 msgstr "Цей будинок більше не здається за цією ціною."
@@ -9764,7 +9764,7 @@ msgid "The lease of {1} ended: the rent was not paid."
 msgstr "Оренда {1} закінчилася: плату не внесено."
 
 msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
-msgstr "Плату c.{1,num} за {2} прострочено; будинок повернеться до орендодавця через {3,num} год, якщо її не сплатять."
+msgstr "Плату к.{1,num} за {2} прострочено; будинок повернеться до орендодавця через {3,num} год, якщо її не сплатять."
 
 msgid "Next rent due in {1,num} hours."
 msgstr "Наступна плата через {1,num} год."
@@ -10100,13 +10100,13 @@ msgid "Copper drills in the Advanced settings is on"
 msgstr "Мідні бури в розширених налаштуваннях увімкнено"
 
 msgid "{1} rented for c.{2,num} a day."
-msgstr "{1} орендовано за c.{2,num} на день."
+msgstr "{1} орендовано за к.{2,num} на день."
 
 msgid "Auto-renews every 24 game hours. Accessible even while the owner is offline or the door is locked."
 msgstr "Автоматично поновлюється кожні 24 ігрові години. Доступно, навіть коли власник не в мережі чи двері замкнені."
 
 msgid "Can't afford c.{1,num} for inn rental."
-msgstr "Не вистачає c.{1,num} на оренду в корчмі."
+msgstr "Не вистачає к.{1,num} на оренду в корчмі."
 
 msgid "End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner."
 msgstr "Завершити оренду {1} у корчмі зараз? Уже сплачену плату не повертають, а залишені предмети повертаються власнику."
@@ -10154,10 +10154,10 @@ msgid "Linked to {1}. Unlink to rent or use this chest on its own."
 msgstr "Пов'язано з {1}. Розв'яжіть, щоб здавати чи використовувати цю скриню окремо."
 
 msgid "Rent {1} (with {2,num} linked chest(s)) for c.{3,num} a day?"
-msgstr "Орендувати {1} (з пов'язаними скринями: {2,num}) за c.{3,num} на день?"
+msgstr "Орендувати {1} (з пов'язаними скринями: {2,num}) за к.{3,num} на день?"
 
 msgid "Rent {1} for c.{2,num} a day?"
-msgstr "Орендувати {1} за c.{2,num} на день?"
+msgstr "Орендувати {1} за к.{2,num} на день?"
 
 msgid "Rented"
 msgstr "Орендовано"
@@ -10184,7 +10184,7 @@ msgid "The rent is overdue; the lease ends a day after it fell due unless it is 
 msgstr "Плату прострочено; оренда закінчиться через день після строку, якщо її не сплатять."
 
 msgid "The rent of c.{1,num} for {2} is overdue; the lease ends in {3,num} hours unless it is paid."
-msgstr "Плату c.{1,num} за {2} прострочено; оренда закінчиться через {3,num} год, якщо її не сплатять."
+msgstr "Плату к.{1,num} за {2} прострочено; оренда закінчиться через {3,num} год, якщо її не сплатять."
 
 msgid "Unlink"
 msgstr "Розв'язати"
