@@ -148,6 +148,11 @@ and displacement are both off and each distance while its effect is off; viewer 
 expressed at a 20 cm reference depth and settable for a run with the viewer's `--relief Name=value`: target slope 0.2, scale follow 0.5, max depth
 80 cm, cliff scale 1, overlay relief 1, self-shadow 0.6, tessellation detail 0.5, tilt 0.5, broad cut 2 m.
 
+**Cost at Medium** (**Observed**, 2026-12-23, RTX 4070, `bench-bases-2026-10-27` paused, 1920x1080, TAA at scale 1, `gfx` switched on and off in
+three alternating pairs a view, terrain GPU ms at camera zoom 120-150 / 500 / 1500): 1.7 / 1.8 / 1.6 in all, of which the parallax 0.43-0.50 / 0.30 /
+0.01, the tessellation 0.13-0.17 / 0.14 / 0.02, the ground trails 0.11-0.18 / 0.03 / 0; the three together 0.85 / 0.49 / 0.01. Close by, the relief
+quality 1 against 0 is 0.05. From afar the relief costs nothing and the terrain's time is the layers' shading.
+
 **Heights** (`NormalHeight.FromNormals`, at load, ≤512², an R8 array, one slice per pair slot; no readable normal map: flat, out
 of the relief). The normal map's slopes (`dh/du = x/z`, `dh/dv = -y/z` in the terrain tangent frame) are integrated by FFT
 (Frankot–Chellappa), below 2 cycles a tile dropped, scaled to the 1st–99th percentiles. A slope field splits into a gradient part

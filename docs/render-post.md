@@ -128,7 +128,7 @@ FSR 3.1 do not.
 
 ## Frame generation
 
-The `FrameGeneration` setting (off by default) picks whose by `FrameGenerationVendor` (FSR 3 by default, or DLSS: "DLSS frame
+The `FrameGeneration` setting (off by default; the launcher's hardware detection turns DLSS's on for an RTX 40 or later, [launcher](launcher.md)) picks whose by `FrameGenerationVendor` (FSR 3 by default, or DLSS: "DLSS frame
 generation" below). It is followed while the game runs, without a restart (`GameLoop.FollowFrameGeneration`, `VulkanDisplay.ApplyFrameGeneration`):
 both vendors are made ready at start-up where they can be (Streamline with DLSS-G, Reflex and PCL; AMD's library loaded and its queues
 reserved after Streamline's), and a change of the setting, between two frames, drops the generator and the swapchain

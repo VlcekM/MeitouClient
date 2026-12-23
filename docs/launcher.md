@@ -301,7 +301,9 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   the technique choices among them: each stands for tier switches) saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
 - Detect (when `presets.detect` names the game's option, `--recommend-preset <file>`) runs the played version's game, which makes a
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
-  videoMemoryMb, memoryMb, cores, problem }`; the launcher saves `preset` as above and shows `summary`. Without Vulkan (a Metal-only
+  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
+  `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on when no `frameGeneration` is
+  saved yet; a saved on or off is kept. Without Vulkan (a Metal-only
   Mac, a driver that fails `vkCreateInstance`) Apple silicon takes the GPU's name from Metal (`Apple M6`) and other machines go by memory
   and cores alone; off macOS the summary names the failure (`no Vulkan device: <problem>`).
   Apple silicon goes by its GPU (`AppleGpuTiers`, an engine choice): the chip's Geekbench 7 Metal score (Geekbench Browser, M1 to M6: the

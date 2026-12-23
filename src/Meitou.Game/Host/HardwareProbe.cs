@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Settings;
+using Meitou.Threading;
 #if MEITOU_METAL
 using SharpMetal.Metal;
 using SharpMetal.ObjectiveCCore;
@@ -17,10 +18,10 @@ static class HardwareProbe
 {
     /// <summary>
     /// What was found and the preset for it; <see cref="Summary"/> is the line the launcher shows. <see cref="Software"/>: the device is a software
-    /// renderer (the CPU draws, docs/renderer-native.md "Which GPU").
+    /// renderer (the CPU draws, docs/renderer-native.md "Which GPU"). <see cref="DlssFrameGeneration"/>: <see cref="RunsDlssFrameGeneration"/>.
     /// </summary>
     public sealed record Report(string Preset, string Summary, string Gpu, bool Integrated, long VideoMemoryMb,
-        long MemoryMb, int Cores, string? Problem, bool Software = false);
+        long MemoryMb, int Cores, string? Problem, bool Software = false, bool DlssFrameGeneration = false);
 
     /// <summary>
     /// The preset for the hardware. A judgement, not measured, but for the classes the tiers are meant for (<see cref="QualityTiers.LowPreset"/>):
@@ -62,8 +63,7 @@ static class HardwareProbe
     /// </summary>
     internal static int? GeForceTier(string gpu)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(gpu, @"(RTX|GTX)\s*(\d\d)(\d)0\s*(Ti)?\s*(SUPER)?",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var m = GeForceModel(gpu);
         if (!m.Success) return null;
 
         int series = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -99,6 +99,26 @@ static class HardwareProbe
             };
 
         return tier is { } t && gpu.Contains("Laptop", StringComparison.OrdinalIgnoreCase) ? Math.Max(t - 1, low) : tier;
+    }
+
+    /// <summary>
+    /// The model in a GeForce's name: RTX or GTX, the series (two digits), the class (one digit), Ti and SUPER.
+    /// </summary>
+    static System.Text.RegularExpressions.Match GeForceModel(string gpu) =>
+        System.Text.RegularExpressions.Regex.Match(gpu, @"(RTX|GTX)\s*(\d\d)(\d)0\s*(Ti)?\s*(SUPER)?",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="gpu"/> can run DLSS frame generation (docs/render-post.md "DLSS frame generation"): a GeForce RTX 40 or later on
+    /// Windows itself, not Wine. By the name alone: with hardware GPU scheduling off Streamline refuses it, and the game runs without.
+    /// </summary>
+    internal static bool RunsDlssFrameGeneration(string gpu)
+    {
+        if (!OperatingSystem.IsWindows() || SafePoint.Wine) return false;
+        if (!gpu.Contains("GeForce RTX", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var m = GeForceModel(gpu);
+        return m.Success && int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) >= 40;
     }
 
     /// <summary>
@@ -139,7 +159,7 @@ static class HardwareProbe
             : integrated ? $"{gpu} (integrated)"
             : $"{gpu} ({videoMemoryMb / 1024.0:0.#} GB video memory)";
         string summary = $"{what}, {memoryMb / 1024.0:0.#} GB memory, {cores} threads: {preset}";
-        return new(preset, summary, gpu, integrated, videoMemoryMb, memoryMb, cores, problem, software);
+        return new(preset, summary, gpu, integrated, videoMemoryMb, memoryMb, cores, problem, software, RunsDlssFrameGeneration(gpu));
     }
 
     /// <summary>

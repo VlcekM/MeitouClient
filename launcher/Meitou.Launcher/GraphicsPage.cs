@@ -940,7 +940,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Runs the game's hardware probe (<see cref="SettingsPresets.Detect"/>) and saves the preset it picks; false when it could not (no version that
+    /// Runs the game's hardware probe (<see cref="SettingsPresets.Detect"/>) and saves the preset it picks, with DLSS frame generation on where the
+    /// card runs it (<see cref="TurnOnFrameGeneration"/>); false when it could not (no version that
     /// detects, the settings locked or the game running, a failed probe), with the reason in <see cref="_detected"/>.
     /// </summary>
     async Task<bool> DetectPresetAsync()
@@ -965,13 +966,14 @@ public sealed partial class MainWindow
         try
         {
             await RunProbeAsync(exe, flag, file);
-            var (preset, summary) = await GameProbe.ReadPresetAsync(file);
+            var (preset, summary, frameGeneration) = await GameProbe.ReadPresetAsync(file);
             if (preset is null || !p.Names.Contains(preset))
                 throw new InvalidDataException("the game reported no preset");
             // Read again: the file may have changed while the probe ran.
             _game = GameSettings.Load();
             _schemaVersion = schema.SettingsVersion;
             _game.Set(p.Key, preset);
+            if (frameGeneration) TurnOnFrameGeneration();
             SaveGame();
             _detected = Tr("Detected: {1}", summary);
             Status(_detected);
@@ -997,6 +999,18 @@ public sealed partial class MainWindow
             if (GraphicsPage.IsVisible) ShowGraphics();
         }
         return done;
+    }
+
+    /// <summary>
+    /// Turns DLSS frame generation on, unless frame generation was ever saved: on or off, that choice is kept.
+    /// </summary>
+    void TurnOnFrameGeneration()
+    {
+        const string key = "frameGeneration";
+        if (_game.GetBool(key) is not null) return;
+
+        _game.Set(key, true);
+        _game.Set("frameGenerationVendor", 1f);   // DLSS (the game's FrameGenerationVendor)
     }
 
     /// <summary>
