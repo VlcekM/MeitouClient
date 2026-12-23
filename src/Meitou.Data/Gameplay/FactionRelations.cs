@@ -774,6 +774,57 @@ public sealed class FactionRelations
         a == b || Treaty(a, b) == FactionTreaty.Allied || IsCoalitionMate(a, b);
 
     /// <summary>
+    /// Who is on whose side, with the treaties and the coalitions it was made from (both are replaced, never changed).
+    /// </summary>
+    sealed record SideIndex(Dictionary<(int, int), FactionTreaty> Treaties, Dictionary<int, int> Coalitions, Dictionary<int, List<int>> Allies);
+
+    /// <summary>
+    /// The last index made (<see cref="TacticalAlliesOf"/>).
+    /// </summary>
+    SideIndex? _sides;
+
+    /// <summary>
+    /// The other human factions that are <paramref name="faction"/>'s tactical allies (<see cref="IsTacticalAlly"/>), in no set order. Any thread
+    /// while nothing sets a treaty or a coalition: two that find the index out of date each make the same one.
+    /// </summary>
+    public IReadOnlyList<int> TacticalAlliesOf(int faction)
+    {
+        var sides = _sides;
+        if (sides is null || sides.Treaties != _treaties || sides.Coalitions != _coalitions) _sides = sides = IndexSides();
+
+        return sides.Allies.TryGetValue(faction, out var allies) ? allies : [];
+    }
+
+    /// <summary>
+    /// The allies of every faction that has any, each once.
+    /// </summary>
+    SideIndex IndexSides()
+    {
+        var allies = new Dictionary<int, List<int>>();
+        foreach (var ((a, b), treaty) in _treaties)
+            if (treaty == FactionTreaty.Allied) Join(a, b);
+
+        foreach (var mates in _coalitions.Where(static m => m.Value > 0).GroupBy(static m => m.Value, static m => m.Key))
+        {
+            int[] members = [.. mates];
+            for (int i = 0; i < members.Length; i++)
+                for (int j = i + 1; j < members.Length; j++)
+                    if (Treaty(members[i], members[j]) != FactionTreaty.Allied) Join(members[i], members[j]);
+        }
+
+        return new SideIndex(_treaties, _coalitions, allies);
+
+        void Join(int a, int b)
+        {
+            if (!allies.TryGetValue(a, out var ofA)) allies[a] = ofA = [];
+            if (!allies.TryGetValue(b, out var ofB)) allies[b] = ofB = [];
+
+            ofA.Add(b);
+            ofB.Add(a);
+        }
+    }
+
+    /// <summary>
     /// Whether <paramref name="actor"/> satisfies <paramref name="tier"/> on something owned by <paramref name="owner"/>.
     /// </summary>
     public bool AllowsAccess(AccessTier tier, int actor, int owner) => tier switch

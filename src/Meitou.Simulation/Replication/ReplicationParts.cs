@@ -774,9 +774,16 @@ public sealed class ReplicationParts
         var wanted = seats.Where(s => !_seats.ContainsKey(s.Id)).DistinctBy(static s => s.Id).ToArray();
         if (wanted.Length == 0) return;
 
-        _world.PrepareSeatViewBatch();
         var pending = new PendingSeat[wanted.Length];
-        _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
+        _world.PrepareSeatViewBatch();
+        try
+        {
+            _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
+        }
+        finally
+        {
+            _world.EndSeatViewBatch();
+        }
 
         FillSingled(pending);
 
