@@ -10,7 +10,7 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// Runtime host for all C# and KenshiLua native Meitou UI extensions: custom HUD docks, inspector drawers/sections,
 /// utility pills, command extensions, portrait overlays, squad tab badges, standalone floating Meitou panels, and themes.
-/// Every callback is isolated via <see cref="CodeModFaults"/> so a throwing mod disables only its own seam.
+/// Every callback is isolated, so a throwing mod turns off only its own piece, with one log line (<see cref="ModHookLog"/>).
 /// </summary>
 internal sealed class ModHudHost
 {
@@ -48,8 +48,7 @@ internal sealed class ModHudHost
         public void Fault(string stage, Exception e)
         {
             Faulted = true;
-            Console.Error.WriteLine($"mod       {ModId}: HUD dock {FullId}'s {stage} failed and the dock was turned off: {e}");
-            CodeModFaults.Tell(ModId, e);
+            ModHookLog.TurnedOff(ModId, $"{nameof(MeitouUiApi.AddHudDock)}:{FullId}'s {stage}", e);
         }
 
         /// <summary>Last resolved screen bounds for HUD Edit Mode.</summary>
@@ -278,6 +277,12 @@ internal sealed class ModHudHost
     static MeitouDockOption WrapFaultIsolatedOption(string modId, string _, MeitouDockOption option)
     {
         bool faulted = false;
+        void Fault(Exception e)
+        {
+            faulted = true;
+            ModHookLog.TurnedOff(modId, $"{nameof(MeitouUiApi.AddHudDockOption)}:{option.Id}", e);
+        }
+
         return new MeitouDockOption(
             $"{modId}:{option.Id}",
             option.Tooltip,
@@ -285,26 +290,26 @@ internal sealed class ModHudHost
             {
                 if (faulted) return option.Id;
                 try { return option.GetDisplay(); }
-                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); return option.Id; }
+                catch (Exception e) { Fault(e); return option.Id; }
             },
             () =>
             {
                 if (faulted) return;
                 try { option.OnClick(); }
-                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); }
+                catch (Exception e) { Fault(e); }
             },
             option.IsActive is null ? null : () =>
             {
                 if (faulted) return false;
                 try { return option.IsActive(); }
-                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); return false; }
+                catch (Exception e) { Fault(e); return false; }
             },
             () =>
             {
                 if (faulted) return false;
                 if (option.IsVisible is null) return true;
                 try { return option.IsVisible(); }
-                catch (Exception e) { faulted = true; CodeModFaults.Tell(modId, e); return false; }
+                catch (Exception e) { Fault(e); return false; }
             });
     }
 
@@ -657,7 +662,7 @@ internal sealed class ModHudHost
             catch (Exception e)
             {
                 entry.Faulted = true;
-                CodeModFaults.Tell(entry.ModId, e);
+                ModHookLog.TurnedOff(entry.ModId, $"{nameof(MeitouUiApi.AddOverviewTabButton)}:{entry.Label}", e);
                 return false;
             }
             if (!show) return false;
@@ -672,7 +677,7 @@ internal sealed class ModHudHost
             catch (Exception e)
             {
                 entry.Faulted = true;
-                CodeModFaults.Tell(entry.ModId, e);
+                ModHookLog.TurnedOff(entry.ModId, $"{nameof(MeitouUiApi.AddOverviewTabButton)}:{entry.Label}", e);
                 return false;
             }
         }
@@ -692,7 +697,7 @@ internal sealed class ModHudHost
         catch (Exception e)
         {
             entry.Faulted = true;
-            CodeModFaults.Tell(entry.ModId, e);
+            ModHookLog.TurnedOff(entry.ModId, $"{nameof(MeitouUiApi.AddOverviewTabButton)}:{entry.Label}", e);
         }
     }
 
@@ -706,7 +711,7 @@ internal sealed class ModHudHost
             if (entry.Faulted || entry.Callback.Target != target) continue;
             adapter.Enter(entry.ModId, (uint)(0x7100 + i));
             try { entry.Callback.Draw(ctx, adapter, rect); }
-            catch (Exception e) { entry.Faulted = true; CodeModFaults.Tell(entry.ModId, e); }
+            catch (Exception e) { entry.Faulted = true; ModHookLog.TurnedOff(entry.ModId, nameof(MeitouUiApi.AddInspectorSection), e); }
         }
     }
 
@@ -732,7 +737,7 @@ internal sealed class ModHudHost
             catch (Exception e)
             {
                 entry.Faulted = true;
-                CodeModFaults.Tell(entry.ModId, e);
+                ModHookLog.TurnedOff(entry.ModId, nameof(MeitouUiApi.AddUtilityPill), e);
             }
 
             x += pillW + 6f * adapter.Scale;
@@ -750,7 +755,7 @@ internal sealed class ModHudHost
             if (entry.Faulted) continue;
             adapter.Enter(entry.ModId, (uint)(0x7300 + i));
             try { entry.Callback(ctx, member, adapter, frameRect); }
-            catch (Exception e) { entry.Faulted = true; CodeModFaults.Tell(entry.ModId, e); }
+            catch (Exception e) { entry.Faulted = true; ModHookLog.TurnedOff(entry.ModId, nameof(MeitouUiApi.AddPortraitOverlay), e); }
         }
     }
 
@@ -763,7 +768,7 @@ internal sealed class ModHudHost
             if (entry.Faulted) continue;
             adapter.Enter(entry.ModId, (uint)(0x7400 + i));
             try { entry.Callback(ctx, squad, adapter, tabRect); }
-            catch (Exception e) { entry.Faulted = true; CodeModFaults.Tell(entry.ModId, e); }
+            catch (Exception e) { entry.Faulted = true; ModHookLog.TurnedOff(entry.ModId, nameof(MeitouUiApi.AddSquadTabBadge), e); }
         }
     }
 
@@ -839,7 +844,7 @@ internal sealed class ModHudHost
                 canvas.Renderer.PopClip();
                 panel.Faulted = true;
                 panel.SetOpen(false);
-                CodeModFaults.Tell(panel.ModId, e);
+                ModHookLog.TurnedOff(panel.ModId, $"{nameof(MeitouUiApi.AddPanel)}:{panel.Id}", e);
             }
         }
 
