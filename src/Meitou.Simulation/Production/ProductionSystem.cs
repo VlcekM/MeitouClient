@@ -1086,16 +1086,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Sets <see cref="Machine.Indoors"/> and <see cref="Machine.Roofed"/> of <paramref name="m"/> at <paramref name="site"/>: the game's own answer
-    /// (<see cref="IsIndoors"/>), else what the code mods shelter it with (<see cref="Weather.IShelterSource"/>). Any thread.
+    /// (<see cref="IsIndoors"/>), else what the code mods shelter it with (<see cref="Weather.IShelterSource"/>), asked only for the
+    /// machines that use it here (<see cref="UsesCover"/>). Any thread.
     /// </summary>
     static void SetCover(World world, Machine m, BuildSite? site)
     {
         bool inside = IsIndoors(m.Data, site);
-        var shelter = inside ? Weather.Shelter.None : world.Shelters.At(world, site?.Position ?? m.Position);
+        var shelter = inside || !UsesCover(m.Data) ? Weather.Shelter.None : world.Shelters.At(world, site?.Position ?? m.Position);
 
         m.Indoors = inside || shelter == Weather.Shelter.Enclosed;
         m.Roofed = inside || shelter != Weather.Shelter.None;
     }
+
+    /// <summary>
+    /// Whether a machine of <paramref name="data"/> goes by its cover: a light by day, a farm's and a rain collector's rain. A wind generator asks
+    /// with its wind (<see cref="WindSpeedAt"/>).
+    /// </summary>
+    static bool UsesCover(MachineData data) => data.IsLight || data.Farm is not null || data.Function == MachineData.RainCollectorFunction;
 
     /// <summary>
     /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target

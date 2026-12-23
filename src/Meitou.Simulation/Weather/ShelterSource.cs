@@ -31,10 +31,11 @@ public readonly record struct ShelterAsk(long Tick, Vector3 Position);
 
 /// <summary>
 /// A system that shelters places no building of the game covers (docs/modding.md "Shelter"). It is asked about every character the weather acts on
-/// or that fights, and every machine, in no building of the game, each time they are updated; the most sheltered answer of all mods counts. The
-/// asks come from the parallel phases, so it runs on any thread, concurrently: it must be quick, thread-safe and a pure read of the ask and of
-/// world state the tick has settled. A throw or an unknown answer is <see cref="Shelter.None"/>; the source is still asked for the rest of that
-/// tick, not from the next, and the fault enters the state hash. Engine API, not in the original.
+/// or that fights, every corpse under such weather, and every light, farm, rain collector and wind generator, in no building of the game, each time
+/// they are updated; the most sheltered answer of all mods counts. The asks come from the parallel phases, so it runs on any thread, concurrently:
+/// it must be quick, thread-safe and a pure read of the ask and of world state the tick has settled. A throw or an unknown answer is
+/// <see cref="Shelter.None"/>; the source is still asked for the rest of that tick, not from the next, and the fault enters the state hash. Engine
+/// API, not in the original.
 /// </summary>
 public interface IShelterSource : ITickSystem
 {
