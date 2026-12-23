@@ -1050,7 +1050,56 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             }
         }
 
+        RegisterHumanHouses(world);
         StepWild(world, grace);
+    }
+
+    /// <summary>
+    /// The towns a loaded save gives a human faction a house in, by site, with the zones those houses stand in, until their buildings are
+    /// registered (null: not looked for yet).
+    /// </summary>
+    Dictionary<int, HashSet<ZoneCoordinate>>? _houseTowns;
+
+    /// <summary>
+    /// Registers the buildings of a town in which a human faction's house stands in an active zone, without waiting for the town itself
+    /// (<b>Engine</b>, #3409): the town loads with its own zone, once the navmesh of all its zones is ready, and until then the house was drawn as
+    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town.
+    /// </summary>
+    void RegisterHumanHouses(World world)
+    {
+        _houseTowns ??= HouseTowns(world);
+        if (_houseTowns.Count == 0) return;
+
+        foreach (int site in _houseTowns.Keys.Order().ToList())
+        {
+            if (!world.Fixtures.IsRegistered(site))
+            {
+                if (!_houseTowns[site].Overlaps(_active)) continue;
+
+                world.Fixtures.RegisterSite(world, _data, site);
+            }
+
+            _houseTowns.Remove(site);
+        }
+    }
+
+    /// <summary>
+    /// The towns of <see cref="_houseTowns"/> as the loaded save has them: none in a world that was not loaded.
+    /// </summary>
+    Dictionary<int, HashSet<ZoneCoordinate>> HouseTowns(World world)
+    {
+        var towns = new Dictionary<int, HashSet<ZoneCoordinate>>();
+        if (world.Fixtures.Saved is null) return towns;
+
+        foreach (var site in _data.Sites)
+        {
+            if (world.Fixtures.IsRegistered(site.Index)) continue;
+
+            var houses = _data.PlayerOwnedIn(world, site.Index);
+            if (houses.Count > 0) towns[site.Index] = [.. site.Buildings.Where(b => houses.Contains(b.Key)).Select(b => b.Zone)];
+        }
+
+        return towns;
     }
 
     /// <summary>
