@@ -447,6 +447,13 @@ static class GiCacheShaders
             return radianceFrom(giDecode(probeOrSky(end, dir)), giDecode(probeOrSky(end, -dir)));
         }
         // The room probes as a radiance cache at p towards dir (no sky fallback): used when an interior ray passes a cut-away hidden roof or wall and
+            // Below the horizon the ray ends over ground that it did not reach, lit by the sun (giFarBounce).
+            if (albedo.w > 0.5 && dir.y < 0.0)
+            {
+                vec3 ground = textureLod(uGround, (end.xz + maps.w) / (2.0 * maps.w), GI_GROUND_LOD).rgb;
+                vec3 sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * max(lightDir.y, 0.0) * sunLight.rgb * ambientMap(end).a * 2.0;
+                sky += giFarBounce(ground, sun, dir.y);
+            }
         // misses all drawn geometry, so it receives indoor bounce instead of leaking bright outdoor sky into a cut-away room.
         vec3 cachedRoom(vec3 p, vec3 dir)
         {

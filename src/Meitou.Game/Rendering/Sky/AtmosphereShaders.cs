@@ -596,6 +596,13 @@ static class AtmosphereShaders
             #ifdef ATMO_PUDDLE_FOG
             vec3 add;
             float trans;
+        // giFarBounce at a point facing ny up (sunShare: the ambient map's alpha there).
+        vec3 atmoFarBounce(vec3 world, float sunShare, float ny)
+        {
+            vec3 ground = textureLod(uWeatherGround, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), GI_GROUND_LOD).rgb;
+            vec3 sun = {{F(MathF.PI * (1 - KenshiLighting.DielectricSpecular))}} * max(uAtmoLight.y, 0.0) * uAtmoSunLight * sunShare * 2.0;
+            return giFarBounce(ground, sun, ny);
+        }
             fogVolumesAccumulate(from, dir, uAtmoFog.w, add, trans);
             return sky * trans + add;
             #else
@@ -936,7 +943,8 @@ static class AtmosphereShaders
                 vec4 gi = giIrradiance(world, nInd, v, giInterior);
                 gi.rgb = giSurfaceIrradiance(gi.rgb, envDiffuse, giInterior);
                 gi.a = giWeight(gi.a, giInterior);
-                vec3 fallback = giInterior ? envDiffuse : envDiffuse * mix(1.0, giFarHemisphere(nInd.y, uAtmoSun.y), uGiParams.y);
+                vec3 fallback = envDiffuse;
+                if (!giInterior) fallback = mix(envDiffuse, envDiffuse * giFarHemisphere(nInd.y) + atmoFarBounce(world, am.a, nInd.y), uGiParams.y);
                 float sky = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));
                 vec3 resolved = mix(fallback, gi.rgb, gi.a);
                 specularOcclusion = clamp(dot(resolved, vec3(0.2126, 0.7152, 0.0722)) / max(sky, 1e-4), 0.0, 1.0);
