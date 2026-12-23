@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Data.Gameplay;
 
 namespace Meitou.Simulation.Player;
@@ -102,8 +103,9 @@ internal sealed class MapPinStore
 
     /// <summary>
     /// Per-seat cached visible pin list keyed by seat id, reused while pins, relations, faction, and member key are unchanged.
+    /// Concurrent: a send's capture asks for distinct seats in parallel (<see cref="Replication.ReplicationParts.PrepareSeats"/>).
     /// </summary>
-    readonly Dictionary<int, (long Version, long RelationsChanges, int Faction, string Key, IReadOnlyList<MapPin> Pins)> _visibleCache = [];
+    readonly ConcurrentDictionary<int, (long Version, long RelationsChanges, int Faction, string Key, IReadOnlyList<MapPin> Pins)> _visibleCache = [];
 
     /// <summary>
     /// Read-only view of all stored pins for saving.
