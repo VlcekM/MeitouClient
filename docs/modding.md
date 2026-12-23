@@ -752,7 +752,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Raid endings:** a system implementing `IRaidObserver` (`Meitou.Simulation.Population`) receives `RaidEnded(World, in RaidEnd)`
   once when a hostile campaign against a player town enters its final phase. The notice names the target town, attacker faction,
   campaign record and faction-local instance id. It distinguishes defeat, retreat, victory with open defences, assault time limit,
-  return home, and a campaign ending without an assault phase. The existing `Reached` and `FoughtPlayer` flags distinguish a
+  return home, a campaign ending without an assault phase, and `Won`, the win of a campaign with a rule of its own (a town held for 12 hours, a
+  trader's visit over). The existing `Reached` and `FoughtPlayer` flags distinguish a
   fight at the target from a march that failed before arriving. Open defences describe the engine's victory condition. They do not
   report whether a unit crossed a wall or gate. The notice runs in serial phases and is not saved or replayed after a load.
 - **Crimes:** a registered system implementing `ICrimeObserver` (`Meitou.Simulation.Crime`) receives `CrimeNoted(World, in CrimeEvent)` for each
@@ -1615,7 +1616,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (whether the game shows the tag by default), `Own`, `ShowNames`, and the effective `Visible`, `Caption`, `TextColour`, `Subtitle` and
   `SubtitleColour` after earlier sources. `Caption` starts as the name the tag would show, what the mods' text sources (`AddText`) made of it
   included, so a source that adds to it keeps theirs. `UiNameTagOverride` answers `Visible` (true
-  forces the tag on even for non-player characters such as player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
+  forces the tag on even for non-player characters such as player-owned slaves, quest targets or bounties; false hides it), `Caption`
+  (display-only replacement, at most 200 characters), `TextColour`
   (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
   previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong
   text or non-finite colour is logged once and dropped. Without a source nothing is asked.
