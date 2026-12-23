@@ -1166,6 +1166,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         bool onFloor = cold.GoalHeightAt == next.Goal && !float.IsNaN(cold.GoalHeight);
         float nearY = onFloor ? cold.GoalHeight : next.Position.Y;
         var splice = SpliceTarget(next, cold);
+        if (cold.SpliceTo is not null && splice is { } onLeg)
+            splice = onLeg with { Y = world.Walkability.TerrainHeight(onLeg.X, onLeg.Z) };
         var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
 
         int roadStartIndex = 0;

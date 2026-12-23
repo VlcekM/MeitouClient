@@ -18,6 +18,13 @@ internal sealed class NavBuildQueue
     const float RouteReach = 20000;
 
     /// <summary>
+    /// The speed (units a second) up to which <see cref="NavmeshWalkability.Lookahead"/> is time enough to build a zone; the zones ahead of a
+    /// faster player character are asked for as much farther ahead as it is faster (engine choice: 40 seconds of its way, up to
+    /// <see cref="RouteReach"/>).
+    /// </summary>
+    const float LookaheadPace = 100;
+
+    /// <summary>
     /// The spacing (units) of the points along a path whose zone is looked up.
     /// </summary>
     const float RouteStep = 150;
@@ -46,7 +53,7 @@ internal sealed class NavBuildQueue
     /// <summary>
     /// What the zones are ranked by, replaced whole by <see cref="Favour"/>.
     /// </summary>
-    volatile Ranking _ranking = new([], []);
+    volatile Ranking _ranking = new([], [], []);
 
     /// <summary>
     /// When the ranking was last made (a <see cref="System.Diagnostics.Stopwatch"/> timestamp; the caller's thread only).
@@ -59,10 +66,18 @@ internal sealed class NavBuildQueue
     volatile bool _closed;
 
     /// <summary>
-    /// The zones the player's characters' paths enter with the distance along the path to the first point in each (<see cref="Reach"/>), and where
-    /// those characters stand (X, Z; <see cref="Places"/>).
+    /// The zones the player's characters' paths enter with the distance along the path to the first point in each (<see cref="Reach"/>), where
+    /// those characters stand (X, Z; <see cref="Places"/>), and the zones they reach soon (<see cref="Soon"/>).
     /// </summary>
-    sealed record Ranking(Dictionary<ZoneCoordinate, float> Reach, List<Vector2> Places);
+    sealed record Ranking(Dictionary<ZoneCoordinate, float> Reach, List<Vector2> Places, HashSet<ZoneCoordinate> Soon);
+
+    /// <summary>
+    /// The zones the player's characters reach soon along the paths they follow: within <see cref="NavmeshWalkability.Lookahead"/> times the game
+    /// speed, farther for one faster than <see cref="LookaheadPace"/>. The path search asks for the zones past a route's navmesh part only when a
+    /// part is searched for, and a short part's search looks no farther than the part, so a fast walker reached zones not asked for or just begun.
+    /// As of the last <see cref="Favour"/>.
+    /// </summary>
+    public IReadOnlyCollection<ZoneCoordinate> Soon => _ranking.Soon;
 
     /// <summary>
     /// Queues a zone.
@@ -77,7 +92,9 @@ internal sealed class NavBuildQueue
     /// Ranks the queued zones by the player's characters of <paramref name="world"/> as they stand now and the paths they follow; read between ticks,
     /// before the zones of the frame are asked for. While no zone waits, at most every <see cref="IdleRankSeconds"/>.
     /// </summary>
-    public void Favour(World world)
+    /// <param name="world">The world whose player characters are looked at.</param>
+    /// <param name="gameSpeed">The game speed (<see cref="NavmeshWalkability.GameSpeed"/>), for <see cref="Soon"/>.</param>
+    public void Favour(World world, float gameSpeed)
     {
         bool empty;
         lock (_zones) empty = _zones.Count == 0;
@@ -85,7 +102,7 @@ internal sealed class NavBuildQueue
 
         _rankedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        var ranking = new Ranking([], []);
+        var ranking = new Ranking([], [], []);
         var table = world.Characters;
         foreach (int i in table.Slots(ColdColumn.Player))
         {
@@ -93,7 +110,10 @@ internal sealed class NavBuildQueue
             if (!n.Alive || table.Cold(i) is not { IsPlayer: true } cold) continue;
 
             ranking.Places.Add(new Vector2(n.Position.X, n.Position.Z));
-            if (((MoveFlags)n.Flags & MoveFlags.HasPath) != 0) AddRoute(ranking.Reach, n.Position, cold.Path, n.PathCursor);
+            if (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0) continue;
+
+            float soon = NavmeshWalkability.Lookahead * Math.Max(gameSpeed, 1) * Math.Max(n.MaxSpeed / LookaheadPace, 1);
+            AddRoute(ranking, n.Position, cold.Path, n.PathCursor, soon);
         }
 
         _ranking = ranking;
@@ -135,10 +155,11 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
-    /// Records in <paramref name="reach"/> each zone the way from <paramref name="from"/> along <paramref name="path"/> (from
-    /// <paramref name="cursor"/>) enters within <see cref="RouteReach"/>, with the distance to its first point there, the least of every path.
+    /// Records in <paramref name="ranking"/> each zone the way from <paramref name="from"/> along <paramref name="path"/> (from
+    /// <paramref name="cursor"/>) enters within <see cref="RouteReach"/>, with the distance to its first point there, the least of every path, and
+    /// as reached soon the ones within <paramref name="soon"/>.
     /// </summary>
-    static void AddRoute(Dictionary<ZoneCoordinate, float> reach, Vector3 from, Vector3[] path, int cursor)
+    static void AddRoute(Ranking ranking, Vector3 from, Vector3[] path, int cursor, float soon)
     {
         var a = new Vector2(from.X, from.Z);
         float along = 0;
@@ -147,21 +168,23 @@ internal sealed class NavBuildQueue
             var b = new Vector2(path[i].X, path[i].Z);
             float length = Vector2.Distance(a, b);
             for (float d = 0; d < length && along + d <= RouteReach; d += RouteStep)
-                Reached(reach, Vector2.Lerp(a, b, d / length), along + d);
+                Reached(ranking, Vector2.Lerp(a, b, d / length), along + d, soon);
 
-            Reached(reach, b, along + length);
+            Reached(ranking, b, along + length, soon);
             along += length;
             a = b;
         }
     }
 
     /// <summary>
-    /// Keeps <paramref name="along"/> as the zone of <paramref name="at"/>'s distance when it is the least yet.
+    /// Keeps <paramref name="along"/> as the zone of <paramref name="at"/>'s distance when it is the least yet, and the zone as reached soon when it
+    /// is within <paramref name="soon"/>.
     /// </summary>
-    static void Reached(Dictionary<ZoneCoordinate, float> reach, Vector2 at, float along)
+    static void Reached(Ranking ranking, Vector2 at, float along, float soon)
     {
         var zone = WorldLayout.ZoneOf(at.X, at.Y);
-        if (!reach.TryGetValue(zone, out float known) || along < known) reach[zone] = along;
+        if (!ranking.Reach.TryGetValue(zone, out float known) || along < known) ranking.Reach[zone] = along;
+        if (along <= soon) ranking.Soon.Add(zone);
     }
 
     /// <summary>

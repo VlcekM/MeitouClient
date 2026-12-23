@@ -452,6 +452,10 @@ public sealed class CharacterCold
     /// </summary>
     public int SpliceEnd { get; set; }
     /// <summary>
+    /// The point on the leg past <see cref="SpliceEnd"/> the splice goes to; null: it goes to the point <see cref="SpliceEnd"/> itself.
+    /// </summary>
+    public Vector3? SpliceTo { get; set; }
+    /// <summary>
     /// The goal the splice was asked for (see <see cref="SplicePath"/>).
     /// </summary>
     public Vector2 SpliceGoal { get; set; }
