@@ -1,6 +1,7 @@
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Dialogue;
 
 namespace Meitou.Tests;
 
@@ -119,6 +120,54 @@ public class GameDatabaseTests
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    // A text translation's own word swaps are made as ru_RU's .translation makes its: the female text under IS_FEMALE on the swap's who, the
+    // male text with no condition; the token finds them and, with no data file defining them, they are still kept.
+    [Fact]
+    public void A_text_translation_defines_gendered_word_swaps()
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("meitou-text-translation-").FullName, "uk.translation.json");
+        try
+        {
+            System.IO.File.WriteAllText(path, """
+                {
+                  "1-gamedata.base": { "name": "Річ" },
+                  "word swaps": {
+                    "в_ла": { "who": "me", "male": "в", "female": "ла" },
+                    "ий_а1": { "who": "target", "male": "ий", "female": "а" }
+                  }
+                }
+                """);
+
+            var db = Translated(path);
+            db.DropTranslationOnlyRecords();
+            var dialogue = new DialogueDatabase(db);
+
+            AssertSwap(dialogue.WordSwap("в_ла")!, Talker.Me, "в", "ла");
+            AssertSwap(dialogue.WordSwap("ий_а1")!, Talker.Target, "ий", "а");
+            Assert.Equal("Річ", db.Find("1-gamedata.base")!.Name);
+            Assert.Empty(db.Issues);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="swap"/> says <paramref name="female"/> when <paramref name="who"/> is female, first, and else
+    /// <paramref name="male"/>.
+    /// </summary>
+    static void AssertSwap(DialogueNode swap, Talker who, string male, string female)
+    {
+        Assert.Equal(2, swap.Children.Count);
+        var (femaleLine, maleLine) = (swap.Children[0], swap.Children[1]);
+        Assert.Equal([female], femaleLine.Texts);
+        Assert.Equal([new DialogueCondition(DialogueConditions.IsFemale, 0, (int)who, 1) { Tag = -1 }], femaleLine.Conditions);
+        Assert.Equal([male], maleLine.Texts);
+        Assert.Empty(maleLine.Conditions);
+        Assert.True(femaleLine.Score > maleLine.Score);
     }
 
     // A text translation that is not a JSON object of records is reported and changes nothing, as an unreadable binary one is.

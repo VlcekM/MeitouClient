@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Meitou.Content;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Data.Ui;
 using Meitou.Localisation;
 
@@ -95,7 +96,7 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
     [Fact]
     public void Shipped_record_translation_is_Ukrainian()
     {
-        var entries = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json"));
+        var entries = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json")).Records;
         var codes = MyGuiTrueTypeFont.Read(XDocument.Load(Path.Combine(Shipped, "gui", "fonts", "kenshi_fonts.xml")).Root!.Element("Resource")!)!.Codes;
         string[] fields = ["Description", "description", "building category", "building group", "category", "inventory content name",
             "building name", "string", "company description", "unexplored name", "display name"];
@@ -105,7 +106,7 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
         foreach (var entry in entries)
         {
             Assert.Matches(RecordId(), entry.StringId);
-            Assert.All(entry.Strings.Keys, k => Assert.Contains(k, fields));
+            Assert.All(entry.Strings.Keys, k => Assert.True(fields.Contains(k) || DialogueField().IsMatch(k), $"{entry.StringId}: field {k}"));
             foreach (string text in entry.Strings.Values.Append(entry.Name ?? ""))
             {
                 Assert.DoesNotContain('—', text);
@@ -120,6 +121,49 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
         Assert.Equal("Катана", byId["476-gamedata.base"].Name);
         Assert.Equal("Барк", byId["1076-gamedata.base"].Name);
     }
+
+    // The shipped dialogue: every line translated, gendered words written only through the word swaps the file defines.
+    [Fact]
+    public void Shipped_dialogue_uses_only_its_own_word_swaps()
+    {
+        var contents = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json"));
+        var swaps = contents.WordSwaps.ToDictionary(s => s.Name);
+        string[] lines = [.. contents.Records.SelectMany(e => e.Strings.Where(s => DialogueField().IsMatch(s.Key)).Select(s => s.Value))];
+
+        Assert.True(lines.Length > 35000, $"only {lines.Length} dialogue lines");
+        Assert.True(swaps.Count >= 28, $"only {swaps.Count} word swaps");
+        foreach (var swap in swaps.Values)
+        {
+            Assert.Equal(swap.Name.EndsWith('1') ? Talker.Target : Talker.Me, swap.Who);
+            Assert.Equal(swap.Name.TrimEnd('1'), swap.Male + "_" + swap.Female);
+        }
+
+        foreach (string line in lines)
+        {
+            foreach (Match token in Token().Matches(line))
+            {
+                string name = token.Groups[1].Value;
+                if (Cyrillic().IsMatch(name)) Assert.True(swaps.ContainsKey(name), $"undefined word swap /{name}/ in: {line}");
+            }
+
+            Assert.DoesNotMatch(LatinWord(), Token().Replace(line, ""));
+        }
+    }
+
+    // A line that uses a word swap reads right for a man and for a woman.
+    [Fact]
+    public void Shipped_word_swaps_make_both_forms()
+    {
+        var swaps = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json")).WordSwaps.ToDictionary(s => s.Name);
+
+        Assert.Equal(("зробив", "зробила"), Both("зроби/в_ла/", swaps));
+        Assert.Equal(("готовий", "готова"), Both("готов/ий_а1/", swaps));
+        Assert.Equal(("повернувся", "повернулася"), Both("поверну/вся_лася1/", swaps));
+        Assert.Equal(("міг", "могла"), Both("м/іг_огла/", swaps));
+    }
+
+    static (string Male, string Female) Both(string text, Dictionary<string, RecordTextFile.GenderSwap> swaps) =>
+        (Token().Replace(text, m => swaps[m.Groups[1].Value].Male), Token().Replace(text, m => swaps[m.Groups[1].Value].Female));
 
     // The shipped catalogue of Kenshi's interface: every message translated, its placeholders kept, no dashes, Ukrainian plurals.
     [Fact]
@@ -228,7 +272,17 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
     [GeneratedRegex(@"(?i)\b(мап[аиуі]|наплічник\w*|роботехнік\w*|квартирна крадіжка|тихе вирубання)\b")]
     private static partial Regex RetiredWord();
 
-    [GeneratedRegex(@"^\S+$")]
+    [GeneratedRegex(@"^text\d+$")]
+    private static partial Regex DialogueField();
+
+    [GeneratedRegex(@"/([^/\n]*)/")]
+    private static partial Regex Token();
+
+    // A Latin word that is no leftover token name (in capitals) or Roman numeral.
+    [GeneratedRegex(@"\b(?![A-Z_]{2,}\b|[IVX]+\b)[A-Za-z]+")]
+    private static partial Regex LatinWord();
+
+    [GeneratedRegex(@"^\S(.*\S)?$")]
     private static partial Regex RecordId();
 
     [GeneratedRegex(@"[\u0400-\u04FF]")]
