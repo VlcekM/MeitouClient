@@ -1828,7 +1828,10 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   ([no room](#material-delivery), the original's plan failing) runs anyway with its squad's Ditch items on and a storage the 242 finder finds
   within 1200 (`ProductionSystem.CanMakeRoom`, `MakeRoomRange`, the loose-item reach): it ditches as a step of that job
   (`ProductionSystem.MakeRoom`), then fetches. Off, as the original: the job is passed over until something makes room.
-- Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling".
+- Meitou's operator hauling (Auto haul, an engine option): [simulation](../simulation.md) "Hauling". As the original's operator fetches nothing, no
+  124 job of its own takes such a fetch over there; with Auto haul the same test leaves out an item the character's running operate work takes
+  while an input of that machine has room for it (`ProductionSystem.ForMachine`, engine choice, #3428): a hauling job higher in the list than
+  the machine's put each fetch straight back into the storage, and the machine never got any.
 
 ## House sales
 
