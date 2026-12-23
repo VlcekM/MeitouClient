@@ -182,12 +182,14 @@ sealed class HostInput(GameHost host)
     bool Held(Key left, Key right) => host.Session.Input.IsHeld(Binding.Of(left)) || host.Session.Input.IsHeld(Binding.Of(right));
 
     /// <summary>
-    /// Routes mouse movement to a held building's adjustment or to the camera, shared by both window hosts and Linux's locked pointer.
+    /// Routes mouse movement to a held building's adjustment or to the camera, shared by both window hosts and the locked pointer. Movement while
+    /// nothing looks around (<see cref="MouseLook"/>) is dropped: summed up to the next control tick, it turned the camera once Orbit went down
+    /// within that tick (#3463).
     /// </summary>
     internal void AddMouseDelta(float dx, float dy)
     {
         if (BuildMouseHeld()) host.Player.Build.MoveWithMouse(dy, Held(Key.LeftAlt, Key.RightAlt), Held(Key.LeftShift, Key.RightShift));
-        else host.Session.Input.AddMouseDelta(dx, dy);
+        else if (MouseLook()) host.Session.Input.AddMouseDelta(dx, dy);
     }
 
     /// <summary>
