@@ -47,7 +47,7 @@ internal sealed class FactionViewCache(World world)
     int _warVersion = -1;
 
     /// <summary>
-    /// Per-faction capped head and led-squad counts reused across publishes.
+    /// Per-faction capped head and led-squads-in-use counts reused across publishes.
     /// </summary>
     readonly Dictionary<int, (int Heads, int Squads)> _counts = [];
 
@@ -93,7 +93,7 @@ internal sealed class FactionViewCache(World world)
     }
 
     /// <summary>
-    /// Fills <see cref="_counts"/> with each human faction's capped living heads and led squad count in one pass over player squads.
+    /// Fills <see cref="_counts"/> with each human faction's capped living heads and count of led squads in use in one pass over player squads.
     /// </summary>
     void CountHeadsAndSquads(PlayerRoster roster)
     {
@@ -104,7 +104,7 @@ internal sealed class FactionViewCache(World world)
             if (squad.Dead || squad.PlatoonId >= 0 || roster.Of(squad.Faction) is not { Exists: true, Dissolved: false }) continue;
 
             _counts.TryGetValue(squad.Faction, out var entry);
-            if (!squad.Independent) entry.Squads++;
+            if (!squad.Independent && squad.InUse) entry.Squads++;
             if (!squad.Uncounted)
             {
                 foreach (var id in squad.Members)

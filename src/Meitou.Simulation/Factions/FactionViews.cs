@@ -21,7 +21,7 @@ public readonly record struct HumanFactionView(int Index, string Id, string? Nam
     public int CappedHeads { get; init; }
 
     /// <summary>
-    /// Led player squads of this faction counted under <c>max squads</c> (<see cref="SquadManagement.LedSquads(World, Player.PlayerFaction)"/>).
+    /// Led player squads of this faction in use, what a joining player must find room beside (<see cref="SquadManagement.SquadsInUse"/>).
     /// </summary>
     public int SquadCount { get; init; }
 }
