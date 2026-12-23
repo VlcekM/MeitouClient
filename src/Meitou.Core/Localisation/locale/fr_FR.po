@@ -12020,3 +12020,9 @@ msgstr "Grelots du traîneau"
 
 msgid "Garru team"
 msgstr "Attelage de garrus"
+
+msgid "Embark"
+msgstr "Embarquer"
+
+msgid "Disembark"
+msgstr "Débarquer"

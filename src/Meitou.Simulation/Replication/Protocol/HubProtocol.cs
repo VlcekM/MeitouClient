@@ -698,8 +698,9 @@ public static class HubProtocol
     /// Version 98 adds sleigh controls and Santa calls to the Christmas state and debug command.
     /// Version 99 adds individual holiday costumes.
     /// Version 100 publishes the Local chat radius with the world rules.
+    /// Version 101 adds sleigh passengers and the parked deck pose.
     /// </summary>
-    public const int Version = 100;
+    public const int Version = 101;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

@@ -12020,3 +12020,9 @@ msgstr "Schlittenglocken"
 
 msgid "Garru team"
 msgstr "Garru-Gespann"
+
+msgid "Embark"
+msgstr "Einsteigen"
+
+msgid "Disembark"
+msgstr "Aussteigen"

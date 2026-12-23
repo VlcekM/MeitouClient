@@ -12024,3 +12024,9 @@ msgstr "Бубенцы саней"
 
 msgid "Garru team"
 msgstr "Упряжка гарру"
+
+msgid "Embark"
+msgstr "Сесть"
+
+msgid "Disembark"
+msgstr "Выйти"

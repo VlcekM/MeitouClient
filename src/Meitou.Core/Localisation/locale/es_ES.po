@@ -12020,3 +12020,9 @@ msgstr "Cascabeles del trineo"
 
 msgid "Garru team"
 msgstr "Tiro de garrus"
+
+msgid "Embark"
+msgstr "Subir"
+
+msgid "Disembark"
+msgstr "Bajar"

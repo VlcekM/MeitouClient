@@ -889,7 +889,10 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   The pilot defaults to both garments and the spine-relative
   [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
 - F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
-  Right-click flies, Shift queues destinations and Stop hovers. Speed ranges from 0 to 500 km/h. Height ranges from
+  Admins select characters they control and right-click the hull for Embark or Disembark. The bench seats three
+  including the pilot. The top panel also disembarks selected riders. The first passenger takes over if the pilot
+  leaves. An empty sleigh parks below for reboarding. Riders use the [chair animation](ai-tasks.md).
+  With the pilot selected, right-click ground to fly, Shift to queue destinations and Stop to hover. Speed ranges from 0 to 500 km/h. Height ranges from
   0 to 500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
   Ho ho ho! plays a random Santa call. Bells and twin trails accompany travel. Airborne saves resume on the ground.
 - **Observed** in `SleighSounds`. Bells and calls fade from a quarter of their range to a cutoff at twice the server's

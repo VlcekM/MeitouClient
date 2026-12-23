@@ -486,6 +486,7 @@ sealed class CharacterFeed(GameHost host)
         var christmas = current.Rules.Christmas;
         if (christmas.Rider is { } rider && christmas.Has(ChristmasState.Sleigh) && CurrentOf(current, rider) is { } pilot)
             host.Gpu?.Markers?.Christmas?.AddGarru(list, pilot);
+        else if (christmas.Parked.HasValue) host.Gpu?.Markers?.Christmas?.AddGarru(list, null);
     }
 
     /// <summary>

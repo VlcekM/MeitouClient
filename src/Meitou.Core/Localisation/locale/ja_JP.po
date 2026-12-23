@@ -12016,3 +12016,9 @@ msgstr "そりの鈴"
 
 msgid "Garru team"
 msgstr "ガルのそり引き"
+
+msgid "Embark"
+msgstr "乗る"
+
+msgid "Disembark"
+msgstr "降りる"

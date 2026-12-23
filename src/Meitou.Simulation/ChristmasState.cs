@@ -24,7 +24,7 @@ public sealed record ChristmasState
     /// <summary>
     /// Foot height above the runners, shared by terrain sampling and the mounted pilot transform.
     /// </summary>
-    public const float DeckHeight = 5.1f;
+    public const float DeckHeight = 3.75f;
 
     /// <summary>
     /// Available seasonal switches.
@@ -90,6 +90,26 @@ public sealed record ChristmasState
     /// Character carrying the sleigh, including generation to avoid reuse after removal.
     /// </summary>
     public CharacterId? Rider { get; init; }
+
+    /// <summary>
+    /// Seats on the upholstered bench, including the pilot.
+    /// </summary>
+    public const int Capacity = 3;
+
+    /// <summary>
+    /// Other riders in boarding order. The first takes the controls when the pilot leaves.
+    /// </summary>
+    public IReadOnlyList<CharacterId> Passengers { get; init; } = [];
+
+    /// <summary>
+    /// Deck transform while the sleigh is parked without a pilot.
+    /// </summary>
+    public Carriers.ModClipPose? Parked { get; init; }
+
+    /// <summary>
+    /// Whether this character occupies any seat.
+    /// </summary>
+    public bool Aboard(CharacterId id) => Rider == id || Passengers.Contains(id);
 
     /// <summary>
     /// Individual wardrobe choices. Unspecified parts follow the current role.
@@ -181,10 +201,18 @@ public sealed record DebugChristmas(string Part, bool On, CharacterId? Rider) : 
     {
         if (!world.Christmas.Has(ChristmasState.Sleigh)) return;
 
-        if (Part == "ride")
+        if (Part == "ride" && !On)
         {
-            if (On && Rider is { } id) world.Sleigh.Mount(world, id);
-            else if (!On) world.Sleigh.Land(world);
+            world.Sleigh.Land(world);
+            return;
+        }
+
+        if (Part is "ride" or "embark" or "disembark")
+        {
+            if (Rider is not { } id || world.Players.SeatOf(this) is not { } seat || !seat.MayOrder(world.Characters, id)) return;
+
+            if (Part == "disembark") world.Sleigh.Disembark(world, id);
+            else world.Sleigh.Mount(world, id, seat.Id, Part == "ride");
 
             return;
         }

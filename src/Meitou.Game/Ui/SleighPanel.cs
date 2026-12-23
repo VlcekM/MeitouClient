@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Building;
 using Meitou.Game.Ui.Kit;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Simulation;
@@ -14,7 +15,7 @@ sealed class SleighPanel
     /// <summary>
     /// Width of the panel and origin of the speed track relative to its left edge.
     /// </summary>
-    const int Width = 736, Track = 16, Length = 500;
+    const int Width = 872, Track = 16, Length = 500;
 
     /// <summary>
     /// Trim shared by the speed indicator and selected height.
@@ -30,6 +31,70 @@ sealed class SleighPanel
     /// A drag stays on the track where the press began.
     /// </summary>
     bool _height;
+
+    /// <summary>
+    /// Bench and hull footprint relative to the runners.
+    /// </summary>
+    static readonly Vector2[] Hull = [new(-12, -22), new(12, -22), new(12, 4), new(-12, 4)];
+
+    /// <summary>
+    /// Right-clicking the sleigh offers the selected characters their available actions.
+    /// </summary>
+    internal static bool Menu(PlayerInterface ui, Vector2 pixel)
+    {
+        var session = ui.Session;
+        if (!session.MayCheat || (session.ChristmasParts & ChristmasState.Sleigh) == 0) return false;
+
+        var state = session.CurrentSnapshot.Rules.Christmas;
+        if (!Hits(ui, state, pixel)) return false;
+
+        List<(string, Action)> rows = [];
+        if (state.Passengers.Count < ChristmasState.Capacity - 1 && ui.Selected().Any(c => CanBoard(state, c)))
+            rows.Add((Loc.Tr("Embark"), () => ChangeSeats(ui, true)));
+        if (ui.SelectedIds().Any(state.Aboard)) rows.Add((Loc.Tr("Disembark"), () => ChangeSeats(ui, false)));
+        if (rows.Count == 0) return false;
+
+        var menu = new ContextMenuWindow.ContextMenu(Loc.Tr("Santa's sleigh"), pixel, rows);
+        return ui.ContextMenuWindow.ContextPressOn(pixel, _ => menu, () => ui.ContextMenuWindow.OpenMenu = menu);
+    }
+
+    /// <summary>
+    /// Test the tilted hull in local coordinates, respecting intervening terrain and buildings.
+    /// </summary>
+    static bool Hits(PlayerInterface ui, ChristmasState state, Vector2 pixel)
+    {
+        if (state.Rider is null && state.Parked is null || ui.Ray(pixel) is not { } ray) return false;
+
+        var pilot = state.Rider is { } id ? ui.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+        if ((pilot?.DrawnPose ?? state.Parked) is not { } deck) return false;
+
+        var inverse = Quaternion.Conjugate(deck.Rotation);
+        var centre = pilot is null ? deck.Position : ui.Where(pilot);
+        var origin = Vector3.Transform(ray.Origin - centre, inverse) + ChristmasScene.Bench;
+        var direction = Vector3.Transform(ray.Direction, inverse);
+        return BuildMode.RayPrism(origin, direction, Hull, 0, 13) is { } t && !ui.Obscured(ray, t);
+    }
+
+    /// <summary>
+    /// The simulation checks eligibility and ownership again on arrival.
+    /// </summary>
+    static bool CanBoard(ChristmasState state, CharacterSnapshot c) =>
+        c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone && !state.Aboard(c.Id);
+
+    /// <summary>
+    /// A group selection fills the remaining seats or releases the selected riders.
+    /// </summary>
+    static void ChangeSeats(PlayerInterface ui, bool board)
+    {
+        var session = ui.Session;
+        var state = session.CurrentSnapshot.Rules.Christmas;
+        foreach (var c in ui.Selected())
+        {
+            if (board ? !CanBoard(state, c) : !state.Aboard(c.Id)) continue;
+
+            session.Enqueue(new DebugChristmas(board ? "embark" : "disembark", board, c.Id) { Tick = session.CommandTick });
+        }
+    }
 
     /// <summary>
     /// Panel-local coordinates for drawing and hit testing.
@@ -70,14 +135,22 @@ sealed class SleighPanel
         if (!Visible(ui)) return false;
 
         float saved = canvas.Scale;
-        float s = Math.Min(baseScale, (ui.Width - 12) / 760f);
+        float s = Math.Min(baseScale, (ui.Width - 12) / 900f);
         canvas.Scale = s;
-        var panel = new UiRect((ui.Width - 760 * s) / 2, 10 * s, 760 * s, 92 * s);
+        var panel = new UiRect((ui.Width - 900 * s) / 2, 10 * s, 900 * s, 92 * s);
         canvas.Input.RegisterOverlayHitArea(panel);
         canvas.Plate(panel, canvas.Tokens.RadiusWindow);
         canvas.Rule(panel.X + 15 * s, panel.Y + 46 * s, 730 * s, soft: true);
         Instrument(ui, canvas, panel.X + 14 * s, panel.Y + 10 * s, false);
         Instrument(ui, canvas, panel.X + 14 * s, panel.Y + 51 * s, true);
+        var seats = new UiRect(panel.X + 756 * s, panel.Y + 10 * s, 130 * s, 31 * s);
+        var state = ui.Session.CurrentSnapshot.Rules.Christmas;
+        canvas.DrawCenteredText(Occupancy(state), seats, 14 * s, canvas.Tokens.BrassLight, .6f * s);
+
+        var exit = new UiRect(panel.X + 756 * s, panel.Y + 51 * s, 130 * s, 31 * s);
+        if (ui.SelectedIds().Any(state.Aboard)
+            && canvas.ForgedButton(KitMotion.Id(0xC254u), exit, Loc.Tr("Disembark"))) ChangeSeats(ui, false);
+
         canvas.Scale = saved;
 
         return true;
@@ -111,6 +184,11 @@ sealed class SleighPanel
     }
 
     /// <summary>
+    /// Occupied seats including the pilot, out of the total bench capacity.
+    /// </summary>
+    static string Occupancy(ChristmasState state) => string.Format("{0} / {1}", state.Passengers.Count + 1, ChristmasState.Capacity);
+
+    /// <summary>
     /// Native altitude readout.
     /// </summary>
     static string Metres(float value) => Loc.Tr("{1} m", (int)value);
@@ -127,6 +205,12 @@ sealed class SleighPanel
     {
         float x = p.X - Left(ui);
         _height = p.Y >= 50;
+        if (x >= 736)
+        {
+            if (_height) ChangeSeats(ui, false);
+            return;
+        }
+
         if (x >= 614)
         {
             Send(ui, _height ? "altitude" : "laugh", 0);
@@ -174,6 +258,8 @@ sealed class SleighPanel
         if ((ui.Session.ChristmasParts & ChristmasState.Calls) != 0)
             Button(o, ui.Mouse, x + 614, 18, 113, 30, Loc.Tr("Ho ho ho!"), false, true);
         Button(o, ui.Mouse, x + 614, 52, 113, 30, Loc.Tr("Land"), height == 0);
+        o.Text(Occupancy(state), x + 778, 33 - o.LineHeight / 2, Brass);
+        if (ui.SelectedIds().Any(state.Aboard)) Button(o, ui.Mouse, x + 736, 52, 127, 30, Loc.Tr("Disembark"), false);
     }
 
     /// <summary>

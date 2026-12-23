@@ -12016,3 +12016,9 @@ msgstr "썰매 방울 소리"
 
 msgid "Garru team"
 msgstr "가루 썰매 팀"
+
+msgid "Embark"
+msgstr "탑승"
+
+msgid "Disembark"
+msgstr "하차"

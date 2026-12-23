@@ -12436,3 +12436,9 @@ msgstr "Sinos do trenó"
 
 msgid "Garru team"
 msgstr "Parelha de garrus"
+
+msgid "Embark"
+msgstr "Embarcar"
+
+msgid "Disembark"
+msgstr "Desembarcar"

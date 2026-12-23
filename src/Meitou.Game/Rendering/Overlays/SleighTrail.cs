@@ -64,7 +64,7 @@ sealed class SleighTrail(Surface[] spark)
     internal void Draw(ChristmasScene scene, CharacterId pilot, Vector3 origin, Matrix4x4 turn, double time, bool moving)
     {
         var centre = origin + Vector3.TransformNormal(new Vector3(0, .4f, -22), turn);
-        var current = new Sample(centre, Vector3.TransformNormal(new Vector3(5.5f, 0, 0), turn), time);
+        var current = new Sample(centre, Vector3.TransformNormal(new Vector3(5.5f * ChristmasScene.BenchScale, 0, 0), turn), time);
         double dt = time - _last.Time;
         float distance = Vector3.Distance(_last.Centre, current.Centre);
         if (_pilot != pilot || dt < 0 || dt > Lifetime || distance > 20 + dt * 1600)

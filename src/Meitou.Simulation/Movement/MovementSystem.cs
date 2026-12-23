@@ -662,9 +662,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         foreach (var id in who)
         {
             if (!table.TryResolveNext(id, out int found)) continue;
-            if (world.Christmas.Rider == id)
+            if (world.Christmas.Aboard(id))
             {
-                world.Sleigh.Direct(TargetOf(order, id), order.Queued);
+                if (world.Christmas.Rider == id) world.Sleigh.Direct(id, order.Seat, TargetOf(order, id), order.Queued);
                 continue;
             }
 

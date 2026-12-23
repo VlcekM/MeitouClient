@@ -1322,7 +1322,7 @@ public static partial class SaveCapture
         string ownerFactionId, bool isLeader, bool orders, int? portraitSerial = null, int? handleSerial = null)
     {
         // The seasonal mount belongs to the session. A save must resume on walkable ground.
-        if (world.Christmas.Rider == id) position = world.Sleigh.LandingPoint(world, position);
+        if (world.Christmas.Aboard(id)) position = world.Sleigh.LandingPoint(world, position);
 
         var hot = (Position: position, Yaw: yaw);
         bool isNew = sc is null;

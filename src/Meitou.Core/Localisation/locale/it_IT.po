@@ -12020,3 +12020,9 @@ msgstr "Campanelli della slitta"
 
 msgid "Garru team"
 msgstr "Tiro di garru"
+
+msgid "Embark"
+msgstr "Sali"
+
+msgid "Disembark"
+msgstr "Scendi"

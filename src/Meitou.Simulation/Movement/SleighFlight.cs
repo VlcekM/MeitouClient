@@ -9,8 +9,10 @@ namespace Meitou.Simulation.Movement;
 /// </summary>
 internal sealed class SleighFlight
 {
+    #region Flight state
+
     /// <summary>
-    /// Pilot's feet above the runners and near-ground vertical speed in world units.
+    /// Chair animation root above the runners and near-ground vertical speed in world units.
     /// </summary>
     const float Deck = ChristmasState.DeckHeight, Climb = 52;
 
@@ -40,52 +42,118 @@ internal sealed class SleighFlight
     float _pitch;
 
     /// <summary>
-    /// Shared render pose of pilot and team.
+    /// Heading shared by all seats across pilot changes.
     /// </summary>
-    internal ModClipPose? Pose { get; private set; }
+    float _yaw;
 
     /// <summary>
-    /// Check ownership before publishing a pose.
+    /// Deck centre in flight or at rest.
     /// </summary>
-    internal bool Holds(CharacterCold cold) => cold.ModHold == _hold;
+    ModClipPose? _pose;
 
     /// <summary>
-    /// Accept only a free, conscious player humanoid. An invalid replacement leaves the previous pilot in place.
+    /// Only the admin who boarded the pilot may route it through ordinary move orders.
     /// </summary>
-    internal void Mount(World world, CharacterId id)
+    readonly Dictionary<CharacterId, int> _drivers = [];
+
+    #endregion
+
+    #region Boarding and release
+
+    /// <summary>
+    /// Only spawn replaces the sleigh. A boarding request fills one free seat on the existing vehicle.
+    /// </summary>
+    internal void Mount(World world, CharacterId id, int seat, bool spawn)
     {
         var table = world.Characters;
-        if (world.Christmas.Rider == id || !table.TryResolveNext(id, out int slot)) return;
+        var state = world.Christmas;
+        if (!spawn && (_pose is null || state.Passengers.Count >= ChristmasState.Capacity - 1)) return;
+        if (state.Aboard(id) || !table.TryResolveNext(id, out int slot)) return;
         if (table.Cold(slot) is not { ModHold: null } cold || !Eligible(cold)) return;
 
-        Land(world);
+        if (spawn)
+        {
+            Land(world);
+            _launch = table.Next[slot].Position;
+            _yaw = table.Next[slot].Yaw;
+            _pose = new ModClipPose(_launch, Quaternion.CreateFromAxisAngle(Vector3.UnitY, _yaw));
+        }
+
         PlayerOrders.Stop(world, slot, cold);
-        _launch = table.Next[slot].Position;
         cold.ModHold = _hold;
-        world.Christmas = world.Christmas with { Rider = id, Parts = world.Christmas.Parts | ChristmasState.Sleigh };
+        _drivers[id] = seat;
+        state = world.Christmas;
+        world.Christmas = state.Rider is null
+            ? state with { Rider = id, Parked = null }
+            : state with { Passengers = [.. state.Passengers, id] };
     }
 
     /// <summary>
-    /// Release only our attachment and put the pilot down before normal ground steering resumes.
+    /// Despawning clears every seat, including an empty parked sleigh.
     /// </summary>
     internal void Land(World world)
     {
-        if (world.Christmas.Rider is not { } id) return;
+        foreach (var passenger in world.Christmas.Passengers) Release(world, passenger);
+        if (world.Christmas.Rider is { } id) Release(world, id);
 
         Hover();
-        Pose = null;
+        _pose = null;
         _pitch = 0;
-        world.Christmas = world.Christmas with { Rider = null };
+        world.Christmas = world.Christmas with { Rider = null, Passengers = [], Parked = null };
+    }
 
+    /// <summary>
+    /// Preserve the vehicle and its route on handover. An empty sleigh parks on the slope below it.
+    /// </summary>
+    internal void Disembark(World world, CharacterId id)
+    {
+        var state = world.Christmas;
+        if (!state.Aboard(id)) return;
+
+        Release(world, id);
+        if (id != state.Rider)
+        {
+            world.Christmas = state with { Passengers = state.Passengers.Where(p => p != id).ToArray() };
+            return;
+        }
+
+        if (state.Passengers.Count > 0)
+        {
+            world.Christmas = state with { Rider = state.Passengers[0], Passengers = [.. state.Passengers.Skip(1)] };
+            return;
+        }
+
+        Hover();
+        _pitch = 0;
+        if (_pose is { } deck)
+            _pose = Place(world, new(deck.Position.X, deck.Position.Z), _yaw, deck.Position.Y, 0, world.TickSeconds, parked: true);
+
+        world.Christmas = state with { Rider = null, Parked = _pose, Altitude = 0 };
+    }
+
+    /// <summary>
+    /// Put a free rider beside the runners, leaving any replacement hold intact.
+    /// </summary>
+    void Release(World world, CharacterId id)
+    {
+        _drivers.Remove(id);
         var table = world.Characters;
         if (!table.TryResolveKept(id, out int slot) || table.Cold(slot) is not { } cold || cold.ModHold != _hold) return;
 
         cold.ModHold = null;
+        cold.ModClip = null;
         if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None) return;
 
-        ref var pilot = ref table.Next[slot];
-        pilot.Position = LandingPoint(world, pilot.Position);
-        pilot.Velocity = Vector3.Zero;
+        ref var rider = ref table.Next[slot];
+        var exit = rider.Position;
+        if (_pose is { } deck)
+        {
+            float side = world.Christmas.Passengers.FirstOrDefault() == id ? -1 : 1;
+            exit = deck.Position + Vector3.Transform(new Vector3(side * 18, 0, id == world.Christmas.Rider ? 0 : -10), deck.Rotation);
+        }
+
+        rider.Position = LandingPoint(world, exit);
+        rider.Velocity = Vector3.Zero;
     }
 
     /// <summary>
@@ -98,11 +166,16 @@ internal sealed class SleighFlight
         return new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
     }
 
+    #endregion
+
+    #region Flight and rider poses
+
     /// <summary>
     /// Replace the current route or add a shift-click destination.
     /// </summary>
-    internal void Direct(Vector3 target, bool queued)
+    internal void Direct(CharacterId rider, int seat, Vector3 target, bool queued)
     {
+        if (!_drivers.TryGetValue(rider, out int driver) || driver != seat) return;
         if (!float.IsFinite(target.X) || !float.IsFinite(target.Z)) return;
 
         if (!queued) _route.Clear();
@@ -123,17 +196,14 @@ internal sealed class SleighFlight
     /// </summary>
     internal void Advance(World world)
     {
-        var table = world.Characters;
-        if (world.Christmas.Rider is not { } rider || !table.TryResolveNext(rider, out int slot)
-            || table.Cold(slot) is not { } cold || cold.ModHold != _hold || !Eligible(cold))
-        {
-            Land(world);
-            return;
-        }
+        foreach (var passenger in world.Christmas.Passengers)
+            if (!Ready(world, passenger)) Disembark(world, passenger);
 
-        ref var pilot = ref table.Next[slot];
+        if (world.Christmas.Rider is { } pilot && !Ready(world, pilot)) Disembark(world, pilot);
+        if (world.Christmas.Rider is not { } rider || _pose is not { } deck) return;
+
         float dt = world.TickSeconds;
-        var at = pilot.Position;
+        var at = deck.Position;
         var next = new Vector2(at.X, at.Z);
         float ground = world.Walkability.GroundHeight(at.X, at.Z);
 
@@ -141,17 +211,37 @@ internal sealed class SleighFlight
         if (settings.Altitude == 0) Hover();
         else if (settings.SpeedKmh == 0) _speed = 0;
         else if (at.Y >= ground + 8 && _route.TryPeek(out var goal))
-            next = Fly(next, goal, ref pilot.Yaw, dt, settings.SpeedKmh / .36f);
+            next = Fly(next, goal, ref _yaw, dt, settings.SpeedKmh / .36f);
 
-        Pose = Place(world, next, pilot.Yaw, at.Y, settings.Altitude * 10, dt);
-        pilot.Position = Pose.Value.Position;
-        pilot.Velocity = Vector3.Zero;
+        deck = Place(world, next, _yaw, at.Y, settings.Altitude * 10, dt);
+        _pose = deck;
+        Sit(world, rider, deck, 0);
+        for (int i = 0; i < settings.Passengers.Count; i++)
+            Sit(world, settings.Passengers[i], deck, i == 0 ? -7 : 7);
+    }
+
+    /// <summary>
+    /// The character may have died, disappeared or been claimed by another carrier.
+    /// </summary>
+    bool Ready(World world, CharacterId id) =>
+        world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold && cold.ModHold == _hold && Eligible(cold);
+
+    /// <summary>
+    /// Each rider plays the installed chair clip with the deck's bank and pitch.
+    /// </summary>
+    void Sit(World world, CharacterId id, ModClipPose deck, float offset)
+    {
+        ref var rider = ref world.Characters.Next[id.Slot];
+        rider.Position = deck.Position + Vector3.Transform(Vector3.UnitX * offset, deck.Rotation);
+        rider.Yaw = _yaw;
+        rider.Velocity = Vector3.Zero;
+        world.Characters.Cold(id.Slot)!.ModClip = new ModClip("sitting chair", world.Tick) { Drawn = new(rider.Position, deck.Rotation) };
     }
 
     /// <summary>
     /// Check the full team length in flight. Blend the rocking motion into the slope under the runners near touchdown.
     /// </summary>
-    ModClipPose Place(World world, Vector2 at, float yaw, float previous, float clearance, float dt)
+    ModClipPose Place(World world, Vector2 at, float yaw, float previous, float clearance, float dt, bool parked = false)
     {
         var (sin, cos) = StrictMathF.SinCos(yaw);
         var forward = new Vector2(sin, cos);
@@ -171,13 +261,13 @@ internal sealed class SleighFlight
         float delta = target + clearance - previous;
         float rate = Math.Clamp(Math.Min(Math.Abs(delta), previous - floor) * .8f, Climb, 550);
         float rise = Math.Clamp(delta, -rate * dt, rate * dt);
-        float height = MathF.Max(floor, previous + rise);
+        float height = parked ? floor : MathF.Max(floor, previous + rise);
         float air = Math.Clamp((height - floor) / 40, 0, 1);
         float slope = StrictMathF.Atan2(Ground(at - forward * 12) - Ground(at + forward * 12), 24);
         float bank = StrictMathF.Atan2(Ground(at + right * 6) - Ground(at - right * 6), 12);
 
         var (wave, _) = StrictMathF.SinCos((float)(world.Tick * (double)dt % 4) * (MathF.PI / 2));
-        _pitch += (-rise / (rate * dt) * .095f - _pitch) * Math.Min(1, dt * 4);
+        if (!parked) _pitch += (-rise / (rate * dt) * .095f - _pitch) * Math.Min(1, dt * 4);
         float pitch = float.Lerp(slope, wave * .052f + _pitch, air);
         var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, bank * (1 - air));
 
@@ -206,9 +296,11 @@ internal sealed class SleighFlight
     }
 
     /// <summary>
-    /// A carried, downed or imprisoned pilot cannot fly.
+    /// A carried, downed or imprisoned rider cannot fly.
     /// </summary>
     static bool Eligible(CharacterCold cold) =>
         cold is { IsPlayer: true, Animal: null, DiedTick: < 0, Aboard: null, InSomething: Locks.HeldState.None }
-        && cold.Medical is not { Incapacitated: true } && cold.CarriedBy.IsNone;
+        && cold.Medical is not { Incapacitated: true } && cold.CarriedBy.IsNone && cold.Carrying.IsNone;
+
+    #endregion
 }

@@ -15,6 +15,16 @@ namespace Meitou.Game.Rendering.Overlays;
 sealed class ChristmasScene(GameHost host, ChristmasModels models)
 {
     /// <summary>
+    /// Deck origin relative to the sitting chair root on the padded bench.
+    /// </summary>
+    internal static readonly Vector3 Bench = new(0, DeckHeight, -4.4f);
+
+    /// <summary>
+    /// Widen the original single bench to seat three humanoids.
+    /// </summary>
+    internal const float BenchScale = 1.9f;
+
+    /// <summary>
     /// Stable character renderer keys outside the simulation and title actor ranges.
     /// </summary>
     const long GarruKey = long.MinValue + (9L << 40);
@@ -109,6 +119,8 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
                 if (c.Id == rider && VisiblePlayer(c) && c.Body is not { Dead: true }) Team(c);
         }
 
+        if ((parts & Sleigh) != 0 && state.Parked.HasValue) Team(null);
+
         if ((parts & Gifts) == 0) return;
 
         foreach (var item in snapshot.GroundItems)
@@ -149,25 +161,32 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     }
 
     /// <summary>
-    /// Use the same interpolated pilot transform for the deck, traces and animals.
+    /// Use the same interpolated pilot transform for the deck, traces and animals, or the parked transform after disembarking.
     /// </summary>
-    (Vector3 Origin, Matrix4x4 Turn) Hitch(CharacterSnapshot pilot)
+    (Vector3 Origin, Matrix4x4 Turn) Hitch(CharacterSnapshot? pilot)
     {
-        var (feet, turn) = host.Characters.HeldPose(pilot);
+        if (pilot is not null)
+        {
+            var (feet, turn) = host.Characters.HeldPose(pilot);
+            return (feet - Vector3.TransformNormal(Bench, turn), turn);
+        }
 
-        return (feet - Vector3.TransformNormal(new Vector3(0, DeckHeight, 0), turn), turn);
+        var parked = host.Session.CurrentSnapshot.Rules.Christmas.Parked!.Value;
+        var rotation = Matrix4x4.CreateFromQuaternion(parked.Rotation);
+        return (parked.Position - Vector3.TransformNormal(Bench, rotation), rotation);
     }
 
     /// <summary>
-    /// The pilot's feet rest on the deck.
+    /// Keep a parked sleigh available for boarding.
     /// </summary>
-    void Team(CharacterSnapshot pilot)
+    void Team(CharacterSnapshot? pilot)
     {
         var (origin, turn) = Hitch(pilot);
-        Draws.Add((models.Sleigh, origin, turn));
+        Draws.Add((models.Sleigh, origin, Matrix4x4.CreateScale(BenchScale, 1, 1) * turn));
         if ((host.Session.ChristmasParts & Garru) != 0) Harness(origin, turn);
 
-        Sparkles(pilot, origin, turn);
+        if (pilot is null) _trail.Clear();
+        else Sparkles(pilot, origin, turn);
     }
 
     /// <summary>
@@ -228,14 +247,14 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// <summary>
     /// Stage the installed pack beasts through the normal skinned character pass, without creating simulation characters.
     /// </summary>
-    internal void AddGarru(CharacterDrawList list, CharacterSnapshot pilot)
+    internal void AddGarru(CharacterDrawList list, CharacterSnapshot? pilot)
     {
         if ((host.Session.ChristmasParts & (Sleigh | Garru)) != (Sleigh | Garru) || host.Gpu?.MarkersHidden == true || host.TitleScreen.TitleVisible
-            || !VisiblePlayer(pilot) || pilot.Body is { Dead: true }) return;
+            || pilot is not null && (!VisiblePlayer(pilot) || pilot.Body is { Dead: true })) return;
         if (host.PopData?.Appearances?.Create("42201-rebirth.mod", null, 0) is not { } look) return;
 
         var (origin, turn) = Hitch(pilot);
-        bool running = host.Characters.SleighMoving(pilot);
+        bool running = pilot is not null && host.Characters.SleighMoving(pilot);
 
         for (int i = 0; i < Rows * 2; i++)
         {
