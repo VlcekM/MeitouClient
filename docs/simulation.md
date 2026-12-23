@@ -3029,8 +3029,9 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 - **Food on the ground** (259, a player-faction animal's own goal, [eating](game/character-stats.md#eating)): AI slot 25's desire, the nearest free food within 100, then 277's
   pick-up of it, marked fetched to eat (`CharacterCold.FetchingFood`), done once it ends. Meitou also offers a player animal a severed limb when no food lies near
   (`World.AnimalsEatLimbs`, [eating](game/character-stats.md#eating)).
-- **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction is its enemy (engine reading of the coexist test), a random farm with food; at it, `eat`, crime
-  14 each tick, one plant per game second (`ProductionSystem.EatCrop`). NPC towns' farms are not machines in Meitou, so only the player's are eaten.
+- **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction its own does not coexist with (no relation is read, so the raptors, neutral at 0,
+  eat too; `CaptiveSystem.EatsCropsOf`; between two human factions only a hostile one's, engine choice), a random farm with food; at it, `eat`, crime
+  14 each tick, one plant per game second (`ProductionSystem.EatCrop`). Only player towns' farms are eaten.
 - **Escapes** (`EscapeGoals`, [engine goals](#engine-goals), facts: [ai-tasks](game/ai-tasks.md)): 256 Get out of cage (`[256]`, only while its cage's lock is
   not effectively locked), 207 Escape cage (`[207]`) and 202 Escaping (tier 3), chosen by the chooser, in a cage too ([caged](#engine-goals)). 202's plan
   is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, destroyed as the
