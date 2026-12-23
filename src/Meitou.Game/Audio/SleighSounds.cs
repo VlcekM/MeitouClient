@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Audio;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Audio;
 
@@ -32,14 +33,18 @@ sealed class SleighSounds
         var state = snapshot.Rules.Christmas;
         bool call = _laugh.HasValue && _laugh != state.Laugh;
         _laugh = state.Laugh;
-        if (state.Rider is not { } rider || host.Config.ChristmasMask == 0) return;
+        int parts = host.Session.ChristmasParts;
+        if (state.Rider is not { } rider || (parts & ChristmasState.Sleigh) == 0) return;
         if (host.Characters.CurrentOf(snapshot, rider) is not { } pilot) return;
 
-        float distance = Vector3.Distance(pilot.Position, ears);
-        if (distance > 1200) return;
+        var delta = pilot.Position - ears;
+        float reach = 2 * snapshot.Rules.ChatLocalRadius;
+        float distance = new Vector2(delta.X, delta.Z).Length();
+        if (distance >= reach) return;
 
-        float gain = -Math.Max(0, distance - 300) / 30;
-        if (call) Play(player, Random.Shared.Next(3), gain);
+        float gain = -Math.Max(0, distance / reach - .25f) * 40;
+        if (call && (parts & ChristmasState.Calls) != 0) Play(player, Random.Shared.Next(3), gain);
+        if ((parts & ChristmasState.Bells) == 0) return;
         if (host.Session.Simulation.IsPaused || state.Altitude == 0 || !host.Characters.SleighMoving(pilot)) return;
 
         _delay -= seconds;

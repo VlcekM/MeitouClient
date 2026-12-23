@@ -36,7 +36,7 @@ sealed class KenshmasOutfits
     /// <summary>
     /// Leave all gameplay stats, equipment and permanent appearance data on the original character.
     /// </summary>
-    internal CharacterAppearance Dress(CharacterAppearance look, ChristmasState state, CharacterId id, GameDatabase? db)
+    internal CharacterAppearance Dress(CharacterAppearance look, ChristmasState state, CharacterId id, GameDatabase? db, int visible)
     {
         int mask = 0;
         foreach (int bit in Pieces.Keys)
@@ -44,6 +44,7 @@ sealed class KenshmasOutfits
 
         if (state.Wears(id, Beards)) mask |= Beards;
         if (state.Wears(id, Belly)) mask |= Belly;
+        mask &= visible;
         if (mask == 0) return look;
 
         var variants = _looks.GetOrCreateValue(look);

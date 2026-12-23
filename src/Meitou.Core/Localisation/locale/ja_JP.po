@@ -11142,8 +11142,8 @@ msgstr "ボス1体に同時に近接攻撃を仕掛けられる最大人数。"
 msgid "Boss respawn"
 msgstr "ボスの復活"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "ユニークキャラクターが死亡、投獄、気絶のいずれかの状態になってからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
 
 msgid "Boss pursuit radius"
 msgstr "ボスの追跡範囲"
@@ -11980,3 +11980,39 @@ msgstr "サンタの道着"
 
 msgid "Santa trousers"
 msgstr "サンタのズボン"
+
+msgid "Snow everywhere"
+msgstr "全域で降雪"
+
+msgid "Overcast skies"
+msgstr "曇り空"
+
+msgid "Christmas tree"
+msgstr "クリスマスツリー"
+
+msgid "Snowman"
+msgstr "雪だるま"
+
+msgid "Christmas lights"
+msgstr "クリスマスの電飾"
+
+msgid "Wrap dropped items"
+msgstr "落としたアイテムを包装"
+
+msgid "Santa hats"
+msgstr "サンタ帽"
+
+msgid "White beards"
+msgstr "白ひげ"
+
+msgid "Santa's sleigh"
+msgstr "サンタのそり"
+
+msgid "Sleigh trails"
+msgstr "そりの光跡"
+
+msgid "Sleigh bells"
+msgstr "そりの鈴"
+
+msgid "Garru team"
+msgstr "ガルのそり引き"

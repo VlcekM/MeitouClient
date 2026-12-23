@@ -165,6 +165,11 @@ public sealed unsafe class MarkerRenderer : IDisposable
     readonly ChristmasMaterial _material;
 
     /// <summary>
+    /// Single procedural draw for map-wide snow.
+    /// </summary>
+    readonly ChristmasSnow _snow;
+
+    /// <summary>
     /// Optional decorations for the current host.
     /// </summary>
     internal ChristmasScene? Christmas;
@@ -280,6 +285,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
     {
         Models = models;
         _material = new ChristmasMaterial(gpu, models);
+        _snow = new ChristmasSnow(gpu);
         this._gpu = gpu;
         this._marker = marker;
         this._arrow = arrow;
@@ -374,7 +380,8 @@ public sealed unsafe class MarkerRenderer : IDisposable
     /// <summary>
     /// Whether anything is to be drawn this frame.
     /// </summary>
-    public bool Active => Christmas?.Draws.Count > 0 || Strength > 0 && _marker.Count > 0 || (Arrows.Length > 0 || GhostArrows.Length > 0) && _arrow.Count > 0
+    public bool Active => Christmas?.SnowTime != null || Christmas?.Draws.Count > 0
+        || Strength > 0 && _marker.Count > 0 || (Arrows.Length > 0 || GhostArrows.Length > 0) && _arrow.Count > 0
         || Rotation && _ring.Count > 0 || BlueNodes.Length > 0 && _sphere.Count > 0;
 
     /// <summary>
@@ -409,6 +416,9 @@ public sealed unsafe class MarkerRenderer : IDisposable
         _program.Bind(_sceneDepth, depth);
         if (Christmas is { Draws.Count: > 0 })
             _material.Frame(vp, sunDirection, depth, renderWidth / (float)width, renderHeight / (float)height);
+        if (Christmas?.SnowTime is { } time)
+            _snow.Frame(vp, camera.Eye, depth, renderWidth / (float)width, renderHeight / (float)height, time, width, height);
+
         for (int pass = 0; pass < 2; pass++) RecordPass(cmd, t, camera, arrows, hidden: pass == 1);
         cmd.EndRendering();
         cmd.Order();
@@ -458,6 +468,12 @@ public sealed unsafe class MarkerRenderer : IDisposable
             foreach (var draw in scene.Draws)
                 foreach (var surface in draw.Mesh)
                     _material.Draw(cmd, surface, draw.At - eye, draw.Turn);
+        }
+
+        if (!hidden && Christmas?.SnowTime != null)
+        {
+            cmd.BindPipeline(_snow.Segment.Get(state, t.Formats, null));
+            _snow.Draw(cmd);
         }
 
         cmd.BindPipeline(_segment.Get(state, t.Formats, _vertexSource));
@@ -582,6 +598,7 @@ public sealed unsafe class MarkerRenderer : IDisposable
         _msColour?.Dispose();
         _msDepth?.Dispose();
         _material.Dispose();
+        _snow.Dispose();
         _program.Dispose();
         _composite.Dispose();
     }

@@ -17,10 +17,13 @@ blender -b --factory-startup assets/christmas/Workshop.blend --python-exit-code 
 Commit the source and `Christmas.mtx.gz` together. The game embeds the bake in its assembly. Both renderers read it
 into the marker buffer once, independently of FCS, mods and the working directory. Ordinary builds need no Blender.
 
-**Observed** in the writer and reader. Gzip wraps `MTX3`, two RGBA8 tiles, then models to EOF. The 256-square tile packs dust,
-chips, grain and weave. The 512-square tile packs painted planks in RGB and bare deck grain in alpha.
-`ChristmasMaterial` samples the selected tile on three local axes with mip filtering. Each model starts with a byte-length ASCII name
-and a byte surface count. A surface has RGB8, a finish byte (paint, metal, wood, textile, light, sleigh panels, deck or brass),
-little-endian uint32 vertex count and unindexed triangles of six little-endian
-floats per vertex (position, normal). The bake evaluates modifiers and transforms relative to the empty, converts
-Blender (X, Y, Z) to game (X, Z, -Y) and reverses mirrored winding.
+**Observed** in the writer and reader. The Tree and Sleigh collections supply names only. Their geometry comes from
+`Spruce.glb` and `Sleigh.glb`. The spruce is the [tevy decorated spruce](https://tevy.dev/models/christmas-tree)
+v1 LOD1 (CC0), decoded from meshopt with the needle colour and opacity extracted to `Needles.png`. The bake adds
+reverse faces for the two-sided cards, uses colour groups for ornaments and places the pilot on the front deck.
+
+Gzip wraps `MTX4`, three RGBA8 squares (256 weathering, 1024 sleigh, 512 needles), then models to EOF.
+Each model starts with a byte-length ASCII name and byte surface count. A surface has RGB8, a finish byte,
+little-endian uint32 vertex count and unindexed triangles of six little-endian floats per vertex. After position
+come either the normal (paint, metal, wood, textile, light) or UV and a 24-bit RGB normal stored as a float
+(sleigh 5, cutout needles 6). Blender (X, Y, Z) maps to game (X, Z, -Y).

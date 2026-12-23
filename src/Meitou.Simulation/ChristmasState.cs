@@ -16,6 +16,17 @@ public sealed record ChristmasState
     public const int Trousers = 512, Clothing = Jacket | Trousers;
 
     /// <summary>
+    /// Local flight effects, sound and weather preferences.
+    /// </summary>
+    public const int Trails = 1024, Bells = 2048, Calls = 4096, Snow = 8192, Cloudy = 16384, Garru = 32768,
+        Wardrobe = Hats | Beards | Belly | Clothing;
+
+    /// <summary>
+    /// Foot height above the runners, shared by terrain sampling and the mounted pilot transform.
+    /// </summary>
+    public const float DeckHeight = 5.1f;
+
+    /// <summary>
     /// Available seasonal switches.
     /// </summary>
     public static int Part(string name) => name switch
@@ -30,7 +41,13 @@ public sealed record ChristmasState
         "belly" => Belly,
         "jacket" => Jacket,
         "trousers" => Trousers,
-        "all" => Hats | Beards | Gifts | Tree | Snowman | Lights | Sleigh | Belly | Clothing,
+        "snow" => Snow,
+        "cloudy" => Cloudy,
+        "trails" => Trails,
+        "bells" => Bells,
+        "calls" => Calls,
+        "garru" => Garru,
+        "all" => Wardrobe | Gifts | Tree | Snowman | Lights | Sleigh | Trails | Bells | Calls | Snow | Cloudy | Garru,
         _ => 0,
     };
 

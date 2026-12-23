@@ -11150,8 +11150,8 @@ msgstr "Сколько бойцов могут одновременно атак
 msgid "Boss respawn"
 msgstr "Возрождение боссов"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Уникальный персонаж, мёртвый или пленённый столько игровых часов, создаётся заново (0: никогда)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Уникальный персонаж, мёртвый, пленённый или без сознания столько игровых часов, создаётся заново (0: никогда)."
 
 msgid "Boss pursuit radius"
 msgstr "Радиус преследования боссами"
@@ -11988,3 +11988,39 @@ msgstr "Куртка Санты"
 
 msgid "Santa trousers"
 msgstr "Штаны Санты"
+
+msgid "Snow everywhere"
+msgstr "Снег по всей карте"
+
+msgid "Overcast skies"
+msgstr "Пасмурное небо"
+
+msgid "Christmas tree"
+msgstr "Новогодняя ёлка"
+
+msgid "Snowman"
+msgstr "Снеговик"
+
+msgid "Christmas lights"
+msgstr "Гирлянды"
+
+msgid "Wrap dropped items"
+msgstr "Упаковывать предметы на земле"
+
+msgid "Santa hats"
+msgstr "Шапки Санты"
+
+msgid "White beards"
+msgstr "Белые бороды"
+
+msgid "Santa's sleigh"
+msgstr "Сани Санты"
+
+msgid "Sleigh trails"
+msgstr "Следы саней"
+
+msgid "Sleigh bells"
+msgstr "Бубенцы саней"
+
+msgid "Garru team"
+msgstr "Упряжка гарру"

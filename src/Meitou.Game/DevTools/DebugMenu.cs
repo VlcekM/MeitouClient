@@ -282,7 +282,7 @@ sealed class DebugMenu(GameHost host)
                 (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft, (int)DebugRow.HideName,
                 (int)DebugRow.ControlNpcs, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
-        if (host.Session.MayCheat && host.Config.ChristmasMask != 0 && host.Session.CurrentSnapshot.Rules.Christmas.Has(ChristmasState.Sleigh))
+        if (host.Session.MayCheat && (host.Session.ChristmasParts & ChristmasState.Sleigh) != 0)
         {
             var rows = Enumerable.Range(0, DebugTools.Length)
                 .Where(i => DebugTools[i].Section == "Christmas")
@@ -590,7 +590,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     void SetSleigh(bool spawn)
     {
-        if (!host.Session.MayCheat || host.Config.ChristmasMask == 0) return;
+        if (!host.Session.MayCheat || (host.Session.ChristmasParts & ChristmasState.Sleigh) == 0) return;
 
         var rider = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Selected && c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone);
         if (spawn && rider is null)

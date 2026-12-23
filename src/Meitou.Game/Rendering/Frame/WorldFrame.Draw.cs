@@ -654,6 +654,7 @@ static partial class WorldFrame
             weather.Apply(gpu.Sky);
             SkyStep("weather apply", ref skyStep);
         }
+        gpu.Sky.ChristmasOvercast = ((gpu.Markers?.Christmas?.LocalEffects ?? 0) & Simulation.ChristmasState.Cloudy) != 0;
         gpu.Surfaces?.Apply(gpu.WeatherState);
         SkyStep("surfaces", ref skyStep);
     }
@@ -1910,7 +1911,7 @@ static partial class WorldFrame
             (camera.ClipNear, camera.ViewDistance, camera.Projection(aspect, camera.ClipNear, camera.ViewDistance));
 
         // The movement marker and stealth arrows, in their materials' colours, like the game's debug_marker.
-        gpu.Markers?.Christmas?.Prepare(camera);
+        gpu.Markers?.Christmas?.Prepare(camera, f.Render.SurfaceHiddenOutside is null && !IsUnderwater(in f));
         if (gpu.Markers is { Active: true } marker && !gpu.MarkersHidden && f.ParticleNear > 0 && post.Target is { } picture)
         {
             marker.Record(picture, width, height, post.SceneDepth, post.RenderWidth, post.RenderHeight,

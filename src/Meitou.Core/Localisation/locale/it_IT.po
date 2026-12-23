@@ -11146,8 +11146,8 @@ msgstr "Numero massimo di combattenti che possono attaccare un boss contemporane
 msgid "Boss respawn"
 msgstr "Ricomparsa dei boss"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Un personaggio unico morto o imprigionato da queste ore di gioco viene ricreato (0: mai)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Un personaggio unico morto, imprigionato o privo di sensi da queste ore di gioco viene ricreato (0: mai)."
 
 msgid "Boss pursuit radius"
 msgstr "Raggio di inseguimento dei boss"
@@ -11984,3 +11984,39 @@ msgstr "Gi di Babbo Natale"
 
 msgid "Santa trousers"
 msgstr "Pantaloni di Natale"
+
+msgid "Snow everywhere"
+msgstr "Neve ovunque"
+
+msgid "Overcast skies"
+msgstr "Cielo coperto"
+
+msgid "Christmas tree"
+msgstr "Albero di Natale"
+
+msgid "Snowman"
+msgstr "Pupazzo di neve"
+
+msgid "Christmas lights"
+msgstr "Luci di Natale"
+
+msgid "Wrap dropped items"
+msgstr "Incartare gli oggetti a terra"
+
+msgid "Santa hats"
+msgstr "Cappelli di Babbo Natale"
+
+msgid "White beards"
+msgstr "Barbe bianche"
+
+msgid "Santa's sleigh"
+msgstr "Slitta di Babbo Natale"
+
+msgid "Sleigh trails"
+msgstr "Scie della slitta"
+
+msgid "Sleigh bells"
+msgstr "Campanelli della slitta"
+
+msgid "Garru team"
+msgstr "Tiro di garru"

@@ -83,6 +83,11 @@ public sealed record WorldSettings
     public int ChristmasParts { get; init; }
 
     /// <summary>
+    /// Horizontal Local chat reach published to listeners even when voice chat is disabled.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
     /// Optional host calendar, read on the input thread so a running session crosses both midnight boundaries.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]

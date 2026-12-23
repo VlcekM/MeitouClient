@@ -41,48 +41,59 @@ def weathering():
     return np.rint(np.clip(rgba, 0, 1) * 255).astype('uint8').tobytes()
 
 
-def coachwork():
-    """Painted side planks in RGB, unpainted floorboard luminance in alpha. Each board is 32 texels wide."""
-    x, y, noise = tile(512)
-    grit = noise(512, 512)
-    clouds = noise(9, 9) * .52 + noise(27, 24) * .32 + noise(88, 90) * .26
-    fibres = noise(10, 260)
-    knot = np.sin(y * np.pi / 4 + 3 * noise(6, 32) + fibres)
-    grain = .12 * fibres + .11 * knot + .055 * grit
-    board = y // 32
-    distance = y % 32 + .3 * noise(18, 30)
-    seam = np.minimum(distance, 32 - distance)
-    bevel = 1 - .73 * np.exp(-seam**2 / 2) + .25 * np.exp(-(distance - 2.2)**2)
-    tone = .96 + .09 * np.sin(17 * board) + grain + .18 * clouds
-    bare = np.clip(tone * bevel, 0, 1.65)
-
-    # Break the lacquer along exposed edges and in long scratches following the fibres.
-    abrasion = clouds + .42 * fibres + .2 * grit + .86 * np.exp(-seam**2 / 10)
-    wear = np.clip((abrasion - .73) * 2.6, 0, 1)
-    paint = np.array([.59, .132, .104]) * ((tone - grain * .45) * bevel)[..., None]
-    timber = bare[..., None] * np.array([.66, .425, .234])
-    colour = paint + (timber - paint) * wear[..., None]
-
-    # Recessed brass pins, offset on alternate boards, with a dark rim and a sunlit lip.
-    dx = (x + board * 64 + 64) % 128 - 64
-    dy = y % 32 - 16
-    radius = np.hypot(dx, dy)
-    colour *= (1 - .64 * np.exp(-radius**2 / 32))[..., None]
-    brass = np.clip(.82 + .12 * (dy - dx) + grain, .35, 1.42)
-    colour[radius < 3.6] = np.array([.79, .58, .29]) * brass[radius < 3.6, None]
-    rgba = np.dstack((colour, bare * .62))
-    return np.rint(np.clip(rgba, 0, 1) * 255).astype('uint8').tobytes()
+def import_meshes(name):
+    """Import into the disposable bake session, keeping the workshop file untouched."""
+    existing = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(Path(__file__).with_name(name)))
+    return sorted((o for o in bpy.data.objects if o not in existing and o.type == "MESH"), key=lambda o: o.name)
 
 
-def finish(material, prop, obj):
+def pixels(image, side):
+    """Keep texture bytes in display space, with the bottom row at V=0 as in Blender."""
+    assert tuple(image.size) == (side, side)
+    values = np.empty(side * side * 4, dtype=np.float32)
+    image.pixels.foreach_get(values)
+    return np.rint(np.clip(values, 0, 1) * 255).astype('uint8').tobytes()
+
+
+def imported(objects, sleigh):
+    """Fit the supplied deck under the rider and the decorated spruce to the original tree height."""
+    from mathutils import Vector
+    groups = defaultdict(bytearray)
+    colours = {'bauble_gold': (255, 184, 56, 1), 'bauble_silver': (215, 224, 224, 1),
+               'bauble_red': (208, 35, 29, 1), 'bauble_cap': (178, 136, 65, 1),
+               'bulb': (255, 227, 151, 4), 'straw': (243, 181, 73, 1), 'red_thread': (170, 35, 29, 3),
+               'tree_needles_1': (255, 255, 255, 6), 'light_wire': (27, 38, 29, 0),
+               'tree_branch_1': (99, 69, 45, 2), 'tree_bark_1': (95, 63, 39, 2)}
+    for obj in objects:
+        mesh = obj.data
+        matrix = obj.matrix_world
+        normals = matrix.to_3x3().inverted().transposed()
+        mesh.calc_loop_triangles()
+        for triangle in mesh.loop_triangles:
+            name = mesh.materials[triangle.material_index].name.removesuffix('_satin')
+            paint = (255, 255, 255, 5) if sleigh else colours.get(name, (48, 65, 49, 1))
+            target = groups[bytes(paint)]
+            # The spruce's needle cards are double sided, but the marker pass culls back faces.
+            indices = triangle.loops
+            if paint[3] == 6:
+                indices = (*indices, *reversed(indices))
+            for index in indices:
+                v = matrix @ mesh.vertices[mesh.loops[index].vertex_index].co
+                n = (normals @ mesh.corner_normals[index].vector).normalized()
+                v = (v + Vector((0, .30, .192))) * 30 if sleigh else v * 25
+                if paint[3] in (5, 6):
+                    uv = mesh.uv_layers.active.data[index].uv
+                    # A 24-bit RGB normal fits exactly in the third float of the shared marker attribute.
+                    packed = sum(round((c + 1) * 127.5) << (8 * i) for i, c in enumerate((n.x, n.z, -n.y)))
+                    target.extend(struct.pack("<6f", v.x, v.z, -v.y, uv.x, uv.y, packed))
+                else:
+                    target.extend(vertex_bytes(v, n))
+    return groups
+
+
+def finish(material, prop):
     """Match the finish numbers in ChristmasMaterial."""
-    if prop == 'Sleigh':
-        if material == 'Cranberry' and not obj.startswith(('Parcel', 'Lid')):
-            return 5
-        if material == 'Walnut':
-            return 6
-        if material == 'Brass':
-            return 7
     if material in {'Cherry', 'Candle', 'Mint', 'Blue', 'Rose'}:
         return 4
     if material in {'Brass', 'Pewter'}:
@@ -107,6 +118,10 @@ def collect(root, obj, graph, groups):
         matrix = root.matrix_world.inverted() @ evaluated.matrix_world
         normals = matrix.to_3x3().inverted().transposed()
         vertices = [matrix @ v.co for v in mesh.vertices]
+        if root.name == 'Reins':
+            # Move the old tow fittings from 9.6 to 3.2 forward without moving the harness on the lead pair.
+            for v in vertices:
+                v.y += 6.4 * (41 + v.y) / (41 - 9.6)
         corners = [(normals @ n.vector).normalized() for n in mesh.corner_normals]
         mirrored = matrix.to_3x3().determinant() < 0
 
@@ -114,7 +129,7 @@ def collect(root, obj, graph, groups):
         for triangle in mesh.loop_triangles:
             colour = mesh.materials[triangle.material_index].diffuse_color
             key = bytes(round(min(1, max(0, c)) ** (1 / 2.2) * 255) for c in colour[:3])
-            kind = finish(mesh.materials[triangle.material_index].name, root.name, obj.name)
+            kind = finish(mesh.materials[triangle.material_index].name, root.name)
             target = groups[key + bytes([kind])]
             loops = reversed(triangle.loops) if mirrored else triangle.loops
             for index in loops:
@@ -125,19 +140,29 @@ def collect(root, obj, graph, groups):
 
 def bake():
     """Each top-level collection has a same-named empty marking the attachment pivot."""
+    props = list(bpy.context.scene.collection.children)
+    sleigh = import_meshes("Sleigh.glb")
+    tree = import_meshes("Spruce.glb")
+    shader = next(n for n in sleigh[0].active_material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    wood = shader.inputs['Base Color'].links[0].from_node.image
+    needles = bpy.data.images.load(str(Path(__file__).with_name('Needles.png')))
     graph = bpy.context.evaluated_depsgraph_get()
-    data = bytearray(b"MTX3")
+    data = bytearray(b"MTX4")
     data.extend(weathering())
-    data.extend(coachwork())
-    for collection in sorted(bpy.context.scene.collection.children, key=lambda c: c.name):
+    data.extend(pixels(wood, 1024))
+    data.extend(pixels(needles, 512))
+    for collection in sorted(props, key=lambda c: c.name):
         # Workshop costume pieces are references. Players wear skinned meshes.
         if collection.name in {"Beard", "Hat", "Jacket", "Sleeve", "Cuff"}:
             continue
-        root = collection.objects[collection.name]
-        groups = defaultdict(bytearray)
-        for obj in sorted(collection.all_objects, key=lambda o: o.name):
-            if obj.type in {"MESH", "CURVE"} and not obj.hide_render:
-                collect(root, obj, graph, groups)
+        if collection.name in {"Tree", "Sleigh"}:
+            groups = imported(sleigh, True) if collection.name == "Sleigh" else imported(tree, False)
+        else:
+            root = collection.objects[collection.name]
+            groups = defaultdict(bytearray)
+            for obj in sorted(collection.all_objects, key=lambda o: o.name):
+                if obj.type in {"MESH", "CURVE"} and not obj.hide_render:
+                    collect(root, obj, graph, groups)
 
         name = collection.name.encode("ascii")
         if not groups:

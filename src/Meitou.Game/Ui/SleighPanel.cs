@@ -42,7 +42,7 @@ sealed class SleighPanel
     static bool Visible(PlayerInterface ui) =>
         ui.UiVisible && !ui.TitleOpen && !ui.ModalOpen && !ui.CharacterEditor.EditorOpen && !ui.WorldMap.MapTabShown
         && !ui.InventoryWindows.AnyInventoryWindowOpen()
-        && ui.Session.ChristmasEnabled?.Invoke() != false && ui.Session.MayCheat && ui.Session.CurrentSnapshot.Rules.Christmas.Rider.HasValue;
+        && (ui.Session.ChristmasParts & ChristmasState.Sleigh) != 0 && ui.Session.MayCheat && ui.Session.CurrentSnapshot.Rules.Christmas.Rider.HasValue;
 
     /// <summary>
     /// Keep clicks off the world.
@@ -56,6 +56,8 @@ sealed class SleighPanel
     static void Send(PlayerInterface ui, string part, int value)
     {
         var session = ui.Session;
+        if (part == "laugh" && (session.ChristmasParts & ChristmasState.Calls) == 0) return;
+
         var rider = session.CurrentSnapshot.Rules.Christmas.Rider;
         session.Enqueue(new DebugChristmas(part, true, rider) { Value = value, Tick = session.CommandTick });
     }
@@ -100,6 +102,8 @@ sealed class SleighPanel
         ulong id = KitMotion.Id(altitude ? 0xC251u : 0xC250u);
         int next = (int)canvas.SteppedSlider(id, track, value, 0, limit, 1, altitude ? Metres : Speed, valueWidth: 90);
         if (next != value) Send(ui, altitude ? "altitude" : "speed", next);
+
+        if (!altitude && (ui.Session.ChristmasParts & ChristmasState.Calls) == 0) return;
 
         string action = altitude ? Loc.Tr("Land") : Loc.Tr("Ho ho ho!");
         if (canvas.ForgedButton(KitMotion.Id(altitude ? 0xC253u : 0xC252u), button, action, selected: altitude && value == 0))
@@ -167,7 +171,8 @@ sealed class SleighPanel
         o.Rect(x + 1, 13, x + Width - 1, 87, new(.095f, .081f, .066f, .98f));
         Slider(o, x, 33, speed, ChristmasState.MaxSpeed, Loc.Tr("{1} km/h", speed));
         Slider(o, x, 67, height, ChristmasState.MaxAltitude, Loc.Tr("{1} m", height));
-        Button(o, ui.Mouse, x + 614, 18, 113, 30, Loc.Tr("Ho ho ho!"), false, true);
+        if ((ui.Session.ChristmasParts & ChristmasState.Calls) != 0)
+            Button(o, ui.Mouse, x + 614, 18, 113, 30, Loc.Tr("Ho ho ho!"), false, true);
         Button(o, ui.Mouse, x + 614, 52, 113, 30, Loc.Tr("Land"), height == 0);
     }
 

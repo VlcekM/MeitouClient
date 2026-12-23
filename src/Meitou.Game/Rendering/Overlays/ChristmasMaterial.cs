@@ -22,6 +22,7 @@ sealed class ChristmasMaterial : IDisposable
         uniform mat4 uRotation;
         uniform vec3 uOffset;
         uniform vec3 uSun;
+        uniform vec4 uPaint;
         out vec3 vLocal;
         out vec3 vWeight;
         out vec2 vLight;
@@ -29,9 +30,11 @@ sealed class ChristmasMaterial : IDisposable
         {
             vec3 relative = uOffset + mat3(uRotation) * aPos;
             gl_Position = uViewProjection * vec4(relative, 1.0);
-            vLocal = aPos;
-            vWeight = aNormal * aNormal;
-            vec3 n = normalize(mat3(uRotation) * aNormal);
+            bool textured = uPaint.a >= 5.0;
+            vLocal = textured ? vec3(aNormal.xy, 0.0) : aPos;
+            vWeight = textured ? vec3(0.0) : aNormal * aNormal;
+            vec3 rgb = mod(floor(aNormal.z / vec3(1.0, 256.0, 65536.0)), 256.0);
+            vec3 n = normalize(mat3(uRotation) * (textured ? rgb / 127.5 - 1.0 : aNormal));
             float diffuse = max(dot(n, uSun), 0.0);
             float highlight = max(dot(n, normalize(uSun - normalize(relative))), 0.0);
             vLight = vec2(0.52 + 0.4 * diffuse + 0.11 * n.y, highlight);
@@ -39,7 +42,7 @@ sealed class ChristmasMaterial : IDisposable
         """;
 
     /// <summary>
-    /// Finishes 5 and 6 use the painted planks and raw deck grain. The remaining finishes share the weathering masks.
+    /// Finishes 5 and 6 use the sleigh atlas and cutout spruce needles. The remaining finishes share the weathering masks.
     /// </summary>
     const string Fragment = """
         #version 330 core
@@ -54,16 +57,22 @@ sealed class ChristmasMaterial : IDisposable
         """ + DepthConvention.Glsl + """
         void main()
         {
-            vec3 w = vWeight * vWeight;
-            w /= max(dot(w, vec3(1.0)), 0.0001);
-            vec3 p = vLocal * (uPaint.a == 3.0 ? 0.42 : 0.114);
-            // Wrap the horizontal seams around the corners. The deck runs lengthwise along the five 2.15-unit boards.
-            if (uPaint.a == 5.0) p = (vLocal - vec3(0.0, 1.89, 0.0)) / 16.0;
-            vec2 top = uPaint.a == 6.0 ? vec2(vLocal.z, vLocal.x / 2.15 + 0.5) / 16.0 : p.xz;
-            vec4 mask = texture(uMasks, p.zy) * w.x + texture(uMasks, top) * w.y + texture(uMasks, p.xy) * w.z;
             float scene = texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy * uDepthScale), 0).r;
             if (depthNearerThan(scene, gl_FragCoord.z)) discard;
 
+            if (uPaint.a >= 5.0)
+            {
+                vec4 texel = texture(uMasks, vLocal.xy);
+                if (uPaint.a == 6.0 && texel.a < 0.44) discard;
+                float light = uPaint.a == 6.0 ? 0.81 + 0.36 * vLight.x : 0.53 + 0.69 * vLight.x;
+                fragColour = vec4(texel.rgb * light, 1.0);
+                return;
+            }
+
+            vec3 w = vWeight * vWeight;
+            w /= max(dot(w, vec3(1.0)), 0.0001);
+            vec3 p = vLocal * (uPaint.a == 3.0 ? 0.42 : 0.114);
+            vec4 mask = texture(uMasks, p.zy) * w.x + texture(uMasks, p.xz) * w.y + texture(uMasks, p.xy) * w.z;
             vec3 base = uPaint.rgb;
             float dust = mask.r - 0.5;
             vec3 worn = mix(base, vec3(0.64, 0.51, 0.34), 0.16);
@@ -75,19 +84,6 @@ sealed class ChristmasMaterial : IDisposable
             if (uPaint.a == 3.0)
                 colour = worn * (0.76 + mask.a * 0.48);
             colour = (colour * (1.0 + dust * 0.59) + vec3(0.065, 0.045, 0.028)) * vLight.x;
-            if (uPaint.a == 5.0)
-            {
-                float grime = smoothstep(1.88, 2.62, vLocal.y);
-                colour = mask.rgb * (0.66 + 0.34 * grime) * vLight.x;
-            }
-            if (uPaint.a == 6.0)
-                colour = vec3(0.91, 0.55, 0.31) * mask.a * vLight.x;
-            if (uPaint.a == 7.0)
-            {
-                float tarnish = clamp(0.28 - dust * 0.85 + mask.g * 0.45, 0.0, 1.0);
-                vec3 metal = mix(base, vec3(0.22, 0.19, 0.13), tarnish);
-                colour = metal * vLight.x + vec3(0.64, 0.53, 0.34) * pow(vLight.y, 22.0) * (1.0 - tarnish);
-            }
             fragColour = vec4(uPaint.a == 4.0 ? base : colour, 1.0);
         }
         """;
@@ -115,7 +111,7 @@ sealed class ChristmasMaterial : IDisposable
     /// <summary>
     /// The repeating detail map with a full mip chain.
     /// </summary>
-    readonly GpuTexture _texture, _boards;
+    readonly GpuTexture _texture, _boards, _needles;
 
     /// <summary>
     /// Shared binding for the two repeating maps.
@@ -125,7 +121,7 @@ sealed class ChristmasMaterial : IDisposable
     /// <summary>
     /// Views with the same linear mip-filtering sampler.
     /// </summary>
-    readonly SampledTexture _weathering, _timber;
+    readonly SampledTexture _weathering, _timber, _spruce;
 
     /// <summary>
     /// Prepare the tile views once for both backends.
@@ -144,11 +140,13 @@ sealed class ChristmasMaterial : IDisposable
 
         _texture = Upload(gpu, models.Masks, ChristmasModels.Size, "Christmas weathering");
         _boards = Upload(gpu, models.Boards, ChristmasModels.BoardSize, "Sleigh planks");
+        _needles = Upload(gpu, models.Needles, ChristmasModels.NeedleSize, "Spruce needles");
         const TextureWrapMode wrap = TextureWrapMode.Repeat;
         var sampler = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear,
             wrap, wrap, wrap, false, DepthFunction.Lequal, false, 1, false, 0));
         _masks = _program.Sampler("uMasks");
         _weathering = new SampledTexture(sampler, _texture.View());
+        _spruce = new SampledTexture(sampler, _needles.View());
         _timber = new SampledTexture(sampler, _boards.View());
     }
 
@@ -190,7 +188,7 @@ sealed class ChristmasMaterial : IDisposable
         _program.Set(_offset, relative);
         _program.Set(_rotation, in turn);
         _program.Set(_paint, surface.Paint);
-        _program.Bind(_masks, surface.Paint.W is 5 or 6 ? _timber : _weathering);
+        _program.Bind(_masks, surface.Paint.W switch { 5 => _timber, 6 => _spruce, _ => _weathering });
         _program.Flush(cmd);
         cmd.Draw((uint)surface.Count, 1, (uint)surface.First, 0);
     }
@@ -203,5 +201,6 @@ sealed class ChristmasMaterial : IDisposable
         _program.Dispose();
         _texture.Dispose();
         _boards.Dispose();
+        _needles.Dispose();
     }
 }

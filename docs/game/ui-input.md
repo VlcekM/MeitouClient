@@ -883,13 +883,17 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
 owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
+- Extras remembers each switch independently. Snow everywhere and Overcast skies default off. They affect
+  outdoor views across regions without changing simulation weather or hazards. Snow follows game time.
 - Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
   The pilot defaults to both garments and the spine-relative
   [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
 - F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
   Right-click flies, Shift queues destinations and Stop hovers. Speed ranges from 0 to 500 km/h. Height ranges from
   0 to 500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
-  Ho ho ho! plays a random Santa call. Bells and a spark trail accompany travel. Airborne saves resume on the ground.
+  Ho ho ho! plays a random Santa call. Bells and twin trails accompany travel. Airborne saves resume on the ground.
+- **Observed** in `SleighSounds`. Bells and calls fade from a quarter of their range to a cutoff at twice the server's
+  Local chat radius (4,500 world units by default), measured horizontally from the audio listener.
 - **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
   walkable surface, sampling ahead at each of three rows of two Garru. The team and reins pitch with the
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal

@@ -12,7 +12,7 @@ internal sealed class SleighFlight
     /// <summary>
     /// Pilot's feet above the runners and near-ground vertical speed in world units.
     /// </summary>
-    const float Deck = 2.45f, Climb = 52;
+    const float Deck = ChristmasState.DeckHeight, Climb = 52;
 
     /// <summary>
     /// This instance owns only this hold. Another carrier may take over before we dismount.

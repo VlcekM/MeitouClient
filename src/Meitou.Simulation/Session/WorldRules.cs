@@ -62,6 +62,11 @@ public sealed record WorldRules
     public float VoiceRadius { get; init; }
 
     /// <summary>
+    /// Local text chat radius in world units, independent of voice settings.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
     /// <see cref="Player.PlayerRoster.MutualWar"/>.
     /// </summary>
     public bool MutualWar { get; init; }
@@ -360,6 +365,7 @@ public sealed record WorldRules
         DropFromLoot = world.DropFromLoot,
         RotateItems = world.RotateItems,
         Luckyren = world.Luckyren,
+        ChatLocalRadius = world.Settings.ChatLocalRadius,
         Christmas = world.Christmas,
         StorageLevelsApply = world.StorageLevelsApply,
         LearnInPlace = world.LearnInPlace,

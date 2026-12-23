@@ -26,12 +26,12 @@ sealed class ChristmasModels
     internal readonly byte[] Masks = new byte[Size * Size * 4];
 
     /// <summary>
-    /// Size of the painted board texture, with bare timber in alpha.
+    /// Diffuse map of the imported sleigh.
     /// </summary>
-    internal const int BoardSize = 512;
+    internal const int BoardSize = 1024, NeedleSize = 512;
 
     /// <summary>
-    /// Sleigh panels and deck share one wood grain.
+    /// Sleigh upholstery and boards share a UV atlas.
     /// </summary>
     internal readonly byte[] Boards = new byte[BoardSize * BoardSize * 4];
 
@@ -42,6 +42,11 @@ sealed class ChristmasModels
     {
         Stretch = new Vector3(.92f, 1, 2.8f),
     };
+
+    /// <summary>
+    /// Spruce branch colour and cutout opacity.
+    /// </summary>
+    internal readonly byte[] Needles = new byte[NeedleSize * NeedleSize * 4];
 
     /// <summary>
     /// Props indexed by their Blender collection names.
@@ -57,9 +62,10 @@ sealed class ChristmasModels
             ?? throw new InvalidDataException("Missing Christmas mesh pack.");
         using var stream = new GZipStream(pack, CompressionMode.Decompress);
         using var reader = new BinaryReader(stream);
-        if (reader.ReadUInt32() != 0x3358544d) throw new InvalidDataException("Expected MTX3 mesh pack.");
+        if (reader.ReadUInt32() != 0x3458544d) throw new InvalidDataException("Expected MTX4 mesh pack.");
         stream.ReadExactly(Masks);
         stream.ReadExactly(Boards);
+        stream.ReadExactly(Needles);
 
         var models = new Dictionary<string, Surface[]>(StringComparer.Ordinal);
         for (int length = stream.ReadByte(); length >= 0; length = stream.ReadByte())

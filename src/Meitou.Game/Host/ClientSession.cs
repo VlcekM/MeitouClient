@@ -288,7 +288,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// <summary>
     /// Local seasonal preference, including when connected to another player's world.
     /// </summary>
-    internal Func<bool>? ChristmasEnabled { get; set; }
+    internal Func<int>? ChristmasMask { get; set; }
+
+    /// <summary>
+    /// Intersect the local Christmas preferences with the active world rules.
+    /// </summary>
+    internal int ChristmasParts => CurrentSnapshot.Rules.Christmas.Parts & (ChristmasMask?.Invoke() ?? -1);
 
     /// <summary>
     /// One control tick: the actions from the input (pause, speed), then the camera.

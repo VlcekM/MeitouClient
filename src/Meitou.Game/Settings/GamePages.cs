@@ -7,6 +7,7 @@ using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Title;
 using Meitou.Simulation.Session;
+using Xmas = Meitou.Simulation.ChristmasState;
 using AudioSettings = Meitou.Game.Audio.AudioSettings;
 
 namespace Meitou.Game.Settings;
@@ -1346,6 +1347,8 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Disable Christmas", "Hide Christmas effects from December 23 through December 31.",
             Toggle: new("Disable Christmas", () => menu.Config.DisableChristmas, value => menu.Config.DisableChristmas = value)));
 
+        ChristmasRows(result);
+
         result.Add(new("Big head mode",
             "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
             + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
@@ -1363,6 +1366,42 @@ sealed class GamePages(SettingsMenu menu)
             + "Its gear falls to the ground around the spot.",
             Toggle: new("luckyren Mode", () => menu.Config.LuckyrenMode, v => menu.Config.LuckyrenMode = v),
             Picture: SettingsMenuArt.LuckyrenImage));
+    }
+
+    /// <summary>
+    /// Keep each choice when the seasonal master switch is off.
+    /// </summary>
+    void ChristmasRows(List<SettingsMenu.Entry> result)
+    {
+        void Add(string label, int bit)
+        {
+            bool Enabled() => (menu.Config.DisabledChristmasEffects & bit) == 0;
+
+            void Set(bool on)
+            {
+                if (on) menu.Config.DisabledChristmasEffects &= ~bit;
+                else menu.Config.DisabledChristmasEffects |= bit;
+            }
+
+            result.Add(new(label, Toggle: new(label, Enabled, Set)));
+        }
+
+        Add(Loc.Tr("Snow everywhere"), Xmas.Snow);
+        Add(Loc.Tr("Overcast skies"), Xmas.Cloudy);
+        Add(Loc.Tr("Christmas tree"), Xmas.Tree);
+        Add(Loc.Tr("Snowman"), Xmas.Snowman);
+        Add(Loc.Tr("Christmas lights"), Xmas.Lights);
+        Add(Loc.Tr("Wrap dropped items"), Xmas.Gifts);
+        Add(Loc.Tr("Santa hats"), Xmas.Hats);
+        Add(Loc.Tr("White beards"), Xmas.Beards);
+        Add(Loc.Tr("Santa gi"), Xmas.Jacket);
+        Add(Loc.Tr("Santa trousers"), Xmas.Trousers);
+        Add(Loc.Tr("Belly"), Xmas.Belly);
+        Add(Loc.Tr("Santa's sleigh"), Xmas.Sleigh);
+        Add(Loc.Tr("Garru team"), Xmas.Garru);
+        Add(Loc.Tr("Sleigh trails"), Xmas.Trails);
+        Add(Loc.Tr("Sleigh bells"), Xmas.Bells);
+        Add(Loc.Tr("Ho ho ho!"), Xmas.Calls);
     }
 
     /// <summary>
