@@ -64,21 +64,13 @@ internal sealed class AssetPart
     /// </summary>
     public Matrix4x4 SwayLocal = Matrix4x4.Identity, SwayPoint = Matrix4x4.Identity;
     /// <summary>
-    /// Only while the weapon or crossbow is stowed or in hand (<see cref="CharacterPart.Shown"/>).
+    /// When the part shows.
     /// </summary>
-    public WeaponShown Shown;
-    /// <summary>
-    /// A weapon or crossbow part (<see cref="AttachSlot.Weapon"/>): photo mode can hide every one (<see cref="CharacterInstance.WeaponsHidden"/>).
-    /// </summary>
-    public bool IsWeapon;
+    public PartShowing Showing;
     /// <summary>
     /// The part's attach slot, if it has one (a code mod's glow on a slot, <see cref="CharacterGlow"/>).
     /// </summary>
     public AttachSlot? Slot;
-    /// <summary>
-    /// When it shows by the bolts loaded in its crossbow (<see cref="CharacterPart.ShownShots"/>).
-    /// </summary>
-    public int ShownShots;
     /// <summary>
     /// The first loaded bolt of the crossbow in the hands: its origin is the muzzle (<see cref="CharacterRenderer.Muzzle"/>).
     /// </summary>
@@ -87,23 +79,6 @@ internal sealed class AssetPart
     /// Placed at the <c>hands</c> attachment point, where the drawn weapon is held (<see cref="CharacterRenderer.HeldBladeFrame"/>'s first blade).
     /// </summary>
     public bool InHands;
-    /// <summary>
-    /// Whether the part shows with a weapon drawn (<paramref name="weaponDrawn"/>), that weapon being the crossbow (<paramref name="ranged"/>) or the
-    /// back melee weapon (<paramref name="back"/>, else the hip one), with <paramref name="shots"/> bolts loaded in the crossbow; never a weapon part
-    /// with <paramref name="weaponsHidden"/>.
-    /// </summary>
-    public bool ShowsWith(bool weaponDrawn, bool ranged, int shots = 1,
-        bool back = false, bool weaponsHidden = false) => !(weaponsHidden && IsWeapon)
-        && (ShownShots == 0 || (ShownShots < 0 ? shots <= 0 : shots >= ShownShots)) && Shown switch
-    {
-        WeaponShown.Drawn => weaponDrawn && !ranged && !back,
-        WeaponShown.Sheathed => !(weaponDrawn && !ranged && !back),
-        WeaponShown.BackDrawn => weaponDrawn && !ranged && back,
-        WeaponShown.BackSheathed => !(weaponDrawn && !ranged && back),
-        WeaponShown.RangedDrawn => weaponDrawn && ranged,
-        WeaponShown.RangedSheathed => !(weaponDrawn && ranged),
-        _ => true,
-    };
     /// <summary>
     /// The part's look as the shader takes it, made once for the appearance part.
     /// </summary>
@@ -165,15 +140,6 @@ internal sealed class AssetPart
     /// The mesh file's stored bounding radius, unclamped, which the Faithful character LOD's value uses (see <see cref="FileDistances"/>).
     /// </summary>
     public float FileRadius;
-    /// <summary>
-    /// Nearest distance of a user this frame, for the textures' mip streaming.
-    /// </summary>
-    public float Near;
-    /// <summary>
-    /// The draw batches of its mesh's parts by part, level and sidedness (<see cref="CharacterRenderer"/>'s gather), so the views do not look them up
-    /// per instance.
-    /// </summary>
-    public int[]? Batches;
     /// <summary>
     /// Cache of <see cref="UvScale"/>: 0 until first read.
     /// </summary>
@@ -440,6 +406,10 @@ internal sealed class CharacterAsset
     /// </summary>
     public readonly List<AssetPart> Parts = [];
     /// <summary>
+    /// What placing and gathering read of each of the <see cref="Parts"/>, in their order (<see cref="Seal"/>).
+    /// </summary>
+    public PartRow[] Rows = [];
+    /// <summary>
     /// The carried lights (<see cref="CharacterAppearance.Lights"/>): a bone, the offset from it and an attach slot, posed like a bone-attached part.
     /// </summary>
     public readonly List<(int Bone, Matrix4x4 Offset, int AttachIndex, Data.World.WorldLight Light)> Lamps = [];
@@ -542,6 +512,11 @@ internal sealed class CharacterAsset
     /// without re-testing bulge bounds or hashing <see cref="BulgeSequence"/> every frame.
     /// </summary>
     internal BulgeBinding? BulgeBound;
+
+    /// <summary>
+    /// Copies the finished <see cref="Parts"/> into the <see cref="Rows"/>: once all of them are added and their bounds are final.
+    /// </summary>
+    public void Seal() => Rows = [.. Parts.Select(part => new PartRow(part, this))];
 }
 
 /// <summary>
@@ -2063,6 +2038,7 @@ internal sealed class CharacterContent : IDisposable
             asset.Fixed.AddRange(setup.Fixed);
         }
 
+        asset.Seal();
         TrackMeshOwners(asset);
         return asset;
     }
@@ -2195,10 +2171,8 @@ internal sealed class CharacterContent : IDisposable
                 Material = Surfaced(MarkGear(MarkScabbard(ItemMaterial(c, part, path, loaded), part), c, part, loaded), c, part, path),
                 BoundsCentre = loaded.Centre,
                 BoundsRadius = loaded.Radius,
-                Shown = part.Shown,
-                IsWeapon = part.Slot == AttachSlot.Weapon,
+                Showing = new PartShowing(part.Shown, part.ShownShots, IsWeapon: part.Slot == AttachSlot.Weapon),
                 Slot = part.Slot,
-                ShownShots = part.ShownShots,
                 Muzzle = part is { Field: "live ammo", ShownShots: 1, Shown: WeaponShown.RangedDrawn },
                 HideSide = part.HideSide,
                 PickBoxes = loaded.PickBoxes ?? [],
@@ -2928,6 +2902,7 @@ internal sealed class CharacterContent : IDisposable
             BoundsCentre = loaded.Centre,
             BoundsRadius = loaded.Radius,
         });
+        asset.Seal();
         TrackMeshOwners(asset);
         return asset;
     }

@@ -556,7 +556,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// Whether <paramref name="part"/> shows in <paramref name="l"/>'s portrait: as with the weapon stowed (<see cref="BeginPortraitPose"/>), so
     /// <see cref="CollectSlotParts"/> keeps its material's record while the weapon is in the hands.
     /// </summary>
-    static bool ShowsInPortrait(AssetPart part, in Live l) => part.ShowsWith(false, false, l.Shots, l.BackDrawn);
+    static bool ShowsInPortrait(AssetPart part, in Live l) => part.Showing.With(false, false, l.Shots, l.BackDrawn);
 
     /// <summary>
     /// The posed portrait character (<see cref="_portraitLive"/>) into <paramref name="rect"/> (cleared first) of the open pass, with

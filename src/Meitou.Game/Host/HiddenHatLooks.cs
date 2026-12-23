@@ -69,6 +69,13 @@ sealed class HiddenHatLooks(GameHost host)
     }
 
     /// <summary>
+    /// Whether <see cref="WorldLook"/> gives <paramref name="c"/> its own look and nothing to list, without making a look: the setting does not apply to
+    /// it, or it is known to wear no hat.
+    /// </summary>
+    internal bool Plain(CharacterSnapshot c) =>
+        !Applies(c) || c.DrawnLook() is { } look && _bare.TryGetValue(look, out var bare) && ReferenceEquals(bare, look);
+
+    /// <summary>
     /// Lists <paramref name="instance"/>'s character once more, hidden, with its <paramref name="hatless"/> look under the key of its own; with
     /// portraits only, the character's portrait is drawn from it.
     /// </summary>

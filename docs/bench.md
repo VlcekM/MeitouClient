@@ -60,7 +60,7 @@ F12's legend groups stages (update, pre-frame, scene, present) into one summed r
 its stages instead), `-` closes it.
 The orange line on both charts and the header's `frame` (mean of the last 30, fps, max) is the whole frame's wall time, one `BeginFrame` to the next:
 the stage total plus what no stage holds (the host's work before the frame, the waits for a free frame). `upd-chars` opens to its render-thread parts (`StageClock.Part`; not plotted; the pass meter shows them as subs): `fill` (the host's draw list),
-`textures` (streaming pump), `gather` (characters in range, appearances), `pose` (the parallel posing and part placement), `materials`,
+`textures` (streaming pump), `gather` (characters in range, appearances), `pose` (in parallel: their state, poses and placed parts), `materials`,
 `bolts`, `portraits`, `hover` (hover masks) and `icons` (item and building icons). The offscreen bench reports them as `upd-chars/<part>`.
 
 ## Geometry and pass diagnostics

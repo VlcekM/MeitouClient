@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Characters;
 using Meitou.Data.World;
 using Meitou.Game.Editor;
@@ -54,7 +55,7 @@ sealed class CharacterFeed(GameHost host)
     {
         PreviousById.Clear();
         _currentById.Clear();
-        _bobs.Clear();
+        Array.Clear(_bobs);
         Motions.Clear();
     }
 
@@ -129,15 +130,19 @@ sealed class CharacterFeed(GameHost host)
     /// <summary>
     /// How fast a floating body's height follows the surface (rad/s) and its damping ratio (near-critically damped so large waves don't overshoot
     /// into mid-air or sink the body deep underwater); the substep ceiling, the maximum lag from the surface (units), the gap in the waves'
-    /// clock (game seconds) past which a body snaps to the surface at once, and the cap on tracked bodies.
+    /// clock (game seconds) past which a body snaps to the surface at once.
     /// </summary>
     const float BobRate = 6.5f, BobDamping = 0.9f, BobStep = 0.02f, BobMaxLag = 2.5f, BobGap = 0.5f;
-    const int BobKept = 256;
 
     /// <summary>
-    /// Each floating body's drawn lift, its rate (units/s) and the waves' clock it was taken at (<see cref="WaveLift"/>).
+    /// A floating body (<see cref="WaveLift"/>): whose it is, its drawn lift, its rate (units/s) and the waves' clock it was taken at.
     /// </summary>
-    readonly Dictionary<CharacterId, (float Lift, float Rate, double Seconds)> _bobs = [];
+    readonly record struct Bob(CharacterId Id, float Lift, float Rate, double Seconds);
+
+    /// <summary>
+    /// The floating bodies by character slot; null for one out of the water.
+    /// </summary>
+    Bob?[] _bobs = [];
 
     /// <summary>
     /// How far the water's open waves lift <paramref name="c"/>'s body at <paramref name="at"/>: the surface's height there
@@ -150,31 +155,30 @@ sealed class CharacterFeed(GameHost host)
     float WaveLift(CharacterSnapshot c, Vector3 at)
     {
         float surface = SurfaceLift(c, at, out var water);
-        if (water is null || (surface == 0 && !_bobs.ContainsKey(c.Id))) return surface;
+        int slot = c.Id.Slot;
+        var kept = slot < _bobs.Length && _bobs[slot] is { } last && last.Id == c.Id ? last : (Bob?)null;
+        if (water is null || surface == 0 && kept is null) return surface;
 
         double now = water.WaveSeconds;
-        bool known = _bobs.TryGetValue(c.Id, out var bob);
-        float elapsed = (float)(now - bob.Seconds);
-        if (known && elapsed == 0) return bob.Lift;
-
-        bob = known && elapsed > 0 && elapsed <= BobGap ? Bobbed(bob, surface, elapsed) : (surface, 0, now);
-        bob.Seconds = now;
-        if (surface == 0 && MathF.Abs(bob.Lift) < 0.05f && MathF.Abs(bob.Rate) < 0.5f)
+        var bob = new Bob(c.Id, surface, 0, now);
+        if (kept is { } before)
         {
-            _bobs.Remove(c.Id);
-            return 0;
+            float elapsed = (float)(now - before.Seconds);
+            if (elapsed == 0) return before.Lift;
+            if (elapsed is > 0 and <= BobGap) bob = Bobbed(before, surface, elapsed) with { Seconds = now };
         }
 
-        if (!known && _bobs.Count >= BobKept) ForgetBobs(now);
-        _bobs[c.Id] = bob;
-        return bob.Lift;
+        bool settled = surface == 0 && MathF.Abs(bob.Lift) < 0.05f && MathF.Abs(bob.Rate) < 0.5f;
+        CharacterPoseBlending.Grow(ref _bobs, slot + 1);
+        _bobs[slot] = settled ? null : bob;
+        return settled ? 0 : bob.Lift;
     }
 
     /// <summary>
     /// A body's lift and rate after <paramref name="elapsed"/> seconds of following <paramref name="surface"/> (substepped semi-implicit Euler,
     /// bounded within <see cref="BobMaxLag"/> of the surface so steep storm waves never dunk the swimmer deep under or launch them into the air).
     /// </summary>
-    static (float Lift, float Rate, double Seconds) Bobbed((float Lift, float Rate, double Seconds) bob, float surface, float elapsed)
+    static Bob Bobbed(in Bob bob, float surface, float elapsed)
     {
         float lift = bob.Lift, rate = bob.Rate;
         for (float left = elapsed; left > 0;)
@@ -192,18 +196,7 @@ sealed class CharacterFeed(GameHost host)
             if (rate * lag > 0) rate = 0;
         }
 
-        return (lift, rate, bob.Seconds);
-    }
-
-    /// <summary>
-    /// Drops the bodies not asked for within <see cref="BobGap"/> of <paramref name="now"/> (gone, or out of the water).
-    /// </summary>
-    void ForgetBobs(double now)
-    {
-        foreach (var (id, bob) in _bobs)
-        {
-            if (Math.Abs(now - bob.Seconds) > BobGap) _bobs.Remove(id);
-        }
+        return bob with { Lift = lift, Rate = rate };
     }
 
     /// <summary>
@@ -345,19 +338,19 @@ sealed class CharacterFeed(GameHost host)
     CharacterPose[]?[] _posesBySlot = [];
 
     /// <summary>
-    /// The fill each slot's poses were blended ahead in (<see cref="BlendAhead"/>), by character slot.
+    /// How many character slots there is room for in everything the fill keeps by slot (<see cref="Reserve"/>).
     /// </summary>
-    long[] _blendedAhead = [];
+    int _slots;
 
     /// <summary>
-    /// The count of fills that blended poses ahead, which marks <see cref="_blendedAhead"/>.
+    /// Where each of the snapshot's characters went in <see cref="ListCrowd"/>, by its index in the snapshot.
     /// </summary>
-    long _aheadFill;
+    Listing[] _listing = [];
 
     /// <summary>
-    /// How many characters one render job blends the poses of, and from how many on it is done ahead at all.
+    /// How many characters one render job lists, and from how many on the jobs list any.
     /// </summary>
-    const int ChunkAhead = 32, AheadFrom = 256;
+    const int ListedAJob = 64, JobsFrom = 256;
 
     /// <summary>
     /// The ragdoll between ticks by character slot, in two alternating arrays, so a blended one is a new object to the renderer each frame (it poses
@@ -398,12 +391,12 @@ sealed class CharacterFeed(GameHost host)
     /// <summary>
     /// The looks with the tool an operator holds.
     /// </summary>
-    internal HeldToolLooks HeldLooks => field ??= new(host);
+    internal HeldToolLooks HeldLooks { get; } = new(host);
 
     /// <summary>
     /// The looks without hats of the Hide hats setting.
     /// </summary>
-    internal HiddenHatLooks HatLooks => field ??= new(host);
+    internal HiddenHatLooks HatLooks { get; } = new(host);
 
     /// <summary>
     /// Whether the character editor's scene draws <paramref name="id"/> while <paramref name="shown"/> is shown: the shown character, and in the
@@ -464,7 +457,7 @@ sealed class CharacterFeed(GameHost host)
     {
         var current = host.Session.CurrentSnapshot;
         IndexPrevious();
-        float alpha = host.Session.SimulationAlpha;
+        float alpha = host.Session.SimulationAlpha, seconds = SnapshotSeconds();
         GatherPortraitKeys(host.ActiveCharacters);
         HatLooks.Begin();
         foreach (var c in current.Characters)
@@ -472,12 +465,8 @@ sealed class CharacterFeed(GameHost host)
             if (c.Appearance is null) continue;
             var (position, yaw, rotation, before) = DrawnPlace(current, c, alpha);
             var head = HeadPose(c, before, position, yaw, alpha);
-            var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c) + (head is null ? 0 : 1)];
-            CharacterPoseBlending.BlendLayers(before, c, alpha, poses, SnapshotSeconds());
-            if (head is { } turned) poses[^1] = turned;
-            var bones = CharacterPoseBlending.BlendRagdoll(before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll,
-                c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
-                ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
+            var poses = LayerPoses(c, before, alpha, seconds, head);
+            var bones = RagdollOf(c, before, alpha);
             var look = WorldLook(c, out var hatless);
             var anchor = AnchorOf(before, c, alpha);
             var instance = Drawn(c, look, position, yaw, poses, rotation, bones, host.Interiors.HiddenIndoors.Contains(c.Id), c.IsPlayer)
@@ -614,45 +603,162 @@ sealed class CharacterFeed(GameHost host)
     {
         var current = host.Session.CurrentSnapshot;
         IndexPrevious();
-        float alpha = host.Session.SimulationAlpha;
+
         // The character editor is a scene of its own (CharacterEditorHost): only the character being edited is posed and drawn.
-        var editing = host.Player.CharacterEditor.EditorFocus?.Character;
+        var editor = host.Player.CharacterEditor;
+        var editing = editor.EditorFocus?.Character;
         host.Player.PortraitBar.FullRateCharacters(_fullRate);
+
         // Beyond the renderer's reach a character needs its look and place only (to load it), not its poses or ragdoll; those go in the distant list,
         // made again only when the snapshot changes (CharacterDrawList.Distant). The editor's scene is listed whole every frame.
-        var reachOf = editing is null && !host.Player.CharacterEditor.EditorOpen ? host.ActiveCharacters : null;
-        var eye = host.Camera.Eye;
+        var reachOf = editing is null && !editor.EditorOpen ? host.ActiveCharacters : null;
         bool distant = BeginDistant(list, current, reachOf);
+        var fill = new Fill(current, host.Session.SimulationAlpha, SnapshotSeconds(), editing, reachOf, host.Camera.Eye, distant, editor.Previews);
         HatLooks.Begin();
-        BlendAhead(current, reachOf, eye, alpha);
-        foreach (var c in current.Characters)
+
+        ListCrowd(list.Items, fill);
+        for (int i = 0; i < current.Characters.Count; i++)
+            if (_listing[i] == Listing.Left) ListOne(list, in fill, current.Characters[i]);
+
+        ListOthers(list, in fill);
+    }
+
+    /// <summary>
+    /// What a fill reads for every character: the snapshot, how far the frame is from the one before it (0..1) and the game seconds between the two,
+    /// the character being edited, the renderer whose reach ends the posed list (null: everyone is posed) and the eye that reach is taken from,
+    /// whether the distant list is filled as well, and the editor's previews.
+    /// </summary>
+    readonly record struct Fill(WorldSnapshot Current, float Alpha, float Seconds, CharacterId? Editing, CharacterRenderer? ReachOf, Vector3 Eye,
+        bool Distant, EditorPreviews Previews);
+
+    /// <summary>
+    /// Where <see cref="ListCrowd"/> put a character: nowhere yet (<see cref="ListOne"/> does), in the list, or in none (it has no look, or is beyond
+    /// reach while the distant list stands).
+    /// </summary>
+    enum Listing : byte
+    {
+        Left,
+        Listed,
+        None,
+    }
+
+    /// <summary>
+    /// Lists a crowd's characters on the render jobs, straight into the still empty <paramref name="items"/>: one after another 5,000 took 6 ms of the
+    /// render thread. Notes in <see cref="_listing"/> whom <see cref="ListOne"/> still has to see to: everyone while they are few.
+    /// </summary>
+    void ListCrowd(List<CharacterInstance> items, Fill fill)
+    {
+        int count = fill.Current.Characters.Count;
+        CharacterPoseBlending.Grow(ref _listing, count);
+        Array.Clear(_listing, 0, count);
+        if (fill.ReachOf is null || count < JobsFrom) return;
+
+        CollectionsMarshal.SetCount(items, count);
+        RenderJobs.Each(count, ListedAJob, JobsFrom, i => _listing[i] = ListAhead(CollectionsMarshal.AsSpan(items), i, in fill));
+        CollectionsMarshal.SetCount(items, CloseGaps(CollectionsMarshal.AsSpan(items), _listing));
+    }
+
+    /// <summary>
+    /// Lists the snapshot's character <paramref name="i"/> at its own index when it can be done beside the others (<see cref="Alone"/>). A render job:
+    /// writes that place and the character's slot.
+    /// </summary>
+    Listing ListAhead(Span<CharacterInstance> items, int i, in Fill fill)
+    {
+        var c = fill.Current.Characters[i];
+        if (c.Appearance is null) return Listing.None;
+        if (!InReach(in fill, c)) return fill.Distant ? Listing.Left : Listing.None;
+        if (!Alone(in fill, c)) return Listing.Left;
+
+        items[i] = Shown(in fill, c, null, out _, out _);
+        return Listing.Listed;
+    }
+
+    /// <summary>
+    /// Moves listed characters from the end of <paramref name="items"/> to the places of those not listed; returns how many are listed.
+    /// </summary>
+    static int CloseGaps(Span<CharacterInstance> items, ReadOnlySpan<Listing> listing)
+    {
+        int end = items.Length;
+        for (int i = 0; i < end; i++)
         {
-            (Vector3 Position, float Yaw, string? Clip)? inBar = null;
-            if (c.Appearance is null || editing is { } edited && !EditorDraws(c.Id, edited, out inBar)) continue;
-            // The snapshot's place: a tick's motion is well inside InReach's margin.
-            if (reachOf is not null && !reachOf.InReach(EffectivePosition(c), eye, c.DrawDistanceScale) && !PortraitWanted(c.Id)
-                    && c.Id != host.Sandbox.SandboxHero)
-            {
-                if (distant) AddDistant(list, c);
-                continue;
-            }
-            AddCharacter(list, current, c, editing, reachOf, inBar, alpha);
+            if (listing[i] == Listing.Listed) continue;
+
+            do end--;
+            while (end > i && listing[end] != Listing.Listed);
+            if (end > i) items[i] = items[end];
         }
-        if (editing is null)
+
+        return end;
+    }
+
+    /// <summary>
+    /// Lists character <paramref name="c"/>: posed while within reach, else in the distant list when this fill makes it. In the editor's scene only
+    /// those it draws.
+    /// </summary>
+    void ListOne(CharacterDrawList list, in Fill fill, CharacterSnapshot c)
+    {
+        (Vector3 Position, float Yaw, string? Clip)? inBar = null;
+        if (c.Appearance is null || fill.Editing is { } edited && !EditorDraws(c.Id, edited, out inBar)) return;
+
+        if (InReach(in fill, c)) AddCharacter(list, in fill, c, inBar);
+        else if (fill.Distant) AddDistant(list, c);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is listed posed: within the renderer's reach, wanted for a portrait, or the sandbox's hero. By the snapshot's
+    /// place: a tick's motion is well inside the margin of <see cref="CharacterRenderer.InReach"/>.
+    /// </summary>
+    bool InReach(in Fill fill, CharacterSnapshot c) =>
+        fill.ReachOf is not { } renderer || renderer.InReach(EffectivePosition(c), fill.Eye, c.DrawDistanceScale) || PortraitWanted(c.Id)
+        || c.Id == host.Sandbox.SandboxHero;
+
+    /// <summary>
+    /// Whether <see cref="Shown"/> may run for <paramref name="c"/> while it runs for others: all it changes then is in the character's own slot, and
+    /// there is room for that. Not one whose look is made on the way (a held tool, a hat to hide, a head just cut, a limb in the mouth, a Christmas
+    /// costume), one that is carried (its carrier is looked up), or one the sandbox or photo mode poses.
+    /// </summary>
+    bool Alone(in Fill fill, CharacterSnapshot c) =>
+        c.Id.Slot < _slots && c.HeldTool is null && c.Mouth is null && c.Carry is null && c.DrawnLook() is { Headless: false } && HatLooks.Plain(c)
+        && (!c.IsPlayer || host.Config.ChristmasMask == 0) && c.Id != host.Sandbox.SandboxHero
+        && (host.Photo is not { Active: true } photo || !photo.Poses.Changes(c.Id));
+
+    /// <summary>
+    /// Makes room for character slot <paramref name="slot"/> in everything the fill keeps by slot. Render thread, outside the jobs.
+    /// </summary>
+    void Reserve(int slot)
+    {
+        if (slot < _slots) return;
+
+        _slots = Math.Max(slot + 1, _slots * 2);
+        CharacterPoseBlending.Grow(ref _posesBySlot, _slots);
+        CharacterPoseBlending.Grow(ref _ragdollsBySlot, _slots);
+        CharacterPoseBlending.Grow(ref _spareRagdollsBySlot, _slots);
+        CharacterPoseBlending.Grow(ref BoltsBySlot, _slots);
+        CharacterPoseBlending.Grow(ref _bobs, _slots);
+        _headTurning.Reserve(_slots);
+    }
+
+    /// <summary>
+    /// Lists what is drawn as a character besides the snapshot's: the tow team, cut-off heads and the interface's previews; in the editor its bar's
+    /// crowd or the looks of its preview grid.
+    /// </summary>
+    void ListOthers(CharacterDrawList list, in Fill fill)
+    {
+        if (fill.Editing is null)
         {
-            AddGarru(list, current);
+            AddGarru(list, fill.Current);
             host.Decapitation.AddHeads(list);
-            host.CustomStartPreview.AddInstances(list, eye);
+            host.CustomStartPreview.AddInstances(list, fill.Eye);
             if (host.Player.UiVisible && !host.Player.TitleOpen)
             {
-                RecordLooks.AddInstances(list, eye);
-                host.FactionDyePreview.AddInstances(list, eye);
+                RecordLooks.AddInstances(list, fill.Eye);
+                host.FactionDyePreview.AddInstances(list, fill.Eye);
             }
         }
         else if (host.Player.UiVisible && !host.Player.TitleOpen)
         {
-            foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
-                list.Add(new CharacterInstance(slot.Key, slot.Look, eye, 0, []) { Hidden = true, IsPlayer = true });
+            foreach (var slot in fill.Previews.GridPreviewSlots)
+                list.Add(new CharacterInstance(slot.Key, slot.Look, fill.Eye, 0, []) { Hidden = true, IsPlayer = true });
         }
         else
         {
@@ -687,20 +793,37 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
-    /// Lists character <paramref name="c"/> within reach: its place and poses between the ticks, the editor's and sandbox's overrides, its look,
-    /// ragdoll and the hidden next looks.
+    /// Lists character <paramref name="c"/> within reach (<see cref="Shown"/>), and hidden beside it the looks its portrait is drawn with or the
+    /// renderer has yet to prepare.
     /// </summary>
-    void AddCharacter(CharacterDrawList list, WorldSnapshot current, CharacterSnapshot c, CharacterId? editing, CharacterRenderer? reachOf,
-        (Vector3 Position, float Yaw, string? Clip)? inBar, float alpha)
+    void AddCharacter(CharacterDrawList list, in Fill fill, CharacterSnapshot c, (Vector3 Position, float Yaw, string? Clip)? inBar)
     {
-        var (position, yaw, rotation, before) = DrawnPlace(current, c, alpha);
+        Reserve(c.Id.Slot);
+        var instance = Shown(in fill, c, inBar, out var hatless, out var pending);
+        list.Add(in instance);
+        if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
+        if (pending is null) return;
+
+        list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, instance.Position, instance.Yaw, instance.Poses)
+            { Hidden = true, IsPlayer = c.IsPlayer });
+    }
+
+    /// <summary>
+    /// Character <paramref name="c"/> within reach as it is drawn: its place, poses and ragdoll between the ticks and its look, with what the editor,
+    /// the sandbox and photo mode make of them. <paramref name="hatless"/> and <paramref name="pending"/>: the looks to list hidden beside it. Runs on
+    /// the render jobs for a character that is <see cref="Alone"/>.
+    /// </summary>
+    CharacterInstance Shown(in Fill fill, CharacterSnapshot c, (Vector3 Position, float Yaw, string? Clip)? inBar,
+        out CharacterAppearance? hatless, out CharacterAppearance? pending)
+    {
+        var (position, yaw, rotation, before) = DrawnPlace(fill.Current, c, fill.Alpha);
+
         // A character hidden indoors is not drawn (CharacterRenderer: as one out of reach) unless for its portrait: its poses are not read
         // either.
-        bool posed = reachOf is null || !host.Interiors.HiddenIndoors.Contains(c.Id) || PortraitWanted(c.Id);
-        var poses = LayerPoses(c, before, alpha, posed, posed ? HeadPose(c, before, position, yaw, alpha) : null);
-        if (host.Player.CharacterEditor.EditorIdle(c.Id) is { } stance) poses = EditorStances.EditorStancePoses(c.Id, stance);
-        // The animal the editor shows plays an idle drawn when it was shown, in real time (the world stands paused behind the editor).
-        else if (host.Player.CharacterEditor.IsEditorAnimal(c.Id)) poses = EditorAnimalIdles.Poses(c.Id, c.RecordId, c.Appearance?.Race.StringId, poses);
+        bool indoors = host.Interiors.HiddenIndoors.Contains(c.Id);
+        bool posed = fill.ReachOf is null || !indoors || PortraitWanted(c.Id);
+        var poses = posed ? PosesOf(in fill, c, before, position, yaw) : [];
+
         // The Meitou editor's bar (CharacterEditorHost): the shown character stands in it, the others sit on its seats.
         if (inBar is { } place)
         {
@@ -709,44 +832,52 @@ sealed class CharacterFeed(GameHost host)
                 poses = [new CharacterPose(clip, host.CharacterEditor.Bar.EditorClipTime(clip, (float)host.RealTime.Elapsed.TotalSeconds), 1)];
         }
         // The editor's stage stands the character upright, whatever it lies in or hangs from in the world (docs/characters.md "Preview").
-        else if (editing is not null) rotation = null;
-        if (c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Pose() is { } forced)
-            poses = forced;   // the sandbox drop-down loops a picked clip on the hero
+        else if (fill.Editing is not null) rotation = null;
+
+        // The sandbox drop-down loops a picked clip on the hero.
+        var picker = c.Id == host.Sandbox.SandboxHero ? host.Sandbox.SandboxPicker : null;
+        if (picker?.Pose() is { } forced) poses = forced;
+
         // Photo mode's Pose tab: drawn elsewhere, turned, in another pose or hidden (the simulation keeps it as it is).
-        bool hidden = inBar is null && host.Interiors.HiddenIndoors.Contains(c.Id);
+        bool hidden = inBar is null && indoors;
         PhotoPoses.PosedLook photoLook = default;
         bool photoPosed = inBar is null && posed && host.Photo is { Active: true } photo
             && photo.Poses.Drawn(c, ref position, ref yaw, ref poses, ref hidden, out photoLook);
         if (photoPosed && c.Carry is null) rotation = CharacterPoseBlending.Leaning(c, yaw);
-        // The editor shows the character as it is dressed; elsewhere the Hide hats setting may leave its hat out.
-        CharacterAppearance? hatless = null;
-        var worn = editing is null ? WorldLook(c, out hatless) : c.DrawnLook()!;
-        var held = HeldLooks.HeldLook(worn, c.HeldTool, out var heldPending);
-        var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.DrawnLook()) ?? held;
-        if (editing is null) host.Decapitation.CutHead(c, look);
-        var glide = host.Player.CharacterEditor.Previews.EditorBlend(c.Id);   // after the preview, which may just have swapped the look
+
+        var look = LookOf(in fill, c, out hatless, out pending);
+
         // A posed character plays its pose, not its ragdoll.
-        var bones = !posed || photoPosed && host.Photo!.Poses.HasPose(c.Id) ? null
-            : CharacterPoseBlending.BlendRagdoll(before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll,
-                c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
-                ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
-        bool fullRated = editing is not null || _fullRate.Contains(c.Id) || photoPosed && !hidden
-            || c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Current is not null;
-        var anchor = AnchorOf(before, c, alpha);
-        bool editorBarStanding = inBar is { Clip: null };
+        var bones = !posed || photoPosed && host.Photo!.Poses.HasPose(c.Id) ? null : RagdollOf(c, before, fill.Alpha);
+        bool fullRated = fill.Editing is not null || _fullRate.Contains(c.Id) || photoPosed && !hidden || picker?.Current is not null;
+        var anchor = AnchorOf(before, c, fill.Alpha);
+        bool staged = inBar is null ? fill.Editing is not null : inBar is { Clip: not null };
         var instance = Drawn(c, look, position, yaw, poses, rotation, bones, hidden, fullRated)
-            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, (editing is not null || inBar is not null) && !editorBarStanding) };
+            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, staged) };
+
         if (photoLook.Weapon is { } weaponDrawn) instance = instance with { WeaponDrawn = weaponDrawn };
         if (photoLook.NoWeapon || photoLook.HeadPitch != 0)
             instance = instance with { WeaponsHidden = photoLook.NoWeapon, HeadPitch = photoLook.HeadPitch };
-        if (glide is { } mixed) instance = instance with { BlendFrom = mixed.From, Blend = mixed.Blend };
-        list.Add(instance);
-        if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
-        // The editor's next preview look, listed hidden so the renderer prepares it while the last one is still shown.
-        if (host.Player.CharacterEditor.Previews.EditorPending(c.Id) is { } pending)
-            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, position, yaw, poses) { Hidden = true, IsPlayer = c.IsPlayer });
-        else if (heldPending is not null)
-            list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, position, yaw, poses) { Hidden = true, IsPlayer = c.IsPlayer });
+
+        // After the preview, which may just have swapped the look.
+        return fill.Previews.EditorBlend(c.Id) is { } mixed ? instance with { BlendFrom = mixed.From, Blend = mixed.Blend } : instance;
+    }
+
+    /// <summary>
+    /// The look <paramref name="c"/> is drawn with: the editor's preview, else the tool it holds with it and, as the Hide hats setting says, without
+    /// its hat (the editor shows it as it is dressed). <paramref name="hatless"/>: the look its portrait is drawn with; <paramref name="pending"/>: the
+    /// next look, shown once the renderer has prepared it.
+    /// </summary>
+    CharacterAppearance LookOf(in Fill fill, CharacterSnapshot c, out CharacterAppearance? hatless, out CharacterAppearance? pending)
+    {
+        hatless = null;
+        var worn = fill.Editing is null ? WorldLook(c, out hatless) : c.DrawnLook()!;
+        var held = HeldLooks.HeldLook(worn, c.HeldTool, out pending);
+
+        var look = fill.Previews.EditorPreview(c.Id, c.DrawnLook()) ?? held;
+        pending = fill.Previews.EditorPending(c.Id) ?? pending;
+        if (fill.Editing is null) host.Decapitation.CutHead(c, look);
+        return look;
     }
 
     /// <summary>
@@ -786,61 +917,43 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
-    /// Blends a crowd's animation layers between the ticks on the render jobs before the list is filled one character after another
-    /// (<see cref="LayerPoses"/> then takes them as they are). Only into an array kept from the last frame that still fits: the rest, few, are left
-    /// to the fill.
+    /// The clips <paramref name="c"/> plays, drawn at <paramref name="position"/> facing <paramref name="yaw"/>: its own layers and the head's
+    /// (<see cref="HeadPose"/>), or what the editor has the character it shows do.
     /// </summary>
-    void BlendAhead(WorldSnapshot current, CharacterRenderer? reachOf, Vector3 eye, float alpha)
+    CharacterPose[] PosesOf(in Fill fill, CharacterSnapshot c, CharacterSnapshot? before, Vector3 position, float yaw)
     {
-        _aheadFill++;
-        var characters = current.Characters;
-        if (reachOf is null || characters.Count < AheadFrom) return;
+        var editor = host.Player.CharacterEditor;
+        var poses = LayerPoses(c, before, fill.Alpha, fill.Seconds, HeadPose(c, before, position, yaw, fill.Alpha));
+        if (editor.EditorIdle(c.Id) is { } stance) return EditorStances.EditorStancePoses(c.Id, stance);
 
-        if (_blendedAhead.Length < _posesBySlot.Length) Array.Resize(ref _blendedAhead, _posesBySlot.Length);
-        float seconds = SnapshotSeconds();
-        RenderJobs.Each(characters.Count, ChunkAhead, AheadFrom, i =>
-        {
-            var c = characters[i];
-            if (c.Appearance is not null && reachOf.InReach(EffectivePosition(c), eye, c.DrawDistanceScale)) BlendAhead(c, alpha, seconds);
-        });
+        // The animal the editor shows plays an idle drawn when it was shown, in real time (the world stands paused behind the editor).
+        return editor.IsEditorAnimal(c.Id) ? EditorAnimalIdles.Poses(c.Id, c.RecordId, c.Appearance?.Race.StringId, poses) : poses;
     }
 
     /// <summary>
-    /// Blends one character's layers into its kept array when that fits, and marks it. A render job: writes the character's own slot alone.
+    /// The poses of <paramref name="c"/>'s animation layers between the ticks (<see cref="CharacterPoseBlending.BlendLayers"/>), then
+    /// <paramref name="head"/>, in the array kept for its slot.
     /// </summary>
-    void BlendAhead(CharacterSnapshot c, float alpha, float seconds)
+    CharacterPose[] LayerPoses(CharacterSnapshot c, CharacterSnapshot? before, float alpha, float seconds, CharacterPose? head)
     {
-        int slot = c.Id.Slot;
-        if ((uint)slot >= (uint)_blendedAhead.Length || _posesBySlot[slot] is not { } kept) return;
-
-        PreviousById.TryGetValue(c.Id, out var before);
-        if (kept.Length != CharacterPoseBlending.DrawnLayerCount(before, c)) return;
+        int layers = CharacterPoseBlending.DrawnLayerCount(before, c), drawn = layers + (head is null ? 0 : 1);
+        ref var kept = ref CharacterPoseBlending.Slot(ref _posesBySlot, c.Id.Slot);
+        if (kept is null || kept.Length != drawn) kept = new CharacterPose[drawn];
 
         CharacterPoseBlending.BlendLayers(before, c, alpha, kept, seconds);
-        _blendedAhead[slot] = _aheadFill;
+        if (head is { } turned) kept[layers] = turned;
+        return kept;
     }
 
     /// <summary>
-    /// The poses of <paramref name="c"/>'s animation layers between the ticks (none when it is not <paramref name="posed"/>), in its kept
-    /// per-slot array.
+    /// The bones of <paramref name="c"/>'s ragdoll between the ticks (<see cref="CharacterPoseBlending.BlendRagdoll"/>), in those kept for its slot;
+    /// null without one.
     /// </summary>
-    CharacterPose[] LayerPoses(CharacterSnapshot c, CharacterSnapshot? before, float alpha, bool posed, CharacterPose? head = null)
+    BonePose? RagdollOf(CharacterSnapshot c, CharacterSnapshot? before, float alpha)
     {
-        int slot = c.Id.Slot;
-        if (posed && head is null && slot < _blendedAhead.Length && _blendedAhead[slot] == _aheadFill) return _posesBySlot[slot]!;
-
-        int layers = !posed ? 0 : CharacterPoseBlending.DrawnLayerCount(before, c);
-        int drawn = layers + (posed && head is not null ? 1 : 0);
-        var poses = !posed
-            ? []
-            : CharacterPoseBlending.Slot(ref _posesBySlot, c.Id.Slot) is { } kept && kept.Length == drawn
-                ? kept
-                : _posesBySlot[c.Id.Slot] = new CharacterPose[drawn];
-
-        // Between ticks the layers' clip times and weights move on from the last snapshot (BlendLayers).
-        if (posed) CharacterPoseBlending.BlendLayers(before, c, alpha, poses, SnapshotSeconds());
-        if (drawn > layers) poses[layers] = head!.Value;
-        return poses;
+        var from = before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll;
+        return CharacterPoseBlending.BlendRagdoll(from, c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
+            ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
     }
 
     /// <summary>

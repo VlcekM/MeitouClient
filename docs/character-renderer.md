@@ -14,6 +14,15 @@ Instance bones/material offsets index shared storage buffers; group compatible m
 The update places every in-range part once (model and previous matrix relative to the eye, LOD distance at bias 1) inside the
 parallel pose loop; the colour, motion and shadow views from that eye reuse it, cull and pick levels in parallel chunks of 16
 characters, and keep the serial order within each batch. Portraits, icons, hover masks and other eyes place their own.
+The first view that gathers a character completes its parts' draw rows (`Dress`: only then are the material slots and the gear's blood known);
+the views pass indices to them around and copy the rows once, into their instance rows. Placing and gathering read a look's parts from
+`CharacterAsset.Rows` (`PartRow`, side by side; copied when the look is built), as `AssetPart` and `PartMaterial` cost two or three cache misses a part
+and view.
+A crowd's update runs on the render jobs from the draw list on: the list filled (`CharacterFeed.ListCrowd`, from 256 characters; those whose look
+is made on the way, the carried and the hand-posed are left to the render thread, `Alone`), its entries looked up (`Find`), then each character,
+its place given on the render thread (`Enlist`), brought up to date, posed and placed (`PoseChunk`). `LiveMarks` hold the few a later step
+on the render thread needs (changed parts, loose meshes, lights).
+**Observed** (2500 against 2500 with `--battle`, Ryzen 5 5600X, one run each): `upd-chars` 17-23 to 8-14 ms, the views' CPU time 1.5-4.4 to 0.9-2.7 ms.
 The shadow cascades drawn in a frame are gathered together before the first (`PrepareDepth`, from `ShadowPass`'s `CasterPrepare`): one
 parallel walk over the chunks tests each character and part against every cascade, then each cascade's batches and instance rows are
 filled in parallel; each cascade's draw only records. Every view has its own batches, named by an id per (mesh part, level, sidedness).
@@ -27,9 +36,8 @@ changed or went 600 updates undrawn. A body with code mod tints ([modding](moddi
 them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
 character with a portrait request, the stowed weapon its portrait shows while the weapon is in the hands; a part drawn unlisted would read
 a stale record or slot -1. On most updates only the characters that show other parts than at the last whole walk are looked at (`CharState.MaterialParts`);
-a whole walk follows a new epoch, a material marked stale (`PartMaterial.MarkStale`: change a material's fields through it), an offer of texture needs, and at
-least every 150 updates. Texture needs
-are offered, and the textures marked used, only on the frame `CharacterTextureBudget` commits (every 500 ms, under the cache's 2 s idle limit), and
+a whole walk follows a new epoch, a material marked stale (`PartMaterial.MarkStale`: change a material's fields through it), and at least every
+150 updates. Texture needs are offered on the render jobs, and the textures marked used, only on the frame `CharacterTextureBudget` commits (every 500 ms, under the cache's 2 s idle limit), and
 it commits only on a frame that offered: `Due` and `Commit` read one clock. **Observed** (#1439 log, 4 GB card under pressure): with a second clock
 for the commit, runs of commits without offers let the drawn textures pass 2 s idle, and characters drew untextured grey (10555 unloads of 381
 textures).
@@ -252,7 +260,7 @@ correct previous-frame data across skipped poses and content changes.
 
 The original draws every character within its distance, a gigantic race out to 7x it, however small it shows. Meitou does not draw, pose or build one whose
 projected height (`asset.Height x scale`, over the distance to the eye, in render pixels: `LodPixelsPerRadian` follows the render size, so before the upscaler) is under 1.5 px,
-and draws it again from 2.0 px (`CharacterRenderer.CullTiny`; the hysteresis keeps one at the edge from flickering). A look not built yet is judged by the tallest asset built
+and draws it again from 2.0 px (`CharacterRenderer.IsTiny`; the hysteresis keeps one at the edge from flickering). A look not built yet is judged by the tallest asset built
 for its body mesh, so the first of a body mesh is still built. Never the player's characters, a portrait's, a hidden one, nor a look wanted by a kept point. It leaves the live list, so
 no shadow, motion or reflection pass sees it either; the simulation, the host's lists, sight, sounds and selection are untouched (picking reads the live list: a speck is not clickable).
 **Observed**: far giants of a mod-heavy install cost 0.6-1.2 ms a frame in a camera flight before this.

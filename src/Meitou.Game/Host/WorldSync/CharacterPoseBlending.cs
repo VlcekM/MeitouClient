@@ -183,8 +183,16 @@ static class CharacterPoseBlending
     /// </summary>
     internal static ref T? Slot<T>(ref T?[] slots, int slot) where T : class
     {
-        if (slot >= slots.Length) Array.Resize(ref slots, Math.Max(slot + 1, slots.Length * 2));
+        Grow(ref slots, slot + 1);
         return ref slots[slot];
+    }
+
+    /// <summary>
+    /// Grows <paramref name="slots"/> to hold <paramref name="count"/> entries, to twice its length at least.
+    /// </summary>
+    internal static void Grow<T>(ref T[] slots, int count)
+    {
+        if (count > slots.Length) Array.Resize(ref slots, Math.Max(count, slots.Length * 2));
     }
 
     /// <summary>

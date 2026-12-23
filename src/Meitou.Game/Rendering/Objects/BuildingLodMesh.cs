@@ -173,6 +173,12 @@ sealed class GpuObjectPart
     public float UvScale = float.PositiveInfinity;
 
     /// <summary>
+    /// A character part's draw batches by level and sidedness (<c>CharacterRenderer.BatchId</c>; 0: none yet, else the id + 1), so the views do not
+    /// look them up per instance.
+    /// </summary>
+    public int[]? CharacterBatches;
+
+    /// <summary>
     /// What a native draw needs, per program (<see cref="WorldObjectRenderer"/>).
     /// </summary>
     public ObjectNativeMesh ColourNative, DepthNative, ColourSolidNative, BlendedNative, ColourNoBlendNative, ColourSolidNoBlendNative, BandNative;
