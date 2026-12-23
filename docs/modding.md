@@ -1365,7 +1365,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   3 s after it was last published (`World.Claims`, `GoalClaims.Seconds`). The finders that skip what a squad mate already works on
   (`SquadGoals.Working`, `IsMine`: NPC looting, the medic and splint finders, captive exports, production errands) then skip the mod's targets
   too. It chooses nothing and starts nothing. `Publish` only reads the world, in a fixed order: the claims steer later starts, so they must be
-  the same on every run. A throw is not caught as a mod fault: the world's end of tick and the engine's finders call it.
+  the same on every run. A mod's `Publish` that throws is logged and asked no more in that world (what it published before the throw stands).
 - **Mod jobs:** `AddJobType(type, name)` (or `AddJobType(type, name, label)` with an optional `Func<PermaJob, string?>` run on the host's thread
   while a tick may be in flight, for the part of the jobs panel row after `name`, shown as `"{name}: {label}"`, translated through the mod's
   catalogues and kept on one line, falling through to the engine's target lookup and plain `name` when null or blank, logged once and disabled for
