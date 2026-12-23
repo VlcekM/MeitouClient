@@ -122,4 +122,5 @@ end)
 meitou.ui.inspector("karma", "Karma", "+12")
 ```
 
-Bounded to 24 widgets per Lua mod (`meitou.ui.pill`, `meitou.ui.inspector`, `meitou.ui.dock`, `meitou.ui.panel`, `meitou.ui.remove`).
+At most 24 widgets of one Lua mod show at once (`meitou.ui.pill`, `meitou.ui.inspector`, `meitou.ui.dock`, `meitou.ui.panel`). Calling one
+again with the same id changes the widget in place, and `meitou.ui.remove(id)` takes it off and frees its row.

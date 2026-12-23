@@ -10,9 +10,14 @@ namespace Meitou.Lua;
 public static class MeitouUiLuaShim
 {
     /// <summary>
-    /// Maximum native UI widgets one Lua mod may register.
+    /// Maximum native UI widgets one Lua mod may show at once.
     /// </summary>
     public const int MaxWidgetsPerMod = 24;
+
+    /// <summary>
+    /// The distance from one widget's row to the next.
+    /// </summary>
+    const int RowHeight = 28;
 
     /// <summary>
     /// Lua prelude installing <c>meitou.ui.{pill,inspector,dock,panel,remove}</c> over the bounded host functions.
@@ -42,11 +47,12 @@ public static class MeitouUiLuaShim
     /// </summary>
     public static void Install(LuaSandbox sandbox, string ownerKey, LuaHudState? hud, Dictionary<string, DynValue> callbacks)
     {
-        int count = 0;
+        // The row on screen of each widget shown, so an id shown again keeps its row and a removed one gives its row back.
+        var rows = new Dictionary<string, int>(StringComparer.Ordinal);
 
         sandbox.Expose("", "__kl_meitou_ui_widget", args =>
         {
-            if (hud is null || count >= MaxWidgetsPerMod) return DynValue.False;
+            if (hud is null) return DynValue.False;
             string kind = args.Count > 0 ? args[0].CastToString() ?? "" : "";
             string id = args.Count > 1 ? args[1].CastToString() ?? "" : "";
             string primary = args.Count > 2 ? args[2].CastToString() ?? "" : "";
@@ -56,17 +62,21 @@ public static class MeitouUiLuaShim
 
             string fullId = $"meitou:{kind}:{id}";
             string caption = string.IsNullOrEmpty(secondary) ? primary : $"{primary}: {secondary}";
-            if (cb.Type == DataType.Function)
+            if (!rows.TryGetValue(fullId, out int row))
             {
-                callbacks[fullId] = cb;
-                hud.SetButton(ownerKey, fullId, 16, 16 + count * 28, 180, 24, caption, "0.85 0.81 0.72");
-            }
-            else
-            {
-                hud.SetText(ownerKey, fullId, 16, 16 + count * 22, 220, 20, caption, "0.85 0.81 0.72");
+                if (rows.Count >= MaxWidgetsPerMod) return DynValue.False;
+                while (rows.ContainsValue(row)) row++;
             }
 
-            count++;
+            bool button = cb.Type == DataType.Function;
+            bool shown = button
+                ? hud.SetButton(ownerKey, fullId, 16, 16 + row * RowHeight, 180, 24, caption, "0.85 0.81 0.72")
+                : hud.SetText(ownerKey, fullId, 16, 16 + row * RowHeight, 220, 20, caption, "0.85 0.81 0.72");
+            if (!shown) return DynValue.False;
+
+            rows[fullId] = row;
+            if (button) callbacks[fullId] = cb;
+            else callbacks.Remove(fullId);
             return DynValue.True;
         });
 
@@ -78,6 +88,7 @@ public static class MeitouUiLuaShim
             {
                 string fullId = $"meitou:{kind}:{id}";
                 hud.Remove(ownerKey, fullId);
+                rows.Remove(fullId);
                 callbacks.Remove(fullId);
             }
 
