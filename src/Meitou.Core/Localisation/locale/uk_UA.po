@@ -182,7 +182,7 @@ msgid "A character knocked down or killed by a blow falls with its own momentum 
 msgstr "Персонаж, якого збито з ніг або вбито ударом, падає з власним розгоном і відлітає від удару, тим сильніше, чим важчий удар, і найбільше тією частиною, куди влучили, а руки й ноги розкидає; відтята голова летить так само. Обм'яклі тіла мають суглоби, що плавно зупиняються, і легкий м'язовий тонус, тож лягають у природні пози. У грі тіло падає там, де стояло, а суглоби зупиняються різко."
 
 msgid "A character on a bench with the table behind it sits facing away from the table. The game mirrors the bench's look point through the middle of the world map, so the sitter faces an unrelated direction."
-msgstr "Персонаж на лаві, за якою стоїть стіл, сидить спиною до столу. Гра віддзеркалює точку погляду лави через середину мапи світу, тож сидячий дивиться кудись убік."
+msgstr "Персонаж на лаві, за якою стоїть стіл, сидить спиною до столу. Гра віддзеркалює точку погляду лави через середину карти світу, тож сидячий дивиться кудись убік."
 
 msgid "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. Its gear falls to the ground around the spot."
 msgstr "Персонаж, що отримав смертельний удар, вибухає, заливає все довкола кров'ю і розкидає кістки на всі боки. Його спорядження падає на землю довкола."
@@ -239,7 +239,7 @@ msgid "Shooting a turret at someone who is not an enemy and not fighting is an a
 msgstr "Стрілянина з турелі по тому, хто не ворог і не б'ється, є нападом, як і напад особисто, і вартові, які це бачать, оголошують нагороду за вашу голову. У грі вогонь турелі ніколи не є злочином: фракція жертви лише гірше до вас ставиться."
 
 msgid "A town far from your squads is taken over or destroyed as soon as its story calls for it, so the map and the factions show it at once. In the game it changes only when you come near."
-msgstr "Місто далеко від ваших загонів захоплюється або знищується, щойно цього вимагає його історія, тож мапа й фракції одразу це показують. У грі воно змінюється лише тоді, коли ви підходите ближче."
+msgstr "Місто далеко від ваших загонів захоплюється або знищується, щойно цього вимагає його історія, тож карта й фракції одразу це показують. У грі воно змінюється лише тоді, коли ви підходите ближче."
 
 msgid "A traced cache adds fine indirect light near the camera."
 msgstr "Трасований кеш додає тонке непряме світло біля камери."
@@ -2574,7 +2574,7 @@ msgid "Open the research page, or close it."
 msgstr "Відкрити сторінку досліджень або закрити її."
 
 msgid "Open the world map, or close it."
-msgstr "Відкрити мапу світу або закрити її."
+msgstr "Відкрити карту світу або закрити її."
 
 msgid "Open {1} pages"
 msgstr "Відкрити сторінки {1}"
@@ -2778,7 +2778,7 @@ msgid "Quarter resolution"
 msgstr "Чвертьроздільність"
 
 msgid "RE_Kenshi file rebinds: applied to the map files"
-msgstr "Перепризначення файлів RE_Kenshi: застосовано до файлів мапи"
+msgstr "Перепризначення файлів RE_Kenshi: застосовано до файлів карти"
 
 msgid "RE_Kenshi mod"
 msgstr "Мод RE_Kenshi"
@@ -3177,7 +3177,7 @@ msgid "Shoulder"
 msgstr "Плече"
 
 msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
-msgstr "Показувати фільтри позначок на мапі й ставити позначки клацанням із Shift в одиночній грі. У мережевій грі обидва доступні завжди."
+msgstr "Показувати фільтри позначок на карті й ставити позначки клацанням із Shift в одиночній грі. У мережевій грі обидва доступні завжди."
 
 msgid "Show mod information"
 msgstr "Показувати відомості про мод"
@@ -3264,7 +3264,7 @@ msgid "Small foliage range"
 msgstr "Дальність малої рослинності"
 
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
-msgstr "Невеликі ями в землі засипаються, а тонкі голки ґрунту, що стирчать над рівниною, опускаються, як-от яма біля Мертвої майстерні й деякі голки в Кратері. Вимкнено: ґрунт точно такий, як у файлі мапи гри."
+msgstr "Невеликі ями в землі засипаються, а тонкі голки ґрунту, що стирчать над рівниною, опускаються, як-от яма біля Мертвої майстерні й деякі голки в Кратері. Вимкнено: ґрунт точно такий, як у файлі карти гри."
 
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "Згладжує краї й збільшує рендер. Активно: {1}"
@@ -4114,7 +4114,7 @@ msgid "[Location already known]"
 msgstr "[Місце вже відоме]"
 
 msgid "[Right-click to learn new map locations]\nTowns:\n"
-msgstr "[Правий клік, щоб дізнатися нові місця на мапі]\nМіста:\n"
+msgstr "[Правий клік, щоб дізнатися нові місця на карті]\nМіста:\n"
 
 msgid "a file field without a value"
 msgstr "файлове поле без значення"
@@ -4784,7 +4784,7 @@ msgid "the game's blood stays on the skin: a blade that has just cut a man is cl
 msgstr "кров гри лишається на шкірі: лезо, яке щойно когось порізало, чисте, а плащ над раною, що кровоточить, нічого не показує; Meitou дає зброї набирати на лезо кров того, кого вона ранить (мокру й яскраву, потім засохлу й темну, потім таку, що лущиться; змивається у воді й під дощем), і дає надітій броні й одягу показувати бризки з частини тіла під ними, як це робить шкіра (docs/game/blood-decals.md \"On weapons and gear\")"
 
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
-msgstr "гра кріпить зброю в піхвах, її піхви й арбалет на спині до їхньої кістки, а наплічник до хребта, тож вони рухаються одним блоком зі стегном чи спиною; Meitou дає їм трохи гойдатися слідом за рухом тіла (затухаюча пружина в кожній точці підвісу, з кроком у ігровому часі: щонайбільше 22 градуси для зброї, 7 для наплічника, який ніколи не б'ється об спину й чиї лямки лишаються на грудях) для людей досить близько, щоб це було видно (docs/character-renderer.md \"Gear sway\")"
+msgstr "гра кріпить зброю в піхвах, її піхви й арбалет на спині до їхньої кістки, а рюкзак до хребта, тож вони рухаються одним блоком зі стегном чи спиною; Meitou дає їм трохи гойдатися слідом за рухом тіла (затухаюча пружина в кожній точці підвісу, з кроком у ігровому часі: щонайбільше 22 градуси для зброї, 7 для рюкзака, який ніколи не б'ється об спину й чиї лямки лишаються на грудях) для людей досить близько, щоб це було видно (docs/character-renderer.md \"Gear sway\")"
 
 msgid "Full-body IK"
 msgstr "IK усього тіла"
@@ -6830,7 +6830,7 @@ msgid "KO"
 msgstr "НЕПР"
 
 msgid "MAP"
-msgstr "МАПА"
+msgstr "КАРТА"
 
 msgid "Open to public"
 msgstr "Відкрито для всіх"
@@ -6896,7 +6896,7 @@ msgid "WALK"
 msgstr "КРОК"
 
 msgid "Map"
-msgstr "Мапа"
+msgstr "Карта"
 
 msgid "Katana"
 msgstr "Катана"
@@ -7103,7 +7103,7 @@ msgid "Floating text only nearby"
 msgstr "Спливаючий текст лише поблизу"
 
 msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
-msgstr "Текст, що спливає над персонажами й речами, наприклад \"Не вдалося\" під час збору врожаю, результат зламу замка чи сплачена ціна, показується лише біля камери, як числа шкоди. Гра показує його на будь-якій відстані, навіть над базою на іншому кінці мапи."
+msgstr "Текст, що спливає над персонажами й речами, наприклад \"Не вдалося\" під час збору врожаю, результат зламу замка чи сплачена ціна, показується лише біля камери, як числа шкоди. Гра показує його на будь-якій відстані, навіть над базою на іншому кінці карти."
 
 msgid "Run speed: {1}"
 msgstr "Швидкість руху: {1}"
@@ -7385,7 +7385,7 @@ msgid "Unreadable save"
 msgstr "Непрочитне збереження"
 
 msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
-msgstr "Якщо ввімкнено, ворожі NPC і бандити можуть обшукувати ваших повалених живих персонажів: вони крадуть їжу з інвентаря й наплічників і, якщо беззбройні, беруть одну зброю зі стегна чи спини. Вони ніколи не крадуть Коти (гроші) і не знімають броню з живих персонажів гравця. Якщо вимкнено, NPC не чіпають повалених живих персонажів гравця. Мертвих персонажів і вилучення краденого поліцією це не стосується."
+msgstr "Якщо ввімкнено, ворожі NPC і бандити можуть обшукувати ваших повалених живих персонажів: вони крадуть їжу з інвентаря й рюкзаків і, якщо беззбройні, беруть одну зброю зі стегна чи спини. Вони ніколи не крадуть Коти (гроші) і не знімають броню з живих персонажів гравця. Якщо вимкнено, NPC не чіпають повалених живих персонажів гравця. Мертвих персонажів і вилучення краденого поліцією це не стосується."
 
 msgid "World & difficulty settings"
 msgstr "Налаштування світу й складності"
@@ -8072,7 +8072,7 @@ msgid "Random friendly town"
 msgstr "Випадкове дружнє місто"
 
 msgid "Click the map to pick where the squad starts. Drag to pan, scroll to zoom."
-msgstr "Клацніть мапу, щоб вибрати, де стартує загін. Тягніть, щоб зсунути, коліщатко для масштабу."
+msgstr "Клацніть карту, щоб вибрати, де стартує загін. Тягніть, щоб зсунути, коліщатко для масштабу."
 
 msgid "Use this place"
 msgstr "Взяти це місце"
@@ -8093,7 +8093,7 @@ msgid "{1}: open ground."
 msgstr "{1}: відкрита місцевість."
 
 msgid "Pick the start place on the map."
-msgstr "Виберіть місце старту на мапі."
+msgstr "Виберіть місце старту на карті."
 
 msgid "As rolled"
 msgstr "Як випало"
@@ -8750,7 +8750,7 @@ msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Креслення лишаються там, де лежать. Правий клік по одному, щоб вивчити його."
 
 msgid "Maps stay where they lie. Right-click one to read it."
-msgstr "Мапи лишаються там, де лежать. Правий клік по одній, щоб прочитати її."
+msgstr "Карти лишаються там, де лежать. Правий клік по одній, щоб прочитати її."
 
 msgid "---Members---"
 msgstr "---Члени---"
@@ -9077,7 +9077,7 @@ msgid "Accept alliance"
 msgstr "Прийняти союз"
 
 msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
-msgstr "Прийняти пропозицію союзу від цієї фракції. Союзники бачать аванпости й мітки на мапі одне одного."
+msgstr "Прийняти пропозицію союзу від цієї фракції. Союзники бачать аванпости й мітки на карті одне одного."
 
 msgid "Add and configure items"
 msgstr "Додати й налаштувати предмети"
@@ -9104,7 +9104,7 @@ msgid "By:"
 msgstr "Від:"
 
 msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
-msgstr "Клацніть будь-де на мапі, щоб поставити мітку (правий клік скасовує)"
+msgstr "Клацніть будь-де на карті, щоб поставити мітку (правий клік скасовує)"
 
 msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
 msgstr "Визначає, чи всі, чи лише союзні фракції бачать розташування цього аванпосту й замовлення крамниці на вкладці \"Ринок\"."
@@ -9116,7 +9116,7 @@ msgid "Edit"
 msgstr "Змінити"
 
 msgid "Edit map pin"
-msgstr "Змінити мітку на мапі"
+msgstr "Змінити мітку на карті"
 
 msgid "End your alliance with this faction and return to neutral."
 msgstr "Розірвати союз із цією фракцією й повернутися до нейтралітету."
@@ -9134,16 +9134,16 @@ msgid "Limb"
 msgstr "Кінцівка"
 
 msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
-msgstr "Розташування: X {1}, Z {2}. Мітка на мапі для {3}."
+msgstr "Розташування: X {1}, Z {2}. Мітка на карті для {3}."
 
 msgid "Make peace with {1} before offering an alliance."
 msgstr "Укладіть мир із {1}, перш ніж пропонувати союз."
 
 msgid "Map pin"
-msgstr "Мітка на мапі"
+msgstr "Мітка на карті"
 
 msgid "Map pins"
-msgstr "Мітки на мапі"
+msgstr "Мітки на карті"
 
 msgid "Market"
 msgstr "Ринок"
@@ -9158,13 +9158,13 @@ msgid "My faction"
 msgstr "Моя фракція"
 
 msgid "New map pin"
-msgstr "Нова мітка на мапі"
+msgstr "Нова мітка на карті"
 
 msgid "No items match your search."
 msgstr "Жоден предмет не відповідає пошуку."
 
 msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
-msgstr "Ще немає міток на мапі. Клацніть \"+ Мітка\" або Shift+клік по мапі, щоб додати."
+msgstr "Ще немає міток на карті. Клацніть \"+ Мітка\" або Shift+клік по карті, щоб додати."
 
 msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
 msgstr "Зараз немає видимих замовлень чи пропозицій крамниць. Відкрийте прилавок крамниці на аванпості, щоб виставити предмети чи розмістити замовлення на купівлю."
@@ -9200,13 +9200,13 @@ msgid "Pin"
 msgstr "Мітка"
 
 msgid "Pin and center the Map on {1}."
-msgstr "Поставити мітку й центрувати мапу на {1}."
+msgstr "Поставити мітку й центрувати карту на {1}."
 
 msgid "Pin name..."
 msgstr "Назва мітки..."
 
 msgid "Pin on map"
-msgstr "Позначити на мапі"
+msgstr "Позначити на карті"
 
 msgid "Pinned"
 msgstr "Позначено"
@@ -9221,7 +9221,7 @@ msgid "Pins ({1})"
 msgstr "Мітки ({1})"
 
 msgid "Place a custom map pin (or Shift-click anywhere on the map)."
-msgstr "Поставити власну мітку на мапі (або Shift+клік будь-де на мапі)."
+msgstr "Поставити власну мітку на карті (або Shift+клік будь-де на карті)."
 
 msgid "Place pin"
 msgstr "Поставити мітку"
@@ -9287,7 +9287,7 @@ msgid "You are not allied with {1}."
 msgstr "Ви не в союзі з {1}."
 
 msgid "You have reached the maximum number of map pins ({1})."
-msgstr "Ви досягли найбільшої кількості міток на мапі ({1})."
+msgstr "Ви досягли найбільшої кількості міток на карті ({1})."
 
 msgid "Tier {1}: any one of"
 msgstr "Рівень {1}: будь-що одне з"
@@ -9356,13 +9356,13 @@ msgid "Select a character to unstuck."
 msgstr "Виберіть персонажа, що застряг."
 
 msgid "{1} cannot unstuck while dead."
-msgstr "{1} не може вибратися, поки мертвий."
+msgstr "{1} не може вибратися: персонаж мертвий."
 
 msgid "{1} cannot unstuck while imprisoned."
-msgstr "{1} не може вибратися, поки ув'язнений."
+msgstr "{1} не може вибратися: персонаж у в'язниці."
 
 msgid "{1} cannot unstuck while being carried."
-msgstr "{1} не може вибратися, поки його несуть."
+msgstr "{1} не може вибратися: персонажа несуть."
 
 msgid "{1} cannot unstuck while in combat."
 msgstr "{1} не може вибратися під час бою."
@@ -9377,7 +9377,7 @@ msgid "Unstuck cancelled for {1}."
 msgstr "{1}: вибирання скасовано."
 
 msgid "{1} has been unstuck."
-msgstr "{1} вибрався із застрягання."
+msgstr "{1}: застрягання усунуто."
 
 msgid "Could not find a safe spot to unstuck {1}."
 msgstr "Не вдалося знайти безпечне місце, щоб витягти {1}."
@@ -9605,7 +9605,7 @@ msgid "House"
 msgstr "Будинок"
 
 msgid "Center the Map on {1}."
-msgstr "Центрувати мапу на {1}."
+msgstr "Центрувати карту на {1}."
 
 msgid "No houses are currently listed for sale."
 msgstr "Зараз жоден будинок не виставлено на продаж."
@@ -9854,7 +9854,7 @@ msgid "@name pings that player (Tab completes the name)."
 msgstr "@ім'я згадує цього гравця (Tab доповнює ім'я)."
 
 msgid "@location puts your camera's map position in the message."
-msgstr "@location додає в повідомлення положення вашої камери на мапі."
+msgstr "@location додає в повідомлення положення вашої камери на карті."
 
 msgid "#text shouts your message."
 msgstr "#текст вигукує ваше повідомлення."
@@ -9896,7 +9896,7 @@ msgstr[1] "{1}: {2,num} крамниці гравців"
 msgstr[2] "{1}: {2,num} крамниць гравців"
 
 msgid "Show on the map"
-msgstr "Показати на мапі"
+msgstr "Показати на карті"
 
 msgid "{1}'s location"
 msgstr "Розташування {1}"
@@ -10334,7 +10334,7 @@ msgid "Which storage your characters pick on their own to put away or fetch item
 msgstr "Яке сховище ваші персонажі самі вибирають, щоб прибрати чи взяти предмети. Приватне: лише вашої фракції. Союзне: також сховища союзних фракцій, позначені загальними. Загальне: будь-яке сховище, позначене загальним. Накази й роботи не обмежуються."
 
 msgid "Failed stealth KO provokes retaliation"
-msgstr "Невдале тихе вирубання викликає відплату"
+msgstr "Невдале тихе оглушення викликає відплату"
 
 msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
 msgstr "Притомний недружній NPC, якого вам не вдалося вирубити вбивством, вважає вас загрозою й відбивається чи тікає. У грі нейтральні NPC, що не повідомляють про злочини, ігнорують невдалі спроби, доки їхня мова не викличе ворожість."
@@ -10586,7 +10586,7 @@ msgid "Coalitions require the free clans mode."
 msgstr "Коаліції потребують режиму вільних кланів."
 
 msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
-msgstr "Об'єднайте сили з іншими фракціями без злиття баз чи договорів. Товариші по коаліції мають спільний тактичний бій, ШІ медиків і порятунку, чат коаліції й живі мітки на мапі."
+msgstr "Об'єднайте сили з іншими фракціями без злиття баз чи договорів. Товариші по коаліції мають спільний тактичний бій, ШІ медиків і порятунку, чат коаліції й живі мітки на карті."
 
 msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
 msgstr "Визначає, хто бачить розташування цього аванпосту й замовлення крамниці на вкладці \"Ринок\": Приватне, Союзне, Коаліція чи Загальне."
@@ -10814,7 +10814,7 @@ msgid "This shop counter is not open to your faction."
 msgstr "Цей прилавок крамниці не відкритий для вашої фракції."
 
 msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
-msgstr "Перемикати категорії міток на мапі (власні, коаліції, союзників, інших гравців, власні мітки, сигнали)."
+msgstr "Перемикати категорії міток на карті (власні, коаліції, союзників, інших гравців, власні мітки, сигнали)."
 
 msgid "Waiting for the defending war leader to accept."
 msgstr "Очікування, поки ватажок війни захисників прийме."
@@ -10871,7 +10871,7 @@ msgid "{1} Coalition"
 msgstr "Коаліція {1}"
 
 msgid "{1} KO"
-msgstr "{1} непритомний"
+msgstr "{1} без тями"
 
 msgid "{1} declined the invitation to coalition {2}."
 msgstr "{1} відхиляє запрошення до коаліції {2}."
@@ -10961,7 +10961,7 @@ msgid "Factions & Character Limits"
 msgstr "Фракції й обмеження персонажів"
 
 msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
-msgstr "Утворюйте тимчасові коаліції на вкладці \"Фракція\", щоб мати спільних союзників, чат коаліції, живі мітки на мапі, чотирирівневий доступ до будівель і право на здобич босів без злиття баз. Утримуйте Alt і тягніть у світі, щоб поставити сигнал \"Збір\", \"Ціль\", \"Захищати\" чи \"Медик\"."
+msgstr "Утворюйте тимчасові коаліції на вкладці \"Фракція\", щоб мати спільних союзників, чат коаліції, живі мітки на карті, чотирирівневий доступ до будівель і право на здобич босів без злиття баз. Утримуйте Alt і тягніть у світі, щоб поставити сигнал \"Збір\", \"Ціль\", \"Захищати\" чи \"Медик\"."
 
 msgid "House & Inn Renting"
 msgstr "Оренда будинків і корчем"
@@ -11048,7 +11048,7 @@ msgid "Chat, Channels & Proximity Voice"
 msgstr "Чат, канали й голос поблизу"
 
 msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
-msgstr "Перемикайтеся між загальним, фракційним, коаліційним і місцевим чатом, згадуйте гравців через @ім'я або діліться місцями на мапі в чаті. Голосовий чат поблизу передає голоси гравців поруч зі спадом за відстанню; введіть /players, щоб відкрити список і вимкнути будь-кому голос."
+msgstr "Перемикайтеся між загальним, фракційним, коаліційним і місцевим чатом, згадуйте гравців через @ім'я або діліться місцями на карті в чаті. Голосовий чат поблизу передає голоси гравців поруч зі спадом за відстанню; введіть /players, щоб відкрити список і вимкнути будь-кому голос."
 
 msgid "Offline Protection & World Rules"
 msgstr "Захист поза мережею й правила світу"
@@ -11183,7 +11183,7 @@ msgid "Fights and dialogue change the relations between NPC factions; off, they 
 msgstr "Бої й розмови змінюють стосунки між фракціями NPC; якщо вимкнено, вони лишаються як є."
 
 msgid "No boss assassination"
-msgstr "Без тихого вирубання босів"
+msgstr "Без тихого оглушення босів"
 
 msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
 msgstr "Унікального персонажа не можна вирубити ззаду чи викрасти уві сні."
@@ -11339,7 +11339,7 @@ msgid "Learn in place"
 msgstr "Вивчати на місці"
 
 msgid "Blueprints and maps are read where they lie and stay there for the next clan."
-msgstr "Креслення й мапи читаються там, де лежать, і лишаються там для наступного клану."
+msgstr "Креслення й карти читаються там, де лежать, і лишаються там для наступного клану."
 
 msgid "A clans game cannot go back to co-op."
 msgstr "Гра кланів не може повернутися до кооперативу."
@@ -11354,7 +11354,7 @@ msgid "Value (default {1})"
 msgstr "Значення (типово {1})"
 
 msgid "{1} is a number from {2} to {3}."
-msgstr "{1} це число від {2} до {3}."
+msgstr "{1} - це число від {2} до {3}."
 
 msgid "Servers"
 msgstr "Сервери"
@@ -11465,7 +11465,7 @@ msgid "That player cannot be kicked from your faction."
 msgstr "Цього гравця не можна вигнати з вашої фракції."
 
 msgid "{1} was kicked from {2}."
-msgstr "{1} вигнано з {2}."
+msgstr "{2}: гравця {1} вигнано."
 
 msgid "You were kicked from {1}."
 msgstr "Вас вигнано з {1}."
@@ -11744,7 +11744,7 @@ msgid "Roads"
 msgstr "Дороги"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
-msgstr "Перемикати шари мапи й категорії міток (власні, коаліції, союзників, інших гравців, власні мітки, сигнали, дороги)."
+msgstr "Перемикати шари карти й категорії міток (власні, коаліції, союзників, інших гравців, власні мітки, сигнали, дороги)."
 
 msgid "Show world roads"
 msgstr "Показувати дороги світу"
@@ -11852,7 +11852,7 @@ msgid "{1} is carried by {2} ({3})"
 msgstr "{2} несе {1} ({3})"
 
 msgid "Show or hide the road network on the map."
-msgstr "Показати чи сховати мережу доріг на мапі."
+msgstr "Показати чи сховати мережу доріг на карті."
 
 msgid "Leave server"
 msgstr "Покинути сервер"

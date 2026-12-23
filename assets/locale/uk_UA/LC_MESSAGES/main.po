@@ -34,7 +34,7 @@ msgid "Training"
 msgstr "Тренування"
 
 msgid "{1} has been released from prison."
-msgstr "{1} випущено з в'язниці."
+msgstr "Персонажа {1} випущено з в'язниці."
 
 msgid "This isn't mine"
 msgstr "Це не моє"
@@ -436,7 +436,7 @@ msgid "Turret gunner"
 msgstr "Турельник"
 
 msgid "Assault"
-msgstr "Штурм"
+msgstr "Напад"
 
 msgid "Attacking Squad"
 msgstr "Атакує загін"
@@ -1147,7 +1147,7 @@ msgid "The sun icon shows the light level. When the sun is shaded, you are at yo
 msgstr "Значок сонця показує рівень освітлення. Коли сонце затінене, вас найважче помітити. Порада: ніч найкращий час для скритності!"
 
 msgid "To perform a stealth knockout, right click on an NPC while sneaking. The percentage shows the chance of success. The higher your Assassination skill, the higher the chance."
-msgstr "Щоб тихо вирубати когось, клацніть правою кнопкою по NPC у режимі скритності. Відсоток показує шанс успіху. Що вища ваша навичка тихого вирубання, то вищий шанс."
+msgstr "Щоб тихо оглушити когось, клацніть правою кнопкою по NPC у режимі скритності. Відсоток показує шанс успіху. Що вища ваша навичка тихого оглушення, то вищий шанс."
 
 msgid "To kidnap an KO'd NPC, hold right click on them, and select Kidnap from the command menu."
 msgstr "Щоб викрасти непритомного NPC, утримуйте на ньому праву кнопку й виберіть \"Викрасти\" в меню команд."
@@ -1372,7 +1372,7 @@ msgid "Blueprints allow you to learn Tech instantly. To learn a blueprint, open 
 msgstr "Креслення дають змогу вивчити технологію миттєво. Щоб вивчити креслення, відкрийте інвентар і клацніть по ньому правою кнопкою."
 
 msgid "If you are wearing a backpack, make sure to close it first so that the blueprint doesn't switch between your inventory when you try to use it."
-msgstr "Якщо на вас наплічник, спершу закрийте його, щоб креслення не перескакувало між інвентарями, коли ви намагаєтеся ним скористатися."
+msgstr "Якщо на вас рюкзак, спершу закрийте його, щоб креслення не перескакувало між інвентарями, коли ви намагаєтеся ним скористатися."
 
 msgid "First, select a building you want to construct from the panel.\n\nHint: Building a small shack will allow you to build a Research Bench inside, with this you can learn and unlock new tech."
 msgstr "Спершу виберіть на панелі будівлю, яку хочете звести.\n\nПорада: у невеликій хатині можна поставити дослідницький стіл, а з ним вивчати й відкривати нові технології."
@@ -1486,7 +1486,7 @@ msgid "{1} squad has been removed from {2}"
 msgstr "Загін {1} прибрано з {2}"
 
 msgid "{1} has been enslaved"
-msgstr "{1} обернено на раба"
+msgstr "Персонаж {1} потрапив у рабство"
 
 msgid "I don't have any materials"
 msgstr "У мене немає матеріалів"
@@ -1768,10 +1768,10 @@ msgid "This character is currently committing {1}, make sure nobody witnesses it
 msgstr "Цей персонаж зараз скоює {1}, подбайте, щоб ніхто цього не побачив."
 
 msgid "This character has been caught committing {1}! He might end up with a bounty on his head if he can't vanish. Current bounty is c.{2,num}"
-msgstr "Цього персонажа спіймали на {1}! Якщо він не зникне, за його голову можуть призначити нагороду. Поточна нагорода к.{2,num}"
+msgstr "Цього персонажа спіймали на злочині: {1}! Якщо персонаж не зникне, за його голову можуть призначити нагороду. Поточна нагорода к.{2,num}"
 
 msgid "This character has been caught committing {1}! He might end up with a bounty on his head if he can't vanish."
-msgstr "Цього персонажа спіймали на {1}! Якщо він не зникне, за його голову можуть призначити нагороду."
+msgstr "Цього персонажа спіймали на злочині: {1}! Якщо персонаж не зникне, за його голову можуть призначити нагороду."
 
 msgid "Escaped Prisoner"
 msgstr "Утікач із в'язниці"
@@ -2089,7 +2089,7 @@ msgid "You are in a dust storm, your gear is providing you with {1} protection."
 msgstr "Ви в пиловій бурі, спорядження дає вам захист {1}."
 
 msgid "{1} has been eaten alive."
-msgstr "{1} з'їдено живцем."
+msgstr "Персонажа {1} з'їдено живцем."
 
 msgid "Load Error: Character stat was corrupted and fixed: {1}"
 msgstr "Помилка завантаження: характеристику персонажа було пошкоджено й виправлено: {1}"
@@ -2305,7 +2305,7 @@ msgid "Paid c.{1}"
 msgstr "Сплачено к.{1}"
 
 msgid "{1} has been discovered smuggling {2}"
-msgstr "{1} спіймано на контрабанді {2}"
+msgstr "Персонажа {1} спіймано на контрабанді: {2}"
 
 msgid "you"
 msgstr "ви"
@@ -3073,7 +3073,7 @@ msgid "Container cannot be placed here unless it is empty."
 msgstr "Контейнер можна поставити тут лише порожнім."
 
 msgid "Backpack"
-msgstr "Наплічник"
+msgstr "Рюкзак"
 
 msgid "Weapon I"
 msgstr "Зброя I"
@@ -3307,7 +3307,7 @@ msgid "Hold down the ALT key to steal items"
 msgstr "Утримуйте клавішу ALT, щоб красти речі"
 
 msgid "{1} has been butchered"
-msgstr "{1} розібрано на м'ясо"
+msgstr "Персонажа {1} розібрано на м'ясо"
 
 msgid "{1,num} cats added."
 msgstr "Додано котів: {1,num}."
@@ -3532,7 +3532,7 @@ msgid "Share Food"
 msgstr "Ділитися їжею"
 
 msgid "Characters in a squad will automatically share any of their food that is in a backpack (if in range)."
-msgstr "Персонажі в загоні самі діляться їжею зі своїх наплічників (якщо поруч)."
+msgstr "Персонажі в загоні самі діляться їжею зі своїх рюкзаків (якщо поруч)."
 
 msgid "Feed Animals"
 msgstr "Годувати тварин"
@@ -3592,7 +3592,7 @@ msgid "New Crossbows:"
 msgstr "Нові арбалети:"
 
 msgid "New Backpacks:"
-msgstr "Нові наплічники:"
+msgstr "Нові рюкзаки:"
 
 msgid "New Robot Limbs:"
 msgstr "Нові роботизовані кінцівки:"
@@ -3967,7 +3967,7 @@ msgid "Attack damage effect"
 msgstr "Вплив на шкоду атаки"
 
 msgid "Assassination skill"
-msgstr "Навичка тихого вирубання"
+msgstr "Навичка тихого оглушення"
 
 msgid "Fist protection"
 msgstr "Захист кулаків"
@@ -4024,13 +4024,13 @@ msgid "'. Using fallback"
 msgstr "'. Використано запасний"
 
 msgid "{1} is dead."
-msgstr "{1} мертвий."
+msgstr "Персонаж {1} загинув."
 
 msgid "{1} has died from blood loss."
-msgstr "{1} помер від утрати крові."
+msgstr "Персонаж {1} помер від утрати крові."
 
 msgid "{1} has died from starvation."
-msgstr "{1} помер від голоду."
+msgstr "Персонаж {1} помер від голоду."
 
 msgid "Expired"
 msgstr "Спливло"
@@ -5128,7 +5128,7 @@ msgid "Fencing"
 msgstr "Збут краденого"
 
 msgid "Burglary"
-msgstr "Квартирна крадіжка"
+msgstr "Крадіжка зі зламом"
 
 msgid "Uniform Theft"
 msgstr "Крадіжка уніформи"
@@ -5392,7 +5392,7 @@ msgid "In Disguise"
 msgstr "Перевдягнений"
 
 msgid "You are currently disguised as {1}"
-msgstr "Ви зараз перевдягнені як {1}"
+msgstr "Ваше маскування: {1}"
 
 msgid "Wounded"
 msgstr "Поранений"
@@ -5689,7 +5689,7 @@ msgid "Combat Speed"
 msgstr "Швидкість у бою"
 
 msgid "Assassination"
-msgstr "Тихе вирубання"
+msgstr "Тихе оглушення"
 
 msgid "Stealth"
 msgstr "Скритність"
@@ -5986,7 +5986,7 @@ msgid "Using stealth mode with enemies around"
 msgstr "Режим скритності, коли поруч вороги"
 
 msgid "Stealthy knock-outs:"
-msgstr "Тихе вирубання:"
+msgstr "Тихе оглушення:"
 
 msgid "Chance to successfully kidnap someone"
 msgstr "Шанс успішно когось викрасти"
@@ -6400,7 +6400,7 @@ msgid "Discovered {1}"
 msgstr "Відкрито: {1}"
 
 msgid "{1} has been wiped out"
-msgstr "{1} знищено вщент"
+msgstr "{1}: знищено вщент"
 
 msgid "Alarm raised"
 msgstr "Здійнято тривогу"
@@ -6478,10 +6478,10 @@ msgid "{1} against {2} has been defeated"
 msgstr "{1} проти {2} розгромлено"
 
 msgid "{1} to {2} has failed"
-msgstr "{1} до {2} провалився"
+msgstr "{1}: провал. Ціль: {2}"
 
 msgid "{1} was defeated on their way to {2}"
-msgstr "{1} розгромлено дорогою до {2}"
+msgstr "{1}: розгромлено в поході. Ціль: {2}"
 
 msgid "Assault to {1} canceled due to faction weakness"
 msgstr "Штурм {1} скасовано через слабкість фракції"
@@ -6490,7 +6490,7 @@ msgid "Warning: {1} moving towards {2}"
 msgstr "Увага: {1} рухається до {2}"
 
 msgid "{1} on the way to {2}"
-msgstr "{1} дорогою до {2}"
+msgstr "{1} у поході. Ціль: {2}"
 
 msgid "Iron"
 msgstr "Залізо"

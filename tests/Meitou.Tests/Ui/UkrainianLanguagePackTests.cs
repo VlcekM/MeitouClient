@@ -142,6 +142,33 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
         Assert.Equal("{1,num} годин", catalog.FindPlural("{1,num} hour", 11));
     }
 
+    // A name the game drops in unchanged never meets a masculine past tense or adjective of its own: a noun in front carries the gender.
+    [Fact]
+    public void Names_dropped_into_messages_assume_no_gender()
+    {
+        var catalog = GettextCatalog.Load(Path.Combine(Shipped, "LC_MESSAGES"));
+
+        foreach (var (_, text) in catalog.Messages)
+            Assert.DoesNotMatch(NameWithMasculineWord(), text);
+
+        Assert.Equal("Персонаж {1} загинув.", catalog.Find("{1} is dead."));
+        Assert.Equal("Ваше маскування: {1}", catalog.Find("You are currently disguised as {1}"));
+    }
+
+    // The words a review settled: the crime Assault, Burglary, the Assassination skill, the map and the backpack.
+    [Fact]
+    public void Shipped_texts_use_the_settled_words()
+    {
+        var catalog = GettextCatalog.Load(Path.Combine(Shipped, "LC_MESSAGES"));
+        string[] files = ["tips.txt", "uk_UA.translation.json", Path.Combine("LC_MESSAGES", "main.po")];
+
+        Assert.Equal("Напад", catalog.Find("Assault"));
+        Assert.Equal("Крадіжка зі зламом", catalog.Find("Burglary"));
+        Assert.Equal("Тихе оглушення", catalog.Find("Assassination"));
+        foreach (string file in files)
+            Assert.DoesNotMatch(RetiredWord(), File.ReadAllText(Path.Combine(Shipped, file)));
+    }
+
     // Every font resource draws every Ukrainian letter and the apostrophe, in a face of the game's own.
     [Fact]
     public void Shipped_fonts_cover_the_Ukrainian_alphabet()
@@ -194,6 +221,12 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
 
     [GeneratedRegex(@"\{\d+[^}]*\}")]
     private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"^\{1\} (помер|загинув|мертвий|вбитий|поранений)\b")]
+    private static partial Regex NameWithMasculineWord();
+
+    [GeneratedRegex(@"(?i)\b(мап[аиуі]|наплічник\w*|роботехнік\w*|квартирна крадіжка|тихе вирубання)\b")]
+    private static partial Regex RetiredWord();
 
     [GeneratedRegex(@"^\S+$")]
     private static partial Regex RecordId();
