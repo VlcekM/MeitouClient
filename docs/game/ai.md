@@ -139,7 +139,8 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   engine choice: their bars are not read).
 - **Package_WanderingTrader** (16): start draws the stay W = uniform[5, 8) h, state 0 and the next town with the chooser `FUN_14092c5e0` (faction = own, from the
   platoon's position, excluding the current town, mask 0x6c: towns of type town, village, slave camp or military, or any player town; kept only when `is public`
-  (Town +0x380) or of its own faction, not hostile, not in its `no-go zones` (FactionWarMgr +0xa0); the 4 nearest by X/Z, one uniformly). Update (`FUN_140288c30`,
+  (Town +0x380) or of its own faction, the town's faction not hostile to it, not `not real`, a bandit one (type 8) only for a bandit trader and one with a default relation
+  below -30 only when its ally (**Verified**; Meitou `PopulationData.TakesTrader`), not in its `no-go zones` (FactionWarMgr +0xa0); the 4 nearest by X/Z, one uniformly). Update (`FUN_140288c30`,
   **Verified**): no town → start again; in any town other than the one it last left (+0xb0), not only the one it set out for, state 0 → 1 → 2, so
   any town it passes through is a stop (a private outpost only for a moment, as it is ready there at once); when ready (`FUN_1402868c0`: in a player
   town that is not public at once, else W h after arriving and between 06:00 and 20:59) it drops its town (`FUN_140288bd0`: that town becomes the last
