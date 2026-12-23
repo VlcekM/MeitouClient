@@ -780,7 +780,11 @@ public sealed partial class World
     /// <summary>
     /// Pre-warms shared per-tick caches before parallel <see cref="SeatViewsOf"/> calls run across distinct seats.
     /// </summary>
-    internal void PrepareSeatViewBatch() => _ = ArrivalResultOf();
+    internal void PrepareSeatViewBatch()
+    {
+        _storageHolders ??= new(this);
+        _ = ArrivalResultOf();
+    }
 
     /// <summary>
     /// Pre-warms shared batch caches, owned-property sets and per-faction ordinal slots before parallel <see cref="CachedFactionViewsOf"/> calls run

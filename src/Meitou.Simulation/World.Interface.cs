@@ -350,7 +350,8 @@ public sealed partial class World
             int i = m.ListIndex;
             if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
-            var view = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
+            Production.MachineSnapshot view;
+            lock (m) view = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
             replaced ??= new List<(int, Production.MachineSnapshot)>(shown.Count);
             bool updated = false;
             for (int k = 0; k < replaced.Count; k++)
