@@ -1,4 +1,5 @@
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Localisation;
 using Meitou.Simulation.Items;
 
 namespace Meitou.Simulation.Production;
@@ -802,6 +803,16 @@ public sealed class MachineRegistry
     IReadOnlyList<MachineSnapshot> _published = [];
 
     /// <summary>
+    /// The views of this publish before they are compared with <see cref="_published"/>, reused (<see cref="MakeViews"/>).
+    /// </summary>
+    MachineSnapshot?[] _views = [];
+
+    /// <summary>
+    /// The machines one worker job makes the views of (<see cref="MakeViews"/>).
+    /// </summary>
+    const int ViewBlock = 256;
+
+    /// <summary>
     /// Zone keys aligned with <see cref="_published"/> so <see cref="Published"/> can mark only changed or removed machine zones dirty.
     /// </summary>
     int[] _publishedZones = [];
@@ -1084,11 +1095,11 @@ public sealed class MachineRegistry
     internal IReadOnlyList<MachineSnapshot> Published(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
         MachineSnapshot[]? fresh = null;
+        MakeViews(world, items, shown, holders);
 
         for (int i = 0; i < _all.Count; i++)
         {
-            var m = _all[i];
-            var view = m.View.ViewOf(world, m, items, shown.Contains(m.Site), holders);
+            var view = _views[i]!;
             if (fresh is null && i < _published.Count && ReferenceEquals(view, _published[i])) continue;
             fresh ??= Started(i);
             fresh[i] = view;
@@ -1122,6 +1133,30 @@ public sealed class MachineRegistry
         _publishedZones = freshZones;
         Version++;
         return _published = fresh;
+    }
+
+    /// <summary>
+    /// Makes every machine's view now into <see cref="_views"/>. On the workers while none shows its storage and no mod changes the shown texts: a
+    /// view then reads the world and writes its own machine's cache alone. Else in order on the calling thread (the stolen marks and a mod's text
+    /// source are asked one at a time).
+    /// </summary>
+    void MakeViews(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders)
+    {
+        int count = _all.Count;
+        if (_views.Length < count) _views = new MachineSnapshot?[Math.Max(count, _views.Length * 2)];
+        else Array.Clear(_views, count, _views.Length - count);
+
+        if (shown.Count > 0 || ShownText.Any)
+        {
+            for (int i = 0; i < count; i++) _views[i] = _all[i].View.ViewOf(world, _all[i], items, shown.Contains(_all[i].Site), holders);
+            return;
+        }
+
+        world.ParallelFor((count + ViewBlock - 1) / ViewBlock, parallelFrom: 2, job =>
+        {
+            int end = Math.Min((job + 1) * ViewBlock, count);
+            for (int i = job * ViewBlock; i < end; i++) _views[i] = _all[i].View.ViewOf(world, _all[i], items, shown: false);
+        });
     }
 
     /// <summary>

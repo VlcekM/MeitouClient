@@ -545,16 +545,20 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         long cooldown = CooldownTicks(world);
         var prev = world.Characters.Previous;
 
-        for (int k = heard.Count - 1; k >= 0; k--)
+        // The kept pairs move down in order, so many expired ones cost one pass.
+        int kept = 0;
+        for (int k = 0; k < heard.Count; k++)
         {
             var x = heard[k];
+            bool expired = !prev[x.Target].Alive || prev[x.Target].Generation != x.Generation
+                || (x.Checked < 0 || world.Tick - x.Checked >= cooldown) && world.Tick >= x.AlarmUntil;
+            if (expired) continue;
 
-            if (!prev[x.Target].Alive || prev[x.Target].Generation != x.Generation
-                || (x.Checked < 0 || world.Tick - x.Checked >= cooldown) && world.Tick >= x.AlarmUntil)
-            {
-                heard.RemoveAt(k);
-            }
+            if (kept != k) heard[kept] = x;
+            kept++;
         }
+
+        heard.RemoveRange(kept, heard.Count - kept);
 
         return heard.Count > 0 || heard.Capacity <= 16 ? heard : null;
     }

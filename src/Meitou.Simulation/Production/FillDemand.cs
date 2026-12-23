@@ -55,7 +55,7 @@ internal static class FillDemand
         if (StorageTakes(world, cold, unit, sourceId, sourceRecord, inTown)) return ElsewhereCount;
 
         int count = ForSelf(cold, unit);
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.PutTargets)
         {
             if (m.Data.IsStorage || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
             if (InputWants(m, unit.Record) is not { } room) return ElsewhereCount;
@@ -84,7 +84,7 @@ internal static class FillDemand
     {
         if (world.SystemOf<Kidnap.TownDutySystem>() is { } duties)
         {
-            foreach (var f in world.Fixtures.All)
+            foreach (var f in world.Fixtures.Containers)
             {
                 if (f.Id == sourceId || f.RecordId == sourceRecord || !FillSources.InMask(f.Function)) continue;
                 if (inTown is not null && !inTown(f.Position) || !duties.Takes(f, unit) || !world.Fixtures.CanUse(world, cold, f)) continue;
@@ -93,7 +93,7 @@ internal static class FillDemand
             }
         }
 
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.Stores)
         {
             if (!m.Data.IsStorageBuilding || m.Storage is null || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
             if (!ProductionSystem.Stores(m, unit) || world.Buildings.Find(m.Site) is not { } site) continue;

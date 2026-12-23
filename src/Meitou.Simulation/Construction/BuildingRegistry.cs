@@ -855,7 +855,7 @@ public sealed partial class BuildingRegistry
     /// The snapshots of every site, made again only when <see cref="Version"/> moved since the last call, and then only for the sites that show
     /// something else (<see cref="SiteSnapshots"/>).
     /// </summary>
-    internal IReadOnlyList<BuildingSnapshot> Published() => _snapshots.Of(this);
+    internal IReadOnlyList<BuildingSnapshot> Published(World world) => _snapshots.Of(world, this);
 
     /// <summary>
     /// The name of the town a site whose <see cref="TownRoot"/> is <paramref name="root"/> shows: its level town's, else its player town's; null for

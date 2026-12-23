@@ -514,7 +514,7 @@ public sealed partial class World
             ModExtras = ModExtrasOf(extras),
             CameraCut = _dialogues?.PublishCut(),
             Speech = PublishSpeech(),
-            Buildings = Buildings.Published(),
+            Buildings = Buildings.Published(this),
             CarrierFloors = CarrierSpaces.Floors,
             BuildingsRevision = Buildings.Revision,
             NestBuildings = NestBuildings.Published(),

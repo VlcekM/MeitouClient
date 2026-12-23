@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
@@ -173,6 +174,25 @@ public sealed class PlayerRoster
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Fills <paramref name="counts"/> with <see cref="HumanMembersOf"/> of every faction that has a member, in one pass over the seats and the
+    /// bindings: a binding to a faction no remote seat plays is a member without looking through the seats.
+    /// </summary>
+    internal void CountHumanMembers(Dictionary<PlayerFaction, int> counts)
+    {
+        counts.Clear();
+        foreach (var seat in _seats)
+        {
+            if (seat.Id > 0) CollectionsMarshal.GetValueRefOrAddDefault(counts, seat.Faction, out _)++;
+        }
+
+        foreach (var (playerId, bound) in _bindings)
+        {
+            ref int count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, bound, out bool counted);
+            if (!counted || !IsSeatedOn(playerId, bound)) count++;
+        }
     }
 
     /// <summary>
