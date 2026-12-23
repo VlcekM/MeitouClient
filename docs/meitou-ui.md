@@ -16,7 +16,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 | --- | --- | --- |
 | Plate (windows, tooltips, dialogue, clock) | `rust` under `plate-tint`, 1px `plate-rim` inset, `radius-card`, `plate-drop` | `main` |
 | Paper card (cards, primary action, save card) | `paper-inner` stretched whole, `paper-border` inset, `radius-card` | `secondary`, see below |
-| Button plate (buttons, selected settings, toggles, pins) | Button1Skin 9-slice (6) at 70% brightness, clipped to `radius-btn`; raised skin at 85% on hover, pressed skin for a press, selection or toggle | `main`, `paper-light` on hover, selection or toggle |
+| Button plate (buttons, selected settings, toggles, pins) | Button1Skin, trimmed of the empty margins a UI mod leaves in its cell (`MenuArt.ButtonSkin`), 9-slice (6) at 70% brightness, clipped to `radius-btn`; raised skin at 85% on hover, pressed skin for a press, selection or toggle | `main`, `paper-light` on hover, selection or toggle |
 | Message banner | MessageSkin (caps 82 / 53), square | `secondary` |
 | Slider (`SliderLook`, every Meitou slider; `UiTokens` names) | groove 10 tall: `12,10,9` at 94%, `PlateRim` rim, 2px top shadow, bronze fill `112,92,66` at 65% up to the knob, `PlateRim` notch at the default; knob 13×22 raised button skin (slice 3) with a centre grip line and a `Main` 35% rim, brighter with a `BrassLight` rim on hover or drag; `<` / `>` button steppers 22; value box `14,12,10` at 90%, `PlateRimSoft` rim. The settings window and photo mode (MyGUI controls, `SliderControls`) draw it square with an 11×18 knob, no steppers | `Main`, `PaperLight` while active |
 

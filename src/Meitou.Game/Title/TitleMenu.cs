@@ -439,7 +439,7 @@ sealed class TitleMenu(PlayerInterface player)
         textures.SetImage(MenuPanel, MenuArt.WindowSurface(uiAtlas, (int)(224 * d), (int)(144 * d), d), srgb: false);
 
         // Button1Skin: crisp forged square-cornered plates (matching SettingsCanvas.Button).
-        var plateSkin = new UiRect(612, 766, 118, 45);
+        var plateSkin = MenuArt.ButtonSkin(uiAtlas, pushed: false);
         textures.SetImage(MenuPlate, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.76f, cornerRadius: 0), srgb: false);
         textures.SetImage(MenuPlateHover, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.92f, cornerRadius: 0), srgb: false);
         textures.SetImage(MenuKey, MenuArt.Chip(W(44), W(16), 2 * s, Hex(18, 12, 10, 0.85f), Hex(217, 206, 184, 0.35f)), srgb: false);
