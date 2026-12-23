@@ -11895,3 +11895,75 @@ msgstr "Визначає, чи можуть союзники будувати н
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "Ваші персонажі заморожені й у безпеці, доки ви не приймете."
+
+msgid "Beard"
+msgstr "Борода"
+
+msgid "Belly"
+msgstr "Живіт"
+
+msgid "Christmas"
+msgstr "Різдво"
+
+msgid "Despawn sleigh"
+msgstr "Прибрати сани"
+
+msgid "Disable Christmas"
+msgstr "Вимкнути Різдво"
+
+msgid "EXTRAS"
+msgstr "ДОДАТКОВО"
+
+msgid "Extras"
+msgstr "Додатково"
+
+msgid "FSR 4 variant"
+msgstr "Варіант FSR 4"
+
+msgid "Hat"
+msgstr "Шапка"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Приховати різдвяні ефекти з 23 по 31 грудня."
+
+msgid "Ho ho ho!"
+msgstr "Хо-хо-хо!"
+
+msgid "Land"
+msgstr "Посадка"
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Покинути поточну гру й приєднатися до {1}?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Покинути поточну гру й приєднатися до {1}? Ваші персонажі в бою, поруч із ворогами або в полоні й залишаться у світі, якщо ви вийдете зараз."
+
+msgid "Quality"
+msgstr "Якість"
+
+msgid "Select a conscious player character first."
+msgstr "Спершу виберіть персонажа гравця, який при тямі."
+
+msgid "Spawn sleigh"
+msgstr "Викликати сани"
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Яка мережа FSR 4.1.2 працює. Авто дає бібліотеці вибрати сама. Примусовий вибір мережі працює лише з бібліотекою fsr4up-vk у Linux."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "Ваші персонажі в бою, поруч із ворогами або в полоні й залишаться у світі, якщо ви вийдете зараз. Все одно вийти?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "Ваші персонажі в бою, поруч із ворогами або в полоні й залишаться у світі, якщо ви підете зараз. Все одно піти?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "Ваші персонажі в бою, поруч із ворогами або в полоні й залишаться у світі, якщо ви підете зараз. Все одно повернутися в головне меню чи вийти з гри?"
+
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "У {1} немає місця для всіх ваших персонажів. Щоб ви змогли приєднатися, там має бути менше персонажів або загонів."
+
+msgid "{1} km/h"
+msgstr "{1} км/год"
+
+msgid "{1} m"
+msgstr "{1} м"
