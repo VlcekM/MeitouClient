@@ -787,12 +787,28 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Whether a wiped platoon whose last dead have left it stays a stand-in rather than being dropped (Meitou, the server's respawns): a shop squad
-    /// waiting for its new vendor (<see cref="ShopVendorRespawn.KeepsEmptied"/>), or a town's squad marked to be made afresh for a returning
-    /// unique (<see cref="BossRespawn.AwaitsHome"/>), which dropped would leave the unique to come back alone in a squad of its own.
+    /// waiting for its new vendor (<see cref="KeepsEmptyShop"/>), or a town's squad marked to be made afresh for a returning unique
+    /// (<see cref="BossRespawn.AwaitsHome"/>), which dropped would leave the unique to come back alone in a squad of its own.
     /// </summary>
     bool KeepsEmptied(World world, Platoon p, Squad squad) =>
-        !KeptWiped(p) && ShopVendorRespawn.KeepsEmptied(world, p, squad)
+        KeepsEmptyShop(world, p, squad)
         || _bosses.AwaitsHome(world, p);
+
+    /// <summary>
+    /// Whether an emptied or wiped town shop squad stays a stand-in for its new vendor (<see cref="ShopVendorRespawn.KeepsEmptied"/>), starting its
+    /// vendor wait and marking it to be made afresh when <c>RemoveWiped</c> runs before <c>DeclareDead</c> (for example after <c>SplitCaptives</c> or
+    /// corpse removal).
+    /// </summary>
+    bool KeepsEmptyShop(World world, Platoon p, Squad squad)
+    {
+        if (ShopVendorRespawn.KeepsEmptied(world, p, squad)) return true;
+        if (!p.Pinned || p.Dead || !TownAlive(p.Origin)) return false;
+        if (squad.Members.Count > 0 && !AllDead(world, squad)) return false;
+        if (!_vendors.Awaits(world, squad)) return false;
+
+        p.Regenerate = true;
+        return true;
+    }
 
     /// <summary>
     /// A wiped shop squad kept for its new vendor, or a unique's home kept for its return, whose last dead have left it (<see cref="KeepsEmptied"/>):
@@ -802,8 +818,10 @@ public sealed partial class PopulationSystem
     /// </summary>
     void KeepEmptied(World world, Platoon p, Squad squad)
     {
+        if (squad.Members.Count > 0) SplitBodies(world, squad);
         if (p.Saved is null) p.Stored ??= new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Pinned = p.Pinned };
         KeepCharacters(world, p, squad);
+        foreach (var m in squad.Members) { world.Uniques.Left(m); RemoveMember(world, m); }
         BecomeStandIn(world, p, squad);
     }
 
