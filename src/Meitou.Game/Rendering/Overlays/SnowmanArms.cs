@@ -145,17 +145,7 @@ static class SnowmanArms
 
             var point = points[i];
             var normal = Vector3.Normalize(directions[i]);
-            data.AddRange([point.X, point.Y, point.Z, uv[i * 2], uv[i * 2 + 1], PackedNormal(normal)]);
+            data.AddRange([point.X, point.Y, point.Z, uv[i * 2], uv[i * 2 + 1], ChristmasModels.PackedNormal(normal)]);
         }
-    }
-
-    /// <summary>
-    /// Encode the marker shader's RGB24 normal as an exact float.
-    /// </summary>
-    static int PackedNormal(Vector3 n)
-    {
-        static int Pack(float value) => (int)MathF.Round((value + 1) * 127.5f);
-
-        return Pack(n.X) | Pack(n.Y) << 8 | Pack(n.Z) << 16;
     }
 }

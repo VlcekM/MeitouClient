@@ -6,23 +6,20 @@ Each costume replaces only its visible slot on a derived look. The gi hides 0x18
 male or female part map. The Santa hat hides hair. The wardrobe uses the shared character renderer without installing a mod.
 The Blender bake skips the workshop clothing and beard.
 
-**Observed** in `assets/christmas/bake.py`, `ChristmasModels` and the Vulkan [Christmas special](../game/ui-input.md#christmas-special).
-Edit `assets/christmas/Workshop.blend`. Each top-level collection has a same-named empty at its attachment pivot.
-Mesh and curve children use material viewport colours. From the repository root with Blender 5.2 on PATH, run
+**Verified** in a published Vulkan client at The Hub. Build and publish copy `Sleigh.glb`, `Tree.glb`, `Workshop.glb`
+and `Weathering.png` from `assets/christmas` to `Assets/Christmas` beside the client. Replace the sleigh or tree there
+and restart to see a compatible model. No Blender step is needed for either.
+
+**Observed** in `GlbReader` and `ChristmasModels`. Both graphics backends load the default GLB scenes once per marker
+renderer. Static triangles need positions and normals. The sleigh and tree each use one embedded base colour atlas on
+`TEXCOORD_0`. Keep their scale and pivots. The reader applies node transforms, then offsets and scales in Y-up space.
+The shader receives position, UV and an RGB24 normal packed into a float. Workshop props use position and normal,
+with colour and finish from their materials.
+
+**Observed** in `assets/christmas/bake.py`. Edit the Garland, Present, Reins, Snowman, Spark and Traces collections in
+`Workshop.blend`. Each uses a same-named empty as its pivot and material viewport colours. Export with Blender 5.2
+from the repository root and commit the source with `Workshop.glb` and `Weathering.png`.
 
 ```sh
 blender -b --factory-startup assets/christmas/Workshop.blend --python-exit-code 1 --python assets/christmas/bake.py
 ```
-
-Commit the source and `Christmas.mtx.gz` together. The game embeds the bake in its assembly. Both renderers read it
-into the marker buffer once, independently of FCS, mods and the working directory. Ordinary builds need no Blender.
-
-**Observed** in the writer and reader. The Tree and Sleigh collections supply names only. Their geometry comes from
-`Tree.glb` and `Sleigh.glb`. The decorated tree is a 19,198-triangle Blender reduction of the supplied model
-with a 1024-square colour map. Both assets use embedded base colour images.
-
-Gzip wraps `MTX5`, three RGBA8 squares (256 weathering, 1024 sleigh, 1024 tree), then models to EOF.
-Each model starts with a byte-length ASCII name and byte surface count. A surface has RGB8, a finish byte,
-little-endian uint32 vertex count and unindexed triangles of six little-endian floats per vertex. After position
-come either the normal (paint, metal, wood, textile, light) or UV and a 24-bit RGB normal stored as a float
-(sleigh 5, tree 6). Blender (X, Y, Z) maps to game (X, Z, -Y).

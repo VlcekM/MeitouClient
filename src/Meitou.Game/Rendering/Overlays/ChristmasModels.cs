@@ -1,12 +1,11 @@
-using System.IO.Compression;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Meitou.Data.Characters;
+using Meitou.Data.Textures;
 
 namespace Meitou.Game.Rendering.Overlays;
 
 /// <summary>
-/// Baked Blender props. The embedded pack supplies the same position and normal pairs as the overlay buffer on both backends.
+/// Christmas props in the shared marker vertex buffer on both graphics backends.
 /// </summary>
 sealed class ChristmasModels
 {
@@ -16,24 +15,14 @@ sealed class ChristmasModels
     internal readonly record struct Surface(int First, int Count, Vector4 Paint);
 
     /// <summary>
-    /// Width and height of the packed RGBA8 weathering map.
+    /// Static props ship beside the client, independently of Kenshi's files and the working directory.
     /// </summary>
-    internal const int Size = 256;
+    static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "Assets", "Christmas");
 
     /// <summary>
-    /// Seamless material masks shared by every prop.
+    /// Seamless weathering masks, sleigh upholstery and decorated tree.
     /// </summary>
-    internal readonly byte[] Masks = new byte[Size * Size * 4];
-
-    /// <summary>
-    /// Side length of each imported colour map.
-    /// </summary>
-    internal const int AtlasSize = 1024;
-
-    /// <summary>
-    /// Sleigh upholstery and boards share a UV atlas.
-    /// </summary>
-    internal readonly byte[] Boards = new byte[AtlasSize * AtlasSize * 4];
+    internal readonly RgbaImage Masks, Boards, TreeAtlas;
 
     /// <summary>
     /// Spine-relative deformation shared by the body and its skinned clothing.
@@ -44,69 +33,80 @@ sealed class ChristmasModels
     };
 
     /// <summary>
-    /// Christmas tree, ornaments and stand share one colour map.
-    /// </summary>
-    internal readonly byte[] TreeAtlas = new byte[AtlasSize * AtlasSize * 4];
-
-    /// <summary>
     /// Installed limb diffuse map when the snowman uses Skeleton Arms.
     /// </summary>
-    internal readonly Meitou.Data.Textures.RgbaImage? Arms;
+    internal readonly RgbaImage? Arms;
 
     /// <summary>
-    /// Props indexed by their Blender collection names.
+    /// Prop ranges reused across frames and instances.
     /// </summary>
     internal readonly Surface[] Present, Sleigh, Tree, Snowman, Garland, Reins, Traces, Spark;
 
     /// <summary>
-    /// Build the shared vertex buffer once. The installed Skeleton Arms replace the workshop pair when available.
+    /// Keep the front deck at the rider attachment and place the tree stand on the ground.
     /// </summary>
     internal ChristmasModels(List<float> data, Func<string, string?> find)
     {
-        using var pack = typeof(ChristmasModels).Assembly.GetManifestResourceStream("Christmas.mtx.gz")
-            ?? throw new InvalidDataException("Missing Christmas mesh pack.");
-        using var stream = new GZipStream(pack, CompressionMode.Decompress);
-        using var reader = new BinaryReader(stream);
-        if (reader.ReadUInt32() != 0x3558544d) throw new InvalidDataException("Expected MTX5 mesh pack.");
-        stream.ReadExactly(Masks);
-        stream.ReadExactly(Boards);
-        stream.ReadExactly(TreeAtlas);
+        Masks = TextureLoader.LoadFile(Path.Combine(Folder, "Weathering.png")).Levels[0];
+        Sleigh = Textured(data, nameof(Sleigh), new(0, .192f, -.30f), 30, 5, out Boards);
+        Tree = Textured(data, nameof(Tree), new(0, .5f, 0), 65, 6, out TreeAtlas);
 
-        var models = new Dictionary<string, Surface[]>(StringComparer.Ordinal);
-        for (int length = stream.ReadByte(); length >= 0; length = stream.ReadByte())
-        {
-            string name = new(reader.ReadChars(length));
-            var surfaces = new Surface[reader.ReadByte()];
-            for (int i = 0; i < surfaces.Length; i++) surfaces[i] = ReadSurface(reader, data);
-
-            models.Add(name, surfaces);
-        }
-
-        Present = models[nameof(Present)];
-        Sleigh = models[nameof(Sleigh)];
-        Tree = models[nameof(Tree)];
-        Snowman = SnowmanArms.Fit(data, models[nameof(Snowman)], find, out Arms);
-        Garland = models[nameof(Garland)];
-        Traces = models[nameof(Traces)];
-        Spark = models[nameof(Spark)];
-        Reins = models[nameof(Reins)];
+        var workshop = new GlbReader(Path.Combine(Folder, "Workshop.glb"));
+        Present = Painted(workshop, data, nameof(Present));
+        Snowman = SnowmanArms.Fit(data, Painted(workshop, data, nameof(Snowman)), find, out Arms);
+        Garland = Painted(workshop, data, nameof(Garland));
+        Traces = Painted(workshop, data, nameof(Traces));
+        Spark = Painted(workshop, data, nameof(Spark));
+        Reins = Painted(workshop, data, nameof(Reins));
     }
 
     /// <summary>
-    /// RGB8, finish index and vertex count followed by little-endian float triples for each position and normal.
+    /// A standalone model uses one atlas and one draw for all its meshes.
     /// </summary>
-    static Surface ReadSurface(BinaryReader reader, List<float> data)
+    static Surface[] Textured(List<float> data, string name, Vector3 offset, float scale, int finish, out RgbaImage atlas)
     {
-        var colour = new Vector3(reader.ReadByte(), reader.ReadByte(), reader.ReadByte()) / 255;
-        byte finish = reader.ReadByte();
-        int count = reader.ReadInt32();
-        if (count <= 0 || count % 3 != 0) throw new InvalidDataException("Invalid Christmas triangle count.");
+        int first = data.Count / 6;
+        var model = new GlbReader(Path.Combine(Folder, name + ".glb"));
+        atlas = model.AppendTextured(data, Matrix4x4.CreateTranslation(offset) * Matrix4x4.CreateScale(scale));
 
-        int start = data.Count;
-        CollectionsMarshal.SetCount(data, checked(start + count * 6));
-        var vertices = CollectionsMarshal.AsSpan(data)[start..];
-        reader.BaseStream.ReadExactly(MemoryMarshal.AsBytes(vertices));
+        return [new Surface(first, data.Count / 6 - first, new Vector4(Vector3.One, finish))];
+    }
 
-        return new Surface(start / 6, count, new Vector4(colour, finish));
+    /// <summary>
+    /// Convert linear glTF factors to the marker shader's display space and select the workshop finish.
+    /// </summary>
+    static Surface[] Painted(GlbReader workshop, List<float> data, string name)
+    {
+        var surfaces = new List<Surface>();
+        foreach (var (material, colour, first, count) in workshop.AppendPainted(data, name))
+        {
+            int finish = material switch
+            {
+                "Cherry" or "Candle" or "Mint" or "Blue" or "Rose" => 4,
+                "Brass" or "Pewter" => 1,
+                "Walnut" => 2,
+                _ when name == nameof(Present) => 3,
+                _ => 0,
+            };
+            var paint = new Vector4(Display(colour.X), Display(colour.Y), Display(colour.Z), finish);
+            surfaces.Add(new Surface(first, count, paint));
+        }
+
+        return [.. surfaces];
+    }
+
+    /// <summary>
+    /// Workshop paint uses 8-bit channels with gamma 2.2.
+    /// </summary>
+    static float Display(float value) => MathF.Round(MathF.Pow(value, 1 / 2.2f) * 255) / 255;
+
+    /// <summary>
+    /// Encode the marker shader's RGB24 normal as an exact float.
+    /// </summary>
+    internal static int PackedNormal(Vector3 n)
+    {
+        static int Pack(float value) => (int)MathF.Round((value + 1) * 127.5f);
+
+        return Pack(n.X) | Pack(n.Y) << 8 | Pack(n.Z) << 16;
     }
 }

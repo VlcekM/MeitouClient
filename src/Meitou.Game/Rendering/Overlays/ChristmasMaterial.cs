@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Textures;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Sky;
@@ -142,9 +143,9 @@ sealed class ChristmasMaterial : IDisposable
         _paint = _program.Uniform("uPaint");
         _depth = _program.Sampler("uSceneDepth");
 
-        _texture = Upload(gpu, models.Masks, ChristmasModels.Size, "Christmas weathering");
-        _boards = Upload(gpu, models.Boards, ChristmasModels.AtlasSize, "Sleigh planks");
-        _treeAtlas = Upload(gpu, models.TreeAtlas, ChristmasModels.AtlasSize, "Christmas tree");
+        _texture = Upload(gpu, models.Masks, "Christmas weathering");
+        _boards = Upload(gpu, models.Boards, "Sleigh planks");
+        _treeAtlas = Upload(gpu, models.TreeAtlas, "Christmas tree");
         const TextureWrapMode wrap = TextureWrapMode.Repeat;
         var sampler = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear,
             wrap, wrap, wrap, false, DepthFunction.Lequal, false, 1, false, 0));
@@ -153,24 +154,25 @@ sealed class ChristmasMaterial : IDisposable
         _tree = new SampledTexture(sampler, _treeAtlas.View());
         _timber = new SampledTexture(sampler, _boards.View());
 
-        if (models.Arms is { } arms) _arms = Upload(gpu, arms.Pixels, arms.Width, "Skeleton Arms");
+        if (models.Arms is { } arms) _arms = Upload(gpu, arms, "Skeleton Arms");
         _limbs = _arms is null ? _weathering : new SampledTexture(sampler, _arms.View());
     }
 
     /// <summary>
     /// Average each channel independently as linear data.
     /// </summary>
-    static GpuTexture Upload(IGpuContext gpu, byte[] masks, int size, string name)
+    static GpuTexture Upload(IGpuContext gpu, RgbaImage image, string name)
     {
-        var levels = TerrainTextures.Mips(masks, size);
+        var levels = TerrainTextures.Mips(image.Pixels, image.Width, image.Height);
         using var batch = gpu.Uploads.Begin();
-        var texture = batch.Create(new TextureDesc(InternalFormat.Rgba8, size, size, levels.Length,
+        var texture = batch.Create(new TextureDesc(InternalFormat.Rgba8, image.Width, image.Height, levels.Length,
             Use: TextureUse.Sampled | TextureUse.TransferDst, Name: name));
 
         for (int i = 0; i < levels.Length; i++)
         {
-            uint side = (uint)size >> i;
-            batch.Write(texture, i, 0, new PixelRect(0, 0, side, side), levels[i]);
+            uint width = (uint)Math.Max(1, image.Width >> i);
+            uint height = (uint)Math.Max(1, image.Height >> i);
+            batch.Write(texture, i, 0, new PixelRect(0, 0, width, height), levels[i]);
         }
 
         return texture;
