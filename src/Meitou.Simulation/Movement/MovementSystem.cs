@@ -2982,7 +2982,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         return near && (touches || Cuts(walk, p.Position, next, climbs, pass))
             || CarriedPast(walk, p, to, dist, next, climbs, pass)
             || AtFeet(p.Position, next)
-            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist);
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, PathAcceleration(cold)));
     }
 
     /// <summary>
@@ -3829,25 +3829,37 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// Whether a walker at <paramref name="at"/> on open ground stands past the corner it heads for, <paramref name="dist"/> away: within
-    /// <see cref="ArriveRadius"/> of it and beyond the line through it square to the path's mean heading there (of the leg from
+    /// <paramref name="reach"/> of it (<see cref="OvershootReach"/>) and beyond the line through it square to the path's mean heading there (of the leg from
     /// <paramref name="before"/> and the leg on to <paramref name="next"/>). The original's agent passes a corner once its X/Z position has
     /// crossed the portal's line, at no radius and with no cut test (<c>FUN_140144330</c>, <b>Verified</b>, docs/game/pathfinding.md). Meitou's
     /// path keeps no portals, so that line stands in for the portal's (engine choice), and only where the walker, the corner and the next point
     /// are all on the terrain (<see cref="OnTerrain"/>): one layer lies there, so one past the line is through the portal, which one beside a
     /// stair's foot is not (#1671). Without it a corner whose cut is refused (<see cref="Cuts"/>) is passed only by touching it
-    /// (<see cref="CornerReachOf"/>), which walkers held apart by their footprints cannot all do: two or three circled it for good (#3008).
+    /// (<see cref="CornerReachOf"/>), which walkers held apart by their footprints cannot all do: two or three circled it for good (#3008). One
+    /// farther than <see cref="ArriveRadius"/> past it, a fast runner that turned wide, also needs a clear way toward the next point
+    /// (<see cref="CanCut"/>, up to <see cref="MaxMovedCut"/>: its path keeps no corridor to follow from there); it stopped, ran back to the corner
+    /// and turned round again.
     /// </summary>
-    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist)
+    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist, float reach)
     {
-        if (dist > ArriveRadius || !OnTerrain(walk, at) || !OnTerrain(walk, corner) || !OnTerrain(walk, next)) return false;
+        if (dist > reach) return false;
 
         var into = new Vector2(corner.X - before.X, corner.Z - before.Z);
         var onward = new Vector2(next.X - corner.X, next.Z - corner.Z);
         if (into.LengthSquared() < 1e-6f || onward.LengthSquared() < 1e-6f) return false;
 
         var heading = Vector2.Normalize(into) + Vector2.Normalize(onward);
-        return Vector2.Dot(new Vector2(at.X - corner.X, at.Z - corner.Z), heading) > 0;
+        if (Vector2.Dot(new Vector2(at.X - corner.X, at.Z - corner.Z), heading) <= 0) return false;
+        if (!OnTerrain(walk, at) || !OnTerrain(walk, corner) || !OnTerrain(walk, next)) return false;
+
+        return dist <= ArriveRadius || CanCut(walk, at, next, MaxMovedCut);
     }
+
+    /// <summary>
+    /// How far past a corner a walker of top speed <paramref name="maxSpeed"/> is still taken to have passed it (<see cref="PastOnGround"/>): the way
+    /// it needs to stop, past <see cref="ArriveRadius"/>.
+    /// </summary>
+    static float OvershootReach(float maxSpeed, float acceleration) => ArriveRadius + maxSpeed * maxSpeed / (2 * acceleration);
 
     /// <summary>
     /// Where the leg to the walker's next path point starts: the point before it, or where the path was asked from
