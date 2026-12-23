@@ -883,8 +883,8 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
 owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
-- Open Christmas beside the inventory pin. The Santa hat, rattan wreath and tengu mask share a slot. Beard, gi,
-  trousers and belly are independent. The pilot defaults to both garments and the spine-relative
+- Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
+  The pilot defaults to both garments and the spine-relative
   [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
 - F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
   Right-click flies, Shift queues destinations and Stop hovers. Speed ranges from 0 to 500 km/h. Height ranges from

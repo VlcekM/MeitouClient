@@ -12790,9 +12790,3 @@ msgstr "圣诞道服"
 
 msgid "Santa trousers"
 msgstr "圣诞长裤"
-
-msgid "Rattan wreath"
-msgstr "藤编花环"
-
-msgid "Tengu mask"
-msgstr "天狗面具"

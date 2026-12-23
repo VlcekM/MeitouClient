@@ -21,7 +21,7 @@ sealed class ChristmasWardrobe
     /// </summary>
     static readonly int[] Parts = [
         ChristmasState.Belly, ChristmasState.Hats, ChristmasState.Beards, ChristmasState.Jacket,
-        ChristmasState.Trousers, ChristmasState.Wreath, ChristmasState.Tengu,
+        ChristmasState.Trousers,
     ];
 
     /// <summary>
@@ -73,8 +73,6 @@ sealed class ChristmasWardrobe
         ChristmasState.Beards => Loc.Tr("Beard"),
         ChristmasState.Jacket => Loc.Tr("Santa gi"),
         ChristmasState.Trousers => Loc.Tr("Santa trousers"),
-        ChristmasState.Wreath => Loc.Tr("Rattan wreath"),
-        ChristmasState.Tengu => Loc.Tr("Tengu mask"),
         _ => throw new ArgumentOutOfRangeException(nameof(index)),
     };
 

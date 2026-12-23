@@ -11980,9 +11980,3 @@ msgstr "サンタの道着"
 
 msgid "Santa trousers"
 msgstr "サンタのズボン"
-
-msgid "Rattan wreath"
-msgstr "籐のリース"
-
-msgid "Tengu mask"
-msgstr "天狗の面"

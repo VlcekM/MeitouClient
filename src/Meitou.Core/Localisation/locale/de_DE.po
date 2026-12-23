@@ -11984,9 +11984,3 @@ msgstr "Weihnachts-Gi"
 
 msgid "Santa trousers"
 msgstr "Weihnachtshose"
-
-msgid "Rattan wreath"
-msgstr "Rattankranz"
-
-msgid "Tengu mask"
-msgstr "Tengu-Maske"

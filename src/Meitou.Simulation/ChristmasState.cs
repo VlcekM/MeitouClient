@@ -11,9 +11,9 @@ public sealed record ChristmasState
     public const int Hats = 1, Beards = 2, Gifts = 4, Tree = 8, Snowman = 16, Lights = 32, Sleigh = 64, Belly = 128, Jacket = 256;
 
     /// <summary>
-    /// Extra costume options. The headpieces occupy the same slot.
+    /// The two skinned garments can be chosen independently.
     /// </summary>
-    public const int Trousers = 512, Wreath = 1024, Tengu = 2048, Headwear = Hats | Wreath | Tengu, Clothing = Jacket | Trousers;
+    public const int Trousers = 512, Clothing = Jacket | Trousers;
 
     /// <summary>
     /// Available seasonal switches.
@@ -30,9 +30,7 @@ public sealed record ChristmasState
         "belly" => Belly,
         "jacket" => Jacket,
         "trousers" => Trousers,
-        "wreath" => Wreath,
-        "tengu" => Tengu,
-        "all" => Headwear | Beards | Gifts | Tree | Snowman | Lights | Sleigh | Belly | Clothing,
+        "all" => Hats | Beards | Gifts | Tree | Snowman | Lights | Sleigh | Belly | Clothing,
         _ => 0,
     };
 
@@ -93,7 +91,6 @@ public sealed record ChristmasState
 
         return part switch
         {
-            Wreath or Tengu => false,
             Belly or Jacket or Trousers => id == Rider,
             _ => true,
         };
@@ -138,15 +135,14 @@ public sealed record ChristmasCostume(bool On) : SimCommand
         var state = world.Christmas;
         if (Character is not { } id || !state.Has(Part)) return;
         if (Part is not (ChristmasState.Hats or ChristmasState.Beards or ChristmasState.Belly or ChristmasState.Jacket
-            or ChristmasState.Trousers or ChristmasState.Wreath or ChristmasState.Tengu)) return;
+            or ChristmasState.Trousers)) return;
         if (!world.Characters.TryResolveNext(id, out int slot)) return;
         if (world.Characters.Cold(slot) is not { IsPlayer: true, Animal: null } || !seat.MayOrder(world.Characters, id)) return;
 
         var outfits = state.Outfits.Where(o => o.Character != id && world.Characters.TryResolveNext(o.Character, out _)).ToList();
         var previous = state.Outfits.FirstOrDefault(o => o.Character == id);
-        int changed = On && (Part & ChristmasState.Headwear) != 0 ? ChristmasState.Headwear : Part;
-        int enabled = (previous.Enabled & ~changed) | (On ? Part : 0);
-        outfits.Add(new ChristmasOutfit(id, previous.Specified | changed, enabled));
+        int enabled = (previous.Enabled & ~Part) | (On ? Part : 0);
+        outfits.Add(new ChristmasOutfit(id, previous.Specified | Part, enabled));
         world.Christmas = state with { Outfits = outfits.ToArray() };
     }
 }

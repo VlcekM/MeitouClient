@@ -11988,9 +11988,3 @@ msgstr "Куртка Санты"
 
 msgid "Santa trousers"
 msgstr "Штаны Санты"
-
-msgid "Rattan wreath"
-msgstr "Венок из ротанга"
-
-msgid "Tengu mask"
-msgstr "Маска тэнгу"

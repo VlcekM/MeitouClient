@@ -11984,9 +11984,3 @@ msgstr "Gi di Babbo Natale"
 
 msgid "Santa trousers"
 msgstr "Pantaloni di Natale"
-
-msgid "Rattan wreath"
-msgstr "Corona in rattan"
-
-msgid "Tengu mask"
-msgstr "Maschera tengu"

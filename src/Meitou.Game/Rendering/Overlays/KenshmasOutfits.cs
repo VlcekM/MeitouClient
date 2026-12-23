@@ -24,8 +24,6 @@ sealed class KenshmasOutfits
     static readonly Dictionary<int, (GameRecord Item, GameRecord Material)> Pieces = new()
     {
         [Hats] = Piece("hat", AttachSlot.Hat, hideHair: true),
-        [Wreath] = Piece("rattan", AttachSlot.Hat),
-        [Tengu] = Piece("tengu", AttachSlot.Hat),
         [Jacket] = Piece("gi", AttachSlot.Body, 0x187),
         [Trousers] = Piece("pants", AttachSlot.Legs, 0x210),
     };
