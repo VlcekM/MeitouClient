@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Bodies;
@@ -16,18 +17,18 @@ static class ItemComparison
     /// <summary>
     /// Rows where a smaller number is the better item.
     /// </summary>
-    static readonly HashSet<string> LowerBetter = new(StringComparer.Ordinal)
+    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> LowerBetter = new HashSet<string>(StringComparer.Ordinal)
     {
         "Weight", "Accuracy deviation:", "Reload time:", "Required skill:",
-    };
+    }.GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>
     /// Price rows: the difference is shown without a better/worse colour.
     /// </summary>
-    static readonly HashSet<string> Uncoloured = new(StringComparer.Ordinal)
+    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Uncoloured = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Sell value", "Avg. Price", "Price mark-up",
-    };
+    }.GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>
     /// The worn item <paramref name="tip"/> is compared with, and the character who wears it; null when comparison does not apply.
@@ -37,7 +38,7 @@ static class ItemComparison
         if (!player.ItemComparison || tip.Brief) return null;
         if (WearerOf(player, tip) is not { ItemGrid: { } grid } wearer) return null;
         if (WornOf(tips, tip, wearer, grid) is not { } worn) return null;
-        if (IsSameItem(tip, wearer, worn)) return null;
+        if (IsWorn(tip, wearer, grid)) return null;
 
         return (worn, wearer);
     }
@@ -114,83 +115,101 @@ static class ItemComparison
     {
         FcsRecordType.LimbReplacement => LimbReplacement.SlotOf(LimbReplacement.LimbSlotOf(record)),
         FcsRecordType.Container => "backpack_attach",
-        FcsRecordType.Armour or FcsRecordType.Item => ItemFactory.SectionOf(record) is { Length: > 0 } section ? section : null,
+        FcsRecordType.Armour or FcsRecordType.Item => ItemFactory.SectionOf(record) is var section
+            && InventoryCommands.IsEquipmentSection(section) ? section : null,
         _ => ModSlots.SectionOf(record.GetInt("slot")),
     };
 
     /// <summary>
     /// The first item in <paramref name="section"/>, by cell then index.
     /// </summary>
-    static InventoryItemView? FirstIn(InventoryView grid, string section) =>
-        grid.Items
-            .Where(i => i.Section == section)
-            .OrderBy(i => i.Y)
-            .ThenBy(i => i.X)
-            .ThenBy(i => i.Index)
-            .FirstOrDefault();
-
-    /// <summary>
-    /// Whether the hovered tip is the worn item itself.
-    /// </summary>
-    static bool IsSameItem(TooltipRuntime.ItemTip tip, CharacterSnapshot wearer, InventoryItemView worn) =>
-        tip.Owner is { Holder: ItemHolder.Character } owner && owner.Character == wearer.Id && tip.Index == worn.Index;
-
-    /// <summary>
-    /// <paramref name="hovered"/> with a signed difference on each number row that <paramref name="equipped"/> also has.
-    /// <paramref name="pricesComparable"/>: both tips use the same price basis (plain, or both marked up).
-    /// </summary>
-    internal static IReadOnlyList<TooltipLine> WithDeltas(IReadOnlyList<TooltipLine> hovered, IReadOnlyList<TooltipLine> equipped,
-        bool pricesComparable)
+    static InventoryItemView? FirstIn(InventoryView grid, string section)
     {
-        var worn = new Dictionary<string, TooltipLine>(StringComparer.Ordinal);
-        foreach (var line in equipped)
+        InventoryItemView? first = null;
+        foreach (var item in grid.Items)
         {
-            string key = RowKey(line.Key);
-            if (key.Length > 0 && line.Value.Length > 0) worn.TryAdd(key, line);
+            if (item.Section == section && (first is null || (item.Y, item.X, item.Index).CompareTo((first.Y, first.X, first.Index)) < 0)) first = item;
         }
 
-        var lines = new List<TooltipLine>(hovered.Count);
-        foreach (var line in hovered)
-        {
-            string key = RowKey(line.Key);
-            if (key.Length == 0 || line.Value.Length == 0 || !worn.TryGetValue(key, out var other)
-                || (!pricesComparable && Uncoloured.Contains(key))
-                || DeltaOf(key, line, other) is not { } delta)
-            {
-                lines.Add(line);
-                continue;
-            }
-
-            string suffix = line.Suffix.Length > 0 ? line.Suffix + " " + delta.Text : delta.Text;
-            lines.Add(line with { Suffix = suffix, SuffixTone = delta.Tone });
-        }
-
-        return lines;
+        return first;
     }
 
     /// <summary>
-    /// The equipped tooltip: an Equipped heading, then the worn item's own rows.
+    /// Whether <paramref name="wearer"/> wears the hovered item already, in the compared slot or another (a hip weapon beside a back one). A row
+    /// that names no holder (<see cref="Simulation.Trading.ExchangeRow.Item"/>) counts as worn when the wearer has the like of it in the same
+    /// place; another character's identical piece cannot be told from it and gets no comparison either.
     /// </summary>
-    internal static IReadOnlyList<TooltipLine> EquippedLines(IReadOnlyList<TooltipLine> worn) =>
-        [new(Loc.Tr("Equipped"), "", TooltipTone.Title), .. worn];
+    static bool IsWorn(TooltipRuntime.ItemTip tip, CharacterSnapshot wearer, InventoryView grid)
+    {
+        if (!InventoryCommands.IsEquipmentSection(tip.Section) && !InventoryCommands.IsLimbSection(tip.Section)) return false;
+        if (tip.Owner is { } owner) return owner.Holder == ItemHolder.Character && owner.Character == wearer.Id;
+
+        foreach (var item in grid.Items)
+        {
+            if (item.Section == tip.Section && item.Record == tip.Record && item.Material == tip.Material && item.Company == tip.Company
+                && item.Level == tip.Level && item.Quality == tip.Quality && item.Charges == tip.Charges)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Adds the signed difference to each number row of <paramref name="hovered"/> that <paramref name="equipped"/> also has. Runs each frame the
+    /// tooltip shows, so it changes the rows in place. <paramref name="pricesComparable"/>: both tips use the same price basis (plain, or both
+    /// marked up).
+    /// </summary>
+    internal static void AddDeltas(List<TooltipLine> hovered, List<TooltipLine> equipped, bool pricesComparable)
+    {
+        foreach (ref var line in CollectionsMarshal.AsSpan(hovered))
+        {
+            if (line.Amount is null) continue;
+
+            var key = RowKey(line.Key);
+            if (!pricesComparable && Uncoloured.Contains(key)) continue;
+            if (AmountOf(equipped, key) is not { } worn || DeltaOf(key, line.Amount.Value, worn) is not { } delta) continue;
+
+            line = line with { Suffix = line.Suffix.Length > 0 ? line.Suffix + " " + delta.Text : delta.Text, SuffixTone = delta.Tone };
+        }
+    }
+
+    /// <summary>
+    /// The amount of the first number row of <paramref name="lines"/> labelled <paramref name="key"/> (<see cref="RowKey"/>); null when none is.
+    /// </summary>
+    static TooltipAmount? AmountOf(List<TooltipLine> lines, ReadOnlySpan<char> key)
+    {
+        foreach (ref readonly var line in CollectionsMarshal.AsSpan(lines))
+        {
+            if (line.Amount is { } amount && RowKey(line.Key).SequenceEqual(key)) return amount;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The heading of the worn item's tooltip.
+    /// </summary>
+    internal static TooltipLine EquippedHeading() => new(Loc.Tr("Equipped"), "", TooltipTone.Title);
 
     /// <summary>
     /// A row's label without the leading hyphen of a price or stat row. Indoors bonus and penalty share one key, so a bonus compares with a
     /// penalty.
     /// </summary>
-    static string RowKey(string key)
+    static ReadOnlySpan<char> RowKey(string key)
     {
-        string label = key.TrimStart('-');
+        var label = key.AsSpan().TrimStart('-');
         return label is "Indoors bonus" or "Indoors penalty" ? "Indoors" : label;
     }
 
     /// <summary>
-    /// The parenthetical difference of two rows, and its colour; null when either row has no comparable amount or the difference is 0.
+    /// The parenthetical difference of two rows' amounts, and its colour; null when they are not comparable or the difference is 0.
     /// </summary>
-    static (string Text, TooltipTone Tone)? DeltaOf(string key, TooltipLine hovered, TooltipLine equipped)
+    static (string Text, TooltipTone Tone)? DeltaOf(ReadOnlySpan<char> key, TooltipAmount a, TooltipAmount b)
     {
-        if (hovered.Amount is not { } a || equipped.Amount is not { } b || a.Suffix != b.Suffix || a.Count != b.Count || a.Money != b.Money)
-            return null;
+        if (a.Suffix != b.Suffix || a.Count != b.Count || a.Money != b.Money) return null;
+
+        // The finer of the two rows' places: 10 kg against 9.6 kg is +0.4 kg.
+        if (b.Decimals > a.Decimals) a = a with { Decimals = b.Decimals };
 
         Span<float> diffs = stackalloc float[2];
         bool any = false;
@@ -216,7 +235,7 @@ static class ItemComparison
     /// <summary>
     /// Green when every changed part is better, red when every changed part is worse, otherwise the ink of a mixed or uncoloured row.
     /// </summary>
-    static TooltipTone ToneOf(string key, ReadOnlySpan<float> diffs, int count, float epsilon)
+    static TooltipTone ToneOf(ReadOnlySpan<char> key, ReadOnlySpan<float> diffs, int count, float epsilon)
     {
         if (Uncoloured.Contains(key)) return TooltipTone.Ink;
 
