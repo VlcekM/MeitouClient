@@ -1754,8 +1754,8 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou
   UI names the channel in a tooltip on it), the time it arrived on this computer's clock on the 24-hour clock in a muted colour (`ChatEntry.Time`,
-  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's orange, an admin's blue, a Meitou carrier's yellow with a hover
-  tooltip in the Meitou UI explaining why, `ChatInk.NameOf`) and the text; a notice has no letter. Prefixing a player message with `#` shouts it
+  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's orange, an admin's blue, a Meitou carrier's yellow,
+  `ChatInk.NameOf`; the Meitou UI says why in a hover tooltip, `ChatInk.NameTooltip`) and the text; a notice has no letter. Prefixing a player message with `#` shouts it
   (`ChatLog.TryShout`, client-side): the `#` is stripped, the text uppercased, and in the Meitou UI drawn at 1.1x font size and bold (and the overhead
   speech bubble uses the large font, 1.2x). The
   Meitou UI draws the letter and the time in a monospace system font (`DebugOverlay.SystemMonoFont`: Consolas, DejaVu or Liberation Mono; the UI

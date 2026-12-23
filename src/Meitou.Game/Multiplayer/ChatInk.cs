@@ -51,6 +51,18 @@ static class ChatInk
         : Name;
 
     /// <summary>
+    /// The tooltip of the name of <paramref name="entry"/>'s sender, which says why it is coloured (<see cref="NameOf"/>): an admin, a player
+    /// carrying a Meitou-grade weapon, both on a line each for an admin who carries one; null for a plain name.
+    /// </summary>
+    public static string? NameTooltip(ChatEntry entry)
+    {
+        string? admin = entry.IsAdmin && !entry.IsServer ? Loc.Tr("This player is an admin of this server") : null;
+        string? meitou = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+
+        return admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
+    }
+
+    /// <summary>
     /// A mention of this player in another's line (warm gold; the Meitou UI also draws it bold and underlined).
     /// </summary>
     public const string Mention = "1 0.84 0.45";

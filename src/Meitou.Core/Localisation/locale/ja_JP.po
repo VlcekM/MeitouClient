@@ -10308,6 +10308,9 @@ msgstr "こちらも宣戦布告すると戦争が始まります。"
 msgid "Age"
 msgstr "年齢"
 
+msgid "This player is an admin of this server"
+msgstr "このプレイヤーはこのサーバーの管理者です"
+
 msgid "This player is carrying a Meitou weapon"
 msgstr "このプレイヤーは Meitou 武器を所持しています"
 

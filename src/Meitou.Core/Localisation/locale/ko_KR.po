@@ -10308,6 +10308,9 @@ msgstr "이쪽도 선포하면 전쟁이 시작됩니다."
 msgid "Age"
 msgstr "나이"
 
+msgid "This player is an admin of this server"
+msgstr "이 플레이어는 이 서버의 관리자입니다"
+
 msgid "This player is carrying a Meitou weapon"
 msgstr "이 플레이어는 Meitou 무기를 소지하고 있습니다"
 

@@ -10316,6 +10316,9 @@ msgstr "Война начнётся, когда вы тоже её объяви�
 msgid "Age"
 msgstr "Возраст"
 
+msgid "This player is an admin of this server"
+msgstr "Этот игрок - администратор этого сервера"
+
 msgid "This player is carrying a Meitou weapon"
 msgstr "У этого игрока с собой оружие Meitou"
 
