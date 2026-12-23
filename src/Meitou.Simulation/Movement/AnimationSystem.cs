@@ -2308,6 +2308,16 @@ public sealed class AnimationSystem(
         foreach (var (index, weight) in wanted) Scan(index, weight);
         for (int k = 0; k < a.Count; k++) Scan(a.Layers[k].Definition, a.Layers[k].Weight);
         bool leftFree = !leftBusy && medical.ArmWorks(left: true), rightFree = !rightBusy && medical.ArmWorks(left: false);
+        return PainRecord(medical, leftFree, rightFree);
+    }
+
+    /// <summary>
+    /// The one way to pick the hold of a hurt part (<see cref="PainHold"/>'s rule), for the drawn character and the server's stand-in alike: the parts
+    /// under their <c>pain anim</c> threshold, the lowest fraction first, and the first whose record <paramref name="leftFree"/> and <paramref
+    /// name="rightFree"/> allow. -1: none.
+    /// </summary>
+    int PainRecord(MedicalState medical, bool leftFree, bool rightFree)
+    {
         // Made only for a character with a hurt part (most have none), and no lambda over the loop's part: this runs for every character every tick.
         List<(float Fraction, string Record)>? hurt = null;
         foreach (var part in medical.PartSpan)
@@ -2935,30 +2945,7 @@ public sealed class AnimationSystem(
         CheckBusyArms(heldClip, ref leftBusy, ref rightBusy);
         bool leftFree = !leftBusy && medical.ArmWorks(left: true), rightFree = !rightBusy && medical.ArmWorks(left: false);
 
-        List<(float Fraction, string Record)>? hurt = null;
-        foreach (var part in medical.PartSpan)
-        {
-            if (part.Template.PainAnim is not { } record) continue;
-            if (!(part.Fraction < part.Template.PainThreshold * 0.01f)) continue;
-            if (hurt is not null && SameFraction(hurt, part.Fraction)) continue;
-
-            (hurt ??= []).Add((part.Fraction, record));
-        }
-
-        if (hurt is null) return -1;
-        hurt.Sort(static (x, y) => x.Fraction.CompareTo(y.Fraction));
-        foreach (var (_, record) in hurt)
-        {
-            int index = Library.IndexOfRecord(record);
-            if (index < 0) continue;
-
-            var d = Library.Definitions[index];
-            if (d.UsesRightArm && !rightFree) continue;
-            if (leftFree || !d.UsesLeftArm) return index;
-            if (rightFree && Library.IndexOf(d.Name + "-R") is >= 0 and var mirror) return mirror;
-        }
-
-        return -1;
+        return PainRecord(medical, leftFree, rightFree);
     }
 
     /// <summary>
