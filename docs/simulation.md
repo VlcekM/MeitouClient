@@ -2665,7 +2665,9 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   provenance: the fight (4 or 262, deferred to the next tick; combat then takes the guard, `DutyEnd.Taken`), the strip (181, `ArrestSystem.Strip`) or the lift (68); a strip walk that ends short of the target or a lift with no path to it is a lost walk on the target. Each ends the act-out (`Done`), as the original's plan ends at row 203, which does not act: the chooser plans
   afresh, and a lifted target is 129 (carried by another faction), so the carrier's own goals (112 / 281) cage it. A body that leaves the shoulder before a
   cage ends 129, and the next score finds it again (uncarried, down, a bounty: `FUN_14099bfc0`): with 7 and 118 holding the new plan is the lift, so the guard
-  lifts it again as a fresh 204 (**Verified**, `FUN_14059a380`, `FUN_14099bfc0`). A target another act-out or an ordered arrest works is refused. In
+  lifts it again as a fresh 204 (**Verified**, `FUN_14059a380`, `FUN_14099bfc0`). A guard who weighs none of 112, 281, 224 and 274 (only a mod's package: every base package with 204 has 112)
+  would so lift and put down the same body without end. Engine choice (#3443, under **Guards stop passing bodies**): row 68's desire is then 0 (`TownGoals.NowhereToTake`), so he
+  still fights and strips the target and leaves it lying for a guard who cages it; 273's and 223's lift the same. A target another act-out or an ordered arrest works is refused. In
   `Gate guard  -turrets -arrests` 149 Man the turrets (weight 1.2, desire 1 idle within 1500 of a free turret, 0.3 farther) beats 204's 1.0, so only members with no free
   turret in reach arrest (**Verified**, `FUN_140598080`, `FUN_1408ccc70`, `gamedata_base.txt`). Picks and act-outs are hashed only while any exist.
 - **Bounty desk** (dialogue, [economy 11.4](game/economy.md#114-claiming)): `DA_PAY_BOUNTY` (`ArrestSystem.PayBounty`) pays the carried body's

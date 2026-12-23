@@ -828,6 +828,25 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     }
 
     /// <summary>
+    /// Whether the character weighs a goal that takes any carried body on, living or dead: to a cage (281) or out (224, 274).
+    /// </summary>
+    static bool TakesAnyBodyOn(World world, int slot) =>
+        AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutDeadguyIn)
+        || AiSystem.WeighsGoal(world, slot, TaskType.TakeIntruderOutside)
+        || AiSystem.WeighsGoal(world, slot, TaskType.TakeIntruderOutsideTown);
+
+    /// <summary>
+    /// Whether a living body the character lifts for 204, 273 or 223 has nowhere to go: it weighs none of the goals that take one on (112, 281,
+    /// 224, 274). The lift goals end with the body on the shoulder, so such a carrier's next goal puts it down (69, for a list B's <c>!47</c>) and the
+    /// finder gives it again, without end. Engine choice (#3443, as #2265 for corpses), with the Fixes option
+    /// <see cref="Crime.ArrestSettings.LiftFix"/>: the lift's desire is then 0. The original lifts either way; in the base data every package with
+    /// a lift goal has 112, so only a mod's package comes to this.
+    /// </summary>
+    internal static bool NowhereToTake(World world, int slot) =>
+        world.SystemOf<Crime.ArrestSystem>() is not { Settings.LiftFix: false }
+        && !AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutIn) && !TakesAnyBodyOn(world, slot);
+
+    /// <summary>
     /// A finder's answer: the act-out's planned target while the goal holds the asker (the original keeps the current goal's finder hand), else
     /// <paramref name="picked"/>; factor 1 with a target, else 0.
     /// </summary>
@@ -947,7 +966,8 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         /// Row 68's desire (<see cref="LiftDesire"/>); 223's is the same (slot 59); 273's (AI slot 60 <c>FUN_140597f20</c>, <b>Verified</b>) is
         /// that, 0 where its town test fails (<see cref="TownDutySystem.TownLets"/>); 138's (<b>Verified</b>) 1.0, 0 on Hold or while carrying, and
         /// (engine choice, #2265) 0 when the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274) so it does
-        /// not lift a corpse only for another goal to put it down again in a loop.
+        /// not lift a corpse only for another goal to put it down again in a loop. 273's and 223's are 0 too while no goal takes the body on
+        /// (<see cref="NowhereToTake"/>).
         /// </summary>
         public float Desire(World world, in DutyAsk ask)
         {
@@ -956,7 +976,8 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
                 return HasCorpseDestination(world, ask) ? CorpseDesire(world, ask) : 0;
 
             float lift = LiftDesire(world, ask, goals.Held(ask) is not null);
-            if (ask.Type == TaskType.PickupIntruders || lift <= 0) return lift;
+            if (lift <= 0 || NowhereToTake(world, ask.Slot)) return 0;
+            if (ask.Type == TaskType.PickupIntruders) return lift;
 
             return PickOf(picks, ask, p => p.Id) is { TownLets: true } ? lift : 0;
         }
@@ -965,10 +986,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         /// Whether the member has somewhere to take a lifted corpse: a usable free disposal for 137, or another carried-corpse goal (281, 224, 274).
         /// </summary>
         bool HasCorpseDestination(World world, in DutyAsk ask) =>
-            PickOf(goals._disposals, ask, p => p.Id) is not null
-            || AiSystem.WeighsGoal(world, ask.Slot, TaskType.FindCageAndPutDeadguyIn)
-            || AiSystem.WeighsGoal(world, ask.Slot, TaskType.TakeIntruderOutside)
-            || AiSystem.WeighsGoal(world, ask.Slot, TaskType.TakeIntruderOutsideTown);
+            PickOf(goals._disposals, ask, p => p.Id) is not null || TakesAnyBodyOn(world, ask.Slot);
 
         /// <summary>
         /// The body the goal's finder gives (273 <c>FUN_14099c250</c>, 223 <c>FUN_14099c110</c>, 138 <see cref="CorpseDisposal.FindCorpse"/>).
