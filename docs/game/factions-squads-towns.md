@@ -1093,7 +1093,7 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
   to VI have 1 to 6, so any bench of 4 or more meets R > 3). The key is slot 94's
   ([classes](buildings-production.md#classes-and-functions)): `is wall gate` is 21 and `links together` 20 whatever the functionality, so
   Defensive Gate II, with no functionality, is a gate (**Verified**, vtables and gamedata). 1 when R > 1, H > 1, G > 0 or T > 3; with G > 0,
-  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Level`, an outpost over the sites the player's faction owns whose town, else the town of the
+  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Count`, an outpost over the sites the player's faction owns whose town, else the town of the
   building they stand in (`TownLookup.MemberKey`), is the outpost, so furniture loaded with a null town handle counts in its house's outpost
   (#3043). Sources: own towns except nests (and, for
   factions with `fundamental type` 1 or `offers bounties`, villages, points of interest, prisons, slave camps); the first source in list

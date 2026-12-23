@@ -130,7 +130,7 @@ public sealed class InnRentals
     /// <summary>
     /// The active tenant faction index of <paramref name="site"/> (or its linked bed); -1 when not leased.
     /// </summary>
-    public int TenantOfSite(string site) => _leases.TryGetValue(PrimaryOf(site), out var lease) ? lease.Tenant : -1;
+    public int TenantOfSite(string site) => _leases.Count > 0 && _leases.TryGetValue(PrimaryOf(site), out var lease) ? lease.Tenant : -1;
 
     /// <summary>
     /// Whether <paramref name="site"/> is actively leased to another faction than <paramref name="faction"/> (blocking both strangers and the

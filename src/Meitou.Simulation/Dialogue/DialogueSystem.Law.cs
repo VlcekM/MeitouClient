@@ -49,6 +49,7 @@ public sealed partial class DialogueSystem
         c.Choices.Add((null, LeaveChoice, null));
         if (offers.Count == 0) world.PostAbout(Cold(world, b.Player), Loc.Tr("Nobody here to bail out."));
         _opens[c.Seat] = c;
+        OpensChanged();
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Save;
@@ -36,32 +37,58 @@ sealed class TownLevels(PopulationData data)
     const int GateFunction = 21;
 
     /// <summary>
-    /// The level of a town holding the buildings of record ids <paramref name="records"/>, whatever their state (<c>FUN_14048c200</c>, Verified by
-    /// code): the level <see cref="Count"/>'s figures give (<see cref="TownLevelCounts.Level"/>: 1 when R &gt; 1, H &gt; 1, G &gt; 0 or T &gt; 3;
-    /// with a gate, 2 when R &gt; 3, H &gt; 4 or T &gt; 4, and 3 when R &gt; 3, H &gt; 4 and T &gt; 6).
+    /// What one building adds to the figures of <see cref="Count"/>: its function key, whether it counts as a house and its research
+    /// <c>tech level</c> (0 for another function), as the data stood at <paramref name="Version"/> (<see cref="GameDatabase.Version"/>).
     /// </summary>
-    public static int Level(GameDatabase db, IEnumerable<string> records) => Count(db, records).Level;
+    readonly record struct Part(int Version, int Function, bool House, int Research);
+
+    /// <summary>
+    /// Each building record's part by record id: the outposts' figures are counted again at every change of any building.
+    /// </summary>
+    readonly ConcurrentDictionary<string, Part> _parts = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The level figures of a town holding the buildings of record ids <paramref name="records"/> (<c>FUN_14048c200</c>, Verified by code): H = those
     /// with an interior that are neither a wall nor a gate, T = turrets, G = gates, R = the highest research <c>tech level</c>, a building's kind as
-    /// <see cref="KindOf"/> gives it. Engine reading: "an interior" is the BUILDING's <c>interior</c> list (Building +0x1f0).
+    /// <see cref="KindOf"/> gives it. The level they give (<see cref="TownLevelCounts.Level"/>): 1 when R &gt; 1, H &gt; 1, G &gt; 0 or T &gt; 3;
+    /// with a gate, 2 when R &gt; 3, H &gt; 4 or T &gt; 4, and 3 when R &gt; 3, H &gt; 4 and T &gt; 6. Engine reading: "an interior" is the
+    /// BUILDING's <c>interior</c> list (Building +0x1f0).
     /// </summary>
-    public static TownLevelCounts Count(GameDatabase db, IEnumerable<string> records)
+    public TownLevelCounts Count(IEnumerable<string> records)
     {
         int houses = 0, turrets = 0, gates = 0, research = 0;
         foreach (string record in records)
         {
-            if (db.Find(record) is not { } r) continue;
+            var part = PartOf(record);
+            if (part.Function == TurretFunction) turrets++;
+            else if (part.Function == GateFunction) gates++;
 
-            var (function, functionality) = KindOf(db, r);
-            if (function == TurretFunction) turrets++;
-            else if (function == GateFunction) gates++;
-            else if (function == ResearchFunction) research = Math.Max(research, functionality!.GetInt("tech level"));
-            if (function is not (GateFunction or WallFunction) && r.GetReferences("interior").Count > 0) houses++;
+            research = Math.Max(research, part.Research);
+            if (part.House) houses++;
         }
 
         return new(houses, turrets, gates, research);
+    }
+
+    /// <summary>
+    /// The part of a building of <paramref name="record"/> (<see cref="_parts"/>), made again when the data changed; nothing for a record that is
+    /// gone.
+    /// </summary>
+    Part PartOf(string record)
+    {
+        var db = data.Db;
+        if (_parts.TryGetValue(record, out var known) && known.Version == db.Version) return known;
+
+        var part = new Part(db.Version, 0, false, 0);
+        if (db.Find(record) is { } r)
+        {
+            var (function, functionality) = KindOf(db, r);
+            bool house = function is not (GateFunction or WallFunction) && r.GetReferences("interior").Count > 0;
+            part = new Part(db.Version, function, house, function == ResearchFunction ? functionality!.GetInt("tech level") : 0);
+        }
+
+        _parts[record] = part;
+        return part;
     }
 
     /// <summary>
@@ -126,7 +153,7 @@ sealed class TownLevels(PopulationData data)
         var town = data.Sites[site];
         var centre = new Vector2(town.Position.X, town.Position.Z);
         float r2 = town.Town.Radius * town.Town.Radius;
-        return Count(data.Db, OwnBuildings(world, town, faction).Concat(BuiltBuildings(world, centre, r2, faction)));
+        return Count(OwnBuildings(world, town, faction).Concat(BuiltBuildings(world, centre, r2, faction)));
     }
 
     /// <summary>

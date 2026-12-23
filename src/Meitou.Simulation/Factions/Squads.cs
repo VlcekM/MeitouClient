@@ -68,7 +68,7 @@ public sealed class Squad
     int _faction = -1;
 
     /// <summary>
-    /// Moves the squad to another faction (<see cref="Defection.DefectSquad"/>, which updates what follows from it).
+    /// Moves the squad to another faction (<see cref="SquadRegistry.SetFaction"/>, the one caller).
     /// </summary>
     internal void SetFaction(int faction) => _faction = faction;
     /// <summary>
@@ -527,6 +527,43 @@ public sealed class SquadRegistry
     /// The squads in id order without boxing the enumerator.
     /// </summary>
     internal Squad[] Values => Dense();
+
+    /// <summary>
+    /// The squads of each faction in id order, made on first use after a change; null: to be made.
+    /// </summary>
+    Dictionary<int, List<Squad>>? _byFaction;
+
+    /// <summary>
+    /// The squads of faction <paramref name="faction"/> in id order; safe for parallel reads.
+    /// </summary>
+    internal IReadOnlyList<Squad> OfFaction(int faction) =>
+        (Volatile.Read(ref _byFaction) ?? GroupByFaction()).TryGetValue(faction, out var own) ? own : [];
+
+    /// <summary>
+    /// Makes <see cref="_byFaction"/> and publishes it whole.
+    /// </summary>
+    Dictionary<int, List<Squad>> GroupByFaction()
+    {
+        var groups = new Dictionary<int, List<Squad>>();
+        foreach (var squad in Dense())
+        {
+            if (!groups.TryGetValue(squad.Faction, out var own)) groups[squad.Faction] = own = [];
+            own.Add(squad);
+        }
+
+        Volatile.Write(ref _byFaction, groups);
+        return groups;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="squad"/> to another faction (<see cref="Defection.DefectSquad"/>, which updates what follows from it).
+    /// </summary>
+    internal void SetFaction(Squad squad, int faction)
+    {
+        squad.SetFaction(faction);
+        Volatile.Write(ref _byFaction, null);
+    }
+
     /// <summary>
     /// The squad with id <paramref name="id"/>; null when there is none.
     /// </summary>
@@ -564,8 +601,17 @@ public sealed class SquadRegistry
     public void Add(Squad squad)
     {
         _squads[squad.Id] = _byId[squad.Id] = squad;
+        SquadsChanged();
+    }
+
+    /// <summary>
+    /// Drops the lists made from the squads, after one was added or removed.
+    /// </summary>
+    void SquadsChanged()
+    {
         _structureVersion++;
         Volatile.Write(ref _dense, null);
+        Volatile.Write(ref _byFaction, null);
     }
 
     /// <summary>
@@ -574,11 +620,7 @@ public sealed class SquadRegistry
     public bool Remove(int id)
     {
         bool removed = _byId.Remove(id) & _squads.Remove(id);
-        if (removed)
-        {
-            _structureVersion++;
-            Volatile.Write(ref _dense, null);
-        }
+        if (removed) SquadsChanged();
 
         return removed;
     }
