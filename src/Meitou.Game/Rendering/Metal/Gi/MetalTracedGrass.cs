@@ -183,7 +183,17 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// <summary>
     /// The mask kernel's grass constants (<see cref="TracedGrass.RayParamsFor"/>; zero while nothing is traced).
     /// </summary>
-    public Vector4 RayParams => _shown.Count == 0 ? default : TracedGrass.RayParamsFor(_range, _tallest);
+    public Vector4 RayParams => _shown.Count == 0 ? default : TracedGrass.RayParamsFor(_reach, _tallest);
+
+    /// <summary>
+    /// The distance of the nearest patch of the frame without a structure (<see cref="float.MaxValue"/>: every one has its own).
+    /// </summary>
+    float _untraced = float.MaxValue;
+
+    /// <summary>
+    /// How far grass is traced in fact (<see cref="TracedGrass.ReachTowards"/>).
+    /// </summary>
+    float _reach = TracedGrass.MinRange;
 
     /// <summary>
     /// True when this update swayed a structure (the scene's top level is built again over it).
@@ -202,6 +212,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         _yielder ??= new(() => _bytes);
         _yielder.Follow(foliage.Guard);
         _budget = TracedGrass.BudgetFor(ctx.VideoMemoryBudget, _yielder.Share);
+        _reach = TracedGrass.ReachTowards(_reach, _range, _untraced);
         MakeRoom(-1);
         GatherPatches(foliage, eye);
         _shown.Clear();
@@ -245,13 +256,22 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     void ShowPatches(FoliageRenderer foliage, IReadOnlyList<InteriorMaskCut> cuts)
     {
         int builds = 0, triangles = 0, swayTriangles = 0;
+        _untraced = float.MaxValue;
         float phase = foliage.RayGrassPhase;
         foreach (var patch in _patches)
         {
-            if (_shown.Count >= TracedGrass.MaxInstances) break;
+            if (_shown.Count >= TracedGrass.MaxInstances)
+            {
+                _untraced = MathF.Min(_untraced, patch.Distance);
+                break;
+            }
 
             var entry = Current(patch, cuts, phase, ref builds, ref triangles);
-            if (entry is null) continue;
+            if (entry is null)
+            {
+                _untraced = MathF.Min(_untraced, patch.Distance);
+                continue;
+            }
 
             _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage));
             _tallest = MathF.Max(_tallest, patch.Size.W);

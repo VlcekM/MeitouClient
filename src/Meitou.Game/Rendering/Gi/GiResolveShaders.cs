@@ -202,10 +202,11 @@ static partial class GiResolveShaders
             // The haze is linear in the colour (colour · T + in-scattering): T (atmoTransmittance), so the added light is hazed as the fragment's was.
             // Beyond the probe cascades, apply the analytical outdoor hemisphere fallback to the unprobed share so distant vertical rocks and cliffs
             // stay consistent with probe-occluded midground surfaces.
-            float farOcclusion = interior ? 0.0 : max(uGiParams.y - share, 0.0) * (1.0 - giFarHemisphere(n.y, uAtmoSun.y));
+            float unprobed = interior ? 0.0 : max(uGiParams.y - share, 0.0);
             vec3 transmittance = atmoTransmittance(uGiEye, p);
-            fragColour = vec4(gi.rgb * share * transmittance, interior ? -z : z);
-            fragSky = vec4(-(share + farOcclusion) * transmittance, interior ? -z : z);
+            vec3 light = gi.rgb * share + atmoFarBounce(p, atmoAmbientMapAt(p).a, n.y) * unprobed;
+            fragColour = vec4(light * transmittance, interior ? -z : z);
+            fragSky = vec4(-(share + unprobed * (1.0 - giFarHemisphere(n.y))) * transmittance, interior ? -z : z);
         }
         """;
 

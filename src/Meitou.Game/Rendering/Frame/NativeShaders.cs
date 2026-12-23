@@ -167,6 +167,7 @@ static partial class NativeShaders
             uint grassBendMap;
             vec4 grassBendWindow;
             vec4 grassBendParams;
+            vec4 groundCliff;
         } frame;
 
         """;
@@ -328,7 +329,7 @@ static partial class NativeShaders
         ["uGroundColourMap"] = "textures2D[frame.groundColourMap]",
         ["uGroundHeightArray"] = "textures2DArray[frame.groundHeightArray]", ["uGroundRelief"] = "textures2D[frame.groundRelief]",
         ["uGroundDisplace"] = "frame.groundDisplace", ["uGroundReliefTune"] = "frame.groundReliefTune",
-        ["uGroundBlend"] = "frame.groundBlend",
+        ["uGroundBlend"] = "frame.groundBlend", ["uGroundCliff"] = "frame.groundCliff",
         ["uGrassBendMap"] = "textures2D[frame.grassBendMap]",
         ["uGrassBendWindow"] = "frame.grassBendWindow", ["uGrassBendParams"] = "frame.grassBendParams",
         ["uGiIrradiance"] = "textures2D[frame.giIrradiance]",
@@ -507,7 +508,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9904)]
+[StructLayout(LayoutKind.Explicit, Size = 9920)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -1050,6 +1051,12 @@ unsafe struct FrameConstants
     [FieldOffset(9888)] public Vector4 GrassBendParams;
 
     /// <summary>
+    /// <c>uGroundCliff</c>: the steep ground's displacement (<see cref="Terrain.GroundRelief"/>): x depth (0 off), y end distance, z slope start, w the
+    /// cliff layer's depth scale.
+    /// </summary>
+    [FieldOffset(9904)] public Vector4 GroundCliff;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -1071,7 +1078,7 @@ unsafe struct FrameConstants
         ("uFineBand", 9712, 4), ("uHasFine", 9716, 4),
         ("uGroundRegion", 9744, 16), ("uGroundCellGrid", 9760, 8),
         ("uGroundDisplace", 9808, 16), ("uGroundReliefTune", 9824, 16), ("uGroundFarLod", 9844, 4), ("uGroundBlend", 9864, 4),
-        ("uGrassBendWindow", 9872, 16), ("uGrassBendParams", 9888, 16),
+        ("uGrassBendWindow", 9872, 16), ("uGrassBendParams", 9888, 16), ("uGroundCliff", 9904, 16),
     ];
 
     /// <summary>

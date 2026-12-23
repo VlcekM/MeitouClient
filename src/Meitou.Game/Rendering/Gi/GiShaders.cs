@@ -227,14 +227,17 @@ static class GiShaders
         // (none valid at all indoors: no light but the indoor floor's, giSurfaceIrradiance; the sky's ambient there lit the top of a tall room.)
         float giWeight(float probes, bool interior) { return (interior ? 1.0 : probes) * uGiParams.y; }
 
-        // Analytical outdoor hemisphere occlusion past the probe cascades: approximates the lower-hemisphere ground darkening probes produce
-        // inside their reach so distant vertical rocks, cliffs and landmarks do not jump brighter when falling back to flat sky ambient
-        // (1 on level ground, ~0.59 on vertical faces at dusk/night, ~0.68 by day).
-        float giFarHemisphere(float ny, float sunY)
-        {
-            float ground = mix(0.18, 0.36, clamp(sunY * 5.0, 0.0, 1.0));
-            return mix(ground, 1.0, clamp(0.5 + 0.5 * ny, 0.0, 1.0));
-        }
+        // The mip of the ground colour map giFarBounce reads: about 1000 units a texel, the ground around, not the spot below.
+        const float GI_GROUND_LOD = 2.0;
+        // How far a surface looks to the ground instead of the sky past the probes: 0 facing up, a half on a wall, 1 facing down.
+        float giGroundShare(float ny) { return clamp(0.5 - 0.5 * ny, 0.0, 1.0); }
+        // The share of the sky's ambient a surface past the probes keeps outdoors (the ground hides the rest), so distant rocks and cliffs do not
+        // jump brighter where the probes end: 1 on level ground, 0.59 on a wall. What the ground sends back of the sky is in it, of the sun giFarBounce.
+        float giFarHemisphere(float ny) { return mix(1.0, 0.18, giGroundShare(ny)); }
+        // The sun's light off the ground under a surface no probe and no ray reaches the ground from (ground: its colour, sun: the sun's diffuse
+        // light on level ground). Without it the undersides of far boulders over a sunlit plain were black.
+        // All the ground in view counts as sunlit: that fits what the radiance cache traces on the same rocks (docs/render-gi.md).
+        vec3 giFarBounce(vec3 ground, vec3 sun, float ny) { return ground * sun * giGroundShare(ny); }
 
         // Presentation only: never feed this back into the probe solver.
         // Indoors the light is at least a share of the game's ambient luminance (uGiParams.w - 1, GiProbes.InteriorGain; capped at
@@ -1096,6 +1099,15 @@ static class GiShaders
         {{DepthConvention.Glsl}}
         {{SsrShaders.Common}}
 
+        float reflectionDepth(ivec2 px) { return texelFetch(uNearDepth, clamp(px, ivec2(0), ivec2(cam.sizes.xy) - 1), 0).r; }
+        vec3 reflectionPoint(ivec2 px, float depth)
+        {
+            vec2 ndc = (vec2(px) + 0.5) / cam.sizes.xy * 2.0 - 1.0;
+            float z = depthViewZ(depth, cam.view.zw);
+            return cam.eye.xyz + (cam.right.xyz * ndc.x * cam.view.x + cam.up.xyz * ndc.y * cam.view.y - cam.back.xyz) * z;
+        }
+        vec3 reflectionPointBeside(ivec2 px, ivec2 step) { return reflectionPoint(px + step, reflectionDepth(px + step)); }
+
         void main()
         {
             ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
@@ -1106,13 +1118,18 @@ static class GiShaders
             if (px.x < 0) return;
             float gloss = storedGloss(surface);
             if (ssrWeight(gloss) <= 0.0) return;
-            float depth = texelFetch(uNearDepth, px, 0).r;
+            float depth = reflectionDepth(px);
             if (depthIsSky(depth)) return;
             float z = depthViewZ(depth, cam.view.zw);
-            vec2 ndc = (vec2(px) + 0.5) / cam.sizes.xy * 2.0 - 1.0;
-            vec3 surfacePoint = cam.eye.xyz + (cam.right.xyz * ndc.x * cam.view.x + cam.up.xyz * ndc.y * cam.view.y - cam.back.xyz) * z;
-            vec3 surfaceNormal = ssrNormal(surface);
-            vec3 dir = ssrDirection(surfaceNormal, normalize(cam.eye.xyz - surfacePoint), gloss);
+            vec3 surfacePoint = reflectionPoint(px, depth);
+            vec3 surfaceNormal = ssrNormal(surface), toEye = normalize(cam.eye.xyz - surfacePoint);
+            vec3 dir = ssrDirection(surfaceNormal, toEye, gloss);
+            if (ssrFillet(surface))
+            {
+                surfaceNormal = ssrFace(surfacePoint, reflectionPointBeside(px, ivec2(-1, 0)), reflectionPointBeside(px, ivec2(1, 0)),
+                    reflectionPointBeside(px, ivec2(0, -1)), reflectionPointBeside(px, ivec2(0, 1)), toEye);
+                dir = ssrOutward(dir, surfaceNormal);
+            }
             vec3 world = surfacePoint + surfaceNormal * (1.0 + z * 0.001);
 
             rayQueryEXT rq;

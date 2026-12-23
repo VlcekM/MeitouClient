@@ -396,17 +396,28 @@ static class AtmosphereShaders
         bool atmoPuddle = false;
         // Whether wetGround changes anything here: level ground, wet enough, puddles shown.
         bool wetGroundShows(vec3 level, float wet, float shown) { return level.y > 0.975 && wet > 0.2 && shown > 0.0; }
+        // How far a puddle's water stands over the ground (wetPuddleBase), its outline wavering.
+        float wetPuddleOver(vec2 xz, vec3 level, float absorbance, float wet, float hollow, float pixel)
+        {
+            float even = smoothstep(0.975, 0.997, level.y);
+            vec3 at = vec3(xz.x, 0.0, xz.y);
+            return wetPuddleBase(xz, even, absorbance, wet, hollow) - 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel));
+        }
+        // Soaks the ground in and round a puddle (over: wetPuddleOver): darker and glossier, without the water's mirror. Returns the water's share.
+        float wetGroundSoak(inout vec4 surface, float over, float pixel, float shown)
+        {
+            float rim = smoothstep(-0.07, 0.0, over) * shown, water = smoothstep(0.0, clamp(0.3 * pixel, 0.025, 0.1), over) * shown;
+            surface.rgb *= mix(1.0, 0.8, rim) * mix(1.0, 0.62, smoothstep(0.0, 0.2, over) * water);
+            surface.a = mix(surface.a, max(surface.a, 0.6), rim);
+            return water;
+        }
         float wetGround(vec3 world, vec3 level, float absorbance, float wet, float rain, float pixel, float hollow, float shown, inout vec3 n, inout vec4 surface)
         {
             if (!wetGroundShows(level, wet, shown)) return 0.0;
-            float even = smoothstep(0.975, 0.997, level.y);
-            vec3 at = vec3(world.x, 0.0, world.z);
-            float over = wetPuddleBase(world.xz, even, absorbance, wet, hollow) - 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel));
-            float rim = smoothstep(-0.07, 0.0, over) * shown, water = smoothstep(0.0, clamp(0.3 * pixel, 0.025, 0.1), over) * shown;
-            if (rim <= 0.0) return 0.0;
-            surface.rgb *= mix(1.0, 0.8, rim) * mix(1.0, 0.62, smoothstep(0.0, 0.2, over) * water);
-            surface.a = mix(mix(surface.a, max(surface.a, 0.6), rim), 0.95, water * water);
+            float over = wetPuddleOver(world.xz, level, absorbance, wet, hollow, pixel);
+            float water = wetGroundSoak(surface, over, pixel, shown);
             if (water <= 0.0) return 0.0;
+            surface.a = mix(surface.a, 0.95, water * water);
             atmoPuddle = true;
             vec3 up = vec3(0.0, 1.0, 0.0);
             float fine = 1.0 - smoothstep(0.6, 1.5, pixel);
@@ -585,6 +596,13 @@ static class AtmosphereShaders
             return t.rgb * t.a * 4.0;
         }
         vec3 atmoIrradiance(vec3 n) { return atmoShaped(atmoCubeIrradiance(n), n, uAtmoAmbientShape.xyz); }
+        // giFarBounce at a point facing ny up (sunShare: the ambient map's alpha there).
+        vec3 atmoFarBounce(vec3 world, float sunShare, float ny)
+        {
+            vec3 ground = textureLod(uWeatherGround, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), GI_GROUND_LOD).rgb;
+            vec3 sun = {{F(MathF.PI * (1 - KenshiLighting.DielectricSpecular))}} * max(uAtmoLight.y, 0.0) * uAtmoSunLight * sunShare * 2.0;
+            return giFarBounce(ground, sun, ny);
+        }
         // The placed fog volumes between the point from and the sky towards dir, as the fog volume pass lays them over the sky the eye sees
         // (FogVolumeShaders, which a program defining ATMO_PUDDLE_FOG appends: the terrain and the SSR apply, the puddles' readers). Without them a swamp
         // puddle under its fog block mirrored the sunset clouds that block hides (#1666).
@@ -936,7 +954,8 @@ static class AtmosphereShaders
                 vec4 gi = giIrradiance(world, nInd, v, giInterior);
                 gi.rgb = giSurfaceIrradiance(gi.rgb, envDiffuse, giInterior);
                 gi.a = giWeight(gi.a, giInterior);
-                vec3 fallback = giInterior ? envDiffuse : envDiffuse * mix(1.0, giFarHemisphere(nInd.y, uAtmoSun.y), uGiParams.y);
+                vec3 fallback = envDiffuse;
+                if (!giInterior) fallback = mix(envDiffuse, envDiffuse * giFarHemisphere(nInd.y) + atmoFarBounce(world, am.a, nInd.y), uGiParams.y);
                 float sky = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));
                 vec3 resolved = mix(fallback, gi.rgb, gi.a);
                 specularOcclusion = clamp(dot(resolved, vec3(0.2126, 0.7152, 0.0722)) / max(sky, 1e-4), 0.0, 1.0);

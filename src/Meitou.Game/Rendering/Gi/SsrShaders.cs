@@ -77,6 +77,22 @@ static class SsrShaders
             vec3 r = normalize(mix(n, reflect(-v, n), gloss * (sqrt(gloss) + rough)));
             return dot(r, n) > 0.0 ? r : reflect(-v, n);
         }
+        // The real face at p out of its neighbours' positions (left, right, down, up: the nearer of each pair, so an edge beside it is not crossed),
+        // towards the eye.
+        vec3 ssrFace(vec3 p, vec3 l, vec3 r, vec3 d, vec3 u, vec3 v)
+        {
+            vec3 x = dot(r - p, r - p) < dot(p - l, p - l) ? r - p : p - l, y = dot(u - p, u - p) < dot(p - d, p - d) ? u - p : p - d;
+            vec3 face = cross(x, y);
+            float size = dot(face, face);
+            if (size <= 0.0) return v;
+            face *= inversesqrt(size);
+            return dot(face, v) < 0.0 ? -face : face;
+        }
+        bool ssrFillet(uvec4 surface) { return (surface.w & 2147483648u) != 0u; }
+        // A fillet (atmoFillet) shades a wall's foot with the ground's normal, and off that the ray goes into the wall: it bounces off the real face.
+        // Left as it was it lit the band by what lies behind the wall, dark blots and glints along a wet wall's foot (**Observed**, a Concrete Wall
+        // set across a swamp's shore).
+        vec3 ssrOutward(vec3 r, vec3 face) { return r - 2.0 * min(dot(r, face), 0.0) * face; }
 
         """;
 
@@ -147,6 +163,12 @@ static class SsrShaders
             return 0.0;
         }
 
+        vec3 ssrPositionBeside(ivec2 px, ivec2 step)
+        {
+            ivec2 q = clamp(px + step, ivec2(0), ivec2(uFullSize) - 1);
+            return positionAt(q, depthAt(q));
+        }
+
         void main()
         {
             fragColour = vec4(0.0);
@@ -157,10 +179,16 @@ static class SsrShaders
             float z = ssrWeight(gloss) > 0.0 ? depthAt(px) : 0.0;
             if (z <= 0.0) return;
             vec3 n = ssrNormal(surface), p = positionAt(px, z), v = normalize(uGiEye - p);
-            vec3 r = ssrDirection(n, v, gloss);
+            vec3 r = ssrDirection(n, v, gloss), off = n;
+            if (ssrFillet(surface))
+            {
+                off = ssrFace(p, ssrPositionBeside(px, ivec2(-1, 0)), ssrPositionBeside(px, ivec2(1, 0)), ssrPositionBeside(px, ivec2(0, -1)),
+                    ssrPositionBeside(px, ivec2(0, 1)), v);
+                r = ssrOutward(r, off);
+            }
             vec2 uv;
             float hitDistance;
-            float trust = ssrMarch(p + n * (1.0 + z * 0.001), r, uv, hitDistance);
+            float trust = ssrMarch(p + off * (1.0 + z * 0.001), r, uv, hitDistance);
             if (trust > 0.0) fragColour = vec4(texture(uScene, uv).rgb, ssrPackHit(trust, hitDistance, false));
         }
         """;
