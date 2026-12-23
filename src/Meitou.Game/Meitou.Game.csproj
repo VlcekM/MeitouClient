@@ -85,6 +85,8 @@
     <!-- The Meitou title's wordmark (TitleLogo). -->
     <EmbeddedResource Include="../../assets/branding/kenshi-logo.png" LogicalName="kenshi-logo.png" Link="Assets/kenshi-logo.png" />
     <EmbeddedResource Include="../../assets/christmas/Sleigh*.wav" LogicalName="Christmas.%(Filename)%(Extension)" />
+    <Content Include="../../assets/christmas/kenshmas/*" Link="Assets/Kenshmas/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Blender bake, consumed by ChristmasModels on both graphics backends. -->
     <EmbeddedResource Include="../../assets/christmas/Christmas.mtx.gz" LogicalName="Christmas.mtx.gz" Link="Assets/Christmas.mtx.gz" />
     <!-- The picture under the luckyren Mode setting (SettingsMenuArt). -->

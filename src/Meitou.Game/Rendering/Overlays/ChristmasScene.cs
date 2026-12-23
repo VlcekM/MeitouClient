@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Meitou.Data.Characters;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Frame;
@@ -22,12 +21,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// <summary>
     /// Cache each skinned costume only as long as its base appearance remains in use.
     /// </summary>
-    readonly ConditionalWeakTable<CharacterAppearance, CharacterAppearance> _bearded = new();
-
-    /// <summary>
-    /// Keep a stable padded look for each dressed humanoid.
-    /// </summary>
-    readonly ConditionalWeakTable<CharacterAppearance, CharacterAppearance> _bellies = new();
+    readonly KenshmasOutfits _outfits = new();
 
     /// <summary>
     /// Visible prop instances for this frame.
@@ -89,7 +83,12 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         }
 
         if (state.Has(Lights)) Roofs(camera.Eye);
-        if (state.Has(Hats | Sleigh)) Costumes(snapshot, state);
+        if (state.Has(Sleigh) && state.Rider is { } rider)
+        {
+            foreach (var c in snapshot.Characters)
+                if (c.Id == rider && VisiblePlayer(c) && c.Body is not { Dead: true }) Team(c);
+        }
+
         if (!state.Has(Gifts)) return;
 
         foreach (var item in snapshot.GroundItems)
@@ -126,89 +125,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         var state = host.Session.CurrentSnapshot.Rules.Christmas;
         if (!c.IsPlayer || c.Animal || host.Config.ChristmasMask == 0 || host.Gpu?.MarkersHidden == true) return look;
 
-        if (state.Wears(c.Id, Beards)) look = _bearded.GetValue(look, WhiteBeard);
-        if (!state.Wears(c.Id, Belly)) return look;
-
-        return _bellies.GetValue(look, static body => body.WithBulges([.. body.Bulges, ChristmasModels.BellyShape]));
-    }
-
-    /// <summary>
-    /// The base game's long Ark beard uses the wearer's skeleton even when their race has no facial hair options.
-    /// </summary>
-    CharacterAppearance WhiteBeard(CharacterAppearance look) =>
-        host.PopData?.Db.Find("59450-Ark Haircuts.mod") is { } beard ? look.WithBeard(beard, Vector3.One) : look;
-
-    /// <summary>
-    /// The living rider wears the pilot costume while the ride is active.
-    /// </summary>
-    static bool Riding(CharacterSnapshot c, ChristmasState state) =>
-        state.Rider == c.Id && state.Has(Sleigh) && c.Body is not { Dead: true };
-
-    /// <summary>
-    /// Draw on posed, visible humanoids only.
-    /// </summary>
-    void Costumes(WorldSnapshot snapshot, ChristmasState state)
-    {
-        if (host.ActiveCharacters is not { } characters) return;
-
-        foreach (var c in snapshot.Characters)
-        {
-            if (!VisiblePlayer(c)) continue;
-
-            long key = host.Characters.DrawKey(c.Id);
-            bool rider = Riding(c, state);
-            if (rider) Team(c);
-
-            if (state.Wears(c.Id, Hats) && characters.CostumeFrame(key, "Bip01 Head") is { } head)
-                Draws.Add((models.Hat, head.Translation, head));
-
-            if (rider && state.Has(Jacket)) Coat(key, state.Wears(c.Id, Belly));
-        }
-    }
-
-    /// <summary>
-    /// Stretch the six-unit jacket up the posed torso to keep the collar at the neck as the pilot leans.
-    /// </summary>
-    void Coat(long key, bool roomy)
-    {
-        if (host.ActiveCharacters is not { } characters || characters.CostumeFrame(key, ChristmasModels.BellyShape.Bone) is not { } spine) return;
-
-        if (characters.BonePosition(key, "Bip01 Neck") is { } neck)
-        {
-            var axis = (neck - spine.Translation) / 6;
-            spine.M21 = axis.X;
-            spine.M22 = axis.Y;
-            spine.M23 = axis.Z;
-        }
-
-        Draws.Add((roomy ? models.RoomyJacket : models.Jacket, spine.Translation, spine));
-        Sleeve(key, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand");
-        Sleeve(key, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand");
-    }
-
-    /// <summary>
-    /// Fit two padded pieces to the pilot's actual pose.
-    /// </summary>
-    void Sleeve(long key, string upper, string lower, string hand)
-    {
-        if (host.ActiveCharacters is not { } characters || characters.BonePosition(key, upper) is not { } shoulder
-            || characters.BonePosition(key, lower) is not { } elbow || characters.BonePosition(key, hand) is not { } wrist) return;
-
-        Segment(models.Sleeve, shoulder, elbow);
-        Segment(models.Cuff, elbow, wrist);
-    }
-
-    /// <summary>
-    /// A three-unit sleeve points along positive Z in the bake, with its pivot at the proximal joint.
-    /// </summary>
-    void Segment(ChristmasModels.Surface[] mesh, Vector3 start, Vector3 end)
-    {
-        var axis = end - start;
-        if (axis.LengthSquared() < .01f) return;
-
-        var up = MathF.Abs(Vector3.Normalize(axis).Y) > .95f ? Vector3.UnitX : Vector3.UnitY;
-        var turn = Matrix4x4.CreateWorld(Vector3.Zero, -axis, up);
-        Draws.Add((mesh, start, Matrix4x4.CreateScale(1, 1, axis.Length() / 3) * turn));
+        return _outfits.Dress(look, state, c.Id, host.PopData?.Db);
     }
 
     /// <summary>

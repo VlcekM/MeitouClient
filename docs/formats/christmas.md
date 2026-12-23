@@ -1,5 +1,11 @@
 # Christmas meshes
 
+**Observed** in `KenshmasOutfits` and `CharacterAppearance.WithCostume`. The client copies the custom Ogre meshes,
+DDS diffuse and normal maps and coverage PNGs from `assets/christmas/kenshmas` to `Assets/Kenshmas` in build and publish.
+Each costume replaces only its visible slot on a derived look. The gi hides 0x187 and trousers 0x210 using the supplied
+male or female part map. The Santa hat hides hair. The wardrobe uses the shared character renderer without installing a mod.
+The Blender bake skips the workshop clothing and beard.
+
 **Observed** in `assets/christmas/bake.py`, `ChristmasModels` and the Vulkan [Christmas special](../game/ui-input.md#christmas-special).
 Edit `assets/christmas/Workshop.blend`. Each top-level collection has a same-named empty at its attachment pivot.
 Mesh and curve children use material viewport colours. From the repository root with Blender 5.2 on PATH, run

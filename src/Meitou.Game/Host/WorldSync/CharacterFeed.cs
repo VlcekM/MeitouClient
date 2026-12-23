@@ -874,6 +874,16 @@ sealed class CharacterFeed(GameHost host)
         var worn = fill.Editing is null ? WorldLook(c, out hatless) : c.DrawnLook()!;
         var held = HeldLooks.HeldLook(worn, c.HeldTool, out pending);
 
+        if (fill.Editing is null && c.IsPlayer && !c.Animal && host.Config.ChristmasMask != 0 && pending is null
+            && host.ActiveCharacters is { } renderer && !renderer.IsPrepared(held)
+            && renderer.LastDrawn(DrawKey(c.Id), "Bip01 Head") is { } previous && previous.Look.Race == held.Race
+            && previous.Look.Female == held.Female && previous.Look.Headless == held.Headless)
+        {
+            // Keep the last pose visible while a newly selected costume streams in through the hidden draw list.
+            pending = held;
+            held = previous.Look;
+        }
+
         var look = fill.Previews.EditorPreview(c.Id, c.DrawnLook()) ?? held;
         pending = fill.Previews.EditorPending(c.Id) ?? pending;
         if (fill.Editing is null) host.Decapitation.CutHead(c, look);

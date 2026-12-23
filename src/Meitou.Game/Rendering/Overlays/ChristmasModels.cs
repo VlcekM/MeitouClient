@@ -2,8 +2,6 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.Characters;
-using Meitou.Data.Ogre;
-using Meitou.Game.Rendering.Characters;
 
 namespace Meitou.Game.Rendering.Overlays;
 
@@ -38,7 +36,7 @@ sealed class ChristmasModels
     internal readonly byte[] Boards = new byte[BoardSize * BoardSize * 4];
 
     /// <summary>
-    /// The jacket pivot is the spine joint, so the same model-space offset fits both the skinned body and the baked jacket.
+    /// Spine-relative deformation shared by the body and its skinned clothing.
     /// </summary>
     internal static readonly LookBulge BellyShape = new("Bip01 Spine", new Vector3(0, 2.08f, -.55f), 5, 2.05f)
     {
@@ -46,14 +44,9 @@ sealed class ChristmasModels
     };
 
     /// <summary>
-    /// Jacket with its front panels displaced for the optional belly.
-    /// </summary>
-    internal readonly Surface[] RoomyJacket;
-
-    /// <summary>
     /// Props indexed by their Blender collection names.
     /// </summary>
-    internal readonly Surface[] Hat, Jacket, Present, Sleigh, Tree, Snowman, Garland, Reins, Traces, Spark, Sleeve, Cuff;
+    internal readonly Surface[] Present, Sleigh, Tree, Snowman, Garland, Reins, Traces, Spark;
 
     /// <summary>
     /// Read once when the shared vertex buffer is assembled, independently of the installed game and mods.
@@ -78,9 +71,6 @@ sealed class ChristmasModels
             models.Add(name, surfaces);
         }
 
-        Hat = models[nameof(Hat)];
-        Jacket = models[nameof(Jacket)];
-        RoomyJacket = FitJacket(data, Jacket);
         Present = models[nameof(Present)];
         Sleigh = models[nameof(Sleigh)];
         Tree = models[nameof(Tree)];
@@ -89,35 +79,6 @@ sealed class ChristmasModels
         Traces = models[nameof(Traces)];
         Spark = models[nameof(Spark)];
         Reins = models[nameof(Reins)];
-        Sleeve = models[nameof(Sleeve)];
-        Cuff = models[nameof(Cuff)];
-    }
-
-    /// <summary>
-    /// Append the second cut once at upload time, using the character deformation for positions and normals.
-    /// </summary>
-    static Surface[] FitJacket(List<float> data, Surface[] jacket)
-    {
-        var edit = MeshEdits.ModelBulge(BellyShape, Vector3.Zero);
-        var result = new Surface[jacket.Length];
-        for (int i = 0; i < jacket.Length; i++)
-        {
-            var surface = jacket[i];
-            int start = data.Count;
-            result[i] = surface with { First = start / 6 };
-            CollectionsMarshal.SetCount(data, start + surface.Count * 6);
-            var vectors = MemoryMarshal.Cast<float, Vector3>(CollectionsMarshal.AsSpan(data));
-            var source = vectors.Slice(surface.First * 2, surface.Count * 2);
-            var target = vectors[(start / 3)..];
-
-            for (int j = 0; j < source.Length; j += 2)
-            {
-                target[j] = OgreMeshBulge.Move(source[j], edit);
-                target[j + 1] = OgreMeshBulge.MoveNormal(source[j], source[j + 1], edit);
-            }
-        }
-
-        return result;
     }
 
     /// <summary>

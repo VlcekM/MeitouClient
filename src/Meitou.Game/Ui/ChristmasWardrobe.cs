@@ -19,7 +19,10 @@ sealed class ChristmasWardrobe
     /// <summary>
     /// Parts in display order.
     /// </summary>
-    static readonly int[] Parts = [ChristmasState.Belly, ChristmasState.Hats, ChristmasState.Beards];
+    static readonly int[] Parts = [
+        ChristmasState.Belly, ChristmasState.Hats, ChristmasState.Beards, ChristmasState.Jacket,
+        ChristmasState.Trousers, ChristmasState.Wreath, ChristmasState.Tengu,
+    ];
 
     /// <summary>
     /// Button beside the pin and side panel anchored to the window.
@@ -44,7 +47,8 @@ sealed class ChristmasWardrobe
         var button = new UiRect(r.X - width - 5 * scale, r.Y, width, r.Height);
         float x = window.X + window.Width + 5 * scale;
         if (x + 184 * scale > ui.Width) x = Math.Max(0, window.X - 189 * scale);
-        var panel = new UiRect(x, Math.Clamp(window.Y, 0, Math.Max(0, ui.Height - 144 * scale)), 184 * scale, 144 * scale);
+        float height = (51 + Parts.Length * 31) * scale;
+        var panel = new UiRect(x, Math.Clamp(window.Y, 0, Math.Max(0, ui.Height - height)), 184 * scale, height);
 
         return new Layout(c.Id, button, panel, scale);
     }
@@ -62,11 +66,16 @@ sealed class ChristmasWardrobe
     /// <summary>
     /// Checkbox captions.
     /// </summary>
-    static string Label(int index) => index switch
+    static string Label(int index) => Parts[index] switch
     {
-        0 => Loc.Tr("Belly"),
-        1 => Loc.Tr("Hat"),
-        _ => Loc.Tr("Beard"),
+        ChristmasState.Belly => Loc.Tr("Belly"),
+        ChristmasState.Hats => Loc.Tr("Hat"),
+        ChristmasState.Beards => Loc.Tr("Beard"),
+        ChristmasState.Jacket => Loc.Tr("Santa gi"),
+        ChristmasState.Trousers => Loc.Tr("Santa trousers"),
+        ChristmasState.Wreath => Loc.Tr("Rattan wreath"),
+        ChristmasState.Tengu => Loc.Tr("Tengu mask"),
+        _ => throw new ArgumentOutOfRangeException(nameof(index)),
     };
 
     /// <summary>

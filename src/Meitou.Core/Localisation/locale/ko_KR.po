@@ -11974,3 +11974,15 @@ msgstr "수염"
 
 msgid "EXTRAS"
 msgstr "추가 기능"
+
+msgid "Santa gi"
+msgstr "산타 도복"
+
+msgid "Santa trousers"
+msgstr "산타 바지"
+
+msgid "Rattan wreath"
+msgstr "등나무 화관"
+
+msgid "Tengu mask"
+msgstr "텐구 가면"

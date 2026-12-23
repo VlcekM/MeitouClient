@@ -89,7 +89,7 @@ def finish(material, prop, obj):
         return 1
     if material == 'Walnut':
         return 2
-    if prop in {'Hat', 'Sleeve', 'Cuff', 'Jacket', 'Present'}:
+    if prop == "Present":
         return 3
     return 0
 
@@ -130,8 +130,8 @@ def bake():
     data.extend(weathering())
     data.extend(coachwork())
     for collection in sorted(bpy.context.scene.collection.children, key=lambda c: c.name):
-        # Keep the original workshop beard for reference. Players wear a skinned base game attachment.
-        if collection.name == "Beard":
+        # Workshop costume pieces are references. Players wear skinned meshes.
+        if collection.name in {"Beard", "Hat", "Jacket", "Sleeve", "Cuff"}:
             continue
         root = collection.objects[collection.name]
         groups = defaultdict(bytearray)

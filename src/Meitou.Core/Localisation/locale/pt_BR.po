@@ -12394,3 +12394,15 @@ msgstr "Barba"
 
 msgid "EXTRAS"
 msgstr "EXTRAS"
+
+msgid "Santa gi"
+msgstr "Quimono de Natal"
+
+msgid "Santa trousers"
+msgstr "Calças de Natal"
+
+msgid "Rattan wreath"
+msgstr "Coroa de vime"
+
+msgid "Tengu mask"
+msgstr "Máscara tengu"
