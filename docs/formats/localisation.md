@@ -70,7 +70,7 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   [ui-screens](../game/ui-screens.md#title-screen-and-its-windows)) are bound from the same msgids.
 - **Meitou's own texts** (`MeitouTranslations`): the launcher, the title menu (`UpperTr`) and the settings menu's drawn captions, hints and choices
   are not in Kenshi's catalog, so after it `Loc.Tr` looks them up in a second gettext catalog: `src/Meitou.Core/Localisation/locale/<code>.po`
-  (embedded; one per Kenshi language: `de_DE`, `es_ES`, `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU`, `zh_CN`). Over it go `locale/<code>/meitou.po` of the Kenshi folder, then of each loaded mod in load order, a
+  (embedded; one per Kenshi language: `de_DE`, `es_ES`, `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `pt_BR`, `ru_RU`, `zh_CN`, and `uk_UA`, which Kenshi lacks: chosen in the launcher, it shows Kenshi's own texts in English). Over it go `locale/<code>/meitou.po` of the Kenshi folder, then of each loaded mod in load order, a
   later file winning a message as a later resource location wins a file (`GameLanguage.MeitouFiles`; `<code>` is the active code, a translation
   mod's too), so a user or mod adds a language or overrides a string without a rebuild. Meitou's rule: the original has no such file. Same format
   and rules as the game's catalog, exact lookups, English msgids; the launcher reads the built-in and Kenshi folder files for its own labels.

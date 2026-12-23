@@ -3315,6 +3315,9 @@ msgstr "日语"
 msgid "Korean"
 msgstr "韩语"
 
+msgid "Ukrainian"
+msgstr "乌克兰语"
+
 msgid "Vulkan loader found. Select Vulkan to use it."
 msgstr "已找到 Vulkan 加载器。选择 Vulkan 即可使用。"
 

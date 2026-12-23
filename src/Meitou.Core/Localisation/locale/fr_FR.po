@@ -1887,6 +1887,9 @@ msgstr "Type"
 msgid "Korean"
 msgstr "Coréen"
 
+msgid "Ukrainian"
+msgstr "Ukrainien"
+
 msgid "LIMBS"
 msgstr "MEMBRES"
 
