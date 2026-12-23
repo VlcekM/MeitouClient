@@ -55,7 +55,7 @@ sealed class TownModLines(PlayerInterface player)
         if (layout.Roots.Count == 0) return;
 
         var root = layout.Roots[0];
-        var panel = root.Position.RelativeTo(new UiRect(0, 0, player.Width, player.Height), root.RealPosition);
+        var panel = player.TownPanel.PanelRect(root);
         if (RowPitch(root, panel) is not { } pitch) return;
 
         var lines = new List<UiTownLine>();

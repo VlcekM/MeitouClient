@@ -205,7 +205,7 @@ public sealed partial class UiPainter
             return a.Name == b.Name && a.Type == b.Type && a.Bounds == b.Bounds && a.Caption == b.Caption && a.Action == b.Action && a.Skin == b.Skin
                 && a.Enabled == b.Enabled && a.Background == b.Background && a.TextColour == b.TextColour && a.HoverColour == b.HoverColour
                 && a.ActiveColour == b.ActiveColour && a.DisabledColour == b.DisabledColour && a.TextScale == b.TextScale && a.Clip == b.Clip
-                && SameProperties(a.Properties, b.Properties);
+                && a.InterfaceScale == b.InterfaceScale && SameProperties(a.Properties, b.Properties);
         }
 
         /// <summary>

@@ -110,6 +110,8 @@ against French 1440-line screenshots. Every caption the code sets is the catalog
   French): its Exit asks "Are you sure you want to exit?" with Yes / No; Meitou's asks main menu, quit or cancel. Meitou widens the message box
   when a button's caption is wider than its text region (`MessageBoxFit`, both UI modes); captions that fit keep the layout's size. A large
   box (`Confirmation.Large`, Meitou's own warnings) is twice the layout's size in the Faithful UI and 720 wide with bigger text in the Meitou UI.
+  Meitou's own buttons (HOST MENU, UNSTUCK, RESTART) take the file's button size and distance, and the panel is as high as the shown buttons
+  need (`MultiplayerLayouts.PlaceMenuButtons`, engine choice).
 - **Escape on the title** (**Verified**, key handler `FUN_14082b010`, key code 1, when no message box or edit box takes it): `FUN_140914a90` closes the start, load and import windows
   and the save-progress window; only when it closed none of them is the quit flag set (the same flag the Exit button sets, no confirmation). Hiding the credits panel
   (done last in that function) is not counted, so Escape with only the credits showing hides them and quits. Meitou: `PlayerInterface.EscapeKey`, with the title the only open screen; with a window
@@ -398,8 +400,8 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   px high, 4 rows, tops 2, 21, 40 and 58. Checked against the original at 1920x1080 (a Grain Silo selected in a paused outpost, then its operator):
   the cap tops of Workers / Efficiency / Max efficiency are at y 943, 964, 985, of the five stats labels at 941, 962, 983, 1005, 1026, of State /
   Goal / Encumbrance / Farming at 836, 855, 874, 892, and Meitou's Faithful interface draws the labels of the three lists on the same rows and in
-  the same columns. Meitou: `DatapanelRows` (`HudPanels.PanelRows`; the screen's lines are 1080 x the interface scale, so the Interface scale
-  setting keeps the row count); the Meitou interface draws the same rows in its own text look ([fonts](../formats/mygui.md)), whose glyphs are
+  the same columns. Meitou: `DatapanelRows` (`HudPanels.PanelRows`; the screen's lines are 1080 x the HUD's interface scale, `PlayerInterface.HudScale`,
+  so the Interface scale setting keeps the row count); the Meitou interface draws the same rows in its own text look ([fonts](../formats/mygui.md)), whose glyphs are
   narrower (Max efficiency: 96 px for 101) and whose centred captions can stand a pixel lower.
 - Text panel lines across (**Verified**, 2026-12-06): every part is a share of the width W of the DatapanelGUI's canvas, the `PanelEmpty` that
   `FUN_1406fb740` makes inside the panel's `Kenshi_ScrollViewEmpty`, cut to whole pixels. A panel made without the scroll flag (`+0x59`, the
@@ -449,7 +451,7 @@ dims, and the button's tooltip gains a line saying so; both interfaces.
   ([Craft tab](#craft-tab)): once a line passes the bottom, the ScrollView's vertical bar shows. Meitou (`StatsTextScroll`): `StatsText` only, its
   lines (a character's stats lines then the code mods' lines, or a building's lines then the mods' buttons) one list: while they overflow, the bar
   (20 px at 1080 lines, `Kenshi_ScrollBarV`'s parts) at the panel's right, the rows laid across the rest and cut to the panel; arrows 16 px, a track
-  click a page, the thumb, and the wheel over the panel 50 px, at the interface scale ([ScrollView](../formats/mygui.md#widget-runtime-2026-10-20)).
+  click a page, the thumb, and the wheel over the panel 50 px, at the HUD's interface scale ([ScrollView](../formats/mygui.md#widget-runtime-2026-10-20)).
 - Text ink and UI mods: in the base game the text colour of `Kenshi_TextboxStandardText`, `Kenshi_EditBoxStandardText`, `Kenshi_TextboxStandardText_Large`
   and the `SimpleText` part of `Kenshi_GenericTextBoxSkin`, `...FlatSkin` and `...FlatSmallSkin` is #140806, the palette's Secondary (**Verified**, read from
   `data/gui/templates/kenshi_templates.xml` and `skins/kenshi_skins.xml`). The "Palette UI" mods (Dracula, Catppuccin, Tokyo Night, ...) recolour these
@@ -712,6 +714,7 @@ the original has no other player's outposts), the other factions' outposts where
   through: `OutpostNameEditBox` in `Kenshi_MainPanel.layout` sets no `MaxTextLength`, **Verified** against the layout); the tick sends `SetTownPublic`; both only for the player's own outposts
   (`PlayerTown.Public`, saved as `public`), and a placed town of the player's faction through its twin
   ([player-faction towns](factions-squads-towns.md#player-faction-towns)). A public outpost is a wandering trader's destination as a public placed town is, and keeps it for its stay.
+  The Interface scale setting places the panel by `TownPanel.PanelRect` ([settings](../formats/settings.md)).
   Code mods' lines (engine extension, [modding](../modding.md#registration-surface)) go below Battery charge, the panel growing upward by a row each (its lower edge stays; its own rows move up with its top).
 
 ### Biome banner

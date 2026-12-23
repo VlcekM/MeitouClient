@@ -450,6 +450,7 @@ sealed class PortraitBar(PlayerInterface player)
             SquadBarScroll = Math.Clamp(player.ScrollBars.InventoryScroll.GetValueOrDefault("SquadPanel"), 0, grid.Maximum);
             player.ScrollBars.InventoryScroll["SquadPanel"] = SquadBarScroll;
             player.ScrollBars.InventoryViews["SquadPanel"] = (page, grid.Maximum);
+            player.ScrollBars.ViewSteps["SquadPanel"] = 24 * scale;
             var track = new UiRect(page.X + page.Width, page.Y, barWidth, page.Height);
             float content = page.Height + grid.Maximum;
             player.ScrollBars.AddScrollBar("SquadPanel", controls, track, page.Height, content, SquadBarScroll, grid.Maximum, panel, "hud-squad");
