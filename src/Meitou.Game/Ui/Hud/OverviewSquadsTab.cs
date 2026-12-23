@@ -381,7 +381,7 @@ internal sealed class OverviewSquadsTab
         float selW = 64f * s;
         var selR = new UiRect(countR.X - selW - 5f * s, by, selW, chevSz);
         var presentIds = squad.Members.Where(byId.ContainsKey).ToArray();
-        bool controlled = ViewerControls(player.Session.CurrentSnapshot, squad);
+        bool controlled = ClanSection.ViewerControls(player.Session.CurrentSnapshot, squad);
         string? selectTip = controlled ? null : Loc.Tr("The faction's owner has not let you control this squad.");
         if (canvas.ForgedButton(KitMotion.Id(0x7528u, squad.Id), selR, Loc.Tr("Select"), disabled: presentIds.Length == 0 || !controlled,
             fontSize: 10.5f, tooltip: selectTip))
@@ -429,16 +429,6 @@ internal sealed class OverviewSquadsTab
         }
 
         return nameR;
-    }
-
-    /// <summary>
-    /// Whether the viewer may control <paramref name="squad"/> (the server's test is <c>PlayerSeat.MayControl</c>): the host's seat and the owner
-    /// always, any other player when the squad is open to them.
-    /// </summary>
-    static bool ViewerControls(WorldSnapshot snapshot, SquadView squad)
-    {
-        int seat = snapshot.Viewer.SeatId;
-        return squad.ControlledBy(seat, seat == 0 || ClanSection.OwnsFaction(snapshot));
     }
 
     /// <summary>
