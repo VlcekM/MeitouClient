@@ -48,7 +48,7 @@ public static class MeitouUiLuaShim
     public static void Install(LuaSandbox sandbox, string ownerKey, LuaHudState? hud, Dictionary<string, DynValue> callbacks)
     {
         // The row on screen of each widget shown, so an id shown again keeps its row and a removed one gives its row back.
-        var rows = new Dictionary<string, int>(StringComparer.Ordinal);
+        var rows = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         sandbox.Expose("", "__kl_meitou_ui_widget", args =>
         {

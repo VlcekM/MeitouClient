@@ -1614,8 +1614,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   characters), so it must be cheap and must not touch the world. `UiNameTagContext` gives `Character` (`CharacterSnapshot`), `DefaultVisible`
   (whether the game shows the tag by default), `Own`, `ShowNames`, and the effective `Visible`, `Caption`, `TextColour`, `Subtitle` and
   `SubtitleColour` after earlier sources. `Caption` starts as the name the tag would show, what the mods' text sources (`AddText`) made of it
-  included, so a source that adds to it keeps theirs. `UiNameTagOverride` answers `Visible` (true forces the tag on even for non-player characters such as
-  player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
+  included, so a source that adds to it keeps theirs. `UiNameTagOverride` answers `Visible` (true
+  forces the tag on even for non-player characters such as player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
   (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
   previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong
   text or non-finite colour is logged once and dropped. Without a source nothing is asked.
@@ -1677,7 +1677,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   registration order, each seeing the last caption; a throw or a bad answer drops the source (logged once). Not seen in a running game.
 - **World map input:** `registration.AddMapInput(input => taken)` gets `UiMapInput`s while the overview's Map tab shows, in either UI style: `Press`
   (a mouse button down over the map image or its markers, not over a mod's own control, which its screen takes), `Key` (a key no text box took;
-  `Typing` says whether one has the keys; Esc among them, before it closes the map, while no other window holds the keys) and `Closed` (the map stopped showing; every handler hears it). Each carries `Button` or `Key`, `Point`,
+  `Typing` says whether one has the keys; Esc among them, before it closes the map, while no other window holds the keys) and
+  `Closed` (the map stopped showing; every handler hears it). Each carries `Button` or `Key`, `Point`,
   `Shift`, `Ctrl`, `Alt`, the `View` (`UiWorldMapView`: the map image and viewport on screen, the zoom level and UI scale;
   `ScreenToMap`/`MapToScreen` for map points 0..1, `ScreenToWorld`/`WorldToScreen` and the static `MapToWorld`/`WorldToMap` for world X, Z),
   `Snapshot`, `Tick` and `Enqueue`. Returning true takes the press or key from the game (no pan, no move order, no hotkey); the first handler in
