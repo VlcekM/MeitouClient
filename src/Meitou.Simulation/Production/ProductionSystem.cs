@@ -2201,7 +2201,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Whether a machine updates: always with <see cref="UnloadedProduction"/>, else only in an active zone (Verified, ZoneManager updates the
     /// buildings of its active zones only).
     /// </summary>
-    bool Live(World world, Machine m) => !world.Offline.FrozenSite(world, m.Site) && (UnloadedProduction || InActiveZone(world, m));
+    bool Live(World world, Machine m) => !world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m)) && (UnloadedProduction || InActiveZone(world, m));
 
     /// <summary>
     /// Whether a machine stands in an active zone (every zone counts as active when the world tracks none).

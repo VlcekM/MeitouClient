@@ -468,6 +468,16 @@ public sealed partial class ProductionSystem
     readonly MachineNeighborhood _sourcesInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
 
     /// <summary>
+    /// The storages (<see cref="MachineRegistry.Stores"/>) within the item finder's range, as <see cref="_sourcesInReach"/>.
+    /// </summary>
+    readonly MachineNeighborhood _storesInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
+
+    /// <summary>
+    /// The put targets (<see cref="MachineRegistry.PutTargets"/>) within the storage finder's range, as <see cref="_sourcesInReach"/>.
+    /// </summary>
+    readonly MachineNeighborhood _putTargetsInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
+
+    /// <summary>
     /// How far (X/Z) from where it idles a character sits down on a chair (engine choice: the original's sitter looks in its home town only).
     /// </summary>
     public const float SeatRange = 600;
@@ -813,10 +823,11 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="BestTarget"/> over the player's storages (<see cref="MachineRegistry.Stores"/>).
+    /// <see cref="BestTarget"/> over the player's storages (<see cref="MachineRegistry.Stores"/>) near <paramref name="at"/>;
+    /// <paramref name="rank"/> forbids one out of the item finder's range (<see cref="InSourceRange"/>).
     /// </summary>
     string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null) =>
-        BestTarget(world, by, at, world.Machines.Stores, rank, overrideReach);
+        BestTarget(world, by, at, _storesInReach.Near(world, SiteStamp(world), world.Machines.Stores, at), rank, overrideReach);
 
     /// <summary>
     /// <see cref="NearestSite"/> for a storage or put-target search over <paramref name="targets"/>: the player's complete building that
@@ -860,7 +871,7 @@ public sealed partial class ProductionSystem
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestTarget(world, cold, at, world.Machines.PutTargets, Ditches);
+        return BestTarget(world, cold, at, _putTargetsInReach.Near(world, SiteStamp(world), world.Machines.PutTargets, at), Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
             InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, carried, m)

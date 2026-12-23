@@ -146,9 +146,8 @@ sealed class TownLevels(PopulationData data)
     /// </summary>
     static IEnumerable<string> BuiltBuildings(World world, Vector2 centre, float r2, int faction)
     {
-        foreach (var b in world.Buildings.All)
+        foreach (var b in world.Buildings.OwnedBy(faction))
         {
-            if (b.Owner != faction) continue;
             if (Vector2.DistanceSquared(centre, new Vector2(b.Position.X, b.Position.Z)) > r2) continue;
 
             yield return b.Record;

@@ -441,9 +441,9 @@ public sealed partial class ProductionSystem
         _powerPass.Clear();
         foreach (var m in world.Machines.All)
         {
-            if (world.Offline.FrozenSite(world, m.Site)) continue;
-
             var site = Site(world, m);
+            if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
+
             int town = PowerTownOf(world, m, site);
             byte powerMode = RegisterInGrid(m, site, town);
             _powerPass.Add(new PowerEntry(m, site, town, powerMode));
