@@ -805,6 +805,7 @@ sealed class BuildingSync(GameHost host)
     Building.GhostFloor PlacementFloor(InteriorVolume room, int floor) =>
         GhostFloorOf(room, floor) with
         {
+            Grid = Building.BuildGrid.FromNode(room.Node),
             Structure = room.StructureCuts,
             Roof = room.RoofCuts,
             FloorY = room.KnowsCover ? (x, z) => room.HighestFloorUpTo(x, z, floor) : null,

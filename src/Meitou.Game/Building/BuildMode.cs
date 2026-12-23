@@ -228,6 +228,11 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     PlacementCheck.VerticalMargins _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
     /// <summary>
+    /// Step before rounding the ghost, which can move it across a camera distance threshold.
+    /// </summary>
+    internal float GhostGridStep { get; private set; }
+
+    /// <summary>
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
     internal (Vector3 Position, Quaternion Rotation, PlacementFailure Failure, BuildingBuildData Building, Vector2[]? Hull, GhostFloor? On,
@@ -1052,8 +1057,8 @@ sealed class BuildMode(PlayerInterface player)
         var position = new Vector3(origin.X, y + _ghostLift, origin.Z);
         if (player.NativeMeitouHud && Gizmo.IsGridSnap)
         {
-            float step = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
-            position = BuildGizmo.SnapHorizontal(position, step);
+            GhostGridStep = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
+            position = Gizmo.GridFor(on).Snap(position, GhostGridStep);
             if (on is null && surface is null && !building.CeilingPlacement)
                 position = position with { Y = host.Placement.Ground(position.X, position.Z) + _ghostLift };
         }
