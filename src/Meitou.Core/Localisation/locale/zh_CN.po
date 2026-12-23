@@ -10006,6 +10006,9 @@ msgstr "仅自己"
 msgid "Only your faction's leaders can make or end an alliance."
 msgstr "只有派系领袖才能缔结或解除同盟。"
 
+msgid "Only your faction's leaders can run its shop counters."
+msgstr "只有派系领袖才能管理派系的商店柜台。"
+
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "开启商店，让来访玩家能够购买库存商品并向你的收购订单出售物品。"
 

@@ -33,6 +33,10 @@ public interface ISightSource
     /// </summary>
     bool EnforcesCeiling(string record) => false;
     /// <summary>
+    /// BUILDING <paramref name="record"/>'s <c>cavernous</c>: too large inside for the weapons' indoors modifier (false by default).
+    /// </summary>
+    bool IsCavernous(string record) => false;
+    /// <summary>
     /// BUILDING <c>ceiling placement</c>: the building hangs from a ceiling (false by default).
     /// </summary>
     bool HangsFromCeiling(string record) => false;
@@ -126,9 +130,9 @@ public sealed class SightMap
     const float Cell = 500;
 
     /// <summary>
-    /// A building's indoor volume, its key and whether it enforces its ceiling.
+    /// A building's indoor volume, its key, whether it enforces its ceiling and whether it is <c>cavernous</c>.
     /// </summary>
-    readonly record struct Room(string Key, InteriorVolume Volume, bool EnforcesCeiling);
+    readonly record struct Room(string Key, InteriorVolume Volume, bool EnforcesCeiling, bool Cavernous);
     /// <summary>
     /// A lamp, the room it lights (-1: outdoors or not an interior lamp), its floor there, whether the <c>interiorlamps</c> switch lights it at
     /// any daylight (a town building's interior lamp, as the renderer draws those; a player lamp keeps its own rule, as drawn), whether it has
@@ -251,7 +255,7 @@ public sealed class SightMap
         if (source.Room(building) is { } volume)
         {
             room = _rooms.Count;
-            _rooms.Add(new Room(building.Key, volume, source.EnforcesCeiling(building)));
+            _rooms.Add(new Room(building.Key, volume, source.EnforcesCeiling(building), source.IsCavernous(building.BuildingId)));
             _roomOf[building.Key] = room;
             RoomCells(room, add: true);
             _roomsRevision++;
@@ -964,7 +968,7 @@ public sealed class SightMap
         int room = -1;
         if (_source!.SiteRoom(site) is { } volume)
         {
-            var next = new Room(site.Id, volume, _source.EnforcesCeiling(site.Record));
+            var next = new Room(site.Id, volume, _source.EnforcesCeiling(site.Record), _source.IsCavernous(site.Record));
             if (known && had.Room >= 0)
             {
                 room = had.Room;
@@ -1054,6 +1058,12 @@ public sealed class SightMap
     /// In a building's indoor volume with something over it: the original's indoor sight and indoor lights.
     /// </summary>
     public bool Inside(int slot) => Known(slot) && _place[slot] >= 0 && !_onTop[slot];
+
+    /// <summary>
+    /// <see cref="Inside"/> a building that is not <c>cavernous</c>: where a weapon's <c>indoors mod</c> counts (<c>FUN_140334250</c>;
+    /// docs/game/combat.md "Indoors").
+    /// </summary>
+    public bool InCloseQuarters(int slot) => Inside(slot) && !_rooms[_place[slot]].Cavernous;
 
     /// <summary>
     /// In no building at all, neither inside nor on top (the original's location type 0xb, outdoors).

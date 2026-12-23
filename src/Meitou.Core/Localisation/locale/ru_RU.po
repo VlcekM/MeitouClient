@@ -9197,6 +9197,9 @@ msgstr "Только я"
 msgid "Only your faction's leaders can make or end an alliance."
 msgstr "Только лидеры вашей фракции могут заключить или разорвать союз."
 
+msgid "Only your faction's leaders can run its shop counters."
+msgstr "Только лидеры вашей фракции могут управлять её прилавками."
+
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "Откройте магазин, чтобы посетители могли покупать товары со склада и выполнять ваши заказы на покупку."
 

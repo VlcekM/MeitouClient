@@ -212,7 +212,7 @@ sealed class ClanSection(PlayerInterface player)
 
     /// <summary>
     /// Whether the viewer may declare war and make, answer or end alliances for its faction: its owner or a leader (the server's test is
-    /// <c>Leadership.LeadsDiplomacy</c>).
+    /// <c>Leadership.Leads</c>).
     /// </summary>
     internal static bool LeadsFaction(WorldSnapshot snapshot) =>
         snapshot.Viewer.SeatId == 0 || RoleOf(snapshot, snapshot.Viewer.SeatId) != FactionRole.Member;

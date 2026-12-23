@@ -46,12 +46,19 @@ reloads ([the stat getter](character-stats.md#the-stat-getter)).
 **Verified** (decompile): inside a building the weapon's `indoors mod` (CharStats `+0x28`) joins the equipment bonuses. The attack
 skill (`FUN_140884ee0` → `FUN_1408844c0`; fists `FUN_140884e00` → `FUN_140884580`) takes bonus `+0x20` (fists `+0x2c`), drops it to 0
 when it is positive and the modifier negative, adds the modifier, then subtracts the dust penalty; the block contest's defence
-(`FUN_1408862d0`) adds the modifier to `+0x24`. Inside means the character's location type is not 0xb (outdoors), vfunc `0x1e0` is
-false and the building's `+0xc2` is clear. The modifier is refreshed with the weapon (`FUN_140884370`, **Verified**): the bound
+(`FUN_1408862d0`) adds the modifier to `+0x24`. Inside means the character's location type is not 0xb (outdoors), it is not on a roof (vfunc
+`0x1e0`) and the building is not `cavernous` (`+0xc2`; `FUN_140334250`). The modifier is refreshed with the weapon (`FUN_140884370`, **Verified**): the bound
 weapon's `indoors mod` (weapon `+0x250`), looked up in the held item, then the `back` and `hip` sections; with none it is 8. A person's fists are the `FISTS` item
-(18 long, `indoors mod` 8 in the base data, as the robots' `FISTS- robo`), so an unarmed fighter has +8 inside. Meitou: `CombatSystem.IndoorsMod`, inside = in a
-building's indoor volume (`SightMap.Inside`); the weapon's mod, the fists item's (`Fighter.Fists`) with none, 8 with no item. The fist rating (`CombatSystem.UnarmedRating`) takes it
+(18 long, `indoors mod` 8 in the base data, as the robots' `FISTS- robo`), so an unarmed fighter has +8 inside. Meitou: `CombatSystem.IndoorsMod`, inside = in the
+indoor volume of a building that is not cavernous (`SightMap.InCloseQuarters`), or where a code mod closes the place in (`CombatSystem.CloseQuarters`); the weapon's mod, the fists item's (`Fighter.Fists`) with none, 8 with no item. The fist rating (`CombatSystem.UnarmedRating`) takes it
 in the damage packet, the attack rating and the defence rating alike; a door bash (`LockSystem`) does not (its packet's flag is not traced).
+
+**Verified** (decompile and vtables): the melee task picks the weapon again on every run (`Task_MeleeAttack::runAction` `FUN_14034ca40`, its vfunc
+`0x28` = `FUN_140345c10`). With both arms working and a melee weapon in the `back` and in the `hip` section, inside a building the hip one replaces
+the back one in hand when its `indoors mod` is the higher (Item vfunc `0x378`: a Sword's returns `+0x250`, `FUN_1408aa070`; a Crossbow's 0). It
+stays in hand until the fighter is outside, where the back one is drawn again. A new fight draws the back one first (`FUN_140346c30`). Meitou:
+`Fighter.Weapon` through `CombatSystem.FollowArms`, in a melee only; it waits for a swing or a block under way to end (engine choice), and the
+weapon stays in hand after the fight until it is put away, except at a door bash or a training dummy.
 
 **Verified** (loader `FUN_140888ca0`, record reader `FUN_1406684c0`): techniques not `disabled` go to an attack
 list unless `is block` or `is dodge` (then the defence list), in data order. Each keeps a per-category table:
@@ -1207,11 +1214,9 @@ Meitou: `CombatSystem.HullHalf`, `HitHull`, `LineOfFire`, `ClosingRayPasses`; a 
 Shooting tasks 262/263/266 (condition 161) are not planned; an arm's change puts the held weapon away (`FUN_1405cc230`): a two-arm one on either arm, another
 when an arm it needs is out. The melee weapon drawn (`FUN_140345c10`; hip and back are the first item of the `hip` and `back` sections, `FUN_140747c30`,
 `FUN_140747e00`): right arm out, none (fists); right only, the back one unless its `skill category` is 3 (Heavy), 6 (Bow) or 8 (Polearms),
-else the hip one (`Fighter.NeedsBothArms`); both, the back one unless it is a crossbow, else the hip one. Meitou
-adds one exception for its worn unarmed weapons ([characters](../characters.md#worn-unarmed-weapons)). The hip one replaces a drawn
-back one only when it rates higher by Item vtable +0x378, which returns 0 for every WEAPON and CROSSBOW (`FUN_1408a52d0`), so never. **Observed**, not built:
-with both arms, `FUN_140334250` keeps the weapon held instead of drawing the back one; it is true when the character's location resolves to a building whose
-+0xc2 byte is 0 (indoors?). Meitou: `MedicalState.ArmWorks` (also carrying and swimming); `Fighter.Weapon` takes back or hip by the arms each tick
+else the hip one (`Fighter.NeedsBothArms`); both, the back one unless it is a crossbow, else the hip one, and [indoors](#indoors) the hip one with
+the better `indoors mod`. Meitou adds one exception for its worn unarmed weapons ([characters](../characters.md#worn-unarmed-weapons)). **Observed**, not
+built: in a melee with the left arm out the original draws the hip weapon even when the back one needs one arm only. Meitou: `MedicalState.ArmWorks` (also carrying and swimming); `Fighter.Weapon` takes back or hip by the arms each tick
 (`Fighter.SetArms` in the combat Act, a change redraws), the appearance gives the first hip and back weapons both mesh sets (`WeaponShown.Back*`, snapshot
 `BackDrawn`); the crossbow needs both arms (`CombatSystem` ranged switch) and the planner conditions read them.
 A two-arm category at the hip with one arm: **Verified** (`FUN_140345c10`, `FUN_1405cc230`, `FUN_1405c97a0`) the drawn-weapon choice never tests the hip weapon's category (only the *back* weapon of

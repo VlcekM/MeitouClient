@@ -194,19 +194,19 @@ static class Leadership
     #region War and alliances
 
     /// <summary>
-    /// Whether <paramref name="seat"/>'s player may declare war and make, answer or end alliances for its faction: a leader, the owner, or the host's
-    /// seat 0.
+    /// Whether <paramref name="seat"/>'s player may declare war, make, answer or end alliances and run the shop counters for its faction: a leader, the
+    /// owner, or the host's seat 0.
     /// </summary>
-    internal static bool LeadsDiplomacy(PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Leads(seat.MemberKey);
+    internal static bool Leads(PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Leads(seat.MemberKey);
 
     /// <summary>
     /// The refusal of the order of the character in <paramref name="slot"/> when it is an Attack Unprovoked that would declare war
-    /// (<see cref="Diplomacy.WouldProvoke"/>) given by a seat that may not (<see cref="LeadsDiplomacy"/>): it waits blocked; null otherwise. A pure read.
+    /// (<see cref="Diplomacy.WouldProvoke"/>) given by a seat that may not (<see cref="Leads"/>): it waits blocked; null otherwise. A pure read.
     /// </summary>
     internal static OrderCheck? Refusal(World world, int slot, OrderEntry order)
     {
         if (order.Row != Meitou.Data.Gameplay.Ai.TaskType.UnprovokedFocusedMeleeAttack || order.Seat == 0) return null;
-        if (world.Players.Seat(order.Seat) is not { Faction.Exists: true } seat || LeadsDiplomacy(seat)) return null;
+        if (world.Players.Seat(order.Seat) is not { Faction.Exists: true } seat || Leads(seat)) return null;
 
         return Diplomacy.WouldProvoke(world, seat.Faction, slot, order.Target) ? OrderCheck.Blocked(WarRefusal(), posted: true) : null;
     }
@@ -220,6 +220,11 @@ static class Leadership
     /// What a player who may not make, answer or end an alliance is told.
     /// </summary>
     internal static string AllianceRefusal() => Loc.Tr("Only your faction's leaders can make or end an alliance.");
+
+    /// <summary>
+    /// What a player who may not run the faction's shop counters is told.
+    /// </summary>
+    internal static string CounterRefusal() => Loc.Tr("Only your faction's leaders can run its shop counters.");
 
     #endregion
 

@@ -9194,6 +9194,9 @@ msgstr "Moi seul"
 msgid "Only your faction's leaders can make or end an alliance."
 msgstr "Seuls les chefs de votre faction peuvent conclure ou rompre une alliance."
 
+msgid "Only your faction's leaders can run its shop counters."
+msgstr "Seuls les chefs de votre faction peuvent gérer ses comptoirs de boutique."
+
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "Ouvrez la boutique pour que les visiteurs puissent acheter vos articles en stock et honorer vos ordres d'achat."
 

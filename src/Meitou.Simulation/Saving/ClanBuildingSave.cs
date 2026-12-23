@@ -244,7 +244,8 @@ static class ClanBuildingSave
 
     /// <summary>
     /// Writes a site's keys, doors, containers, parent and outpost into its state, preserving <see cref="BuildSite.ForeignTown"/> (such as
-    /// <see cref="Hand.NoTown"/>) in the <c>town</c> handle when the site is in no player outpost.
+    /// <see cref="Hand.NoTown"/>) in the <c>town</c> handle when the site is in no player outpost, and the level town a
+    /// <see cref="BuildSite.TownBuilt"/> house expands.
     /// </summary>
     static void WriteSiteState(World world, PopulationData data, BuildSite site, string clanId, FcsRecord state)
     {
@@ -254,6 +255,7 @@ static class ClanBuildingSave
                 ? kept
                 : Hand.Null;
         BuildingSave.WriteSiteKeys(state, site, clanId, Hand.Null, townHand);
+        BuildingSave.WriteTownSiteKey(world, site, state);
         BuildingSave.WriteDoors(state, site, world.Fixtures, data.Db);
 
         if (site.Parent is { } parent) state.Strings[BuildingSave.MeitouParent] = parent;
@@ -422,7 +424,8 @@ static class ClanBuildingSave
     /// <summary>
     /// The clan's buildings, in its outposts, with their machines. Preserves <see cref="BuildSite.ForeignTown"/> / <see cref="BuildSite.InNoTown"/>
     /// from the <c>town</c> handle, recovers wilderness <c>NO_TOWN</c> sites from legacy clan saves that dropped it, and detaches foreign outdoor camp
-    /// items erroneously joined to another clan's outpost (#3234).
+    /// items erroneously joined to another clan's outpost (#3234). A <see cref="BuildSite.TownBuilt"/> house takes its level town back, the nearest
+    /// one in a save written without it (#3425).
     /// </summary>
     static void RestoreSites(World world, PopulationData data, SaveClan clan, int index, Dictionary<string, int> townOf)
     {
@@ -434,7 +437,10 @@ static class ClanBuildingSave
             var state = saved.State.ToRecord(FcsRecordType.GamestateBuilding, saved.Id);
             string? parent = state.Strings.GetValueOrDefault(BuildingSave.MeitouParent) is { Length: > 0 } own ? own : null;
             var links = RestoreLinks(world, data, record, saved.Position, state, parent, index, townOf);
-            var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links);
+            int townSite = state.Bools.GetValueOrDefault(BuildingSave.TownBuiltKey) ? BuildingSave.ResolveTownSite(state, saved.Position, data) : -1;
+            var levelTown = (uint)townSite < (uint)data.Sites.Count ? data.Sites[townSite].Town : null;
+            var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links, levelTown);
+            if (site.TownBuilt) site.TownSiteIndex = townSite;
             world.Buildings.Add(site);
             if (production is not null) RestoreMachine(world, production, data, site, state, saved.Items);
         }

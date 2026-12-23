@@ -9191,6 +9191,9 @@ msgstr "自分のみ"
 msgid "Only your faction's leaders can make or end an alliance."
 msgstr "同盟を結んだり解消したりできるのは派閥のリーダーのみです。"
 
+msgid "Only your faction's leaders can run its shop counters."
+msgstr "派閥の販売カウンターを管理できるのは派閥のリーダーのみです。"
+
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "店を開くと、訪れたプレイヤーが在庫を購入したり買い注文に売却したりできます。"
 

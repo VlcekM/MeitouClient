@@ -355,6 +355,11 @@ public sealed unsafe class DebugOverlay : IDisposable
         WrapLines(text, width, s => MeasureText(s, scale), (s, w) => FitText(s, w, scale));
 
     /// <summary>
+    /// An edit box's text in lines of <paramref name="width"/>, its spaces kept (<see cref="WrapEditLines"/>).
+    /// </summary>
+    public IReadOnlyList<string> WrapEditText(string text, float width, float scale = 1) => WrapEditLines(text, width, s => MeasureText(s, scale));
+
+    /// <summary>
     /// Wraps <paramref name="text"/> into lines fitting within <paramref name="width"/> using caller-supplied measurement and fitting delegates,
     /// breaking at spaces and between CJK pieces.
     /// </summary>
@@ -382,6 +387,71 @@ public sealed unsafe class DebugOverlay : IDisposable
             result.Add(fit(line, width));
         }
         return result;
+    }
+
+    /// <summary>
+    /// An edit box's <paramref name="text"/> wrapped to <paramref name="width"/> with every character kept, so a typed space shows at once and the
+    /// caret finds its place: the spaces after a word stay at the end of its line, past the width if they must, and a word longer than the line is
+    /// cut where it is full. Joined, the lines of a paragraph are the paragraph.
+    /// </summary>
+    internal static IReadOnlyList<string> WrapEditLines(string text, float width, Func<string, float> measure)
+    {
+        var result = new List<string>();
+        foreach (string paragraph in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = "";
+            int at = 0;
+            while (at < paragraph.Length)
+            {
+                int end = paragraph.IndexOf(' ', at);
+                foreach (string piece in Pieces(paragraph[at..(end < 0 ? paragraph.Length : end)]))
+                {
+                    // Between two spaces in a row there is no word to move down.
+                    if (piece.Length == 0) continue;
+
+                    if (line.Length > 0 && measure(line + piece) > width)
+                    {
+                        result.Add(line);
+                        line = "";
+                    }
+
+                    line += piece;
+                    while (line.Length > 1 && measure(line) > width)
+                    {
+                        int full = FullAt(line, width, measure);
+                        if (full >= line.Length) break;
+
+                        result.Add(line[..full]);
+                        line = line[full..];
+                    }
+                }
+
+                if (end < 0) break;
+
+                line += ' ';
+                at = end + 1;
+            }
+
+            result.Add(line);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// How many characters of <paramref name="line"/> fit in <paramref name="width"/>, at least its first one and never half a surrogate pair.
+    /// </summary>
+    static int FullAt(string line, float width, Func<string, float> measure)
+    {
+        int fits = MyGuiText.RuneAt(line, 0).Utf16SequenceLength, over = line.Length;
+        while (fits < over - 1)
+        {
+            int middle = (fits + over) / 2;
+            if (measure(line[..middle]) <= width) fits = middle;
+            else over = middle;
+        }
+
+        return fits > 1 && fits < line.Length && char.IsLowSurrogate(line[fits]) ? fits - 1 : fits;
     }
 
     /// <summary>

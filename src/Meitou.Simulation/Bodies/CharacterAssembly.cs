@@ -299,6 +299,7 @@ sealed class CharacterAssembly(PopulationData data)
             : FighterOf(data.Db.Find(cold.RecordId), inventory, cold.Medical, cold.Race?.StringId, 0);
         fighter.Guarding = cold.Fighter?.Guarding ?? false;
         fighter.EncumbranceFactor = cold.Fighter?.EncumbranceFactor ?? 1;
+        if (cold.Fighter is { } before) fighter.KeepPlace(before);
         cold.Fighter = fighter;
 
         // A weapon already drawn follows the new kit (a weapon picked up or put away in a fight, a limb fitted): a swing with the old hold would play

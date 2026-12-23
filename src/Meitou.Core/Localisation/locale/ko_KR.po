@@ -9191,6 +9191,9 @@ msgstr "나만 보기"
 msgid "Only your faction's leaders can make or end an alliance."
 msgstr "세력 지도자만 동맹을 맺거나 종료할 수 있습니다."
 
+msgid "Only your faction's leaders can run its shop counters."
+msgstr "세력 지도자만 세력의 판매대를 운영할 수 있습니다."
+
 msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
 msgstr "상점을 열어 방문한 플레이어가 재고를 구매하고 구매 주문에 물품을 판매할 수 있게 합니다."
 

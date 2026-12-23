@@ -555,10 +555,10 @@ internal sealed class MeitouMyGuiScreens
             float padX = 6f * s, padY = 4f * s;
             float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
             float innerH = MathF.Max(1f, c.Bounds.Height - padY * 2f);
-            var lines = canvas.Renderer.WrapText(plain, innerW, px);
+            var lines = UiPainter.IsTypedCaption(c) ? canvas.Renderer.WrapEditText(plain, innerW, px) : canvas.Renderer.WrapText(plain, innerW, px);
             float step = lineH + 1f;
             bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
-            int[][]? map = focused && lines.Count > 0 ? UiPainter.MapLineIndices(plain, lines, wrap: true) : null;
+            int[][]? map = focused && lines.Count > 0 ? UiPainter.MapLineIndices(plain, lines) : null;
             float drawY = c.Bounds.Y + padY - WrappedEditScroll(c, plain, map, innerH, step);
             var wrappedOrigin = new Vector2(c.Bounds.X + padX, drawY);
 

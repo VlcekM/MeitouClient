@@ -26,7 +26,7 @@ static class Diplomacy
             return;
         }
 
-        if (LeadersOnly(world, own, other, command) is { } refusal && !Leadership.LeadsDiplomacy(seat))
+        if (LeadersOnly(world, own, other, command) is { } refusal && !Leadership.Leads(seat))
         {
             world.Post(command, refusal);
             return;

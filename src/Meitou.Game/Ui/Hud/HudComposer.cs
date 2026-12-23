@@ -816,14 +816,15 @@ internal sealed class HudComposer : IDisposable
 
     /// <summary>
     /// Measures <paramref name="text"/> in <see cref="UiMode.Meitou"/> using <see cref="MeitouUiRenderer"/>'s font cache (matching
-    /// <see cref="MeitouControlPainter"/> without requiring <see cref="UiPainter"/>).
+    /// <see cref="MeitouControlPainter"/> without requiring <see cref="UiPainter"/>). <paramref name="typed"/>: an edit box's text, wrapped with its
+    /// spaces kept (<see cref="UiPainter.IsTypedCaption"/>).
     /// </summary>
     public UiPainter.TextSize MeasureText(MyGuiResources resources, string fontName, string text, int viewportHeight, float wrapWidth,
-        float minimumTextPixels, float interfaceScale, float fontSizeSetting, float? textScale = null)
+        float minimumTextPixels, float interfaceScale, float fontSizeSetting, float? textScale = null, bool typed = false)
     {
         _renderer.FontScale = ComputeFontScale(fontSizeSetting);
         float px = ComputeMeitouFontPixels(resources, fontName, viewportHeight, interfaceScale, minimumTextPixels, textScale);
-        return MeasureAtPixels(text, wrapWidth, px);
+        return MeasureAtPixels(text, wrapWidth, px, typed);
     }
 
     /// <summary>
@@ -849,7 +850,7 @@ internal sealed class HudComposer : IDisposable
             ? UiTextLayout.ContentRect(resources, control, uiScale).Width
             : 0f;
         return MeasureText(resources, fontName, control.Caption, viewportHeight, wrap, minimumTextPixels, interfaceScale, fontSizeSetting,
-            control.TextScale).Height;
+            control.TextScale, UiPainter.IsTypedCaption(control)).Height;
     }
 
     /// <summary>
@@ -916,16 +917,16 @@ internal sealed class HudComposer : IDisposable
 
     /// <summary>
     /// Measures <paramref name="text"/> (stripping inline <c>#RRGGBB</c> tags) wrapped to <paramref name="wrapWidth"/> at pixel size
-    /// <paramref name="px"/>.
+    /// <paramref name="px"/>, an edit box's <paramref name="typed"/> text with its spaces kept.
     /// </summary>
-    UiPainter.TextSize MeasureAtPixels(string text, float wrapWidth, float px)
+    UiPainter.TextSize MeasureAtPixels(string text, float wrapWidth, float px, bool typed = false)
     {
         float lineH = _renderer.LineHeight(px);
         if (string.IsNullOrEmpty(text)) return new(0f, lineH);
 
         string plain = MeitouControlPainter.StripTags(text);
         IReadOnlyList<string> lines = wrapWidth > 1f
-            ? _renderer.WrapText(plain, wrapWidth, px)
+            ? typed ? _renderer.WrapEditText(plain, wrapWidth, px) : _renderer.WrapText(plain, wrapWidth, px)
             : plain.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
         float maxW = 0f;

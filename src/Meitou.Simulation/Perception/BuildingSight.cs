@@ -41,6 +41,9 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     public bool EnforcesCeiling(string record) => db.Find(record)?.GetBool("enforce ceiling") == true;
 
     /// <inheritdoc/>
+    public bool IsCavernous(string record) => db.Find(record)?.GetBool("cavernous") == true;
+
+    /// <inheritdoc/>
     public InteriorVolume? SiteRoom(Construction.BuildSite site) =>
         db.Find(site.Record) is { } record ? InteriorVolume.For(db, record, site.Id, site.Position, site.Rotation, _collisions) : null;
 
