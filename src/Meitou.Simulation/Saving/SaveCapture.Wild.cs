@@ -299,7 +299,7 @@ public static partial class SaveCapture
                     canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup);
             }
 
-            // Kept while the site is unloaded (the Meitou KeepWild switch): their characters as they were stored.
+            // Kept while the site is unloaded (the Meitou KeepWild switch, an occupier or a code mod's veto): their characters as they were stored.
             foreach (var k in population.KeptWildOf(site.Index))
             {
                 if (k.Faction < 0 || k.Faction >= data.Factions.Count || k.Stored.Members.Count == 0) continue;

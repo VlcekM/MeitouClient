@@ -918,17 +918,37 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Removals:** a registered system implementing `IRemovalVeto` (`Meitou.Simulation.Bodies`) is asked `Keep(World, in RemovalAsk)` before the
   engine takes a character, body or platoon out of the world for a `RemovalKind`: `CorpseDecayed` (12 game hours), `CorpseUnloaded` (in a zone
   not loaded), `PlatoonDespawned` (a platoon the population does not keep leaves the loaded world: despawned as it unloads, or thinned member by
-  member; kept, it unloads with its characters stored and a knocked-out member in the zones holds it loaded, as for a kept one) and
-  `PlatoonOrphaned` (an off-screen platoon not kept and not wanted counts towards its 60 s despawn; kept, the timer starts again); more kinds
-  may come. `RemovalAsk.Platoon` is the platoon's id (`world.Platoons.Find`) for a platoon kind, -1 otherwise, and `Character` none. True keeps
-  it this time; it is asked again when the rule would take it next. Vetoes run in system order until one keeps it: serially for the corpse kinds
-  and `PlatoonDespawned`, on any thread for `PlatoonOrphaned` (the off-screen step is parallel), so a veto is quick, thread-safe and a pure read
-  of the ask and of world state the tick has settled. A throw lets the removal go ahead; the veto is still asked for the rest of that tick, not
-  from the next, and the fault enters the state hash. A squad stored off screen takes its dead with it, unasked, as does a server operator's
-  RCON `remove`. Engine API, not in the original.
+  member; kept, it unloads with its characters stored and a knocked-out member in the zones holds it loaded, as for a kept one),
+  `PlatoonOrphaned` (an off-screen platoon not kept and not wanted counts towards its 60 s despawn; kept, the timer starts again) and
+  `WildSquadDropped` (below); more kinds may come. `RemovalAsk.Platoon` is the platoon's id (`world.Platoons.Find`) for a platoon kind, -1
+  otherwise, and `Character` none for a platoon kind. True keeps it this time; it is asked again when the rule would take it next. Vetoes run in
+  system order until one keeps it: serially for the corpse kinds, `PlatoonDespawned` and `WildSquadDropped`, on any thread for `PlatoonOrphaned` (the
+  off-screen step is parallel), so a veto is quick, thread-safe and a pure read of the ask and of world state the tick has settled. A throw lets the
+  removal go ahead; the veto is still asked for the rest of that tick, not from the next, and the fault enters the state hash. A squad stored off
+  screen takes its dead with it, unasked, as does a server operator's RCON `remove`. Engine API, not in the original.
+  A veto finds the characters of a platoon in its squad while it is in the world, in `Platoon.Stored` when stored off screen and, for a save's
+  platoon off screen (made since the load or not), in `Platoon.Saved` (`LastingIds.IdOf`, Character ids, below).
+  `WildSquadDropped` is asked when a sector's homeless squad or a nest's would leave the world unkept: with kept wild squads off, as its site unloads
+  or it walks into an unloaded sector; with them on, as its sector unloads with more squads than it keeps or it walks into an unloaded sector that is
+  full. It is asked member by member (`Character`, living or dead while in the world) until one is kept, and not for a squad nobody in lives. Kept,
+  the site keeps the squad, as it keeps a town's occupier, and makes it again where it stood when it loads, asking no more until then (but for slaves
+  whose master is dropped meanwhile). The slave squads of the site that obey it directly are kept with it, unasked; one whose master is dropped is
+  asked for itself, and so is one of slaves of slaves that its sector's unload leaves over. With kept wild squads on, that takes in the slaves of a
+  dropped master that a wild site keeps out of the world already, who have no `CharacterId`: asked once, `Character` none and `Stored` the squad,
+  whose members a veto tells by `Cold.LastingId`. A kept squad that is not intact is not charged to its nest's pool and does not lower its faction's
+  prosperity, as an intact one is not. One kept past the sector's count takes a place in it, so the next squads to leave there find it full: keep only
+  what you need. A save made while the site is unloaded holds a kept squad's living members, not its dead (as every squad a wild site keeps). After a
+  load a kept squad is a save's platoon, asked as one; as any platoon off screen it may meet an enemy, which `IOffscreenFightRule` decides, not
+  this veto.
   **Observed** by a scratch run (not in the repo) of the roaming town without kept roamers: a veto keeping nothing keeps the hashes on
   1 and 4 threads; keeping `PlatoonDespawned` stores the leaving platoons' characters; keeping both kinds stops the orphan timer, the same
   hashes and asks on 1 and 4 threads; a throwing veto is asked once and hashed.
+  `WildSquadDropped` **Verified** by `WildTests` (synthetic sectors and a nest): a Faithful unload keeps a vetoed squad (by a dead member too), with
+  its slaves unasked, and it comes back where it stood; an unload and a refile past a full sector keep one; slaves are asked for as their master is
+  dropped, slaves of slaves and those out of the world too, and stay kept; a kept nest squad not intact is not charged to its pool; a squad nobody in
+  lives, and an unload within the sector's count, ask nothing; a veto keeping nothing gives the hash without one, kept wild squads on or off; a throw
+  drops the squad, unless another veto keeps it; the same hash on 1 and 4 threads; kept squads in `KeptIds()`; saved either side of a load, it comes
+  back and is kept as a platoon, also loaded far from it, past the orphan timer (`IdOf`).
 - **Part maximum:** a registered system implementing `IPartMaxFilter` (`Meitou.Simulation.Bodies`) is asked `Max(World, in PartMaxAsk)` for each
   body part of each character at the start of its body step, before its medical tick: the tick, character, part index, its LOCATIONAL_DAMAGE id
   and `HealthPart.StoredMaxHp` (base x multiplier x scale - wear, the original's `HealthPartStatus::maxHealth` `FUN_140296c70`, **Verified**).
@@ -1401,10 +1421,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   renames, and while an NPC's platoon leaves the world and comes back, where `CharacterId` is new for every world. All mods share the one id, so
   each keys its own data by it. `world.LastingIds.Find(id)` is the character in the world now, dead or alive, else none (never given in this line of
   saves, its squad off screen, or gone for good); `world.LastingIds.KeptIds()` lists the ids of every character the game still keeps, dead or alive
-  (in the world, in a squad stored off screen, in a loaded save's record still kept), so an id a mod holds that is not among them belongs to a
-  character gone for good (killed and removed, its platoon despawned or wiped out) and its data may be dropped; it scans the world, so call it now
-  and then (after a load, once a game day), not per character per tick. `CharacterCold.LastingId` and `CharacterSnapshot.LastingId` read the id
-  without giving one (none until asked), the snapshot's for interface sources. `GetOrGive` runs on the thread that ticks the world, between ticks or
+  (in the world, in a squad stored off screen, a platoon's or an unloaded wild site's, in a loaded save's record still kept), so an id a mod
+  holds that is not among them belongs to a character gone for good (killed and removed, its platoon despawned or wiped out) and its data may be
+  dropped; it scans the world, so call it now and then (after a load, once a game day), not per character per tick. `CharacterCold.LastingId` and
+  `CharacterSnapshot.LastingId` read the id without giving one (none until asked), the snapshot's for interface sources; `world.LastingIds.IdOf`
+  reads that of a member of a save's NPC platoon, made since the load or not (`Platoon.Saved.Members`; none while it is in the world or once the
+  saved record no longer holds it), a pure read safe in any phase of the tick, a parallel one included. `GetOrGive` runs on the thread that
+  ticks the world, between ticks or
   in a serial phase; it throws in a parallel phase and during a save, from the capture until the next tick (which covers `IModSaveData.Write`),
   whether or not the character has an id, so saving never changes the world's ids or loses one. A mod therefore gives the id when it first stores
   data for a character and reads `CharacterCold.LastingId` in its `Write` (a throw there is logged and that mod's data is not written). Ids are

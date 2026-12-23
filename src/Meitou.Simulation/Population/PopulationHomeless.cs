@@ -20,7 +20,8 @@ namespace Meitou.Simulation.Population;
 /// one sector below its own share and with no town in it makes one squad. Engine choice: the loaded sectors are one island.</item>
 /// <item><b>Sectors by place</b>: a squad belongs to the sector it stands in (<see cref="Refile"/>), so one that walks out of the loaded sectors
 /// leaves the world (after a grace and away from the player, <see cref="MayRefile"/>) (kept by its new sector with <see cref="KeepWild"/>, up to that
-/// sector's count) and its old sector is refilled, while the total stays bounded.</item>
+/// sector's count; an occupier, or one a code mod's veto keeps, is kept all the same, past the count too) and its old sector is refilled, while the
+/// total stays bounded.</item>
 /// </list>
 /// </summary>
 public sealed partial class PopulationSystem
@@ -213,9 +214,10 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A homeless squad that walked into another sector is that sector's (the original files a platoon in the sector it stands in,
     /// <c>FUN_1408f6c80</c>): a loaded one takes it as it is; an unloaded one keeps it as its kept squads (the Meitou <see cref="KeepWild"/> switch),
-    /// or, Faithful, it leaves the world as the original's off-screen homeless platoons do.
+    /// or, Faithful, it leaves the world as the original's off-screen homeless platoons do. A squad that would leave is kept all the same when a code
+    /// mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>), as an occupier is.
     /// </summary>
-    void Refile(World world, int id, int from, int to)
+    internal void Refile(World world, int id, int from, int to)
     {
         _wildStates[from].Squads.Remove(id);
         var state = _wildStates[to];
@@ -233,21 +235,22 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Takes homeless squad <paramref name="id"/>, already off sector <paramref name="from"/>'s list, out of the world with its slaves there: kept
     /// by the unloaded (or unloading) sector <paramref name="to"/> while that has room (<see cref="SectorKeepsAnother"/>) or its own master remains
-    /// (<see cref="MasterRemains(World, Squad)"/>), else dropped, and with it the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
+    /// (<see cref="MasterRemains(World, Squad)"/>) or a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>), else dropped, and with it
+    /// the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
     /// </summary>
     void KeepOrDrop(World world, int id, int from, int to)
     {
         var one = new SiteState();
         one.Squads.Add(id);
 
-        // An occupier always, as the original's persistent one.
+        // An occupier always, as the original's persistent one, and one a code mod's veto keeps.
         var squad = world.Squads.Find(id);
         bool kept = squad is not null && (Occupying(squad) || KeepWild && MasterRemains(world, squad));
-        if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)))
+        if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)) && (squad is null || !VetoKeeps(world, squad)))
         {
             Drop(world, one);
-            RefileSlaves(world, id, from, to, keep: false, loaded: false);
-            if (KeepWild) DropKeptSlaves(world, id);
+            var vetoed = RefileSlaves(world, id, from, to, keep: false, loaded: false);
+            if (KeepWild) DropKeptSlaves(world, id, vetoed);
             return;
         }
 
@@ -279,6 +282,13 @@ public sealed partial class PopulationSystem
             state.Squads.Remove(id);
             KeepOrDrop(world, id, site, site);
         }
+
+        // Left for the caller to drop: a slave squad whose master went with his own before its turn came (slaves of slaves).
+        if (!world.RemovalVetoes.Active) return;
+
+        var kept = new SiteState();
+        KeepVetoed(world, state, kept);
+        KeepChosen(world, site, state, kept);
     }
 
     /// <summary>
@@ -286,7 +296,7 @@ public sealed partial class PopulationSystem
     /// where the player goes, and towns that traders stop at, do not pile them up (engine choice: the original keeps none). The one limit of
     /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>) and a save's homeless platoons in it together. Those kept
     /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, and slaves while their master remains, so a
-    /// master and his slaves are one squad whichever of them left first.
+    /// master and his slaves are one squad whichever of them left first. One a code mod's veto keeps past the limit takes a place in it.
     /// </summary>
     bool SectorKeepsAnother(World world, int sector)
     {
@@ -429,9 +439,11 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Drops the slave squads out of the world that only <see cref="KeepWild"/> keeps and whose master is <paramref name="masterId"/>, a homeless
     /// squad its full sector did not keep (<see cref="SectorKeepsAnother"/>): a wild site's kept ones and platoons, as <see cref="RefileSlaves"/>
-    /// drops those filed with it. Its other slaves in the world stay there, as they may be in view, and count as any squad when they leave.
+    /// drops those filed with it. A code mod's veto keeps one (<see cref="VetoKeeps(World, StoredSquad)"/>); those of <paramref name="vetoed"/>, kept
+    /// so as they left with him, are not asked for again. Its other slaves in the world stay there, as they may be in view, and count as any squad
+    /// when they leave.
     /// </summary>
-    void DropKeptSlaves(World world, int masterId)
+    void DropKeptSlaves(World world, int masterId, List<int>? vetoed = null)
     {
         bool Obeys(CharacterCold? c) => c is { SlaveState: 1 or 2 } && c.SlaveMaster == masterId;
         foreach (int site in _keptWild.Keys.ToArray())
@@ -441,6 +453,7 @@ public sealed partial class PopulationSystem
             {
                 var stored = kept[i].Stored;
                 if (AiSystem.Occupies(_data.Ai, stored.Package) || !stored.Members.Any(m => Obeys(m.Cold))) continue;
+                if (vetoed?.Contains(stored.SquadId) == true || VetoKeeps(world, stored)) continue;
 
                 ReleaseUniques(world, stored);
                 NoteCarriedGone(world, stored);
@@ -476,10 +489,13 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Moves, keeps or drops any slave squads in <paramref name="from"/> whose living slaves obey master <paramref name="masterId"/> alongside it.
+    /// Moves, keeps or drops any slave squads in <paramref name="from"/> whose living slaves obey master <paramref name="masterId"/> alongside it; a
+    /// slave squad that would be dropped is kept when a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>). Returns the ids of those
+    /// only a veto kept (null: none).
     /// </summary>
-    void RefileSlaves(World world, int masterId, int from, int to, bool keep, bool loaded)
+    List<int>? RefileSlaves(World world, int masterId, int from, int to, bool keep, bool loaded)
     {
+        List<int>? vetoed = null;
         foreach (int sId in _wildStates![from].Squads.ToArray())
         {
             if (world.Squads.Find(sId) is not { } slaves || !ObeysMaster(world, slaves, masterId)) continue;
@@ -495,9 +511,13 @@ public sealed partial class PopulationSystem
             SplitLeaving(world, sId);
             var one = new SiteState();
             one.Squads.Add(sId);
-            if (keep) KeepAlso(world, to, one);
+            bool byVeto = !keep && VetoKeeps(world, slaves);
+            if (byVeto) (vetoed ??= []).Add(sId);
+            if (keep || byVeto) KeepAlso(world, to, one);
             else Drop(world, one);
         }
+
+        return vetoed;
     }
 
     /// <summary>
