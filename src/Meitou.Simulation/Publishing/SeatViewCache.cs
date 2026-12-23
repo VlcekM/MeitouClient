@@ -25,6 +25,11 @@ internal sealed class SeatViewCache(World world)
         var fresh = SeatView.Of(seat, factionId, world.Players, world.Tick);
         if (world.Departures.Any && world.Players.Mode == PlayerMode.FreeClans)
             fresh = fresh with { DepartedJoined = world.Departures.JoinedCount(world.Characters, seat) };
+        if (world.Settings.Server is { } server && population is not null
+            && world.Departures.WillStayOnLeave(world, population, server, seat))
+        {
+            fresh = fresh with { CharactersStayOnLeave = true };
+        }
 
         if (!_views.TryGetValue(seat.Id, out var kept)) return _views[seat.Id] = fresh;
 

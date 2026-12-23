@@ -692,8 +692,9 @@ public static class HubProtocol
     /// Version 94 adds per-outpost ally build access (<see cref="Production.OutpostSnapshot.AllyBuildAccess"/>,
     /// <see cref="Construction.BuildingSnapshot.Town"/>, <see cref="Construction.SetTownAllyBuildAccess"/>).
     /// Version 95 adds Christmas rules and commands.
+    /// Version 96 adds <see cref="Player.SeatView.CharactersStayOnLeave"/> for the disconnect warning when characters cannot leave the world yet.
     /// </summary>
-    public const int Version = 95;
+    public const int Version = 96;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

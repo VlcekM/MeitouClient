@@ -2637,7 +2637,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             ConfirmTitle = "Return to main menu?";
             Confirmation = Player.HostsServer
                 ? "The server saves the game and stops, and the other players are disconnected."
-                : Player.Viewer.Exists ? "Unsaved progress will be lost." : "";
+                : Player.Viewer.CharactersStayOnLeave
+                ? "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+                : Player.Viewer.Exists && Player.Viewer.SeatId == 0 ? "Unsaved progress will be lost." : "";
             PendingAction = () =>
             {
                 Visible = false;
@@ -2652,7 +2654,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             ConfirmTitle = "Exit game";
             Confirmation = Player.HostsServer
                 ? "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
-                : Player.Viewer.Exists
+                : Player.Viewer.CharactersStayOnLeave
+                ? "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+                : Player.Viewer.Exists && Player.Viewer.SeatId == 0
                 ? "Are you sure you want to exit? Unsaved progress will be lost."
                 : "Are you sure you want to exit?";
             PendingAction = () =>

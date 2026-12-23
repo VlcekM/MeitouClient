@@ -11905,3 +11905,18 @@ msgstr "동맹 세력이 이 거점 안에서 건설할 수 있는지 설정합�
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "동의하기 전까지 캐릭터는 동결되어 안전하게 보호됩니다."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 나가면 월드에 남게 됩니다. 그래도 메인 메뉴로 돌아가거나 종료하시겠습니까?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 나가면 월드에 남게 됩니다. 그래도 나가시겠습니까?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 종료하면 월드에 남게 됩니다. 그래도 종료하시겠습니까?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "진행 중인 게임을 나가고 {1}에 참가하시겠습니까? 캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 나가면 월드에 남게 됩니다."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "진행 중인 게임을 나가고 {1}에 참가하시겠습니까?"

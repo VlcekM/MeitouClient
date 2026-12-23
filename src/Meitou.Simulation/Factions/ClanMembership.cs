@@ -657,13 +657,13 @@ static class ClanMembership
     /// count for a squad delegated to current members: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction,
     /// which nobody leaves alone.
     /// </summary>
-    internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false)
+    internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false, PlayerSeat? excluding = null)
     {
         if (world.Players.OfCharacter(cold) is not { } faction) return true;
 
         foreach (var seat in world.Players.Seats)
         {
-            if (seat.Faction != faction || !IsPlayed(world, seat)) continue;
+            if (seat == excluding || seat.Faction != faction || !IsPlayed(world, seat)) continue;
             if (readyOnly && seat.LoadingView is not null) continue;
             if (Commands(world, seat, cold.SquadId)) return true;
         }

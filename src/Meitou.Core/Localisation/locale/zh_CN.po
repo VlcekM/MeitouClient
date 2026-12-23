@@ -12718,3 +12718,18 @@ msgstr "控制盟友是否可在此据点内建造（放置的建筑归据点所
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "在您同意之前，您的角色将保持冻结并处于安全状态。"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "你的角色正在战斗、靠近敌人或被俘，现在离开他们会留在世界中。仍要返回主菜单或退出吗？"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "你的角色正在战斗、靠近敌人或被俘，现在离开他们会留在世界中。仍要离开吗？"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "你的角色正在战斗、靠近敌人或被俘，现在退出他们会留在世界中。仍要退出吗？"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "离开当前游戏并加入 {1}？你的角色正在战斗、靠近敌人或被俘，现在离开他们会留在世界中。"
+
+msgid "Leave the game in play to join {1}?"
+msgstr "离开当前游戏并加入 {1}？"

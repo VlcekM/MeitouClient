@@ -987,7 +987,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
     /// <summary>
     /// The end of the fight task (<c>Character::endCombatMode</c>, <c>FUN_1406659b0</c> mode 2), from any serial phase: the target, swing and
-    /// reaction dropped in both state arrays, remaining dead-time stored, then <see cref="EndFight(CharacterTable, int)"/>.
+    /// reaction dropped in both state arrays, remaining dead-time stored, then <see cref="EndFight(CharacterTable, int, long)"/>.
     /// </summary>
     internal void Disengage(World world, CharacterId id)
     {
@@ -1040,7 +1040,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             _indexedTick = -1;
         }
 
-        EndFight(table, slot);
+        EndFight(table, slot, world.Tick);
 
         static void Drop(ref CombatSlot s, int dead)
         {
@@ -1094,22 +1094,24 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// it is out of it, by a new <see cref="CombatSlot.ListEpoch"/> the fighters read (<see cref="CombatSlot.JoinedEpoch"/>); they keep their target
     /// and ask again.
     /// </summary>
-    static void EndFight(CharacterTable table, int slot, ref CombatSlot s)
+    static void EndFight(CharacterTable table, int slot, ref CombatSlot s, long tick)
     {
         var cold = table.Cold(slot)!;
         if (cold.InCombat) s.ListEpoch++;
 
         s.TaskSlot = -1;
-        EndFight(table, slot);
+        EndFight(table, slot, tick);
     }
 
     /// <summary>
     /// Ends a character's fight task: its combat flags cleared, an NPC without a mind of its own sheathes, the attack task steps to idle, and it is
     /// decided again.
     /// </summary>
-    static void EndFight(CharacterTable table, int slot)
+    static void EndFight(CharacterTable table, int slot, long tick)
     {
         var cold = table.Cold(slot)!;
+        if (cold.InCombat) cold.CombatEndedTick = tick;
+
         cold.Ordered = false;
         cold.InCombat = false;
         cold.CombatRunning = false;

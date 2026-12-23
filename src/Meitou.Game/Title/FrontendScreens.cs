@@ -716,7 +716,10 @@ sealed class FrontendScreens(PlayerInterface player)
             case "ExitGameButton":
                 player.Confirm("EXIT", player.HostsServer
                         ? "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
-                        : player.Viewer.Exists
+                        : player.Viewer.CharactersStayOnLeave
+                        ? "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. "
+                            + "Return to the main menu or quit anyway?"
+                        : player.Viewer.Exists && player.Viewer.SeatId == 0
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",

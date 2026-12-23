@@ -44,6 +44,12 @@ public sealed record SeatView
     public int DepartedJoined { get; init; }
 
     /// <summary>
+    /// Whether any of the viewer's characters would stay in the world on disconnect (in combat, on the combat logout timer, near enemies, carried
+    /// or imprisoned, with no other connected teammate covering their squad).
+    /// </summary>
+    public bool CharactersStayOnLeave { get; init; }
+
+    /// <summary>
     /// The pending invitations the seat gave or was given (<see cref="ClanInvites.Involving"/>), oldest first; made again only when they change.
     /// </summary>
     public IReadOnlyList<ClanInvite> Invites { get; init; } = [];

@@ -145,6 +145,10 @@ public static class SaveLoader
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);
 
+        // On a server no remote seat is connected at load: unload unattended human characters immediately before tick 1 so offline players' squads
+        // never wake zones or face attacks after a restart or crash.
+        if (world.Settings.Server is not null) world.Departures.DepartOnLoad(world);
+
         // The save's platoons are the world's start: the code mods' platoon observers hear only of changes from the first tick.
         world.Platoons.ForgetNotices();
         return loaded;

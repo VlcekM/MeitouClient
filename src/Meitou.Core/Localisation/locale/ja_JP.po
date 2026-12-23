@@ -11905,3 +11905,18 @@ msgstr "同盟勢力がこの拠点内で建築できるかを設定します（
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "同意するまで、あなたのキャラクターは凍結され安全な状態に保たれます。"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "キャラクターが戦闘中、敵の近く、または捕らわれているため、今離れるとワールドに残ります。それでもメインメニューに戻るか終了しますか？"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "キャラクターが戦闘中、敵の近く、または捕らわれているため、今離れるとワールドに残ります。それでも離れますか？"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "キャラクターが戦闘中、敵の近く、または捕らわれているため、今終了するとワールドに残ります。それでも終了しますか？"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "プレイ中のゲームを離れて {1} に参加しますか？キャラクターが戦闘中、敵の近く、または捕らわれているため、今離れるとワールドに残ります。"
+
+msgid "Leave the game in play to join {1}?"
+msgstr "プレイ中のゲームを離れて {1} に参加しますか？"

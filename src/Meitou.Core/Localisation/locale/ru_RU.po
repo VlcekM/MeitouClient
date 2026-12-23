@@ -11913,3 +11913,18 @@ msgstr "Определяет, могут ли союзники строить в
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "Ваши персонажи заморожены и в безопасности, пока вы не примете правила."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы уйдёте сейчас. Всё равно вернуться в главное меню или выйти?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы уйдёте сейчас. Всё равно уйти?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы выйдете сейчас. Всё равно выйти?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Покинуть текущую игру и присоединиться к {1}? Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы уйдёте сейчас."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Покинуть текущую игру и присоединиться к {1}?"

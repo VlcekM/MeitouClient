@@ -1068,6 +1068,12 @@ public sealed class CharacterCold
     }
 
     /// <summary>
+    /// The world tick when this character last left combat or was directly targeted in a fight (<see cref="long.MinValue"/>: never). Used by
+    /// <see cref="Population.OfflineDepartures"/> for the combat logout timer. Not saved, not hashed.
+    /// </summary>
+    internal long CombatEndedTick = long.MinValue;
+
+    /// <summary>
     /// The status byte <c>+0x114</c> ("ordered", docs/game/economy.md 11.6): set on an attacker by the assault booking of an ordered attack
     /// (<c>FUN_140334070</c>), cleared when its fight ends (<see cref="Combat.CombatSystem"/> <c>EndFight</c>, the stand-in for the attack task's
     /// end, <c>FUN_1405c91c0</c>); a victim with it set is not assaulted again. Also set on every member of a squad running a war assault package
@@ -3218,6 +3224,11 @@ public sealed class CharacterTable
         (_previous, _next) = (_next, _previous);
         _inTick = false;
     }
+
+    /// <summary>
+    /// Copies <paramref name="slot"/> from the next buffer to the previous buffer outside a tick (for load-time adjustments before tick 1).
+    /// </summary>
+    internal void SyncPrevious(int slot) => _previous[slot] = _next[slot];
 
     /// <summary>
     /// Adds a character; call only from the serial phases (inputs, commit, slow world) or before the first tick. The slot is the

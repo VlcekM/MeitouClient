@@ -11909,3 +11909,18 @@ msgstr "Controlla se gli alleati possono costruire dentro questo avamposto (le s
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "I tuoi personaggi restano congelati e al sicuro finché non accetti."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se esci ora. Tornare al menu principale o uscire comunque?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se te ne vai ora. Uscire comunque?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se esci ora. Uscire comunque?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Lasciare la partita in corso per unirti a {1}? I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se esci ora."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Lasciare la partita in corso per unirti a {1}?"

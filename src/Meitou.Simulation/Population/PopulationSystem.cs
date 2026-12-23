@@ -1112,7 +1112,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         bool server = world.Settings.Server is not null;
         foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
-            if (!prev[i].Alive || world.Characters.Cold(i) is not { IsPlayer: true } cold || world.Squads.IsDormant(cold.SquadId)) continue;
+            if (!prev[i].Alive || world.Characters.Cold(i) is not { IsPlayer: true, Departed: false } cold || world.Squads.IsDormant(cold.SquadId))
+                continue;
 
             _players.Add(prev[i].Position);
             if (server && world.Players.OfCharacter(cold) is { } faction) _anchors.Add(faction.Index, prev[i].Position);

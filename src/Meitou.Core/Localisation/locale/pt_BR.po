@@ -12325,3 +12325,18 @@ msgstr "Controla se aliados podem construir dentro deste posto avançado (as est
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "Seus personagens permanecem congelados e seguros até você aceitar."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "Seus personagens estão em combate, perto de inimigos ou presos e continuarão no mundo se você sair agora. Voltar ao menu principal ou sair mesmo assim?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "Seus personagens estão em combate, perto de inimigos ou presos e continuarão no mundo se você sair agora. Sair mesmo assim?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "Seus personagens estão em combate, perto de inimigos ou presos e continuarão no mundo se você sair agora. Sair mesmo assim?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Sair da partida atual para entrar em {1}? Seus personagens estão em combate, perto de inimigos ou presos e continuarão no mundo se você sair agora."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Sair da partida atual para entrar em {1}?"

@@ -387,6 +387,15 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Immediately departs unattended characters that may leave right now (<see cref="Population.OfflineDepartures.DepartImmediate"/>),
+    /// republishing the snapshot when any left so other clients stop seeing them at once.
+    /// </summary>
+    internal bool DepartOffline() =>
+        Settings.Server is { } server
+        && SystemOf<Population.PopulationSystem>() is { } pop
+        && Departures.DepartImmediate(this, pop.Data, server);
+
+    /// <summary>
     /// Notes that a remote seat's published interest (shown machines, pointer, highlight, or selected grids) changed, so a paused server republishes.
     /// </summary>
     internal void MarkSeatInterestChanged() => _seatInterestChanged = true;
