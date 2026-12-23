@@ -181,6 +181,12 @@ public sealed record BuildingBuildData
     public bool HasGunTurret { get; init; }
 
     /// <summary>
+    /// <c>meitou snap sockets</c> (Meitou only, docs/modding.md "Snap sockets"): the edges build mode joins to other buildings' by themselves; empty
+    /// for none.
+    /// </summary>
+    public IReadOnlyList<SnapSocket> SnapSockets { get; init; } = [];
+
+    /// <summary>
     /// Whether the functionality's <c>function</c> is <c>BF_RAIN_COLLECTOR</c> (26): the ghost may not stand on a building's floor
     /// (docs/game/buildings-production.md "Placement"). Read only by <see cref="From(GameRecord, GameDatabase)"/>.
     /// </summary>
@@ -264,6 +270,7 @@ public sealed record BuildingBuildData
             WallSubsections = [.. r.GetReferences("wall subsections").Select(s => s.TargetStringId)],
             SnapsTo = [.. r.GetReferences("snaps to").Select(s => s.TargetStringId)],
             HasGunTurret = r.GetReferences("gun turret").Count > 0,
+            SnapSockets = SnapSocket.Read(r.GetString("meitou snap sockets"), r.GetString("meitou snap kit")),
         };
     }
 

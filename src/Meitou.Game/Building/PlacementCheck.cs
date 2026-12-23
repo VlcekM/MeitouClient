@@ -324,6 +324,11 @@ public sealed record PlacementQuery(
     /// </summary>
     public bool Snapped { get; init; }
     /// <summary>
+    /// The ghost stands joined to another building's snap socket (<see cref="SocketSnap"/>, engine extension): like a wall piece it is judged by its
+    /// own lean, and its height is the joint's, never settled on the ground.
+    /// </summary>
+    internal bool Joined { get; init; }
+    /// <summary>
     /// The host building of the <c>is node</c> snap point this ghost snapped onto; null when not snapped to a building's node.
     /// </summary>
     public SnapHost? SnappedOn { get; init; }
@@ -879,6 +884,13 @@ public static class PlacementCheck
             bool steep = b.MaxSlope > 0 && q.On?.Normal is { } floorNormal && AngleFromUp(floorNormal) > b.MaxSlope;
             return steep || LeansOffObject(q) ? PlacementFailure.NotLevel : PlacementFailure.None;
         }
+        // A ghost joined to a snap socket must fit at the joint's exact height, and leans with the joint, not the ground (engine extension).
+        if (q.Joined)
+        {
+            bool leans = b.MaxSlope > 0 && AngleFromUp(Vector3.Transform(Vector3.UnitY, Normalised(q.Rotation))) > b.MaxSlope;
+            return leans || Margins(q) is { Down: < -MarginEpsilon } or { Up: < -MarginEpsilon } ? PlacementFailure.NotLevel : PlacementFailure.None;
+        }
+
         // The vertical margins, after the nudge the original gives the ghost each frame (Settle); a margin left below 0 fails.
         if (Settle(q) is { After: { Down: < -MarginEpsilon } or { Up: < -MarginEpsilon } }) return PlacementFailure.NotLevel;
         var bounds = q.Services.Footprint(b.Id)?.Bounds ?? (new Vector2(-4), new Vector2(4));
