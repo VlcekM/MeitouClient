@@ -1186,7 +1186,7 @@ Code: `Meitou.Simulation.Replication.ReplicaRagdolls` (`ReplicaSession.Ragdolls`
 - **The runner**: `ReplicaRagdolls.Take(current, previous, eye)` is called by the session's frame pipeline (`ReplicaSession.WithRagdolls`: the pair shown is the
   last shown frame and the newest with bones set on copies of the characters whose ragdoll runs; the snapshots themselves are never changed). It keeps a
   small shadow `World` (no systems but one `RagdollSystem`, the replica's ground and building collision, the replica's rigs and advanced-ragdoll option) with a shadow
-  character for each one that wants parts or still blends out of a ragdoll, and runs it the ticks the server made since the last frame (at most 12 times the game speed: 0.4 s). A shadow
+  character for each one that wants parts or still blends out of a ragdoll, and runs it the game time the server made since the last frame, in ticks of 1/30 s whatever the server's tick length (at most 12 times the game speed: 0.4 s). A shadow
   gets the frame's parts, position, drawn yaw, held animation layers, carried-by and `Carry` attach, animal scale, death (the tone) and swimming from the character's
   snapshot (`CharacterCold.Remote`): the limbs' dangle and a carried body's swing run here with the same rules as a single player's.
 - **A knockdown seen** starts the articulated ragdoll from where and in the animation the character stood in the frame before, with the blow's speed and bone (a

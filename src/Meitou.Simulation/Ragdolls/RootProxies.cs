@@ -309,16 +309,17 @@ sealed class RootProxies
     #region The step
 
     /// <summary>
-    /// Step 2 and 3 for every proxy: the root moves by the physics step when one is due (the same pacing as the articulated ragdolls: real time, steps
-    /// of at most <see cref="RagdollPhysics.MaxStep"/>), settles or freezes, and the character's position and water state follow it.
+    /// Step 2 and 3 for every proxy: the root moves by the physics step when one is due (the same pacing as the articulated ragdolls, in real time),
+    /// settles or freezes, and the character's position and water state follow it. A Slowshift tick is longer than the physics' longest step
+    /// (<see cref="RagdollPhysics.MaxStep"/>) and is made of several, so a body falls as fast on a loaded server.
     /// </summary>
-    public void Step(World world, IRagdollEnvironment env, float dt, float stepDt, MovingObstacles? obstacles)
+    public void Step(World world, IRagdollEnvironment env, float dt, MovingObstacles? obstacles)
     {
         Moving = 0;
         foreach (var id in _order)
             if (!_proxies[id].Frozen) Moving++;
 
-        _due = Moving > 0 ? _due + stepDt : 0;
+        _due = Moving > 0 ? _due + dt / MathF.Max(1, world.PhysicsSpeed) : 0;
         bool due = Moving > 0 && _due >= RagdollPhysics.StepOf(dt, 1) - 1e-5f;
         float step = _due;
         if (due) _due = 0;
@@ -366,7 +367,9 @@ sealed class RootProxies
         bool swims = cold.Race is { Swims: true };
         bool afloat = swims && proxy.Root.Y <= WorldWater.Height;
         proxy.Age += afloat ? dt * 0.5f : dt;
-        if (step > 0) Integrate(world, proxy, env, step, swims, obstacles);
+
+        int parts = (int)MathF.Ceiling(step / RagdollPhysics.MaxStep - 1e-3f);
+        for (int k = 0; k < parts && !proxy.Frozen; k++) Integrate(world, proxy, env, step / parts, swims, obstacles);
 
         if (!RagdollSystem.ZoneLoaded(world, proxy.Root)) Freeze(proxy, obstacles, unloaded: true);
         else if (Settled(proxy, obstacles)) Freeze(proxy, obstacles, unloaded: false);
