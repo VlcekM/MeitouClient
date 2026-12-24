@@ -5635,17 +5635,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Whether a human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town <paramref name="town"/>
-    /// (<see cref="FixtureRegistry.KeepsResidentsOut"/> for each faction a human plays).
+    /// (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>).
     /// </summary>
-    bool KeepsResidentsOut(World world, int town, string key)
-    {
-        foreach (var played in world.Players.Factions)
-        {
-            if (world.Fixtures.KeepsResidentsOut(data, town, key, played.Index)) return true;
-        }
-
-        return false;
-    }
+    bool KeepsResidentsOut(World world, int town, string key) => world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
 
     /// <summary>
     /// Whether building <paramref name="key"/> is for sale to a faction a human plays (<see cref="FixtureRegistry.SalePrice"/>).

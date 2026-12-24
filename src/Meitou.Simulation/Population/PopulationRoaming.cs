@@ -37,9 +37,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     readonly ConcurrentQueue<BuiltRoamer> _builtRoamers = new();
     /// <summary>
-    /// The registry's platoons copied for <see cref="StepRoaming"/> (a step may remove a platoon).
+    /// The registry's platoons copied for <see cref="StepPlatoons"/> (a step may remove a platoon).
     /// </summary>
-    readonly List<Platoon> _platoonBuffer = [];   // StepRoaming's copy of the registry (a step may remove a platoon)
+    readonly List<Platoon> _platoonBuffer = [];
     /// <summary>
     /// The player characters' places (XZ) for <see cref="FillPools"/>, listed once per look.
     /// </summary>
@@ -151,9 +151,33 @@ public sealed partial class PopulationSystem
     public const float StandInSpeedCap = 70;
 
     /// <summary>
-    /// The roaming step: the travelling stand-ins move on in parallel, then the registry changes in id order: arrivals, loading and unloading.
+    /// The roaming step of a single player's world: the stand-ins, then every platoon, on the check's tick.
     /// </summary>
-    void StepRoaming(World world)
+    void StepSquads(World world)
+    {
+        MoveStandIns(world);
+        StepPlatoons(world, slice: 0, slices: 1);
+    }
+
+    /// <summary>
+    /// The roaming step of a server's world, spread over the check's period (<see cref="TickPhases.ServerSquads"/>; <b>Engine</b>): the stand-ins
+    /// with the first slice, then on each slice's tick the platoons whose id falls in it, so each platoon still has one step a period.
+    /// </summary>
+    void StepSquadSlice(World world)
+    {
+        for (int slice = 0; slice < TickPhases.ServerSquadSlices; slice++)
+        {
+            if (!world.Beat(_settings.CheckEveryTicks, TickPhases.ServerSquads + slice * TickPhases.ServerSquadGap)) continue;
+
+            if (slice == 0) MoveStandIns(world);
+            StepPlatoons(world, slice, TickPhases.ServerSquadSlices);
+        }
+    }
+
+    /// <summary>
+    /// The stand-ins' part of the roaming step: the travelling ones move on in parallel, then the slaves follow their masters and the held ones step.
+    /// </summary>
+    void MoveStandIns(World world)
     {
         float dt = _settings.CheckEveryTicks * world.TickSeconds;
         _platoonBuffer.Clear();
@@ -178,6 +202,18 @@ public sealed partial class PopulationSystem
         {
             if (p.Held) StepModHold(world, p);
         }
+    }
+
+    /// <summary>
+    /// The registry's part of the roaming step, in id order, for the platoons of <paramref name="slice"/> (id modulo <paramref name="slices"/>):
+    /// arrivals, loading and unloading.
+    /// </summary>
+    void StepPlatoons(World world, int slice, int slices)
+    {
+        float dt = _settings.CheckEveryTicks * world.TickSeconds;
+        _platoonBuffer.Clear();
+        foreach (var p in world.Platoons.All)
+            if (p.Id % slices == slice) _platoonBuffer.Add(p);
 
         foreach (var p in _platoonBuffer)
         {
@@ -207,9 +243,29 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The roaming check, on every <see cref="PopulationSettings.RoamCheckTicks"/>: the pools grown and filled, the respawns, the homeless squads and
-    /// the off-screen fights.
+    /// the off-screen fights, in this order in the check's tick or, with <paramref name="spread"/> (a server), a part at a time
+    /// (<see cref="RoamPartDue"/>).
     /// </summary>
-    void CheckRoaming(World world)
+    void CheckRoaming(World world, bool check, bool spread)
+    {
+        if (RoamPartDue(world, 0, check, spread)) CheckPools(world);
+        if (HasHomeless && RoamPartDue(world, 1, check, spread)) PatrolHomeless(world);
+        if (HasHomeless && RoamPartDue(world, 2, check, spread)) RefillSectors(world);
+        if (RoamPartDue(world, 3, check, spread)) CheckCampsAndFights(world);
+    }
+
+    /// <summary>
+    /// Whether part <paramref name="part"/> of the roaming check runs now: on a server each a population check after the one before, from
+    /// <see cref="TickPhases.ServerRoamCheck"/>; else all on the population check's tick (<paramref name="check"/>).
+    /// </summary>
+    bool RoamPartDue(World world, int part, bool check, bool spread) => spread
+        ? world.Beat(_settings.RoamCheckTicks, TickPhases.ServerRoamCheck + part * _settings.CheckEveryTicks)
+        : check && world.Beat(_settings.RoamCheckTicks, TickPhases.RoamCheck);
+
+    /// <summary>
+    /// The roaming check's first part: the pools grown and filled, with the respawns and the towns' wipes between.
+    /// </summary>
+    void CheckPools(World world)
     {
         EnsurePools(world);
         GrowPools(world);
@@ -218,7 +274,13 @@ public sealed partial class PopulationSystem
         _redress.Step(world);
         CheckTownWipes(world);
         FillPools(world);
-        StepHomeless(world);
+    }
+
+    /// <summary>
+    /// The roaming check's last part: the vendors, the camps' loot, the replaced platoons and the off-screen fights.
+    /// </summary>
+    void CheckCampsAndFights(World world)
+    {
         _vendors.Step(world);
         _campLoot.Step(world);
         RemoveReplaced(world);

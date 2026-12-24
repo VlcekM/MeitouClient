@@ -440,6 +440,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             }
 
             if (!_drainAll && committed >= 1) break;
+            if (!_drainAll && RegisterAhead(world, b.Site)) break;
+
             _readyTowns.RemoveAt(i);
             CommitTown(world, b, state);
             committed++;
@@ -537,11 +539,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (check) CheckTowns(world);
         else StartWildBuilds(world);
 
-        if (spread ? world.Beat(every, TickPhases.ServerSquads) : check) StepRoaming(world);
+        if (spread) StepSquadSlice(world);
+        else if (check) StepSquads(world);
 
-        bool roamCheck = spread ? world.Beat(_settings.RoamCheckTicks, TickPhases.ServerRoamCheck)
-            : check && world.Beat(_settings.RoamCheckTicks, TickPhases.RoamCheck);
-        if (roamCheck) CheckRoaming(world);
+        CheckRoaming(world, check, spread);
 
         if (spread ? world.Beat(every, TickPhases.ServerPopulationRest) : check) FinishCheck(world);
         else if (_wars is not null) StepWarManager(world);
@@ -1296,6 +1297,18 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick)));
         }
+    }
+
+    /// <summary>
+    /// On a server, registers the fixtures of a built town that has none yet, which its spawn then finds made a tick later (<b>Engine</b>): with
+    /// the residents in one tick, a large town held the whole server up. True when it did.
+    /// </summary>
+    bool RegisterAhead(World world, int site)
+    {
+        if (world.Settings.Server is null || world.Fixtures.IsRegistered(site)) return false;
+
+        world.Fixtures.RegisterSite(world, _data, site);
+        return true;
     }
 
     /// <summary>

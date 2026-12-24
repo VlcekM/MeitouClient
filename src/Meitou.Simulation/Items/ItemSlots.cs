@@ -176,8 +176,12 @@ public sealed class ItemSlots
     {
         if (site < 0 || site >= data.Sites.Count || !_sites.Add(site)) return;
 
+        // What each building would look for in the whole world's lists, found once for the town.
         var town = data.Sites[site];
-        foreach (var b in town.Buildings) AddBuilding(world, data, site, b);
+        var slotted = _all.Select(s => BuildingOf(s.Id)!).ToHashSet(StringComparer.Ordinal);
+        var loose = world.GroundItems.All.Where(IsLoose).ToList();
+        foreach (var b in town.Buildings)
+            if (!slotted.Contains(b.Key)) AddSlots(world, data, site, b, loose);
 
         DropOrphanedSlotItems(world, data, town);
     }
@@ -283,9 +287,20 @@ public sealed class ItemSlots
     /// </summary>
     void AddBuilding(World world, PopulationData data, int site, TownBuilding b)
     {
+        if (b.ItemSlots.Count == 0 || _all.Any(s => s.Id.StartsWith(b.Key + "/item", StringComparison.Ordinal))) return;
+
+        AddSlots(world, data, site, b, world.GroundItems.All);
+    }
+
+    /// <summary>
+    /// <see cref="AddBuilding"/> for a building without slots yet; <paramref name="items"/>: the ground items its slots may take, at least every
+    /// loose one near it.
+    /// </summary>
+    void AddSlots(World world, PopulationData data, int site, TownBuilding b, IReadOnlyList<GroundItem> items)
+    {
         if (b.ItemSlots.Count == 0 || world.Fixtures.IsEmptied(b.Key)   // a bought house has none (EmptyBuilding)
-            || world.Fixtures.IsDestroyed(b)   // nor a ruin, whose interior's item groups went with it
-            || _all.Any(s => s.Id.StartsWith(b.Key + "/item", StringComparison.Ordinal))) return;
+            || world.Fixtures.IsDestroyed(b)) return;   // nor a ruin, whose interior's item groups went with it
+
         int townFaction = data.FactionOfSite(site);
         int owner = data.LevelOwnerOf(b, townFaction);
         owner = world.Fixtures.PropertyOwner(b.Key) ?? owner;
@@ -312,7 +327,7 @@ public sealed class ItemSlots
             {
                 slot.DueAt = Math.Min(due, world.GameHours + Math.Max(group.MaxRespawnHours, group.MinRespawnHours));
             }
-            else if (Lying(loose ??= LooseNear(world, b), slot, group, b) is { } found)
+            else if (Lying(loose ??= LooseNear(world, items, b), slot, group, b) is { } found)
             {
                 int claimedOwner = itemOwner >= 0 ? itemOwner : world.GroundItems.Find(found)?.OwnedBy ?? -1;
                 world.GroundItems.Claim(found, slot.Id, claimedOwner);
@@ -390,10 +405,15 @@ public sealed class ItemSlots
         building is null ? -1 : Crime.CrimeSystem.ResidentMark(world, building).Faction;
 
     /// <summary>
-    /// The loaded ground items in no slot that lie within <see cref="ClaimReach"/> in XZ of the box round <paramref name="b"/>'s slots, in the order
-    /// of <see cref="GroundItems.All"/>: every one <see cref="Lying"/> can pick for them, without a look at the whole world's items for each slot.
+    /// Whether <paramref name="g"/> is a loaded ground item in no slot.
     /// </summary>
-    static List<GroundItem> LooseNear(World world, TownBuilding b)
+    static bool IsLoose(GroundItem g) => g.Slot is null && g.Item.Saved is not null;
+
+    /// <summary>
+    /// The loose ones (<see cref="IsLoose"/>) of the ground items <paramref name="items"/> that lie within <see cref="ClaimReach"/> in XZ of the box round <paramref name="b"/>'s slots, in the order
+    /// of the list: every one <see cref="Lying"/> can pick for them, without a look at the whole world's items for each slot.
+    /// </summary>
+    static List<GroundItem> LooseNear(World world, IReadOnlyList<GroundItem> items, TownBuilding b)
     {
         var min = new Vector2(float.MaxValue);
         var max = new Vector2(float.MinValue);
@@ -407,13 +427,15 @@ public sealed class ItemSlots
         // A little past the reach, for the rounding of the box's edges.
         const float reach = ClaimReach + 1;
         var near = new List<GroundItem>();
-        foreach (var g in world.GroundItems.All)
+        for (int i = 0; i < items.Count; i++)
         {
-            if (g.Slot is not null || g.Item.Saved is null) continue;
+            var g = items[i];
+            if (!IsLoose(g)) continue;
             if (g.Position.X < min.X - reach || g.Position.X > max.X + reach) continue;
             if (g.Position.Z < min.Y - reach || g.Position.Z > max.Y + reach) continue;
 
-            near.Add(g);
+            // Asked again: a building before this one may have claimed it since the list was made.
+            if (world.GroundItems.Find(g.Id) is { Slot: null }) near.Add(g);
         }
 
         return near;

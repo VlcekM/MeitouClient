@@ -478,6 +478,24 @@ public sealed partial class PopulationSystem
     /// </summary>
     WorldShare WorldShareOf(World world)
     {
+        bool server = world.Settings.Server is not null;
+        if (server && _worldShare is { } known && known.Tick == world.Tick) return known.Share;
+
+        var share = CountWorldShare(world);
+        if (server) _worldShare = (world.Tick, share);
+        return share;
+    }
+
+    /// <summary>
+    /// The share a server's world last counted and its tick: the sites made on one tick share it (<b>Engine</b>), as with many bases several are.
+    /// </summary>
+    (long Tick, WorldShare Share)? _worldShare;
+
+    /// <summary>
+    /// <see cref="WorldShareOf"/>, counted.
+    /// </summary>
+    WorldShare CountWorldShare(World world)
+    {
         var counts = new Dictionary<(string, int), int>();
         foreach (var squad in world.Squads.All)
         {

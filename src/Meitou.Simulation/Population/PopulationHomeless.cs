@@ -81,15 +81,11 @@ public sealed partial class PopulationSystem
     /// (<see cref="Ai.PlatoonJobs.PatrolArrive"/>).
     /// </summary>
     const float PointArrive = 100;
+
     /// <summary>
-    /// The homeless step: the homeless squads patrol, then the sectors are refilled.
+    /// Whether the world has homeless squads: its wild sites and biomes are known.
     /// </summary>
-    void StepHomeless(World world)
-    {
-        if (_wildSites is null || _data.Biomes is null) return;
-        PatrolHomeless(world);
-        RefillSectors(world);
-    }
+    bool HasHomeless => _wildSites is not null && _data.Biomes is not null;
 
     /// <summary>
     /// Moves the loaded sectors' homeless squads on: each picks its next patrol point, and one that walked into another sector's zone may be filed
