@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# Local Cloudflare account cache
+/.cloudflare/cache/
+
 # User-specific files
 *.rsuser
 *.suo
