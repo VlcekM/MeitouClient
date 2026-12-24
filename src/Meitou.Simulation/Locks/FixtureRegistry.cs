@@ -566,6 +566,11 @@ public sealed partial class FixtureRegistry
     List<Fixture>? _cageList;
 
     /// <summary>
+    /// The ticks over which a server looks at every bed once (<see cref="HoldSleepers"/>).
+    /// </summary>
+    const int ServerBedTurns = 4;
+
+    /// <summary>
     /// Every bed (null: build it again).
     /// </summary>
     List<Fixture>? _bedList;
@@ -3149,14 +3154,16 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Re-places every sleeper at the bed's use node nearest where it is now, each update (<c>FUN_1405cf130</c> mode 1: the bed's position and
     /// direction markers are asked with the character's current position, <c>FUN_14054b850</c>, and written to it, <b>Verified</b>): a sleeper moved
-    /// off its node by anything else lies on the nearest one again.
+    /// off its node by anything else lies on the nearest one again. A server takes the beds in turns (<see cref="ServerBedTurns"/>).
     /// </summary>
     void HoldSleepers(World world)
     {
-        var table = world.Characters;
-        foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])
+        var beds = _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)];
+        int turns = world.Settings.Server is null ? 1 : ServerBedTurns;
+        for (int b = (int)(world.Tick % turns); b < beds.Count; b += turns)
         {
             // By index: a foreach over the read-only list would allocate an enumerator per bed each tick.
+            var f = beds[b];
             var sleepers = f.Occupants;
             for (int i = 0; i < sleepers.Count; i++)
                 HoldSleeper(world, f, sleepers[i]);
