@@ -39,7 +39,16 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     /// <inheritdoc/>
     public void Prepare(TownBuilding building)
     {
-        if (building.Resolved is { } r) _prepared[building.Key] = new Prepared(r, RoomOf(building.Key, r), LightsOf(r));
+        if (building.Resolved is not { } r) return;
+
+        var room = RoomOf(building.Key, r);
+        var lights = LightsOf(r);
+
+        // A room reads its floors when first asked for one, which adding its lamps does (SightMap.LampFloor).
+        foreach (var light in lights)
+            if (light is { Interior: true, FloorAnchor: { } at }) room?.FloorAt(at);
+
+        _prepared[building.Key] = new Prepared(r, room, lights);
     }
 
     /// <inheritdoc/>

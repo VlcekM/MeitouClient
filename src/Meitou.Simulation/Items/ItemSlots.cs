@@ -130,6 +130,10 @@ public sealed class ItemSlots
     /// </summary>
     readonly Dictionary<string, ItemPlacementGroup?> _groups = new(StringComparer.Ordinal);
     /// <summary>
+    /// The loose-item slots of the layouts asked for so far (<see cref="GroupsOf"/>).
+    /// </summary>
+    readonly Dictionary<GameRecord, List<LayoutItem>> _layoutGroups = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
     /// The ground items lying in a slot, as of <see cref="_seenRevision"/>.
     /// </summary>
     readonly HashSet<int> _lying = [];
@@ -188,8 +192,7 @@ public sealed class ItemSlots
         // What each building would look for in the whole world's lists, found once for the town.
         var town = data.Sites[site];
         var slotted = _all.Where(s => s.Site == site).Select(s => BuildingOf(s.Id)!).ToHashSet(StringComparer.Ordinal);
-        var loose = world.GroundItems.All.Where(IsLoose).ToList();
-        var near = LooseNear(world, loose, town.Buildings.SelectMany(b => b.ItemSlots).Select(s => s.Position));
+        var near = LooseNear(world, world.GroundItems.All, town.Buildings.SelectMany(b => b.ItemSlots).Select(s => s.Position));
         var residents = Crime.CrimeSystem.ResidentSquadsOf(world, town);
         foreach (var b in town.Buildings)
         {
@@ -198,22 +201,21 @@ public sealed class ItemSlots
             AddSlots(world, data, site, b, Crime.CrimeSystem.ResidentMark(world, residents.GetValueOrDefault(b.Key)).Faction, near);
         }
 
-        DropOrphanedSlotItems(world, data, town, loose);
+        DropOrphanedSlotItems(world, data, town);
     }
 
     /// <summary>
     /// Removes unclaimed saved ground items lying at an exact slot position of another interior layout of a town building (or of a ruined building's
     /// layouts): items left floating in mid-air after a building's layout changed or it was ruined before the town registered. Skips emptied
-    /// (player-bought) houses and items already claimed by an active slot. <paramref name="loose"/>: the world's loose items before the town's slots
-    /// claimed theirs.
+    /// (player-bought) houses and items already claimed by an active slot.
     /// </summary>
-    void DropOrphanedSlotItems(World world, PopulationData data, TownSite town, List<GroundItem> loose)
+    void DropOrphanedSlotItems(World world, PopulationData data, TownSite town)
     {
-        if (world.Fixtures.Saved is null || data.Layouts is null || loose.Count == 0) return;
+        if (world.Fixtures.Saved is null || data.Layouts is null) return;
 
         var zones = town.Buildings.Select(b => b.Zone).ToHashSet();
-        var unclaimed = loose
-            .Where(g => zones.Contains(WorldLayout.ZoneOf(g.Position.X, g.Position.Z)) && world.GroundItems.Find(g.Id) is { Slot: null })
+        var unclaimed = world.GroundItems.All
+            .Where(g => zones.Contains(WorldLayout.ZoneOf(g.Position.X, g.Position.Z)) && IsLoose(g))
             .ToList();
         if (unclaimed.Count == 0) return;
 
@@ -246,12 +248,22 @@ public sealed class ItemSlots
     }
 
     /// <summary>
+    /// The loose-item slots of <paramref name="layout"/> (<see cref="BuildingLayouts.ItemGroups"/>), listed once: many buildings share a layout.
+    /// </summary>
+    List<LayoutItem> GroupsOf(BuildingLayouts layouts, GameRecord layout)
+    {
+        if (!_layoutGroups.TryGetValue(layout, out var groups)) _layoutGroups[layout] = groups = [.. layouts.ItemGroups(layout)];
+
+        return groups;
+    }
+
+    /// <summary>
     /// Drops items from <paramref name="near"/> matching an item-placement slot of <paramref name="layout"/> on <paramref name="resolved"/>.
     /// </summary>
     void DropOrphansOfLayout(World world, PopulationData data, ResolvedBuilding resolved, GameRecord layout, List<GroundItem> near,
         HashSet<int> taken)
     {
-        foreach (var groupItem in data.Layouts!.ItemGroups(layout))
+        foreach (var groupItem in GroupsOf(data.Layouts!, layout))
         {
             if (Group(data.Db, groupItem.Building.StringId) is not { } group) continue;
 
@@ -466,9 +478,9 @@ public sealed class ItemSlots
         for (int i = 0; i < items.Count; i++)
         {
             var g = items[i];
-            if (!IsLoose(g)) continue;
             if (g.Position.X < min.X - reach || g.Position.X > max.X + reach) continue;
             if (g.Position.Z < min.Y - reach || g.Position.Z > max.Y + reach) continue;
+            if (!IsLoose(g)) continue;
 
             // Asked again: a building before this one may have claimed it since the list was made.
             if (world.GroundItems.Find(g.Id) is { Slot: null }) near.Add(g);

@@ -1925,9 +1925,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   redraws moved items at their new pose (re-laying a dropped item on terrain for yaw-only turns so it stays flush with the slope, or turning its
   initial laid pose by the 3D rotation delta, and updating picking and interior floor visibility). A system implementing `IGroundItemMoveObserver`
   hears `GroundItemMoved(world, in GroundItemMoved)` serially in system order after a single move or after all moves in a batch are applied
-  (fault-isolated and hashed on fault via `SerialHooks`). Cost: zero when unused (the id index stays null and no observer runs); when used, O(1)
-  lookup per moved item (index rebuilt only when items are added or removed), and a tick with a move publishes the item list again for the host to
-  diff without allocations. Engine API, not in the original.
+  (fault-isolated and hashed on fault via `SerialHooks`). Cost: zero when unused; when used, a binary search per moved item, and a tick with a
+  move publishes the item list again for the host to diff without allocations. Engine API, not in the original.
 - <a id="ground-types"></a>**Ground types:** `SystemBuildContext.Options.GroundTypes` (`Meitou.Simulation.Ground.IGroundTypes`) gives the
   ground type at a point. It reads the biome and overlay maps, with the slope layer by steepness, or the floor material of a building. The
   host's answer is safe on the simulation's thread; it is `PlainGround` without a host. `SystemBuildContext.Options` also has the host's
