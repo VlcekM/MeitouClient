@@ -490,7 +490,7 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
   default; #1008): then the animal plays its standing idles, or its lying clip at once while down, with no fall, move or technique. A prisoner loaded from a save takes its cage's clips when `FixtureRegistry.Bind` binds it,
   as one put in by `Imprison` does; before, it played the plain idle or lying clip.
 - **The cage goes** (`FUN_1402a2860`, **Verified**): the end of a dismantle clears the hold of the character in the building (`FUN_140330600` for a cage, `FUN_14032e2f0` for a bed),
-  so it stands free. Meitou: `FixtureRegistry.LetAllOut`, for any player's building that goes (#3631).
+  so it stands free. Meitou: `FixtureRegistry.LetAllOut`, for any player's building that goes (#3631); a prisoner suspended with its offline player is let go too (#3645).
 - **Leaving** (`Task_GetOutOfCage`, `FUN_1403554b0`, **Verified**): restores AI flags and pose. The task's constructor flag (`+0x80`; 1 for 207 and 256, 0 for 133, the task factory `FUN_14032ebd0` and `FUN_140335200`) is copied to the prisoner's
   `+0x1a0 -> +0xe8` (Meitou `Escaped`) only when the cage owner faction is real (`+0x1d0` clear); for a `not real` owner nothing is written. A nonzero flag also turns a slave in
   state 1 into state 2 and sets crime 0xc Escaping Prison against the cage owner (the setter refuses a `not real` or `fundamental type` 8 victim), after the hold is cleared (`FUN_140330600`), since the setter
