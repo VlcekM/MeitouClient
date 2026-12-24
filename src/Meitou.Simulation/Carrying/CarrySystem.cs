@@ -2069,7 +2069,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// A right click on one of the looter's items (or the shown character's, <see cref="LootPartner"/>): units into the open loot
     /// (<see cref="InventoryCommands.MoveInto"/>), money into the purse instead when the loot is a character of a played faction (one of the
-    /// player's own standing, <see cref="PlayerSystem.CashTaken"/>); a worn bag with contents stays.
+    /// player's own standing, <see cref="PlayerSystem.CashTaken"/>); a worn bag with contents stays. With no room in the loot the player is told, as
+    /// by <see cref="TakeLoot"/> (the original's result 2 of <c>FUN_140713d20</c>).
     /// </summary>
     void PutLoot(World world, PlayerSeat seat, PutLootItem put)
     {
@@ -2085,10 +2086,13 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
         if (owner is not null && PlayerSystem.CashTaken(world, Data, body, owner, item)) return;
-        if (owner is null
-            || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
+        if (owner is null) return;
+        if (InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
+        {
+            world.Post(seat.Faction, $"{world.ShownName(body, ShownPlace.Notice)} has no room for {item.ShownName()}.");
             return;
+        }
         Population.NpcRedress.Given(world, body);
         if (worn) Assembly?.RefreshEquipment(looter);
         if (wear) Assembly?.RefreshEquipment(body);
