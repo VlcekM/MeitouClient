@@ -617,7 +617,8 @@ sealed class SquadPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Dismiss: refused for the faction's last character, else asked first ("Dismiss character '{1}'?").
+    /// Dismiss: refused for the faction's last character, else asked first ("Dismiss character '{1}'?"). A player who can leave a shared faction is
+    /// told what a dismissal does and where leaving is (Meitou, #3655).
     /// </summary>
     internal void AskDismiss(CharacterId id)
     {
@@ -629,8 +630,16 @@ sealed class SquadPanel(PlayerInterface player)
 
         var who = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id);
         string name = who is null ? "" : player.ShownName(who, ShownPlace.Window);
-        player.Confirm("Dismiss character", Loc.Tr("Dismiss character '{1}'?", name),
-            () => player.Say(new DismissCommand(id) { Tick = player.Session.CommandTick }));
+        string question = Loc.Tr("Dismiss character '{1}'?", name);
+        bool shared = ClanLeavePanel.CanLeave(player.Session.CurrentSnapshot);
+        if (shared)
+        {
+            question += "\n\n" + Loc.Tr("The character leaves for good with everything it carries and becomes an NPC. To take your characters "
+                + "out of this faction, use Leave faction on the Clan tab instead.");
+        }
+
+        player.Confirm("Dismiss character", question,
+            () => player.Say(new DismissCommand(id) { Tick = player.Session.CommandTick }), large: shared);
     }
 
     /// <summary>

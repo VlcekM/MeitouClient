@@ -9476,6 +9476,9 @@ msgstr "---連れて行くキャラクター---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "この派閥を離脱し、新しいクランに連れて行くキャラクターを選びます。"
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "このキャラクターは所持品をすべて持ったまま完全に離脱し、NPCになります。自分のキャラクターを連れてこの勢力を離れるには、クランタブの「勢力を離れる」を使ってください。"
+
 msgid "Confirm leave"
 msgstr "離脱を確定"
 

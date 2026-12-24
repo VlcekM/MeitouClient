@@ -827,6 +827,7 @@ squad simply takes the speaker in, unless a target flag at +0x1d0 is set):
 - **Meitou, multiplayer**: the recruit joins through the talker's player (the conversation window's seat, else a played seat that controls
   the talker's squad) and into the talker's squad while it has room and that player controls it, else their active squad; a squad they may
   not control is never used, a new blank one takes the recruit instead (`DialogueSystem.RecruitSquad`). Bought animals follow the same rule.
+  A paid reply is checked once more when it is chosen, so that two players never pay for one recruit ([simulation](../simulation.md)).
 - **Before the loop**, when the active squad's count plus the recruits exceeds `max squad size` and the faction already has `max squads`
   platoons, `FUN_1407f4420` also makes one platoon of the active squad's template (disassembly `1407ff928`-`1407ff978`); the recruits
   still go through the rule above, so that platoon stays empty (**Observed**, static). Meitou: `DialogueSystem.ExtraSquadAtTheCap` (also with the faction under its head cap, as `FUN_1407ff8b0` tests; **Verified** by the decompile).

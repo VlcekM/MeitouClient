@@ -9479,6 +9479,9 @@ msgstr "---Personnages à emmener---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "Quittez cette faction et choisissez les personnages à emmener dans votre nouveau clan."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "Le personnage part pour de bon avec tout ce qu'il porte et devient un PNJ. Pour emmener vos personnages hors de cette faction, utilisez plutôt « Quitter la faction » dans l'onglet Clan."
+
 msgid "Confirm leave"
 msgstr "Confirmer le départ"
 

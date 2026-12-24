@@ -10288,6 +10288,9 @@ msgstr "---要带走的角色---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "离开此派系，并选择要带入新氏族的角色。"
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "该角色将带着身上的所有物品永久离开，并成为NPC。若要带着自己的角色离开此派系，请改用氏族标签页中的“离开帮派”。"
+
 msgid "Confirm leave"
 msgstr "确认离开"
 

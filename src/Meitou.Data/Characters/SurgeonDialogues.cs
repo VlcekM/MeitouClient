@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Dialogue;
 
 namespace Meitou.Data.Characters;
 
@@ -19,7 +20,7 @@ public sealed class SurgeonDialogues(GameDatabase db)
     /// <summary>
     /// <c>DialogConditionEnum</c> numbers the offer accepts: the player's money, the speaker recruitable.
     /// </summary>
-    public const int PlayerMoney = 2, IsRecruitable = 77;
+    public const int PlayerMoney = DialogueConditions.PlayerMoney, IsRecruitable = DialogueConditions.IsRecruitable;
 
     /// <summary>
     /// The cost of each DIALOGUE by string id (<see cref="Cost"/>); null when it offers no surgery.
