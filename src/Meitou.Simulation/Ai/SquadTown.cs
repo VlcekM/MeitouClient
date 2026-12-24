@@ -155,11 +155,11 @@ internal static class SquadTown
 
     /// <summary>
     /// The platoon's Ownerships home town (<c>+0x30</c>): the squad's site or outpost (<see cref="Blackboard.HomeTown"/>), else the nest a nest squad
-    /// was made for (its save's <c>hometown</c> is the nest, <b>Observed</b>); none without either.
+    /// was made for (its save's <c>hometown</c> is the nest, <b>Observed</b>); none without either. A squad the AI does not run has no board (null).
     /// </summary>
-    public static CampaignTown Home(World world, Squad squad, Blackboard board)
+    public static CampaignTown Home(World world, Squad squad, Blackboard? board)
     {
-        if (!board.HomeTown.IsNone) return board.HomeTown;
+        if (board?.HomeTown is { IsNone: false } home) return home;
 
         int nest = world.SystemOf<PopulationSystem>()?.NestSiteOf(squad.Id) ?? -1;
         return nest >= 0 ? CampaignTown.OfNest(nest) : CampaignTown.None;

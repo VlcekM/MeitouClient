@@ -361,7 +361,8 @@ Every event is the **victim's** faction's table about the **doer's** faction, fo
 **x = w x victim `faction importance`** (`FUN_140796020`; `Character+0x41c`, CHARACTER float read by `FUN_14062b210`; **Verified** by probe:
 all 639 merged base CHARACTER records have it, 102 are 0, 371 are 1, uniques up to 100). w = 1 when the town the victim stands in
 (status `+0x88`) is its own one (ownership object `+0x30`), 0.6 when that town's faction is `ally()` of the victim's (same faction
-included), else 0.025 (outside every town too).
+included), else 0.025 (outside every town too). The town may be a nest or a player outpost: `FUN_140796020` tests no type, and
+`FUN_1405a51e0` writes either there ([status town](carry-loot.md#the-status-town)). Meitou: `FactionDeeds.Weight`.
 
 | Deed | Where | Events |
 | --- | --- | --- |
@@ -369,7 +370,7 @@ included), else 0.025 (outside every town too).
 | bolt lands | `FUN_140439c90` via `FUN_140999d50` | as melee, thresholds 0.1; with no shooter nothing; a bolt whose flag (param 4, read as "aimed") is clear gives no kind 1 and kind 2 |
 | death | `FUN_1407a6200` (sets `+0x5bc`; called by the medical update `FUN_140652000` for bleeding out, a head or body part gone and hunger, and by the butchering) | kind 5 against the character recorded in the dead one's handle at `+0x2c0`, the last whose melee blow left it down, whatever it died of (**Verified**), and squad tag 9. Meitou: `FactionDeeds.Blow` for a killing blow (its striker), `CombatSystem.Died` for any other death |
 | caging | `Task_PutInSomething` `FUN_140358670`, after the bounty claim | kind = task `+0x7c`: 12 for the cage task, 9 (no row) for the bed (factory `FUN_14032ebd0`) against the putter's faction |
-| first aid | `FUN_140649a00`, `FUN_14064d800` | kind 8 to the medic's faction when the patient's medical `+0x161` (unconscious) or `+0x160` (a leg-collapse part down, `FUN_140649320`; **Verified**) is set; in `FUN_140649a00` only on an update whose loop filled every wound. Meitou: `Unconscious` or `Crawling`, not dead |
+| first aid | `FUN_140649a00`, `FUN_14064d800` | kind 8 to the medic's faction when the patient's medical `+0x161` (unconscious) or `+0x160` (a leg-collapse part down, `FUN_140649320`; **Verified**) is set; by `FUN_14064d800` on every update with no wound record open and the bleeding (`+0x78`) under its limit, by `FUN_140649a00` only on an update that leaves no part of the kit's kind short of full. Meitou: `Unconscious` or `Crawling`, not dead |
 | ally witness | `FUN_140854d10` | a witness that regards the suspect as friendly (vfunc `0x3f0`) and sees it wrong its own faction: slot 4, -20 (skipped when the witness platoon's `+0x210` object has `+0xa8`); for every crime code but 2, 10, 11, 14, 16; repeats on each witness pass |
 | missions | `MissionClass` vfuncs `FUN_14039f580` / `FUN_14039f660` | trust (slot 6) and a direct add (slot 4) of the mission giver's faction about the player. **Dead in 1.0.68** (**Verified**): the only maker `FUN_14039f4b0` is reached only by an uncalled thunk, so the mission list is always empty and these never apply |
 | dialogue | `FUN_140680560` | DA 4 slot 4, DA 5 slot 9, DA 13 slot 8, DA 14 slot 7, always the **speaker's** faction about the target's ([dialogue](dialogue.md#effects)) |

@@ -807,8 +807,9 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         medicCold.UseSkill(StatOf(robot), world.Tick);
         _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatOf(robot));
 
-        // An unconscious patient's faction is grateful to the medic's (engine choice: every update that bandages; the original's update fires it only
-        // when its loop got past the wounds).
+        // An unconscious patient's faction is grateful to the medic's on every update with no wound open and the bleeding under its limit
+        // (FUN_14064d800, which runs before the bandaging; its bandaging pass FUN_140649a00 fires once more only when every part of the kit's kind is
+        // full).
         Deeds?.FirstAid(world, m, p, dt);
     }
 
