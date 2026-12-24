@@ -10629,6 +10629,21 @@ msgstr "Desvincular"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Desvincule o baú da cama antes de definir um aluguel próprio."
 
+msgid "Dynamic hair fitting"
+msgstr "Ajuste dinâmico de cabelo"
+
+msgid "Vanilla Hair Culling"
+msgstr "Ocultação original de cabelo"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Ajuste dinâmico de cabelo"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "o jogo oculta toda a malha de cabelo do personagem sob quase todo chapéu; o Meitou ajusta o cabelo dentro de chapéus abertos, coroas e capuzes com um campo de distância 3D em cache, mantendo oculto sob elmos fechados (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Ajusta o cabelo de forma procedural sob chapéus abertos, coroas e capuzes em vez de ocultá-lo por completo; elmos fechados continuam ocultando o cabelo."
+
 msgid "[online]"
 msgstr "[online]"
 

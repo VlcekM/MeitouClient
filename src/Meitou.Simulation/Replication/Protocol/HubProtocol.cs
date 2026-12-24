@@ -835,8 +835,10 @@ public static class HubProtocol
     /// Version 103 adds custom chat channels, Global chat opt-out, channel actions, rosters and notices
     /// (<see cref="ChatChannel.Custom"/>, <see cref="ChatRefusal.NotInChannel"/>, <see cref="ClientMessage.ChatChannelAction"/>,
     /// <see cref="ServerMessage.ChatChannels"/>, <see cref="ServerMessage.ChatChannelNotice"/>).
+    /// Version 104 adds <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenHair"/> and
+    /// <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenHairPart"/> for dynamic hair fitting.
     /// </summary>
-    public const int Version = 103;
+    public const int Version = 104;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

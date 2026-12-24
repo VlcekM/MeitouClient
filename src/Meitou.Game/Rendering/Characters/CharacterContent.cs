@@ -214,6 +214,11 @@ internal sealed class PartMaterial
     public bool Strands;
 
     /// <summary>
+    /// A procedurally fitted hair mesh (<see cref="HairFit"/>): vertex colour W carries per-vertex interior shadowing AO beneath hats and hoods.
+    /// </summary>
+    public bool HairAo;
+
+    /// <summary>
     /// The cloth sheen of the <c>chars2</c> switch (<see cref="ClothSheen"/>): x a worn item's; a body's vest layers in x, y, z. w a worn plate's
     /// own metalness (<see cref="ArmourMetal"/>), -1 for none; a robot body's metal share (<see cref="LookMetalShine"/>). Sent in the record's
     /// <c>DiffuseChannel</c>, which only hair reads.
@@ -442,6 +447,15 @@ internal sealed class CharacterAsset
     /// </summary>
     public int PaletteCount => Rig.BoneCount * (SwayPalette ? 2 : 1);
     /// <summary>
+    /// Drawn with the hair the hat leaves in the original while <see cref="HairFit"/> fits the look's own on a worker
+    /// (<see cref="CharacterContent.HairFitDone"/>); the renderer then builds the look again with it.
+    /// </summary>
+    public bool HairPending;
+    /// <summary>
+    /// The worker's job fitting the hair of a <see cref="HairPending"/> look (null: not started); its result is false when it failed.
+    /// </summary>
+    public Task<bool>? HairTask;
+    /// <summary>
     /// How many attach slots (bone-attached parts, carried lights, the mouth) the asset uses: the length of each instance's attach matrices.
     /// </summary>
     public int AttachCount;
@@ -651,11 +665,20 @@ internal sealed class CharacterContent : IDisposable
         foreach (var mesh in _fittedMeshes.Values)
             if (mesh is not null) ReleaseMesh(mesh);
 
+        foreach (var mesh in _fittedHairMeshes.Values)
+            if (mesh is not null) ReleaseMesh(mesh);
+
         _meshes.Clear();
         _fittedMeshes.Clear();
+        _fittedHairMeshes.Clear();
         _loadedByGpu.Clear();
         _prepared.Clear();
         _fittedPrepared.Clear();
+        _fittedHairPrepared.Clear();
+        _headFrames.Clear();
+        _fetching.Clear();
+        _closeUp.Clear();
+        HairFit.ClearCaches();
         MeshBytes = 0;
         AnyBulgedAssetBuilt = false;
         Textures.Dispose();
@@ -738,6 +761,15 @@ internal sealed class CharacterContent : IDisposable
     readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit), LoadedMesh?>
         _fittedMeshes = [];
     /// <summary>
+    /// Uploaded hair meshes deformed against headgear SDFs (<see cref="HairFit"/>), keyed by hair mesh, skeleton bone count, close-up flag and
+    /// <see cref="HairFit.Spec"/> (headgear, body, quantized head origin and head morph hash).
+    /// </summary>
+    readonly Dictionary<(string Path, int Bones, bool Close, HairFit.Spec Fit), LoadedMesh?> _fittedHairMeshes = [];
+    /// <summary>
+    /// Cached <c>Head</c>-bone bind origin and head-subtree bone bitmask per body mesh file, for non-blocking render-thread readiness checks.
+    /// </summary>
+    readonly ConcurrentDictionary<string, (Vector3 Origin, ulong HeadBones)?> _headFrames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
     /// The mesh cache entries used by built assets.
     /// </summary>
     readonly Dictionary<GpuObjectMesh, LoadedMesh> _loadedByGpu = new(ReferenceEqualityComparer.Instance);
@@ -754,7 +786,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// How many mesh files are loaded (including the ones that failed), for the statistics.
     /// </summary>
-    public int MeshCount => _meshes.Count + _fittedMeshes.Count;
+    public int MeshCount => _meshes.Count + _fittedMeshes.Count + _fittedHairMeshes.Count;
     /// <summary>
     /// The render's pixels per radian (<see cref="CharacterRenderer.SetView"/>) when a mesh loads: its generated levels are placed by it and keep
     /// their distances after a resize. Until the first view: 1080 rows at the game's lens.
@@ -774,6 +806,10 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit),
         Lazy<Prepared>> _fittedPrepared = new();
+    /// <summary>
+    /// Fitted hair meshes prepared or being prepared on workers, by the key of <see cref="_fittedHairMeshes"/>.
+    /// </summary>
+    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, HairFit.Spec Fit), Lazy<Prepared>> _fittedHairPrepared = new();
 
     /// <summary>
     /// A character mesh ready to draw: its GPU mesh, first material, bounding sphere, morphs, shadow and file levels, pick boxes, and neck
@@ -871,6 +907,34 @@ internal sealed class CharacterContent : IDisposable
                     () => PrepareMesh(path, boneCount, lodScale, shadowLevels, pixelsPerRadian, limbs, close, false, partMap, worn, sway, fit)));
 
     /// <summary>
+    /// Like <see cref="Mesh"/>, for a hair mesh deformed against headgear (<see cref="HairFit"/>), cached by hair path, skeleton size, close-up
+    /// mode and <paramref name="hairFit"/> so hatless wearers keep the unmodified hair mesh.
+    /// </summary>
+    LoadedMesh? FittedHairMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, HairFit.Spec hairFit)
+    {
+        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, hairFit.WithoutMorphs());
+        if (_fittedHairMeshes.TryGetValue(key, out var cached))
+        {
+            if (cached is not null) cached.LastUsed = Environment.TickCount64;
+
+            return cached;
+        }
+        var (ready, messages) = PrepareFittedHair(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, worn, hairFit).Value;
+        _fittedHairPrepared[key] = new Lazy<Prepared>(Uploaded);
+        Messages.AddRange(messages);
+        return _fittedHairMeshes[key] = ready is null ? null : Upload(ready);
+    }
+
+    /// <summary>
+    /// The preparation of a hair mesh deformed by <paramref name="hairFit"/>, made once (any thread).
+    /// </summary>
+    Lazy<Prepared> PrepareFittedHair(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
+        HairFit.Spec hairFit) =>
+        _fittedHairPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, hairFit.WithoutMorphs()),
+                _ => new Lazy<Prepared>(
+                    () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn: worn, hairFit: hairFit)));
+
+    /// <summary>
     /// Reads a mesh file and makes its levels and index buffers (no GPU work, any thread): with its skinning weights for a skeleton of
     /// <paramref name="boneCount"/> bones (null: unskinned); its generated levels start <paramref name="lodScale"/> times farther than the rule
     /// gives. A <paramref name="close"/> mesh (the character editor's close-up) keeps only its full level: generating the others is nearly all of the
@@ -878,7 +942,8 @@ internal sealed class CharacterContent : IDisposable
     /// swing (<see cref="GearSway.BakeMesh"/>).
     /// </summary>
     static Prepared PrepareMesh(string path, int? boneCount, float lodScale, bool shadowLevels, float pixelsPerRadian, LimbHide? limbs, bool close,
-        bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null, MeshEdits? fit = null)
+        bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null, MeshEdits? fit = null,
+        HairFit.Spec? hairFit = null)
     {
         var messages = new List<string>();
         try
@@ -886,6 +951,7 @@ internal sealed class CharacterContent : IDisposable
             var mesh = OgreMeshReader.ReadFile(path);
             if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
+            HairDeformResult? hairResult = hairFit is not null ? HairFit.Apply(mesh, hairFit) : null;
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);
             var morphs = MeshMorphs.From(mesh, model, messages, Path.GetFileName(path));
             if (worn)
@@ -897,8 +963,11 @@ internal sealed class CharacterContent : IDisposable
                 MarkBody(model, limbs, partMap is null ? null : PartMapImage(partMap, messages));
             }
 
-            // Not an icon's: its colour is the mesh's own vertex colour (CharacterShaders.VertexColoured), and icons take no skin.
-            if (!icon) MarkCurvatureCached(path, model);
+            // Fitted hair writes interior shadowing AO into colour W and skips skin curvature/thickness raycasts (hair never reads them).
+            if (hairResult is { } hr)
+                MarkHairAo(mesh, model, hr);
+            else if (!icon)
+                MarkCurvatureCached(path, model);
             foreach (var w in model.Warnings) messages.Add($"{Path.GetFileName(path)}: {w}");
             var centre = mesh.Bounds is { } b ? (b.Min + b.Max) / 2 : model.Center;
             float radius = mesh.Bounds is { } bb ? bb.Radius : model.Radius, fileRadius = radius;
@@ -908,8 +977,9 @@ internal sealed class CharacterContent : IDisposable
             radius = Math.Min(radius, Math.Max(model.Radius, 1));
 
             // Hair and beards (HairLodScale) are alpha-tested cards: a collapse merges cards and strands go while the surface hardly moves, so the
-            // deviation underrates it.
-            var levels = close ? [FullLevel(mesh)] : GeneratedLevels(path, mesh, model, radius, pixelsPerRadian * lodScale, LodSettings);
+            // deviation underrates it. Fitted hair builds reduced levels in memory without writing per-morph files to LodRoot.
+            var levels = close ? [FullLevel(mesh)]
+                : GeneratedLevels(path, mesh, model, radius, pixelsPerRadian * lodScale, LodSettings, cacheOnDisk: hairFit is null);
 
             // Shadow-only levels (the body, which has no cut-outs): built without the texture guard, whose refusals stop the body at about 1300
             // triangles, so a crowd's shadows can be coarser than its picture; never picked by the picture (distance infinity), the depth pass
@@ -1037,7 +1107,24 @@ internal sealed class CharacterContent : IDisposable
 
         _lastMeshTrim = now;
         long idle = Textures.Guard?.Pressure == true ? 5000 : 60000;
-        foreach (var (key, mesh) in _meshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
+        TrimMeshCache(_meshes, _prepared, now, idle, key =>
+        {
+            if (key.Bones != IconBones) return;
+            _iconFetches.Remove(key.Path);
+            _iconReads.Clear();
+        });
+        TrimMeshCache(_fittedMeshes, _fittedPrepared, now, idle);
+        TrimMeshCache(_fittedHairMeshes, _fittedHairPrepared, now, idle);
+    }
+
+    /// <summary>
+    /// Retires meshes in <paramref name="meshes"/> whose owning parts have all been collected and that have been idle for at least
+    /// <paramref name="idle"/> milliseconds.
+    /// </summary>
+    void TrimMeshCache<TKey>(Dictionary<TKey, LoadedMesh?> meshes, ConcurrentDictionary<TKey, Lazy<Prepared>> prepared, long now, long idle,
+        Action<TKey>? onEvict = null) where TKey : notnull
+    {
+        foreach (var (key, mesh) in meshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
         {
             if (mesh is null) continue;
 
@@ -1045,29 +1132,10 @@ internal sealed class CharacterContent : IDisposable
             if (mesh.Owners.Count > 0) mesh.LastUsed = now;
             if (now - mesh.LastUsed < idle) continue;
 
-            _meshes.Remove(key);
+            meshes.Remove(key);
             _loadedByGpu.Remove(mesh.Gpu);
-            _prepared.TryRemove(key, out _);
-            if (key.Bones == IconBones)
-            {
-                _iconFetches.Remove(key.Path);
-                _iconReads.Clear();
-            }
-
-            ReleaseMesh(mesh);
-        }
-
-        foreach (var (key, mesh) in _fittedMeshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
-        {
-            if (mesh is null) continue;
-
-            mesh.Owners.RemoveAll(owner => !owner.TryGetTarget(out _));
-            if (mesh.Owners.Count > 0) mesh.LastUsed = now;
-            if (now - mesh.LastUsed < idle) continue;
-
-            _fittedMeshes.Remove(key);
-            _loadedByGpu.Remove(mesh.Gpu);
-            _fittedPrepared.TryRemove(key, out _);
+            prepared.TryRemove(key, out _);
+            onEvict?.Invoke(key);
             ReleaseMesh(mesh);
         }
     }
@@ -1123,9 +1191,10 @@ internal sealed class CharacterContent : IDisposable
     #region Fetching on workers
 
     /// <summary>
-    /// The appearances being prepared on workers for <see cref="Fetched"/>, kept until <see cref="Build"/> takes them.
+    /// The appearances being prepared on workers for <see cref="Fetched"/> with the <see cref="HairFit.Version"/> captured when started, kept until
+    /// <see cref="Build"/> takes them or <see cref="InvalidateHairFit"/> drops stale hatted entries.
     /// </summary>
-    readonly Dictionary<CharacterAppearance, Task> _fetching = [];
+    readonly Dictionary<CharacterAppearance, (Task Task, int HairFitVersion)> _fetching = [];
     /// <summary>
     /// How many preparations are running on workers (incremented on the render thread, decremented by the worker).
     /// </summary>
@@ -1134,6 +1203,14 @@ internal sealed class CharacterContent : IDisposable
     /// How many appearances are prepared on workers at once (the workers are shared with the objects and the foliage).
     /// </summary>
     const int FetchLimit = 6;
+    /// <summary>
+    /// How many looks are having their hair fitted on workers (incremented on the render thread, decremented by the worker).
+    /// </summary>
+    int _hairFitsRunning;
+    /// <summary>
+    /// How many looks have their hair fitted at once: a third of the workers, so a crowd in hats leaves the rest to what is not drawn at all yet.
+    /// </summary>
+    static readonly int HairFitLimit = Math.Max(1, BackgroundWork.Threads / 3);
     /// <summary>
     /// Looks to build as close-ups (<see cref="PrepareMesh"/>: their meshes without generated levels), from <see cref="Prefetch"/> until
     /// <see cref="Build"/>.
@@ -1151,19 +1228,37 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Whether <see cref="Build"/> will find the appearance's skeleton read and its meshes prepared, so that it only uploads. The first call starts
     /// that on a worker (at most <see cref="FetchLimit"/> ordinary requests at once) and the answer is false until it is done. Essential scene actors
-    /// can bypass that cap and use the urgent queue. Render thread.
+    /// can bypass that cap and use the urgent queue. Hair still to be fitted under a hat (<see cref="CharacterAsset.HairPending"/>) is waited for
+    /// only <paramref name="withHair"/> or for a close-up. Render thread.
     /// </summary>
-    public bool Fetched(CharacterAppearance c, bool urgent = false)
+    public bool Fetched(CharacterAppearance c, bool urgent = false, bool withHair = false)
     {
-        if (_fetching.TryGetValue(c, out var task)) return task.IsCompleted;
+        if (_fetching.TryGetValue(c, out var fetch))
+        {
+            if (fetch.HairFitVersion == HairFit.Version) return fetch.Task.IsCompleted;
+            _fetching.Remove(c);
+        }
         if (!urgent && Volatile.Read(ref _fetchesRunning) >= FetchLimit) return false;
 
         // Every mesh prepared already (a look that only lost a limb or its head, or changed what it carries): built at once, so the character is not
         // left undrawn a frame.
-        if (AllPrepared(c, _closeUp.Contains(c))) return true;
-        if (Start(c, urgent, _closeUp.Contains(c)) is not { } started) return true;   // no body mesh: Build reports it
-        _fetching[c] = started;
+        bool closeUp = _closeUp.Contains(c);
+        if (AllPrepared(c, closeUp, withHair || closeUp)) return true;
+        int hairFitVersion = HairFit.Version;
+        if (Start(c, urgent, closeUp, withHair || closeUp) is not { } started) return true;   // no body mesh: Build reports it
+        _fetching[c] = (started, hairFitVersion);
         return false;
+    }
+
+    /// <summary>
+    /// Drops in-flight or completed fetches for hatted characters when <see cref="HairFit.Enabled"/> toggles so stale pre-toggle fetches never reach
+    /// <see cref="Build"/> on the render thread.
+    /// </summary>
+    internal void InvalidateHairFit()
+    {
+        if (_fetching.Count == 0) return;
+
+        foreach (var look in _fetching.Keys.Where(HairFit.IsCandidate).ToArray()) _fetching.Remove(look);
     }
 
     /// <summary>
@@ -1172,7 +1267,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public void Warm(CharacterAppearance c, bool urgent, bool close)
     {
-        if (!AllPrepared(c, close)) Start(c, urgent, close);
+        if (!AllPrepared(c, close, withHair: close)) Start(c, urgent, close, withHair: close);
     }
 
     /// <summary>
@@ -1191,16 +1286,21 @@ internal sealed class CharacterContent : IDisposable
     public void ReleaseCloseUps()
     {
         _closeUp.Clear();
-        foreach (var (key, lazy) in _prepared)
-        {
-            if (key.Close && key.Bones != IconBones && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
-                _prepared.TryRemove(key, out _);
-        }
+        ReleaseCloseUpCache(_prepared, static key => key.Close && key.Bones != IconBones);
+        ReleaseCloseUpCache(_fittedPrepared, static key => key.Close);
+        ReleaseCloseUpCache(_fittedHairPrepared, static key => key.Close);
+        HairFit.ClearMorphedHeads();
+    }
 
-        foreach (var (key, lazy) in _fittedPrepared)
+    /// <summary>
+    /// Drops non-uploaded prepared close-up entries matching <paramref name="shouldDrop"/> from <paramref name="prepared"/>.
+    /// </summary>
+    static void ReleaseCloseUpCache<TKey>(ConcurrentDictionary<TKey, Lazy<Prepared>> prepared, Func<TKey, bool> shouldDrop) where TKey : notnull
+    {
+        foreach (var (key, lazy) in prepared)
         {
-            if (key.Close && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
-                _fittedPrepared.TryRemove(key, out _);
+            if (shouldDrop(key) && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
+                prepared.TryRemove(key, out _);
         }
     }
 
@@ -1244,11 +1344,51 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already. Bulges are evaluated on the GPU over the shared
-    /// base meshes, so changing bulges never waits on mesh preparation.
+    /// Whether <paramref name="c"/>'s body and part meshes are all prepared or uploaded already, with the fitted hair mesh too when
+    /// <paramref name="withHair"/> (else the hair drawn until it is fitted). Bulges are evaluated on the GPU over the shared base meshes, so changing
+    /// bulges never waits on mesh preparation.
     /// </summary>
-    bool AllPrepared(CharacterAppearance c, bool close) =>
-        FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+    bool AllPrepared(CharacterAppearance c, bool close, bool withHair)
+    {
+        if (FindMesh(c.BodyMesh) is not { } body || !IsPrepared(body, close)) return false;
+        if (!HairReady(c, body, close, out var hairDecision) && withHair) return false;
+
+        foreach (var p in c.Parts)
+        {
+            if (hairDecision.Fit is not null && p.Record == c.Hair) continue;
+            if (!IsPartPrepared(c, p, close)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether nothing is left to work out for <paramref name="c"/>'s hair under its hat: its <paramref name="decision"/> is known and the hair mesh
+    /// it fits, if any, prepared. False gives the original's hair (shown as it is, or hidden by the hat), to draw meanwhile. Never waits; any thread.
+    /// </summary>
+    bool HairReady(CharacterAppearance c, string bodyPath, bool close, out HairFit.Decision decision)
+    {
+        var original = new HairFit.Decision(null, c.Hair, null);
+        decision = original;
+        if (!HairFit.AppliesTo(c)) return true;
+        if (!_headFrames.TryGetValue(bodyPath, out var frame)) return false;
+        if (frame is not { } f) return true;
+
+        if (HairFit.TryPeekDecision(c, f.Origin, f.HeadBones, bodyPath, FindMesh, out decision))
+        {
+            if (decision.Fit is not { } fit || FittedPart(c, decision) is not { } part) return true;
+            if (FindMesh(part.Mesh) is not { } path || IsFittedHairPrepared(path, close, fit)) return true;
+        }
+
+        decision = original;
+        return false;
+    }
+
+    /// <summary>
+    /// The hair part <paramref name="decision"/> fits: the one the hat hid, else the look's own (null: it has none).
+    /// </summary>
+    static CharacterPart? FittedPart(CharacterAppearance c, HairFit.Decision decision) =>
+        decision.RestoredPart ?? c.Parts.FirstOrDefault(p => p.Record == c.Hair);
 
     /// <summary>
     /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
@@ -1281,14 +1421,31 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Starts preparing <paramref name="c"/>'s skeleton and meshes on a worker; null when it has no body mesh.
+    /// Whether a fitted hair mesh has been prepared (for any skeleton), as a close-up or with its levels.
     /// </summary>
-    Task? Start(CharacterAppearance c, bool urgent, bool close)
+    bool IsFittedHairPrepared(string path, bool close, HairFit.Spec fit)
+    {
+        string key = path.ToLowerInvariant();
+        foreach (var (k, lazy) in _fittedHairPrepared) if (k.Path == key && k.Close == close && k.Fit == fit && lazy.IsValueCreated) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Records <paramref name="rig"/>'s head frame under <paramref name="bodyPath"/> for render-thread readiness queries.
+    /// </summary>
+    void RecordHeadFrame(string bodyPath, SkeletonRig rig) =>
+        _headFrames.TryAdd(bodyPath, HairFit.TryHeadFrame(rig, out var origin, out ulong bones) ? (origin, bones) : null);
+
+    /// <summary>
+    /// Starts preparing <paramref name="c"/>'s skeleton and meshes on a worker; null when it has no body mesh. Hair still to be fitted under a hat is
+    /// done here only <paramref name="withHair"/>; any other look is drawn first and has it fitted after (<see cref="HairFitDone"/>).
+    /// </summary>
+    Task? Start(CharacterAppearance c, bool urgent, bool close, bool withHair)
     {
         var bodyPath = FindMesh(c.BodyMesh);
         if (bodyPath is null) return null;
         var partMap = PartMapPath(c);
-        var parts = c.Parts.Select(p => (Path: FindMesh(p.Mesh), Shared: p.Mode == AttachMode.SharedSkeleton, Scale: PartLodScale(c,
+        var parts = c.Parts.Select(p => (Part: p, Path: FindMesh(p.Mesh), Shared: p.Mode == AttachMode.SharedSkeleton, Scale: PartLodScale(c,
             p), Pack: PackSways(c, p), Fit: ArmourClipFix.ForPart(c, p, FindMesh, partMap, ArmBones))).Where(p => p.Path is not null).ToList();
         float pixels = LodPixelsPerRadian;
         Interlocked.Increment(ref _fetchesRunning);
@@ -1297,10 +1454,17 @@ internal sealed class CharacterContent : IDisposable
             try
             {
                 if (BodySkeletonName(bodyPath) is not { } name || Rig(name) is not { } rig) return true;
+                RecordHeadFrame(bodyPath, rig);
                 var limbs = LimbHideOf(c, rig);
+                HairFit.Decision hairDecision;
+                if (withHair) hairDecision = HairFit.Resolve(c, rig, bodyPath, FindMesh);
+                else HairReady(c, bodyPath, close, out hairDecision);
+
                 _ = Prepare(bodyPath, rig.BoneCount, 1, true, pixels, limbs, close, partMap: partMap).Value;
-                foreach (var (path, shared, scale, pack, armourFit) in parts)
+                foreach (var (part, path, shared, scale, pack, armourFit) in parts)
                 {
+                    if (hairDecision.Fit is not null && part.Record == c.Hair) continue;
+
                     var sway = pack ? PackBake(rig) : null;
                     var fit = armourFit is not null ? new MeshEdits(armourFit) : null;
                     _ = (fit is not null
@@ -1308,6 +1472,8 @@ internal sealed class CharacterContent : IDisposable
                         : Prepare(path!, shared ? rig.BoneCount : null, scale, false, pixels, shared ? limbs : null, close, worn: shared,
                             sway: sway)).Value;
                 }
+
+                if (withHair) PrepareHair(c, rig, hairDecision, limbs, pixels, close);
             }
             catch (Exception)
             {
@@ -1321,6 +1487,52 @@ internal sealed class CharacterContent : IDisposable
             return true;
         }
         return urgent ? BackgroundWork.RunUrgent(Fetch) : BackgroundWork.Run(Fetch);
+    }
+
+    /// <summary>
+    /// Prepares the hair mesh <paramref name="decision"/> fits under the look's hat, if any (any thread).
+    /// </summary>
+    void PrepareHair(CharacterAppearance c, SkeletonRig rig, HairFit.Decision decision, LimbHide? limbs, float pixels, bool close)
+    {
+        if (decision.Fit is not { } fit || FittedPart(c, decision) is not { } part || FindMesh(part.Mesh) is not { } path) return;
+
+        bool shared = part.Mode == AttachMode.SharedSkeleton;
+        _ = PrepareFittedHair(path, shared ? rig.BoneCount : null, PartLodScale(c, part), pixels, shared ? limbs : null, close, shared, fit).Value;
+    }
+
+    /// <summary>
+    /// Whether the hair of a <see cref="CharacterAsset.HairPending"/> look has been fitted, so that it can be built again with it. The first call
+    /// starts that on a worker (at most <see cref="HairFitLimit"/> looks at once) and the answer is false until it is done. Render thread.
+    /// </summary>
+    public bool HairFitDone(CharacterAsset asset)
+    {
+        if (asset.HairTask is { } task) return task.IsCompleted;
+        if (Volatile.Read(ref _hairFitsRunning) >= HairFitLimit) return false;
+
+        var c = asset.Appearance;
+        var rig = asset.Rig;
+        float pixels = LodPixelsPerRadian;
+        Interlocked.Increment(ref _hairFitsRunning);
+        asset.HairTask = BackgroundWork.Run(() =>
+        {
+            try
+            {
+                if (FindMesh(c.BodyMesh) is not { } bodyPath) return false;
+
+                PrepareHair(c, rig, HairFit.Resolve(c, rig, bodyPath, FindMesh), LimbHideOf(c, rig), pixels, close: false);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"characters hair not fitted under a hat: {e.Message}");
+                return false;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _hairFitsRunning);
+            }
+        });
+        return false;
     }
 
     #endregion
@@ -1578,6 +1790,25 @@ internal sealed class CharacterContent : IDisposable
         0x008080 => 0x200,
         _ => 0,
     };
+
+    /// <summary>
+    /// Writes per-vertex interior shadowing AO from <paramref name="result"/> into vertex colour W on <paramref name="model"/>'s parts (1.0 when
+    /// untouched).
+    /// </summary>
+    static void MarkHairAo(OgreMesh mesh, Model model, HairDeformResult result)
+    {
+        foreach (var part in model.Parts)
+        {
+            var sub = part.SubMeshIndex < mesh.SubMeshes.Count ? mesh.SubMeshes[part.SubMeshIndex] : null;
+            var vd = sub is null ? null : sub.UseSharedVertices ? mesh.SharedVertexData : sub.VertexData;
+            float[]? ao = vd is not null && result.AoByBlock is not null && result.AoByBlock.TryGetValue(vd, out var arr)
+                && arr.Length == part.Vertices.Length
+                ? arr
+                : null;
+            var v = part.Vertices;
+            for (int i = 0; i < v.Length; i++) v[i].Colour.W = ao is not null ? ao[i] : 1f;
+        }
+    }
 
     /// <summary>
     /// Writes each vertex's curvature (1 / radius, world units) into its colour's Z, for the Meitou skin (docs/character-renderer.md "Skin"): over
@@ -1933,11 +2164,11 @@ internal sealed class CharacterContent : IDisposable
     /// its detail as long as it would show.
     /// </summary>
     static List<MeshLodLevel> GeneratedLevels(string path, OgreMesh mesh, Model model, float radius, float pixelsPerRadian,
-        FoliageLodBuilder.Settings settings)
+        FoliageLodBuilder.Settings settings, bool cacheOnDisk = true)
     {
         var levels = new List<MeshLodLevel> { FullLevel(mesh) };
         var parts = model.Parts.Where(p => p.Indices.Length > 0).ToList();
-        if (parts.Count == 0 || BuildLevels(path, model, parts, radius, settings) is not { } set) return levels;
+        if (parts.Count == 0 || BuildLevels(path, model, parts, radius, settings, cacheOnDisk) is not { } set) return levels;
         var distances = ObjectLodGen.Distances(set, ObjectLodGen.TriangleExtent(parts), radius, pixelsPerRadian);
         for (int k = 1; k < set.Levels; k++)
         {
@@ -1952,9 +2183,10 @@ internal sealed class CharacterContent : IDisposable
     /// <see cref="FoliageLodBuilder.Build(Model, float, FoliageLodBuilder.Settings)"/> through <see cref="LodRoot"/>, keyed by all the build reads:
     /// the parts' vertices and indices, the radius and the settings (a mesh read for another bone count or limb marking has an entry of its own).
     /// </summary>
-    static FoliageLodSet? BuildLevels(string path, Model model, List<ModelPart> parts, float radius, FoliageLodBuilder.Settings settings)
+    static FoliageLodSet? BuildLevels(string path, Model model, List<ModelPart> parts, float radius, FoliageLodBuilder.Settings settings,
+        bool cacheOnDisk = true)
     {
-        if (Data.World.LoadCaches.Disabled) return FoliageLodBuilder.Build(model, radius, settings);
+        if (!cacheOnDisk || Data.World.LoadCaches.Disabled) return FoliageLodBuilder.Build(model, radius, settings);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var part in parts)
         {
@@ -1982,9 +2214,10 @@ internal sealed class CharacterContent : IDisposable
     #region Assets
 
     /// <summary>
-    /// Assembles the asset for <paramref name="c"/>; null when its body mesh or skeleton cannot be found.
+    /// Assembles the asset for <paramref name="c"/>; null when its body mesh or skeleton cannot be found. Hair not fitted under its hat yet is fitted
+    /// here when <paramref name="waitForHair"/> or for a close-up, else left for later (<see cref="CharacterAsset.HairPending"/>).
     /// </summary>
-    public CharacterAsset? Build(CharacterAppearance c)
+    public CharacterAsset? Build(CharacterAppearance c, bool waitForHair)
     {
         _fetching.Remove(c);
         bool close = _closeUp.Remove(c);
@@ -1996,6 +2229,10 @@ internal sealed class CharacterContent : IDisposable
         }
 
         if (BodyRig(c, bodyPath) is not { } rig) return null;
+        RecordHeadFrame(bodyPath, rig);
+        bool hairPending = !HairReady(c, bodyPath, close, out var hairDecision) && !waitForHair && !close;
+        if (!hairPending) hairDecision = HairFit.Resolve(c, rig, bodyPath, FindMesh);
+
         var body = Mesh(bodyPath, rig.BoneCount, shadowLevels: true, limbs: LimbHideOf(c, rig), close: close, partMap: PartMapPath(c));
         if (body is null) return null;
 
@@ -2008,6 +2245,7 @@ internal sealed class CharacterContent : IDisposable
             Animal = c.Animal is not null,
             PlacedBulges = placedBulges,
             ActiveBulges = placedBulges,
+            HairPending = hairPending,
         };
         if (asset.Animal)
         {
@@ -2023,9 +2261,9 @@ internal sealed class CharacterContent : IDisposable
         asset.FeetLift = CharacterShape.FeetLiftOf(c.Parts);
         asset.HeadBone = rig.Handle("Bip01 Head") ?? -1;
         AddMorph(asset, c, body, bodyPath);
-        AddBody(asset, c, body, bodyPath);
+        AddBody(asset, c, body, bodyPath, hairDecision.EffectiveHair);
         AddNeckCap(asset, c, body, bodyPath, rig);
-        AddItemParts(asset, c, rig, close);
+        AddItemParts(asset, c, rig, close, hairDecision);
         if (placedBulges is not null) ExpandBulgedBounds(asset, placedBulges);
         HangSways(asset, rig);
         AddSwayColliders(asset, rig);
@@ -2102,14 +2340,14 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// The body's part: on the shared skeleton, in the body material, with its pick boxes and its shadow and file levels.
     /// </summary>
-    void AddBody(CharacterAsset asset, CharacterAppearance c, LoadedMesh body, string bodyPath)
+    void AddBody(CharacterAsset asset, CharacterAppearance c, LoadedMesh body, string bodyPath, GameRecord? effectiveHair)
     {
         asset.Parts.Add(new AssetPart
         {
             Label = $"body {Path.GetFileName(bodyPath)}",
             Mesh = body.Gpu,
             Shared = true,
-            Material = BodyMaterial(c),
+            Material = BodyMaterial(c, effectiveHair),
             BoundsCentre = body.Centre,
             BoundsRadius = body.Radius,
             PickBoxes = body.PickBoxes ?? [],
@@ -2142,48 +2380,70 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// The worn and attached items' parts in the look's order; a part whose mesh is missing or has no parts is left out.
+    /// The worn and attached items' parts in the look's order (plus any hat-hidden hair restored by <see cref="HairFit"/>); a part whose mesh is
+    /// missing or has no parts is left out.
     /// </summary>
-    void AddItemParts(CharacterAsset asset, CharacterAppearance c, SkeletonRig rig, bool close)
+    void AddItemParts(CharacterAsset asset, CharacterAppearance c, SkeletonRig rig, bool close, HairFit.Decision hairDecision)
     {
         var partLimbs = LimbHideOf(c, rig);
         foreach (var part in c.Parts)
-        {
-            var path = FindMesh(part.Mesh);
-            if (path is null) continue;
-            bool shared = part.Mode == AttachMode.SharedSkeleton;
-            var limbs = shared ? partLimbs : null;
+            AddItemPart(asset, c, rig, partLimbs, part, close, hairDecision.Fit is { } hf && part.Record == c.Hair ? hf : null);
 
-            // An animal's fur is a shell over the whole body (5.5k triangles on the bonedog, more than its body), not a few hair cards: it takes the
-            // rule's own distances.
+        if (hairDecision.RestoredPart is { } restored && hairDecision.Fit is { } restoredFit)
+            AddItemPart(asset, c, rig, partLimbs, restored, close, restoredFit);
+    }
+
+    /// <summary>
+    /// Adds one worn or attached item part to <paramref name="asset"/>, using a fitted hair or armour mesh when applicable.
+    /// </summary>
+    void AddItemPart(CharacterAsset asset, CharacterAppearance c, SkeletonRig rig, LimbHide? partLimbs, CharacterPart part, bool close,
+        HairFit.Spec? hairFit)
+    {
+        var path = FindMesh(part.Mesh);
+        if (path is null) return;
+        bool shared = part.Mode == AttachMode.SharedSkeleton;
+        var limbs = shared ? partLimbs : null;
+
+        // An animal's fur is a shell over the whole body (5.5k triangles on the bonedog, more than its body), not a few hair cards: it takes the
+        // rule's own distances.
+        LoadedMesh? loaded;
+        if (hairFit is not null)
+        {
+            loaded = FittedHairMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, hairFit);
+        }
+        else
+        {
             var sway = PackSways(c, part) ? PackBake(rig) : null;
             var armourFit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones);
             var fit = armourFit is not null ? new MeshEdits(armourFit) : null;
-            var loaded = fit is not null
+            loaded = fit is not null
                 ? FittedMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, sway, fit)
                 : Mesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs: limbs, close: close, worn: shared, sway: sway);
-            if (loaded is null || loaded.Gpu.Parts.Count == 0) continue;
-            var ap = new AssetPart
-            {
-                Label = $"{part.Record.Type} '{part.Record.Name}' .{part.Field}",
-                Mesh = loaded.Gpu,
-                Shared = shared,
-                Material = Surfaced(MarkGear(MarkScabbard(ItemMaterial(c, part, path, loaded), part), c, part, loaded), c, part, path),
-                BoundsCentre = loaded.Centre,
-                BoundsRadius = loaded.Radius,
-                Showing = new PartShowing(part.Shown, part.ShownShots, IsWeapon: part.Slot == AttachSlot.Weapon),
-                Slot = part.Slot,
-                Muzzle = part is { Field: "live ammo", ShownShots: 1, Shown: WeaponShown.RangedDrawn },
-                HideSide = part.HideSide,
-                PickBoxes = loaded.PickBoxes ?? [],
-                FileDistances = loaded.FileDistances,
-                FileFirst = loaded.FileFirst,
-                FileRadius = loaded.FileRadius,
-            };
-            if (!shared) AttachToBone(asset, ap, c, part, rig, partLimbs);
-            else if (loaded.Sway is { } mass) AddPackSway(asset, ap, mass);
-            asset.Parts.Add(ap);
         }
+
+        if (loaded is null || loaded.Gpu.Parts.Count == 0) return;
+        var material = Surfaced(MarkGear(MarkScabbard(ItemMaterial(c, part, path, loaded), part), c, part, loaded), c, part, path);
+        if (hairFit is not null && material.Shading == CharacterShaders.ShadeHair) material.HairAo = true;
+        var ap = new AssetPart
+        {
+            Label = $"{part.Record.Type} '{part.Record.Name}' .{part.Field}",
+            Mesh = loaded.Gpu,
+            Shared = shared,
+            Material = material,
+            BoundsCentre = loaded.Centre,
+            BoundsRadius = loaded.Radius,
+            Showing = new PartShowing(part.Shown, part.ShownShots, IsWeapon: part.Slot == AttachSlot.Weapon),
+            Slot = part.Slot,
+            Muzzle = part is { Field: "live ammo", ShownShots: 1, Shown: WeaponShown.RangedDrawn },
+            HideSide = part.HideSide,
+            PickBoxes = loaded.PickBoxes ?? [],
+            FileDistances = loaded.FileDistances,
+            FileFirst = loaded.FileFirst,
+            FileRadius = loaded.FileRadius,
+        };
+        if (!shared) AttachToBone(asset, ap, c, part, rig, partLimbs);
+        else if (loaded.Sway is { } mass) AddPackSway(asset, ap, mass);
+        asset.Parts.Add(ap);
     }
 
     /// <summary>
@@ -2525,7 +2785,7 @@ internal sealed class CharacterContent : IDisposable
     /// A person's or animal's body look: the body, head and vest textures, the hair and beard overlays with their channels, the skin tone and hair
     /// colour, the shirt colour from the first dyed vest, the skin switch and the blood layer.
     /// </summary>
-    PartMaterial BodyMaterial(CharacterAppearance c)
+    PartMaterial BodyMaterial(CharacterAppearance c, GameRecord? effectiveHair)
     {
         string f = c.Female ? " female" : "";
 
@@ -2542,8 +2802,8 @@ internal sealed class CharacterContent : IDisposable
             Description = $"RACE '{c.Race.Name}' body",
             SkinTone = c.SkinToneParameter,
             HairColour = c.HairColour,
-            HairAlpha = Channel(c.Hair?.GetInt("head alpha channel" + f, 1) ?? 1),
-            HairMult = Channel(c.Hair?.GetInt("head channel" + f) ?? 0),
+            HairAlpha = Channel(effectiveHair?.GetInt("head alpha channel" + f, 1) ?? 1),
+            HairMult = Channel(effectiveHair?.GetInt("head channel" + f) ?? 0),
             BeardAlpha = Channel(c.Beard?.GetInt("head alpha channel" + f, 1) ?? 1),
             ShirtColour = colour is null ? Vector3.One : CharacterAppearance.Rgb(colour.GetInt("color 1")),
             AllShirtColour = allColour is null ? Vector3.One : CharacterAppearance.Rgb(allColour.GetInt("color 1")),
@@ -2565,7 +2825,7 @@ internal sealed class CharacterContent : IDisposable
         m.Tex[CharacterShaders.SlotHeadDiffuse] = Texture(Tex(c.Head, "texture map"), true);
         m.Tex[CharacterShaders.SlotHeadNormal] = Texture(Tex(c.Head, "normal map"), true);
         m.Tex[CharacterShaders.SlotHeadMask] = Texture(Tex(c.Head, "mask map"), true);
-        m.Tex[CharacterShaders.SlotHairOverlay] = Texture(Tex(c.Hair, "head texture" + f), true);
+        m.Tex[CharacterShaders.SlotHairOverlay] = Texture(Tex(effectiveHair, "head texture" + f), true);
         m.Tex[CharacterShaders.SlotBeardOverlay] = Texture(Tex(c.Beard, "head texture" + f), true);
         for (int i = 0; i < c.BodyLayers.Count && i < 3; i++)
         {
@@ -2818,7 +3078,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     PartMaterial StumpMaterial(CharacterAppearance c, GameRecord item)
     {
-        var body = BodyMaterial(c);
+        var body = BodyMaterial(c, c.Hair);
         body.Description = $"RACE '{c.Race.Name}' body (stump '{item.Name}')";
         return body;
     }

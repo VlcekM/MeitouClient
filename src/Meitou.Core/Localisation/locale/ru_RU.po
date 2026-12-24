@@ -10217,6 +10217,21 @@ msgstr "Отвязать"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Отвяжите сундук от кровати, прежде чем назначать ему отдельную плату."
 
+msgid "Dynamic hair fitting"
+msgstr "Динамическая подгонка волос"
+
+msgid "Vanilla Hair Culling"
+msgstr "Оригинальное скрытие волос"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Динамическая подгонка волос"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "оригинальная игра скрывает всю сетку волос почти под любым головным убором; Meitou подгоняет волосы внутри открытых шляп, венцов и капюшонов с помощью кэшированного 3D-поля знаковых расстояний, а под закрытыми шлемами оставляет их скрытыми (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Процедурно подгоняет волосы под открытыми шляпами, венцами и капюшонами вместо полного скрытия; закрытые шлемы по-прежнему скрывают волосы."
+
 msgid "[online]"
 msgstr "[в сети]"
 

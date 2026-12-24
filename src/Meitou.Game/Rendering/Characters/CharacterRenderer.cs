@@ -96,6 +96,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The built asset of each appearance by reference (null: it could not be built); kept between frames.
     /// </summary>
     readonly Dictionary<CharacterAppearance, CharacterAsset?> _assets = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
+    /// Last observed <see cref="HairFit.Version"/>; a change evicts hatted appearances so they rebuild live.
+    /// </summary>
+    int _hairFitVersion = HairFit.Version;
 
     /// <summary>
     /// The characters of this frame: filled by <see cref="Source"/> inside <see cref="Update"/>, or by the host before it.
@@ -482,9 +486,15 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     public bool IsPrepared(CharacterAppearance appearance) => _assets.ContainsKey(appearance);
     /// <summary>
-    /// Start preparing a scene's essential characters ahead of the world streaming queue (render thread).
+    /// <see cref="IsPrepared"/>, with the hair under its hat fitted too (<see cref="CharacterAsset.HairPending"/>): nothing of the look changes any
+    /// more, so it can take another's place on screen.
     /// </summary>
-    public void Prefetch(CharacterAppearance appearance) => _content.Fetched(appearance, urgent: true);
+    public bool IsFinished(CharacterAppearance appearance) => _assets.TryGetValue(appearance, out var asset) && asset is not { HairPending: true };
+    /// <summary>
+    /// Start preparing a scene's essential characters ahead of the world streaming queue, with the hair fitted under their hats unless
+    /// <paramref name="withHair"/> is false: then they are drawn first and have it fitted after (render thread).
+    /// </summary>
+    public void Prefetch(CharacterAppearance appearance, bool withHair = true) => _content.Fetched(appearance, urgent: true, withHair);
     /// <summary>
     /// Prepares a look's meshes without keeping the request (the character editor's next looks), on the urgent queue or the ordinary one; a
     /// close-up's without generated levels. Render thread.
@@ -1452,6 +1462,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         StageClock.Part(StageClock.PartFill);
 
         GatherPortraitKeys();
+        SyncHairFit();
         _content.TrimMeshes();
         _content.Textures.Pump(wait: LoadBudget == 0, max: Covered ? 64 : 8, budgetMs: Covered ? CoveredBudgetMs : 1.0);
         StageClock.Part(StageClock.PartTextures);
@@ -1637,7 +1648,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         f.Tiny = IsTiny(in inst, eye, f.Asset);
         if (f.Tiny || f.Asset is not { } asset) return;
 
-        f.Ready = inst.FreezeFrom is null && inst.BlendFrom is null && !asset.Blending && (inst.Build is not { } build || HasBuild(asset, build));
+        f.Ready = inst.FreezeFrom is null && inst.BlendFrom is null && !asset.Blending && !asset.HairPending
+            && (inst.Build is not { } build || HasBuild(asset, build));
         if (f.Ready) Measure(in inst, asset, ref f, eye, reach);
     }
 
@@ -1650,6 +1662,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         // Another entry may have built the same look since.
         if (!f.Known && !_assets.TryGetValue(inst.Appearance, out f.Asset))
             f.Asset = BuildAsset(in inst, eye, reach * inst.DrawDistanceScale, ref built, ref buildMs);
+        if (f.Asset is { HairPending: true } unfitted) f.Asset = WithFittedHair(in inst, unfitted, eye, reach, ref built, ref buildMs);
         if (f.Asset is not { } asset || inst.FreezeFrom is { } freezeFrom && !Freeze(inst.Key, freezeFrom, asset)) return false;
 
         if (inst.Build is { } build) ApplyBuild(asset, build);
@@ -1740,7 +1753,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (LoadBudget > 0 && (!_content.Fetched(inst.Appearance) || overBudget)) return null;
 
         long buildStart = Stopwatch.GetTimestamp();
-        var asset = _content.Build(inst.Appearance);
+        var asset = _content.Build(inst.Appearance, waitForHair: LoadBudget == 0);
         buildMs += Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds;
         _assets[inst.Appearance] = asset;
         if (asset is null)
@@ -1753,6 +1766,32 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             _bodyHeights[body] = Math.Max(_bodyHeights.GetValueOrDefault(body), asset.Height);
         built++;
         return asset;
+    }
+
+    /// <summary>
+    /// The asset to draw for a look whose hair is still to be fitted under its hat: <paramref name="asset"/> until the fitting an entry that would be
+    /// built (<see cref="BuildsLook"/>) starts is done, then the look built again with it, within the build budget (at once without one: a still waits
+    /// for everything). Hair that could not be fitted stays as it is.
+    /// </summary>
+    CharacterAsset? WithFittedHair(in CharacterInstance inst, CharacterAsset asset, Vector3 eye, float reach, ref int built, ref double buildMs)
+    {
+        // Another entry may have built the same look again since.
+        if (_assets.TryGetValue(inst.Appearance, out var current) && current is { HairPending: false }) return current;
+        if (!BuildsLook(inst, eye, reach * inst.DrawDistanceScale)) return asset;
+
+        bool still = LoadBudget == 0;
+        if (!still && !_content.HairFitDone(asset)) return asset;
+        if (!still && (!Covered && built >= LoadBudget || buildMs >= (Covered ? CoveredBudgetMs : BuildBudgetMs))) return asset;
+
+        long buildStart = Stopwatch.GetTimestamp();
+        var fitted = _content.Build(inst.Appearance, waitForHair: still) ?? asset;
+        buildMs += Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds;
+        built++;
+
+        // Still pending after a fitting that worked: the caches let it go before this frame, so it is fitted again.
+        if (ReferenceEquals(fitted, asset) || !still && asset.HairTask is { Result: false }) fitted.HairPending = false;
+        _assets[inst.Appearance] = fitted;
+        return fitted;
     }
 
     /// <summary>
@@ -2557,7 +2596,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 continue;
             }
             long buildStart = Stopwatch.GetTimestamp();
-            _assets[look] = _content.Build(look);
+            _assets[look] = _content.Build(look, waitForHair: LoadBudget == 0);
             buildMs += Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds;
             built++;
         }
@@ -2565,6 +2604,23 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
         // A kept point or the arrival moving less than this keeps the scan: KeptReach is 3000.
         static (int, int) Quantized(Vector3 p) => ((int)MathF.Floor(p.X / 250), (int)MathF.Floor(p.Z / 250));
+    }
+
+    /// <summary>
+    /// Evicts built assets wearing a hat whenever <see cref="HairFit.Enabled"/> toggles so world characters and portraits rebuild live.
+    /// </summary>
+    void SyncHairFit()
+    {
+        int version = HairFit.Version;
+        if (_hairFitVersion == version) return;
+
+        _hairFitVersion = version;
+        var stale = _assets.Keys.Where(HairFit.IsCandidate).ToArray();
+        foreach (var look in stale) _assets.Remove(look);
+        _content.InvalidateHairFit();
+        _distantScanned = default;
+        _portraitShown.Clear();
+        _materialEpoch++;
     }
 
     /// <summary>
@@ -2706,6 +2762,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (m.Worn) flags |= CharacterShaders.Worn;
         if (m.Skin && SkinFor(m)) flags |= CharacterShaders.Skin;
         if (m.VertexColoured) flags |= CharacterShaders.VertexColoured;
+        if (m.HairAo) flags |= CharacterShaders.HairAo;
         if (m.Strands) flags |= CharacterShaders.Strands;
         if (m.Bloody && has[CharacterShaders.SlotBlood])
             flags |= CharacterShaders.Bloody;

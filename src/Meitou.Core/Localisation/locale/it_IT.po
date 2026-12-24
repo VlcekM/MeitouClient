@@ -10213,6 +10213,21 @@ msgstr "Scollega"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Scollega la cassa dal suo letto prima di impostarle un affitto proprio."
 
+msgid "Dynamic hair fitting"
+msgstr "Adattamento dinamico dei capelli"
+
+msgid "Vanilla Hair Culling"
+msgstr "Rimozione originale dei capelli"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Adattamento dinamico dei capelli"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "il gioco nasconde l'intera mesh dei capelli sotto quasi ogni copricapo; Meitou adatta i capelli all'interno di cappelli aperti, corone e cappucci tramite un campo di distanza 3D in cache, continuando a nasconderli sotto gli elmi chiusi (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Adatta proceduralmente i capelli sotto cappelli aperti, corone e cappucci invece di nasconderli del tutto; gli elmi chiusi continuano a nasconderli."
+
 msgid "[online]"
 msgstr "[online]"
 

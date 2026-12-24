@@ -10209,6 +10209,21 @@ msgstr "연결 해제"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "단독 임대료를 설정하기 전에 보관함과 침대의 연결을 해제하세요."
 
+msgid "Dynamic hair fitting"
+msgstr "동적 머리카락 맞춤"
+
+msgid "Vanilla Hair Culling"
+msgstr "원본 머리카락 숨김"
+
+msgid "Dynamic Hair Fitting"
+msgstr "동적 머리카락 맞춤"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "원본 게임은 대부분의 모자 아래에서 머리카락 메시 전체를 숨깁니다. Meitou는 캐시된 3D 부호 거리장을 사용해 열린 모자·관·후드 안쪽에 머리카락을 맞추고, 완전 밀폐형 투구에서는 기존처럼 숨깁니다 (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "열린 모자·관·후드 아래에서 머리카락을 완전히 숨기지 않고 절차적으로 맞춥니다. 밀폐형 투구는 계속 머리카락을 숨깁니다."
+
 msgid "[online]"
 msgstr "[접속 중]"
 

@@ -197,6 +197,8 @@ static class SettingHints
         WorldFrame.MaterialPolishSwitch => "Armour plates shine as bare metal wherever they have any gloss. Off: dull, painted or rusty plate "
             + "stays dull. An armour a mod gives its own metalness keeps it.",
         WorldFrame.MaterialBeadsSwitch => "Drops of water stand on wet skin, leather and metal, in the rain and after a swim.",
+        WorldFrame.HairFittingSwitch =>
+            "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair.",
         WorldFrame.WetWorldSwitch => "Rain shows on the world: water runs down walls, drops stand on metal and stone, puddles gather on the ground. "
             + "Off: as the original.",
         WorldFrame.TracedGrassSwitch => "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland.",
