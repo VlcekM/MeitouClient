@@ -69,10 +69,27 @@ sealed class HubReplies : IDisposable
     /// </summary>
     public void RejectMods(HubClient client, Data.Parity.ModParityManifest manifest)
     {
+        Manifest(client, manifest);
+        Reject(client, "the mods are not the server's");
+    }
+
+    /// <summary>
+    /// Answers <paramref name="client"/>'s question for the server's mods with its <paramref name="manifest"/> and closes the connection.
+    /// </summary>
+    public void ModList(HubClient client, Data.Parity.ModParityManifest manifest)
+    {
+        Manifest(client, manifest);
+        client.Connection.Close("mod list sent");
+    }
+
+    /// <summary>
+    /// Sends <paramref name="client"/> the server's <paramref name="manifest"/>.
+    /// </summary>
+    void Manifest(HubClient client, Data.Parity.ModParityManifest manifest)
+    {
         _writer.Reset();
         HubProtocol.WriteModManifest(_writer, manifest.Encode());
         client.Connection.TrySend(_writer.Written);
-        Reject(client, "the mods are not the server's");
     }
 
     /// <summary>

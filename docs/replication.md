@@ -1306,7 +1306,8 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
 - **Handshake**: the hello's last field is the client's `Hash`: `ReplicaLink` takes `ModParity.Hash` when it is made, so a process that connects (client, bot, a lobby join) must
   have made its manifest first (`ModParityLocal.Of`, which needs the loaded game data); there is no constructor argument. A `--listen` server sets `HubSettings.ModParity`; a
   hello without a hash or with another is answered with a `ModManifest` message (the server's manifest) and a `Reject`, before the seat is made (a refused client costs no seat
-  or clan). An equal hash takes the unchanged path. A hub made without `ModParity` (tests) checks nothing.
+  or clan). An equal hash takes the unchanged path. `ClientMessage.ModList` in the hello's place asks for the manifest alone and carries no version: the launcher, released
+  apart from the game, reads the list of servers of other builds with it, so its key, `ModManifest`'s and the manifest's encoding must keep their meaning. A hub made without `ModParity` (tests) checks nothing.
 - **Client** (`ModParityRefusal`): the manifest is read with limits (at most 4 MiB, 2048 files, 8192 files in a list, 1 KiB a text) and a mod name that is a path, starts with
   `#`, `/`, `;` or `.` or holds a control character is refused, since names end up in a `mods.cfg` line. `ModParityDiff.Compare` names what differs: **missing** (the server
   loads it, the client does not), **extra**, **changed** (with which parts: mod file, level data, collision files, `script <path>`, `code <path>`), **load order**, the game's

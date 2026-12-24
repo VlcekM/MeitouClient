@@ -211,6 +211,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Hello:
                 Hello(client);
                 break;
+            case ClientMessage.ModList:
+                ModList(client);
+                break;
             case ClientMessage.Proof:
                 Proof(client);
                 break;
@@ -283,6 +286,16 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         else if (schema != CommandWire.SchemaHash) replies.Reject(client, "the client's commands are not the server's (another game version)");
         else if (!HubProtocol.IsPlayerId(name)) replies.Reject(client, "no valid player name");
         else Challenge(client, name!);
+    }
+
+    /// <summary>
+    /// The question for the server's mods, asked in the hello's place: they are sent and the connection is closed.
+    /// </summary>
+    void ModList(HubClient client)
+    {
+        if (client.Phase != ClientPhase.AwaitHello) client.BadMessages++;
+        else if (settings.ModParity is { } parity) replies.ModList(client, parity);
+        else replies.Reject(client, "the server does not tell its mods");
     }
 
     /// <summary>

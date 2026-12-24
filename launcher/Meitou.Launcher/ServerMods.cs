@@ -7,7 +7,8 @@ using Meitou.Simulation.Replication.Transport;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Reads a server's mod order through its parity handshake without requesting a player seat.
+/// Reads a server's mod order by the question any build may ask (<see cref="ClientMessage.ModList"/>): the launcher is released apart from the game,
+/// so its own protocol version is seldom the servers'.
 /// </summary>
 sealed class ServerMods(ScannedServer server)
 {
@@ -32,6 +33,7 @@ sealed class ServerMods(ScannedServer server)
     async Task<string[]?> FetchAsync()
     {
         if (server.Info.ModCount == 0) return [];
+        if (server.Info.Protocol < HubProtocol.ModListVersion) return null;
 
         var address = new TransportAddress(TransportKind.Udp, server.Entry.Host, server.Entry.Port);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
@@ -39,15 +41,12 @@ sealed class ServerMods(ScannedServer server)
         try
         {
             using var connection = await Transports.ConnectAsync(address, timeout.Token).ConfigureAwait(false);
-            using var hello = typeof(ServerMods).Assembly.GetManifestResourceStream("server-hello.bin")!;
-            var request = new byte[hello.Length];
-            hello.ReadExactly(request);
-
-            // A hello without a mods hash gets the manifest before the hub checks the player key.
-            if (!connection.TrySend(request)) return null;
+            if (!connection.TrySend([(byte)ClientMessage.ModList])) return null;
 
             while (true)
             {
+                // Read before the last look: the server closes right after its answer.
+                bool open = connection.IsOpen;
                 if (connection.TryReceive(out var message))
                 {
                     using (message)
@@ -56,7 +55,7 @@ sealed class ServerMods(ScannedServer server)
                     }
                 }
 
-                if (!connection.IsOpen) return null;
+                if (!open) return null;
 
                 await Task.Delay(20, timeout.Token).ConfigureAwait(false);
             }

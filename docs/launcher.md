@@ -610,7 +610,8 @@ mod count, version, relative last-joined time and ping. Favorites stay at the to
 out; Refresh reads the list again. Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
 marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod
-count opens the load order. For nonzero counts the launcher sends a hashless hello (generated at build time for Native AOT) and checks
+count opens the load order. For nonzero counts the launcher asks the server for it (`ClientMessage.ModList`, which every build from protocol 105
+on answers whatever the launcher's own protocol; an older server's list is *Unavailable*) and checks
 the returned manifest against the scan. Join uses the server order via `--mods-cfg` and the [multiplayer session list](replication.md#mod-parity),
 empty for vanilla. If the manifest is unavailable the game handles parity. Join and Continue preserve the regular selection and ask
 before enabling disabled C# mods.
