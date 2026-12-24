@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Data;
 using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
 using Meitou.Data.World;
 using Meitou.Game.Editor;
 using Meitou.Game.Host.Photo;
@@ -12,6 +14,7 @@ using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Session;
 
 namespace Meitou.Game.Host.WorldSync;
@@ -282,12 +285,51 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
-    /// How procedural full-body IK treats <paramref name="c"/>: disabled in beds, cages, carried/held/anchored states and the editor; root slope
-    /// alignment only while crawling or lying down; full leg and body IK otherwise.
+    /// The clips people sit on a chair or throne with (the functionalities' <c>animation</c>), without the one they rest on the ground with;
+    /// null until first asked for.
     /// </summary>
-    static CharacterIkMode IkModeOf(CharacterSnapshot c, CharacterAnchor? anchor, bool inEditor)
+    HashSet<string>? _seatClips;
+
+    /// <summary>
+    /// Whether <paramref name="c"/> sits on a chair or throne: its task plays one of <see cref="_seatClips"/>. A clip a code mod sets for its own
+    /// seat is not among them, nor is the one people rest on the ground with, which pillows use too.
+    /// </summary>
+    bool OnSeat(CharacterSnapshot c)
     {
-        if (inEditor || c.InBed || c.Imprisoned || !c.CarriedBy.IsNone || c.Carry is not null || !c.HeldBy.IsNone || anchor is not null)
+        if (c.Task is not (CharacterTask.Rest or CharacterTask.Operate)) return false;
+
+        var clips = _seatClips ??= host.Scene.Database is { } db ? SeatClipsOf(db) : [];
+        var layers = c.Animations;
+        for (int i = 0; i < layers.Count; i++)
+            if (clips.Contains(layers[i].Name)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// See <see cref="_seatClips"/>.
+    /// </summary>
+    static HashSet<string> SeatClipsOf(GameDatabase db)
+    {
+        var clips = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var function in db.OfType(FcsRecordType.BuildingFunctionality))
+        {
+            if (function.GetInt("function") is not (TownBuildings.ChairFunction or TownBuildings.ThroneFunction)) continue;
+
+            foreach (var clip in function.GetReferences("animation"))
+                if (db.Find(clip.TargetStringId) is { BaseName: not AnimationSystem.RestingClipName and var name }) clips.Add(name);
+        }
+        return clips;
+    }
+
+    /// <summary>
+    /// How procedural full-body IK treats <paramref name="c"/>: disabled in beds, on chairs and thrones (the seat holds the body, whatever ground
+    /// lies under its feet: they sank into a throne, #3511), in cages, carried/held/anchored states and the editor; root slope alignment only while
+    /// crawling or lying down; full leg and body IK otherwise.
+    /// </summary>
+    CharacterIkMode IkModeOf(CharacterSnapshot c, CharacterAnchor? anchor, bool inEditor)
+    {
+        if (inEditor || c.InBed || c.Imprisoned || !c.CarriedBy.IsNone || c.Carry is not null || !c.HeldBy.IsNone || anchor is not null || OnSeat(c))
             return CharacterIkMode.None;
         if (c.Down || c.Asleep || c.StayingLow || c.Body is { Crawling: true }) return CharacterIkMode.GroundAlign;
         return CharacterIkMode.Full;
