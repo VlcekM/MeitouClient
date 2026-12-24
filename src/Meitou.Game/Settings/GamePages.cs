@@ -537,7 +537,7 @@ sealed class GamePages(SettingsMenu menu)
         }
 
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
-            Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
+            Choice: new(() => ["Faithful", "Meitou"], () => menu.Config.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
         if (menu.Player.MeitouMainMenu)
         {
             result.Add(new("Main menu scene", "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. "

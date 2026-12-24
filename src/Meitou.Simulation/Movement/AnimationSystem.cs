@@ -219,6 +219,17 @@ public sealed class CharacterAnimation
     public bool HasDrawYaw;
 
     /// <summary>
+    /// Discard pre-boarding movement and keep the carrier's velocity out of the rider's gait.
+    /// </summary>
+    internal float SeatedSpeed()
+    {
+        SpeedCount = 0;
+        (Strafing, StrafeTimer, StrafeSpeed, StrafeShare) = (false, 0, 0, 0);
+
+        return 0;
+    }
+
+    /// <summary>
     /// The speed the animations see (docs/animation.md "Movement", <b>Verified</b>): of the last 8 samples, sorted, the 3 lowest and 3 highest
     /// dropped and the middle two averaged (fewer samples at the start: the trimmed middle of those there are). Kenshi samples every frame; here
     /// every tick, so the window is <paramref name="window"/> ticks (<see cref="WindowFor"/>: as many seconds as 8 frames at 60 fps) with the trim
@@ -690,7 +701,7 @@ public sealed class AnimationSystem(
             else
                 (a.Strafing, a.StrafeTimer, a.StrafeSpeed, a.StrafeShare) = (false, 0, 0, 0);
 
-            speed = a.SmoothSpeed(speed, CharacterAnimation.WindowFor(dt));
+            speed = cold.ModHold is { Seated: true } ? a.SeatedSpeed() : a.SmoothSpeed(speed, CharacterAnimation.WindowFor(dt));
             var id = table.IdOf(i);
             var ragdoll = Ragdolls is { } r ? new RagdollView(r.HasRagdoll(cold), r.WasWhole(id)) : default;
             var view = ViewOf(world, id, cold, dt);

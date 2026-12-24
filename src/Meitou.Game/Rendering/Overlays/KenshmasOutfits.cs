@@ -50,7 +50,28 @@ sealed class KenshmasOutfits
         var variants = _looks.GetOrCreateValue(look);
         if (variants.TryGetValue(mask, out var cached)) return cached;
 
-        var worn = Pieces.Where(p => (mask & p.Key) != 0).Select(p => p.Value).ToList();
+        return variants[mask] = Apply(look, db, mask);
+    }
+
+    /// <summary>
+    /// The title wanderer's hat replaces any saved headgear on a derived appearance.
+    /// </summary>
+    internal static CharacterAppearance SantaHat(CharacterAppearance look) => look.WithCostume([Pieces[Hats]], null);
+
+    /// <summary>
+    /// The title hunters wear the Santa jacket and a white beard over their individual looks.
+    /// </summary>
+    internal static CharacterAppearance HunterSuit(CharacterAppearance look, GameDatabase db) => Apply(look, db, Jacket | Beards);
+
+    /// <summary>
+    /// Build a costume from the selected pieces without changing the combat loadout.
+    /// </summary>
+    static CharacterAppearance Apply(CharacterAppearance look, GameDatabase? db, int mask)
+    {
+        var worn = Pieces
+            .Where(p => (mask & p.Key) != 0)
+            .Select(p => p.Value)
+            .ToList();
         string? partMap = null;
         if ((mask & Clothing) != 0) partMap = Path.Combine(Folder, look.Female ? "kenshmas_female.png" : "kenshmas_male.png");
 
@@ -58,7 +79,22 @@ sealed class KenshmasOutfits
         if ((mask & Beards) != 0 && db?.Find("59450-Ark Haircuts.mod") is { } beard) dressed = dressed.WithBeard(beard, Vector3.One);
         if ((mask & Belly) != 0) dressed = dressed.WithBulges([.. dressed.Bulges, ChristmasModels.BellyShape]);
 
-        return variants[mask] = dressed;
+        return dressed;
+    }
+
+    /// <summary>
+    /// Seat the title Thralls' caps on their bare necks. The hat meshes have their brims at about Y 18.3 in the human binding pose.
+    /// </summary>
+    internal static CharacterAppearance ThrallHat(CharacterAppearance look)
+    {
+        var dressed = SantaHat(look);
+        int index = dressed.Parts.FindIndex(p => p.Slot == AttachSlot.Hat);
+        if (index < 0) return dressed;
+
+        var pose = Matrix4x4.CreateScale(1.65f, new Vector3(0, 18.3f, 0)) * Matrix4x4.CreateTranslation(0, -2.35f, 0);
+        dressed.Parts[index] = dressed.Parts[index] with { Mode = AttachMode.Bone, BindPose = ("Bip01 Neck", pose) };
+
+        return dressed;
     }
 
     /// <summary>

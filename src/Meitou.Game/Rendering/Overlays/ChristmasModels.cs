@@ -83,6 +83,7 @@ sealed class ChristmasModels
             int finish = material switch
             {
                 "Cherry" or "Candle" or "Mint" or "Blue" or "Rose" => 4,
+                "Fleece" when name == nameof(Snowman) => -1,
                 "Brass" or "Pewter" => 1,
                 "Walnut" => 2,
                 _ when name == nameof(Present) => 3,

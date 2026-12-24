@@ -152,14 +152,14 @@ static class TitleSpots
     /// <summary>
     /// The seasonal view temporarily takes precedence over the remembered region.
     /// </summary>
-    internal static bool ChristmasMenu(UserConfig config) => (config.ChristmasMask & Simulation.ChristmasState.AshlandsMenu) != 0;
+    internal static bool ChristmasMenu(int parts) => (parts & Simulation.ChristmasState.AshlandsMenu) != 0;
 
     /// <summary>
     /// Choose the same location at startup, on return from play and after changing the seasonal setting.
     /// </summary>
     internal static string PreferredCode(UserConfig config, Content.GameInstall install, bool preview)
     {
-        if (ChristmasMenu(config)) return RegionCode("Ashlands");
+        if (ChristmasMenu(config.ChristmasMask)) return RegionCode("Ashlands");
         if (preview || !config.MainMenuSceneFromSave) return TitleComposition.OkransPride;
         if (config.LastTitleRegion is { } region) return RegionCode(region);
         if (config.ContinueFolder(install) is not { Length: > 0 } folder) return TitleComposition.OkransPride;
@@ -180,7 +180,8 @@ static class TitleSpots
     /// </summary>
     internal static void PlaceTitle(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
     {
-        if (!game.TitlePreview && (!game.BootsToTitle || !config.MeitouMainMenu)) return;
+        bool liveTitle = (game.MeitouMainMenu ?? config.MeitouMainMenu) || ChristmasMenu(config.ChristmasMask);
+        if (!game.TitlePreview && (!game.BootsToTitle || !liveTitle)) return;
         if ((world.X, world.Z) != TitleComposition.Focus || world.Town is not null || world.Zone is not null) return;
 
         TitleComposition.Spot = PreferredCode(config, install, game.TitlePreview);

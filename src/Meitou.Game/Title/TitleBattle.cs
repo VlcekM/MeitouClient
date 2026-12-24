@@ -59,7 +59,27 @@ sealed class TitleBattle : IDisposable
     internal World FightWorld => _world;
 
     /// <summary>
-    /// The fight centres on the road, one per pair.
+    /// Each side's character template and faction index.
+    /// </summary>
+    internal readonly record struct Side(string Record, int Faction);
+
+    /// <summary>
+    /// The seasonal cast, absent from the road fight.
+    /// </summary>
+    readonly AshlandsSwarm? _swarm;
+
+    /// <summary>
+    /// Number of fighters sharing a centre.
+    /// </summary>
+    readonly int _groupSize;
+
+    /// <summary>
+    /// Scale both bodies and their separation about the group centre.
+    /// </summary>
+    readonly float _scale;
+
+    /// <summary>
+    /// The fight centres on the ground, one per group.
     /// </summary>
     readonly IReadOnlyList<Vector3> _centres;
 
@@ -97,17 +117,20 @@ sealed class TitleBattle : IDisposable
     public TitleAmbush? Ambush { get; }
 
     /// <summary>
-    /// The fight: its world with damage off and medical ticks off and each pair kept apart (<see cref="TitleSpacing"/>), a paladin and a bandit at each
+    /// The fight: its world with damage off and medical ticks off and each pair kept apart (<see cref="TitleSpacing"/>), a group of fighters at each
     /// centre, run 90 ticks in.
     /// </summary>
     TitleBattle(PopulationData data, Func<float, float, float> ground, IReadOnlyList<Vector3> centres,
-        AnimationLengths lengths, AnimationLibrary library, string paladin, string bandit, int holyNation, int bandits, AmbushCast? ambush)
+        AnimationLengths lengths, AnimationLibrary library, Side defenders, Side attackers, AmbushCast? ambush, AshlandsSwarm? swarm)
     {
-        this._centres = centres;
+        _swarm = swarm;
+        _centres = swarm?.Centres ?? centres;
+        _groupSize = swarm is null ? 2 : AshlandsSwarm.GroupSize;
+        _scale = swarm is null ? DisplayScale : 2.85f;
 
         var options = data.BodyOptions with { GlobalDamageMultiplier = 0 };
-        var combat = new CombatSystem(data.Combat.Techniques, data.Combat.Constants, data.Bodies.Constants,
-            options, lengths, new CombatOptions { TickMedical = false });
+        var rules = new CombatOptions { TickMedical = false, AttackSlots = swarm is null ? null : AshlandsSwarm.Thralls };
+        var combat = new CombatSystem(data.Combat.Techniques, data.Combat.Constants, data.Bodies.Constants, options, lengths, rules);
         var animation = new AnimationSystem(library, lengths, data.Bodies.Constants.AnimationBlendRate, combat) { Rigs = ambush?.Rigs };
         Ambush = ambush is null ? null : new TitleAmbush(ambush.Stage, combat);
 
@@ -115,10 +138,14 @@ sealed class TitleBattle : IDisposable
         using var population = new PopulationSystem(data, new PopulationSettings { Background = false });
         try
         {
-            var fighters = SpawnPairs(population, paladin, bandit, holyNation, bandits);
-            if (Ambush is not null) Ambush.Cast(fighters, SpawnBeak(population, ambush!, bandits));
+            if (swarm is not null) swarm.Spawn(_world, population, defenders, attackers);
+            else
+            {
+                var fighters = SpawnPairs(population, defenders, attackers);
+                if (Ambush is not null) Ambush.Cast(fighters, SpawnBeak(population, ambush!, attackers.Faction));
+            }
 
-            // Open on a fight already in progress, rather than six people drawing their weapons together.
+            // Open on a fight already in progress, instead of all fighters drawing their weapons together.
             for (int i = 0; i < 90; i++) _world.RunTick();
             _world.CombatHitFeed = _hits;
             _world.BlockSparks = _sparks;
@@ -148,7 +175,7 @@ sealed class TitleBattle : IDisposable
             yield return ragdolls;
         }
 
-        yield return new TitleSpacing(_centres.Count);
+        yield return new TitleSpacing(_centres.Count, _groupSize);
     }
 
     /// <summary>
@@ -157,30 +184,36 @@ sealed class TitleBattle : IDisposable
     internal sealed record AmbushCast(TitleStage Stage, CharacterRigs Rigs, string Beak);
 
     /// <summary>
-    /// A fight of Paladins against Dust Bandits at <paramref name="centres"/>; null (said on stderr) when a character or faction record is missing.
+    /// A road fight or the seasonal swarm at <paramref name="centres"/>; null (said on stderr) when a character or faction record is missing.
     /// With <paramref name="ambush"/> (and <paramref name="rigs"/> and a Beak Thing record) a Beak Thing ambushes it (<see cref="TitleAmbush"/>).
     /// </summary>
-    public static TitleBattle? Create(PopulationData data, Func<float, float, float> ground, IReadOnlyList<Vector3> centres,
-        AnimationLengths lengths, AnimationLibrary library, TitleStage? ambush = null, CharacterRigs? rigs = null)
+    internal static TitleBattle? Create(PopulationData data, Func<float, float, float> ground, IReadOnlyList<Vector3> centres,
+        AnimationLengths lengths, AnimationLibrary library, TitleStage? ambush, CharacterRigs? rigs, bool seasonal)
     {
-        string? Record(string name) => data.Db.OfType(FcsRecordType.Character).FirstOrDefault(r => r.BaseName == name)?.StringId;
+        string? Record(string name) => data.Db.OfType(FcsRecordType.Character)
+            .FirstOrDefault(r => r.BaseName == name)?.StringId;
+
         int Faction(string name) => data.Factions
             .Select((f, i) => (f, i))
             .FirstOrDefault(p => p.f.BaseName == name, (null!, -1))
             .i;
 
-        if (Record("Paladin") is not { } paladin || Record("Dust Bandit") is not { } bandit
-            || Faction("The Holy Nation") is not (>= 0 and var holyNation) || Faction("Dust Bandits") is not (>= 0 and var bandits)
-            || data.PlayerFaction < 0)
+        var defender = seasonal ? "Tech Hunter" : "Paladin";
+        var attacker = seasonal ? "Thrall" : "Dust Bandit";
+        int allies = Faction(seasonal ? "Tech Hunters" : "The Holy Nation");
+        int enemies = Faction(seasonal ? "Thrall Masters" : "Dust Bandits");
+        if (Record(defender) is not { } first || Record(attacker) is not { } second || allies < 0 || enemies < 0 || data.PlayerFaction < 0)
         {
-            Console.Error.WriteLine("title     road fight unavailable: missing Paladin, Dust Bandit or faction records");
+            Console.Error.WriteLine($"title     fight unavailable: missing {defender}, {attacker} or faction records");
             return null;
         }
 
         var cast = ambush is { } stage && rigs is not null && BeakRecord(data) is { } beak
             ? new AmbushCast(stage, rigs, beak)
             : null;
-        return new(data, ground, centres, lengths, library, paladin, bandit, holyNation, bandits, cast);
+        var swarm = seasonal ? new AshlandsSwarm(data.Db, ground) : null;
+
+        return new(data, ground, centres, lengths, library, new(first, allies), new(second, enemies), cast, swarm);
     }
 
     /// <summary>
@@ -215,11 +248,13 @@ sealed class TitleBattle : IDisposable
     }
 
     /// <summary>
-    /// Adds the fighters to <paramref name="list"/>: interpolated between the last two ticks, each pair kept on its centre and drawn at the display
+    /// Adds the fighters to <paramref name="list"/>: interpolated between the last two ticks, each group kept on its centre and drawn at the display
     /// scale, a fighter the twister threw lifted and spun (<see cref="Tornado"/>).
     /// </summary>
-    public void Fill(CharacterDrawList list)
+    internal void Fill(CharacterDrawList list, int parts)
     {
+        if (_swarm is not null) _swarm.Hats = (parts & ChristmasState.Hats) != 0;
+
         var current = _world.Snapshot.Characters;
         var previous = _world.PreviousSnapshot.Characters;
         float alpha = (float)(_remainder / _world.TickSeconds);
@@ -291,13 +326,15 @@ sealed class TitleBattle : IDisposable
     {
         bool beak = Ambush is { } giant && c.Id == giant.Beak;
         bool bloodied = Ambush?.Bloodied(c.Id.Slot) == true;
-        return new CharacterInstance(DrawKey(i), c.Appearance!, position, yaw, poses)
+        var look = _swarm?.Look(i, c) ?? c.Appearance!;
+
+        return new CharacterInstance(DrawKey(i), look, position, yaw, poses)
         {
             WeaponDrawn = c.WeaponDrawn,
             RangedDrawn = c.RangedDrawn,
             BackDrawn = c.BackDrawn,
             Shots = c.CrossbowShots,
-            Scale = c.Scale * DisplayScale * (beak ? BeakSize : 1),
+            Scale = c.Scale * _scale * (beak ? BeakSize : 1),
             DrawDistanceScale = DrawReach,
             FullRateAnimation = true,
             Ik = Rendering.Characters.CharacterIkMode.Full,
@@ -344,17 +381,19 @@ sealed class TitleBattle : IDisposable
     public void Dispose() => _world.Dispose();
 
     /// <summary>
-    /// Where fighter <paramref name="i"/> stands drawn: its pair kept centred on the road, its spacing enlarged with its bodies so their swings
-    /// still line up, on the ground.
+    /// Scale bodies and separation together about the group centre so swings still line up.
     /// </summary>
     Vector3 DrawnPosition(int i, IReadOnlyList<CharacterSnapshot> current, IReadOnlyList<CharacterSnapshot> previous, float alpha)
     {
         var before = previous.Count > i ? previous[i] : current[i];
         var position = Vector3.Lerp(before.Position, current[i].Position, alpha);
-        int pair = i / 2 * 2;
-        var middle = (current[pair].Position + current[pair + 1].Position) / 2;
-        var oldMiddle = (previous[pair].Position + previous[pair + 1].Position) / 2;
-        position = _centres[i / 2] + (position - Vector3.Lerp(oldMiddle, middle, alpha)) * DisplayScale;
+        int group = i / _groupSize;
+        int first = group * _groupSize;
+        var centre = Vector3.Zero;
+        for (int j = first; j < first + _groupSize; j++)
+            centre += Vector3.Lerp(previous[j].Position, current[j].Position, alpha);
+
+        position = _centres[group] + (position - centre / _groupSize) * _scale;
         position.Y = _world.Walkability.GroundHeight(position.X, position.Z);
         return position;
     }
@@ -363,14 +402,14 @@ sealed class TitleBattle : IDisposable
     /// Spawns a paladin and a bandit facing each other at every centre (in an ambushed fight, at the world point under it, <see cref="TitleStage"/>),
     /// and queues their attacks on each other. Returns them pair by pair.
     /// </summary>
-    List<CharacterId> SpawnPairs(PopulationSystem population, string paladin, string bandit, int holyNation, int bandits)
+    List<CharacterId> SpawnPairs(PopulationSystem population, Side paladin, Side bandit)
     {
         var fighters = new List<CharacterId>();
         for (int i = 0; i < _centres.Count; i++)
         {
             var at = Ambush?.Stage.World(_centres[i]) ?? new Vector2(_centres[i].X, _centres[i].Z);
-            var a = population.SpawnSandbox(_world, paladin, at - new Vector2(0, 16), false, 0, i + 1, holyNation);
-            var b = population.SpawnSandbox(_world, bandit, at + new Vector2(0, 16), false, MathF.PI, i + 1, bandits);
+            var a = population.SpawnSandbox(_world, paladin.Record, at - new Vector2(0, 16), false, 0, i + 1, paladin.Faction);
+            var b = population.SpawnSandbox(_world, bandit.Record, at + new Vector2(0, 16), false, MathF.PI, i + 1, bandit.Faction);
             _world.Commands.Enqueue(new AttackOrder([a], b) { Tick = i * 7 });
             _world.Commands.Enqueue(new AttackOrder([b], a) { Tick = i * 7 });
             fighters.Add(a);
