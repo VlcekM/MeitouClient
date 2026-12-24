@@ -1081,10 +1081,38 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
-    /// Thread-local scratch state reused by <see cref="Weld"/> to avoid per-vertex <see cref="HashSet{T}"/> heap allocations.
+    /// Bounded shared pool of <see cref="WeldGraphScratch"/> instances reused across <see cref="ThreadPool"/> and worker threads.
     /// </summary>
-    [ThreadStatic]
-    static WeldGraphScratch? s_weldScratch;
+    static readonly WeldGraphScratch?[] WeldScratchPool = new WeldGraphScratch?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="WeldGraphScratch"/> workspace from <see cref="WeldScratchPool"/>.
+    /// </summary>
+    static WeldGraphScratch RentWeldScratch()
+    {
+        var slots = WeldScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } s) return s;
+        }
+        return new WeldGraphScratch();
+    }
+
+    /// <summary>
+    /// Returns a <see cref="WeldGraphScratch"/> workspace to <see cref="WeldScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnWeldScratch(WeldGraphScratch scratch)
+    {
+        var slots = WeldScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
+        }
+    }
 
     /// <summary>
     /// Reusable deduplication map and linked-list adjacency workspace for <see cref="Weld"/>.
@@ -1163,77 +1191,86 @@ public static class OgreMeshArmourFit
     internal static WeldedMesh Weld(Vector3[] positions, uint[] tris)
     {
         int n = positions.Length;
-        var scratch = s_weldScratch ??= new WeldGraphScratch();
+        var scratch = RentWeldScratch();
         var map = scratch.Map;
         var unique = scratch.Unique;
         map.Clear();
         unique.Clear();
         map.EnsureCapacity(n);
         unique.EnsureCapacity(n);
-        var inv = new int[n];
-
-        for (int i = 0; i < n; i++)
+        try
         {
-            var p = positions[i];
-            var key = ((int)MathF.Round(p.X * WeldScale), (int)MathF.Round(p.Y * WeldScale), (int)MathF.Round(p.Z * WeldScale));
-            if (!map.TryGetValue(key, out int id))
+            var inv = new int[n];
+
+            for (int i = 0; i < n; i++)
             {
-                id = unique.Count;
-                map[key] = id;
-                unique.Add(p);
+                var p = positions[i];
+                var key = ((int)MathF.Round(p.X * WeldScale), (int)MathF.Round(p.Y * WeldScale), (int)MathF.Round(p.Z * WeldScale));
+                if (!map.TryGetValue(key, out int id))
+                {
+                    id = unique.Count;
+                    map[key] = id;
+                    unique.Add(p);
+                }
+
+                inv[i] = id;
+            }
+            map.Clear();
+
+            int nw = unique.Count;
+            var uniqueArr = unique.ToArray();
+            unique.Clear();
+
+            scratch.PrepareVertices(nw);
+            int edgeCount = 0;
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+                if (ia >= (uint)n || ib >= (uint)n || ic >= (uint)n) continue;
+                int a = inv[(int)ia], b = inv[(int)ib], c = inv[(int)ic];
+                if (a != b)
+                {
+                    scratch.AddDirectedEdge(a, b, ref edgeCount);
+                    scratch.AddDirectedEdge(b, a, ref edgeCount);
+                }
+
+                if (b != c)
+                {
+                    scratch.AddDirectedEdge(b, c, ref edgeCount);
+                    scratch.AddDirectedEdge(c, b, ref edgeCount);
+                }
+
+                if (c != a)
+                {
+                    scratch.AddDirectedEdge(c, a, ref edgeCount);
+                    scratch.AddDirectedEdge(a, c, ref edgeCount);
+                }
             }
 
-            inv[i] = id;
+            var adj = new int[nw][];
+            for (int i = 0; i < nw; i++)
+            {
+                int d = scratch.Deg[i];
+                if (d == 0)
+                {
+                    adj[i] = [];
+                    continue;
+                }
+
+                var arr = new int[d];
+                int k = 0;
+                for (int e = scratch.Head[i]; e >= 0; e = scratch.EdgeNext[e]) arr[k++] = scratch.EdgeTo[e];
+                adj[i] = arr;
+            }
+
+            return new WeldedMesh(uniqueArr, inv, adj);
         }
-        map.Clear();
-
-        int nw = unique.Count;
-        var uniqueArr = unique.ToArray();
-        unique.Clear();
-
-        scratch.PrepareVertices(nw);
-        int edgeCount = 0;
-        for (int t = 0; t + 2 < tris.Length; t += 3)
+        finally
         {
-            uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
-            if (ia >= (uint)n || ib >= (uint)n || ic >= (uint)n) continue;
-            int a = inv[(int)ia], b = inv[(int)ib], c = inv[(int)ic];
-            if (a != b)
-            {
-                scratch.AddDirectedEdge(a, b, ref edgeCount);
-                scratch.AddDirectedEdge(b, a, ref edgeCount);
-            }
-
-            if (b != c)
-            {
-                scratch.AddDirectedEdge(b, c, ref edgeCount);
-                scratch.AddDirectedEdge(c, b, ref edgeCount);
-            }
-
-            if (c != a)
-            {
-                scratch.AddDirectedEdge(c, a, ref edgeCount);
-                scratch.AddDirectedEdge(a, c, ref edgeCount);
-            }
+            map.Clear();
+            unique.Clear();
+            ReturnWeldScratch(scratch);
         }
-
-        var adj = new int[nw][];
-        for (int i = 0; i < nw; i++)
-        {
-            int d = scratch.Deg[i];
-            if (d == 0)
-            {
-                adj[i] = [];
-                continue;
-            }
-
-            var arr = new int[d];
-            int k = 0;
-            for (int e = scratch.Head[i]; e >= 0; e = scratch.EdgeNext[e]) arr[k++] = scratch.EdgeTo[e];
-            adj[i] = arr;
-        }
-
-        return new WeldedMesh(uniqueArr, inv, adj);
     }
 
     /// <summary>

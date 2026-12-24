@@ -25,6 +25,40 @@ public static class OgreMeshWeld
     }
 
     /// <summary>
+    /// Bounded shared pool of <see cref="WeldScratch"/> workspaces so <see cref="ThreadPool"/> churn never reallocates per-thread LOH buffers.
+    /// </summary>
+    static readonly WeldScratch?[] ScratchPool = new WeldScratch?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="WeldScratch"/> workspace from <see cref="ScratchPool"/> or creates one when all slots are busy.
+    /// </summary>
+    static WeldScratch RentScratch()
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } s) return s;
+        }
+        return new WeldScratch();
+    }
+
+    /// <summary>
+    /// Returns a <see cref="WeldScratch"/> workspace to <see cref="ScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnScratch(WeldScratch scratch)
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
+        }
+    }
+
+    /// <summary>
     /// 1 when the frame is left-handed (a Float4 tangent's w below 0, or the binormal against cross(normal, tangent)), else 0.
     /// </summary>
     static byte Handedness(int v, Column? normal, Column? tangent, Column? binormal, bool tangentW)
@@ -36,25 +70,14 @@ public static class OgreMeshWeld
     }
 
     /// <summary>
-    /// Thread-local scratch workspace reused across <see cref="Apply"/> calls on the same worker thread.
-    /// </summary>
-    [ThreadStatic]
-    static WeldScratch? s_scratch;
-
-    /// <summary>
-    /// Reusable arrays and collections for <see cref="SubMeshWeld"/> to prevent per-mesh LOH and collection allocations.
+    /// Maximum vertex count retained per pooled <see cref="WeldScratch"/> instance.
     /// </summary>
     sealed class WeldScratch
     {
         /// <summary>
-        /// Maximum vertex count retained per thread in <see cref="WeldScratch"/>.
+        /// Maximum vertex count retained per slot in <see cref="ScratchPool"/>.
         /// </summary>
         public const int MaxRetainedVertices = 262_144;
-
-        /// <summary>
-        /// Maximum key-arena bytes retained per thread in <see cref="WeldScratch"/>.
-        /// </summary>
-        public const int MaxRetainedArenaBytes = 16 * 1024 * 1024;
 
         /// <summary>
         /// Reusable hash bucket array.
@@ -85,11 +108,6 @@ public static class OgreMeshWeld
         /// Reusable bone-assignment prefix sums per vertex.
         /// </summary>
         public int[] BoneStart = [];
-
-        /// <summary>
-        /// Reusable packed vertex key arena.
-        /// </summary>
-        public byte[] Arena = [];
 
         /// <summary>
         /// Reusable single-vertex key buffer.
@@ -272,9 +290,9 @@ public static class OgreMeshWeld
         readonly OgreVertexData _data;
 
         /// <summary>
-        /// Thread-local scratch workspace for this run.
+        /// Reusable workspace for the active <see cref="Run"/>; rented and returned in <see cref="Run"/>.
         /// </summary>
-        readonly WeldScratch _scratch;
+        WeldScratch _scratch = null!;
 
         /// <summary>
         /// The tangent frame's elements (null: not in the mesh).
@@ -335,7 +353,6 @@ public static class OgreMeshWeld
             _s = s;
             _sub = sub;
             _data = data;
-            _scratch = s_scratch ??= new WeldScratch();
         }
 
         /// <summary>
@@ -343,6 +360,7 @@ public static class OgreMeshWeld
         /// </summary>
         public int Run()
         {
+            _scratch = RentScratch();
             _scratch.Reset();
             try
             {
@@ -365,6 +383,8 @@ public static class OgreMeshWeld
             finally
             {
                 _scratch.Reset();
+                ReturnScratch(_scratch);
+                _scratch = null!;
             }
         }
 
@@ -473,7 +493,7 @@ public static class OgreMeshWeld
         void GroupVertices()
         {
             // The key: every buffer's bytes with the tangent frame's zeroed, the handedness, the bone assignments and the pose offsets.
-            // Stored in reusable thread-local arrays so welding allocates zero per-vertex or LOH buffers.
+            // Stored in pooled workspace arrays and a BoundedBytePool arena so ThreadPool/worker threads allocate zero LOH buffers.
             int bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(_n * 2, 16));
             int bucketMask = bucketCount - 1;
             int[] buckets = WeldScratch.Ensure(ref _scratch.Buckets, bucketCount, WeldScratch.MaxRetainedVertices * 2);
@@ -482,55 +502,62 @@ public static class OgreMeshWeld
             int[] keyOffsets = WeldScratch.Ensure(ref _scratch.KeyOffsets, _n);
             int[] keyLengths = WeldScratch.Ensure(ref _scratch.KeyLengths, _n);
             int[] keyHashes = WeldScratch.Ensure(ref _scratch.KeyHashes, _n);
-            byte[] arena = WeldScratch.Ensure(ref _scratch.Arena, Math.Max(_n * 96, 65536), WeldScratch.MaxRetainedArenaBytes);
+            byte[] arena = BoundedBytePool.Streaming.Rent(Math.Max(_n * 96, 65536));
             int arenaPos = 0;
 
-            _remap = WeldScratch.Ensure(ref _scratch.Remap, _n);
-            _first = WeldScratch.Ensure(ref _scratch.First, _n);
-            int firstCount = 0;
-            _length = 0;
-            Span<byte> scratch = stackalloc byte[4];
-            Column? normals = Column.Of(_data, _normal);
-            _tangents0 = Column.Of(_data, _tangent);
-            _binormals0 = Column.Of(_data, _binormal);
-            for (int v = 0; v < _n; v++)
+            try
             {
-                var k = Key(v, normals, scratch);
-                int hash = HashKey(k);
-                int b = hash & bucketMask;
-                int found = -1;
-                for (int g = buckets[b]; g >= 0; g = next[g])
+                _remap = WeldScratch.Ensure(ref _scratch.Remap, _n);
+                _first = WeldScratch.Ensure(ref _scratch.First, _n);
+                int firstCount = 0;
+                _length = 0;
+                Span<byte> scratch = stackalloc byte[4];
+                Column? normals = Column.Of(_data, _normal);
+                _tangents0 = Column.Of(_data, _tangent);
+                _binormals0 = Column.Of(_data, _binormal);
+                for (int v = 0; v < _n; v++)
                 {
-                    if (keyHashes[g] == hash && keyLengths[g] == k.Length && arena.AsSpan(keyOffsets[g], k.Length).SequenceEqual(k))
+                    var k = Key(v, normals, scratch);
+                    int hash = HashKey(k);
+                    int b = hash & bucketMask;
+                    int found = -1;
+                    for (int g = buckets[b]; g >= 0; g = next[g])
                     {
-                        found = g;
-                        break;
+                        if (keyHashes[g] == hash && keyLengths[g] == k.Length && arena.AsSpan(keyOffsets[g], k.Length).SequenceEqual(k))
+                        {
+                            found = g;
+                            break;
+                        }
                     }
-                }
 
-                if (found < 0)
-                {
-                    found = firstCount++;
-                    _first[found] = v;
-                    if (arenaPos + k.Length > arena.Length)
+                    if (found < 0)
                     {
-                        int nextSize = Math.Max(arena.Length * 2, arenaPos + k.Length);
-                        byte[] grown = new byte[nextSize];
-                        arena.AsSpan(0, arenaPos).CopyTo(grown);
-                        arena = grown;
-                        if (nextSize <= WeldScratch.MaxRetainedArenaBytes) _scratch.Arena = grown;
+                        found = firstCount++;
+                        _first[found] = v;
+                        if (arenaPos + k.Length > arena.Length)
+                        {
+                            int nextSize = Math.Max(arena.Length * 2, arenaPos + k.Length);
+                            byte[] grown = BoundedBytePool.Streaming.Rent(nextSize);
+                            arena.AsSpan(0, arenaPos).CopyTo(grown);
+                            BoundedBytePool.Streaming.Return(arena);
+                            arena = grown;
+                        }
+                        k.CopyTo(arena.AsSpan(arenaPos));
+                        keyOffsets[found] = arenaPos;
+                        keyLengths[found] = k.Length;
+                        keyHashes[found] = hash;
+                        arenaPos += k.Length;
+                        next[found] = buckets[b];
+                        buckets[b] = found;
                     }
-                    k.CopyTo(arena.AsSpan(arenaPos));
-                    keyOffsets[found] = arenaPos;
-                    keyLengths[found] = k.Length;
-                    keyHashes[found] = hash;
-                    arenaPos += k.Length;
-                    next[found] = buckets[b];
-                    buckets[b] = found;
+                    _remap[v] = (uint)found;
                 }
-                _remap[v] = (uint)found;
+                _firstCount = firstCount;
             }
-            _firstCount = firstCount;
+            finally
+            {
+                BoundedBytePool.Streaming.Return(arena);
+            }
         }
 
         /// <summary>

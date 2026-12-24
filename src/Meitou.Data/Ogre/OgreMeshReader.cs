@@ -164,6 +164,8 @@ public static class OgreMeshReader
                     mesh.SkeletonName = s.ReadString();
                     break;
                 case MeshBoneAssignment:
+                    if (mesh.BoneAssignments.Capacity == 0 && mesh.SharedVertexData is { VertexCount: > 0 } sharedData)
+                        mesh.BoneAssignments.EnsureCapacity((int)sharedData.VertexCount * 2);
                     mesh.BoneAssignments.Add(ReadBoneAssignment(s));
                     break;
                 case OgreMeshChunk.MeshLodLevel:
@@ -253,6 +255,8 @@ public static class OgreMeshReader
                     sub.Operation = (OgreOperationType)s.ReadUInt16();
                     break;
                 case SubMeshBoneAssignment:
+                    if (sub.BoneAssignments.Capacity == 0)
+                        sub.BoneAssignments.EnsureCapacity(Math.Max((int)(sub.VertexData?.VertexCount ?? 0) * 2, 64));
                     sub.BoneAssignments.Add(ReadBoneAssignment(s));
                     break;
                 case SubMeshTextureAlias:

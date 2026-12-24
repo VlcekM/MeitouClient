@@ -193,10 +193,38 @@ public static class FoliageLodBuilder
     internal static float Deviation(Vertex[] vertices, uint[] original, uint[] level) => Measure(vertices, original, level).Distance;
 
     /// <summary>
-    /// Thread-local scratch collections reused by <see cref="Measure"/>.
+    /// Bounded shared pool of <see cref="MeasureScratch"/> workspaces reused across worker and <see cref="ThreadPool"/> threads.
     /// </summary>
-    [ThreadStatic]
-    static MeasureScratch? s_measureScratch;
+    static readonly MeasureScratch?[] MeasurePool = new MeasureScratch?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="MeasureScratch"/> workspace from <see cref="MeasurePool"/>.
+    /// </summary>
+    static MeasureScratch RentMeasureScratch()
+    {
+        var slots = MeasurePool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } s) return s;
+        }
+        return new MeasureScratch();
+    }
+
+    /// <summary>
+    /// Returns a <see cref="MeasureScratch"/> workspace to <see cref="MeasurePool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnMeasureScratch(MeasureScratch scratch)
+    {
+        var slots = MeasurePool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
+        }
+    }
 
     /// <summary>
     /// Maximum triangle buffer capacity retained per thread in <see cref="MeasureScratch"/>.
@@ -287,7 +315,7 @@ public static class FoliageLodBuilder
         int origCount = original.Length / 3, lvlCount = level.Length / 3;
         if (lvlCount == 0) return (float.MaxValue, MathF.PI);
 
-        var scratch = s_measureScratch ??= new MeasureScratch();
+        var scratch = RentMeasureScratch();
         scratch.Clear();
         var (origTris, lvlTris, used) = scratch.Prepare(origCount, lvlCount, vertices.Length);
         try
@@ -353,6 +381,7 @@ public static class FoliageLodBuilder
         finally
         {
             scratch.Clear();
+            ReturnMeasureScratch(scratch);
         }
     }
 

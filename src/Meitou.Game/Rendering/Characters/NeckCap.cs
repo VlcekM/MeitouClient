@@ -14,10 +14,38 @@ namespace Meitou.Game.Rendering.Characters;
 internal static class NeckCap
 {
     /// <summary>
-    /// Thread-local scratch buffers reused by <see cref="Build"/> so neck/head cap generation avoids per-mesh LOH allocations.
+    /// Bounded shared pool of <see cref="ScratchBuffers"/> workspaces reused across <see cref="ThreadPool"/> and worker threads.
     /// </summary>
-    [ThreadStatic]
-    static ScratchBuffers? s_scratch;
+    static readonly ScratchBuffers?[] ScratchPool = new ScratchBuffers?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="ScratchBuffers"/> workspace from <see cref="ScratchPool"/> or creates one when all slots are busy.
+    /// </summary>
+    static ScratchBuffers RentScratch()
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } s) return s;
+        }
+        return new ScratchBuffers();
+    }
+
+    /// <summary>
+    /// Returns <paramref name="scratch"/> to <see cref="ScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnScratch(ScratchBuffers scratch)
+    {
+        var slots = ScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
+        }
+    }
 
     /// <summary>
     /// Reusable collections for <see cref="Build"/> and <see cref="RimEdges"/>.
@@ -45,6 +73,16 @@ internal static class NeckCap
         public readonly List<(int A, int B)> Rim = [];
 
         /// <summary>
+        /// Staging cap vertices before creating the final exact-sized array.
+        /// </summary>
+        public readonly List<Vertex> Vertices = [];
+
+        /// <summary>
+        /// Staging cap indices before creating the final exact-sized array.
+        /// </summary>
+        public readonly List<uint> Indices = [];
+
+        /// <summary>
         /// Resets all scratch collections while retaining their backing arrays.
         /// </summary>
         public void Clear()
@@ -53,6 +91,8 @@ internal static class NeckCap
             VisibleEdges.Clear();
             HiddenEdges.Clear();
             Rim.Clear();
+            Vertices.Clear();
+            Indices.Clear();
         }
     }
 
@@ -65,7 +105,7 @@ internal static class NeckCap
     {
         if (!HasMixedHeadVertices(body)) return null;
 
-        var scratch = s_scratch ??= new ScratchBuffers();
+        var scratch = RentScratch();
         scratch.Clear();
         try
         {
@@ -73,8 +113,8 @@ internal static class NeckCap
             var rim = RimEdges(body, head, all, scratch.VisibleEdges, scratch.HiddenEdges, scratch.Rim);
             if (rim.Count < 3) return null;
 
-            var vertices = new List<Vertex>();
-            var indices = new List<uint>();
+            var vertices = scratch.Vertices;
+            var indices = scratch.Indices;
             foreach (var group in JoinRims(all, rim))
             {
                 var edges = group.ToList();
@@ -97,6 +137,7 @@ internal static class NeckCap
         finally
         {
             scratch.Clear();
+            ReturnScratch(scratch);
         }
     }
 

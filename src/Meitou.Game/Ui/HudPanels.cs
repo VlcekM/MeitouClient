@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -285,9 +286,20 @@ sealed class HudPanels(PlayerInterface player)
         skill.Label is { } own ? Loc.Tr(own) : EditorRaceStats.EditorStatName(skill.Stat);
 
     /// <summary>
+    /// Cache of labels with trailing colons/spaces trimmed (<see cref="WithoutColon"/>) so HUD framing avoids per-frame string allocations.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, string> WithoutColonCache = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// A shown label without its trailing colon, the ASCII one or the full-width one the Chinese and Japanese catalogs use.
     /// </summary>
-    internal static string WithoutColon(string label) => label.TrimEnd(':', '\uFF1A', ' ');
+    internal static string WithoutColon(string label)
+    {
+        if (label.Length == 0 || (label[^1] != ':' && label[^1] != '\uFF1A' && label[^1] != ' ')) return label;
+        return WithoutColonCache.TryGetValue(label, out var cached)
+            ? cached
+            : WithoutColonCache.GetOrAdd(label, static s => s.TrimEnd(':', '\uFF1A', ' '));
+    }
 
     /// <summary>
     /// The state panel's "Current Skill" line: the job's skill by the editor's stat names (<c>FUN_140888440</c>) and its level
