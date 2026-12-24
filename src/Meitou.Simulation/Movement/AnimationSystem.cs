@@ -515,8 +515,8 @@ public sealed class AnimationSystem(
     const float OperateRateSkilled = 2, OperateRateMax = 1.5f;
 
     /// <summary>
-    /// The rate of a bed's clip under a sleeper, whatever the record's <c>play speed</c> (Observed, the out-of-combat pick @ 140520500;
-    /// docs/animation.md "In a bed or a cage").
+    /// The rate of a bed's clip under a character out cold in it, whatever the record's <c>play speed</c> (Observed, the out-of-combat pick
+    /// @ 140520500). A sleeper's task plays the clip at its <c>play speed</c> (docs/animation.md "In a bed or a cage").
     /// </summary>
     const float BedRate = 0.1f;
 
@@ -1389,7 +1389,7 @@ public sealed class AnimationSystem(
             {
                 var lengths = LengthsOf(a, cold);
                 ModTiming(a, cold, lain, tick, lengths);
-                ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+                ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths, outCold: true);
             }
         }
 
@@ -1454,9 +1454,6 @@ public sealed class AnimationSystem(
             a.HeldIndex = held;
             a.HeldRate = HeldRateOf(task, cold, held, tick);
             if (held == DismantlingClip && Swinging(cold, tick)) a.HeldTime = SwingTime(cold, Library.Definitions[held].PlaySpeed);
-
-            // In a bed (the only place the sleep task holds a clip): the bed's flat rate.
-            if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
             var lengths = LengthsOf(a, cold);
             if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
             ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
@@ -2724,7 +2721,7 @@ public sealed class AnimationSystem(
                 else
                 {
                     ModTiming(a, cold, lain, tick, lengths);
-                    ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+                    ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths, outCold: true);
                 }
                 return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
             }
@@ -2781,7 +2778,6 @@ public sealed class AnimationSystem(
         a.HeldRate = HeldRateOf(task, cold, held, tick);
         a.HeldFlat = false;
         a.HeldTime = held == DismantlingClip && Swinging(cold, tick) ? SwingTime(cold, Library.Definitions[held].PlaySpeed) : -1;
-        if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
         if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
         ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
 
@@ -2790,11 +2786,12 @@ public sealed class AnimationSystem(
 
     /// <summary>
     /// Shared clip timing for registered multi-user furniture (<see cref="CharacterCold.OperateClipStart"/>): sets <see cref="CharacterAnimation.HeldTime"/>
-    /// from the piece's shared start tick so coworkers, sitters and bed-sharers stay in step, at the clip's own <c>play speed</c> for operating/sitting
-    /// (not scaled by skill, which would pull a crew apart) and at <see cref="BedRate"/> for sleeping. Does not override a higher-priority held clip
-    /// (<see cref="CharacterCold.ModClip"/>, crouching, bashing, lockpicking).
+    /// from the piece's shared start tick so coworkers, sitters and bed-sharers stay in step, at the clip's own <c>play speed</c> (not scaled by
+    /// skill, which would pull a crew apart), or at the flat <see cref="BedRate"/> for one <paramref name="outCold"/> in a bed. Does not override a higher-priority held clip (<see cref="CharacterCold.ModClip"/>, crouching,
+    /// bashing, lockpicking).
     /// </summary>
-    void ApplyFurnitureTiming(CharacterAnimation a, CharacterCold cold, CharacterTask task, int held, long tick, AnimationLengths lengths)
+    void ApplyFurnitureTiming(CharacterAnimation a, CharacterCold cold, CharacterTask task, int held, long tick, AnimationLengths lengths,
+        bool outCold = false)
     {
         if (cold.OperateClipStart is not { } start) return;
         if (ModHeld(cold, tick) >= 0) return;
@@ -2804,17 +2801,11 @@ public sealed class AnimationSystem(
 
         bool hasLength = lengths.Of(Library.Definitions[held].Clip) > 0;
         if ((task == CharacterTask.Operate && cold.Operating)
-            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null))
+            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null)
+            || (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !cold.LeavingBed))
         {
-            a.HeldRate = 1;
-            a.HeldFlat = false;
-            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: 1, flat: false, lengths) : -1;
-        }
-        else if (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !cold.LeavingBed)
-        {
-            a.HeldRate = BedRate;
-            a.HeldFlat = true;
-            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: BedRate, flat: true, lengths) : -1;
+            (a.HeldRate, a.HeldFlat) = outCold ? (BedRate, true) : (1, false);
+            a.HeldTime = hasLength ? TimeFrom(held, start, tick, a.HeldRate, a.HeldFlat, lengths) : -1;
         }
     }
 
