@@ -70,16 +70,17 @@ public sealed partial class CombatSystem
     void ApplyDodgeXp(World world, in Effect e)
     {
         if (world.Characters.Cold(e.Target) is { Stats: not null, Race: not null, Fighter: not null, Medical: not null } dc)
-            DodgeXp(dc, e.Position.X, dodged: e.Position.Y > 0);
+            DodgeXp(world, e.Target, dc, e.Position.X, dodged: e.Position.Y > 0);
     }
 
     /// <summary>
     /// Dodge experience (<c>FUN_1408c6360</c>, <b>Verified</b>, docs/game/character-stats.md "Combat XP"): against <paramref name="attackerRating"/>
     /// with the defender's effective dodge (<c>FUN_140885190</c> with its guard flag) and its encumbrance factor.
     /// </summary>
-    void DodgeXp(CharacterCold dc, float attackerRating, bool dodged)
+    void DodgeXp(World world, int d, CharacterCold dc, float attackerRating, bool dodged)
     {
-        _xp.Dodge(dc.Stats!, dc.Race!, DodgeRating(dc, guard: true, trained: true), attackerRating, dc.Fighter!.EncumbranceFactor, dodged);
+        _xp.Dodge(dc.Stats!, dc.Race!, DodgeRating(dc, guard: true, trained: true), attackerRating, dc.Fighter!.EncumbranceFactor, dodged,
+            FightersAt(world, d));
     }
 
     /// <summary>
@@ -145,7 +146,7 @@ public sealed partial class CombatSystem
             case BlowOutcome.Dodged:
                 aSlot.Evaded++;
                 dSlot.Dodges++;
-                GainCombatXp(world, a, d, ac, dc, XpEvent.GlancingHit, null);
+                GainCombatXp(world, a, d, ac, dc, XpEvent.Event6, null);
                 Punch(world, a, ac, dc, tech, blow, 0);
                 Record(now, a, d, blow, outcome, -1, default, false, false);
                 ReportDefence(world, a, d, seq, blow, CombatDefenceKind.Dodged, ac, dc, tech);
@@ -257,7 +258,7 @@ public sealed partial class CombatSystem
         // towards +X).
         var toAttacker = new Vector2(prev[a].Position.X - prev[d].Position.X, prev[a].Position.Z - prev[d].Position.Z);
         dSlot.HitBehind = toAttacker.X * StrictMathF.Sin(prev[d].Yaw) + toAttacker.Y * StrictMathF.Cos(prev[d].Yaw) < 0;
-        var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, events, table.IdOf(a));
+        var (knockout, death) = HitEvents(world, d, dc, medical, dc.Race!, part, events, table.IdOf(a));
         if (ShackledKnockOut(world, a, seq, blow, d, dc, medical, ctx)) knockout = true;
 
         BlowReaction(world, ref dSlot, d, dc, medical, damage, toughness, now, table.IdOf(a), seq, blow);
@@ -265,7 +266,7 @@ public sealed partial class CombatSystem
 
         // An unarmed one (stat-set kind 5) hit trains dodge in place of melee defence (FUN_1408c6980 event 4 -> FUN_1408c6360), against the
         // attacker's rating.
-        if (target.Unarmed) DodgeXp(dc, aSlot.AttackSkill, dodged: false);
+        if (target.Unarmed) DodgeXp(world, d, dc, aSlot.AttackSkill, dodged: false);
         Punch(world, a, ac, dc, tech, blow, PunchMaterial(struck));
         Sound(world, SoundKind.Hit, d, a, prev[d].Position, heavy: dSlot.HitHeavy, unarmed: fighter.Unarmed, robot: ac.Race!.IsRobot);
         Splash(world, d, dc, -new Vector2(toAttacker.X, toAttacker.Y), damage.Cut + damage.Blunt + damage.Pierce, fighter.Unarmed ? -1 : a);
@@ -319,13 +320,17 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The medical events of a landed blow or bolt: knock-out and limb-loss toughness XP, the look's lost head or limb and the victim's lost-limb
-    /// line. Returns whether it was knocked out and whether it died.
+    /// The medical events of a blow or bolt that landed on <paramref name="part"/>: the toughness XP of a vital part down
+    /// (<see cref="XpService.ToughnessFromKnockOut"/>) and of a lost limb, the look's lost head or limb and the victim's lost-limb line. Returns
+    /// whether it was knocked out and whether it died.
     /// </summary>
-    (bool Knockout, bool Death) HitEvents(World world, int v, CharacterCold dc, MedicalState medical, RaceData race, List<MedicalEvent> events,
-        CharacterId by)
+    (bool Knockout, bool Death) HitEvents(World world, int v, CharacterCold dc, MedicalState medical, RaceData race, int part,
+        List<MedicalEvent> events, CharacterId by)
     {
         var table = world.Characters;
+        bool vitalDown = part >= 0 && medical.Parts[part] is { IsVital: true, IsDown: true };
+        if (vitalDown && dc.Stats is { } hurt) _xp.ToughnessFromKnockOut(hurt, race);
+
         bool knockout = false, death = false;
         foreach (var ev in events)
         {
@@ -333,7 +338,6 @@ public sealed partial class CombatSystem
             {
                 case MedicalEventKind.KnockedOut:
                     knockout = true;
-                    if (dc.Stats is { } ko) _xp.ToughnessFromKnockOut(ko, race);
                     break;
                 case MedicalEventKind.Died:
                     death = true;
@@ -680,7 +684,9 @@ public sealed partial class CombatSystem
     /// <summary>
     /// The XP of a blow for both sides: the attacker's weapon skill (or unarmed) and strength, the defender's defence and toughness by the damage
     /// it took. Both sides' own and opponent skills are effective ratings (<c>FUN_1408c6980</c>, <b>Verified</b>): attack uses
-    /// <c>FUN_140884ee0</c> and defence uses <c>FUN_140886290(x, 0)</c> without the guard term.
+    /// <c>FUN_140884ee0</c> and defence uses <c>FUN_140886290(x, 0)</c> without the guard term; the weapon skill compares with the opponent's defence
+    /// on both sides. A blocker with its fists trains martial arts as its weapon skill (CharStats +0x1f8 points at it with no weapon in hand,
+    /// <c>FUN_140897f30</c>, <b>Verified</b>); an unarmed attacker trains it as its attack stat alone.
     /// </summary>
     void GainCombatXp(World world, int a, int d, CharacterCold attacker, CharacterCold defender, XpEvent attackerEvent, XpEvent? defenderEvent,
         float damageTaken = 0)
@@ -689,15 +695,23 @@ public sealed partial class CombatSystem
         var df = defender.Fighter!;
         float aAttack = AttackRating(world, a, attacker, af);
         float dDefence = DefenceRating(world, d, defender, df, guard: false);
-        float aStrength = StrengthFactor(attacker, af);
         var attackerWeapon = af.Unarmed ? StatsEnumerated.None : af.Weapon!.Skill;
-        _xp.Combat(attacker.Stats!, attacker.Race!, attackerEvent, af.Unarmed, attackerWeapon, dDefence, aStrength, damageTaken: 0,
-            ownSkill: aAttack);
+        _xp.Combat(attacker.Stats!, attacker.Race!, new CombatXp(attackerEvent, af.Unarmed, attackerWeapon, dDefence, StrengthFactor(attacker, af))
+        {
+            OwnSkill = aAttack,
+            DexterityShare = af.Unarmed ? 1 : af.Weapon!.CuttingShare,
+            Opponents = FightersAt(world, a),
+        });
         if (defenderEvent is not { } ev) return;
 
-        float dStrength = StrengthFactor(defender, df);
-        var weaponStat = df.Unarmed || ev == XpEvent.HitTaken ? StatsEnumerated.None : df.Weapon!.Skill;
-        _xp.Combat(defender.Stats!, defender.Race!, ev, df.Unarmed, weaponStat, aAttack, dStrength, damageTaken, ownSkill: dDefence);
+        var defenderWeapon = df.Unarmed ? StatsEnumerated.MartialArts : df.Weapon!.Skill;
+        _xp.Combat(defender.Stats!, defender.Race!, new CombatXp(ev, df.Unarmed, defenderWeapon, aAttack, StrengthFactor(defender, df))
+        {
+            OwnSkill = dDefence,
+            OpponentDefence = DefenceRating(world, a, attacker, af, guard: false),
+            DamageTaken = damageTaken,
+            Opponents = FightersAt(world, d),
+        });
     }
 
     /// <summary>

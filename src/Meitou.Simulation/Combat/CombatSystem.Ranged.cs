@@ -992,15 +992,19 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // From behind: the bolt flies the way the victim faces.
         d.HitBehind = p.Direction.X * StrictMathF.Sin(prev[v].Yaw) + p.Direction.Z * StrictMathF.Cos(prev[v].Yaw) > 0;
-        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, events, shooter);
+        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, part, events, shooter);
         if (knockout || death) Knockdown(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce, part);
 
         BoltReaction(world, ref d, v, dc, dc.Medical, p, damage, toughness, death, now);
         if (dc.Stats is { } vs && dc.Fighter is { } vf)
         {
-            _xp.Combat(vs, dc.Race, XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf), p.Damage,
-                ownSkill: DefenceRating(world, v, dc, vf, guard: false));
-            if (vf.Unarmed && dc.Race is not null) DodgeXp(dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
+            _xp.Combat(vs, dc.Race, new CombatXp(XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf))
+            {
+                OwnSkill = DefenceRating(world, v, dc, vf, guard: false),
+                DamageTaken = p.Damage,
+                Opponents = FightersAt(world, v),
+            });
+            if (vf.Unarmed && dc.Race is not null) DodgeXp(world, v, dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
         }
 
         BoltShooterEffects(world, p, v, dc, dc.Medical, intended, death);

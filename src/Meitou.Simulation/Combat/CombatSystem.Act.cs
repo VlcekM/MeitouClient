@@ -959,9 +959,7 @@ public sealed partial class CombatSystem
         {
             Category = MovesCategory(fighter, fighter.TechniqueCategory),
             Skill = cold.Stats![fighter.WeaponSkill],
-            // the chooser asks FUN_140884e00 with the injury term on (FUN_140884580 subtracts the dust penalty)
-            UnarmedSkill = WeaponStats.Lerp(e, 0.2f, 1)
-                * (cold.Stats[StatsEnumerated.MartialArts] + fighter.UnarmedBonus - medical.DustAttackPenalty),
+            UnarmedSkill = UnarmedRating(world, i, cold, fighter),
             Animal = fighter.IsAnimal,
             Prone = medical.Prone,
             Encumbrance = e,
@@ -1025,8 +1023,16 @@ public sealed partial class CombatSystem
         ref readonly var target = ref _read[t];
         if (SwingProgress(in target, now) is not (> 0 and < 1)) return false;
 
-        bool direct = target.TargetSlot == asker && target.TargetGeneration == world.Characters.Previous[asker].Generation;
-        return direct || _zones.Contains(t, asker);
+        return FightsBack(world, t, asker) || _zones.Contains(t, asker);
+    }
+
+    /// <summary>
+    /// Whether the fight target of <paramref name="t"/> is <paramref name="asker"/> (its target handle, <c>+0x298</c>).
+    /// </summary>
+    bool FightsBack(World world, int t, int asker)
+    {
+        ref readonly var target = ref _read[t];
+        return target.TargetSlot == asker && target.TargetGeneration == world.Characters.Previous[asker].Generation;
     }
 
     /// <summary>
@@ -1040,11 +1046,10 @@ public sealed partial class CombatSystem
     bool HasInitiative(World world, int i, ref CombatSlot s, int t, CharacterCold cold, CharacterCold tc, int now, EffectBuffer effects)
     {
         ref readonly var target = ref _read[t];
-        var prev = world.Characters.Previous;
-        bool atMe = target.TargetSlot == i && target.TargetGeneration == prev[i].Generation;
+        bool atMe = FightsBack(world, t, i);
         if (target.YieldTo == i && now < target.YieldUntil) return true;
 
-        bool open = Open(world, t, tc, now, out bool defending);
+        bool open = Open(world, t, tc, atMe, now, out bool defending);
         if (MassCombatAnswer(in target, atMe, now, defending)) effects.Emit(i, t, MassCombatEffect);
         if (open) return true;
         if (s.YieldTo == t && now < s.YieldUntil) return false;
@@ -1101,10 +1106,12 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether <paramref name="t"/> grants an attack without an initiative roll (<c>FUN_140666a30</c>, <b>Verified</b>): staggered, down, not
-    /// fighting, shooting a crossbow, the Block order (the ask has no Passive case), actively blocking or dodging (<c>+0x144</c> is clear during a
-    /// defence, <c>FUN_140609290</c>), or free of its own swing while another blow is already coming at it (<c>+0x240</c> non-empty).
+    /// fighting, shooting a crossbow or on the Block order (the ask has no Passive case). Fighting someone else, it is open while actively blocking or
+    /// dodging (<c>+0x144</c> is clear during a defence, <c>FUN_140609290</c>), or free of its own swing while a blow is already coming at it
+    /// (<c>+0x240</c> non-empty). Fighting the asker (<paramref name="atAsker"/>), only that blow counts, whatever it is doing: playing out a dodge
+    /// gives nothing away, and the end of its own swing does not guard it.
     /// </summary>
-    bool Open(World world, int t, CharacterCold tc, int now, out bool defending)
+    bool Open(World world, int t, CharacterCold tc, bool atAsker, int now, out bool defending)
     {
         ref readonly var target = ref _read[t];
 
@@ -1115,7 +1122,9 @@ public sealed partial class CombatSystem
             || Orders.Has(tc, CharacterOrders.Block))
             return true;
 
-        return defending || target.AttackTech < 0 && Incoming(world, t, now, out _) > 0;
+        if (defending && !atAsker) return true;
+
+        return (atAsker || target.AttackTech < 0) && Incoming(world, t, now, out _) > 0;
     }
 
     /// <summary>
@@ -1357,7 +1366,6 @@ public sealed partial class CombatSystem
         int generation = prev[t].Generation, holders = 0, ahead = 0;
         var at = prev[t].Position;
         var aim = AimOf(prev, t);
-        bool open = Open(world, t, tc, now, out _);
         foreach (var (_, x, z, other) in _index.AttackersOf(t))
         {
             if (other == i || !range.Holds((x, z))) continue;
@@ -1372,7 +1380,7 @@ public sealed partial class CombatSystem
                 continue;
             }
 
-            if (!holds && other < i && MayAskOther(world, other, t, tc, at, aim, now, open) && holders + ++ahead >= slots)
+            if (!holds && other < i && MayAskOther(world, other, t, tc, at, aim, now) && holders + ++ahead >= slots)
                 return false;
         }
         return holders + ahead < slots;
@@ -1412,7 +1420,7 @@ public sealed partial class CombatSystem
     /// Whether lower-slot attacker <paramref name="other"/> passes <see cref="Decide"/> and <see cref="StartAttack"/>'s pre-slot gates on this
     /// tick, so its ask competes for an attack slot round <paramref name="t"/>.
     /// </summary>
-    bool MayAskOther(World world, int other, int t, CharacterCold tc, Vector3 at, Vector3 aim, int now, bool open)
+    bool MayAskOther(World world, int other, int t, CharacterCold tc, Vector3 at, Vector3 aim, int now)
     {
         ref readonly var o = ref _read[other];
         if (now < o.StunUntil || now < o.PauseUntil && o.AttackTech < 0 && o.ReactTech < 0) return false;
@@ -1440,7 +1448,8 @@ public sealed partial class CombatSystem
         if (!melee && !o.CircleState) return false;
 
         // A yielder asks in vain unless the target is open (HasInitiative).
-        if (o.YieldTo == t && now < o.YieldUntil && !open) return false;
+        bool yields = o.YieldTo == t && now < o.YieldUntil;
+        if (yields && !Open(world, t, tc, FightsBack(world, t, other), now, out _)) return false;
 
         // Gates StartAttack checks before HasSlot (block order, another floor, out of reach, path chase, crowded body room).
         var table = world.Characters;

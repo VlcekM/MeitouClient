@@ -186,7 +186,7 @@ just cleared, picks a new target at once. The drop comes before 0.98 arms +0x144
 combo still resolves against the zone (the swing update runs on in state 0). Base martial-arts tails after the last blow (frames): Double strike 31→40 of 57, Double punch 23→33 of 52, kicklow 22→35 of 40,
 shotei 18→36 of 45, badpunch 24→38 of 45, mega kick 32→54 of 63, jump knee 40→75 of 80; a row with marker 0 drops at once. Meitou: `CombatSystem.FinishingSwing` (before, the
 swing was cut on the killing blow's tick and the next one started at once). Before swinging, an attacker in reach asks its target
-(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`), or free of its own swing with another incoming attack already queued (`+0x240 != 0`) →
+(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending against someone else (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`), or with another incoming attack already queued (`+0x240 != 0`) while free of its own swing or fighting the asker →
 attack with no initiative roll; otherwise an initiative roll on both attack skills (`FUN_140665370`, the skill roll above). If the asker wins,
 the target blocks. If the target wins while swinging at someone else, the asker gets state 5 (circle, re-asking next tick with no lockout); if the target is free and targets the asker, the asker gets state 1 (which drops to a 0.2 s wait in `FUN_140609c70` when no swing is incoming yet); with no free slot it is refused too, and waits
 (see [Attack slots and circling](#attack-slots-and-circling)). `max simultaneous hits` caps one blow's targets ([attack zone](#attack-zone));
@@ -380,7 +380,7 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   (`FUN_140666310`) → 5; target stumbling (state 8, or deciding with plan 8) or `Character::stumbleState` `FUN_140435570` true (a stumble clip still playing) →
   **mass combat XP** to the target, take the slot again, +0x120 = 1 → 0; target without a target (+0x2a0 = 0xb) → plan 2, slot → 0 / 5;
   the target fighting someone other than the asker (its target handle +0x298 `operator!=` the asker, **Verified**) with +0x144 (`inDeadTime`) clear
-  (see [Pacing](#pacing)): target defending → XP, slot → 0 / 5; target attacking → XP, then
+  (see [Pacing](#pacing); one fighting the asker goes to the other cases, whatever it does): target defending → XP, slot → 0 / 5; target attacking → XP, then
   a random contest `FUN_140665370` of the two fighting stats (each side's factor 1 + |difference| × a constant for the lower one, two uniform
   draws; true → 5), else slot → +0x120 = 1, plan 1, → 0. Other cases: +0x240 set → target plans defence, → 0; target in Block mode
   (`CharStats::isDefensiveMode` `FUN_1402b2b50`) → 0; else the same contest: asker wins with a free slot → target plans defence, → 0; target wins → it plans to attack
@@ -500,7 +500,8 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   and deciding again after a swing, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
   answer gives only after this test), so up to five (the engaged list) hit a worker, an idle character or a shooter together; such a swing holds
   no slot (`CombatSlot.SlotFree`). Before, every swing waited for a slot, one at a time in the Faithful setting.
-- **Ask while defending** (`CombatSystem.Open`, `ReactionEnds`): only a defence still active this tick grants a free attack.
+- **Ask while defending** (`CombatSystem.Open`, `ReactionEnds`): only a defence still active this tick grants a free attack, and only to another than the
+  target's opponent: that one gets it only while a blow is coming at the target (+0x240), so not against a dodge played out after its own swing.
   When the last blow frees a slot and the block ends, the next attacker contests initiative even during the defender's 0.2 s wait.
 - **Player's pick**: a target the player picked (right click, Attack Target, Attack Unprovoked; not Attack All) is kept: the winner of a
   roll does not turn on the asker while that target stands (engine choice; without it a losing old foe re-yields every exchange and the
