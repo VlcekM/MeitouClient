@@ -132,7 +132,8 @@ sealed class ProbeZoneStreamer
         _nav.Walkability.GameSpeed = world.PhysicsSpeed;
         _nav.Favour(world);
         var population = world.SystemOf<PopulationSystem>();
-        var wanted = (population?.ActiveZones ?? []).Concat(_nav.Walkability.RouteZones(RouteAge)).Concat(_nav.ReachedSoon);
+        var wanted = (population?.ActiveZones ?? []).Concat(population?.LayoutZones ?? [])
+            .Concat(_nav.Walkability.RouteZones(RouteAge)).Concat(_nav.ReachedSoon);
         foreach (var zone in wanted)
         {
             if (!_asked.Add(zone)) continue;
