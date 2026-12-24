@@ -179,20 +179,23 @@ public sealed record LimbReplacement
 
     /// <summary>
     /// The multiplier this limb applies to a stat (1 when it has none, <c>FUN_1400cd780</c>): swimming lerps by <paramref name="t"/> like HP;
-    /// strength, dexterity, thieving and lockpicking (the same field), crossbows, athletics and stealth follow <see cref="GradeCurve"/> of the level
+    /// strength, dexterity, thieving and lockpicking (the same field) and crossbows apply only to arms, athletics and stealth only to legs; these
+    /// follow <see cref="GradeCurve"/> of the level
     /// round(t x 100).
     /// </summary>
     public float Multiplier(StatsEnumerated stat, float t)
     {
         int level = (int)MathF.Round(t * 100);
+        bool arm = LimbSlot is 0 or 1;
+
         return stat switch
         {
-            StatsEnumerated.Strength => GradeCurve(level, StrengthLow, StrengthHigh),
-            StatsEnumerated.Dexterity => GradeCurve(level, DexterityLow, DexterityHigh),
-            StatsEnumerated.Thieving or StatsEnumerated.Lockpicking => GradeCurve(level, ThieveryLow, ThieveryHigh),
-            StatsEnumerated.Crossbows => GradeCurve(level, RangedLow, RangedHigh),
-            StatsEnumerated.Athletics => GradeCurve(level, AthleticsLow, AthleticsHigh),
-            StatsEnumerated.Stealth => GradeCurve(level, StealthLow, StealthHigh),
+            StatsEnumerated.Strength when arm => GradeCurve(level, StrengthLow, StrengthHigh),
+            StatsEnumerated.Dexterity when arm => GradeCurve(level, DexterityLow, DexterityHigh),
+            StatsEnumerated.Thieving or StatsEnumerated.Lockpicking when arm => GradeCurve(level, ThieveryLow, ThieveryHigh),
+            StatsEnumerated.Crossbows when arm => GradeCurve(level, RangedLow, RangedHigh),
+            StatsEnumerated.Athletics when IsLeg => GradeCurve(level, AthleticsLow, AthleticsHigh),
+            StatsEnumerated.Stealth when IsLeg => GradeCurve(level, StealthLow, StealthHigh),
             StatsEnumerated.Swimming => Lerp(SwimmingLow, SwimmingHigh, t),
             _ => 1,
         };

@@ -902,6 +902,8 @@ constant bytes):
   and level < 40 gives lerp(clamp((level-5)/35,0,1), X, 1), so the grade bands 5/40/95 hit X, 1, X 1; otherwise
   lerp(level x 0.01, X, X 1).
 - `overall mult` is looked up and discarded.
+- **Verified** (base-game `Economy Arm (left)` and `(right)` records): unused athletics fields can contain bonuses;
+  ignore the out-of-slot multipliers for both tooltips and stat calculation.
 
 **Observed**: a save's Scout Legs (`level` 0, `quality` 95) give legs of 50 HP, the low end of 50/150. Crafted limbs
 take the bench's grade roll ([buildings-production](buildings-production.md)), shop limbs the template's `robotics levels`
