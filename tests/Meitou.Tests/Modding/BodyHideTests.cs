@@ -11,6 +11,7 @@ namespace Meitou.Tests.Modding;
 /// Hidden body regions (docs/characters.md "Hidden body regions", docs/modding.md "Hidden body regions"): the names a worn item's <c>hide body</c>
 /// takes, the regions a look hides from its worn items and the code mods' look extras, the code mods' live layers, and what reaches a replica.
 /// </summary>
+[Collection(ModLooksRegistryCollection.Name)]
 public sealed class BodyHideTests
 {
     #region Names
