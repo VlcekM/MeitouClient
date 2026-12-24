@@ -629,6 +629,10 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public List<string> Messages { get; } = [];
     /// <summary>
+    /// The races already named in <see cref="Messages"/> for having no body texture, by string id.
+    /// </summary>
+    readonly HashSet<string> _untexturedRaces = new(StringComparer.Ordinal);
+    /// <summary>
     /// The game data the content was made from.
     /// </summary>
     public GameDatabase Database => _db;
@@ -1045,7 +1049,7 @@ internal sealed class CharacterContent : IDisposable
         try
         {
             using var mesh = OgreMeshReader.ReadFile(path, pool: true);
-            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
+            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit, limbs?.Regions);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             HairDeformResult? hairResult = hairFit is not null ? HairFit.Apply(mesh, hairFit) : null;
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);
@@ -1644,17 +1648,28 @@ internal sealed class CharacterContent : IDisposable
     #region Body marking
 
     /// <summary>
-    /// The head's entry in <see cref="LimbHide.LimbOfBone"/> (the limb slots are 0 to 3) and its body-vertex hide bit (between the part-map bits 4 to
-    /// 13 and the part index from 16).
+    /// The head's entry in <see cref="LimbHide.LimbOfBone"/> (the limb slots are 0 to 3) and its body-vertex hide bit (above the region index at
+    /// <see cref="RegionShift"/> and below the part index from 16).
     /// </summary>
     internal const int HeadLimb = 4, HeadBit = 1 << 14;
 
     /// <summary>
-    /// A body vertex's marks (Meitou's): <see cref="HandShift"/> + h for a vertex of hand h's bones (0 left, 1 right: <c>Bip01 L/R Hand</c> and its
-    /// fingers), which the instance's hidden hands hide; <see cref="BodyMark"/> on every body vertex, so the shader reads the instance's bits 16-17
-    /// as hidden hands on the body and as the boots' collapsed side elsewhere.
+    /// A body vertex's part-map part (Meitou's packing): bits 4 to 7 hold its index + 1 (0: none), the index of its colour's bit in the table
+    /// (<see cref="PartBitAt"/>), which the instance's hidden parts (flags bits 18-27) test.
     /// </summary>
-    internal const int HandShift = 20, BodyMark = 1 << 22;
+    internal const int PartShift = 4;
+
+    /// <summary>
+    /// A body vertex's region (Meitou's, docs/characters.md "Hidden body regions"): bits 8 to 12 hold its <see cref="BodyRegion"/> + 1 (0: none),
+    /// which the body's hidden regions (<see cref="CharacterRenderer"/> puts them in the w of last frame's matrix's fourth row) test.
+    /// </summary>
+    internal const int RegionShift = 8;
+
+    /// <summary>
+    /// A body vertex's mark (Meitou's): on every body vertex, so the shader reads the instance's bits 16-17 as the boots' collapsed side on worn
+    /// parts only.
+    /// </summary>
+    internal const int BodyMark = 1 << 22;
 
     /// <summary>
     /// The thickness a <see cref="MarkThickness"/> ray looks for: anything thicker lets no light through.
@@ -1670,7 +1685,7 @@ internal sealed class CharacterContent : IDisposable
     /// Which bone handle belongs to which limb slot (-1: none; <see cref="HeadLimb"/> the head) and the bind-pose heights below which a limb's
     /// vertices are its hideable part.
     /// </summary>
-    internal sealed record LimbHide(int[] LimbOfBone, float ArmBelow, float LegBelow, int[] PartOfBone, int[] HandOfBone);
+    internal sealed record LimbHide(int[] LimbOfBone, float ArmBelow, float LegBelow, int[] PartOfBone, BodyRegionMap Regions);
 
     /// <summary>
     /// Cached limb-hide maps keyed by race id, sex and skeleton rig.
@@ -1683,7 +1698,10 @@ internal sealed class CharacterContent : IDisposable
     /// named ancestor's; an arm part is limb 0 or 1 and a leg 2 or 3 by whether its <c>collapse part</c> has a bit of 0x12 (the right side). Arms
     /// hide below 13.83 (male) or 14.1 (female), legs below 8.6. Null for an animal.
     /// </summary>
-    LimbHide? LimbHideOf(CharacterAppearance c, SkeletonRig rig)
+    LimbHide? LimbHideOf(CharacterAppearance c, SkeletonRig rig) => LimbHideOf(_db, c, rig);
+
+    /// <inheritdoc cref="LimbHideOf(CharacterAppearance, SkeletonRig)"/>
+    internal static LimbHide? LimbHideOf(GameDatabase db, CharacterAppearance c, SkeletonRig rig)
     {
         if (c.Animal is not null) return null;
         return _limbHideCache.GetOrAdd((c.Race.StringId, c.Female, rig), _ => BuildLimbHide(c, rig));
@@ -1699,7 +1717,7 @@ internal sealed class CharacterContent : IDisposable
         // The same bones to the part's index in the health parts' order (MedicalState: BodyPartTemplate.PartOrder, stable).
         var claimedPart = new Dictionary<string, int>(StringComparer.Ordinal);
         var anatomy = c.Race.GetReferences("combat anatomy")
-            .Select(r => _db.Find(r.TargetStringId))
+            .Select(r => db.Find(r.TargetStringId))
             .Where(p => p is { Type: FcsRecordType.LocationalDamage })
             .Select(p => p!)
             .ToList();
@@ -1745,28 +1763,7 @@ internal sealed class CharacterContent : IDisposable
             }
         }
 
-        return new LimbHide(map, c.Female ? 14.1f : 13.83f, 8.6f, partMap, HandsOf(bones, byHandle, map.Length));
-    }
-
-    /// <summary>
-    /// Each bone's hand: 0 for <c>Bip01 L Hand</c> and the bones below it, 1 for <c>Bip01 R Hand</c>'s, -1 for the rest.
-    /// </summary>
-    static int[] HandsOf(IReadOnlyList<OgreBone> bones, Dictionary<int, OgreBone> byHandle, int count)
-    {
-        var hands = new int[count];
-        Array.Fill(hands, -1);
-        foreach (var b in bones)
-        {
-            for (var x = b; x is not null; x = x.Parent is { } p && byHandle.TryGetValue(p, out var parent) ? parent : null)
-            {
-                int hand = x.Name switch { "Bip01 L Hand" => 0, "Bip01 R Hand" => 1, _ => -1 };
-                if (hand < 0) continue;
-
-                hands[b.Handle] = hand;
-                break;
-            }
-        }
-        return hands;
+        return new LimbHide(map, c.Female ? 14.1f : 13.83f, 8.6f, partMap, BodyRegionMap.Of(rig, map, HeadLimb));
     }
 
     /// <summary>
@@ -1802,11 +1799,11 @@ internal sealed class CharacterContent : IDisposable
 
     /// <summary>
     /// Writes each body vertex's hide bits into its colour's Y (<c>FUN_140071f90</c>): bits 0 to 3 the limb of its heaviest bone, when the vertex
-    /// lies below that limb's height (bit 14 for a head bone's vertex, Meitou's: <see cref="HeadBit"/>); from bit 4 the part-map bit of the texel
-    /// under its UV (texel floor(size × uv), clamped; an exact colour of the table, alpha above 0; any other colour marks nothing); Meitou's hand
-    /// bits (<see cref="HandShift"/>) and <see cref="BodyMark"/>.
+    /// lies below that limb's height (bit 14 for a head bone's vertex, Meitou's: <see cref="HeadBit"/>); at <see cref="PartShift"/> the part-map part
+    /// of the texel under its UV (texel floor(size × uv), clamped; an exact colour of the table, alpha above 0; any other colour marks nothing); at
+    /// <see cref="RegionShift"/> its body region (Meitou's) and <see cref="BodyMark"/>.
     /// </summary>
-    static void MarkBody(Model model, LimbHide? hide, RgbaImage? partMap)
+    internal static void MarkBody(Model model, LimbHide? hide, RgbaImage? partMap)
     {
         foreach (var part in model.Parts)
         {
@@ -1837,11 +1834,10 @@ internal sealed class CharacterContent : IDisposable
                     int owner = (uint)bone < (uint)hide.PartOfBone.Length ? hide.PartOfBone[bone] : -1;
                     if ((uint)owner < 8) bits |= (owner + 1) << 16;
 
-                    // A hand's vertices, which a worn unarmed weapon may hide (Meitou's).
-                    int hand = (uint)bone < (uint)hide.HandOfBone.Length ? hide.HandOfBone[bone] : -1;
-                    if (hand >= 0) bits |= 1 << (HandShift + hand);
+                    // Its body region, which worn items and mods may hide (Meitou's).
+                    if (hide.Regions.At(bone, v.Position) is { } region) bits |= ((int)region + 1) << RegionShift;
                 }
-                if (partMap is not null) bits |= PartBitAt(partMap, v.Uv) << 4;
+                if (partMap is not null) bits |= PartIndex(PartBitAt(partMap, v.Uv)) << PartShift;
                 v.Colour.Y = bits | BodyMark;
             }
         }
@@ -1892,6 +1888,11 @@ internal sealed class CharacterContent : IDisposable
         var (r, g, b, a) = partMap[x, y];
         return a > 0 ? PartBit(r << 16 | g << 8 | b) : 0;
     }
+
+    /// <summary>
+    /// A part-map bit's index + 1, as a body vertex carries it (<see cref="PartShift"/>); 0 for none.
+    /// </summary>
+    internal static int PartIndex(int bit) => bit == 0 ? 0 : System.Numerics.BitOperations.TrailingZeroCount(bit) + 1;
 
     /// <summary>
     /// The part-map bit of a colour (docs/characters.md "Hidden body parts"); 0 for black and for a colour not in the table (the original logs it as
@@ -2986,6 +2987,8 @@ internal sealed class CharacterContent : IDisposable
             Tints = c.Tints,
         };
 
+        if (c.BodyTexture is null) WarnUntextured(c);
+
         // Animal meshes put the mirrored half of the body at u 1..2 (goat, bull, beak thing: Observed, the meshes' texture coordinates), so their
         // textures repeat; a person's body texture has the transparent border (the head sits beside it at v -1..0). That Kenshi repeats them is an
         // engine reading (the animal material was not read).
@@ -3015,6 +3018,19 @@ internal sealed class CharacterContent : IDisposable
 
         BodyBlood(m, c);
         return m;
+    }
+
+    /// <summary>
+    /// Says once per race that it names no body texture, so its bodies are drawn plain white, and which mods define or change it: a mod that
+    /// repeats another's race with the field empty takes the texture away.
+    /// </summary>
+    void WarnUntextured(CharacterAppearance c)
+    {
+        if (!_untexturedRaces.Add(c.Race.StringId)) return;
+
+        string mods = string.Join(", ", _db.ModsOf(c.Race));
+        string from = mods.Length > 0 ? $" (from, in load order: {mods})" : "";
+        WarningLines.Add(Messages, $"race '{c.Race.Name}' {c.Race.StringId} has no body texture{from}: drawn white");
     }
 
     /// <summary>

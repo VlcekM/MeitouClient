@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Modding;
 
@@ -67,6 +68,11 @@ internal sealed class ModBuildingEvents
     readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Coverage at the previous comparison. Newly visible buildings seed quietly.
+    /// </summary>
+    IReadOnlySet<int>? _previousView;
+
+    /// <summary>
     /// The transitions of the snapshot being diffed, handed to the subscribers; reused.
     /// </summary>
     readonly List<BuildingLifecycleEvent> _events = [];
@@ -103,17 +109,24 @@ internal sealed class ModBuildingEvents
         _seen.Clear();
         _events.Clear();
         _seeded = false;
+        _previousView = null;
     }
 
     /// <summary>
     /// Diffs <paramref name="buildings"/> against the previous snapshot and delivers any transitions to non-faulted subscribers.
     /// The first call after <see cref="Reset"/> seeds the baseline without emitting <see cref="BuildingLifecycleEventKind.Placed"/>.
     /// </summary>
-    public void Advance(IReadOnlyList<BuildingSnapshot> buildings)
+    public void Advance(IReadOnlyList<BuildingSnapshot> buildings) => Advance(buildings, null);
+
+    /// <summary>
+    /// Compares the buildings in the current coverage, dropping unloaded sites silently.
+    /// </summary>
+    internal void Advance(IReadOnlyList<BuildingSnapshot> buildings, IReadOnlySet<int>? view)
     {
         if (_subscribers.Count == 0) return;
         if (!_seeded)
         {
+            _previousView = view;
             Seed(buildings);
             return;
         }
@@ -121,7 +134,9 @@ internal sealed class ModBuildingEvents
         _seen.Clear();
         _events.Clear();
         foreach (var b in buildings) Compare(b);
-        CollectRemoved();
+        CollectRemoved(view);
+        _previousView = view;
+
         if (_events.Count == 0) return;
 
         Deliver();
@@ -147,12 +162,14 @@ internal sealed class ModBuildingEvents
         if (!_known.TryGetValue(b.Id, out var prev))
         {
             _known[b.Id] = next;
-            _events.Add(EventOf(b, BuildingLifecycleEventKind.Placed));
+            if (Covered(_previousView, b.Position)) _events.Add(EventOf(b, BuildingLifecycleEventKind.Placed));
+
             return;
         }
-        if (prev.Complete == next.Complete && prev.Destroyed == next.Destroyed) return;
 
         _known[b.Id] = next;
+        if (prev.Complete == next.Complete && prev.Destroyed == next.Destroyed) return;
+
         if (!prev.Destroyed && next.Destroyed)
             _events.Add(EventOf(b, BuildingLifecycleEventKind.Destroyed));
         else if (prev.Destroyed && !next.Destroyed)
@@ -162,9 +179,14 @@ internal sealed class ModBuildingEvents
     }
 
     /// <summary>
+    /// Full worlds observe every site. Replicas only report placements and removals inside continuing coverage.
+    /// </summary>
+    static bool Covered(IReadOnlySet<int>? view, Vector3 position) => view is null || view.Contains(ZoneKeys.BuildingStreamAt(position));
+
+    /// <summary>
     /// Adds a removed event for each known building the snapshot no longer has, and forgets it.
     /// </summary>
-    void CollectRemoved()
+    void CollectRemoved(IReadOnlySet<int>? view)
     {
         if (_seen.Count >= _known.Count) return;
 
@@ -174,6 +196,8 @@ internal sealed class ModBuildingEvents
             if (_seen.Contains(id)) continue;
 
             _removed.Add(id);
+            if (!Covered(view, state.Position)) continue;
+
             _events.Add(new BuildingLifecycleEvent(id, state.Record, state.Name, state.Position, BuildingLifecycleEventKind.Removed));
         }
         foreach (var id in _removed) _known.Remove(id);

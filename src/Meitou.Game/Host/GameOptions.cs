@@ -209,6 +209,11 @@ sealed class GameOptions
     public bool NoBossAssassination { get; set; }
 
     /// <summary>
+    /// Additional starting towns offered at character creation, by comma-separated name or record id.
+    /// </summary>
+    public string? SpawnTowns { get; set; }
+
+    /// <summary>
     /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
@@ -352,6 +357,11 @@ sealed class GameOptions
     /// <c>--mods-cfg</c>: read the enabled mods from this file instead of <c>data/mods.cfg</c> (also <c>MEITOU_MODS_CFG</c>; the option wins).
     /// </summary>
     public string? ModsCfg;
+    /// <summary>
+    /// <c>--plugins-dir</c>: with <c>--server</c>, the folder holding server-only code plugins (default <c>&lt;data&gt;/plugins</c>; <c>off</c>
+    /// disables the plugins folder).
+    /// </summary>
+    public string? PluginsDir;
     /// <summary>
     /// <c>--utf8-names</c>: file and mod names as UTF-8 on Windows too (<see cref="Content.GameNameEncoding.UseUtf8"/>), so the names, and the record
     /// and instance ids made from them, are the same bytes on every system of a multiplayer session.
@@ -789,6 +799,7 @@ sealed class GameOptions
           --vsync / --no-vsync       vsync (default off)
           --seed <n>                 the world seed (default 0)
           --mods-cfg <file>          read the enabled mods from this file instead of data/mods.cfg (also MEITOU_MODS_CFG); the launcher still writes the real one
+          --plugins-dir <dir|off>    with --server: folder of server-only code plugins (default <data>/plugins; off disables it)
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
@@ -828,6 +839,7 @@ sealed class GameOptions
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
+          --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
@@ -917,7 +929,7 @@ sealed class GameOptions
           --metal-gpu-budget <MB>    Metal: the memory guard's GPU allocation ceiling for this run (over MEITOU_METAL_GPU_BUDGET_MB, the launcher's setting;
                                      default a third of the Mac's memory, 5120 to 10240)
           --benchmark <tier> --benchmark-out <dir> [--benchmark-scenario <id>] [--load <save>]
-                                     the launcher benchmark (tier low, medium, high, ultra, extreme; bases (default) and stress-base need --load,
+                                     the launcher benchmark (tier potato, low, medium, high, ultra, extreme; bases (default) and stress-base need --load,
                                      shark-flyby, hub-spin, and hub-to-bad-teeth start a new game): its script at that tier from the
                                      default settings (meitou.user.json neither read nor written, no autosave), a 1920x1080 window, the Meitou look, frame limit
                                      and vsync off, on Vulkan or with --renderer metal (a window of 1920x1080 pixels, Retina or not, no upscaler); writes
@@ -1038,11 +1050,28 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The server plugins folder to scan for this run, or null when not running <c>--server</c>, when running a benchmark, or when
+    /// <see cref="PluginsDir"/> is <c>off</c>.
+    /// </summary>
+    internal string? EffectivePluginsDir()
+    {
+        if (!Server || Benchmark is not null) return null;
+        if (string.Equals(PluginsDir, "off", StringComparison.OrdinalIgnoreCase)) return null;
+
+        return string.IsNullOrWhiteSpace(PluginsDir)
+            ? Content.ModList.DefaultPluginsDirectory
+            : Path.GetFullPath(PluginsDir);
+    }
+
+    /// <summary>
     /// The network options: <c>--listen</c> needs <c>--server</c>, <c>--bots</c> needs <c>--connect</c>, and the options that tune either need it.
     /// </summary>
     static void CheckNetwork(GameOptions g)
     {
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
+        if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
+        if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
+            throw new ArgumentException("--plugins-dir needs a directory path or 'off'");
         if (g.Listen is null && (g.SendRate is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
         if (g.Slowshift is not null && (g.Listen is null || g.StopWithHost))
@@ -1268,6 +1297,9 @@ sealed class GameOptions
                 break;
             case "--blueprint-recovery":
                 g.BlueprintRecovery = ParseBlueprintRecovery(Next());
+                break;
+            case "--spawn-towns":
+                g.SpawnTowns = Next();
                 break;
             case "--no-landlords":
                 g.NoLandlords = true;
@@ -1612,6 +1644,7 @@ sealed class GameOptions
             PlayerQuicksaves = PlayerQuicksaves,
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
+            SpawnTowns = SpawnTowns,
             NoLandlords = NoLandlords,
             NoRoadBuilding = NoRoadBuilding,
             MaxHousesPerTown = MaxHousesPerTown,
@@ -1761,6 +1794,9 @@ sealed class GameOptions
             case "--mods-cfg":
                 g.ModsCfg = Next();
                 break;
+            case "--plugins-dir":
+                g.PluginsDir = Next();
+                break;
             case "--utf8-names":
                 g.Utf8Names = true;
                 break;
@@ -1846,7 +1882,7 @@ sealed class GameOptions
                 {
                     string tier = Next();
                     g.Benchmark = DevTools.Benchmark.BenchmarkSpec.TierOf(tier)
-                        ?? throw new ArgumentException($"--benchmark {tier}: the tier must be low, medium, high, ultra or extreme");
+                        ?? throw new ArgumentException($"--benchmark {tier}: the tier must be potato, low, medium, high, ultra or extreme");
                     break;
                 }
             case "--benchmark-out":

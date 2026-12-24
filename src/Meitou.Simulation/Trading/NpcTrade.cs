@@ -59,7 +59,7 @@ public static class NpcTrade
         var table = world.Characters;
         if (table.Cold(buyer) is not { } cold) return NpcSale.NoItem;
 
-        foreach (var (stock, owner, counter, site) in Sellers(world, building, playerFaction))
+        foreach (var (stock, owner, counter, site, priceCounter) in Sellers(world, building, playerFaction))
         {
             int count = 0;
             foreach (var item in stock.Items)
@@ -88,7 +88,9 @@ public static class NpcTrade
             var purse = shared ? null : squad;
             var unit = chosen.WithQuantity(1);
             int seller = counter ?? owner?.Faction ?? -1;
-            long price = market.StackPrice(unit, player, Trader.None, seller);
+            long price = priceCounter is not null && priceCounter.TryGetSalePrice(unit, out int customPrice)
+                ? customPrice
+                : market.StackPrice(unit, player, Trader.None, seller);
             if (world.TradePriceFilters.Active)
             {
                 var deal = new TradeDeal(world.Tick, unit.Record, 1, false, table.IdOf(buyer), owner?.Id ?? -1) { Item = unit };
@@ -154,11 +156,12 @@ public static class NpcTrade
     /// <summary>
     /// The building's shop counters in its order (<see cref="Meitou.Data.World.TownFixture.SellsToShoppers"/>), each with the squad that owns what
     /// it holds: the squad with a building shop living in it, else the first squad living in it (none: the money goes nowhere; the original pays the
-    /// owner faction); then the shop counters the player built in it, which pay the faction that built them: <paramref name="playerFaction"/>'s, then
-    /// the other human factions'. Each with its site id (the counter's fixture or the player's counter's site) and, for a player's counter, the index
-    /// of the faction it pays (else null).
+    /// owner faction); then the shop counters the player built in it that have townsfolk sales enabled, which pay the faction that built them and
+    /// supply custom prices: <paramref name="playerFaction"/>'s, then the other human factions'. Each with its site id (the counter's fixture or the
+    /// player's counter's site), the index of the faction it pays (else null), and the player's <see cref="Counter"/> for custom prices (else null).
     /// </summary>
-    static IEnumerable<(Inventory Stock, Squad? Owner, int? Counter, string Site)> Sellers(World world, TownBuilding building, int playerFaction)
+    static IEnumerable<(Inventory Stock, Squad? Owner, int? Counter, string Site, Counter? PriceCounter)> Sellers(World world, TownBuilding building,
+        int playerFaction)
     {
         Squad? resident = null, shop = null;
 
@@ -172,15 +175,17 @@ public static class NpcTrade
 
         foreach (var f in building.Fixtures)
         {
-            if (f.SellsToShoppers && world.Fixtures.Find(f.Id)?.Contents is { } box) yield return (box, shop ?? resident, null, f.Id);
+            if (f.SellsToShoppers && world.Fixtures.Find(f.Id)?.Contents is { } box) yield return (box, shop ?? resident, null, f.Id, null);
         }
 
-        foreach (var (site, counter) in PlayerShops.Counters(world, building, playerFaction)) yield return (counter, null, playerFaction, site);
+        foreach (var (site, counter, priceCounter) in PlayerShops.TownsfolkSellers(world, building, playerFaction))
+            yield return (counter, null, playerFaction, site, priceCounter);
         foreach (var played in world.Players.Factions)
         {
             if (played.Index == playerFaction || !played.Exists) continue;
 
-            foreach (var (site, counter) in PlayerShops.Counters(world, building, played.Index)) yield return (counter, null, played.Index, site);
+            foreach (var (site, counter, priceCounter) in PlayerShops.TownsfolkSellers(world, building, played.Index))
+                yield return (counter, null, played.Index, site, priceCounter);
         }
     }
 }

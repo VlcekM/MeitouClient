@@ -167,7 +167,7 @@ public sealed class HouseMarket
         if (price > MaxPrice || seat.Faction is not { Exists: true, Dissolved: false } seller) return;
 
         string key = PropertyScope.SaleRefOf(world, building, seller.Index)?.Building ?? building;
-        bool refused = world.Players.Locked(key) || rent && !world.Landlords;
+        bool refused = world.Players.Locked(key) || (rent ? !world.Landlords : !Leadership.Leads(seat));
         if (refused || TryCreateEntry(world, data, seller, key, price, rent) is not { } entry)
         {
             world.Post(cmd, rent ? Loc.Tr("Your faction cannot rent out that house.") : Loc.Tr("Your faction cannot list that house for sale."));

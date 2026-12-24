@@ -82,6 +82,7 @@ sealed class UdpHost : IDisposable
     /// </summary>
     static void Configure(NetManager manager, UdpOptions options)
     {
+        manager.EnableStatistics = true;
         manager.UnsyncedEvents = true;
         manager.UnsyncedReceiveEvent = true;
         manager.UnsyncedDeliveryEvent = true;

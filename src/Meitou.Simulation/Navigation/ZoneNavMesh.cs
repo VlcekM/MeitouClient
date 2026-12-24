@@ -85,6 +85,13 @@ public sealed class ZoneNavMesh
     /// The narrow portals whose width was measured between the collision shapes at their ends (<see cref="NavPortalMeasure"/>); null for none.
     /// </summary>
     internal NavPortalWidths? PortalWidths { get; set; }
+
+    /// <summary>
+    /// The exterior's narrow portals (polygon and edge) that a kept set spreads through all the same, being part of an opening on a building's floor
+    /// (<see cref="SeedPruner"/>); null for none. Of the whole mesh: a copy without its pruned polygons has none.
+    /// </summary>
+    internal HashSet<(int Polygon, int Edge)>? FloorRows { get; set; }
+
     /// <summary>
     /// The walkable collision triangles the polygons stand for, for exact heights (<see cref="NavSurfaces"/>); null when none were kept.
     /// </summary>
@@ -234,6 +241,7 @@ public sealed class ZoneNavMesh
         BuildingIds = BuildingIds,
         BuildingOf = BuildingOf,
         CodePoints = CodePoints,
+        FloorRows = FloorRows,
         PortalWidths = PortalWidths,
         Surfaces = Surfaces,
         Terrain = Terrain,

@@ -28,6 +28,11 @@ public sealed class ReplicationSend
     const int TrustedPublishGap = 2;
 
     /// <summary>
+    /// Whether the clock was stopped at capture, for send gap diagnostics.
+    /// </summary>
+    internal bool Paused { get; private init; }
+
+    /// <summary>
     /// The tick of the publish.
     /// </summary>
     public long Tick { get; }
@@ -137,8 +142,7 @@ public sealed class ReplicationSend
     }
 
     /// <summary>
-    /// The keys of the zones with public characters in this send, and of those that had some in the send before and none now (their delta says the
-    /// characters left: ship it once, the zone is not in the next send's list).
+    /// The keys of streams with characters or spatial members, including separate building streams, and those sending their last removals.
     /// </summary>
     public IReadOnlyCollection<int> Zones { get; }
 
@@ -361,7 +365,7 @@ public sealed class ReplicationSend
 
         int epoch = previous is null ? 1 : previous.Epoch + (continues ? 0 : 1);
         return new ReplicationSend(parts.Tick, epoch, before?.Sequence ?? 0, worldRef, tables, zones, global, counts, factions, seatStates, spatial,
-            parts.PublishSerial, ownZones);
+            parts.PublishSerial, ownZones) { Paused = capture.Paused };
     }
 
     /// <summary>

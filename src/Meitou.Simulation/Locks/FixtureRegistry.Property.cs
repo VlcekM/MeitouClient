@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -91,9 +90,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
     /// <summary>
-    /// The cache of <see cref="OwnedPropertyKeys"/>, by faction (cleared: made again). Concurrent, so workers may ask for it.
+    /// The keys of every faction's properties for <see cref="OwnedPropertyKeys"/>, grouped in one pass (null: made again). Never changed once made,
+    /// so workers may ask for it.
     /// </summary>
-    readonly ConcurrentDictionary<int, string[]> _ownedPropertyKeys = [];
+    volatile Dictionary<int, string[]>? _ownedPropertyKeys;
     /// <summary>
     /// The cache of <see cref="PlayedProperties"/> and the <see cref="PlayerRoster.Version"/> it was made for (null: made again).
     /// </summary>
@@ -212,6 +212,25 @@ public sealed partial class FixtureRegistry
     /// The town building of property <paramref name="building"/>; null when it is no property.
     /// </summary>
     internal TownBuilding? PropertyBuilding(string building) => _properties.TryGetValue(building, out var p) ? p.Building : null;
+
+    /// <summary>
+    /// Looks up a registered town property's building metadata, town site index, and destroyed state.
+    /// </summary>
+    internal bool TryGetPropertyInfo(string building, out TownBuilding townBuilding, out int siteIndex, out bool destroyed)
+    {
+        if (_properties.TryGetValue(building, out var p))
+        {
+            townBuilding = p.Building;
+            siteIndex = p.Site;
+            destroyed = IsDestroyed(p.Building);
+            return true;
+        }
+
+        townBuilding = default!;
+        siteIndex = -1;
+        destroyed = false;
+        return false;
+    }
 
     /// <summary>
     /// The rebuild site of property <paramref name="building"/>; null for none.
@@ -404,27 +423,18 @@ public sealed partial class FixtureRegistry
     internal string[] OwnedPropertyKeys(int faction)
     {
         if (faction < 0) return [];
-        if (_ownedPropertyKeys.TryGetValue(faction, out var cached)) return cached;
 
-        var keys = new List<string>();
-        foreach (var (key, p) in _properties)
-            if (p.Owner == faction) keys.Add(key);
-
-        return _ownedPropertyKeys[faction] = [.. keys];
+        var owned = _ownedPropertyKeys ??= _properties
+            .GroupBy(p => p.Value.Owner, p => p.Key)
+            .ToDictionary(g => g.Key, g => g.ToArray());
+        return owned.GetValueOrDefault(faction) ?? [];
     }
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns (cached).
     /// </summary>
     public IReadOnlySet<string> OwnedProperties(int faction) =>
-        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = PropertiesOf(faction);
-
-    /// <summary>
-    /// The building keys of the properties <paramref name="faction"/> owns, looked up anew. Apart from <see cref="OwnedProperties"/>, whose cached
-    /// answer would otherwise allocate this lambda's capture on every call.
-    /// </summary>
-    HashSet<string> PropertiesOf(int faction) =>
-        _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = OwnedPropertyKeys(faction).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
@@ -449,7 +459,7 @@ public sealed partial class FixtureRegistry
     void DropOwnedLists()
     {
         _ownedProperties.Clear();
-        _ownedPropertyKeys.Clear();
+        _ownedPropertyKeys = null;
         _playedProperties = null;
     }
 
@@ -460,9 +470,9 @@ public sealed partial class FixtureRegistry
     public string? FirstHome(int faction)
     {
         string? first = null;
-        foreach (var (key, p) in _properties)
+        foreach (string key in OwnedPropertyKeys(faction))
         {
-            if (faction < 0 || p.Owner != faction || !p.Building.HasInterior) continue;
+            if (!_properties[key].Building.HasInterior) continue;
             if (first is null || string.CompareOrdinal(key, first) < 0) first = key;
         }
 
@@ -1069,12 +1079,13 @@ public sealed partial class FixtureRegistry
         && saved.Strings.GetValueOrDefault("owner faction ID") == player;
 
     /// <summary>
-    /// Whether a saved <c>destroyed</c> is only the level file's, written by a save from before housing stood such homes up (docs/game/
-    /// buildings-production.md "Ruined by residents"): the building stands by its residents, the save has the same residents in it and no rebuild
-    /// site of the player's.
+    /// Whether a saved <c>destroyed</c> is only the level file's, written by a save from before such buildings stood (docs/game/
+    /// buildings-production.md "Ruined by residents"): the building stands though its level file has it destroyed, and the save has the same
+    /// residents (or nobody) in it, no rebuild site of the player's and no ruin a code mod made.
     /// </summary>
     internal static bool SavedLevelRuin(TownBuilding b, FcsRecord saved) =>
         b.RestoredByResidents && !saved.Bools.GetValueOrDefault("meitou town construction")
+        && saved.Floats.GetValueOrDefault(BuildingConditions.SaveKey, 1) > 0
         && saved.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) == b.ResidentsTemplate;
 
     /// <summary>

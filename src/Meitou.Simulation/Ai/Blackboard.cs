@@ -534,7 +534,8 @@ public sealed class Blackboard
     public double PatrolStart { get; set; }
 
     /// <summary>
-    /// The town (site index) a retreat or slave shipping package goes to, set when it starts; -1: none.
+    /// The town (site index) a retreat or slave shipping package goes to, or the one a homeless squad's bar package started with
+    /// (<see cref="SquadTown.StartBarTown"/>), set when it starts; -1: none.
     /// </summary>
     public int MissionTown { get; set; } = -1;
 
@@ -589,7 +590,7 @@ public sealed class Blackboard
 
     /// <summary>
     /// The passing-by assault (<c>Package_PassingByTownAssault</c>): the game hour it started (+0xb8), the faction it attacks (+0x100, the town's),
-    /// whether it is spent (+0xb4: it never starts again) and its faction's wait after the last such assault ends (+0xb0, hours).
+    /// whether it is spent (+0xb4: it never starts again) and the squad's wait after its faction's last such assault ended (+0xb0, hours).
     /// </summary>
     public double AssaultStart { get; set; }
     /// <summary>
@@ -601,9 +602,10 @@ public sealed class Blackboard
     /// </summary>
     public bool AssaultDone { get; set; }
     /// <summary>
-    /// The faction's wait after the last passing-by assault ends, in hours (+0xb0).
+    /// How long after its faction's last passing-by assault ended this squad may start one, in hours (+0xb0); -1 until it is rolled, as the
+    /// package is made (<c>FUN_14028dc60</c>).
     /// </summary>
-    public float AssaultCooldown { get; set; }
+    public float AssaultCooldown { get; set; } = -1;
 
     /// <summary>
     /// The passing-by assault's target set (+0xd8): the town faction's people within <see cref="AiSystem.AssaultReach"/> of the town at the start,
@@ -1087,8 +1089,9 @@ public sealed class Blackboard
             hasher.Add(AssaultStart);
             hasher.Add(AssaultEnemy);
             hasher.Add(AssaultDone);
-            hasher.Add(AssaultCooldown);
         }
+
+        if (AssaultCooldown >= 0) hasher.Add(AssaultCooldown);
 
         if (OccupyAway > 0) hasher.Add(OccupyAway);
         if (RefugeeBroken || RefugeeTarget >= 0)
@@ -1931,6 +1934,12 @@ public sealed class AiMind
     /// hashed.
     /// </summary>
     public TownBuilding? ShopAt { get; set; }
+
+    /// <summary>
+    /// The shop counter in <see cref="ShopAt"/> it goes to and faces (a container's fixture id or a player's counter's site id); null in a building
+    /// without one. Drawn with the target, so not hashed.
+    /// </summary>
+    public string? ShopCounter { get; set; }
 
     /// <summary>
     /// The world tick of its next unit at the shop (<c>Task_Shopping</c>, goal 119: a second after it arrived, then a second after each sale); 0: the

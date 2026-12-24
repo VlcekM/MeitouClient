@@ -53,7 +53,8 @@ public sealed partial class PopulationSystem
         var built = new BuiltSquad(plan, at, chosen, [new BuiltMember(member, look)]);
         bool playerSquad = player && variant == 0 && faction is null;
         using var setup = world.BeginCharacterSetup();
-        var squad = SpawnSquad(world, built, null, 100, playerSquad, idle: true, yaw: yaw);
+        var squad = SpawnSquad(world, built, null, 100, playerSquad, idle: true, yaw: yaw,
+            spawnKind: playerSquad ? CharacterSpawnKind.Player : CharacterSpawnKind.Debug);
         squad.DebugAggro = aggro;
         var id = squad.Leader;
         if (playerSquad)
@@ -175,6 +176,7 @@ public sealed partial class PopulationSystem
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: true, yaw: 0, site: null);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
+        NotifyCharacterSpawned(world, id, squad, CharacterSpawnKind.Debug, isRespawn: false);
         setup.Complete();
     }
 
@@ -280,7 +282,7 @@ public sealed partial class PopulationSystem
         var template = new SquadTemplate { Id = "sandbox " + recordId, Name = _data.Db.Find(recordId)?.Name ?? recordId };
         using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, new BuiltSquad(new SquadPlan(template, members, [], []), at, chosen, [.. built]), null, 100, idle: true,
-            yaw: yaw);
+            yaw: yaw, spawnKind: CharacterSpawnKind.Debug);
         setup.Complete();
         return squad;
     }
@@ -331,7 +333,7 @@ public sealed partial class PopulationSystem
         if (built is null) return;
 
         using var setup = world.BeginCharacterSetup();
-        var squad = SpawnSquad(world, built with { Faction = faction }, null, 100);
+        var squad = SpawnSquad(world, built with { Faction = faction }, null, 100, spawnKind: CharacterSpawnKind.Debug);
         squad.DebugAggro = aggro;
         setup.Complete();
     }
@@ -372,4 +374,136 @@ public sealed partial class PopulationSystem
         squad.DebugAggro = spawn.Aggro;
         squad.DebugPatrol = true;
     }
+
+    #region Reset Population
+
+    /// <summary>
+    /// A <see cref="DebugResetPopulation"/> came in with this tick's commands: characters can only be removed in the slow phase.
+    /// </summary>
+    bool _resetAsked;
+
+    /// <summary>
+    /// The level editor's Reset Population as the original does it (docs/game/level-editor.md "Reset Population"): every squad of every faction is
+    /// gone, those out of the world and the player's among them. The towns keep their pools and <c>started</c> flags, so a town made once stays
+    /// empty; the wild sites are laid out afresh, so the wild fills again.
+    /// </summary>
+    void ResetPopulation(World world)
+    {
+        foreach (var platoon in world.Platoons.All.ToList()) RemovePlatoonForGood(world, platoon);
+        foreach (var squad in world.Squads.All.ToList()) RemoveSquadForGood(world, squad);
+        RemoveEverybody(world);
+
+        ForgetSavedPlatoons(world);
+        ForgetTownSquads();
+        ForgetWildSquads();
+        foreach (var seat in world.Players.Seats)
+        {
+            seat.Selection.Clear();
+            seat.Squad = -1;
+        }
+    }
+
+    /// <summary>
+    /// A platoon gone with its characters, wherever they are kept; its uniques are free again.
+    /// </summary>
+    void RemovePlatoonForGood(World world, Platoon platoon)
+    {
+        ReleaseUniques(world, platoon);
+        world.Platoons.Remove(platoon.Id, PlatoonGone.Despawned);
+    }
+
+    /// <summary>
+    /// A squad in the world gone with its members.
+    /// </summary>
+    void RemoveSquadForGood(World world, Squad squad)
+    {
+        ReleaseUniques(world, squad);
+        foreach (var member in squad.Members.ToList()) RemoveMember(world, member);
+        world.Squads.Remove(squad.Id);
+        ForgetSquad(squad.Id);
+    }
+
+    /// <summary>
+    /// The characters no squad listed (bodies split off, ones without a squad).
+    /// </summary>
+    static void RemoveEverybody(World world)
+    {
+        var table = world.Characters;
+        for (int slot = 0; slot < table.Next.Length; slot++)
+        {
+            if (table.Next[slot].Alive && table.Cold(slot) is { } cold) RemoveMember(world, cold.Id);
+        }
+    }
+
+    /// <summary>
+    /// The loaded save's platoons are written no more.
+    /// </summary>
+    static void ForgetSavedPlatoons(World world)
+    {
+        foreach (var saved in world.Saved?.Platoons ?? [])
+        {
+            saved.PlatoonId = -1;
+            saved.Despawned = true;
+            foreach (var member in saved.Members) member.Gone = true;
+        }
+    }
+
+    /// <summary>
+    /// The towns' squads forgotten: a loaded town stays loaded with nobody in it, one being built is built again.
+    /// </summary>
+    void ForgetTownSquads()
+    {
+        foreach (var state in _states)
+        {
+            if (state.Status == SiteStatus.Loading) Reset(state);
+            else state.Squads.Clear();
+        }
+    }
+
+    /// <summary>
+    /// The wild sites back to unloaded, with nobody kept for them: the active ones make their squads again at the next look.
+    /// </summary>
+    void ForgetWildSquads()
+    {
+        foreach (int site in _wildLoaded) Reset(_wildStates[site]);
+        _wildLoaded.Clear();
+        _keptWild.Clear();
+        _nestSquads.Clear();
+        _nestSites.Clear();
+    }
+
+    #endregion
+
+    #region Town Placement
+
+    /// <summary>
+    /// The level editor placed town <paramref name="site"/> or stood it elsewhere (<see cref="TownEdits.PutTown"/>). One that comes into a loaded zone
+    /// stands there with nobody made for it until that zone loads again, as in the original, where only the zone populate makes residents.
+    /// </summary>
+    internal void TownPut(World world, int site)
+    {
+        while (_states.Length < _data.Sites.Count) _states = [.. _states, new SiteState()];
+        if (_townPools.Length > 0) Array.Resize(ref _townPools, _data.Sites.Count);
+        while (_townArtifacts?.Length < _data.Sites.Count) _townArtifacts = [.. _townArtifacts, []];
+        TownsMoved(site);
+
+        var state = _states[site];
+        if (state.Status != SiteStatus.Unloaded || !_active.Contains(_data.Sites[site].Zone)) return;
+
+        state.Status = SiteStatus.Loaded;
+        world.Fixtures.RegisterSite(world, _data, site);
+        world.ItemSlots.RegisterSite(world, _data, site);
+    }
+
+    /// <summary>
+    /// The towns' places changed, <paramref name="site"/>'s among them: what is kept of them follows.
+    /// </summary>
+    internal void TownsMoved(int site)
+    {
+        _centres.Clear();
+        _centres.UnionWith(_data.Sites.Select(s => s.Zone));
+        _overrides.Changed(site);
+    }
+
+    #endregion
 }

@@ -1,5 +1,9 @@
+using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Kidnap;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Trading;
 
 namespace Meitou.Simulation.Ai;
@@ -36,6 +40,122 @@ public sealed partial class AiSystem
     /// The trade system that does the buying, resolved on first use.
     /// </summary>
     TradeSystem? _trade;
+
+    /// <summary>
+    /// Where goal 118 goes (<c>FUN_1409997f0</c>, <b>Verified</b>): the building it picks (<see cref="ShopFor"/>) in the shopper's town
+    /// (<see cref="ShopTown"/>), the shop counter in it that is the goal's target, drawn at random among its counters (<c>FUN_14054d8f0</c>;
+    /// <see cref="CountersIn"/>), and where the walk there ends: the counter's use spot on its floor nearest the shopper, as for any store
+    /// (<see cref="TownDutySystem.StoreSpot"/>). A building without a counter is the target itself, its origin on any floor. Null when it picks
+    /// none. Only looks: the planner asks it for goals the character does not take up.
+    /// </summary>
+    (TownBuilding Shop, string? Counter, Vector3 At)? ShopVisit(World world, CharacterId self, int town, AiMind mind)
+    {
+        ulong roll = TargetRoll(world, self, AiBehaviour.Shop);
+        var (places, _, random) = ShopTown(world, self.Slot, town);
+        if (ShopFor(places, mind, roll, random) is not { } shop) return null;
+
+        int counters = CountersIn(world, places, shop).Count;
+        if (counters > 0 && CountersIn(world, places, shop, Rng.Int(Rng.Mix(roll), counters)).Picked is { } counter
+            && TownDutySystem.StoreSpot(world, data.Db, counter, world.Characters.Next[self.Slot].Position) is { } spot)
+            return (shop, counter, spot);
+
+        return (shop, null, new Vector3(shop.Position.X, float.NaN, shop.Position.Z));
+    }
+
+    /// <summary>
+    /// How many shop counters stand in <paramref name="building"/> (the BF_SHOP pieces of its interior, function 9): its own
+    /// (<see cref="TownFixture.SellsToShoppers"/>), then those the players built in it (<see cref="TownPlaces.PlayerCounters"/>); and the id of the
+    /// one numbered <paramref name="pick"/>, null for a number out of range. Asked at every shopping desire, so it allocates nothing.
+    /// </summary>
+    static (int Count, string? Picked) CountersIn(World world, TownPlaces places, TownBuilding building, int pick = -1)
+    {
+        int count = 0;
+        string? picked = null;
+        for (int k = 0; k < building.Fixtures.Count; k++)
+        {
+            var f = building.Fixtures[k];
+            if (!f.SellsToShoppers || world.Fixtures.Find(f.Id) is null) continue;
+            if (count++ == pick) picked = f.Id;
+        }
+
+        if (places.PlayerCounters.Count == 0 || !places.PlayerCounters.TryGetValue(building.Key, out var built)) return (count, picked);
+
+        for (int k = 0; k < built.Count; k++)
+        {
+            if (world.Machines.Find(built[k]) is null) continue;   // taken down since the places were built
+            if (count++ == pick) picked = built[k];
+        }
+
+        return (count, picked);
+    }
+
+    /// <summary>
+    /// The factor of the pick, which multiplies the goal's desire (<c>FUN_1409997f0</c>, <b>Verified</b>): 1 for a building with a shop counter in it
+    /// (<see cref="CountersIn"/>), else <see cref="ShopNoCounterFactor"/>.
+    /// </summary>
+    static float ShopFactor(World world, TownPlaces places, TownBuilding building) =>
+        CountersIn(world, places, building).Count > 0 ? 1 : ShopNoCounterFactor;
+
+    /// <summary>
+    /// Goal 118 acted out: the walk to the counter it drew (<see cref="ShopVisit"/>, once per target), over as soon as it is within the counter's
+    /// use range on its floor (<see cref="TownDutySystem.AtStore"/>, <c>isAtLocation</c>), or to within <see cref="WorkReach"/> of a building
+    /// without one. There <c>Task_Shopping</c> (119) runs: it faces the counter (<c>FUN_140337d00</c>, <b>Verified</b>) and buys its first unit a
+    /// second on, then one a second (<see cref="BuyForShoppers"/>).
+    /// </summary>
+    void ActShop(World world, int slot, AiMind mind, Blackboard board)
+    {
+        var table = world.Characters;
+        if (mind.Target is null)
+        {
+            var visit = ShopVisit(world, table.IdOf(slot), board.Town, mind);
+            (mind.ShopAt, mind.ShopCounter, mind.Target) = (visit?.Shop, visit?.Counter, visit?.At);
+        }
+
+        if (mind.Target is not { } goTo)
+        {
+            Become(world, slot, CharacterTask.Idle);
+            return;
+        }
+
+        ref var n = ref table.Next[slot];
+        bool there;
+        if (mind.ShopCounter is not { } counter)
+        {
+            there = GoToSpot(world, slot, mind, Flat(goTo), GiveUp.Target, SpeedMode.Walk, WorkReach);
+        }
+        else if (there = TownDutySystem.AtStore(world, in n, counter))
+        {
+            mind.Walking = false;
+            mind.FailedWalks = 0;
+        }
+        else if (GoToSpot(world, slot, mind, Flat(goTo), GiveUp.Target, SpeedMode.Walk, height: goTo.Y))
+        {
+            // Its walk ended out of the counter's reach: it buys from as near as it came (engine choice: drawing again would walk it there for
+            // ever). With the counter gone the next think draws again.
+            there = CounterAt(world, counter) is not null;
+            if (!there) mind.Target = null;
+        }
+
+        if (!there)
+        {
+            mind.NextBuyTick = 0;   // walking: the task is not running
+            return;
+        }
+
+        Become(world, slot, CharacterTask.Idle);
+        if (mind.ShopCounter is { } faced && CounterAt(world, faced) is { } at) DialogueOrders.Face(table, slot, at);
+
+        if (mind.ShopAt is null || mind.NextBuyTick != 0) return;
+
+        mind.NextBuyTick = world.Tick + BuyTicks(world);
+        PostSlot(_shopMailbox, slot);
+        Interlocked.Exchange(ref _shopping, 1);
+    }
+
+    /// <summary>
+    /// Where the shop counter <paramref name="id"/>, a town's fixture or a player's machine, stands; null once it is gone.
+    /// </summary>
+    static Vector3? CounterAt(World world, string id) => world.Fixtures.Find(id)?.Position ?? world.Machines.Find(id)?.Position;
 
     /// <summary>
     /// Ticks between two units (Task_Shopping's timer is 1.0 s, FUN_14033a4c0 / FUN_140337d00, Verified).

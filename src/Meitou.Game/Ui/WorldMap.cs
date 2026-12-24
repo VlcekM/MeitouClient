@@ -1890,7 +1890,8 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// A right click on an item of the shown inventory (the original's release handler <c>FUN_140714a20</c>, <b>Observed</b> by decompile): while a
     /// trade is open it moves one unit to the other side, buying a stock item or selling the customer's own; with Shift all the units (the original
-    /// repeats the move until one fails, here the sim's affordable and fits clamp ends it). With another window open it moves to it
+    /// repeats the move until one fails, here the sim's affordable and fits clamp ends it), out of a shown machine of the player's too
+    /// (<see cref="InventoryWindows.MachineSale"/>). With another window open it moves to it
     /// (<see cref="WindowRightClick"/>). With only the character's own windows open a map item is read (<see cref="ReadMapItem"/>); anything else is
     /// equipped, taken off, fitted or moved between the grid and the open bag, money turned into cats (<see cref="QuickMoveItem"/>); with another
     /// character's window open it moves there.
@@ -1925,6 +1926,12 @@ sealed class WorldMap(PlayerInterface player)
                 IntoBag = !into.IsNone && player.InventoryWindows.BagShown(into),
                 Into = into,
             });
+            return true;
+        }
+
+        if (trade is not null && player.InventoryWindows.MachineSale(picked.Screen, picked.Control, shift) is { } sale)
+        {
+            player.Say(sale);
             return true;
         }
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Avalonia.Media;
 using Meitou.Content;
 using Meitou.Localisation;
 
@@ -407,6 +408,191 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
         || Mod.Header is { Author.Length: > 0 } h && h.Author.Contains(search, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// One-based load order position among enabled mods (<c>1</c>, <c>2</c>, ...), or 0 when disabled.
+    /// </summary>
+    public int LoadOrderIndex
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed();
+            Changed(nameof(LoadOrderText));
+            Changed(nameof(HasLoadOrder));
+        }
+    }
+
+    /// <summary>
+    /// Formatted load order badge (<c>#1</c>) for enabled mods, empty for disabled mods.
+    /// </summary>
+    public string LoadOrderText => LoadOrderIndex > 0 ? "#" + LoadOrderIndex : "";
+
+    /// <summary>
+    /// Whether this row has an active load order position (enabled).
+    /// </summary>
+    public bool HasLoadOrder => LoadOrderIndex > 0;
+
+    /// <summary>
+    /// Opacity for disabled dimming in the mod list (1.0 when enabled, 0.58 when disabled).
+    /// </summary>
+    public double RowOpacity => Enabled ? 1.0 : 0.58;
+
+    /// <summary>
+    /// Assigned category, or null when uncategorized.
+    /// </summary>
+    public ModCategory? Category
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            NotifyCategoryChanged();
+        }
+    }
+
+    /// <summary>
+    /// Refreshes bound category properties after a category is renamed or recolored in place.
+    /// </summary>
+    public void NotifyCategoryChanged()
+    {
+        Changed(nameof(Category));
+        Changed(nameof(HasCategory));
+        Changed(nameof(CategoryName));
+        Changed(nameof(CategoryForeground));
+        Changed(nameof(CategoryBackground));
+        Changed(nameof(CategoryBorder));
+    }
+
+    /// <summary>
+    /// Whether the mod belongs to a category.
+    /// </summary>
+    public bool HasCategory => Category is not null;
+
+    /// <summary>
+    /// Assigned category name, or empty when uncategorized.
+    /// </summary>
+    public string CategoryName => Category?.Name ?? "";
+
+    /// <summary>
+    /// Foreground brush of the category badge.
+    /// </summary>
+    public IBrush CategoryForeground => ModCategoryPalette.Foreground(Category?.Color);
+
+    /// <summary>
+    /// Background fill brush of the category badge.
+    /// </summary>
+    public IBrush CategoryBackground => ModCategoryPalette.Tint(Category?.Color, 42);
+
+    /// <summary>
+    /// Border brush of the category badge.
+    /// </summary>
+    public IBrush CategoryBorder => ModCategoryPalette.Rim(Category?.Color, 140);
+
+    /// <summary>
+    /// Latest conflict rollup for this mod from <see cref="ModConflictCheck"/>; null before running a check or when clean.
+    /// </summary>
+    public ModConflictSummary? Conflict
+    {
+        get;
+        set
+        {
+            if (Equals(field, value)) return;
+            field = value;
+            NotifyConflictChanged();
+        }
+    }
+
+    /// <summary>
+    /// Refreshes bound conflict properties (e.g. after a language switch).
+    /// </summary>
+    public void NotifyConflictChanged()
+    {
+        Changed(nameof(Conflict));
+        Changed(nameof(HasConflict));
+        Changed(nameof(ConflictBadge));
+        Changed(nameof(ConflictForeground));
+        Changed(nameof(ConflictBackground));
+        Changed(nameof(ConflictBorder));
+        Changed(nameof(ConflictTip));
+    }
+
+    /// <summary>
+    /// Whether the latest conflict check found any conflict or dependency issue on this mod.
+    /// </summary>
+    public bool HasConflict => Conflict is { } c && (c.Status != ModConflictStatus.None || c.DependencyIssues.Count > 0);
+
+    /// <summary>
+    /// Short conflict badge text: <c>↑N</c> winning, <c>↓N</c> overridden, <c>↕N/M</c> mixed, or <c>!N</c> dependency issue.
+    /// </summary>
+    public string ConflictBadge
+    {
+        get
+        {
+            if (Conflict is not { } c) return "";
+            if (c.Status == ModConflictStatus.Mixed) return "↕ " + c.WinningTotal + "/" + c.OverriddenTotal;
+            if (c.Status == ModConflictStatus.Winning) return "↑ " + c.WinningTotal;
+            if (c.Status == ModConflictStatus.Overridden) return "↓ " + c.OverriddenTotal;
+            return c.DependencyIssues.Count > 0 ? "! " + c.DependencyIssues.Count : "";
+        }
+    }
+
+    /// <summary>
+    /// Foreground brush for the conflict badge (sage winning, red overridden, brass mixed).
+    /// </summary>
+    public IBrush ConflictForeground => Conflict?.Status switch
+    {
+        ModConflictStatus.Winning => new SolidColorBrush(Color.Parse("#a8b774")),
+        ModConflictStatus.Overridden => new SolidColorBrush(Color.Parse("#e0745f")),
+        ModConflictStatus.Mixed => new SolidColorBrush(Color.Parse("#d6aa5e")),
+        _ => new SolidColorBrush(Color.Parse("#e0745f")),
+    };
+
+    /// <summary>
+    /// Background fill brush for the conflict badge.
+    /// </summary>
+    public IBrush ConflictBackground => Conflict?.Status switch
+    {
+        ModConflictStatus.Winning => new SolidColorBrush(Color.Parse("#29a8b774")),
+        ModConflictStatus.Overridden => new SolidColorBrush(Color.Parse("#30c8523d")),
+        ModConflictStatus.Mixed => new SolidColorBrush(Color.Parse("#2ec4a062")),
+        _ => new SolidColorBrush(Color.Parse("#30c8523d")),
+    };
+
+    /// <summary>
+    /// Border brush for the conflict badge.
+    /// </summary>
+    public IBrush ConflictBorder => Conflict?.Status switch
+    {
+        ModConflictStatus.Winning => new SolidColorBrush(Color.Parse("#80a8b774")),
+        ModConflictStatus.Overridden => new SolidColorBrush(Color.Parse("#99c8523d")),
+        ModConflictStatus.Mixed => new SolidColorBrush(Color.Parse("#8cc4a062")),
+        _ => new SolidColorBrush(Color.Parse("#99c8523d")),
+    };
+
+    /// <summary>
+    /// Tooltip detailing which mods this mod overrides or is overridden by.
+    /// </summary>
+    public string? ConflictTip
+    {
+        get
+        {
+            if (Conflict is not { } c || !HasConflict) return null;
+
+            var parts = new List<string>();
+            if (c.WinningTotal > 0)
+                parts.Add(Loc.Format(LauncherText.Translate("Overrides {1} entries from: {2}"), c.WinningTotal, string.Join(", ", c.OverridesMods)));
+            if (c.OverriddenTotal > 0)
+                parts.Add(Loc.Format(LauncherText.Translate("Overridden on {1} entries by: {2}"), c.OverriddenTotal, string.Join(", ", c.OverriddenByMods)));
+            if (c.DependencyIssues.Count > 0)
+                parts.Add(Loc.Format(LauncherText.Translate("Dependency issues: {1}"), string.Join(", ", c.DependencyIssues.Select(d => d.Dependency))));
+
+            return string.Join("\n", parts);
+        }
+    }
+
+    /// <summary>
     /// Whether the mod is ticked; a change raises <see cref="PropertyChanged"/>.
     /// </summary>
     public bool Enabled
@@ -418,6 +604,7 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
             {
                 field = value;
                 Changed();
+                Changed(nameof(RowOpacity));
             }
         }
     } = enabled;
@@ -436,6 +623,7 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
         Changed(nameof(PortTip));
         Changed(nameof(RequestLabel));
         Changed(nameof(RequestTip));
+        NotifyConflictChanged();
     }
 
     /// <summary>

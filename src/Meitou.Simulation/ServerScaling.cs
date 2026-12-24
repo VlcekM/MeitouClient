@@ -247,6 +247,11 @@ public sealed record ServerScaling
     public float VoiceRadius { get; init; } = DefaultVoiceRadius;
 
     /// <summary>
+    /// Additional starting towns offered at character creation, by comma-separated name or record id.
+    /// </summary>
+    public string? SpawnTowns { get; init; }
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.

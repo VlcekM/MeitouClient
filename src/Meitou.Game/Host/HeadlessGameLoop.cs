@@ -336,7 +336,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!BeginFrameTime(dt)) return false;
 
         AdvanceWorld(dt);
-        MoveCamera();
+        MoveCamera(dt);
         host.AgentChannel.PollControl();
         if (_rconCommands is not null)
         {
@@ -452,10 +452,10 @@ sealed class HeadlessGameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The camera: the rig's, a timed control-channel move, the scenes that place it themselves (the sandbox, the editor, the title), then the
-    /// focus and the view the streaming and the simulation's far cadence read.
+    /// The camera: the rig's, a timed control-channel move, the mods' camera modifiers, the scenes that place it themselves (the sandbox, the
+    /// editor, the title), then the focus and the view the streaming and the simulation's far cadence read.
     /// </summary>
-    void MoveCamera()
+    void MoveCamera(double dt)
     {
         if (IsUnwatchedServer)
         {
@@ -465,6 +465,13 @@ sealed class HeadlessGameLoop(GameHost host)
 
         host.AgentWorld.ControlCameraMoveTick();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
+
+        // The code mods' camera modifiers (docs/modding.md "Camera modifiers"): no cinema, photo mode or camera effects without a renderer.
+        if (!host.TitleScreen.TitleVisible && host.Modding?.Mods?.CameraModifiers is { Any: true } cameraMods)
+        {
+            bool free = host.Session.Camera.IsFree;
+            cameraMods.Apply(host.Camera, dt, free, isCinemaActive: false, isPhotoModeActive: false, cinematicView: free);
+        }
         host.Session.ViewEye = null;
         host.Session.StorageLevelsApply = host.Player.UiMode == Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
 
@@ -560,7 +567,11 @@ sealed class HeadlessGameLoop(GameHost host)
 
         bool covered = host.Transitions.Covered;
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !covered && !host.GameOptions.NoPopulation;
-        if (!host.GameOptions.NoPopulation && !covered) host.Player.Steer();
+        if (!host.GameOptions.NoPopulation && !covered)
+        {
+            host.Input.UpdateSharedPress();
+            host.Player.Steer();
+        }
         host.Player.MoveMarker.FadeMarker();
 
         host.Player.PollFrame(host.WorldOptions.Width, host.WorldOptions.Height);
@@ -640,7 +651,11 @@ sealed class HeadlessGameLoop(GameHost host)
         host.DevConsoleHost.HeadlessMouse = _appliedMouse = at;
         host.DevConsoleHost.ConsolePointer = at;
         host.Session.Input.SetMousePosition(at.X, at.Y);
-        if (!host.Transitions.Covered) host.Player.MouseMove(at);
+        if (!host.Transitions.Covered)
+        {
+            host.Input.SharedPointerMove(at);
+            host.Player.MouseMove(at);
+        }
     }
 
     /// <summary>
@@ -650,7 +665,9 @@ sealed class HeadlessGameLoop(GameHost host)
     {
         host.Session.Input.SetPointer(button, true);
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
-        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, host.Input.HighlightHeld())) return;
+        bool alt = host.Input.HighlightHeld();
+        if (host.Input.SharedPointerDown(button, at, false, false, alt)) return;
+        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, alt)) return;
 
         host.Session.Input.SetMouseButton(button, true);
     }
@@ -661,7 +678,7 @@ sealed class HeadlessGameLoop(GameHost host)
     void PointerUp(MouseButton button, Vector2 at)
     {
         host.Session.Input.SetPointer(button, false);
-        host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
+        if (!host.Input.SharedPointerUp(button)) host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
         host.Session.Input.SetMouseButton(button, false);
     }
 

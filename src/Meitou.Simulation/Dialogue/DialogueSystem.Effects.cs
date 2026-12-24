@@ -306,12 +306,14 @@ public sealed partial class DialogueSystem
     {
         switch (effect.Action)
         {
-            case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value > 0 && _data.Relations.Knows(mc.Faction):
+            // The amount is for a target with no pending crime; one with a crime is charged that crime, as without an amount
+            // (FUN_140680560 case 0x20, Verified: the code at the target's +0x148 is 0 and the amount above 0).
+            case DialogueActions.AssignBounty when tc is { Pending: null } && mc is not null && effect.Value > 0 && _data.Relations.Knows(mc.Faction):
                 AssignBounty(world, effect.Value, me, mc, target, tc);
                 break;
-            // Without an amount only a speaker whose CHARACTER has `assigns bounties` books the target's pending crime
+            // Otherwise only a speaker whose CHARACTER has `assigns bounties` books the target's pending crime
             // (Character::canAssignBounties, Verified).
-            case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value <= 0 && Arrests is { } booker
+            case DialogueActions.AssignBounty when tc is { Pending: not null } && mc is not null && Arrests is { } booker
                 && _data.Db.Find(mc.RecordId)?.GetBool("assigns bounties") == true && world.Characters.TryResolveNext(target, out int culprit):
                 // for the speaker's faction, which Book keys through its booking faction (getLawEnforcementFaction; none: the null key)
                 booker.Crimes.Book(world, culprit, mc.Faction, me);
@@ -345,14 +347,13 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// <c>DA_ASSIGN_BOUNTY</c> with an amount (<c>FUN_140853e20</c>, <b>Verified</b>): marks the target's pending crime booked, then adds the amount
-    /// to the speaker's faction's booking entry and stamps the time of its last raise (<see cref="Crime.CrimeSystem.Raise"/>), reported as a booking
+    /// <c>DA_ASSIGN_BOUNTY</c> with an amount at a target with no pending crime (<c>FUN_140853e20</c>, <b>Verified</b>): adds the amount to the
+    /// speaker's faction's booking entry and stamps the time of its last raise (<see cref="Crime.CrimeSystem.Raise"/>), reported as a booking
     /// with the speaker as the witness (<see cref="Crime.CrimeEventKind.Booked"/>). A faction with no booking faction raises the null key's entry
     /// (<see cref="Crime.BountyLedger.NoFaction"/>), reported as no booking.
     /// </summary>
     void AssignBounty(World world, int amount, CharacterId me, CharacterCold mc, CharacterId target, CharacterCold tc)
     {
-        if (tc.Pending is { } pending) pending.Booked = true;
         int key = Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction);
         if (key < 0)
         {
@@ -363,8 +364,7 @@ public sealed partial class DialogueSystem
         var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.FactionRecord(key).Name, amount);
         if (!world.Characters.TryResolveNext(target, out int culprit)) return;
 
-        var code = tc.Pending?.Code ?? Crime.CrimeCode.None;
-        world.SystemOf<Crime.CrimeSystem>()?.Note(world, Crime.CrimeEventKind.Booked, culprit, code, key, entry.Amount, me);
+        world.SystemOf<Crime.CrimeSystem>()?.Note(world, Crime.CrimeEventKind.Booked, culprit, Crime.CrimeCode.None, key, entry.Amount, me);
     }
 
     /// <summary>

@@ -34,7 +34,7 @@ namespace Meitou.Game.DevTools;
 /// Characters closes the menu and opens a window of its own (<see cref="DebugCharactersWindow"/>), whose characters are picked in its list, not
 /// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
 /// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
-/// first selected: it adds it to the player's faction and active squad when it has a dialogue line that makes it join and the squad has room, then
+/// first selected: it adds it to the player's faction and active squad when the active squad has room, then
 /// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the
 /// eight debug switches (Gigachad mode, Auto heal, Move instantly, One-punch man mode, No stumbling, 1s build, Free building, 1s craft; they apply
 /// to player characters, the hits they land or take, player-issued moves, their build and craft work, or their sites' materials) and Guard
@@ -249,11 +249,11 @@ sealed class DebugMenu(GameHost host)
 
         var tools = new List<int>();
         var overlays = new List<int>();
-        if (DebugToolsOn && !OnServer)
+        if (!OnServer)
         {
             for (int t = 0; t < DebugTools.Length; t++)
             {
-                if (DebugTools[t].LoggedInOnly) continue;
+                if (DebugTools[t].LoggedInOnly || DebugTools[t].Offered?.Invoke() == false) continue;
 
                 int row = host.Modding.DebugRowCount + t;
                 switch (DebugTools[t].Section)
@@ -385,6 +385,7 @@ sealed class DebugMenu(GameHost host)
             if (!_debugMenuOpen)
             {
                 _titleScenes.Reset();
+                ClearItemMatches();
                 return;
             }
             if (OnTitle)
@@ -527,6 +528,15 @@ sealed class DebugMenu(GameHost host)
     internal bool StatsVisible;
 
     /// <summary>
+    /// Shows or hides the frame statistics; the foliage's triangles are read from its GPU cull while they are shown by a loop that lists them.
+    /// </summary>
+    internal void ToggleStats()
+    {
+        StatsVisible = !StatsVisible;
+        FoliageGpuCull.CountTriangles = StatsVisible && DrawsCharacterOverlays;
+    }
+
+    /// <summary>
     /// The fps counter (Shift+F9), an overlay the menu's tool rows switch, also on its own key; shown from the start in a play bench run
     /// (<c>--play-bench</c>, also the launcher's <c>--benchmark</c>).
     /// </summary>
@@ -538,9 +548,10 @@ sealed class DebugMenu(GameHost host)
     internal FrameProfiler? Profiler;
 
     /// <summary>
-    /// Whether the Tools section is shown: the Vulkan game loop has these tools, the Metal one does not.
+    /// Whether the game loop draws the overlays over the characters and counts the foliage's triangles for its statistics: the Vulkan one does, the
+    /// Metal one does not yet, so its menu leaves the overlays' rows out (#3473).
     /// </summary>
-    internal bool DebugToolsOn;
+    internal bool DrawsCharacterOverlays;
 
     /// <summary>
     /// A tool row: its section, label, key hint ("" for none), its state for the value column ("on", "off", a mode, "" for none) and what Enter does.
@@ -567,6 +578,11 @@ sealed class DebugMenu(GameHost host)
         /// host's connection, which is an admin's without a login.
         /// </summary>
         public bool LoggedInOnly { get; init; }
+
+        /// <summary>
+        /// Whether the row is offered now; null: always. A game loop without what the row drives leaves it out.
+        /// </summary>
+        public Func<bool>? Offered { get; init; }
     }
 
     /// <summary>
@@ -611,9 +627,9 @@ sealed class DebugMenu(GameHost host)
     [
         new("Christmas", Loc.Tr("Spawn sleigh"), "", () => "", () => SetSleigh(true)),
         new("Christmas", Loc.Tr("Despawn sleigh"), "", () => "", () => SetSleigh(false)),
-        new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { }) { Step = DebugStepTime },
+        new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { })
+        { Step = DebugStepTime, Offered = () => DebugTimeSlider is not null },
         new("Tools", "Pick & collision inspector...", "", () => "", () => { DebugMenuOpen = false; InspectorMenuOpen = true; }),
-        new("Tools", "Interior editor...", "", () => "", host.InteriorEditorHost.OpenInteriorEditor),
         new("Tools", "Level editor...", "Shift+F12", () => "", host.LevelEditorHost.OpenLevelEditor) { ServerAdmin = true },
         new("Tools", "Action log (log_actions.txt)", "", () => host.ActionLogs.Scope.ToString().ToLowerInvariant(), host.ActionLogs.Cycle),
         new("Tools", "Teleport on map...", "", () => OnOff(host.Player.WorldMap.MapPickSticky), ToggleMapTeleport) { IsSwitch = true },
@@ -622,14 +638,17 @@ sealed class DebugMenu(GameHost host)
         new("Overlays", "Navmesh view", "Shift+F11", () => host.DebugOverlays.NavViewMode.ToString().ToLowerInvariant(),
             host.DebugOverlays.ToggleNavOverlay),
         new("Overlays", "Frame statistics", "F11", () => OnOff(StatsVisible),
-        () => { StatsVisible = !StatsVisible; FoliageGpuCull.CountTriangles = StatsVisible; }) { IsSwitch = true },
+            ToggleStats) { IsSwitch = true },
         new("Overlays", "  Character boxes", "", () => OnOff(host.DebugOverlays.CharacterBoxes),
-            () => host.DebugOverlays.CharacterBoxes = !host.DebugOverlays.CharacterBoxes) { IsSwitch = true },
+            () => host.DebugOverlays.CharacterBoxes = !host.DebugOverlays.CharacterBoxes)
+        { IsSwitch = true, Offered = () => DrawsCharacterOverlays },
         new("Overlays", "  Walk paths", "", () => OnOff(host.DebugOverlays.WalkPaths),
-        () => host.DebugOverlays.WalkPaths = !host.DebugOverlays.WalkPaths) { IsSwitch = true },
+            () => host.DebugOverlays.WalkPaths = !host.DebugOverlays.WalkPaths)
+        { IsSwitch = true, Offered = () => DrawsCharacterOverlays },
         new("Overlays", "Fps counter", "Shift+F9", () => OnOff(FpsVisible), () => FpsVisible = !FpsVisible) { IsSwitch = true },
         new("Overlays", "VRAM pie", "Ctrl+F12", () => OnOff(Profiler?.ShowVram == true),
-            () => { if (Profiler is not null) Profiler.ShowVram = !Profiler.ShowVram; }) { IsSwitch = true },
+            () => { if (Profiler is not null) Profiler.ShowVram = !Profiler.ShowVram; })
+        { IsSwitch = true, Offered = () => Profiler?.HasVram == true },
         new("Overlays", "Profiler", "F12", () => (Profiler?.Showing ?? FrameProfiler.Mode.Off).ToString().ToLowerInvariant(),
             () => { if (Profiler is not null) Profiler.Showing = (FrameProfiler.Mode)(((int)Profiler.Showing + 1) % 3); }),
     ];
@@ -1056,8 +1075,6 @@ sealed class DebugMenu(GameHost host)
             return;
         }
 
-        if (key is not (EngineKey.LeftShift or EngineKey.RightShift)) _itemMatches = null;
-
         if (DebugAtCategories) RootKey(key);
         else CategoryKey(key);
     }
@@ -1148,8 +1165,10 @@ sealed class DebugMenu(GameHost host)
             case EngineKey.Down:
                 _debugPart = (_debugPart + 1) % parts.Length;
                 break;
-            case EngineKey.Backspace when field.Length > 0: DebugFields[_debugRow] = field[..^1];
-            break;
+            case EngineKey.Backspace when field.Length > 0:
+                DebugFields[_debugRow] = field[..^1];
+                if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+                break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim(), parts[_debugPart]);
                 if ((DebugRow)_debugRow == DebugRow.RemoveLimb && DebugParts is not null && DebugPartList() is { } refreshed)
@@ -1220,8 +1239,10 @@ sealed class DebugMenu(GameHost host)
                     break;
                 tool.Switch();
                 break;
-            case EngineKey.Backspace when field.Length > 0: DebugFields[_debugRow] = field[..^1];
-            break;
+            case EngineKey.Backspace when field.Length > 0:
+                DebugFields[_debugRow] = field[..^1];
+                if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+                break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim());
                 break;
@@ -1428,7 +1449,11 @@ sealed class DebugMenu(GameHost host)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown) _login.Type(c);
-        else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c)) DebugFields[_debugRow] += c;
+        else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c))
+        {
+            DebugFields[_debugRow] += c;
+            if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+        }
     }
 
     /// <summary>
@@ -2073,6 +2098,15 @@ sealed class DebugMenu(GameHost host)
         int count = _itemMatches.Length;
         _itemMatch = (_itemMatch + (reverse ? -1 : 1) + count) % count;
         DebugFields[_debugRow] = _itemMatches[_itemMatch];
+    }
+
+    /// <summary>
+    /// Clears cached Give Item Tab completion matches so the next Tab searches the current field text.
+    /// </summary>
+    void ClearItemMatches()
+    {
+        _itemMatches = null;
+        _itemMatch = 0;
     }
 
     /// <summary>

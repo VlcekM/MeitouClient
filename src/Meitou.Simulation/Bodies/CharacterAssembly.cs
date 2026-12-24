@@ -339,22 +339,23 @@ sealed class CharacterAssembly(PopulationData data)
 
         if (BuildLook(data, cold, body, items, seed, faction, null) is { } updated) cold.Appearance = updated;
 
-        cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
-            ? BuildLook(data, cold, body, items, seed, faction, hidden)
+        bool hasOverrides = cold.HiddenSlots is { Count: > 0 } || cold.HeadgearHair != HeadgearHairMode.Default;
+        cold.OwnAppearance = hasOverrides
+            ? BuildLook(data, cold, body, items, seed, faction, cold.HiddenSlots, cold.HeadgearHair)
             : null;
     }
 
     /// <summary>
     /// Builds one look for <paramref name="cold"/> from <paramref name="body"/> and <paramref name="items"/>, omitting
-    /// <paramref name="hiddenSlots"/>.
+    /// <paramref name="hiddenSlots"/> and applying <paramref name="headgearHair"/>.
     /// </summary>
     internal static CharacterAppearance? BuildLook(PopulationData data, CharacterCold cold, FcsRecord? body, IReadOnlyList<Data.Save.SaveItem> items,
-        int seed, GameRecord? faction, IReadOnlySet<string>? hiddenSlots)
+        int seed, GameRecord? faction, IReadOnlySet<string>? hiddenSlots, HeadgearHairMode headgearHair = HeadgearHairMode.Default)
     {
         if (Saving.SavedKit.LoadoutOf(body, items, data.Db, seed, faction, hiddenSlots) is not { } kit) return null;
 
         Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db, hiddenSlots);
-        return data.Appearances?.Create(cold.RecordId, kit, cold.Shaved);
+        return data.Appearances?.Create(cold.RecordId, kit, cold.Shaved, headgearHair);
     }
 
     /// <summary>
@@ -372,8 +373,9 @@ sealed class CharacterAssembly(PopulationData data)
 
         cold.Appearance = updated;
         cold.LookEdited = true;
-        cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
-            ? BuildLook(data, cold, record, worn, seed, resolvedFaction, hidden)
+        bool hasOverrides = cold.HiddenSlots is { Count: > 0 } || cold.HeadgearHair != HeadgearHairMode.Default;
+        cold.OwnAppearance = hasOverrides
+            ? BuildLook(data, cold, record, worn, seed, resolvedFaction, cold.HiddenSlots, cold.HeadgearHair)
             : null;
         return true;
     }

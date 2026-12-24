@@ -153,6 +153,7 @@ internal sealed class FactionViewCache(World world)
             PlayerName = seat.PlayerName,
             Role = seat.Faction.Roles.RoleOf(seat.MemberKey),
             HideName = seat.HideName,
+            VoiceMuted = seat.VoiceMuted,
         };
 
     /// <summary>
@@ -167,7 +168,7 @@ internal sealed class FactionViewCache(World world)
             var cur = _seats[i];
             var seat = seats[i];
             if (cur.Seat != seat.Id || cur.Faction != seat.Faction.Index || cur.Away != seat.Away
-                || cur.HideName != seat.HideName || cur.PlayerName != seat.PlayerName
+                || cur.HideName != seat.HideName || cur.VoiceMuted != seat.VoiceMuted || cur.PlayerName != seat.PlayerName
                 || cur.Role != seat.Faction.Roles.RoleOf(seat.MemberKey))
             {
                 return false;

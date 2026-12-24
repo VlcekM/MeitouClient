@@ -93,7 +93,7 @@ internal static class NavInteriors
         }
 
         InteriorSeamWeld.Weld(vertices, polygons, links, exteriorCount, exterior.Vertices.Length);
-        CarryKeep(new KeptSet(vertices, polygons, neighbours, links, areas, kept, exteriorCount, uncarried));
+        CarryKeep(new KeptSet(vertices, polygons, neighbours, links, areas, kept, exteriorCount, exterior.FloorRows, uncarried));
 
         var heights = new List<HeightGrid?>();
         foreach (var m in interiors.Select(i => i.Mesh).Prepend(exterior))
@@ -121,6 +121,7 @@ internal static class NavInteriors
             BuildingOf = buildingIds.Count > 0 ? [.. buildingOf] : null,
             CodePoints = exterior.CodePoints,
             PortalWidths = exterior.PortalWidths,
+            FloorRows = exterior.FloorRows,
             Surfaces = new NavSurfaces([.. (exterior.Surfaces?.Corners ?? []).Concat(interiors.SelectMany(i => i.Mesh.Surfaces?.Corners ?? []))]),
             Terrain = exterior.Terrain,
             Heights = ZoneNavMesh.HeightsOf(heights),
@@ -219,10 +220,10 @@ internal static class NavInteriors
 
     /// <summary>
     /// Whether exterior polygon <paramref name="p"/>'s edge <paramref name="k"/> is narrower than a portal (an exterior polygon's neighbours
-    /// are exterior).
+    /// are exterior) and no part of an opening on a building's floor.
     /// </summary>
     static bool NarrowExteriorEdge(KeptSet m, int p, int k) =>
-        p < m.ExteriorCount && SeedPruner.Narrow(m.Vertices, m.Polygons, m.Neighbours, p, k);
+        p < m.ExteriorCount && SeedPruner.Narrow(m.Vertices, m.Polygons, m.Neighbours, p, k) && m.FloorRows?.Contains((p, k)) != true;
 
     /// <summary>
     /// The polygons of <paramref name="polys"/> that the pruning cut off beside kept ground: not kept, with a kept neighbour (behind a narrow edge).
@@ -369,6 +370,7 @@ internal static class NavInteriors
         List<byte> Areas,
         List<bool> Kept,
         int ExteriorCount,
+        HashSet<(int Polygon, int Edge)>? FloorRows,
         HashSet<long> Uncarried);
 
     /// <summary>

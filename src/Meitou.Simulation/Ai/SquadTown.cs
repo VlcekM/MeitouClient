@@ -1,3 +1,5 @@
+using System.Numerics;
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
@@ -97,16 +99,35 @@ internal static class SquadTown
 
     /// <summary>
     /// The town a bar package uses, its mission town and the town of its table (<c>FUN_1402916b0</c>, <b>Verified</b>: leader's status town via
-    /// platoon vfunc <c>0x70</c> and character status <c>+0x88</c>, else home town, else nearest town of its faction): the squad's home town
-    /// (<see cref="Home"/>, a nest included), so a nest's Bandit Raiders that stopped in a foreign bar town patrol back to their nest (#2213); else
-    /// the town the squad stands in (<see cref="Blackboard.InTown"/>, placed town, player outpost or nest), so a homeless caravan stopped in a foreign
-    /// town, public outpost or nest patrols there instead of standing idle (#3156). Table lookup reads <see cref="CampaignTown.Site"/> and skips
-    /// outposts and nests.
+    /// platoon vfunc <c>0x70</c> and character status <c>+0x88</c>, else home town, else the nearest town not hostile to it, written into the
+    /// package at its start): the squad's home town (<see cref="Home"/>, a nest included), so a nest's Bandit Raiders that stopped in a foreign bar
+    /// town patrol back to their nest (#2213); else the placed town its start found (<see cref="StartBarTown"/>, #3583), which a nest, an outpost or
+    /// another town on the way does not replace; else the outpost or nest the squad stands in (<see cref="Blackboard.InTown"/>), so a homeless
+    /// caravan stopped there patrols there instead of standing idle (#3156). Table lookup reads <see cref="CampaignTown.Site"/> and skips outposts
+    /// and nests.
     /// </summary>
     internal static CampaignTown BarTown(World world, Squad squad, Blackboard board)
     {
         var home = Home(world, squad, board);
-        return home.IsNone ? board.InTown : home;
+        if (!home.IsNone) return home;
+
+        return board.MissionTown >= 0 ? CampaignTown.OfSite(board.MissionTown) : board.InTown;
+    }
+
+    /// <summary>
+    /// The mission town a homeless squad's bar package keeps from its start (<c>FUN_1402932d0</c> writes the town of <c>FUN_1402916b0</c>,
+    /// <b>Verified</b>): the placed town it stands in, else the nearest TOWN (type 2) of a faction not hostile to the squad's, else the nearest
+    /// type 0. -1: none of them, a squad in an outpost or a nest (which no site names), or one with a home (<see cref="BarTown"/> reads that
+    /// itself).
+    /// </summary>
+    internal static int StartBarTown(World world, PopulationData data, Squad squad, Blackboard board, Vector3 at)
+    {
+        if (!Home(world, squad, board).IsNone) return -1;
+        if (!board.InTown.IsNone) return board.InTown.Site;
+
+        var here = new Vector2(at.X, at.Z);
+        int town = SlaveShipping.NearestTown(data, here, squad.Faction, TownType.Town);
+        return town >= 0 ? town : SlaveShipping.NearestTown(data, here, squad.Faction, TownType.Nest);
     }
 
     /// <summary>
@@ -134,11 +155,13 @@ internal static class SquadTown
 
     /// <summary>
     /// The platoon's Ownerships home town (<c>+0x30</c>): the squad's site or outpost (<see cref="Blackboard.HomeTown"/>), else the nest a nest squad
-    /// was made for (its save's <c>hometown</c> is the nest, <b>Observed</b>); none without either.
+    /// was made for (its save's <c>hometown</c> is the nest, <b>Observed</b>); none without either. A squad the AI does not run has no board (null):
+    /// its own <see cref="Squad.Town"/>, which a board starts with.
     /// </summary>
-    public static CampaignTown Home(World world, Squad squad, Blackboard board)
+    public static CampaignTown Home(World world, Squad squad, Blackboard? board)
     {
-        if (!board.HomeTown.IsNone) return board.HomeTown;
+        if (board?.HomeTown is { IsNone: false } home) return home;
+        if (board is null && squad.Town >= 0) return CampaignTown.OfSite(squad.Town);
 
         int nest = world.SystemOf<PopulationSystem>()?.NestSiteOf(squad.Id) ?? -1;
         return nest >= 0 ? CampaignTown.OfNest(nest) : CampaignTown.None;

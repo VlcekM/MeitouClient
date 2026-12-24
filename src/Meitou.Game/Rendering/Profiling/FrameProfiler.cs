@@ -968,6 +968,11 @@ public sealed class FrameProfiler : IDisposable
     readonly VramPanel? _vramPanel;
 
     /// <summary>
+    /// Whether there is a VRAM pie to show (<see cref="ShowVram"/>).
+    /// </summary>
+    public bool HasVram => _vramPanel is not null;
+
+    /// <summary>
     /// The VRAM pie at the top right is shown (Shift+F12 in the game), with the profiler chart or without it.
     /// </summary>
     public bool ShowVram

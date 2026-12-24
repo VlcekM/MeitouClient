@@ -609,63 +609,74 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
 
-    <!-- Graphics settings as the game's settings window draws them (SettingsCanvas): a card per setting, warmer for a feature that folds others -->
+    <!-- Graphics settings: compact rounded cards inside the recessed Graphics well, warmer umber-brass tint for foldable features -->
     <Style Selector="Border.setting-card">
-      <Setter Property="Background" Value="#a6100e0c" />
-      <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
+      <Setter Property="Background" Value="#9915110e" />
+      <Setter Property="BorderBrush" Value="#1fafa68b" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="4,5,10,6" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="4,3.5,10,3.5" />
     </Style>
     <Style Selector="Border.setting-card:pointerover">
+      <Setter Property="Background" Value="#b31b1612" />
       <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
     </Style>
     <Style Selector="Border.setting-card.feature">
-      <Setter Property="Background" Value="#b3241d13" />
-      <Setter Property="BorderBrush" Value="#5cc4a062" />
+      <Setter Property="Background" Value="#bd231c13" />
+      <Setter Property="BorderBrush" Value="#59c4a062" />
+    </Style>
+    <Style Selector="Border.setting-card.feature:pointerover">
+      <Setter Property="Background" Value="#cc2a2116" />
+      <Setter Property="BorderBrush" Value="#8cc4a062" />
     </Style>
     <Style Selector="Border.setting-card Border.row">
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="0" />
     </Style>
     <Style Selector="Border.setting-card Border.features">
-      <Setter Property="Margin" Value="18,7,0,3" />
-      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Margin" Value="16,4,0,1" />
+      <Setter Property="Padding" Value="8,2,8,2" />
+      <Setter Property="CornerRadius" Value="4" />
     </Style>
     <Style Selector="Border.setting-card Border.features Border.row">
-      <Setter Property="Padding" Value="0,5" />
+      <Setter Property="Padding" Value="0,2.5" />
     </Style>
     <Style Selector="Border.setting-card TextBlock.name">
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="Border.setting-card TextBlock.desc">
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="11" />
     </Style>
 
-    <!-- The game's Graphics tabs: text over a hairline, the active one underlined -->
+    <!-- Graphics section tabs: compact underlined strip pinned above the settings well -->
     <Style Selector="Border.tab-rule">
       <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
     </Style>
     <Style Selector="ToggleButton.underline-tab">
       <Setter Property="Foreground" Value="{StaticResource Quiet}" />
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Padding" Value="12,5,12,6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="8,3,8,4" />
+      <Setter Property="MinHeight" Value="24" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border x:Name="PART_Line" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2">
+          <Border x:Name="PART_Line" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" CornerRadius="4,4,0,0">
             <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}" />
           </Border>
         </ControlTemplate>
       </Setter>
     </Style>
     <Style Selector="ToggleButton.underline-tab:pointerover">
-      <Setter Property="Foreground" Value="{StaticResource Main}" />
+      <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
+    </Style>
+    <Style Selector="ToggleButton.underline-tab:pointerover /template/ Border#PART_Line">
+      <Setter Property="Background" Value="#14afa68b" />
     </Style>
     <Style Selector="ToggleButton.underline-tab:checked">
       <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
     </Style>
     <Style Selector="ToggleButton.underline-tab:checked /template/ Border#PART_Line">
-      <Setter Property="BorderBrush" Value="{StaticResource PaperLight}" />
+      <Setter Property="BorderBrush" Value="{StaticResource BrassLight}" />
     </Style>
 
     <!-- Dark recessed tab track (.mt-tabs) -->
@@ -1216,9 +1227,9 @@
 
     <!-- On/off segmented toggle halves (Faithful | Meitou, Off | On): authentic forged plates, sunken with crisp rim when active -->
     <Style Selector="ToggleButton.half">
-      <Setter Property="MinHeight" Value="26" />
-      <Setter Property="Padding" Value="10,2" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="8,1" />
+      <Setter Property="FontSize" Value="12" />
       <Setter Property="CornerRadius" Value="2" />
     </Style>
     <Style Selector="ToggleButton.half:not(:checked)">

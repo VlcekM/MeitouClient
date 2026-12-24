@@ -407,21 +407,26 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     }
 
     /// <summary>
-    /// The steering band of the fighter's state round <paramref name="t"/>: plain block (CombatClassAI slot 12; dodges do not steer), engaged
-    /// (attack start, state 5), else waiting (state 6).
+    /// The steering band of the fighter's state round <paramref name="t"/>: plain block (CombatClassAI slot 12; dodges do not steer), told to
+    /// defend with no blow to meet yet (<c>FUN_14060d0b0</c>), walking in to swing (<c>FUN_1402b4af0</c>, half the engaged band), engaged (attack
+    /// start, state 5), else waiting (state 6).
     /// </summary>
     void SetBand(World world, CharacterCold cold, SteerState steer, in CombatSlot st, int t, int band)
     {
+        if (steer.Margin <= 0) steer.Begin(cold);   // a fight set up without its start (the fight task's Start)
+
         float r = CombatTuning.Footprint(cold);
-        float m = 1.5f * r * (cold.Medical?.ScaleK ?? 1);
+        float m = CombatSteering.LaterMargin * CombatSteering.Radius(cold);
         float reach = CombatTuning.StandGap(st.Reach, cold.Fighter?.WeaponLength ?? 0, false);
         bool waiting = InWait(world, in st);
         var held = WaitBand(world, t);
 
         var (near, far, through, limit) = st.ReactTech >= 0 ? (r + 7.5f, r + 19, st.Picked, st.Picked ? 18f : 16f)
+            : st.AttackTech < 0 && world.Tick < st.AskTick ? (r + 7.5f, r + 19, false, 200f)
+            : st.Approaching ? (0.5f * m, 0.5f * (reach + m), true, 200f)
             : st.Engaged && !waiting ? (m, reach + m, !st.CircleState, 200f)
             : (held.Near, held.Far, false, 200f);
-        (steer.Min, steer.Max) = CombatSteering.Band(near, far, r * (cold.Medical?.ScaleK ?? 1));
+        (steer.Min, steer.Max) = CombatSteering.BandWithin(near, far, steer.Margin);
         (steer.PowerThrough, steer.Limit, steer.Target) = (through, limit, band);
     }
 
@@ -451,7 +456,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         if (st.ReactTech >= 0)
             return combat.DefenceFaces(st.ReactTech) && (uint)st.ReactedSlot < (uint)world.Characters.Previous.Length ? st.ReactedSlot : last;
 
-        if (st.AttackTech >= 0 || st.Engaged && !waiting) return t;
+        if (st.Attacking || st.Engaged && !waiting) return t;
 
         return last;
     }

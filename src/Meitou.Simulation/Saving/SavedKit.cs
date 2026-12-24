@@ -506,6 +506,45 @@ public static class SavedKit
     }
 
     /// <summary>
+    /// GAMESTATE_CHARACTER string key holding a character's headgear hair override (<c>show</c> or <c>hide</c>).
+    /// </summary>
+    public const string HeadgearHairKey = "meitou headgear hair";
+
+    /// <summary>
+    /// Reads a character's headgear hair override from its GAMESTATE_CHARACTER record; <see cref="HeadgearHairMode.Default"/> when absent.
+    /// </summary>
+    public static HeadgearHairMode ReadHeadgearHair(FcsRecord? state)
+    {
+        if (state is null || !state.Strings.TryGetValue(HeadgearHairKey, out var raw)) return HeadgearHairMode.Default;
+
+        return raw switch
+        {
+            "show" => HeadgearHairMode.Show,
+            "hide" => HeadgearHairMode.Hide,
+            _ => HeadgearHairMode.Default,
+        };
+    }
+
+    /// <summary>
+    /// Writes <see cref="CharacterCold.HeadgearHair"/> to <paramref name="state"/>, or removes the key when default.
+    /// </summary>
+    public static void WriteHeadgearHair(FcsRecord state, CharacterCold cold)
+    {
+        switch (cold.HeadgearHair)
+        {
+            case HeadgearHairMode.Show:
+                state.Strings[HeadgearHairKey] = "show";
+                break;
+            case HeadgearHairMode.Hide:
+                state.Strings[HeadgearHairKey] = "hide";
+                break;
+            default:
+                state.Strings.Remove(HeadgearHairKey);
+                break;
+        }
+    }
+
+    /// <summary>
     /// The loadout a saved character is drawn from: its CHARACTER_APPEARANCE (race, sex, head, hair, beard, skin, sliders: the body-file keys) and
     /// what it wears: ARMOUR in the clothing sections, the backpack, the weapons and crossbow at <c>hip</c> and <c>back</c> (company = manufacturer,
     /// material = model). Null without an appearance record or a race. <paramref name="seed"/> only names it (nothing is rolled);

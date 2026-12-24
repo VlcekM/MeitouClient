@@ -158,6 +158,7 @@ internal static class PublicUnits
         new("CanOpenInventory", static c => c.CanOpenInventory, static (c, v) => c.CanOpenInventory = v),
         new("ModOpensInventory", static c => c.ModOpensInventory, static (c, v) => c.ModOpensInventory = v),
         new("CarriedByConsent", static c => c.CarriedByConsent, static (c, v) => c.CarriedByConsent = v),
+        new("IsSquadLeader", static c => c.IsSquadLeader, static (c, v) => c.IsSquadLeader = v),
     ];
 
     #endregion
@@ -247,6 +248,10 @@ internal static class PublicUnits
         CharacterUnit.Value("Build", static c => c.Build, static (c, v) => c.Build = v, static c => c.Build is null),
         CharacterUnit.Value("Slave", static c => c.Slave, static (c, v) => c.Slave = v, static c => c.Slave is null),
         CharacterUnit.Value("LimbBits", static c => c.LimbBits, static (c, v) => c.LimbBits = v, static c => c.LimbBits == 0),
+        CharacterUnit.Value("HiddenRegions", static c => c.HiddenRegions, static (c, v) => c.HiddenRegions = v,
+            static c => c.HiddenRegions == BodyRegions.None),
+        CharacterUnit.Value("ShownRegions", static c => c.ShownRegions, static (c, v) => c.ShownRegions = v,
+            static c => c.ShownRegions == BodyRegions.None),
         CharacterUnit.Value("BloodAmounts", static c => c.BloodAmounts, static (c, v) => c.BloodAmounts = v, static c => c.BloodAmounts == 0),
         CharacterUnit.Value("Knockdown", static c => c.Knockdown, static (c, v) => c.Knockdown = v, static c => IsPositiveZero(c.Knockdown)),
         CharacterUnit.Value("CarriedBy", static c => c.CarriedBy, static (c, v) => c.CarriedBy = v, static c => c.CarriedBy.IsNone),

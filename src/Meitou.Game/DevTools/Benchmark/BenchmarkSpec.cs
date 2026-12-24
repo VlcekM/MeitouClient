@@ -36,7 +36,7 @@ static class BenchmarkSpec
     /// BenchmarkNeutral, a scenario's start, segments or groups, the save, metric definitions); faster or slower code never bumps it. The
     /// fingerprint tells a forgotten bump.
     /// </summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>
     /// The version of result.json's layout.
@@ -113,7 +113,7 @@ static class BenchmarkSpec
         "renderer vulkan",
         "no mods: base data and core mods only, no code mods",
         "look Meitou",
-        "anti-aliasing: Low its own at its render scale; the other tiers TAA for an upscaler, render scale 1",
+        "anti-aliasing: Potato and Low their own at their render scales; the other tiers TAA for an upscaler, render scale 1",
         "ray queries and indirect light only for a tier with traced switches",
         "texture quality: the tier's table value, before the device",
         "scene-npc " + GameOptions.DefaultSceneNpc,
@@ -208,7 +208,7 @@ static class BenchmarkSpec
     #region Tiers
 
     /// <summary>
-    /// The tier named <paramref name="name"/> (low, medium, high, ultra, extreme) as a QualityTiers preset; null for any other name.
+    /// The tier named <paramref name="name"/> (potato, low, medium, high, ultra, extreme) as a QualityTiers preset; null for any other name.
     /// </summary>
     public static int? TierOf(string name)
     {
@@ -238,11 +238,11 @@ static class BenchmarkSpec
     public static string TierName(int tier) => QualityTiers.PresetNames[tier].ToLowerInvariant();
 
     /// <summary>
-    /// Tier <paramref name="tier"/>'s texture quality, from its table row (set before the device).
+    /// Tier <paramref name="tier"/>'s texture quality in the row of slider <paramref name="label"/> (set before the device).
     /// </summary>
-    public static int TextureQuality(int tier)
+    public static int TableLevel(string label, int tier)
     {
-        var row = QualityTiers.PresetSliders.First(p => p.Label == WorldFrame.TextureQualitySlider);
+        var row = QualityTiers.PresetSliders.First(p => p.Label == label);
         return (int)(QualityTiers.TableValue(row, tier) ?? 0);
     }
 
@@ -336,7 +336,7 @@ static class BenchmarkSpec
     }
 
     /// <summary>
-    /// Each tier's slider and switch targets, then the lists Low and the traced switches go by.
+    /// Each tier's slider and switch targets, then the lists the low tiers and the traced switches go by.
     /// </summary>
     static void AppendTierTables(StringBuilder sb)
     {
@@ -346,7 +346,7 @@ static class BenchmarkSpec
             foreach (var p in QualityTiers.PresetSliders)
             {
                 string value = QualityTiers.TableValue(p, tier) is { } v ? Number(v) : "start";
-                Line(sb, $"slider {p.Label}: {value} scale={p.Scale} mode={p.Mode ?? "-"} lowFixed={p.LowFixed}");
+                Line(sb, $"slider {p.Label}: {value} scale={p.Scale} mode={p.Mode ?? "-"} potatoFixed={p.PotatoFixed}");
             }
 
             foreach (var p in QualityTiers.PresetToggles)
@@ -355,6 +355,9 @@ static class BenchmarkSpec
                 Line(sb, $"switch {p.Label}: {state}");
             }
         }
+
+        foreach (var row in LowTierSliders.All)
+            Line(sb, $"low tiers {row.Label}: {(row.Potato is { } p ? Number(p) : "-")} {(row.Low is { } l ? Number(l) : "-")}");
 
         Line(sb, "low off " + string.Join(',', QualityTiers.LowOffSwitches.Concat(QualityTiers.LowOffToggles)));
         Line(sb, "traced " + string.Join(',', QualityTiers.TracedSwitches));

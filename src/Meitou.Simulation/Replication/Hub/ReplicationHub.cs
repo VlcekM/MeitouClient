@@ -334,6 +334,8 @@ public sealed class ReplicationHub : IDisposable
         new(client.Seat?.Id ?? -1, client.PlayerId, client.Connection.Remote, client.BytesPerSecond, client.Connection.QueuedBytes, client.Resyncs)
         {
             Stride = client.Pacer.Stride,
+            PingMs = client.PingMs,
+            Loss = UdpConnection.Of(client.Connection)?.PacketLoss ?? -1,
         };
 
     #endregion

@@ -1,22 +1,38 @@
+using System.Text;
+
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Clipboard format for the Mods page. Only existing local mods can be enabled by importing it.
+/// Clipboard formats for the Mods page: shareable <c>Meitou mods v1</c> (for Paste import) and readable enabled-mod lists for bug reports and
+/// feedback. Only existing local mods can be enabled by importing.
 /// </summary>
 internal static class SharedModList
 {
     /// <summary>
-    /// Identifies the format before interpreting clipboard text as a load order.
+    /// Identifies the importable format before interpreting clipboard text as a load order.
     /// </summary>
     const string Header = "Meitou mods v1";
 
     /// <summary>
-    /// Exports a list with one switch and folder name per line.
+    /// Exports a full list with one switch and folder name per line (importable via Paste).
     /// </summary>
     internal static string Format(IEnumerable<PresetMod> mods) => Header + "\n" + Lines(mods);
 
     /// <summary>
-    /// The switches in load order, also shown in the confirmation.
+    /// Exports a clean, numbered list of enabled mods in load order for bug reports and feedback, optionally headed by a preset name.
+    /// </summary>
+    internal static string FormatEnabledForFeedback(IEnumerable<PresetMod> mods, string? presetName = null)
+    {
+        var enabled = mods.Where(m => m.Enabled).Select(m => m.Name).ToList();
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(presetName)) sb.Append("# ").Append(presetName).Append(" (").Append(enabled.Count).Append(")\n");
+        for (int i = 0; i < enabled.Count; i++) sb.Append(i + 1).Append(". ").Append(enabled[i]).Append('\n');
+
+        return sb.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>
+    /// The switches in load order, also shown in the import confirmation.
     /// </summary>
     internal static string Lines(IEnumerable<PresetMod> mods) => string.Join("\n", mods.Select(m => (m.Enabled ? "+ " : "- ") + m.Name));
 

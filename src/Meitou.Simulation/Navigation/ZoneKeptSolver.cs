@@ -64,6 +64,42 @@ internal sealed class ZoneKeptSolver(NavBuildSettings settings)
     }
 
     /// <summary>
+    /// Works the kept sets out again after <paramref name="zone"/>'s own set only grew, to <paramref name="grown"/> (a standing point added,
+    /// <see cref="SeedPruner.ExtendAcross"/>): nothing any zone kept is taken away, so the growth goes on from the sets as they are, and only what is
+    /// new is matched across the borders. The sets are the ones <see cref="Update"/> gives for the same point. Returns the zones whose set grew.
+    /// </summary>
+    public HashSet<ZoneCoordinate> Extend(IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full, ZoneCoordinate zone, bool[] grown)
+    {
+        var before = new Dictionary<ZoneCoordinate, bool[]> { [zone] = _keep[zone] };
+        _keep[zone] = grown;
+
+        var queue = new Queue<ZoneCoordinate>([zone]);
+        while (queue.TryDequeue(out var source))
+        {
+            var known = Neighbours(source).Where(full.ContainsKey).ToDictionary(n => n, n => _keep[n]);
+            foreach (var target in PushFrom(full, source, Added(before[source], _keep[source]), null))
+            {
+                before.TryAdd(target, known[target]);
+                if (!queue.Contains(target)) queue.Enqueue(target);
+            }
+        }
+
+        return [.. before.Keys];
+    }
+
+    /// <summary>
+    /// The polygons kept in <paramref name="after"/> and not in <paramref name="before"/>.
+    /// </summary>
+    static bool[] Added(bool[] before, bool[] after)
+    {
+        var added = new bool[after.Length];
+        for (int p = 0; p < added.Length; p++)
+            added[p] = after[p] && !before[p];
+
+        return added;
+    }
+
+    /// <summary>
     /// The touched zones and their loaded neighbours, and, past them, each loaded neighbour that grew from a zone in it.
     /// </summary>
     HashSet<ZoneCoordinate> Cluster(IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full, IEnumerable<ZoneCoordinate> touched)
@@ -135,7 +171,7 @@ internal sealed class ZoneKeptSolver(NavBuildSettings settings)
         while (queue.TryDequeue(out var source))
         {
             queued.Remove(source);
-            foreach (var target in PushFrom(full, source, pushesToAll.Contains(source) ? null : cluster))
+            foreach (var target in PushFrom(full, source, _keep[source], pushesToAll.Contains(source) ? null : cluster))
             {
                 changed.Add(target);
                 pushesToAll.Add(target);
@@ -151,10 +187,11 @@ internal sealed class ZoneKeptSolver(NavBuildSettings settings)
         Neighbours(zone).Where(full.ContainsKey);
 
     /// <summary>
-    /// Grows each loaded neighbour of <paramref name="source"/> (only those in <paramref name="only"/>, when it is given) from its kept border
-    /// edges; returns the neighbours that grew.
+    /// Grows each loaded neighbour of <paramref name="source"/> (only those in <paramref name="only"/>, when it is given) from the border edges
+    /// of its polygons in <paramref name="from"/>; returns the neighbours that grew.
     /// </summary>
-    List<ZoneCoordinate> PushFrom(IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full, ZoneCoordinate source, HashSet<ZoneCoordinate>? only)
+    List<ZoneCoordinate> PushFrom(IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full, ZoneCoordinate source, bool[] from,
+        HashSet<ZoneCoordinate>? only)
     {
         var grew = new List<ZoneCoordinate>();
         foreach (var (dx, dz) in ZoneKeptClosure.SideOffsets)
@@ -163,7 +200,7 @@ internal sealed class ZoneKeptSolver(NavBuildSettings settings)
             if (!full.TryGetValue(target, out var targetMesh) || only?.Contains(target) == false) continue;
 
             var grown = (bool[])_keep[target].Clone();
-            if (!ZoneKeptClosure.GrowAcross(full[source], _keep[source], targetMesh, grown, dx, dz)) continue;
+            if (!ZoneKeptClosure.GrowAcross(full[source], from, targetMesh, grown, dx, dz)) continue;
 
             _keep[target] = grown;
             _fedBy[target] = _fedBy.TryGetValue(target, out var feeders) ? [.. feeders, source] : [source];

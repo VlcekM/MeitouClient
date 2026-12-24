@@ -116,6 +116,13 @@
     <EmbeddedResource Include="../../assets/smaa/SearchTex.r8" LogicalName="smaa-search.r8" Link="Assets/smaa-search.r8" />
   </ItemGroup>
 
+  <!-- The language folders Meitou ships for languages Kenshi lacks, beside the executable as locale/<code> (GameLanguage.BuiltInLocaleRoot):
+       copied on to the projects that reference the game (the tests, the tools) and into the release. -->
+  <ItemGroup>
+    <Content Include="../../assets/locale/**/*" Link="locale/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The build's tag and commit (BuildVersion). The tag is an assembly attribute. The commit read from git goes into a file beside the
        assembly instead: as an attribute it changed the generated AssemblyInfo, so every commit recompiled the game and all that references it.
        A commit given on the command line (BuildGitCommit: the release scripts, source archives) is constant, and stays an attribute. -->

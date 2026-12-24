@@ -250,7 +250,7 @@ pass restart was there), 0.05 ms with Faithful (a pass restart plus a full-size 
 
 ## Contact foam, wakes and ripples
 
-Meitou look, not in the game; the `contactfoam` switch (Tab "Water contact foam, wakes and ripples"), off at the Low quality tier and on from Medium, on both backends (Metal: the same programs and ripple kernel, the depth from `CaptureScene`; **Observed** at
+Meitou look, not in the game; the `contactfoam` switch (Tab "Water contact foam, wakes and ripples"), off at the Potato and Low quality tiers and on from Medium, on both backends (Metal: the same programs and ripple kernel, the depth from `CaptureScene`; **Observed** at
 the pond: the foam band at a wading character's waterline as on Vulkan). A second Meitou program pair
 (`WATER_CONTACT`, made on first use), so off the water has none of it. Contact foam and the field's foam reach 1200 units, fading over the last 400, and join the foam
 `amount`, so they take the lace, light and colour of the water's other foam.

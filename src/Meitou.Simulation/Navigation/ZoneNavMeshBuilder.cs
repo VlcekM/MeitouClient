@@ -294,16 +294,14 @@ internal static class ZoneNavMeshBuilder
         SeedPruner.Prune(mesh, g, s);
 
         // A ruin's floor outside its destroyed boundary lies under walls without collision: dropped, so no border closure or hull join keeps it
-        // again.
+        // again. Judged by area, as a thin strip along a zone border can have its centre in a wall and still join the two zones' floors (#3634).
         if (g.DestroyedOutline is { } outline)
         {
             for (int p = 0; p < mesh.PolygonCount; p++)
             {
-                if (mesh.Kept[p])
-                {
-                    var c = mesh.Centre(p);
-                    mesh.Kept[p] = NavGeometry.InsideOutline(outline, new Vector2(c.X, c.Z));
-                }
+                if (!mesh.Kept[p]) continue;
+                var corners = mesh.Polygons[p].Select(v => new Vector2(mesh.Vertices[v].X, mesh.Vertices[v].Z)).ToArray();
+                mesh.Kept[p] = NavGeometry.InsideShare(outline, corners) >= 0.5f;
             }
 
             mesh = mesh.WithoutPruned();

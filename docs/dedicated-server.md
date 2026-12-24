@@ -11,7 +11,8 @@ and the world viewer.
 
 - **Runtime**. The image sets both [server PGO](launch-options.md#server-pgo) switches before startup so the server runs directly as PID 1.
 - **`/kenshi`**: the Kenshi install, mounted read-only (`KENSHI_PATH`). Its `data/mods.cfg` is the server's load order; clients need the same mods ([mod parity](replication.md#mod-parity)).
-- **`/data`**: a volume (`MEITOU_DATA_DIR`, the working directory): saves (`save/`), settings, the terrain, foliage and navmesh caches, and the logs in `logs/`
+- **`/data`**: a volume (`MEITOU_DATA_DIR`, the working directory): saves (`save/`), server-only plugins (`plugins/`, [below](#server-plugins)),
+  settings, the terrain, foliage and navmesh caches, and the logs in `logs/`
   (`log.txt`, `log_actions.txt`, `log_dialogue.txt`, linked there from next to the executable). The server runs as `ubuntu` (uid 1000): a host folder mounted
   on `/data` must be writable by that uid. Each log is cut to its last 160 MiB past 200 MiB (a player's past 10 MiB; `MEITOU_LOG_CAP_MB` sets
   another cap). The log also goes to standard output (`docker logs`).
@@ -94,11 +95,16 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
 `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
 `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `npcRedress`, `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
-`noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken` ([launch options](launch-options.md)).
+`noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
 
 `adminPassword`, `rconPassword` and `hostToken` (strings) are file-only (no command-line flags, so they are not logged or exposed in process
 arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_RCON_PASSWORD` and `MEITOU_HOST_TOKEN` override them when set and non-empty. `worldSetting` (also `worldSettings`, object of
 `key: number|bool` pairs) sets per-world difficulty options for `--new-game` (command-line `--world-setting` entries override matching keys).
+`"spawnTowns": "Heft,Shark"` offers The Hub, Heft and Shark on a standard Wanderer server. Omit it for The Hub alone.
+The comma-separated list adds to the game start's town. Use names or TOWN record IDs. Missing, ambiguous and duplicate
+placements are skipped. Forced positions and starts without a town stay unchanged. In either multiplayer mode, choose a town
+from the alphabetical dropdown in character creation before confirming the squad. Reconnecting to an existing squad keeps its position.
+
 New clans inherit the starting faction?s bandit looting setting. Saved clans keep their own value.
 
 ```json
@@ -108,6 +114,14 @@ New clans inherit the starting faction?s bandit looting setting. Saved clans kee
 **Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
+
+## Server plugins
+
+Dedicated servers load [server-only code plugins](modding.md#server-only-plugins) from `/data/plugins/<PluginName>/` (`<MEITOU_DATA_DIR>/plugins`
+by default; override with `--plugins-dir <dir>` or `"pluginsDir"` in `meitou.server.json`, or disable with `off`). Each subfolder needs a
+`meitou.json` with `"apiVersion": 11` and `"serverOnly": true` plus its DLLs; no `.mod` file, `mods.cfg` edit, or write access to `/kenshi`
+is needed. Server-only plugins are omitted from client mod parity, so installing, updating, or removing a plugin requires only a server restart
+and no client changes.
 
 ## Web administration
 

@@ -314,8 +314,12 @@ public static partial class FoliageGrassShaders
     /// <summary>
     /// The blades' colour program, with the interior cut and the GI resolve's surface output, as <see cref="FoliageShaders.GrassFragmentNative"/>.
     /// </summary>
-    public static string GrassFragmentGpu() => Gi.GiResolveShaders.WithAlbedo(Fragment(InteriorMaskRenderer.WithCut(FoliageShaders.GrassFragment)),
-        inShader: true);
+    public static string GrassFragmentGpu() => GrassFragmentGpu(LightingMode.Full);
+    /// <summary>
+    /// <see cref="GrassFragmentGpu()"/> built for <paramref name="lighting"/>.
+    /// </summary>
+    internal static string GrassFragmentGpu(LightingMode lighting) => Gi.GiResolveShaders.WithAlbedo(
+        Fragment(LeanLighting.Define(InteriorMaskRenderer.WithCut(FoliageShaders.GrassFragment), lighting)), inShader: true);
     /// <summary>
     /// <see cref="FoliageShaders.GrassMotionVertex"/> reading its patch row.
     /// </summary>

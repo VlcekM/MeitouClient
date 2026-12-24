@@ -302,7 +302,8 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
         foreach (var home in site.Buildings)
         {
             if (!requested.TryGetValue(home.Key, out string? id) || world.Fixtures.HomeTemplate(data, site.Index, home) != id) continue;
-            if (MissingShop(world, site, home, id) is { } template) population.SpawnTownSquad(world, site, template, home);
+            if (MissingShop(world, site, home, id) is { } template)
+                population.SpawnTownSquad(world, site, template, home, CharacterSpawnKind.VendorRespawn, isRespawn: true);
         }
     }
 
@@ -321,7 +322,9 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
 
             if (loaded)
             {
-                if (population.SpawnTownSquad(world, site, template, home) is not { Members.Count: > 0 }) continue;
+                if (population.SpawnTownSquad(world, site, template, home, CharacterSpawnKind.VendorRespawn, isRespawn: true)
+                    is not { Members.Count: > 0 })
+                    continue;
             }
             else
             {
@@ -396,7 +399,8 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
 
         population.AdoptSaved(world, squad);
         Retire(world, squad, shop, posts);
-        var id = population.SpawnResident(world, squad, post.Record, post.Role);
+        var id = population.SpawnResident(world, squad, post.Record, post.Role,
+            spawnKind: CharacterSpawnKind.VendorRespawn, isRespawn: true);
         if (post.Role == SquadRole.Leader) squad.Leader = id;
         population.VendorBack(world, squad);
         shop.ClearVendorWait();

@@ -954,8 +954,8 @@ msgstr "식생이 빌보드 이미지로 바뀌는 거리."
 msgid "Distances"
 msgstr "거리"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "거리, 그림자, 세부, Meitou 효과를 그래픽 카드 등급별로 한꺼번에 설정합니다. 낮음은 --low-end와 같습니다."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "거리, 그림자, 세부, Meitou 효과를 그래픽 카드 등급별로 한꺼번에 설정합니다. 감자는 --low-end와 같습니다."
 
 msgid "Distant towns"
 msgstr "먼 마을"
@@ -1085,6 +1085,9 @@ msgstr "노출"
 
 msgid "Extreme"
 msgstr "익스트림"
+
+msgid "Potato"
+msgstr "감자"
 
 msgid "Eye catchlights"
 msgstr "눈동자 반사광"
@@ -1890,6 +1893,9 @@ msgstr "종류"
 msgid "Korean"
 msgstr "한국어"
 
+msgid "Ukrainian"
+msgstr "우크라이나어"
+
 msgid "LIMBS"
 msgstr "팔다리"
 
@@ -2061,8 +2067,8 @@ msgstr "카메라 보기"
 msgid "Loot into backpack"
 msgstr "전리품을 배낭에"
 
-msgid "Low holds off: {1}."
-msgstr "낮음에서 꺼진 채 유지: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1}에서 꺼진 채 유지되는 Meitou 효과: {2}."
 
 msgid "Low impact"
 msgstr "영향 적음"
@@ -2070,8 +2076,8 @@ msgstr "영향 적음"
 msgid "Low power"
 msgstr "전력 부족"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "낮음 품질 적용: 켜 두기 전까지 {1} 꺼짐."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "{1} 품질 적용됨: 켜 두기 전까지 Meitou의 {2} 꺼짐."
 
 msgid "Lower is cheaper and softer."
 msgstr "낮을수록 가볍고 부드럽습니다."
@@ -2514,8 +2520,8 @@ msgstr "오브젝트"
 msgid "Off (flat ambient)"
 msgstr "끔 (평평한 환경광)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "낮음 품질에서 꺼짐. 낮음에서도 켜 두려면 Meitou를 고르세요."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "감자와 낮음 품질에서 꺼짐. 켜 두려면 Meitou를 고르세요."
 
 msgid "Offline: saved posts"
 msgstr "오프라인: 저장된 게시물"
@@ -5257,6 +5263,12 @@ msgstr "간단한 지형 셰이딩"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "성능이 낮은 그래픽을 위한 더 빠른 지면: 픽셀당 바이옴 하나와 텍스처 레이어 두 개, 요철 디테일 없음. 바이옴 사이 경계가 더 뚜렷해집니다."
 
+msgid "Simple shadow filter"
+msgstr "간단한 그림자 필터"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "성능이 낮은 그래픽을 위한 빠른 그림자입니다. 픽셀당 샘플을 12개 대신 4개만 사용합니다. 가장자리가 거칠지 않고 매끄럽습니다."
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "대상 빌드를 불러오는 중..."
@@ -5996,8 +6008,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• 창 모드 1920×1080, Vulkan, VSync 및 프레임 제한 끔, HDR 끔"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 선택한 품질 등급(Meitou 스타일), TAA 100% 스케일(낮음: 83% AA 없음), 업스케일러 없음"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 선택한 품질 등급(Meitou 스타일), TAA 100% 스케일(낮음: FXAA, 감자: 75% AA 없음), 업스케일러 없음"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -9464,6 +9476,9 @@ msgstr "---데려갈 캐릭터---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "이 세력을 떠나 새 클랜으로 데려갈 캐릭터를 선택합니다."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "이 캐릭터는 가진 것을 모두 지닌 채 영영 떠나 NPC가 됩니다. 자신의 캐릭터를 데리고 이 세력을 나가려면 클랜 탭의 \"세력 떠나기\"를 사용하세요."
+
 msgid "Confirm leave"
 msgstr "탈퇴 확인"
 
@@ -10236,6 +10251,12 @@ msgstr "플레이어: {1}"
 msgid "Hide slot"
 msgstr "슬롯 숨기기"
 
+msgid "Hide hair"
+msgstr "머리카락 숨기기"
+
+msgid "Show hair"
+msgstr "머리카락 표시"
+
 msgid "Show slot"
 msgstr "슬롯 표시"
 
@@ -10335,8 +10356,8 @@ msgstr "동료를 기다리는 중"
 msgid "Machine volume"
 msgstr "기계 음량"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
-msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 램프 (게임: 100%)."
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 오븐, 램프, 광부 (게임: 100%)."
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou는 Vulkan 1.3을 지원하는 그래픽 카드가 필요하지만 사용할 수 있는 카드를 찾지 못했습니다. 그래픽 카드 드라이버를 업데이트하세요. 일부 오래된 카드에서는 Meitou를 실행할 수 없습니다. log.txt에 각 그래픽 장치와 사용되지 않은 이유가 기록되어 있습니다."
@@ -10463,6 +10484,12 @@ msgstr "{1} · 음성 음소거됨"
 
 msgid "voice muted"
 msgstr "음성 음소거됨"
+
+msgid "{1} · mic muted"
+msgstr "{1} · 마이크 음소거됨"
+
+msgid "mic muted"
+msgstr "마이크 음소거됨"
 
 msgid "Voice volume"
 msgstr "음성 볼륨"
@@ -11457,12 +11484,6 @@ msgstr "즐겨찾기"
 msgid "Favorite"
 msgstr "즐겨찾기 추가"
 
-msgid "Pin server"
-msgstr "서버 고정"
-
-msgid "Unpin server"
-msgstr "서버 고정 해제"
-
 msgid "Remove favorite"
 msgstr "즐겨찾기 제거"
 
@@ -12253,3 +12274,599 @@ msgstr "허브에서 카메라를 최대로 멀리 두고 빠르게 회전"
 
 msgid "Fast orbit"
 msgstr "빠른 회전"
+
+msgid "Reset population"
+msgstr "주민 초기화"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "내 부대를 포함해 세계의 모든 사람을 삭제합니다. 마을은 빈 채로 남습니다. 계속 플레이하려면 먼저 저장하세요.\n\n모두 삭제할까요?"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "고칠 것이 없습니다. 야호!"
+
+msgid "Snapped {1} buildings."
+msgstr "건물 {1}개를 제자리에 맞췄습니다."
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "중복된 건물 {1}개를 삭제했습니다."
+
+msgid "Fixed {1} building states."
+msgstr "건물 상태 {1}개를 고쳤습니다."
+
+msgid "Extra starting towns"
+msgstr "추가 시작 도시"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "도시 이름이나 ID를 쉼표로 구분하세요. 비워 두면 기존 시작 지점만 사용합니다."
+
+msgid "Start in {1}"
+msgstr "{1}에서 시작"
+
+msgid "Terrain Features"
+msgstr "지형 요소"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "모드를 저장하시겠습니까?"
+
+msgid "{1} enabled mods scanned"
+msgstr "활성화된 모드 {1}개 검사됨"
+
+msgid "{1} files"
+msgstr "파일 {1}개"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "레코드 충돌 {1}건, 에셋 덮어쓰기 {2}건, 종속성 문제 {3}건"
+
+msgid "{1} records"
+msgstr "레코드 {1}개"
+
+msgid "Add category"
+msgstr "카테고리 추가"
+
+msgid "Add starter categories"
+msgstr "기본 카테고리 추가"
+
+msgid "Affected mods"
+msgstr "영향받는 모드"
+
+msgid "All header dependencies are met in load order."
+msgstr "모든 헤더 종속성이 로드 순서에 맞게 충족되었습니다."
+
+msgid "Animations"
+msgstr "애니메이션"
+
+msgid "Asset overrides"
+msgstr "에셋 덮어쓰기"
+
+msgid "Category"
+msgstr "카테고리"
+
+msgid "Category '{1}' added."
+msgstr "카테고리 '{1}'이(가) 추가되었습니다."
+
+msgid "Category '{1}' already exists."
+msgstr "카테고리 '{1}'이(가) 이미 존재합니다."
+
+msgid "Category name"
+msgstr "카테고리 이름"
+
+msgid "Category options"
+msgstr "카테고리 옵션"
+
+msgid "Click to pick another random color"
+msgstr "클릭하여 다른 무작위 색상 선택"
+
+msgid "Click to randomize category color"
+msgstr "클릭하여 카테고리 색상 무작위 변경"
+
+msgid "Code"
+msgstr "코드"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "충돌 보고서를 클립보드에 복사했습니다."
+
+msgid "Conflicting records"
+msgstr "충돌하는 레코드"
+
+msgid "Conflicts"
+msgstr "충돌"
+
+msgid "Conflicts ({1})"
+msgstr "충돌 ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "활성화된 모드 {1}개를 클립보드에 복사했습니다."
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "프리셋 '{1}'(활성화된 모드 {2}개)을 클립보드에 복사했습니다."
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "활성화된 모드 목록 복사 (피드백용)"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "프리셋 '{1}' 복사 (활성화된 모드)"
+
+msgid "Copy report"
+msgstr "보고서 복사"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "공유용 목록 복사 (붙여넣기용)"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "현재 모드 목록 또는 선택한 프리셋을 클립보드에 복사합니다"
+
+msgid "Delete category"
+msgstr "카테고리 삭제"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "카테고리 '{1}'을(를) 삭제하시겠습니까? 포함된 모드 {2}개는 미분류로 이동합니다."
+
+msgid "Dependencies ({1})"
+msgstr "종속성 ({1})"
+
+msgid "Dependency issues"
+msgstr "종속성 문제"
+
+msgid "Dependency issues: {1}"
+msgstr "종속성 문제: {1}"
+
+msgid "Disable all in category"
+msgstr "카테고리 내 모두 비활성화"
+
+msgid "Disabled ({1})"
+msgstr "비활성화 ({1})"
+
+msgid "Drop mods here"
+msgstr "여기에 모드 놓기"
+
+msgid "Enable all in category"
+msgstr "카테고리 내 모두 활성화"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "충돌을 확인하려면 모드를 두 개 이상 활성화하세요."
+
+msgid "Enter a name for the new mod category:"
+msgstr "새 모드 카테고리의 이름을 입력하세요:"
+
+msgid "Filter by mod, record or file"
+msgstr "모드, 레코드 또는 파일로 필터링"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "레코드 충돌 {1}건, 에셋 덮어쓰기 {2}건, 종속성 문제 {3}건을 찾았습니다."
+
+msgid "Hide expected patch overrides"
+msgstr "예상된 패치 덮어쓰기 숨기기"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "뒤에 로드되는 모드가 .mod 헤더의 종속성 또는 참조에 앞선 모드를 명시한 덮어쓰기를 숨깁니다"
+
+msgid "Check conflicts"
+msgstr "충돌 확인"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "활성화된 모드 {1}개의 충돌 확인 중..."
+
+msgid "Kanban"
+msgstr "칸반"
+
+msgid "Loads after the mod that requires it"
+msgstr "이를 필요로 하는 모드보다 뒤에 로드됩니다"
+
+msgid "Loads before required mod: {1}"
+msgstr "필수 모드보다 먼저 로드됨: {1}"
+
+msgid "Missing or disabled"
+msgstr "누락되었거나 비활성화됨"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "누락되었거나 비활성화된 종속성: {1}"
+
+msgid "Mod conflicts"
+msgstr "모드 충돌"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "모드 충돌 (활성화된 모드 {1}개)"
+
+msgid "Move category left"
+msgstr "카테고리 왼쪽으로 이동"
+
+msgid "Move category right"
+msgstr "카테고리 오른쪽으로 이동"
+
+msgid "Move to bottom"
+msgstr "맨 아래로 이동"
+
+msgid "Move to top"
+msgstr "맨 위로 이동"
+
+msgid "New category"
+msgstr "새 카테고리"
+
+msgid "New category..."
+msgstr "새 카테고리..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "활성화된 모드 {1}개 사이에서 충돌이 발견되지 않았습니다."
+
+msgid "No conflicts match the filter."
+msgstr "필터와 일치하는 충돌이 없습니다."
+
+msgid "No dependency issues match the filter."
+msgstr "필터와 일치하는 종속성 문제가 없습니다."
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "또는 각기 다른 색상의 기본 Kenshi 로드 순서 카테고리로 시작할 수 있습니다:"
+
+msgid "Organize mods into color-coded category columns"
+msgstr "색상으로 구분된 카테고리 열로 모드를 정리합니다"
+
+msgid "Overridden asset files"
+msgstr "덮어쓰인 에셋 파일"
+
+msgid "overridden by"
+msgstr "덮어씀:"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "{1}개 항목이 다음에 의해 덮어쓰임: {2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "다음의 {1}개 항목을 덮어씀: {2}"
+
+msgid "Patch"
+msgstr "패치"
+
+msgid "Patches"
+msgstr "패치"
+
+msgid "Pick color"
+msgstr "색상 선택"
+
+msgid "Races & Factions"
+msgstr "종족 및 세력"
+
+msgid "Randomize color"
+msgstr "무작위 색상"
+
+msgid "Record conflicts"
+msgstr "레코드 충돌"
+
+msgid "Rename category"
+msgstr "카테고리 이름 변경"
+
+msgid "Re-scan"
+msgstr "다시 검사"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "활성화된 모드의 레코드 충돌, 에셋 파일 덮어쓰기 및 종속성 문제를 검사합니다"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "모드를 세로 로드 순서 목록으로 표시합니다"
+
+msgid "Starter categories added."
+msgstr "기본 카테고리가 추가되었습니다."
+
+msgid "There are no enabled mods to copy."
+msgstr "복사할 활성화된 모드가 없습니다."
+
+msgid "UI & Graphics"
+msgstr "UI 및 그래픽"
+
+msgid "Uncategorized"
+msgstr "미분류"
+
+msgid "Warning"
+msgstr "경고"
+
+msgid "Weapons & Armor"
+msgstr "무기 및 방어구"
+
+msgid "World & Overhauls"
+msgstr "월드 및 오버홀"
+
+msgid "Enter a name for the preset:"
+msgstr "프리셋 이름을 입력하세요:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "표시할 모드와 새 모드의 동작을 필터링합니다"
+
+msgid "Filters ({1})"
+msgstr "필터 ({1})"
+
+msgid "New preset"
+msgstr "새 프리셋"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "현재 모드 목록과 로드 순서를 새 프리셋으로 저장합니다"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "선택한 프리셋을 현재 모드 목록으로 업데이트합니다"
+
+msgid "Upcoming events"
+msgstr "예정된 이벤트"
+
+msgid "Active"
+msgstr "진행 중"
+
+msgid "Sell to townsfolk"
+msgstr "주민에게 판매"
+
+msgid "Townsfolk: On"
+msgstr "주민 판매: 켜짐"
+
+msgid "Townsfolk: Off"
+msgstr "주민 판매: 꺼짐"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "NPC 주민이 이 카운터와 연결된 상점 재고 보관함에서 설정한 가격으로 구매할 수 있게 합니다 (미설정 시 시장 가격)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "이 품질 이상 또는 이 품질만 일치하도록 전환합니다."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "장비 판매 가격 및 구매 주문의 최소 또는 정확한 품질 (비장비 아이템은 무시됨)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "이 카운터 보관함에서 {1} ({2})을(를) 개당 c.{3}에 판매합니다."
+
+msgid "{1} prices"
+msgstr "가격 {1}개"
+
+msgid "{1,num} ending"
+msgstr "{1,num}건 종료 예정"
+
+msgid "{1,num} overdue"
+msgstr "{1,num}건 연체"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/일"
+
+msgid "Access"
+msgstr "접근 권한"
+
+msgid "Auto-renews daily"
+msgstr "매일 자동 갱신"
+
+msgid "Bed + Chests"
+msgstr "침대 + 상자"
+
+msgid "Billing"
+msgstr "결제 방식"
+
+msgid "Building type"
+msgstr "건물 유형"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "마을 집을 구매하거나 전초기지를 짓거나, 시장 탭 또는 여관에서 건물을 임대하면 이곳에서 관리할 수 있습니다."
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/일"
+
+msgid "Complete"
+msgstr "완공됨"
+
+msgid "Coordinates"
+msgstr "좌표"
+
+msgid "Daily rent"
+msgstr "일일 임대료"
+
+msgid "Due in"
+msgstr "다음 납부"
+
+msgid "End renting"
+msgstr "임대 종료"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "{1} 임대를 종료하시겠습니까? 내부의 모든 물건과 함께 즉시 집주인에게 반환됩니다. 이미 낸 임대료는 환불되지 않습니다."
+
+msgid "Ending"
+msgstr "종료 중"
+
+msgid "Ending in"
+msgstr "종료까지"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "통보에 따라 {1,num}시간 후 종료됩니다."
+
+msgid "Enter a new name for this outpost."
+msgstr "이 전초기지의 새 이름을 입력하세요."
+
+msgid "Furniture"
+msgstr "가구"
+
+msgid "Income / day"
+msgstr "수입 / 일"
+
+msgid "Inn"
+msgstr "여관"
+
+msgid "Inn bed"
+msgstr "여관 침대"
+
+msgid "Inn unit"
+msgstr "여관 객실"
+
+msgid "Lease"
+msgstr "임대 계약"
+
+msgid "Linked chests"
+msgstr "연결된 상자"
+
+msgid "Listed"
+msgstr "등록됨"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "어디서든 소유하거나 임대 중인 부동산을 관리하세요."
+
+msgid "Market listing"
+msgstr "시장 등록"
+
+msgid "Next rent due"
+msgstr "다음 임대료"
+
+msgid "No matching properties"
+msgstr "일치하는 부동산이 없습니다"
+
+msgid "No properties match your filter."
+msgstr "필터와 일치하는 부동산이 없습니다."
+
+msgid "No properties yet"
+msgstr "보유한 부동산이 없습니다"
+
+msgid "Outpost name"
+msgstr "전초기지 이름"
+
+msgid "Outpost plot"
+msgstr "전초기지 부지"
+
+msgid "Overdue"
+msgstr "연체됨"
+
+msgid "Overdue (grace period)"
+msgstr "연체됨 (유예 기간)"
+
+msgid "Plot"
+msgstr "부지"
+
+msgid "Plots"
+msgstr "부동산"
+
+msgid "Properties"
+msgstr "부동산 목록"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "{1,num}시간 후 회수"
+
+msgid "Reclaiming"
+msgstr "회수 중"
+
+msgid "Rename outpost"
+msgstr "전초기지 이름 변경"
+
+msgid "Rent / day"
+msgstr "임대료 / 일"
+
+msgid "Rent per day"
+msgstr "일당 임대료"
+
+msgid "Rented from"
+msgstr "임대인"
+
+msgid "Rented out"
+msgstr "임대 중"
+
+msgid "Rented to"
+msgstr "임차인"
+
+msgid "Ruined"
+msgstr "폐허"
+
+msgid "Search property, town, or faction..."
+msgstr "부동산, 마을 또는 세력 검색..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "부동산을 선택해 세부 정보를 확인하고 원격으로 관리하세요."
+
+msgid "Storage chest"
+msgstr "보관 상자"
+
+msgid "Sub-buildings"
+msgstr "건물 수"
+
+msgid "Town house"
+msgstr "마을 주택"
+
+msgid "PLOTS"
+msgstr "부동산"
+msgid "Search settings across every Graphics tab"
+msgstr "모든 그래픽 탭에서 설정 검색"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "모든 탭에서 일치하는 설정 {1}개 표시 중"
+
+msgid "{1} modified"
+msgstr "{1}개 수정됨"
+
+msgid "Copy share code"
+msgstr "공유 코드 복사"
+
+msgid "Delete '{1}'"
+msgstr "'{1}' 삭제"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "저장된 비주얼 스타일 '{1}'을(를) 삭제하시겠습니까?"
+
+msgid "Delete visual style"
+msgstr "비주얼 스타일 삭제"
+
+msgid "Import share code from clipboard"
+msgstr "클립보드에서 공유 코드 가져오기"
+
+msgid "Manage"
+msgstr "관리"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "모든 비주얼 설정을 선택한 스타일로 복원합니다"
+
+msgid "Revert"
+msgstr "되돌리기"
+
+msgid "Revert changes to '{1}'"
+msgstr "'{1}'(으)로 변경 사항 되돌리기"
+
+msgid "Save as new visual style..."
+msgstr "새 비주얼 스타일로 저장..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "사용자 지정 비주얼 스타일을 저장하거나, 공유 코드를 복사/가져오거나, 저장된 스타일을 삭제합니다"
+
+msgid "Save changes to '{1}'"
+msgstr "'{1}'에 변경 사항 저장"
+
+msgid "Save visual style"
+msgstr "비주얼 스타일 저장"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "현재 비주얼 설정을 재사용 가능한 스타일로 저장:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "시각적 스타일 프리셋(원본, Meitou 또는 사용자 지정). 성능 품질 설정과 별도입니다."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "이 스타일에서 조정된 시각 설정입니다. 변경 사항은 이미 meitou.user.json에 저장되어 있습니다."
+
+msgid "Visual style"
+msgstr "비주얼 스타일"
+
+msgid "Town Placement"
+msgstr "마을 배치"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "원본 Kenshi 그래픽: 기본 게임 설정과 원본 프리셋만 표시합니다"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "향상된 Meitou 그래픽: 모든 설정, 효과 및 Meitou 프리셋을 표시합니다"
+
+msgid "Preset"
+msgstr "프리셋"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "아이템 배치 그룹 '{1}'에 유효한 아이템이 없습니다."
+
+msgid "Save Layout"
+msgstr "배치 저장"
+
+msgid "Interior editor"
+msgstr "실내 편집기"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "이 실내를 사용하는 같은 종류의 모든 건물에서 제거됩니다.\n정말 삭제하시겠습니까?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "이 외부를 사용하는 같은 종류의 모든 건물에서 제거됩니다.\n정말 삭제하시겠습니까?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "경고: 건물 자동 교체가 켜져 있습니다. 이 마을의 기존 실내를 편집하면 데이터가 사라질 수 있습니다"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "이 배치를 저장하면서 중복된 건물 {1}개와 노드 {2}개를 건너뛰었습니다"

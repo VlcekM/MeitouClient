@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Characters;
+using Meitou.Data.World;
 using Meitou.Game.Host;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Frame;
@@ -309,7 +310,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     bool VisiblePlayer(CharacterSnapshot c) => c.IsPlayer && !c.Animal && !host.Interiors.HiddenIndoors.Contains(c.Id);
 
     /// <summary>
-    /// Run one or more scallops along each loaded exterior edge near the camera.
+    /// Hang scallops along the drawn roof's rim of each loaded building near the camera (<see cref="RoofLine"/>).
     /// </summary>
     void Roofs(WorldCamera camera, float aspect)
     {
@@ -323,22 +324,19 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
             if (points.Length < 3 || host.Interiors.InteriorFloors.ContainsKey(room.PlacementId)) continue;
             if (Vector2.DistanceSquared(points[0], eye) > DecorationReach * DecorationReach) continue;
 
-            for (int i = 0; i < points.Length; i++)
-            {
-                var a = points[i];
-                var b = points[(i + 1) % points.Length];
-                float length = Vector2.Distance(a, b);
-                if (length < 10) continue;
+            if (room.RoofLineWhenReady() is not { } roof) continue;
 
-                int count = Math.Clamp((int)MathF.Round(length / 40), 1, 8);
-                var turn = Matrix4x4.CreateScale(length / (40 * count), 1, 1) * Matrix4x4.CreateRotationY(MathF.Atan2(a.Y - b.Y, b.X - a.X));
-                for (int j = 0; j < count; j++)
-                {
-                    var p = Vector2.Lerp(a, b, (j + .5f) / count);
-                    var centre = new Vector3(p.X, room.YMax + 2, p.Y);
-                    if (FrustumTests.SphereVisible(planes, centre, length / (2 * count) + 10))
-                        Draws.Add((models.Garland, centre, turn));
-                }
+            foreach (var (from, to) in roof.Strings)
+            {
+                var centre = (from + to) / 2;
+                var span = to - from;
+                float length = new Vector2(span.X, span.Z).Length();
+                if (!FrustumTests.SphereVisible(planes, centre, span.Length() / 2 + 10)) continue;
+
+                // The model runs 40 units along X: stretched to the string's length and sheared to the heights of its ends.
+                var turn = Matrix4x4.CreateScale(length / 40, 1, 1) * Matrix4x4.CreateRotationY(MathF.Atan2(-span.Z, span.X));
+                turn.M12 = span.Y / 40;
+                Draws.Add((models.Garland, centre, turn));
             }
         }
     }

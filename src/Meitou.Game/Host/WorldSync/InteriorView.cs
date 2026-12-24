@@ -210,6 +210,7 @@ sealed partial class InteriorView(GameHost host)
         _furnished.Clear();
         OpenOccupied(objects, characters, filtered);
         OpenForFurniture(objects);
+        OpenForEditor(objects);
         host.AgentInterior.ApplyForcedInteriorView(objects);
         HoldLeftOpen(objects);
         UpdateFloorBounds(objects);
@@ -532,6 +533,15 @@ sealed partial class InteriorView(GameHost host)
         if (_furnishIds.Count == 0) return;
 
         AddFurnishedInteriors(objects, centre, radius);
+    }
+
+    /// <summary>
+    /// The level editor's interior edit mode opens the building it edits (docs/game/interior-editor.md).
+    /// </summary>
+    void OpenForEditor(Rendering.Objects.IObjectSpace objects)
+    {
+        if (host.Player?.LevelEditorPanel.Layout.OpenBuilding is not { } key || objects.InteriorFor(key) is not { } room) return;
+        if (InteriorFloors.TryAdd(room.PlacementId, ViewedFloorValue)) _furnished.Add(room);
     }
 
     /// <summary>

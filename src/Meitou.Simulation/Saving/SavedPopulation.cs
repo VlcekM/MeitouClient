@@ -709,7 +709,7 @@ internal static class SavedCharacters
 
         // A look kept from before (a platoon back in the world) or rolled without a saved appearance shows the shave the character has.
         assembly.MatchShave(cold);
-        if (cold.HiddenSlots is { Count: > 0 }) assembly.RefreshLook(cold);
+        if (cold.HiddenSlots is { Count: > 0 } || cold.HeadgearHair != HeadgearHairMode.Default) assembly.RefreshLook(cold);
 
         // What it holds that was stolen (the save's `ownedby`).
         if (cold.Inventory is { } carried) context.NoteOwners(carried, faction, data);
@@ -768,6 +768,7 @@ internal static class SavedCharacters
         StrippedGearSave.Read(sc.GameState, cold);
         SlaveSave.Read(sc.GameState, cold, data);
         cold.SetHiddenSlots(SavedKit.ReadHiddenSlots(sc.GameState));
+        cold.HeadgearHair = SavedKit.ReadHeadgearHair(sc.GameState);
         context.ApplyClanSlave(sc, cold);
 
         if (cold.IsPlayer && context.JoinedWith?.GetValueOrDefault(sc.Handle) is { } member
@@ -1133,7 +1134,7 @@ internal static class SavedCharacters
         {
             sp.SquadId = squad.Id;
             sp.Shop = squad.Shop;
-            sp.Ai = AiSave.Of(squad.Ai) ?? squad.SavedAi;
+            sp.Ai = AiSave.OfSquad(squad);
             if (world.Saved?.Memory is { } memory) (sp.Memory, sp.MemorySet) = (memory.Take(squad.Id), true);
         }
 

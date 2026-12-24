@@ -559,14 +559,16 @@ public sealed partial class ProductionSystem
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         SetCover(world, m, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
-        if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Site) is { Rack: true } rack)
+        if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Place) is { Rack: true } rack)
         {
             // TortureBuilding (FUN_14029af90) stores its busy flag in the "has operators" byte (+0x3a9) while its occupant is in users, so
             // ProductionBuilding::getOutputBasedRotationSpeedMult turns ROTATION_OUTPUT parts (peeler blades) only while stripping or stretching.
             m.Active = rack.RackBusy;
             m.Operators = rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0;
         }
-        if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m), Rated(world, m, resolved));
+        else if (m.Data.Function == TownBuildings.SkeletonBedFunction) m.Operators = Users(world, m);   // the set Workers counts (FUN_1403075b0)
+
+        if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m, resolved), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)
             m.Rain = !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
 
@@ -1332,9 +1334,9 @@ public sealed partial class ProductionSystem
     /// original reads it from the part's render entity, so a generator without one loaded gives nothing; here every built generator has its wind
     /// (engine choice).
     /// </summary>
-    float WindShare(World world, Machine m)
+    static float WindShare(World world, Machine m, BuildSite? resolved)
     {
-        m.WindSpeed = RegisteredSite(world, m) is { } site ? WindSpeedAt(world, site.Position) ?? 0 : 0;
+        m.WindSpeed = resolved is { } site ? WindSpeedAt(world, site.Position) ?? 0 : 0;
         return m.WindRotor is { } rotor ? RotorSpec.WindShare(m.WindSpeed, rotor.Min, rotor.Max) : 0;
     }
 
@@ -1559,7 +1561,7 @@ public sealed partial class ProductionSystem
         if (m.Data.Function is not (TownBuildings.BedFunction or TownBuildings.SkeletonBedFunction)) return m.LastOperators;
 
         int held = 0;
-        foreach (var f in world.Fixtures.OfBuilding(m.Site))
+        foreach (var f in world.Fixtures.OfBuilding(m.Place))
             if (f.Kind == Locks.FixtureKind.Bed) held += Locks.FixtureRegistry.HeldCount(world.Characters, f);
 
         return held;

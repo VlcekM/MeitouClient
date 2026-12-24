@@ -92,6 +92,52 @@ public sealed record FogFeature(string Name, FogFeatureType Type, Vector3 Colour
     }
 
     /// <summary>
+    /// The face the game closes a block with below, at height 0 (FUN_14010d370, FUN_14010f060): not in the file, and only its hull and its editor
+    /// have it.
+    /// </summary>
+    static readonly Vector4 Floor = new(0, -1, 0, 0);
+
+    /// <summary>
+    /// The mean of the corners of a block's face <paramref name="face"/>, where the editor puts its handle; null for a face that bounds nothing.
+    /// </summary>
+    public Vector3? FaceCentre(int face)
+    {
+        var corners = HullCorners().Where(c => c.A == face || c.B == face || c.C == face).ToList();
+        return corners.Count == 0 ? null : corners.Aggregate(Vector3.Zero, (sum, c) => sum + c.At) / corners.Count;
+    }
+
+    /// <summary>
+    /// A block's edges: the stretches between two corners that share two faces.
+    /// </summary>
+    public IEnumerable<(Vector3 From, Vector3 To)> Edges()
+    {
+        var corners = HullCorners();
+        for (int i = 0; i < corners.Count; i++)
+        {
+            for (int j = i + 1; j < corners.Count; j++)
+            {
+                int[] a = [corners[i].A, corners[i].B, corners[i].C], b = [corners[j].A, corners[j].B, corners[j].C];
+                if (a.Intersect(b).Count() == 2) yield return (corners[i].At, corners[j].At);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A block's corners with the three faces that meet in each, <see cref="Floor"/> being the last face.
+    /// </summary>
+    List<(int A, int B, int C, Vector3 At)> HullCorners()
+    {
+        Vector4[] faces = [.. Planes, Floor];
+        var corners = new List<(int, int, int, Vector3)>();
+        for (int a = 0; a < faces.Length; a++)
+            for (int b = a + 1; b < faces.Length; b++)
+                for (int c = b + 1; c < faces.Length; c++)
+                    if (Intersect(faces[a], faces[b], faces[c]) is { } p && faces.All(f => Vector3.Dot(f.AsVector3(), p) <= f.W + 0.5f))
+                        corners.Add((a, b, c, p));
+        return corners;
+    }
+
+    /// <summary>
     /// The x, z extent of a block's cross-section at <paramref name="height"/> (the polygon where all seven planes hold), or null when it is
     /// empty there. The blocks widen downwards, so the section at the lowest visible height bounds everything of the block that can be seen.
     /// </summary>
@@ -240,6 +286,88 @@ public static class FogFeatures
                     throw new FormatException($"fogfeatures: volume {i} ('{name}') has unknown type {(byte)type}");
             }
         }
+    }
+
+    /// <summary>
+    /// The file with <paramref name="volumes"/>, as the original's editor writes it (FUN_14010c760): version 2, each name cut to 255 characters.
+    /// </summary>
+    public static byte[] Write(IReadOnlyList<FogFeature> volumes)
+    {
+        using var stream = new MemoryStream();
+        using var w = new BinaryWriter(stream);
+        w.Write("FF02"u8);
+        w.Write(volumes.Count);
+        foreach (var volume in volumes) WriteVolume(w, volume);
+
+        w.Flush();
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// One volume of <see cref="Write"/>.
+    /// </summary>
+    static void WriteVolume(BinaryWriter w, FogFeature f)
+    {
+        byte[] name = Encoding.Latin1.GetBytes(f.Name.Length > 255 ? f.Name[..255] : f.Name);
+        w.Write((byte)name.Length);
+        w.Write(name);
+        w.Write((byte)f.Type);
+        WriteVector(w, f.Colour);
+        w.Write(f.Alpha);
+        w.Write(f.Distance);
+
+        if (f.Type == FogFeatureType.Block)
+        {
+            w.Write(f.Edge);
+            foreach (var plane in f.Planes)
+            {
+                WriteVector(w, plane.AsVector3());
+                w.Write(-plane.W);
+            }
+
+            return;
+        }
+
+        WriteVector(w, f.Position);
+        if (f.Type == FogFeatureType.Beam) WriteVector(w, f.End);
+        w.Write(f.Radius);
+        if (f.Type == FogFeatureType.Beam) w.Write(f.Edge);
+    }
+
+    /// <summary>
+    /// A vector's three floats.
+    /// </summary>
+    static void WriteVector(BinaryWriter w, Vector3 v)
+    {
+        w.Write(v.X);
+        w.Write(v.Y);
+        w.Write(v.Z);
+    }
+
+    /// <summary>
+    /// A new volume as the original's editor makes it at <paramref name="at"/> (FUN_14010eb90), white: a sphere of radius 1000; a beam 1000 up of
+    /// radius 500; a block of a top and four sides 1000 away and two slanted sides 800 away.
+    /// </summary>
+    public static FogFeature Make(FogFeatureType type, string name, Vector3 at)
+    {
+        const float size = 1000, slantedSize = 800, beamRadius = 500;
+        switch (type)
+        {
+            case FogFeatureType.Sphere:
+                return new(name, type, Vector3.One, 1, size, 0, at, at, size, []);
+            case FogFeatureType.Beam:
+                return new(name, type, Vector3.One, 1, beamRadius, 300, at, at + Vector3.UnitY * size, beamRadius, []);
+            default:
+                var slant = Vector3.Normalize(new Vector3(1, 0, 1));
+                Vector4[] planes =
+                [
+                    Face(Vector3.UnitX, size), Face(Vector3.UnitY, size), Face(Vector3.UnitZ, size),
+                    Face(-Vector3.UnitX, size), Face(-Vector3.UnitZ, size), Face(slant, slantedSize), Face(-slant, slantedSize),
+                ];
+                return new(name, type, Vector3.One, 1, size, 60, Vector3.Zero, Vector3.Zero, 0, planes);
+        }
+
+        Vector4 Face(Vector3 normal, float distance) => new(normal, Vector3.Dot(normal, at) + distance);
     }
 
     /// <summary>

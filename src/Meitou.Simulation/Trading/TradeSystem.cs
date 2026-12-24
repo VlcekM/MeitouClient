@@ -91,6 +91,11 @@ public sealed record SellItem(InventoryItemToken Item, int Quantity) : SimComman
     /// selection's.
     /// </summary>
     public CharacterId From { get; init; } = CharacterId.None;
+    /// <summary>
+    /// The machine of the player's whose window it comes from (a storage's grid, a bench's or mine's output): <see cref="Item"/> names the item there
+    /// as a lift does, and <see cref="From"/> is unused. Null: a character's window.
+    /// </summary>
+    public string? Site { get; init; }
 }
 
 /// <summary>
@@ -366,6 +371,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     public Market Market(World world) => _market ??= new Market(_data, world.Seed);
 
+    /// <summary>
+    /// The level editor placed a town: the market made already takes it in.
+    /// </summary>
+    internal void TownAdded(World world) => _market?.TownAdded(world.Seed);
+
     #region Commands and the open trades
 
     /// <summary>
@@ -445,6 +455,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 break;
             case BuyItem buy when w.Open:
                 if (CustomerTrades(world, w, buy.Into)) Buy(world, w, buy);
+                break;
+            case SellItem { Site: { } site } sell when w.Open:
+                SellFromMachine(world, w, sell, site);
                 break;
             case SellItem sell when w.Open:
                 if (CustomerTrades(world, w, sell.From)) Sell(world, w, sell);
@@ -2098,15 +2111,35 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// A held stolen item put on the stock of a shop that is no fence: the fence roll (8.4); caught, "Got caught selling stolen item." and the
-    /// pending Fencing crime (true).
+    /// The machine of the player's at <paramref name="site"/> when its window trades with the seat's open trade
+    /// (<see cref="Production.ProductionSystem.TradesAt"/>, <paramref name="quiet"/> without its message); null when it does not or no trade is open.
     /// </summary>
-    internal bool CaughtSelling(World world, PlayerSeat seat, ItemInstance item)
+    internal Production.Machine? TradesAt(World world, PlayerSeat seat, string site, bool quiet = false) =>
+        TradesAt(world, WindowOf(world, seat), site, quiet);
+
+    /// <summary>
+    /// <see cref="TradesAt(World, PlayerSeat, string, bool)"/> on the seat's session.
+    /// </summary>
+    static Production.Machine? TradesAt(World world, TradeWindow w, string site, bool quiet = false)
+    {
+        var table = world.Characters;
+        if (!w.Open || !table.TryResolveNext(w.Customer, out int c) || !table.TryResolveNext(w.Trader, out int t)) return null;
+
+        return world.SystemOf<Production.ProductionSystem>()?.TradesAt(world, table.Cold(c)!, site, table.Next[t].Position, quiet);
+    }
+
+    /// <summary>
+    /// A held stolen item put on the stock of a shop that is no fence: the fence roll (8.4); caught, "Got caught selling stolen item." and the
+    /// pending Fencing crime (true). Out of a machine's window (<paramref name="machine"/>) nobody is the seller, so nobody is caught
+    /// (<c>FUN_140793770</c> and <c>FUN_140793490</c> with no thief); only the smuggling check is left.
+    /// </summary>
+    internal bool CaughtSelling(World world, PlayerSeat seat, ItemInstance item, bool machine)
     {
         var w = WindowOf(world, seat);
         if (!Resolve(world, w, out int c, out int t, out var shop)) return false;
 
         var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
+        if (machine) return Smuggling(world, w, NoSeller, item, squad, shop!.Terms);
 
         if (!item.IsStolenFor(world.Characters.Cold(c)!.Faction, _data) || !Fences(item, squad, shop!.Terms)
             || !Caught(world, c, t, item, squad, shop.Terms))
@@ -2136,9 +2169,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         && m.FactionCulture(_data.FactionOfSite(terms.Site)) is { } culture && culture.Illegal.Contains(record);
 
     /// <summary>
+    /// The seller's slot of a sale out of a machine's window.
+    /// </summary>
+    const int NoSeller = -1;
+
+    /// <summary>
     /// The smuggling check of a sale (<c>FUN_140794e80</c>, <b>Observed</b>, run after the fence check): an item the culture of the trader's town's
     /// faction lists as illegal is refused by a trader that does not buy illegal goods, "Attempted smuggling!" (code 0xf), and the trader says
-    /// THIEF_CAUGHT_STEALING_FROM_ME (8) at the seller when the squad would check the item for fencing. True when refused.
+    /// THIEF_CAUGHT_STEALING_FROM_ME (8) at the seller, if there is one (<see cref="NoSeller"/>), when the squad would check the item for fencing.
+    /// True when refused.
     /// </summary>
     bool Smuggling(World world, TradeWindow w, int seller, ItemInstance item, Squad squad, Trader terms)
     {
@@ -2147,7 +2186,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         world.Post(w.Seat.Faction, "Attempted smuggling!");
         world.CloseInventories(w.Seat);   // result 0xf closes every inventory window (FUN_140713d20, FUN_140715560)
 
-        if (Fences(item, squad, terms))
+        if (seller != NoSeller && Fences(item, squad, terms))
             world.Defer(new Dialogue.DialogueEvent(w.Trader, world.Characters.IdOf(seller), 8) { Tick = world.Tick + 1 });
 
         return true;
@@ -2386,10 +2425,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        var m = Market(world);
-        var purse = PurseOf(world, w, cold);
-        long shopMoney = ShopMoney(world, squad, shop!, purse);
-        int units = Affordable(world, w, m, item, Math.Clamp(sell.Quantity, 1, item.Quantity), true, shop!.Terms, cold.Faction, shopMoney);
+        long shopMoney = ShopMoney(world, squad, shop!, PurseOf(world, w, cold));
+        int units = Affordable(world, w, Market(world), item, Math.Clamp(sell.Quantity, 1, item.Quantity), true, shop!.Terms, cold.Faction,
+            shopMoney);
 
         if (units == 0)
         {
@@ -2413,19 +2451,73 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (Smuggling(world, w, c, item, squad, shop.Terms)) return;
 
+        bool equipped = InventoryCommands.IsEquipmentSection(item.Section);
+        if (Deliver(world, w, sell, cold.Inventory!, item, units, c, t, shop) > 0 && equipped) _assembly.RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// Sells the units of an item straight out of the window of the player's machine at <paramref name="site"/> to the shop, as many as the shop can
+    /// afford, for the customer's faction (<see cref="TradesAt(World, TradeWindow, string, bool)"/>). With no seller nobody asks about stolen goods, as
+    /// at a drag's sale (<see cref="CaughtSelling"/>).
+    /// </summary>
+    void SellFromMachine(World world, TradeWindow w, SellItem sell, string site)
+    {
+        if (!Resolve(world, w, out int c, out int t, out var shop) || TradesAt(world, w, site) is not { } machine) return;
+        if (Production.MachineGoods.Find(machine, sell.Item, world.SystemOf<Production.ProductionSystem>()!.Items) is not { } goods) return;
+
+        var item = goods.Item;
+        if (BlueprintReading.Refuses(world, item, w.Seat.Faction)) return;
+
+        if (item.Contents is { Items.Count: > 0 })
+        {
+            world.Post(w.Seat.Faction, BagNotEmpty);
+            return;
+        }
+
+        var cold = world.Characters.Cold(c)!;
+        var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
+        long shopMoney = ShopMoney(world, squad, shop!, PurseOf(world, w, cold));
+        int units = Affordable(world, w, Market(world), item, Math.Clamp(sell.Quantity, 1, item.Quantity), true, shop!.Terms, cold.Faction,
+            shopMoney);
+        if (units == 0)
+        {
+            world.Post(w.Seat.Faction, "The shopkeeper can't afford that.");
+            return;
+        }
+
+        if (Smuggling(world, w, NoSeller, item, squad, shop.Terms)) return;
+
+        int placed = Deliver(world, w, sell with { Item = goods.Token }, goods.From, item, units, c, t, shop);
+        if (placed == 0) return;
+
+        goods.Settle();
+        world.Machines.Touch();
+        Crime.GoodsTakenObservers.Report(world, w.Customer, cold.Faction, CharacterId.None, site, item.Record, placed, caught: false);
+    }
+
+    /// <summary>
+    /// Puts the units of a sale that passed its tests into the trader window, takes them out of <paramref name="source"/> and moves the money between
+    /// the shop of the trader <paramref name="t"/> and the purse of the customer <paramref name="c"/>; the units that found room ("No room for that
+    /// item." when none).
+    /// </summary>
+    int Deliver(World world, TradeWindow w, SellItem sell, Inventory source, ItemInstance item, int units, int c, int t, Shop shop)
+    {
+        var m = Market(world);
+        var cold = world.Characters.Cold(c)!;
+        var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
+        var purse = PurseOf(world, w, cold);
         var back = BuybackPart(w, item, units, true);
         var receipt = Receipt(world, w, m, item, units, true, shop.Terms, cold.Faction);
         long price = Price(world, w, m, item, units, true, shop.Terms, cold.Faction);
-        bool equipped = InventoryCommands.IsEquipmentSection(item.Section);
         var window = shop.Window;
         int placed = item.Contents is not null
-            ? TransferContainer(cold.Inventory!, sell.Item, window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null, grow: true)
+            ? TransferContainer(source, sell.Item, window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null, grow: true)
             : PutInOrder(item, units, back.Units, receipt, (sold, n) => PutSold(sell, window, sold, n));
 
         if (placed == 0)
         {
             world.Post(w.Seat.Faction, "No room for that item.");
-            return;
+            return 0;
         }
 
         if (item.Contents is not null) item.Buyback = receipt;
@@ -2435,13 +2527,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             back = BuybackPart(w, item, placed, true);
         }
 
-        if (item.Contents is null) Take(cold.Inventory!, item, placed);
-        if (equipped) _assembly.RefreshEquipment(cold);
+        if (item.Contents is null) Take(source, item, placed);
 
         PayShop(world, squad, shop, purse, -price);
         purse.Money += price;
         ReportDeal(world, w.Seat.Id, c, t, true, item.Record, placed, price, back);
         world.LootRecovery.NoteSold(item);
+        return placed;
     }
 
     /// <summary>

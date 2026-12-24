@@ -88,6 +88,16 @@ public sealed class Timing
 public sealed record ClientStats(int Seat, string? PlayerId, string Remote, double BytesPerSecond, int QueuedBytes, int Resyncs)
 {
     /// <summary>
+    /// Cumulative outbound UDP loss, or -1 when unavailable.
+    /// </summary>
+    internal long Loss { get; init; }
+
+    /// <summary>
+    /// Latest round trip in milliseconds, or -1 before the first sample.
+    /// </summary>
+    internal int PingMs { get; init; }
+
+    /// <summary>
     /// How many sends a frame of the client's stands for (1: it gets every send; docs/replication.md "Pacing").
     /// </summary>
     public int Stride { get; init; } = 1;
@@ -304,7 +314,7 @@ public sealed class HubStats
             + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); "
             + $"{Sends} sends, {SkippedBusy} skipped, {Abandoned} abandoned, "
             + $"{FramesSent} frames, {FramesHeld} held, {FramesDropped} dropped, strides {Strides()}, commands {CommandsAccepted} taken {CommandsRefused} refused, "
-            + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB");
+            + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB{SeatSummary()}");
     }
 
     /// <summary>
@@ -316,6 +326,20 @@ public sealed class HubStats
         if (clients.Count == 0) return (0, 0);
 
         return (clients.Average(static c => c.BytesPerSecond), clients.Max(static c => c.BytesPerSecond));
+    }
+
+    /// <summary>
+    /// Per-seat baseline for client stalls that did not interrupt server sends. Omit identities and network addresses.
+    /// </summary>
+    string SeatSummary()
+    {
+        if (PerClient.Count == 0) return "";
+
+        var rows = PerClient
+            .Where(client => client.Seat >= 0)
+            .Select(client => $"{client.Seat}/{client.PingMs}/{client.QueuedBytes}/{client.Stride}/{client.Resyncs}/{client.Loss}");
+
+        return "; seat/pingMs/queueB/stride/resets/loss " + string.Join(' ', rows);
     }
 
     /// <summary>

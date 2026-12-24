@@ -329,6 +329,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         float usablePx = MathF.Max(40f, availPx - totalGapPx);
         float scaleW = sumWidths > usablePx ? usablePx / sumWidths : MathF.Min(1.22f, usablePx / MathF.Max(1f, sumWidths));
         float xPx = TabLeft * panelW;
+        float pulse = chat.Pings.UnreadPulse();
         int slot = 0;
         for (int i = 0; i < _visibleBuiltIn.Count; i++)
         {
@@ -336,8 +337,10 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             float wPx = _builtInWidths[i] * scaleW;
             b.LocalPositions[name] = new UiRect(xPx, TabTop * panelH, wPx, TabHeight * panelH);
             xPx += wPx + gapPx;
-            b.Text[name] = TabCaption(_builtInLabels[i], chat.Pings.Unread(topic), wPx, charPx, padPx);
-            b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = activeTopic == topic ? "true" : "false" };
+            bool unreadPing = chat.Pings.Unread(topic);
+            bool unreadMsg = chat.Pings.UnreadMessage(topic);
+            b.Text[name] = TabCaption(_builtInLabels[i], unreadPing, wPx, charPx, padPx);
+            b.Properties[name] = TabProperties(activeTopic == topic, unreadMsg ? pulse : 0f, unreadPing);
             _shownTopics[slot++] = topic;
         }
 
@@ -356,18 +359,22 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             float wPx = _customWidths[i] * scaleW;
             b.LocalPositions[widget] = new UiRect(xPx, TabTop * panelH, wPx, TabHeight * panelH);
             xPx += wPx + gapPx;
-            b.Text[widget] = TabCaption(ch.Name, chat.Pings.Unread(topic), wPx, charPx, padPx);
-            b.Properties[widget] = new Dictionary<string, string> { ["StateSelected"] = activeTopic == topic ? "true" : "false" };
+            bool unreadPing = chat.Pings.Unread(topic);
+            bool unreadMsg = chat.Pings.UnreadMessage(topic);
+            b.Text[widget] = TabCaption(ch.Name, unreadPing, wPx, charPx, padPx);
+            b.Properties[widget] = TabProperties(activeTopic == topic, unreadMsg ? pulse : 0f, unreadPing);
             _shownTopics[slot++] = topic;
         }
 
         int overflow = _joinedCustom.Count - customShown;
-        bool hiddenUnread = chat.Pings.HasUnreadOutside(_shownTopics.AsSpan(0, slot));
+        var shownSpan = _shownTopics.AsSpan(0, slot);
+        bool hiddenUnread = chat.Pings.HasUnreadOutside(shownSpan);
+        bool hiddenUnreadMsg = chat.Pings.HasUnreadMessageOutside(shownSpan);
         string plusText = overflow > 0 ? $"+{overflow}" : "+";
         b.Text[ChannelsButton] = hiddenUnread
             ? PlayerInterface.Tag(ChatInk.Mention) + MyGuiColours.Literal(plusText + "*")
             : plusText;
-        b.Properties[ChannelsButton] = new Dictionary<string, string> { ["StateSelected"] = chat.ChannelsPopupOpen ? "true" : "false" };
+        b.Properties[ChannelsButton] = TabProperties(chat.ChannelsPopupOpen, hiddenUnreadMsg && !chat.ChannelsPopupOpen ? pulse : 0f, hiddenUnread);
     }
 
     static int TotalPopupItems(ChatBox chat) =>
@@ -482,6 +489,27 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
     static string SuggestionLine(string name, bool selected) =>
         PlayerInterface.Tag(selected ? ChatInk.Mention : ChatInk.Name) + MyGuiColours.Literal("@" + name);
+
+    /// <summary>
+    /// Builds the widget properties for a channel tab or overflow button, applying a warm pulsing tint while unread messages are waiting.
+    /// </summary>
+    static Dictionary<string, string> TabProperties(bool selected, float flash, bool unreadPing)
+    {
+        var props = new Dictionary<string, string> { ["StateSelected"] = selected ? "true" : "false" };
+        if (!selected && flash > 0f)
+        {
+            props["Colour"] = FlashTint(flash);
+            if (!unreadPing) props["TextColour"] = UnreadTextTint(flash);
+        }
+
+        return props;
+    }
+
+    /// <summary>
+    /// Pulsing caption colour for an unopened tab with unread messages, blending between warm cream and mention gold.
+    /// </summary>
+    static string UnreadTextTint(float flash) =>
+        FormattableString.Invariant($"{0.85f + 0.15f * flash:0.###} {0.78f + 0.06f * flash:0.###} {0.68f - 0.23f * flash:0.###}");
 
     static string FlashTint(float flash) =>
         FormattableString.Invariant($"1 {1f - 0.2f * flash:0.###} {1f - 0.55f * flash:0.###}");

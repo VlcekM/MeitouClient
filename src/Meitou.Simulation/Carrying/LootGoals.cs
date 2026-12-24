@@ -99,8 +99,8 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
         Sweep(world, carry, every, round, ref scratch);
         if (round) RunRound(world, carry, scratch);
 
-        Prune(world.Characters, _bodies);
-        Prune(world.Characters, _weapons);
+        GoalPicks.Prune(world.Characters, _bodies, static p => p.Id);
+        GoalPicks.Prune(world.Characters, _weapons, static p => p.Id);
     }
 
     /// <summary>
@@ -271,20 +271,6 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
         CarrySystem.FreeGroundWeapons(world, _weaponCache);
         _weaponCacheAt = (world, rev);
         return _weaponCache;
-    }
-
-    /// <summary>
-    /// Drops the picks of slots that no longer hold the character that looked.
-    /// </summary>
-    static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
-    {
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-        {
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-        }
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
     }
 
     /// <summary>

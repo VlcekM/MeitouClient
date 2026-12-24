@@ -86,8 +86,8 @@ public sealed record DebugSetStatValues(IReadOnlyList<CharacterId> Characters, I
     IReadOnlyDictionary<string, float> ModSkills) : DebugCommand;
 
 /// <summary>
-/// Recruits the character into the player's faction and active squad (the debug menu's Recruit row): refused when it has no dialogue line that makes
-/// it join (DA 3 / 18) or the active squad is full (<see cref="DialogueSystem.RecruitRefusal"/>).
+/// Recruits the character into the player's faction and active squad (the debug menu's Recruit row): refused when it is already a player
+/// character, dead, or the active squad is missing or full (<see cref="DialogueSystem.RecruitRefusal"/>).
 /// </summary>
 public sealed record DebugRecruit(CharacterId Character) : DebugCommand;
 
@@ -140,6 +140,12 @@ public sealed record DebugFreeBuild(bool On) : DebugCommand;
 /// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
 /// </summary>
 public sealed record DebugDiscoverTowns : DebugCommand;
+
+/// <summary>
+/// The level editor's Reset Population (docs/game/level-editor.md "Reset Population"): everybody in the world is gone, the player's squads too
+/// (<see cref="PopulationSystem"/> applies it in the tick's slow phase).
+/// </summary>
+public sealed record DebugResetPopulation : DebugCommand;
 
 /// <summary>
 /// Forces the world's weather to the WEATHER record <see cref="WeatherId"/> everywhere, or returns to each region's schedule when null.
@@ -549,6 +555,12 @@ public sealed record DebugPlaceBuilding(string Town, TownBuilding Building) : De
     /// the moved building's containers and the goods lying in its item slots go (the slots fill afresh).
     /// </summary>
     public string? MovedFrom { get; init; }
+
+    /// <summary>
+    /// The layout objects whose contents stay when the level editor changed the building's layouts: each one's id after the building's key
+    /// (<c>/3</c>, <c>/exterior/0</c>) before, and what it is now. Null: the layouts are the same.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Pieces { get; init; }
 }
 
 /// <summary>
@@ -627,6 +639,17 @@ public sealed record DebugClearBuilding(string Key) : DebugCommand
     /// </summary>
     public bool TakeSlotItems { get; init; }
 }
+
+/// <summary>
+/// A town of the level editor's Town Placement, new or standing elsewhere (docs/game/level-editor.md "Town placement"), with the zones its level
+/// state lists. Its buildings follow as <see cref="DebugPlaceBuilding"/> (<see cref="TownEdits.PutTown"/>).
+/// </summary>
+public sealed record DebugPutTown(TownPlacement Town, IReadOnlyList<ZoneCoordinate> Zones) : DebugCommand;
+
+/// <summary>
+/// The town with placement id <see cref="Town"/> deleted in the level editor (<see cref="TownEdits.RemoveTown"/>).
+/// </summary>
+public sealed record DebugRemoveTown(string Town) : DebugCommand;
 
 /// <summary>
 /// The debug commands' work: the stat and heal cheats, explosions, kills, damage and the level editor's buildings.
@@ -998,10 +1021,16 @@ static class DebugCheats
         switch (command)
         {
             case DebugPlaceBuilding place when data is not null:
-                TownEdits.Place(world, data, place.Town, place.Building, place.MovedFrom);
+                TownEdits.Place(world, data, place.Town, place.Building, place.MovedFrom, place.Pieces);
                 break;
             case DebugClearBuilding clear when data is not null:
                 TownEdits.Clear(world, data, clear.Key, clear.TakeSlotItems);
+                break;
+            case DebugPutTown put when data is not null:
+                TownEdits.PutTown(world, data, put.Town, put.Zones);
+                break;
+            case DebugRemoveTown remove when data is not null:
+                TownEdits.RemoveTown(world, data, remove.Town);
                 break;
             case DebugPlaceItem lay when data is not null:
                 if (data.Items.Create(lay.Record, lay.Quantity) is not { } laid)

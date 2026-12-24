@@ -211,6 +211,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Hello:
                 Hello(client);
                 break;
+            case ClientMessage.ModList:
+                ModList(client);
+                break;
             case ClientMessage.Proof:
                 Proof(client);
                 break;
@@ -286,6 +289,16 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
+    /// The question for the server's mods, asked in the hello's place: they are sent and the connection is closed.
+    /// </summary>
+    void ModList(HubClient client)
+    {
+        if (client.Phase != ClientPhase.AwaitHello) client.BadMessages++;
+        else if (settings.ModParity is { } parity) replies.ModList(client, parity);
+        else replies.Reject(client, "the server does not tell its mods");
+    }
+
+    /// <summary>
     /// The refusal of a hello of protocol <paramref name="version"/>, which says which side is older.
     /// </summary>
     static string VersionRefusal(int version) => version < HubProtocol.Version
@@ -348,6 +361,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             moderation.NoteConnection(client, identity);
             client.PlayerId = identity;
             client.Phase = ClientPhase.Joining;
+
+            // A slow handshake must not use up the time its seat needs: the seat would be made for a client already refused.
+            client.JoiningSince = Stopwatch.GetTimestamp();
         }
     }
 
@@ -462,7 +478,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             || seat.Pointed != message.Pointed
             || seat.HighlightCentre != highlight
             || seat.HighlightReach != message.HighlightReach
-            || seat.AllSelectedGrids != message.AllSelectedGrids;
+            || seat.AllSelectedGrids != message.AllSelectedGrids
+            || seat.VoiceMuted != message.VoiceMuted;
 
         seat.Pointed = message.Pointed;
         seat.HighlightCentre = highlight;
@@ -474,6 +491,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.Reach = message.Near > 0 ? new Player.PlayerSeat.ViewReach(message.Near, message.Gigantic > 0 ? message.Gigantic : message.Near) : null;
         seat.FormationDrag = message.FormationDrag;
         seat.SquadFormations = message.SquadFormations;
+        seat.VoiceMuted = message.VoiceMuted;
         client.WantedStreams = message.Wanted;
         if (publishedChanged) world.MarkSeatInterestChanged();
     }

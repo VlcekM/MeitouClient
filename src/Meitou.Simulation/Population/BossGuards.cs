@@ -386,7 +386,8 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
         foreach (var (template, building) in _gone)
         {
             if (made >= budget) return made;
-            if (population.SpawnTownSquad(world, site, template, building) is not { } squad) continue;
+            if (population.SpawnTownSquad(world, site, template, building, CharacterSpawnKind.BossGuard, isRespawn: !first) is not { } squad)
+                continue;
 
             made += squad.Members.Count;
         }
@@ -404,7 +405,8 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
     {
         int count = Math.Min(gap.Count, budget);
         population.AdoptSaved(world, gap.Squad);
-        for (int k = 0; k < count; k++) population.SpawnResident(world, gap.Squad, gap.Record, gap.Role);
+        for (int k = 0; k < count; k++)
+            population.SpawnResident(world, gap.Squad, gap.Record, gap.Role, spawnKind: CharacterSpawnKind.BossGuard, isRespawn: !first);
 
         int restored = Math.Min(count, gap.Base);
         population.ResidentsMade(gap.Squad, restored, boost: false);

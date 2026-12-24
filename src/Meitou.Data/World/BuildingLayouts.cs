@@ -28,8 +28,16 @@ public sealed record LayoutItem(string InstanceId, GameRecord Building, Vector3 
 /// The exterior layout names found per building string id, at one version of the <c>interiors.level</c> records.
 /// </summary>
 /// <param name="Version">The records' version (<see cref="GameDatabase.Version"/>) the names were found at.</param>
+/// <param name="Edits">The level editor's edits the names were found with.</param>
 /// <param name="ByBuilding">Building string id -> its exterior layout names, in the records' order.</param>
-sealed record ExteriorNameCache(int Version, System.Collections.Concurrent.ConcurrentDictionary<string, string[]> ByBuilding);
+sealed record ExteriorNameCache(int Version, EditedLayouts Edits, System.Collections.Concurrent.ConcurrentDictionary<string, string[]> ByBuilding);
+
+/// <summary>
+/// The layouts by the building they belong to, as of some edits.
+/// </summary>
+/// <param name="Edits">The level editor's edits the index was made with.</param>
+/// <param name="ByBuilding">(exterior, associated building) -> layouts of that building.</param>
+sealed record LayoutIndex(EditedLayouts Edits, Dictionary<(bool Exterior, string Building), List<GameRecord>> ByBuilding);
 
 /// <summary>
 /// Building layouts from <c>interiors.level</c> (docs/formats/zones.md, "Building layouts"): INSTANCE_COLLECTION records whose
@@ -48,13 +56,21 @@ public sealed class BuildingLayouts
     /// </summary>
     readonly GameDatabase? _interiors;
     /// <summary>
-    /// (exterior, associated building) -> layouts of that building.
+    /// The layouts by building, replaced as a whole when the level editor's edits change (asked from several threads).
     /// </summary>
-    readonly Dictionary<(bool Exterior, string Building), List<GameRecord>> _byBuilding = [];
+    LayoutIndex _index;
     /// <summary>
     /// What <see cref="ExteriorNames"/> found so far, replaced as a whole when the records change (asked from several threads).
     /// </summary>
-    ExteriorNameCache _exteriorNames = new(-1, new(StringComparer.Ordinal));
+    ExteriorNameCache _exteriorNames = new(-1, EditedLayouts.None, new(StringComparer.Ordinal));
+    /// <summary>
+    /// The levels whose layout edits show here (<see cref="UseSwaps(WorldLevelData)"/>); null: <see cref="_edits"/>.
+    /// </summary>
+    WorldLevelData? _levels;
+    /// <summary>
+    /// The edits of layouts that follow no levels (<see cref="With"/>).
+    /// </summary>
+    EditedLayouts _edits = EditedLayouts.None;
     /// <summary>
     /// The factions' building swaps (<see cref="UseSwaps(Gameplay.BuildingSwaps, IReadOnlyDictionary{string, string})"/>); null when off.
     /// </summary>
@@ -71,21 +87,97 @@ public sealed class BuildingLayouts
     {
         this._db = db;
         this._interiors = interiors;
-        if (interiors is null) return;
-        foreach (var r in interiors.OfType(FcsRecordType.InstanceCollection).OrderBy(r => r.StringId, StringComparer.Ordinal))
+        _index = IndexOf(EditedLayouts.None);
+    }
+
+    #region The records and the level editor's edits
+
+    /// <summary>
+    /// These layouts with <paramref name="edits"/>, whatever the levels' edits become: the next world's while the running one keeps its own.
+    /// </summary>
+    public BuildingLayouts With(EditedLayouts edits) => new(_db, _interiors) { _edits = edits, _swaps = _swaps, _swapOwners = _swapOwners };
+
+    /// <summary>
+    /// The level editor's edits shown here.
+    /// </summary>
+    EditedLayouts Edits => _levels?.LayoutEdits ?? _edits;
+
+    /// <summary>
+    /// The <c>interiors.level</c> record with string id <paramref name="id"/> (a layout or an object's state), as the level editor left it; null
+    /// when there is none.
+    /// </summary>
+    public GameRecord? Record(string id) => Edits.Records.TryGetValue(id, out var edited) ? edited : _interiors?.Find(id);
+
+    /// <summary>
+    /// Every record as <paramref name="edits"/> leave them.
+    /// </summary>
+    IEnumerable<GameRecord> Records(EditedLayouts edits) =>
+        (_interiors?.Records.Values ?? [])
+            .Where(r => !edits.Records.ContainsKey(r.StringId))
+            .Concat(edits.Records.Values.OfType<GameRecord>());
+
+    /// <summary>
+    /// A number for what the level editor made of a building's layout <paramref name="name"/>: another one when an object of it stands elsewhere, on
+    /// another floor or is another; 0 for a layout as the files have it. A navmesh built round its objects is kept by it.
+    /// </summary>
+    public uint EditStamp(GameRecord building, string name, bool exterior)
+    {
+        if (Edits.Records.Count == 0 || Find(building, name, exterior) is not { } layout || !Edits.Records.ContainsKey(layout.StringId)) return 0;
+
+        uint stamp = 2166136261;
+        foreach (var item in Items(layout))
         {
-            var building = r.GetString("associated building");
-            if (building.Length == 0) continue;
-            var key = (r.GetBool("is exterior"), building);
-            if (!_byBuilding.TryGetValue(key, out var list)) _byBuilding[key] = list = [];
-            list.Add(r);
+            foreach (char c in item.Building.StringId) Mix(c);
+            foreach (float f in (ReadOnlySpan<float>)[item.Position.X, item.Position.Y, item.Position.Z]) Mix(BitConverter.SingleToUInt32Bits(f));
+            foreach (float f in (ReadOnlySpan<float>)[item.Rotation.X, item.Rotation.Y, item.Rotation.Z, item.Rotation.W])
+                Mix(BitConverter.SingleToUInt32Bits(f));
+            Mix((uint)item.Floor);
+        }
+
+        return stamp | 1;
+
+        void Mix(uint value) => stamp = (stamp ^ value) * 16777619;
+    }
+
+    /// <summary>
+    /// The layouts by building, indexed again when the edits changed.
+    /// </summary>
+    Dictionary<(bool Exterior, string Building), List<GameRecord>> ByBuilding
+    {
+        get
+        {
+            var (edits, index) = (Edits, _index);
+            if (!ReferenceEquals(index.Edits, edits)) _index = index = IndexOf(edits);
+            return index.ByBuilding;
         }
     }
 
     /// <summary>
+    /// Indexes the layouts by the building they belong to, in string id order.
+    /// </summary>
+    LayoutIndex IndexOf(EditedLayouts edits)
+    {
+        var byBuilding = new Dictionary<(bool, string), List<GameRecord>>();
+        var layouts = Records(edits).Where(r => r.Type == FcsRecordType.InstanceCollection).OrderBy(r => r.StringId, StringComparer.Ordinal);
+        foreach (var r in layouts)
+        {
+            var building = r.GetString("associated building");
+            if (building.Length == 0) continue;
+
+            var key = (r.GetBool("is exterior"), building);
+            if (!byBuilding.TryGetValue(key, out var list)) byBuilding[key] = list = [];
+            list.Add(r);
+        }
+
+        return new(edits, byBuilding);
+    }
+
+    #endregion
+
+    /// <summary>
     /// Layout records indexed, exterior and interior.
     /// </summary>
-    public int Count => _byBuilding.Values.Sum(l => l.Count);
+    public int Count => ByBuilding.Values.Sum(l => l.Count);
 
     /// <summary>
     /// The layout named <paramref name="name"/> for <paramref name="building"/>, of the building itself, else of a building it lists in
@@ -102,7 +194,7 @@ public sealed class BuildingLayouts
 
         foreach (var id in Sharing(building))
         {
-            var match = exterior ? _interiors?.Find($"{ExteriorPrefix}{id}-{name}") : Interior(id, name);
+            var match = exterior ? Record($"{ExteriorPrefix}{id}-{name}") : Interior(id, name);
             if (match is not null) return match;
         }
 
@@ -112,7 +204,7 @@ public sealed class BuildingLayouts
     /// <summary>
     /// The start of an exterior layout's string id, before the building's.
     /// </summary>
-    const string ExteriorPrefix = "EXT-";
+    public const string ExteriorPrefix = "EXT-";
 
     /// <summary>
     /// The building's string id, then those it lists in <c>shares interiors with</c>.
@@ -125,7 +217,7 @@ public sealed class BuildingLayouts
     /// </summary>
     GameRecord? Interior(string id, string name)
     {
-        if (!_byBuilding.TryGetValue((false, id), out var list)) return null;
+        if (!ByBuilding.TryGetValue((false, id), out var list)) return null;
 
         return list.FirstOrDefault(r => r.Name == name) ?? list.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
     }
@@ -147,7 +239,7 @@ public sealed class BuildingLayouts
     /// <summary>
     /// The names of the interior layouts associated with building <paramref name="id"/>.
     /// </summary>
-    IEnumerable<string> InteriorNames(string id) => _byBuilding.TryGetValue((false, id), out var list) ? list.Select(r => r.Name) : [];
+    IEnumerable<string> InteriorNames(string id) => ByBuilding.TryGetValue((false, id), out var list) ? list.Select(r => r.Name) : [];
 
     /// <summary>
     /// The layout names of the <c>EXT-&lt;id&gt;-&lt;name&gt;</c> string ids of building <paramref name="id"/>, found once per building until the
@@ -158,22 +250,20 @@ public sealed class BuildingLayouts
     {
         if (_interiors is null) return [];
 
-        var found = _exteriorNames;
-        if (found.Version != _interiors.Version) _exteriorNames = found = new(_interiors.Version, new(StringComparer.Ordinal));
+        var (edits, found) = (Edits, _exteriorNames);
+        if (found.Version != _interiors.Version || !ReferenceEquals(found.Edits, edits))
+            _exteriorNames = found = new(_interiors.Version, edits, new(StringComparer.Ordinal));
 
-        return found.ByBuilding.GetOrAdd(id, FindExteriorNames);
+        return found.ByBuilding.GetOrAdd(id, FindExteriorNames, edits);
     }
 
     /// <summary>
     /// The search behind <see cref="ExteriorNames"/>.
     /// </summary>
-    string[] FindExteriorNames(string id)
+    string[] FindExteriorNames(string id, EditedLayouts edits)
     {
         string prefix = $"{ExteriorPrefix}{id}-";
-
-        return _interiors is null
-            ? []
-            : [.. _interiors.Records.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).Select(k => k[prefix.Length..])];
+        return [.. Records(edits).Select(r => r.StringId).Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).Select(k => k[prefix.Length..])];
     }
 
     /// <summary>
@@ -189,11 +279,12 @@ public sealed class BuildingLayouts
 
     /// <summary>
     /// Swaps the furniture as <paramref name="levels"/>' placements were swapped (<see cref="WorldLevelData.FurnitureSwaps"/>; nothing when they were
-    /// not). Every reader of the layouts calls it, or a piece the owner's swaps skip is drawn by none but still walled off in the navmesh (#345,
-    /// #346: a robot faction's beds).
+    /// not), and shows the level editor's edits of their layouts (<see cref="WorldLevelData.LayoutEdits"/>). Every reader of the layouts calls it, or
+    /// a piece the owner's swaps skip is drawn by none but still walled off in the navmesh (#345, #346: a robot faction's beds).
     /// </summary>
     public void UseSwaps(WorldLevelData levels)
     {
+        _levels = levels;
         if (levels.FurnitureSwaps is { } s) UseSwaps(s.Swaps, s.Owners);
     }
 
@@ -250,11 +341,11 @@ public sealed class BuildingLayouts
     /// The state a layout object is made from: the last of the states its instance lists that is of its kind (a GAMESTATE_BUILDING for furniture,
     /// an ITEM_PLACEMENT_GROUP for an item slot). A later file adds its state after an earlier one's, and a container lists its inventory too.
     /// </summary>
-    GameRecord? StateOf(GameInstance i, FcsRecordType type)
+    public GameRecord? StateOf(GameInstance i, FcsRecordType type)
     {
         var kind = type == FcsRecordType.ItemPlacementGroup ? FcsRecordType.ItemPlacementGroup : FcsRecordType.GamestateBuilding;
         for (int k = i.States.Count - 1; k >= 0; k--)
-            if (_interiors?.Find(i.States[k]) is { } state && state.Type == kind) return state;
+            if (Record(i.States[k]) is { } state && state.Type == kind) return state;
 
         return null;
     }
@@ -268,6 +359,16 @@ public sealed class BuildingLayouts
         var node = Matrix4x4.CreateFromQuaternion(Normalized(parentRotation)) * Matrix4x4.CreateTranslation(parentPosition);
         var world = Matrix4x4.CreateFromQuaternion(Normalized(item.Rotation)) * Matrix4x4.CreateTranslation(item.Position) * node;
         return (world.Translation, Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(world)));
+    }
+
+    /// <summary>
+    /// The inverse of <see cref="Place"/>: what a layout object's own position and rotation are when it stands at <paramref name="position"/>,
+    /// turned to <paramref name="rotation"/>, in the world.
+    /// </summary>
+    public static (Vector3 Position, Quaternion Rotation) Local(Vector3 parentPosition, Quaternion parentRotation, Vector3 position, Quaternion rotation)
+    {
+        var back = Quaternion.Conjugate(Normalized(parentRotation));
+        return (Vector3.Transform(position - parentPosition, back), Quaternion.Normalize(back * Normalized(rotation)));
     }
 
     /// <summary>

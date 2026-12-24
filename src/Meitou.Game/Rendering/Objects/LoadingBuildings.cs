@@ -4,7 +4,8 @@ namespace Meitou.Game.Rendering.Objects;
 
 /// <summary>
 /// What is held out of the picture while it streams in (docs/render-objects.md, "Arriving buildings"): an instance until its textures are in (the
-/// game loads a part's material with it), and a building until every part of it in range is drawable, with what stands in it.
+/// game loads a part's material with it), and a building until every part of it in range is drawable, with what stands in it. A building once shown
+/// stays: a part that comes in later (its small parts' meshes go when the camera is far, and are loaded again on the way back) arrives by itself.
 /// </summary>
 sealed class LoadingBuildings
 {
@@ -34,6 +35,16 @@ sealed class LoadingBuildings
     /// whose parts all resolve in one frame is never loading, and still fades in.
     /// </summary>
     readonly Dictionary<string, long> _shells = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The buildings shown, by placement id, with the shells that resolved: one stands while a shell of it is drawable.
+    /// </summary>
+    readonly Dictionary<string, List<ObjectStreamer.Instance>> _standing = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The shells resolved whose building is not in <see cref="_standing"/> with them yet (it may still be loading).
+    /// </summary>
+    readonly List<ObjectStreamer.Instance> _newShells = [];
 
     /// <summary>
     /// How long a building's release is remembered, in ms: longer than any fade in.
@@ -75,6 +86,7 @@ sealed class LoadingBuildings
     /// </summary>
     public void Resolved(ObjectStreamer.Instance inst)
     {
+        if (IsShell(inst)) _newShells.Add(inst);
         if (inst.TexturesPending || Settled(inst)) return;
         inst.TexturesPending = true;
         _untextured.Add(inst);
@@ -95,6 +107,57 @@ sealed class LoadingBuildings
                 Note(inst);
         Sweep(now);
         NoteReleased(now);
+        TakeShells();
+    }
+
+    /// <summary>
+    /// An instance left the world with its zone or its building: a building built up there again is held whole again.
+    /// </summary>
+    public void Removed(ObjectStreamer.Instance inst)
+    {
+        if (!IsShell(inst)) return;
+
+        _standing.Remove(inst.Placed.PlacementId);
+        _newShells.Remove(inst);
+    }
+
+    /// <summary>
+    /// Whether the instance is a shell: one of a building's own parts, with no draw distance of its own.
+    /// </summary>
+    static bool IsShell(ObjectStreamer.Instance inst) =>
+        !inst.Stand && inst.Placed is { Kind: PlacedKind.BuildingPart, ParentPlacementId: null } && inst.Limit == float.MaxValue;
+
+    /// <summary>
+    /// The new shells of the buildings that are not loading join those that stand.
+    /// </summary>
+    void TakeShells()
+    {
+        for (int i = _newShells.Count - 1; i >= 0; i--)
+        {
+            var shell = _newShells[i];
+            string id = shell.Placed.PlacementId;
+            if (shell.Gpu is not null && _loading.Contains(id)) continue;
+
+            _newShells[i] = _newShells[^1];
+            _newShells.RemoveAt(_newShells.Count - 1);
+            if (shell.Gpu is null) continue;
+            if (!_standing.TryGetValue(id, out var shells)) _standing[id] = shells = [];
+            if (!shells.Contains(shell)) shells.Add(shell);
+        }
+    }
+
+    /// <summary>
+    /// Whether building <paramref name="placementId"/> is shown already: a shell of it was drawn and still can be. Forgotten once all of
+    /// them are gone (their meshes unloaded).
+    /// </summary>
+    bool Stands(string placementId)
+    {
+        if (!_standing.TryGetValue(placementId, out var shells)) return false;
+
+        foreach (var shell in shells)
+            if (shell.Gpu is not null) return true;
+        _standing.Remove(placementId);
+        return false;
     }
 
     /// <summary>
@@ -144,12 +207,14 @@ sealed class LoadingBuildings
     }
 
     /// <summary>
-    /// Marks the instance's building loading when it is one of the building's own parts (not its layout's furniture, which waits for it instead).
+    /// Marks the instance's building loading when it is one of the building's own parts (not its layout's furniture, which waits for it instead) and
+    /// the building does not stand yet.
     /// </summary>
     void Note(ObjectStreamer.Instance inst)
     {
         var p = inst.Placed;
-        if (p.Kind == PlacedKind.BuildingPart && p.ParentPlacementId is null && !p.RenderHidden) _loading.Add(p.PlacementId);
+        if (p.Kind == PlacedKind.BuildingPart && p.ParentPlacementId is null && !p.RenderHidden && !Stands(p.PlacementId))
+            _loading.Add(p.PlacementId);
     }
 
     /// <summary>

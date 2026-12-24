@@ -150,8 +150,8 @@ public sealed partial class MainWindow : Window
         this._config = config;
         _updater = new LauncherUpdater(_releases, config.IncludePrereleases);
         InitializeComponent();
-        _modDrag = new ModListDrag(ModListBox, _mods);
-        _ = new SmoothWheelScroll(ModListBox);
+        _modDrag = new ModListDrag(ModListBox, _mods, ModListDropOverlay, RunModBatch);
+        _ = SmoothWheelScroll.Attach(this);
         RestoreWindowSize(config);
         _grips = new WindowResizeGrips(this);
         LauncherText.Use(StartLanguage(found), found);
@@ -162,6 +162,8 @@ public sealed partial class MainWindow : Window
         PlayVersionButton.Flyout = _versionMenu;
         TrackPointer();
         WireModList();
+        WireKanban();
+        ApplyModsViewMode();
         ModDetailsToggle.IsChecked = config.ModDetailsShown;
         ShowModDetails();
         AnimateModDetails();
@@ -199,12 +201,21 @@ public sealed partial class MainWindow : Window
     void WireModList()
     {
         ModListBox.ItemsSource = _mods;
-        _mods.CollectionChanged += (_, _) => { if (_modsReady) ModListChanged(); };   // a drag or Alt+arrow move changes what loads first
+        _mods.CollectionChanged += (_, _) => { if (_modsReady && !_checksSuspended) ModListChanged(); };   // a drag or Alt+arrow move changes what loads first
+        ModListBox.AddHandler(PointerPressedEvent, ModListBox_PointerPressed, RoutingStrategies.Tunnel);
         ModListBox.AddHandler(PointerMovedEvent, _modDrag.Moved, RoutingStrategies.Bubble, handledEventsToo: true);
         ModListBox.AddHandler(PointerReleasedEvent, _modDrag.Released, RoutingStrategies.Bubble, handledEventsToo: true);
         var captureRoutes = RoutingStrategies.Direct | RoutingStrategies.Bubble;
         ModListBox.AddHandler(PointerCaptureLostEvent, (_, _) => _modDrag.End(), captureRoutes, handledEventsToo: true);
         ModListBox.AddHandler(ContextRequestedEvent, ModListBox_ContextRequested);
+    }
+
+    /// <summary>
+    /// Starts a pending row-body drag in Load order mode.
+    /// </summary>
+    void ModListBox_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ShowsLoadOrder) _modDrag.PressRow(sender, e);
     }
 
     /// <summary>
@@ -235,6 +246,7 @@ public sealed partial class MainWindow : Window
 
         HideDisabledMods.IsChecked = config.HideDisabledMods;
         LeaveNewModsDisabled.IsChecked = config.LeaveNewModsDisabled;
+        UpdateModFiltersBadge();
         SetLauncherScale(config.LauncherScale);
         AddHandler(KeyDownEvent, ResetScale, RoutingStrategies.Tunnel);
     }
@@ -448,6 +460,8 @@ public sealed partial class MainWindow : Window
         if (_modsReady) ShowPortPairs();
         ShowModDetails();
         ShowModsSummary();
+        UpdateModFiltersBadge();
+        RebuildKanban();
         ShowReleases();
         BenchmarkPage.LanguageChanged();
         ServersPage.LanguageChanged();
@@ -529,6 +543,7 @@ public sealed partial class MainWindow : Window
         "zh-cn" => "Chinese",
         "ja-jp" => "Japanese",
         "ko-kr" => "Korean",
+        "uk-ua" => "Ukrainian",
         _ => code,
     };
 
@@ -1163,6 +1178,31 @@ public sealed partial class MainWindow : Window
     readonly ModBlankingCheck _blanking = new();
 
     /// <summary>
+    /// On-demand record, asset and dependency conflict analyzer across enabled mods.
+    /// </summary>
+    readonly ModConflictCheck _conflictCheck = new();
+
+    /// <summary>
+    /// Most recent conflict analysis report, null before running Check conflicts or after Refresh.
+    /// </summary>
+    ModConflictReport? _conflictReport;
+
+    /// <summary>
+    /// True while a conflict scan is running off the UI thread.
+    /// </summary>
+    bool _checkingConflicts;
+
+    /// <summary>
+    /// True during bulk tick/untick actions so individual row toggles do not relocate rows one by one.
+    /// </summary>
+    bool _suppressDisabledMove;
+
+    /// <summary>
+    /// Kanban board view of the Mods page, built once on startup.
+    /// </summary>
+    ModKanbanBoard? _kanban;
+
+    /// <summary>
     /// A blanking check is posted and has not started: the changes until then share it (Select all ticks every row).
     /// </summary>
     bool _blankingQueued;
@@ -1191,6 +1231,8 @@ public sealed partial class MainWindow : Window
         _modsReady = false;
         UpdateSaveCurrentPreset();
         _blanking.Reset();
+        _conflictCheck.Reset();
+        _conflictReport = null;
         _mods.Clear();
         ShowModSort();
         ModsEmpty.IsVisible = false;
@@ -1233,12 +1275,15 @@ public sealed partial class MainWindow : Window
             row.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName != nameof(ModRow.Enabled)) return;
+                if (!_checksSuspended && !_suppressDisabledMove) RelocateOnToggle(row);
                 if (_config.HideDisabledMods && !_checksSuspended) ApplyModFilters();
 
                 ModListChanged();
             };
         }
 
+        ApplyModCategories();
+        UpdateModLoadOrderNumbers();
         _modsReady = true;
         UpdateSaveCurrentPreset();
         ShowDependencyProblems();
@@ -1399,7 +1444,25 @@ public sealed partial class MainWindow : Window
     {
         _config.HideDisabledMods = HideDisabledMods.IsChecked == true;
         _config.Save();
+        UpdateModFiltersBadge();
         ApplyModFilters();
+    }
+
+    /// <summary>
+    /// Ensures the Filters flyout's checkboxes are translated in the active language each time it opens.
+    /// </summary>
+    void ModFiltersFlyout_Opening(object? sender, EventArgs e) => LauncherText.TranslateTree(ModFiltersPanel, _originalUiText);
+
+    /// <summary>
+    /// Updates the Filters button label and highlight to reflect how many filter toggles are active.
+    /// </summary>
+    void UpdateModFiltersBadge()
+    {
+        int active = (HideDisabledMods.IsChecked == true ? 1 : 0)
+            + (HideIncompatiblePlugins.IsChecked == true ? 1 : 0)
+            + (LeaveNewModsDisabled.IsChecked == true ? 1 : 0);
+        ModFiltersText.Inlines = [new Run(active == 0 ? Tr("Filters") : Tr("Filters ({1})", active))];
+        ModFiltersButton.Classes.Set("update", active > 0);
     }
 
     /// <summary>
@@ -1410,6 +1473,7 @@ public sealed partial class MainWindow : Window
     {
         _config.LeaveNewModsDisabled = LeaveNewModsDisabled.IsChecked == true;
         _config.Save();
+        UpdateModFiltersBadge();
         if (!_modsReady || _newMods.Count == 0) return;
 
         _checksSuspended = true;
@@ -1450,6 +1514,7 @@ public sealed partial class MainWindow : Window
         }
 
         ShowModsSummary();
+        RebuildKanban();
 
         // Until a load ends the empty line is the load's own (its error, or nothing).
         if (!_modsReady) return;
@@ -1845,11 +1910,13 @@ public sealed partial class MainWindow : Window
     /// </summary>
     void ModListChanged()
     {
+        UpdateModLoadOrderNumbers();
         ShowDependencyProblems();
         ShowPortPairs();
         QueueBlankingCheck();
         ShowModDetails();
         ShowModsSummary();
+        RebuildKanban();
         if (_checksSuspended || !_modsReady || _toggleSavePending) return;
 
         _toggleSavePending = true;
@@ -1930,7 +1997,18 @@ public sealed partial class MainWindow : Window
     void SelectToggle_Click(object? sender, RoutedEventArgs e)
     {
         bool tick = !AllShownEnabled();
-        foreach (var m in _mods.Where(m => m.IsShown)) m.Enabled = tick;
+        _suppressDisabledMove = true;
+        try
+        {
+            foreach (var m in _mods.Where(m => m.IsShown)) m.Enabled = tick;
+        }
+        finally
+        {
+            _suppressDisabledMove = false;
+        }
+
+        UpdateModLoadOrderNumbers();
+        RebuildKanban();
     }
 
     /// <summary>
@@ -1959,10 +2037,18 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Alt+Up / Alt+Down move the selected mods one shown row, as the move buttons do; Delete removes them (<see cref="RemoveModsAsked"/>).
+    /// Alt+Up / Alt+Down move the selected mods one shown row, Alt+Home / Alt+End move to top/bottom, Escape cancels an active drag, and Delete
+    /// removes them (<see cref="RemoveModsAsked"/>).
     /// </summary>
     async void ModListBox_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _modDrag.IsDragging)
+        {
+            _modDrag.End();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;
@@ -1970,31 +2056,43 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (!ShowsLoadOrder || e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
+        if (!ShowsLoadOrder || e.KeyModifiers != KeyModifiers.Alt) return;
+
+        if (e.Key is Key.Home or Key.End)
+        {
+            _modDrag.MoveSelectionToEdge(e.Key == Key.Home);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is not (Key.Up or Key.Down)) return;
 
         _modDrag.MoveSelectionByShown(e.Key == Key.Up ? -1 : 1);
         e.Handled = true;
     }
 
     /// <summary>
-    /// A move button moves the selected mods by the shown rows its tag holds (negative is up).
+    /// A move button moves the selected mods to top/bottom or by the shown rows its tag holds (negative is up).
     /// </summary>
     void MoveMods_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is Control { Tag: string tag } && int.TryParse(tag, out int steps)) _modDrag.MoveSelectionByShown(steps);
+        if (sender is not Control { Tag: string tag }) return;
+        if (tag == "top") _modDrag.MoveSelectionToEdge(true);
+        else if (tag == "bottom") _modDrag.MoveSelectionToEdge(false);
+        else if (int.TryParse(tag, out int steps)) _modDrag.MoveSelectionByShown(steps);
     }
 
     /// <summary>
     /// The move buttons work while the list shows the load order and a mod is selected, as the drag handles do.
     /// </summary>
-    void ShowModMoves() => ModMoveButtons.IsEnabled = ShowsLoadOrder && ModListBox.SelectedItems?.Count > 0;
+    void ShowModMoves() => ModMoveButtons.IsEnabled = ShowsLoadOrder && !IsKanbanView && ModListBox.SelectedItems?.Count > 0;
 
     /// <summary>
     /// A press on a row's drag handle starts dragging the row (<see cref="ModListDrag"/>).
     /// </summary>
     void DragHandle_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (ShowsLoadOrder) _modDrag.Press(sender, e);
+        if (ShowsLoadOrder) _modDrag.PressHandle(sender, e);
     }
 
     /// <summary>
@@ -2031,6 +2129,7 @@ public sealed partial class MainWindow : Window
     {
         ShowModDetails();
         ShowModMoves();
+        _kanban?.SetSelected(ModListBox.SelectedItem as ModRow);
     }
 
     /// <summary>
@@ -2099,11 +2198,583 @@ public sealed partial class MainWindow : Window
 
     #endregion
 
+    #region Mod categories, Kanban and conflicts
+
+    /// <summary>
+    /// Whether the Mods page is currently showing the Kanban board instead of the vertical list.
+    /// </summary>
+    bool IsKanbanView => _config.ModsViewMode == "kanban";
+
+    /// <summary>
+    /// Runs a batch reorder on <see cref="_mods"/> with change notifications suspended, then triggers one clean <see cref="ModListChanged"/>.
+    /// </summary>
+    void RunModBatch(Action edit)
+    {
+        _checksSuspended = true;
+        try
+        {
+            edit();
+        }
+        finally
+        {
+            _checksSuspended = false;
+        }
+
+        if (_modsReady) ModListChanged();
+    }
+
+    /// <summary>
+    /// Creates and attaches <see cref="_kanban"/> inside <c>ModKanbanHost</c>.
+    /// </summary>
+    void WireKanban()
+    {
+        _kanban = new ModKanbanBoard(new ModKanbanActions
+        {
+            Select = row =>
+            {
+                ModListBox.SelectedItems?.Clear();
+                ModListBox.SelectedItem = row;
+            },
+            ContextMenu = (row, anchor) => OpenModContextMenu([row], anchor, showAtPointer: false),
+            DropMod = DropModInKanban,
+            CreateCategory = CreateCategory,
+            AddStarterCategories = AddStarterCategories,
+            RenameCategory = category => _ = RenameCategoryAsync(category),
+            RecolorCategory = RecolorCategory,
+            MoveCategory = MoveCategory,
+            SetCategoryEnabled = SetCategoryEnabled,
+            DeleteCategory = category => _ = DeleteCategoryAsync(category),
+        });
+        ModKanbanHost.Children.Add(_kanban);
+    }
+
+    /// <summary>
+    /// Switches between vertical List view and Kanban category columns.
+    /// </summary>
+    void ModsViewMode_Click(object? sender, RoutedEventArgs e)
+    {
+        bool kanban = sender == ModsViewKanban;
+        _config.ModsViewMode = kanban ? "kanban" : "list";
+        _config.Save();
+        ApplyModsViewMode();
+    }
+
+    /// <summary>
+    /// Synchronizes visibility of List vs Kanban views and their toolbar controls.
+    /// </summary>
+    void ApplyModsViewMode()
+    {
+        bool kanban = IsKanbanView;
+        ModsViewList.IsChecked = !kanban;
+        ModsViewKanban.IsChecked = kanban;
+        ModListWell.IsVisible = !kanban;
+        ModKanbanHost.IsVisible = kanban;
+        ModMoveGroup.IsVisible = !kanban;
+        ModSortBox.IsVisible = !kanban;
+        ShowModMoves();
+        if (kanban) RebuildKanban();
+    }
+
+    /// <summary>
+    /// Rebuilds the Kanban board when it is active and mods have loaded.
+    /// </summary>
+    void RebuildKanban()
+    {
+        if (!IsKanbanView || _kanban is null || !_modsReady) return;
+
+        _kanban.Rebuild(_config.ModCategories, _mods, _config.HideDisabledMods, ModListBox.SelectedItem as ModRow);
+    }
+
+    /// <summary>
+    /// Updates contiguous one-based load-order numbers (<c>#1</c>, <c>#2</c>, ...) on enabled mods and clears them on disabled mods.
+    /// </summary>
+    void UpdateModLoadOrderNumbers()
+    {
+        int order = 0;
+        foreach (var row in _mods) row.LoadOrderIndex = row.Enabled ? ++order : 0;
+    }
+
+    /// <summary>
+    /// Moves a freshly toggled mod so disabled mods do not leave gaps inside the enabled load order: unticking moves the mod immediately after the
+    /// last enabled mod, and ticking moves a disabled mod to the end of the enabled section (or its category's enabled block when categorized).
+    /// </summary>
+    void RelocateOnToggle(ModRow row)
+    {
+        int current = _mods.IndexOf(row);
+        if (current < 0) return;
+
+        int target;
+        if (!row.Enabled)
+        {
+            int lastEnabled = -1;
+            for (int i = _mods.Count - 1; i >= 0; i--)
+            {
+                if (_mods[i].Enabled)
+                {
+                    lastEnabled = i;
+                    break;
+                }
+            }
+
+            if (current > lastEnabled) return;
+            target = lastEnabled;
+        }
+        else
+        {
+            if (IsKanbanView && _config.ModCategories.Count > 0)
+            {
+                SyncOrderFromKanban();
+                return;
+            }
+
+            int firstDisabled = -1;
+            for (int i = 0; i < _mods.Count; i++)
+            {
+                if (!_mods[i].Enabled)
+                {
+                    firstDisabled = i;
+                    break;
+                }
+            }
+
+            if (firstDisabled < 0 || current < firstDisabled) return;
+            target = firstDisabled;
+        }
+
+        if (target == current) return;
+
+        _checksSuspended = true;
+        try
+        {
+            _mods.Move(current, target);
+        }
+        finally
+        {
+            _checksSuspended = false;
+        }
+
+        if (!ShowsLoadOrder) ShowModSort();
+    }
+
+    /// <summary>
+    /// Maps saved category assignments from <see cref="LauncherConfig.ModCategoryMap"/> onto every loaded <see cref="ModRow"/>.
+    /// </summary>
+    void ApplyModCategories()
+    {
+        var byId = _config.ModCategories.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        foreach (var row in _mods)
+        {
+            row.Category = _config.ModCategoryMap.TryGetValue(row.Name, out string? id) && byId.TryGetValue(id, out var cat)
+                ? cat
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Context-menu submenu allowing the player to assign <paramref name="rows"/> to any category, uncategorize them or create a new category.
+    /// </summary>
+    MenuItem CategoryContextSubmenu(IReadOnlyList<ModRow> rows)
+    {
+        var submenu = new MenuItem { Header = Tr("Category") };
+        string? commonId = rows.Select(r => r.Category?.Id).Distinct(StringComparer.Ordinal).Count() == 1 ? rows[0].Category?.Id : null;
+
+        var uncat = new MenuItem { Header = (commonId is null && rows.All(r => r.Category is null) ? "✓ " : "") + Tr("Uncategorized") };
+        uncat.Click += (_, _) => AssignCategory(rows, null);
+        submenu.Items.Add(uncat);
+
+        if (_config.ModCategories.Count > 0) submenu.Items.Add(new Separator());
+
+        foreach (var cat in _config.ModCategories)
+        {
+            var header = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+            header.Children.Add(new Border
+            {
+                Width = 10,
+                Height = 10,
+                CornerRadius = new(5),
+                Background = ModCategoryPalette.Foreground(cat.Color),
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            });
+            header.Children.Add(new TextBlock
+            {
+                Text = (commonId == cat.Id ? "✓ " : "") + cat.Name,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            });
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => AssignCategory(rows, cat.Id);
+            submenu.Items.Add(item);
+        }
+
+        submenu.Items.Add(new Separator());
+        var create = new MenuItem { Header = Tr("New category...") };
+        create.Click += async (_, _) => await PromptNewCategoryForModsAsync(rows);
+        submenu.Items.Add(create);
+        return submenu;
+    }
+
+    /// <summary>
+    /// Assigns <paramref name="rows"/> to <paramref name="categoryId"/> (null = uncategorized) and syncs load order when in Kanban view.
+    /// </summary>
+    void AssignCategory(IReadOnlyList<ModRow> rows, string? categoryId)
+    {
+        var cat = categoryId is null ? null : _config.ModCategories.FirstOrDefault(c => c.Id == categoryId);
+        foreach (var row in rows)
+        {
+            if (cat is null) _config.ModCategoryMap.Remove(row.Name);
+            else _config.ModCategoryMap[row.Name] = cat.Id;
+            row.Category = cat;
+        }
+
+        _config.Save();
+        if (IsKanbanView) SyncOrderFromKanban();
+        else ShowModDetails();
+    }
+
+    /// <summary>
+    /// Handles dropping <paramref name="row"/> into <paramref name="categoryId"/> at <paramref name="insertIndex"/> on the Kanban board.
+    /// </summary>
+    void DropModInKanban(ModRow row, string? categoryId, int insertIndex)
+    {
+        var cat = categoryId is null ? null : _config.ModCategories.FirstOrDefault(c => c.Id == categoryId);
+        if (cat is null) _config.ModCategoryMap.Remove(row.Name);
+        else _config.ModCategoryMap[row.Name] = cat.Id;
+        row.Category = cat;
+        _config.Save();
+
+        SyncOrderFromKanban(row, cat?.Id, insertIndex);
+    }
+
+    /// <summary>
+    /// Rebuilds <see cref="_mods"/> in left-to-right Kanban category order (enabled mods first per category, then enabled uncategorized, then
+    /// disabled mods) and optionally places <paramref name="droppedRow"/> at <paramref name="insertIndex"/> within its target column's shown peers.
+    /// </summary>
+    void SyncOrderFromKanban(ModRow? droppedRow = null, string? targetCategoryId = null, int? insertIndex = null)
+    {
+        var validIds = _config.ModCategories.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        string? ColumnOf(ModRow m) => m.Category is { } c && validIds.Contains(c.Id) ? c.Id : null;
+
+        List<ModRow> ColumnPeers(string? colId, bool enabled)
+        {
+            var list = _mods.Where(m => m != droppedRow && m.Enabled == enabled && ColumnOf(m) == colId).ToList();
+            if (droppedRow is not null && droppedRow.Enabled == enabled && colId == targetCategoryId)
+            {
+                int slot = ResolveShownSlot(list, insertIndex ?? list.Count);
+                list.Insert(slot, droppedRow);
+            }
+
+            return list;
+        }
+
+        var ordered = new List<ModRow>(_mods.Count);
+        foreach (var cat in _config.ModCategories) ordered.AddRange(ColumnPeers(cat.Id, enabled: true));
+        ordered.AddRange(ColumnPeers(null, enabled: true));
+        foreach (var cat in _config.ModCategories) ordered.AddRange(ColumnPeers(cat.Id, enabled: false));
+        ordered.AddRange(ColumnPeers(null, enabled: false));
+
+        var selected = ModListBox.SelectedItem as ModRow;
+        RunModBatch(() =>
+        {
+            if (!ordered.SequenceEqual(_mods))
+            {
+                _mods.Clear();
+                foreach (var m in ordered) _mods.Add(m);
+            }
+
+            if (selected is not null) ModListBox.SelectedItem = selected;
+        });
+    }
+
+    /// <summary>
+    /// Converts a visible-card drop index in a Kanban column to the underlying index among all peers (including filtered-out rows).
+    /// </summary>
+    static int ResolveShownSlot(List<ModRow> peers, int shownIndex)
+    {
+        if (shownIndex <= 0) return 0;
+
+        int seen = 0;
+        for (int i = 0; i < peers.Count; i++)
+        {
+            if (!peers[i].IsShown) continue;
+            if (seen == shownIndex) return i;
+            seen++;
+        }
+
+        return peers.Count;
+    }
+
+    /// <summary>
+    /// Creates a new category with <paramref name="name"/> and <paramref name="color"/>, saves config and refreshes Kanban.
+    /// </summary>
+    void CreateCategory(string name, string color)
+    {
+        string trimmed = name.Trim();
+        if (trimmed.Length == 0) return;
+
+        if (_config.ModCategories.Any(c => c.Name.Equals(trimmed, StringComparison.OrdinalIgnoreCase)))
+        {
+            Status(Tr("Category '{1}' already exists.", trimmed));
+            return;
+        }
+
+        _config.ModCategories.Add(new ModCategory
+        {
+            Id = Guid.NewGuid().ToString("N")[..8],
+            Name = trimmed,
+            Color = color,
+        });
+        _config.Save();
+        RebuildKanban();
+        Status(Tr("Category '{1}' added.", trimmed));
+    }
+
+    /// <summary>
+    /// Populates the starter Kenshi load-order categories with distinct colors.
+    /// </summary>
+    void AddStarterCategories()
+    {
+        foreach (var (name, color) in ModCategoryPalette.Starter)
+        {
+            string translated = Tr(name);
+            if (_config.ModCategories.Any(c => c.Name.Equals(translated, StringComparison.OrdinalIgnoreCase))) continue;
+
+            _config.ModCategories.Add(new ModCategory
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Name = translated,
+                Color = color,
+            });
+        }
+
+        _config.Save();
+        RebuildKanban();
+        Status(Tr("Starter categories added."));
+    }
+
+    /// <summary>
+    /// Prompts for a new category name and assigns <paramref name="rows"/> to it with a random distinct color.
+    /// </summary>
+    async Task PromptNewCategoryForModsAsync(IReadOnlyList<ModRow> rows)
+    {
+        if (SetupHost.IsVisible) return;
+
+        var box = new TextBox { PlaceholderText = Tr("Category name") };
+        bool ok = await ChooseAsync(Tr("New category"), [Wrapped(Tr("Enter a name for the new mod category:")), box],
+            [(Tr("Cancel"), false), (Tr("Create"), true)], cancel: false);
+        if (!ok) return;
+
+        string name = box.Text?.Trim() ?? "";
+        if (name.Length == 0) return;
+
+        var existing = _config.ModCategories.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            existing = ModCategoryPalette.Create(name, _config.ModCategories);
+            _config.ModCategories.Add(existing);
+        }
+
+        AssignCategory(rows, existing.Id);
+        RebuildKanban();
+        Status(Tr("Category '{1}' added.", existing.Name));
+    }
+
+    /// <summary>
+    /// Prompts to rename <paramref name="category"/> and refreshes badges and Kanban headers.
+    /// </summary>
+    async Task RenameCategoryAsync(ModCategory category)
+    {
+        if (SetupHost.IsVisible) return;
+
+        var box = new TextBox { Text = category.Name, PlaceholderText = Tr("Category name") };
+        bool ok = await ChooseAsync(Tr("Rename category"), [box], [(Tr("Cancel"), false), (Tr("Rename"), true)], cancel: false);
+        if (!ok) return;
+
+        string next = box.Text?.Trim() ?? "";
+        if (next.Length == 0 || next == category.Name) return;
+
+        category.Name = next;
+        _config.Save();
+        foreach (var row in _mods.Where(m => m.Category == category)) row.NotifyCategoryChanged();
+        ShowModDetails();
+        RebuildKanban();
+    }
+
+    /// <summary>
+    /// Sets <paramref name="category"/>'s color to <paramref name="hex"/> and refreshes rows and Kanban.
+    /// </summary>
+    void RecolorCategory(ModCategory category, string hex)
+    {
+        category.Color = hex;
+        _config.Save();
+        foreach (var row in _mods.Where(m => m.Category == category)) row.NotifyCategoryChanged();
+        ShowModDetails();
+        RebuildKanban();
+    }
+
+    /// <summary>
+    /// Moves <paramref name="category"/> left or right in load order and re-syncs <see cref="_mods"/>.
+    /// </summary>
+    void MoveCategory(ModCategory category, int delta)
+    {
+        int i = _config.ModCategories.IndexOf(category);
+        int next = i + delta;
+        if (i < 0 || next < 0 || next >= _config.ModCategories.Count) return;
+
+        _config.ModCategories.RemoveAt(i);
+        _config.ModCategories.Insert(next, category);
+        _config.Save();
+        SyncOrderFromKanban();
+    }
+
+    /// <summary>
+    /// Enables or disables all visible mods in <paramref name="categoryId"/>.
+    /// </summary>
+    void SetCategoryEnabled(string? categoryId, bool enabled)
+    {
+        _suppressDisabledMove = true;
+        try
+        {
+            foreach (var row in _mods.Where(m => m.IsShown && m.Category?.Id == categoryId)) row.Enabled = enabled;
+        }
+        finally
+        {
+            _suppressDisabledMove = false;
+        }
+
+        SyncOrderFromKanban();
+    }
+
+    /// <summary>
+    /// Deletes <paramref name="category"/> after confirmation when mods belong to it; its mods become uncategorized.
+    /// </summary>
+    async Task DeleteCategoryAsync(ModCategory category)
+    {
+        if (SetupHost.IsVisible) return;
+
+        int assigned = _mods.Count(m => m.Category == category);
+        if (assigned > 0)
+        {
+            string msg = Tr("Delete category '{1}'? Its {2} mods will move to Uncategorized.", category.Name, assigned);
+            if (!await AskAsync(Tr("Delete category"), msg, Tr("Delete"), Tr("Cancel"))) return;
+        }
+
+        _config.ModCategories.Remove(category);
+        var toUnassign = _config.ModCategoryMap.Where(p => p.Value == category.Id).Select(p => p.Key).ToList();
+        foreach (string key in toUnassign) _config.ModCategoryMap.Remove(key);
+        foreach (var row in _mods.Where(m => m.Category == category)) row.Category = null;
+        _config.Save();
+        ShowModDetails();
+        RebuildKanban();
+    }
+
+    /// <summary>
+    /// Scans all enabled mods for FCS record conflicts, asset overrides and dependency issues, updates row badges and opens the Conflicts overlay.
+    /// </summary>
+    async void CheckConflicts_Click(object? sender, RoutedEventArgs e)
+    {
+        if (SetupHost.IsVisible || !ModsReady() || _checkingConflicts) return;
+
+        await RunConflictScanAsync(openDialog: true);
+    }
+
+    /// <summary>
+    /// Executes the off-UI-thread conflict scan and optionally displays <see cref="ModConflictsView"/>.
+    /// </summary>
+    async Task RunConflictScanAsync(bool openDialog)
+    {
+        var enabled = _mods.Where(m => m.Enabled).ToList();
+        if (enabled.Count < 2)
+        {
+            Status(Tr("Enable at least two mods to check for conflicts."));
+            return;
+        }
+
+        _checkingConflicts = true;
+        CheckConflictsButton.IsEnabled = false;
+        SetText(CheckConflictsText, "Checking...");
+        Status(Tr("Checking {1} enabled mods for conflicts...", enabled.Count));
+
+        ModConflictReport? report;
+        try
+        {
+            report = await _conflictCheck.RunAsync(enabled);
+        }
+        finally
+        {
+            _checkingConflicts = false;
+            CheckConflictsButton.IsEnabled = true;
+            SetText(CheckConflictsText, "Check conflicts");
+        }
+
+        if (report is null) return;
+
+        _conflictReport = report;
+        ApplyConflictSummaries(report);
+
+        var filtered = report.Filtered(_config.HideExpectedPatchConflicts);
+        Status(filtered.Pairs.Count == 0 && filtered.Dependencies.Count == 0
+            ? Tr("No conflicts found among {1} enabled mods.", filtered.EnabledCount)
+            : Tr("Found {1} record conflicts, {2} asset overrides and {3} dependency issues.",
+                filtered.RecordConflictCount, filtered.AssetConflictCount, filtered.Dependencies.Count));
+
+        if (openDialog) ShowConflictsDialog(report);
+    }
+
+    /// <summary>
+    /// Applies per-mod conflict badges to all rows according to <see cref="LauncherConfig.HideExpectedPatchConflicts"/>.
+    /// </summary>
+    void ApplyConflictSummaries(ModConflictReport rawReport)
+    {
+        var filtered = rawReport.Filtered(_config.HideExpectedPatchConflicts);
+        foreach (var row in _mods)
+        {
+            row.Conflict = row.Enabled && filtered.ByMod.TryGetValue(row.Name, out var summary) ? summary : null;
+        }
+
+        ShowModDetails();
+        RebuildKanban();
+    }
+
+    /// <summary>
+    /// Displays the conflict inspection overlay in <c>SetupHost</c>.
+    /// </summary>
+    void ShowConflictsDialog(ModConflictReport report)
+    {
+        void Close()
+        {
+            SetupHost.IsVisible = false;
+            SetupHost.Child = null;
+        }
+
+        var dialog = ModConflictsView.Build(
+            report,
+            _config.HideExpectedPatchConflicts,
+            hide =>
+            {
+                _config.HideExpectedPatchConflicts = hide;
+                _config.Save();
+                if (_conflictReport is not null) ApplyConflictSummaries(_conflictReport);
+            },
+            () =>
+            {
+                Close();
+                _conflictCheck.Reset();
+                _ = RunConflictScanAsync(openDialog: true);
+            },
+            text => _ = CopyTextToClipboardAsync(text, Tr("Conflict report copied to the clipboard.")),
+            Close);
+
+        SetupHost.Child = dialog;
+        SetupHost.IsVisible = true;
+        dialog.Focus();
+    }
+
+    #endregion
+
     #region Removing mods
 
     /// <summary>
-    /// A right click on a mod row opens its menu (Remove mod) at the pointer, for the selected rows when it is one of them, else for it alone,
-    /// which it then selects. Built anew each time, so it reads in the current language.
+    /// A right click on a mod row opens its menu (Move, Category, Remove mod) at the pointer, for the selected rows when it is one of them, else
+    /// for it alone, which it then selects. Built anew each time, so it reads in the current language.
     /// </summary>
     void ModListBox_ContextRequested(object? sender, ContextRequestedEventArgs e)
     {
@@ -2115,10 +2786,32 @@ public sealed partial class MainWindow : Window
             ModListBox.SelectedItem = row;
         }
 
-        var menu = new MenuFlyout();
-        menu.Items.Add(RemoveModItem(SelectedModRows()));
-        menu.ShowAt(ModListBox, showAtPointer: e.TryGetPosition(ModListBox, out _));
+        OpenModContextMenu(SelectedModRows(), ModListBox, showAtPointer: e.TryGetPosition(ModListBox, out _));
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// Builds and displays the context menu for <paramref name="rows"/> (Move to top/bottom, Category assignment and Remove mod).
+    /// </summary>
+    void OpenModContextMenu(IReadOnlyList<ModRow> rows, Control anchor, bool showAtPointer)
+    {
+        var menu = new MenuFlyout();
+
+        if (!IsKanbanView && ShowsLoadOrder)
+        {
+            var moveTop = new MenuItem { Header = Tr("Move to top") };
+            moveTop.Click += (_, _) => _modDrag.MoveSelectionToEdge(true);
+            var moveBottom = new MenuItem { Header = Tr("Move to bottom") };
+            moveBottom.Click += (_, _) => _modDrag.MoveSelectionToEdge(false);
+            menu.Items.Add(moveTop);
+            menu.Items.Add(moveBottom);
+            menu.Items.Add(new Separator());
+        }
+
+        menu.Items.Add(CategoryContextSubmenu(rows));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(RemoveModItem(rows));
+        menu.ShowAt(anchor, showAtPointer: showAtPointer);
     }
 
     /// <summary>
@@ -2301,16 +2994,77 @@ public sealed partial class MainWindow : Window
     List<PresetMod> CurrentMods() => [.. _mods.Select(m => new PresetMod { Name = m.Name, Enabled = m.Enabled })];
 
     /// <summary>
-    /// Copies the active order and switches without paths, files or launcher settings.
+    /// Opens the Copy menu with options for copying a clean enabled mod list (for Feedback/Discord), the selected preset's enabled list, or the
+    /// shareable <c>Meitou mods v1</c> format for Paste.
     /// </summary>
-    async void CopyMods_Click(object? sender, RoutedEventArgs e)
+    void CopyMods_Click(object? sender, RoutedEventArgs e)
     {
-        if (!ModsReady() || GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        if (!ModsReady()) return;
+
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+
+        var copyEnabled = new MenuItem { Header = Tr("Copy enabled mod list (for feedback)") };
+        copyEnabled.Click += async (_, _) => await CopyEnabledModListAsync(CurrentMods(), ActivePresetLabel());
+        menu.Items.Add(copyEnabled);
+
+        if (PresetBox.SelectedItem is ModPreset selectedPreset)
+        {
+            var copyPreset = new MenuItem { Header = Tr("Copy preset '{1}' (enabled mods)", selectedPreset.Name) };
+            copyPreset.Click += async (_, _) => await CopyEnabledModListAsync(selectedPreset.Mods, selectedPreset.Name);
+            menu.Items.Add(copyPreset);
+        }
+
+        menu.Items.Add(new Separator());
+
+        var copyShareable = new MenuItem { Header = Tr("Copy shareable list (for Paste)") };
+        copyShareable.Click += async (_, _) => await CopyTextToClipboardAsync(SharedModList.Format(CurrentMods()), Tr("Copied to the clipboard."));
+        menu.Items.Add(copyShareable);
+
+        menu.ShowAt(CopyModsButton);
+    }
+
+    /// <summary>
+    /// Copies the enabled mods of <paramref name="mods"/> as a numbered list for feedback or Discord.
+    /// </summary>
+    async Task CopyEnabledModListAsync(IReadOnlyList<PresetMod> mods, string? presetName)
+    {
+        int count = mods.Count(m => m.Enabled);
+        if (count == 0)
+        {
+            Status(Tr("There are no enabled mods to copy."));
+            return;
+        }
+
+        string text = SharedModList.FormatEnabledForFeedback(mods, presetName);
+        string done = string.IsNullOrWhiteSpace(presetName)
+            ? Tr("Copied {1} enabled mods to the clipboard.", count)
+            : Tr("Copied preset '{1}' ({2} enabled mods) to the clipboard.", presetName, count);
+        await CopyTextToClipboardAsync(text, done);
+    }
+
+    /// <summary>
+    /// Returns the selected preset's name when its enabled mod order matches the current enabled load order, else null.
+    /// </summary>
+    string? ActivePresetLabel()
+    {
+        if (PresetBox.SelectedItem is not ModPreset preset) return null;
+
+        var presetEnabled = preset.Mods.Where(m => m.Enabled).Select(m => m.Name);
+        var currentEnabled = _mods.Where(m => m.Enabled).Select(m => m.Name);
+        return presetEnabled.SequenceEqual(currentEnabled, StringComparer.Ordinal) ? preset.Name : null;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to the system clipboard and updates the status line.
+    /// </summary>
+    async Task CopyTextToClipboardAsync(string text, string successStatus)
+    {
+        if (GetTopLevel(this)?.Clipboard is not { } clipboard) return;
 
         try
         {
-            await clipboard.SetValueAsync(DataFormat.Text, SharedModList.Format(CurrentMods()));
-            Status(Tr("Copied to the clipboard."));
+            await clipboard.SetValueAsync(DataFormat.Text, text);
+            Status(successStatus);
         }
         catch (Exception ex)
         {
@@ -2395,22 +3149,28 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Saves the current mod list as a preset under the typed name (replacing one of that name).
+    /// Prompts for a preset name and saves the current mod list and load order under that name (replacing one of the same name).
     /// </summary>
-    void SavePreset_Click(object? sender, RoutedEventArgs e)
+    async void NewPreset_Click(object? sender, RoutedEventArgs e)
     {
-        var name = PresetName.Text?.Trim();
+        if (SetupHost.IsVisible || !ModsReady()) return;
+
+        var box = new TextBox { PlaceholderText = Tr("New preset name") };
+        bool ok = await ChooseAsync(Tr("New preset"), [Wrapped(Tr("Enter a name for the preset:")), box],
+            [(Tr("Cancel"), false), (Tr("Save"), true)], cancel: false);
+        if (!ok) return;
+
+        var name = box.Text?.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            Status("Type a name for the preset.");
+            Status(Tr("Type a name for the preset."));
             return;
         }
-        if (!ModsReady()) return;
+
         _config.Presets.RemoveAll(p => p.Name == name);
         var preset = new ModPreset { Name = name };
         _config.Presets.Add(preset);
         SavePreset(preset);
-        PresetName.Text = "";
         RefreshPresets(name);
     }
 
@@ -2512,6 +3272,7 @@ public sealed partial class MainWindow : Window
         {
             _checksSuspended = false;
         }
+        UpdateModLoadOrderNumbers();
         ShowModSort();
         ApplyModFilters();
         ShowDependencyProblems();

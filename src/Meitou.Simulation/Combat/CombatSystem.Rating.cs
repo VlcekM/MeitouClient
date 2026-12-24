@@ -48,20 +48,21 @@ public sealed partial class CombatSystem
         world.Characters.Cold(slot) is { Stats: not null, Medical: not null, Fighter: { } f } c ? DefenceRating(world, slot, c, f, guard) : null;
 
     /// <summary>
-    /// The effective dodge (the original's <c>CharStats::getDodge</c>, <c>FUN_140885190</c>, as the dodge experience reads it): the stored dodge
-    /// plus the gear's dodge term (dodge x the gear's dodge multiplier - dodge), through the encumbrance, the legs' factor and, with
-    /// <paramref name="guard"/>, the guard bonus for a guarding unarmed fighter; null as <see cref="AttackSkill"/>. Any thread, a pure read.
+    /// The effective dodge (the original's <c>CharStats::getDodge</c>, <c>FUN_140885190</c>, as the dodge experience reads it): the dodge
+    /// with its modifiers plus the gear's dodge term (dodge x the gear's dodge multiplier - dodge), through the encumbrance, the legs' factor and,
+    /// with <paramref name="guard"/>, the guard bonus for a guarding unarmed fighter; null as <see cref="AttackSkill"/>. Any thread, a pure read.
     /// </summary>
     public static float? EffectiveDodge(World world, int slot, bool guard = true) =>
         world.Characters.Cold(slot) is { Stats: not null, Medical: not null, Fighter: not null } c ? DodgeRating(c, guard) : null;
 
     /// <summary>
-    /// The effective dodge of <paramref name="c"/> (<see cref="EffectiveDodge"/>); the guard term only for an unarmed fighter's guard.
+    /// The effective dodge of <paramref name="c"/> (<see cref="EffectiveDodge"/>); the guard term only for an unarmed fighter's guard. With
+    /// <paramref name="trained"/> of the trained dodge alone, without the mods' modifiers, as the experience reads every stat.
     /// </summary>
-    static float DodgeRating(CharacterCold c, bool guard)
+    static float DodgeRating(CharacterCold c, bool guard, bool trained = false)
     {
         var f = c.Fighter!;
-        float dodge = c.Stats!.Stored(StatsEnumerated.Dodge);
+        float dodge = trained ? c.Stats!.Stored(StatsEnumerated.Dodge) : c.Stats![StatsEnumerated.Dodge];
         float gear = dodge * f.DodgeMult - dodge;
         bool guarding = guard && Guarding(c) && f.TechniqueCategory == (int)WeaponCategory.Unarmed;
 

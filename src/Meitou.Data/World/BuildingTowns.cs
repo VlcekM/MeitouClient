@@ -20,13 +20,9 @@ public sealed class BuildingTowns
     /// </summary>
     readonly GameDatabase _db;
     /// <summary>
-    /// Each town placement by its GAMESTATE_TOWN's handle (C, CS).
+    /// The towns as last read.
     /// </summary>
-    readonly Dictionary<(int C, int CS), TownPlacement> _byHandle = [];
-    /// <summary>
-    /// The towns of the nearest-town lookup (not nest markers), with their X/Z.
-    /// </summary>
-    readonly List<(TownPlacement Town, Vector2 At)> _towns = [];
+    volatile Index _index;
     /// <summary>
     /// Each town's material by placement instance id (null when it has none).
     /// </summary>
@@ -38,16 +34,36 @@ public sealed class BuildingTowns
     public BuildingTowns(GameDatabase db, WorldLevelData world)
     {
         this._db = db;
+        _index = IndexOf(world);
+    }
+
+    /// <summary>
+    /// Each town placement by its GAMESTATE_TOWN's handle (C, CS), and the towns of the nearest-town lookup (not nest markers) with their X/Z.
+    /// </summary>
+    sealed record Index(Dictionary<(int C, int CS), TownPlacement> ByHandle, List<(TownPlacement Town, Vector2 At)> Towns);
+
+    /// <summary>
+    /// Reads the towns of <paramref name="world"/> again: the level editor changed them. Buildings laid out before keep their material.
+    /// </summary>
+    public void Refresh(WorldLevelData world) => _index = IndexOf(world);
+
+    /// <summary>
+    /// The towns of <paramref name="world"/> by handle and by position.
+    /// </summary>
+    Index IndexOf(WorldLevelData world)
+    {
+        var index = new Index([], []);
         var placements = new Dictionary<string, TownPlacement>(StringComparer.Ordinal);
         foreach (var t in world.Towns())
         {
             placements[t.InstanceId] = t;
-            if (db.Find(t.TownId) is { } record && record.GetInt("type") != NestMarkerType)
-                _towns.Add((t, new Vector2(t.Position.X, t.Position.Z)));
+            if (_db.Find(t.TownId) is { } record && record.GetInt("type") != NestMarkerType)
+                index.Towns.Add((t, new Vector2(t.Position.X, t.Position.Z)));
         }
         foreach (var state in world.Level.OfType(FcsRecordType.GamestateTown))
             if (state.Ints.ContainsKey("handC") && placements.TryGetValue(state.GetString("instance"), out var t))
-                _byHandle[(state.GetInt("handC"), state.GetInt("handCS"))] = t;
+                index.ByHandle[(state.GetInt("handC"), state.GetInt("handCS"))] = t;
+        return index;
     }
 
     /// <summary>
@@ -60,7 +76,7 @@ public sealed class BuildingTowns
     /// </summary>
     public TownPlacement? TownByHandle(GameRecord? state) =>
         state is not null && state.GetInt("townTYPE") == (int)FcsRecordType.Town && state.Ints.ContainsKey("townC") &&
-        _byHandle.TryGetValue((state.GetInt("townC"), state.GetInt("townCS")), out var town) ? town : null;
+        _index.ByHandle.TryGetValue((state.GetInt("townC"), state.GetInt("townCS")), out var town) ? town : null;
 
     /// <summary>
     /// The nearest town by X/Z that is not a nest marker.
@@ -70,7 +86,7 @@ public sealed class BuildingTowns
         var at = new Vector2(position.X, position.Z);
         TownPlacement? best = null;
         float bestDistance = float.MaxValue;
-        foreach (var (t, p) in _towns)
+        foreach (var (t, p) in _index.Towns)
         {
             float d = Vector2.DistanceSquared(p, at);
             if (d < bestDistance) { bestDistance = d; best = t; }

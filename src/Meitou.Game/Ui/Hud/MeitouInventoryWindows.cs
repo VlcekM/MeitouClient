@@ -501,6 +501,12 @@ internal sealed class MeitouInventoryWindows
             return;
         }
 
+        if (c.Action.StartsWith(InventoryLayout.HeadHairAction, StringComparison.Ordinal))
+        {
+            DrawHairToggleIcon(canvas, r, hidden, hovered, s);
+            return;
+        }
+
         int stroke = Math.Max(1, (int)MathF.Round(1.1f * s));
         int eyeW = SnapParity(rw * 0.62f, rw, 6);
         int eyeH = SnapParity(rh * 0.38f, rh, 4);
@@ -523,6 +529,38 @@ internal sealed class MeitouInventoryWindows
             float cy = ry + rh * 0.5f;
             float dx = MathF.Round(rw * 0.34f);
             float dy = MathF.Round(rh * 0.34f);
+            var slashCol = hovered ? canvas.Tokens.PaperLight : UiTokens.Hex(0xe07050);
+            canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, MathF.Round(1.5f * s)), slashCol);
+        }
+    }
+
+    /// <summary>
+    /// Draws a compact hair silhouette icon (crown and side locks), crossed out with a diagonal slash when hair is hidden.
+    /// </summary>
+    static void DrawHairToggleIcon(KitCanvas canvas, UiRect r, bool hidden, bool hovered, float s)
+    {
+        var ink = hidden
+            ? (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.72f })
+            : (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.88f });
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        float crownW = MathF.Round(r.Width * 0.56f);
+        float crownH = MathF.Round(r.Height * 0.36f);
+        float crownX = MathF.Round(cx - crownW * 0.5f);
+        float crownY = MathF.Round(cy - r.Height * 0.28f);
+
+        // Crown cap with side locks framing an open face area.
+        canvas.Renderer.Rect(new UiRect(crownX, crownY, crownW, crownH), ink, crownH * 0.45f);
+        float lockW = MathF.Max(2f, MathF.Round(r.Width * 0.14f));
+        float lockH = MathF.Round(r.Height * 0.34f);
+        float lockY = MathF.Round(crownY + crownH * 0.52f);
+        canvas.Renderer.Rect(new UiRect(crownX, lockY, lockW, lockH), ink, lockW * 0.35f);
+        canvas.Renderer.Rect(new UiRect(crownX + crownW - lockW, lockY, lockW, lockH), ink, lockW * 0.35f);
+
+        if (hidden)
+        {
+            float dx = MathF.Round(r.Width * 0.34f);
+            float dy = MathF.Round(r.Height * 0.34f);
             var slashCol = hovered ? canvas.Tokens.PaperLight : UiTokens.Hex(0xe07050);
             canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, MathF.Round(1.5f * s)), slashCol);
         }

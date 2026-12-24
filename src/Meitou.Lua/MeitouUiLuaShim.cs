@@ -10,9 +10,34 @@ namespace Meitou.Lua;
 public static class MeitouUiLuaShim
 {
     /// <summary>
-    /// Maximum native UI widgets one Lua mod may register.
+    /// Maximum native UI widgets one Lua mod may show at once.
     /// </summary>
     public const int MaxWidgetsPerMod = 24;
+
+    /// <summary>
+    /// The screen the widgets' places and sizes are written for; the overlay takes them as fractions of the view.
+    /// </summary>
+    const double ScreenWidth = 1920, ScreenHeight = 1080;
+
+    /// <summary>
+    /// The distance of the widgets from the screen's left and top edges.
+    /// </summary>
+    const double Margin = 16;
+
+    /// <summary>
+    /// The distance from one widget's row to the next, and from one column of rows to the next.
+    /// </summary>
+    const double RowHeight = 28, ColumnWidth = 228;
+
+    /// <summary>
+    /// The rows of a column; the widgets past them start another beside it.
+    /// </summary>
+    const int RowsPerColumn = 36;
+
+    /// <summary>
+    /// The colour of a widget's text.
+    /// </summary>
+    const string TextColour = "#D9CFB8";
 
     /// <summary>
     /// Lua prelude installing <c>meitou.ui.{pill,inspector,dock,panel,remove}</c> over the bounded host functions.
@@ -42,11 +67,9 @@ public static class MeitouUiLuaShim
     /// </summary>
     public static void Install(LuaSandbox sandbox, string ownerKey, LuaHudState? hud, Dictionary<string, DynValue> callbacks)
     {
-        int count = 0;
-
         sandbox.Expose("", "__kl_meitou_ui_widget", args =>
         {
-            if (hud is null || count >= MaxWidgetsPerMod) return DynValue.False;
+            if (hud is null) return DynValue.False;
             string kind = args.Count > 0 ? args[0].CastToString() ?? "" : "";
             string id = args.Count > 1 ? args[1].CastToString() ?? "" : "";
             string primary = args.Count > 2 ? args[2].CastToString() ?? "" : "";
@@ -56,17 +79,24 @@ public static class MeitouUiLuaShim
 
             string fullId = $"meitou:{kind}:{id}";
             string caption = string.IsNullOrEmpty(secondary) ? primary : $"{primary}: {secondary}";
-            if (cb.Type == DataType.Function)
+            int row = hud.TakeRow(ownerKey, fullId, MaxWidgetsPerMod);
+            if (row < 0) return DynValue.False;
+
+            bool button = cb.Type == DataType.Function;
+            double x = (Margin + row / RowsPerColumn * ColumnWidth) / ScreenWidth;
+            double y = (Margin + row % RowsPerColumn * RowHeight) / ScreenHeight;
+            bool shown = button
+                ? hud.SetButton(ownerKey, fullId, x, y, 180 / ScreenWidth, 24 / ScreenHeight, caption, TextColour)
+                : hud.SetText(ownerKey, fullId, x, y, 220 / ScreenWidth, 20 / ScreenHeight, caption, TextColour, align: "Left VCenter");
+            if (!shown)
             {
-                callbacks[fullId] = cb;
-                hud.SetButton(ownerKey, fullId, 16, 16 + count * 28, 180, 24, caption, "0.85 0.81 0.72");
-            }
-            else
-            {
-                hud.SetText(ownerKey, fullId, 16, 16 + count * 22, 220, 20, caption, "0.85 0.81 0.72");
+                hud.Remove(ownerKey, fullId);
+                callbacks.Remove(fullId);
+                return DynValue.False;
             }
 
-            count++;
+            if (button) callbacks[fullId] = cb;
+            else callbacks.Remove(fullId);
             return DynValue.True;
         });
 

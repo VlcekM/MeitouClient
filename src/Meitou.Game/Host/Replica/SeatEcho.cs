@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Data.Characters;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
@@ -75,7 +76,8 @@ sealed class SeatEcho
         or SetMachinePower
         or SetStoragePriority
         or SetStorageShopStock
-        or SetSlotHidden;
+        or SetSlotHidden
+        or SetHeadgearHair;
 
     /// <summary>
     /// Keeps <paramref name="command"/>, sent just before ping <paramref name="ping"/>, until the server shows it. Relative and toggle commands are
@@ -216,6 +218,11 @@ sealed class SeatEcho
         public Dictionary<CharacterId, Dictionary<string, bool>> HiddenSlots { get; } = [];
 
         /// <summary>
+        /// Echoed headgear hair visibility overrides by character id.
+        /// </summary>
+        public Dictionary<CharacterId, HeadgearHairMode> HeadgearHair { get; } = [];
+
+        /// <summary>
         /// Echoed machine state patches by site id.
         /// </summary>
         public Dictionary<string, MachinePatch> Machines { get; } = [];
@@ -327,8 +334,9 @@ sealed class SeatEcho
             bool hasSpeed = facts.RunSpeed.TryGetValue(c.Id, out var speed) && speed != c.RunSpeed;
             bool hasLow = facts.StayingLow.TryGetValue(c.Id, out var low) && c.Body is { } b && b.StayingLow != low;
             bool hasHidden = facts.HiddenSlots.TryGetValue(c.Id, out var hiddenMap);
+            bool hasHair = facts.HeadgearHair.TryGetValue(c.Id, out var hairMode) && hairMode != c.HeadgearHair;
 
-            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden) continue;
+            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden && !hasHair) continue;
 
             shown ??= [.. snapshot.Characters];
             var copy = c.Copy();
@@ -339,6 +347,7 @@ sealed class SeatEcho
             if (hasSpeed) copy.RunSpeed = speed;
             if (hasLow && copy.Body is { } body) copy.Body = body with { StayingLow = low };
             if (hasHidden) copy.HiddenSlots = ApplyHiddenSlots(copy.HiddenSlots, hiddenMap!);
+            if (hasHair) copy.HeadgearHair = hairMode;
 
             shown[i] = copy;
         }
@@ -556,6 +565,10 @@ sealed class SeatEcho
                 break;
             case SetSlotHidden hidden:
                 ApplySlotHidden(facts, hidden, own);
+                break;
+            case SetHeadgearHair hair:
+                if (own.ContainsKey(hair.Character) && Enum.IsDefined(hair.Mode))
+                    facts.HeadgearHair[hair.Character] = hair.Mode;
                 break;
         }
     }

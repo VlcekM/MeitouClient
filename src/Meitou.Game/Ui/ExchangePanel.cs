@@ -89,6 +89,8 @@ sealed class ExchangePanel(PlayerInterface player)
         if (acceptRow >= 0)
             lines.Add(Button(view.Ready ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Not ready"),
                 view.Ready ? Loc.Tr("Accepted") : Loc.Tr("Accept"), view.Revision + ":" + acceptRow));
+        else lines.Add(new(Loc.Tr("Accept"), Loc.Tr("Leaders only"), PlayerInterface.GreyColour));
+
         if (declineRow >= 0) lines.Add(Button(Loc.Tr("Trade"), Loc.Tr("Decline"), view.Revision + ":" + declineRow));
 
         lines.Add(new("---" + Loc.Tr("Cats") + "---", "", PlayerInterface.GreyColour));
@@ -134,6 +136,11 @@ sealed class ExchangePanel(PlayerInterface player)
                 lines.Add(Button(Loc.Tr("Shop counter"), view.Ready ? Loc.Tr("Shop: Open") : Loc.Tr("Shop: Closed"),
                     view.Revision + ":" + toggleRow));
 
+            int townsfolkRow = FindRow(view, ExchangeRowKind.ShopTownsfolkToggle);
+            if (townsfolkRow >= 0)
+                lines.Add(Button(Loc.Tr("Sell to townsfolk"), view.SellToTownsfolk ? Loc.Tr("Townsfolk: On") : Loc.Tr("Townsfolk: Off"),
+                    view.Revision + ":" + townsfolkRow));
+
             lines.Add(new("---" + Loc.Tr("Price") + ": c." + _price.ToString(CultureInfo.InvariantCulture) + "---", "", PlayerInterface.GreyColour));
             AddSteps(lines, "price");
 
@@ -142,7 +149,7 @@ sealed class ExchangePanel(PlayerInterface player)
             AddSteps(lines, "count");
 
             string qualLabel = ShopQuality.CombinedSelectorLabel(_qualityGrade, _exactQuality);
-            lines.Add(new("---" + Loc.Tr("Buy order quality") + ": " + qualLabel + "---", "", PlayerInterface.GreyColour));
+            lines.Add(new("---" + Loc.Tr("Quality") + ": " + qualLabel + "---", "", PlayerInterface.GreyColour));
             lines.Add(Button(qualLabel, Loc.Tr("Any"), "qual:0"));
             lines.Add(Button("", "‹", "qual:-1"));
             lines.Add(Button("", "›", "qual:1"));
@@ -275,8 +282,8 @@ sealed class ExchangePanel(PlayerInterface player)
             for (int i = 0; i < view.Rows.Count; i++)
             {
                 var row = view.Rows[i];
-                if (row.Kind == ExchangeRowKind.ShopSellPrice && row.Detail.Length > 0)
-                    body.Add(Button(row.Label + " · " + row.Detail, Loc.Tr("Clear"), "zero:" + view.Revision + ":" + i));
+                if (row.Kind == ExchangeRowKind.ShopRemovePrice)
+                    body.Add(Button(row.Label + " · " + row.Detail, row.Button, view.Revision + ":" + i));
             }
 
             for (int i = 0; i < view.Rows.Count; i++)

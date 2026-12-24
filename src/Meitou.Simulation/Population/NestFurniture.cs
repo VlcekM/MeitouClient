@@ -63,9 +63,9 @@ public sealed record NestLayout(List<NestPiece> Pieces, List<NestMesh> Meshes, L
 /// A nest's <c>debris building</c> scatter (docs/game/factions-squads-towns.md "Nest furniture"; the original's <c>TownBase::_nestUpThisSpot</c> and
 /// its building placer <c>FUN_140930120</c>): <c>num centrepoints</c> centres within <c>size radius</c> of the nest, each 190 from the earlier ones
 /// it came within 140 of, and round each centre every entry's count of its BUILDING at v1 to v2 from it, pushed to 25 from a piece of the same entry
-/// within 17, dropped with no navmesh within 60 of the centre's height (the original's nearest-point query, a box of half-size 60) or within 12 of
-/// one, stood on the ground tilted to it up to the BUILDING's <c>max slope</c>. Pure; the rolls are keyed by the nest's place (the original seeds
-/// from its X/Z). The <c>debris</c> and <c>loot spawn</c> lists are in <c>NestDebris.cs</c>.
+/// within 17, moved to the closest dry navmesh within 60 (dropped when there is none, so none stands on the water), dropped within 12 of a piece of
+/// the entry, stood on the ground tilted to it up to the BUILDING's <c>max slope</c>. Pure; the rolls are keyed by the nest's place (the original
+/// seeds from its X/Z). The <c>debris</c> and <c>loot spawn</c> lists are in <c>NestDebris.cs</c>.
 /// </summary>
 public static partial class NestFurniture
 {
@@ -90,10 +90,17 @@ public static partial class NestFurniture
     /// </summary>
     const float PieceGap = 12;
     /// <summary>
-    /// A piece (or a loot item) with no navmesh within this of its centre's height is dropped (the original's nearest-point query, a box of
-    /// half-size 60).
+    /// The half size of the cube the closest navmesh is looked for in (<c>FUN_140930120</c>, <c>FUN_140927600</c>).
     /// </summary>
     const float NavReach = 60;
+    /// <summary>
+    /// The half size of the second cube, for a centre or a loot item with no navmesh in the first (<c>FUN_140927600</c>).
+    /// </summary>
+    const float FarNavReach = 600;
+    /// <summary>
+    /// How far inside the navmesh's boundary the closest point is kept (the extent of the original's query).
+    /// </summary>
+    const float NavClearance = 5;
     /// <summary>
     /// The spread of an entry's count: v0 ± v0 x 0.5.
     /// </summary>
@@ -117,7 +124,7 @@ public static partial class NestFurniture
         var layout = new NestLayout([], [], []);
         Debris(db, nest, new Vector3(at.X, atY, at.Y), new DebrisGround(walk, ray), ref rolls, layout);
         Buildings(db, nest, at, walk, ref rolls, idPrefix, layout.Pieces, ray);
-        Loot(nest, at, walk, ref rolls, layout.Drops);
+        Loot(nest, at, walk, ray is not null, ref rolls, layout.Drops);
         return layout;
     }
 
@@ -128,6 +135,30 @@ public static partial class NestFurniture
         Scatter(db, nest, at, walk, seed, idPrefix, ray, 0);
 
     /// <summary>
+    /// The zones whose navmesh the layout of <paramref name="nest"/> at <paramref name="at"/> may look at: every zone within the farthest a centre,
+    /// a piece or a loot item is rolled, pushed and moved. None for a nest that puts nothing on the navmesh.
+    /// </summary>
+    internal static IEnumerable<ZoneCoordinate> NavZones(TownData nest, Vector2 at)
+    {
+        bool buildings = nest.NumCentrepoints > 0 && nest.DebrisBuilding.Count > 0;
+        if (!buildings && nest.LootSpawn.Count == 0) yield break;
+
+        float reach = nest.SizeRadius + FarNavReach;
+        if (buildings) reach += CentrePush + nest.DebrisBuilding.Max(e => (float)Math.Max(e.V1, e.V2)) + PiecePush + NavReach;
+
+        var lo = WorldLayout.ZoneOf(at.X - reach, at.Y - reach);
+        var hi = WorldLayout.ZoneOf(at.X + reach, at.Y + reach);
+        for (int x = lo.X; x <= hi.X; x++)
+        {
+            for (int y = lo.Y; y <= hi.Y; y++)
+            {
+                var zone = new ZoneCoordinate(x, y);
+                if (zone.IsInsideGrid) yield return zone;
+            }
+        }
+    }
+
+    /// <summary>
     /// Lays out the <c>debris building</c> pieces: <c>num centrepoints</c> centres, and each entry's buildings round each centre.
     /// </summary>
     static void Buildings(GameDatabase db, TownData nest, Vector2 at, IWalkability walk, ref RandomStream rolls, string idPrefix,
@@ -135,21 +166,17 @@ public static partial class NestFurniture
     {
         if (nest.NumCentrepoints <= 0 || nest.DebrisBuilding.Count == 0) return;
 
-        var centres = new List<Vector2>();
+        var centres = new List<Vector3>();
         float nestY = walk.GroundHeight(at.X, at.Y);
         for (int c = 0; c < nest.NumCentrepoints; c++)
         {
-            var centre = Snapped(walk, at + Direction(ref rolls) * Between(ref rolls, 0, nest.SizeRadius));
-            centre = Spaced(centre, centres, CentreSpacing, CentrePush);
+            var p = at + Direction(ref rolls) * Between(ref rolls, 0, nest.SizeRadius);
+            var centre = Spaced(Centre(walk, new Vector3(p.X, nestY, p.Y), ray is not null), centres, CentreSpacing, CentrePush);
             centres.Add(centre);
-            float centreY = walk.GroundHeight(centre.X, centre.Y, nestY);
             foreach (var entry in nest.DebrisBuilding)
             {
                 if (db.Find(entry.Id) is { } record)
-                {
-                    var start = new Vector3(centre.X, centreY, centre.Y);
-                    Place(record, start, entry, Count(ref rolls, entry.V0), walk, ref rolls, idPrefix, pieces, ray);
-                }
+                    Place(record, centre, entry, Count(ref rolls, entry.V0), walk, ref rolls, idPrefix, pieces, ray);
             }
         }
     }
@@ -168,34 +195,49 @@ public static partial class NestFurniture
         List<NestPiece> pieces,
         PlacementRay? ray)
     {
-        var batch = new List<Vector2>();
+        var batch = new List<Vector3>();
         float maxSlope = record.GetFloat("max slope");
         for (int i = 0; i < count; i++)
         {
-            var p = Spaced(new Vector2(centre.X, centre.Z) + Direction(ref rolls) * Between(ref rolls, entry.V1, entry.V2), batch, PieceSpacing,
-                PiecePush);
+            var offset = Direction(ref rolls) * Between(ref rolls, entry.V1, entry.V2);
+            var p = Spaced(centre + new Vector3(offset.X, 0, offset.Y), batch, PieceSpacing, PiecePush);
             float yaw = rolls.NextFloat() * MathF.Tau;
-            if (!walk.TryStand(p.X, p.Y, centre.Y, out float y) || MathF.Abs(y - centre.Y) > NavReach) continue;
+            if (Footing(walk, p) is not { } spot) continue;
 
-            if (batch.Exists(b => Vector2.DistanceSquared(b, p) < PieceGap * PieceGap)) continue;
+            if (batch.Exists(b => FlatDistanceSquared(b, spot) < PieceGap * PieceGap)) continue;
 
-            batch.Add(p);
-            pieces.Add(Piece($"{idPrefix}{pieces.Count}", record, new Vector3(p.X, y, p.Y), yaw, maxSlope, walk, pieces, ray));
+            var piece = Piece($"{idPrefix}{pieces.Count}", record, spot, yaw, maxSlope, walk, pieces, ray);
+            batch.Add(piece.Position);
+            pieces.Add(piece);
         }
+    }
+
+    /// <summary>
+    /// Where a piece rolled at <paramref name="p"/> goes (<c>FUN_140930120</c>, <b>Verified</b>): the closest navmesh within <see cref="NavReach"/>,
+    /// the water's and the doors' left out; null when there is none and the piece is dropped. A stand-in that knows no faces keeps the point where
+    /// it can be stood on (engine choice).
+    /// </summary>
+    static Vector3? Footing(IWalkability walk, Vector3 p)
+    {
+        if (RefitSnap.TrySnap(walk, p, NavReach, NavClearance, out var snapped)) return snapped;
+
+        return walk.TryStand(p.X, p.Z, p.Y, out float y) && MathF.Abs(y - p.Y) <= NavReach ? p with { Y = y } : null;
     }
 
     /// <summary>
     /// A piece at <paramref name="position"/>. With a placement <paramref name="ray"/> (given the <paramref name="earlier"/> pieces) it stands where
     /// the ray meets first, tilted to that surface: a building (on the home when it is the home) or the terrain. The navmesh only keeps or drops
     /// it (<see cref="Place"/>): its stand height may be a surface beside the spot (#1005: a Hub ruin's plinth 16 over the ground at its foot).
-    /// With none it stands on the navmesh, tilted to it.
+    /// With none it stands on the navmesh, tilted to it; where that reaches out over the water at a shore, on the terrain under it (#3510), which the
+    /// original's ray meets everywhere.
     /// </summary>
     static NestPiece Piece(string id, GameRecord record, Vector3 position, float yaw, float maxSlope, IWalkability walk,
         IReadOnlyList<NestPiece> earlier, PlacementRay? ray)
     {
-        if (ray is null) return new NestPiece(id, record.StringId, position, Tilt(GroundNormal(walk, position), yaw, maxSlope));
+        if (ray is null && !Navigation.NavSurfaceFaces.IsShore(walk, position))
+            return new NestPiece(id, record.StringId, position, Tilt(GroundNormal(walk, position), yaw, maxSlope));
 
-        if (ray(new Vector2(position.X, position.Z), earlier) is not { } first)
+        if (ray?.Invoke(new Vector2(position.X, position.Z), earlier) is not { } first)
         {
             var onTerrain = position with { Y = walk.TerrainHeight(position.X, position.Z) };
             return new NestPiece(id, record.StringId, onTerrain, Tilt(TerrainNormal(walk, onTerrain), yaw, maxSlope));
@@ -210,10 +252,39 @@ public static partial class NestFurniture
     }
 
     /// <summary>
-    /// A centre snapped to the navmesh (<c>FUN_140927600</c>): the closest walkable point within <see cref="NavReach"/> (engine choice: the reach of
-    /// the original's snap is Unknown), else the point as it is.
+    /// A centre rolled at <paramref name="p"/> (at the nest's height), placed as the original does (<see cref="TryNavSpot"/>,
+    /// <see cref="SpotHeight"/>). A stand-in that knows no faces gives the closest walkable point within <see cref="NavReach"/> (engine choice).
     /// </summary>
-    static Vector2 Snapped(IWalkability walk, Vector2 p) => WalkableSpots.Closest(walk, p, NavReach, out var spot) ? spot : p;
+    static Vector3 Centre(IWalkability walk, Vector3 p, bool home)
+    {
+        if (!TryNavSpot(walk, p, out var spot) && WalkableSpots.Closest(walk, new Vector2(p.X, p.Z), NavReach, out var near))
+            spot = new Vector3(near.X, p.Y, near.Y);
+
+        return spot with { Y = SpotHeight(walk, spot, p.Y, home) };
+    }
+
+    /// <summary>
+    /// The place of a centre or a loot item rolled at <paramref name="p"/> (<c>FUN_140927600</c>, <b>Verified</b>): the point itself when any
+    /// navmesh lies over it, the water's too; else the closest dry navmesh within <see cref="NavReach"/>, else within <see cref="FarNavReach"/>,
+    /// else the point. False when the walkability knows no faces there.
+    /// </summary>
+    static bool TryNavSpot(IWalkability walk, Vector3 p, out Vector3 spot)
+    {
+        spot = p;
+        if (Navigation.NavSurfaceFaces.LiesUnder(walk, p)) return true;
+        if (!RefitSnap.TrySnap(walk, p, NavReach, NavClearance, out var snapped)) return false;
+        if (snapped is null) RefitSnap.TrySnap(walk, p, FarNavReach, NavClearance, out snapped);
+
+        spot = snapped ?? p;
+        return true;
+    }
+
+    /// <summary>
+    /// The height of a centre or a loot item: the terrain's for a nest of no home (<c>FUN_140927600</c>, <b>Verified</b>; under the water its bed).
+    /// A home's nest takes the surface nearest the nest's height (engine choice: the original takes the first hit of a ray from 1000 over the spot).
+    /// </summary>
+    static float SpotHeight(IWalkability walk, Vector3 spot, float nestY, bool home) =>
+        home ? walk.GroundHeight(spot.X, spot.Z, nestY) : walk.TerrainHeight(spot.X, spot.Z);
 
     /// <summary>
     /// The original's count: v0 0 is one piece on a coin flip, 1 is one, more is v0 plus an int in [-v0/2, v0/2].
@@ -230,21 +301,26 @@ public static partial class NestFurniture
     }
 
     /// <summary>
-    /// A point within <paramref name="spacing"/> of an earlier one is moved to <paramref name="push"/> from it, along the line between them, each
-    /// in turn.
+    /// A point within <paramref name="spacing"/> (X/Z) of an earlier one is moved to <paramref name="push"/> from it, along the line between them, at
+    /// the earlier one's height, each in turn.
     /// </summary>
-    static Vector2 Spaced(Vector2 p, List<Vector2> earlier, float spacing, float push)
+    static Vector3 Spaced(Vector3 p, List<Vector3> earlier, float spacing, float push)
     {
         foreach (var e in earlier)
         {
-            var d = p - e;
-            if (d.LengthSquared() >= spacing * spacing) continue;
+            if (FlatDistanceSquared(p, e) >= spacing * spacing) continue;
 
-            p = e + (d.LengthSquared() > 1e-6f ? Vector2.Normalize(d) : Vector2.UnitX) * push;
+            var d = new Vector3(p.X - e.X, 0, p.Z - e.Z);
+            p = e + (d.LengthSquared() > 1e-6f ? Vector3.Normalize(d) : Vector3.UnitX) * push;
         }
 
         return p;
     }
+
+    /// <summary>
+    /// The squared distance between two points on X/Z.
+    /// </summary>
+    static float FlatDistanceSquared(Vector3 a, Vector3 b) => Vector2.DistanceSquared(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
 
     /// <summary>
     /// The original's direction: X and Z each uniform in [-1, 1], normalised.

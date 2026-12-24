@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Meitou.Data.World;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
@@ -68,9 +69,16 @@ public struct GeometryRecord
     /// <summary>
     /// Bit 0: an object lit as an interior (<c>WorldObjectRenderer.RayInterior</c>): a ray's hit on it takes the probes' light in full, none of the
     /// sky's. Bit 1: the floor view hides it (<c>WorldObjectRenderer.RayHidden</c>): the radiance cache's and the traced sun's rays may
-    /// pass it. Bits 8 to 15: how much of a caster not wholly shown the sun's rays take (<see cref="Fade"/>; 0: all of it).
+    /// pass it. Bit 2 (<see cref="MapFeature"/>): an interior mask cuts it. Bits 8 to 15: how much of a caster not wholly shown the sun's rays
+    /// take (<see cref="Fade"/>; 0: all of it).
     /// </summary>
     public uint Interior;
+
+    /// <summary>
+    /// <see cref="Interior"/>'s bit for a map feature: like the rocks and plants (told by their <see cref="Kind"/>) it is not drawn inside a
+    /// building's interior mask, so a lamp's rays pass it there (<see cref="LampTiles"/>).
+    /// </summary>
+    public const uint MapFeature = 4;
 
     /// <summary>
     /// <see cref="Interior"/>'s bits for a caster shown by <paramref name="weight"/> (0 to 1): none when whole, else 1 to 254 of 255 in bits 8 to 15.
@@ -1237,12 +1245,13 @@ internal sealed unsafe class GiScene : IDisposable
         // A caster not wholly shown (fading in, or at its range's edge) reports candidates too: the sun's ray takes its share (GeometryRecord.Fade).
         uint fade = Casters ? GeometryRecord.Fade(objects.RayWeight(inst, _eye)) : 0;
         bool cut = fade != 0;
+        uint feature = inst.Placed.Kind == PlacedKind.MapFeature ? GeometryRecord.MapFeature : 0;
         for (int k = 0; k < entry.Records.Length; k++)
         {
             var record = entry.Records[k];
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
-            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (hidden ? 2u : 0u) | fade;
+            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (hidden ? 2u : 0u) | feature | fade;
             (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);

@@ -50,7 +50,10 @@ internal sealed class MeitouMyGuiScreens
         || screenId == DevTools.DebugItemsLayout.Screen
         || screenId == DevTools.DebugSpawnLayout.Screen
         || screenId == DevTools.DebugResearchLayout.Screen
-        || screenId == Editor.LevelTransformWindow.Screen;
+        || screenId == Editor.LevelTransformWindow.Screen
+        || screenId == Editor.LevelRecordWindow.Screen
+        || screenId == Editor.LevelFogWindow.Screen
+        || screenId == Editor.LevelLayoutWindow.Screen;
 
     /// <summary>
     /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by
@@ -559,7 +562,7 @@ internal sealed class MeitouMyGuiScreens
             float step = lineH + 1f;
             bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
             int[][]? map = focused && lines.Count > 0 ? UiPainter.MapLineIndices(plain, lines) : null;
-            float drawY = c.Bounds.Y + padY - WrappedEditScroll(c, plain, map, lines.Count, innerH, step);
+            float drawY = c.Bounds.Y + padY - MeitouControlPainter.WrappedEditScroll(c, plain, map, lines.Count, innerH, step);
             var wrappedOrigin = new Vector2(c.Bounds.X + padX, drawY);
 
             canvas.Renderer.PushClip(c.Bounds);
@@ -577,45 +580,6 @@ internal sealed class MeitouMyGuiScreens
         _painter.PaintEditCaret(canvas.Renderer, c, plain, c.Bounds, origin, px, lineH, colour);
         canvas.Renderer.DrawText(plain, origin.X, origin.Y, px, colour);
         canvas.Renderer.PopClip();
-    }
-
-    /// <summary>
-    /// Reads the non-negative <c>TextScroll</c> property from <paramref name="c"/> when present.
-    /// </summary>
-    static bool TryReadTextScroll(UiControl c, out float scroll)
-    {
-        if (c.Properties.TryGetValue("TextScroll", out string? scrollText)
-            && float.TryParse(scrollText, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed))
-        {
-            scroll = MathF.Max(0f, parsed);
-            return true;
-        }
-
-        scroll = 0f;
-        return false;
-    }
-
-    /// <summary>
-    /// Vertical scroll for a wrapped edit box of <paramref name="lineCount"/> lines: its bar's position (<c>TextScroll</c> of <c>TextScrollMax</c>, by
-    /// its share of this text's own range, whose line step differs from the measured one) moved to the caret line while the box follows it
-    /// (<see cref="MyGuiPresentation.FollowCaretProperty"/>); without a bar enough to keep the caret line in view when focused.
-    /// </summary>
-    static float WrappedEditScroll(UiControl c, string plain, int[][]? map, int lineCount, float innerH, float step)
-    {
-        bool barred = TryReadTextScroll(c, out float scroll);
-        if (barred && float.TryParse(c.Properties.GetValueOrDefault("TextScrollMax"), NumberStyles.Float, CultureInfo.InvariantCulture, out float max)
-            && max > 0f)
-        {
-            scroll = scroll / max * MathF.Max(0f, lineCount * step - innerH);
-        }
-
-        if (map is null || barred && c.Properties.GetValueOrDefault(MyGuiPresentation.FollowCaretProperty) != "true") return scroll;
-
-        int caret = int.TryParse(c.Properties.GetValueOrDefault("CaretIndex"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)
-            ? Math.Clamp(v, 0, plain.Length)
-            : plain.Length;
-        var (caretLine, _) = UiPainter.IndexToLineCol(map, caret);
-        return MyGuiPresentation.KeepInView(scroll, caretLine * step, step, innerH);
     }
 
     /// <summary>
@@ -729,11 +693,6 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// How far wrapped non-edit text is scrolled up: the control's <c>TextScroll</c>, else 0.
-    /// </summary>
-    static float WrappedTextScroll(UiControl c) => TryReadTextScroll(c, out float scroll) ? scroll : 0f;
-
-    /// <summary>
     /// Draws aligned single-line or wrapped text from a <see cref="UiControl"/>.
     /// </summary>
     static void DrawControlText(KitCanvas canvas, UiControl c, bool onPaper, float s)
@@ -748,7 +707,7 @@ internal sealed class MeitouMyGuiScreens
         if (IsWrapped(c, plain))
         {
             float innerW = MathF.Max(16f, c.Bounds.Width - padX * 2f);
-            float drawY = c.Bounds.Y + padY - WrappedTextScroll(c);
+            float drawY = c.Bounds.Y + padY - MeitouControlPainter.TextScroll(c);
 
             canvas.Renderer.PushClip(c.Bounds);
             canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, drawY, innerW, px, col);

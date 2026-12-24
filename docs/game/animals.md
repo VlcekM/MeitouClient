@@ -44,6 +44,10 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
   `CharacterGenerator.ChooseAnimalRace` rolls an animal's race per spawn seed (ignoring squad-template `race override`), `CharacterAppearance.AnimalRaceId`
   gives the default race when no seed is present, `GeneratedAppearances` shares one look per animal record, rolled race and worn bag, and
   `SaveCapture` / `SavedCharacters` save and restore the chosen race. A failed look is logged once (`warning   no appearance for ...`).
+- A mod that holds a full copy of another mod's race with `body texture male` empty takes the texture away when it loads later: an empty value
+  overwrites as any other does. The original's `AppearanceManager::setupData` (`FUN_14007d480`) then sets no texture on the clone of the
+  `Creature` material, whose diffuse unit names none itself, so the shader reads an empty slot (read, not run). Meitou draws such a body plain white
+  and logs the race once with the mods that define or change it (`warning   race '...' has no body texture (from, in load order: ...)`).
 - **Observed** with `meitou-tools record Garru` and the Vulkan sleigh. Animal `42201-rebirth.mod` uses race
   `3998-gamedata.base` and `data/animal/meshes/pack_beast.mesh`. The rig plays `idle1` and `run` directly.
 - The `race` is an ordinary RACE record (Beak Thing, Bonedog, Garru, Bull, Goat, Leviathan, Spider, Crab...), with
@@ -213,7 +217,9 @@ decompile), so a grown animal's run slows and starts at a higher speed with its 
   and stock right-clicked while a trade shows the dog's window is refused the same way and stays in stock, nothing paid (**Observed**, original). Meitou: `InventoryCommands.MainClosed`, drawn disabled; drops, right-click moves and pick-ups skip it (but for
   food it fetches to eat: [Eating](character-stats.md#eating)), and gives, trade buys and a held item's return past its old cell put grid items into the
   worn bag only (`Inventory.Add` with the main grid shut; the return into the bag is **Observed** in the original,
-  [holding an item](ui-screens.md#6-inventory-trade-dialogue-build)); what is in it can still be taken out.
+  [holding an item](ui-screens.md#6-inventory-trade-dialogue-build)), as do a take from a machine and a take-all (#3633). What is in it can still be taken out: while
+  it holds anything but death items the window shows the grid, disabled, without them (an engine choice; the original's window leaves it out
+  whatever it holds).
 - The worn bag is drawn on the animal: Garru Backpack's `pack_beast_luggage.mesh` and rebirth.mod's Bull Backpack `bull_bags.mesh` are skinned to skeletons
   whose bone handles and names match `pack_beast.skeleton` and `bull.skeleton` (**Verified**, 44 and 37 bones compared), so they share the body's skeleton
   as a person's clothing does; the material is the CONTAINER's `material` (gar backpack). Meitou: `CharacterAppearance.BuildAnimal` with the bag in

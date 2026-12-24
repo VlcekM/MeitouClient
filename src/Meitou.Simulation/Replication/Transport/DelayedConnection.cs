@@ -49,6 +49,11 @@ public sealed class DelayedConnection : IConnection
     public string Remote => _inner.Remote;
 
     /// <summary>
+    /// Transport whose packet counters the diagnostics read.
+    /// </summary>
+    internal IConnection Inner => _inner;
+
+    /// <summary>
     /// Open while the inner link is, and while delayed messages are still to be taken from it.
     /// </summary>
     public bool IsOpen => _inner.IsOpen || Volatile.Read(ref _heldReceived) > 0;

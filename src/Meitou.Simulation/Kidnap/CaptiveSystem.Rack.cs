@@ -42,7 +42,7 @@ public sealed partial class CaptiveSystem
     void StepRack(World world, Fixture rack, float dt)
     {
         var table = world.Characters;
-        var machine = world.Machines.Find(rack.Id);
+        var machine = world.Machines.Find(rack.Id) ?? world.Machines.Find(rack.TownWorkSite);
         if (!table.TryResolveNext(rack.Occupant, out int c) || table.Cold(c) is not { Medical: not null, Race: not null } cc || cc.InWhat != rack.Id)
         {
             (rack.RackTimer, rack.RackBusy) = (0, false);

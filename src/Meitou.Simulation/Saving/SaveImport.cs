@@ -311,6 +311,12 @@ public static class SaveImport
             record.Bools[$"usedUniquesPlayer{k}"] = table[k].Player;
             table[k].Handle.Write(record, $"usedUniques{k}handle");
         }
+
+        if ((options & ImportOptions.DeadNpcs) == 0)
+        {
+            foreach (string key in record.Ints.Keys.Where(k => k.StartsWith(UniqueCharacters.RespawnsKey, StringComparison.Ordinal)).ToList())
+                record.Ints.Remove(key);
+        }
     }
 
     #endregion

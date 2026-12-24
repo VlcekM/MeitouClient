@@ -324,6 +324,9 @@ Deformed hair buffers are cached in `CharacterContent._fittedHairMeshes` by `(ha
 Visual only: the simulation never reads it. `CharacterRenderer.Repose` runs it (`CharacterIk`, `CharacterIkRig`, `IkGround`) between
 `PoseScratch.PoseDerived` and `PoseScratch.WriteSkin`, so gear, weapons, lamps, carried bodies, gear sway, shadows and trails follow the adjusted pose.
 An instance gets it only when its producer asks (`CharacterInstance.Ik`, default off): the world's characters (`CharacterFeed`) and the title's fighters.
+One playing a sitting clip of the chair and throne functionalities gets none, in the world as in the editor's bar and on the title: the seat holds the
+body, whatever ground is found under its feet (**Observed**: over the step in front of Stack's throne the feet found ground 3.2 lower and High
+Inquisitor Seta sat 1.9 inside it, #3511). The pose for resting on the ground (`sitting idle`, which pillows use too) and a clip a code mod sets keep it.
 
 - **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
   `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4

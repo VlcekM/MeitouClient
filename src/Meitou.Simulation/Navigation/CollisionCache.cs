@@ -31,6 +31,11 @@ internal sealed class PreparedShape(CollisionShapeKind kind, Vector3[] vertices,
     /// True for boxes, capsule prisms and convex hulls (a closed convex solid: the navmesh can cut a prism around it).
     /// </summary>
     public bool IsConvex { get; } = isConvex;
+
+    /// <summary>
+    /// A triangle mesh in which every connected shell encloses a volume and has been turned outward.
+    /// </summary>
+    public bool IsClosedMesh { get; init; }
 }
 
 /// <summary>
@@ -135,9 +140,9 @@ internal sealed class CollisionCache(GameInstall install)
             var world = v.Select(CollisionTriangulator.ToWorldAxes).ToArray();
             var indices = i.ToArray();
             bool convex = s.Kind is CollisionShapeKind.Box or CollisionShapeKind.Capsule or CollisionShapeKind.Convex;
-            if (s.Kind == CollisionShapeKind.TriangleMesh) FixClosedWinding(world, indices);
+            bool closedMesh = s.Kind == CollisionShapeKind.TriangleMesh && FixClosedWinding(world, indices) != Winding.Open;
 
-            shapes.Add(new PreparedShape(s.Kind, world, indices, convex));
+            shapes.Add(new PreparedShape(s.Kind, world, indices, convex) { IsClosedMesh = closedMesh });
         }
 
         return new PreparedCollision([.. shapes], Data.World.DoorFrame.Of(file));
@@ -149,50 +154,113 @@ internal sealed class CollisionCache(GameInstall install)
     internal enum Winding
     {
         /// <summary>
-        /// The mesh has an edge without its reverse; kept as stored.
+        /// The mesh has an open or degenerate component; kept as stored.
         /// </summary>
         Open,
         /// <summary>
-        /// A closed mesh with outward faces (signed volume not negative); kept.
+        /// All shells enclose positive signed volume; kept.
         /// </summary>
         Outward,
         /// <summary>
-        /// A closed mesh that was inside out; its triangles were flipped.
+        /// One or more closed shells were inside out and have been flipped.
         /// </summary>
         Flipped
     }
 
     /// <summary>
-    /// A closed triangle mesh (every edge has its reverse) with negative signed volume is inside out: flip it so that its faces point outward. An
-    /// open mesh is kept as stored. Our own rule (docs/formats/collision.md, "Findings").
+    /// Turn closed shells outward. A two-sided sheet has paired edges too, and a separate rock can give the whole mesh positive volume.
+    /// Check each shell before changing any faces (docs/game/pathfinding.md, "Foliage meshes").
     /// </summary>
     internal static Winding FixClosedWinding(Vector3[] v, int[] idx)
     {
-        var edges = new Dictionary<(int, int), int>();
+        if (idx.Length == 0) return Winding.Open;
+
+        var edges = new Dictionary<(int, int), int>(idx.Length);
         for (int t = 0; t < idx.Length; t += 3)
         {
             for (int k = 0; k < 3; k++)
             {
-                var e = (idx[t + k], idx[t + (k + 1) % 3]);
-                edges[e] = edges.GetValueOrDefault(e) + 1;
+                var (a, b) = Edge(idx, t, k);
+                if (a == b || !edges.TryAdd((a, b), t)) return Winding.Open;
             }
         }
 
-        foreach (var (a, b) in edges.Keys)
+        var seen = new bool[idx.Length / 3];
+        var shell = new List<int>();
+        var flip = new List<int>();
+        for (int t = 0; t < idx.Length; t += 3)
         {
-            if (!edges.ContainsKey((b, a)))
-                return Winding.Open; // open mesh: keep as stored
+            if (seen[t / 3]) continue;
+            if (!CollectShell(t, idx, edges, seen, shell)) return Winding.Open;
+
+            double volume = SignedVolume(v, idx, shell);
+            if (volume == 0) return Winding.Open;
+            if (volume < 0) flip.AddRange(shell);
         }
 
-        float volume = 0;
-        for (int t = 0; t < idx.Length; t += 3)
-            volume += Vector3.Dot(v[idx[t]], Vector3.Cross(v[idx[t + 1]], v[idx[t + 2]]));
+        if (flip.Count == 0) return Winding.Outward;
 
-        if (volume >= 0) return Winding.Outward;
-
-        for (int t = 0; t < idx.Length; t += 3)
+        foreach (int t in flip)
             (idx[t + 1], idx[t + 2]) = (idx[t + 2], idx[t + 1]);
 
         return Winding.Flipped;
+    }
+
+    /// <summary>
+    /// The directed edge starting at corner <paramref name="k"/> of the triangle at index offset <paramref name="t"/>.
+    /// </summary>
+    static (int, int) Edge(int[] idx, int t, int k) => (idx[t + k], idx[t + (k + 1) % 3]);
+
+    /// <summary>
+    /// Follow each edge to the face with its reverse. A missing neighbour leaves the shell open.
+    /// </summary>
+    static bool CollectShell(int start, int[] idx, Dictionary<(int, int), int> edges, bool[] seen, List<int> shell)
+    {
+        shell.Clear();
+        shell.Add(start);
+        seen[start / 3] = true;
+
+        for (int i = 0; i < shell.Count; i++)
+        {
+            int t = shell[i];
+            for (int k = 0; k < 3; k++)
+            {
+                var (a, b) = Edge(idx, t, k);
+                if (!edges.TryGetValue((b, a), out int other)) return false;
+                if (seen[other / 3]) continue;
+
+                seen[other / 3] = true;
+                shell.Add(other);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Six times the shell's signed volume about one of its vertices, in double to keep distant meshes stable. Treat roundoff relative to the
+    /// products of the three vector lengths as zero, so the cutoff scales with the mesh.
+    /// </summary>
+    static double SignedVolume(Vector3[] v, int[] idx, List<int> shell)
+    {
+        const double relativeTolerance = 1e-12;
+        static Vector3d Offset(Vector3 p, Vector3 origin) => new((double)p.X - origin.X, (double)p.Y - origin.Y, (double)p.Z - origin.Z);
+
+        var origin = v[idx[shell[0]]];
+        double volume = 0, scale = 0;
+        foreach (int t in shell)
+        {
+            var a = v[idx[t]];
+            var p = Offset(a, origin);
+            var ab = Offset(v[idx[t + 1]], a);
+            var ac = Offset(v[idx[t + 2]], a);
+            var normal = Vector3d.Cross(ab, ac);
+            if (normal == default) return 0;
+
+            volume += Vector3d.Dot(p, normal);
+            scale += Math.Sqrt(Vector3d.Dot(p, p) * Vector3d.Dot(ab, ab) * Vector3d.Dot(ac, ac));
+        }
+
+        return double.IsFinite(volume) && Math.Abs(volume) > relativeTolerance * scale ? volume : 0;
     }
 }

@@ -180,7 +180,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             _unloadedMeshes.Add(gpu);
             RemoveBatches(gpu);
         };
-        _streamer = new ObjectStreamer(objects, _meshes);
+        _streamer = new ObjectStreamer(objects, _meshes) { Removed = _loadingBuildings.Removed };
         Doors = new DoorPoses(this);
         Joints = new JointPoses(Rotors);
         Farms = new FarmPlants(_streamer);
@@ -641,6 +641,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public void SetCleared(BuildingPlacement placement, bool on)
     {
         if (_objects.SetCleared(placement.Key, on)) _streamer.Reload([placement.Zone]);
+    }
+
+    /// <summary>
+    /// The map features of a zone changed (the level editor): the zone is laid out again.
+    /// </summary>
+    public void FeaturesChanged(ZoneCoordinate zone)
+    {
+        _objects.InvalidateFeatures(zone);
+        _streamer.Reload([zone]);
     }
 
     /// <summary>
@@ -1921,6 +1930,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// own ground while <see cref="KeepHeldGround"/>.
     /// </summary>
     internal bool CutsItsGround(InteriorVolume v) => v.MaskMeshes.Count > 0 && !(KeepHeldGround && v.MaskHoldsGround);
+
+    /// <summary>
+    /// The room round a lamp at <paramref name="p"/> (<paramref name="known"/>, the room it belongs to, else the one it stands in) whose mask cuts
+    /// rocks, plants and ground out of the picture: they must not shadow the lamp there (docs/render-lights.md "Lamp tiles"). Null for none.
+    /// </summary>
+    internal InteriorVolume? CutRoomAt(Vector3 p, InteriorVolume? known) =>
+        (known ?? InteriorAt(p)) is { } room && CutsItsGround(room) ? room : null;
 
     /// <summary>
     /// Whether building <paramref name="placementId"/> is still fading in (<see cref="AppearWeight"/>): its mask does not cut the ground yet, which

@@ -1209,18 +1209,44 @@ static class LampShadowShaders
         layout(set = 0, binding = 2, std140) uniform Jobs
         {
             vec4 uHeader;       // x: the jobs
-            vec4 uJob[80 * 4];  // position (relative to the scene's origin) and reach; axis and cos of the outer half angle; tile x, y, side, sphere; emitter, first workgroup, workgroups per row, what a ray leaves out at its start
+            // Position (relative to the scene's origin) and reach; axis and cos of the outer half angle; tile x, y, side, sphere; emitter, first
+            // workgroup, workgroups per row, what a ray leaves out at its start; its room's first edge, edges (0: no room), lowest and highest.
+            vec4 uJob[80 * 5];
+            vec4 uRoomEdge[512];    // the rooms' footprint edges: inward normal in x and z, offset (inside where dot(n, p.xz) >= z)
         };
         layout(set = 0, binding = 3, r16) uniform writeonly image2D uAtlas;
         {{LampShaders.TileMapping}}
         {{GiShaders.HitBuffers}}
         {{TracedSunShaders.CasterCutout}}
 
-        // What stands on the ground: the nearest kept surface.
-        float objectHit(vec3 from, vec3 dir, float near, float reach, uint emitter)
+        // How far a ray from the lamp stays in the lamp's room; 0 without a room, or for a lamp outside it. The room is convex, so all the ray
+        // meets nearer is in it: the interior mask cuts rocks, plants and ground there, and what is not drawn casts no shadow.
+        float roomExit(vec3 from, vec3 dir, vec4 room)
+        {
+            if (room.y < 0.5 || from.y < room.z || from.y > room.w) return 0.0;
+            float t = abs(dir.y) < 1e-6 ? 1e9 : ((dir.y > 0.0 ? room.w : room.z) - from.y) / dir.y;
+            for (int i = int(room.x); i < int(room.x + room.y); i++)
+            {
+                float within = dot(uRoomEdge[i].xy, from.xz) - uRoomEdge[i].z, towards = dot(uRoomEdge[i].xy, dir.xz);
+                if (within < 0.0) return 0.0;
+                if (towards < -1e-6) t = min(t, -within / towards);
+            }
+            return t;
+        }
+
+        // What an interior mask cuts: rocks, plants and map features (interior bit 2).
+        bool maskCuts(int record)
+        {
+            uint kind = geometries[record].kind;
+            return kind == {{GeometryRecord.Terrain}}u || kind == {{GeometryRecord.Foliage}}u
+                || (geometries[record].interior & {{GeometryRecord.MapFeature}}u) != 0u;
+        }
+
+        // What stands on the ground: the nearest kept surface. Nearer than cut (roomExit) what the room's mask cuts is passed.
+        float objectHit(vec3 from, vec3 dir, float near, float reach, uint emitter, float cut)
         {
             uint flags = gl_RayFlagsCullBackFacingTrianglesEXT;
-            if (emitter != 0u) flags |= gl_RayFlagsNoOpaqueEXT;
+            if (emitter != 0u || cut > 0.0) flags |= gl_RayFlagsNoOpaqueEXT;
             rayQueryEXT q;
             rayQueryInitializeEXT(q, uScene, flags, {{TracedSunShaders.LampTileObjects}}, from, near, dir, reach);
             while (rayQueryProceedEXT(q))
@@ -1228,6 +1254,7 @@ static class LampShadowShaders
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false);
                 // Parts hidden by the floor view (interior bit 1: upper-floor beams, cut-away roofs/shells) must not cast shadows onto drawn surfaces.
                 if ((geometries[record].interior & 2u) != 0u) continue;
+                if (rayQueryGetIntersectionTEXT(q, false) < cut && maskCuts(record)) continue;
                 if ((emitter == 0u || geometries[record].emitter != emitter) && casterKept(record,
                     rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false), 2.0))
                     rayQueryConfirmIntersectionEXT(q);
@@ -1252,9 +1279,9 @@ static class LampShadowShaders
             while (low < high)
             {
                 int mid = (low + high + 1) / 2;
-                if (float(group) >= uJob[mid * 4 + 3].y) low = mid; else high = mid - 1;
+                if (float(group) >= uJob[mid * 5 + 3].y) low = mid; else high = mid - 1;
             }
-            vec4 p = uJob[low * 4], axis = uJob[low * 4 + 1], tile = uJob[low * 4 + 2], more = uJob[low * 4 + 3];
+            vec4 p = uJob[low * 5], axis = uJob[low * 5 + 1], tile = uJob[low * 5 + 2], more = uJob[low * 5 + 3];
             uint inGroup = group - uint(more.y), perRow = uint(more.z);
             ivec2 texel = ivec2(int(inGroup % perRow), int(inGroup / perRow)) * 8 + ivec2(gl_LocalInvocationID.xy);
             vec2 uv = (vec2(texel) + 0.5) / tile.z;
@@ -1267,7 +1294,8 @@ static class LampShadowShaders
                 vec2 q = (uv * 2.0 - 1.0) * lampTileTan(axis.w);
                 dir = normalize(axis.xyz + x * q.x + y * q.y);
             }
-            float t = min(objectHit(p.xyz, dir, more.w, p.w, uint(more.x)), groundExit(p.xyz, dir, more.w, p.w));
+            float cut = min(roomExit(p.xyz, dir, uJob[low * 5 + 4]), p.w);
+            float t = min(objectHit(p.xyz, dir, more.w, p.w, uint(more.x), cut), groundExit(p.xyz, dir, max(more.w, cut), p.w));
             imageStore(uAtlas, ivec2(tile.xy) + texel, vec4(clamp(t / p.w, 0.0, 1.0)));
         }
         """;

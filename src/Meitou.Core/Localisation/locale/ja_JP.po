@@ -954,8 +954,8 @@ msgstr "植生がビルボード画像に切り替わる距離。"
 msgid "Distances"
 msgstr "距離"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。低は --low-end と同じです。"
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。「ポンコツ」は --low-end と同じです。"
 
 msgid "Distant towns"
 msgstr "遠くの町"
@@ -1085,6 +1085,9 @@ msgstr "露出"
 
 msgid "Extreme"
 msgstr "エクストリーム"
+
+msgid "Potato"
+msgstr "ポンコツ"
 
 msgid "Eye catchlights"
 msgstr "瞳のキャッチライト"
@@ -1890,6 +1893,9 @@ msgstr "種類"
 msgid "Korean"
 msgstr "韓国語"
 
+msgid "Ukrainian"
+msgstr "ウクライナ語"
+
 msgid "LIMBS"
 msgstr "手足"
 
@@ -2061,8 +2067,8 @@ msgstr "カメラを見る"
 msgid "Loot into backpack"
 msgstr "略奪品をバックパックへ"
 
-msgid "Low holds off: {1}."
-msgstr "低ではオフのまま：{1}。"
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} では Meitou 版をオフのまま：{2}。"
 
 msgid "Low impact"
 msgstr "影響小"
@@ -2070,8 +2076,8 @@ msgstr "影響小"
 msgid "Low power"
 msgstr "電力不足"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "低品質を適用しました：オンに保つまで {1} はオフです。"
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "{1} の品質を適用しました：オンに保つまで Meitou 版の {2} はオフです。"
 
 msgid "Lower is cheaper and softer."
 msgstr "低いほど軽く柔らかくなります。"
@@ -2514,8 +2520,8 @@ msgstr "オブジェクト"
 msgid "Off (flat ambient)"
 msgstr "オフ（平坦な環境光）"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "低品質ではオフ。低でもオンにするには Meitou を選んでください。"
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "「ポンコツ」と「低」の品質ではオフ。オンのままにするには Meitou を選んでください。"
 
 msgid "Offline: saved posts"
 msgstr "オフライン：保存済みの投稿"
@@ -5257,6 +5263,12 @@ msgstr "簡易地形シェーディング"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "性能の低いグラフィック向けに地面を高速化します。1ピクセルあたり1つのバイオームと2つのテクスチャ層のみで、凹凸の詳細はありません。バイオームの境目がくっきりします。"
 
+msgid "Simple shadow filter"
+msgstr "簡易影フィルター"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "性能の低いグラフィック向けに影を高速化します。1ピクセルあたりのサンプル数が12から4に減ります。影の縁はざらつかず滑らかになります。"
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "対象ビルドを読み込み中..."
@@ -5996,8 +6008,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• ウィンドウ 1920×1080、Vulkan、垂直同期・FPS上限オフ、HDRオフ"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 選択した品質ティア（Meitou ルック）、TAA 100% スケール（低: AA なし 83%）、アップスケーラーなし"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 選択した品質ティア（Meitou ルック）、TAA 100% スケール（低: FXAA、ポンコツ: AA なし 75%）、アップスケーラーなし"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -9464,6 +9476,9 @@ msgstr "---連れて行くキャラクター---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "この派閥を離脱し、新しいクランに連れて行くキャラクターを選びます。"
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "このキャラクターは所持品をすべて持ったまま完全に離脱し、NPCになります。自分のキャラクターを連れてこの勢力を離れるには、クランタブの「勢力を離れる」を使ってください。"
+
 msgid "Confirm leave"
 msgstr "離脱を確定"
 
@@ -10236,6 +10251,12 @@ msgstr "プレイヤー: {1}"
 msgid "Hide slot"
 msgstr "スロットを非表示"
 
+msgid "Hide hair"
+msgstr "髪を非表示"
+
+msgid "Show hair"
+msgstr "髪を表示"
+
 msgid "Show slot"
 msgstr "スロットを表示"
 
@@ -10335,8 +10356,8 @@ msgstr "同僚を待っています"
 msgid "Machine volume"
 msgstr "機械の音量"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
-msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸、発電機、風力発電機、バッテリー、加工機、蒸留器、織機、作業台、ランプ（ゲーム：100%）。"
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸、発電機、風力発電機、バッテリー、加工機、蒸留器、織機、作業台、オーブン、ランプ、採掘者（ゲーム：100%）。"
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitouには Vulkan 1.3 対応のグラフィックカードが必要ですが、使えるものが見つかりませんでした。グラフィックカードのドライバーを更新してください。古いカードでは Meitou を実行できない場合があります。log.txt に各グラフィックデバイスと、それが使われなかった理由が記録されています。"
@@ -10463,6 +10484,12 @@ msgstr "{1} · 音声ミュート"
 
 msgid "voice muted"
 msgstr "音声ミュート"
+
+msgid "{1} · mic muted"
+msgstr "{1} · マイクミュート"
+
+msgid "mic muted"
+msgstr "マイクミュート"
 
 msgid "Voice volume"
 msgstr "ボイス音量"
@@ -11457,12 +11484,6 @@ msgstr "お気に入り"
 msgid "Favorite"
 msgstr "お気に入り登録"
 
-msgid "Pin server"
-msgstr "サーバーをピン留め"
-
-msgid "Unpin server"
-msgstr "ピン留めを解除"
-
 msgid "Remove favorite"
 msgstr "お気に入りから削除"
 
@@ -12253,3 +12274,599 @@ msgstr "ハブで最大までズームアウトしてカメラを高速回転"
 
 msgid "Fast orbit"
 msgstr "高速回転"
+
+msgid "Reset population"
+msgstr "住民をリセット"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "自分の部隊も含め、世界中の全員を削除します。町は無人のままになります。続けて遊ぶ場合は先にセーブしてください。\n\n全員を削除しますか？"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "直すところはありませんでした。やった！"
+
+msgid "Snapped {1} buildings."
+msgstr "{1}件の建物を取り付け位置に合わせました。"
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "重複した建物を{1}件削除しました。"
+
+msgid "Fixed {1} building states."
+msgstr "建物の状態を{1}件修正しました。"
+
+msgid "Extra starting towns"
+msgstr "開始地点の町を追加"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "町の名前またはIDをカンマで区切って入力します。空欄の場合は元の開始地点のみになります。"
+
+msgid "Start in {1}"
+msgstr "{1}から開始"
+
+msgid "Terrain Features"
+msgstr "地形オブジェクト"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "MODを保存してもよろしいですか？"
+
+msgid "{1} enabled mods scanned"
+msgstr "有効なMOD {1}件をスキャン済み"
+
+msgid "{1} files"
+msgstr "{1} ファイル"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "レコード競合 {1}件、アセット上書き {2}件、依存関係の問題 {3}件"
+
+msgid "{1} records"
+msgstr "{1} レコード"
+
+msgid "Add category"
+msgstr "カテゴリを追加"
+
+msgid "Add starter categories"
+msgstr "標準カテゴリを追加"
+
+msgid "Affected mods"
+msgstr "影響を受けるMOD"
+
+msgid "All header dependencies are met in load order."
+msgstr "すべてのヘッダー依存関係がロード順で満たされています。"
+
+msgid "Animations"
+msgstr "アニメーション"
+
+msgid "Asset overrides"
+msgstr "アセット上書き"
+
+msgid "Category"
+msgstr "カテゴリ"
+
+msgid "Category '{1}' added."
+msgstr "カテゴリ「{1}」を追加しました。"
+
+msgid "Category '{1}' already exists."
+msgstr "カテゴリ「{1}」は既に存在します。"
+
+msgid "Category name"
+msgstr "カテゴリ名"
+
+msgid "Category options"
+msgstr "カテゴリのオプション"
+
+msgid "Click to pick another random color"
+msgstr "クリックして別のランダムな色を選択"
+
+msgid "Click to randomize category color"
+msgstr "クリックしてカテゴリの色をランダム変更"
+
+msgid "Code"
+msgstr "コード"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "競合レポートをクリップボードにコピーしました。"
+
+msgid "Conflicting records"
+msgstr "競合するレコード"
+
+msgid "Conflicts"
+msgstr "競合"
+
+msgid "Conflicts ({1})"
+msgstr "競合 ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "有効なMOD {1}件をクリップボードにコピーしました。"
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "プリセット「{1}」（有効なMOD {2}件）をクリップボードにコピーしました。"
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "有効なMOD一覧をコピー（フィードバック用）"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "プリセット「{1}」をコピー（有効なMOD）"
+
+msgid "Copy report"
+msgstr "レポートをコピー"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "共有用リストをコピー（貼り付け用）"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "現在のMOD一覧または選択中のプリセットをクリップボードにコピーします"
+
+msgid "Delete category"
+msgstr "カテゴリを削除"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "カテゴリ「{1}」を削除しますか？所属する {2}件のMODは未分類に移動します。"
+
+msgid "Dependencies ({1})"
+msgstr "依存関係 ({1})"
+
+msgid "Dependency issues"
+msgstr "依存関係の問題"
+
+msgid "Dependency issues: {1}"
+msgstr "依存関係の問題: {1}"
+
+msgid "Disable all in category"
+msgstr "カテゴリ内をすべて無効化"
+
+msgid "Disabled ({1})"
+msgstr "無効 ({1})"
+
+msgid "Drop mods here"
+msgstr "ここにMODをドロップ"
+
+msgid "Enable all in category"
+msgstr "カテゴリ内をすべて有効化"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "競合を確認するには2つ以上のMODを有効にしてください。"
+
+msgid "Enter a name for the new mod category:"
+msgstr "新しいMODカテゴリの名前を入力してください:"
+
+msgid "Filter by mod, record or file"
+msgstr "MOD・レコード・ファイルで絞り込み"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "レコード競合 {1}件、アセット上書き {2}件、依存関係の問題 {3}件が見つかりました。"
+
+msgid "Hide expected patch overrides"
+msgstr "想定されたパッチの上書きを隠す"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "後から読み込むMODが.modヘッダーの依存関係または参照に前のMODを含めている上書きを非表示にします"
+
+msgid "Check conflicts"
+msgstr "競合をチェック"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "有効なMOD {1}件の競合を確認中..."
+
+msgid "Kanban"
+msgstr "カンバン"
+
+msgid "Loads after the mod that requires it"
+msgstr "必要とするMODより後に読み込まれます"
+
+msgid "Loads before required mod: {1}"
+msgstr "必須MODより前に読み込み: {1}"
+
+msgid "Missing or disabled"
+msgstr "不足または無効"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "不足または無効な依存関係: {1}"
+
+msgid "Mod conflicts"
+msgstr "MODの競合"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "MODの競合（有効なMOD {1}件）"
+
+msgid "Move category left"
+msgstr "カテゴリを左へ移動"
+
+msgid "Move category right"
+msgstr "カテゴリを右へ移動"
+
+msgid "Move to bottom"
+msgstr "一番下へ移動"
+
+msgid "Move to top"
+msgstr "一番上へ移動"
+
+msgid "New category"
+msgstr "新しいカテゴリ"
+
+msgid "New category..."
+msgstr "新しいカテゴリ..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "有効なMOD {1}件の間に競合は見つかりませんでした。"
+
+msgid "No conflicts match the filter."
+msgstr "フィルターに一致する競合はありません。"
+
+msgid "No dependency issues match the filter."
+msgstr "フィルターに一致する依存関係の問題はありません。"
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "または、一般的なKenshiのロード順カテゴリを色分けして追加できます:"
+
+msgid "Organize mods into color-coded category columns"
+msgstr "色分けされたカテゴリ列でMODを整理します"
+
+msgid "Overridden asset files"
+msgstr "上書きされたアセットファイル"
+
+msgid "overridden by"
+msgstr "上書き元:"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "{1}件の項目が次により上書き: {2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "次の{1}件の項目を上書き: {2}"
+
+msgid "Patch"
+msgstr "パッチ"
+
+msgid "Patches"
+msgstr "パッチ"
+
+msgid "Pick color"
+msgstr "色を選択"
+
+msgid "Races & Factions"
+msgstr "種族・勢力"
+
+msgid "Randomize color"
+msgstr "ランダムな色"
+
+msgid "Record conflicts"
+msgstr "レコード競合"
+
+msgid "Rename category"
+msgstr "カテゴリ名を変更"
+
+msgid "Re-scan"
+msgstr "再スキャン"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "有効なMODをスキャンしてレコード競合、アセットファイルの上書き、依存関係の問題を確認します"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "MODを縦方向のロード順リストとして表示します"
+
+msgid "Starter categories added."
+msgstr "標準カテゴリを追加しました。"
+
+msgid "There are no enabled mods to copy."
+msgstr "コピーできる有効なMODがありません。"
+
+msgid "UI & Graphics"
+msgstr "UI・グラフィック"
+
+msgid "Uncategorized"
+msgstr "未分類"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Weapons & Armor"
+msgstr "武器・防具"
+
+msgid "World & Overhauls"
+msgstr "世界・オーバーホール"
+
+msgid "Enter a name for the preset:"
+msgstr "プリセットの名前を入力してください:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "表示するMODと新しいMODの動作を絞り込みます"
+
+msgid "Filters ({1})"
+msgstr "フィルター ({1})"
+
+msgid "New preset"
+msgstr "新規プリセット"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "現在のMOD一覧とロード順を新しいプリセットとして保存します"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "選択中のプリセットを現在のMOD一覧で更新します"
+
+msgid "Upcoming events"
+msgstr "今後のイベント"
+
+msgid "Active"
+msgstr "進行中"
+
+msgid "Sell to townsfolk"
+msgstr "町民に売る"
+
+msgid "Townsfolk: On"
+msgstr "町民販売: オン"
+
+msgid "Townsfolk: Off"
+msgstr "町民販売: オフ"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "NPCの町民がこのカウンターと関連する店在庫ストレージから設定価格で購入できるようにします（未設定の場合は市場価格）。"
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "この品質以上と、この品質のみを切り替えます。"
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "装備の販売価格と買取注文に適用する最低または指定品質（装備以外では無視）。"
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "このカウンターの保管庫から {1}（{2}）を1つ c.{3} で販売。"
+
+msgid "{1} prices"
+msgstr "価格 {1}件"
+
+msgid "{1,num} ending"
+msgstr "{1,num} 件終了予定"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} 件延滞"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/日"
+
+msgid "Access"
+msgstr "アクセス"
+
+msgid "Auto-renews daily"
+msgstr "毎日自動更新"
+
+msgid "Bed + Chests"
+msgstr "ベッド + 宝箱"
+
+msgid "Billing"
+msgstr "請求"
+
+msgid "Building type"
+msgstr "建物の種類"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "町の家を購入するか、拠点を築くか、市場タブや宿屋で物件を借りると、ここで管理できます。"
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/日"
+
+msgid "Complete"
+msgstr "完成"
+
+msgid "Coordinates"
+msgstr "座標"
+
+msgid "Daily rent"
+msgstr "日額家賃"
+
+msgid "Due in"
+msgstr "支払期限"
+
+msgid "End renting"
+msgstr "賃貸を終了"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "{1} の賃貸を終了しますか？中の物も含めて即座に貸主へ返却されます。支払済みの家賃は返金されません。"
+
+msgid "Ending"
+msgstr "終了予定"
+
+msgid "Ending in"
+msgstr "終了まで"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "通知によりあと {1,num} 時間で終了します。"
+
+msgid "Enter a new name for this outpost."
+msgstr "この拠点の新しい名前を入力してください。"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Income / day"
+msgstr "収入 / 日"
+
+msgid "Inn"
+msgstr "宿屋"
+
+msgid "Inn bed"
+msgstr "宿屋のベッド"
+
+msgid "Inn unit"
+msgstr "宿屋区画"
+
+msgid "Lease"
+msgstr "賃貸契約"
+
+msgid "Linked chests"
+msgstr "連動チェスト"
+
+msgid "Listed"
+msgstr "出品中"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "所有・賃貸中の物件をどこからでも管理できます。"
+
+msgid "Market listing"
+msgstr "市場出品"
+
+msgid "Next rent due"
+msgstr "次の家賃"
+
+msgid "No matching properties"
+msgstr "一致する物件がありません"
+
+msgid "No properties match your filter."
+msgstr "フィルターに一致する物件がありません。"
+
+msgid "No properties yet"
+msgstr "物件はまだありません"
+
+msgid "Outpost name"
+msgstr "拠点名"
+
+msgid "Outpost plot"
+msgstr "拠点の区画"
+
+msgid "Overdue"
+msgstr "延滞"
+
+msgid "Overdue (grace period)"
+msgstr "延滞中（猶予期間）"
+
+msgid "Plot"
+msgstr "区画"
+
+msgid "Plots"
+msgstr "物件"
+
+msgid "Properties"
+msgstr "所有・賃貸物件"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "あと {1,num} 時間で収用"
+
+msgid "Reclaiming"
+msgstr "収用中"
+
+msgid "Rename outpost"
+msgstr "拠点名を変更"
+
+msgid "Rent / day"
+msgstr "家賃 / 日"
+
+msgid "Rent per day"
+msgstr "1日あたりの家賃"
+
+msgid "Rented from"
+msgstr "貸主"
+
+msgid "Rented out"
+msgstr "賃貸中"
+
+msgid "Rented to"
+msgstr "借主"
+
+msgid "Ruined"
+msgstr "廃墟"
+
+msgid "Search property, town, or faction..."
+msgstr "物件、町、勢力を検索..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "物件を選択すると詳細を確認し、遠隔で管理できます。"
+
+msgid "Storage chest"
+msgstr "収納チェスト"
+
+msgid "Sub-buildings"
+msgstr "建物数"
+
+msgid "Town house"
+msgstr "町の家"
+
+msgid "PLOTS"
+msgstr "物件"
+msgid "Search settings across every Graphics tab"
+msgstr "すべてのグラフィックタブから設定を検索"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "すべてのタブで一致した {1}件の設定を表示中"
+
+msgid "{1} modified"
+msgstr "{1}件変更済み"
+
+msgid "Copy share code"
+msgstr "共有コードをコピー"
+
+msgid "Delete '{1}'"
+msgstr "「{1}」を削除"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "保存済みのビジュアルスタイル「{1}」を削除しますか？"
+
+msgid "Delete visual style"
+msgstr "ビジュアルスタイルを削除"
+
+msgid "Import share code from clipboard"
+msgstr "クリップボードから共有コードを読み込む"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "すべてのビジュアル設定を選択中のスタイルに戻します"
+
+msgid "Revert"
+msgstr "元に戻す"
+
+msgid "Revert changes to '{1}'"
+msgstr "変更を「{1}」に戻す"
+
+msgid "Save as new visual style..."
+msgstr "新しいビジュアルスタイルとして保存..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "カスタムビジュアルスタイルの保存、共有コードのコピー/読み込み、保存済みスタイルの削除を行います"
+
+msgid "Save changes to '{1}'"
+msgstr "「{1}」に変更を保存"
+
+msgid "Save visual style"
+msgstr "ビジュアルスタイルを保存"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "現在のビジュアル設定を再利用可能なスタイルとして保存:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "見た目のプリセット（オリジナル、Meitou、またはカスタム）。パフォーマンスの品質設定とは別です。"
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "このスタイルから調整されたビジュアル設定です。変更はすでに meitou.user.json に保存されています。"
+
+msgid "Visual style"
+msgstr "ビジュアルスタイル"
+
+msgid "Town Placement"
+msgstr "街の配置"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "オリジナルKenshiの見た目：基本ゲームの設定とオリジナル用プリセットのみ表示します"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "強化されたMeitouの見た目：すべての設定、エフェクト、Meitou用プリセットを表示します"
+
+msgid "Preset"
+msgstr "プリセット"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "アイテム配置グループ「{1}」に有効なアイテムがありません。"
+
+msgid "Save Layout"
+msgstr "レイアウトを保存"
+
+msgid "Interior editor"
+msgstr "内装エディター"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "この内装は、これを使用する同じ種類のすべての建物から削除されます。\n本当に削除しますか？"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "この外装は、これを使用する同じ種類のすべての建物から削除されます。\n本当に削除しますか？"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "警告: 建物の自動置き換えが有効です。この町の既存の内装を編集すると、データが失われる可能性があります"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "このレイアウトの保存時に、重複した建物 {1} 件とノード {2} 件を省きました"

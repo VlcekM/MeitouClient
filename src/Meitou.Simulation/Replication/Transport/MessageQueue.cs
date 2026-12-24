@@ -52,7 +52,8 @@ public sealed class MessageQueue(int maxBytes)
     public bool TryAdopt(PooledMessage message)
     {
         if (!_budget.TryAdd(message.Length)) return false;
-        if (_channel.Writer.TryWrite(message)) return true;
+        var queued = message with { QueuedAt = System.Diagnostics.Stopwatch.GetTimestamp() };
+        if (_channel.Writer.TryWrite(queued)) return true;
 
         _budget.Release(message.Length);
         return false;

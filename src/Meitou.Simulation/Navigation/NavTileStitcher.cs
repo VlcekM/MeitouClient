@@ -171,7 +171,7 @@ internal sealed class NavTileStitcher
         for (int p = 0; p < m.npolys; p++)
             AddPolygon(tile, m, p, vBase, pBase);
 
-        JoinNearMisses(vBase, pBase, _details?[tile]);
+        JoinNearMisses(m, vBase, pBase, _details?[tile]);
     }
 
     /// <summary>
@@ -247,7 +247,7 @@ internal sealed class NavTileStitcher
                 Math.Abs(m.verts[ia * 3 + 1] - m.verts[other.Ib * 3 + 1]),
                 Math.Abs(m.verts[ib * 3 + 1] - m.verts[other.Ia * 3 + 1]),
                 MathF.Sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za)), out bool partial)
-            && (!partial || SurfacesMeet(m, xa, za, xb, zb, _details?[tile]?[p], _details?[tile]?[other.Polygon - pBase])))
+            && (!partial || SurfacesMeet(m, (xa, za), (xb, zb), p, other.Polygon - pBase, _details?[tile])))
         {
             _open.Remove((xb, zb, xa, za));
             _seams.Add((pBase + p, k, other.Polygon, other.Edge));
@@ -405,7 +405,8 @@ internal sealed class NavTileStitcher
     /// simplified straight across a dip or a ramp's foot is well off the ground in its middle, where the middle of the overlap alone told the two
     /// apart and left the seam shut for its whole length (the dune before Squin's west gate, 18.35 at x -63936, #392; docs/game/pathfinding.md
     /// "Tile seams"). Where the edges themselves already meet within the climb (e.g. matched endpoints on a steep ramp, Squin police station
-    /// 18.35 at x -61632, #2382), coarse interior samples across the border need not reject the seam.
+    /// 18.35 at x -61632, #2382), coarse interior samples across the border need not reject the seam. No <see cref="EdgeSide"/> here: a polygon's own
+    /// samples end at its tile's border, so what lies across the line is never mixed into its height.
     /// </summary>
     bool BorderSurfacesMeet(BorderEdge a, (float From, float To, float YFrom, float YTo) spanA, BorderEdge b,
         (float From, float To, float YFrom, float YTo) spanB, bool alongX)
@@ -427,8 +428,8 @@ internal sealed class NavTileStitcher
 
             float x = alongX ? t : line;
             float z = alongX ? line : t;
-            float ha = a.Grid?.Own is not null && OwnHeightAt(a.Grid, x, z, out float ownA) ? ownA : edgeA;
-            float hb = b.Grid?.Own is not null && OwnHeightAt(b.Grid, x, z, out float ownB) ? ownB : edgeB;
+            float ha = a.Grid?.Own is not null && OwnHeightAt(a.Grid, x, z, out float ownA, out _) ? ownA : edgeA;
+            float hb = b.Grid?.Own is not null && OwnHeightAt(b.Grid, x, z, out float ownB, out _) ? ownB : edgeB;
             if (MathF.Abs(ha - hb) > _climb) return false;
         }
 
@@ -473,7 +474,7 @@ internal sealed class NavTileStitcher
     /// side of a thin wall), the other overlap end within NavGeometry.NearMissGap of the line, and within the climb at both overlap ends: by the
     /// edges' own heights, else by the polygons' surfaces along the overlap (SurfacesStep).
     /// </summary>
-    void JoinNearMisses(int vBase, int pBase, HeightGrid?[]? grids)
+    void JoinNearMisses(RcPolyMesh m, int vBase, int pBase, HeightGrid?[]? grids)
     {
         var left = _open.Values.ToArray();
         for (int i = 0; i < left.Length; i++)
@@ -496,7 +497,8 @@ internal sealed class NavTileStitcher
                 if ((hi - lo) * Vector2.Distance(new(a0.X, a0.Z), new(a1.X, a1.Z)) < _s.CellSize / 2) continue;
 
                 if ((Math.Abs(float.Lerp(a0.Y, a1.Y, lo) - yLo) > _climb || Math.Abs(float.Lerp(a0.Y, a1.Y, hi) - yHi) > _climb)
-                    && !SurfacesStep(a0, a1, lo, hi, yLo, yHi, grids?[p - pBase], grids?[q - pBase]))
+                    && !SurfacesStep(a0, a1, lo, hi, yLo, yHi, SideOf(m, p - pBase, a0, a1, grids?[p - pBase]),
+                        SideOf(m, q - pBase, b0, b1, grids?[q - pBase])))
                     continue;
 
                 _nearSeams.Add((p, e, q, f));
@@ -510,17 +512,17 @@ internal sealed class NavTileStitcher
     /// samples, else its edge) must be within the climb of the other's, at every cell; only with samples on at least one side
     /// (docs/game/pathfinding.md, "Inner seams").
     /// </summary>
-    bool SurfacesStep(Vector3 a0, Vector3 a1, float lo, float hi, float yLo, float yHi, HeightGrid? own, HeightGrid? facing)
+    bool SurfacesStep(Vector3 a0, Vector3 a1, float lo, float hi, float yLo, float yHi, EdgeSide own, EdgeSide facing)
     {
-        if (own?.Own is null && facing?.Own is null) return false;
+        if (own.Grid?.Own is null && facing.Grid?.Own is null) return false;
 
         int cells = Math.Max(1, (int)MathF.Ceiling((hi - lo) * Vector2.Distance(new(a0.X, a0.Z), new(a1.X, a1.Z)) / _s.CellSize));
         for (int k = 0; k <= cells; k++)
         {
             float t = float.Lerp(lo, hi, k / (float)cells);
             var at = Vector3.Lerp(a0, a1, t);
-            float a = own?.Own is not null && OwnHeightAt(own, at.X, at.Z, out float ha) ? ha : at.Y;
-            float b = facing?.Own is not null && OwnHeightAt(facing, at.X, at.Z, out float hb) ? hb : float.Lerp(yLo, yHi, k / (float)cells);
+            float a = own.Grid?.Own is not null && OwnHeightAt(own, at.X, at.Z, out float ha) ? ha : at.Y;
+            float b = facing.Grid?.Own is not null && OwnHeightAt(facing, at.X, at.Z, out float hb) ? hb : float.Lerp(yLo, yHi, k / (float)cells);
             if (MathF.Abs(a - b) > _climb) return false;
         }
 
@@ -528,10 +530,55 @@ internal sealed class NavTileStitcher
     }
 
     /// <summary>
-    /// The height at (x, z) between the four samples round it that are the polygon's own region (a nearest sample on a steep stair can be the
-    /// ground beside it, a step's worth off), else the nearest own one.
+    /// A polygon's height samples as seen from one of its edges: which side of the edge's line the polygon is on.
     /// </summary>
-    static bool OwnHeightAt(HeightGrid grid, float x, float z, out float height)
+    readonly record struct EdgeSide(HeightGrid? Grid, Vector2 From, Vector2 To, Vector2 Inside)
+    {
+        /// <summary>
+        /// Whether (x, z) lies on the polygon's side of the edge's line, not on the line itself.
+        /// </summary>
+        public bool Has(float x, float z) => Side(new(x, z)) * Side(Inside) > 0;
+
+        /// <summary>
+        /// Which side of the edge's line a point is on, by the sign.
+        /// </summary>
+        float Side(Vector2 at) => NavGeometry.Cross(From, To, at);
+    }
+
+    /// <summary>
+    /// The height samples of a tile's polygon <paramref name="p"/> as seen from its edge between <paramref name="a"/> and <paramref name="b"/>.
+    /// </summary>
+    static EdgeSide SideOf(RcPolyMesh m, int p, Vector3 a, Vector3 b, HeightGrid? grid)
+    {
+        var inside = Vector2.Zero;
+        int count = 0;
+        for (; count < m.nvp && m.polys[p * m.nvp * 2 + count] != RcRecast.RC_MESH_NULL_IDX; count++)
+        {
+            int v = m.polys[p * m.nvp * 2 + count] * 3;
+            inside += new Vector2(m.bmin.X + m.verts[v] * m.cs, m.bmin.Z + m.verts[v + 2] * m.cs);
+        }
+
+        return new EdgeSide(grid, new(a.X, a.Z), new(b.X, b.Z), inside / count);
+    }
+
+    /// <summary>
+    /// The polygon's own height at (x, z) on its edge. Where the samples round the point are on two levels, further apart than the climb, only those
+    /// on the polygon's side of the edge count: one region can go round a stair's foot and hold the ground beside the stair and the stair itself, and
+    /// between the two both sides of the stair's vertical flank came out at the same height halfway up (#3514).
+    /// </summary>
+    bool OwnHeightAt(in EdgeSide side, float x, float z, out float height)
+    {
+        if (!OwnHeightAt(side.Grid!, x, z, out height, out bool twoLevels)) return false;
+
+        return !twoLevels || NearestOwn(side.Grid!, x, z, out height, side, reach: 2);
+    }
+
+    /// <summary>
+    /// The height at (x, z) between the four samples round it that are the polygon's own region (a nearest sample on a steep stair can be the
+    /// ground beside it, a step's worth off), else the nearest own one. <paramref name="twoLevels"/>: those four lie further apart in height than
+    /// the climb.
+    /// </summary>
+    bool OwnHeightAt(HeightGrid grid, float x, float z, out float height, out bool twoLevels)
     {
         float u = (x - grid.X0) / grid.Step;
         float v = (z - grid.Z0) / grid.Step;
@@ -539,6 +586,8 @@ internal sealed class NavTileStitcher
         int j0 = (int)MathF.Floor(v);
         float sum = 0;
         float weight = 0;
+        float low = float.MaxValue;
+        float high = float.MinValue;
         for (int j = j0; j <= j0 + 1; j++)
         {
             for (int i = i0; i <= i0 + 1; i++)
@@ -546,10 +595,15 @@ internal sealed class NavTileStitcher
                 if (i < 0 || j < 0 || i >= grid.Columns || j >= grid.Rows || !grid.Own![j * grid.Columns + i]) continue;
 
                 float w = (1 - MathF.Abs(u - i)) * (1 - MathF.Abs(v - j));
-                sum += w * grid.Values[j * grid.Columns + i];
+                float value = grid.Values[j * grid.Columns + i];
+                sum += w * value;
                 weight += w;
+                low = MathF.Min(low, value);
+                high = MathF.Max(high, value);
             }
         }
+
+        twoLevels = high - low > _climb;
 
         if (weight > 1e-4f)
         {
@@ -561,14 +615,15 @@ internal sealed class NavTileStitcher
     }
 
     /// <summary>
-    /// The sample of the polygon's own region nearest (x, z) within one sample step.
+    /// The sample of the polygon's own region nearest (x, z) within <paramref name="reach"/> sample steps, of the nine round it; with a
+    /// <paramref name="beside"/> only of those on the polygon's side of that edge.
     /// </summary>
-    static bool NearestOwn(HeightGrid grid, float x, float z, out float height)
+    static bool NearestOwn(HeightGrid grid, float x, float z, out float height, EdgeSide? beside = null, float reach = 1)
     {
         height = float.NaN;
         float u = (x - grid.X0) / grid.Step;
         float v = (z - grid.Z0) / grid.Step;
-        float best = 1.0001f;
+        float best = reach * reach * 1.0001f;
         int i0 = (int)MathF.Round(u);
         int j0 = (int)MathF.Round(v);
         for (int j = Math.Max(0, j0 - 1); j <= Math.Min(j0 + 1, grid.Rows - 1); j++)
@@ -577,6 +632,7 @@ internal sealed class NavTileStitcher
             {
                 float d = (i - u) * (i - u) + (j - v) * (j - v);
                 if (!grid.Own![j * grid.Columns + i] || d >= best) continue;
+                if (beside is { } side && !side.Has(grid.X0 + i * grid.Step, grid.Z0 + j * grid.Step)) continue;
 
                 best = d;
                 height = grid.Values[j * grid.Columns + i];
@@ -618,16 +674,20 @@ internal sealed class NavTileStitcher
     /// at the foot of a stair while its elevated edge rises 20..35 above the ground beside it (engine choice; Observed: The Hub gate `Gate4_col02`
     /// stair, zone 20.32, and wall stairs there).
     /// </summary>
-    bool SurfacesMeet(RcPolyMesh m, int xa, int za, int xb, int zb, HeightGrid? own, HeightGrid? facing)
+    bool SurfacesMeet(RcPolyMesh m, (int X, int Z) from, (int X, int Z) to, int p, int q, HeightGrid?[]? grids)
     {
-        if (own?.Own is null || facing?.Own is null) return true;
+        if (grids?[p]?.Own is null || grids[q]?.Own is null) return true;
 
-        int cells = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za))));
+        var a0 = new Vector3(m.bmin.X + from.X * m.cs, 0, m.bmin.Z + from.Z * m.cs);
+        var a1 = new Vector3(m.bmin.X + to.X * m.cs, 0, m.bmin.Z + to.Z * m.cs);
+        var own = SideOf(m, p, a0, a1, grids[p]);
+        var facing = SideOf(m, q, a0, a1, grids[q]);
+        (int dx, int dz) = (to.X - from.X, to.Z - from.Z);
+        int cells = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dz * dz)));
         for (int k = 0; k <= cells; k++)
         {
-            float x = m.bmin.X + float.Lerp(xa, xb, k / (float)cells) * m.cs;
-            float z = m.bmin.Z + float.Lerp(za, zb, k / (float)cells) * m.cs;
-            if (!OwnHeightAt(own, x, z, out float a) || !OwnHeightAt(facing, x, z, out float b)) continue;
+            var at = Vector3.Lerp(a0, a1, k / (float)cells);
+            if (!OwnHeightAt(own, at.X, at.Z, out float a) || !OwnHeightAt(facing, at.X, at.Z, out float b)) continue;
 
             if (MathF.Abs(a - b) > _climb) return false;
         }

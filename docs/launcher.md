@@ -274,9 +274,13 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
 - A section's `groups` (null in older schemas: flat rows) are the menu's features (`FeatureGrouping.FeatureGroups`): one row headed by
   a setting (`header`) or a `title` and `description`, with an arrow folding its `members` under it (closed until opened; open ones stay
   open while the launcher runs), named without the feature's name they repeat, as in the game. The Display section has two: the upscaler (render scale and its custom value, sharpness, DLSS preset, FSR version) and HDR output (white and peak brightness).
-- The page is laid out as the game's Graphics page: the bar (Look and Presets left, Quality and Detect right; the look's status and buttons under
-  them while Presets is on or the look has changes), underlined tabs, a card per setting (warmer for a feature, its members inside), Collapse all
-  and Expand all in the header.
+- The page pins a single-row **Faithful | Meitou** mode toggle, per-mode **Preset** picker (with a live `{1} modified` pill, direct **Revert**
+  button when tweaked, and a **Manage** menu for saving, sharing, importing and deleting custom presets), **Quality** / **Detect**, and
+  **Search settings** above underlined section tabs (with brass dots on tabs holding modified settings) and a recessed scrollable well of
+  compact rounded setting cards (warmer for foldable features, with colour-coded performance impact pills). On **Faithful**, only base-game
+  settings, allowed technique choices (capped by `looks.faithfulCaps`), and Faithful presets are shown, hiding Meitou-only effects and empty
+  tabs; on **Meitou**, all settings, tabs and Meitou presets are shown. Searching filters across every visible tab and auto-expands matching
+  feature groups. Collapse all, Expand all and two-click Reset graphics sit in the header.
 - The look's list and buttons: the look (Faithful, `looks.presets`, then the player's files, then the enabled
   mods' `presets/*.json`, marked with the mod's name and not saved over or deleted; a Faithful preset marked so, choosing it turns
   Faithful on), the changes from it
@@ -299,14 +303,15 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   (`WorldFrame.FaithfulChoices`: sun shadows 1, the game's cascades; ambient occlusion type 0; global illumination 0; not those a Faithful
   preset sets), keeping one already below (shadows off stay off): the game reads a saved choice over the switches it stands for, so without the cap a
   saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from
-  it; at Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
+  it; at Potato and Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
   reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look
   slider's Default writes the look's value.
 - `presets` (null in older schemas: no row) is the Quality list over the top-level `graphicsPreset`. The game saves the preset its
   settings sit at (Custom when none) and at start applies a saved one they do not sit at (not under `--low-end`, `--benchmark-baseline`, `--meitou` or `--faithful`), so a preset chosen in
   the launcher takes effect on the next start; choosing one (or Detect, or a look while a preset is set) also writes the preset's
   `values`, so the rows show them at once: `meitou` or `faithful` by the look's side, then each `when` value whose condition holds; under Meitou the
-  switches only another preset sets (Low holds effects off) go back on, and those Low holds off are no change of the look. `LauncherPresets`
+  switches only another preset sets (Potato and Low hold effects off) go back on, and those they hold off are no change of the look. A slider only the preset left behind sets
+  (Potato's render scale) goes back to its start value unless it was moved since. `LauncherPresets`
   computes them from the tier tables. **Verified** (2026-12-23, each tier started from a saved file: every listed value equal to what the game
   saved). An older schema has no `values`: its rows show the old ones until the next start. The page is read again when the game starts and when it closes, as the game saves its
   settings on exit. Changing a row the preset sets (`presets.keys`,
@@ -320,18 +325,18 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   and cores alone; off macOS the summary names the failure (`no Vulkan device: <problem>`).
   Apple silicon goes by its GPU (`AppleGpuTiers`, an engine choice): the chip's Geekbench 7 Metal score (Geekbench Browser, M1 to M6: the
   base chips 28,496 / 43,540 / 48,180 / 54,230 / 72,805 / 89,357; Pro, Max and Ultra in the class) predicts its frame rate in proportion,
-  against an M6 that ran the launcher benchmark's bases scenario at 204 fps Low, 131 Medium, 96 High and 49 Ultra (**Observed** 2026-11-26,
+  against an M6 that ran the launcher benchmark's bases scenario at 131 fps Medium, 96 High and 49 Ultra (**Observed** 2026-11-26,
   two runs each, 1920x1080 without an upscaler; GPU time about the whole frame, so GPU-bound). Extreme (35 fps: on Metal it adds the GI
   radiance cache, 64 probe rays and full-size GTAO, `QualityTiers`) is never recommended. The tier is the highest predicted at 60 fps or
-  more, Ultra only on an M3 or later (hardware ray tracing): from a score of 40.9k Medium, from 56.1k High, from 109.6k Ultra: M1 Low; M2,
+  more, Ultra only on an M3 or later (hardware ray tracing): from a score of 40.9k Medium, from 56.1k High, from 109.6k Ultra, Low below: M1 Low; M2,
   M3 and M4 Medium; M5, M6 and the M1 to M3 Pro High (M1 and M2 Max and Ultra too, without ray tracing); the M4 to M6 Pro (M6 estimated),
   the M3 to M5 Max and the M3 to M5 Ultra Ultra. A chip not in the table: a later generation counts as the
   newest, a missing variant is that variant's newest score scaled by the base chips (M6 Pro: M5 Pro x M6 / M5). Under 12 GB of memory Medium at
-  most, under 8 GB Low; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
+  most, under 8 GB Potato; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
   Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a laptop
   GPU a class lower) and a Radeon by its model (`RadeonTier`: Polaris RX 460–590 and entry RX 5300–5500 / 6400–6500 Low, mid-range RX 5600–5700 /
   6600–6650 / 7600 / 9060 Medium, 6700 XT–6950 / 7700–7800 / 9070 High, 7900 / 9070 XT Ultra); any other card by video memory (under 6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme); under
-  12 GB memory or 6 threads Medium at most. Observed: Intel Iris Xe (integrated) is Low, in 2.5 s.
+  12 GB memory or 6 threads Medium at most. An Intel integrated GPU, a card under 3 GB, under 8 GB of memory or under 4 threads is Potato, any other integrated GPU Low.
 - The launcher detects once by itself (`PresetDetected` in `launcher.json`): when the version Play starts can detect and the game has no
   graphics settings or preset saved yet, so the first start (or first install) of a fresh setup gets a preset; saved settings are kept.
   A failed detection is tried again at the next start.
@@ -389,10 +394,23 @@ interpolated string, which no translation could match.
   disabled instead and names them in the status line, so a new subscription is not loaded until the player enables it; ports subscribed
   through the port question below still start enabled. Until the list is next saved, toggling it ticks or unticks that load's new mods in
   place, and they stay shown under **Hide disabled mods**; once saved they are in `__mods.list` and no longer new.
-- Ctrl+click and Shift+click select several mods; dragging a selected row's handle, Alt+Up / Alt+Down or the **Move selected** buttons
-  (up 10, up 1, down 1, down 10) move them all together, keeping their gaps, and stop at the list's ends. Alt+arrows and the buttons
-  count shown rows: under a search or filter the leading mod lands just past the shown row it reaches. The list scrolls to keep the
-  moved mods in view. The buttons work in **Load order** with a mod selected (`ModListDrag`).
+- Ctrl+click and Shift+click select several mods; dragging a selected row's handle or body shows a drop insertion line and auto-scrolls
+  near the top and bottom edges, committing the move once on release. Alt+Up / Alt+Down, Alt+Home / Alt+End, the row context menu and the
+  **Move selected** buttons (top, up 10, up 1, down 1, down 10, bottom) move selected rows together. Unticking a mod moves it past the
+  last enabled mod so disabled rows leave no gap inside the enabled load order; ticking a disabled mod moves it into the enabled section.
+  Enabled rows show their contiguous load-order index (`#1`, `#2`, …). Alt+arrows and the buttons count shown rows and work in **Load order**
+  (`ModListDrag`).
+- **List / Kanban** (`ModsViewMode` in `launcher.json`, `ModKanbanBoard`): switches between the vertical list and color-coded category columns
+  ordered left-to-right in load order (`ModCategories` and `ModCategoryMap` in `launcher.json`). Each new category picks a distinct random
+  color from the dark-theme palette (`ModCategoryPalette`); colors, names and column order are editable, and a first-run button offers starter
+  Kenshi categories. Dragging cards within or between columns, or moving categories left/right, reorders `mods.cfg` accordingly (enabled mods
+  in category order, then enabled uncategorized mods, then disabled mods). Categorized mods also carry color-coded badges in List view and
+  can be assigned from the right-click menu.
+- **Check conflicts** (`ModConflicts` / `ModConflictScan`, Meitou.Core; `ModConflictCheck`, `ModConflictsView`): scans enabled `.mod` files
+  and asset folders off the UI thread for field-level FCS record conflicts (comparing value hashes so identical writes do not trigger false
+  positives), overridden asset files and missing/out-of-order header dependencies. Expected patch overrides (where the later mod declares the
+  earlier mod in its `.mod` dependencies or references) can be hidden (`HideExpectedPatchConflicts` in `launcher.json`). Results mark rows
+  and Kanban cards with winning/overridden/mixed badges and open an inspectable, filterable report with plain-text clipboard export.
 - Search matches names and authors, ignoring case. **Hide incompatible RE_Kenshi plugins** hides DLL plugins without Meitou code,
   a built-in equivalent or their author's word that the mod is compatible with Meitou. An endorsed port is a separate mod. Hidden rows
   retain their enabled state and load order. Select all / Select none act on visible rows.
@@ -417,7 +435,8 @@ interpolated string, which no translation could match.
   links, lists, quotes, code, rules, tables, spoilers, noparse); unknown or unmatched tags stay literal, only http(s) links open and
   `[img]` is a link, never fetched.
 - **Hide disabled mods** persists in `launcher.json`. Hidden rows stay in the load order and are skipped by selection and move controls.
-- **Copy** shares the current list as text (`Meitou mods v1`, then one `+ name` or `- name` per line). **Paste** previews the local order and missing
+- **Copy** opens a menu to copy a clean numbered list of enabled mods (for feedback/bug reports), the selected preset's enabled mods, or the
+  shareable list (`Meitou mods v1`, one `+ name` or `- name` per line) for **Paste**. **Paste** previews the local order and missing
   names before applying. **Undo** restores the pre-import list until the next import, mod refresh or launcher restart.
 - **Save current preset** updates the selected preset. **Save as preset** saves under a typed name. Both capture the full load order
   and enabled flags, including hidden rows.
@@ -609,7 +628,8 @@ mod count, version, relative last-joined time and ping. Favorites stay at the to
 out; Refresh reads the list again. Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
 marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod
-count opens the load order. For nonzero counts the launcher sends a hashless hello (generated at build time for Native AOT) and checks
+count opens the load order. For nonzero counts the launcher asks the server for it (`ClientMessage.ModList`, which every build from protocol 105
+on answers whatever the launcher's own protocol; an older server's list is *Unavailable*) and checks
 the returned manifest against the scan. Join uses the server order via `--mods-cfg` and the [multiplayer session list](replication.md#mod-parity),
 empty for vanilla. If the manifest is unavailable the game handles parity. Join and Continue preserve the regular selection and ask
 before enabling disabled C# mods.
@@ -635,7 +655,7 @@ folder, never in the installed versions or Kenshi's save folder:
   build's list names it in `renderers` (`--renderer metal` on the probe and every run, no Vulkan loader needed), else on Vulkan with the
   loader's environment like Play, refusing without one. The listing starts the game with neither. Every inherited `MEITOU_METAL_*`
   variable is cleared from the game's environment.
-- Choices: scenario check boxes from the build's list (`bases` ticked; before install only `bases`), tiers Low..Extreme with Medium and the
+- Choices: scenario check boxes from the build's list (`bases` ticked; before install only `bases`), tiers Potato..Extreme with Medium and the
   tier the played version's `--recommend-preset` names ticked (nothing is saved to `meitou.user.json`) and Recommended / All quick links;
   Ultra and Extreme are greyed ("Needs ray tracing") once a probe said `rayQueries: false`. The estimate is two runs per ticked scenario
   and tier, each its `seconds` plus 90 s (8 min while the list is unknown).

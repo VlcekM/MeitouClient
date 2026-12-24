@@ -563,7 +563,7 @@ public sealed partial class AiSystem
     {
         if (board.Current == package && PatrolFinished(world, board)) return false;
         if (squad.Members.Count == 0 || !board.Intact || AnyCarrying(world, squad)) return false;
-        if (CannibalPatrolHeld(world, squad, board, package)) return false;
+        if (CannibalPatrolHeld(world, squad, package)) return false;
 
         var table = world.Characters;
         var lead = world.SystemOf<PopulationSystem>()?.EffectiveLeader(world, squad) ?? squad.Leader;
@@ -722,11 +722,15 @@ public sealed partial class AiSystem
     /// Whether a passing-by assault may start (vtable +0x60, <c>FUN_140290450</c>): attacks not set to Never; not spent; its leader in a town of the
     /// player's faction (Faction +0x250, an outpost or a placed town, <see cref="PlayerFactionPlace"/>) whose faction it is not allied with (same
     /// or relation ≥ 50, <c>FUN_1406b2630</c>); the squad intact; its faction's wait passed (<c>FUN_140290020</c>: free while another squad of the
-    /// faction assaults; a faction that never ended one is free and its clock starts now); and someone of the town's faction within 2500 of the town.
-    /// The town test vtable +0x2f0 (Town +0x3b0, <b>Unknown</b>) is taken as passing.
+    /// faction assaults; a faction that never ended one is free and its clock starts now, there too even
+    /// when the tests after it fail); and someone of the town's faction within 2500 of the town. The town test vtable +0x2f0 (Town +0x3b0,
+    /// <b>Unknown</b>) is taken as passing. The squad's wait is rolled as its package is made (<c>FUN_14028dc60</c>), here at the first test, so
+    /// every squad waits after its faction's last assault, one that never assaulted too.
     /// </summary>
     bool AssaultCanStart(World world, Squad squad, Blackboard board)
     {
+        if (board.AssaultCooldown < 0) board.AssaultCooldown = AssaultWait(world, squad, UnsetAssaultWait);
+
         if (Settings.TownAttacks >= 5 || board.AssaultDone || !world.Characters.IsAlive(squad.Leader) || !board.Intact) return false;
         if (PlayerFactionPlace(world, board.InTown) is not { } town) return false;
 
@@ -755,15 +759,30 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// The assault's start (vtable +0x30): its faction's wait for next time by <see cref="AiSettings.TownAttacks"/> (<c>FUN_140286a70</c>, game
-    /// hours, uniform: Bombardment 0, High [6, 48), Normal [32, 96), Fewer [72, 144), Rare [130, 188)); the town its leader is in is its mission
+    /// The wait of a package made while attacks are set to Never, in hours (<c>FUN_14028dc60</c>, <b>Verified</b>).
+    /// </summary>
+    const float UnsetAssaultWait = 6;
+
+    /// <summary>
+    /// A squad's wait after its faction's last assault by <see cref="AiSettings.TownAttacks"/> (<c>FUN_140286a70</c>, game hours, uniform:
+    /// Bombardment 0, High [6, 48), Normal [32, 96), Fewer [72, 144), Rare [130, 188)); Never keeps <paramref name="kept"/>.
+    /// </summary>
+    float AssaultWait(World world, Squad squad, float kept)
+    {
+        if (Settings.TownAttacks >= 5) return kept;
+
+        var (min, max) = Settings.TownAttacks switch { 1 => (6f, 48f), 2 => (32f, 96f), 3 => (72f, 144f), 4 => (130f, 188f), _ => (0f, 0f) };
+        ulong key = (ulong)squad.Id << 32 ^ (ulong)world.Tick;
+        return min + (max - min) * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Think, SeedSalts.AiAssaultWait));
+    }
+
+    /// <summary>
+    /// The assault's start (vtable +0x30): the squad's wait rolled anew (<see cref="AssaultWait"/>); the town its leader is in is its mission
     /// town, the town's faction its enemy, the start hour noted.
     /// </summary>
     void AssaultStarted(World world, Squad squad, Blackboard board)
     {
-        var (min, max) = Settings.TownAttacks switch { 1 => (6f, 48f), 2 => (32f, 96f), 3 => (72f, 144f), 4 => (130f, 188f), _ => (0f, 0f) };
-        ulong key = (ulong)squad.Id << 32 ^ (ulong)world.Tick;
-        board.AssaultCooldown = min + (max - min) * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Think, SeedSalts.AiAssaultWait));
+        board.AssaultCooldown = AssaultWait(world, squad, board.AssaultCooldown < 0 ? UnsetAssaultWait : board.AssaultCooldown);
         board.Destination = board.InTown;
         board.AssaultStart = world.GameHours;
         board.AssaultEnemy = board.InTown.Owner(world, data);

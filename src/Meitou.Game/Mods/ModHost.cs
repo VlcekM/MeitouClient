@@ -508,23 +508,63 @@ public sealed class ModHost
     /// The code mods on disk: the enabled ones in <c>mods.cfg</c> order, then the others.
     /// </summary>
     /// <remarks>A folder that cannot be read gives none (logged): a failing scan must not stop a game that may have no code mods at all.</remarks>
-    public static (List<ModInfo> Enabled, List<ModInfo> Disabled) CodeMods(GameInstall install)
+    public static (List<ModInfo> Enabled, List<ModInfo> Disabled) CodeMods(GameInstall install) =>
+        CodeMods(install, includeServerOnly: true, pluginsDirectory: null);
+
+    /// <summary>
+    /// The code mods on disk: the enabled ones in <c>mods.cfg</c> order, followed by server-only plugins discovered in
+    /// <paramref name="pluginsDirectory"/> when <paramref name="includeServerOnly"/> is true, then the disabled ones. When
+    /// <paramref name="includeServerOnly"/> is false (for example on a multiplayer replica client), mods marked <c>"serverOnly": true</c> are
+    /// omitted.
+    /// </summary>
+    /// <remarks>A folder that cannot be read gives none (logged): a failing scan must not stop a game that may have no code mods at all.</remarks>
+    public static (List<ModInfo> Enabled, List<ModInfo> Disabled) CodeMods(GameInstall install, bool includeServerOnly,
+        string? pluginsDirectory = null)
     {
+        List<ModInfo> enabled = [];
+        List<ModInfo> disabled = [];
         try
         {
             var discovered = ModList.Discover(install);
-            var onDisk = discovered.Where(m => m.HasCode).ToDictionary(m => m.Name, StringComparer.Ordinal);
-            List<ModInfo> enabled = [];
+            var onDisk = discovered
+                .Where(m => m.HasCode && (includeServerOnly || !m.IsServerOnly))
+                .ToDictionary(m => m.Name, StringComparer.Ordinal);
             foreach (string name in ModList.ReadEnabled(install))
             {
                 if (onDisk.GetValueOrDefault(name) is { } code) enabled.Add(code);
             }
-            return (enabled, [.. onDisk.Values.Except(enabled)]);
+
+            disabled.AddRange(onDisk.Values.Except(enabled));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"mods      the mod folders could not be read, no code mods: {e.Message}");
-            return ([], []);
+        }
+
+        if (includeServerOnly && !string.IsNullOrWhiteSpace(pluginsDirectory))
+            AppendPlugins(pluginsDirectory, enabled);
+
+        return (enabled, disabled);
+    }
+
+    /// <summary>
+    /// Appends server-only plugins from <paramref name="pluginsDirectory"/> onto <paramref name="enabled"/>, skipping any whose folder name is
+    /// already enabled.
+    /// </summary>
+    static void AppendPlugins(string pluginsDirectory, List<ModInfo> enabled)
+    {
+        try
+        {
+            var seen = enabled.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var plugin in ModList.DiscoverPlugins(pluginsDirectory))
+            {
+                if (seen.Add(plugin.Name)) enabled.Add(plugin);
+                else Console.Error.WriteLine($"mods      server plugin '{plugin.Name}' in {pluginsDirectory} skipped: a mod with that name is already enabled");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"mods      the server plugins folder could not be read ({pluginsDirectory}): {e.Message}");
         }
     }
 
@@ -827,7 +867,8 @@ public sealed class ModHost
         _mods.Add(mod);
         _pass.Loaded(mod.Info.Name, mod.Manifest);
         string assemblies = string.Join(", ", mod.Assemblies.Select(a => a.GetName().Name));
-        Console.WriteLine($"mod       {mod.Manifest.Id}: loaded from {mod.Info.Name} ({assemblies})");
+        string side = mod.Manifest.ServerOnly ? " [serverOnly]" : "";
+        Console.WriteLine($"mod       {mod.Manifest.Id}: loaded from {mod.Info.Name}{side} ({assemblies})");
     }
 
     /// <summary>
@@ -857,6 +898,9 @@ public sealed class ModHost
         {
             throw new ModLoadException($"bad {ModList.CodeManifestFile}: {e.Message}");
         }
+        if (info.Source == ModSource.Plugin && !manifest.ServerOnly)
+            throw new ModLoadException($"must set \"serverOnly\": true in {ModList.CodeManifestFile} to load from the server plugins folder");
+        if (manifest.ServerOnly) EnsureServerOnlyContent(info);
         if (CodeModChecks.Problems(manifest, index, entries, pass, gameVersion) is [var problem, ..])
             throw new ModLoadException(problem);
         var mod = new LoadedMod(info, manifest);
@@ -865,7 +909,49 @@ public sealed class ModHost
         mod.Assemblies = LoadAssemblies(info, manifest, imports);
         mod.Exports = Exported(mod.Assemblies, imports);
         mod.Instance = CreateEntry(mod);
+        if (manifest.ServerOnly && mod.Instance is IModDataPhase)
+            throw new ModLoadException("server-only plugins cannot implement IModDataPhase (game data changes require clients to have the mod)");
         return mod;
+    }
+
+    /// <summary>
+    /// Ensures a <c>"serverOnly": true</c> plugin folder does not ship client-synced content (<c>leveldata/</c>, Lua scripts, collision
+    /// <c>.xml</c> files, or a <c>.mod</c> file containing FCS records); throws <see cref="ModLoadException"/> if it does.
+    /// </summary>
+    static void EnsureServerOnlyContent(ModInfo info)
+    {
+        try
+        {
+            string leveldata = Path.Combine(info.Folder, "leveldata");
+            if (Directory.Exists(leveldata) && Directory.EnumerateFiles(leveldata, "*", SearchOption.AllDirectories).Any())
+                throw new ModLoadException("server-only plugins cannot ship leveldata/ files (world placements require clients to have the mod)");
+
+            if (Directory.EnumerateFiles(info.Folder, "*.lua", SearchOption.AllDirectories).Any())
+                throw new ModLoadException("server-only plugins cannot ship Lua scripts (use C# simulation hooks instead)");
+
+            if (Directory.EnumerateFiles(info.Folder, "*.xml", SearchOption.TopDirectoryOnly).Any())
+                throw new ModLoadException("server-only plugins cannot ship collision .xml files (geometry changes require clients to have the mod)");
+
+            foreach (string modFile in Directory.EnumerateFiles(info.Folder, "*.mod", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    if (FcsReader.ReadFile(modFile).Records.Count > 0)
+                    {
+                        string file = Path.GetFileName(modFile);
+                        throw new ModLoadException($"server-only plugins cannot ship game data records ({file} has records; clients would need the mod)");
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or FcsFormatException or InvalidDataException)
+                {
+                    throw new ModLoadException($"server-only plugin's {Path.GetFileName(modFile)} could not be checked: {e.Message}");
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ModLoadException($"server-only plugin folder could not be checked: {e.Message}");
+        }
     }
 
     /// <summary>

@@ -14,7 +14,19 @@ sealed record TownPlaces(IReadOnlyDictionary<ZoneCoordinate, TownBuilding[]> Wan
     IReadOnlyList<TownBuilding> Bars,
     IReadOnlyList<TownBuilding> OutdoorTables, IReadOnlyList<TownBuilding> Workplaces,
     IReadOnlyDictionary<TownBuilding, ulong> Stock, IReadOnlyList<SeatClaim> Seats, IReadOnlyDictionary<TownBuilding, int> SeatOwners,
-    IReadOnlyList<TownBuilding> Public, IReadOnlyList<SeatClaim> Posts);
+    IReadOnlyList<TownBuilding> Public, IReadOnlyList<SeatClaim> Posts)
+{
+    /// <summary>
+    /// No shop counter a player built.
+    /// </summary>
+    static readonly Dictionary<string, List<string>> NoCounters = [];
+
+    /// <summary>
+    /// The shop counters the players built, their site ids by the key of the building each stands in
+    /// (<see cref="Trading.PlayerShopSites.CounterIds"/>), of every town the refresh found.
+    /// </summary>
+    public IReadOnlyDictionary<string, List<string>> PlayerCounters { get; init; } = NoCounters;
+}
 
 /// <summary>
 /// The towns' places for the AI's squads, by town site (<see cref="TownPlaces"/>): rebuilt in the serial step on the package cadence, read by the
@@ -463,7 +475,8 @@ sealed class TownPlaceIndex(PopulationData data)
 
         foreach (int player in sites.Players) AddOutpostShopsOf(world, ai, seen, sites, player, shops);
 
-        foreach (var (number, of) in shops) _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock };
+        foreach (var (number, of) in shops)
+            _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock, PlayerCounters = sites.CounterIds };
     }
 
     /// <summary>
@@ -698,7 +711,7 @@ sealed class TownPlaceIndex(PopulationData data)
                 index._postKeys[site] = postKey;
             }
 
-            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = posts };
+            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = posts, PlayerCounters = shops.CounterIds };
             var machinesByPos = index.MachinesByPosition(world);
             index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b, machinesByPos))];
         }

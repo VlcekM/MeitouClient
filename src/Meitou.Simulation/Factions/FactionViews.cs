@@ -51,6 +51,11 @@ public readonly record struct SeatListing(int Seat, int Faction, bool Away)
     public bool HideName { get; init; }
 
     /// <summary>
+    /// Whether this seat's player has muted their microphone or disabled proximity voice chat (<see cref="Player.PlayerSeat.VoiceMuted"/>).
+    /// </summary>
+    public bool VoiceMuted { get; init; }
+
+    /// <summary>
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
     /// </summary>
     public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);

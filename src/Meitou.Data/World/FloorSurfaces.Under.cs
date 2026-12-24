@@ -124,10 +124,16 @@ public sealed partial class FloorSurfaces
     public float? CeilingAbove(float x, float z, float bottom) => Lowest(x, z, bottom, [_surfaces, _roofs, _undersides]);
 
     /// <summary>
-    /// The lowest triangle height over (<paramref name="x"/>, <paramref name="z"/>) at or above <paramref name="bottom"/> among
-    /// <paramref name="lists"/>, on floors up to <paramref name="maxFloor"/>; null when there is none.
+    /// The height of the lowest face turned down straight above a point: what a ray straight up from it meets; null when it meets none.
     /// </summary>
-    float? Lowest(float x, float z, float bottom, ReadOnlySpan<List<Surface>> lists, int maxFloor = int.MaxValue)
+    public float? UndersideAbove(float x, float z, float bottom) => Lowest(x, z, bottom, [_surfaces, _roofs, _undersides], turnedDown: true);
+
+    /// <summary>
+    /// The lowest triangle height over (<paramref name="x"/>, <paramref name="z"/>) at or above <paramref name="bottom"/> among
+    /// <paramref name="lists"/>, on floors up to <paramref name="maxFloor"/>, of the faces <paramref name="turnedDown"/> alone when asked; null when
+    /// there is none.
+    /// </summary>
+    float? Lowest(float x, float z, float bottom, ReadOnlySpan<List<Surface>> lists, int maxFloor = int.MaxValue, bool turnedDown = false)
     {
         float best = float.PositiveInfinity;
         var q = new Vector2(x, z);
@@ -141,8 +147,11 @@ public sealed partial class FloorSurfaces
 
                 foreach (int i in s.Grid.At(q))
                 {
-                    if (HeightAt(s.Corners[i], s.Corners[i + 1], s.Corners[i + 2], q) is { } y && y >= bottom && y < best)
-                        best = y;
+                    var a = s.Corners[i];
+                    var b = s.Corners[i + 1];
+                    var c = s.Corners[i + 2];
+                    if (turnedDown && FacesUp(a, b, c)) continue;
+                    if (HeightAt(a, b, c, q) is { } y && y >= bottom && y < best) best = y;
                 }
             }
         }

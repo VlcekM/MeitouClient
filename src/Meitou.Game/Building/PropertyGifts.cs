@@ -87,6 +87,8 @@ sealed class PropertyGifts(PlayerInterface player)
             return;
         }
 
+        if (!ClanSection.LeadsFaction(snapshot)) return;
+
         stats.Add(new(label, Loc.Tr("Give"), PlayerInterface.MainColour, PlayerInterface.MainColour, PreviewText(listing.Preview),
             "meitou:" + GiveAction, ButtonWidth: 0.4f));
     }
@@ -135,9 +137,13 @@ sealed class PropertyGifts(PlayerInterface player)
             return;
         }
 
-        string sellTip = Loc.Tr("List this house on the global market so any player faction can buy it.") + "\n\n" + PreviewText(listing.Preview);
-        stats.Add(new(Loc.Tr("Market:"), Loc.Tr("Sell"), PlayerInterface.MainColour, PlayerInterface.GoodColour, sellTip,
-            "meitou:" + SellAction, ButtonWidth: 0.4f));
+        if (ClanSection.LeadsFaction(snapshot))
+        {
+            string sellTip = Loc.Tr("List this house on the global market so any player faction can buy it.") + "\n\n" + PreviewText(listing.Preview);
+            stats.Add(new(Loc.Tr("Market:"), Loc.Tr("Sell"), PlayerInterface.MainColour, PlayerInterface.GoodColour, sellTip,
+                "meitou:" + SellAction, ButtonWidth: 0.4f));
+        }
+
         if (!snapshot.Rules.Landlords) return;
 
         string rentTip = Loc.Tr("List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to "
@@ -281,9 +287,7 @@ sealed class PropertyGifts(PlayerInterface player)
         if (SaleListing(player.Session.CurrentSnapshot, instance) is not { } listing) return true;
 
         player.InterfaceSounds.Sound("General_Click");
-        string building = listing.Property.Building;
-        player.PromptText(Loc.Tr("Sell house"), Loc.Tr("Enter asking price in cats (1 to 1,000,000,000)."),
-            Loc.Tr("Price in cats"), "", 12, text => SubmitSell(building, text), Loc.Tr("List"), Loc.Tr("Cancel"));
+        AskSell(player, listing.Property.Building);
         return true;
     }
 
@@ -295,18 +299,30 @@ sealed class PropertyGifts(PlayerInterface player)
         if (SaleListing(player.Session.CurrentSnapshot, instance) is not { } listing) return true;
 
         player.InterfaceSounds.Sound("General_Click");
-        string building = listing.Property.Building;
-        player.PromptText(Loc.Tr("Rent out house"), Loc.Tr("Enter the rent per game day in cats (1 to 1,000,000,000)."), Loc.Tr("Rent in cats"), "",
-            12, text => SubmitRentOut(building, text), Loc.Tr("List"), Loc.Tr("Cancel"));
+        AskRentOut(player, listing.Property.Building);
         return true;
     }
 
     /// <summary>
+    /// Opens the asking-price prompt to list <paramref name="building"/> for sale on the global house market.
+    /// </summary>
+    internal static void AskSell(PlayerInterface player, string building) =>
+        player.PromptText(Loc.Tr("Sell house"), Loc.Tr("Enter asking price in cats (1 to 1,000,000,000)."),
+            Loc.Tr("Price in cats"), "", 12, text => SubmitSell(player, building, text), Loc.Tr("List"), Loc.Tr("Cancel"));
+
+    /// <summary>
+    /// Opens the rent prompt to list <paramref name="building"/> for rent on the global house market.
+    /// </summary>
+    internal static void AskRentOut(PlayerInterface player, string building) =>
+        player.PromptText(Loc.Tr("Rent out house"), Loc.Tr("Enter the rent per game day in cats (1 to 1,000,000,000)."), Loc.Tr("Rent in cats"), "",
+            12, text => SubmitRentOut(player, building, text), Loc.Tr("List"), Loc.Tr("Cancel"));
+
+    /// <summary>
     /// Validates the entered asking price and sends <see cref="ListHouseForSaleCommand"/>.
     /// </summary>
-    void SubmitSell(string building, string raw)
+    static void SubmitSell(PlayerInterface player, string building, string raw)
     {
-        if (ParsePrice(raw) is not { } price) return;
+        if (ParsePrice(player, raw) is not { } price) return;
 
         player.Say(new ListHouseForSaleCommand(building, price) { Tick = player.Session.CommandTick });
     }
@@ -314,9 +330,9 @@ sealed class PropertyGifts(PlayerInterface player)
     /// <summary>
     /// Validates the entered rent and sends <see cref="ListHouseForRentCommand"/>.
     /// </summary>
-    void SubmitRentOut(string building, string raw)
+    static void SubmitRentOut(PlayerInterface player, string building, string raw)
     {
-        if (ParsePrice(raw) is not { } rent) return;
+        if (ParsePrice(player, raw) is not { } rent) return;
 
         player.Say(new ListHouseForRentCommand(building, rent) { Tick = player.Session.CommandTick });
     }
@@ -325,7 +341,7 @@ sealed class PropertyGifts(PlayerInterface player)
     /// The price or rent entered as <paramref name="raw"/> (group separators and spaces left out); null, with a notice, when it is no number from 1
     /// to <see cref="HouseMarket.MaxPrice"/>.
     /// </summary>
-    long? ParsePrice(string raw)
+    static long? ParsePrice(PlayerInterface player, string raw)
     {
         string cleaned = raw.Replace(",", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Trim();
         if (long.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out long price) && price is >= 1 and <= HouseMarket.MaxPrice)

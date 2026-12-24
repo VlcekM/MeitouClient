@@ -38,6 +38,13 @@ sealed class PlayerShopSites
     public int[] Players { get; }
 
     /// <summary>
+    /// The site ids of every human faction's shop counters that sell to townsfolk (<see cref="Exchange.SellsToTownsfolk"/>), by the key of the
+    /// building each stands in (<see cref="PlayerShops.BuildingOf(World, BuildSite)"/>), in the order of the buildings: where a shopper of that
+    /// building may go.
+    /// </summary>
+    public Dictionary<string, List<string>> CounterIds { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The shop counters of <paramref name="player"/> (site and storage), in the order of its buildings.
     /// </summary>
     public List<(BuildSite Site, Inventory Storage)> CountersOf(int player) => _of.GetValueOrDefault(player, NoSites).Counters;
@@ -55,7 +62,16 @@ sealed class PlayerShopSites
     {
         if (!_of.TryGetValue(site.Owner, out var of)) return;
 
-        if (PlayerShops.CounterOf(world, site, site.Owner) is { } counter) of.Counters.Add((site, counter));
+        if (PlayerShops.CounterOf(world, site, site.Owner) is { } counter)
+        {
+            of.Counters.Add((site, counter));
+            if (world.Players.Exchange.SellsToTownsfolk(site))
+            {
+                string key = PlayerShops.BuildingOf(world, site);
+                (CounterIds.TryGetValue(key, out var ids) ? ids : CounterIds[key] = []).Add(site.Id);
+            }
+        }
+
         if (PlayerShops.ShopStorageOf(world, site, site.Owner) is { } stock) of.Stock.Add((site, stock));
     }
 

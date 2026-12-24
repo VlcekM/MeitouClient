@@ -108,6 +108,10 @@ public static partial class SaveCapture
         if (loaded is not null)
         {
             builder = new SaveBuilder(CloneWithClanPlatoons(loaded.Source), options.Seed);
+
+            // The towns the level editor placed since the load.
+            if (options.Placements is { } placements)
+                AddFreshTowns(builder, data, SaveImport.TownsLacking(builder.Game, placements), options.Levels);
         }
         else
         {
@@ -741,11 +745,8 @@ public static partial class SaveCapture
 
             // The level state's handle, as the original keeps it (docs/formats/save.md "Object handles"): the buildings' and platoons' town handles
             // name it.
-            Hand? hand = p.StateId is not null && levels?.Level.Find(p.StateId) is { } level && level.Ints.ContainsKey("handI")
-                ? new Hand(level.GetInt("handTYPE"), level.GetInt("handC"), level.GetInt("handCS"), level.GetInt("handI"), level.GetInt("handS"))
-                : null;
             builder.AddTown("Town state " + record.Name, p.InstanceId, town.Faction ?? "", isNest: false,
-                WorldLayout.ZoneOf(p.Position.X, p.Position.Z), hand: hand);
+                WorldLayout.ZoneOf(p.Position.X, p.Position.Z), hand: levels?.TownHandle(p.StateId));
         }
     }
 
@@ -1384,6 +1385,7 @@ public static partial class SaveCapture
         StrippedGearSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
+        SavedKit.WriteHeadgearHair(g, cold);
         ChristmasOutfitSave.Write(g, world.Christmas, id);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
@@ -1739,7 +1741,7 @@ public static partial class SaveCapture
         if (p is not null && (p.Dead || platoon.Record.Bools.ContainsKey("dead"))) platoon.Record.Bools["dead"] = p.Dead;   // +0x1f0
         if (p is not null) platoon.Record.Bools["intact"] = p.IntactFlag;   // +0x100
         ShopSave.Write(platoon.Record, squad is not null ? squad.Shop : sp.Shop, world, data);
-        WriteAi(platoon.Record, squad is not null ? AiSave.Of(squad.Ai) ?? squad.SavedAi : sp.Ai);
+        WriteAi(platoon.Record, squad is not null ? AiSave.OfSquad(squad) : sp.Ai);
         bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
         if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
         if (squad?.Ai is { } board) WriteCurrentTown(platoon.Record, board);
@@ -2329,7 +2331,7 @@ public static partial class SaveCapture
             var written = WritePlatoon(
                 HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
-                members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: SnapshotOf(_world, squad.Id),
+                members, squad.Shop, ai: AiSave.OfSquad(squad), memory: SnapshotOf(_world, squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
                 at: roamer is null ? default : Ground(_world, roamer.Position), into: into,
                 missionTown: squad.Ai is { } board && Ai.AiSystem.BoardMoves(board) && PopulationSystem.MissionSite(board) is >= 0 and var mission
@@ -2759,8 +2761,8 @@ public static partial class SaveCapture
         // as the level edits write the same placement
         var stateZone = placement.StateZone ?? placement.Zone;
         var levelState = placement.StateId is not null ? levels?.Zones.GetValueOrDefault(stateZone)?.Find(placement.StateId) : null;
-        string interior = placement.LayoutName(levelState, exterior: false);
-        string exterior = placement.LayoutName(levelState, exterior: true);
+        string interior = EditedLayouts.BaseName(placement.LayoutName(levelState, exterior: false));
+        string exterior = EditedLayouts.BaseName(placement.LayoutName(levelState, exterior: true));
         if (interior.Length > 0) state.Strings["interior layout name"] = interior;
         if (exterior.Length > 0) state.Strings["exterior layout name"] = exterior;
         file.Records.Add(state);
@@ -2826,15 +2828,20 @@ public static partial class SaveCapture
         }
 
         record.Ints["num usedUniques"] = n;
+
+        foreach (var (id, count) in world.Uniques.AllRespawnCounts)
+            if (count > 0) record.Ints[UniqueCharacters.RespawnsKey + id] = count;
     }
 
     /// <summary>
-    /// Removes the boss respawn's clocks from the CAMERA record (Meitou's keys by CHARACTER id, docs/formats/save.md), before they are written again.
+    /// Removes the boss respawn's clocks and respawn counts from the CAMERA record (Meitou's keys by CHARACTER id, docs/formats/save.md), before
+    /// they are written again.
     /// </summary>
     static void ClearUniqueClocks(FcsRecord record)
     {
         static bool Away(string key) => key.StartsWith(UniqueCharacters.AwayKey, StringComparison.Ordinal);
         static bool Own(string key) => key.StartsWith(UniqueCharacters.OwnKey, StringComparison.Ordinal);
+        static bool Respawns(string key) => key.StartsWith(UniqueCharacters.RespawnsKey, StringComparison.Ordinal);
 
         // The boss guards' keys too: both start with GuardsKey.
         static bool Guards(string key) => key.StartsWith(UniqueCharacters.GuardsKey, StringComparison.Ordinal);
@@ -2843,6 +2850,7 @@ public static partial class SaveCapture
         foreach (string key in record.Bools.Keys.Where(Own).ToList()) record.Bools.Remove(key);
         foreach (string key in record.Floats.Keys.Where(Guards).ToList()) record.Floats.Remove(key);
         foreach (string key in record.Bools.Keys.Where(Guards).ToList()) record.Bools.Remove(key);
+        foreach (string key in record.Ints.Keys.Where(Respawns).ToList()) record.Ints.Remove(key);
     }
 
     /// <summary>

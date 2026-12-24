@@ -557,8 +557,8 @@ public sealed class CharacterSnapshot
         var n = NeutralValues;
         (Selected, FirstSelected, Inspected) = (n.Selected, n.FirstSelected, n.Inspected);
         (Skills, AllSkills, StoredSkills, SkillXpMultipliers, HealthParts) = (n.Skills, n.AllSkills, n.StoredSkills, n.SkillXpMultipliers, n.HealthParts);
-        (ClosedSlots, HiddenSlots, Hud, Meters, ModSkills, Effects, ItemGrid) =
-            (n.ClosedSlots, n.HiddenSlots, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
+        (ClosedSlots, HiddenSlots, HeadgearHair, Hud, Meters, ModSkills, Effects, ItemGrid) =
+            (n.ClosedSlots, n.HiddenSlots, n.HeadgearHair, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
         (Path, PathExact, Bounties, Disguise, Status, KidnapVictim) = (n.Path, n.PathExact, n.Bounties, n.Disguise, n.Status, n.KidnapVictim);
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
         (CarriesShackles, HasMedkit, HasSplintKit) = (n.CarriesShackles, n.HasMedkit, n.HasSplintKit);
@@ -595,6 +595,21 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public CharacterAppearance? OwnAppearance { get; internal set; }
+
+    /// <summary>
+    /// The body regions the code mods' live layers hide this tick (<see cref="CharacterCold.DrawnHiddenRegions()"/>, docs/modding.md "Hidden body
+    /// regions"), drawn on top of the look's own <see cref="CharacterAppearance.HiddenRegions"/>; none without a layer.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public BodyRegions HiddenRegions { get; internal set; }
+
+    /// <summary>
+    /// The body regions the code mods' live layers show this tick whatever hides them (<see cref="CharacterCold.DrawnShownRegions()"/>,
+    /// docs/modding.md "Hidden body regions"): taken off the look's <see cref="CharacterAppearance.HiddenRegions"/> and <see cref="HiddenRegions"/>
+    /// when drawn; none without a layer.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public BodyRegions ShownRegions { get; internal set; }
 
     /// <summary>
     /// The look to draw for the viewer: <see cref="OwnAppearance"/> when present, else <see cref="Appearance"/>.
@@ -683,6 +698,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public int SquadId { get; internal set; } = -1;
+    /// <summary>
+    /// Whether the character leads a squad of more than one member (its squad's acting leader, or designated leader while nobody else stands).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool IsSquadLeader { get; internal set; }
     /// <summary>
     /// One of the player's characters, and whether it is selected.
     /// </summary>
@@ -850,6 +870,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public IReadOnlyList<string> HiddenSlots { get; internal set; } = [];
+    /// <summary>
+    /// Per-character override for hair visibility while wearing headgear (<see cref="CharacterCold.HeadgearHair"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public HeadgearHairMode HeadgearHair { get; internal set; }
     /// <summary>
     /// The HUD's numbers for a selected character (null for the others).
     /// </summary>
@@ -1542,7 +1567,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public long InventoriesClosed { get; init; }
     /// <summary>
-    /// Player-built buildings and construction sites, in creation order (docs/simulation.md "Buildings").
+    /// Player buildings and sites, in creation order on the server and by visible zone on a replica (docs/simulation.md "Buildings").
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Construction.BuildingSnapshot> Buildings { get; init; } = [];
@@ -1552,8 +1577,22 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Carriers.CarrierFloor> CarrierFloors { get; init; } = [];
     /// <summary>
-    /// Bumped when a building is added, completed, destroyed or removed (not on progress): the host diffs <see cref="Buildings"/> by id when it
-    /// changes.
+    /// Building streams in range on a replica, including empty zones. Null for a full world.
+    /// </summary>
+    internal IReadOnlySet<int>? BuildingView { get; set; }
+
+    /// <summary>
+    /// The revision for host caches. A replica can gain or lose sites without the world's structural revision changing.
+    /// </summary>
+    internal long VisibleBuildingsRevision => BuildingView is null ? BuildingsRevision : ReplicaBuildingsRevision;
+
+    /// <summary>
+    /// The replica's local structural revision, assigned before publishing the snapshot.
+    /// </summary>
+    internal long ReplicaBuildingsRevision { get; set; }
+
+    /// <summary>
+    /// Bumped when a building is added, completed, destroyed or removed (not on progress), world-wide.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public long BuildingsRevision { get; init; }
@@ -1691,6 +1730,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlySet<string> OwnedTownBuildings { get; init; } = EmptySet;
+    /// <summary>
+    /// All outposts, town houses, outpost plots, house leases, and inn rentals involving the viewer's faction for remote plot management
+    /// (<see cref="Construction.FactionProperties"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Construction.FactionPropertyEntry> FactionProperties { get; init; } = [];
     /// <summary>
     /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
     /// player's faction.
@@ -2090,6 +2135,7 @@ public sealed record WorldSnapshot(
             CappedHeads = faction.CappedHeads,
             UnlockedBuildings = faction.UnlockedBuildings,
             OwnedTownBuildings = faction.OwnedTownBuildings,
+            FactionProperties = faction.FactionProperties,
             Research = faction.Research,
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,

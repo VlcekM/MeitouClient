@@ -584,6 +584,7 @@ public sealed partial class World
             CappedHeads = census.Capped,
             UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
+            FactionProperties = Construction.FactionProperties.ForFaction(this, population, faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
             CraftStations = craftStations,
@@ -1131,6 +1132,8 @@ public sealed partial class World
 
         s.Id = id;
         s.Appearance = LocalHiddenSlots || PvpHiddenSlots ? cold?.DrawnAppearance(ModFaults) : cold?.DrawnOwnAppearance(ModFaults);
+        s.HiddenRegions = cold?.DrawnHiddenRegions(ModFaults) ?? BodyRegions.None;
+        s.ShownRegions = cold?.DrawnShownRegions(ModFaults) ?? BodyRegions.None;
         s.Lean = cold is { InSomething: Locks.HeldState.Bed, InWhat: { } lainIn } && Fixtures.Find(lainIn) is { } bed
             ? Locks.FixtureRegistry.LeanOf(bed)
             : cold?.ModHold?.Lean;
@@ -1160,6 +1163,8 @@ public sealed partial class World
         s.Name = cold?.Name ?? "";
         s.RecordId = cold?.RecordId ?? "";
         s.SquadId = cold?.SquadId ?? -1;
+        s.IsSquadLeader = cold is { SquadId: >= 0 } && Squads.Find(cold.SquadId) is { Members.Count: > 1 } squad
+            && PopulationSystem.ActingLeaderOf(this, squad) == id;
         s.IsPlayer = cold?.IsPlayer ?? false;
         bool withoutTalk = true;
         s.IsTrader = talk?.Trades(this, i, out withoutTalk)
@@ -1426,6 +1431,11 @@ public sealed partial class World
             && (viewerFaction < 0 || v.Cold.Faction == viewerFaction)
             ? v.Cold.HiddenSlotsSorted
             : [];
+        s.HeadgearHair = v.Cold is { HeadgearHair: not HeadgearHairMode.Default, IsPlayer: true }
+            && (seen.Detailed || seen.Windowed)
+            && (viewerFaction < 0 || v.Cold.Faction == viewerFaction)
+            ? v.Cold.HeadgearHair
+            : HeadgearHairMode.Default;
     }
 
     /// <summary>
@@ -2094,7 +2104,8 @@ public sealed partial class World
     /// The inventory window's view: Total Weight is the carried weight (<see cref="Bodies.Encumbrance.CarriedWeight"/>, a carried person included
     /// and a living holder's death items left out, as the original's panel <c>FUN_1405d4260</c>, docs/game/ui-screens.md), the maximum from the
     /// holder's strength times the stats multiplier (an animal's age) and the burden factor from its strength; both with code mods' carry
-    /// modifiers. The weight counts the item on the <paramref name="viewer"/>'s mouse.
+    /// modifiers. The weight counts the item on the <paramref name="viewer"/>'s mouse. A live animal's shut grid
+    /// (<see cref="Items.InventoryCommands.MainClosed"/>) leaves its death items out, so its window can show goods that got in there.
     /// </summary>
     InventoryView InventoryViewOf(CharacterCold cold, Items.Inventory grid, PopulationData? population, GameConstants? constants,
         Func<Items.ItemInstance, float?>? steal, PlayerState viewer)
@@ -2105,7 +2116,7 @@ public sealed partial class World
         var stats = constants is null ? null : cold.Stats;
         var carry = stats?.CarryModifiersOrNull;
         return new InventoryView(grid.Width, grid.Height, grid.Backpack?.Contents?.Width ?? 0, grid.Backpack?.Contents?.Height ?? 0,
-            ItemsOf(grid, cold.Faction, population, steal))
+            ItemsOf(grid, cold.Faction, population, steal, withoutDeath: Items.InventoryCommands.MainClosed(cold)))
         {
             TotalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying),
             CarryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms),
@@ -2127,16 +2138,18 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// <summary>
     /// Thread-local staging list reused by <see cref="ItemsOf"/> so publishing avoids LINQ and resize allocations.
     /// </summary>
     [ThreadStatic]
     static List<InventoryItemView>? s_itemViews;
 
     /// <summary>
-    /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none).
+    /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none);
+    /// <paramref name="withoutDeath"/>: none of the main grid's death items.
     /// </summary>
     IReadOnlyList<InventoryItemView> ItemsOf(Items.Inventory grid, int faction, PopulationData? population,
-        Func<Items.ItemInstance, float?>? steal = null)
+        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false)
     {
         if (grid.Items.Count == 0) return Array.Empty<InventoryItemView>();
 
@@ -2145,9 +2158,12 @@ public sealed partial class World
         try
         {
             foreach (var shown in grid.Shown())
+            {
+                if (withoutDeath && shown.Item is { Death: true, Section: "main" }) continue;
                 views.Add(ItemViewOf(shown.Index, shown.Item, faction, population, steal));
+            }
 
-            return views.Count == 0 ? Array.Empty<InventoryItemView>() : views.ToArray();
+            return views.Count == 0 ? Array.Empty<InventoryItemView>() : Array.AsReadOnly(views.ToArray());
         }
         finally
         {

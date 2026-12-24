@@ -142,6 +142,8 @@ static class ServerRules
     /// </summary>
     public static readonly IReadOnlyList<ServerRule> All =
     [
+        new("--spawn-towns", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Extra starting towns"),
+            Loc.Mark("Separate town names or IDs with commas. Leave blank for the original start only.")),
         new("--motd", ServerRuleKind.Text, ServerRuleScope.Both, Loc.Mark("Message of the day"), Loc.Mark("Shown to every player who joins.")),
         Switch("--no-camera-leash", ServerRuleScope.Both, Loc.Mark("Free camera"),
             Loc.Mark("Every player's camera may leave their own characters. Off, only an admin's may.")),

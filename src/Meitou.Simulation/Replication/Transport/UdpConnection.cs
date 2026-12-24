@@ -146,6 +146,26 @@ public sealed class UdpConnection : IConnection
     public long BytesSent => Interlocked.Read(ref _bytesSent);
 
     /// <summary>
+    /// Age of the last received UDP packet including transport control traffic.
+    /// </summary>
+    internal double PacketAgeMs => _peer.TimeSinceLastPacket;
+
+    /// <summary>
+    /// Finds peer statistics even when the link is wrapped for latency simulation.
+    /// </summary>
+    internal static UdpConnection? Of(IConnection connection) => connection switch
+    {
+        UdpConnection udp => udp,
+        DelayedConnection delayed => Of(delayed.Inner),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Cumulative outbound packet loss reported by LiteNetLib for this peer.
+    /// </summary>
+    internal long PacketLoss => _peer.Statistics.PacketLoss;
+
+    /// <summary>
     /// Message bytes taken by <see cref="TryReceive"/>.
     /// </summary>
     public long BytesReceived => Interlocked.Read(ref _bytesReceived);

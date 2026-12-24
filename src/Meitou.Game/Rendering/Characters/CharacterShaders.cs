@@ -18,6 +18,12 @@ static class CharacterShaders
     /// <see cref="DataLocation"/>.
     /// </summary>
     public const int InstanceLocation = 7, DataLocation = 11, PreviousLocation = 12;
+
+    /// <summary>
+    /// The instance's 16-byte columns from <see cref="InstanceLocation"/> on (the matrix, the data word, last frame's matrix): every character
+    /// pass binds all of them, as every pass's body program reads the last one (its w holds the hidden regions).
+    /// </summary>
+    public const int InstanceRows = 9;
     /// <summary>
     /// The storage buffers of set 0 after the frame's own (the order of the extra list given to <c>NativeFrame.Prepare</c>): the bone palettes, the
     /// materials, the face morph offsets, last frame's palettes (motion pass) and the GPU-baked per-vertex bulge deltas.
@@ -204,7 +210,7 @@ static class CharacterShaders
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec2 aUv;
         layout(location = 3) in vec4 aTangent;
-        layout(location = 4) in vec4 aColour;           // x: the vertex's morph slot as raw bits (0: none), y: the body vertex's hide bits (bit k: limb slot k, bit 4 + p: part-map part p), z: curvature (1 / radius)
+        layout(location = 4) in vec4 aColour;           // x: the vertex's morph slot as raw bits (0: none), y: the body vertex's hide bits (CharacterContent.MarkBody), z: curvature (1 / radius)
         layout(location = 5) in uvec4 aBones;
         layout(location = 6) in vec4 aWeights;
         layout(location = 7) in vec4 aInstance0;
@@ -212,6 +218,7 @@ static class CharacterShaders
         layout(location = 9) in vec4 aInstance2;
         layout(location = 10) in vec4 aInstance3;
         layout(location = 11) in uvec4 aInstanceData;   // x first bone of the palette, y material, z flags
+        layout(location = 15) in vec4 aPrev3;           // last frame's matrix's fourth row; on the body, w holds its hidden regions' bits
         //MOTION_IN
         layout(std430, set = 0, binding = {{BonesBinding}}) readonly buffer Skin { mat4 bones[]; } skin;
         layout(std430, set = 0, binding = {{MorphsBinding}}) readonly buffer Morphs { vec4 deltas[]; } morphs;
@@ -299,13 +306,15 @@ static class CharacterShaders
             vBlood = vec4(local.y, turn, turn > 0.0 ? turn - 0.5 : turn + 0.5, localNormal.z);
             vMaterial = aInstanceData.y;
             vInterior = aInstanceData.z & 1u;
-            // Hidden limbs and parts (docs/characters.md "Hidden body parts"): the body's vertices of a limb whose bit 12 + k the instance carries, or of a part-map part whose
-            // bit 18 + p it carries (the vertex's limb bits 0-3, part bits from 4: CharacterContent.MarkBody); the fragments discard where it is above 0.
+            // Hidden limbs, parts and regions (docs/characters.md "Hidden body parts", "Hidden body regions"): the body's vertices of a limb whose bit 12 + k the
+            // instance carries, of a part-map part p + 1 (bits 4-7) whose bit 18 + p it carries, or of a region r + 1 (bits 8-12) whose bit r the body's row carries in
+            // the w of last frame's matrix as a whole number (CharacterContent.MarkBody); the fragments discard where it is above 0.
             uint marks = uint(aColour.y + 0.5);
-            vHidden = ((marks & (aInstanceData.z >> 12) & 15u) | ((marks >> 4) & (aInstanceData.z >> 18) & 1023u) | ((marks >> 14) & (aInstanceData.z >> 28) & 1u)) != 0u ? 1.0 : 0.0;
-            // A body vertex (bit 22) of a hand (bits 20-21) the instance hides (bits 16-17, the body's hidden hands; Meitou's: CharacterContent.HandShift).
             bool bodyVertex = (marks & {{CharacterContent.BodyMark}}u) != 0u;
-            if (bodyVertex && ((marks >> {{CharacterContent.HandShift}}) & (aInstanceData.z >> 16) & 3u) != 0u) vHidden = 1.0;
+            uint partBit = 1u << ((marks >> {{CharacterContent.PartShift}}) & 15u) >> 1u;
+            uint regionBit = bodyVertex ? 1u << ((marks >> {{CharacterContent.RegionShift}}) & 31u) >> 1u : 0u;
+            uint hiddenMarks = (marks & (aInstanceData.z >> 12) & 15u) | ((marks >> 14) & (aInstanceData.z >> 28) & 1u) | (partBit & (aInstanceData.z >> 18) & 1023u);
+            vHidden = (hiddenMarks | (regionBit & uint(aPrev3.w + 0.5))) != 0u ? 1.0 : 0.0;
             if ((aInstanceData.z & {{HeadOnly}}u) != 0u) vHidden = (marks & {{CharacterContent.HeadBit}}u) == 0u ? 1.0 : 0.0;   // a cut-off head: its vertices only
             // The part of the vertex (bits 16-19: its index + 1, CharacterContent.MarkBody) and its blood amount (the instance: part k in byte k & 1 of the w of row k / 2).
             uint bloodPart = (marks >> 16) & 15u;
@@ -355,13 +364,13 @@ static class CharacterShaders
           .Replace("//ROW_OUT", row ? "flat out uint vRow;" : "").Replace("//ROW_BODY", row ? "vRow = uint(gl_InstanceIndex);" : "");
 
     /// <summary>
-    /// The motion vertex program's inputs: last frame's model matrix rows (locations 12 to 15).
+    /// The motion vertex program's inputs: last frame's model matrix rows (locations 12 to 14; 15, which also carries the body's hidden regions, is
+    /// always declared).
     /// </summary>
     const string MotionIn = """
         layout(location = 12) in vec4 aPrev0;
         layout(location = 13) in vec4 aPrev1;
         layout(location = 14) in vec4 aPrev2;
-        layout(location = 15) in vec4 aPrev3;
         """;
     /// <summary>
     /// The motion vertex program's last-frame bone palettes (binding <see cref="PreviousBonesBinding"/>).
@@ -971,6 +980,8 @@ static class CharacterShaders
             if ((surfaceParts & 32u) != 0u && m.shading != 2u) wetBeads(n, albedo, gloss, dryGloss, surfaceOn ? metal : 0.0, bodyBare, vSoak);
             if ((surfaceParts & 1u) != 0u && m.shading == 2u) hairSurface(n, v, albedo, gloss, flag(f, {{Strands}}u));
             surfaceNormal = n; surfaceView = v;
+            hairShare = m.shading == 2u ? 1.0 : max(hairCover, beardCover);
+            surfaceAlbedo = clamp(albedo, 0.0, 1.0);
             float wetAmt = view.fogDistance > 0.0 && uWeatherWet.w <= vWorld.y ? max(vInterior == 0u ? uWeatherWet.x : 0.0, vSoak) : 0.0;
             // Bare skin's own lobe stays at measured skin roughness (~0.50) while wet skin adds a thin water-film clearcoat in skinLight,
             // keeping envSpecular's gloss low so wet limbs do not look like glossy plastic.

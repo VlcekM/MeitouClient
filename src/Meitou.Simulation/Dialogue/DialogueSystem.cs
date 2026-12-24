@@ -401,6 +401,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         public int Seat { get; init; }
 
         /// <summary>
+        /// The human faction the conversation is meant for while <see cref="Player"/> names nobody of one: a campaign's target faction for its
+        /// announcement; null: not known, any player's.
+        /// </summary>
+        public PlayerFaction? Side { get; init; }
+
+        /// <summary>
         /// The desk and talker whose bail list opens in this window after action 43 ends the conversation.
         /// </summary>
         public (CharacterId Npc, CharacterId Player)? BailAfter;
@@ -822,13 +828,17 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
         var c = new Conversation { Npc = npc, Player = player, Event = ev, PlayerStarted = playerStarted, Seat = owner };
         var interrupt = _interrupts.Remove(npc, out var pending) && _dialogue.Node(pending) is { IsRoot: true } root ? root : null;
-        IReadOnlyList<DialogueNode> roots = interrupt is not null ? [interrupt] : SetOf(world, n).For(ev);
+        IReadOnlyList<DialogueNode> roots = interrupt is not null ? interrupt.Children : SetOf(world, n).For(ev);
         string from = pending is null ? $"{roots.Count} root(s) of the event" : $"pending interrupt {pending}";
+
+        // A pending interrupt's root is taken as it is: only its lines are checked, never its own lock, conditions or chances (FUN_140684990 hands
+        // the root to FUN_140684320, which picks among its children, Verified). A line picked under it names it as its root through c.Root.
+        c.Root = interrupt;
         var picked = Pick(world, c, roots);
         if (picked is not { } p)
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: nothing to say (from {from})");
-            if (!quiet) world.PostAbout(Cold(world, player), $"{world.ShownName(nc, ShownPlace.Notice)} has nothing to say.");
+            if (!quiet) world.PostAbout(Cold(world, player), NothingToSay(world, nc));
             return;
         }
 
@@ -1031,15 +1041,20 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var roots = set.For(DialogueEvents.PlayerTalkToMe);
         var picked = TrialPick(world, npc, talker, roots);
 
-        return picked is { } p ? LeadsToTrade(p.Line, []) : world.Characters.Cold(slot) is { IsPlayer: true };
+        return picked is { } p ? LeadsToTrade(p.Line) : world.Characters.Cold(slot) is { IsPlayer: true };
     }
 
     /// <summary>
-    /// Whether <paramref name="node"/> or a line under it has the Trade effect (conditions of the lines below not checked, as
-    /// <see cref="DialogueSet.Trades"/>).
+    /// Whether <paramref name="node"/> or a line under it has the Trade effect (<see cref="LeadsTo"/>).
     /// </summary>
-    static bool LeadsToTrade(DialogueNode node, HashSet<DialogueNode> seen) =>
-        seen.Add(node) && (node.Effects.Any(e => e.Action == DialogueActions.Trade) || node.Children.Any(n => LeadsToTrade(n, seen)));
+    static bool LeadsToTrade(DialogueNode node) => LeadsTo(node, static n => n.Effects.Any(e => e.Action == DialogueActions.Trade), []);
+
+    /// <summary>
+    /// The one way to ask whether <paramref name="node"/> or any line under it passes <paramref name="test"/> (conditions of the lines below not
+    /// checked, as <see cref="DialogueSet.Trades"/>); never walk <see cref="DialogueNode.Children"/> by hand, whose lines can lead back up.
+    /// </summary>
+    static bool LeadsTo(DialogueNode node, Func<DialogueNode, bool> test, HashSet<DialogueNode> seen) =>
+        seen.Add(node) && (test(node) || node.Children.Any(n => LeadsTo(n, test, seen)));
 
     /// <summary>
     /// Whether <paramref name="t"/> is a speaker on the NPC's side (itself, an interjector or its whole squad).
@@ -1126,6 +1141,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             return;
         }
         var (reply, text, chosen) = c.Choices[index];
+        if (reply is not null && !StillOffered(world, c, reply)) return;
+
         bool leave = reply is null && text == LeaveChoice;
         if (world.DialogueChoiceObservers.Picked(world, c.Player, c.Npc, reply?.Record.StringId ?? "", text, index, leave))
         {

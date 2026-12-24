@@ -93,6 +93,11 @@ public sealed class HeldItem
     /// The character whose inventory window holds it (none: no one).
     /// </summary>
     public CharacterId Actor { get; init; } = CharacterId.None;
+    /// <summary>
+    /// Whether it was lifted for the open trade out of a machine <see cref="Actor"/> does not reach: it may be sold or go back, but goes to no other
+    /// window or character before the actor reaches that machine.
+    /// </summary>
+    public bool ForTrade { get; init; }
 }
 
 /// <summary>
@@ -197,7 +202,8 @@ public sealed record LiftItem(CharacterId Actor, ItemOwner From, InventoryItemTo
 public sealed record PlaceHeld(ItemOwner Into, string Section, int X, int Y) : HeldCommand;
 
 /// <summary>
-/// Gives the held item to <see cref="Target"/>, a character in the world (<c>FUN_1407136a0</c>): added where it fits in its inventory.
+/// Gives the held item to <see cref="Target"/>, the squad member whose portrait it was let go over (<c>FUN_1407136a0</c>): added where it fits in
+/// its inventory. An item made on the mouse (<see cref="ItemOwner.Nowhere"/>) goes to any character in the world.
 /// </summary>
 public sealed record GiveHeld(CharacterId Target) : HeldCommand;
 

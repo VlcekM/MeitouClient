@@ -12,7 +12,7 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The Multiplayer window in the Meitou UI (docs/meitou-ui.md): the state and actions of <see cref="MultiplayerDialog"/> drawn on
 /// <see cref="KitCanvas"/> as a floating rust plate that fades and glides in, with the Join and Host pages on a segmented switch (the page fades
-/// and slides across when it changes). Join shows the public server browser with pinning, favorites, last-joined times, sortable headers and a
+/// and slides across when it changes). Join shows the public server browser with favorites, last-joined times, sortable headers and a
 /// Join IP prompt; Host shows the games to host, the server rules and the server's settings. Its boxes' texts live in the dialog's screen, so
 /// both UIs read the same ones.
 /// </summary>
@@ -58,7 +58,7 @@ internal sealed class MeitouMultiplayerWindow
     /// The row and button scopes of the lists.
     /// </summary>
     const uint GameRowScope = 0x8C10u, RuleRowScope = 0x8C40u, ServerRowScope = 0x8C50u, ServerHeaderScope = 0x8C60u,
-        ServerPinScope = 0x8C70u, ServerFavScope = 0x8C80u;
+        ServerFavScope = 0x8C80u;
 
     /// <summary>
     /// The text boxes, by id: the dialog's box each edits.
@@ -560,9 +560,9 @@ internal sealed class MeitouMultiplayerWindow
     #region Join page (server browser)
 
     /// <summary>
-    /// The height of a server's row, the column header bar, and the leading pin/favorite icon gutter, in logical pixels.
+    /// The height of a server's row, the column header bar, and the leading favorite icon gutter, in logical pixels.
     /// </summary>
-    const float ServerRowHeight = 30f, ServerHeaderHeight = 24f, ServerIconGutter = 48f;
+    const float ServerRowHeight = 30f, ServerHeaderHeight = 24f, ServerIconGutter = 26f;
 
     /// <summary>
     /// The widths of a server's right-aligned columns after its name, in logical pixels: players, mode, mods, build, last joined, ping.
@@ -579,7 +579,7 @@ internal sealed class MeitouMultiplayerWindow
     ];
 
     /// <summary>
-    /// The Join page: the search box, the filters and Refresh over the public servers, each a row with pin/favorite toggles, name, players,
+    /// The Join page: the search box, the filters and Refresh over the public servers, each a row with a favorite toggle, name, players,
     /// mode, mods, build, last joined and ping. Column headers sort; a click selects a server, a double click joins it.
     /// </summary>
     static void DrawServersPage(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
@@ -688,7 +688,7 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// The servers as rows with per-row pin and favorite toggles; with none, why the list is empty.
+    /// The servers as rows with a favorite toggle each; with none, why the list is empty.
     /// </summary>
     static void DrawServerRows(KitCanvas canvas, MultiplayerDialog dialog, ServerBrowserPage page, UiRect r, float s)
     {
@@ -706,7 +706,7 @@ internal sealed class MeitouMultiplayerWindow
         float innerW = r.Width - padIn * 2f - (contentH > r.Height + 1f ? 8f * s : 0f);
         string selectedAddr = page.SelectedAddress;
 
-        string? togglePin = null, toggleFav = null;
+        string? toggleFav = null;
         int clicked = -1, doubleClicked = -1;
         canvas.Renderer.PushClip(r);
         for (int i = 0; i < rows.Count; i++)
@@ -718,24 +718,18 @@ internal sealed class MeitouMultiplayerWindow
             var rowR = new UiRect(r.X + padIn, ry, innerW, rowH);
             bool selected = server.Entry.Address == selectedAddr;
             float iconBox = 20f * s, iconY = rowR.Y + (rowH - iconBox) * 0.5f;
-            var pinR = new UiRect(rowR.X + 6f * s, iconY, iconBox, iconBox);
-            var favR = new UiRect(pinR.X + iconBox + 2f * s, iconY, iconBox, iconBox);
+            var favR = new UiRect(rowR.X + 6f * s, iconY, iconBox, iconBox);
             var bodyR = new UiRect(rowR.X + ServerIconGutter * s, rowR.Y, rowR.Width - ServerIconGutter * s, rowH);
 
-            bool pinned = page.IsPinned(server);
             bool fav = page.IsFavorite(server);
-            var (pinHov, _, pinClick, _, _) = canvas.Input.Interact(KitMotion.Id(ServerPinScope, i), pinR,
-                pinned ? Loc.Tr("Unpin server") : Loc.Tr("Pin server"));
             var (favHov, _, favClick, _, _) = canvas.Input.Interact(KitMotion.Id(ServerFavScope, i), favR,
                 fav ? Loc.Tr("Remove favorite") : Loc.Tr("Favorite"));
             var (rowHov, _, rowClick, rowDbl, _) = canvas.Input.Interact(KitMotion.Id(ServerRowScope, i), bodyR, null, focusable: true);
 
-            DrawServerRowFrame(canvas, rowR, selected, rowHov || pinHov || favHov, pinned, s);
-            DrawPinIcon(canvas.Renderer, pinR, pinned ? canvas.Tokens.BrassLight : pinHov ? canvas.Tokens.Main : canvas.Tokens.GreyedBright with { W = 0.55f }, s);
+            DrawServerRowFrame(canvas, rowR, selected, rowHov || favHov, fav, s);
             DrawStarIcon(canvas.Renderer, favR, fav ? canvas.Tokens.BrassLight : favHov ? canvas.Tokens.Main : canvas.Tokens.GreyedBright with { W = 0.55f }, fav, s);
             DrawServerRow(canvas, page, server, rowR, selected, s);
 
-            if (pinClick) togglePin = server.Entry.Address;
             if (favClick) toggleFav = server.Entry.Address;
             if (rowClick) clicked = i;
             if (rowDbl) doubleClicked = i;
@@ -744,7 +738,6 @@ internal sealed class MeitouMultiplayerWindow
         canvas.Renderer.PopClip();
         MeitouDialogWidgets.DrawScrollbar(canvas, IdServers, r, contentH);
 
-        if (togglePin is not null) page.TogglePinned(togglePin);
         if (toggleFav is not null) page.ToggleFavorite(toggleFav);
         if (clicked >= 0) page.Select(rows[clicked].Entry.Address);
         if (doubleClicked < 0) return;
@@ -754,23 +747,23 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// A server row's frame: slightly warmer when pinned, brighter when selected or hovered.
+    /// A server row's frame: slightly warmer for a favorite, brighter when selected or hovered.
     /// </summary>
-    static void DrawServerRowFrame(KitCanvas canvas, UiRect rowR, bool selected, bool hovered, bool pinned, float s)
+    static void DrawServerRowFrame(KitCanvas canvas, UiRect rowR, bool selected, bool hovered, bool favorite, float s)
     {
         var t = canvas.Tokens;
         var fill = selected
             ? UiTokens.Rgba(64, 50, 38, 0.88f)
             : hovered
                 ? UiTokens.Rgba(44, 35, 28, 0.65f)
-                : pinned
+                : favorite
                     ? UiTokens.Rgba(34, 27, 20, 0.62f)
                     : UiTokens.Rgba(20, 16, 13, 0.48f);
         var rim = selected
             ? t.BrassLight with { W = 0.65f }
             : hovered
                 ? t.Main with { W = 0.22f }
-                : pinned
+                : favorite
                     ? t.Brass with { W = 0.30f }
                     : t.PlateRimSoft;
         canvas.Renderer.Rect(rowR, fill, 4f * s, rim, 1f * s);
@@ -820,19 +813,6 @@ internal sealed class MeitouMultiplayerWindow
             renderer.Triangle(new(cx, cy - size * 0.7f), new(cx + size, cy + size * 0.6f), new(cx - size, cy + size * 0.6f), colour);
         else
             renderer.Triangle(new(cx - size, cy - size * 0.6f), new(cx + size, cy - size * 0.6f), new(cx, cy + size * 0.7f), colour);
-    }
-
-    /// <summary>
-    /// Draws a compact pushpin icon inside <paramref name="box"/>.
-    /// </summary>
-    static void DrawPinIcon(MeitouUiRenderer renderer, UiRect box, Vector4 colour, float s)
-    {
-        float cx = box.X + box.Width * 0.5f, cy = box.Y + box.Height * 0.5f;
-        float w = box.Width * 0.24f, h = box.Height * 0.22f;
-        renderer.Rect(new UiRect(cx - w * 0.7f, cy - h * 1.45f, w * 1.4f, h * 0.55f), colour, 1f * s);
-        renderer.Rect(new UiRect(cx - w * 0.45f, cy - h * 0.9f, w * 0.9f, h * 0.9f), colour, 0.5f * s);
-        renderer.Rect(new UiRect(cx - w * 1.15f, cy, w * 2.3f, h * 0.5f), colour, 1f * s);
-        renderer.Line(new(cx, cy + h * 0.45f), new(cx, cy + h * 1.55f), MathF.Max(1.3f * s, 1f), colour);
     }
 
     /// <summary>

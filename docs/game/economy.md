@@ -74,8 +74,8 @@ money-item branches are scoped in the expressions/field tables and undecoded que
 
 (**Observed**, `FUN_14070d290`; its five callers are the one-unit move `FUN_140713d20`, the trade window `FUN_140715560` and `FUN_140712250`, `FUN_140712490`, `FUN_1407139a0`.)
 An item may move between two inventories of different owners only within an X/Z distance of the owners' positions; a failure is result 1, "Out of trading range.",
-with the sound `gui_notrade` (`FUN_14070f7e0`). The limit is 1000 unless a flag is set: the caller's flag (the one-unit move sets it when the target is a building's
-inventory, `uses_building_category`), or an owner of type 1 whose +0x2f8 is 2, or of type 0x5b whose +0xc0 object has +0x2f8 = 2, or the source owner's +0x78 object passing
+with the sound `gui_notrade` (`FUN_14070f7e0`). The limit is 1000 unless a flag is set: the caller's flag (`FUN_140713d20` and `FUN_140715560` pass the stealing test
+`FUN_140711740`, **Verified**; [carry-loot](carry-loot.md#stolen-ownership)), or an owner of type 1 whose +0x2f8 is 2, or of type 0x5b whose +0xc0 object has +0x2f8 = 2, or the source owner's +0x78 object passing
 its slot +0x260 (the source's current town, Town slot 0x260 `FUN_140926fc0`, **Verified**: false when the town's faction is the player's or an ally,
 relation 50 or more (`FUN_1406b2630`); else, for a public town (slot 0x298, Town `+0x380`) not hostile (relation above -30, `FUN_1406b26d0`), true only
 for a prison (Town `+0xd8` 7); any other town true). Flagged: the owners must not be enemies (faction test) and must be on the same floor, and the limit is 60, or the source owner's bounds radius + 40
@@ -83,11 +83,24 @@ when the source is a building (class 0). The limits are stored squared (1e6, 360
 of the player's the limit is 1000 unless the character is imprisoned or the source stands in such a town. Meitou (`ProductionSystem.Near`, #1361): 1000
 X/Z then; flagged, 40 from the footprint or 60 from the position, an engine reading of the same place, floor and 60 / bounds radius + 40. Between two player
 characters' windows, by right click (`QuickMoves`) or drag (`HeldItems.Reached`), `ItemMoveReach.CharactersNear`: 1000 X/Z, 60 when either is imprisoned or the
-source stands in such a town (#1378). Same owner: always allowed. A carried, unconscious squad member trades through its own window (**Observed** in the original 1.0.68, plain game, 2026-11-13: Zepp carries the unconscious Beep into a
+source stands in such a town (#1378). Between an open loot and a character other than the one who opened it, by right click (`CarrySystem.LootNear`) or drag
+(`CarrySystem.DragNear`): the same, and 60 when the move is stealing, as for another faction's body (#3626). Same owner: always allowed. A carried, unconscious squad member trades through its own window (**Observed** in the original 1.0.68, plain game, 2026-11-13: Zepp carries the unconscious Beep into a
 bar and trades with the barman; Beep's portrait clicked during the trade shows Beep's window beside the trader's, an item dragged from it to the trader sells for 27 and
 dragged back buys for 27). Meitou: an open trade passes to a knocked-out player character within 1000 whose window is used and stays with them, so stock dragged
 or right-clicked into that window is bought and their goods sell (`TradeSystem.Trades`, `Parties`; `HeldItems.KeepHeld` keeps a stock lift for them); opening a trade
 needs a conscious one, and a dead one does not trade.
+
+Which windows trade (**Observed**, `FUN_14070ff10`, asked by the drop `FUN_140715560` and the right click `FUN_140714a20`): a move is a sale or a purchase when one
+of its two windows was opened by the trade (`FUN_1407918a0` flags the customer's and the trader's, `FUN_14070f2a0`) and not both are the player's. So the window of a
+building of the player's (a storage, a bench, a mine) that is open beside a trade sells straight to the trader and buys straight from it, with no character in
+between; the drop treats every section of the building's window alike but the output ("out"), which takes nothing, so stock dropped on a bench's input is bought into
+it. The reach is the one above between the building and the trader: 1000, or the flagged one when the building stands in a town that restricts, wherever the player's
+characters are (the lift `FUN_1407139a0` asks `FUN_14070d290` with the building as both owners, so it never refuses). The money is the building's faction's
+(`UseableStuff` slots 0x1b0 / 0x1b8: `FUN_14054e560`, `FUN_14054e5d0`). A building has no character behind its window (`FUN_14070cfe0`), so a stolen item out of it
+is neither asked about (`FUN_140715290`) nor caught (`FUN_140793770`, `FUN_140793490`); only the smuggling check is left. Meitou: `ProductionSystem.TradesAt` for the
+drag (`HeldItems.Reached`, `HeldItems.PlaceInSlot`) and the right click (`SellItem.Site`, `TradeSystem.SellFromMachine`), for a machine of the customer's own faction
+(#3601); an item lifted out of a machine its character does not reach (`HeldItem.ForTrade`) can only be sold, put back or dropped at the machine. A right click on
+the stock still buys into the customer's window only.
 
 Opening a trade from dialogue (**Observed**, read): the Trade effect (`FUN_1409524f0`, the speaker's squad must have stock) only queues a pending open (kind 1, both
 characters) on the player interface (`FUN_140791830`; kind 3 is loot/inspect, `FUN_140354dc0`); its per-frame update (`FUN_1406ea070`) opens both inventory windows
@@ -204,7 +217,7 @@ Goal 118/119 shoppers: the sale is `FUN_14074a630`, called by [`FUN_1409a14b0`](
 - **Homes are filled once** (**Observed**, decompile of 1.0.68): only a trader's platoon restocks on its `inventory refresh time`; a resident without `is trader` gets its
   home filled by the squad factory when the platoon is made, and again only when it is remade (the [remake mark](factions-squads-towns.md#off-screen-world)), each fill clearing the containers it uses.
   An emptied home stays empty through days and loads (but under a server's [loot respawn](../simulation.md#loot-respawn-meitou-only)). Meitou (`TradeSystem.FillHome`, `Squad.HomeFilled`): one fill with the specials when the squad is made or remade, the used containers cleared
-  but their unique items; a squad a save gives back, or one coming back into the world after its fill, is not filled again. `StockEmptyHome` (a template that made no squad) fills only containers
+  but their unique items; a squad a save gives back, or one coming back into the world after its fill, is not filled again. `StockEmptyHome` (a template that made no squad) runs once, when the town is made ([`started`](factions-squads-towns.md#off-screen-world)), and fills only containers
   holding nothing but unique items ([artifacts](#artifacts)), engine choice. The stock rolls as a building shop's and is placed as below (`PlaceFill`, `HomeStock`); the purse is untouched.
 - **Observed** in the original (KH 1.0.65, a new "The Slaves" start, `kh containers` after 50 s of play): in Rebirth only the four garrison towers' containers (`rebirth garrison`, `vendors`) hold items, 6 to 12 each; the workmaster / cage guard houses (designation 0 and 10, no lists) and the slave processing HQ (8, the Holy Nation has no `item spawns HQ`) stay empty, as in Meitou (#768).
 - Meitou, traders (`TradeSystem.RefillBuilding`, `PlaceFill`): each fill of a building shop unlocks its stock containers, clears only the usable ones but their unique items and spreads the same way over them; the others keep what they hold, unlocked (with Fixes "Shop restock clears all containers", `World.ShopRestockClearFix`, on by default, [optional-fixes](../optional-fixes.md#sold-items-survive-a-shop-restock-2262), non-unique items are cleared from every stock container in the shop). With none usable nothing is made, the purse and the specials untouched, and the restock time moves on (`FUN_1404ff5e0` sets it after the filler returns).

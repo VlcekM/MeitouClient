@@ -50,12 +50,12 @@ public sealed class WorldLevelData
     public (Gameplay.BuildingSwaps Swaps, IReadOnlyDictionary<string, string> Owners)? FurnitureSwaps { get; internal set; }
 
     /// <summary>
-    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> ruined (their level files have them standing).
+    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> ruined by their residents.
     /// </summary>
     public HashSet<string> ResidentRuined { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> stood up (their level files have them destroyed).
+    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> left standing though their level files have them destroyed.
     /// </summary>
     public HashSet<string> ResidentRestored { get; } = new(StringComparer.Ordinal);
 
@@ -66,7 +66,7 @@ public sealed class WorldLevelData
 
     /// <summary>
     /// The name and squad template the buildings <see cref="ResidentRuins.Apply"/> named otherwise had before housing, by building key: the level
-    /// files', the name already their record's for a building the player's faction does not own (<c>ResidentRuins.NameByRecords</c>).
+    /// files', the name already their record's for a building the player's faction does not own (<c>ResidentRuins.ReadAsNotThePlayers</c>).
     /// </summary>
     public Dictionary<string, BuildingNaming> LevelNames { get; } = new(StringComparer.Ordinal);
 
@@ -91,6 +91,12 @@ public sealed class WorldLevelData
     /// layer's slot list (the trailer) and the highest <c>nextId</c> of the layers.
     /// </summary>
     public Dictionary<ZoneCoordinate, ZoneLevelInfo> ZoneInfo { get; } = [];
+
+    /// <summary>
+    /// The same of the <c>leveldata.level</c> files, whose list holds the container numbers in use, the towns' <c>handC</c> among them
+    /// (docs/formats/zones.md "Level data").
+    /// </summary>
+    public ZoneLevelInfo LevelInfo { get; } = new();
 
     /// <summary>
     /// Merge problems over all files (records defined twice, ...), tagged with the layer file.
@@ -121,6 +127,35 @@ public sealed class WorldLevelData
         info.NextId = Math.Max(info.NextId, data.NextId);
         EditRevision++;
     }
+
+    /// <summary>
+    /// <see cref="ApplyEdit"/> for the level file's records (<see cref="Level"/>): the level editor's towns.
+    /// </summary>
+    public void ApplyLevelEdit(FcsFile data, string name)
+    {
+        Level.Apply(data, name);
+        LevelInfo.NextId = Math.Max(LevelInfo.NextId, data.NextId);
+        EditRevision++;
+    }
+
+    /// <summary>
+    /// The level editor's edits of the building layouts (<see cref="Interiors"/> stays as the files have it); every <see cref="BuildingLayouts"/> of
+    /// these levels shows them. Replaced as a whole, so a reader on another thread meets either the old or the new.
+    /// </summary>
+    public EditedLayouts LayoutEdits
+    {
+        get => Volatile.Read(ref _layoutEdits);
+        set
+        {
+            Volatile.Write(ref _layoutEdits, value);
+            EditRevision++;
+        }
+    }
+
+    /// <summary>
+    /// The value behind <see cref="LayoutEdits"/>.
+    /// </summary>
+    EditedLayouts _layoutEdits = EditedLayouts.None;
 
     /// <summary>
     /// The height the original stands each outdoor level building at, by <see cref="BuildingKey"/> (docs/formats/zones.md "Placement height"); filled
@@ -205,6 +240,16 @@ public sealed class WorldLevelData
     {
         if (worldY is { } y) _groundHeights[key] = y;
         else _groundHeights.Remove(key);
+        EditRevision++;
+    }
+
+    /// <summary>
+    /// The building a level building is taken to stand in or on, and the floor (the level editor repaired its state); null for none.
+    /// </summary>
+    public void StandIn(string key, (string Key, int Floor)? house)
+    {
+        if (house is { } on) _mounts[key] = on;
+        else _mounts.Remove(key);
         EditRevision++;
     }
 
@@ -328,9 +373,8 @@ public sealed class WorldLevelData
             return;
         }
 
-        if (zone is { } z)
+        if (InfoOf(db, zone) is { } info)
         {
-            if (!ZoneInfo.TryGetValue(z, out var info)) ZoneInfo[z] = info = new ZoneLevelInfo();
             // A later layer's slot list replaces an earlier one's, as in the game's container (Observed: a save's list extends the last layer's,
             // not the union).
             info.Slots = file.Trailer is { } slots && file.TrailerEntryInts == 1 ? slots : [];
@@ -340,6 +384,16 @@ public sealed class WorldLevelData
         db.Apply(file.Data, name);
         Issues.AddRange(db.Issues.Skip(before));
         layer.FileCount++;
+    }
+
+    /// <summary>
+    /// What is kept of a file besides its records: a zone's, or the level file's; null for the interiors.
+    /// </summary>
+    ZoneLevelInfo? InfoOf(GameDatabase db, ZoneCoordinate? zone)
+    {
+        if (zone is not { } z) return ReferenceEquals(db, Level) ? LevelInfo : null;
+        if (!ZoneInfo.TryGetValue(z, out var info)) ZoneInfo[z] = info = new ZoneLevelInfo();
+        return info;
     }
 
     #endregion
@@ -453,7 +507,8 @@ public sealed class WorldLevelData
 
     /// <summary>
     /// Zones listed by <see cref="FcsRecordType.GamestateTown"/> records (<c>zones_count</c>, <c>zone_x_i</c>,
-    /// <c>zone_y_i</c>), keyed by their <c>instance</c> field: the id of the town's placement.
+    /// <c>zone_y_i</c>), keyed by their <c>instance</c> field: the id of the town's placement. A town whose list entry names a state has that one's
+    /// (the same in every base town, <b>Verified</b>); any other those of all its states.
     /// </summary>
     public Dictionary<string, List<ZoneCoordinate>> TownZones()
     {
@@ -463,15 +518,34 @@ public sealed class WorldLevelData
             var instance = town.GetString("instance");
             if (instance.Length == 0) continue;
 
-            var zones = Enumerable.Range(0, Math.Max(0, town.GetInt("zones_count")))
-                .Where(i => town.Ints.ContainsKey($"zone_x_{i}") && town.Ints.ContainsKey($"zone_y_{i}"))
-                .Select(i => new ZoneCoordinate(town.GetInt($"zone_x_{i}"), town.GetInt($"zone_y_{i}")));
             if (!result.TryGetValue(instance, out var list)) result[instance] = list = [];
-            list.AddRange(zones.Where(z => !list.Contains(z)));
+            list.AddRange(ZonesOf(town).Where(z => !list.Contains(z)));
+        }
+
+        foreach (var placed in Towns())
+        {
+            if (placed.StateId is { } id && Level.Find(id) is { } state) result[placed.InstanceId] = [.. ZonesOf(state)];
         }
 
         return result;
     }
+
+    /// <summary>
+    /// The zones a town's state lists.
+    /// </summary>
+    static IEnumerable<ZoneCoordinate> ZonesOf(GameRecord town) =>
+        Enumerable.Range(0, Math.Max(0, town.GetInt("zones_count")))
+            .Where(i => town.Ints.ContainsKey($"zone_x_{i}") && town.Ints.ContainsKey($"zone_y_{i}"))
+            .Select(i => new ZoneCoordinate(town.GetInt($"zone_x_{i}"), town.GetInt($"zone_y_{i}")))
+            .Distinct();
+
+    /// <summary>
+    /// The handle a town's level state holds (docs/formats/save.md "Object handles"); null for no such state or one without a handle.
+    /// </summary>
+    public Save.Hand? TownHandle(string? stateId) =>
+        stateId is not null && Level.Find(stateId) is { } state && state.Ints.ContainsKey("handI")
+            ? new Save.Hand(state.GetInt("handTYPE"), state.GetInt("handC"), state.GetInt("handCS"), state.GetInt("handI"), state.GetInt("handS"))
+            : null;
 
     /// <summary>
     /// Road segments: <see cref="FcsRecordType.Road"/> records whose instances are the path's points.

@@ -421,10 +421,6 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         var bindings = host.Session.Bindings;
         UseSavedBindings(bindings, host.Install, host.Config, host.Modding.KeyActions);
 
-        // Right is the command button by default; older saved configs bound it to orbit (kept when Command has moved off it).
-        if (bindings.Get(InputAction.Command).Contains(Binding.Of(EngineButton.Right)))
-            bindings.Set(InputAction.Orbit, [.. bindings.Get(InputAction.Orbit).Where(b => !(b.IsMouse && b.Button == EngineButton.Right))]);
-
         // Left Control orbits as the middle button does (mouse_rotate, FUN_1403636c0: only code 0x1d); older saved configs had the middle
         // button alone.
         if (BoundOnlyTo(InputAction.Orbit, Binding.Of(EngineButton.Middle)))

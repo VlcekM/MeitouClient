@@ -1586,8 +1586,9 @@ is lost once a part moves):
   25°/s, blades 180°/s wind 4 to 25 (its share), dynamo wind 5 to 25; refinery spinners 16, drills 100, generator spinner 100, looms 90.
 
 Meitou (`RotorSpec`, `RotatingParts.Advance`): the renderer turns the parts it draws by the game frame time and the scheduled
-wind; a level building's mult comes from its data as its sound emitter's efficiency does (generator output x 0.01, batteries and machines
-needing neither operators nor power their `output rate`, other machines 0; engine choice).
+wind; a town machine's mult is its machine's, as a player building's is (`BuildingSync.PlaceOf`); any other level building's comes from its
+data as its sound emitter's efficiency does (generator output x 0.01, batteries and machines needing neither operators nor power their
+`output rate`, other machines 0; engine choice).
 
 **Storage** (**Verified**, 603 buildings): 87 have `has inventory` (a grid section `backpack_content`, [section names](../formats/save.md#folder-and-state-mapping)); default 18 x 18, `itemtype limit` 4; `stackable bonus
 mult` 1 to 100000; `limit inventory` restricts the items. Loader note (`FUN_14057cc70`:192-202, 555-567, **Verified**): when the functionality record's int `flags` has bit 4 set the loader only prints the log line 'Warning: Nest building loaded <name>' and goes on, no state changes. Grid (**Observed**, the `StorageBuilding` constructor `FUN_1402a30d0`): a function 2 building whose `limit inventory`
@@ -1853,6 +1854,12 @@ standing under `Civilian solo holy -small`. **Observed** (data, base game and it
 them `_ruined empty building (DEFAULT)` (`44421-rebirth.mod`), the `default resident` of Old Village (Deadcat, `50243-rebirth.mod`), whose level states are
 intact and name no template. Its houses are ruins in the original (issue #145).
 
+**A level file's own `destroyed`.** **Verified** (decompile, the building state reader `FUN_140552b70`): a level file's `destroyed` is taken only for a
+building of the player's faction; any other building starts standing, and only its residents ruin it. A save's `destroyed` is taken as it is.
+**Observed** (one save of the original): the two Warehouse Roofs of zone 35.27 (`2-` and `4-rebirth-INGAME`), destroyed in the level file and
+nobody's home, are saved standing; the other level ruins saved as ruins are all homes of a ruined template. Meitou: `ResidentRuins.ReadAsNotThePlayers`,
+before the towns are housed.
+
 **A ruin holds no furniture.** **Verified** (decompile): set destroyed (`FUN_140557280`) destroys the interior's internal buildings and furniture (`FUN_14054f4d0`,
 `FUN_140548580`), after the squad setup has loaded the template's interior; the layout names stay, and housing names a ruin's layouts as any home's
 ([layouts](factions-squads-towns.md#town-residents)). **Observed** (five of the owner's games): no saved building lies inside any ruin
@@ -1892,8 +1899,8 @@ unless the player's repair saved it (`meitou town construction`; engine choice: 
 `owner faction ID` and no Meitou keys: the original's repair (**Observed**, an original save: The Hub's Old Storm House `20.32:34-Newwworld-INGAME` and the Waystation's Watchtower
 `38.29:7-rebirth-INGAME`, level ruins saved `destroyed` false under the player faction with 18 and 11 player buildings inside; the original loads the saved `destroyed`,
 `FUN_140552b70`; `FixtureRegistry.RepairedByPlayer`, **Verified** headless: both load standing, the Hub's as the player's complete construction site). A saved `destroyed` true
-does not ruin a home the residents stand up while the save has the same `residents template` in it and no `meitou town construction` (engine choice: saves made before
-the homes were stood up wrote the level file's ruin; `FixtureRegistry.SavedLevelRuin`). A home housing ruins now stands when the save has it intact under another `residents template` that is not `building ruined` (engine choice, `FixtureRegistry.SavedStanding`: the save was housed differently, e.g. before a mod added residents; **Verified** headless on issue #673's save, where `Bounty hunting for minor factions.mod` adds a Hub resident and the squatters' ruined template lands on the bar's Storm House `20.32:4933-Newwworld-INGAME`). A town's baked distant mesh is a fixed file of the install, drawn as it is (as
+does not ruin a building the residents leave standing while the save has the same `residents template` in it (or none, as the building) and no `meitou town construction`
+(engine choice: saves made before such buildings stood wrote the level file's ruin; `FixtureRegistry.SavedLevelRuin`), and the next save has it standing. A home housing ruins now stands when the save has it intact under another `residents template` that is not `building ruined` (engine choice, `FixtureRegistry.SavedStanding`: the save was housed differently, e.g. before a mod added residents; **Verified** headless on issue #673's save, where `Bounty hunting for minor factions.mod` adds a Hub resident and the squatters' ruined template lands on the bar's Storm House `20.32:4933-Newwworld-INGAME`). A town's baked distant mesh is a fixed file of the install, drawn as it is (as
 in the original). Meitou: `ResidentRuins.CanBeDestroyed` tests `is wall gate` for the class.
 
 Meitou (engine API, not in the original): code mods can damage a town building that can be ruined, wearing a condition 0 to 1 down to a ruin, ruin
@@ -1902,7 +1909,7 @@ lower that condition; the selected building's Condition bar shows it.
 
 A [town override](factions-squads-towns.md#town-overrides) reads its zone back from the level file and houses the replacement's residents, so Meitou
 (`FixtureRegistry.ApplyTownRuins`) sets each of the town's buildings in its own zone that is not the player's: a home of a ruined template that can be destroyed is a
-ruin, any other home stands, and a building with nobody is as its level file has it (a resident ruin of the old town stands again). Its other zones keep their state,
+ruin, any other home stands, and a building with nobody stands (a ruin of the old town too). Its other zones keep their state,
 but housing covers them too: a home of a ruined template there becomes a ruin, any other home stands, a level ruin among them as well. **Observed** (an original save
 after Stack's takeover): in Stack's other zones 19.28, 20.28 and 20.29 every home holds its takeover template (`squad template`) and that template's
 layout names, `20.29:1019-Newwworld-INGAME`, a ruin in the level file, stands as a Battery Station with 7 objects, and the homes of `_ruined empty building` there

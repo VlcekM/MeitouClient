@@ -627,6 +627,15 @@ public static class SaveLoader
             uniques.LoadGuards(id, camera.Bools.GetValueOrDefault(UniqueCharacters.GuardsKey + id),
                 camera.Floats.GetValueOrDefault(UniqueCharacters.GuardsShortKey + id, -1f));
         }
+
+        // Persisted boss respawn counts (also survives when a returned unique is awaiting its next squad spawn).
+        foreach (var (key, count) in camera.Ints)
+        {
+            if (!key.StartsWith(UniqueCharacters.RespawnsKey, StringComparison.Ordinal)) continue;
+
+            string recordId = key[UniqueCharacters.RespawnsKey.Length..];
+            if (data.Db.Find(recordId) is not null) uniques.LoadRespawnCount(recordId, count);
+        }
     }
 
     /// <summary>

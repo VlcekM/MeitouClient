@@ -331,6 +331,9 @@ public static class CommandTable
         new(269, typeof(DebugHideName), CommandAccess.Debug),
         new(270, typeof(DebugControlNpcs), CommandAccess.Debug),
         new(282, typeof(DebugSetWeather), CommandAccess.Debug),
+        new(293, typeof(DebugResetPopulation), CommandAccess.Debug),
+        new(291, typeof(DebugPutTown), CommandAccess.Debug),
+        new(292, typeof(DebugRemoveTown), CommandAccess.Debug),
 
         // Alliances, outpost trade visibility, shop orders, and map pins
         new(217, typeof(Factions.OfferAllianceCommand), CommandAccess.Seat),
@@ -387,6 +390,7 @@ public static class CommandTable
         new(287, typeof(DebugChristmas), CommandAccess.Debug),
         new(288, typeof(ChristmasCostume), CommandAccess.Seat),
         new(289, typeof(Ground.SetMapOrigin), CommandAccess.Mod),
+        new(290, typeof(Items.SetHeadgearHair), CommandAccess.Seat),
     ];
 
     /// <summary>

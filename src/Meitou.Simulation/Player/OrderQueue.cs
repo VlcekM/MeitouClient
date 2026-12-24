@@ -580,7 +580,9 @@ public static class PlayerOrders
     /// (<see cref="Threatened"/>), and no failing list B entry leaves its plan without a step (<see cref="ListTests.OrderBlocked"/>). An order the
     /// owner finds gone whose target resolves to nothing waits blocked instead where its plan fails on that (<see cref="ListTests.BlockedOnGone"/>).
     /// An order that would harm a human faction mutual war keeps the character's from waits blocked (<see cref="Factions.ClanShield.Refusal"/>), and
-    /// so does an Attack Unprovoked that would declare war, given by a player who may not (<see cref="Factions.Leadership.Refusal"/>).
+    /// so does an Attack Unprovoked that would declare war, given by a player who may not (<see cref="Factions.Leadership.Refusal"/>). An order its
+    /// owner blocks without a reason gives the line of the list B entry its plan fails on, as the original says it whatever else is wrong;
+    /// one carried or out cold says nothing (<see cref="OrderStep.Down"/>).
     /// </summary>
     public static OrderCheck CanRun(World world, int slot, OrderEntry order)
     {
@@ -594,6 +596,9 @@ public static class PlayerOrders
         var own = order.Owner.CanRun(world, slot, order);
         if (own.Verdict == OrderVerdict.Gone && ListTests.BlockedOnGone(world, slot, order, out string? gone))
             return OrderCheck.Blocked(gone is null ? null : Loc.Tr(gone));
+        if (own is { Verdict: OrderVerdict.Blocked, Why: null } && !OrderStep.Down(cold)
+            && ListTests.OrderBlocked(world, slot, order, out string? fails) && fails is not null)
+            return OrderCheck.Blocked(Loc.Tr(fails));
         if (!own.CanRun) return own;
         if (Threatened(world, slot, order.Row)) return OrderCheck.Blocked();
 

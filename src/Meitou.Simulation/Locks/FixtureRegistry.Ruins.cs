@@ -229,13 +229,23 @@ public sealed partial class FixtureRegistry
                 if (Saved.GetValueOrDefault(b.Key) is not { } saved || HumanOwned(data, site.Index, b, world)) continue;
 
                 _conditions.Read(b.Key, saved);
-                if (!b.Destroyed && saved.Bools.GetValueOrDefault("destroyed") && !SavedLevelRuin(b, saved))
+                bool ruin = !b.Destroyed && saved.Bools.GetValueOrDefault("destroyed");
+                bool levelRuin = ruin && SavedLevelRuin(b, saved);
+                if (levelRuin) _savedLevelRuins.Add(b.Key);
+
+                if (ruin && !levelRuin)
                     SetRuin(world, data, site.Index, b, true);
                 else if (SavedStanding(data.Db, b, saved) || b.Destroyed && _conditions.Stood(b.Key))
                     SetRuin(world, data, site.Index, b, false);
             }
         }
     }
+
+    /// <summary>
+    /// The standing buildings whose record in the loaded save still has the level file's <c>destroyed</c> (<see cref="SavedLevelRuin"/>): the next
+    /// save has them standing (<see cref="WriteRuins"/>), so no later load, here or in the original, reads a ruin.
+    /// </summary>
+    readonly HashSet<string> _savedLevelRuins = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Whether a home that housing ruins now stands in the save: the save has it intact as the home of another template, one that ruins no
@@ -279,10 +289,13 @@ public sealed partial class FixtureRegistry
     /// Writes each ruined or stood-up building's <c>destroyed</c> into its saved record (those outside a reset zone have no other writer of it), and
     /// the layout names of each one laid out afresh; a building listed only for its layouts keeps its saved <c>destroyed</c>, but a home an override
     /// furnished anew takes the state the override left (a saved ruin it stood up stands as the level has it), and a saved ruin a code mod stood
-    /// up stands (<see cref="SetRuined"/>).
+    /// up stands (<see cref="SetRuined"/>). First the saved level ruins that stand (<see cref="_savedLevelRuins"/>).
     /// </summary>
     void WriteRuins(IReadOnlyDictionary<string, Data.Fcs.FcsRecord> states)
     {
+        foreach (string key in _savedLevelRuins)
+            if (states.TryGetValue(key, out var stood)) stood.Bools["destroyed"] = false;
+
         foreach (var (key, ruin) in _ruins)
         {
             if (!states.TryGetValue(key, out var state)) continue;
@@ -336,6 +349,17 @@ public sealed partial class FixtureRegistry
                 || !ReferenceEquals(old.Building, b);
         if (listed) _ruins[b.Key] = new RuinedBuilding(b, destroyed);
         if (changed) RuinsRevision++;
+    }
+
+    /// <summary>
+    /// A building of <see cref="Ruins"/> the level editor laid out afresh or moved: the list has the new one, standing or ruined as before.
+    /// </summary>
+    internal void RelistRuin(TownBuilding b)
+    {
+        if (!_ruins.TryGetValue(b.Key, out var listed)) return;
+
+        _ruins[b.Key] = new RuinedBuilding(b, listed.Destroyed);
+        RuinsRevision++;
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Meitou.Content;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Localisation;
 
 namespace Meitou.Data;
@@ -214,6 +216,11 @@ public sealed class GameDatabase
     public void LoadTranslation(string? path)
     {
         if (path is null) return;
+        if (path.EndsWith(".translation.json", StringComparison.OrdinalIgnoreCase))
+        {
+            LoadRecordTexts(path);
+            return;
+        }
 
         string fileName = Path.GetFileName(path);
         FcsGameLoader loader;
@@ -232,6 +239,96 @@ public sealed class GameDatabase
         while (loader.Next() is { } source)
             ApplyTranslated(source, fileName);
         ReportLoad(loader, fileName, path);
+    }
+
+    /// <summary>
+    /// Applies Meitou's text form of a translation (<see cref="RecordTextFile"/>) as the <c>.translation</c> file with the same changes would be:
+    /// each entry renames its record and sets its string fields, and each word swap it defines is made as such a file's are. An entry for a record no data file defined is skipped (a binary translation's
+    /// would be dropped after loading, <see cref="DropTranslationOnlyRecords"/>). A file that cannot be read is reported and skipped.
+    /// </summary>
+    void LoadRecordTexts(string path)
+    {
+        string fileName = Path.GetFileName(path);
+        RecordTextFile.Contents contents;
+        try
+        {
+            contents = RecordTextFile.Read(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            Issues.Add(new GameDataIssue(GameDataIssueKind.TranslationNotLoaded, fileName, null, e.Message));
+            return;
+        }
+
+        Version++;
+        Translations.Add(fileName);
+        foreach (var entry in contents.Records)
+        {
+            if (_records.GetValueOrDefault(entry.StringId) is { } record)
+                ApplyTranslated(TranslationRecord(entry, record), fileName);
+        }
+
+        int next = 1;
+        foreach (var swap in contents.WordSwaps)
+        {
+            foreach (var source in SwapRecords(swap, fileName, ref next))
+                ApplyTranslated(source, fileName);
+        }
+    }
+
+    /// <summary>
+    /// The records a <c>.translation</c> defines for one gendered word swap of its own, as ru_RU's are made (docs/formats/localisation.md): the
+    /// WORD_SWAPS record, a DIALOGUE_LINE with the female text under an IS_FEMALE condition on the swap's <c>who</c>, and one with the male text
+    /// and no condition. Their ids are <c>&lt;n&gt;-&lt;file&gt;</c>, numbered from <paramref name="next"/>.
+    /// </summary>
+    static IEnumerable<FcsRecord> SwapRecords(RecordTextFile.GenderSwap swap, string fileName, ref int next)
+    {
+        string Id(ref int n) => $"{n++}-{fileName}";
+        string swapId = Id(ref next), femaleId = Id(ref next), conditionId = Id(ref next), maleId = Id(ref next);
+
+        var condition = new FcsRecord { StringId = conditionId, RecordType = FcsRecordType.DialogAction, Name = "DIALOG_ACTION" };
+        condition.Ints["condition name"] = DialogueConditions.IsFemale;
+        condition.Ints["compare by"] = 0;
+        condition.Ints["who"] = (int)swap.Who;
+        condition.Ints["tag"] = -1;
+
+        var female = SwapLine(femaleId, swap.Female);
+        female.References["conditions"] = [new FcsReference(conditionId, 1, 0, 0)];
+        var male = SwapLine(maleId, swap.Male);
+
+        var record = new FcsRecord { StringId = swapId, RecordType = FcsRecordType.WordSwaps, Name = swap.Name };
+        record.References["lines"] = [new FcsReference(femaleId, 0, 0, 0), new FcsReference(maleId, 0, 0, 0)];
+        return [condition, female, male, record];
+    }
+
+    /// <summary>
+    /// A word swap's DIALOGUE_LINE saying <paramref name="text"/>, defined by the translation (MODIFIED clear).
+    /// </summary>
+    static FcsRecord SwapLine(string id, string text)
+    {
+        var line = new FcsRecord { StringId = id, RecordType = FcsRecordType.DialogueLine, Name = "DIALOGUE_LINE" };
+        line.Strings["text0"] = text;
+        line.Floats["chance permanent"] = 100;
+        line.Floats["chance temporary"] = 100;
+        return line;
+    }
+
+    /// <summary>
+    /// The <c>.translation</c> record that says what <paramref name="entry"/> says about <paramref name="record"/>: a change (MODIFIED) that
+    /// renames it when the entry has a name.
+    /// </summary>
+    static FcsRecord TranslationRecord(RecordTextFile.Entry entry, GameRecord record)
+    {
+        var source = new FcsRecord
+        {
+            StringId = entry.StringId,
+            RecordType = record.Type,
+            Name = entry.Name ?? record.Name,
+            Flags = entry.Name is null ? 1u : 3u,
+        };
+        foreach (var (key, text) in entry.Strings)
+            source.Strings[key] = text;
+        return source;
     }
 
     /// <summary>
@@ -304,7 +401,7 @@ public sealed class GameDatabase
     /// not be loaded; the game creates them from the translation's changes, Meitou drops them so a record with only a name and a description never
     /// reaches a list (Meitou choice, docs/formats/localisation.md). The word swaps the translation defines itself are kept.
     /// </summary>
-    void DropTranslationOnlyRecords()
+    internal void DropTranslationOnlyRecords()
     {
         Version++;
         foreach (var id in _translationOnly) _records.Remove(id);

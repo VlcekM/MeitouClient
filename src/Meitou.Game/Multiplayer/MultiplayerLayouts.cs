@@ -150,14 +150,13 @@ static class MultiplayerLayouts
 
     /// <summary>
     /// The Multiplayer window: two pages (Join and Host) of one panel, their widgets hidden by the page. Join shows the public server browser
-    /// (<see cref="ServerBrowserPage"/>) with Pin, Favorite and Join IP; Host shows the saves and <see cref="ServerRulesPage"/> on the left
+    /// (<see cref="ServerBrowserPage"/>) with Favorite and Join IP; Host shows the saves and <see cref="ServerRulesPage"/> on the left
     /// beside the server settings on the right.
     /// </summary>
     public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.66, 0.86, string.Concat(
         Button("JoinTabButton", 0.03, 0.082, 0.46, 0.055), Button("HostTabButton", 0.51, 0.082, 0.46, 0.055),
-        Label(ServerBrowserPage.SummaryLabel, 0.03, 0.15, 0.50, 0.045),
-        Button(ServerBrowserPage.PinButton, 0.54, 0.148, 0.13, 0.05), Button(ServerBrowserPage.FavoriteButton, 0.68, 0.148, 0.14, 0.05),
-        Button(ServerBrowserPage.RefreshButton, 0.83, 0.148, 0.14, 0.05),
+        Label(ServerBrowserPage.SummaryLabel, 0.03, 0.15, 0.64, 0.045),
+        Button(ServerBrowserPage.FavoriteButton, 0.68, 0.148, 0.14, 0.05), Button(ServerBrowserPage.RefreshButton, 0.83, 0.148, 0.14, 0.05),
         List(ServerBrowserPage.ListName, 0.03, 0.205, 0.94, 0.49),
         Label(ServerBrowserPage.SearchLabel, 0.03, 0.71, 0.08, 0.05), Edit(ServerBrowserPage.SearchBox, 0.115, 0.708, 0.24, 0.052, 64),
         Button(ServerBrowserPage.FullButton, 0.37, 0.707, 0.16, 0.055), Button(ServerBrowserPage.BuildButton, 0.54, 0.707, 0.22, 0.055),

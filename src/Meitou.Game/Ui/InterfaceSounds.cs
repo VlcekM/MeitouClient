@@ -81,6 +81,11 @@ sealed class InterfaceSounds(PlayerInterface player)
 
 
     /// <summary>
+    /// The partner's name of the trade deal seen at the last poll; null without one.
+    /// </summary>
+    string? _soundDeal;
+
+    /// <summary>
     /// Where interface sounds go (the host's audio); null without audio.
     /// </summary>
     public Action<UiSoundEvent>? UiSound { get; set; }
@@ -90,6 +95,11 @@ sealed class InterfaceSounds(PlayerInterface player)
     /// </summary>
     internal void Sound(string name, string? group = null, string? value = null, bool state = false, string? item = null, string? building = null) =>
         UiSound?.Invoke(new UiSoundEvent(name, group, value, state, item, building));
+
+    /// <summary>
+    /// The <c>Thing_Complete</c> notification: a <c>Notifications</c> switch value, not an event of its own.
+    /// </summary>
+    internal void Chime() => Sound("Notifications", "Notifications", "Thing_Complete");
 
     /// <summary>
     /// Once a frame: windows opening and closing, the title buttons under the pointer, buildings finishing.
@@ -104,6 +114,7 @@ sealed class InterfaceSounds(PlayerInterface player)
         SoundOverviewTab();
         SoundTitleHover();
         SoundSpeedKeys();
+        SoundTradeRequest();
 
         var snapshot = player.Session.CurrentSnapshot;
         if (!SyncNotificationBaseline(snapshot)) return;
@@ -210,6 +221,17 @@ sealed class InterfaceSounds(PlayerInterface player)
     }
 
     /// <summary>
+    /// Another player opening a trade with the viewer: one chime. The player who opened it has its window open already.
+    /// </summary>
+    void SoundTradeRequest()
+    {
+        string? partner = player.Exchange.ActiveDeal?.Title;
+        if (partner is not null && partner != _soundDeal && !player.Exchange.IsOpen) Chime();
+
+        _soundDeal = partner;
+    }
+
+    /// <summary>
     /// Resets the research and building baselines whenever the world epoch or the viewer's faction changes. Returns false while the viewer has no
     /// faction yet (before a game starts or before a replica receives its seat), so completion sounds wait for a real baseline.
     /// </summary>
@@ -237,7 +259,7 @@ sealed class InterfaceSounds(PlayerInterface player)
         int unlocked = snapshot.UnlockedBuildings.Count + snapshot.Research.Finished;
         var switches = (snapshot.Rules.CopperDrills, snapshot.Rules.StockBuildings);
         bool sameSwitches = switches == _soundSwitches;
-        if (_soundUnlocked >= 0 && sameSwitches && unlocked > _soundUnlocked) Sound("Notifications", "Notifications", "Thing_Complete");
+        if (_soundUnlocked >= 0 && sameSwitches && unlocked > _soundUnlocked) Chime();
 
         _soundUnlocked = unlocked;
         _soundSwitches = switches;
@@ -249,7 +271,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     /// </summary>
     void SoundFinishedBuildings(WorldSnapshot snapshot)
     {
-        if (snapshot.BuildingsRevision != _soundBuildingsRevision) NotifyFinishedBuildings(snapshot);
+        if (snapshot.VisibleBuildingsRevision != _soundBuildingsRevision) NotifyFinishedBuildings(snapshot);
     }
 
     /// <summary>
@@ -258,7 +280,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     void NotifyFinishedBuildings(WorldSnapshot snapshot)
     {
         bool baseline = _soundBuildingsRevision < 0;
-        _soundBuildingsRevision = snapshot.BuildingsRevision;
+        _soundBuildingsRevision = snapshot.VisibleBuildingsRevision;
         int faction = snapshot.Viewer.Faction;
         bool finished = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);

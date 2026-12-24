@@ -1025,22 +1025,45 @@ public sealed partial class FixtureRegistry
     static string InBuilding(Fixture f, string building) => f.Id.StartsWith(building, StringComparison.Ordinal) ? f.Id[building.Length..] : f.Id;
 
     /// <summary>
-    /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property, public flag, room and lamps go; whoever lies in
-    /// its beds or sits in its cages is let out first (a cage's lock opened for it).
+    /// Lets everyone out of a building that goes: its sleepers get up and its prisoners are put at the cage's exit, the hold cleared with no crime.
+    /// So does the end of a dismantle (<c>FUN_1402a2860</c>, <b>Verified</b>: the occupant leaves the building's list and both hold clears,
+    /// <c>FUN_140330600</c> and <c>FUN_14032e2f0</c>, run on it); a ruined building and one taken out of a town follow it (engine choice).
     /// </summary>
-    internal void RemoveBuilding(World world, string building)
+    internal void LetAllOut(World world, string building)
     {
         foreach (var f in OfBuilding(building).ToArray())
         {
-            if (f.Occupant.IsNone) continue;
+            LetGoSuspended(world, f);
             if (f.Kind == FixtureKind.Bed) LeaveAll(world, f);
-            else if (f.Kind == FixtureKind.Cage)
-            {
-                if (f.Lock is { } cageLock) cageLock.Locked = false;
-                GetOut(world, f.Occupant);
-            }
+            else if (f.Kind == FixtureKind.Cage && !f.Occupant.IsNone) LetOut(world, f.Occupant);
         }
+    }
 
+    /// <summary>
+    /// Lets go of whoever a cage or bed that goes holds while suspended with their offline player (<see cref="CharacterTable.Suspend"/>), whom no
+    /// release resolves: else they would come back held by one that is no more. Only the hold is cleared, so they come back where it stood.
+    /// </summary>
+    static void LetGoSuspended(World world, Fixture fixture)
+    {
+        var table = world.Characters;
+        foreach (var held in fixture.Occupants.ToArray())
+        {
+            if (table.TryResolveNext(held, out _) || !table.TryResolveKept(held, out int s)) continue;
+            if (table.Cold(s) is not { InSomething: not HeldState.None } c || c.InWhat != fixture.Id) continue;
+
+            fixture.RemoveOccupant(held);
+            if (c.InSomething == HeldState.Bed) world.Furniture.Release(fixture.Id, held);
+            Clear(c);
+        }
+    }
+
+    /// <summary>
+    /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property, public flag, room and lamps go; whoever lies in
+    /// its beds or sits in its cages is let out first (<see cref="LetAllOut"/>).
+    /// </summary>
+    internal void RemoveBuilding(World world, string building)
+    {
+        LetAllOut(world, building);
         Unregister(world, building);
 
         // A bought house also has a runtime placement in the renderer and navmesh until PublishedEmptied drops it.
@@ -1464,7 +1487,10 @@ public sealed partial class FixtureRegistry
         foreach (var piece in pieces)
         {
             foreach (var f in OfBuilding(piece.Id))
+            {
+                LetGoSuspended(world, f);
                 if (!f.Occupant.IsNone) Release(world, f.Occupant);
+            }
             Unregister(world, piece.Id);
         }
     }
@@ -1947,20 +1973,25 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Binds held characters to the fixtures their <see cref="CharacterCold.InWhat"/> names (a loaded prisoner whose cage registers later).
-    /// Bed sleepers are admitted in a first pass before positioning so multi-user beds see all loaded occupants when seeding held nodes.
+    /// Bed sleepers are admitted in a first pass before positioning so multi-user beds see all loaded occupants when seeding held nodes. A
+    /// prisoner suspended with its offline player (<see cref="CharacterTable.Suspend"/>) takes its cage too, as it keeps one it was already bound to
+    /// (<see cref="Holds"/>); a suspended sleeper takes its bed when its player is back (<see cref="BindReturned"/>, <paramref name="returned"/>), if
+    /// it is still free: whoever lay down in it meanwhile stays.
     /// </summary>
-    internal void Bind(World world)
+    internal void Bind(World world, bool returned = false)
     {
         var table = world.Characters;
         var next = table.Next;
         List<(int Slot, Fixture Bed)>? boundBeds = null;
         foreach (int s in table.AnyBitSlots(ColdColumn.Held, 0xFF))
         {
-            if (!next[s].Alive || table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c)
+            if (table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c
+                || !(next[s].Alive || c.InSomething == HeldState.Imprisoned && table.IsKept(s)))
                 continue;
 
             var id = table.IdOf(s);
-            if (HeldFixture(c, what) is not { } f || Holds(table, f, id) || !Claims(world, f, id, c)) continue;
+            if (HeldFixture(c, what) is not { } f || Holds(table, f, id)
+                || (returned ? !IsFree(table, f) : !Claims(world, f, id, c))) continue;
             Admit(table, f, id);
             c.InWhat = f.Id;
 
@@ -2004,6 +2035,23 @@ public sealed partial class FixtureRegistry
 
             if (c.Animation is { } shown) shown.Count = 0;
         }
+    }
+
+    /// <summary>
+    /// The <see cref="OfflineProtection.Changes"/> at the last <see cref="BindReturned"/>.
+    /// </summary>
+    long _boundOfflineChanges;
+
+    /// <summary>
+    /// Binds the held characters again once a player left or came back: a town that registered while the player was away found its sleeper
+    /// suspended, and nothing bound it later.
+    /// </summary>
+    void BindReturned(World world)
+    {
+        if (_boundOfflineChanges == world.Offline.Changes) return;
+
+        _boundOfflineChanges = world.Offline.Changes;
+        Bind(world, returned: true);
     }
 
     /// <summary>
@@ -3120,6 +3168,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public void HoldCaged(World world)
     {
+        BindReturned(world);
         var table = world.Characters;
         foreach (var f in Cages)
         {
@@ -3521,7 +3570,7 @@ public sealed partial class FixtureRegistry
     /// <paramref name="master"/>: the squad it obeys (<see cref="CharacterCold.SlaveMaster"/>), -1 to keep the one it has.
     public static void Enslave(World world, CharacterCold c, int owner, int master = -1)
     {
-        bool handed = master >= 0 && c.SlaveState == 1 && c.SlaveMaster != master;
+        bool handed = master >= 0 && c.SlaveState != 0 && c.SlaveMaster != master;
         if (master >= 0) c.SlaveMaster = master;
         SetSlave(world, c, 1, owner);
 
@@ -3529,8 +3578,8 @@ public sealed partial class FixtureRegistry
         // a split obeys again.
         if (master >= 0) c.ObedienceLost = false;
 
-        // Handed to another master (engine choice: the original resets and re-adds job 187 where it chains or processes, FUN_14032e590,
-        // FUN_14035aa20): its job names the new one.
+        // Handed to another master, or caught by another after an escape (engine choice: the original resets and re-adds job 187 where it chains or
+        // processes, FUN_14032e590, FUN_14035aa20): its job names the new one.
         if (handed)
         {
             c.SlaveOwnerCharacter = CharacterId.None;

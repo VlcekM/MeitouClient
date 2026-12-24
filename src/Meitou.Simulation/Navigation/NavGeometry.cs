@@ -19,6 +19,16 @@ internal static class NavGeometry
     public const float NearMissGap = 1.5f;
 
     /// <summary>
+    /// How long (units) the sides of the small triangles are that <see cref="InsideShare"/> tests (engine choice).
+    /// </summary>
+    const float ShareSampleLength = 8;
+
+    /// <summary>
+    /// The most parts <see cref="InsideShare"/> cuts a triangle's side into (engine choice, 256 tests a triangle).
+    /// </summary>
+    const int MaxShareCuts = 16;
+
+    /// <summary>
     /// Twice the signed area of a polygon on (X, Z); positive when it winds counter-clockwise with X right and Z up. Summed from the first vertex in
     /// double: at world coordinates (~1e5) the float products round by hundreds of square units, more than a door painter's whole area, so its
     /// winding came out at random (docs/game/pathfinding.md, "Door painters").
@@ -87,6 +97,37 @@ internal static class NavGeometry
         }
 
         return inside;
+    }
+
+    /// <summary>
+    /// How much of a convex polygon's area lies inside closed outlines given as loose segments, 0 to 1. Its triangles are cut into small ones of the
+    /// same shape whose centres are tested, so a long thin polygon is not judged by its middle alone.
+    /// </summary>
+    public static float InsideShare(List<(Vector2 A, Vector2 B)> segments, Vector2[] polygon)
+    {
+        float inside = 0, total = 0;
+        for (int i = 1; i + 1 < polygon.Length; i++)
+        {
+            Vector2 a = polygon[0], u = polygon[i] - a, v = polygon[i + 1] - a;
+            float area = MathF.Abs(u.X * v.Y - u.Y * v.X);
+            float longest = MathF.Max(MathF.Max(u.Length(), v.Length()), (u - v).Length());
+            int cuts = Math.Clamp((int)MathF.Ceiling(longest / ShareSampleLength), 1, MaxShareCuts);
+            int hits = 0;
+            for (int row = 0; row < cuts; row++)
+            {
+                for (int k = 0; k < 2 * (cuts - row) - 1; k++)
+                {
+                    // Even ones stand like the whole triangle, odd ones are the upside-down ones between them.
+                    float third = k % 2 == 0 ? 1 / 3f : 2 / 3f;
+                    if (InsideOutline(segments, a + u * ((k / 2 + third) / cuts) + v * ((row + third) / cuts))) hits++;
+                }
+            }
+
+            inside += area * hits / (cuts * cuts);
+            total += area;
+        }
+
+        return total > 0 ? inside / total : InsideOutline(segments, polygon[0]) ? 1 : 0;
     }
 
     /// <summary>
@@ -180,7 +221,7 @@ internal static class NavGeometry
     /// The 2D cross product of (<paramref name="a"/> - <paramref name="o"/>) and (<paramref name="b"/> - <paramref name="o"/>): positive when o, a, b
     /// turn counter-clockwise.
     /// </summary>
-    static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+    internal static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
     /// <summary>
     /// Barycentric coordinates of (x, z) in the triangle seen from above; false for a triangle without area on that plane.

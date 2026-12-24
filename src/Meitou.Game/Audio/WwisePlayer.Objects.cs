@@ -36,6 +36,11 @@ public sealed partial class WwisePlayer
     uint _postingPlay;
 
     /// <summary>
+    /// The gain an action's sounds are made with while <see cref="Run"/> plays it (<see cref="PostWithGain"/>; 1: as the banks have it).
+    /// </summary>
+    float _postingGain = 1;
+
+    /// <summary>
     /// The last playback id handed out (<see cref="NewPlaying"/>).
     /// </summary>
     int _lastPlaying;
@@ -183,6 +188,20 @@ public sealed partial class WwisePlayer
         uint eventId = WwiseHash.Id(eventName);
         ObjectState(gameObject);
         _commands.Enqueue(() => PostNow(eventId, gameObject, expires: _time + 10, playing));
+    }
+
+    /// <summary>
+    /// Posts an event on a game object as <see cref="Post(string, ulong)"/>, scaling the sounds of this play alone (dry and sent) by
+    /// <paramref name="gain"/> (0 silences, 1 leaves the banks' level; a value that is not finite counts as 1): Meitou's own control for a player
+    /// setting that must not affect the object's other sounds (the Audio settings' Machine volume on a miner's sounds,
+    /// <see cref="CharacterSounds.MachineGain"/>), not a Wwise call.
+    /// </summary>
+    internal void PostWithGain(string eventName, ulong gameObject, float gain)
+    {
+        uint eventId = WwiseHash.Id(eventName);
+        float sanitized = float.IsFinite(gain) ? Math.Max(0, gain) : 1;
+        ObjectState(gameObject);
+        _commands.Enqueue(() => PostNow(eventId, gameObject, expires: _time + 10, playing: 0, sanitized));
     }
 
     /// <summary>

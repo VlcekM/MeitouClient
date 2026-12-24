@@ -633,6 +633,15 @@ public sealed class Fixture
     /// </summary>
     public bool Rack { get; init; }
     /// <summary>
+    /// Racks: the site id of its machine when a town's building or layout object is one
+    /// (<see cref="Production.ProductionSystem.TownWorkPrefix"/>). Made on first use. Not saved, not hashed.
+    /// </summary>
+    internal string TownWorkSite => _townWorkSite ??= Production.ProductionSystem.TownWorkPrefix + Id;
+    /// <summary>
+    /// The value of <see cref="TownWorkSite"/> once made.
+    /// </summary>
+    string? _townWorkSite;
+    /// <summary>
     /// Racks: the armour timer (<c>+0x490</c>, game seconds) and whether the last frame stretched its user (<c>+0x3a9</c> clear). Not saved; hashed
     /// only on a rack.
     /// </summary>
@@ -784,7 +793,13 @@ public readonly record struct LockDetail(bool Locked, int Level)
 /// <summary>
 /// The selected bed's own panel data; cost uses the same faction rules as sleeping (-1 private, 0 free).
 /// </summary>
-public sealed record BedDetail(string Name, string? Town, int Cost, float HealingBonus);
+public sealed record BedDetail(string Name, string? Town, int Cost, float HealingBonus)
+{
+    /// <summary>
+    /// How many characters lie in it: a repair bed's <c>Workers:</c> and so its <c>Efficiency:</c>.
+    /// </summary>
+    public int Users { get; init; }
+}
 
 /// <summary>
 /// One door for the panel: open (open or opening: where it is heading), effectively locked, whether it wants its lock, its lock's level (0..100),

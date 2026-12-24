@@ -609,7 +609,7 @@ internal sealed class HudBanners
             var key = (invite.From, invite.Expires);
             if (_dismissedInvites.Contains(key)) continue;
 
-            if (_announcedInvites.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announcedInvites.Add(key)) player.InterfaceSounds.Chime();
             cursorY = DrawFactionInviteBanner(canvas, player, snap, invite, shown, centerX, cursorY, viewportW, s, avoid);
             shown++;
         }
@@ -660,7 +660,7 @@ internal sealed class HudBanners
             if (_dismissedOffers.Contains(key)) continue;
             if (shown == 3) break;
 
-            if (_announcedOffers.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announcedOffers.Add(key)) player.InterfaceSounds.Chime();
             cursorY = DrawDiplomacyOffer(canvas, player, alert, shown, centerX, cursorY, viewportW, s, avoid);
             shown++;
         }
@@ -703,7 +703,7 @@ internal sealed class HudBanners
             if (_dismissedBlocAlerts.Contains(key)) continue;
             if (shown == 3) break;
 
-            if (_announcedBlocAlerts.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announcedBlocAlerts.Add(key)) player.InterfaceSounds.Chime();
             var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, alert.DeclineAction is not null,
                 OfferCountdown.Remaining(player, alert.Expires, alert.LifeSeconds));
             var (press, nextY) = DrawOfferBanner(canvas, banner, BlocAlertScope, shown, centerX, cursorY, viewportW, s, avoid);
@@ -735,7 +735,7 @@ internal sealed class HudBanners
             if (_dismissedCarryOffers.Contains(key)) continue;
             if (shown == 3) break;
 
-            if (_announcedCarryOffers.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announcedCarryOffers.Add(key)) player.InterfaceSounds.Chime();
             cursorY = DrawCarryOffer(canvas, player, snap, offer, shown, centerX, cursorY, viewportW, s, avoid);
             shown++;
         }
@@ -781,7 +781,7 @@ internal sealed class HudBanners
             _activeCarried.Add(key);
             if (shown == 3) continue;
 
-            if (_announcedCarried.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announcedCarried.Add(key)) player.InterfaceSounds.Chime();
 
             var (title, detail) = player.CarryOffers.DescribeCarried(carried, carrier, carrierFaction);
             var banner = new OfferBanner(title, detail, Loc.Tr("Get dropped"), Decline: false, Remaining: 0f, Closeable: false);

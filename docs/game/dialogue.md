@@ -387,7 +387,8 @@ NPC answers an event's lines like any other; the rule is also in [Arrival banter
 - Dropped unless the player character is within 9216 units of the camera node (inferred as the camera).
 - Plays Wwise `Initiate_Conversation` and says the opening line. For a Talk the line is picked before it is called (`FUN_140684990` walks the
   event's roots with `FUN_14067a0c0`, which descends into a passing root's children, and hands it the line); a pending interrupt root is handed
-  whole and its children are picked inside (**Verified**).
+  whole and its children are picked inside (**Verified**): the root's own lock, conditions, chance and repetition limit are never read, so a talk
+  asked for hours ago still opens when the root's condition has stopped holding (Meitou: `DialogueSystem.Start`).
 - **The target during the start** (**Verified**, `FUN_140684320`): it sets the talker as the target, picks a pending interrupt's line, says the
   line (tokens, effects, then the replies, `FUN_1406839a0`), checks the replies (`FUN_140679b00`), asks for the window, and **writes the talker
   back as the target at its end**. So a [retargeting](#retargeting) search during a Talk's pick changes nothing; one while the opening line's
@@ -693,6 +694,9 @@ me, 5 captor, 6 friendly, 7 defeated my squad, 8 I beat his squad, 9 killed my f
 
 ## Conditions
 
+Meitou with several players (`DialogueSystem.SubjectFallback`, engine choice): "the player" of a missing target is every played seat of the
+conversation's faction (its player character's, else a campaign's target for its announcement, else any), the nearest selected character deciding.
+
 `FUN_140676950`. `who` 0 = the speaker, **any other value = the target** (`FUN_140678f30`). `B` = value > 0. DC 13 and DC 76 are answered
 first from what was passed. With no target (`who` ≠ 0) every other DC, 11 and 12 included, first takes **the player's selected object
 nearest the speaker** (`FUN_1407f4ba0`: squared distance, no radius cap, the limit constant reads FLT_MAX; the first of equals; the list is
@@ -823,6 +827,7 @@ squad simply takes the speaker in, unless a target flag at +0x1d0 is set):
 - **Meitou, multiplayer**: the recruit joins through the talker's player (the conversation window's seat, else a played seat that controls
   the talker's squad) and into the talker's squad while it has room and that player controls it, else their active squad; a squad they may
   not control is never used, a new blank one takes the recruit instead (`DialogueSystem.RecruitSquad`). Bought animals follow the same rule.
+  A paid reply is checked once more when it is chosen, so that two players never pay for one recruit ([simulation](../simulation.md)).
 - **Before the loop**, when the active squad's count plus the recruits exceeds `max squad size` and the faction already has `max squads`
   platoons, `FUN_1407f4420` also makes one platoon of the active squad's template (disassembly `1407ff928`-`1407ff978`); the recruits
   still go through the rule above, so that platoon stays empty (**Observed**, static). Meitou: `DialogueSystem.ExtraSquadAtTheCap` (also with the faction under its head cap, as `FUN_1407ff8b0` tests; **Verified** by the decompile).
@@ -868,7 +873,7 @@ squad simply takes the speaker in, unless a target flag at +0x1d0 is set):
 | 47 SURRENDER_NON_HUMANS | members of the target's faction within 100 of the speaker whose race does not match the speaker's (`FUN_14042ecd0`: the same race or one of the member's RACE_GROUP) become slaves (`FUN_14032e590`: slave state 1, the owner handle stored) and remembered by its squad; the tests are only partly read (8 uses, Holy Nation) |
 | 40 ENSLAVE_TARGETS_CARRIED_PERSON | slavery ([carry-loot](carry-loot.md)) |
 | 28 SEPARATE_TO_MY_OWN_SQUAD | the speaker (the target when the speaker is of the player's faction), unless alone, gets a new platoon of its faction (`FUN_1407f4420`, the old one's template field `+0x108`) where it stands; first its member type (`+0x25c`, 4 a slave) is set to 0 and its perma-jobs destroyed (`FUN_140507280`, **Verified** `FUN_1405ce4e0`), so a slave loses job 187 and stops obeying its master while keeping its state and owner ([Obedient Slave](ai-tasks.md#slave-work-shout-and-capture)); the new squad copies the old one's memory (`FUN_1405e85e0`). Meitou, **Observed** (probe, a Rebirth slave released from its cage with its shackles off): its event 13 "I'm free..." lines carry DA 20 and DA 28, and it then plans with its new squad's escape goals |
-| 32 ASSIGN_BOUNTY | bounty += val0 for the speaker's faction; without an amount, a speaker whose CHARACTER has `assigns bounties` (59 base records) books the target's pending crime (`Character::canAssignBounties` `FUN_1405a4470`, **Verified**); others do nothing |
+| 32 ASSIGN_BOUNTY | with an amount, at a target with no pending crime (code `+0x148` 0): bounty += val0 for the speaker's faction. Without an amount, or at a target with a pending crime whatever the amount, a speaker whose CHARACTER has `assigns bounties` (59 base records) books that crime (`Character::canAssignBounties` `FUN_1405a4470`, **Verified**); others do nothing |
 | 33 CRIME_ALARM | the speaker notices the target (the forced sense `FUN_140858f40` with its alarm flag: seen, alert 5 s; **Verified** `FUN_140680560`: no attack order and no squad tag; after the town alarm, when byte `+0x70` of the speaker's `+0x648` object is set, order 67 to the target with the target's building (clear); that byte is written only by the AI object's slot 1 `FUN_1405c6d20`, which Character slot 27 `FUN_1405c7c30` calls each frame: 1 while no task is installed at `+0x68`, 0 while one is, left as it was while ragdolled or carried (`FUN_1407d1440`), so the order goes to a speaker that ran no task at its last update (**Verified**, decompile; Meitou `DialogueSystem.NoTask`: an idle task), so the Hub's Holy Citizen crying "SKELETONS!" (DA 33 + 34) only runs, #648; Meitou `CrimeSystem.Alarm` → `AggroSystem.Alarm`); the target's crime timer 30 s and "recently wanted"; with a town (speaker not hostile to its faction): Trespassing on a target with no crime pending inside the speaker's non-public home, then the [town alarm](economy.md#town-alarms) at the target for its pending crime ("Alarm raised", at most every 30 s), [economy 11.2](economy.md#112-how-a-bounty-is-gained) |
 | 35 INCREASE_FACTION_RANK | the speaker's faction's rank +1 while below val0 (0: no cap) (**Verified** by code) |
 | 36 LOCK_THIS_DIALOG | locks the current dialogue |

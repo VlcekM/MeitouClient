@@ -54,7 +54,9 @@ public static class ModApi
     /// <c>AiMind.Engine</c>, <c>HoldPlatoon</c>'s in-world hold); 5 the terrain patches (<c>ModContext.Terrain</c>); 8 the container sections
     /// and item slots of a mod's windows (<see cref="Simulation.Items.IContainerSource.Sections"/>, <c>UiWindowBind.ItemSlot</c>); 9 the
     /// networked commands (<c>ModContext.RegisterCommand</c>, <see cref="Simulation.Network.ICommandCodec{T}"/>); 10 a mod's shots
-    /// (<see cref="Simulation.Combat.ModBolt"/>), the turrets it aims itself and the rule of its containers' main grids.
+    /// (<see cref="Simulation.Combat.ModBolt"/>), the turrets it aims itself and the rule of its containers' main grids; 11 server-only plugins
+    /// (<c>serverOnly</c> in <c>meitou.json</c>, <see cref="Simulation.Population.ICharacterSpawnObserver"/>,
+    /// <see cref="Simulation.Items.WeaponGrades"/>).
     /// </summary>
     public const int Version = Content.CodeModApi.Newest;
 
@@ -69,6 +71,12 @@ public static class ModApi
     /// older game would ignore them (and load a private copy of a framework).
     /// </summary>
     public const int DependenciesVersion = Content.CodeModApi.Dependencies;
+
+    /// <summary>
+    /// The first <c>apiVersion</c> whose manifests may declare <c>serverOnly</c> (an older game would ignore the flag and include the mod in client
+    /// mod parity).
+    /// </summary>
+    public const int ServerOnlyVersion = Content.CodeModApi.ServerOnly;
 
     /// <summary>
     /// Whether the game runs a manifest of this <c>apiVersion</c> (<see cref="MinimumVersion"/>..<see cref="Version"/>).

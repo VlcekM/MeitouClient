@@ -3,6 +3,8 @@ using Meitou.Data;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Particles;
 using Meitou.Data.World;
+using Meitou.Simulation;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Game.Audio;
@@ -179,6 +181,28 @@ sealed class WorldAudio(GameHost host)
     readonly List<(PlacedEmitter Emitter, (float Min, float Max) Rotor)> _levelWind = [];
 
     /// <summary>
+    /// The emitters the towns' machines have run in this world, by key, with the <see cref="_machinePass"/> each was last told its machine's
+    /// state in. One of an earlier pass has lost its machine.
+    /// </summary>
+    readonly Dictionary<string, long> _townMachineEmitters = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The town houses whose emitters are no longer the level's (<see cref="UpdateHouseEmitters"/>), by key: how each was last laid.
+    /// </summary>
+    readonly Dictionary<string, (TownBuilding Building, bool Ruined, bool Emptied)> _changedHouses = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The snapshot's <see cref="WorldSnapshot.Ruins"/> and <see cref="WorldSnapshot.EmptiedHouses"/> that <see cref="_changedHouses"/> follows
+    /// (null: none yet). Each is another list when it changes.
+    /// </summary>
+    (IReadOnlyList<RuinedBuilding>? Ruins, IReadOnlyList<TownBuilding>? Emptied) _housesSeen;
+
+    /// <summary>
+    /// Counts the passes over the snapshot's machines (<see cref="UpdateMachineEmitters"/>).
+    /// </summary>
+    long _machinePass;
+
+    /// <summary>
     /// Keeps the emitters in step with the world's buildings: the level's once read, the player's as their sites change.
     /// </summary>
     void UpdateEmitters()
@@ -196,16 +220,32 @@ sealed class WorldAudio(GameHost host)
         if (host.Scene.Database is not { } db) return;
 
         UpdateRuntimeEmitters(emitters, db);
+        if (_levelEmittersAdded) UpdateHouseEmitters(emitters, db);
+        UpdateMachineEmitters(emitters);
+    }
 
-        // The machines of the player's buildings tell their emitters what they do (the exe's per-frame call, docs/audio.md "Point emitters");
-        // one without an emitter is ignored.
+    /// <summary>
+    /// The machines of the player's and the towns' buildings tell their emitters what they do (the exe's per-frame call, docs/audio.md "Point
+    /// emitters"); one without an emitter is ignored. A town machine that is gone (its house ruined or bought) leaves its emitter off until the
+    /// object has a machine again. A level wind generator hears its wind share here only while no machine has run its emitter.
+    /// </summary>
+    void UpdateMachineEmitters(WorldEmitters emitters)
+    {
+        _machinePass++;
         foreach (var machine in host.Session.CurrentSnapshot.Machines)
         {
-            if (!machine.IsContainer) emitters.SetPower(machine.Site, machine.Sound.Efficiency, machine.Sound.Powered);
+            if (machine.IsContainer) continue;
+
+            string place = host.BuildingSync.PlaceOf(machine.Site);
+            emitters.SetPower(place, machine.Sound.Efficiency, machine.Sound.Powered);
+            if (ProductionSystem.IsTownWork(machine.Site)) _townMachineEmitters[place] = _machinePass;
         }
 
+        foreach (var (place, pass) in _townMachineEmitters)
+            if (pass != _machinePass) emitters.SetPower(place, 0, false);
+
         foreach (var (emitter, rotor) in _levelWind)
-            emitters.SetPower(emitter.Key, LevelWindShare(emitter.Position, rotor), true);
+            if (!_townMachineEmitters.ContainsKey(emitter.Key)) emitters.SetPower(emitter.Key, LevelWindShare(emitter.Position, rotor), true);
     }
 
     /// <summary>
@@ -216,11 +256,7 @@ sealed class WorldAudio(GameHost host)
         _levelEmittersAdded = true;
         if (read.IsCompletedSuccessfully)
         {
-            foreach (var emitter in read.Result)
-            {
-                bool powered = LevelPowered(emitter, out float efficiency);
-                emitters.Add(emitter, powered, efficiency);
-            }
+            foreach (var emitter in read.Result) AddLevelEmitter(emitters, emitter);
 
             Console.WriteLine($"audio     {read.Result.Count} sound emitters in the level's buildings");
         }
@@ -228,6 +264,81 @@ sealed class WorldAudio(GameHost host)
         {
             Console.WriteLine($"audio     no building emitters: {read.Exception?.GetBaseException().Message}");
         }
+    }
+
+    /// <summary>
+    /// A level building's or its furniture's emitter, with whether it plays while no machine runs it; none for a house that is a player's site by
+    /// now, whose own emitter is the site's (<see cref="UpdateRuntimeEmitters"/>) and whose furniture went with the purchase.
+    /// </summary>
+    void AddLevelEmitter(WorldEmitters emitters, PlacedEmitter emitter)
+    {
+        int furniture = emitter.Key.IndexOf('/');
+        if (_runtimeEmitters.ContainsKey(furniture < 0 ? emitter.Key : emitter.Key[..furniture])) return;
+
+        bool powered = LevelPowered(emitter, out float efficiency);
+        emitters.Add(emitter, powered, efficiency);
+    }
+
+    /// <summary>
+    /// The emitters of the town houses that are no longer as the level has them, when the lists of them change: a ruin has none, a bought house
+    /// loses its interior furniture's, one that stands again has those of its layouts now. A house that leaves the lists has the level's again.
+    /// </summary>
+    void UpdateHouseEmitters(WorldEmitters emitters, GameDatabase db)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        if (ReferenceEquals(snapshot.Ruins, _housesSeen.Ruins) && ReferenceEquals(snapshot.EmptiedHouses, _housesSeen.Emptied)) return;
+
+        _housesSeen = (snapshot.Ruins, snapshot.EmptiedHouses);
+        var changed = snapshot.Ruins.ToDictionary(r => r.Building.Key, r => (r.Building, Ruined: r.Destroyed, Emptied: false),
+            StringComparer.Ordinal);
+        foreach (var b in snapshot.EmptiedHouses)
+            changed[b.Key] = changed.TryGetValue(b.Key, out var ruin) ? ruin with { Emptied = true } : (b, false, true);
+
+        foreach (string key in _changedHouses.Keys.Where(key => !changed.ContainsKey(key)).ToArray())
+        {
+            _changedHouses.Remove(key);
+            ForgetHouse(emitters, key);
+            if (_levelEmitters is not { IsCompletedSuccessfully: true } level) continue;
+
+            foreach (var emitter in level.Result)
+                if (emitter.Key == key || WorldEmitters.IsFurnitureOf(emitter.Key, key)) AddLevelEmitter(emitters, emitter);
+        }
+
+        foreach (var (key, house) in changed)
+        {
+            if (_changedHouses.TryGetValue(key, out var laid) && laid == house) continue;
+            _changedHouses[key] = house;
+            ForgetHouse(emitters, key);
+            if (!house.Ruined) LayHouse(emitters, db, house.Building, house.Emptied);
+        }
+    }
+
+    /// <summary>
+    /// Adds the emitters of a standing town house and of what its layouts place, without its interior's when it is <paramref name="emptied"/>.
+    /// </summary>
+    void LayHouse(WorldEmitters emitters, GameDatabase db, TownBuilding building, bool emptied)
+    {
+        if (building.Resolved is not { } resolved) return;
+
+        Add(resolved.Record, building.Key, resolved.Position, resolved.Placement.Rotation);
+        foreach (var piece in building.LayoutBuildings)
+            if ((piece.Outdoors || !emptied) && db.Find(piece.RecordId) is { } record) Add(record, piece.Id, piece.Position, piece.Rotation);
+
+        void Add(GameRecord record, string key, Vector3 position, Quaternion rotation)
+        {
+            if (BuildingEmitters.For(db, record, key, position, rotation) is { } emitter) AddLevelEmitter(emitters, emitter);
+        }
+    }
+
+    /// <summary>
+    /// Drops the emitters of a town house and its furniture, and what is remembered of them; not the house's own while it is a player's site.
+    /// </summary>
+    void ForgetHouse(WorldEmitters emitters, string house)
+    {
+        emitters.RemoveHouse(house, own: !_runtimeEmitters.ContainsKey(house));
+        _levelWind.RemoveAll(wind => wind.Emitter.Key == house || WorldEmitters.IsFurnitureOf(wind.Emitter.Key, house));
+        foreach (string key in _townMachineEmitters.Keys.Where(key => key == house || WorldEmitters.IsFurnitureOf(key, house)).ToArray())
+            _townMachineEmitters.Remove(key);
     }
 
     /// <summary>
@@ -243,6 +354,7 @@ sealed class WorldAudio(GameHost host)
             if (_runtimeEmitters.TryGetValue(site.Id, out var before) && before == now) continue;
             _runtimeEmitters[site.Id] = now;
             emitters.Remove(site.Id);
+            if (site.LevelPlacement is { WithoutInterior: true }) emitters.RemoveHouse(site.Id, own: false);   // a bought ruin's furniture is gone
             // A player-built building gets its emitter when it is complete (the game's completion step starts it).
             if (!site.Complete || db.Find(site.Record) is not { } record) continue;
             if (BuildingEmitters.For(db, record, site.Id, site.Position, site.Rotation) is { } emitter) emitters.Add(emitter);
@@ -258,7 +370,7 @@ sealed class WorldAudio(GameHost host)
     }
 
     /// <summary>
-    /// Whether a level building's emitter plays although the simulation does not run the building (docs/audio.md "Point emitters", Meitou's choice):
+    /// Whether a level building's emitter plays while the simulation does not run the building (docs/audio.md "Point emitters", Meitou's choice):
     /// one that needs power and whose class powers it once when built, a generator, a battery and a furnace-like machine that needs no operator
     /// (their efficiency is the data's); not the machines that need operators or town power.
     /// </summary>
@@ -300,6 +412,9 @@ sealed class WorldAudio(GameHost host)
     {
         _levelMachines.Clear();
         _levelWind.Clear();
+        _townMachineEmitters.Clear();
+        _changedHouses.Clear();
+        _housesSeen = default;
         _emittersFor = 0;
         _levelEmitters = null;
         _levelEmittersAdded = false;

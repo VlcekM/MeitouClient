@@ -237,6 +237,12 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// Set when the blow that killed the character has been charged to its striker (<see cref="Combat.CombatSystem.Died"/> then charges nobody);
+    /// never saved.
+    /// </summary>
+    internal bool DeathCharged { get; set; }
+
+    /// <summary>
     /// Set when blood reached 0 or while a limb is freshly cut off (<c>+0x163 bloodlossTrauma</c>, <see cref="HasFreshStump"/>); clears only on a
     /// tick that finds blood below capacity and then above 25 (docs/game/character-stats.md "Blood and KO"). While set, a conscious character goes
     /// down only under -25, and the HUD's Toughness XP shows "Blood loss trauma: +2x".

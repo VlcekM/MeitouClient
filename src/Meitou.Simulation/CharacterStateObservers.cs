@@ -59,7 +59,7 @@ sealed class CharacterStateWatch
     internal bool EquipInitialized;
 
     /// <summary>
-    /// Last seen equipped items (every item whose section is not <c>main</c>) as (section, record id) pairs.
+    /// Last seen equipped items (worn items, a mod's slots included, and fitted prosthetics) as (section, record id) pairs.
     /// </summary>
     internal List<(string Section, string RecordId)>? Equipped;
 }
@@ -432,7 +432,8 @@ sealed class CharacterStateObservers : IHookHolder
     }
 
     /// <summary>
-    /// Collects all items in non-main sections of <paramref name="inventory"/> into <paramref name="target"/>.
+    /// Collects the worn items and fitted prosthetics of <paramref name="inventory"/> into <paramref name="target"/>; a section that only stores
+    /// (a mod's container section) is none.
     /// </summary>
     static void CollectEquipped(Inventory? inventory, List<(string Section, string RecordId)> target)
     {
@@ -441,7 +442,8 @@ sealed class CharacterStateObservers : IHookHolder
 
         foreach (var item in inventory.Items)
         {
-            if (item.Section != "main") target.Add((item.Section, item.Record));
+            if (InventoryCommands.IsEquipmentSection(item.Section) || InventoryCommands.IsLimbSection(item.Section))
+                target.Add((item.Section, item.Record));
         }
     }
 

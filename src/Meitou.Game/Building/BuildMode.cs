@@ -883,7 +883,15 @@ sealed class BuildMode(PlayerInterface player)
     public bool BuildKey(Key key, bool shift)
     {
         player.UiInput++;
-        if (!Active || BuildAction(key) is not { } action) return false;
+        if (BuildAction(key) is not { } action) return false;
+        if (!Active)
+        {
+            // The level editor's Items tool turns what it holds with the same keys.
+            if (!player.LevelEditorPanel.Records.Turns || action is not (InputAction.BuildRotateLeft or InputAction.BuildRotateRight)) return false;
+
+            _buildHeld.Add(key);
+            return true;
+        }
 
         if (action == InputAction.BuildUndo) BuildUndo();
         else if (action == InputAction.BuildApply) QueueGhost();
@@ -910,7 +918,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// Whether a key bound to <paramref name="action"/> is held (checking modifiers for chord bindings).
     /// </summary>
-    bool BuildHeld(InputAction action)
+    internal bool BuildHeld(InputAction action)
     {
         var held = player.HeldModifiers;
         return _buildHeld.Any(k => player.Session.Bindings.Matches(action, k, held));
@@ -942,7 +950,7 @@ sealed class BuildMode(PlayerInterface player)
         if (!Active || Services is not { } host)
         {
             if (_blueNodesDrawn) ClearBlueNodes();
-            if (_ghostsDrawn || player.LevelEditorPanel.Transform.WantsGhost) ShowGhosts();
+            if (_ghostsDrawn || player.LevelEditorPanel.WantsGhost) ShowGhosts();
             return;
         }
 
@@ -1319,7 +1327,7 @@ sealed class BuildMode(PlayerInterface player)
         var level = host.Placement.PlacedAround(new Vector2(near.X, near.Z), GhostSnap.Reach + LevelWallReach, building.SnapsTo.Contains)
             .Where(b => !known.Contains(b.Key) && player.LevelEditorPanel.Services?.IsCleared(b.Key) != true);
         return BuildQueue.Select(g => BuildingTarget(host, g.Building.Id, g.Position, g.Rotation))
-            .Concat(sites.Select(s => BuildingTarget(host, s.Record, s.Position, s.Rotation)))
+            .Concat(sites.Where(s => building.SnapsTo.Contains(s.Record)).Select(s => BuildingTarget(host, s.Record, s.Position, s.Rotation)))
             .Concat(level.Select(b => BuildingTarget(host, b.Record, b.Position, b.Rotation)));
     }
 
@@ -1773,6 +1781,7 @@ sealed class BuildMode(PlayerInterface player)
         }
 
         player.LevelEditorPanel.Transform.AppendGhost(host, draws);
+        player.LevelEditorPanel.Records.AppendGhost(draws);
         host.DrawGhosts(draws);
         _ghostsDrawn = draws.Count > 0;
         if (player.Markers is { } markers) markers.GhostArrows = _facingArrows.Count == 0 ? [] : [.. _facingArrows];
@@ -3025,12 +3034,12 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame: a site press held long enough opens its menu.
+    /// Once a frame: a site press held long enough opens its menu. When <paramref name="now"/> is true, opens any pending site menu immediately.
     /// </summary>
-    void UpdateSite()
+    internal void UpdateSite(bool now = false)
     {
         if (_sitePending is not { } pending) return;
-        if (System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
+        if (!now && System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
 
         _sitePending = null;
         if (player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == pending.Site.Id) is not { } site) return;
@@ -3038,13 +3047,13 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction in a multiplayer world with player
-    /// shops enabled (the counters <see cref="Simulation.Trading.Exchange"/> opens a trade menu for).
+    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction with player shops enabled (the
+    /// counters <see cref="Simulation.Trading.Exchange"/> opens a trade and management menu for, in singleplayer and multiplayer).
     /// </summary>
     internal bool IsPlayerShopCounter(BuildingSnapshot site)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Viewer.NoPlayerShops || snapshot.HumanFactions.Count < 2) return false;
+        if (snapshot.Viewer.NoPlayerShops) return false;
         if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
         if (!IsHumanFaction(snapshot, site.Owner)) return false;
 

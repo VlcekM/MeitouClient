@@ -55,6 +55,7 @@ internal static class SpatialMembers
         (nameof(WorldSnapshot.Doors), static (_, e) => ZoneOfDoor((KeyValuePair<(string, int), DoorView>)e)),
         (nameof(WorldSnapshot.Ruins), static (_, e) => KeyOf(((RuinedBuilding)e).Building.Position)),
         (nameof(WorldSnapshot.EmptiedHouses), static (_, e) => KeyOf(((Meitou.Data.World.TownBuilding)e).Position)),
+        (nameof(WorldSnapshot.Buildings), static (_, e) => ZoneKeys.BuildingStreamAt(((Construction.BuildingSnapshot)e).Position)),
         (nameof(WorldSnapshot.NestBuildings), static (_, e) => KeyOf(((Construction.BuildingSnapshot)e).Position)),
         (nameof(WorldSnapshot.NestMeshes), static (_, e) => KeyOf(((NestMesh)e).Position)),
         (nameof(WorldSnapshot.CarrierFloors), static (_, e) => KeyOf(((CarrierFloor)e).Position)),

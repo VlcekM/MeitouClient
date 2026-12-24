@@ -400,7 +400,9 @@ codes are those of a labelling that searches every test. A test no labelling ask
 labelling starts at most every 10 s (`ServerRelabelSeconds`) and no sooner than twice the last one's time after that one started, and one of 1 s or more is
 logged with how many of its tests it searched. **Republish** (`NavMeshService`): a publish holds `_publishLock`, which `KeepAt` (path threads) waits for. It works out the kept sets of the cluster of zones the
 change reaches (`ZoneKeptSolver`, see "Navmesh"; before the branch point of this work, of every loaded zone), republishes only the zones whose kept set changed,
-`KeepAt` tries its point on a fork of the solver, and `NavWorld.With` keeps link tables per zone slot and makes only the zone's and its neighbours' (before: every
+`KeepAt` tries its point on a fork of the solver, growing the kept sets from where they are (`ZoneKeptSolver.Extend`: a point only adds, so no zone starts
+again and only the new polygons are matched across the borders; **Observed**, 130 cached zones, 1,200 random points with zones loaded and unloaded between:
+the sets and verdicts of `Update`, median 0.2 ms against 34-47), and `NavWorld.With` keeps link tables per zone slot and makes only the zone's and its neighbours' (before: every
 link copied). The published world is the same one: **Observed** (210 cached zones, then 30 calls of `KeepAt` and unloading every other zone, base and new code):
 identical zone slots, polygon counts, kept counts and link lists; `KeepAt`'s accepting path did not run. **Observed** (same machine, Release, cached zones, back to
 back twice): a cached rebuild with 210 zones loaded 260-300 ms before, 25-140 ms after; loading 210 zones 30.5-33.4 s before, 13.0-14.4 s after. The cluster is
@@ -841,7 +843,7 @@ waits silently until it is up; one with a provider is a step the act-out carries
   no animal (the original's menu gives it to every selected one through `FUN_1407f9e20`; one talker is the owner's choice). The interface gives both clearing the queue, Shift or not, as the original's givers do
   ([order givers](game/ai-tasks.md#order-givers)); `World.GiveOrder(queued: true)` appends one. DA_TRADE opens its window with no order (`OpenTradeNow`).
 - **Escape** (the caged character's menu verb, and Alt + the quick click on it in another faction's unlocked cage, `CageClickOrder`) is order 207 Escape cage (`GetOutOrder` → `Locks.CageEscape`) for every selected character, the queue cleared, as the
-  original's giver: done for one in no cage (list A `!79`), held while the cage is locked (list B `!54`), else Task_GetOutOfCage's leave with the escape flag.
+  original's giver: done for one in no cage (list A `!79`), held while the cage is locked (list B `!54`) and the prisoner can neither unlock it (its own cage), cut nor pick it ([locks](game/locks.md)), else Task_GetOutOfCage's leave with the escape flag.
 - **Shoot At** is order 235 (`ShootAtOrder` → `Combat.ShootAt`) for every selected character, the menu clearing the queue and the quick click appending it (so behind
   a running 146 order, which never finishes, it waits): it runs only on a manned turret (list B 145, `RowStates`), where it takes over the operate task as row 235,
   the turret's target choice reading its target; it ends when the target is down (list A 7) or the gunner stops manning, and the operate task ends with it.
@@ -1118,7 +1120,11 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
 - **Knocked out stay** (`KeepDowned`). Meitou: a squad that unloads (a town's with its town, or a platoon by its own place) splits off each
   living member lying knocked out inside the loaded zones into a squad of its own, as the original splits a carried one
   (`PopulationSystem.LeftDown` in the [split at unload](game/factions-squads-towns.md#1-object-model)), so a guard carried off and put down
-  stays (#1085) and rejoins his squad once up and near it. Faithful (the original): he goes with his squad once no member is on screen.
+  stays (#1085) and rejoins his squad once up and near it. Those a squad with no home town leaves behind go together into one squad that runs
+  its template's packages (`PopulationSystem.SplitDowned`; engine choice): that squad may not be kept, and with the captured NPC package they
+  stood where they woke for good (#3652). Out of the world such a squad counts against its sector's limit as any homeless squad kept there does
+  (`PopulationSystem.LeftBehind`). A captive's squad that is free and has no squad to go back to is not kept as it leaves the world
+  (`PopulationSystem.Stranded`), as in the original. Faithful (the original): he goes with his squad once no member is on screen.
 - **Fights far away** (`OffscreenFights`). Meitou: every 2 s, an unloaded travelling or wild stand-in (not a town's own, not the player's,
   not a captive's: `Platoon.Captive`, not a declared-dead one: `Platoon.Dead`, whose carried corpse must still load, #1813, not one the
   population is about to make in the loaded zones: `MakesNow`, as a load's first tick runs before the loading step makes the saved squads
@@ -1243,7 +1249,7 @@ Implemented (`PopulationRoaming.cs`):
     with `interior` references, so bandits stop outside the Hub ([patrol task](game/factions-squads-towns.md#off-screen-world)).
     A squad belongs to the sector it stands in: one that walks into an unloaded sector leaves the world (after the roaming
     10 s grace outside the active zones, ≥ 1382.4 from every player character), kept there with
-    `KeepWild` up to that sector's count (the limit of every squad the switch keeps, above), else dropped, unless a code mod's veto keeps it (`WildSquadDropped`). The area tick refills the loaded sectors, all taken as one island (engine choice): while below the sum of their shares one sector is drawn by weight and, if it makes no squad (no spot), the next in the same look, as the original. Sectors a town stands in (re-read each refill, not Ruins or points of interest) and the one under the camera focus are never refilled; a town's sector makes none at load either (#1311).
+    `KeepWild` up to that sector's count (the limit of every squad the switch keeps, above), else dropped, unless a code mod's veto keeps it (`WildSquadDropped`). The area tick refills each island of loaded sectors by itself (`IslandsOfSectors`: the loaded zones joined by their sides, so players far apart have islands of their own): while below the sum of its sectors' shares one sector is drawn by weight and, if it makes no squad (no spot), the next in the same look, as the original. Sectors a town stands in (re-read each refill, not Ruins or points of interest) and the one under the camera focus are never refilled; a town's sector makes none at load either (#1311).
     **Observed** (headless, Fog Islands, one zone loaded): a fogman squad walks a sector a few minutes; leaving, a fresh one is made.
 
 Implemented (`PopulationCampaigns.cs`; [original rules](game/factions-squads-towns.md#campaigns),
@@ -1460,6 +1466,10 @@ into the human faction of its customer (`PlayerFaction.Money`). Shared traders a
 its live `Shop.Window` (opening another seat keeps the live grid and its buy-back receipts, an item lifted onto a seat's cursor leaves the shared grid until
 bought or returned, and the view drops only once no seat shows the shop or holds its stock); several seats may also talk to a trader NPC at once, while a
 non-trader NPC in one seat's conversation window stays busy for the others, whose conversation does not open and whose talker waits at it until it ends.
+A talker who waits at an NPC another player recruits meanwhile is told it has nothing to say (`PlayerTalks.StepOne`). In multiplayer a reply that takes money or
+leads to a recruit or a hire is checked once more when it is chosen (`DialogueSystem.StillOffered`; engine choice, the original's game is paused while its player reads): the NPC
+can still be talked to, is no player character, works under no contract for another human faction nor already under the one the reply pays for, its IS_RECRUITABLE and HAS_AI_CONTRACT conditions and the reply's PLAYERMONEY
+hold. Otherwise the conversation ends with a notice and nothing is paid (#3654).
 Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0 is hashed as before (other seats' open conversations after it). **Observed** in
 `TradeSystem` and `DialogueSystem`.
 
@@ -1582,15 +1592,16 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 
 #### Multiplayer trade
 
-**Engine** (`Trading.Exchange`, protocol 29). In free clans an owner or leader right-clicks another faction's character and picks Trade.
+**Engine** (`Trading.Exchange`, protocol 29). In free clans any member can right-click another faction's character and pick Trade.
 Whenever a barter deal is active, both factions see a top-center HUD trade notification widget showing the partner faction, colorful live
 deal state (offered, negotiating, waiting for partner, partner accepted), and an Open/Hide button (`HudBanners` in the Meitou UI,
-`ExchangeWindow` in the faithful UI). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
+`ExchangeWindow` in the faithful UI). A deal the other faction opens chimes once ([audio](audio.md#interface)). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
 in the Meitou UI, `ExchangeWindow` / `ExchangePanel` in the faithful UI), keeping the Clan tab free. Closing the window hides it locally
 without cancelling the deal so the notification widget can reopen it. The left
-column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
-the right column lists what each faction gives with readiness status, inline Remove buttons and pinned Decline / Accept controls. Clicking
-Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
+column sets offered cats and groups available characters and items (one unit per click). Only owners and leaders can offer houses,
+plots or outposts and approve giving them away. Any member can accept incoming property. The right column lists each
+faction's contributions and readiness, with Remove, Decline and Accept controls. Accept toggles readiness and each change clears both
+approvals. Settlement rechecks both signers' authority, squad control for outgoing items, balances, property fingerprints, faction
 limits and ownership. Both offers leave inventory before placement, so a backpack being traded away cannot receive goods.
 Each stack goes to the first eligible character in range with room (selection, active squad, then faction), excluding outgoing members.
 If any stack fails, both inventories are restored before money, members or property change hands.
@@ -1599,17 +1610,22 @@ sellable item, an item is named with its grade (`ShopQuality.LabelWithGrade`: `K
 its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI styles.
 
 Select or right-click a completed indoor Shop Counter to trade (hovering shows the `talk` pointer with or without a selection, quick right-click
-opens its trade menu, and holding right-click still offers `Trade`, `Inventory`, and own `Dismantle`); its panel and right-click trade apply only
-while the world has two or more human factions (a host alone on a
-save, or a shared co-op game, has one). The faction's owner and leaders enable it and set per-item prices and buy limits from sample
-goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
-actions. Zero stops a listing. Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
+opens its trade menu, and holding right-click still offers `Trade`, `Inventory`, and own `Dismantle`); owners can open their counter in both
+singleplayer (for townsfolk sales and custom prices) and multiplayer (for player trading as well). The faction's owner and leaders enable it,
+toggle `Sell to townsfolk` (off by default), and set per-item, per-quality sale prices (exact quality wins, then highest matching minimum grade,
+then any-quality fallback) and buy limits from sample goods in the counter, selected inventories, or the all-items catalog; active sale prices and
+buy orders are listed in the right column with Clear / Remove actions. Zero stops a listing. When `Sell to townsfolk` is enabled, NPC shoppers
+(`NpcTrade`) buy from the counter and its linked shop-stock storages and pay the counter's custom quality-specific sale price (falling back to the
+built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
 item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
-buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
-The counter's Trade switch, prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
+buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu
+that an earlier click just replaced trades the same offer at the same terms in the new menu, so quick clicks each trade a unit or get the same
+refusal (`Exchange.Panel.Finds`, #3660).
+The counter holds stock and deliveries. The faction treasury pays and receives cats.
+The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
 with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.
@@ -1687,7 +1703,7 @@ keys in docs/replication.md "Commands"). Three kinds (`PropertyRef`), found by m
   then leaves it out. `PropertyScope.RefOf` names a plot only when the faction does not own the outpost (else it gives the outpost).
 
 A gift keeps the town number and every building id and takes storages with their contents, machines and furniture; never characters, squads, research,
-money or another owner's buildings. A seat of the owning faction offers it (`PropertyOfferCommand`) to another human faction that has started and has a
+money or another owner's buildings. The owner or a leader offers it (`PropertyOfferCommand`) to another human faction that has started and has a
 seat; else it is refused, so a shared co-op game without clans has nobody to give to. The offer (`PropertyOffer`) holds both factions' indexes and ids,
 the offering seat, the preview (`PropertyPreview`: buildings, unfinished sites, furniture, storages and their items, rocks) and a fingerprint of the
 included ids and records (`PropertyScope.Fingerprint`). One offer per property (a new one replaces it), at most 8 open per offering faction, lapsing
@@ -1695,8 +1711,9 @@ after 300 game seconds; runtime only, not saved or hashed, so a load (a new `Wor
 (`PropertyAcceptCommand`, naming the offer and its property) or declines; a seat of the offering faction withdraws (`PropertyCancelCommand`). Every
 outcome is posted to both factions. Applied in the population's inputs of a tick, not in the paused step (as the clan commands).
 
-Acceptance needs the offer open and made to the seat's faction, both factions the ones named (index and id), and the giver still owning the property
-with the same fingerprint; else the offer is void and nothing changes. `PropertyTransfers.Give` then changes all of it in that one inputs phase: the
+Acceptance requires an open offer to the seat's faction, both factions' original indexes and ids, and the offering player still leading
+the faction. The giver must still own the property with the same fingerprint. Otherwise the offer is void and nothing changes.
+`PropertyTransfers.Give` then changes all of it in that one inputs phase: the
 sites' and their fixtures' owner, the rocks', the house's property, rebuild site, fixtures and item slots (`FixtureRegistry.GiveHouse`, without the
 purchase's emptying, door opening or turning private) and the outpost's (`PlayerTown.GiveTo`); the giver's seats' container windows open on them close,
 a faction whose home was among them looks for one again (`PlayerHome`), and `BuildingRegistry.Changed` rebuilds the published buildings. Once the
@@ -1704,19 +1721,20 @@ registry's revision moves, an open offer whose property no longer has its owner 
 dismantled, upgraded or given away; finishing a site or moving stock is not a change). Doors, locks, beds, cages, containers and theft read the fixtures'
 owner, and jobs, hauling, production, research benches and the outpost panel the site's or town's, each time they ask, so they follow the new owner.
 
-UI, both styles: on a building of such a property the selected building panel has "Give outpost:" or "Give house:" while another human faction plays
+In both UI styles the building panel offers owners and leaders "Give outpost:" or "Give house:" while another human faction plays
 (`PropertyGifts`, from the snapshot's `InspectedProperty`); Give asks with the preview and the recipient (Other faction picks the next) and sends the
 offer, and while it is open the line reads Withdraw. The overview's Clan tab (`ClanSection`, with two seats or more, in any mode) lists the
 offers: Accept and Decline with the preview as tooltip for one made to the viewer's faction, Withdraw for one it made. Control channel:
 docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save](formats/save.md#clans)); a clan's building contents are not kept, so
 a gift to a clan loses its machines' stock, storages' items and interiors at the next load.
-Only built: no live run and no test covers it.
+**Observed** in a synthetic multiplayer world with three seats. The server refused a member's outpost gift and transferred it on the owner's offer.
 
 #### Eminent domain
 
 **Engine** (not in the original; `HouseReclaims` in `Construction/`, on `PlayerRoster.Reclaims`). The faction owning a town forces a house a human
 faction holds in it back: a town house bought from a static town or on the house market, an admin-placed town house (`BuildSite.TownBuilt`), or a
-house of an outpost (a plot) held by another faction than the outpost's owner. The house market lists and sells plots as it does town houses
+house of an outpost (a plot) held by another faction than the outpost's owner. Only owners and leaders may list or reprice a house for sale.
+The house market handles plots like town houses
 (`PropertyScope.SaleRefOf`; the outpost's owner sells one house of its own outpost from the panel's `InspectedSale`), and notes each sale's price
 and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds in other factions' outposts.
 - **Who.** A leader of the town's faction when that is a human faction (an outpost's owner, a played town's), paying from its money; for a town no
@@ -2098,7 +2116,7 @@ stacks start from 1 (`Inventory.Limited`). Rules: [holding an item](game/ui-scre
 
 Held item (`Player/HeldItems.cs`, `HeldItems`, owned by `PlayerSystem`): `PlayerState.Held` is the item on the mouse with its origin (window `ItemOwner`: a character, the open trade's stock
 or a site; its root inventory, section and cell) and the character holding it. `LiftItem` takes it out (the whole stack or one unit; a fitted prosthetic comes off; a machine slot's
-units are made into an item), `PlaceHeld` places, merges or swaps it (the swapped item becomes the held one), `GiveHeld` adds it to a character in range, `DropHeld` puts it on the
+units are made into an item), `PlaceHeld` places, merges or swaps it (the swapped item becomes the held one), `GiveHeld` adds it to a squad member in range (let go over the portrait), `DropHeld` puts it on the
 ground (own windows only), `ReturnHeld` puts it back (old cell, else `Inventory.Add`, else after arranging, else the ground; for a live animal both adds leave its grid out and only its bag is arranged). Stock goes only to the customer and is bought when placed
 (`TradeSystem.AffordHeld` / `PayHeld`, a stolen sale's `CaughtSelling`); out of the open loot it is marked stolen as a loot is and may butcher the body (`CarrySystem.TookHeld`); out of
 another faction's container it is marked stolen. It goes back each tick when its window closed or its holder is down or gone (`KeepHeld`) and before a save (`World.ReturnHeldItem`,
@@ -2438,7 +2456,9 @@ Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on
 `Restrains`) and bed of a town (a destroyed building: no doors or own lock, `TownBuilding.Destroyed`), registered once when the population first spawns the town (`RegisterSite`, or incrementally outside the loading screen via `RegisterSiteStep` at 5 buildings/tick while keeping `IsRegistered(site)` false until all buildings are registered and `Bind`/`EmptyPurchased` run; any synchronous `RegisterSite` call finishes remaining buildings at once), kept on
 unload, hashed only once non-empty. A town in which a loaded save gives a human faction a house is registered as soon as that house's zone is
 active (`PopulationSystem.RegisterHumanHouses`, engine choice, #3409): the town itself waits for its own zone and the navmesh of all its zones,
-and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
+and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. A town squad with a home
+that comes in ahead of its town (its own zone is active, the town's is not) registers the town first (`PopulationSystem.RegisterHomeTown`, engine choice, #3653): its shopkeeper otherwise
+finds no door to open and clears the house flag of a shop that is still locked, which then stays shut for good. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
 - **Player orders on locks and cages** (`LockSystem.Force.cs`, `LockSystem.Cages.cs`; [locks](game/locks.md#player-orders-on-locks)): `ForceLockOrder` (Use Tools / Use Strength / Smash), `SetFreeOrder`, `GetInCageOrder`, `PutInCageOrder.Cage`,
   `PickLockOrder.Cage`; cages are published as `WorldSnapshot.Cages` and a prisoner's `PrisonView` names its cage and owner. Per-character state `ForcingLock`, `BashOrdered`, `Freeing`, `EnteringCage` is hashed only while set.
 - **Ids** (engine): a building's own lock = its instance id; door i `<inst>#i`; interior item `<inst>/<layout index>`
@@ -2564,7 +2584,8 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   `CrimeSystem.RegardsFriendly`, slot 126 by real factions, squad love included; neither fires), at once while `RecentlyWanted` > 0 (250 game seconds after
   a booking or a witnessed crime; engine: the countdown), else after 45 s of being seen (engine: one meter per target,
   rate not decoded); only the nearest free police-like looker acts. MILITARY threshold: engine 2000 (original 4000 or 2000);
-  the police-like NPCs of the five towns `CrimeInstallTests` loads are MILITARY (**Observed**).
+  the police-like NPCs of the five towns `CrimeInstallTests` loads are MILITARY (**Observed**). A MILITARY NPC is police-like only while it stands in
+  its squad's home town (`FUN_140599600`, **Verified**; `CrimeSystem.StandsInHomeTown`), a LAW_ENFORCEMENT one anywhere.
   An escaped prisoner (`CharacterCold.Escaped`) that a disguise does not hide (`EscapeShows`) gets event 45 from the sight pass (`Perception.SightCrimes`,
   [sight](game/dialogue.md#ambient-conversations)); without it (no dialogue events) a police-like NPC in its own town that sees it arrests it (engine). `AggroSystem` no longer
   attacks wanted characters.
@@ -2684,6 +2705,9 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   still fights and strips the target and leaves it lying for a guard who cages it; 273's and 223's lift the same. A target another act-out or an ordered arrest works is refused. In
   `Gate guard  -turrets -arrests` 149 Man the turrets (weight 1.2, desire 1 idle within 1500 of a free turret, 0.3 farther) beats 204's 1.0, so only members with no free
   turret in reach arrest (**Verified**, `FUN_140598080`, `FUN_1408ccc70`, `gamedata_base.txt`). Picks and act-outs are hashed only while any exist.
+- **Repeat captures** (Meitou multiplayer). The crime sweep reopens each surviving bounty once the NPC is awake, out of prison and no longer being carried.
+  A new capture can pay again at either a desk or a cage. A single handover still pays once. Claims on corpses and player characters stay closed.
+  Single-player keeps the [original rule](game/economy.md#114-claiming).
 - **Bounty desk** (dialogue, [economy 11.4](game/economy.md#114-claiming)): `DA_PAY_BOUNTY` (`ArrestSystem.PayBounty`) pays the carried body's
   unclaimed entry for the speaker's booking faction (halved dead, no player-faction exclusion on the carried body as in `FUN_140680560` case 10, `BookedFor`) and marks it claimed; the hand-over of DA 10, 30 and 40 (`TakeOver`) runs
   after the line's other effects (data lists them in either order): the carrier lets go and the speaker is ordered 213 on the body (cleared; refused with "I can't carry anyone
@@ -2852,7 +2876,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     `FUN_140358670`), with the relation event and the bounty claim. A cage taken or a lost walk (the cage ignored for 20 s, which the cage finder skips: `FUN_1408d0770` asks `FUN_1405b0290`) end the goal with
     the body on the shoulder. **Observed** (#314 save): a Sho-Battai police guard loaded carrying a raider cages it.
   - **274** (plan `[274]`, list A 164) and **224** (plan `[224]`, list A 137): desire 2.0 unless the carrier regards the body as friendly (`FUN_1405a13a0`, **Verified**; no
-    town, animal or death test). 274 walks to its town's exit point (`TownExit`: 200 outward from the first gate outside the walls or wall with an interior of its gate set, the same for every
+    town, animal or death test). 274 walks to its town's exit point (`TownExit`: 200 outward from the first gate outside the walls or wall with an interior of its gate set, a player town's last built asked first, the same for every
     carrier, **Verified** `FUN_140927120`), 224 to the point past the home's first door (`AiSystem.LeavePoint`; a home with no door: the exit point of the home building's town, not the
     carrier's, **Verified** `FUN_140335480` with `FUN_1400f6c20`; Meitou `TownDutySystem.HomeTown`, so a home beyond its town's radius has a point too, #2705;
     **Observed**, original 1.0.65 in the harness, twice, in a save the original wrote: a weak player character knocked out by Re_Dev blunt damage on the upper floor of
@@ -2892,7 +2916,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   `FUN_140610250`): the looter carries the store's output item, never for a container.
 - **184 Ditching loot** (desire 2.0, list A `!121`, plan `[1, 93, 184]`; `FUN_14059b040`, [rules](game/ai-tasks.md#arrest-and-prison-rows)): carrying an item stolen for it (state
   121: inventory or worn backpack; none for a lawless faction), the nearest storage (function 2 or 13) of its town within 6517 that takes one (function 2 by its `itemtype limit` and list, function 13
-  anything a player could put in, so a town chest takes stolen armour, #1713), where every stolen item that fits goes in. A member with a home town standing in a TOWN-type town reads the home town's storages, any owner; else the current town's, owned by its faction or the town's.
+  anything a player could put in, so a town chest takes stolen armour, #1713, and what the member wears of it, #3578), where every stolen item that fits goes in. A member with a home town standing in a TOWN-type town reads the home town's storages, any owner; else the current town's, owned by its faction or the town's.
   Engine choice: only the stolen items go in, and the stolen mark stays on them.
 - **212 Confiscating goods** (plan `[1, 3, 212]`; `AI::findPrisonerWithContraband`): in its own town, the first occupied cage (list order) whose prisoner's inventory holds an item
   stolen for it; at the cage it waits 0.8 s and confiscates as a police looter does ([NPC looting](#carrying-rescue-and-looting)).
@@ -3005,7 +3029,7 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
   squad keeps it), cannibals at home (27), prisoner gathering (10, 24), slave shipping (11, 28); the cannibal patrol (4) does not start while the town's cages
   are full. A squad's slaves are its live slave members in slave state 1 (engine reading of the platoon's slave list).
 - **Capture** (167, `CaptiveSystem.Capture.cs`; facts: [slave work, shout and capture](game/ai-tasks.md#slave-work-shout-and-capture)): started by a standing (posture 0) capturer with one working arm (the lift needs the left); the nearest (3D) downed, uncarried, uncaged character on its sensed list that is
-  not of the capturer's side (engine reading of the sensed-class masks; the entries not tagged ally, then whoever within sight the capped block lacks that passes `SightMap.Sees`: `CharacterFacts.Perceives`, shared with the medic finder; so none in another building unless either stands on top; 168's carry the same, its mask excluding imprisoned instead of ally), no slave (state 1), not law enforcement, trader or diplomat and not shackled. The capturer walks to it, strips the `hip` and
+  not of the capturer's side (engine reading of the sensed-class masks; the entries not tagged ally, then whoever within sight the capped block lacks that passes `SightMap.Sees`: `CharacterFacts.Perceives`, shared with the medic finder; so none in another building unless either stands on top; 168's carry the same, its mask excluding imprisoned instead of ally), no slave (state 1), not law enforcement, trader or diplomat (an escaped slave still in its shackles is taken, #3576). The capturer walks to it, strips the `hip` and
   `back` items into its inventory (0.8 s of `medic`), cuffs it (10 s, engine choice; locked stock `SHACKLES` put on, what it wore in that slot goes to its inventory; event 37); the cuff makes it a slave (state 1) of the capturer's faction obeying its squad (`CaptiveSystem.Chain`, the original's `setChainedMode`, [slave work](game/ai-tasks.md#slave-work-shout-and-capture); the original's owner is the cuffer character). Neither 167 nor 168 needs a cage. **Carry** (168): a downed slave owned by the carrier's faction, the fresh captive included, is treated when it needs it (row 25) and lifted (row 170, `TaskSource.Goal`); the lift ends the goal (its desire is 0 while carrying), and the carrier's own goals take the slave on: 112 cages it, 141 follows the leader with it. 168 runs not on Hold (the raw bit, even sneaking: its desire is the rescue one, [goals](game/carry-loot.md#32-goals-and-their-target-finders)). A capture's caged target that got up is beaten down first (196, an armed capturer: a `chop down static` blow per clip, `CombatSystem.Execute`), any other is given up; a carry is given up once its slave is no longer down (knocked out or crawling out of combat, `CarrySystem.CanBeLifted`), unless a treatment of it runs (`CaptiveSystem.GotUp`), so the carrier does not trail a slave that walks off. A job that gives up leaves no wait on its target (no captive finder reads a give-up list). **Observed** (probe, Rebirth, real data): a downed character of the player's faction
   beside the garrison leader is stripped, shackled, carried to a cage and enslaved by the Cage Wardens in about 1250 ticks; its squad then remembers the capturer as captor. **Observed** (probe, Stoat, real data): the Slave Traders cuff a downed player character, cage it in a cage of the slave shop and enslave it in about 500 ticks.
 - **Liberate** (276): the first cage in the fixture registry's order within the 3 x 3 zone cells round the worker, of its status town (any town's with none), of no faction or one
@@ -3143,6 +3167,8 @@ of their mean, else a new outpost there; a level town of another faction leaves 
 `BuildSite.Town` names player towns only). After each placement, removal and load the town's `Position` and `Override`
 radius are [reassessed](game/buildings-production.md#placement) (`PlayerTown.Radius`, what campaigns, the AI's current town and
 dialogue use). Hashed (towns, and `Town` when set) only once there is one.
+Every placement refits every outpost, so one whose centre and zone meshes in reach are unchanged keeps its last snap (`TownSnapMemo`), and the members of
+all are grouped in one pass (`TownMembers`); **Engine**, the results are the same.
 
 **ConstructionSystem** (`StandardParts.Construction`, in `All`; `StandardSystemSet.Construction`) runs after Carry, before
 Combat; all of it is serial. `ConstructionSettings`: `BuildingSpeed` (the option, 1), `Footprint` (record -> radius,
@@ -3208,7 +3234,7 @@ when set. Existing golden hashes are unchanged while there are no sites; the `bu
 Decisions read only world state and command order, never collision or navmesh readiness (paths stay the usual
 asynchronous input).
 
-**Host seam: snapshot diff.** The host keeps the last `BuildingsRevision` it acted on (-1 after `ReplaceWorld`) and,
+**Host seam: snapshot diff.** The host keeps the last visible building revision ([replicas](replication.md#zone-chunks-and-overlays)) it acted on (-1 after `ReplaceWorld`) and,
 when it differs, diffs `Buildings` by id: added → render overlay (and navmesh if it qualifies), removed → out of both,
 newly complete → navmesh and lamps (lamps leave when it is no longer complete). Progress does not bump the revision; the scaffold reads `Progress/Target` each frame (rule in
 [construction look](game/buildings-production.md#construction-look)). An event queue would lose changes across dropped
@@ -3559,7 +3585,7 @@ Shop state is hashed; the open trade, the trader windows and the vendor list tab
 `inventory refresh time`, [economy](game/economy.md#building-shops-observed-decompile)) and kept by a saved platoon that leaves the world; a save without it (the original's) keeps a building shop's or bag-backed caravan's goods until that time and gives a bagless squad shop a fresh fill ([economy](game/economy.md#building-shops-observed-decompile)).
 Customer: the original buys into the character window the stock is dropped on (`FUN_140712490`, **Observed**). Meitou keeps one customer; the inventory window shows the lead
 selected character, also while trading, except that a trade opens with the customer's window, as the original's, and keeps it until the player selects one
-of their characters (`TradeView.HoldsCustomer`; a selection made before the open does not pass the trade, #1760). A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window) and the trade passes to them within
+of their characters (`TradeView.HoldsCustomer`; a selection made before the open does not pass the trade, #1760). A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window; `SellItem.Site` a machine of the player's, which trades for the customer's faction) and the trade passes to them within
 `PassRange` 1000 of the trader (`TradeWith`; the original's unflagged item limit, [trading range](game/economy.md#trading-range)); farther nothing moves and "Out of trading range."
 is posted. With no window named the trade follows the selection (`FollowSelection`). The view prices the goods of every player character within that reach for its seller (`TradeView.GoodsOf`),
 so any of their windows shows sell prices and the fencing prompt and asks before a risky sale. An open trade stays open at any distance, through fights and knock-outs, as the original's, closing with every inventory window (`World.CloseInventories`: caught stealing or fencing, smuggling, a town alarm; [closing a trade](game/economy.md#trading-range)); opening needs the talk range (`DialogueSystem.InTalkRange`, the customer stops there, [opening a trade](game/economy.md#trading-range)), reached by the Trade order's walk (order 12, [order queue](#order-queue): follows the trader, dropped by another order). The context menu's Trade sends the selected standing character nearest the trader.
@@ -4081,7 +4107,8 @@ Meitou only (the original's player platoon holds only its faction's `AI fallback
   inventory back: it is an own character's (`CarrySystem.CanBeOpened`), so an `OpenLootOrder` opens it beside the selection's and items move
   and are worn as between own characters, and a held item dropped on a member in the world is given to it (`HeldItems.Give`); it has
   no squad tab, is not on the squads screen or Tab, the squad commands (move, rename, reorder, remove) refuse it, and it does not count against `max squads`
-  (`SquadManagement.LedSquads`). Saved as `meitou independent`.
+  (`SquadManagement.LedSquads`). A squad that becomes independent leaves the orders it had, as by the stop key (`SquadAutonomy.DropOrders`;
+  engine choice): nobody can select its members to end one, and Rest and Bodyguard never end by themselves. Jobs stay. Saved as `meitou independent`.
 - **Owner** (`SetSquadAutonomy(..., Owner:)`, `Squad.AutonomyOwner`, saved as `meitou autonomy owner`): the manifest id of the last code mod that
   switched it on naming itself (a command naming none keeps it). After a load, before the first tick, a squad whose owner is not running (not
   installed, refused or failed to start) is switched off and loses its home, with a notice (`SquadAutonomy.DropUnowned`, from

@@ -94,6 +94,13 @@ public enum ClientMessage : byte
     ChatChannelAction = 15,
 
     /// <summary>
+    /// The first message, in the hello's place, of somebody who only wants to know the server's mods (no fields): the hub answers with its
+    /// <see cref="ServerMessage.ModManifest"/> and closes. It carries no version, so a launcher of any build reads the mods of a server of any build:
+    /// this key, that one's and the manifest message's layout stay as they are (#3627).
+    /// </summary>
+    ModList = 16,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -837,8 +844,30 @@ public static class HubProtocol
     /// <see cref="ServerMessage.ChatChannels"/>, <see cref="ServerMessage.ChatChannelNotice"/>).
     /// Version 104 adds <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenHair"/> and
     /// <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenHairPart"/> for dynamic hair fitting.
+    /// Version 105 adds <see cref="ClientMessage.ModList"/>.
+    /// Version 106 adds hidden body regions: <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenRegions"/> on appearances and
+    /// <see cref="CharacterSnapshot.HiddenRegions"/> and <see cref="CharacterSnapshot.ShownRegions"/>, the code mods' live layers.
+    /// Version 107 adds the level editor's Reset Population (<see cref="DebugResetPopulation"/>).
+    /// Version 108 adds starting towns to the seat view and the chosen index to FinishCreation.
+    /// Version 109 adds the multi-member squad leader flag (<see cref="CharacterSnapshot.IsSquadLeader"/>).
+    /// Version 110 adds <see cref="SeatInterestMessage.VoiceMuted"/> and <see cref="Factions.SeatListing.VoiceMuted"/> so muted players show an
+    /// overhead muted speaker icon next to their name.
+    /// Version 111 adds the per-character head-slot hair toggle (<see cref="Meitou.Data.Characters.HeadgearHairMode"/>,
+    /// <see cref="CharacterSnapshot.HeadgearHair"/>, <see cref="Meitou.Data.Characters.CharacterAppearance.HeadgearHair"/>,
+    /// <see cref="Items.SetHeadgearHair"/>).
+    /// Version 112 adds player shop townsfolk toggle and per-quality sale price removal (<see cref="Trading.ExchangeRowKind.ShopTownsfolkToggle"/>,
+    /// <see cref="Trading.ExchangeRowKind.ShopRemovePrice"/>, <see cref="Trading.ExchangeView.SellToTownsfolk"/>).
+    /// Version 113 adds <see cref="WorldSnapshot.FactionProperties"/> for remote plot and rental management.
+    /// Version 114 adds the level editor's Town Placement (<see cref="DebugPutTown"/>, <see cref="DebugRemoveTown"/>) and numbers
+    /// <see cref="DebugResetPopulation"/> apart from <see cref="Items.SetHeadgearHair"/>.
+    /// Version 115 streams player buildings separately from the global snapshot and sends each seat its building coverage.
     /// </summary>
-    public const int Version = 104;
+    public const int Version = 115;
+
+    /// <summary>
+    /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
+    /// </summary>
+    public const int ModListVersion = 105;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

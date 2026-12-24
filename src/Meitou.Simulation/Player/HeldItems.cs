@@ -9,7 +9,7 @@ namespace Meitou.Simulation.Player;
 /// <summary>
 /// The item on the mouse (docs/game/ui-screens.md section 6 "Holding an item"; the original's <c>MouseInventory</c>, <b>Observed</b> by decompile):
 /// one item at a time is lifted out of a window (<see cref="LiftItem"/>), then placed in a window's section (<see cref="PlaceHeld"/>: moved, merged
-/// onto the one stack under it, or swapped with the one item under it, which takes its place on the mouse), given to a character in the world
+/// onto the one stack under it, or swapped with the one item under it, which takes its place on the mouse), given to a squad member
 /// (<see cref="GiveHeld"/>), dropped on the ground (<see cref="DropHeld"/>) or put back (<see cref="ReturnHeld"/>). Lifting from the trader's stock
 /// buys nothing: the purchase happens when it is placed in the customer's window, priced then; a sale when the customer's item is placed on the
 /// stock. The item is world state (<see cref="PlayerState.Held"/>); it goes back when its window closes or its holder goes down
@@ -159,7 +159,7 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// A machine window's input slot section (<c>in1</c>, <c>in2</c>, the layout's names) as an input index; -1 for any other.
     /// </summary>
-    static int InputIndex(string section) => section is ['i', 'n', var d] && d is >= '1' and <= '9' ? d - '1' : -1;
+    internal static int InputIndex(string section) => section is ['i', 'n', var d] && d is >= '1' and <= '9' ? d - '1' : -1;
 
     #endregion
 
@@ -183,7 +183,7 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Puts <paramref name="unit"/> on the mouse, remembering where it came from.
     /// </summary>
-    static void Hold(PlayerSeat seat, LiftItem lift, ItemInstance unit, Inventory? grid, string section, int x, int y) =>
+    static void Hold(PlayerSeat seat, LiftItem lift, ItemInstance unit, Inventory? grid, string section, int x, int y, bool forTrade = false) =>
         seat.Held = new HeldItem
         {
             Item = unit,
@@ -194,6 +194,7 @@ sealed class HeldItems(PopulationData? data)
             Y = y,
             Rotated = unit.Rotated,
             Actor = lift.Actor,
+            ForTrade = forTrade,
         };
 
     /// <summary>
@@ -284,7 +285,9 @@ sealed class HeldItems(PopulationData? data)
 
     /// <summary>
     /// A lift out of an open container, a storage or bench grid (<c>main</c>), a machine's input (<c>in1</c>, <c>in2</c>) or its output or crafted
-    /// items (<c>out</c>).
+    /// items (<c>out</c>). The original's lift asks no reach (<c>FUN_1407139a0</c> gives <c>FUN_14070d290</c> the building as both owners), only its
+    /// drop does; Meitou asks the character's at the lift, except of a machine that trades with the open trade
+    /// (<see cref="HeldItem.ForTrade"/>), so a drag sells wherever the right click does.
     /// </summary>
     void LiftFromSite(World world, PlayerSeat seat, LiftItem lift)
     {
@@ -313,8 +316,13 @@ sealed class HeldItems(PopulationData? data)
             world.Machines.Touch();
             return;
         }
-        if (world.SystemOf<Production.ProductionSystem>()?.Reach(world, lift.Actor, site, fromSite: true, out _) is not { } m) return;
-        LiftFromMachine(world, seat, lift, m);
+
+        if (world.SystemOf<Production.ProductionSystem>() is not { } production) return;
+        if (production.Reach(world, lift.Actor, site, fromSite: true, out _, quiet: true) is { } near)
+            LiftFromMachine(world, seat, lift, near, forTrade: false);
+        else if (world.SystemOf<Trading.TradeSystem>()?.TradesAt(world, seat, site, quiet: true) is { } trading)
+            LiftFromMachine(world, seat, lift, trading, forTrade: true);
+        else production.Reach(world, lift.Actor, site, fromSite: true, out _);   // says why
     }
 
     /// <summary>
@@ -340,7 +348,7 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// The machine section a lift names that holds leftovers of the lifted record; null for any other.
     /// </summary>
-    static Production.InputSlot? StrayInput(Production.Machine m, InventoryItemToken t)
+    internal static Production.InputSlot? StrayInput(Production.Machine m, InventoryItemToken t)
     {
         int k = InputIndex(t.Section);
         if (k < 0 || k >= m.Inputs.Length) return null;
@@ -349,10 +357,10 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
-    /// A lift out of a machine in reach: its storage grid, its crafted items or its input or output counts (a new item of the slot's record); its
-    /// window is redrawn after a lift.
+    /// A lift out of a machine in reach, or of one that only trades (<paramref name="forTrade"/>): its storage grid, its crafted items or its input
+    /// or output counts (a new item of the slot's record); its window is redrawn after a lift.
     /// </summary>
-    void LiftFromMachine(World world, PlayerSeat seat, LiftItem lift, Production.Machine m)
+    void LiftFromMachine(World world, PlayerSeat seat, LiftItem lift, Production.Machine m, bool forTrade)
     {
         var t = lift.Item;
         if (t.Section == "main")
@@ -360,7 +368,7 @@ sealed class HeldItems(PopulationData? data)
             if (m.Storage is not { } storage || m.Closed || Find(storage.Items, t, section: false) is not { } item
                     || Trading.BlueprintReading.Refuses(world, item, seat.Faction))
                 return;
-            Hold(seat, lift, Split(storage, item, lift.Count), storage, "main", item.X, item.Y);
+            Hold(seat, lift, Split(storage, item, lift.Count), storage, "main", item.X, item.Y, forTrade);
         }
         else if (t.Section == "out" && m.Craft is { } craft)
         {
@@ -368,7 +376,7 @@ sealed class HeldItems(PopulationData? data)
             int count = Math.Max(1, lift.Count);
             bool whole = count >= item.Quantity;
             if (whole) craft.Done.Remove(item);
-            Hold(seat, lift, whole ? item : Part(item, count), null, "out", t.Index, 0);
+            Hold(seat, lift, whole ? item : Part(item, count), null, "out", t.Index, 0, forTrade);
         }
         else if (StrayInput(m, t) is { } input)
         {
@@ -377,7 +385,7 @@ sealed class HeldItems(PopulationData? data)
             if (data?.Items.Create(t.Record, n) is not { } made) return;
 
             input.TakeStray(t.Record, n);
-            Hold(seat, lift, made, null, t.Section, 0, 0);
+            Hold(seat, lift, made, null, t.Section, 0, 0, forTrade);
         }
         else
         {
@@ -390,7 +398,7 @@ sealed class HeldItems(PopulationData? data)
             if (t.Section == "out") m.Output!.Count -= n;
             else
                 m.Inputs[k].Count -= n;
-            Hold(seat, lift, made, null, t.Section, 0, 0);
+            Hold(seat, lift, made, null, t.Section, 0, 0, forTrade);
         }
         world.Machines.Touch();
     }
@@ -434,6 +442,11 @@ sealed class HeldItems(PopulationData? data)
     void Place(World world, PlayerSeat seat, PlaceHeld place)
     {
         if (seat.Held is not { } held) return;
+        if (place.Into != held.From && place.Into.Holder != ItemHolder.Stock && !MayLeave(world, held))
+        {
+            ReturnHeldItem(world, seat);
+            return;
+        }
         bool machineSlot = place.Into.Holder == ItemHolder.Site && place.Section != "main";
         if (machineSlot && ContainerSections.Find(world, place.Into.Site, place.Section) is null)
         {
@@ -518,35 +531,66 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
+    /// Whether the held item may go anywhere but the trader's stock and its own window: one lifted for a trade (<see cref="HeldItem.ForTrade"/>) once
+    /// its character reaches the machine it lay in, as the original's drop asks (<c>FUN_140715560</c>); else posts "Out of trading range.".
+    /// </summary>
+    static bool MayLeave(World world, HeldItem held) => !held.ForTrade
+        || world.SystemOf<Production.ProductionSystem>()?.Reach(world, held.Actor, held.From.Site, fromSite: true, out _) is not null;
+
+    /// <summary>
+    /// The machine a placement goes into when the held item's character reaches it, or when the item, lifted for a trade, lay in it; else null.
+    /// </summary>
+    static Production.Machine? MachineOf(World world, HeldItem held, ItemOwner into) => held.ForTrade && into == held.From
+        ? world.Machines.Find(into.Site)
+        : world.SystemOf<Production.ProductionSystem>()?.Reach(world, held.Actor, into.Site, fromSite: false, out _);
+
+    /// <summary>
+    /// The storage or bench grid of <paramref name="machine"/> as a target; null without one, or while it is shut.
+    /// </summary>
+    static Target? GridOf(Production.Machine? machine) => machine is { Storage: { } storage, Closed: false }
+        ? new(storage, storage, "main", storage.Width, storage.Height, null, null, machine) : null;
+
+    /// <summary>
     /// The target of a placement the trade and the item move's reach allow; null (the item goes back) when one refuses. The stock trades with its
     /// customer only: stock goes into the customer's windows, the customer's own items onto the stock; a player's other character window takes the
-    /// trade over in reach. Between two player characters' windows the two must be in reach (<see cref="CharactersNear"/>).
+    /// trade over in reach, and the window of a machine of the player's trades as it is, whatever the held item's character reaches
+    /// (<see cref="Trading.TradeSystem.TradesAt(World, PlayerSeat, string, bool)"/>). Between two player characters' windows the two must be in reach
+    /// (<see cref="CharactersNear"/>).
     /// </summary>
     Target? Reached(World world, PlayerSeat seat, HeldItem held, PlaceHeld place, bool buy, bool sell, Trading.TradeSystem? trade)
     {
         var into = place.Into;
         CharacterId customer = CharacterId.None;
         if ((buy || sell) && trade?.OpenStock(world, seat, out customer) is null) return null;
+        if ((buy || sell) && (buy ? into : held.From) is { Holder: ItemHolder.Site, Site: var building })
+        {
+            if (trade!.TradesAt(world, seat, building) is not { } machine) return null;
+
+            return buy && place.Section == "main" && GroundBags.Find(world, building) is null ? GridOf(machine) : Resolve(world, seat, held, place);
+        }
+
         if ((buy || sell) && !PassTrade(world, seat, trade!, buy ? into : held.From, ref customer)) return null;
         if (buy && into != ItemOwner.Of(customer) || sell && held.From != ItemOwner.Of(customer)
                 || Resolve(world, seat, held, place) is not { } target)
             return null;
-        if (!CharactersNear(world, held.From, into)) return null;
+        if (!CharactersNear(world, seat, held.From, into)) return null;
 
         return target;
     }
 
     /// <summary>
-    /// Whether a placement from one player character's window into another's is within the item move's reach (<c>FUN_140715560</c>,
-    /// <see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."); true for any other placement, which keeps its own rules (the loot,
+    /// Whether a placement from one player character's window into another's, or between the open loot and a character other than its looter
+    /// (<see cref="Carrying.CarrySystem.DragNear"/>), is within the item move's reach (<c>FUN_140715560</c>,
+    /// <see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."); true for any other placement, which keeps its own rules (the looter's,
     /// containers, machines and the stock).
     /// </summary>
-    bool CharactersNear(World world, ItemOwner from, ItemOwner into)
+    bool CharactersNear(World world, PlayerSeat seat, ItemOwner from, ItemOwner into)
     {
         if (from.Holder != ItemHolder.Character || into.Holder != ItemHolder.Character || from.Character == into.Character) return true;
 
         var table = world.Characters;
         if (!table.TryResolveNext(from.Character, out int s) || !table.TryResolveNext(into.Character, out int t)) return true;
+        if (world.SystemOf<Carrying.CarrySystem>()?.DragNear(world, seat, s, t) is { } near) return near;
         if (table.Cold(s) is not { IsPlayer: true } || table.Cold(t) is not { IsPlayer: true }) return true;
 
         return ItemMoveReach.CharactersNear(data, world, s, t);
@@ -575,7 +619,7 @@ sealed class HeldItems(PopulationData? data)
                 }
             case ItemHolder.Stock:
                 return place.Section == "main" && world.SystemOf<Trading.TradeSystem>()?.OpenStock(world,
-                        seat, out var buyer) is { } stock && buyer == held.Actor
+                        seat, out var buyer) is { } stock && (buyer == held.Actor || held.From.Holder == ItemHolder.Site)
                     ? new(stock, stock, "main", stock.Width, stock.Height, null, null, null) : null;
             default:
                 if (place.Section != "main") return SectionTarget(world, held, place);
@@ -587,9 +631,7 @@ sealed class HeldItems(PopulationData? data)
                     return open ? new(grid, grid, section, grid.Width, grid.Height, null, container, null) : null;
                 }
 
-                return world.SystemOf<Production.ProductionSystem>()?.Reach(world, held.Actor, into.Site, fromSite: false, out _) is { Storage: { } storage,
-                        Closed: false } m
-                    ? new(storage, storage, "main", storage.Width, storage.Height, null, null, m) : null;
+                return GridOf(MachineOf(world, held, into));
         }
     }
 
@@ -718,7 +760,7 @@ sealed class HeldItems(PopulationData? data)
             world.Post(p.Seat.Faction, Trading.TradeSystem.BagNotEmpty);
             return 0;
         }
-        if (p.Sell && p.Trade!.CaughtSelling(world, p.Seat, item)) return 0;
+        if (p.Sell && p.Trade!.CaughtSelling(world, p.Seat, item, machine: p.Held.From.Holder == ItemHolder.Site)) return 0;
         int k = p.Trade!.AffordHeld(world, p.Seat, item, units, p.Sell);
         if (all && k is > 0 && k < units)
         {
@@ -823,7 +865,8 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
-    /// Puts <paramref name="other"/>, taken out of the placement's window, onto the mouse.
+    /// Puts <paramref name="other"/>, taken out of the placement's window, onto the mouse; out of a machine the placement went into by the trade, it is
+    /// lifted for the trade too.
     /// </summary>
     static void HoldOther(in Placing p, ItemInstance other) => p.Seat.Held = new HeldItem
     {
@@ -835,6 +878,7 @@ sealed class HeldItems(PopulationData? data)
         Y = other.Y,
         Rotated = other.Rotated,
         Actor = p.Held.Actor,
+        ForTrade = p.Target.Machine is not null && (p.Buy || p.Held.ForTrade),
     };
 
     /// <summary>
@@ -892,15 +936,18 @@ sealed class HeldItems(PopulationData? data)
 
     /// <summary>
     /// The held item onto a machine's input slot (<c>in1</c>, <c>in2</c>): the input of its record takes what it has room for, the rest stays on the
-    /// mouse; the output (<c>out</c>) takes nothing (the original's section named "out" refuses every item). A refusal puts it back.
+    /// mouse; the output (<c>out</c>) takes nothing (the original's section named "out" refuses every item). The trader's stock is bought into it,
+    /// as many units as the player can afford, when the machine trades with the open trade (<c>FUN_140715560</c> treats every section alike). A
+    /// refusal puts it back.
     /// </summary>
     void PlaceInSlot(World world, PlayerSeat seat, HeldItem held, PlaceHeld place)
     {
         var item = held.Item;
         int k = InputIndex(place.Section);
-        if (held.From.Holder == ItemHolder.Stock
-                || world.SystemOf<Production.ProductionSystem>()?.Reach(world, held.Actor, place.Into.Site,
-                        fromSite: false, out _) is not { } m || k < 0 || k >= m.Inputs.Length)
+        bool buy = held.From.Holder == ItemHolder.Stock;
+        var trade = buy ? world.SystemOf<Trading.TradeSystem>() : null;
+        var machine = buy ? trade?.TradesAt(world, seat, place.Into.Site) : MachineOf(world, held, place.Into);
+        if (machine is not { } m || k < 0 || k >= m.Inputs.Length)
         {
             ReturnHeldItem(world, seat);
             return;
@@ -912,15 +959,17 @@ sealed class HeldItems(PopulationData? data)
             return;
         }
         int n = Math.Min(m.Inputs[k].Recipe.Capacity - m.Inputs[k].Count, item.Quantity);
+        if (n > 0 && trade is not null) n = trade.AffordHeld(world, seat, item, n, sell: false);
         if (n <= 0)
         {
             ReturnHeldItem(world, seat);
             return;
         }
         bool death = item.Death;
+        trade?.PayHeld(world, seat, item, n, sell: false);
         m.Inputs[k].Count += n;
-        item.Quantity -= n;
-        if (item.Quantity <= 0) seat.Held = null;
+        if (ReferenceEquals(Part(item, n), item)) seat.Held = null;
+        trade?.ReportHeld(world);
         if (place.Into != held.From) HeldItemTheft.LeftLoot(world, seat, held, death);
         world.Machines.Touch();
     }
@@ -930,7 +979,7 @@ sealed class HeldItems(PopulationData? data)
     #region Give and drop
 
     /// <summary>
-    /// Gives the held item to a character in the world (<c>FUN_1407136a0</c>): someone other than its window's owner, within <see cref="GiveRange"/>
+    /// Gives the held item to a character (<c>FUN_1407136a0</c>): someone other than its window's owner, within <see cref="GiveRange"/>
     /// (<see cref="StealRange"/> for a non-player window's item; "Out of trading range."), added where it fits in its inventory
     /// (<see cref="Inventory.Add"/>; a live animal's worn bag only, <see cref="InventoryCommands.MainClosed"/>), else in a free slot that takes it.
     /// Nothing fits: "No room for that item." and it goes back; what does not fit stays on the mouse. Stock is not given away.
@@ -940,7 +989,7 @@ sealed class HeldItems(PopulationData? data)
         if (seat.Held is not { } held) return;
         var table = world.Characters;
         if (held.From.Holder == ItemHolder.Stock || held.From == ItemOwner.Of(give.Target) || !table.TryResolveNext(give.Target, out int s)
-                || table.Cold(s) is not { Inventory: { } into } taker || !Reaches(world, seat, held, s))
+                || table.Cold(s) is not { Inventory: { } into } taker || !MayLeave(world, held) || !Reaches(world, seat, held, s))
         {
             ReturnHeldItem(world, seat);
             return;

@@ -37,7 +37,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Shadows", WorldFrame.SunShadowsChoice, [SettingsMenu.TechniqueKey(WorldFrame.SunShadowsChoice), WorldFrame.TracedGrassSwitch,
             "Light through grass", WorldFrame.SunSizeSlider,
             WorldFrame.ShadowDistanceSlider, WorldFrame.ShadowMapSlider, WorldFrame.ShadowFilterSlider, WorldFrame.ShadowCascadesSlider,
-            "Contact shadows", "Moving shadows", "Lamp shadows"]),
+            WorldFrame.SimpleShadowsSwitch, "Contact shadows", "Moving shadows", "Lamp shadows"]),
         new("Soft grazing sun", "Soft grazing sun", []),
         new("PBR highlights", "PBR highlights", []),
         new("Linear lighting", "Linear lighting", []),
@@ -240,7 +240,14 @@ sealed class FeatureGrouping(SettingsMenu menu)
             // In the group's own order (the races after it), named without the feature's name they repeat ("Light shafts strength" is "Strength").
             var members = rows.Where(r => r.Raw is { } m && InGroup(group, m))
                 .OrderBy(r => Array.IndexOf(group.Members, r.Raw) is var i and >= 0 ? i : int.MaxValue).ToList();
-            var header = rows.FirstOrDefault(r => r.Raw == group.Header) ?? new SettingsMenu.Entry(group.Title ?? group.Id, group.Hint);
+            var foundHeader = rows.FirstOrDefault(r => r.Raw == group.Header);
+            if ((group.Header is not null && foundHeader is null) || (group.Header is null && members.Count <= 1))
+            {
+                output.AddRange(members);
+                continue;
+            }
+
+            var header = foundHeader ?? new SettingsMenu.Entry(group.Title ?? group.Id, group.Hint);
             bool open = OpenGroups.Contains(group.Id);
             var resets = new[] { header }.Concat(members).Where(m => m.Changed).Select(m => m.Reset).OfType<Action>().ToList();
             output.Add(header with

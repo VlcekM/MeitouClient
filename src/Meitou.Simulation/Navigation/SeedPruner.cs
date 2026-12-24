@@ -31,6 +31,13 @@ internal static class SeedPruner
     public const float MinPortalWidth = 9;
 
     /// <summary>
+    /// The narrowest opening on a building's floor the kept set spreads through: a radius-4 walker's own width (engine choice). A floor's
+    /// triangles share their edges, so the original joins them at any width; under this no walker fits through. A flight of stairs 11 wide comes
+    /// out 8 to 10 wide, by its angle to the cells.
+    /// </summary>
+    const float WalkerWidth = 8;
+
+    /// <summary>
     /// Marks the polygons not connected to any seed as not kept. Returns how many seeds found a polygon.
     /// </summary>
     public static int Prune(ZoneNavMesh mesh, ZoneGeometry g, NavBuildSettings s)
@@ -43,13 +50,15 @@ internal static class SeedPruner
 
         // An interior's own pruning does not test portal widths: its doorways and stairs are joined whole (CarryKeep; docs/game/pathfinding.md
         // "Narrow portals").
-        int portalsBelow = g.InteriorOf is null ? int.MaxValue : 0;
+        int tested = g.InteriorOf is null ? int.MaxValue : 0;
+        if (g.InteriorOf is null) mesh.FloorRows = FindFloorRows(mesh, g, s);
+
         int matched = MatchSeeds(mesh, g, s, keep, queue);
         if (matched == 0 && g.NodeSeeds.Count > 0) matched = Match(mesh, g.NodeSeeds, s, s.SeedHeightSlack, s.SeedHeightSlack, keep, queue);
 
         // Regions reaching the zone's border at ground level are kept when the zone is published, toward the sides whose neighbour is not loaded
         // (ExtendBorder), and from the neighbours' kept polygons when it is (ZoneKeptClosure): the cached pruning is the zone's own.
-        if (g.InteriorDestroyed) return PruneDestroyed(mesh, keep, queue, matched, portalsBelow);
+        if (g.InteriorDestroyed) return PruneDestroyed(mesh, keep, queue, matched, tested);
 
         if (matched == 0 && g.ClippedAtBorder)
         {
@@ -62,11 +71,11 @@ internal static class SeedPruner
 
         if (matched == 0)
         {
-            KeepLargestRegion(mesh, keep, portalsBelow);
+            KeepLargestRegion(mesh, keep, tested);
             return 0;
         }
 
-        Spread(mesh, keep, queue, portalsBelow);
+        Spread(mesh, keep, queue, tested);
         for (int p = 0; p < n; p++)
             mesh.Kept[p] = keep[p];
 
@@ -79,12 +88,12 @@ internal static class SeedPruner
     /// (engine choice: our mesh can split a ruin's floor that the original keeps whole, the Hub L-House 4645-). Its largest region can be an upper
     /// floor or wall tops under a roof whose intact collision stays.
     /// </summary>
-    static int PruneDestroyed(ZoneNavMesh mesh, bool[] keep, Queue<int> queue, int matched, int portalsBelow)
+    static int PruneDestroyed(ZoneNavMesh mesh, bool[] keep, Queue<int> queue, int matched, int tested)
     {
         int n = mesh.PolygonCount;
-        if (matched > 0) Spread(mesh, keep, queue, portalsBelow);
+        if (matched > 0) Spread(mesh, keep, queue, tested);
 
-        var component = Components(mesh, portalsBelow);
+        var component = Components(mesh, tested);
         var bottom = new Dictionary<int, float>();
         for (int p = 0; p < n; p++)
         {
@@ -103,9 +112,9 @@ internal static class SeedPruner
     /// Keeps the largest region when no seed matched ("All regions are below the area threshold and too far from a seed point. Keeping the
     /// largest region.").
     /// </summary>
-    static void KeepLargestRegion(ZoneNavMesh mesh, bool[] keep, int portalsBelow)
+    static void KeepLargestRegion(ZoneNavMesh mesh, bool[] keep, int tested)
     {
-        var component = Components(mesh, portalsBelow);
+        var component = Components(mesh, tested);
         int best = component.GroupBy(c => c).OrderByDescending(c => c.Count()).First().Key;
         for (int p = 0; p < component.Length; p++)
         {
@@ -283,20 +292,67 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Whether polygon <paramref name="p"/>'s edge <paramref name="k"/> is a narrow portal (tested below <paramref name="portalsBelow"/>).
+    /// Whether polygon <paramref name="p"/>'s edge <paramref name="k"/> stops a spread: a narrow portal of the first <paramref name="tested"/>
+    /// polygons (the exterior's) that is not part of an opening on a building's floor (<see cref="ZoneNavMesh.FloorRows"/>).
     /// </summary>
-    static bool Narrow(ZoneNavMesh mesh, int p, int k, int portalsBelow) =>
-        p < portalsBelow && Narrow(mesh.Vertices, mesh.Polygons, mesh.Neighbours, p, k);
+    static bool Narrow(ZoneNavMesh mesh, int p, int k, int tested) =>
+        p < tested && Narrow(mesh.Vertices, mesh.Polygons, mesh.Neighbours, p, k) && mesh.FloorRows?.Contains((p, k)) != true;
+
+    /// <summary>
+    /// The narrow portals of the exterior <paramref name="mesh"/> on building floors whose opening is <see cref="WalkerWidth"/> wide, a bent row of
+    /// portals counting as one (<see cref="NavPortalRun.RowWidth"/>); null for none.
+    /// </summary>
+    static HashSet<(int Polygon, int Edge)>? FindFloorRows(ZoneNavMesh mesh, ZoneGeometry g, NavBuildSettings s)
+    {
+        if (BuildingFloors(g) is not { } floors) return null;
+
+        var rows = new HashSet<(int Polygon, int Edge)>();
+        var run = new NavPortalRun(mesh.Vertices, mesh.Polygons, mesh.Neighbours);
+        for (int p = 0; p < mesh.PolygonCount; p++)
+        {
+            for (int k = 0; k < mesh.Neighbours[p].Length; k++)
+            {
+                if (mesh.Neighbours[p][k] < 0 || !Narrow(mesh.Vertices, mesh.Polygons, mesh.Neighbours, p, k)) continue;
+
+                if (run.RowWidth(p, k, WalkerWidth, floors, s.MaxClimb) >= WalkerWidth) rows.Add((p, k));
+            }
+        }
+
+        return rows.Count > 0 ? rows : null;
+    }
+
+    /// <summary>
+    /// The walkable triangles of the exterior's floor-0 and floor-1 building parts (<see cref="ZoneGeometry.FloorRanges"/>); null for none.
+    /// </summary>
+    static NavSurfaces? BuildingFloors(ZoneGeometry g)
+    {
+        var corners = new List<Vector3>();
+        foreach (var (first, last) in g.FloorRanges)
+        {
+            for (int t = first; t < last; t++)
+            {
+                if (g.Areas[t] == NavArea.Null) continue;
+
+                for (int i = 0; i < 3; i++)
+                {
+                    int v = g.Indices[t * 3 + i] * 3;
+                    corners.Add(new(g.Vertices[v], g.Vertices[v + 1], g.Vertices[v + 2]));
+                }
+            }
+        }
+
+        return corners.Count > 0 ? new NavSurfaces([.. corners]) : null;
+    }
 
     /// <summary>
     /// The polygons behind <paramref name="p"/>'s edges wide enough to pass, then across its links.
     /// </summary>
-    static IEnumerable<int> PassableNeighbours(ZoneNavMesh mesh, int p, int portalsBelow)
+    static IEnumerable<int> PassableNeighbours(ZoneNavMesh mesh, int p, int tested)
     {
         var nb = mesh.Neighbours[p];
         for (int k = 0; k < nb.Length; k++)
         {
-            if (nb[k] >= 0 && !Narrow(mesh, p, k, portalsBelow)) yield return nb[k];
+            if (nb[k] >= 0 && !Narrow(mesh, p, k, tested)) yield return nb[k];
         }
 
         var links = mesh.Links is { } all && all[p] is { } own ? own : [];
@@ -305,14 +361,13 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Keeps what the queued polygons reach, not through edges narrower than <see cref="MinPortalWidth"/> of the polygons below
-    /// <paramref name="portalsBelow"/> (the exterior's).
+    /// Keeps what the queued polygons reach, not through the narrow portals of the first <paramref name="tested"/>.
     /// </summary>
-    static void Spread(ZoneNavMesh mesh, bool[] keep, Queue<int> queue, int portalsBelow)
+    static void Spread(ZoneNavMesh mesh, bool[] keep, Queue<int> queue, int tested)
     {
         while (queue.Count > 0)
         {
-            foreach (int q in PassableNeighbours(mesh, queue.Dequeue(), portalsBelow))
+            foreach (int q in PassableNeighbours(mesh, queue.Dequeue(), tested))
             {
                 if (keep[q]) continue;
 
@@ -325,7 +380,7 @@ internal static class SeedPruner
     /// <summary>
     /// Connected-region labels per polygon, regions split at narrow portals as <see cref="Spread"/> splits them.
     /// </summary>
-    static int[] Components(ZoneNavMesh mesh, int portalsBelow)
+    static int[] Components(ZoneNavMesh mesh, int tested)
     {
         var id = new int[mesh.PolygonCount];
         Array.Fill(id, -1);
@@ -340,7 +395,7 @@ internal static class SeedPruner
             while (stack.Count > 0)
             {
                 int c = stack.Pop();
-                foreach (int q in PassableNeighbours(mesh, c, portalsBelow))
+                foreach (int q in PassableNeighbours(mesh, c, tested))
                 {
                     if (id[q] >= 0) continue;
 

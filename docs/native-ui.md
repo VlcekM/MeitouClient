@@ -60,56 +60,56 @@ Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSp
 
 Graphics (`LookPresets`, `QualityTiers`, `FeatureGrouping`; `--settings-showcase` with `--screenshot` captures it) has two
 rows above its tabs:
-- **Look**: Faithful | Meitou (`faithfulLook`), then the active **look** (`lookPreset`) in one drop-down of every look: Faithful and
-  Meitou (built in), the player's presets and those the enabled mods ship ([modding](modding.md), "Look presets"; marked with the mod's
-  name, not saved over or deleted), a Faithful preset marked Faithful. Choosing one turns its side on. Faithful is the game as it ships:
-  every Faithful / Meitou effect switch off, look sliders at the game's value (the one the label names, "(0 = game)"), a strength under
-  a switch kept; it leaves the pure-performance switches alone (Mesh welding, Far impostors, Foliage levels, Character levels:
-  `PerformanceSwitches`), which save memory or time without changing the picture. Plain Faithful is a starting point: changes from it
-  are counted ("N changes from the game", Revert) and it leaves the mods' look settings alone. A preset is its side plus the look values
-  it sets, keyed as `meitou.user.json` saves them, and the mods' look settings (`mods`); changes from it are unsaved (Revert, Save for
-  one's own; Delete goes back to its side's built-in look). Save as saves the look on either side as a preset of that side. The Faithful
-  button goes to plain Faithful (a saved Meitou preset is kept for the Meitou button), Meitou to the saved Meitou preset. Files
+- **Look**: a segmented **Faithful | Meitou** toggle (`faithfulLook`) beside a per-mode **Preset** drop-down (`lookPreset`: `Default` for that
+  side's built-in look, plus the player's and enabled mods' presets belonging to that side; [modding](modding.md), "Look presets", marked with the
+  mod's name, not saved over or deleted) and a **Manage** toggle for preset actions (`Revert`, `Save` / `Delete`, `Save as`, `Share`, `Paste`).
+  Faithful shows and allows only base-game Kenshi settings and Faithful presets (hiding Meitou-only effects, sliders, techniques and Colour / Post FX /
+  Interface tabs, keeping base-game sliders uncapped with Faithful range markers); Meitou shows all settings, effects and Meitou presets. Switching
+  between Faithful and Meitou restores each side's last chosen or saved preset. Faithful turns every Faithful / Meitou effect switch off and sets look
+  sliders to the game's value (the one the label names, "(0 = game)"), keeping strengths under switches and leaving pure-performance switches alone
+  (Mesh welding, Far impostors, Foliage levels, Character levels: `PerformanceSwitches`), which save memory or time without changing the picture.
+  Modified look settings show `{1} modified` and brass dots on their Graphics tabs (plain Faithful leaves mods' look settings alone). Save as saves
+  the look on the active side as a preset of that side. Files
   `presets/<name>.json` beside `meitou.user.json` (`format`, `name`, `meitou` = the build's tag, `look`: `faithful` for a Faithful
   preset, `values`): a preset holds what differs from Meitou's and, a Faithful one, from the game's, so an older game reads it as the
   nearest Meitou preset; a Faithful one also holds the technique choices above Faithful's caps, set with it (the others capped). Share copies the look as it is now
   (`MT1:` + base64 of the deflated JSON), Paste adds one with its side (at most 64 KiB inflated; names at most 40 characters,
   `LookPresetFile`, shared with the launcher). A preset whose file fails to write is not added. Unsaved `faithfulLook` is guessed from
   the effect switches (tier switches and bloom ignored) and not saved; `--faithful all` / `--meitou all` set it, a partial list leaves it
-  guessed. **Observed** (2026-11-28, Linux, Vulkan, `--settings-showcase`): Faithful with ambient occlusion turned on, saved as a preset,
-  showed it in the drop-down marked Faithful with Delete, Save as, Share and Paste, the Faithful side still lit.
-- **Quality**: Low / Medium / High / Ultra / Extreme / Custom, always the tier the settings sit at (`CurrentPreset`; a moved slider
-  makes it Custom). Each tier is meant for a class of GPU: Low a GTX 1050 to an RTX 3050, Medium an RTX 3060, High an RTX 3070 to
+  guessed.
+- **Quality**: Potato / Low / Medium / High / Ultra / Extreme / Custom, always the tier the settings sit at (`CurrentPreset`; a moved slider
+  makes it Custom). Each tier is meant for a class of GPU: Potato an Intel integrated one or a card under 3 GB, Low a GTX 1050 Ti to an RTX 3050, Medium an RTX 3060, High an RTX 3070 to
   4070, Ultra an RTX 4070 Ti to 4080, Extreme above. It sets the distance, foliage, grass, reflection, shadow, particle density,
   filtering, texture, terrain material distance, ground relief quality and depth (20 cm), reflection samples, shadow cascade count,
   shaft and ambient occlusion quality sliders, and with the Meitou look its switches (`PresetToggles`):
 
-  | Switch | Low | Medium | High | Ultra | Extreme |
-  |---|---|---|---|---|---|
-  | Advanced materials, ground trails, water contact foam, far grass cover | off | on | on | on | on |
-  | Blood on surfaces, water beads, rain drops and puddles (their cost shows in their content: 2.5, 0.6 and 0.6-0.7 ms, **Observed** on a Radeon 8060S at 1080p, High, with fresh blood and in forced rain) | off | off | on | on | on |
-  | Contact shadows (0.4-0.8 ms there; with the traced sun they do not run) | off | off | off | on | on |
-  | Moving shadows ([render-shadows](render-shadows.md#movers); with the traced sun they do not run) | off | on | on | on | on |
-  | Reflections, GTAO (quality Medium; High from Ultra, on Metal from Extreme: `PresetSlider.MetalUltra`, its full size cost an M6 2.4 ms for a picture as close to Medium's as two frames of High are) | off | off | on | on | on |
-  | Rock smoothing | off | off | start default | on | on |
-  | Simple terrain shading ([render-terrain](render-terrain.md#simple-material)) | on | off | off | off | off |
-  | Indirect light, Indoor GI (off on a device without the GI: no ray queries or `--no-gi`, `GiSwitches`) | off | off | off | on | on |
-  | Hybrid GI, traced sun shadows, lamp shadows, GI traced on characters (off without the indirect light's traced scene, `TracedSwitches`) | off | off | off | on | on |
-  | Traced grass shadows | off | off | off | off | on |
-  | GI radiance cache, GI 64 probe rays (Metal only, `PresetToggle.MetalOnly`: Vulkan's tiers leave them as they are) | off | off | start default | off | on |
+  | Switch | Potato | Low | Medium | High | Ultra | Extreme |
+  |---|---|---|---|---|---|---|
+  | Advanced materials, ground trails, water contact foam, far grass cover | off | off | on | on | on | on |
+  | Blood on surfaces, water beads, rain drops and puddles (their cost shows in their content: 2.5, 0.6 and 0.6-0.7 ms, **Observed** on a Radeon 8060S at 1080p, High, with fresh blood and in forced rain) | off | off | off | on | on | on |
+  | Contact shadows (0.4-0.8 ms there; with the traced sun they do not run) | off | off | off | off | on | on |
+  | Moving shadows ([render-shadows](render-shadows.md#movers); with the traced sun they do not run) | off | off | on | on | on | on |
+  | Reflections, GTAO (quality Medium; High from Ultra, on Metal from Extreme: `PresetSlider.MetalUltra`, its full size cost an M6 2.4 ms for a picture as close to Medium's as two frames of High are) | off | off | off | on | on | on |
+  | Rock smoothing | off | off | off | start default | on | on |
+  | Simple terrain shading ([render-terrain](render-terrain.md#simple-material); set with the Faithful look too, `PresetToggle.Faithful`) | on | off | off | off | off | off |
+  | Simple shadow filter ([render-shadows](render-shadows.md#simple-filter); with the Faithful look too) | off | on | off | off | off | off |
+  | Indirect light, Indoor GI (off on a device without the GI: no ray queries or `--no-gi`, `GiSwitches`) | off | off | off | off | on | on |
+  | Hybrid GI, traced sun shadows, lamp shadows, GI traced on characters (off without the indirect light's traced scene, `TracedSwitches`) | off | off | off | off | on | on |
+  | Traced grass shadows | off | off | off | off | off | on |
+  | GI radiance cache, GI 64 probe rays (Metal only, `PresetToggle.MetalOnly`: Vulkan's tiers leave them as they are) | off | off | off | start default | off | on |
 
   The sliders that are not multiples of the start default (`PresetSliders`, fixed values; High is pinned):
 
-  | Slider | Low | Medium | High | Ultra | Extreme |
-  |---|---|---|---|---|---|
-  | Terrain material distance | 15000 (`--low-end`'s) | 20000 | 30000 (the game's) | 45000 | 45000 |
-  | Shadow cascades | N/A | 4 | 5 | 5 | 6 |
-  | Light shafts quality | N/A | Medium | High | High | Ultra |
-  | Ambient occlusion quality (GTAO and SSAO) | N/A | Medium | Medium | High | High |
-  | Reflection samples | N/A | 2x | 4x | 4x | 4x |
+  | Slider | Potato | Low | Medium | High | Ultra | Extreme |
+  |---|---|---|---|---|---|---|
+  | Terrain material distance | 10000 | 15000 | 20000 | 30000 (the game's) | 45000 | 45000 |
+  | Shadow cascades | N/A | the game's 4 | 4 | 5 | 5 | 6 |
+  | Light shafts quality | N/A | N/A | Medium | High | High | Ultra |
+  | Ambient occlusion quality (GTAO and SSAO) | N/A | N/A | Medium | Medium | High | High |
+  | Reflection samples | N/A | Off | 2x | 4x | 4x | 4x |
 
-  N/A: Low draws no shadows, shafts, ambient occlusion or reflection. The tier still stores a value for each, used if the player turns the
-  feature on (`keepAtLow`, the shadow distance or the reflection level): 4 cascades, Low shafts, Low ambient occlusion, 2x samples.
+  N/A: Potato and Low draw no shafts or ambient occlusion, Potato no shadows or reflection either. The tier still stores a value for each,
+  used if the player turns the feature on (`keepAtLow`, the shadow distance or the reflection level).
   Medium's ambient occlusion is the SSAO (its GTAO is off), at the twelve taps it always had. Terrain material distance is a quality row, not part of a look: a look preset file that sets it no longer
   applies it.
 
@@ -119,10 +119,16 @@ rows above its tabs:
   among traced grass come with the traced grass shadows. The far cascades past the traced sun are off at every tier. High sets render scale Quality 0.67
   (`UpscaleOptions.DefaultScale`; 1 without TAA, FSR or DLSS), not counted when reading the tier; Medium, Ultra and Extreme leave
   the scale; distances that follow a switch's side (Draw distances, Shadows) are multiples of that side's mark, so a tier reads
-  the same in either look. The ground parallax is on from High ([cost](render-terrain.md#ground-relief)). Low is `--low-end` (`WorldOptions.LowEnd*`): also shadows and relief off, quarter-size particles, no
-  anti-aliasing at 0.83 render scale. Low holds the costly look switches off (AO, light shafts, water, Meitou shadows,
-  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back (displacement,
-  a quality switch outside the look, as Low turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
+  the same in either look. The ground parallax is on from High ([cost](render-terrain.md#ground-relief)). **Low** is to look like
+  the original on a weak card: the whole ground material at the game's default texture quality, the game's sun shadows (its cascades at half their
+  distance, 1024², the simple filter), the landscape in the water, FXAA at full size, half-size particles. **Potato** is what `--low-end` sets (`WorldOptions.LowEnd*`): the simple
+  ground, no shadows, reflection or anti-aliasing, 0.75 render scale, the shortest distances, quarter-size particles; and, not with `--low-end`,
+  the character draw distance at 2500, which play feels: fewer characters are drawn and stepped every tick
+  ([simulation](simulation.md#far-cadence)). A Low saved before Potato existed becomes Potato (config layout 14). The effects that cost under 0.03 ms at Low (clouds and their shadows, planetshine, skin: **Observed**, an M6, Metal,
+  1080p, each switched in one run) stay on at both. What only these two set (`LowTierSliders`: anti-aliasing, render scale, particle size, character distance) goes back
+  to what it was on leaving them. Both hold the costly look switches off (AO, light shafts, water, Meitou shadows,
+  displacement) without changing the preset; turning one on keeps it on at both (`keepAtLow`), leaving them gives them back (displacement,
+  a quality switch outside the look, as they turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
   switches changed with the build) is applied at start, and `High` is applied when neither a preset nor any graphics setting
   is saved yet (a fresh or reset config, matching the launcher's default). The menu, the launcher's preset row and the launcher benchmark apply the same tables,
@@ -147,7 +153,7 @@ them in one saved choice (`WorldFrame.ChoiceSliders`), which the menu shows as t
 (`SettingsMenu.Techniques`: soft cascades or ray traced; SSAO or GTAO; probes or probes and cache); turning the effect back on
 returns to the technique last used. A row shows only while it acts (`RowShown`): an effect's settings while the effect is on, a
 technique's with that technique (map size, filter and cascade count with the cascades; grass shadows with the traced sun; contact
-shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light and GTAO). The launcher shows the choices as
+shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light). The launcher shows the choices as
 drop-downs and hides by `ShownWhen`. A look row that differs from the preset has a brass name and Reset (a header for anything
 inside); a moved quality row shows as Custom. Named values are drop-downs (two of them too, as the wave resolution's 128 and 256; only Off / On
 is a switch), amounts sliders with right = more (terrain error mirrored, `Slider.Reversed`). The Meitou water's own rows (grid segments, wave

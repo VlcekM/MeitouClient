@@ -992,15 +992,19 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // From behind: the bolt flies the way the victim faces.
         d.HitBehind = p.Direction.X * StrictMathF.Sin(prev[v].Yaw) + p.Direction.Z * StrictMathF.Cos(prev[v].Yaw) > 0;
-        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, events, shooter);
+        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, part, events, shooter);
         if (knockout || death) Knockdown(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce, part);
 
         BoltReaction(world, ref d, v, dc, dc.Medical, p, damage, toughness, death, now);
         if (dc.Stats is { } vs && dc.Fighter is { } vf)
         {
-            _xp.Combat(vs, dc.Race, XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf), p.Damage,
-                ownSkill: DefenceRating(world, v, dc, vf, guard: false));
-            if (vf.Unarmed && dc.Race is not null) DodgeXp(dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
+            _xp.Combat(vs, dc.Race, new CombatXp(XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf))
+            {
+                OwnSkill = DefenceRating(world, v, dc, vf, guard: false),
+                DamageTaken = p.Damage,
+                Opponents = FightersAt(world, v),
+            });
+            if (vf.Unarmed && dc.Race is not null) DodgeXp(world, v, dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
         }
 
         BoltShooterEffects(world, p, v, dc, dc.Medical, intended, death);
@@ -1094,6 +1098,7 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // The bolt hit's relation events (FUN_140439c90: none without a shooter; a bolt that was not meant for the victim is a minor knock-out and
         // no hit).
+        if (death && shooterAlive) medical.DeathCharged = true;
         if (shooterAlive) Deeds?.Blow(world, p.Shooter, v, medical.Incapacitated, death, bolt: true, aimed: intended);
         if (death && world.Uniques.RecordOf(world.Characters.IdOf(v)) is { } unique) world.Uniques.Died(unique, p.ShooterIsPlayer, dc.Faction);
         if (death && world.Luckyren) dc.Burst = new Vector2(p.Direction.X, p.Direction.Z);
@@ -1117,12 +1122,13 @@ public sealed partial class CombatSystem : IProjectileSource
 
     /// <summary>
     /// What a character's crossbow is doing for its animation (the last finished tick): reloading (the progress of the reload), aiming (the steady
-    /// time held), or just shot (for <see cref="ShotSeconds"/> after a shot); null when it is not fighting with the crossbow.
+    /// time held), or just shot (for <see cref="ShotSeconds"/> after a shot); null when it is not fighting with the crossbow, is down, or is
+    /// stumbling (so a hit reaction is not cut short by the ranged pose).
     /// </summary>
     public (RangedPose Pose, float Progress)? RangedPoseOf(CharacterId id, long tick, float tickSeconds)
     {
         var s = StateOf(id);
-        if (!s.Ranged) return null;
+        if (!s.Ranged || s.Down || tick < s.StunUntil) return null;
 
         if (s.RangedState == (byte)RangedStates.Reloading && s.ReloadTime > 0)
             return (RangedPose.Reload, Math.Clamp(1 - s.ReloadLeft / s.ReloadTime, 0, 1));

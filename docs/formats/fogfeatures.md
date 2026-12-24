@@ -62,7 +62,9 @@ and uncertain visibility flags remain scoped in source evidence/unknowns.
 | distance | float | the density distance: the shader gets `density = 1 / distance` (1 when the distance is not positive; FUN_14010aea0) |
 | sphere (2) | 3 floats + float | centre, radius |
 | beam (3) | 3 + 3 floats + float + float | start, end, radius, edge (`edgeBlur = 1 / edge`, FUN_14010afd0) |
-| block (4) | float + 7 × (3 floats + float) | edge, then seven planes as (normal, d) |
+| block (4) | float + 7 × (3 floats + float) | edge, then seven planes as (normal, d); in memory the game adds an eighth, y = 0 facing down (FUN_14010d370) |
+
+The level editor writes version 2 (FUN_14010c760, on Save Mod); its tool is in [level-editor](../game/level-editor.md).
 
 ### The base game's volumes (Verified: the install's file)
 
@@ -119,4 +121,3 @@ Evidence scopes below apply only to their named sources/checks.
 
 - The camera value used for the inside test (above).
 - Version 1 files (no names) were not seen.
-- Where the level editor saves the file (above). Meitou has no level or fog editor (`FUN_14010d8d0` FogEditor window; **Verified** it exists, not ported).

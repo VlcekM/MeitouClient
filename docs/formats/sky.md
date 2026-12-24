@@ -59,6 +59,15 @@ The sky creation makes two objects of `planet01.mesh` (a UV sphere, every vertex
 | `Moon` (`moon_HI.dds`) | (1, 0.3, −1) | 35 | 1 | 9.09° (18.2° across) | 12.0° |
 | `Moon2` (`moon2_HI.dds`) | (1, 0.14, −0.7) | 10 | 4.731 | 2.59° (5.2° across) | 6.5° |
 
+### The dome's lower edge (Verified (decompiled): `SkyX_x64.dll` `MeshManager`'s constructor and `updateGeometry`; `SkyX_Skydome.hlsl`, `main.compositor`)
+
+The dome has 95 rings of 70 vertices, 12 of the rings under the horizon, each 1/83 of a right angle: it ends 13.0° below the horizon
+(`SkyAtmosphere.DomeBottom`). SkyX gives the lower rings a falling opacity (exponent 0.75, times 2), but the shipped shader writes 1 instead, so the dome
+is solid down to its edge. The game sets none of these (the exe names no function of `MeshManager` that does). Below the edge no sky is drawn, and no
+pass of the compositor clears `rt_hdr`: what shows there is what the weather's fog and the placed fog volumes put over the picture before
+(the hole in a hillside in [fogfeatures.md](fogfeatures.md#optical-evaluation)). The ground covers it everywhere but where an interior mask cuts it away.
+MeitouClient draws black under the weather's fog and the fog volumes there (engine choice: a colour that does not depend on the frame before).
+
 ### The scattering model (Verified: SkyX shader source and the recorded exe constants)
 
 Derived from the game's options (inner 9.77501, outer 10.2963, Rayleigh 0.0022, Mie 0.000675, sun intensity 30, wavelengths
@@ -105,6 +114,7 @@ Evidence scopes below apply only to their named sources/checks.
 - What draws it (Observed: `data/materials/SkyX`)
 - Stars (Verified (decompiled): `SkyX_x64.dll` `MeshManager::updateGeometry`, `SkyX::update`, `SkyX_Skydome.hlsl`, the sky update FUN_14066f190)
 - Planets (Verified (decompiled): the sky creation FUN_14066e380, the planet constructor FUN_14066c920, the update FUN_140670ed0; `materials/forward/moon.material` and `moon.hlsl`)
+- The dome's lower edge (Verified (decompiled): `SkyX_x64.dll` `MeshManager`'s constructor and `updateGeometry`; `SkyX_Skydome.hlsl`, `main.compositor`)
 - The scattering model (Verified: SkyX shader source and the recorded exe constants)
 - Time and the CONSTANTS record (Verified: the merged load order, 2026-10-04)
 - WEATHER records (Observed: the base game's and the loaded mods' records, 2026-10-04)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data.Save;
 using Meitou.Game.Ui;
@@ -226,4 +227,129 @@ sealed class HostInput(GameHost host)
         mouse.Position = anchor;
         host.Session.Input.SetMousePosition(anchor.X, anchor.Y);
     }
+
+    #region Shared command and orbit
+
+    /// <summary>
+    /// State of a press on a mouse button shared by <see cref="InputAction.Command"/> and <see cref="InputAction.Orbit"/>.
+    /// </summary>
+    enum SharedPressState
+    {
+        /// <summary>
+        /// No shared button press is active.
+        /// </summary>
+        Idle,
+        /// <summary>
+        /// Pressed in the world and still inside <see cref="PlayerInterface.DragThreshold"/>; neither command nor orbit has fired yet.
+        /// </summary>
+        Pending,
+        /// <summary>
+        /// Dragged past <see cref="PlayerInterface.DragThreshold"/>; orbiting is active and releasing suppresses the command.
+        /// </summary>
+        Orbiting,
+        /// <summary>
+        /// Consumed by the interface or a hold-opened context menu; mouse movement must not start orbiting for this press.
+        /// </summary>
+        Suppressed,
+    }
+
+    /// <summary>
+    /// Captured details of a press on a button shared by <see cref="InputAction.Command"/> and <see cref="InputAction.Orbit"/>.
+    /// </summary>
+    sealed record SharedPress(EngineButton Button, Vector2 Start, bool Shift, bool Ctrl, bool Alt, long Since);
+
+    /// <summary>
+    /// Current state of the active shared Command+Orbit button press.
+    /// </summary>
+    SharedPressState _sharedState;
+
+    /// <summary>
+    /// Details of the active shared Command+Orbit button press; null when idle.
+    /// </summary>
+    SharedPress? _sharedPress;
+
+    /// <summary>
+    /// Handles a pointer press on a button shared by <see cref="InputAction.Command"/> and <see cref="InputAction.Orbit"/>. Returns false when
+    /// <paramref name="button"/> is not shared, leaving normal handling unchanged.
+    /// </summary>
+    internal bool SharedPointerDown(EngineButton button, Vector2 at, bool shift, bool ctrl, bool alt)
+    {
+        if (!host.Session.Bindings.SharedCommandOrbit(button)) return false;
+
+        // Interface presses, drag cancels, menu closes and build cancels act immediately and never start orbiting.
+        if (host.Player.TryConsumeSharedRightDown(at, shift, ctrl, alt))
+        {
+            _sharedState = SharedPressState.Suppressed;
+            _sharedPress = new SharedPress(button, at, shift, ctrl, alt, Stopwatch.GetTimestamp());
+            return true;
+        }
+
+        // World press: defer until the pointer drags past the deadzone (orbit), holds still on a menu target (menu), or releases (command).
+        _sharedState = SharedPressState.Pending;
+        _sharedPress = new SharedPress(button, at, shift, ctrl, alt, Stopwatch.GetTimestamp());
+        return true;
+    }
+
+    /// <summary>
+    /// Transitions a pending shared world press into camera orbit once the pointer moves at least <see cref="PlayerInterface.DragThreshold"/>
+    /// pixels from the press point.
+    /// </summary>
+    internal void SharedPointerMove(Vector2 at)
+    {
+        if (_sharedState != SharedPressState.Pending || _sharedPress is not { } press) return;
+        if (host.Transitions.Covered || host.Player.ModalOpen || host.Player.UiCapturesPointer) return;
+        if (Vector2.Distance(press.Start, at) < PlayerInterface.DragThreshold) return;
+
+        _sharedState = SharedPressState.Orbiting;
+        host.Session.Input.SetMouseButton(press.Button, true);
+    }
+
+    /// <summary>
+    /// Finishes a shared Command+Orbit press on release. Returns true when this method handled the release (either suppressing it after an orbit
+    /// drag or executing the deferred quick command click).
+    /// </summary>
+    internal bool SharedPointerUp(EngineButton button, bool allowClick = true)
+    {
+        if (_sharedPress is not { } press || press.Button != button) return false;
+
+        var state = _sharedState;
+        _sharedState = SharedPressState.Idle;
+        _sharedPress = null;
+
+        if (state == SharedPressState.Orbiting) return true;
+        if (state == SharedPressState.Pending)
+        {
+            if (allowClick) host.Player.ExecuteSharedRightClick(press.Start, press.Shift, press.Ctrl, press.Alt);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Once a frame: a shared world press held still past <see cref="ContextMenuWindow.ContextHoldSeconds"/> opens the target's context menu if
+    /// it has one, leaving empty ground pending so holding still before dragging still orbits.
+    /// </summary>
+    internal void UpdateSharedPress()
+    {
+        if (_sharedState != SharedPressState.Pending || _sharedPress is not { } press) return;
+        if (Stopwatch.GetElapsedTime(press.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
+        if (!host.Player.TryOpenSharedContextMenu(press.Start, press.Ctrl, press.Alt)) return;
+
+        _sharedState = SharedPressState.Suppressed;
+    }
+
+    /// <summary>
+    /// Drops any active shared Command+Orbit press (focus loss, modal panel, loading cover).
+    /// </summary>
+    internal void CancelSharedPress()
+    {
+        if (_sharedState == SharedPressState.Orbiting && _sharedPress is { } press)
+            host.Session.Input.SetMouseButton(press.Button, false);
+
+        _sharedState = SharedPressState.Idle;
+        _sharedPress = null;
+    }
+
+    #endregion
 }

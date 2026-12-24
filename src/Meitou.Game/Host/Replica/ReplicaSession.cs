@@ -140,6 +140,11 @@ public sealed class ReplicaSession : ClientSession
     float _alpha;
 
     /// <summary>
+    /// Recent receive, display and clock measurements for automatic stall reports.
+    /// </summary>
+    readonly ReplicaLag _lag = new();
+
+    /// <summary>
     /// Which tick of the server's the picture shows (<see cref="ReplicaTimeline"/>).
     /// </summary>
     readonly ReplicaTimeline _timeline = new();
@@ -408,6 +413,7 @@ public sealed class ReplicaSession : ClientSession
             copy.ItemGrid = f.ItemGrid;
             copy.ClosedSlots = f.ClosedSlots;
             copy.HiddenSlots = f.HiddenSlots;
+            copy.HeadgearHair = f.HeadgearHair;
             copy.CarriesShackles = f.CarriesShackles;
             copy.HasMedkit = f.HasMedkit;
             copy.HasSplintKit = f.HasSplintKit;
@@ -457,6 +463,7 @@ public sealed class ReplicaSession : ClientSession
         && ReferenceEquals(c.ItemGrid, f.ItemGrid)
         && ReferenceEquals(c.ClosedSlots, f.ClosedSlots)
         && ReferenceEquals(c.HiddenSlots, f.HiddenSlots)
+        && c.HeadgearHair == f.HeadgearHair
         && c.CarriesShackles == f.CarriesShackles
         && c.HasMedkit == f.HasMedkit
         && c.HasSplintKit == f.HasSplintKit
@@ -609,6 +616,23 @@ public sealed class ReplicaSession : ClientSession
         FeedTimeline(recent);
         int moved = recent.Count == 0 ? 0 : ShowFrame(recent);
 
+        if (recent.Count > 0) _lag.Observe(recent, _connection.Link, _timeline, _frame, _alpha);
+
+        SettlePredictions();
+        _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Previous, _frame.Current, _alpha);
+        _visualClock.Advance(realSeconds, _frame.Epoch, Simulation.IsPaused, Simulation.Speed, _frame.Previous, _frame.Current, _alpha,
+            Clock.GameSeconds);
+        SettleVote(CurrentSnapshot);
+
+        SendInterest();
+        return moved;
+    }
+
+    /// <summary>
+    /// Reconciles the local predictions against the latest received and shown state.
+    /// </summary>
+    void SettlePredictions()
+    {
         if (_connection.Latest is { } latest && latest.Sequence > _latestSeenSequence)
         {
             _latestSeenSequence = latest.Sequence;
@@ -629,13 +653,6 @@ public sealed class ReplicaSession : ClientSession
         if (_echo.Settle(fastTick, _connection.Pings, WaitSeconds)) _shown = null;
         if (_productionEcho.Settle(fastTick, _connection.Pings, WaitSeconds)) _shown = null;
         if (_inventoryEcho.Settle(fastTick, newest.Current.HeldSerial, _connection.Pings, WaitSeconds)) _shown = null;
-        _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Previous, _frame.Current, _alpha);
-        _visualClock.Advance(realSeconds, _frame.Epoch, Simulation.IsPaused, Simulation.Speed, _frame.Previous, _frame.Current, _alpha,
-            Clock.GameSeconds);
-        SettleVote(CurrentSnapshot);
-
-        SendInterest();
-        return moved;
     }
 
     /// <summary>
@@ -1306,6 +1323,7 @@ public sealed class ReplicaSession : ClientSession
             near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted)
         {
             HighlightReach = HighlightReach,
+            VoiceMuted = VoiceMuted,
         };
     }
 

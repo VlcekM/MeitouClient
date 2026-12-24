@@ -477,7 +477,9 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
 - **Own locked cage** (**Verified**, decompile and the row table; #3477): a selected prisoner in a cage of the player's gets Escape (207) whatever the lock (`FUN_1407a6bc0`), and 78 Unlocking door
   gives its `!isDoorLocked`: 78 is in the imprisoned repertoire (class 0x45), its update `FUN_14033d420` takes a character target for the cage that holds it (`+0x300`), and its `isObjectMine`
   (`FUN_1405a3c10`) holds for a cage of the prisoner's faction, but for the player's own not while the town has occupiers (Town `+0x118`). So the prisoner unlocks its own cage from inside and leaves; a pole's
-  (chained, 0x10) does not. Meitou: `CageEscape`, `LockSystem.UnlocksOwnCage`; the cage's Unlock given to its prisoner alike.
+  (chained, 0x10) does not. Its Escape still has 285 Cutting lock (desire 1.0, a tool) and 76 Lockpicking (0.1, the skill) for its `!isDoorLocked`: both are in every repertoire (0x55), and as restricted rows
+  they are open to a player's character in an order's plan (`FUN_140510920` plans the order queue's front with the search flag). So it works the lock where it stands and then leaves; with neither it stays and says "It's locked."
+  (#3631). The menu of the player's own locked cage has no Pick Lock, Use Tools or Use Strength (`FUN_1407a6bc0`). Meitou: `CageEscape` (`LockStep`), `LockSystem.UnlocksOwnCage`; the cage's Unlock given to its prisoner alike.
 - **Locked cage**: the occupant cannot leave; `Get out of cage` (133, 207) needs `!isDoorLocked`; tooltip shows the lock level
   or "The cage you are in is UNLOCKED. Nobody knows this but you" (`FUN_1405d4260`).
 - **Pose while held** (**Observed**, the original against Meitou): the fixture's own clips play, nothing else. A caged prisoner out cold or dead lies on its side in
@@ -487,6 +489,8 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
   stayed flat in the knockout's pose) and leaves a held animal's layers alone, unless Fixes option **Caged animals idle** (`World.CagedAnimalFix`, on by
   default; #1008): then the animal plays its standing idles, or its lying clip at once while down, with no fall, move or technique. A prisoner loaded from a save takes its cage's clips when `FixtureRegistry.Bind` binds it,
   as one put in by `Imprison` does; before, it played the plain idle or lying clip.
+- **The cage goes** (`FUN_1402a2860`, **Verified**): the end of a dismantle clears the hold of the character in the building (`FUN_140330600` for a cage, `FUN_14032e2f0` for a bed),
+  so it stands free. Meitou: `FixtureRegistry.LetAllOut`, for any player's building that goes (#3631); a prisoner suspended with its offline player is let go too (#3645).
 - **Leaving** (`Task_GetOutOfCage`, `FUN_1403554b0`, **Verified**): restores AI flags and pose. The task's constructor flag (`+0x80`; 1 for 207 and 256, 0 for 133, the task factory `FUN_14032ebd0` and `FUN_140335200`) is copied to the prisoner's
   `+0x1a0 -> +0xe8` (Meitou `Escaped`) only when the cage owner faction is real (`+0x1d0` clear); for a `not real` owner nothing is written. A nonzero flag also turns a slave in
   state 1 into state 2 and sets crime 0xc Escaping Prison against the cage owner (the setter refuses a `not real` or `fundamental type` 8 victim), after the hold is cleared (`FUN_140330600`), since the setter

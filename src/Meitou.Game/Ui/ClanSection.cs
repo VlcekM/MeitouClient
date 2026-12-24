@@ -221,8 +221,7 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the viewer may declare war and make, answer or end alliances for its faction: its owner or a leader (the server's test is
-    /// <c>Leadership.Leads</c>).
+    /// Whether the viewer leads the faction for diplomacy and property transfers, matching the server's <c>Leadership.Leads</c>.
     /// </summary>
     internal static bool LeadsFaction(WorldSnapshot snapshot) =>
         snapshot.Viewer.SeatId == 0 || RoleOf(snapshot, snapshot.Viewer.SeatId) != FactionRole.Member;
@@ -399,7 +398,7 @@ sealed class ClanSection(PlayerInterface player)
     /// <summary>
     /// The context menu rows that invite the player of <paramref name="target"/>, a character of another human faction, to the viewer's faction in
     /// the free clans mode (docs/simulation.md "Players", Meitou only): Invite to Faction, or with several players in that faction one row naming
-    /// each; unavailable once the viewer asked. None for any other character.
+    /// each. Only owners invite, but every member can trade with another faction.
     /// </summary>
     internal List<(string Caption, Action Give)> InviteVerbs(CharacterSnapshot target)
     {
@@ -411,7 +410,8 @@ sealed class ClanSection(PlayerInterface player)
             ? snapshot.Players.Where(p => p.Faction == target.Faction && Invitable(viewer, p)).ToList()
             : [];
         var verbs = seats.Select(seat => InviteVerb(snapshot, seat, seats.Count == 1)).ToList();
-        if (target.Faction != viewer.Faction && RoleOf(snapshot, viewer.SeatId) != FactionRole.Member)
+
+        if (target.Faction != viewer.Faction)
             verbs.Insert(0, (Loc.Tr("Trade"), () => player.Exchange.Open(target.Faction, "")));
 
         return verbs;

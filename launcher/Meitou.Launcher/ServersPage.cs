@@ -308,7 +308,7 @@ public sealed class ServersPage : UserControl
         bool loading = _scan.Loading;
         var servers = _scan.Servers;
         var shown = ServerScan.Arrange(servers, _search, _hideFull, _hideOthers, SameVersion, _favoritesOnly,
-            IsFavorite, IsFavorite, LastJoinedUtc, _sort);
+            IsFavorite, LastJoinedUtc, _sort);
         string summary = Summary(servers, loading);
 
         _summary.Text = summary;

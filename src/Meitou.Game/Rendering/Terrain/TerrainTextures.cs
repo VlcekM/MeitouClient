@@ -2553,7 +2553,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         string? cacheFile = NormalCachePath(assets, name, "frame1");
         try
         {
-            if (cacheFile is not null && File.Exists(cacheFile) && File.ReadAllBytes(cacheFile) is { Length: 1 } cached) return cached[0] == 1;
+            if (cacheFile is not null && File.Exists(cacheFile) && File.ReadAllBytes(cacheFile) is { Length: 1 } cached)
+            {
+                TerrainCacheUpkeep.Touch(cacheFile);
+                return cached[0] == 1;
+            }
 
             if (ReadImage(assets, name, NormalFrame.WholeSize) is not { } whole || ReadImage(assets, name, NormalFrame.LocalSize) is not { } local)
                 return false;
@@ -2571,7 +2575,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// The disk cache of a decoded normal layer (<c>%LOCALAPPDATA%\Meitou\terrain\normals\&lt;hash&gt;.bc5</c>): the hash covers the version
     /// tag, <paramref name="size"/> (a near layer's size, or a far layer's with the near size it is cut from) and the source file's path, length
-    /// and write time, so a mod's replacement gets its own file. Null for a layer without a file. Old files are never deleted.
+    /// and write time, so a mod's replacement gets its own file. Null for a layer without a file. Unused files go (<see cref="TerrainCacheUpkeep"/>).
     /// </summary>
     static string? NormalCachePath(AssetLocator assets, string? name, string size)
     {
@@ -2617,6 +2621,7 @@ public sealed unsafe class TerrainTextures : IDisposable
                 if (levels[l].Length != expected) return null;
             }
 
+            TerrainCacheUpkeep.Touch(file);
             return levels;
         }
         catch (Exception e) when (e is IOException or EndOfStreamException or UnauthorizedAccessException)
@@ -3964,7 +3969,10 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             if (!File.Exists(path)) return null;
             var bytes = File.ReadAllBytes(path);
-            return bytes.Length == length ? bytes : null;
+            if (bytes.Length != length) return null;
+
+            TerrainCacheUpkeep.Touch(path);
+            return bytes;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

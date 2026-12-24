@@ -5,6 +5,7 @@ using Meitou.Data.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
 
@@ -749,6 +750,18 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// The sale a right click on <paramref name="control"/> of the machine window <paramref name="screen"/> makes while a trade is open: one unit of
+    /// its item, or the whole stack with <paramref name="all"/>, straight to the trader (the original's right click <c>FUN_140714a20</c> takes any
+    /// window's item to the partner window). Null for any other control.
+    /// </summary>
+    internal SellItem? MachineSale(string screen, UiControl control, bool all)
+    {
+        if (!control.Properties.TryGetValue("MachineItem", out var raw) || MachineLift(screen, raw) is not { } lift) return null;
+
+        return new SellItem(lift.Token, all ? lift.View.Quantity : 1) { Tick = player.Session.CommandTick, Site = lift.Window.Site };
+    }
+
+    /// <summary>
     /// An item of the shown machine (its storage, a bench's finished craft, its output or an input), taken by the inventory's or the selected
     /// character.
     /// </summary>
@@ -1039,8 +1052,8 @@ sealed class InventoryWindows(PlayerInterface player)
 
     /// <summary>
     /// The held item let go (a release after a drag, or a press while holding it): over a window's section it is placed (a sale onto the stock of a
-    /// stolen item a shop may catch first asks, as the right click's); over a window elsewhere it goes back; over the world it is given to the
-    /// character under the pointer, else dropped on the ground (<c>FUN_1407136a0</c>).
+    /// stolen item a shop may catch first asks, as the right click's); over a window elsewhere it goes back; over a squad portrait it is given to
+    /// that member, else dropped on the ground, whoever stands or lies under the pointer (<c>FUN_1407136a0</c>).
     /// </summary>
     void PlaceHeldAt(Vector2 p)
     {
@@ -1049,7 +1062,7 @@ sealed class InventoryWindows(PlayerInterface player)
         player.ArrangeUi();
         var spot = DropAt(p);
 
-        // Meitou: let go over a squad portrait (bar or Meitou HUD dock), it is given to that character as one in the world would be.
+        // Let go over a squad portrait, it is given to that member (FUN_1407136a0 asks MainBarGUI::getPortrait); Meitou: the HUD dock's too.
         if (spot.Kind == DropKind.World && player.PortraitBar.PortraitMemberAt(p) is { } member)
         {
             if (h.From == ItemOwner.Of(member)) ReturnHeldItem();
@@ -1118,8 +1131,9 @@ sealed class InventoryWindows(PlayerInterface player)
                 ReturnHeldItem();
                 return;
             default:
-                // Given to a character: no sound; dropped on the ground: Character_Drop_Ground (FUN_1407136a0).
-                if (player.Picking.PickWhere(p, _ => true) is { } who && h.From != ItemOwner.Of(who))
+                // Meitou: an item made on the mouse (the debug menu's Items window) is given to the character under the pointer. Any other falls to
+                // the ground, over a character too, with Character_Drop_Ground (FUN_1407136a0): a body never takes it unseen.
+                if (h.From.Holder == ItemHolder.Nowhere && player.Picking.PickWhere(p, _ => true) is { } who)
                     SayHeld(new GiveHeld(who) { Tick = player.Session.CommandTick });
                 else
                 {

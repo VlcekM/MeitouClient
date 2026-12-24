@@ -36,7 +36,7 @@ Metal untested).
   stays in ground colour). The R8 height array and the relief texture use the same index. A biome is drawn once all its pairs are in. The
   diffuse, normal and height arrays start at 32 layers (`InitialFarSlots`) and grow GPU-to-GPU in steps of 16 (`FarGrowStep`); the height
   array is made only while ground relief (parallax or displacement) is on. **Observed** (RTX 4090, 2560×1440): 65 MB at The Hub, 49 MB at
-  Sho-Battai and Squin, 43 MB at The Hub with ground relief off. The quality tiers set the material distance (15000 Low, 20000 Medium, 30000
+  Sho-Battai and Squin, 43 MB at The Hub with ground relief off. The quality tiers set the material distance (10000 Potato, 15000 Low, 20000 Medium, 30000
   High, 45000 Ultra and Extreme; [native-ui](native-ui.md) "Settings").
 - **Near arrays**: tier 0 is made at once (16 slots: 45 MB at 1024², 179 MB at 2048²), higher tiers on first demand, and a higher tier with no
   demand for 30 s goes back to 0 slots. They grow by 8 slots (1024² and less), 4 (2048²) or 2 (4096², 8192²); the caps by budget are 32/48/64
@@ -80,7 +80,7 @@ Metal untested).
   far arrays hold the same chain from level `FarShift` down, BC5 too, 32 bytes a block pair instead of 24.
   **Disk cache** (`NormalCachePath`): each decoded layer is kept in `%LOCALAPPDATA%\Meitou\terrain\normals\<hash>.bc5` (magic `MNB5`, level count, each level's length and blocks; 5.6 MB a 2048² layer),
   hash of a version tag (`NormalCacheVersion`, bump it when the decoding or the encoding changes), the size (a far layer's with the near size it is cut from; 0.35 MB at 512²) and the source file's path, length and write time, so a mod's replacement gets its own
-  file; a missing or misfitting file is rebuilt and written. **Observed** (the sand scene's start, same machine): a hit takes 3-79 ms of worker time, a miss 100-430 ms.
+  file; a missing or misfitting file is rebuilt and written. A hit sets the file's write time, and each start deletes the normal layers, colour tiles and world colour maps unused for 30 days (`TerrainCacheUpkeep`, engine choice). **Observed** (the sand scene's start, same machine): a hit takes 3-79 ms of worker time, a miss 100-430 ms.
   **Observed** VRAM: the log line for 32 near and 152 far slots went from 332 MB (BC3+BC1) to 417 MB with BC5 near layers; at 96 slots the formula gives about 1365 MB instead of 1024 MB. With BC5 far layers too, 32 near and 133 far slots went from 407 to 430 MB.
   **Observed** cost: the viewer bench (`--world --at 57400,-119500`, 2560x1440, FSR 0.67, sand views at distance 60 and 400) varies by streaming more than by this change (terrain stage medians
   0.14 ms close and 0.7-0.9 ms mid with the BC5 build against 0.18 and 2.0 ms for a BC1 build of an older commit with other terrain changes): no cost from BC5 is measurable there.
@@ -112,7 +112,7 @@ Metal untested).
 **World colour map** (`TerrainTextures.PrepareWorld`): the 8 × 8 colour tiles box-filtered into one 2048² RGBA map for the far terrain
 and foliage. Cached raw (16 MB, no header) in `%LOCALAPPDATA%\Meitou\terrain\worldcolour_<hash>.bin`: hash of a version tag, the size and
 each tile's path, length and write time, so a mod's tile gets its own file; a file of the wrong length is rebuilt. Decoding the tiles
-took over a second a start. Old files are never deleted; bump the tag when the filtering changes. `--no-load-cache` skips it.
+took over a second a start. Files unused for 30 days are deleted (`TerrainCacheUpkeep`); bump the tag when the filtering changes. `--no-load-cache` skips it.
 
 **Colour window** (`MapWindows`, `TerrainColourCache`): the colour map near the eye, a 4096² texture addressed toroidally (the overlay
 window beside it is 2048² RGBA8). It is BC3 (21 MB instead of 85 MB RGBA8), not BC1: the colour tiles' alpha is gloss (**Observed**: all 256
@@ -403,11 +403,14 @@ are then shaded at the point the march gives, as after their own march, so colou
 
 ## Simple material
 
-Meitou option for weak GPUs, not in the game (`TerrainSimpleShading`; Graphics > Terrain "Simple terrain shading", on at the Low preset and with
+Meitou option for weak GPUs, not in the game (`TerrainSimpleShading`; Graphics > Terrain "Simple terrain shading", on at the Potato preset, in either look, and with
 `--low-end`, off otherwise; A/B `terrain-simple`). A blended patch pixel shades only its dominant resident biome (its share stands for every resident
 biome's, so loading ones weigh as in the full blend), and in it the base layer, the strongest of grass, slope and dirt at its own weight, the road and
-the cliff's stronger projection; no normal-map samples. Its own compiled colour and resolve programs (`TERRAIN_SIMPLE`, `TerrainPrograms` keys sets by
-it), so the full blend's programs carry none of it. Map features, the material cache's bake and the rock bake keep the full material. Without sun shadows and probe GI the colour programs are also
+the cliff's stronger projection; no normal-map samples. Engine choice: a grass, slope or dirt layer within 0.25 of the strongest (`SIMPLE_MARGIN`)
+shows too, fading out over that margin, and the cliff's two projections cross over the same way; the strongest alone drew hard-edged pale patches
+wherever two of them were equally strong (**Observed**).
+Its own compiled colour and resolve programs (`TERRAIN_SIMPLE`, `TerrainPrograms` keys sets by it), so the full blend's programs carry none of it.
+Map features, the material cache's bake and the rock bake keep the full material. Without sun shadows and probe GI the colour programs are also
 built lean ([render-objects](render-objects.md#lean-lighting)).
 - **Cost** (**Observed**, 2026-11-23, Iris Xe, 1920x1080 at scale 0.83, `--low-end`): viewer A/B at a test scene's spot, terrain 6.65 -> 5.23 ms
   with the camera 800 units off, 15.1-15.9 -> 8.9-9.8 from the viewer's default distance (two runs). Play bench against master: terrain 13.4 -> 7.4 ms

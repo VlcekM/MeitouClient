@@ -60,6 +60,11 @@ public sealed class ReplicaAssembler
     readonly Dictionary<int, ZoneItems> _zoneItems = [];
 
     /// <summary>
+    /// The immutable set of building streams the server offers this seat, including those with no sites.
+    /// </summary>
+    IReadOnlySet<int>? _buildingView;
+
+    /// <summary>
     /// One bit per spatial member that must be put together again, by <see cref="SpatialMember.Ordinal"/>.
     /// </summary>
     ulong _spatialChanges = ulong.MaxValue;
@@ -152,7 +157,8 @@ public sealed class ReplicaAssembler
     /// <summary>
     /// The order segments are applied in: the global part first (its tables are what the others name things by).
     /// </summary>
-    static readonly SegmentKind[] ApplyOrder = [SegmentKind.Global, SegmentKind.Faction, SegmentKind.Seat, SegmentKind.Zone, SegmentKind.ZoneLeave];
+    static readonly SegmentKind[] ApplyOrder =
+        [SegmentKind.Global, SegmentKind.Faction, SegmentKind.Seat, SegmentKind.BuildingView, SegmentKind.Zone, SegmentKind.ZoneLeave];
 
     /// <summary>
     /// A new epoch: nothing of the old one is kept.
@@ -164,6 +170,7 @@ public sealed class ReplicaAssembler
         Array.Clear(_values);
         _characters.Clear();
         _zoneItems.Clear();
+        _buildingView = null;
         _spatialChanges = ulong.MaxValue;
         _machineSites = [];
         _factionMachines = [];
@@ -201,6 +208,9 @@ public sealed class ReplicaAssembler
             case SegmentKind.Seat:
                 ApplySeat(segment.Keyframe);
                 break;
+            case SegmentKind.BuildingView:
+                ReadBuildingView();
+                break;
             case SegmentKind.Zone:
                 ApplyZone(segment);
                 break;
@@ -209,6 +219,18 @@ public sealed class ReplicaAssembler
                 DropZoneItems(segment.Key);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Reads the coverage independently of occupied chunks, so the first placement and last removal in a zone remain observable.
+    /// </summary>
+    void ReadBuildingView()
+    {
+        int count = _reader.ReadCount(8);
+        var keys = new HashSet<int>();
+        for (int i = 0; i < count; i++) keys.Add((int)_reader.ReadVarUInt());
+
+        _buildingView = keys;
     }
 
     /// <summary>
@@ -326,7 +348,33 @@ public sealed class ReplicaAssembler
 
         _machinesChanged = false;
 
-        return WorldMembers.Build(_values, tick, _characters.Compose());
+        var snapshot = WorldMembers.Build(_values, tick, _characters.Compose());
+        snapshot.BuildingView = _buildingView;
+        snapshot.ReplicaBuildingsRevision = BuildingRevision(snapshot);
+
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Invalidate local caches for changed coverage or visible structural changes. Progress updates alone need no overlay rebuild.
+    /// </summary>
+    long BuildingRevision(WorldSnapshot snapshot)
+    {
+        if (Current is not { } before) return 0;
+
+        long revision = before.ReplicaBuildingsRevision;
+        if (!ReferenceEquals(snapshot.BuildingView, before.BuildingView)) return revision + 1;
+        if (ReferenceEquals(snapshot.Buildings, before.Buildings)) return revision;
+
+        if (snapshot.BuildingsRevision != before.BuildingsRevision || snapshot.Buildings.Count != before.Buildings.Count) return revision + 1;
+
+        // A moving carrier can take sites across the view boundary without a construction change.
+        for (int i = 0; i < snapshot.Buildings.Count; i++)
+        {
+            if (snapshot.Buildings[i].Id != before.Buildings[i].Id) return revision + 1;
+        }
+
+        return revision;
     }
 
     /// <summary>

@@ -210,12 +210,12 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     }
 
     /// <summary>
-    /// The next RANDOMISE ALL roll and, at creation, the other gender and neighbouring races and subraces.
+    /// The next RANDOMISE ALL roll and, when race and sex may change, the other gender and neighbouring races and subraces.
     /// </summary>
     IEnumerable<FcsRecord> NextLooks(CharacterEditorPanel.EditorSession session, CharacterDraft draft, GameDatabase db)
     {
         yield return draft.RandomisedLook(session.Seed);
-        if (session.Kind != EditKind.Creation) yield break;
+        if (!session.CanChangeRaceAndSex) yield break;
 
         if (!draft.Race.GetBool("single gender")) yield return draft.SwitchedLook(draft.Race, !draft.Female, session.Seed);
 

@@ -179,7 +179,7 @@ sealed class LuaMods
             : Data.World.KenshiCamera.FieldOfView * 180.0 / Math.PI;
         double aspect = width > 0 && height > 0 ? (double)width / height : (16.0 / 9.0);
 
-        return new LuaCameraSnap(eye.X, eye.Y, eye.Z, fwd.X, fwd.Y, fwd.Z, yaw, pitch, fovDeg, aspect);
+        return new LuaCameraSnap(eye.X, eye.Y, eye.Z, fwd.X, fwd.Y, fwd.Z, yaw, pitch, fovDeg, aspect) { Roll = cam.Roll };
     }
 
     /// <summary>
@@ -326,7 +326,7 @@ sealed class LuaMods
         List<(string ModId, string ModFolder)> enabled = [];
         foreach (string name in ModList.ReadEnabled(install))
         {
-            if (!onDisk.TryGetValue(name, out ModInfo? info)) continue;
+            if (!onDisk.TryGetValue(name, out ModInfo? info) || info.IsServerOnly) continue;
 
             if (replaced.Contains(info.Name))
             {

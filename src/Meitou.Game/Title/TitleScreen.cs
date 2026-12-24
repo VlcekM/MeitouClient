@@ -323,12 +323,13 @@ sealed class TitleScreen(GameHost host)
             if (character.Medical?.Floats.TryGetValue("hung", out float saved) == true) hunger = saved;
             var items = character.Inventory is { } inventory && platoon?.File is { } file ? SaveInventory.Read(file, inventory) : [];
             var hiddenSlots = SavedKit.ReadHiddenSlots(character.GameState);
+            var headgearHair = SavedKit.ReadHeadgearHair(character.GameState);
             if (items.Count > 0 && SavedKit.LoadoutOf(character.Appearance, items, db, serial, null, hiddenSlots) is { } exactKit &&
-                appearances.Create(character.RecordId, WithSavedLimbs(exactKit, character, db)) is { } exact) return exact;
+                appearances.Create(character.RecordId, WithSavedLimbs(exactKit, character, db), null, headgearHair) is { } exact) return exact;
             var rolled = appearances.Create(character.RecordId, character.OwnerFactionId.Length > 0 ? character.OwnerFactionId : null, serial);
             if (rolled?.Loadout is not { } generated) return null;
             var worn = SavedKit.Wear(generated, character.Appearance, db) ?? SavedKit.Copy(generated);
-            return appearances.Create(character.RecordId, WithSavedLimbs(worn, character, db)) ?? rolled;
+            return appearances.Create(character.RecordId, WithSavedLimbs(worn, character, db), null, headgearHair) ?? rolled;
         }
         catch (Exception e) when (SaveCatalog.IsReadError(e))
         {

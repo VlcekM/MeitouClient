@@ -565,7 +565,7 @@ sealed class BuildingSelection(PlayerInterface player)
         InnRentals.AddLines(focus.Instance, stats);
         var snapshot = player.Session.CurrentSnapshot;
 
-        // A counter trades between human factions (Exchange.Apply refuses with fewer than two): a host's seat 0 makes two seats even when alone.
+        // Opens the counter's management/trade menu (in singleplayer for townsfolk sales and custom prices, and in multiplayer for player trading).
         if (site is not null && player.Build.IsPlayerShopCounter(site))
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
@@ -692,7 +692,7 @@ sealed class BuildingSelection(PlayerInterface player)
         else
         {
             // Furniture with no machine of the player's (a town's) shows the UseableStuff lines all the same.
-            Useable.AddStatsLines(focus, stats);
+            Useable.AddStatsLines(focus, detail, stats);
         }
     }
 

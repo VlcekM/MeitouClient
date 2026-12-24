@@ -1662,7 +1662,8 @@ sealed class AgentWorld(GameHost host)
         }
 
         bool exterior = args.Count == 2;
-        var list = host.InteriorEditorHost.InteriorEditorLayouts(record, exterior);
+        var layouts = host.LevelEditorHost.Layouts;
+        var list = layouts.Names(record, exterior).Select(n => host.Scene.Objects?.Layouts.Find(record, n, exterior)).OfType<Data.GameRecord>().ToList();
         con.Print($"{list.Count} {(exterior ? "exterior" : "interior")} layouts for {record.Name} ({record.StringId})");
         foreach (var l in list)
         {

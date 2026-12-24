@@ -689,7 +689,7 @@ sealed class GameSaves(GameHost host)
         }
         ReadingFolder = folder;
         var settings = host.Player.AdvancedOptions.NewGameOptions;
-        var data = host.PopData!;
+        var data = host.LevelEditorHost.ForNextWorld(host.PopData!, save: null);
         Task<SaveGame>? read = null;
         PreparedSystems? prepared = null;
         NavRollback? rollback = null;
@@ -701,7 +701,7 @@ sealed class GameSaves(GameHost host)
                 var save = SaveGame.Load(SaveFolder.Open(folder), ReadArrivalHour);
                 // A save older than 0.90.0 imports without the reset, buildings, research and dead-NPC ticks (the window's rule).
                 options = SaveImport.AllowedFor(options, save.Camera.Version);
-                var game = SaveImport.Filter(save, options, data, host.TownPlacements, host.SaveLevels);
+                var game = SaveImport.Filter(save, options, data, [.. data.Placements], host.SaveLevels);
                 if (!host.GameOptions.Server) settings.Write(game.Camera);
                 return game;
             })),
@@ -727,7 +727,7 @@ sealed class GameSaves(GameHost host)
                     {
                         Appearances = data.Appearances,
                         ResetRelations = (options & ImportOptions.Relations) == 0,
-                        Placements = host.TownPlacements,
+                        Placements = [.. data.Placements],
                         Levels = host.SaveLevels,
                     },
                     prepared,
@@ -787,7 +787,7 @@ sealed class GameSaves(GameHost host)
             throw new SceneTransitions.SceneLoadFailed($"Load failed: {read.Exception?.GetBaseException().Message ?? "cancelled"}");
         }
         var nextDifficulty = NewGameSettings.Read(read.Result.Camera);
-        var nextData = nextDifficulty.Apply(host.PopData!, Gameplay.Dismemberment);
+        var nextData = nextDifficulty.Apply(host.LevelEditorHost.ForNextWorld(host.PopData!, read.Result), Gameplay.Dismemberment);
         try
         {
             return new(BuildSystems(interactive, nextData, nextDifficulty), nextData, nextDifficulty);
@@ -803,7 +803,7 @@ sealed class GameSaves(GameHost host)
     /// A plain load's options: the data's looks, and the town placements and levels a town the save lacks takes a fresh state from.
     /// </summary>
     SaveLoadOptions DefaultLoadOptions(PopulationData data) =>
-        new() { Appearances = data.Appearances, Placements = host.TownPlacements, Levels = host.SaveLevels };
+        new() { Appearances = data.Appearances, Placements = [.. data.Placements], Levels = host.SaveLevels };
 
     /// <summary>
     /// The full path of the folder a load reads (<see cref="ReadingFolder"/>) for <see cref="World.Start"/>; null when none is known.
@@ -867,6 +867,7 @@ sealed class GameSaves(GameHost host)
         host.Modding.NoticeModChanges(read.Result);
         if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);
         host.LevelEditorHost.PendingLevelEdits = read.Result.LevelEdits;   // replayed once the host has met the new world (UpdateBuildings)
+        host.LevelEditorHost.PendingEditorFiles = read.Result.LevelEditorFiles;
         var world = host.LocalSession.World;
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);

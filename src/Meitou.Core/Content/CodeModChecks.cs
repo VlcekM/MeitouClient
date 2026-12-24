@@ -8,7 +8,7 @@ public static class CodeModApi
     /// <summary>
     /// The newest code-mod API this build implements; a manifest asking for a later one is refused.
     /// </summary>
-    public const int Newest = 10;
+    public const int Newest = 11;
     /// <summary>
     /// The oldest code-mod API this build still loads.
     /// </summary>
@@ -18,6 +18,11 @@ public static class CodeModApi
     /// The first API whose manifests may use <c>dependencies</c>, <c>loadAfter</c>, <c>incompatible</c> and <c>gameVersion</c>.
     /// </summary>
     public const int Dependencies = 2;
+
+    /// <summary>
+    /// The first API whose manifests may declare <c>serverOnly</c>.
+    /// </summary>
+    public const int ServerOnly = 11;
 }
 
 /// <summary>
@@ -110,7 +115,7 @@ public static class CodeModChecks
         ];
         var lines = own.OfType<string>().ToList();
         foreach (var dependency in manifest.DependsOn)
-            if (DependencyProblem(dependency, self, list, pass) is { } problem) lines.Add(problem);
+            if (DependencyProblem(manifest, dependency, self, list, pass) is { } problem) lines.Add(problem);
         return lines;
     }
 
@@ -129,6 +134,8 @@ public static class CodeModChecks
         var keys = manifest.Api2Keys().ToList();
         if (keys.Count > 0 && manifest.ApiVersion < CodeModApi.Dependencies)
             return $"uses {string.Join(", ", keys)}, which need apiVersion {CodeModApi.Dependencies}; it names {manifest.ApiVersion}";
+        if (manifest.ServerOnly && manifest.ApiVersion < CodeModApi.ServerOnly)
+            return $"uses serverOnly, which needs apiVersion {CodeModApi.ServerOnly}; it names {manifest.ApiVersion}";
         return null;
     }
 
@@ -173,14 +180,19 @@ public static class CodeModChecks
         pass.LoadedWithId(manifest.Id) is { } twin ? $"id '{manifest.Id}' is taken by mod {twin.Name}, which loads first" : null;
 
     /// <summary>
-    /// What is wrong with one dependency (docs/modding-dependencies.md "Rules"): a loaded one of a version out of range; else not installed, not
-    /// enabled, later in the list, or earlier but refused (its reason). An optional one that is absent, disabled or refused is left out, not a
-    /// problem.
+    /// What is wrong with one dependency (docs/modding-dependencies.md "Rules"): a loaded one of a version out of range, a non-server-only mod
+    /// requiring a server-only plugin, else not installed, not enabled, later in the list, or earlier but refused (its reason). An optional one that
+    /// is absent, disabled or refused is left out, not a problem.
     /// </summary>
-    static string? DependencyProblem(CodeModDependency dependency, int self, IReadOnlyList<CodeModEntry> list, CodeModPass pass)
+    static string? DependencyProblem(CodeModManifest manifest, CodeModDependency dependency, int self, IReadOnlyList<CodeModEntry> list,
+        CodeModPass pass)
     {
         if (pass.LoadedWithId(dependency.Id) is { } loaded)
+        {
+            if (!manifest.ServerOnly && !dependency.Optional && loaded.Manifest.ServerOnly)
+                return $"needs {loaded.Name} ('{dependency.Id}'), which is serverOnly (a client-synced mod cannot require a server-only plugin)";
             return VersionProblem(dependency, loaded.Name, loaded.Manifest.Version);
+        }
         int earlier = LastEnabledBefore(dependency.Id, self, list);
         int at = CodeModDependencies.IndexOf(dependency.Id, list);
         if (earlier < 0 && at > self && list[at].Enabled)

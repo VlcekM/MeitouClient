@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Save;
@@ -711,6 +712,56 @@ public sealed class InnRentals
 
         return new InnRentalView(site.Id, primary, name, primaryIsBed, isLinkedChest, primarySite.Owner, hasLease ? lease.Tenant : -1, shownRent,
             linkedChests, linkable, hoursToDue, endsIn, world.ReclaimNoticeHours, linkedBedName);
+    }
+
+    /// <summary>
+    /// Summary entry for one inn rental unit (active lease or unleased listing) published in <see cref="WorldSnapshot.FactionProperties"/>.
+    /// </summary>
+    /// <param name="View">The unit's rental view.</param>
+    /// <param name="Position">World position of the bed or chest.</param>
+    /// <param name="Record">BUILDING record id for icon lookup.</param>
+    /// <param name="TownName">Host outpost or nearest static town name.</param>
+    internal readonly record struct InnPropertyInfo(InnRentalView View, Vector3 Position, string Record, string TownName);
+
+    /// <summary>
+    /// Collects all active inn leases involving <paramref name="faction"/> (as landlord or tenant) and unleased listed units owned by
+    /// <paramref name="faction"/>.
+    /// </summary>
+    internal void CollectFor(World world, PopulationData? data, int faction, List<InnPropertyInfo> into)
+    {
+        if (data is null || faction < 0 || (_leases.Count == 0 && _rates.Count == 0)) return;
+
+        foreach (var (primary, lease) in _leases)
+        {
+            if (lease.Tenant != faction && lease.Landlord != faction) continue;
+
+            var site = world.Buildings.Find(primary);
+            int linked = CountLinkedChests(primary);
+            bool isBed = site is not null && IsBedSite(data.Db, site);
+            double endsIn = lease.EndsAt >= 0 ? Math.Max(0, lease.EndsAt - world.GameHours) : -1;
+            var view = new InnRentalView(primary, primary, lease.Name, isBed, IsLinkedChest: false, lease.Landlord, lease.Tenant, lease.Rent,
+                linked, [], lease.Due - world.GameHours, endsIn, world.ReclaimNoticeHours, LinkedBedName: null);
+            var pos = site?.Position ?? Vector3.Zero;
+            string record = site?.Record ?? "";
+            string town = site is not null
+                ? TownLookup.MemberTown(world, site)?.Name ?? HouseMarket.ResolveTownName(data, pos)
+                : "";
+            into.Add(new InnPropertyInfo(view, pos, record, town));
+        }
+
+        foreach (var (primary, rate) in _rates)
+        {
+            if (_leases.ContainsKey(primary) || world.Buildings.Find(primary) is not { } site || site.Owner != faction) continue;
+
+            bool isBed = IsBedSite(data.Db, site);
+            if (!isBed && !IsChestSite(data.Db, site)) continue;
+
+            int linked = CountLinkedChests(primary);
+            var view = new InnRentalView(primary, primary, UnitName(data.Db, site), isBed, IsLinkedChest: false, site.Owner, Tenant: -1, rate,
+                linked, [], HoursToDue: 0, EndsIn: -1, world.ReclaimNoticeHours, LinkedBedName: null);
+            string town = TownLookup.MemberTown(world, site)?.Name ?? HouseMarket.ResolveTownName(data, site.Position);
+            into.Add(new InnPropertyInfo(view, site.Position, site.Record, town));
+        }
     }
 
     /// <summary>

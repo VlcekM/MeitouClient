@@ -121,6 +121,12 @@ public sealed class HouseReclaims
     public bool IsPending(string building) => _pending.ContainsKey(building);
 
     /// <summary>
+    /// Game hours until a pending eminent domain reclaim of <paramref name="building"/> completes; null when none is pending.
+    /// </summary>
+    internal double? PendingHoursLeft(World world, string building) =>
+        _pending.TryGetValue(building, out var pending) ? Math.Max(0, pending.Due - world.GameHours) : null;
+
+    /// <summary>
     /// Notes a market sale of <paramref name="building"/> to <paramref name="buyer"/> at <paramref name="price"/>, the basis of its compensation.
     /// </summary>
     internal void Sold(PopulationData data, string building, int buyer, long price) => _deeds[building] = new Deed(IdOf(data, buyer), price);

@@ -1,0 +1,757 @@
+using System.Globalization;
+using System.Numerics;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Ui;
+using Meitou.Game.Building;
+using Meitou.Simulation;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Player;
+
+namespace Meitou.Game.Ui;
+
+/// <summary>
+/// The overview's Plots tab in the faithful UI, and the shared formatting/action helpers used by both <see cref="PlotsTab"/> and
+/// <see cref="Hud.OverviewPlotsTab"/> to inspect and manage owned outposts, town houses, outpost plots, house leases, and inn rentals from a
+/// distance (issue #3178).
+/// </summary>
+sealed class PlotsTab(PlayerInterface player)
+{
+    #region Tab & Constants
+
+    /// <summary>
+    /// The Plots tab's index in the overview's tabs: immediately after <see cref="MarketTab.Index"/>.
+    /// </summary>
+    internal const int Index = MarketTab.Index + 1;
+
+    /// <summary>
+    /// The tab's widget name in the overview layout.
+    /// </summary>
+    const string TabName = "PlotsTab";
+
+    /// <summary>
+    /// The left and right panels inside the faithful Plots tab.
+    /// </summary>
+    const string ListPanel = "PlotsListPanel", DetailPanel = "PlotsDetailPanel";
+
+    /// <summary>
+    /// Action prefixes for faithful Plots tab buttons.
+    /// </summary>
+    const string SelectPrefix = "plots:select:";
+    const string RenameAction = "plots:rename";
+    const string CycleAccessAction = "plots:access";
+    const string TogglePublicAction = "plots:public";
+    const string ShowAction = "plots:show";
+    const string MapAction = "plots:map";
+    const string SellAction = "plots:sell";
+    const string RentOutAction = "plots:rent-out";
+    const string UnlistAction = "plots:unlist";
+    const string EndLeaseAction = "plots:end-lease";
+
+    /// <summary>
+    /// Currently selected property key in the faithful UI.
+    /// </summary>
+    string _selectedKey = "";
+
+    /// <summary>
+    /// Visual tone for a property's status badge.
+    /// </summary>
+    internal enum StatusTone
+    {
+        /// <summary>
+        /// Calm neutral tone for ordinary owned properties.
+        /// </summary>
+        Neutral,
+
+        /// <summary>
+        /// Positive green tone for active healthy rentals or income leases.
+        /// </summary>
+        Good,
+
+        /// <summary>
+        /// Warm brass tone for market listings or notice states.
+        /// </summary>
+        Brass,
+
+        /// <summary>
+        /// Alert red tone for overdue rent, ending notices, or eminent domain reclaims.
+        /// </summary>
+        Bad,
+    }
+
+    /// <summary>
+    /// Binds the faithful Plots tab into the overview layout.
+    /// </summary>
+    internal void Bind(UiBindings b)
+    {
+        _ = b;
+        AddTab();
+    }
+
+    /// <summary>
+    /// Appends the Plots tab to <c>TabsMain</c> when missing.
+    /// </summary>
+    void AddTab()
+    {
+        var layout = player.FaithfulScreens.Layout("overview");
+        if (layout.Find(TabName) is not null || layout.Find("TabsMain") is null) return;
+
+        var tab = MyGuiTemplates.Expand(new MyGuiLayout(layout.Version, [TabItem()]), player.UiResources).Roots[0];
+
+        MyGuiWidget Put(MyGuiWidget w) => w.Name == "TabsMain"
+            ? w with { Children = [.. w.Children, tab] }
+            : w with { Children = [.. w.Children.Select(Put)] };
+
+        player.FaithfulScreens.Replace("overview", layout with { Roots = [.. layout.Roots.Select(Put)] });
+    }
+
+    /// <summary>
+    /// Builds the faithful tab widget with side-by-side property list and detail panels.
+    /// </summary>
+    static MyGuiWidget TabItem()
+    {
+        var properties = new Dictionary<string, string> { ["Caption"] = "PLOTS" };
+        var place = new UiRect(0, 0.0501433f, 1, 0.948424f);
+        return Widget("TabItem", TabName, "", "Stretch", place, properties, [Frame(ListPanel, 0), Frame(DetailPanel, 0.51f)]);
+    }
+
+    /// <summary>
+    /// Creates a half-width framed panel at <paramref name="x"/>.
+    /// </summary>
+    static MyGuiWidget Frame(string panel, float x)
+    {
+        var inner = Widget("Widget", panel, "PanelEmpty", "Stretch", new(0.02f, 0.0146789f, 0.95f, 0.965138f), new(), []);
+        return Widget("Widget", "", "Kenshi_GenericTextBoxSkin", "Stretch", new(x, 0.0120846f, 0.49f, 0.983384f), new(), [inner]);
+    }
+
+    /// <summary>
+    /// Helper creating a fractional MyGUI widget definition.
+    /// </summary>
+    static MyGuiWidget Widget(string type, string name, string skin, string align, UiRect position, Dictionary<string, string> properties,
+        IReadOnlyList<MyGuiWidget> children) =>
+        new(type, name, skin, "", align, position, true, properties, new Dictionary<string, string>(), children);
+
+    #endregion
+
+    #region Faithful Content & Actions
+
+    /// <summary>
+    /// Populates the faithful Plots tab panels when selected.
+    /// </summary>
+    internal void AddContent(List<UiControl> controls)
+    {
+        if (player.FaithfulScreens.GetTab("overview", "TabsMain") != Index) return;
+
+        var snapshot = player.Session.CurrentSnapshot;
+        var properties = snapshot.FactionProperties;
+        var selected = KeepSelected(properties);
+        float row = 26 * player.UiScale;
+
+        AddLines(controls, ListPanel, BuildListLines(properties, selected), row);
+        AddLines(controls, DetailPanel, BuildDetailLines(snapshot, selected), row);
+    }
+
+    /// <summary>
+    /// Handles a faithful UI click on a Plots tab button.
+    /// </summary>
+    internal bool Action(MyGuiEvent e)
+    {
+        if (e.Action.StartsWith(SelectPrefix, StringComparison.Ordinal))
+        {
+            _selectedKey = e.Action[SelectPrefix.Length..];
+            player.InterfaceSounds.Sound("General_Click");
+            return true;
+        }
+
+        var snapshot = player.Session.CurrentSnapshot;
+        if (FindByKey(snapshot.FactionProperties, _selectedKey) is not { } entry) return false;
+
+        switch (e.Action)
+        {
+            case RenameAction:
+                AskRename(player, entry);
+                return true;
+            case TogglePublicAction:
+                ToggleOutpostPublic(player, entry);
+                return true;
+            case CycleAccessAction:
+                CycleAccess(player, entry);
+                return true;
+            case ShowAction:
+                FocusCamera(player, entry);
+                return true;
+            case MapAction:
+                FocusMap(player, entry);
+                return true;
+            case SellAction:
+                AskSell(player, entry);
+                return true;
+            case RentOutAction:
+                AskRentOut(player, entry);
+                return true;
+            case UnlistAction:
+                Unlist(player, entry);
+                return true;
+            case EndLeaseAction:
+                ConfirmEndRent(player, entry);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Builds the list lines for the left faithful panel.
+    /// </summary>
+    List<PlayerInterface.HudLine> BuildListLines(IReadOnlyList<FactionPropertyEntry> properties,
+        FactionPropertyEntry? selected)
+    {
+        var summary = Summarize(properties);
+        var lines = new List<PlayerInterface.HudLine>
+        {
+            new("---" + Loc.Tr("Properties") + "---", "", PlayerInterface.GreyColour),
+            new(Loc.Tr("Owned"), summary.OwnedCount.ToString(CultureInfo.InvariantCulture)),
+            new(Loc.Tr("Rented"), summary.RentedCount.ToString(CultureInfo.InvariantCulture)),
+        };
+
+        if (summary.DailyRentOut > 0)
+        {
+            string rentCol = summary.OverdueCount > 0 ? PlayerInterface.BadBrightColour : PlayerInterface.MainColour;
+            lines.Add(new(Loc.Tr("Rent / day"), Loc.Tr("c.{1,num}/d", summary.DailyRentOut), PlayerInterface.MainColour, rentCol));
+        }
+
+        if (summary.DailyIncome > 0)
+            lines.Add(new(Loc.Tr("Income / day"), Loc.Tr("+c.{1,num}/d", summary.DailyIncome), PlayerInterface.MainColour, PlayerInterface.GoodColour));
+
+        if (properties.Count == 0)
+        {
+            lines.Add(new(Loc.Tr("No properties yet"), "", PlayerInterface.GreyColour));
+            lines.Add(new(Loc.Tr("Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."),
+                "", PlayerInterface.GreyColour));
+            return lines;
+        }
+
+        string selectedKey = selected is not null ? KeyOf(selected) : "";
+        for (int i = 0; i < properties.Count; i++)
+        {
+            var entry = properties[i];
+            var (status, tone) = StatusBadge(entry);
+            string colour = tone switch
+            {
+                StatusTone.Bad => PlayerInterface.BadBrightColour,
+                StatusTone.Good => PlayerInterface.GoodColour,
+                _ => PlayerInterface.MainColour,
+            };
+            string key = KeyOf(entry);
+            string label = entry.LocationName.Length > 0 && entry.Kind != FactionPropertyKind.Outpost
+                ? entry.Name + " · " + entry.LocationName
+                : entry.Name;
+            if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut && entry.OtherFaction >= 0)
+                label += " (" + (player.ShownFactionName(entry.OtherFaction) ?? "") + ")";
+
+            lines.Add(new(label, status, PlayerInterface.MainColour, colour, Action: SelectPrefix + key, ButtonWidth: 0.30f)
+            {
+                Switched = key == selectedKey,
+            });
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Builds the detail and remote action lines for the right faithful panel.
+    /// </summary>
+    List<PlayerInterface.HudLine> BuildDetailLines(WorldSnapshot snapshot, FactionPropertyEntry? entry)
+    {
+        var lines = new List<PlayerInterface.HudLine>
+        {
+            new("---" + Loc.Tr("Details") + "---", "", PlayerInterface.GreyColour),
+        };
+        if (entry is null)
+        {
+            lines.Add(new(Loc.Tr("Select a property to view details and manage it remotely."), "", PlayerInterface.GreyColour));
+            return lines;
+        }
+
+        var (status, tone) = StatusBadge(entry);
+        string statusCol = tone switch
+        {
+            StatusTone.Bad => PlayerInterface.BadBrightColour,
+            StatusTone.Good => PlayerInterface.GoodColour,
+            _ => PlayerInterface.MainColour,
+        };
+        lines.Add(new(entry.Name, status, PlayerInterface.MainColour, statusCol));
+        lines.Add(new(Loc.Tr("Type"), TypeLabel(entry.Kind)));
+        if (entry.LocationName.Length > 0) lines.Add(new(Loc.Tr("Location"), entry.LocationName));
+        if (HasPosition(entry)) lines.Add(new(Loc.Tr("Coordinates"), FormatCoords(entry.Position)));
+        lines.Add(new(Loc.Tr("Condition"), ConditionLabel(entry)));
+        if (entry.Kind == FactionPropertyKind.Outpost)
+        {
+            lines.Add(new(Loc.Tr("Tier {1}", entry.TownLevel),
+                Loc.Tr("{1,num}/{2,num}", (int)entry.PowerGenerated, (int)entry.PowerDemand)));
+        }
+
+        if (entry.SubCount > 0)
+        {
+            string subLabel = entry.Kind switch
+            {
+                FactionPropertyKind.Outpost => Loc.Tr("Sub-buildings"),
+                FactionPropertyKind.InnUnit => Loc.Tr("Linked chests"),
+                _ => Loc.Tr("Furniture"),
+            };
+            lines.Add(new(subLabel, entry.SubCount.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (entry.ReclaimHoursLeft >= 0)
+        {
+            int left = (int)Math.Ceiling(entry.ReclaimHoursLeft);
+            lines.Add(new(Loc.Tr("Reclaim notice"), Loc.Tr("Reclaimed in {1,num} h", left), PlayerInterface.MainColour, PlayerInterface.BadBrightColour));
+        }
+
+        if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut)
+        {
+            lines.Add(new("---" + Loc.Tr("Lease") + "---", "", PlayerInterface.GreyColour));
+            string otherLabel = entry.Role == FactionPropertyRole.Rented ? Loc.Tr("Rented from") : Loc.Tr("Rented to");
+            string otherName = player.ShownFactionName(entry.OtherFaction) ?? "";
+            lines.Add(new(otherLabel, otherName));
+            lines.Add(new(Loc.Tr("Daily rent"), Loc.Tr("c.{1,num} a day", entry.RentPerDay)));
+            lines.Add(new(Loc.Tr("Billing"), Loc.Tr("Auto-renews daily")));
+            AddLeaseTimingLine(lines, entry);
+        }
+        else if (entry.IsListed)
+        {
+            string kind = entry.ListedForRent ? Loc.Tr("For rent") : Loc.Tr("For sale");
+            string price = entry.ListedForRent ? Loc.Tr("c.{1,num} a day", entry.ListedPrice) : Loc.Tr("c.{1,num}", entry.ListedPrice);
+            lines.Add(new(Loc.Tr("Market listing"), kind + ": " + price));
+        }
+
+        lines.Add(new("---" + Loc.Tr("Actions") + "---", "", PlayerInterface.GreyColour));
+        if (entry.CanManageAccess)
+        {
+            if (entry.Kind == FactionPropertyKind.Outpost)
+            {
+                lines.Add(new(Loc.Tr("Open to public"), entry.Public ? Loc.Tr("Public") : Loc.Tr("Private"),
+                    Action: TogglePublicAction, ButtonWidth: 0.36f) { Switched = entry.Public });
+            }
+            else
+            {
+                lines.Add(new(Loc.Tr("Access"), BuildingSelection.AccessTierLabel(entry.EntryAccess),
+                    Action: CycleAccessAction, ButtonWidth: 0.36f));
+            }
+        }
+
+        if (entry.CanRename) lines.Add(new("", Loc.Tr("Rename"), Action: RenameAction, ButtonWidth: 0.45f));
+        if (HasPosition(entry) && player.Session.Camera.InRange(entry.Position))
+            lines.Add(new("", Loc.Tr("Show"), Action: ShowAction, ButtonWidth: 0.45f));
+        if (HasPosition(entry)) lines.Add(new("", Loc.Tr("Map"), Action: MapAction, ButtonWidth: 0.45f));
+
+        if (CanShowMarketActions(snapshot, entry))
+        {
+            if (entry.IsListed)
+            {
+                lines.Add(new(Loc.Tr("Market listing"), Loc.Tr("Unlist"), PlayerInterface.MainColour, PlayerInterface.BadBrightColour,
+                    Action: UnlistAction, ButtonWidth: 0.40f));
+            }
+            else
+            {
+                if (ClanSection.LeadsFaction(snapshot))
+                    lines.Add(new("", Loc.Tr("Sell"), Action: SellAction, ButtonWidth: 0.45f));
+                if (snapshot.Rules.Landlords)
+                    lines.Add(new("", Loc.Tr("Rent out"), Action: RentOutAction, ButtonWidth: 0.45f));
+            }
+        }
+
+        if (CanEndLease(entry))
+        {
+            string endLabel = entry.Role == FactionPropertyRole.Rented ? Loc.Tr("End renting") : Loc.Tr("End lease");
+            lines.Add(new(Loc.Tr("Lease:"), endLabel, PlayerInterface.MainColour, PlayerInterface.BadBrightColour,
+                Action: EndLeaseAction, ButtonWidth: 0.45f));
+        }
+        else if (entry.Role == FactionPropertyRole.RentedOut && entry.EndsIn >= 0)
+        {
+            int left = (int)Math.Ceiling(entry.EndsIn);
+            lines.Add(new(Loc.Tr("Ending in {1,num} h on your notice.", left), "", PlayerInterface.BadBrightColour));
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Appends the due / overdue / ending line for an active lease.
+    /// </summary>
+    static void AddLeaseTimingLine(List<PlayerInterface.HudLine> lines, FactionPropertyEntry entry)
+    {
+        if (entry.EndsIn >= 0)
+        {
+            int left = (int)Math.Ceiling(entry.EndsIn);
+            lines.Add(new(Loc.Tr("Ending in"), Loc.Tr("{1,num} h", left), PlayerInterface.MainColour, PlayerInterface.BadBrightColour));
+            return;
+        }
+
+        if (entry.HoursToDue <= 0)
+            lines.Add(new(Loc.Tr("Next rent due"), Loc.Tr("Overdue (grace period)"), PlayerInterface.MainColour, PlayerInterface.BadBrightColour));
+        else
+            lines.Add(new(Loc.Tr("Due in"), Loc.Tr("{1,num} h", (int)Math.Ceiling(entry.HoursToDue))));
+    }
+
+    /// <summary>
+    /// Keeps the selected property valid across snapshot updates, falling back to the first property.
+    /// </summary>
+    FactionPropertyEntry? KeepSelected(IReadOnlyList<FactionPropertyEntry> properties)
+    {
+        if (FindByKey(properties, _selectedKey) is { } found) return found;
+        if (properties.Count == 0)
+        {
+            _selectedKey = "";
+            return null;
+        }
+
+        _selectedKey = KeyOf(properties[0]);
+        return properties[0];
+    }
+
+    /// <summary>
+    /// Adds <paramref name="lines"/> onto panel <paramref name="panel"/>.
+    /// </summary>
+    void AddLines(List<UiControl> controls, string panel, List<PlayerInterface.HudLine> lines, float row)
+    {
+        if (controls.FirstOrDefault(c => c.Name == panel) is not { } host || host.Bounds.Width <= 0 || host.Bounds.Height <= 0) return;
+
+        player.AddLines(controls, panel, lines, row, player.StandardPixels, top: 0.03f * host.Bounds.Height);
+    }
+
+    #endregion
+
+    #region Shared Helpers & Remote Actions
+
+    /// <summary>
+    /// Summary counters displayed across the Plots tab header.
+    /// </summary>
+    internal readonly record struct Summary(int OwnedCount, int RentedCount, int RentedOutCount, long DailyRentOut, long DailyIncome,
+        int OverdueCount, int EndingCount);
+
+    /// <summary>
+    /// Computes aggregate counts and daily rent totals from <paramref name="properties"/>.
+    /// </summary>
+    internal static Summary Summarize(IReadOnlyList<FactionPropertyEntry> properties)
+    {
+        int owned = 0, rented = 0, rentedOut = 0, overdue = 0, ending = 0;
+        long rentOut = 0, income = 0;
+
+        for (int i = 0; i < properties.Count; i++)
+        {
+            var entry = properties[i];
+            switch (entry.Role)
+            {
+                case FactionPropertyRole.Rented:
+                    rented++;
+                    rentOut += entry.RentPerDay;
+                    if (entry.EndsIn >= 0) ending++;
+                    else if (entry.HoursToDue <= 0) overdue++;
+                    break;
+                case FactionPropertyRole.RentedOut:
+                    rentedOut++;
+                    income += entry.RentPerDay;
+                    if (entry.EndsIn >= 0) ending++;
+                    else if (entry.HoursToDue <= 0) overdue++;
+                    break;
+                default:
+                    owned++;
+                    break;
+            }
+        }
+
+        return new Summary(owned, rented, rentedOut, rentOut, income, overdue, ending);
+    }
+
+    /// <summary>
+    /// Stable selection key for a property entry.
+    /// </summary>
+    internal static string KeyOf(FactionPropertyEntry entry) =>
+        entry.Kind == FactionPropertyKind.Outpost
+            ? "outpost:" + entry.TownNumber.ToString(CultureInfo.InvariantCulture)
+            : "bld:" + entry.Id;
+
+    /// <summary>
+    /// Finds an entry in <paramref name="properties"/> matching <paramref name="key"/>.
+    /// </summary>
+    internal static FactionPropertyEntry? FindByKey(IReadOnlyList<FactionPropertyEntry> properties, string key)
+    {
+        if (key.Length == 0) return null;
+
+        for (int i = 0; i < properties.Count; i++)
+        {
+            if (KeyOf(properties[i]) == key) return properties[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="entry"/> matches the active filter mode (0 = All, 1 = Owned, 2 = Rented, 3 = Rented out) and search text.
+    /// </summary>
+    internal static bool MatchesFilter(FactionPropertyEntry entry, int filterMode, string needle, string otherFactionName)
+    {
+        if (filterMode == 1 && entry.Role != FactionPropertyRole.Owned) return false;
+        if (filterMode == 2 && entry.Role != FactionPropertyRole.Rented) return false;
+        if (filterMode == 3 && entry.Role != FactionPropertyRole.RentedOut) return false;
+
+        if (needle.Length == 0) return true;
+
+        return entry.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || entry.TypeName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || entry.LocationName.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || otherFactionName.Contains(needle, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Localized short type label for a property kind.
+    /// </summary>
+    internal static string ShortTypeLabel(FactionPropertyKind kind) => kind switch
+    {
+        FactionPropertyKind.Outpost => Loc.Tr("Outpost"),
+        FactionPropertyKind.OutpostPlot => Loc.Tr("Plot"),
+        FactionPropertyKind.InnUnit => Loc.Tr("Inn"),
+        _ => Loc.Tr("House"),
+    };
+
+    /// <summary>
+    /// Localized full type label for a property kind.
+    /// </summary>
+    internal static string TypeLabel(FactionPropertyKind kind) => kind switch
+    {
+        FactionPropertyKind.Outpost => Loc.Tr("Outpost"),
+        FactionPropertyKind.OutpostPlot => Loc.Tr("Outpost plot"),
+        FactionPropertyKind.InnUnit => Loc.Tr("Inn unit"),
+        _ => Loc.Tr("Town house"),
+    };
+
+    /// <summary>
+    /// Localized status badge label and visual tone for <paramref name="entry"/>.
+    /// </summary>
+    internal static (string Label, StatusTone Tone) StatusBadge(FactionPropertyEntry entry)
+    {
+        if (entry.ReclaimHoursLeft >= 0) return (Loc.Tr("Reclaiming"), StatusTone.Bad);
+        if (entry.EndsIn >= 0) return (Loc.Tr("Ending"), StatusTone.Bad);
+        if (entry.Role is FactionPropertyRole.Rented or FactionPropertyRole.RentedOut && entry.HoursToDue <= 0)
+            return (Loc.Tr("Overdue"), StatusTone.Bad);
+        if (entry.Role == FactionPropertyRole.Rented) return (Loc.Tr("Rented"), StatusTone.Brass);
+        if (entry.Role == FactionPropertyRole.RentedOut) return (Loc.Tr("Rented out"), StatusTone.Good);
+        if (entry.IsListed) return (Loc.Tr("Listed"), StatusTone.Brass);
+        return (Loc.Tr("Owned"), StatusTone.Neutral);
+    }
+
+    /// <summary>
+    /// Localized condition text for <paramref name="entry"/>.
+    /// </summary>
+    internal static string ConditionLabel(FactionPropertyEntry entry) =>
+        entry.Destroyed ? Loc.Tr("Ruined")
+        : entry.Complete ? Loc.Tr("Complete")
+        : Loc.Tr("Under construction");
+
+    /// <summary>
+    /// Formats a property's ground coordinates.
+    /// </summary>
+    internal static string FormatCoords(Vector3 pos) =>
+        string.Format(CultureInfo.InvariantCulture, "X {0}, Z {1}", (int)MathF.Round(pos.X), (int)MathF.Round(pos.Z));
+
+    /// <summary>
+    /// Whether <paramref name="entry"/> has a usable world position.
+    /// </summary>
+    internal static bool HasPosition(FactionPropertyEntry entry) => entry.Position != Vector3.Zero;
+
+    /// <summary>
+    /// Whether the viewer can press End renting / End lease on <paramref name="entry"/>.
+    /// </summary>
+    internal static bool CanEndLease(FactionPropertyEntry entry) =>
+        entry.Role == FactionPropertyRole.Rented || (entry.Role == FactionPropertyRole.RentedOut && entry.EndsIn < 0);
+
+    /// <summary>
+    /// Whether remote market listing buttons (Sell, Rent out, Unlist) apply to <paramref name="entry"/>.
+    /// </summary>
+    internal static bool CanShowMarketActions(WorldSnapshot snapshot, FactionPropertyEntry entry) =>
+        entry.CanListOnMarket && entry.Role == FactionPropertyRole.Owned && ClanTab.Available(snapshot)
+        && (entry.IsListed || ClanSection.LeadsFaction(snapshot) || snapshot.Rules.Landlords);
+
+    /// <summary>
+    /// Whether outpost ally-building controls apply to <paramref name="entry"/>.
+    /// </summary>
+    internal static bool ShowOutpostAllyBuild(PlayerInterface player, WorldSnapshot snapshot, FactionPropertyEntry entry) =>
+        entry.Kind == FactionPropertyKind.Outpost && player.Chat.OnServer && snapshot.Viewer.Mode == PlayerMode.FreeClans;
+
+    /// <summary>
+    /// Whether outpost market-visibility controls apply to <paramref name="entry"/>.
+    /// </summary>
+    internal static bool ShowOutpostTradeVis(PlayerInterface player, WorldSnapshot snapshot, FactionPropertyEntry entry) =>
+        entry.Kind == FactionPropertyKind.Outpost && player.Chat.OnServer && !snapshot.Viewer.NoPlayerShops;
+
+    /// <summary>
+    /// Opens the remote rename dialog for an outpost or building/plot.
+    /// </summary>
+    internal static void AskRename(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!entry.CanRename) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        if (entry.Kind == FactionPropertyKind.Outpost)
+        {
+            player.PromptText(Loc.Tr("Rename outpost"), Loc.Tr("Enter a new name for this outpost."), Loc.Tr("Outpost name"),
+                entry.Name, 64, name =>
+                {
+                    if (name.Trim().Length > 0)
+                        player.Say(new RenameTown(entry.TownNumber, name) { Tick = player.Session.CommandTick });
+                }, Loc.Tr("Rename"), Loc.Tr("Cancel"));
+            return;
+        }
+
+        player.RenameBuildingDialog.Ask(entry.Id, entry.Name);
+    }
+
+    /// <summary>
+    /// Updates an outpost's Open to public flag remotely.
+    /// </summary>
+    internal static void ToggleOutpostPublic(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (entry.Kind != FactionPropertyKind.Outpost || !entry.CanManageAccess) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new SetTownPublic(entry.TownNumber, !entry.Public) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Updates a house or plot's four-tier entry access remotely.
+    /// </summary>
+    internal static void SetAccess(PlayerInterface player, FactionPropertyEntry entry, AccessTier tier)
+    {
+        if (entry.Kind == FactionPropertyKind.Outpost || !entry.CanManageAccess) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new SetSiteAccessTier(entry.Id, AccessTarget.Entry, tier) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Cycles a house or plot's four-tier entry access (used by the faithful UI button).
+    /// </summary>
+    static void CycleAccess(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        var next = entry.EntryAccess switch
+        {
+            AccessTier.Private => AccessTier.Ally,
+            AccessTier.Ally => AccessTier.Coalition,
+            AccessTier.Coalition => AccessTier.Public,
+            _ => AccessTier.Private,
+        };
+        SetAccess(player, entry, next);
+    }
+
+    /// <summary>
+    /// Updates an outpost's multiplayer market visibility remotely.
+    /// </summary>
+    internal static void SetTradeVisibility(PlayerInterface player, FactionPropertyEntry entry, OutpostTradeVisibility visibility)
+    {
+        if (entry.Kind != FactionPropertyKind.Outpost) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new SetTownTradeVisibility(entry.TownNumber, visibility) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Updates an outpost's multiplayer ally building permission remotely.
+    /// </summary>
+    internal static void SetAllyBuildAccess(PlayerInterface player, FactionPropertyEntry entry, OutpostBuildAccess access)
+    {
+        if (entry.Kind != FactionPropertyKind.Outpost) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new SetTownAllyBuildAccess(entry.TownNumber, access) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Opens the house-market sell prompt for <paramref name="entry"/>.
+    /// </summary>
+    internal static void AskSell(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!entry.CanListOnMarket || entry.IsListed) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        PropertyGifts.AskSell(player, entry.Id);
+    }
+
+    /// <summary>
+    /// Opens the house-market rent-out prompt for <paramref name="entry"/>.
+    /// </summary>
+    internal static void AskRentOut(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!entry.CanListOnMarket || entry.IsListed) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        PropertyGifts.AskRentOut(player, entry.Id);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="entry"/> from the global house market.
+    /// </summary>
+    internal static void Unlist(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!entry.IsListed || entry.Kind == FactionPropertyKind.InnUnit) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        PropertyGifts.UnlistHouse(player, entry.Id);
+    }
+
+    /// <summary>
+    /// Closes the Overview window and flies the camera to <paramref name="entry"/> when in camera range (selecting the building when it is a
+    /// house/plot/unit).
+    /// </summary>
+    internal static void FocusCamera(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!HasPosition(entry) || !player.Session.Camera.InRange(entry.Position)) return;
+
+        player.FaithfulScreens.Close("overview");
+        if (entry.Kind != FactionPropertyKind.Outpost && player.BuildingSelection.SelectHouse(entry.Id, entry.Position) is { } pos)
+        {
+            player.FocusPosition(pos);
+            return;
+        }
+
+        player.FocusPosition(entry.Position);
+    }
+
+    /// <summary>
+    /// Switches to the World Map tab and centers the map on <paramref name="entry"/>.
+    /// </summary>
+    internal static void FocusMap(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!HasPosition(entry)) return;
+
+        player.WorldMap.FocusWorldPosition(entry.Position);
+    }
+
+    /// <summary>
+    /// Opens a confirmation dialog to end renting (tenant) or give notice to leave (landlord), then sends <see cref="EndLeaseCommand"/> or
+    /// <see cref="EndInnLeaseCommand"/> remotely.
+    /// </summary>
+    internal static void ConfirmEndRent(PlayerInterface player, FactionPropertyEntry entry)
+    {
+        if (!CanEndLease(entry)) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        bool isTenant = entry.Role == FactionPropertyRole.Rented;
+        bool isInn = entry.Kind == FactionPropertyKind.InnUnit;
+        string body = isInn
+            ? isTenant
+                ? Loc.Tr("End the inn lease of {1} now? Rent already paid is not refunded, and items left behind revert to the owner.", entry.Name)
+                : Loc.Tr("Give the tenant of {1} notice to leave?", entry.Name)
+            : isTenant
+                ? Loc.Tr("End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded.", entry.Name)
+                : Loc.Tr("Give the tenant of {1} notice to leave?", entry.Name);
+        string yes = isTenant ? Loc.Tr("End renting") : Loc.Tr("End lease");
+
+        player.Confirm(entry.Name, body, () =>
+        {
+            if (isInn) player.Say(new EndInnLeaseCommand(entry.Id) { Tick = player.Session.CommandTick });
+            else player.Say(new EndLeaseCommand(entry.Id) { Tick = player.Session.CommandTick });
+        }, yes: yes, cancel: Loc.Tr("Cancel"));
+    }
+
+    #endregion
+}

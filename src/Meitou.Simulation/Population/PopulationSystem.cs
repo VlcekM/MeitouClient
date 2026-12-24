@@ -50,7 +50,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Each site's resident state, by site index.
     /// </summary>
-    readonly SiteState[] _states;
+    SiteState[] _states;
 
     /// <summary>
     /// The zones the towns are centred in (a town is made when its zone is active).
@@ -234,6 +234,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         /// residents are made at its next load whatever gates the load's own choice.
         /// </summary>
         public bool SwitchedAway;
+        /// <summary>
+        /// The tick from which a nest waits for the navmesh its layout looks at (<see cref="WaitedForLayout"/>; -1: not waiting).
+        /// </summary>
+        public long LayoutWaitFrom = -1;
+        /// <summary>
+        /// The tick of the last look at which it still waited.
+        /// </summary>
+        public long LayoutWaitSeen;
         /// <summary>
         /// In-progress multi-tick commit state when town registration and squad spawning are amortized outside the loading screen.
         /// </summary>
@@ -445,12 +453,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (c is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
+            else if (c is DebugResetPopulation) _resetAsked = true;
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
             else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
             else if (c is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
-            else if (c is Player.AddMapPinCommand or Player.RemoveMapPinCommand or Player.UpdateMapPinCommand) world.Players.Pins.Apply(world, c);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
             else if (Construction.HouseMarket.Is(c)) world.HouseMarket.Apply(world, _data, c);
             else if (c is Construction.EndLeaseCommand endLease) world.Players.Leases.Apply(world, _data, endLease);
@@ -642,6 +650,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         if (_buildModeClosed) RecalculateLevelAtFocus(world);
         _buildModeClosed = false;
+
+        if (_resetAsked) ResetPopulation(world);
+        _resetAsked = false;
 
         MeetFactions(world);
         TopUpNest(world);
@@ -1193,6 +1204,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _anchors.Clear();
         if (world.Player.Exists) GatherPlayers(world);
 
+        _layoutZones.Clear();
         var camera = CameraToLoad(world);
         if (_players.Count == 0 && camera is null) return;
 
@@ -1388,6 +1400,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             return;   // retried at the next look
         }
 
+        if (site.Town.SpawnInTownCentre && !LayoutZonesReady(site.Town, new Vector2(site.Position.X, site.Position.Z))
+                && !WaitedForLayout(world, state))
+            return;
+
         state.Status = SiteStatus.Loading;
         state.LoadId++;
         long loadId = state.LoadId;
@@ -1542,6 +1558,69 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (!gate(zone)) return false;
 
         return true;
+    }
+
+    /// <summary>
+    /// Zones a nest waits for whose navmesh is not ready (<see cref="LayoutZonesReady"/>), as of the last look. The host loads their navmesh; they
+    /// are not active, so nothing else is made in them.
+    /// </summary>
+    public IReadOnlyCollection<ZoneCoordinate> LayoutZones => _layoutZones;
+
+    /// <summary>
+    /// The set behind <see cref="LayoutZones"/>, filled anew at each look.
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _layoutZones = [];
+
+    /// <summary>
+    /// Whether the navmesh is ready in every zone the layout of <paramref name="nest"/> at <paramref name="at"/> looks at
+    /// (<see cref="NestFurniture.NavZones"/>). Engine choice: the original waits for the nest's own zone only. Here a nest beside a border would be
+    /// laid out differently by which of its neighbours happen to be loaded, and its pieces are numbered in order, so a save's cage could name
+    /// another piece after a load. The wait has an end (<see cref="WaitedForLayout"/>).
+    /// </summary>
+    bool LayoutZonesReady(TownData nest, Vector2 at)
+    {
+        bool ready = true;
+        foreach (var zone in NestFurniture.NavZones(nest, at)) ready &= NavmeshReady(zone);
+
+        return ready;
+    }
+
+    /// <summary>
+    /// How long (game seconds) a nest whose own zone is ready waits for its neighbours' navmesh (engine choice). Zones are built one at a time, those
+    /// with the player's characters in them first, so with squads all over the map and no cached meshes a neighbour can take many minutes; the
+    /// nest is then laid out on what is there, as the original does.
+    /// </summary>
+    const double LayoutWaitSeconds = 60;
+
+    /// <summary>
+    /// A nest not looked at for this long (game seconds) starts its wait again: its zone was left meanwhile.
+    /// </summary>
+    const double LayoutWaitGap = 10;
+
+    /// <summary>
+    /// Whether a nest whose layout zones are not ready has waited for them long enough (<see cref="LayoutWaitSeconds"/>); called at each look at
+    /// which they are not.
+    /// </summary>
+    static bool WaitedForLayout(World world, SiteState state)
+    {
+        long now = world.Tick;
+        if (state.LayoutWaitFrom < 0 || (now - state.LayoutWaitSeen) * world.TickSeconds > LayoutWaitGap) state.LayoutWaitFrom = now;
+        state.LayoutWaitSeen = now;
+        if ((now - state.LayoutWaitFrom) * world.TickSeconds < LayoutWaitSeconds) return false;
+
+        state.LayoutWaitFrom = -1;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a zone's navmesh is ready (<see cref="ZoneGate"/>); a missing one is added to <see cref="LayoutZones"/>.
+    /// </summary>
+    bool NavmeshReady(ZoneCoordinate zone)
+    {
+        if (ZoneGate is not { } gate || !zone.IsInsideGrid || gate(zone)) return true;
+
+        _layoutZones.Add(zone);
+        return false;
     }
 
     /// <summary>
@@ -1764,6 +1843,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _data.SetReplacement(site.Index, version);
         _overrides.Changed(site.Index);
         Retag(kept, TownIdOf(site));
+
+        // A place made with nobody living there (a ruin) has no one to keep: the new version makes its own residents, as in one never made.
+        if (kept.Count == 0 && PoolsOf(site.Index) is { Started: true, Residents.Desired: 0 } pools)
+            (pools.Started, pools.Ded) = (false, false);
 
         var state = _states[site.Index];
         if (state.Repopulate)
@@ -2083,7 +2166,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Shop = squad.Shop,
         HomeFilled = squad.HomeFilled,
         Package = squad.Ai?.Current?.Id,
-        Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
+        Ai = Saving.AiSave.OfSquad(squad),
     };
 
     /// <summary>
@@ -2287,7 +2370,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // After residents are spawned, so loose-item slots claiming saved items see the building's resident squad.
         world.ItemSlots.RegisterSite(world, _data, town.Site);
 
-        if (town.Squads.Count > 0) MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
+        // A town whose homes' templates all made nothing (a ruin, a lost library) is made too, as the original's whose residents' platoons are
+        // empty: its homes are stocked this once, not at every load of the place.
+        if (town.Squads.Count > 0 || town.Homes.Count > 0)
+            MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
         int housed = town.Squads.Count(s => s.Home is not null);
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);   // nobody reads it in a headless world
         _townLog.Add($"{site.Town.Name}: {town.Squads.Count} squad(s), {town.Squads.Sum(s => s.Members.Count)} characters; {housed} at home in " +
@@ -2326,7 +2412,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
             // The member reached when the cages run out is destroyed at once; it is never made here, since the inputs phase that spawns a town may
             // not remove a character.
-            var prisoners = SpawnSquad(world, built, site, radius, unmade: cages.Count);
+            var prisoners = SpawnSquad(world, built, site, radius, unmade: cages.Count, spawnKind: CharacterSpawnKind.Captive);
             CagePrisoners(world, prisoners, cages, homeKey, ref picks);
 
             if (prisoners.Members.Count > 0) state.Squads.Add(prisoners.Id);
@@ -2499,7 +2585,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             {
                 Grounded = owner.Grounded,
             };
-            var slaves = SpawnSquad(world, slaveBuilt, site, radius, platoonId: platoonId, pinned: pinned, wild: wild);
+            var slaves = SpawnSquad(world, slaveBuilt, site, radius, platoonId: platoonId, pinned: pinned, wild: wild,
+                spawnKind: CharacterSpawnKind.Captive);
             slaves.SlaveCreated = true;
             onCreated(slaves, plan);
             foreach (var id in slaves.Members)
@@ -2544,15 +2631,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// (<c>FUN_1405067e0</c>'s only callers are the unload and spawn-mode-3 releases).
     /// </summary>
     Squad SpawnSquad(World world, BuiltSquad built, TownSite? site, float radius, bool player = false, int platoonId = -1, bool idle = false,
-        float yaw = 0, bool pinned = false, HashSet<int>? gated = null, bool wild = false, int unmade = -1)
+        float yaw = 0, bool pinned = false, HashSet<int>? gated = null, bool wild = false, int unmade = -1,
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false)
     {
         var table = world.Characters;
         var squad = NewSquad(world, built, site, radius, platoonId, pinned, wild);
-        if (built.Home is { } residence0)
-        {
-            world.Fixtures.NoteMade(residence0.Key, built.Plan.Template);
-            world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
-        }
+
+        // A squad made or remade is only assigned to its home (FUN_140553210): the designation was the housing's (Spawn), so a bar's patrons made
+        // again leave it a bar.
+        if (built.Home is { } residence0) world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
 
         var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;
@@ -2570,9 +2657,36 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         squad.SpawnSize = squad.Members.Count;
         if (squad.Leader.IsNone) squad.Leader = SquadRegistry.Successor(squad.Members, table);
         world.Squads.Add(squad);
+        if (world.SpawnObservers.Active)
+        {
+            foreach (var id in squad.Members) NotifyCharacterSpawned(world, id, squad, spawnKind, isRespawn);
+        }
+
         if (SpawnTrace is { } trace && !player && !idle) TraceSpawn(world, trace, squad, built, site, builtMembers, leaderPlan);
 
         return squad;
+    }
+
+    /// <summary>
+    /// Notifies registered <see cref="ICharacterSpawnObserver"/> hooks that <paramref name="id"/> finished fresh spawn assembly in
+    /// <paramref name="squad"/>. A unique character whose record has already been returned by <see cref="BossRespawn"/> is always reported as
+    /// <see cref="CharacterSpawnKind.BossRespawn"/> with <see cref="CharacterSpawned.IsRespawn"/> true and its persisted respawn count.
+    /// </summary>
+    void NotifyCharacterSpawned(World world, CharacterId id, Squad squad, CharacterSpawnKind kind, bool isRespawn)
+    {
+        if (!world.SpawnObservers.Active) return;
+        if (!world.Characters.TryResolveNext(id, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
+
+        bool isUnique = UniqueCharacters.IsUnique(_data.Db.Find(cold.RecordId));
+        int respawnCount = isUnique ? world.Uniques.RespawnCount(cold.RecordId) : 0;
+        if (isUnique && respawnCount > 0)
+        {
+            kind = CharacterSpawnKind.BossRespawn;
+            isRespawn = true;
+        }
+
+        world.SpawnObservers.Notify(world, new CharacterSpawned(
+            id, cold.RecordId, squad.TemplateId, squad.Id, cold.Faction, squad.Town, kind, isUnique, isRespawn, respawnCount));
     }
 
     /// <summary>

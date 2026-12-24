@@ -99,7 +99,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// <summary>
     /// What a finder found: the target as the plan holds it, the cage or farm it is in or at, the ground item, and the town.
     /// </summary>
-    readonly record struct Found(PlanTarget Target, string Place, int Item, int Site);
+    readonly record struct Found(PlanTarget Target, string Place, int Item, CampaignTown Town);
 
     /// <summary>
     /// A member's last look for one goal: who looked, the desire the look read and what the finder found.
@@ -192,7 +192,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             _mouthfuls = null;
         }
 
-        foreach (var picks in _picks) Prune(table, picks);
+        foreach (var picks in _picks) GoalPicks.Prune(table, picks, static p => p.Id);
     }
 
     /// <summary>
@@ -306,7 +306,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     {
         var type = Types[k];
         var id = world.Characters.IdOf(s);
-        float desire = DesireOf(world, s, cold, squad, board, type, out int site);
+        float desire = DesireOf(world, s, cold, squad, board, type, out var town);
         if (!(desire > 0) || type == TaskType.PlayBecauseIHaveALimbInMouth)
         {
             _picks[k].Remove(s);
@@ -314,8 +314,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         }
 
         var found = captives.JobOf(id, type) is { } job
-            ? new Found(job.Target, job.Cage, job.Item, job.Site)
-            : FindFor(world, s, cold, squad, board, type, site);
+            ? new Found(job.Target, job.Cage, job.Item, job.Town)
+            : FindFor(world, s, cold, squad, board, type, town);
         if (found is { } f)
         {
             _picks[k][s] = new Pick(id, desire, f);
@@ -324,20 +324,6 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
 
         _picks[k].Remove(s);
         return false;
-    }
-
-    /// <summary>
-    /// Drops the picks of slots that no longer hold the character that looked.
-    /// </summary>
-    static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
-    {
-        if (picks.Count == 0) return;
-
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
     }
 
     /// <summary>
@@ -370,7 +356,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
                 hasher.Add(pick.Found.Target.Position);
                 hasher.Add(Rng.StableHash(pick.Found.Place));
                 hasher.Add(pick.Found.Item);
-                hasher.Add(pick.Found.Site);
+                hasher.Add(pick.Found.Town.Site);
+                if (pick.Found.Town is { Site: < 0, IsNone: false } town) hasher.Add(CaptiveSystem.TimerKey(town));
             }
         }
     }
@@ -380,19 +367,19 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     #region Desires
 
     /// <summary>
-    /// The goal's own desire as the look reads it (serial: the kill rate's timer, the slave lists), and the town it read (-1: none).
+    /// The goal's own desire as the look reads it (serial: the kill rate's timer, the slave lists), and the town it read.
     /// </summary>
-    float DesireOf(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, out int site)
+    float DesireOf(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, out CampaignTown town)
     {
-        site = -1;
+        town = CampaignTown.None;
         switch (type)
         {
             case TaskType.KillARandomCageOccupant or TaskType.EatARandomCageOccupantMeasuredRate:
                 // AI slot 20 (FUN_14032e9b0): the town's timer is read (and made) before any cage test.
-                site = captives.FateTown(world, s, board);
-                return site >= 0 && captives.KillDue(world, site, cold) ? 1 : 0;
+                town = captives.FateTown(world, s, board);
+                return !town.IsNone && captives.KillDue(world, town, s) ? 1 : 0;
             case TaskType.EatARandomCageOccupant:
-                site = captives.FateTown(world, s, board);
+                town = captives.FateTown(world, s, board);
                 return 1;
             case TaskType.ChaseAllyDogsWithMouthLimbs:
                 return CaptiveSystem.ChaseDesire(world, cold);
@@ -525,10 +512,10 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// <summary>
     /// The finder of <paramref name="type"/> for the member (serial; null: nothing found). 192 has none: its pick only names the shipping town.
     /// </summary>
-    Found? FindFor(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, int site) => type switch
+    Found? FindFor(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, CampaignTown town) => type switch
     {
         TaskType.KillARandomCageOccupant or TaskType.EatARandomCageOccupantMeasuredRate or TaskType.EatARandomCageOccupant =>
-            FateCage(world, s, cold, board, site),
+            FateCage(world, s, cold, board, town),
         TaskType.EatARandomDeadBody or TaskType.EatARandomKoBody =>
             OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody, Bodies(world))),
         TaskType.FindCropsToEat => Farm(world, s, cold, board),
@@ -543,9 +530,10 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.GatherSlavesFromCages or TaskType.GatherSlavesFromCagesIfFemaleOrBeast or TaskType.GatherSlavesFromCagesIfItsAnExportTown =>
             ToGather(world, s, cold, type),
         TaskType.WorkTheSlaves => SlaveToShout(world, s, squad),
-        TaskType.GoToSomewhereForDeliveringSlaves => board.MissionTown >= 0 ? new Found(default, "", -1, board.MissionTown) : null,
+        TaskType.GoToSomewhereForDeliveringSlaves => board.MissionTown >= 0
+            ? new Found(default, "", -1, CampaignTown.OfSite(board.MissionTown)) : null,
         TaskType.GiveAllMySlavesTo or TaskType.GiveAllMySlavesToIfItsAnImportTown =>
-            captives.ReceiverHere(world, s, cold, out int town) is { } receiver ? Character(world, receiver, town) : null,
+            captives.ReceiverHere(world, s, cold, out int here) is { } receiver ? Character(world, receiver, here) : null,
         TaskType.SlaveGetInMyMastersCage => captives.OwnCage(world, s, cold) is { } cage ? OfCage(cage) : null,
         TaskType.LiberateAllThePrisoners => captives.LiberateTarget(world, s, cold) is { } freed ? Occupant(freed) : null,
         _ => null,
@@ -566,13 +554,13 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// The finder of 135, 139 and 282 (<see cref="CaptiveSystem.FateTarget"/>, its memory written here): the cage's occupant, at the cage. A fresh
     /// choice has the occupant say event 10 MARKED_FOR_DEATH to the one who picked it (<c>FUN_1408d0d90</c>), as the finder runs.
     /// </summary>
-    Found? FateCage(World world, int s, CharacterCold cold, Blackboard board, int site)
+    Found? FateCage(World world, int s, CharacterCold cold, Blackboard board, CampaignTown town)
     {
         if (captives.FateTarget(world, s, cold, board.OwnHome?.Key, out bool fresh) is not { } cage) return null;
 
         var picker = world.Characters.IdOf(s);
         if (fresh) world.Defer(new Dialogue.DialogueEvent(cage.Occupant, picker, CaptiveSystem.MarkedForDeath) { Tick = world.Tick + 1 });
-        return new Found(PlanTarget.OfCharacter(cage.Occupant, cage.Position), cage.Id, -1, site);
+        return new Found(PlanTarget.OfCharacter(cage.Occupant, cage.Position), cage.Id, -1, town);
     }
 
     /// <summary>
@@ -580,7 +568,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// </summary>
     Found? Farm(World world, int s, CharacterCold cold, Blackboard board) =>
         captives.CropsToEat(world, s, cold, board) is { } farm && world.Buildings.Find(farm) is { } site
-            ? new Found(PlanTarget.OfPlace(site.Position), farm, -1, -1)
+            ? new Found(PlanTarget.OfPlace(site.Position), farm, -1, CampaignTown.None)
             : null;
 
     /// <summary>
@@ -632,28 +620,32 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// The character at <paramref name="slot"/> where it stands (-1: none).
     /// </summary>
     static Found? OfCharacter(World world, int slot) =>
-        slot < 0 ? null : new Found(PlanTarget.OfCharacter(world.Characters.IdOf(slot), world.Characters.Next[slot].Position), "", -1, -1);
+        slot < 0 ? null
+            : new Found(PlanTarget.OfCharacter(world.Characters.IdOf(slot), world.Characters.Next[slot].Position), "", -1, CampaignTown.None);
 
     /// <summary>
     /// <paramref name="who"/> where it stands, in the town <paramref name="site"/>.
     /// </summary>
     static Found? Character(World world, CharacterId who, int site) =>
-        world.Characters.TryResolveNext(who, out int at) ? new Found(PlanTarget.OfCharacter(who, world.Characters.Next[at].Position), "", -1, site) : null;
+        world.Characters.TryResolveNext(who, out int at)
+            ? new Found(PlanTarget.OfCharacter(who, world.Characters.Next[at].Position), "", -1, CampaignTown.OfSite(site)) : null;
 
     /// <summary>
     /// A cage's occupant, at the cage.
     /// </summary>
-    static Found Occupant(Fixture cage) => new(PlanTarget.OfCharacter(cage.Occupant, cage.Position), cage.Id, -1, cage.Site);
+    static Found Occupant(Fixture cage) =>
+        new(PlanTarget.OfCharacter(cage.Occupant, cage.Position), cage.Id, -1, CampaignTown.OfSite(cage.Site));
 
     /// <summary>
     /// A ground item where it lies.
     /// </summary>
-    static Found OfItem(Items.GroundItem item) => new(PlanTarget.OfPlace(item.Position), "", item.Id, -1);
+    static Found OfItem(Items.GroundItem item) => new(PlanTarget.OfPlace(item.Position), "", item.Id, CampaignTown.None);
 
     /// <summary>
     /// A cage itself.
     /// </summary>
-    static Found OfCage(Fixture cage) => new(PlanTarget.OfFixture(cage.Id, cage.Position), cage.Id, -1, cage.Site);
+    static Found OfCage(Fixture cage) =>
+        new(PlanTarget.OfFixture(cage.Id, cage.Position), cage.Id, -1, CampaignTown.OfSite(cage.Site));
 
     /// <summary>
     /// The target the finder gives the asker: its job's while the goal holds it (the original keeps the current goal's finder hand), else its pick;
@@ -865,7 +857,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.FogmanWorshipVictim => CageOnlyJob(world, ask, cold, target, CaptiveJobKind.Worship),
         TaskType.AnimalFetchALimb => FetchJob(world, ask, cold, target),
         TaskType.EatFoodOnGround => target.Character is null ? FetchJob(world, ask, cold, target) : LootFoodJob(world, ask, cold, target),
-        TaskType.PlayBecauseIHaveALimbInMouth => cold.Mouth is null ? null : New(ask, cold, CaptiveJobKind.DogPlay, CharacterId.None, "", -1, target),
+        TaskType.PlayBecauseIHaveALimbInMouth => cold.Mouth is null ? null
+            : New(ask, cold, CaptiveJobKind.DogPlay, CharacterId.None, "", CampaignTown.None, target),
         TaskType.ChaseAllyDogsWithMouthLimbs => LooseJob(world, ask, cold, target, CaptiveJobKind.DogChase),
         TaskType.NewSlaveProcessing or TaskType.SlaveWatching => ProcessJob(world, ask, cold, target),
         TaskType.CaptureNewSlaves => LooseJob(world, ask, cold, target, CaptiveJobKind.Capture),
@@ -875,8 +868,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             CagedJob(world, ask, cold, target, CaptiveJobKind.Gather, claims: ask.Type == TaskType.GatherSlavesFromCagesIfFemaleOrBeast),
         TaskType.GatherSlavesFromCagesIfItsAnExportTown => ExportJob(world, ask, cold, target),
         TaskType.WorkTheSlaves => LooseJob(world, ask, cold, target, CaptiveJobKind.Shout),
-        TaskType.GoToSomewhereForDeliveringSlaves => PickOf(ask) is { Found.Site: >= 0 } trip
-            ? New(ask, cold, CaptiveJobKind.Deliver, CharacterId.None, "", trip.Found.Site, target) : null,
+        TaskType.GoToSomewhereForDeliveringSlaves => PickOf(ask) is { Found.Town.Site: >= 0 } trip
+            ? New(ask, cold, CaptiveJobKind.Deliver, CharacterId.None, "", trip.Found.Town, target) : null,
         TaskType.GiveAllMySlavesTo or TaskType.GiveAllMySlavesToIfItsAnImportTown => SellJob(world, ask, cold, target),
         TaskType.SlaveGetInMyMastersCage => CageOnlyJob(world, ask, cold, target, CaptiveJobKind.CageSelf),
         TaskType.LiberateAllThePrisoners => LiberateJob(world, ask, cold, target),
@@ -886,11 +879,13 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// <summary>
     /// A new job of the asker's goal.
     /// </summary>
-    static CaptiveJob New(in DutyAsk ask, CharacterCold cold, CaptiveJobKind kind, CharacterId captive, string cage, int site, in PlanTarget target,
+    static CaptiveJob New(in DutyAsk ask, CharacterCold cold, CaptiveJobKind kind, CharacterId captive, string cage, CampaignTown town,
+        in PlanTarget target,
         int item = -1) =>
         new()
         {
-            Kind = kind, Worker = ask.Id, Captive = captive, Cage = cage, Faction = cold.Faction, Site = site, Goal = ask.Type, Target = target, Item = item,
+            Kind = kind, Worker = ask.Id, Captive = captive, Cage = cage, Faction = cold.Faction, Town = town, Goal = ask.Type, Target = target,
+            Item = item,
         };
 
     /// <summary>
@@ -903,7 +898,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         if (kind == CaptiveJobKind.Kill && !captives.DrawWeapon(cold)) return null;
         if (kind == CaptiveJobKind.Eat) cold.DrawnWeapon = WeaponKinds.None;
 
-        return New(ask, cold, kind, job.Captive, job.Cage, PickOf(ask)?.Found.Site ?? -1, target);
+        return New(ask, cold, kind, job.Captive, job.Cage, PickOf(ask)?.Found.Town ?? CampaignTown.None, target);
     }
 
     /// <summary>
@@ -918,7 +913,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             return null;
 
         if (claims && (captives.Taken(cage.Id) || captives.Busy(captive))) return null;
-        return New(ask, cold, kind, captive, cage.Id, cage.Site, target);
+        return New(ask, cold, kind, captive, cage.Id, CampaignTown.OfSite(cage.Site), target);
     }
 
     /// <summary>
@@ -954,7 +949,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             || cc.InSomething != HeldState.None || captives.Busy(who))
             return null;
 
-        return New(ask, cold, kind, who, "", -1, target);
+        return New(ask, cold, kind, who, "", CampaignTown.None, target);
     }
 
     /// <summary>
@@ -966,7 +961,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             return CagedJob(world, ask, cold, target, CaptiveJobKind.Process, claims: true);
 
         return LooseJob(world, ask, cold, target, CaptiveJobKind.Process) is { } loose ? New(ask, cold, loose.Kind, loose.Captive, "",
-            world.SystemOf<AiSystem>() is not null ? ask.Squad.Ai?.Town ?? -1 : -1, target) : null;
+            CampaignTown.OfSite(world.SystemOf<AiSystem>() is not null ? ask.Squad.Ai?.Town ?? -1 : -1), target) : null;
     }
 
     /// <summary>
@@ -977,11 +972,12 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     {
         if (target.Fixture is not { } id || world.Fixtures.Find(id) is not { } cage) return null;
         if (kind == CaptiveJobKind.Worship)
-            return CaptiveSystem.OccupantSlot(world, cage) < 0 ? null : New(ask, cold, kind, cage.Occupant, cage.Id, cage.Site, target);
+            return CaptiveSystem.OccupantSlot(world, cage) < 0 ? null
+                : New(ask, cold, kind, cage.Occupant, cage.Id, CampaignTown.OfSite(cage.Site), target);
 
         if (!FixtureRegistry.IsFree(world.Characters, cage) || cold.InSomething != HeldState.None) return null;
         if (CaptiveSystem.SquadClaimed(world, SquadGoals.Of(world), ask.Id, cold, cage)) return null;
-        return New(ask, cold, kind, ask.Id, cage.Id, cage.Site, target);
+        return New(ask, cold, kind, ask.Id, cage.Id, CampaignTown.OfSite(cage.Site), target);
     }
 
     /// <summary>
@@ -992,7 +988,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         if (PickOf(ask) is not { } pick || pick.Found.Target.Position != target.Position || pick.Found.Place is not { Length: > 0 } farm) return null;
         if (world.Machines.Find(farm) is not { Farm: { } f } || !Production.ProductionSystem.HasFood(f) || captives.Taken(farm)) return null;
 
-        return New(ask, cold, CaptiveJobKind.EatCrops, CharacterId.None, farm, -1, target);
+        return New(ask, cold, CaptiveJobKind.EatCrops, CharacterId.None, farm, CampaignTown.None, target);
     }
 
     /// <summary>
@@ -1012,7 +1008,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
 
         cold.FetchingFood = ask.Type == TaskType.EatFoodOnGround;
 
-        return New(ask, cold, CaptiveJobKind.Fetch, CharacterId.None, "", -1, target, item);
+        return New(ask, cold, CaptiveJobKind.Fetch, CharacterId.None, "", CampaignTown.None, target, item);
     }
 
     /// <summary>
@@ -1028,7 +1024,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             return null;
         if (!CarrySystem.Start(world, ask.Slot, CharacterTask.Loot, TaskType.EatFoodOnGround, TaskSource.Goal, body, CharacterTask.Idle)) return null;
 
-        return New(ask, cold, CaptiveJobKind.LootFood, body, "", -1, target);
+        return New(ask, cold, CaptiveJobKind.LootFood, body, "", CampaignTown.None, target);
     }
 
     /// <summary>
@@ -1036,10 +1032,11 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// </summary>
     CaptiveJob? SellJob(World world, in DutyAsk ask, CharacterCold cold, in PlanTarget target)
     {
-        if (target.Character is not { } receiver || !world.Characters.IsAlive(receiver) || PickOf(ask) is not { Found.Site: >= 0 } pick) return null;
+        if (target.Character is not { } receiver || !world.Characters.IsAlive(receiver)
+            || PickOf(ask) is not { Found.Town.Site: >= 0 } pick) return null;
         if (!CaptiveSystem.SlavesOf(world, ask.Squad).Any()) return null;
 
-        return New(ask, cold, CaptiveJobKind.Sell, receiver, "", pick.Found.Site, target);
+        return New(ask, cold, CaptiveJobKind.Sell, receiver, "", pick.Found.Town, target);
     }
 
     #endregion

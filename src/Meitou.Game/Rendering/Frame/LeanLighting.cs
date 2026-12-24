@@ -1,5 +1,6 @@
 using System.Text;
 using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Shadows;
 
 namespace Meitou.Game.Rendering.Frame;
 
@@ -40,6 +41,12 @@ internal enum LightingMode
     /// Wet-world switch is off (<c>NO_WET_WORLD</c>, omits <c>wetObject</c> and <c>wetFoliage</c> on objects and foliage).
     /// </summary>
     NoWetWorld = 16,
+
+    /// <summary>
+    /// The Faithful receiver's cheaper filter (<c>SHADOW_SIMPLE</c>, <see cref="ShadowPass.SimpleFilter"/>), with <see cref="FaithfulShadows"/> or
+    /// the runtime dispatch. Changes the picture.
+    /// </summary>
+    SimpleShadows = 32,
 }
 
 /// <summary>
@@ -52,7 +59,8 @@ internal enum LightingMode
 /// <item><c>NO_WET_WORLD</c> (<see cref="NoWetWorld"/>): omits rain-drop shading on objects and foliage when the wet-world switch is off.</item>
 /// </list>
 /// The picture is identical; the shaders are smaller with lower register pressure and never switch on mid-gameplay state (docs/render-objects.md
-/// "Lean lighting"). Set by the frame before it draws (<c>WorldFrame.PrepareTracedSun</c>).
+/// "Lean lighting"). <c>SHADOW_SIMPLE</c> (<see cref="SimpleShadows"/>) is chosen the same way but is a setting that changes the picture. Set by the
+/// frame before it draws (<c>WorldFrame.PrepareTracedSun</c>).
 /// </summary>
 public static class LeanLighting
 {
@@ -72,6 +80,12 @@ public static class LeanLighting
     public static bool? ShadowMeitou { get; internal set; }
 
     /// <summary>
+    /// The frame's sun shadows are the Faithful ones, filtered with four taps (<see cref="ShadowPass.SimpleFilter"/>). A setting, so it holds with
+    /// <see cref="Enabled"/> off too.
+    /// </summary>
+    public static bool SimpleShadows { get; internal set; }
+
+    /// <summary>
     /// The wet-world switch is off (Faithful look or "Rain drops and puddles" disabled).
     /// </summary>
     public static bool NoWetWorld { get; internal set; }
@@ -88,11 +102,19 @@ public static class LeanLighting
     internal static LightingMode ModeFor(bool usesWetWorld)
     {
         LightingMode mode = Active ? LightingMode.Lean : (ProbesIdle && !NoProbes ? LightingMode.NoProbes : LightingMode.Full);
-        if (!Active && ShadowMeitou is { } meitou)
-            mode |= meitou ? LightingMode.MeitouShadows : LightingMode.FaithfulShadows;
+        if (!Active && ShadowMeitou is { } meitou) mode |= meitou ? LightingMode.MeitouShadows : LightingMode.FaithfulShadows;
+        if (!Active && SimpleShadows) mode |= LightingMode.SimpleShadows;
         if (usesWetWorld && NoWetWorld) mode |= LightingMode.NoWetWorld;
         return mode;
     }
+
+    /// <summary>
+    /// What the programs without variants of their own (grass) are built with while <see cref="Mode"/> has the simple filter; else
+    /// <see cref="LightingMode.Full"/>.
+    /// </summary>
+    internal static LightingMode FilterMode =>
+        (ModeFor(usesWetWorld: false) & LightingMode.SimpleShadows) != 0
+            ? LightingMode.FaithfulShadows | LightingMode.SimpleShadows : LightingMode.Full;
 
     /// <summary>
     /// The world has no probe GI (<c>WorldGpuBuilder.ProbesWanted</c>, set before its programs are made): the lit programs are built with
@@ -143,6 +165,7 @@ public static class LeanLighting
         {
             if ((mode & LightingMode.MeitouShadows) != 0) defines.Append("#define SHADOW_MEITOU\n");
             else if ((mode & LightingMode.FaithfulShadows) != 0) defines.Append("#define SHADOW_FAITHFUL\n");
+            if ((mode & LightingMode.SimpleShadows) != 0) defines.Append("#define SHADOW_SIMPLE\n");
         }
         if ((mode & LightingMode.NoWetWorld) != 0) defines.Append("#define NO_WET_WORLD\n");
 
@@ -164,6 +187,7 @@ public static class LeanLighting
         {
             if ((mode & LightingMode.MeitouShadows) != 0) suffix.Append(" meitou-shadows");
             else if ((mode & LightingMode.FaithfulShadows) != 0) suffix.Append(" faithful-shadows");
+            if ((mode & LightingMode.SimpleShadows) != 0) suffix.Append(" simple-filter");
         }
         if ((mode & LightingMode.NoWetWorld) != 0) suffix.Append(" no-wet");
         return suffix.ToString();

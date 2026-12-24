@@ -1,3 +1,5 @@
+using Meitou.Data.Characters;
+
 namespace Meitou.Simulation.Replication;
 
 /// <summary>
@@ -70,6 +72,8 @@ internal static class OverlayUnits
         CharacterUnit.Value("ShackleLevel", static c => c.ShackleLevel, static (c, v) => c.ShackleLevel = v, static c => c.ShackleLevel == 0),
         CharacterUnit.Value("ClosedSlots", static c => c.ClosedSlots, static (c, v) => c.ClosedSlots = v, static c => c.ClosedSlots.Count == 0),
         CharacterUnit.Value("HiddenSlots", static c => c.HiddenSlots, static (c, v) => c.HiddenSlots = v, static c => c.HiddenSlots.Count == 0),
+        CharacterUnit.Value("HeadgearHair", static c => c.HeadgearHair, static (c, v) => c.HeadgearHair = v,
+            static c => c.HeadgearHair == HeadgearHairMode.Default),
         CharacterUnit.Reference("ItemGrid", static c => c.ItemGrid, static (c, v) => c.ItemGrid = v),
         CharacterUnit.Value("StealthKoChance", static c => c.StealthKoChance, static (c, v) => c.StealthKoChance = v,
             static c => c.StealthKoChance is null),

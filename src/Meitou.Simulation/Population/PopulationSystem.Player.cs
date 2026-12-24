@@ -183,7 +183,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The towns of the biome group the start place is in are known to <paramref name="faction"/>.
     /// </summary>
-    void DiscoverBiomeTowns(World world, Vector2 centre, PlayerFaction faction)
+    internal void DiscoverBiomeTowns(World world, Vector2 centre, PlayerFaction faction)
     {
         if (_data.BiomeGroupAt(centre) is not { } group) return;
 
@@ -313,7 +313,7 @@ public sealed partial class PopulationSystem
 
         var squadPlan = new SquadPlan(group.Template ?? new SquadTemplate { Id = start.Id, Name = start.Name }, plans, [], []);
         var built = new BuiltSquad(squadPlan, at, faction, members);
-        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate);
+        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate, spawnKind: CharacterSpawnKind.Player);
 
         int count = Math.Min(squad.Members.Count, group.Members.Count);
         for (int i = 0; i < count; i++)

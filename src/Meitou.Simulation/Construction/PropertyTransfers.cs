@@ -15,7 +15,7 @@ namespace Meitou.Simulation.Construction;
 public sealed record PropertyListing(string Building, PropertyRef Property, string Name, PropertyPreview Preview);
 
 /// <summary>
-/// Giving a property to another human faction (<see cref="PropertyCommand"/>; docs/simulation.md "Property transfer", <b>Engine</b>): a seat of the
+/// Giving a property to another human faction (<see cref="PropertyCommand"/>; docs/simulation.md "Property transfer", <b>Engine</b>): a leader of the
 /// owning faction offers it to another human faction played by a seat, a seat of that faction accepts or declines, a seat of the offering faction
 /// may withdraw it, and it lapses. Acceptance checks again that the offering faction owns the property and that what it includes is what was
 /// offered, then gives all of it in one step (<see cref="Give"/>) or nothing. Inputs phase, in any mode; a refusal is posted to the seat's faction.
@@ -108,7 +108,8 @@ static class PropertyTransfers
     static void Offer(World world, PopulationData data, PlayerSeat seat, PropertyOfferCommand command)
     {
         var from = seat.Faction;
-        if (PropertyScope.Of(world, command.Property, from.Index) is not { } scope || world.Players.Locks(command.Property))
+        if (!Leadership.Leads(seat) || world.Players.Locks(command.Property)
+            || PropertyScope.Of(world, command.Property, from.Index) is not { } scope)
         {
             world.Post(command, Loc.Tr("Your faction cannot give that away."));
             return;
@@ -285,7 +286,13 @@ static class PropertyTransfers
         if (HouseCap.Refuses(world, offer.Property.Building, offer.To, command)) return;
 
         offers.Remove(offer.Id);
-        if (!SameFactions(world, data, offer) || Current(world, offer) is not { } scope)
+        if (!Authorized(world, data, offer))
+        {
+            Tell(world, offer, Loc.Tr("The offer is no longer open."));
+            return;
+        }
+
+        if (Current(world, offer) is not { } scope)
         {
             Tell(world, offer, Loc.Tr("The offer of {1} is void: the property changed.", offer.Name));
             return;
@@ -296,10 +303,11 @@ static class PropertyTransfers
     }
 
     /// <summary>
-    /// Whether the offer's two factions are still the human factions it named (by index and string id).
+    /// Whether the factions are still the ones named and the offering player still leads the giver.
     /// </summary>
-    static bool SameFactions(World world, PopulationData data, PropertyOffer offer) =>
+    static bool Authorized(World world, PopulationData data, PropertyOffer offer) =>
         world.Players.Of(offer.From) is { } from && IdOf(data, from) == offer.FromId
+        && world.Players.Seat(offer.Seat) is { } giver && giver.Faction == from && Leadership.Leads(giver)
         && world.Players.Of(offer.To) is { Exists: true } to && IdOf(data, to) == offer.ToId;
 
     /// <summary>

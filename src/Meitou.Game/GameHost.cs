@@ -285,10 +285,6 @@ sealed partial class GameHost(
     /// The level editor's host side.
     /// </summary>
     internal LevelEditorHost LevelEditorHost = null!;
-    /// <summary>
-    /// The interior editor.
-    /// </summary>
-    internal InteriorEditorHost InteriorEditorHost = null!;
 
     /// <summary>
     /// The debug menu (F10).
@@ -414,7 +410,6 @@ sealed partial class GameHost(
         FactionDyePreview = new(this);
         CustomStartPreview = new(this);
         LevelEditorHost = new(this);
-        InteriorEditorHost = new(this);
 
         DebugMenu = new(this);
         DebugOverlays = new(this);

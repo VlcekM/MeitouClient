@@ -82,10 +82,12 @@ sealed class UseableLines(PlayerInterface player)
 
     /// <summary>
     /// Adds the section 6 lines of a UseableStuff, StorageBuilding or LightBuilding, in a town or not (the panel's town guard passes for any placed
-    /// building): Workers (slot 155), then Max Skill Level for a training dummy, else Efficiency and Max efficiency (slot 154), then a consumer's
-    /// Power (slot 153). Left out: a bed's, and a consumer's with no power view (<c>ProductionSystem.LevelPowerOf</c>).
+    /// building): Workers (slot 155; a repair bed's are the characters in it), then Max Skill Level for a training dummy, else Efficiency and
+    /// Max efficiency (slot 154), then a consumer's Power (slot 153). Left out: a bed's, and a consumer's with no power view
+    /// (<c>ProductionSystem.LevelPowerOf</c>).
     /// </summary>
-    internal void AddStatsLines(BuildingSelection.SelectedBuilding focus, List<PlayerInterface.HudLine> stats)
+    internal void AddStatsLines(BuildingSelection.SelectedBuilding focus, Simulation.Locks.BuildingDetail? detail,
+        List<PlayerInterface.HudLine> stats)
     {
         if (DataOf(focus.Record) is not { } data || !Useable(data)) return;
 
@@ -93,7 +95,7 @@ sealed class UseableLines(PlayerInterface player)
         var power = player.Session.CurrentSnapshot.InspectedLevelPower is { } p && p.Instance == focus.Instance ? p : (LevelPowerView?)null;
         if (data.IsConsumer && machine is null && power is null) return;
 
-        int operators = machine?.Operators ?? 0;
+        int operators = machine?.Operators ?? detail?.Bed?.Users ?? 0;
         stats.Add(ProductionWindows.WorkersLine(operators, data.PowerOperators));
         if (data.Function == Data.Gameplay.Construction.MachineData.TrainingFunction)
         {

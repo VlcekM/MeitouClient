@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Characters;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Building;
@@ -88,6 +89,11 @@ sealed class PointerView(PlayerInterface player)
     internal static readonly Vector4 WhiteOutline = new(0.95f, 0.93f, 0.85f, 0.85f);
 
     /// <summary>
+    /// The hover outline of another faction's multi-member squad leader when an attack or knockout pointer applies (orange/amber, #2944).
+    /// </summary>
+    internal static readonly Vector4 LeaderOutline = new(1f, 0.58f, 0.08f, 1);
+
+    /// <summary>
     /// Where the enhanced Hardware mouse puts the middle of the action pointer's left edge, from the mouse at 1080: just clear of the Windows arrow
     /// (engine choice).
     /// </summary>
@@ -116,20 +122,20 @@ sealed class PointerView(PlayerInterface player)
 
     /// <summary>
     /// The character under the cursor (within <see cref="OutlineReach"/> of the eye) for the hover outline and its colour: the one a right click
-    /// would act on, in the colour of that order (attack red, treat green, talk gold, carry or loot blue), else any character under the cursor in
-    /// white; null over the interface or nobody.
+    /// would act on, in the colour of that order (attack red, or orange/amber for another faction's multi-member squad leader; treat green, talk gold,
+    /// carry or loot blue), else any character under the cursor in white; null over the interface or nobody.
     /// </summary>
     public (CharacterId Id, Vector4 Colour)? HoverTarget =>
-        Point() is { Target: { } id } p && WithinOutlineReach(id) ? (id, PointerColour(p.Name)) : null;
+        Point() is { Target: { } id } p && CharacterWithinOutlineReach(id) is { } c ? (id, CharacterOutline(c, p.Name)) : null;
 
     /// <summary>
-    /// Whether character <paramref name="id"/> is within <see cref="OutlineReach"/> of the eye.
+    /// Character <paramref name="id"/> when it is within <see cref="OutlineReach"/> of the eye; null otherwise.
     /// </summary>
-    bool WithinOutlineReach(CharacterId id)
+    CharacterSnapshot? CharacterWithinOutlineReach(CharacterId id)
     {
-        if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return false;
+        if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return null;
 
-        return Vector3.DistanceSquared(player.Eye, player.Where(c)) <= OutlineReach * OutlineReach;
+        return Vector3.DistanceSquared(player.Eye, player.Where(c)) <= OutlineReach * OutlineReach ? c : null;
     }
 
     /// <summary>
@@ -148,6 +154,13 @@ sealed class PointerView(PlayerInterface player)
             return selection.HoverOutlines(b.Building, colour) ? (b.Building.Instance, selection.OutlineFloor(b.Building), colour) : null;
         }
     }
+
+    /// <summary>
+    /// The outline colour for character <paramref name="c"/> under <paramref name="pointer"/>: orange/amber for another faction's multi-member squad
+    /// leader under an attack or knockout pointer, else <see cref="PointerColour"/>.
+    /// </summary>
+    Vector4 CharacterOutline(CharacterSnapshot c, string pointer) =>
+        pointer is "attk" or "knockout" && !player.IsViewers(c) && c.IsSquadLeader ? LeaderOutline : PointerColour(pointer);
 
     /// <summary>
     /// The outline colour for the order a pointer shows: attack red, treat green, talk gold, carry or loot blue, else white.
@@ -326,24 +339,56 @@ sealed class PointerView(PlayerInterface player)
 
     /// <summary>
     /// The characters the held Highlight key (Alt) outlines (docs/game/ui-input.md "Hover outline"): every character, the squad's, people and
-    /// animals, within <paramref name="radius"/> of <paramref name="centre"/>, each in the colour hovering it would give (the quick order's rules
-    /// applied to it alone), and the hovered one as <see cref="HoverTarget"/>.
+    /// animals (except non-player skimmers asleep in the sand), within <paramref name="radius"/> of <paramref name="centre"/>, each in the colour
+    /// hovering it would give (the quick order's rules applied to it alone), and the hovered one as <see cref="HoverTarget"/>.
     /// </summary>
     public List<(CharacterId Id, Vector4 Colour)> HighlightTargets(Vector3 centre, float radius)
     {
+        var characters = player.Session.CurrentSnapshot.Characters;
         var hover = HoverTarget;
         var list = new List<(CharacterId Id, Vector4 Colour)>();
-        if (hover is { } h) list.Add(h);
+        if (hover is { } h && !IsHidingSkimmer(characters, h.Id)) list.Add(h);
 
         var selection = player.SelectedIds();
-        foreach (var c in player.Session.CurrentSnapshot.Characters)
+        float reach = radius * radius;
+        foreach (var c in characters)
         {
-            if (c.Id != hover?.Id && Vector3.DistanceSquared(c.Position, centre) <= radius * radius)
-                list.Add((c.Id, PointerColour(player.QuickOrderFor(c, selection)?.Pointer ?? "arrow")));
+            if (c.Id == hover?.Id || IsHidingSkimmer(c)) continue;
+            if (Vector3.DistanceSquared(c.Position, centre) <= reach)
+                list.Add((c.Id, CharacterOutline(c, player.QuickOrderFor(c, selection)?.Pointer ?? "arrow")));
         }
 
         return list;
     }
+
+    /// <summary>
+    /// Whether the character with <paramref name="id"/> in <paramref name="characters"/> is a hiding skimmer
+    /// (<see cref="IsHidingSkimmer(CharacterSnapshot)"/>).
+    /// </summary>
+    static bool IsHidingSkimmer(IReadOnlyList<CharacterSnapshot> characters, CharacterId id)
+    {
+        foreach (var c in characters)
+            if (c.Id == id) return IsHidingSkimmer(c);
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a non-player skimmer asleep in the sand (its <c>sleep</c> clip buries it to ambush passers-by,
+    /// docs/game/animals.md): excluded from the held Highlight key's outlines so holding Alt does not reveal it.
+    /// </summary>
+    static bool IsHidingSkimmer(CharacterSnapshot c) =>
+        c is { Animal: true, IsPlayer: false, Asleep: true, Down: false, InBed: false, Imprisoned: false, CarriedBy.IsNone: true }
+        && c.Appearance is { } look
+        && IsSkimmer(look);
+
+    /// <summary>
+    /// Whether an animal's look is a skimmer (by its race name, body mesh, or ragdoll file, so mods that reuse or clone the skimmer race match too).
+    /// </summary>
+    static bool IsSkimmer(CharacterAppearance look) =>
+        look.Race.Name.Contains("skimmer", StringComparison.OrdinalIgnoreCase)
+        || look.BodyMesh.Contains("skimmer", StringComparison.OrdinalIgnoreCase)
+        || look.Race.GetPath("male ragdoll").Contains("skimmer", StringComparison.OrdinalIgnoreCase);
 
     #endregion
 

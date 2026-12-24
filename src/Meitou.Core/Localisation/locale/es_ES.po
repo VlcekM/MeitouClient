@@ -954,8 +954,8 @@ msgstr "Distancia a la que la vegetación pasa a imágenes billboard."
 msgid "Distances"
 msgstr "Distancias"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Distancias, sombras, detalle y efectos de Meitou juntos, por clase de tarjeta gráfica. Bajo equivale a --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Distancias, sombras, detalle y efectos de Meitou juntos, por clase de tarjeta gráfica. Patata equivale a --low-end."
 
 msgid "Distant towns"
 msgstr "Ciudades lejanas"
@@ -1085,6 +1085,9 @@ msgstr "Exposición"
 
 msgid "Extreme"
 msgstr "Extremo"
+
+msgid "Potato"
+msgstr "Patata"
 
 msgid "Eye catchlights"
 msgstr "Brillos en los ojos"
@@ -1890,6 +1893,9 @@ msgstr "Tipo"
 msgid "Korean"
 msgstr "Coreano"
 
+msgid "Ukrainian"
+msgstr "Ucraniano"
+
 msgid "LIMBS"
 msgstr "EXTREMIDADES"
 
@@ -2061,8 +2067,8 @@ msgstr "Mirar a la cámara"
 msgid "Loot into backpack"
 msgstr "Botín a la mochila"
 
-msgid "Low holds off: {1}."
-msgstr "Bajo mantiene desactivado: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} mantiene desactivado de Meitou: {2}."
 
 msgid "Low impact"
 msgstr "Impacto bajo"
@@ -2070,8 +2076,8 @@ msgstr "Impacto bajo"
 msgid "Low power"
 msgstr "Poca energía"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Calidad Baja aplicada: {1} desactivados hasta que los mantengas activados."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Calidad {1} aplicada: {2} de Meitou desactivados hasta que los mantengas activados."
 
 msgid "Lower is cheaper and softer."
 msgstr "Menos es más barato y más suave."
@@ -2514,8 +2520,8 @@ msgstr "Objetos"
 msgid "Off (flat ambient)"
 msgstr "Desactivado (ambiente plano)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Desactivado en calidad Baja. Elige Meitou para mantenerlo activado en Baja."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Desactivado en calidad Patata y Baja. Elige Meitou para mantenerlo activado."
 
 msgid "Offline: saved posts"
 msgstr "Sin conexión: publicaciones guardadas"
@@ -5259,6 +5265,12 @@ msgstr "Sombreado de terreno simple"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Suelo más rápido para gráficos modestos: un bioma y dos capas de textura por píxel, sin detalle de relieve. Las transiciones entre biomas muestran bordes más marcados."
 
+msgid "Simple shadow filter"
+msgstr "Filtro de sombras simple"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Sombras más rápidas para gráficas modestas: 4 muestras por píxel en lugar de 12. Los bordes se ven suaves en vez de granulados."
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "Cargando las versiones objetivo..."
@@ -5998,8 +6010,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Ventana 1920×1080, Vulkan, VSync y límite de FPS desactivados, HDR desactivado"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Nivel de calidad elegido (aspecto Meitou), TAA al 100 % (Bajo: sin AA al 83 %), sin reescalador"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Nivel de calidad elegido (aspecto Meitou), TAA al 100 % (Bajo: FXAA, Patata: sin AA al 75 %), sin reescalador"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -9467,6 +9479,9 @@ msgstr "---Personajes a llevar---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "Abandona esta facción y elige qué personajes llevar a tu nuevo clan."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "El personaje se va para siempre con todo lo que lleva y pasa a ser un PNJ. Para llevarte a tus personajes de esta facción, usa «Dejar la facción» en la pestaña Clan."
+
 msgid "Confirm leave"
 msgstr "Confirmar salida"
 
@@ -10240,6 +10255,12 @@ msgstr "Jugadores: {1}"
 msgid "Hide slot"
 msgstr "Ocultar ranura"
 
+msgid "Hide hair"
+msgstr "Ocultar pelo"
+
+msgid "Show hair"
+msgstr "Mostrar pelo"
+
 msgid "Show slot"
 msgstr "Mostrar ranura"
 
@@ -10339,8 +10360,8 @@ msgstr "Esperando a sus compañeros"
 msgid "Machine volume"
 msgstr "Volumen de las máquinas"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
-msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, pozos, generadores, generadores eólicos, baterías, procesadoras, alambiques, telares, bancos de trabajo y lámparas (el juego: 100%)."
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgstr "Volumen del zumbido y el chirrido de las máquinas en marcha: taladros, pozos, generadores, generadores eólicos, baterías, procesadoras, alambiques, telares, bancos de trabajo, hornos, lámparas y mineros (el juego: 100%)."
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou necesita una tarjeta gráfica con Vulkan 1.3 y no ha encontrado ninguna que pueda usar. Actualiza el controlador de tu tarjeta gráfica; algunas tarjetas antiguas no pueden ejecutar Meitou. log.txt enumera cada dispositivo gráfico y por qué se ha descartado."
@@ -10467,6 +10488,12 @@ msgstr "{1} · voz silenciada"
 
 msgid "voice muted"
 msgstr "voz silenciada"
+
+msgid "{1} · mic muted"
+msgstr "{1} · micrófono silenciado"
+
+msgid "mic muted"
+msgstr "micrófono silenciado"
 
 msgid "Voice volume"
 msgstr "Volumen de voz"
@@ -11461,12 +11488,6 @@ msgstr "Favoritos"
 msgid "Favorite"
 msgstr "Favorito"
 
-msgid "Pin server"
-msgstr "Fijar servidor"
-
-msgid "Unpin server"
-msgstr "Desfijar servidor"
-
 msgid "Remove favorite"
 msgstr "Quitar favorito"
 
@@ -12257,3 +12278,599 @@ msgstr "Giro en The Hub con la cámara lo más alejada posible"
 
 msgid "Fast orbit"
 msgstr "Giro rápido"
+
+msgid "Reset population"
+msgstr "Restablecer población"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "Esto elimina a todas las personas del mundo, también tus escuadrones. Los pueblos quedan vacíos. Guarda antes si quieres seguir jugando.\n\n¿Eliminar a todos?"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "No había nada que arreglar. ¡Bien!"
+
+msgid "Snapped {1} buildings."
+msgstr "Edificios ajustados: {1}."
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "Edificios duplicados eliminados: {1}."
+
+msgid "Fixed {1} building states."
+msgstr "Estados de edificios corregidos: {1}."
+
+msgid "Extra starting towns"
+msgstr "Ciudades iniciales adicionales"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "Separa los nombres o identificadores de las ciudades con comas. Deja el campo vacío para usar solo el inicio original."
+
+msgid "Start in {1}"
+msgstr "Empezar en {1}"
+
+msgid "Terrain Features"
+msgstr "Elementos del terreno"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "¿Seguro que quieres guardar el mod?"
+
+msgid "{1} enabled mods scanned"
+msgstr "{1} mods activos analizados"
+
+msgid "{1} files"
+msgstr "{1} archivos"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "{1} conflictos de registros, {2} sobrescrituras de archivos, {3} problemas de dependencias"
+
+msgid "{1} records"
+msgstr "{1} registros"
+
+msgid "Add category"
+msgstr "Añadir categoría"
+
+msgid "Add starter categories"
+msgstr "Añadir categorías iniciales"
+
+msgid "Affected mods"
+msgstr "Mods afectados"
+
+msgid "All header dependencies are met in load order."
+msgstr "Todas las dependencias de cabecera se cumplen en el orden de carga."
+
+msgid "Animations"
+msgstr "Animaciones"
+
+msgid "Asset overrides"
+msgstr "Sobrescrituras de archivos"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Category '{1}' added."
+msgstr "Categoría '{1}' añadida."
+
+msgid "Category '{1}' already exists."
+msgstr "La categoría '{1}' ya existe."
+
+msgid "Category name"
+msgstr "Nombre de categoría"
+
+msgid "Category options"
+msgstr "Opciones de categoría"
+
+msgid "Click to pick another random color"
+msgstr "Haz clic para elegir otro color aleatorio"
+
+msgid "Click to randomize category color"
+msgstr "Haz clic para asignar un color aleatorio a la categoría"
+
+msgid "Code"
+msgstr "Código"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "Informe de conflictos copiado al portapapeles."
+
+msgid "Conflicting records"
+msgstr "Registros en conflicto"
+
+msgid "Conflicts"
+msgstr "Conflictos"
+
+msgid "Conflicts ({1})"
+msgstr "Conflictos ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "{1} mods activos copiados al portapapeles."
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "Perfil '{1}' ({2} mods activos) copiado al portapapeles."
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "Copiar lista de mods activos (para comentarios)"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "Copiar perfil '{1}' (mods activos)"
+
+msgid "Copy report"
+msgstr "Copiar informe"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "Copiar lista compartible (para Pegar)"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "Copiar la lista activa de mods o el perfil seleccionado al portapapeles"
+
+msgid "Delete category"
+msgstr "Eliminar categoría"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "¿Eliminar la categoría '{1}'? Sus {2} mods pasarán a Sin categoría."
+
+msgid "Dependencies ({1})"
+msgstr "Dependencias ({1})"
+
+msgid "Dependency issues"
+msgstr "Problemas de dependencias"
+
+msgid "Dependency issues: {1}"
+msgstr "Problemas de dependencias: {1}"
+
+msgid "Disable all in category"
+msgstr "Desactivar todos en la categoría"
+
+msgid "Disabled ({1})"
+msgstr "Desactivados ({1})"
+
+msgid "Drop mods here"
+msgstr "Suelta mods aquí"
+
+msgid "Enable all in category"
+msgstr "Activar todos en la categoría"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "Activa al menos dos mods para comprobar conflictos."
+
+msgid "Enter a name for the new mod category:"
+msgstr "Introduce un nombre para la nueva categoría de mods:"
+
+msgid "Filter by mod, record or file"
+msgstr "Filtrar por mod, registro o archivo"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "Se encontraron {1} conflictos de registros, {2} sobrescrituras de archivos y {3} problemas de dependencias."
+
+msgid "Hide expected patch overrides"
+msgstr "Ocultar sobrescrituras esperadas de parches"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "Oculta las sobrescrituras donde el mod posterior declara el anterior en las dependencias o referencias de su cabecera .mod"
+
+msgid "Check conflicts"
+msgstr "Buscar conflictos"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "Comprobando conflictos en {1} mods activos..."
+
+msgid "Kanban"
+msgstr "Kanban"
+
+msgid "Loads after the mod that requires it"
+msgstr "Se carga después del mod que lo requiere"
+
+msgid "Loads before required mod: {1}"
+msgstr "Se carga antes del mod requerido: {1}"
+
+msgid "Missing or disabled"
+msgstr "Falta o está desactivado"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "Dependencia ausente o desactivada: {1}"
+
+msgid "Mod conflicts"
+msgstr "Conflictos de mods"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "Conflictos de mods ({1} mods activos)"
+
+msgid "Move category left"
+msgstr "Mover categoría a la izquierda"
+
+msgid "Move category right"
+msgstr "Mover categoría a la derecha"
+
+msgid "Move to bottom"
+msgstr "Mover al final"
+
+msgid "Move to top"
+msgstr "Mover al principio"
+
+msgid "New category"
+msgstr "Nueva categoría"
+
+msgid "New category..."
+msgstr "Nueva categoría..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "No se encontraron conflictos entre {1} mods activos."
+
+msgid "No conflicts match the filter."
+msgstr "Ningún conflicto coincide con el filtro."
+
+msgid "No dependency issues match the filter."
+msgstr "Ningún problema de dependencias coincide con el filtro."
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "O empieza con categorías habituales del orden de carga de Kenshi, cada una con su propio color:"
+
+msgid "Organize mods into color-coded category columns"
+msgstr "Organiza los mods en columnas de categorías por colores"
+
+msgid "Overridden asset files"
+msgstr "Archivos de recursos sobrescritos"
+
+msgid "overridden by"
+msgstr "sobrescrito por"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "Sobrescrito en {1} entradas por: {2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "Sobrescribe {1} entradas de: {2}"
+
+msgid "Patch"
+msgstr "Parche"
+
+msgid "Patches"
+msgstr "Parches"
+
+msgid "Pick color"
+msgstr "Elegir color"
+
+msgid "Races & Factions"
+msgstr "Razas y facciones"
+
+msgid "Randomize color"
+msgstr "Color aleatorio"
+
+msgid "Record conflicts"
+msgstr "Conflictos de registros"
+
+msgid "Rename category"
+msgstr "Renombrar categoría"
+
+msgid "Re-scan"
+msgstr "Volver a analizar"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "Analiza los mods activos en busca de registros en conflicto, archivos sobrescritos y problemas de dependencias"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "Mostrar los mods como una lista vertical de orden de carga"
+
+msgid "Starter categories added."
+msgstr "Categorías iniciales añadidas."
+
+msgid "There are no enabled mods to copy."
+msgstr "No hay mods activos para copiar."
+
+msgid "UI & Graphics"
+msgstr "Interfaz y gráficos"
+
+msgid "Uncategorized"
+msgstr "Sin categoría"
+
+msgid "Warning"
+msgstr "Aviso"
+
+msgid "Weapons & Armor"
+msgstr "Armas y armaduras"
+
+msgid "World & Overhauls"
+msgstr "Mundo y rediseños"
+
+msgid "Enter a name for the preset:"
+msgstr "Introduce un nombre para el perfil:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "Filtra qué mods se muestran y cómo se comportan los mods nuevos"
+
+msgid "Filters ({1})"
+msgstr "Filtros ({1})"
+
+msgid "New preset"
+msgstr "Nuevo perfil"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "Guardar la lista de mods y el orden de carga actuales como un nuevo perfil"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "Actualizar el perfil seleccionado con la lista de mods actual"
+
+msgid "Upcoming events"
+msgstr "Próximos eventos"
+
+msgid "Active"
+msgstr "Activo"
+
+msgid "Sell to townsfolk"
+msgstr "Vender a vecinos"
+
+msgid "Townsfolk: On"
+msgstr "Vecinos: Sí"
+
+msgid "Townsfolk: Off"
+msgstr "Vecinos: No"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "Permite que los PNJ vecinos compren en este mostrador y en sus almacenes de tienda a tus precios fijados (precio de mercado si no hay precio)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Cambia entre aceptar esta calidad o superior, o solo esta calidad exacta."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Calidad mínima o exacta para precios de venta y órdenes de compra de equipo (se ignora para otros objetos)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "Vender {1} ({2}) a c.{3} cada uno desde el almacén de este mostrador."
+
+msgid "{1} prices"
+msgstr "{1} precios"
+
+msgid "{1,num} ending"
+msgstr "{1,num} por finalizar"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} vencidos"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/d"
+
+msgid "Access"
+msgstr "Acceso"
+
+msgid "Auto-renews daily"
+msgstr "Se renueva cada día"
+
+msgid "Bed + Chests"
+msgstr "Cama + Cofres"
+
+msgid "Billing"
+msgstr "Facturación"
+
+msgid "Building type"
+msgstr "Tipo de edificio"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "Compra una casa en una ciudad, construye un puesto avanzado o alquila una propiedad en la pestaña Mercado o en una posada para gestionarla aquí."
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/d"
+
+msgid "Complete"
+msgstr "Completo"
+
+msgid "Coordinates"
+msgstr "Coordenadas"
+
+msgid "Daily rent"
+msgstr "Alquiler diario"
+
+msgid "Due in"
+msgstr "Vence en"
+
+msgid "End renting"
+msgstr "Terminar alquiler"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "¿Terminar el alquiler de {1}? Volverá inmediatamente a su propietario con todo lo que hay dentro. El alquiler ya pagado no se reembolsa."
+
+msgid "Ending"
+msgstr "Finalizando"
+
+msgid "Ending in"
+msgstr "Termina en"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "Finaliza en {1,num} h según tu aviso."
+
+msgid "Enter a new name for this outpost."
+msgstr "Introduce un nuevo nombre para este puesto avanzado."
+
+msgid "Furniture"
+msgstr "Muebles"
+
+msgid "Income / day"
+msgstr "Ingresos / día"
+
+msgid "Inn"
+msgstr "Posada"
+
+msgid "Inn bed"
+msgstr "Cama de posada"
+
+msgid "Inn unit"
+msgstr "Unidad de posada"
+
+msgid "Lease"
+msgstr "Contrato"
+
+msgid "Linked chests"
+msgstr "Cofres vinculados"
+
+msgid "Listed"
+msgstr "En venta"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "Gestiona tus propiedades en propiedad y alquiladas desde cualquier lugar."
+
+msgid "Market listing"
+msgstr "Anuncio de mercado"
+
+msgid "Next rent due"
+msgstr "Próximo alquiler"
+
+msgid "No matching properties"
+msgstr "No hay propiedades que coincidan"
+
+msgid "No properties match your filter."
+msgstr "Ninguna propiedad coincide con tu filtro."
+
+msgid "No properties yet"
+msgstr "Aún no tienes propiedades"
+
+msgid "Outpost name"
+msgstr "Nombre del puesto"
+
+msgid "Outpost plot"
+msgstr "Parcela de puesto"
+
+msgid "Overdue"
+msgstr "Vencido"
+
+msgid "Overdue (grace period)"
+msgstr "Vencido (periodo de gracia)"
+
+msgid "Plot"
+msgstr "Parcela"
+
+msgid "Plots"
+msgstr "Parcelas"
+
+msgid "Properties"
+msgstr "Propiedades"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "Recuperación en {1,num} h"
+
+msgid "Reclaiming"
+msgstr "En recuperación"
+
+msgid "Rename outpost"
+msgstr "Renombrar puesto"
+
+msgid "Rent / day"
+msgstr "Alquiler / día"
+
+msgid "Rent per day"
+msgstr "Alquiler por día"
+
+msgid "Rented from"
+msgstr "Alquilado a"
+
+msgid "Rented out"
+msgstr "En alquiler"
+
+msgid "Rented to"
+msgstr "Alquilado por"
+
+msgid "Ruined"
+msgstr "En ruinas"
+
+msgid "Search property, town, or faction..."
+msgstr "Buscar propiedad, ciudad o facción..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "Selecciona una propiedad para ver sus detalles y gestionarla a distancia."
+
+msgid "Storage chest"
+msgstr "Cofre de almacén"
+
+msgid "Sub-buildings"
+msgstr "Edificios"
+
+msgid "Town house"
+msgstr "Casa urbana"
+
+msgid "PLOTS"
+msgstr "PARCELAS"
+msgid "Search settings across every Graphics tab"
+msgstr "Buscar ajustes en todas las pestañas de Gráficos"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Mostrando {1} ajustes coincidentes en todas las pestañas"
+
+msgid "{1} modified"
+msgstr "{1} modificados"
+
+msgid "Copy share code"
+msgstr "Copiar código para compartir"
+
+msgid "Delete '{1}'"
+msgstr "Eliminar '{1}'"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "¿Eliminar el estilo visual guardado '{1}'?"
+
+msgid "Delete visual style"
+msgstr "Eliminar estilo visual"
+
+msgid "Import share code from clipboard"
+msgstr "Importar código del portapapeles"
+
+msgid "Manage"
+msgstr "Gestionar"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Restaurar todos los ajustes visuales al estilo seleccionado"
+
+msgid "Revert"
+msgstr "Revertir"
+
+msgid "Revert changes to '{1}'"
+msgstr "Revertir cambios a '{1}'"
+
+msgid "Save as new visual style..."
+msgstr "Guardar como nuevo estilo visual..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Guardar estilos visuales propios, copiar o importar códigos o eliminar estilos guardados"
+
+msgid "Save changes to '{1}'"
+msgstr "Guardar cambios en '{1}'"
+
+msgid "Save visual style"
+msgstr "Guardar estilo visual"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Guarda tus ajustes visuales actuales como un estilo reutilizable:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Estilo estético (Fiel, Meitou o propio). Independiente de la Calidad de rendimiento."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Ajustes visuales modificados respecto a este estilo. Los cambios ya están guardados en meitou.user.json."
+
+msgid "Visual style"
+msgstr "Estilo visual"
+
+msgid "Town Placement"
+msgstr "Colocación de ciudades"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "Aspecto original de Kenshi: muestra solo ajustes del juego base y perfiles Fieles"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "Aspecto mejorado de Meitou: muestra todos los ajustes, efectos y perfiles de Meitou"
+
+msgid "Preset"
+msgstr "Perfil"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "El grupo de objetos «{1}» no tiene objetos válidos."
+
+msgid "Save Layout"
+msgstr "Guardar distribución"
+
+msgid "Interior editor"
+msgstr "Editor de interiores"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Esto quitará este interior de todos los edificios de este tipo que lo usan.\n¿Seguro que quieres eliminarlo?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Esto quitará este exterior de todos los edificios de este tipo que lo usan.\n¿Seguro que quieres eliminarlo?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "Aviso: la sustitución automática de edificios está activa. Puedes perder datos al editar interiores existentes en esta ciudad"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "Se omitieron {1} edificios duplicados y {2} nodos duplicados al guardar esta distribución"

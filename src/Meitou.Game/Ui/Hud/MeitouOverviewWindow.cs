@@ -63,6 +63,7 @@ internal sealed class MeitouOverviewWindow
         (SquadAiTab.AiTab, "AI"),
         (ClanTab.Index, "Clan"),
         (MarketTab.Index, "Market"),
+        (PlotsTab.Index, "Plots"),
     ];
 
     /// <summary>
@@ -77,6 +78,7 @@ internal sealed class MeitouOverviewWindow
     readonly OverviewAiTab _aiTab = new();
     readonly OverviewClanTab _clanTab = new();
     readonly OverviewMarketTab _marketTab = new();
+    readonly OverviewPlotsTab _plotsTab = new();
 
     /// <summary>
     /// User drag offset in logical units from the default centered position.
@@ -138,7 +140,7 @@ internal sealed class MeitouOverviewWindow
 
         ClanTab.KeepSelection(player);
         MarketTab.KeepSelection(player);
-        int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, MarketTab.Index);
+        int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, PlotsTab.Index);
         if (activeTab != MarketTab.Index) _marketTab.CloseDialog();
         if (activeTab != TutorialPanel.ResearchTab) _techTab.CancelEdit(canvas.Input);
 
@@ -362,6 +364,9 @@ internal sealed class MeitouOverviewWindow
                 break;
             case MarketTab.Index:
                 _marketTab.Draw(canvas, player, contentR, s);
+                break;
+            case PlotsTab.Index:
+                _plotsTab.Draw(canvas, player, contentR, s);
                 break;
         }
     }

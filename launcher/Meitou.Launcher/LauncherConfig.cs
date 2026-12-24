@@ -242,6 +242,35 @@ public sealed class LauncherConfig
     public bool ModDetailsShown { get; set; } = true;
 
     /// <summary>
+    /// Mods page layout: <c>list</c> (vertical list) or <c>kanban</c> (category columns).
+    /// </summary>
+    public string ModsViewMode
+    {
+        get => _modsViewMode;
+        set => _modsViewMode = value is "list" or "kanban" ? value : "list";
+    }
+
+    /// <summary>
+    /// The stored <see cref="ModsViewMode"/>.
+    /// </summary>
+    string _modsViewMode = "list";
+
+    /// <summary>
+    /// Whether the conflict checker hides overrides where the later mod explicitly depends on or references the earlier mod.
+    /// </summary>
+    public bool HideExpectedPatchConflicts { get; set; } = true;
+
+    /// <summary>
+    /// User-defined mod categories in left-to-right Kanban load order.
+    /// </summary>
+    public List<ModCategory> ModCategories { get; set; } = [];
+
+    /// <summary>
+    /// Category assignment per mod name (mod name -> <see cref="ModCategory.Id"/>).
+    /// </summary>
+    public Dictionary<string, string> ModCategoryMap { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The saved mod presets.
     /// </summary>
     public List<ModPreset> Presets { get; set; } = [];
@@ -298,6 +327,27 @@ public sealed class LauncherConfig
     }
 
     #endregion
+}
+
+/// <summary>
+/// A mod category with a user-visible name and color code, ordered left-to-right in Kanban view.
+/// </summary>
+public sealed class ModCategory
+{
+    /// <summary>
+    /// Stable short identifier referenced by <see cref="LauncherConfig.ModCategoryMap"/>.
+    /// </summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>
+    /// Category display name.
+    /// </summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>
+    /// Hex color code (e.g. <c>#c48a47</c>).
+    /// </summary>
+    public string Color { get; set; } = "#c4a062";
 }
 
 /// <summary>

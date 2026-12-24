@@ -88,6 +88,12 @@ public sealed class ModContext
     public CodeModManifest Manifest => Mod.Manifest;
 
     /// <summary>
+    /// Whether this mod is marked <c>"serverOnly": true</c> in <c>meitou.json</c> (loaded on the simulation host only, omitted from multiplayer
+    /// client mod parity, and refused client-only or client-synced registrations).
+    /// </summary>
+    public bool IsServerOnly => Manifest.ServerOnly;
+
+    /// <summary>
     /// The game data with every enabled mod merged in.
     /// </summary>
     public GameDatabase Data { get; }
@@ -373,6 +379,7 @@ public sealed class ModContext
     public void AddRecordType(int type, string name)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddRecordType));
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A record type needs a name.", nameof(name));
         if (Enum.IsDefined((Data.Fcs.FcsRecordType)type)) throw new ArgumentException($"Record type {type} is a vanilla type.", nameof(type));
         _registry.CheckFree(ModCodeKind.RecordType, type, Pending, Id);
@@ -387,6 +394,7 @@ public sealed class ModContext
     public void AddEquipmentSlot(ModSlot slot)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddEquipmentSlot));
         ArgumentNullException.ThrowIfNull(slot);
         if (ModSlots.Refusal(slot) is { } refusal) throw new ArgumentException(refusal, nameof(slot));
         if (Pending.Slots.Any(s => s.Section == slot.Section || s.FcsSlot == slot.FcsSlot))
@@ -403,6 +411,7 @@ public sealed class ModContext
     public void AddLayoutReplacement(string layout, string file)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddLayoutReplacement));
         ArgumentException.ThrowIfNullOrWhiteSpace(file);
         string name = Game.Ui.ModLayouts.FileName(layout) ?? throw new ArgumentException("A layout is named by its file name.", nameof(layout));
         string path = Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(Folder, file));
@@ -423,6 +432,7 @@ public sealed class ModContext
     public void AddWearRule(Data.Gameplay.WearRule rule)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddWearRule));
         ArgumentNullException.ThrowIfNull(rule);
         Pending.WearRules.Add(rule);
     }
@@ -437,6 +447,7 @@ public sealed class ModContext
     public void AddWearRule(Data.Gameplay.WearCheck check)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddWearRule));
         ArgumentNullException.ThrowIfNull(check);
         Pending.WearChecks.Add(check);
     }
@@ -450,6 +461,7 @@ public sealed class ModContext
     public void AddEditorRows(Data.Characters.LookRowSource source)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddEditorRows));
         ArgumentNullException.ThrowIfNull(source);
         Pending.LookRows.Add(source);
     }
@@ -463,6 +475,7 @@ public sealed class ModContext
     public void AddLookRoll(Data.Characters.LookRoll roll)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddLookRoll));
         ArgumentNullException.ThrowIfNull(roll);
         Pending.LookRolls.Add(roll);
     }
@@ -476,6 +489,7 @@ public sealed class ModContext
     public void AddLookExtras(Data.Characters.LookExtrasSource source)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddLookExtras));
         ArgumentNullException.ThrowIfNull(source);
         Pending.LookExtras.Add(source);
     }
@@ -488,6 +502,7 @@ public sealed class ModContext
     public Simulation.Bodies.ModMeter AddMedicalMeter(string label)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddMedicalMeter));
         ArgumentNullException.ThrowIfNull(label);
         if (Simulation.Bodies.ModMeters.Refusal(label, Pending.Meters.Select(m => m.Label)) is { } refusal)
             throw new ArgumentException(refusal, nameof(label));
@@ -504,8 +519,23 @@ public sealed class ModContext
     public Simulation.ModLookBulges AddLookBulges()
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddLookBulges));
         var layer = new Simulation.ModLookBulges(Id);
         Pending.LookBulges.Add(layer);
+        return layer;
+    }
+
+    /// <summary>
+    /// A layer of hidden body regions for this mod (docs/modding.md "Hidden body regions"): its systems hide regions of each character with
+    /// <see cref="Simulation.ModBodyHide.Set"/>, drawn from the next frame without rebuilding the look, together with every other mod's layer. A
+    /// mod may add several.
+    /// </summary>
+    public Simulation.ModBodyHide AddBodyHide()
+    {
+        CheckOpen();
+        CheckNotServerOnly(nameof(AddBodyHide));
+        var layer = new Simulation.ModBodyHide(Id);
+        Pending.BodyHides.Add(layer);
         return layer;
     }
 
@@ -518,6 +548,7 @@ public sealed class ModContext
     public Simulation.Bodies.ModSkill AddSkill(Simulation.Bodies.ModSkill skill)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddSkill));
         ArgumentNullException.ThrowIfNull(skill);
         if (Simulation.Bodies.ModSkills.Refusal(skill, Pending.Skills) is { } refusal) throw new ArgumentException(refusal, nameof(skill));
 
@@ -534,6 +565,7 @@ public sealed class ModContext
     public Simulation.Bodies.StatusEffect AddStatusEffect(Simulation.Bodies.StatusEffect effect)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddStatusEffect));
         ArgumentNullException.ThrowIfNull(effect);
         // The stat amounts and terms are copied now: a later change of the mod's lists, even inside Initialize, does nothing.
         Simulation.Bodies.StatusEffectModifier[]? modifiers = effect.Modifiers is null ? null : [.. effect.Modifiers];
@@ -555,6 +587,7 @@ public sealed class ModContext
     public void AddCombatMove(CombatMoveSource source)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddCombatMove));
         ArgumentNullException.ThrowIfNull(source);
         Pending.CombatMoves.Add(source);
     }
@@ -592,6 +625,7 @@ public sealed class ModContext
     public void AddJobType(Data.Gameplay.Ai.TaskType type, string name, Func<Simulation.Production.PermaJob, string?>? label)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddJobType));
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A job type needs a name.", nameof(name));
 
         _registry.CheckJobTypeFree(type, Pending, Id);
@@ -611,6 +645,7 @@ public sealed class ModContext
     public void AddJobOffer(Simulation.Production.ModJobOffer offer)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddJobOffer));
         ArgumentNullException.ThrowIfNull(offer);
         if (!Pending.JobTypes.ContainsKey(offer.Type))
             throw new InvalidOperationException($"Job type {offer.Type} is not one mod '{Id}' has claimed (AddJobType comes first).");
@@ -645,6 +680,7 @@ public sealed class ModContext
     public void SetFurnitureUse(Simulation.Production.FurnitureUse use)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(SetFurnitureUse));
         ArgumentNullException.ThrowIfNull(use);
         if (use.Refusal() is { } refusal) throw new ArgumentException(refusal, nameof(use));
         if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building } building)
@@ -737,6 +773,7 @@ public sealed class ModContext
     public void AddGoalType(Data.Gameplay.Ai.TaskType type, string name)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddGoalType));
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A goal type needs a name.", nameof(name));
 
         _registry.CheckGoalTypeFree(type, Pending, Id);
@@ -756,6 +793,7 @@ public sealed class ModContext
     public void AddUi(IUiExtension extension)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddUi));
         ArgumentNullException.ThrowIfNull(extension);
         Pending.Ui.Add(extension);
         Pending.UiFolders[extension] = Folder;
@@ -771,6 +809,7 @@ public sealed class ModContext
     public void AddStatsContent(Action<CharacterId, List<UiControl>> contributor)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddStatsContent));
         ArgumentNullException.ThrowIfNull(contributor);
         Pending.StatsContent.Add(contributor);
     }
@@ -783,6 +822,7 @@ public sealed class ModContext
     public void AddCombatHitFeed(Action<IReadOnlyList<Simulation.Combat.CombatHit>> view)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddCombatHitFeed));
         ArgumentNullException.ThrowIfNull(view);
         Pending.HitFeeds.Add(new ModHitFeed(Id, view));
     }
@@ -791,13 +831,27 @@ public sealed class ModContext
     /// The game's screens for this mod (docs/modding.md "Interface actions"): open the character editor, the overview or the build window, see
     /// what shows, read and choose the build window's buildings. Host thread only.
     /// </summary>
-    public ModInterface Interface => field ??= new ModInterface(_registry.Interface, Id);
+    public ModInterface Interface
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Interface));
+            return field ??= new ModInterface(_registry.Interface, Id);
+        }
+    }
 
     /// <summary>
     /// First-class MyGUI-free Meitou UI API for registering native HUD docks, inspector drawers/sections, utility pills, command extensions,
     /// portrait overlays, standalone floating Meitou panels, and UI themes.
     /// </summary>
-    public MeitouUiApi MeitouUi => field ??= CreateMeitouUiApi();
+    public MeitouUiApi MeitouUi
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(MeitouUi));
+            return field ??= CreateMeitouUiApi();
+        }
+    }
 
     /// <summary>
     /// Creates the mod's <see cref="MeitouUiApi"/> and binds its pending list into <see cref="Pending"/>.
@@ -833,6 +887,7 @@ public sealed class ModContext
     public void AddFrame(Action<ModFrame> frame)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddFrame));
         ArgumentNullException.ThrowIfNull(frame);
         Pending.Frames.Add(new ModFrameView(Id, frame));
     }
@@ -846,6 +901,7 @@ public sealed class ModContext
     public void AddPoseModifier(IPoseModifier modifier)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddPoseModifier));
         ArgumentNullException.ThrowIfNull(modifier);
         Pending.PoseModifiers.Add(modifier);
     }
@@ -862,6 +918,7 @@ public sealed class ModContext
     public void AddShotSound(Func<ShotSound, ShotSoundChoice, ShotSoundChoice> choose, params string[] sounds)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddShotSound));
         ArgumentNullException.ThrowIfNull(choose);
         ArgumentNullException.ThrowIfNull(sounds);
 
@@ -883,6 +940,7 @@ public sealed class ModContext
     public void AddCameraModifier(ICameraModifier modifier)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddCameraModifier));
         ArgumentNullException.ThrowIfNull(modifier);
         Pending.CameraModifiers.Add(modifier);
     }
@@ -892,21 +950,41 @@ public sealed class ModContext
     /// the game runs. Null when the manifest declares no <c>lighting</c>, or the game left the hook out (its file is missing or does not pass
     /// the checks: the log says why).
     /// </summary>
-    public LightingHook? Lighting => field ??= Game.Rendering.Sky.LightingHooks.Of(Id) is { } hook ? new LightingHook(hook) : null;
+    public LightingHook? Lighting
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Lighting));
+            return field ??= Game.Rendering.Sky.LightingHooks.Of(Id) is { } hook ? new LightingHook(hook) : null;
+        }
+    }
 
     /// <summary>
     /// The mod's hook in the characters' colour program (docs/modding.md "Character surface hooks"): which parts its <c>hookSurface</c> runs on,
     /// and which of them are overlays. Null when the manifest declares no <c>characterSurface</c>, or the game left the hook out (its file is
     /// missing or does not pass the checks: the log says why).
     /// </summary>
-    public CharacterSurface? CharacterSurface =>
-        field ??= Game.Rendering.Characters.CharacterSurfaceHooks.Of(Id) is { } hook ? new CharacterSurface(hook) : null;
+    public CharacterSurface? CharacterSurface
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(CharacterSurface));
+            return field ??= Game.Rendering.Characters.CharacterSurfaceHooks.Of(Id) is { } hook ? new CharacterSurface(hook) : null;
+        }
+    }
 
     /// <summary>
     /// The picture's look settings as this mod sees and overrides them (docs/modding.md "Graphics overrides"): the player's values, and values
     /// of the mod's own laid over them while it holds them, never saved.
     /// </summary>
-    public ModGraphics Graphics => field ??= new ModGraphics(_registry.Graphics, Id);
+    public ModGraphics Graphics
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Graphics));
+            return field ??= new ModGraphics(_registry.Graphics, Id);
+        }
+    }
 
     /// <summary>
     /// Adds a full-screen pass to the frame's post chain (docs/modding.md "Post passes"): <paramref name="pass"/>'s fragment shader reads the
@@ -917,6 +995,7 @@ public sealed class ModContext
     public PostPass AddPostPass(PostPass pass)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddPostPass));
         ArgumentNullException.ThrowIfNull(pass);
         if (pass.Owner.Length > 0) throw new InvalidOperationException($"{Id}: post pass '{pass.Name}' is registered already.");
         if (Pending.PostPasses.Count >= PostPass.MaxPerMod)
@@ -1038,6 +1117,7 @@ public sealed class ModContext
     public void AddProjectileFeed(Action<IReadOnlyList<ProjectileEvent>> view)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddProjectileFeed));
         ArgumentNullException.ThrowIfNull(view);
         Pending.ProjectileFeeds.Add(new ModProjectileFeed(Id, view));
     }
@@ -1050,6 +1130,7 @@ public sealed class ModContext
     public void AddBuildingEventFeed(Action<IReadOnlyList<BuildingLifecycleEvent>> view)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddBuildingEventFeed));
         ArgumentNullException.ThrowIfNull(view);
         Pending.BuildingEventFeeds.Add(view);
     }
@@ -1081,6 +1162,7 @@ public sealed class ModContext
     public void ArrangeFactionList(Func<IReadOnlyList<FactionListRow>, IReadOnlyList<FactionListRow>> arrange)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(ArrangeFactionList));
         ArgumentNullException.ThrowIfNull(arrange);
         Pending.FactionLists.Add(new ModFactionList(Id, arrange));
     }
@@ -1095,6 +1177,7 @@ public sealed class ModContext
     public void AddPlacementRule(PlacementRule rule)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddPlacementRule));
         ArgumentNullException.ThrowIfNull(rule);
         Pending.PlacementRules.Add(new ModPlacementRule(Id, rule));
     }
@@ -1139,6 +1222,7 @@ public sealed class ModContext
     public void RegisterCommand<T>(string name, ICommandCodec<T> codec, Func<World, T, bool>? allow = null) where T : SimCommand
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(RegisterCommand));
         ArgumentNullException.ThrowIfNull(codec);
         if (string.IsNullOrEmpty(name) || name.Length > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
             throw new ArgumentException("A command's name is 1 to 64 letters, digits, dots, dashes and underscores.", nameof(name));
@@ -1157,6 +1241,7 @@ public sealed class ModContext
     public void RegisterSnapshotExtra<T>(string name, ISnapshotExtraCodec<T> codec) where T : class
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(RegisterSnapshotExtra));
         ArgumentNullException.ThrowIfNull(codec);
         if (string.IsNullOrEmpty(name) || name.Length > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
             throw new ArgumentException("A snapshot extra's name is 1 to 64 letters, digits, dots, dashes and underscores.", nameof(name));
@@ -1169,27 +1254,62 @@ public sealed class ModContext
     /// <summary>
     /// The mod's meshes that move every frame (docs/modding.md "Moving meshes"), drawn from its frame.
     /// </summary>
-    public ModMeshes Meshes => field ??= new ModMeshes(_registry.Meshes, Id);
+    public ModMeshes Meshes
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Meshes));
+            return field ??= new ModMeshes(_registry.Meshes, Id);
+        }
+    }
 
     /// <summary>
     /// The mod's generated sounds (docs/modding.md "Generated sounds"), played from its frame.
     /// </summary>
-    public ModStreams Streams => field ??= new ModStreams(_registry.Streams);
+    public ModStreams Streams
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Streams));
+            return field ??= new ModStreams(_registry.Streams);
+        }
+    }
 
     /// <summary>
     /// The mod's shapes in the navmesh (docs/modding.md "Navmesh shapes"), set from its frame.
     /// </summary>
-    public ModNavigation Navigation => field ??= new ModNavigation(_registry.Navigation, Id);
+    public ModNavigation Navigation
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Navigation));
+            return field ??= new ModNavigation(_registry.Navigation, Id);
+        }
+    }
 
     /// <summary>
     /// The mod's terrain patches (docs/modding.md "Terrain patches"): reshaping the ground, set from its frame or hooks.
     /// </summary>
-    public ModTerrain Terrain => field ??= new ModTerrain(_registry.Terrain, _world, Id);
+    public ModTerrain Terrain
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Terrain));
+            return field ??= new ModTerrain(_registry.Terrain, _world, Id);
+        }
+    }
 
     /// <summary>
     /// The mod's map patches (docs/modding.md "Map patches"): painting the ground, the biomes and the areas, set from its frame or hooks.
     /// </summary>
-    public ModMaps Maps => field ??= new ModMaps(_world, Id);
+    public ModMaps Maps
+    {
+        get
+        {
+            CheckNotServerOnly(nameof(Maps));
+            return field ??= new ModMaps(_world, Id);
+        }
+    }
 
     /// <summary>
     /// The mod's objects in the world under the pointer (docs/modding.md "World objects"): <paramref name="pick"/> answers the nearest of them along
@@ -1199,6 +1319,7 @@ public sealed class ModContext
     public void AddWorldObjects(Func<UiPickContext, UiWorldObject?> pick)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddWorldObjects));
         ArgumentNullException.ThrowIfNull(pick);
         Pending.Objects.AddPick(Id, pick);
     }
@@ -1210,6 +1331,7 @@ public sealed class ModContext
     public void AddWorldPress(Func<UiPickContext, bool> press)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddWorldPress));
         ArgumentNullException.ThrowIfNull(press);
         Pending.Objects.AddPress(Id, press);
     }
@@ -1221,6 +1343,7 @@ public sealed class ModContext
     public void AddObjectPanels(Func<string, UiObjectPanel?> panel)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddObjectPanels));
         ArgumentNullException.ThrowIfNull(panel);
         Pending.Objects.AddPanel(Id, panel);
     }
@@ -1233,6 +1356,7 @@ public sealed class ModContext
     public void AddWindow(string id, Data.Ui.MyGuiLayout layout, Action<UiWindowBind> bind, Action<Game.Ui.MyGuiEvent>? action = null)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddWindow));
         ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(bind);
@@ -1251,6 +1375,7 @@ public sealed class ModContext
     public void AddItemPickerCategory(string record, string category, string subCategory = "")
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddItemPickerCategory));
         ArgumentException.ThrowIfNullOrWhiteSpace(record);
         ArgumentException.ThrowIfNullOrWhiteSpace(category);
         ArgumentNullException.ThrowIfNull(subCategory);
@@ -1345,6 +1470,7 @@ public sealed class ModContext
         params Game.Host.Input.Binding[] defaults)
     {
         CheckOpen();
+        CheckNotServerOnly(nameof(AddKeyAction));
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(pressed);
@@ -1449,6 +1575,15 @@ public sealed class ModContext
     void CheckOpen()
     {
         if (!Open) throw new InvalidOperationException($"{Id}: registering is only allowed during IMod.Initialize.");
+    }
+
+    /// <summary>
+    /// Throws when this mod is marked <c>"serverOnly": true</c>, refusing registrations that require client-side code, assets, or UI.
+    /// </summary>
+    void CheckNotServerOnly(string feature)
+    {
+        if (Manifest.ServerOnly)
+            throw new InvalidOperationException($"{Id}: {feature} is not allowed in a server-only plugin (it requires clients to have the mod).");
     }
 }
 

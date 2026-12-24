@@ -40,6 +40,12 @@ public sealed partial record CodeModManifest(string Id, int ApiVersion, IReadOnl
     }
 
     /// <summary>
+    /// <c>serverOnly</c>: the mod runs only on the simulation host (dedicated server, listen host, or single player), never on multiplayer replica
+    /// clients, and is excluded from the client-facing mod parity manifest (docs/modding.md "Server-only plugins"). Requires <c>apiVersion</c> 11.
+    /// </summary>
+    public bool ServerOnly { get; init; }
+
+    /// <summary>
     /// <c>lighting</c>: the mod's hook into the game's lighting shaders (docs/modding.md "Lighting hooks"); null when it has none. A game older
     /// than the key ignores it.
     /// </summary>
@@ -99,6 +105,26 @@ public sealed partial record CodeModManifest(string Id, int ApiVersion, IReadOnl
     }
 
     /// <summary>
+    /// Whether the manifest at <paramref name="path"/> declares <c>"serverOnly": true</c>; false when absent, unreadable, or malformed.
+    /// Never throws.
+    /// </summary>
+    public static bool TryReadServerOnly(string path)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllBytes(path), JsonOptions);
+            var root = json.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("serverOnly", out var flag)
+                && flag.ValueKind == JsonValueKind.True;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Builds the manifest from the parsed root object, checking each field; throws <see cref="InvalidDataException"/> on the first bad one.
     /// </summary>
     static CodeModManifest FromJson(JsonElement root)
@@ -110,16 +136,34 @@ public sealed partial record CodeModManifest(string Id, int ApiVersion, IReadOnl
             throw new InvalidDataException($"id '{id}': use letters, digits, '.', '_' and '-', starting with a letter or digit");
         int apiVersion = WholeNumber(root, "apiVersion");
         string entry = Text(root, "entry");
+        bool serverOnly = ReadServerOnly(root);
+        var lighting = CodeModLighting.Read(root);
+        var characterSurface = CodeModCharacterSurface.Read(root);
+        if (serverOnly && (lighting is not null || characterSurface is not null))
+            throw new InvalidDataException("serverOnly: a server-only plugin cannot declare lighting or characterSurface hooks");
+
         return new CodeModManifest(id, apiVersion, ReadAssemblies(root), entry, ReadVersion(root), ReadDependencies(root, id))
         {
             LoadAfter = ReadLoadAfter(root, id),
             Incompatible = ReadIncompatible(root, id),
             GameVersion = ReadGameVersion(root),
             ReplacesScripts = ReadReplacesScripts(root),
-            Lighting = CodeModLighting.Read(root),
-            CharacterSurface = CodeModCharacterSurface.Read(root),
+            ServerOnly = serverOnly,
+            Lighting = lighting,
+            CharacterSurface = characterSurface,
         };
     }
+
+    /// <summary>
+    /// The optional <c>serverOnly</c> flag (a JSON boolean); false when absent.
+    /// </summary>
+    static bool ReadServerOnly(JsonElement root) =>
+        root.TryGetProperty("serverOnly", out var flag) && flag.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw new InvalidDataException("serverOnly: true or false is needed"),
+        };
 
     /// <summary>
     /// The optional <c>version</c> field; null when absent, <see cref="InvalidDataException"/> when it is not a <c>MAJOR.MINOR.PATCH</c> string.

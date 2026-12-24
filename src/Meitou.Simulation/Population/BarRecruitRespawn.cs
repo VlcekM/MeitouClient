@@ -224,7 +224,8 @@ internal sealed class BarRecruitRespawn(PopulationSystem population, PopulationD
 
         var role = template.Leader is null ? SquadRole.Leader : SquadRole.Squad1;
         population.AdoptSaved(world, squad);
-        var recruit = population.SpawnResident(world, squad, pick, role);
+        var recruit = population.SpawnResident(world, squad, pick, role,
+            spawnKind: CharacterSpawnKind.BarRecruitRespawn, isRespawn: true);
         if (role == SquadRole.Leader) squad.Leader = recruit;
     }
 

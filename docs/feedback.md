@@ -71,9 +71,11 @@ the window, a wrapped text taller than its box widens it too and, once the windo
 size only grows, is kept for that viewport and interface scale, and starts again from the layout's (0.36 × 0.84 of the screen) when the form
 opens (Meitou's choice, as `MessageBoxFit` for the message box). **Observed** (the Faithful form's pictures at 1920 × 1080 and 1280 × 720 in English,
 German and Russian, the Meitou form's in German): the logs line does not fit on one line of the window in any of them.
-In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer, and the save is the server's: once the
+In multiplayer (host or client) the camera's location and the navmesh screenshot are sent as in singleplayer. Only the player hosting can attach a
+save (`ReplicaConnection.IsHost`): writing the world stalls the game for everyone on it, so a client's save tick is greyed ("not on this server",
+`FeedbackCapture.SaveMissing`). The host's save is the server's: once the
 report has its upload token and the other attachments are up, the game asks the server with the host request `FeedbackSave` (the token as its
-text; `ReplicaConnection.AskHost`). Any seated player may ask, at most once a minute (`HubSettings.FeedbackSaveInterval`); the server
+text; `ReplicaConnection.AskHost`). The server takes the request from any seated player (older clients still send it), at most once a minute (`HubSettings.FeedbackSaveInterval`); the server
 (`ServerHostActions.FeedbackSave`, one at a time, refused as `Busy` while a save or load is under way or asked for) writes a feedback save on its
 next loop frame (`GameSaves.FeedbackSaveRequested`), zips it and uploads it to the report itself (`FeedbackSender.SendServerSave`), then answers
 `Ok`, or `Failed`, `TooLarge` (over 95 MB zipped) or `Busy`. A feedback save names no player: every player id in it (the clans' bindings and

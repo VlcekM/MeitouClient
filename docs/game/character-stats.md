@@ -173,12 +173,20 @@ In order, per part: the hit multiplier, only while above 1, falls 0.01 a second 
 h - s < M - b) adds 0.05 dt `heal rate mult` R 0.4 to b and skips degeneration that tick; otherwise, while h < M and h > -3M,
 h -= 0.05 dt `bodypart degeneration rate` ChanceOfDeath degMult D 1.2 with D = clamp(((M-h-b)100/M - 20)/70, 0, 1), quartered
 when h + b > 0; degMult lerps 1.7..0.03 by toughness and is 0 for a non-vital robotic part (robot race or limb replacement)
-and in any bed. Healing: while h < M, b > 0 and the limb is not crushed (state 3), min(b, 0.05 dt `heal rate mult` R), x250
-on a robotic part, moves from b to h. R = M/100 x the organic rate (robotic for a robot race or a replacement); a stump
-(state 1) has base HP 5 and R = 2 x the organic rate without M/100. Repair (a repair bed): 0.05 dt `resting heal
-rate mult` x its rate comes off w (down to 0) and goes into b, held to at most M - h; with w at 0 it still goes into b, so the bed
-treats untreated damage too (**Observed**: a skeleton's limbs with wear only, damage only and both each gained HP at the same rate in a
-Skeleton Repair Bed, the last keeping its untreated gap until its wear was gone).
+and in any bed. While h < M, b > 0 and the limb is not crushed (state 3), healing moves min(b, 0.05 dt `heal rate mult` R x K)
+from b to h. K is 250 on a robotic part, 1 otherwise. R = M/100 x the organic rate (robotic for a robot race or a replacement); a stump
+(state 1) has base HP 5 and R = 2 x the organic rate without M/100.
+
+**Verified** (Steam 1.0.68 disassembly, `14064f9a8`..`14064fa58`; `PartRecoveryTests`): after that transfer, h > M - 0.01
+(double comparison) sets h to M. Repair then adds A = 0.05 dt `resting heal rate mult` x repair rate to b on every part,
+limiting h + b to the unworn maximum less (w - A) **before** flooring w - A at zero. Thus a full part can keep one step of
+treatment, and b can be negative when blunt wear has lowered M below h. The next tick can heal the new treatment.
+
+**Verified** (four base files, `BodyInstallTests`, `FUN_140652000` and `FUN_14064f5c0`): the intact, powered Skeleton Repair Bed
+(output 8, production multiplier 1) supplies 0.8 treatment per medical second to both a Greenlander's Skeleton Arm and a Skeleton.
+**Observed** in a Skeleton Repair Bed: a Skeleton's parts with wear only, untreated damage only and both gained HP at the same rate.
+The last kept its untreated gap until the wear was gone.
+
 Rig is held under 50 - (h - s); s falls 0.05 dt `stun recovery rate` `heal rate mult` R.
 In practice (**Observed**, original 1.0.65 via the harness, #904: a Re_Dev `vagrant bandits` squad beaten down by a `Slaver caravan`, untreated,
 camera on the caravan): the worst part's stun fell about 1.5 a game hour (90 to 77 in 8.6 h), so captives woke one by one over hours; Meitou's
@@ -298,8 +306,8 @@ below the threshold (0, -25 with `+0x163`) and was not below it before this step
 - A destroyed limb not cut off (setting too low; a crushed limb met by a tick) is down like any other leg: in posture 0 the 3 s KO above, then the crawl (posture 2).
 - The put-down, stealth and shackle knock-outs call the same function with a factor and no roll (the blood term only, **Verified**).
   Meitou: `MedicalState.KoBlood`, used by `PutDownKoSeconds` ([carry-loot](carry-loot.md)).
-- The KO toughness XP (`FUN_1408c6720`) is paid only on the vital-part branch of `FUN_14064f300`, not for a leg or blood KO (**Verified**).
-  Meitou pays it for every KO event: a gap.
+- The KO toughness XP (`FUN_1408c6720`) is paid by every blow that leaves a vital part under 0, on one already out too, and not for a leg or blood KO
+  (**Verified**, decompile of `FUN_14064f300`). Meitou: `CombatSystem.HitEvents`.
 - **Unknown**: vtable slot 0x410 that `FUN_14064edc0` calls after a leg's line.
 - Every combat blow takes the sever test (**Verified**, disassembly of `FUN_1406508d0`: its call of `FUN_14064f300` passes 1 as the fifth
   argument), a blunt one too. Blunt damage lands in stun (`blunt permanent organ damage` 0), so a limb cut off by stun keeps its flesh
@@ -512,14 +520,15 @@ Stats are `float`s inside `CharStats`. The number is what RACE `heal stat`, `sta
 
 | Activity | Function | Effect (**Observed**) |
 | --- | --- | --- |
-| Hit landed (events 0 and 1) | `FUN_1408c6980` | **Verified** (decompile): `attack` (or `unarmed` when the stat-set kind at +0x1f0 is 5, still with the race's `map[2]`) gets 0.075 x skill-diff(own attack rating `FUN_140884ee0` vs the opponent's defence rating `FUN_140886290(x, 0)`) x `map[2]`; the current weapon skill (not for unarmed) gets 0.075 x skill-diff(skill x `map[20]` vs opponent defence), with no race factor in the gain; `dexterity` gets 0.075 x the attack's skill-diff x `map[18]` (unarmed too). Event 1 uses 0.5 (attack, dexterity) and 0.4 (weapon skill). Dexterity is also scaled by a CharStats factor from +0x19c/+0x1a0/+0x1a8 (`(+0x1a8 + +0x19c) / sum` when the sum is above 0, else 1; Meitou uses 1) |
-| Attack defended (event 2) | same | **Verified**: `defence` at 0.25 of base with skill-diff(own defence rating `FUN_140886290(x, 0)` x `map[19]` vs the opponent's attack rating `FUN_140884ee0`) and no race factor in the gain; weapon skill at 0.1 (diff against the opponent's defence, Meitou uses the attack). No attack or dexterity gain |
+| Hit landed (events 0 and 1) | `FUN_1408c6980` | **Verified** (decompile): `attack` (or `unarmed` when the stat-set kind at +0x1f0 is 5, still with the race's `map[2]`) gets 0.075 x skill-diff(own attack rating `FUN_140884ee0` vs the opponent's defence rating `FUN_140886290(x, 0)`) x `map[2]`; the current weapon skill (not for unarmed) gets 0.075 x skill-diff(skill x `map[20]` vs opponent defence), with no race factor in the gain; `dexterity` gets 0.075 x the attack's skill-diff x `map[18]` (unarmed too). Event 1 uses 0.5 (attack, dexterity) and 0.4 (weapon skill). Event 0 is a hit, event 1 a blocked blow (`FUN_14060a2f0`). Dexterity is also scaled by the weapon's (cut + pierce) / (cut + blunt + pierce) multipliers (CharStats +0x19c, +0x1a8, +0x1a0, set by `FUN_140897f30`), 1 when the sum is 0 and for fists; Meitou: `WeaponInstance.CuttingShare` |
+| Attack defended (event 2) | same | **Verified**: `defence` at 0.25 of base with skill-diff(own defence rating `FUN_140886290(x, 0)` x `map[19]` vs the opponent's attack rating `FUN_140884ee0`) and no race factor in the gain; weapon skill at 0.1, skill x `map[20]` against the opponent's **defence** rating; with no weapon in hand the skill pointer (+0x1f8) is martial arts (`FUN_140897f30`), so a blocker with its fists trains that. No attack or dexterity gain |
 | Being hit (event 4) | same | `defence` 2.0 of base (**Verified**: the stat written is the CharStats slot +0x124, the same slot event 2 uses for `defence`, and [combat.md](character-stats.md#stats-and-xp) lists the same); for stat-set kind 5 (fists: unarmed, or the right arm out) `dodge` instead, through `FUN_1408c6360` with k 0.8 (row below), and `toughness` = 0.075 x `xp rate toughness` (1.33) x skill-diff(own, other) x `map[21]`, own = toughness x CharStats `+0x34` (the stat scale), other = cut + blunt + pierce + stun of the packet the hit carries (**Verified** `FUN_1408c6980`; callers the melee hit `FUN_1404394f0`, its copy of the blow's packet, and the bolt hit `FUN_140439c90`, pierce only; that the melee packet is the powered one is **Observed**). Meitou: `XpService.Combat` `damageTaken`; the hit also pays the per-damage gain below |
 | Dodge | `FUN_1408c6360` | **Verified** (decompile; its only callers): `dodge` (CharStats +0xf0) rises by 0.075 x k x the encumbrance factor (+0x190) x `map[32]` x skill-diff(effective dodge `FUN_140885190` with its guard flag, the attacker's rating `FUN_140884ee0`); k 0.4 when the defence start (`FUN_140609290`) picks a dodge technique, 0.8 when it picks none (a failed roll), when a stumble break-out roll fails (`FUN_1406085e0`) and when a kind-5 fighter is hit (event 4). A dodged blow itself gives the defender nothing. Meitou: `XpService.Dodge`, `CombatSystem.DodgeXp` (`DodgeXpEffect` from the defence start and the break-out) |
-| Event 6 | same | **Verified**: `attack`/`unarmed` 0.25 with skill-diff(own attack rating `FUN_140884ee0` x `map[2]` vs the opponent's defence rating `FUN_140886290(x, 0)`) and weapon skill 0.1 against the opponent defence; no defence or dexterity gain (meaning of event 6 not decoded) |
+| Blow dodged (event 6, the attacker's: `FUN_14060a2f0` for outcome 0) | same | **Verified**: `attack`/`unarmed` 0.25 with skill-diff(own attack rating `FUN_140884ee0` x `map[2]` vs the opponent's defence rating `FUN_140886290(x, 0)`) and weapon skill 0.1 against the opponent defence; no defence or dexterity gain |
 | Strength tail of every event | same | `strength` rises by `core(0.075 * 0.55 * 2*xp rate strength * map[1])` scaled x0.4 for event 2, x0.1 for event 4 (1 for events 0, 1 and 6, **Verified**), and by the weapon-weight factor below; for unarmed (kind 5) the weapon-weight factor is replaced by (1 - encumbrance factor) |
 | Own punch (attacker) | `FUN_1408c68e0`, called only from `MedicalSystem::punchSomething` `FUN_140666780` | **Verified**: 0.075 x k x `xp rate toughness` x `map[21]` x Global damage multiplier; k by hit material: 0.25 for 1 (metal), 0.5 for 5 (blocked), else 0.05. A hit taken does not call it ([punch self-damage](combat.md#punch-self-damage)) |
-| Toughness when knocked out | `FUN_1408c6720` (from the part damage `FUN_14064f300` when a hit knocks out, unless its fourth argument is set) | **Verified**: core(0.075 x `map[21]`) (`DAT_142134edc` = exp gain multiplier x 0.1, set in `FUN_1408c6980`) |
+| Skill-diff(own, other), every row above | `FUN_1408c5fa0` (callers `FUN_1408c6980`, `FUN_1408c6360`) | **Verified** (disassembly; the decompile loses the ending): 1 + (other - own) x 0.01 x 100 / K, K `skill diff xp 2x bonus` (10) when own <= other, else `0x penalty` (25), held to 0.1..6 (NaN gives 0.1); x (1 + (n - 1) / 10) for n > 1, n the XP owner's own engaged list plus last frame's refusals (CombatClass +0x200, +0x210/+0x214); held to 0.01..10. Meitou: `XpService.SkillDifferenceFactor`, n `CombatSystem.FightersAt` |
+| Toughness when a hit leaves a vital part under 0 | `FUN_1408c6720` (from the part damage `FUN_14064f300`, unless its fourth argument is set) | **Verified**: core(0.075 x `map[21]`) (`DAT_142134edc` = exp gain multiplier x 0.1, set in `FUN_1408c6980`) |
 | Toughness on an ordered get-up (`Task_GetUp` start `FUN_14033ca10`) | `FUN_1408c6780` | **Verified**: core(f x (n + 10) x 0.075 x `map[21]`), f the HUD's Toughness XP multiplier ([ui-screens.md](ui-screens.md#4-hud-mainbargui): 1, +1 left arm crippled, +2 right arm, +2 `bloodlossTrauma`, +2 always since `worstDamage` < 15), n the sensed `numEnemies` (SensoryData +0x94), only when the player ordered the get-up, something is sensed and no conscious ally ([ragdolls](ragdolls.md#playing-dead)); dialogue events 0x17 to 0x19. Meitou: `XpService.ToughnessFromGettingUp` (events not sent) |
 | Toughness from losing a limb | `FUN_14064edc0` via `FUN_1408c7310` | generic entry with dt 1, amount 300 into stat 21 (a large one-off gain) |
 | Weapon-weight strength factor | `FUN_1408838e0` / `FUN_1408839a0` | `min strength xp mult` (0.1) + clamp((weapon combat weight - strength x injury multiplier) / `weight strength diff 1x` (20), 0, `weight strength diff max` (1)); stored at +0x184. `FUN_1408866b0` passes `CharStats +0x228` (`Sword +0x230`, without `weapon inventory weight mult` or `weight mult`); `FUN_1408839a0` divides by `weight strength diff max` before clamping to `[0, 1]` for combat speed |
@@ -947,6 +956,9 @@ replaced, 3 crushed) and the fitted item (holder `FUN_1400cd3f0`; **Verified** b
 | arms | `strength mult`, `dexterity mult`, `thievery mult` (applied to both 10 and 37), `ranged mult` | 1, 18, 10 and 37, 35 |
 | legs | `athletics mult`, `stealth mult` | 17, 16 |
 
+The limb's setup (`FUN_1400ce2d0`, **Verified**) reads only its own slot's row, so a field of the other row does nothing and gets no tooltip row: the
+Economy Arm's `athletics mult 1` 1.4 is a value the record keeps from its defaults. Meitou: `LimbReplacement.Multiplier` (#3490).
+
 Part HP is `HP` to `HP 1` by quality (level x 0.01), rounded to the nearest 5, half up (**Verified**, `FUN_1400ce2d0` -> `FUN_1409b2310` with 5; 70..200 at level 95 gives 195).
 A race switched in the character creator (`setRace` -> `FUN_14064dd10`, **Verified** by decompile) rebuilds the parts fresh from the new race's
 `combat anatomy` and keeps the 4-slot limb table: a stump or crushed limb stays so, a fitted prosthetic is fitted again; `starting health` is not
@@ -1066,8 +1078,7 @@ read and at least one consumer found through the data cross-references; base val
 ## Unknowns
 
 - What the `dt * 0.05` factor and the small `0.04` / `0.002` / `1.2` constants in the medical update stand for.
-- Which callers feed `FUN_1408c7250` / `FUN_1408c7310` for which activity (`DAT_142133794` is the scaled frame time, [game-loop.md](game-loop.md#the-three-time-values)), and the 0.1 floor / 6x cap of the skill-difference factor
-  (not in `FUN_1408c5fa0`; maybe clamped by its callers). Meaning of XP event 6.
+- Which callers feed `FUN_1408c7250` / `FUN_1408c7310` for which activity (`DAT_142133794` is the scaled frame time, [game-loop.md](game-loop.md#the-three-time-values)).
 - Which of the two ints of a `combat anatomy` reference is HP and which the hit weight (the part constructor
   `FUN_14064d0e0` takes the weight into +0x38, the HP into +0x54 and a scale into +0x58, but the call arguments
   are hidden in the decompile, so the assignment is inferred from consumers and data), and the meaning of the

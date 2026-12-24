@@ -43,6 +43,12 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public IReadOnlyList<string> MaskMeshes { get; init; } = [];
 
     /// <summary>
+    /// The heights of the trigger's hull and the <see cref="MaskMeshes"/> together: what the masks cut lies between them. The trigger alone ends
+    /// under the ceiling of some buildings (the Saloon's 34 under its mask's top, the Hive Commune Hut's 107).
+    /// </summary>
+    public (float Min, float Max) CutHeights { get; init; } = (YMin, YMax);
+
+    /// <summary>
     /// Whether the building has <c>interior terrain</c> set (its ground is walked on).
     /// </summary>
     public bool InteriorTerrain { get; init; }
@@ -249,6 +255,14 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// </summary>
     Lazy<RoofCover>? _roofCover;
     /// <summary>
+    /// Where lights hang along the drawn roof, made the first time it is asked for; null for a volume made by hand and for a ruin.
+    /// </summary>
+    Lazy<RoofLine>? _roofLine;
+    /// <summary>
+    /// Non-zero once <see cref="RoofLineWhenReady"/> has queued <see cref="_roofLine"/> on a background worker.
+    /// </summary>
+    int _warmingRoofLine;
+    /// <summary>
     /// Cached surface-cull test for <see cref="SurfaceCull"/> (zero per-frame allocation).
     /// </summary>
     Func<Vector3, float, bool>? _surfaceCull;
@@ -287,6 +301,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         _floors?.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
 
     /// <summary>
+    /// Whether a ray straight up from <paramref name="p"/> meets the building: a face turned down, as the game's rays go through a face from behind.
+    /// </summary>
+    public bool MeetsAbove(Vector3 p) => _floors?.Value.UndersideAbove(p.X, p.Z, p.Y) is not null;
+
+    /// <summary>
     /// Whether <see cref="Covered"/> can tell: the building's floor collision is known.
     /// </summary>
     public bool KnowsCover => _floors is not null;
@@ -305,19 +324,32 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         if (_floors is null) return false;
         if (_floors.IsValueCreated) return _floors.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
         if (Interlocked.Exchange(ref _warmingCover, 1) == 0)
-            ThreadPool.UnsafeQueueUserWorkItem(static s => WarmCover((Lazy<FloorSurfaces>)s!), _floors);
+            ThreadPool.UnsafeQueueUserWorkItem(static s => Warm((Lazy<FloorSurfaces>)s!), _floors);
         return false;
     }
 
     /// <summary>
-    /// Builds <paramref name="floors"/> on the pool. A failure is kept by the <see cref="Lazy{T}"/> for the first blocking reader, which reports it;
-    /// thrown from a pool thread it would end the game.
+    /// Where strings of lights hang round the building, without making a frame wait: null until a background worker has read the drawn roof, and
+    /// for a ruin.
     /// </summary>
-    static void WarmCover(Lazy<FloorSurfaces> floors)
+    public RoofLine? RoofLineWhenReady()
+    {
+        if (_roofLine is null) return null;
+        if (_roofLine.IsValueCreated) return _roofLine.Value;
+        if (Interlocked.Exchange(ref _warmingRoofLine, 1) == 0)
+            ThreadPool.UnsafeQueueUserWorkItem(static s => Warm((Lazy<RoofLine>)s!), _roofLine);
+        return null;
+    }
+
+    /// <summary>
+    /// Builds <paramref name="surfaces"/> on the pool. A failure is kept by the <see cref="Lazy{T}"/> for the first blocking reader, which reports
+    /// it; thrown from a pool thread it would end the game.
+    /// </summary>
+    static void Warm<T>(Lazy<T> surfaces)
     {
         try
         {
-            _ = floors.Value;
+            _ = surfaces.Value;
         }
         catch (Exception)
         {
@@ -586,6 +618,8 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         var hull = ConvexHull2(points);
         if (hull.Length < 3) return null;
 
+        var heights = MaskHeights(collision, meshes, node, (yMin, yMax));
+
         // The terrain is such a building's floor (docs/render-interior-cut.md, "Interior terrain"): a mask holding it cuts the ground walked on.
         bool interiorTerrain = building.GetBool("interior terrain");
         bool holdsGround = ground is { } level && interiorTerrain && meshes.Any(m => ReachesUnder(collision, m, node, level));
@@ -597,6 +631,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             Cavernous = building.GetBool("cavernous"),
             IsGateway = gateway,
             MaskMeshes = meshes,
+            CutHeights = heights,
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
             BlankInterior = !HasRealInterior(db, building),
@@ -607,6 +642,9 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             _floors = new Lazy<FloorSurfaces>(() => FloorSurfaces.For(db, building, placementId, position, rotation, node, collision, destroyed)),
             // A ruin's drawn rubble is no roof: its collision (the floors' structure) is what stands over a ghost.
             _roofCover = destroyed ? null : new Lazy<RoofCover>(() => RoofCover.For(db, building, placementId, position, rotation, collision)),
+            _roofLine = destroyed
+                ? null
+                : new Lazy<RoofLine>(() => RoofLine.For(db, building, placementId, position, rotation, collision, hull, yMin)),
             _drawnMask = new Lazy<Vector3[]>(() => [.. meshes.SelectMany(m => collision.RenderTriangles(m)).Select(v => Vector3.Transform(v, node))]),
         };
     }
@@ -645,6 +683,25 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         if (db.Find(partId) is not { } part) return false;
         if (part.GetPath("phs or mesh").Contains(".mesh", StringComparison.OrdinalIgnoreCase)) return true;
         return depth < 3 && part.GetReferences("parts").Any(r => DrawsMesh(db, r.TargetStringId, depth + 1));
+    }
+
+    /// <summary>
+    /// <paramref name="heights"/> widened by the stored bounds of the mask meshes placed with <paramref name="node"/> (<see cref="CutHeights"/>).
+    /// </summary>
+    static (float Min, float Max) MaskHeights(InteriorCollisions collision, List<string> meshes, Matrix4x4 node, (float Min, float Max) heights)
+    {
+        foreach (var path in meshes)
+        {
+            if (collision.RenderBounds(path) is not { } box) continue;
+            for (int c = 0; c < 8; c++)
+            {
+                var corner = new Vector3((c & 1) == 0 ? box.Min.X : box.Max.X, (c & 2) == 0 ? box.Min.Y : box.Max.Y, (c & 4) == 0 ? box.Min.Z : box.Max.Z);
+                float y = Vector3.Transform(corner, node).Y;
+                heights = (MathF.Min(heights.Min, y), MathF.Max(heights.Max, y));
+            }
+        }
+
+        return heights;
     }
 
     /// <summary>

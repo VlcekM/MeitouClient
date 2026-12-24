@@ -9,7 +9,7 @@ using Meitou.Game.Rendering.Sky;
 namespace Meitou.Game.Rendering.Terrain;
 
 /// <summary>
-/// The blood on the ground (docs/game/blood-decals.md): the decal cells nearest the eye within the game's <c>Decal Range</c>, up to <see
+/// The blood on the ground (docs/game/blood-decals.md): the decal cells nearest the eye within <see cref="Range"/>, up to <see
 /// cref="FaithfulSlots"/> or <see cref="MaxSlots"/>, each drawn into a layer of a <c>Decal Resolution</c>² texture array (the game's
 /// <c>Kenshi_Decal_Texture_n</c>), which the terrain's colour shader lays over its albedo (<see cref="Apply"/>). A layer is drawn again only when its
 /// cell changes or a new cell takes it. Each decal is its texture × its colour, alpha blended into the colour and added into the alpha, as the game's
@@ -260,9 +260,16 @@ public sealed unsafe partial class TerrainDecalRenderer : IDisposable
     public int Resolution { get; set; } = 1024;
 
     /// <summary>
-    /// The game's <c>Decal Range</c>: how far from the eye (X/Z, to the cell's square) cells are drawn.
+    /// How far from the eye (X/Z, to the cell's square) cells are drawn, at least: the default of the game's <c>Decal Range</c>. Engine choice:
+    /// the game sets no distance (it takes the terrain patches in view and never reads that setting); it bounds the cells the ground's shader
+    /// looks through.
     /// </summary>
-    public float Range { get; set; } = 1000;
+    public const float DefaultRange = 1000;
+
+    /// <summary>
+    /// How far from the eye (X/Z, to the cell's square) cells are drawn: <see cref="DefaultRange"/>, or the install's <c>Decal Range</c> when larger.
+    /// </summary>
+    public float Range { get; set; } = DefaultRange;
 
     /// <summary>
     /// The <c>blood</c> switch: every cell within <see cref="Range"/> is drawn, up to <see cref="MaxSlots"/> (fewer at a large <see

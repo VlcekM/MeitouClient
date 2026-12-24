@@ -129,9 +129,15 @@ sealed class GameSound(GameHost host)
     internal void UpdateAudio(double realSeconds)
     {
         // The Audio settings' Sound voices slider (config.Audio.Voices) is applied by AudioSystem.Apply.
-        if (Audio is null || host.Player is null || host.Player.TitleOpen
+        if (host.Player is null || host.Player.TitleOpen
             || host.Player.CharacterEditor.EditorOpen && host.CharacterEditor.CreationWarmOwed)
             return;
+
+        if (Audio is null)
+        {
+            host.Player.Voice.SyncWithoutAudio(host.Config);
+            return;
+        }
 
         var target = host.Camera.Target;
         var eye = host.Camera.Eye;

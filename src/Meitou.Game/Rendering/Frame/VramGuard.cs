@@ -185,6 +185,12 @@ public sealed class VramGuard
     long _slack;
 
     /// <summary>
+    /// The part of <see cref="_slack"/> lean textures fit into, and the room one fits into whatever slot size it needs
+    /// (<see cref="Gpu.Core.GpuAllocator.SlotRoom"/>).
+    /// </summary>
+    long _leanRoom, _leanFits;
+
+    /// <summary>
     /// Whether the one log line was written.
     /// </summary>
     bool _logged;
@@ -334,6 +340,8 @@ public sealed class VramGuard
         var (u, b) = _sample();
         (_used, _budget, _reserved) = ((long)u, Usable((long)b), 0);
         _slack = FreeInBlocks();
+        var (room, least) = Allocator?.SlotRoom(WorldTextureCache.LeanBytes) ?? default;
+        (_leanRoom, _leanFits) = ((long)room, (long)least);
         if (_budget > 0)
             (LowestBudget, HighestBudget) = (LowestBudget == 0 ? _budget : Math.Min(LowestBudget, _budget), Math.Max(HighestBudget, _budget));
         Step(now);
@@ -403,15 +411,21 @@ public sealed class VramGuard
     }
 
     /// <summary>
-    /// Whether a lean texture (a small image of something drawn now, <see cref="WorldTextureCache.LeanSize"/>) may be loaded, under pressure too: the
-    /// use with <paramref name="pending"/> stays under <see cref="PriorityCeiling"/>. Never enters pressure; reserves what it grants.
+    /// Whether a lean texture (a small image of something drawn now, <see cref="WorldTextureCache.LeanSize"/>) may be loaded, under pressure too:
+    /// with <paramref name="pending"/> it fits into the free slots of any size it may need, which takes nothing from the driver, or the driver's
+    /// figure less the room in those slots stays under <see cref="PriorityCeiling"/>. Not less all the free room (<see cref="HeldFraction"/>): most
+    /// of that is in blocks of buffers and render targets, where a texture never goes. By the driver's figure alone the slots the evictions free
+    /// kept out small images that fit into them: gear stayed white and houses unseen. Never enters pressure; reserves what it grants.
     /// </summary>
     public bool AllowsLean(ulong bytes, ulong pending)
     {
         double now = _clock();
         if (now - _lastSample >= FreshSeconds) Sample(now);
         if (_budget <= 0) return true;
-        if (_used + _reserved + (long)pending + (long)bytes > PriorityCeiling * _budget) return false;
+
+        long wanted = _reserved + (long)pending + (long)bytes;
+        if (wanted > _leanFits && _used - _leanRoom + wanted > PriorityCeiling * _budget) return false;
+
         _reserved += (long)bytes;
         LeanGrants++;
         return true;

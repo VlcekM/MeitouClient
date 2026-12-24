@@ -141,6 +141,12 @@ public struct CombatSlot
     public int YieldTo, YieldUntil;
 
     /// <summary>
+    /// The tick it decides again after its target answered its ask with "defend" (state 3 with the defence plan, <c>FUN_14060d0b0</c>): until then it
+    /// asks nobody and keeps the attack slot it holds (<see cref="CombatTuning.YieldSeconds"/>).
+    /// </summary>
+    public int AskTick;
+
+    /// <summary>
     /// The tick before which it starts no defence (a failed defence roll, 1.2 s; docs/game/combat.md "Pacing").
     /// </summary>
     public int DefendReadyTick;
@@ -169,8 +175,8 @@ public struct CombatSlot
     public int ListEpoch, JoinedEpoch;
 
     /// <summary>
-    /// In state 5 (<c>CircleStateAI</c>): engaged, its last ask failed while nothing was coming at it; its asks then need 1.2 x the body room
-    /// (<see cref="CombatSystem.BodyRoom"/>, docs/game/combat.md "Attack slots and circling").
+    /// In state 5 (<c>CircleStateAI</c>): engaged, its last ask failed while nothing was coming at it; its asks then only take it back to deciding,
+    /// with a free slot and 1.2 x the body room (<see cref="CombatSystem.BodyRoom"/>, docs/game/combat.md "Attack slots and circling").
     /// </summary>
     public bool CircleState;
 
@@ -198,16 +204,22 @@ public struct CombatSlot
     public int BlockTimerTick, SlotsCleared;
 
     /// <summary>
-    /// The swing in progress was started without an attack slot (its target's melee fight was off, <c>FUN_140666a30</c>'s first answer).
+    /// The swing in progress was started without an attack slot (its target's melee fight was off, <c>FUN_140666a30</c>'s first answer, or it
+    /// lost the initiative to this fighter).
     /// </summary>
     public bool SlotFree;
 
     /// <summary>
-    /// The character whose attack slot it holds (slot and generation, -1: none), the tick it was granted and that character's
-    /// <see cref="ListEpoch"/> then. An ask takes the slot before the initiative contest and a lost contest keeps it; the last blow of its swing or
-    /// a blow from that character gives it back (<see cref="CombatSystem"/>'s <c>HoldsSlot</c>).
+    /// Walking in after it won the ask or the contest, with no technique in reach yet (state 3 with the attack plan, <c>FUN_1402b4af0</c>): it asks
+    /// no more, picks no other target and swings as soon as a technique reaches (docs/game/combat.md "Attack slots and circling").
     /// </summary>
-    public int HeldSlot, HeldGeneration, HeldTick, HeldEpoch;
+    public bool Approaching;
+
+    /// <summary>
+    /// The last tick its target, in a melee fight, granted its ask, which takes an approach of the target's own away from it
+    /// (<c>FUN_140666a30</c> writes the target's plan). -1: never.
+    /// </summary>
+    public int WonAskTick;
 
     // The ranged controller (docs/simulation.md "Combat", ranged; the original keeps it at Character +0x2f0). All zero for a character that never
     // used a crossbow.
@@ -269,13 +281,23 @@ public struct CombatSlot
         YieldTo = -1,
         LastTech = -1,
         RefusedTick = -1,
-        HeldSlot = -1,
+        WonAskTick = -1,
     };
 
     /// <summary>
     /// Whether it has a target.
     /// </summary>
     public readonly bool Fighting => TargetSlot >= 0;
+
+    /// <summary>
+    /// Whether it swings or walks in to (the original's state 0, or state 3 with the attack plan, which <c>FUN_140666a30</c> takes alike).
+    /// </summary>
+    internal readonly bool Attacking => AttackTech >= 0 || Approaching;
+
+    /// <summary>
+    /// Whether it lost the initiative to the character in <paramref name="slot"/> and still yields to it at tick <paramref name="now"/>.
+    /// </summary>
+    internal readonly bool YieldsTo(int slot, int now) => YieldTo == slot && now < YieldUntil;
 
     /// <summary>
     /// Adds the slot's hashed fields to <paramref name="h"/>.
@@ -330,6 +352,7 @@ public struct CombatSlot
         h.Add((int)LastOutcome);
         h.Add(YieldTo);
         h.Add(YieldUntil);
+        if (AskTick > 0) h.Add(AskTick);   // only once told to defend, so worlds without fights hash as before
         h.Add(DefendReadyTick);
         h.Add(Reach);
         h.Add(LastTech);
@@ -341,13 +364,8 @@ public struct CombatSlot
         }   // only once a list was emptied, so worlds without it hash as before
         if (CircleState) h.Add(0x43697263);   // only when set, so worlds without crowded fights hash as before
         if (SlotFree) h.Add(0x46726565);   // only when set, so worlds without slot-free swings hash as before
-        if (HeldSlot >= 0)
-        {
-            h.Add(HeldSlot);
-            h.Add(HeldGeneration);
-            h.Add(HeldTick);
-            h.Add(HeldEpoch);
-        }   // only with a slot, so worlds without fights hash as before
+        if (Approaching) h.Add(0x41707072);   // only when set, so worlds without fights hash as before
+        if (WonAskTick >= 0) h.Add(WonAskTick);   // only once won, so worlds without fights hash as before
         if (RefusedTick >= 0) h.Add(RefusedTick);   // only once refused, so worlds without crowded fights hash as before
         if (Picked) h.Add(true);   // only when set, so worlds without player picks hash as before
         h.Add(PickTick);

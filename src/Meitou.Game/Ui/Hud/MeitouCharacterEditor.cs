@@ -34,6 +34,11 @@ internal sealed class MeitouCharacterEditor
     float _openProgress;
 
     /// <summary>
+    /// The editor is drawn after the HUD popup pass, so it draws its own dropdown above its panels.
+    /// </summary>
+    readonly KitDropdown _townMenu = new();
+
+    /// <summary>
     /// What kind of Grid Picker dialog is currently open.
     /// </summary>
     enum GridPickerKind
@@ -155,7 +160,7 @@ internal sealed class MeitouCharacterEditor
         canvas.Scale = s;
         bool modalAbove = player.FaithfulScreens.IsOpen("message") || player.FaithfulScreens.IsOpen("menu")
             || player.FaithfulScreens.IsOpen("file");
-        canvas.Input.BlockedByWindow = modalAbove;
+        canvas.Input.BlockedByWindow = modalAbove || _townMenu.IsOpen;
 
         bool isAnimal = session.Animals.Contains(session.Current);
         var draft = isAnimal ? null : panel.Draft(session.Current);
@@ -171,7 +176,7 @@ internal sealed class MeitouCharacterEditor
         canvas.Input.RegisterOverlayHitArea(leftR);
 
         canvas.Renderer.PushOpacity(ease);
-        DrawLeftPanel(canvas, player, panel, session, draft, isAnimal, leftR, s);
+        DrawLeftPanel(canvas, player, panel, session, draft, isAnimal, leftR, s, modalAbove);
         canvas.Renderer.PopOpacity();
 
         // Right panel (Body / Face / Hair) slides in from right edge for non-animal characters.
@@ -195,6 +200,8 @@ internal sealed class MeitouCharacterEditor
                 portraitAtlas, portraitAtlasW, portraitAtlasH, s);
         }
 
+        canvas.Input.BlockedByWindow = modalAbove;
+        _townMenu.FlushPopup(canvas, viewportW, viewportH);
         canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
         return true;
@@ -209,7 +216,7 @@ internal sealed class MeitouCharacterEditor
     /// Clothes/Import/Export, and Confirm).
     /// </summary>
     void DrawLeftPanel(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
-        CharacterDraft? draft, bool isAnimal, UiRect winR, float s)
+        CharacterDraft? draft, bool isAnimal, UiRect winR, float s, bool modalAbove)
     {
         float pad = Pad * s;
         float innerW = winR.Width - pad * 2f;
@@ -242,6 +249,15 @@ internal sealed class MeitouCharacterEditor
         float gap = 6f * s;
         float bottomReserved = confirmH + 8f * s + toolsH + (showShapesToggle && !isAnimal ? toolsH + gap : 0f) + 10f * s + pad;
         float bottomY = winR.Y + winR.Height - bottomReserved;
+        if (session.SpawnTowns is { } towns)
+        {
+            bottomY -= toolsH + gap;
+            var town = new UiRect(x, bottomY + 10f * s, innerW, toolsH);
+            bool blocked = canvas.Input.BlockedByWindow;
+            canvas.Input.BlockedByWindow = modalAbove;
+            _townMenu.Draw(canvas, KitMotion.Id(0x7E15u), town, towns.Labels, towns.Selected, towns.Select, fontSize: 12f);
+            canvas.Input.BlockedByWindow = blocked;
+        }
 
         if (!isAnimal && draft is not null && panel.EditorData is { } data)
         {
@@ -460,12 +476,12 @@ internal sealed class MeitouCharacterEditor
     static Vector2 ArcPoint(Vector2 centre, float radius, float angle) => centre + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
 
     /// <summary>
-    /// Draws the dark-iron Race, Subrace, and Gender card with optional creation-mode cycle arrows and Race/Subrace Grid Picker triggers.
+    /// Draws the dark-iron Race, Subrace, and Gender card with optional cycle arrows and Race/Subrace Grid Picker triggers when the session permits.
     /// </summary>
     void DrawRaceCard(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
         CharacterDraft draft, GameDatabase db, UiRect cardR, float s)
     {
-        bool creation = session.Kind == EditKind.Creation;
+        bool canChangeRaceAndSex = session.CanChangeRaceAndSex;
         var groups = panel.EditorRaces(db);
         var (g, _) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
 
@@ -477,7 +493,7 @@ internal sealed class MeitouCharacterEditor
         float rowH = (cardR.Height - p * 2f) / 3f;
         float y = cardR.Y + p;
 
-        bool canPickRace = creation && groups.Count > 1;
+        bool canPickRace = canChangeRaceAndSex && groups.Count > 1;
         var (raceStep, raceGridToggle) = DrawCyclePickerRow(canvas, 0x7E20u, new UiRect(cardR.X + p, y, cardR.Width - p * 2f, rowH),
             CharacterEditorPanel.EditorCaption("lbRace"), raceName, canPickRace, _gridPickerKind == GridPickerKind.Race, s);
         if (raceStep != 0 && groups.Count > 1)
@@ -492,7 +508,7 @@ internal sealed class MeitouCharacterEditor
         canvas.Rule(cardR.X + p, y + rowH, cardR.Width - p * 2f, soft: true);
         y += rowH;
 
-        bool canPickSubrace = creation && g >= 0 && groups[g].Races.Count > 1;
+        bool canPickSubrace = canChangeRaceAndSex && g >= 0 && groups[g].Races.Count > 1;
         var (subStep, subGridToggle) = DrawCyclePickerRow(canvas, 0x7E28u, new UiRect(cardR.X + p, y, cardR.Width - p * 2f, rowH),
             CharacterEditorPanel.EditorCaption("lbSubRace"), subraceName, canPickSubrace, _gridPickerKind == GridPickerKind.Subrace, s);
         if (subStep != 0 && g >= 0 && groups[g].Races.Count > 1)
@@ -508,7 +524,7 @@ internal sealed class MeitouCharacterEditor
         y += rowH;
 
         int genderStep = DrawCycleRow(canvas, 0x7E24u, new UiRect(cardR.X + p, y, cardR.Width - p * 2f, rowH),
-            CharacterEditorPanel.EditorCaption("lbGender"), genderName, creation && !draft.Race.GetBool("single gender"), s);
+            CharacterEditorPanel.EditorCaption("lbGender"), genderName, canChangeRaceAndSex && !draft.Race.GetBool("single gender"), s);
         if (genderStep != 0)
             draft.SetFemale(!draft.Female, session.Seed++);
     }
@@ -1199,7 +1215,7 @@ internal sealed class MeitouCharacterEditor
             return true;
         }
 
-        if (session.Kind != EditKind.Creation || panel.EditorData is not { } data) return false;
+        if (!session.CanChangeRaceAndSex || panel.EditorData is not { } data) return false;
         var groups = panel.EditorRaces(data.Db);
         var (g, r) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
 

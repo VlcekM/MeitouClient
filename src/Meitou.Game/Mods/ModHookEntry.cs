@@ -3,6 +3,23 @@ using Meitou.Content;
 namespace Meitou.Modding;
 
 /// <summary>
+/// The one way to report a mod's display-side piece that threw and is called no more; never call <see cref="CodeModFaults.Tell"/> alone for it, which
+/// says nothing about an ordinary error.
+/// </summary>
+static class ModHookLog
+{
+    /// <summary>
+    /// <paramref name="stage"/> of mod <paramref name="owner"/> threw <paramref name="e"/> and is turned off: one log line with the mod's id, and the
+    /// player's notice when the mod was built for another version of the game (<see cref="CodeModFaults.Tell"/>).
+    /// </summary>
+    public static void TurnedOff(string owner, string stage, Exception e)
+    {
+        Console.Error.WriteLine($"mod       {owner}: {stage} failed and was turned off: {e}");
+        CodeModFaults.Tell(owner, e);
+    }
+}
+
+/// <summary>
 /// One mod's registration of a display-side hook (a pose or camera modifier, a building event feed, a stats panel contributor): the mod's id, the
 /// hook, and whether it threw; a faulted hook is not called again.
 /// </summary>
@@ -35,8 +52,7 @@ sealed class ModHookEntry<T>(string owner, T hook)
     public void Fault(string stage, Exception e)
     {
         _faulted = true;
-        Console.Error.WriteLine($"mod       {owner}: {stage} failed and was turned off: {e}");
-        CodeModFaults.Tell(owner, e);
+        ModHookLog.TurnedOff(owner, stage, e);
     }
 
     /// <summary>

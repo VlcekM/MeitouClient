@@ -69,8 +69,8 @@ internal sealed class PlayerHome
     /// </summary>
     static string? FirstSite(World world, ConstructionSystem construction, int faction)
     {
-        foreach (var site in world.Buildings.All)
-            if (site.Owner == faction && construction.Data(site.Record) is { } data && Accepts(data)) return site.Id;
+        foreach (var site in world.Buildings.OwnedBy(faction))
+            if (construction.Data(site.Record) is { } data && Accepts(data)) return site.Id;
 
         return null;
     }

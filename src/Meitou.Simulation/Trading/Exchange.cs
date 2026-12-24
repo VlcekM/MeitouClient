@@ -21,7 +21,7 @@ namespace Meitou.Simulation.Trading;
 public sealed record ExchangeCommand(int Other, string Site, int Revision, int Row, int Price, int Count) : SimCommand
 {
     /// <summary>
-    /// Required item quality grade for shop buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// Item quality grade for shop sale prices and buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
     /// </summary>
     public sbyte QualityGrade { get; init; } = ShopQuality.Any;
 
@@ -42,7 +42,7 @@ public sealed record ExchangeCommand(int Other, string Site, int Revision, int R
 public sealed record ShopOrderCommand(string Site, string ItemRecord, int Price, int Count, bool BuyOrder) : SimCommand
 {
     /// <summary>
-    /// Required item quality grade for buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
+    /// Item quality grade for sale prices and buy orders (<see cref="ShopQuality.Any"/> for any quality, or <c>0..5</c>).
     /// </summary>
     public sbyte QualityGrade { get; init; } = ShopQuality.Any;
 
@@ -141,6 +141,16 @@ public enum ExchangeRowKind : byte
     /// Sell one unit of an item to a shop counter's buy order.
     /// </summary>
     ShopSell,
+
+    /// <summary>
+    /// Toggle whether NPC townsfolk shoppers may buy from a shop counter.
+    /// </summary>
+    ShopTownsfolkToggle,
+
+    /// <summary>
+    /// Remove a specific sale price entry (item record and quality rule) from a shop counter.
+    /// </summary>
+    ShopRemovePrice,
 }
 
 /// <summary>
@@ -210,10 +220,16 @@ public sealed record ExchangeView(int Revision, string Title, IReadOnlyList<Exch
     /// Shop counter building site id when <see cref="Shop"/> is true; empty for barter.
     /// </summary>
     public string Site { get; init; } = "";
+
+    /// <summary>
+    /// Whether NPC townsfolk shoppers may buy from this shop counter when <see cref="Shop"/> is true.
+    /// </summary>
+    public bool SellToTownsfolk { get; init; }
 }
 
 /// <summary>
-/// Private menus. Each click consumes its revision and checks authority again.
+/// Private menus. Each click consumes its revision and checks authority again; one from a counter's menu just replaced finds its offer in the new
+/// menu (<see cref="Panel.Finds"/>).
 /// </summary>
 internal sealed class Exchange
 {
@@ -253,11 +269,28 @@ internal sealed class Exchange
     int _revision;
 
     /// <summary>
+    /// Returns the live counter state for <paramref name="site"/> when still owned by that counter's faction, or null.
+    /// </summary>
+    internal Counter? CounterOf(BuildSite site) =>
+        _shops.TryGetValue(site, out var counter) && counter.Owner.Index == site.Owner ? counter : null;
+
+    /// <summary>
+    /// Returns the live counter state for <paramref name="site"/> when townsfolk sales are enabled on it, or null.
+    /// </summary>
+    internal Counter? TownsfolkCounterOf(BuildSite site) =>
+        CounterOf(site) is { SellToTownsfolk: true } counter ? counter : null;
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a player shop counter configured to sell to NPC townsfolk.
+    /// </summary>
+    internal bool SellsToTownsfolk(BuildSite site) => TownsfolkCounterOf(site) is not null;
+
+    /// <summary>
     /// Applies a direct catalog <see cref="ShopOrderCommand"/> (buy order or sale price for any valid item record) from the counter's owner.
     /// </summary>
     internal void ApplyOrder(World world, PopulationData data, ShopOrderCommand command)
     {
-        if (Disabled || world.Players.SeatOf(command) is not { Faction.Exists: true } seat || world.Players.Factions.Count < 2) return;
+        if (Disabled || world.Players.SeatOf(command) is not { Faction.Exists: true } seat) return;
         if (command.Price < 0 || command.Count < 0 || string.IsNullOrEmpty(command.Site) || string.IsNullOrEmpty(command.ItemRecord)) return;
         if (world.Buildings.Find(command.Site) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is null) return;
         if (world.Players.Factions.FirstOrDefault(f => f.Index == site.Owner && f.Exists) is not { } owner || seat.Faction != owner) return;
@@ -269,7 +302,7 @@ internal sealed class Exchange
         if (command.BuyOrder)
             counter.SetOrder(record, command.Price, command.Count, command.QualityGrade, command.ExactQuality);
         else
-            counter.SetPrice(command.ItemRecord, command.Price);
+            counter.SetPrice(record, command.Price, command.QualityGrade, command.ExactQuality);
 
         ShopVersion++;
         if (_open.TryGetValue(seat, out var panel) && panel.View.Shop && panel.View.Site == command.Site) Shop(world, seat, command.Site);
@@ -312,20 +345,21 @@ internal sealed class Exchange
     /// </summary>
     internal void Apply(World world, PopulationData data, ExchangeCommand command)
     {
-        if (world.Players.SeatOf(command) is not { Faction.Exists: true } seat || world.Players.Factions.Count < 2) return;
+        if (world.Players.SeatOf(command) is not { Faction.Exists: true } seat) return;
         if (command.Price < 0 || command.Count < 0 || command.Site is null) return;
 
         if (command.Revision == 0)
         {
             if (command.Site.Length > 0) Shop(world, seat, command.Site);
-            else Start(world, data, seat, command.Other);
+            else if (world.Players.Factions.Count >= 2) Start(world, data, seat, command.Other);
             return;
         }
 
         if (!_open.TryGetValue(seat, out var panel)) return;
-        if (panel.View.Revision != command.Revision || !panel.Valid(seat))
+        if (!panel.View.Shop && world.Players.Factions.Count < 2) return;
+        if (!panel.Finds(command, out int row) || !panel.Valid(seat))
         {
-            // A counter's button pressed on a menu that changed or closed since (another trade rebuilt it, the shop went): nothing trades.
+            // A counter's button whose offer changed or closed since (a new price, the last unit gone, the shop gone): nothing trades.
             if (panel.View.Shop && !command.OfferHeld) world.Post(seat.Faction, Loc.Tr("The offer is no longer open."));
             return;
         }
@@ -337,9 +371,10 @@ internal sealed class Exchange
         }
 
         _open.Remove(seat);
-        if (command.Row < 0 || command.Row >= panel.Actions.Count) return;
+        if (row < 0 || row >= panel.Actions.Count) return;
 
-        panel.Actions[command.Row](command);
+        if (panel.Deal is { } barter) Respond(world, data, seat, barter, panel, command);
+        else panel.Actions[row](command);
     }
 
     /// <summary>
@@ -353,7 +388,7 @@ internal sealed class Exchange
         var item = held.Item;
         var ownerId = held.From.Holder == ItemHolder.Character ? held.From.Character : CharacterId.None;
         bool eligible = held.From.Holder == ItemHolder.Character
-            && Clans.Movable(world.Characters, seat, ownerId)
+            && Offer.CanTradeFrom(world, seat, ownerId)
             && !item.LockedOn
             && !item.Death
             && !InventoryCommands.IsLimbSection(held.Section)
@@ -388,7 +423,61 @@ internal sealed class Exchange
     /// <summary>
     /// Server-only actions corresponding to the published buttons.
     /// </summary>
-    sealed record Panel(Deal? Deal, ExchangeView View, Func<PlayerSeat, bool> Valid, List<Action<ExchangeCommand>> Actions);
+    sealed record Panel(Deal? Deal, ExchangeView View, Func<PlayerSeat, bool> Valid, List<Action<ExchangeCommand>> Actions)
+    {
+        /// <summary>
+        /// How many replaced menus are kept: as many quick clicks can be under way before the first one's answer is seen.
+        /// </summary>
+        const int EarlierKept = 8;
+
+        /// <summary>
+        /// The counter's menus this one replaced, oldest first; none for barter, whose terms each click changes.
+        /// </summary>
+        IReadOnlyList<ExchangeView> Earlier { get; init; } = [];
+
+        /// <summary>
+        /// This menu as the one that replaces <paramref name="before"/>, the seat's menu of the same counter until now (null: just opened).
+        /// </summary>
+        internal Panel After(Panel? before) =>
+            before is null ? this : this with { Earlier = [.. before.Earlier.TakeLast(EarlierKept - 1), before.View] };
+
+        /// <summary>
+        /// The row <paramref name="command"/> means in this menu. A second click on a counter made before the new menu arrived names an earlier
+        /// one (#3660): its row is looked up there, and the first row here that offers the same at the same terms stands for it. False when
+        /// nothing does.
+        /// </summary>
+        internal bool Finds(ExchangeCommand command, out int row)
+        {
+            row = command.Row;
+            if (View.Revision == command.Revision) return true;
+            if (Earlier.FirstOrDefault(v => v.Revision == command.Revision) is not { } shown || row >= shown.Rows.Count) return false;
+            if (row < 0) return true;
+
+            var offer = shown.Rows[row];
+            for (int i = 0; i < View.Rows.Count; i++)
+            {
+                if (!SameOffer(offer, View.Rows[i])) continue;
+
+                row = i;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether two rows offer the same thing at the same terms; the units left may differ.
+        /// </summary>
+        static bool SameOffer(ExchangeRow a, ExchangeRow b) => a.Kind == b.Kind && a.Record == b.Record && a.Label == b.Label
+            && a.Button == b.Button && a.QualityGrade == b.QualityGrade && Terms(a) == Terms(b);
+
+        /// <summary>
+        /// A row's terms without the units left: a sale to a buy order names them (<see cref="ExchangeRow.Stock"/>) in its detail.
+        /// </summary>
+        static string Terms(ExchangeRow row) => row.Kind == ExchangeRowKind.ShopSell
+            ? row.Detail.Replace(" x " + row.Stock, "", StringComparison.Ordinal)
+            : row.Detail;
+    }
 
     /// <summary>
     /// Opens the same negotiation from either side. An invitation alone cannot reserve the target faction.
@@ -399,7 +488,7 @@ internal sealed class Exchange
 
         var own = seat.Faction;
         var target = world.Players.Factions.FirstOrDefault(f => f.Index == other && f.Exists);
-        if (target is null || target == own || !own.Roles.Leads(seat.MemberKey)) return;
+        if (target is null || target == own) return;
         if (_open.TryGetValue(seat, out var panel) && panel.Deal is null) _open.Remove(seat);
 
         if (!_deals.TryGetValue(own, out var deal))
@@ -426,13 +515,12 @@ internal sealed class Exchange
     }
 
     /// <summary>
-    /// Publish only to eligible leaders.
+    /// Publishes the faction's shared offer with the actions this member may take.
     /// </summary>
     void ShowSeat(World world, PopulationData data, Deal deal, PlayerSeat seat)
     {
         var faction = seat.Faction;
         if (faction != deal.Left.Owner && faction != deal.Right.Owner) return;
-        if (!faction.Roles.Leads(seat.MemberKey)) return;
         if (_deals.TryGetValue(faction, out var busy) && busy != deal) return;
         if (faction != deal.A && _open.TryGetValue(seat, out var existing) && existing.Deal != deal && existing.Valid(seat)) return;
 
@@ -449,37 +537,51 @@ internal sealed class Exchange
 
         Add(ExchangeRowKind.Decline, "", Loc.Tr("Decline"), _ => End(deal));
         Add(ExchangeRowKind.SetMoney, "c.", Loc.Tr("Offer"), c => mine.Money = c.Price);
-        Add(ExchangeRowKind.Accept, mine.Ready ? "✓" : "", Loc.Tr("Accept"), _ => mine.Ready = !mine.Ready);
+
+        if (mine.CanSign(seat))
+            Add(ExchangeRowKind.Accept, mine.Ready ? "✓" : "", Loc.Tr("Accept"), _ => mine.Ready = !mine.Ready);
+
         mine.Options(world, data, seat, other.Owner, Add);
 
         string title = ClanMembership.FactionLabel(data, other.Owner);
         var view = new ExchangeView(++_revision, title, rows, [.. other.Terms(world, data)], false, false, mine.Ready, other.Ready, mine.Money,
             other.Money);
-        bool Valid(PlayerSeat s) => world.Players.Mode == PlayerMode.FreeClans && s.Faction == faction && faction.Roles.Leads(s.MemberKey);
-        _open[seat] = new(deal, view, Valid, actions.Select((a, i) => Wrap(a, i)).ToList());
 
-        Action<ExchangeCommand> Wrap(Action<ExchangeCommand> act, int index) => c =>
+        // A role change invalidates this seat's buttons, including an unclicked property offer.
+        bool leads = Leadership.Leads(seat);
+        bool Valid(PlayerSeat s) => world.Players.Mode == PlayerMode.FreeClans && s.Faction == faction && Leadership.Leads(s) == leads;
+        _open[seat] = new(deal, view, Valid, actions);
+    }
+
+    /// <summary>
+    /// Applies a barter action. Only acceptance signs the terms, and editing either side clears both approvals.
+    /// </summary>
+    void Respond(World world, PopulationData data, PlayerSeat seat, Deal deal, Panel panel, ExchangeCommand command)
+    {
+        if (!ReferenceEquals(_deals.GetValueOrDefault(deal.A), deal)) return;
+        if (_deals.TryGetValue(deal.B, out var active) && active != deal)
         {
-            if (!ReferenceEquals(_deals.GetValueOrDefault(deal.A), deal)) return;
-            if (_deals.TryGetValue(deal.B, out var active) && active != deal)
-            {
-                End(deal);
-                return;
-            }
+            End(deal);
+            return;
+        }
 
-            _deals[faction] = deal;
-            if (index == 2) mine.Signer = seat;
-            if (index != 2) mine.Ready = other.Ready = false;
-            act(c);
-            if (index == 0) return;
+        var mine = deal.Side(seat.Faction);
+        var other = deal.Other(mine);
+        var kind = panel.View.Rows[command.Row].Kind;
+        _deals[seat.Faction] = deal;
 
-            if (mine.Ready && other.Ready)
-            {
-                deal.Settle(world, data);
-                End(deal);
-            }
-            else Show(world, data, deal);
-        };
+        if (kind == ExchangeRowKind.Accept) mine.Signer = seat;
+        else mine.Ready = other.Ready = false;
+
+        panel.Actions[command.Row](command);
+        if (kind == ExchangeRowKind.Decline) return;
+
+        if (mine.Ready && other.Ready)
+        {
+            deal.Settle(world, data);
+            End(deal);
+        }
+        else Show(world, data, deal);
     }
 
     /// <summary>
@@ -510,14 +612,14 @@ internal sealed class Exchange
         {
             if (other != seat && other.Faction == seat.Faction && _open.TryGetValue(other, out var panel) && panel.View.Shop
                 && panel.View.Site == id && panel.Valid(other))
-                Shop(world, other, id);
+                Shop(world, other, id, panel);
         }
     }
 
     /// <summary>
-    /// Builds a counter menu for its operator or customer.
+    /// Builds a counter menu for its operator or customer, in place of <paramref name="before"/> when the seat had one of this counter open.
     /// </summary>
-    void Shop(World world, PlayerSeat seat, string id)
+    void Shop(World world, PlayerSeat seat, string id, Panel? before = null)
     {
         if (_deals.ContainsKey(seat.Faction)) return;
         if (Disabled || world.Buildings.Find(id) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) return;
@@ -541,6 +643,7 @@ internal sealed class Exchange
 
         if (!Valid(seat)) return;
 
+        Panel? panel = null;
         var rows = new List<ExchangeRow>();
         var actions = new List<Action<ExchangeCommand>>();
         void Add(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail = "", string record = "",
@@ -551,7 +654,7 @@ internal sealed class Exchange
             {
                 action(c);
                 ShopVersion++;
-                Shop(world, seat, id);
+                Shop(world, seat, id, panel);
                 if (owner == faction) RefreshLeaders(world, seat, id);
             });
         }
@@ -562,8 +665,9 @@ internal sealed class Exchange
         var view = new ExchangeView(++_revision, title, rows, counter.Summary(), true, owner == faction, counter.Enabled, false, 0, 0)
         {
             Site = id,
+            SellToTownsfolk = counter.SellToTownsfolk,
         };
-        _open[seat] = new(null, view, Valid, actions);
+        _open[seat] = panel = new Panel(null, view, Valid, actions).After(before);
     }
 }
 
@@ -676,6 +780,11 @@ sealed class Offer(PlayerFaction owner)
     internal PlayerSeat? Signer { get; set; }
 
     /// <summary>
+    /// Only a leader or owner can sign away faction property. Any member can sign for incoming property.
+    /// </summary>
+    internal bool CanSign(PlayerSeat seat) => _property.Count == 0 || Leadership.Leads(seat);
+
+    /// <summary>
     /// Whether character <paramref name="id"/> is already offered on this side of the deal.
     /// </summary>
     internal bool HasMember(CharacterId id) => _members.ContainsKey(id);
@@ -761,11 +870,25 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Select assets from all characters in the active squad (and any selected characters) and remove previously offered ones; items are shown
-    /// only for characters within trading range of <paramref name="otherFaction"/>.
+    /// Adds one barter row and the server action for its button to a seat's panel.
     /// </summary>
-    internal void Options(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction,
-        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, string, InventoryItemView?> add)
+    internal delegate void AddRow(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail, string record,
+        int stock, string info, InventoryItemView? item);
+
+    /// <summary>
+    /// Shows the shared offer to all members. Only leaders and owners can add property.
+    /// </summary>
+    internal void Options(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction, AddRow add)
+    {
+        RemovalOptions(world, data, add);
+        CharacterOptions(world, data, seat, otherFaction, add);
+        if (Leadership.Leads(seat)) PropertyOptions(world, data, add);
+    }
+
+    /// <summary>
+    /// The faction's contributions and their removal buttons.
+    /// </summary>
+    void RemovalOptions(World world, PopulationData data, AddRow add)
     {
         foreach (var (id, name) in _members)
         {
@@ -795,7 +918,13 @@ sealed class Offer(PlayerFaction owner)
             var (detail, info) = DescribeProperty(world, data, key, owner.Index);
             add(ExchangeRowKind.RemoveProperty, value.Name, Loc.Tr("Remove"), _ => _property.Remove(key), detail, "", 0, info, null);
         }
+    }
 
+    /// <summary>
+    /// Offerable characters in the active squad or selection, and their items within range of the other faction.
+    /// </summary>
+    void CharacterOptions(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction, AddRow add)
+    {
         bool canOfferMoreMembers = SquadManagement.FactionHeads(world, owner) > _members.Count + 1;
         foreach (var id in OfferCandidates(world, seat))
         {
@@ -808,7 +937,7 @@ sealed class Offer(PlayerFaction owner)
                 add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => AddMember(id, cold.Name), brief, "", 0, info, null);
             }
 
-            if (cold.Inventory is not { } bag || !InTradeRange(world, id, otherFaction)) continue;
+            if (cold.Inventory is not { } bag || !CanTradeFrom(world, seat, id) || !InTradeRange(world, id, otherFaction)) continue;
 
             foreach (var (sample, where, remaining, sources) in GroupOfferableItems(bag))
             {
@@ -818,7 +947,13 @@ sealed class Offer(PlayerFaction owner)
                     0, "", view);
             }
         }
+    }
 
+    /// <summary>
+    /// Unlocked houses, outposts and plots this faction can offer.
+    /// </summary>
+    void PropertyOptions(World world, PopulationData data, AddRow add)
+    {
         var houses = world.Fixtures.OwnedProperties(owner.Index).Select(PropertyRef.House);
         var towns = world.Buildings.Towns.Where(t => t.Owner == owner.Index).Select(t => PropertyRef.Outpost(t.Number));
         foreach (var key in towns.Concat(houses).Concat(Plots(world)))
@@ -852,6 +987,12 @@ sealed class Offer(PlayerFaction owner)
             if (seen.Add(id) && Clans.Movable(world.Characters, seat, id)) yield return id;
         }
     }
+
+    /// <summary>
+    /// A shared offer may include items from a squad the signer cannot control.
+    /// </summary>
+    internal static bool CanTradeFrom(World world, PlayerSeat seat, CharacterId id) =>
+        Clans.Movable(world.Characters, seat, id) && seat.MayOrder(world.Characters, id);
 
     /// <summary>
     /// All tradeable items carried by a character: main inventory, worn backpack contents, and equipped gear (excluding prosthetics, locked or
@@ -1186,7 +1327,7 @@ sealed class Offer(PlayerFaction owner)
     internal bool Check(World world, PopulationData data, Offer receiving)
     {
         var target = receiving.Owner;
-        if (Signer is not { } seat || seat.Away || seat.Faction != owner || !owner.Roles.Leads(seat.MemberKey)) return false;
+        if (Signer is not { } seat || seat.Away || seat.Faction != owner || !CanSign(seat)) return false;
         if (!owner.Exists || owner.Money < Money || target.Money > long.MaxValue - Money) return false;
         if (_members.Keys.Any(id => !Clans.CanTake(world.Characters, seat, id))) return false;
         if (_members.Count > 0 && SquadManagement.FactionHeads(world, owner) <= _members.Count) return false;
@@ -1197,7 +1338,7 @@ sealed class Offer(PlayerFaction owner)
 
         foreach (var (item, (id, count)) in _items)
         {
-            if (count <= 0 || item.Quantity < count || !Clans.Movable(world.Characters, seat, id) || _members.ContainsKey(id)) return false;
+            if (count <= 0 || item.Quantity < count || !CanTradeFrom(world, seat, id) || _members.ContainsKey(id)) return false;
             if (!InTradeRange(world, id, target)) return false;
             if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag || !OfferableItems(bag).Any(g => ReferenceEquals(g.Item, item)))
                 return false;
@@ -1383,9 +1524,19 @@ sealed class Counter(PlayerFaction owner)
     internal PlayerFaction Owner => owner;
 
     /// <summary>
-    /// Public sales switch.
+    /// Public sales switch for visiting players.
     /// </summary>
     internal bool Enabled { get; private set; }
+
+    /// <summary>
+    /// Whether NPC townsfolk shoppers may buy stocked goods from this counter (default off).
+    /// </summary>
+    internal bool SellToTownsfolk { get; private set; }
+
+    /// <summary>
+    /// Key distinguishing sale prices by item record and quality requirement on one counter.
+    /// </summary>
+    internal readonly record struct SalePriceKey(string Record, sbyte QualityGrade, bool ExactQuality);
 
     /// <summary>
     /// Key distinguishing buy orders by item record and quality requirement on one counter.
@@ -1398,9 +1549,9 @@ sealed class Counter(PlayerFaction owner)
     internal readonly record struct BuyOrder(int Price, int Count, string Name, FcsRecordType Type);
 
     /// <summary>
-    /// Sale prices.
+    /// Sale prices, keyed by item record and quality requirement.
     /// </summary>
-    readonly Dictionary<string, int> _prices = [];
+    readonly Dictionary<SalePriceKey, int> _prices = [];
 
     /// <summary>
     /// Outstanding buy orders, keyed by item record and quality requirement.
@@ -1408,9 +1559,9 @@ sealed class Counter(PlayerFaction owner)
     readonly Dictionary<BuyOrderKey, BuyOrder> _orders = [];
 
     /// <summary>
-    /// Sale prices by item record id, for market summaries.
+    /// Sale prices by item record id and quality requirement, for market summaries.
     /// </summary>
-    internal IReadOnlyDictionary<string, int> Prices => _prices;
+    internal IReadOnlyDictionary<SalePriceKey, int> Prices => _prices;
 
     /// <summary>
     /// Outstanding buy orders by item record and quality requirement, for market summaries.
@@ -1418,12 +1569,83 @@ sealed class Counter(PlayerFaction owner)
     internal IReadOnlyDictionary<BuyOrderKey, BuyOrder> Orders => _orders;
 
     /// <summary>
-    /// Sets or clears the unit sale price for <paramref name="record"/>.
+    /// Sets or clears the default (any-quality) unit sale price for <paramref name="record"/>.
     /// </summary>
-    internal void SetPrice(string record, int price)
+    internal void SetPrice(string record, int price) => SetPrice(record, FcsRecordType.Item, price, ShopQuality.Any, false);
+
+    /// <summary>
+    /// Sets or clears the unit sale price for <paramref name="record"/> with an optional quality tier requirement.
+    /// </summary>
+    internal void SetPrice(string record, FcsRecordType type, int price, sbyte qualityGrade = ShopQuality.Any, bool exactQuality = false)
     {
-        if (price <= 0) _prices.Remove(record);
-        else _prices[record] = price;
+        sbyte grade = ShopQuality.NormalizeGrade(type, qualityGrade);
+        bool exact = ShopQuality.NormalizeExact(grade, exactQuality);
+        var key = new SalePriceKey(record, grade, exact);
+        if (price <= 0) _prices.Remove(key);
+        else _prices[key] = price;
+    }
+
+    /// <summary>
+    /// Sets or clears the unit sale price for the item <paramref name="record"/> with an optional quality tier requirement.
+    /// </summary>
+    internal void SetPrice(GameRecord record, int price, sbyte qualityGrade, bool exactQuality) =>
+        SetPrice(record.StringId, record.Type, price, qualityGrade, exactQuality);
+
+    /// <summary>
+    /// Resolves the unit sale price for <paramref name="item"/>: exact quality (or max grade) wins, then highest matching minimum grade, then the
+    /// any-quality fallback.
+    /// </summary>
+    internal bool TryGetSalePrice(ItemInstance item, out int price) => TryGetSalePrice(item, out _, out price);
+
+    /// <summary>
+    /// Resolves the unit sale price and matching <see cref="SalePriceKey"/> for <paramref name="item"/>: exact quality (or max grade) wins, then
+    /// highest matching minimum grade, then the any-quality fallback.
+    /// </summary>
+    internal bool TryGetSalePrice(ItemInstance item, out SalePriceKey matchedKey, out int price)
+    {
+        matchedKey = default;
+        price = 0;
+        bool hasQuality = ShopQuality.HasQuality(item.Type);
+        int itemGrade = hasQuality ? ShopQuality.GradeOf(item.Type, item.GearLevel) : ShopQuality.Any;
+        int bestTier = 0;
+        int bestGrade = ShopQuality.Any;
+
+        foreach (var (key, value) in _prices)
+        {
+            if (key.Record != item.Record || value <= 0) continue;
+
+            int tier;
+            if (key.QualityGrade < 0)
+            {
+                tier = 1;
+            }
+            else if (!hasQuality || itemGrade < 0)
+            {
+                continue;
+            }
+            else if (key.ExactQuality || key.QualityGrade >= ShopQuality.MaxGrade)
+            {
+                if (itemGrade != key.QualityGrade) continue;
+
+                tier = 3;
+            }
+            else
+            {
+                if (itemGrade < key.QualityGrade) continue;
+
+                tier = 2;
+            }
+
+            if (tier > bestTier || (tier == bestTier && key.QualityGrade > bestGrade))
+            {
+                bestTier = tier;
+                bestGrade = key.QualityGrade;
+                matchedKey = key;
+                price = value;
+            }
+        }
+
+        return bestTier > 0;
     }
 
     /// <summary>
@@ -1446,28 +1668,31 @@ sealed class Counter(PlayerFaction owner)
         SetOrder(record.StringId, record.Type, price, count, record.Name.Length > 0 ? record.Name : record.StringId, qualityGrade, exactQuality);
 
     /// <summary>
-    /// Whether the counter is closed with no price and no buy order: nothing to save.
+    /// Whether the counter is closed with townsfolk sales off, no price and no buy order: nothing to save.
     /// </summary>
-    internal bool IsBlank => !Enabled && _prices.Count == 0 && _orders.Count == 0;
+    internal bool IsBlank => !Enabled && !SellToTownsfolk && _prices.Count == 0 && _orders.Count == 0;
 
     /// <summary>
     /// The counter's terms for the save, as the counter <paramref name="site"/> of the faction <paramref name="ownerId"/>; a filled buy order is
     /// left out.
     /// </summary>
     internal SavedShopCounter Save(string site, string ownerId) => new(site, ownerId, Enabled,
-        [.. _prices.Select(static p => new SavedShopPrice(p.Key, p.Value))],
+        [.. _prices.Select(static p => new SavedShopPrice(p.Key.Record, p.Value) { Grade = p.Key.QualityGrade, Exact = p.Key.ExactQuality })],
         [.. _orders.Where(static o => o.Value.Count > 0)
-            .Select(static o => new SavedShopOrder(o.Key.Record, o.Value.Price, o.Value.Count, o.Key.QualityGrade, o.Key.ExactQuality))]);
+            .Select(static o => new SavedShopOrder(o.Key.Record, o.Value.Price, o.Value.Count, o.Key.QualityGrade, o.Key.ExactQuality))])
+    {
+        SellToTownsfolk = SellToTownsfolk,
+    };
 
     /// <summary>
     /// The counter of <paramref name="faction"/> with the terms <paramref name="saved"/> holds, less those of items the data lacks.
     /// </summary>
     internal static Counter Load(PlayerFaction faction, PopulationData data, SavedShopCounter saved)
     {
-        var counter = new Counter(faction) { Enabled = saved.Open };
+        var counter = new Counter(faction) { Enabled = saved.Open, SellToTownsfolk = saved.SellToTownsfolk };
         foreach (var price in saved.Prices)
         {
-            if (data.Db.Find(price.Item) is not null) counter.SetPrice(price.Item, price.Price);
+            if (data.Db.Find(price.Item) is { } record) counter.SetPrice(record, price.Price, price.Grade, price.Exact);
         }
 
         foreach (var order in saved.Orders)
@@ -1476,6 +1701,39 @@ sealed class Counter(PlayerFaction owner)
         }
 
         return counter;
+    }
+
+    /// <summary>
+    /// Formats a sale price with its optional quality filter label.
+    /// </summary>
+    static string FormatPriceDetail(int price, FcsRecordType type, sbyte grade, bool exact)
+    {
+        string text = "c." + price;
+        string quality = ShopQuality.FilterLabel(type, grade, exact);
+        return quality.Length > 0 ? text + " · " + quality : text;
+    }
+
+    /// <summary>
+    /// Summarizes all active sale prices configured for <paramref name="record"/> on the owner's item row.
+    /// </summary>
+    string SummarizeItemPrices(string record, FcsRecordType type)
+    {
+        int count = 0;
+        SalePriceKey onlyKey = default;
+        int onlyPrice = 0;
+        foreach (var (key, value) in _prices)
+        {
+            if (key.Record != record || value <= 0) continue;
+
+            count++;
+            onlyKey = key;
+            onlyPrice = value;
+        }
+
+        if (count == 0) return "";
+        if (count == 1) return FormatPriceDetail(onlyPrice, type, onlyKey.QualityGrade, onlyKey.ExactQuality);
+
+        return Loc.Tr("{1} prices", count);
     }
 
     /// <summary>
@@ -1550,34 +1808,41 @@ sealed class Counter(PlayerFaction owner)
             .Select(id => world.Characters.Cold(id.Slot)!.Inventory)
             .OfType<Inventory>();
         var stockCounts = CountByRecord(stocks);
+        var data = world.SystemOf<PopulationSystem>()?.Data;
 
         if (seat.Faction == owner)
         {
             add(ExchangeRowKind.ShopToggle, Loc.Tr("Trade"), Enabled ? Loc.Tr("On") : Loc.Tr("Off"), _ => Enabled = !Enabled, "", "", 0,
                 ShopQuality.Any, null);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            add(ExchangeRowKind.ShopTownsfolkToggle, Loc.Tr("Sell to townsfolk"), SellToTownsfolk ? Loc.Tr("On") : Loc.Tr("Off"),
+                _ => SellToTownsfolk = !SellToTownsfolk, "", "", 0, ShopQuality.Any, null);
+
             foreach (var item in stocks.SelectMany(s => Goods(s.Grid)).Concat(bags.SelectMany(Goods)).DistinctBy(i => i.Record))
             {
                 string key = item.Record;
                 var itemType = item.Type;
                 string itemName = item.ShownName();
-                seen.Add(key);
-                int price = _prices.GetValueOrDefault(key);
                 int inStock = stockCounts.GetValueOrDefault(key);
-                string sellDetail = price > 0 ? "c." + price : "";
-                add(ExchangeRowKind.ShopSellPrice, itemName, Loc.Tr("Sell"), c => SetPrice(key, c.Price), sellDetail, key, inStock,
-                    ShopQuality.Any, null);
+                string sellDetail = SummarizeItemPrices(key, itemType);
+                add(ExchangeRowKind.ShopSellPrice, itemName, Loc.Tr("Sell"),
+                    c => SetPrice(key, itemType, c.Price, c.QualityGrade, c.ExactQuality), sellDetail, key, inStock, ShopQuality.Any, null);
                 add(ExchangeRowKind.ShopBuyOrder, itemName, Loc.Tr("Buy order"),
                     c => SetOrder(key, itemType, c.Price, c.Count, itemName, c.QualityGrade, c.ExactQuality), "", key, inStock, ShopQuality.Any,
                     null);
             }
 
-            foreach (var (key, price) in _prices)
+            foreach (var (priceKey, price) in _prices)
             {
-                if (price <= 0 || seen.Contains(key)) continue;
+                if (price <= 0) continue;
 
-                string name = world.SystemOf<PopulationSystem>()?.Data.Db.Find(key)?.Name ?? key;
-                add(ExchangeRowKind.ShopSellPrice, name, Loc.Tr("Sell"), c => SetPrice(key, c.Price), "c." + price, key, 0, ShopQuality.Any, null);
+                var captured = priceKey;
+                var record = data?.Db.Find(captured.Record);
+                string name = record?.Name ?? captured.Record;
+                var itemType = record?.Type ?? FcsRecordType.Item;
+                string detail = FormatPriceDetail(price, itemType, captured.QualityGrade, captured.ExactQuality);
+                int matchingStock = CountMatching(stocks, captured);
+                add(ExchangeRowKind.ShopRemovePrice, name, Loc.Tr("Clear"), _ => _prices.Remove(captured), detail, captured.Record, matchingStock,
+                    captured.QualityGrade, null);
             }
 
             foreach (var (orderKey, bid) in _orders)
@@ -1595,18 +1860,17 @@ sealed class Counter(PlayerFaction owner)
 
         if (!Enabled) return;
 
-        var data = world.SystemOf<PopulationSystem>()?.Data;
         foreach (var (source, _) in stocks)
         {
             var capturedSource = source;
             foreach (var item in Goods(source))
             {
-                int price = _prices.GetValueOrDefault(item.Record);
-                if (price <= 0) continue;
+                if (!TryGetSalePrice(item, out var priceKey, out int price)) continue;
 
+                var capturedPriceKey = priceKey;
                 sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
                 add(ExchangeRowKind.ShopBuy, ShopQuality.LabelWithGrade(item), Loc.Tr("Buy"),
-                    _ => Fill(world, seat, site, stocks, capturedSource, item, default, price, true), "c." + price, item.Record,
+                    _ => Fill(world, seat, site, stocks, capturedSource, item, default, capturedPriceKey, price, true), "c." + price, item.Record,
                     stockCounts.GetValueOrDefault(item.Record), grade, Offer.ItemView(world, data, item, item.Quantity, owner.Index));
             }
         }
@@ -1619,9 +1883,30 @@ sealed class Counter(PlayerFaction owner)
             sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
             string detail = FormatOrderDetail(bid.Price, bid.Count, bid.Type, capturedKey.QualityGrade, capturedKey.ExactQuality);
             add(ExchangeRowKind.ShopSell, ShopQuality.LabelWithGrade(item), Loc.Tr("Sell"),
-                _ => Fill(world, seat, site, stocks, stocks[0].Grid, item, capturedKey, bid.Price, false), detail, item.Record, bid.Count, grade,
-                Offer.ItemView(world, data, item, item.Quantity, seat.Faction.Index));
+                _ => Fill(world, seat, site, stocks, stocks[0].Grid, item, capturedKey, default, bid.Price, false), detail, item.Record, bid.Count,
+                grade, Offer.ItemView(world, data, item, item.Quantity, seat.Faction.Index));
         }
+    }
+
+    /// <summary>
+    /// Counts stocked units across <paramref name="stocks"/> matching <paramref name="priceKey"/>'s record and quality rule.
+    /// </summary>
+    static int CountMatching(IEnumerable<(Inventory Grid, Production.Machine? Storage)> stocks, SalePriceKey priceKey)
+    {
+        int total = 0;
+        foreach (var (grid, _) in stocks)
+        {
+            foreach (var item in Goods(grid))
+            {
+                if (item.Record != priceKey.Record) continue;
+                if (!ShopQuality.Matches(item, priceKey.QualityGrade, priceKey.ExactQuality || priceKey.QualityGrade >= ShopQuality.MaxGrade))
+                    continue;
+
+                total += item.Quantity;
+            }
+        }
+
+        return total;
     }
 
     /// <summary>
@@ -1652,11 +1937,11 @@ sealed class Counter(PlayerFaction owner)
     /// refuses tells the customer's faction why (<see cref="Terms"/>, <see cref="Hand"/>).
     /// </summary>
     void Fill(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks, Inventory stock,
-        ItemInstance item, BuyOrderKey orderKey, int price, bool buy)
+        ItemInstance item, BuyOrderKey orderKey, SalePriceKey priceKey, int price, bool buy)
     {
         var payer = buy ? seat.Faction : owner;
         var seller = buy ? owner : seat.Faction;
-        if (Terms(item, orderKey, price, buy, payer, seller, out var bid) is { } refused)
+        if (Terms(item, orderKey, priceKey, price, buy, payer, seller, out var bid) is { } refused)
         {
             world.Post(seat.Faction, refused);
             return;
@@ -1677,13 +1962,14 @@ sealed class Counter(PlayerFaction owner)
     /// Why the counter's terms refuse a trade now: the shop closed, the price or buy order changed since the menu was built (or the item no longer
     /// meets the order's quality), or the payer short of cats; null when they stand. <paramref name="bid"/> is the buy order a sale fills.
     /// </summary>
-    string? Terms(ItemInstance item, BuyOrderKey orderKey, int price, bool buy, PlayerFaction payer, PlayerFaction seller, out BuyOrder bid)
+    string? Terms(ItemInstance item, BuyOrderKey orderKey, SalePriceKey priceKey, int price, bool buy, PlayerFaction payer, PlayerFaction seller,
+        out BuyOrder bid)
     {
         bid = default;
         if (!Enabled) return Loc.Tr("This shop is closed.");
 
         bool changed = buy
-            ? _prices.GetValueOrDefault(item.Record) != price
+            ? !TryGetSalePrice(item, out var nowKey, out int nowPrice) || nowKey != priceKey || nowPrice != price
             : !_orders.TryGetValue(orderKey, out bid) || bid.Price != price || bid.Count <= 0
                 || !ShopQuality.Matches(item, orderKey.QualityGrade, orderKey.ExactQuality);
         if (changed) return Loc.Tr("The offer is no longer open.");

@@ -65,6 +65,11 @@ public sealed record ArrangeInventory(CharacterId Character, bool Bag = false) :
 public sealed record SetSlotHidden(CharacterId Character, string Section, bool Hidden) : SimCommand;
 
 /// <summary>
+/// Sets the per-character override controlling whether hair renders while wearing headgear in the <c>head</c> slot.
+/// </summary>
+public sealed record SetHeadgearHair(CharacterId Character, HeadgearHairMode Mode) : SimCommand;
+
+/// <summary>
 /// Sets the dye on the worn item identified by its inventory position, section and record.
 /// </summary>
 public sealed record SetItemDye(CharacterId Character, int Index, string Section, string Record, bool Enabled) : SimCommand;
@@ -142,7 +147,7 @@ public static class InventoryCommands
     /// Whether <paramref name="wearer"/> may wear <paramref name="item"/> (null: no check): its race limits, an animal only what lists its race
     /// (<see cref="ItemInstance.WearableBy"/>).
     /// </summary>
-    static bool WearableBy(ItemInstance item, CharacterCold? wearer, string section)
+    internal static bool WearableBy(ItemInstance item, CharacterCold? wearer, string section)
             => item.WearableBy(WearAsks.Of(wearer, item.Record, section));
 
     /// <summary>
@@ -750,10 +755,10 @@ public static class InventoryCommands
     };
 
     /// <summary>
-    /// The single equipment section whose type is <paramref name="slot"/> (<see cref="SectionSlot"/>); null for the Weapon slot (two sections)
-    /// and a slot no section has.
+    /// The one way from an equipment slot to its section, for the replica's grids too: the single section whose type is <paramref name="slot"/>
+    /// (<see cref="SectionSlot"/>), a mod's slots with it; null for the Weapon slot (two sections) and a slot no section has.
     /// </summary>
-    static string? SlotSection(int slot) => (AttachSlot)slot switch
+    internal static string? SlotSection(int slot) => (AttachSlot)slot switch
     {
         AttachSlot.Hat => "head",
         AttachSlot.Body => "armour",
@@ -782,7 +787,13 @@ public static class InventoryCommands
     /// <paramref name="except"/> (an item moving within it); false for every other section.
     /// </summary>
     public static bool SectionFull(Inventory root, string section, ItemInstance? except = null) =>
-        ModSlots.Of(section) is { MaxItems: > 1 } slot && root.Items.Count(i => i != except && i.Section == section) >= slot.MaxItems;
+        ModSlots.IsMultiItem(section) && SectionFull(section, root.Items.Count(i => i != except && i.Section == section));
+
+    /// <summary>
+    /// The one count of a mod slot of several items (<see cref="ModSlot.MaxItems"/>), for the replica's grids too: whether one holding <paramref
+    /// name="held"/> items is full; false for every other section.
+    /// </summary>
+    internal static bool SectionFull(string section, int held) => ModSlots.Of(section) is { MaxItems: > 1 } slot && held >= slot.MaxItems;
 
     /// <summary>
     /// The right click's move into another character (<c>FUN_140713d20</c>, its target <c>FUN_14070dcd0</c>): one unit at a time, at most <paramref

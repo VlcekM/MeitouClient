@@ -299,7 +299,6 @@ public sealed partial class World : IDisposable
         PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
-        _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
         _hookHolders =
         [
             CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
@@ -308,8 +307,8 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
-            CoalitionObservers, WarObservers, Furniture, Shelters,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, SpawnObservers, IdleSeats,
+            CoalitionObservers, WarObservers, Furniture, Shelters, GoalSources,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -1108,6 +1107,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Population.SpawnCustomizers SpawnCustomizers { get; } = new();
     /// <summary>
+    /// The systems notified serially when fresh characters finish spawn assembly (<see cref="Population.ICharacterSpawnObserver"/>).
+    /// </summary>
+    internal Population.CharacterSpawnObservers SpawnObservers { get; } = new();
+    /// <summary>
     /// The systems filtering experience gains (<see cref="Bodies.IExperienceFilter"/>).
     /// </summary>
     internal Bodies.ExperienceFilters ExperienceFilters { get; } = new();
@@ -1234,9 +1237,9 @@ public sealed partial class World : IDisposable
     internal Player.SeatEyes SeatEyes { get; } = new();
 
     /// <summary>
-    /// Whether any system is a goal source (<see cref="IGoalSource"/>).
+    /// The systems that publish their work into the squads' goal list (<see cref="IGoalSource"/>).
     /// </summary>
-    readonly bool _hasGoalSources;
+    internal GoalSources GoalSources { get; } = new();
     /// <summary>
     /// The characters' places and light levels for the sight tests (docs/game/perception.md "Sight"), worked out each tick.
     /// </summary>
@@ -2284,7 +2287,7 @@ public sealed partial class World : IDisposable
             TaskStart.CheckStarts(this);
             prof?.Part("task starts");
             Claims.Now = Tick;
-            if (_hasGoalSources)
+            if (GoalSources.Active)
                 SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go
         }
         finally

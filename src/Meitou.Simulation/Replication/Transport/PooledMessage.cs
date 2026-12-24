@@ -22,6 +22,11 @@ public readonly struct PooledMessage : IDisposable
     }
 
     /// <summary>
+    /// Local stopwatch time the transport queued the complete message, or zero for an unstamped message.
+    /// </summary>
+    internal long QueuedAt { get; init; }
+
+    /// <summary>
     /// The message's bytes.
     /// </summary>
     public int Length { get; }

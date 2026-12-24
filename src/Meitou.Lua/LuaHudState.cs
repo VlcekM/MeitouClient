@@ -89,6 +89,11 @@ public sealed class LuaHudState
     readonly Dictionary<string, LuaHudImage> _images = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The row on screen of each widget laid out in rows (<see cref="TakeRow"/>), by owner and id.
+    /// </summary>
+    readonly Dictionary<string, int> _rows = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The last draw order given to a new image.
     /// </summary>
     int _imageSeq;
@@ -143,6 +148,24 @@ public sealed class LuaHudState
     }
 
     /// <summary>
+    /// The row on screen of <paramref name="mod"/>'s widget <paramref name="id"/>: the one it has, else the first no widget of any mod has, so
+    /// the mods' widgets never cover each other; -1 when the mod has <paramref name="most"/> rows already. <see cref="Remove"/> gives it back.
+    /// </summary>
+    public int TakeRow(string mod, string id, int most)
+    {
+        string k = Key(mod, id);
+        lock (_gate)
+        {
+            if (_rows.TryGetValue(k, out int row)) return row;
+            if (_rows.Keys.Count(r => r.StartsWith(Key(mod, ""), StringComparison.Ordinal)) >= most) return -1;
+
+            while (_rows.ContainsValue(row)) row++;
+            _rows[k] = row;
+            return row;
+        }
+    }
+
+    /// <summary>
     /// Removes a widget by id.
     /// </summary>
     public bool Remove(string mod, string id)
@@ -152,6 +175,7 @@ public sealed class LuaHudState
         {
             bool a = _items.Remove(k);
             bool b = _images.Remove(k);
+            _rows.Remove(k);
 
             return a || b;
         }
@@ -166,6 +190,7 @@ public sealed class LuaHudState
         {
             RemoveOwned(_items, mod);
             RemoveOwned(_images, mod);
+            foreach (string k in _rows.Keys.Where(r => r.StartsWith(Key(mod, ""), StringComparison.Ordinal)).ToList()) _rows.Remove(k);
         }
     }
 

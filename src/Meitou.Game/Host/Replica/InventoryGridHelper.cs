@@ -369,7 +369,7 @@ static class InventoryGridHelper
         var upright = item.Rotated ? item with { Width = item.Height, Height = item.Width, Rotated = false } : item;
         int attachSlot = AttachSlotOf(rec);
         string[] sections = attachSlot == (int)AttachSlot.Weapon ? ["back", "hip"]
-            : SlotSection(attachSlot) is { } worn && worn != "backpack_attach" ? [worn]
+            : InventoryCommands.SlotSection(attachSlot) is { } worn && worn != "backpack_attach" ? [worn]
             : [];
 
         foreach (string section in sections)
@@ -380,7 +380,7 @@ static class InventoryGridHelper
                 continue;
             }
 
-            if (!WearableBy(rec, character, section)) continue;
+            if (InventoryCommands.SectionFull(section, view.Items.Count(i => i.Section == section)) || !WearableBy(rec, character, section)) continue;
 
             if (!InventoryCommands.LiesInCells(section))
             {
@@ -783,7 +783,7 @@ static class InventoryGridHelper
         var rec = db is null || string.IsNullOrEmpty(item.Record) ? null : db.Find(item.Record);
         var (only, never) = rec is not null ? RaceLimiter.Of(rec) : ([], []);
         int attachSlot = rec is not null ? AttachSlotOf(rec) : (int)AttachSlot.None;
-        string equipSection = rec is not null && SlotSection(attachSlot) is { } s ? s : "";
+        string equipSection = rec is not null && InventoryCommands.SlotSection(attachSlot) is { } s ? s : "";
         return new HeldItemView(item.Record, item.Name, item.Material, rec?.Type ?? default, equipSection, item.Quantity,
             item.Width, item.Height, item.Charge, from, item.BagItems)
         {
@@ -842,21 +842,6 @@ static class InventoryGridHelper
         FcsRecordType.Crossbow => (int)AttachSlot.Weapon,
         FcsRecordType.MapItem => (int)AttachSlot.None,
         _ => rec.GetInt("slot"),
-    };
-
-    /// <summary>
-    /// Equipment section name for attach slot <paramref name="slot"/>, or null.
-    /// </summary>
-    static string? SlotSection(int slot) => (AttachSlot)slot switch
-    {
-        AttachSlot.Hat => "head",
-        AttachSlot.Body => "armour",
-        AttachSlot.Legs => "legs",
-        AttachSlot.Shirt => "shirt",
-        AttachSlot.Boots => "boots",
-        AttachSlot.Backpack => "backpack_attach",
-        AttachSlot.Belt => "belt",
-        _ => null,
     };
 
     /// <summary>

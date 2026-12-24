@@ -24,7 +24,7 @@ static class LauncherPresets
     };
 
     /// <summary>
-    /// Every tier's values, Low to Extreme; <paramref name="switches"/> and <paramref name="sliders"/> are the listed settings at their start
+    /// Every tier's values, Potato to Extreme; <paramref name="switches"/> and <paramref name="sliders"/> are the listed settings at their start
     /// values.
     /// </summary>
     internal static List<SettingsPreset> Create(List<SettingDescription> switches, List<SettingDescription> sliders) =>
@@ -44,7 +44,9 @@ static class LauncherPresets
         AddSwitches(preset.Meitou, tier, switches);
         AddChoices(preset.Meitou, tier, switches);
 
-        if (tier == QualityTiers.LowPreset) preset.Faithful[WorldFrame.SunShadowsChoice] = 0;
+        AddFaithfulSwitches(preset.Faithful, tier, switches);
+
+        if (tier == QualityTiers.PotatoPreset) preset.Faithful[WorldFrame.SunShadowsChoice] = 0;
         else preset.When.Add(Value(new() { Key = WorldFrame.SunShadowsChoice, Value = 0 }, WorldFrame.SunShadowsChoice, 1));
         if (tier == QualityTiers.HighPreset) preset.When.AddRange(HighRenderScale());
 
@@ -52,7 +54,7 @@ static class LauncherPresets
     }
 
     /// <summary>
-    /// The tier's sliders, and Low's particles, anti-aliasing and render scale (<see cref="QualityTiers"/>' ApplyTier).
+    /// The tier's sliders, and those only Potato and Low set (<see cref="LowTierSliders"/>).
     /// </summary>
     static Dictionary<string, float> SliderValues(int tier, List<SettingDescription> sliders, bool faithful)
     {
@@ -61,22 +63,36 @@ static class LauncherPresets
         {
             if (sliders.FirstOrDefault(s => s.Key == p.Label) is not { } s) continue;
 
-            float start = faithful && FaithfulStart.TryGetValue(p.Label, out float own) ? own : s.Shown;
+            // A switch the tier holds off (Low's Meitou shadows) puts its slider on the game's side under either look.
+            bool gameSide = faithful || p.Mode is { } mode && SwitchAt(mode, tier, start: true) == false;
+            float start = gameSide && FaithfulStart.TryGetValue(p.Label, out float own) ? own : s.Shown;
             float value = QualityTiers.TierValue(p, start, s.Min, s.Max, tier);
-            if (faithful && p.Label == WorldFrame.ShadowDistanceSlider) value = Math.Min(value, KenshiShadows.MaxRange);
+            if (gameSide && p.Label == WorldFrame.ShadowDistanceSlider) value = Math.Min(value, KenshiShadows.MaxRange);
             values[p.Label] = value <= s.Min ? s.Min : MathF.Round(MathF.Round(value / s.Step) * s.Step, 3);
         }
 
-        if (tier != QualityTiers.LowPreset) return values;
+        foreach (var row in LowTierSliders.All)
+        {
+            if (row.At(tier) is { } value) values[row.Label] = value;
+        }
 
-        values[WorldFrame.ParticleSliders[0]] = 1;
-        values[WorldFrame.UpscalerSliders[0]] = 0;
-        values[WorldFrame.UpscalerSliders[1]] = WorldOptions.LowEndRenderScale;
         return values;
     }
 
     /// <summary>
-    /// The listed switches the tier sets, and those Low holds off; the switches a technique choice stands for are <see cref="AddChoices"/>'.
+    /// The switches that follow the tier with the Faithful look too (<see cref="QualityTiers.PresetToggle.Faithful"/>).
+    /// </summary>
+    static void AddFaithfulSwitches(Dictionary<string, float> values, int tier, List<SettingDescription> switches)
+    {
+        foreach (var row in QualityTiers.PresetToggles.Where(p => p.Faithful))
+        {
+            if (switches.FirstOrDefault(s => s.Key == SettingsMenu.SwitchKey(row.Label)) is { } s)
+                values[s.Key] = QualityTiers.SwitchTarget(row, s.Shown >= 0.5f, tier) ? 1 : 0;
+        }
+    }
+
+    /// <summary>
+    /// The listed switches the tier sets, and those Potato and Low hold off; the switches a technique choice stands for are <see cref="AddChoices"/>'.
     /// </summary>
     static void AddSwitches(Dictionary<string, float> values, int tier, List<SettingDescription> switches)
     {
@@ -88,11 +104,12 @@ static class LauncherPresets
     }
 
     /// <summary>
-    /// The technique choices as the tier's switches give them; the effects no tier sets (the shadows, the occlusion) are on but at Low.
+    /// The technique choices as the tier's switches give them; the effects no tier sets are on but where a low tier holds them
+    /// off, and only Potato draws no sun shadows.
     /// </summary>
     static void AddChoices(Dictionary<string, float> values, int tier, List<SettingDescription> switches)
     {
-        bool shadows = tier != QualityTiers.LowPreset;
+        bool shadows = tier != QualityTiers.PotatoPreset;
         foreach (string choice in WorldFrame.ChoiceSliders)
             values[choice] = WorldFrame.ChoiceFromSwitches(choice, label => SwitchAt(label, tier, start: true) ?? true, shadows);
     }
@@ -105,7 +122,7 @@ static class LauncherPresets
         if (QualityTiers.PresetToggles.FirstOrDefault(p => p.Label == label) is { } row) return QualityTiers.SwitchTarget(row, start, tier);
 
         bool heldOff = QualityTiers.LowOffSwitches.Contains(label) || QualityTiers.LowOffToggles.Contains(label);
-        return tier == QualityTiers.LowPreset && heldOff ? false : null;
+        return QualityTiers.HoldsLookOff(tier) && heldOff ? false : null;
     }
 
     /// <summary>

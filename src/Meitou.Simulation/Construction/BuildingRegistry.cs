@@ -404,6 +404,10 @@ public sealed class PlayerTown
     /// </summary>
     public float Override { get; set; }
     /// <summary>
+    /// Its last refit's snap onto the navmesh, kept to skip the same one; not saved, not hashed.
+    /// </summary>
+    internal TownSnapMemo LastSnap { get; } = new();
+    /// <summary>
     /// Its radius (<c>Town::getRadius</c> of a player town, <b>Verified</b>, <c>FUN_140926eb0</c>): a twin's is its placed town's
     /// (<see cref="PlacedRadius"/>, whatever an older save's refit left in <see cref="Override"/>); else <see cref="Override"/>, or 2500 while that
     /// is at most 1.

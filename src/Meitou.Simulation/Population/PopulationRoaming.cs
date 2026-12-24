@@ -654,7 +654,7 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        p.GoingHome = p.Target != p.Origin;   // having reached another town, the way home is next
+        p.GoingHome = p.Origin >= 0 && p.Target != p.Origin;   // having reached another town, the way home is next
     }
 
     /// <summary>
@@ -712,11 +712,12 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// A walkable point within <see cref="Ai.PlatoonJobs.PatrolRange"/> of the home town (seeded; 8 tries, else the town's centre).
+    /// A walkable point within <see cref="Ai.PlatoonJobs.PatrolRange"/> of the home town, or of where it stands for a platoon with none (seeded;
+    /// 8 tries, else the middle).
     /// </summary>
     Vector2 PatrolPoint(World world, Platoon p)
     {
-        var home = SiteCentre(p.Origin);
+        var home = p.Origin >= 0 ? SiteCentre(p.Origin) : p.Position;
         for (int k = 0; k < 8; k++)
         {
             ulong roll = Rng.Hash(world.Seed, (ulong)p.Id, RngPurpose.Wander, (ulong)world.Tick ^ SeedSalts.PlatoonPatrol ^ (ulong)k << 32);
@@ -1001,8 +1002,8 @@ public sealed partial class PopulationSystem
         else if (p.Package is { } shipping && IsShipping(shipping) && squad.Ai is { MissionTown: >= 0 and var camp }) p.Target = camp;
 
         // Faithful: a platoon the original does not keep (not a town's own, not in a campaign, not occupying) is despawned as it leaves; a save's
-        // wild one by the wild switch, which keeps a homeless one only while its sector has room.
-        bool full = !p.Pinned && Kept(p) && SectorFull(world, p, squad);
+        // wild one by the wild switch, which keeps a homeless one only while its sector has room. Neither switch keeps a stranded one.
+        bool full = !p.Pinned && Kept(p) && (SectorFull(world, p, squad) || Stranded(world, p, squad));
         if (full || !p.Pinned && !Kept(world, p))
         {
             PayRoamerDespawn(world, p, squad);
@@ -1049,7 +1050,7 @@ public sealed partial class PopulationSystem
         if (p.Stored is { } stored)
         {
             stored.Shop = squad.Shop;
-            stored.Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi;
+            stored.Ai = Saving.AiSave.OfSquad(squad);
             stored.Memory = Memory?.Take(squad.Id);
             stored.HomeFilled = squad.HomeFilled;
             stored.Package = p.Package = squad.Ai?.Current?.Id ?? stored.Package;
@@ -1383,6 +1384,18 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Registers the buildings of the town a platoon has its home in before its members come in (<b>Engine</b>, #3653). A saved resident whose own
+    /// zone is active comes in while its town still waits for the town's zone (<see cref="Ready"/>). Without the home's doors its shopkeeper found
+    /// none left to open and cleared the squad's house flag, so the shop the save had locked up for the night was never opened again.
+    /// </summary>
+    void RegisterHomeTown(World world, Platoon p)
+    {
+        if (!p.Pinned || p.Origin < 0 || world.Fixtures.IsRegistered(p.Origin)) return;
+
+        if (HomeOf(world, p, _data.Sites[p.Origin]) is not null) world.Fixtures.RegisterSite(world, _data, p.Origin);
+    }
+
+    /// <summary>
     /// Starts bringing a platoon's characters into the world: a stand-in that travelled comes back on walkable ground, and its characters are built
     /// (on the build thread when there is one). A wiped shop squad kept for its new vendor stays out until its shop's day is up
     /// (<see cref="ShopVendorRespawn.Holds"/>).
@@ -1391,6 +1404,7 @@ public sealed partial class PopulationSystem
     {
         if (DropOutdated(world, p) || RefuseReplacedHome(world, p) || _vendors.Holds(world, p)) return;
         p.State = PlatoonState.Activating;
+        RegisterHomeTown(world, p);
 
         // A stand-in that travelled comes back on walkable ground (it went in straight lines, over water and through buildings); one that did not
         // keeps its characters' places.
@@ -1554,7 +1568,7 @@ public sealed partial class PopulationSystem
                 squad = Saving.SavedCharacters.Spawn(world, p, saved, members, _data, _assembly, new Vector2(site.Position.X, site.Position.Z),
                     Math.Max(radius * 0.8f, 40));
             }
-            else squad = b.Squad is null ? null : SpawnSquad(world, b.Squad, site, radius, platoonId: p.Id);
+            else squad = b.Squad is null ? null : SpawnSquad(world, b.Squad, site, radius, platoonId: p.Id, spawnKind: CharacterSpawnKind.Platoon);
         }
 
         if (squad is null)
@@ -1995,6 +2009,7 @@ public sealed partial class PopulationSystem
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player, idle: false, yaw: 0, site);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
+        NotifyCharacterSpawned(world, id, squad, player ? CharacterSpawnKind.Player : CharacterSpawnKind.Platoon, isRespawn: false);
 
         setup.Complete();
         return id;

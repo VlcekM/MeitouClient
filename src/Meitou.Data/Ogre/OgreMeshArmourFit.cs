@@ -63,9 +63,17 @@ public static class OgreMeshArmourFit
     /// <see cref="PushOutFromBody(OgreMesh, OgreMesh, float, float, float, float, int, int)"/>, except that a vertex whose nearest body vertex is
     /// hidden (<paramref name="hiddenAt"/> of its texture coordinate) stays: skin a worn item hides is not drawn, so nothing need clear it.
     /// </summary>
-    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<Vector2, bool> hiddenAt)
+    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<Vector2, bool> hiddenAt) =>
+        PushOutFromBody(mesh, body, (BodyVertex v) => v.Uv is { } uv && hiddenAt(uv));
+
+    /// <summary>
+    /// <see cref="PushOutFromBody(OgreMesh, OgreMesh, float, float, float, float, int, int)"/>, except that a vertex whose nearest body vertex is
+    /// hidden (<paramref name="hidden"/> of its texture coordinate, bind position and strongest bone) stays: skin a worn item hides is not drawn,
+    /// so nothing need clear it.
+    /// </summary>
+    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<BodyVertex, bool> hidden)
     {
-        var surface = ReadSurface(body, hiddenAt);
+        var surface = ReadSurface(body, hidden);
         try
         {
             return PushOutFromSurface(mesh, surface, 0.05f, 1.0f, 0.06f, 0.90f, 2, 3);
@@ -596,6 +604,12 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
+    /// A body vertex as <see cref="PushOutFromBody(OgreMesh, OgreMesh, Func{BodyVertex, bool})"/> asks whether it is hidden: its texture
+    /// coordinate (null without one), its bind position and the bone handle with its strongest weight (-1: none).
+    /// </summary>
+    public readonly record struct BodyVertex(Vector2? Uv, Vector3 Position, int Bone);
+
+    /// <summary>
     /// Welded unique positions, per-original-vertex weld index and welded triangle adjacency.
     /// </summary>
     internal readonly record struct WeldedMesh(Vector3[] Positions, int[] Inverse, int[][] Adjacency);
@@ -933,10 +947,19 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
-    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes into pooled arrays, with the vertices for
-    /// which <paramref name="hiddenAt"/> (their texture coordinate) is true marked hidden. Call <see cref="BodySurface.Return"/> when done.
+    /// The bone weights of <paramref name="data"/>, one of <paramref name="mesh"/>'s geometry blocks: the mesh's own for its shared vertices, else
+    /// the submesh's that owns it.
     /// </summary>
-    static BodySurface ReadSurface(OgreMesh mesh, Func<Vector2, bool>? hiddenAt = null)
+    static List<OgreBoneAssignment> WeightsOf(OgreMesh mesh, OgreVertexData data) =>
+        ReferenceEquals(data, mesh.SharedVertexData)
+            ? mesh.BoneAssignments
+            : mesh.SubMeshes.FirstOrDefault(s => ReferenceEquals(s.VertexData, data))?.BoneAssignments ?? [];
+
+    /// <summary>
+    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes, with the vertices for which
+    /// <paramref name="hiddenAt"/> (their texture coordinate, position and strongest bone) is true marked hidden.
+    /// </summary>
+    static BodySurface ReadSurface(OgreMesh mesh, Func<BodyVertex, bool>? hiddenAt = null)
     {
         int totalCount = 0;
         bool hasShared = false;

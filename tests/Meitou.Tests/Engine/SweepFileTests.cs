@@ -19,12 +19,12 @@ public class SweepFileTests
             }
             """, "ok.json");
 
-        Assert.Equal([0, 2, 0], file.Tiers);
+        Assert.Equal([1, 3, 1], file.Tiers);
         Assert.Equal(new SweepView("sea", 93500, -109400, 12, 120, 90), file.Views[0]);
         Assert.Equal((300, 120), (file.Frames, file.StageFrames));
         Assert.Equal(new SweepSettle(), file.Settle);
         Assert.Equal(["sea"], file.Attributions[0].Views);
-        Assert.Equal((2, "sea"), file.Captures[0]);
+        Assert.Equal((3, "sea"), file.Captures[0]);
 
         var typo = Assert.Throws<ArgumentException>(() => SweepFile.Parse("""{ "tiers": ["High"], "veiws": [] }""", "typo.json"));
         Assert.Contains("typo.json", typo.Message);

@@ -222,21 +222,18 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether the fight is the task of the fighter's own goal, which its AI started and will ask again (<see cref="Ai.AiSystem.OwnsFight"/>: an
-    /// attack goal's, a protect goal's or Self preservation's; a player character's row 13 fight of a goal's or reaction's provenance too, which a
-    /// load or defensive reaction leaves without the AI's start tick). Such a fight ends as soon as its target choice finds no one, whatever its
-    /// senses hold: the original's fight without a choice (<c>CombatClassAI</c> state 9) sets the task system's task-ended flag once no attack
-    /// animation runs (<c>FUN_14060ce30</c> -> <c>FUN_14060cd80</c> -> <c>FUN_14050c730</c>, <b>Verified</b>, the same code in 1.0.65), the goal is
-    /// cleared and the next choice plans afresh: the goal's own pick again (which a player character's in-fight 400 clamp does not bound, and which
-    /// need not be on the in-fight choice's lists), with the Moving step in front of a target beyond 50 m (<c>AiSystem.ClosesIn</c>;
-    /// docs/game/combat.md "Leaving a fight").
+    /// attack goal's, a protect goal's or Self preservation's), or any fight of a player character but a follow row's (<see cref="FollowStep"/>): an
+    /// order's whose pick was given up, Attack All's, a reaction's (left running, it stood by its beaten foe while an enemy it cannot choose was
+    /// still sensed, #3552). Such a fight ends as soon as its target choice finds no one, whatever its senses hold: the original's fight without a
+    /// choice (<c>CombatClassAI</c> state 9) sets the task system's task-ended flag once no attack animation runs, whatever task it is
+    /// (<c>FUN_14060ce30</c> -> <c>FUN_14060cd80</c> -> <c>FUN_14050c730</c>, <b>Verified</b>, the same code in 1.0.65), the goal is cleared and the
+    /// next choice plans afresh: the goal's own pick again (which a player character's in-fight 400 clamp does not bound, and which need not be on
+    /// the in-fight choice's lists), with the Moving step in front of a target beyond 50 m (<c>AiSystem.ClosesIn</c>; docs/game/combat.md "Leaving a
+    /// fight").
     /// </summary>
     static bool OwnFight(CharacterCold cold) =>
         cold.Ai is { } mind && Ai.AiSystem.OwnsFight(cold, mind)
-        || cold.IsPlayer && cold.Running is
-        {
-            Source: Ai.TaskSource.Goal or Ai.TaskSource.Reaction,
-            Row: Data.Gameplay.Ai.TaskType.AttackAttackersOf,
-        };
+        || cold.IsPlayer && !FollowStep(cold);
 
     /// <summary>
     /// Whether the fight is the attack step of an arrest (order 240/213, <see cref="Crime.ArrestSystem"/>, or goal 204,
@@ -827,6 +824,8 @@ public sealed partial class CombatSystem
         s.TargetSlot = target;
         s.TargetGeneration = generation;
         s.Engaged = false;
+        s.Approaching = false;
+        s.AskTick = 0;
         s.LastTech = -1;
         s.Picked = false;
     }

@@ -39,8 +39,8 @@ public sealed class AiSettings
     public float Continuity { get; init; } = 1.25f;
 
     /// <summary>
-    /// The original's <c>attacks</c> (settings.cfg "Town attacks frequency": 0 Bombardment, 1 High, 2 Normal, 3 Fewer, 4 Rare, 5 Never; default 2): a
-    /// faction's wait between passing-by assaults on the player's towns (docs/game/ai.md "Package classes"); Never stops them.
+    /// The original's <c>attacks</c> (settings.cfg "Town attacks frequency": 0 Bombardment, 1 High, 2 Normal, 3 Fewer, 4 Rare, 5 Never; default 2): how
+    /// long a squad waits after its faction's last passing-by assault on the player's towns (docs/game/ai.md "Package classes"); Never stops them.
     /// </summary>
     public int TownAttacks { get; set; } = 2;
 }
@@ -1292,11 +1292,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     internal float Score(World world, AiGoal g, TaskProfile profile, float desire, Squad squad, Blackboard board, AiMind mind, CharacterId id)
     {
-        int crowd = profile.Crowd == 1 ? 0
-            : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
-                CrowdTarget(g.Task.Target, squad, board, id), id);
-        float score = desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
-
+        float score = FreshScore(g, profile, desire, squad, board, id);
         if (IsCurrent(world, g, mind, id.Slot))
         {
             score *= Settings.Continuity;
@@ -1312,6 +1308,28 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         return score;
+    }
+
+    /// <summary>
+    /// A goal's score while it is not the current one: its desire times its weight and its crowd factor. The first part of <see cref="Score"/>.
+    /// </summary>
+    static float FreshScore(AiGoal g, TaskProfile profile, float desire, Squad squad, Blackboard board, CharacterId id)
+    {
+        int crowd = profile.Crowd == 1 ? 0
+            : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
+                CrowdTarget(g.Task.Target, squad, board, id), id);
+        return desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
+    }
+
+    /// <summary>
+    /// What goal <paramref name="g"/> would score if it were taken up anew with the game's desire <paramref name="desire"/>: that desire after the
+    /// code mods' filters, times weight and crowd, and neither the current goal's raise nor its held score. 0 or less: not wanted.
+    /// </summary>
+    internal static float ScoreAnew(World world, AiGoal g, float desire, Squad squad, Blackboard board, CharacterId id)
+    {
+        var filters = world.Decisions.DesireFilters;
+        if (filters.Active) desire = filters.Pass(world, id, g.Task.Type, GoalDesireKind.Goal, desire);
+        return desire <= 0 ? 0 : FreshScore(g, TaskProfiles.Of(g.Task.Type), desire, squad, board, id);
     }
 
     /// <summary>
@@ -1596,8 +1614,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether a character is within its squad's home town's radius (a site's or an outpost's, <see cref="HomePlace"/>). False wherever it stands
-    /// for a <see cref="Homeless"/> squad; true when the character is not alive, or its home town is not placed here (a nest's).
+    /// Whether a character is in its squad's home town: a placed home by the character's status town
+    /// (<see cref="HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/>), never by the home's radius: a character that leaves a player
+    /// town keeps that town out to 1.5 x its radius, and where the home's radius reaches into it, hired mercenaries stopped at the home's edge,
+    /// neither on the way home nor in their bar (#3553). An outpost as home goes by its radius (engine choice: a placed town's radius hides an
+    /// outpost inside it as status town). False wherever it stands for a <see cref="Homeless"/> squad; true when the character is not alive, or its
+    /// home town is not placed here (a nest's).
     /// </summary>
     internal bool AtHomeTown(World world, Squad squad, Blackboard board, CharacterId self)
     {
@@ -1606,8 +1628,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // FUN_1405a3710 wants the way home when the status town is none or not the Ownerships home town (+0x30): with no home town, everywhere.
         if (Homeless(world, squad, board)) return false;
         if (HomePlace(world, board) is not { } town) return true;
+        var at = world.Characters.Previous[self.Slot].Position;
+        if (town.Town.Site >= 0) return HeldStatusTown(data, world, world.Characters.Cold(self.Slot)!, at) == town.Town;
 
-        var p = Flat(world.Characters.Previous[self.Slot].Position);
+        var p = Flat(at);
         return Vector2.DistanceSquared(p, town.Centre) <= town.Radius * town.Radius;
     }
 
@@ -1698,8 +1722,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Where a town goal goes (docs/game/ai-tasks.md "Town goals"): wandering in town, a random general node of a random public building of the town
     /// in the walker's zone (<b>Verified</b>, <c>FUN_1409fc6c0</c>, <c>FUN_140999a60</c>: one without such a node gives no target), in an outpost
     /// the squad has as its town a public building there itself (<see cref="TownPlaceIndex.Of(CampaignTown)"/>); shopping, a
-    /// random shop of the town that sells what its list wants, else a random public building (<see cref="ShopFor"/>): a shop at a general node in it,
-    /// else at it, any other building at its origin; the wanderer, the nearest town that is no nest marker. Null when there is none.
+    /// random shop of the town that sells what its list wants, else a random public building (<see cref="ShopFor"/>), at a shop counter in it
+    /// (<see cref="ShopVisit"/>); the wanderer, the nearest town that is no nest marker. Null when there is none.
     /// </summary>
     Vector3? TargetFor(World world, CharacterId self, AiBehaviour behaviour, CampaignTown town, AiMind mind)
     {
@@ -1717,7 +1741,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                     return b is null ? null : RandomNode(b, IsGeneralNode, roll);
                 }
             case AiBehaviour.Shop:
-                return ShopTarget(world, self, town.Site, mind, roll);
+                return ShopVisit(world, self, town.Site, mind)?.At;
             case AiBehaviour.ToTown:
                 {
                     var at = Flat(world.Characters.Previous[self.Slot].Position);
@@ -1737,34 +1761,6 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Where goal 118 goes: the shop it picks (<see cref="ShopFor"/>) in the shopper's town (<see cref="ShopTown"/>), at a general node in it; null
-    /// when it picks none.
-    /// </summary>
-    Vector3? ShopTarget(World world, CharacterId self, int town, AiMind mind, ulong roll)
-    {
-        var (places, _, random) = ShopTown(world, self.Slot, town);
-        if (ShopFor(places, mind, roll, random) is not { } b) return null;
-
-        // A building without a counter is the target itself, its origin on any floor (FUN_1409997f0); the walk ends within WorkReach of it. So is
-        // a building the player built (an outpost's shop), which has no nodes.
-        if (ShopFactor(places, b) < 1 || b.RuntimeKey is not null) return new Vector3(b.Position.X, float.NaN, b.Position.Z);
-
-        // A general node; in a shop without one a guard post, else any other node (engine choice: where the original's Task_Shopping stands is not
-        // decoded).
-        foreach (var accept in (ReadOnlySpan<Func<HomeSpot, bool>>)[IsGeneralNode, s => s.Kind == HomeSpotKind.Guard, s => s.IsNode])
-        {
-            int nodes = 0;
-            foreach (var s in b.Spots) if (accept(s)) nodes++;
-            if (nodes == 0) continue;
-            int pick = Rng.Int(Rng.Mix(roll), nodes);
-            foreach (var s in b.Spots)
-                if (accept(s) && pick-- == 0) return s.Position;
-        }
-
-        return b.Position;
     }
 
     /// <summary>
@@ -1853,17 +1849,6 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The factor of the pick: 1 for a shop (Meitou's <see cref="TownPlaces.Shops"/>: trading residents or the layout's shop flag, standing for
-    /// BF_SHOP furniture, <b>Observed</b>), else <see cref="ShopNoCounterFactor"/>. It multiplies the goal's desire.
-    /// </summary>
-    static float ShopFactor(TownPlaces places, TownBuilding building)
-    {
-        foreach (var shop in places.Shops)
-            if (ReferenceEquals(shop, building)) return 1;
-        return ShopNoCounterFactor;
-    }
-
-    /// <summary>
     /// Goal 118's desire (<c>FUN_140999620</c>): 0 once nothing is left on the list today in the shopper's town (<see cref="ShopTown"/>), else the
     /// factor of the shop it would go to (<see cref="ShopFactor"/>; 0 with none).
     /// </summary>
@@ -1872,7 +1857,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var (places, key, random) = ShopTown(world, self.Slot, town);
         if (!mind.Shopping.Pending(ShoppingList.DayOf(world.GameHours), world.Hour, key)) return 0;
 
-        return ShopFor(places, mind, TargetRoll(world, self, AiBehaviour.Shop), random) is { } picked ? ShopFactor(places, picked) : 0;
+        return ShopFor(places, mind, TargetRoll(world, self, AiBehaviour.Shop), random) is { } picked ? ShopFactor(world, places, picked) : 0;
     }
 
     /// <summary>
@@ -3035,9 +3020,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 ActAtSpot(world, slot, mind, board, type, behaviour);
                 break;
             case AiBehaviour.TownNode:
-            case AiBehaviour.Shop:
             case AiBehaviour.ToTown:
                 ActInTown(world, slot, mind, board, behaviour);
+                break;
+            case AiBehaviour.Shop:
+                ActShop(world, slot, mind, board);
                 break;
             case AiBehaviour.PatrolTown:
                 Patrol(world, slot, mind, board);
@@ -3389,18 +3376,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The town goals' walk to their target (a node, a shop, the town): the target is found once per goal, and at a shop its buying starts.
+    /// The town goals' walk to their target (a node, an outpost's building, the town): the target is found once per goal.
     /// </summary>
     void ActInTown(World world, int slot, AiMind mind, Blackboard board, AiBehaviour behaviour)
     {
         var table = world.Characters;
-
-        // A shop picked is remembered, so the arrival knows what it sells (the same pick as the target's: the roll is this tick's).
-        if (mind.Target is null && behaviour == AiBehaviour.Shop)
-        {
-            var (places, _, random) = ShopTown(world, slot, board.Town);
-            mind.ShopAt = ShopFor(places, mind, TargetRoll(world, table.IdOf(slot), behaviour), random);
-        }
 
         // An outpost's building no longer offered since the walker drew it (locked, private, gone): drawn again (engine choice; the squad keeps
         // to the player's locks).
@@ -3411,21 +3391,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             ?? (behaviour == AiBehaviour.TownNode ? OccupiedSpot(world, board, table.IdOf(slot)) : null);
 
         if (mind.Target is not { } goTo) Become(world, slot, CharacterTask.Idle);
-        // a building without a counter: near its origin, on any floor
+        // a building the player built: near its origin, on any floor
         else if (GoToSpot(world, slot, mind, Flat(goTo), GiveUp.Target, SpeedMode.Walk,
             float.IsNaN(goTo.Y) ? WorkReach : 0, behaviour == AiBehaviour.ToTown || float.IsNaN(goTo.Y) ? null : goTo.Y))
         {
             Become(world, slot, CharacterTask.Idle);
-
-            // At the shop (Task_Shopping 119 starts): the first unit is bought a second on, then one a second (BuyForShoppers).
-            if (behaviour == AiBehaviour.Shop && mind.ShopAt is not null && mind.NextBuyTick == 0)
-            {
-                mind.NextBuyTick = world.Tick + BuyTicks(world);
-                PostSlot(_shopMailbox, slot);
-                Interlocked.Exchange(ref _shopping, 1);
-            }
         }
-        else if (behaviour == AiBehaviour.Shop) mind.NextBuyTick = 0;   // walking again: the task is not running
     }
 
     /// <summary>
@@ -5417,8 +5388,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // Only a home the squad was given is an assignment (FUN_140553210): one its town gave it was noted when it was made, a saved squad's now
         // when its record needs it. A bar squad or roamer has no home in the original, so the building AssignHome picks for it (engine choice)
         // keeps its residents' record (#1567: a Mercenary guild squad's template on Blister Hill's bar refused its beds).
-        if (given && home is not null && template is not null && NeedsNote(world, home.Key, template))
-            world.Fixtures.NoteAssigned(home.Key, template);
+        if (given && home is not null && template is not null)
+        {
+            if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
+            else world.Fixtures.NoteHoused(home.Key, template);
+        }
 
         // The template's initial door state applies to the home it is given (docs/game/locks.md "Doors"); the first squad's wins, a saved building
         // keeps its own.
@@ -5833,8 +5807,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             PackageClass.Retreat => !board.Intact,
             PackageClass.Patrol or PackageClass.PatrolRunning => _system.PatrolCanStart(_world, _squad, board, package),
-            PackageClass.Bar or PackageClass.BarOutdoors => BarHere(board),
-            PackageClass.CannibalRetreat or PackageClass.CannibalsAtHome or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
+            PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome => BarHere(board),
+            PackageClass.CannibalRetreat or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
                 _system.CaptiveCanStart(_world, _squad, board, package, kind),
             PackageClass.WanderingTrader => _system.TraderCanStart(_world, _squad, board),
             PackageClass.PassingAssault => _system.AssaultCanStart(_world, _squad, board),
@@ -5847,7 +5821,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         };
 
         /// <summary>
-        /// <c>Package_HangAroundBar</c>'s start test, both kinds (<c>FUN_140291ef0</c>, <b>Verified</b>; the outdoors flag <c>+0x151</c> is not read):
+        /// <c>Package_HangAroundBar</c>'s start test, both kinds and <c>Package_CannibalsAtHome</c> (<c>FUN_140291ef0</c>, <b>Verified</b>;
+        /// the outdoors flag <c>+0x151</c> is not read):
         /// the squad's current town (<see cref="Blackboard.InTown"/>) is set and is its home town (<see cref="SquadTown.Home"/>, a nest included), or
         /// a placed town not hostile to it that has a bar. So off-town the package cannot start and is finished, and the slot walk falls to a lower
         /// slot (#1697: Bandit Raiders away from their nest patrol on slot 1). A player town that is not home: never (engine choice: their bars are
@@ -5877,10 +5852,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             PackageClass.Retreat => board.Intact,
             PackageClass.Patrol or PackageClass.PatrolRunning => PatrolFinished(_world, board),
-            PackageClass.CannibalRetreat or PackageClass.CannibalsAtHome or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
+            PackageClass.CannibalRetreat or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
                 _system.CaptiveFinished(_world, _squad, board, package, kind),
             // FUN_140291810 (Verified): where it could not start (its test in a player town that is not public is BarHere's player-town case).
-            PackageClass.Bar or PackageClass.BarOutdoors => !BarHere(board),
+            PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome => !BarHere(board),
             PackageClass.WanderingTrader => board.TraderState == 2,
             PackageClass.PassingAssault => _system.AssaultFinished(_world, _squad, board, package),
             PackageClass.OccupyTown => _system.OccupyFinished(_world, _squad, board),
@@ -5926,7 +5901,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                     break;
                 case PackageClass.Bar:
                 case PackageClass.BarOutdoors:
-                    if (!AsksForTable(package)) break;
+                case PackageClass.CannibalsAtHome:
+                    if (TownPosition(_world, _squad) is { } at) board.MissionTown = SquadTown.StartBarTown(_world, _system.Data, _squad, board, at);
+                    if (kind == PackageClass.CannibalsAtHome || !AsksForTable(package)) break;
 
                     // A squad away from its town whose bar town is not loaded takes no table yet: the original's start needs the town's zone
                     // loaded and is run again by the target query until it is (docs/game/ai-tasks.md "Hang-around-bar package", Verified).

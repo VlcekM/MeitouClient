@@ -40,8 +40,8 @@ public sealed record NestDrop(string Record, bool List, Vector3 Position, float 
 /// <c>cluster max</c> meshes, each within <c>cluster range</c> x scale of the one before (a walk), its <c>ground mesh</c> (else <c>mesh</c>) or, with
 /// <c>number of meshes</c> above 1, a numbered one of them, scaled by the scale ± 0.1; one with a physics file is that many items within <c>cluster
 /// range</c> of the cluster's point. Its own <c>cluster</c> list follows from the last one placed (v0 to v1 clusters within v2). Every piece lies
-/// where <see cref="DebrisGround"/> puts it. <c>loot spawn</c>: v0 to v1 rolls of the list, each at a point within <c>size radius</c> on the navmesh,
-/// none below height 1.
+/// where <see cref="DebrisGround"/> puts it. <c>loot spawn</c>: v0 to v1 rolls of the list, each at a point within <c>size radius</c>
+/// placed as a building centre is (<see cref="TryNavSpot"/>), none below height 1.
 /// </summary>
 public static partial class NestFurniture
 {
@@ -177,10 +177,10 @@ public static partial class NestFurniture
     }
 
     /// <summary>
-    /// Lays out the nest's <c>loot spawn</c> rolls: each at a random point within <c>size radius</c> on the navmesh, within <see cref="NavReach"/> of
-    /// the nest's height and not below <see cref="LowestLoot"/>.
+    /// Lays out the nest's <c>loot spawn</c> rolls: each at a random point within <c>size radius</c>, placed as a centre
+    /// (<see cref="TryNavSpot"/>, <see cref="SpotHeight"/>) and not laid below <see cref="LowestLoot"/>. <paramref name="home"/>: a home's nest.
     /// </summary>
-    static void Loot(TownData nest, Vector2 at, IWalkability walk, ref RandomStream rolls, List<NestDrop> drops)
+    static void Loot(TownData nest, Vector2 at, IWalkability walk, bool home, ref RandomStream rolls, List<NestDrop> drops)
     {
         float nestY = walk.GroundHeight(at.X, at.Y);
         foreach (var entry in nest.LootSpawn)
@@ -188,10 +188,10 @@ public static partial class NestFurniture
             for (int n = IntIn(ref rolls, entry.V0, entry.V1); n > 0; n--)
             {
                 var p = at + Direction(ref rolls) * Between(ref rolls, 0, nest.SizeRadius);
-                if (!walk.TryStand(p.X, p.Y, nestY, out float y) || MathF.Abs(y - nestY) > NavReach || y < LowestLoot)
-                    continue;
+                if (!TryNavSpot(walk, new Vector3(p.X, nestY, p.Y), out var spot) && !walk.TryStand(p.X, p.Y, nestY, out _)) continue;
 
-                drops.Add(new NestDrop(entry.Id, true, new Vector3(p.X, y, p.Y), 0));
+                spot.Y = SpotHeight(walk, spot, nestY, home);
+                if (spot.Y >= LowestLoot) drops.Add(new NestDrop(entry.Id, true, spot, 0));
             }
         }
     }

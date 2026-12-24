@@ -32,7 +32,20 @@ public sealed class PlayerSeat
     /// cooperative player's own spawned squad(s)); null otherwise. Immutable array so <see cref="Publishing.SeatViewCache"/> reuses the same
     /// reference across publishes. Consumed on <see cref="Editing.FinishCreation"/> and never restored from a save.
     /// </summary>
-    internal CharacterId[]? CreationMembers { get; set; }
+    internal CharacterId[]? CreationMembers
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is null) SpawnTowns = null;
+        }
+    }
+
+    /// <summary>
+    /// The fixed offer for this creation, cleared with the starting squad.
+    /// </summary>
+    internal SpawnTowns? SpawnTowns { get; set; }
 
     /// <summary>
     /// True when this remote seat holds the initial starting squad's creation on a new cooperative server (<see cref="PlayerFaction.InCreation"/>).
@@ -369,7 +382,7 @@ public sealed class PlayerSeat
     IReadOnlySet<string>? _shownInteriors;
 
     /// <summary>
-    /// <see cref="FormationDrag"/> and <see cref="SquadFormations"/> as bits, read and written atomically.
+    /// <see cref="FormationDrag"/>, <see cref="SquadFormations"/> and <see cref="VoiceMuted"/> as bits, read and written atomically.
     /// </summary>
     int _formationBits;
 
@@ -409,6 +422,16 @@ public sealed class PlayerSeat
     {
         get => (Volatile.Read(ref _formationBits) & 2) != 0;
         set => SetFormationBit(2, value);
+    }
+
+    /// <summary>
+    /// Whether this seat's player has muted their microphone or disabled proximity voice chat. Sent by a remote client; display only: not hashed
+    /// and not saved.
+    /// </summary>
+    public bool VoiceMuted
+    {
+        get => (Volatile.Read(ref _formationBits) & 4) != 0;
+        set => SetFormationBit(4, value);
     }
 
     /// <summary>

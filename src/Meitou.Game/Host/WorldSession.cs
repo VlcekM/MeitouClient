@@ -326,6 +326,13 @@ public sealed class WorldSession : ClientSession
         set => World.SquadFormations = value;
     }
 
+    /// <inheritdoc/>
+    public override bool VoiceMuted
+    {
+        get => World.Player.VoiceMuted;
+        set => World.Player.VoiceMuted = value;
+    }
+
     // The next four are held by the session and handed to the world at each tick's start (TakeViewInputs).
 
     /// <inheritdoc/>

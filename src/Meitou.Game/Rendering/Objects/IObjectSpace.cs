@@ -114,6 +114,11 @@ interface IObjectSpace
     void SetCleared(BuildingPlacement placement, bool on);
 
     /// <summary>
+    /// The map features of a zone changed (the level editor): the zone is laid out again.
+    /// </summary>
+    void FeaturesChanged(ZoneCoordinate zone);
+
+    /// <summary>
     /// Forgets every runtime building (a loaded save replaces the world).
     /// </summary>
     void ClearRuntime();

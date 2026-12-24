@@ -31,10 +31,20 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// A surgeon's dialogue took the money already (<see cref="EditCharacter.Paid"/>).
         /// </summary>
         public bool Paid { get; } = paid;
+
+        /// <summary>
+        /// The starting town selected for the whole squad.
+        /// </summary>
+        public SpawnTownPicker? SpawnTowns { get; init; }
+
         /// <summary>
         /// The debug menu's Edit characters window opened it: the edits apply to any character (<see cref="EditCharacter.AnyCharacter"/>).
         /// </summary>
         public bool AnyCharacter { get; init; }
+        /// <summary>
+        /// Whether this session may change the shown character's race and gender: at creation, or in the debug menu's Edit characters window.
+        /// </summary>
+        public bool CanChangeRaceAndSex => Kind == EditKind.Creation || AnyCharacter;
         /// <summary>
         /// Whether the editor makes the start's characters or a plastic surgeon edits one.
         /// </summary>
@@ -234,7 +244,12 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         // Opened in play (the original's mode 1), the editor grows back the listed humans' shaven hair (FUN_1405f4dd0).
         if (kind != EditKind.Creation) player.Say(new InPlayEditorOpened(listed) { Tick = player.Session.CommandTick });
-        Editor = new EditorSession(kind, listed, animals, surgeon, paid) { AnyCharacter = anyCharacter };
+        Editor = new EditorSession(kind, listed, animals, surgeon, paid)
+        {
+            AnyCharacter = anyCharacter,
+            SpawnTowns = kind == EditKind.Creation && player.Viewer.SpawnTowns is { Count: > 1 } towns ? new SpawnTownPicker(towns) : null,
+        };
+        player.FaithfulScreens.ClearSelection("editor", "SpawnTown");
         Previews.Clear();
         player.FaithfulScreens.Open("editor");
         ShowEditorCharacter();
@@ -478,13 +493,19 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal void EditorAction(MyGuiEvent e)
     {
+        if (e.Widget == "SpawnTown")
+        {
+            if (e.Action == "select") Editor?.SpawnTowns?.Select((int)e.Value);
+            return;
+        }
+
         if (Editor is { } open && open.Animals.Contains(open.Current))
         {
             AnimalEditorAction(open, e);
             return;
         }
         if (Editor is not { } s || Draft(s.Current) is not { } draft || EditorData is not { } data) return;
-        bool creation = s.Kind == EditKind.Creation;
+        bool canChangeRaceAndSex = s.CanChangeRaceAndSex;
         switch (e.Widget)
         {
             case "BodyTabButton":
@@ -517,14 +538,14 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             case "CharLeftArrow" or "CharRightArrow":
                 ChangeEditorCharacter(s, e.Widget);
                 return;
-            case "RaceLeftButton" or "RaceRightButton" or "SubRaceLeftButton" or "SubRaceRightButton" when creation:
+            case "RaceLeftButton" or "RaceRightButton" or "SubRaceLeftButton" or "SubRaceRightButton" when canChangeRaceAndSex:
                 {
                     int step = e.Widget.Contains("Left", StringComparison.Ordinal) ? -1 : 1;
                     bool race = e.Widget.StartsWith("Race", StringComparison.Ordinal);
                     StepRace(s, EditorRaces(data.Db), draft, race ? step : 0, race ? 0 : step);
                     return;
                 }
-            case "GenderLeftButton" or "GenderRightButton" when creation:
+            case "GenderLeftButton" or "GenderRightButton" when canChangeRaceAndSex:
                 draft.SetFemale(!draft.Female, s.Seed++);
                 return;
             case "ConfirmButton":
@@ -667,10 +688,16 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The races this session offers: at creation the playable ones, limited to the start's <c>force race</c>; a surgeon offers none (race stays).
+    /// The races this session offers: at creation the playable ones, limited to the start's <c>force race</c>; in the debug menu's Edit characters
+    /// window every playable race; a surgeon or recruit offers none (race stays).
     /// </summary>
     internal IReadOnlyList<EditorRaceGroup> EditorRaces(GameDatabase db) =>
-        Editor?.Kind == EditKind.Creation ? PlayableRaces.Of(db, [.. player.Viewer.CreationRaces]) : [];
+        Editor switch
+        {
+            { Kind: EditKind.Creation } => PlayableRaces.Of(db, [.. player.Viewer.CreationRaces]),
+            { AnyCharacter: true } => PlayableRaces.Of(db),
+            _ => [],
+        };
 
     /// <summary>
     /// CONFIRM. Like the original (<c>FUN_1405e9f40</c>), a squad with characters never shown asks first ("There are other characters whose
@@ -717,7 +744,11 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             if (singleStarter || name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
         }
 
-        if (s.Kind == EditKind.Creation && !singleStarter) player.Say(new FinishCreation { Tick = tick });
+        if (s.Kind != EditKind.Creation || singleStarter) return;
+
+        int town = s.SpawnTowns?.ServerIndex ?? 0;
+        player.Say(new FinishCreation { Tick = tick, SpawnTown = town });
+        if (town > 0) player.Follow = player.Viewer.Starter;
     }
 
     /// <summary>
@@ -814,7 +845,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             }
             return w with { Children = [.. w.Children.Select(Add)] };
         }
-        return layout with { Roots = [.. layout.Roots.Select(Add)] };
+
+        var spawn = new MyGuiWidget("ComboBox", "SpawnTown", "Kenshi_ComboBox", "", "", new(.37f, .02f, .26f, .04f), true,
+            new Dictionary<string, string> { ["ReadOnly"] = "true", ["MaxListLength"] = "320" }, new Dictionary<string, string>(), []);
+        return layout with { Roots = [.. layout.Roots.Select(Add), spawn] };
     }
 
     /// <summary>
@@ -846,13 +880,21 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal void BindEditor(UiBindings b)
     {
+        if (Editor?.SpawnTowns is { } towns)
+        {
+            b.Disabled.Remove("SpawnTown");
+            b.Lists["SpawnTown"] = towns.Items;
+            b.SelectedItems["SpawnTown"] = towns.Selected;
+        }
+        else b.Hidden.Add("SpawnTown");
+
         if (Editor is { } open && open.Animals.Contains(open.Current))
         {
             BindAnimalEditor(b, open);
             return;
         }
         if (Editor is not { } s || Draft(s.Current) is not { } draft || EditorData is not { } data) return;
-        bool creation = s.Kind == EditKind.Creation;
+        bool canChangeRaceAndSex = s.CanChangeRaceAndSex;
         string[] buttons =
         [
             "BodyTabButton", "FaceTabButton", "HairTabButton", "RandomiseButton", "RandomiseAllButton", "ResetButton", "ClothesButton", "ConfirmButton",
@@ -863,7 +905,8 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             b.Actions[name] = name;
         }
 
-        // Race, subrace and gender arrows: only at creation, and only where there is a choice (FUN_1405ee0c0); hidden otherwise.
+        // Race, subrace and gender arrows: at creation or in the debug menu's Edit characters window, and only where there is a choice
+        // (FUN_1405ee0c0); hidden otherwise.
         var groups = EditorRaces(data.Db);
         var (g, _) = RaceSlotOf(s, groups, draft.Race);
         void Arrows(bool live, params string[] names)
@@ -876,9 +919,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 }
                 else b.Hidden.Add(name);
         }
-        Arrows(creation && groups.Count > 1, "RaceLeftButton", "RaceRightButton");
-        Arrows(creation && g >= 0 && groups[g].Races.Count > 1, "SubRaceLeftButton", "SubRaceRightButton");
-        Arrows(creation && !draft.Race.GetBool("single gender"), "GenderLeftButton", "GenderRightButton");
+        Arrows(canChangeRaceAndSex && groups.Count > 1, "RaceLeftButton", "RaceRightButton");
+        Arrows(canChangeRaceAndSex && g >= 0 && groups[g].Races.Count > 1, "SubRaceLeftButton", "SubRaceRightButton");
+        Arrows(canChangeRaceAndSex && !draft.Race.GetBool("single gender"), "GenderLeftButton", "GenderRightButton");
         // CHANGE CHARACTER stays with one character, its arrows and "1/1" disabled (FUN_1405f1a40; the original's screen shows them).
         if (s.Characters.Count > 1)
             foreach (string name in new[] { "CharLeftArrow", "CharRightArrow" })

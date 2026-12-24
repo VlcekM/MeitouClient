@@ -387,6 +387,8 @@ public static partial class MyGuiPresentation
                     props["TextAlign"] = textAlign;
                 if (OwnerProperty(layout, bindings, owner, "Static") != "true")
                     props["EditCaption"] = "true";
+                if (OwnerProperty(layout, bindings, owner, "ReadOnly") is { } readOnly)
+                    props["ReadOnly"] = readOnly;
             }
         }
 

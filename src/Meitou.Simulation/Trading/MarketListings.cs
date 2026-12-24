@@ -202,8 +202,8 @@ internal static class MarketListings
     }
 
     /// <summary>
-    /// Collects active buy orders and stocked priced sale items from one shop counter and its linked shop-stock storages, counting each inventory
-    /// once per (record, price) within the settlement group.
+    /// Collects active buy orders and stocked priced sale items from one shop counter and its linked shop-stock storages, resolving each item's
+    /// quality-specific price and claiming each (inventory, item record) once per counter within the settlement group.
     /// </summary>
     static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter,
         List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group)
@@ -223,48 +223,24 @@ internal static class MarketListings
             });
         }
 
-        foreach (var (record, price) in counter.Prices)
+        foreach (var (grid, _) in stocks)
         {
-            if (price <= 0) continue;
-
-            var buckets = CollectSaleBuckets(data, record, price, stocks, group);
-            if (buckets.Count == 0) continue;
-
-            string name = data.Db.Find(record)?.Name ?? record;
-            foreach (var ((grade, tag), qty) in buckets)
+            foreach (var item in Counter.Goods(grid))
             {
-                list.Add(new(record, name, price, qty, IsBuyOrder: false)
+                if (!counter.TryGetSalePrice(item, out int price)) continue;
+                if (!group.CanCount(counter, grid, item.Record)) continue;
+
+                var quality = SaleQuality(data, item);
+                string name = data.Db.Find(item.Record)?.Name ?? item.Record;
+                list.Add(new(item.Record, name, price, item.Quantity, IsBuyOrder: false)
                 {
-                    QualityGrade = grade,
-                    QualityTag = tag,
+                    QualityGrade = quality.Grade,
+                    QualityTag = quality.Tag,
                 });
             }
         }
 
         return list;
-    }
-
-    /// <summary>
-    /// Sums stocked sale units of <paramref name="record"/> across unclaimed <paramref name="stocks"/>, bucketed by quality tier and badge label.
-    /// </summary>
-    static Dictionary<(sbyte Grade, string Tag), int> CollectSaleBuckets(PopulationData data, string record, int price,
-        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group)
-    {
-        var buckets = new Dictionary<(sbyte Grade, string Tag), int>();
-        foreach (var (grid, _) in stocks)
-        {
-            if (!group.ClaimStock(grid, record, price)) continue;
-
-            foreach (var item in Counter.Goods(grid))
-            {
-                if (item.Record != record) continue;
-
-                var quality = SaleQuality(data, item);
-                buckets[quality] = buckets.GetValueOrDefault(quality) + item.Quantity;
-            }
-        }
-
-        return buckets;
     }
 
     /// <summary>
@@ -312,14 +288,23 @@ internal static class MarketListings
         readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact, string Tag), MarketOrderEntry> _orders = [];
 
         /// <summary>
-        /// Inventories already counted for a (record, price) pair so a shared shop-stock storage is not double-counted across counters.
+        /// Counter that first claimed each (inventory, item record) so a shared shop-stock storage is not double-counted across counters while one
+        /// counter still counts every quality tier in that inventory.
         /// </summary>
-        readonly HashSet<(Items.Inventory Grid, string Record, int Price)> _counted = [];
+        readonly Dictionary<(Items.Inventory Grid, string Record), Counter> _counted = [];
 
         /// <summary>
-        /// Claims <paramref name="grid"/> for (<paramref name="record"/>, <paramref name="price"/>); returns false if already counted.
+        /// Returns whether <paramref name="counter"/> may count <paramref name="record"/> items in <paramref name="grid"/> (true on first claim or
+        /// when already claimed by the same counter).
         /// </summary>
-        public bool ClaimStock(Items.Inventory grid, string record, int price) => _counted.Add((grid, record, price));
+        public bool CanCount(Counter counter, Items.Inventory grid, string record)
+        {
+            var key = (grid, record);
+            if (_counted.TryGetValue(key, out var claimer)) return ReferenceEquals(claimer, counter);
+
+            _counted[key] = counter;
+            return true;
+        }
 
         /// <summary>
         /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind/quality orders.

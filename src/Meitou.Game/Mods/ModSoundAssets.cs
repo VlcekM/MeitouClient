@@ -19,6 +19,8 @@ public sealed class ModSoundAssets(Func<IReadOnlyList<LoadedMod>> mods) : IModSo
         string full = Path.GetFullPath(path);
         foreach (var mod in mods())
         {
+            if (mod.Manifest.ServerOnly) continue;
+
             string folder = FolderOf(mod);
             if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) continue;
 
@@ -38,7 +40,7 @@ public sealed class ModSoundAssets(Func<IReadOnlyList<LoadedMod>> mods) : IModSo
         string wanted = id[..cut];
         foreach (var mod in mods())
         {
-            if (mod.Manifest.Id != wanted) continue;
+            if (mod.Manifest.ServerOnly || mod.Manifest.Id != wanted) continue;
 
             string folder = FolderOf(mod);
             string full = Path.GetFullPath(id[(cut + 1)..].Replace(IdSeparator, Path.DirectorySeparatorChar), folder);

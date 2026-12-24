@@ -18,19 +18,18 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     #region State
 
     /// <summary>
-    /// The page's widgets: the summary line, the list, the search box with its label, the filter buttons, Refresh, Pin, Favorite and Join IP.
+    /// The page's widgets: the summary line, the list, the search box with its label, the filter buttons, Refresh, Favorite and Join IP.
     /// </summary>
     internal const string SummaryLabel = "lbServers", ListName = "ServerList", SearchLabel = "lbServerSearch", SearchBox = "ServerSearchEdit",
         FullButton = "HideFullButton", BuildButton = "HideBuildButton", FavoritesButton = "FavoritesOnlyButton", RefreshButton = "RefreshButton",
-        PinButton = "PinServerButton", FavoriteButton = "FavoriteServerButton", JoinIpButton = "JoinIpButton";
+        FavoriteButton = "FavoriteServerButton", JoinIpButton = "JoinIpButton";
 
     /// <summary>
     /// The widgets only this page shows.
     /// </summary>
     internal static readonly string[] Widgets =
     [
-        SummaryLabel, ListName, SearchLabel, SearchBox, FullButton, BuildButton, FavoritesButton, RefreshButton, PinButton, FavoriteButton,
-        JoinIpButton,
+        SummaryLabel, ListName, SearchLabel, SearchBox, FullButton, BuildButton, FavoritesButton, RefreshButton, FavoriteButton, JoinIpButton,
     ];
 
     /// <summary>
@@ -59,7 +58,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     bool _askedLocalMods;
 
     /// <summary>
-    /// The rows as made last, with what they were made from: the servers, the search text, filters, sort and pin/favorite revision.
+    /// The rows as made last, with what they were made from: the servers, the search text, filters, sort and favorite revision.
     /// </summary>
     (IReadOnlyList<ScannedServer> From, string Search, bool HideFull, bool HideBuilds, bool FavOnly, ServerSort Sort, int Rev,
         List<ScannedServer> Rows) _rows = ([], "", false, false, false, ServerSort.None, -1, []);
@@ -70,7 +69,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     ServerSort _sort = ServerSort.None;
 
     /// <summary>
-    /// Incremented whenever pins, favorites or recents change so <see cref="Rows"/> re-sorts.
+    /// Incremented whenever favorites or recents change so <see cref="Rows"/> re-sorts.
     /// </summary>
     int _revision;
 
@@ -123,11 +122,6 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="server"/> is pinned to the top.
-    /// </summary>
-    internal bool IsPinned(ScannedServer server) => dialog.Settings.IsPinned(server.Entry.Address);
-
-    /// <summary>
     /// Whether <paramref name="server"/> is marked as a favorite.
     /// </summary>
     internal bool IsFavorite(ScannedServer server) => dialog.Settings.IsFavorite(server.Entry.Address);
@@ -137,7 +131,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     #region Rows
 
     /// <summary>
-    /// The servers shown (<see cref="ServerScan.Arrange"/>): filtered and sorted with pinned servers kept at the top.
+    /// The servers shown (<see cref="ServerScan.Arrange"/>): filtered and sorted with favorites kept at the top.
     /// </summary>
     internal IReadOnlyList<ScannedServer> Rows
     {
@@ -150,7 +144,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
             if (ReferenceEquals(_rows.From, servers) && same) return _rows.Rows;
 
             var rows = ServerScan.Arrange(servers, search, HideFull, HideOtherBuilds, Joinable, FavoritesOnly,
-                IsPinned, IsFavorite, s => dialog.Settings.LastJoinedUtc(s.Entry.Address), _sort);
+                IsFavorite, s => dialog.Settings.LastJoinedUtc(s.Entry.Address), _sort);
             _rows = (servers, search, HideFull, HideOtherBuilds, FavoritesOnly, _sort, _revision, rows);
 
             return _rows.Rows;
@@ -228,18 +222,6 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     internal void SortBy(ServerSortColumn column) => _sort = ServerSort.Toggle(_sort, column);
 
     /// <summary>
-    /// Toggles pin state for <paramref name="address"/> and saves settings.
-    /// </summary>
-    internal void TogglePinned(string address)
-    {
-        if (address.Length == 0) return;
-
-        dialog.Settings.TogglePinned(address);
-        _revision++;
-        dialog.SaveSettings?.Invoke();
-    }
-
-    /// <summary>
     /// Toggles favorite state for <paramref name="address"/> and saves settings.
     /// </summary>
     internal void ToggleFavorite(string address)
@@ -282,7 +264,6 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
             case FullButton: Toggle(builds: false); return true;
             case BuildButton: Toggle(builds: true); return true;
             case FavoritesButton: ToggleFavoritesOnly(); return true;
-            case PinButton: TogglePinned(SelectedAddress); return true;
             case FavoriteButton: ToggleFavorite(SelectedAddress); return true;
             case JoinIpButton: dialog.OpenJoinIpPrompt(); return true;
             case RefreshButton: Scan.Refresh(); return true;
@@ -309,7 +290,6 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
 
         string selected = SelectedAddress;
         bool hasSelection = selected.Length > 0;
-        BindToggleAction(b, PinButton, Loc.Tr("Pin"), hasSelection && dialog.Settings.IsPinned(selected), hasSelection);
         BindToggleAction(b, FavoriteButton, Loc.Tr("Favorite"), hasSelection && dialog.Settings.IsFavorite(selected), hasSelection);
         BindList(b);
     }
@@ -356,26 +336,32 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
-    /// The row of <paramref name="server"/>: its cells, and sort keys for each column.
+    /// The row of <paramref name="server"/>: its cells, and sort keys for each column (favorites before the others).
     /// </summary>
     UiListItem Row(ScannedServer server)
     {
-        string prefix = (IsPinned(server) ? "[P] " : "") + (IsFavorite(server) ? "[*] " : "");
-        string name = prefix + MyGuiColours.Literal(server.Info.Name);
-        string pinPrefix = IsPinned(server) ? "0" : "1";
-        string playersKey = pinPrefix + (99999 - server.Info.Players).ToString("D5", CultureInfo.InvariantCulture);
-        string modsKey = pinPrefix + server.Info.ModCount.ToString("D5", CultureInfo.InvariantCulture);
-        string pingKey = pinPrefix + (server.PingMs < 0 ? 99999 : server.PingMs).ToString("D5", CultureInfo.InvariantCulture);
+        bool favorite = IsFavorite(server);
+        string name = (favorite ? "[*] " : "") + MyGuiColours.Literal(server.Info.Name);
+
+        // The list turns the whole key round when it sorts descending, so the favorites' digit turns with it to keep them at the top.
+        bool descending = player.FaithfulScreens.SortsDescending(MultiplayerLayouts.DialogScreen, ListName);
+        string rank = favorite == descending ? "1" : "0";
+        string playersKey = rank + (99999 - server.Info.Players).ToString("D5", CultureInfo.InvariantCulture);
+        string modsKey = rank + server.Info.ModCount.ToString("D5", CultureInfo.InvariantCulture);
+        string pingKey = rank + (server.PingMs < 0 ? 99999 : server.PingMs).ToString("D5", CultureInfo.InvariantCulture);
         var lastUtc = dialog.Settings.LastJoinedUtc(server.Entry.Address);
-        string joinedKey = pinPrefix + (lastUtc is { } u ? (DateTime.MaxValue.Ticks - u.Ticks).ToString("D20", CultureInfo.InvariantCulture) : "99999999999999999999");
+        string joinedKey = rank + (lastUtc is { } u
+            ? (DateTime.MaxValue.Ticks - u.Ticks).ToString("D20", CultureInfo.InvariantCulture)
+            : "99999999999999999999");
+
         string[] cells =
         [
             name, server.PlayersText, Loc.Tr(server.ModeCaption), ModsText(server), server.Info.Version, LastJoinedText(server), server.PingText,
         ];
         string[] keys =
         [
-            pinPrefix + server.Info.Name.ToLowerInvariant(), playersKey, pinPrefix + server.Info.Mode, modsKey,
-            pinPrefix + server.Info.Version.ToLowerInvariant(), joinedKey, pingKey,
+            rank + server.Info.Name.ToLowerInvariant(), playersKey, rank + server.Info.Mode, modsKey,
+            rank + server.Info.Version.ToLowerInvariant(), joinedKey, pingKey,
         ];
         return new UiListItem(server.Entry.Address, name, cells, keys, Joinable(server) ? null : GreyedColour);
     }

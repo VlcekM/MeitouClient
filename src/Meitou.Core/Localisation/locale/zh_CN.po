@@ -2778,8 +2778,8 @@ msgstr "各档位默认都是 MetalFX 时域；空间重建的条目是显式备
 msgid "Minutes of unpaused play between autosaves (the game: 10)."
 msgstr "两次自动保存之间不暂停的游戏分钟数（游戏：10）。"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "低画质下关闭。选择 Meitou 可在低画质下保持开启。"
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "“老爷机”和低画质下关闭。选择 Meitou 可保持开启。"
 
 msgid "Saves the game on its own every few minutes of unpaused play, into three slots in turn (autosave0 to autosave2)."
 msgstr "每隔几分钟不暂停的游戏时间就自动保存一次，轮流写入三个存档位（autosave0 到 autosave2）。"
@@ -2958,11 +2958,11 @@ msgstr "有医疗工作的角色会救治任何倒下的人，包括敌人"
 msgid "Shows a generated frame between each two rendered ones: nearly twice the frames shown, with a little more input delay. FSR 3 (AMD's, any GPU) needs the FidelityFX library; DLSS (NVIDIA's, Windows, RTX 40 or later) needs Streamline's frame generation DLLs and turns Reflex on. Both work with TAA, FSR and DLSS upscaling. A change takes effect after a restart. Now: {1}"
 msgstr "在每两帧渲染画面之间生成一帧：显示帧数接近翻倍，输入延迟略增。FSR 3（AMD 的方案，任何显卡）需要 FidelityFX 库；DLSS（NVIDIA 的方案，Windows，RTX 40 系列或更新）需要 Streamline 的帧生成 DLL，并会开启 Reflex。两者都支持 TAA、FSR 与 DLSS 放大。更改需重启后生效。当前：{1}"
 
-msgid "Low holds off: {1}."
-msgstr "低画质下会关闭：{1}。"
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1}画质下会关闭 Meitou 的：{2}。"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "已应用低画质：{1} 会关闭，直到你手动打开。"
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "已应用{1}画质：Meitou 的 {2} 会关闭，直到你手动打开。"
 
 msgid "{1} quality applied."
 msgstr "已应用{1}画质。"
@@ -3317,6 +3317,9 @@ msgstr "日语"
 
 msgid "Korean"
 msgstr "韩语"
+
+msgid "Ukrainian"
+msgstr "乌克兰语"
 
 msgid "Vulkan loader found. Select Vulkan to use it."
 msgstr "已找到 Vulkan 加载器。选择 Vulkan 即可使用。"
@@ -4826,10 +4829,13 @@ msgid "There are no problems to copy."
 msgstr "没有可复制的问题。"
 
 msgid "Extreme"
-msgstr "极高"
+msgstr "极致"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。低与 --low-end 相同。"
+msgid "Potato"
+msgstr "老爷机"
+
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。“老爷机”与 --low-end 相同。"
 
 msgid "The most blood marks on walls and objects and bloody footprints drawn in a frame, the ones that look largest first."
 msgstr "一帧中绘制的墙壁和物体上的血迹及血脚印的最大数量，看起来最大的优先。"
@@ -6099,6 +6105,12 @@ msgstr "简易地形着色"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "为性能较弱的显卡加快地面渲染：每个像素只用一个生物群系和两层纹理，没有凹凸细节。生物群系之间的过渡边缘会更硬。"
 
+msgid "Simple shadow filter"
+msgstr "简易阴影过滤"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "为性能较弱的显卡加快阴影渲染：每个像素采样 4 次而不是 12 次。阴影边缘平滑，不再有颗粒感。"
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "正在加载目标版本..."
@@ -6826,8 +6838,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• 窗口化 1920×1080，Vulkan，关闭垂直同步与帧率上限，关闭 HDR"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 所选画质档位（Meitou 风格），TAA 100% 缩放（低档：83% 无抗锯齿），不使用超分"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 所选画质档位（Meitou 风格），TAA 100% 缩放（低档：FXAA，老爷机：75% 无抗锯齿），不使用超分"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -10276,6 +10288,9 @@ msgstr "---要带走的角色---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "离开此派系，并选择要带入新氏族的角色。"
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "该角色将带着身上的所有物品永久离开，并成为NPC。若要带着自己的角色离开此派系，请改用氏族标签页中的“离开帮派”。"
+
 msgid "Confirm leave"
 msgstr "确认离开"
 
@@ -11046,6 +11061,12 @@ msgstr "玩家：{1}"
 msgid "Hide slot"
 msgstr "隐藏槽位"
 
+msgid "Hide hair"
+msgstr "隐藏头发"
+
+msgid "Show hair"
+msgstr "显示头发"
+
 msgid "Show slot"
 msgstr "显示槽位"
 
@@ -11145,8 +11166,8 @@ msgstr "正在等待同伴"
 msgid "Machine volume"
 msgstr "机器音量"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
-msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台和灯（游戏：100%）。"
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgstr "运转中机器的嗡嗡声和研磨声的音量：钻机、水井、发电机、风力发电机、电池、加工机、蒸馏器、织布机、工作台、烤炉、灯和矿工（游戏：100%）。"
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou 需要支持 Vulkan 1.3 的显卡，但没有找到可用的显卡。请更新显卡驱动；部分较旧的显卡无法运行 Meitou。log.txt 列出了每个图形设备及其未被使用的原因。"
@@ -11273,6 +11294,12 @@ msgstr "{1} · 语音已静音"
 
 msgid "voice muted"
 msgstr "语音已静音"
+
+msgid "{1} · mic muted"
+msgstr "{1} · 麦克风已静音"
+
+msgid "mic muted"
+msgstr "麦克风已静音"
 
 msgid "Voice volume"
 msgstr "语音音量"
@@ -12267,12 +12294,6 @@ msgstr "收藏"
 msgid "Favorite"
 msgstr "收藏"
 
-msgid "Pin server"
-msgstr "置顶服务器"
-
-msgid "Unpin server"
-msgstr "取消置顶"
-
 msgid "Remove favorite"
 msgstr "取消收藏"
 
@@ -13063,3 +13084,596 @@ msgstr "在枢纽城将镜头拉到最远并快速旋转"
 
 msgid "Fast orbit"
 msgstr "快速环绕"
+
+msgid "Reset population"
+msgstr "重置人口"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "这会删除世界上的所有人，包括你自己的小队。城镇将一直空着。如果还想继续玩，请先存档。\n\n删除所有人？"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "没有需要修复的地方。太好了！"
+
+msgid "Snapped {1} buildings."
+msgstr "已对齐 {1} 个建筑。"
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "已删除 {1} 个重复建筑。"
+
+msgid "Fixed {1} building states."
+msgstr "已修复 {1} 个建筑状态。"
+
+msgid "Extra starting towns"
+msgstr "额外的起始城镇"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "用英文逗号分隔城镇名称或 ID。留空则只使用原来的起点。"
+
+msgid "Start in {1}"
+msgstr "从{1}开始"
+
+msgid "Terrain Features"
+msgstr "地形物件"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "确定要保存该模组吗？"
+
+msgid "{1} enabled mods scanned"
+msgstr "已扫描 {1} 个已启用的模组"
+
+msgid "{1} files"
+msgstr "{1} 个文件"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "{1} 处记录冲突、{2} 处资源覆盖、{3} 处依赖问题"
+
+msgid "{1} records"
+msgstr "{1} 条记录"
+
+msgid "Add category"
+msgstr "添加分类"
+
+msgid "Add starter categories"
+msgstr "添加预设分类"
+
+msgid "Affected mods"
+msgstr "受影响的模组"
+
+msgid "All header dependencies are met in load order."
+msgstr "加载顺序已满足所有文件头依赖项。"
+
+msgid "Animations"
+msgstr "动画"
+
+msgid "Asset overrides"
+msgstr "资源覆盖"
+
+msgid "Category"
+msgstr "分类"
+
+msgid "Category '{1}' added."
+msgstr "已添加分类“{1}”。"
+
+msgid "Category '{1}' already exists."
+msgstr "分类“{1}”已存在。"
+
+msgid "Category name"
+msgstr "分类名称"
+
+msgid "Category options"
+msgstr "分类选项"
+
+msgid "Click to pick another random color"
+msgstr "点击换一个随机颜色"
+
+msgid "Click to randomize category color"
+msgstr "点击随机更改分类颜色"
+
+msgid "Code"
+msgstr "代码"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "冲突报告已复制到剪贴板。"
+
+msgid "Conflicting records"
+msgstr "冲突的记录"
+
+msgid "Conflicts"
+msgstr "冲突"
+
+msgid "Conflicts ({1})"
+msgstr "冲突 ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "已复制 {1} 个已启用的模组到剪贴板。"
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "已复制预设“{1}”（{2} 个已启用模组）到剪贴板。"
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "复制已启用模组列表（用于反馈）"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "复制预设“{1}”（已启用模组）"
+
+msgid "Copy report"
+msgstr "复制报告"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "复制可分享列表（用于粘贴）"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "将当前模组列表或所选预设复制到剪贴板"
+
+msgid "Delete category"
+msgstr "删除分类"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "删除分类“{1}”？其中的 {2} 个模组将移至未分类。"
+
+msgid "Dependencies ({1})"
+msgstr "依赖项 ({1})"
+
+msgid "Dependency issues"
+msgstr "依赖问题"
+
+msgid "Dependency issues: {1}"
+msgstr "依赖问题：{1}"
+
+msgid "Disable all in category"
+msgstr "禁用该分类下全部"
+
+msgid "Disabled ({1})"
+msgstr "已禁用 ({1})"
+
+msgid "Drop mods here"
+msgstr "将模组拖放到此处"
+
+msgid "Enable all in category"
+msgstr "启用该分类下全部"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "请至少启用两个模组以检查冲突。"
+
+msgid "Enter a name for the new mod category:"
+msgstr "输入新模组分类的名称："
+
+msgid "Filter by mod, record or file"
+msgstr "按模组、记录或文件筛选"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "发现 {1} 处记录冲突、{2} 处资源覆盖和 {3} 处依赖问题。"
+
+msgid "Hide expected patch overrides"
+msgstr "隐藏预期的补丁覆盖"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "隐藏后加载模组在 .mod 文件头依赖或引用中明确列出前序模组的覆盖"
+
+msgid "Check conflicts"
+msgstr "检查冲突"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "正在检查 {1} 个已启用模组的冲突..."
+
+msgid "Kanban"
+msgstr "看板"
+
+msgid "Loads after the mod that requires it"
+msgstr "加载在需要它的模组之后"
+
+msgid "Loads before required mod: {1}"
+msgstr "加载在所需模组之前：{1}"
+
+msgid "Missing or disabled"
+msgstr "缺失或已禁用"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "缺失或已禁用的依赖项：{1}"
+
+msgid "Mod conflicts"
+msgstr "模组冲突"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "模组冲突（{1} 个已启用模组）"
+
+msgid "Move category left"
+msgstr "将分类向左移动"
+
+msgid "Move category right"
+msgstr "将分类向右移动"
+
+msgid "Move to bottom"
+msgstr "移至底部"
+
+msgid "Move to top"
+msgstr "移至顶部"
+
+msgid "New category"
+msgstr "新建分类"
+
+msgid "New category..."
+msgstr "新建分类..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "在 {1} 个已启用模组中未发现冲突。"
+
+msgid "No conflicts match the filter."
+msgstr "没有符合筛选条件的冲突。"
+
+msgid "No dependency issues match the filter."
+msgstr "没有符合筛选条件的依赖问题。"
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "或者从常见的 Kenshi 加载顺序分类开始，每个分类均有独立配色："
+
+msgid "Organize mods into color-coded category columns"
+msgstr "将模组整理到不同颜色的分类列中"
+
+msgid "Overridden asset files"
+msgstr "被覆盖的资源文件"
+
+msgid "overridden by"
+msgstr "被覆盖于"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "{1} 项被以下模组覆盖：{2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "覆盖了以下模组的 {1} 项：{2}"
+
+msgid "Patch"
+msgstr "补丁"
+
+msgid "Patches"
+msgstr "补丁"
+
+msgid "Pick color"
+msgstr "选择颜色"
+
+msgid "Races & Factions"
+msgstr "种族与派系"
+
+msgid "Randomize color"
+msgstr "随机颜色"
+
+msgid "Record conflicts"
+msgstr "记录冲突"
+
+msgid "Rename category"
+msgstr "重命名分类"
+
+msgid "Re-scan"
+msgstr "重新扫描"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "扫描已启用模组，查找记录冲突、资源文件覆盖和依赖问题"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "以垂直加载顺序列表显示模组"
+
+msgid "Starter categories added."
+msgstr "已添加预设分类。"
+
+msgid "There are no enabled mods to copy."
+msgstr "没有可复制的已启用模组。"
+
+msgid "UI & Graphics"
+msgstr "界面与画面"
+
+msgid "Uncategorized"
+msgstr "未分类"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Weapons & Armor"
+msgstr "武器与护甲"
+
+msgid "World & Overhauls"
+msgstr "世界与大型重制"
+
+msgid "Enter a name for the preset:"
+msgstr "输入预设名称："
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "筛选显示的模组并设置新模组的默认行为"
+
+msgid "Filters ({1})"
+msgstr "筛选 ({1})"
+
+msgid "New preset"
+msgstr "新建预设"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "将当前模组列表和加载顺序保存为新预设"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "使用当前模组列表更新所选预设"
+
+msgid "Upcoming events"
+msgstr "即将发生的事件"
+
+msgid "Active"
+msgstr "进行中"
+
+msgid "Sell to townsfolk"
+msgstr "向居民出售"
+
+msgid "Townsfolk: On"
+msgstr "居民购买: 开"
+
+msgid "Townsfolk: Off"
+msgstr "居民购买: 关"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "允许NPC居民按你设定的价格从该柜台及其关联的商店库存中购买商品（未定价时按市场价）。"
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "在该品质及以上与仅匹配该精确品质之间切换。"
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "装备售价和求购单的最低或精确品质（非装备物品会忽略）。"
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "从该柜台库存中以每件 c.{3} 出售 {1} ({2})。"
+
+msgid "{1} prices"
+msgstr "{1} 个价格"
+
+msgid "{1,num} ending"
+msgstr "{1,num} 处即将到期"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} 处逾期"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/天"
+
+msgid "Access"
+msgstr "访问权限"
+
+msgid "Auto-renews daily"
+msgstr "每日自动续租"
+
+msgid "Bed + Chests"
+msgstr "床铺 + 箱子"
+
+msgid "Billing"
+msgstr "计费方式"
+
+msgid "Building type"
+msgstr "建筑类型"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "购买城镇房屋、建造前哨站，或在市场标签页或旅店租赁房产后，即可在此管理。"
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/天"
+
+msgid "Complete"
+msgstr "已完工"
+
+msgid "Coordinates"
+msgstr "坐标"
+
+msgid "Daily rent"
+msgstr "日租金"
+
+msgid "Due in"
+msgstr "距下次扣租"
+
+msgid "End renting"
+msgstr "退租"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "确定要退租 {1} 吗？房屋将连同内部所有物品立即归还房东。已支付的租金不予退还。"
+
+msgid "Ending"
+msgstr "即将到期"
+
+msgid "Ending in"
+msgstr "剩余时间"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "根据你的通知，将于 {1,num} 小时后结束。"
+
+msgid "Enter a new name for this outpost."
+msgstr "输入此前哨站的新名称。"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Income / day"
+msgstr "收入 / 天"
+
+msgid "Inn"
+msgstr "旅店"
+
+msgid "Inn bed"
+msgstr "旅店床铺"
+
+msgid "Inn unit"
+msgstr "旅店房间"
+
+msgid "Lease"
+msgstr "租约"
+
+msgid "Linked chests"
+msgstr "关联箱子"
+
+msgid "Listed"
+msgstr "已挂牌"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "随时随地管理你拥有和租赁的房产。"
+
+msgid "Market listing"
+msgstr "市场挂牌"
+
+msgid "Next rent due"
+msgstr "下次交租"
+
+msgid "No matching properties"
+msgstr "没有匹配的房产"
+
+msgid "No properties match your filter."
+msgstr "没有符合筛选条件的房产。"
+
+msgid "No properties yet"
+msgstr "暂无房产"
+
+msgid "Outpost name"
+msgstr "前哨站名称"
+
+msgid "Outpost plot"
+msgstr "前哨站地块"
+
+msgid "Overdue"
+msgstr "已逾期"
+
+msgid "Overdue (grace period)"
+msgstr "已逾期（宽限期）"
+
+msgid "Plot"
+msgstr "地块"
+
+msgid "Plots"
+msgstr "房产"
+
+msgid "Properties"
+msgstr "房产列表"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "{1,num} 小时后收回"
+
+msgid "Reclaiming"
+msgstr "收回中"
+
+msgid "Rename outpost"
+msgstr "重命名前哨站"
+
+msgid "Rent / day"
+msgstr "租金 / 天"
+
+msgid "Rent per day"
+msgstr "每天租金"
+
+msgid "Rented from"
+msgstr "房东"
+
+msgid "Rented out"
+msgstr "已出租"
+
+msgid "Rented to"
+msgstr "租客"
+
+msgid "Ruined"
+msgstr "已毁坏"
+
+msgid "Search property, town, or faction..."
+msgstr "搜索房产、城镇或派系..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "选择一个房产以查看详情并进行远程管理。"
+
+msgid "Storage chest"
+msgstr "储物箱"
+
+msgid "Sub-buildings"
+msgstr "建筑数量"
+
+msgid "Town house"
+msgstr "城镇房屋"
+
+msgid "PLOTS"
+msgstr "房产"
+msgid "Search settings across every Graphics tab"
+msgstr "在所有图形标签页中搜索设置"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "已显示所有标签页中匹配的 {1} 项设置"
+
+msgid "{1} modified"
+msgstr "已修改 {1} 项"
+
+msgid "Copy share code"
+msgstr "复制分享代码"
+
+msgid "Delete '{1}'"
+msgstr "删除“{1}”"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "确定删除已保存的视觉风格“{1}”吗？"
+
+msgid "Delete visual style"
+msgstr "删除视觉风格"
+
+msgid "Import share code from clipboard"
+msgstr "从剪贴板导入分享代码"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "将所有视觉设置恢复为所选风格"
+
+msgid "Revert changes to '{1}'"
+msgstr "将更改恢复为“{1}”"
+
+msgid "Save as new visual style..."
+msgstr "另存为新视觉风格..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "保存自定义视觉风格、复制或导入分享代码，或删除已保存的风格"
+
+msgid "Save changes to '{1}'"
+msgstr "将更改保存到“{1}”"
+
+msgid "Save visual style"
+msgstr "保存视觉风格"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "将当前视觉设置保存为可复用的风格："
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "画面风格预设（原版、Meitou 或自定义），独立于性能画质档位。"
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "相对于当前风格调整过的视觉设置。更改已自动保存到 meitou.user.json。"
+
+msgid "Visual style"
+msgstr "视觉风格"
+
+msgid "Town Placement"
+msgstr "城镇放置"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "原版 Kenshi 画面：仅显示原版游戏设置和原版预设"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "增强版 Meitou 画面：显示所有设置、特效和 Meitou 预设"
+
+msgid "Preset"
+msgstr "预设"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "物品放置组“{1}”没有有效物品。"
+
+msgid "Save Layout"
+msgstr "保存布局"
+
+msgid "Interior editor"
+msgstr "室内编辑器"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "这会从使用此室内布局的所有同类建筑中移除它。\n确定要删除吗？"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "这会从使用此外部布局的所有同类建筑中移除它。\n确定要删除吗？"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "警告：建筑自动替换已启用。编辑此城镇的现有室内可能会丢失数据"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "保存此布局时跳过了 {1} 个重复建筑和 {2} 个重复节点"
