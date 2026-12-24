@@ -12772,3 +12772,57 @@ msgstr "Rechercher des paramètres dans tous les onglets Graphismes"
 
 msgid "Showing {1} matching settings across all tabs"
 msgstr "{1} paramètres correspondants affichés dans tous les onglets"
+
+msgid "{1} modified"
+msgstr "{1} modifiés"
+
+msgid "Copy share code"
+msgstr "Copier le code de partage"
+
+msgid "Delete '{1}'"
+msgstr "Supprimer '{1}'"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "Supprimer le style visuel enregistré '{1}' ?"
+
+msgid "Delete visual style"
+msgstr "Supprimer le style visuel"
+
+msgid "Import share code from clipboard"
+msgstr "Importer le code depuis le presse-papiers"
+
+msgid "Manage"
+msgstr "Gérer"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Rétablir tous les paramètres visuels du style sélectionné"
+
+msgid "Revert"
+msgstr "Rétablir"
+
+msgid "Revert changes to '{1}'"
+msgstr "Rétablir les changements vers '{1}'"
+
+msgid "Save as new visual style..."
+msgstr "Enregistrer comme nouveau style visuel..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Enregistrer des styles visuels personnalisés, copier/importer des codes ou supprimer des styles"
+
+msgid "Save changes to '{1}'"
+msgstr "Enregistrer les changements dans '{1}'"
+
+msgid "Save visual style"
+msgstr "Enregistrer le style visuel"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Enregistrez vos paramètres visuels actuels comme style réutilisable :"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Préréglage esthétique (Fidèle, Meitou ou le vôtre). Indépendant de la Qualité de performance."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Paramètres visuels modifiés par rapport à ce style. Les changements sont déjà enregistrés dans meitou.user.json."
+
+msgid "Visual style"
+msgstr "Style visuel"

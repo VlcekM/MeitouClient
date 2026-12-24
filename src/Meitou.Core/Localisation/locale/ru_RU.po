@@ -12776,3 +12776,57 @@ msgstr "Поиск настроек по всем вкладкам график�
 
 msgid "Showing {1} matching settings across all tabs"
 msgstr "Показано подходящих настроек по всем вкладкам: {1}"
+
+msgid "{1} modified"
+msgstr "изменено: {1}"
+
+msgid "Copy share code"
+msgstr "Копировать код обмена"
+
+msgid "Delete '{1}'"
+msgstr "Удалить «{1}»"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "Удалить сохранённый визуальный стиль «{1}»?"
+
+msgid "Delete visual style"
+msgstr "Удалить визуальный стиль"
+
+msgid "Import share code from clipboard"
+msgstr "Импортировать код из буфера обмена"
+
+msgid "Manage"
+msgstr "Управление"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Вернуть все визуальные настройки к выбранному стилю"
+
+msgid "Revert"
+msgstr "Сбросить"
+
+msgid "Revert changes to '{1}'"
+msgstr "Вернуть изменения к «{1}»"
+
+msgid "Save as new visual style..."
+msgstr "Сохранить как новый визуальный стиль..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Сохранять свои визуальные стили, копировать или импортировать коды обмена и удалять сохранённые стили"
+
+msgid "Save changes to '{1}'"
+msgstr "Сохранить изменения в «{1}»"
+
+msgid "Save visual style"
+msgstr "Сохранить визуальный стиль"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Сохраните текущие визуальные настройки как отдельный стиль:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Профиль внешнего вида (оригинал, Meitou или свой). Не зависит от качества производительности."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Визуальные настройки изменены относительно этого стиля. Изменения уже сохранены в meitou.user.json."
+
+msgid "Visual style"
+msgstr "Визуальный стиль"

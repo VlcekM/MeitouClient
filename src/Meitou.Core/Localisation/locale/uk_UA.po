@@ -12765,3 +12765,57 @@ msgstr "Пошук налаштувань по всіх вкладках гра�
 
 msgid "Showing {1} matching settings across all tabs"
 msgstr "Показано відповідних налаштувань по всіх вкладках: {1}"
+
+msgid "{1} modified"
+msgstr "змінено: {1}"
+
+msgid "Copy share code"
+msgstr "Копіювати код обміну"
+
+msgid "Delete '{1}'"
+msgstr "Видалити «{1}»"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "Видалити збережений візуальний стиль «{1}»?"
+
+msgid "Delete visual style"
+msgstr "Видалити візуальний стиль"
+
+msgid "Import share code from clipboard"
+msgstr "Імпортувати код із буфера обміну"
+
+msgid "Manage"
+msgstr "Керувати"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Повернути всі візуальні налаштування до обраного стилю"
+
+msgid "Revert"
+msgstr "Скасувати"
+
+msgid "Revert changes to '{1}'"
+msgstr "Повернути зміни до «{1}»"
+
+msgid "Save as new visual style..."
+msgstr "Зберегти як новий візуальний стиль..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Зберігати власні візуальні стилі, копіювати чи імпортувати коди обміну або видаляти збережені стилі"
+
+msgid "Save changes to '{1}'"
+msgstr "Зберегти зміни в «{1}»"
+
+msgid "Save visual style"
+msgstr "Зберегти візуальний стиль"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Збережіть поточні візуальні налаштування як окремий стиль:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Профіль вигляду (оригінал, Meitou або власний). Окремо від якості продуктивності."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Візуальні налаштування змінено відносно цього стилю. Зміни вже збережено в meitou.user.json."
+
+msgid "Visual style"
+msgstr "Візуальний стиль"

@@ -12772,3 +12772,57 @@ msgstr "Buscar ajustes en todas las pestañas de Gráficos"
 
 msgid "Showing {1} matching settings across all tabs"
 msgstr "Mostrando {1} ajustes coincidentes en todas las pestañas"
+
+msgid "{1} modified"
+msgstr "{1} modificados"
+
+msgid "Copy share code"
+msgstr "Copiar código para compartir"
+
+msgid "Delete '{1}'"
+msgstr "Eliminar '{1}'"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "¿Eliminar el estilo visual guardado '{1}'?"
+
+msgid "Delete visual style"
+msgstr "Eliminar estilo visual"
+
+msgid "Import share code from clipboard"
+msgstr "Importar código del portapapeles"
+
+msgid "Manage"
+msgstr "Gestionar"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Restaurar todos los ajustes visuales al estilo seleccionado"
+
+msgid "Revert"
+msgstr "Revertir"
+
+msgid "Revert changes to '{1}'"
+msgstr "Revertir cambios a '{1}'"
+
+msgid "Save as new visual style..."
+msgstr "Guardar como nuevo estilo visual..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Guardar estilos visuales propios, copiar o importar códigos o eliminar estilos guardados"
+
+msgid "Save changes to '{1}'"
+msgstr "Guardar cambios en '{1}'"
+
+msgid "Save visual style"
+msgstr "Guardar estilo visual"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Guarda tus ajustes visuales actuales como un estilo reutilizable:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Estilo estético (Fiel, Meitou o propio). Independiente de la Calidad de rendimiento."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Ajustes visuales modificados respecto a este estilo. Los cambios ya están guardados en meitou.user.json."
+
+msgid "Visual style"
+msgstr "Estilo visual"

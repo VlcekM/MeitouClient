@@ -724,24 +724,8 @@ public sealed partial class MainWindow
     SettingsLooks? _looks;
 
     /// <summary>
-    /// The name a preset is being saved under (Save as), null when not naming.
-    /// </summary>
-    string? _namingLook;
-
-    /// <summary>
-    /// What the look row's actions read: the looks, every look offered (<see cref="AllLooks"/>), the active one, how many look settings differ
-    /// from it, and the folder of the player's presets.
-    /// </summary>
-    readonly record struct LookRowState(SettingsLooks Looks, List<LookChoice> All, LookChoice Active, int Changes, string Folder);
-
-    /// <summary>
-    /// The look's buttons are shown (Presets), kept while the page is shown again.
-    /// </summary>
-    bool _managingLooks;
-
-    /// <summary>
-    /// Pinned compact bar over the tabs: Look + Presets on the left, Quality + Detect + Search settings on the right; a slim presets sub-row
-    /// appears underneath only when Presets is toggled or the active look has unsaved changes.
+    /// Pinned compact single-row bar over the tabs: Visual style (Look) + live modified pill + Revert + Manage menu on the left, Quality +
+    /// Detect + Search settings on the right.
     /// </summary>
     Border LookBar(bool unlocked)
     {
@@ -766,7 +750,7 @@ public sealed partial class MainWindow
         main.Children.Add(rightCluster);
 
         var panel = new StackPanel { Children = { main } };
-        if (_looks is not null) AddLook(main, panel, _looks, unlocked);
+        if (_looks is not null) AddLook(main, _looks, unlocked);
         else main.Children.Add(new Panel());
 
         if (_detected is { } line)
@@ -805,59 +789,196 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The look: every look in one list, Presets, and the compact action sub-row underneath when open or changed.
+    /// Single-row visual style selector: Visual style dropdown, live modified pill + Revert button when tweaked, and a Manage menu for saving,
+    /// sharing, importing and deleting custom styles.
     /// </summary>
-    void AddLook(DockPanel main, StackPanel panel, SettingsLooks l, bool unlocked)
+    void AddLook(DockPanel main, SettingsLooks l, bool unlocked)
     {
         var all = AllLooks(l);
         var active = SavedLook(l, all, IsFaithful(l));
-        int changes = l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Changed(s));
         string folder = Path.Combine(LauncherConfig.DataDirectory, l.Folder);
 
-        var manage = new ToggleButton
+        int CountChanges() => l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Changed(s));
+
+        var label = BarLabel("Visual style");
+        ToolTip.SetTip(label, Tr("Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."));
+
+        var picker = LookPicker(l, all, active);
+
+        var modifiedText = new TextBlock
         {
-            Content = Tr("Presets"),
-            IsChecked = _managingLooks,
+            FontSize = 11.5,
+            FontWeight = Avalonia.Media.FontWeight.SemiBold,
+            Foreground = MarkdownView.Brush("BrassLight"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var modifiedPill = new Border
+        {
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#29c4a062")),
+            BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#73c4a062")),
+            BorderThickness = new(1),
+            CornerRadius = new(3),
+            Padding = new(6, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = modifiedText,
+        };
+        ToolTip.SetTip(modifiedPill, Tr("Visual settings tweaked from this style. Changes are already saved to meitou.user.json."));
+
+        var revertBtn = new Button
+        {
+            Content = Tr("Revert"),
+            MinHeight = 26,
+            Padding = new(8, 2),
+            FontSize = 12,
+        };
+        ToolTip.SetTip(revertBtn, Tr("Restore all visual settings to the selected style"));
+        revertBtn.Click += (_, _) => ApplyLook(l, active);
+
+        var manageBtn = new Button
+        {
             MinHeight = 26,
             Padding = new(9, 2),
-            FontSize = 12.5,
+            FontSize = 12,
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 5,
+                Children =
+                {
+                    new TextBlock { Text = Tr("Manage"), VerticalAlignment = VerticalAlignment.Center },
+                    new Avalonia.Controls.Shapes.Path
+                    {
+                        Classes = { "glyph" },
+                        Data = Avalonia.Media.Geometry.Parse("M0,0 H8 L4,5 Z"),
+                        Width = 7,
+                        Height = 4.5,
+                        Stretch = Avalonia.Media.Stretch.Uniform,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                },
+            },
         };
-        if (changes > 0) manage.BorderBrush = MarkdownView.Brush("BrassLight");
-        manage.Click += (_, _) =>
-        {
-            _managingLooks = !_managingLooks;
-            ShowGraphics();
-        };
-        var label = BarLabel(l.Name);
-        ToolTip.SetTip(label, Tr(l.Description));
-        var lookRow = PickerRow(label, LookPicker(l, all, active), manage);
-        lookRow.IsEnabled = unlocked;
-        lookRow.Margin = new(0, 0, 8, 0);
-        main.Children.Add(lookRow);
+        ToolTip.SetTip(manageBtn, Tr("Save custom visual styles, copy or import share codes, or delete saved styles"));
+        manageBtn.Click += (_, _) => OpenLookMenu(manageBtn, l, all, active, CountChanges(), folder);
 
-        if (_managingLooks || changes > 0)
+        void UpdateLookState()
         {
-            panel.Children.Add(new Border { Classes = { "rule-soft" }, Margin = new(0, 4, 0, 4) });
-            var controls = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, IsEnabled = unlocked };
-            controls.Children.Add(LookStatus(changes, active));
-            AddLookActions(controls, new LookRowState(l, all, active, changes, folder));
-            panel.Children.Add(controls);
+            int changes = CountChanges();
+            modifiedPill.IsVisible = changes > 0;
+            revertBtn.IsVisible = changes > 0;
+            if (changes > 0) modifiedText.Text = Tr("{1} modified", changes);
         }
 
-        if (_namingLook is { } naming) AddLookNaming(panel, l, naming, folder);
+        _tabMarks.Add(UpdateLookState);
+        UpdateLookState();
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = unlocked,
+            Margin = new(0, 0, 8, 0),
+            Children = { label, picker, modifiedPill, revertBtn, manageBtn },
+        };
+        main.Children.Add(row);
     }
 
     /// <summary>
-    /// A label, its list and a button side by side; the list narrows where the window has no room for its whole width.
+    /// Opens the plain-English Manage flyout for visual styles (save, save as, revert, copy/import share code, delete).
     /// </summary>
-    static Grid PickerRow(TextBlock label, ComboBox box, Control button)
+    void OpenLookMenu(Control anchor, SettingsLooks l, List<LookChoice> all, LookChoice active, int changes, string folder)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6 };
-        row.ColumnDefinitions[1].MaxWidth = box.MaxWidth;
-        Grid.SetColumn(box, 1);
-        Grid.SetColumn(button, 2);
-        row.Children.AddRange([label, box, button]);
-        return row;
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+
+        if (active.Source == "mine" && changes > 0)
+        {
+            var save = new MenuItem { Header = Tr("Save changes to '{1}'", active.Look.Name) };
+            save.Click += (_, _) => SaveLook(l, active.Look.Name, folder);
+            menu.Items.Add(save);
+        }
+
+        var saveAs = new MenuItem { Header = Tr("Save as new visual style...") };
+        saveAs.Click += async (_, _) => await PromptSaveLookAsAsync(l, all, folder);
+        menu.Items.Add(saveAs);
+
+        if (changes > 0)
+        {
+            var revert = new MenuItem { Header = Tr("Revert changes to '{1}'", PickerName(active)) };
+            revert.Click += (_, _) => ApplyLook(l, active);
+            menu.Items.Add(revert);
+        }
+
+        menu.Items.Add(new Separator());
+
+        var share = new MenuItem { Header = Tr("Copy share code") };
+        share.Click += async (_, _) =>
+        {
+            if (GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+            await clipboard.SetValueAsync(DataFormat.Text, LookPresetFile.ShareCode(ShareData(l, active, changes)));
+            Status(Tr("{1}'s code is on the clipboard: paste it on Discord, or with Paste.", active.Look.Name));
+        };
+        menu.Items.Add(share);
+
+        var paste = new MenuItem { Header = Tr("Import share code from clipboard") };
+        paste.Click += (_, _) => PasteLook(l, all, folder);
+        menu.Items.Add(paste);
+
+        if (active.Source == "mine")
+        {
+            menu.Items.Add(new Separator());
+            var delete = new MenuItem { Header = Tr("Delete '{1}'", active.Look.Name) };
+            delete.Click += async (_, _) => await ConfirmDeleteLookAsync(l, all, active);
+            menu.Items.Add(delete);
+        }
+
+        menu.ShowAt(anchor);
+    }
+
+    /// <summary>
+    /// Prompts for a name and saves the current visual tweaks as a new reusable visual style preset.
+    /// </summary>
+    async Task PromptSaveLookAsAsync(SettingsLooks l, List<LookChoice> all, string folder)
+    {
+        if (SetupHost.IsVisible) return;
+
+        string suggested = LookPresetFile.FreeName("My look", all.Select(x => x.Look.Name));
+        var box = new TextBox { Text = suggested, MaxLength = LookPresetFile.MaxNameLength, PlaceholderText = Tr("Preset name") };
+        bool ok = await ChooseAsync(Tr("Save visual style"), [Wrapped(Tr("Save your current visual settings as a reusable style:")), box],
+            [(Tr("Cancel"), false), (Tr("Save"), true)], cancel: false);
+        if (!ok) return;
+
+        string chosen = (box.Text ?? "").Trim();
+        if (chosen.Length == 0) return;
+
+        bool taken = AllLooks(l).Any(x => x.Source != "mine" && x.Look.Name.Equals(chosen, StringComparison.OrdinalIgnoreCase));
+        if (taken) chosen = LookPresetFile.FreeName(chosen, AllLooks(l).Select(x => x.Look.Name));
+        SaveLook(l, chosen, folder);
+    }
+
+    /// <summary>
+    /// Confirms and deletes the player's saved visual style file, returning to its side's built-in style.
+    /// </summary>
+    async Task ConfirmDeleteLookAsync(SettingsLooks l, List<LookChoice> all, LookChoice active)
+    {
+        if (SetupHost.IsVisible) return;
+        if (!await AskAsync(Tr("Delete visual style"), Tr("Delete saved visual style '{1}'?", active.Look.Name), Tr("Delete"), Tr("Cancel")))
+            return;
+
+        try
+        {
+            if (active.File is { } file) File.Delete(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Status(Tr("Could not delete the preset: {1}", e.Message));
+            return;
+        }
+
+        ApplyLook(l, BuiltInLook(all, active.Faithful));
+        Status(active.Faithful
+            ? Tr("{1} deleted; the look is Faithful.", active.Look.Name)
+            : Tr("{1} deleted; the look is Meitou.", active.Look.Name));
     }
 
     /// <summary>
@@ -875,7 +996,7 @@ public sealed partial class MainWindow
         var names = all.Select(PickerName).ToList();
         var box = new ComboBox
         {
-            MinWidth = 136,
+            MinWidth = 140,
             MaxWidth = 180,
             MinHeight = 26,
             Padding = new(10, 2, 4, 2),
@@ -903,90 +1024,6 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The look's state: its changes from the game (plain Faithful) or from the preset (in brass while there are some), else where the look is
-    /// from.
-    /// </summary>
-    TextBlock LookStatus(int changes, LookChoice active)
-    {
-        string status = IsPlainFaithful(active)
-            ? changes == 0 ? "" : changes == 1 ? Tr("1 change from the game") : Tr("{1} changes from the game", changes)
-            : changes > 0 ? changes == 1 ? Tr("1 unsaved change") : Tr("{1} unsaved changes", changes)
-            : active.Source == "mine" ? Tr("Mine · Meitou {1}", MadeOf(active))
-                : active.Source == "built in" ? Tr("Built in")
-                : active.Source == "example" ? Tr("Example")
-                : active.Source;   // a mod's preset: the mod's name
-        var statusText = new TextBlock
-        {
-            Classes = { "desc" }, Text = status, VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 6, 0),
-        };
-        if (changes > 0 && Avalonia.Application.Current?.FindResource("BrassLight") is Avalonia.Media.IBrush brass)
-            statusText.Foreground = brass;
-        return statusText;
-    }
-
-    /// <summary>
-    /// The look's buttons: Revert while it has changes, Save (the player's own, changed) or Delete (the player's own), Save as, Share and Paste.
-    /// </summary>
-    void AddLookActions(WrapPanel controls, LookRowState look)
-    {
-        var (l, all, active, changes, folder) = look;
-        Button Action(string text, Action run)
-        {
-            var button = new Button { Content = Tr(text), MinHeight = 24, Padding = new(9, 2), FontSize = 12 };
-            button.Click += (_, _) => run();
-            controls.Children.Add(button);
-            return button;
-        }
-        if (changes > 0) Action("Revert", () => ApplyLook(l, active));
-        if (active.Source == "mine" && changes > 0) Action("Save", () => SaveLook(l, active.Look.Name, folder));
-        else if (active.Source == "mine")
-        {
-            var delete = Action("Delete", () => { });
-            delete.Classes.Add("danger");
-            delete.Click += (_, _) => DeleteLook(delete, l, all, active);
-        }
-        Action("Save as", () =>
-        {
-            _namingLook = LookPresetFile.FreeName("My look", all.Select(x => x.Look.Name));
-            ShowGraphics();
-        });
-        Action("Share", async () =>
-        {
-            if (GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-            await clipboard.SetValueAsync(DataFormat.Text, LookPresetFile.ShareCode(ShareData(l, active, changes)));
-            Status(Tr("{1}'s code is on the clipboard: paste it on Discord, or with Paste.", active.Look.Name));
-        });
-        Action("Paste", () => PasteLook(l, all, folder));
-    }
-
-    /// <summary>
-    /// Delete, clicked: the first click asks again, the second removes the player's preset file and goes back to its side's built-in look.
-    /// </summary>
-    void DeleteLook(Button delete, SettingsLooks l, List<LookChoice> all, LookChoice active)
-    {
-        // Two clicks: a preset file is not removed by a stray one.
-        if (delete.Tag is null)
-        {
-            delete.Tag = true;
-            delete.Content = Tr("Click again");
-            return;
-        }
-        try
-        {
-            if (active.File is { } file) File.Delete(file);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Status(Tr("Could not delete the preset: {1}", e.Message));
-        }
-
-        ApplyLook(l, BuiltInLook(all, active.Faithful));
-        Status(active.Faithful
-            ? Tr("{1} deleted; the look is Faithful.", active.Look.Name)
-            : Tr("{1} deleted; the look is Meitou.", active.Look.Name));
-    }
-
-    /// <summary>
     /// Paste: the preset code on the clipboard saved as the player's own (under a free name) and applied, with its side.
     /// </summary>
     async void PasteLook(SettingsLooks l, List<LookChoice> all, string folder)
@@ -1010,51 +1047,6 @@ public sealed partial class MainWindow
         }
         ApplyLook(l, new LookChoice(new SettingsLook { Name = saved.Name, Values = saved.Values }, file, "mine", saved.Faithful));
         Status(Tr("{1} pasted and loaded (made on Meitou {2}).", saved.Name, saved.Made));
-    }
-
-    /// <summary>
-    /// Save as: the name, then Save or Cancel (Enter / Esc).
-    /// </summary>
-    void AddLookNaming(StackPanel panel, SettingsLooks l, string naming, string folder)
-    {
-        var name = new TextBox { Text = naming, Width = 260, MaxLength = LookPresetFile.MaxNameLength };
-        var save = new Button { Content = Tr("Save") };
-        var cancel = new Button { Content = Tr("Cancel") };
-        void Done(bool keep)
-        {
-            string chosen = (name.Text ?? "").Trim();
-            _namingLook = null;
-            // A look that is not the player's (Meitou's, a mod's) keeps its name to itself: the preset is saved under a free one.
-            bool taken = AllLooks(l).Any(x => x.Source != "mine" && x.Look.Name.Equals(chosen, StringComparison.OrdinalIgnoreCase));
-            if (taken) chosen = LookPresetFile.FreeName(chosen, AllLooks(l).Select(x => x.Look.Name));
-            if (keep && chosen.Length > 0) SaveLook(l, chosen, folder);
-            else ShowGraphics();
-        }
-        save.Click += (_, _) => Done(true);
-        cancel.Click += (_, _) => Done(false);
-        name.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                Done(true);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                Done(false);
-                e.Handled = true;
-            }
-        };
-        var label = new TextBlock { Classes = { "desc" }, Text = Tr("Preset name"), VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(0, 6, 0, 0), Children = { label, name, save, cancel },
-        });
-        Dispatcher.UIThread.Post(() =>
-        {
-            name.Focus();
-            name.SelectAll();
-        });
     }
 
     /// <summary>

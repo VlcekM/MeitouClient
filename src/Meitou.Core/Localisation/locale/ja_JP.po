@@ -12768,3 +12768,57 @@ msgstr "すべてのグラフィックタブから設定を検索"
 
 msgid "Showing {1} matching settings across all tabs"
 msgstr "すべてのタブで一致した {1}件の設定を表示中"
+
+msgid "{1} modified"
+msgstr "{1}件変更済み"
+
+msgid "Copy share code"
+msgstr "共有コードをコピー"
+
+msgid "Delete '{1}'"
+msgstr "「{1}」を削除"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "保存済みのビジュアルスタイル「{1}」を削除しますか？"
+
+msgid "Delete visual style"
+msgstr "ビジュアルスタイルを削除"
+
+msgid "Import share code from clipboard"
+msgstr "クリップボードから共有コードを読み込む"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "すべてのビジュアル設定を選択中のスタイルに戻します"
+
+msgid "Revert"
+msgstr "元に戻す"
+
+msgid "Revert changes to '{1}'"
+msgstr "変更を「{1}」に戻す"
+
+msgid "Save as new visual style..."
+msgstr "新しいビジュアルスタイルとして保存..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "カスタムビジュアルスタイルの保存、共有コードのコピー/読み込み、保存済みスタイルの削除を行います"
+
+msgid "Save changes to '{1}'"
+msgstr "「{1}」に変更を保存"
+
+msgid "Save visual style"
+msgstr "ビジュアルスタイルを保存"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "現在のビジュアル設定を再利用可能なスタイルとして保存:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "見た目のプリセット（オリジナル、Meitou、またはカスタム）。パフォーマンスの品質設定とは別です。"
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "このスタイルから調整されたビジュアル設定です。変更はすでに meitou.user.json に保存されています。"
+
+msgid "Visual style"
+msgstr "ビジュアルスタイル"

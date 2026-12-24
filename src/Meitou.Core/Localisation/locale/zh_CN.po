@@ -13578,3 +13578,54 @@ msgstr "在所有图形标签页中搜索设置"
 
 msgid "Showing {1} matching settings across all tabs"
 msgstr "已显示所有标签页中匹配的 {1} 项设置"
+
+msgid "{1} modified"
+msgstr "已修改 {1} 项"
+
+msgid "Copy share code"
+msgstr "复制分享代码"
+
+msgid "Delete '{1}'"
+msgstr "删除“{1}”"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "确定删除已保存的视觉风格“{1}”吗？"
+
+msgid "Delete visual style"
+msgstr "删除视觉风格"
+
+msgid "Import share code from clipboard"
+msgstr "从剪贴板导入分享代码"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "将所有视觉设置恢复为所选风格"
+
+msgid "Revert changes to '{1}'"
+msgstr "将更改恢复为“{1}”"
+
+msgid "Save as new visual style..."
+msgstr "另存为新视觉风格..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "保存自定义视觉风格、复制或导入分享代码，或删除已保存的风格"
+
+msgid "Save changes to '{1}'"
+msgstr "将更改保存到“{1}”"
+
+msgid "Save visual style"
+msgstr "保存视觉风格"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "将当前视觉设置保存为可复用的风格："
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "画面风格预设（原版、Meitou 或自定义），独立于性能画质档位。"
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "相对于当前风格调整过的视觉设置。更改已自动保存到 meitou.user.json。"
+
+msgid "Visual style"
+msgstr "视觉风格"
