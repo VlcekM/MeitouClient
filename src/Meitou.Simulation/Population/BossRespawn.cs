@@ -414,7 +414,8 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         world.Uniques.TryClaim(recordId);
         _due.Remove(recordId);
 
-        var id = population.SpawnResident(world, squad, recordId, role, atHome: true);
+        var id = population.SpawnResident(world, squad, recordId, role, atHome: true,
+            spawnKind: CharacterSpawnKind.BossRespawn, isRespawn: true);
         if (role == SquadRole.Leader) squad.Leader = id;
         ResetLoot(world, squad.Town, squad.HomeBuilding);
     }

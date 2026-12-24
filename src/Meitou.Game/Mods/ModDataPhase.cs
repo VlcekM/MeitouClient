@@ -10,12 +10,13 @@ namespace Meitou.Modding;
 /// here. When none declares it, nothing is loaded here and the data and the mods load as before. It also reads the session's code mods once for
 /// the warm-up, the data phase and the start.
 /// </summary>
-sealed class ModDataPhase(GameInstall install)
+sealed class ModDataPhase(GameInstall install, bool includeServerOnly = true, string? pluginsDirectory = null)
 {
     /// <summary>
-    /// The code mods on disk (<see cref="ModHost.CodeMods(GameInstall)"/>), read once on first use.
+    /// The code mods on disk (<see cref="ModHost.CodeMods(GameInstall, bool, string?)"/>), read once on first use.
     /// </summary>
-    readonly Lazy<(List<ModInfo> Enabled, List<ModInfo> Disabled)> _codeMods = new(() => ModHost.CodeMods(install));
+    readonly Lazy<(List<ModInfo> Enabled, List<ModInfo> Disabled)> _codeMods =
+        new(() => ModHost.CodeMods(install, includeServerOnly, pluginsDirectory));
 
     /// <summary>
     /// The code mods whose code was loaded for the data phase, not yet initialized; null when no enabled code mod has a data phase (or the data was
@@ -47,7 +48,7 @@ sealed class ModDataPhase(GameInstall install)
         if (_codeMods.Value.Enabled.Count == 0) return;
 
         var phased = _codeMods.Value.Enabled
-            .Where(m => !BuiltInMods.IsCovered(m))
+            .Where(m => !m.IsServerOnly && !BuiltInMods.IsCovered(m))
             .Where(ModDataScan.HasDataPhase)
             .Select(m => m.Name)
             .ToHashSet(StringComparer.Ordinal);

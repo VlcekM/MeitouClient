@@ -70,17 +70,24 @@ public sealed class LoadOrder
         if (ModList.NoMods || !File.Exists(modsCfg))
             return order;
 
-        var available = FindMods(install);
+        var available = ModList.Discover(install).ToDictionary(m => m.Name, StringComparer.Ordinal);
         foreach (var name in ParseModsCfg(ModList.ReadLines(modsCfg)))
         {
             if (order.Entries.Any(e => e.Name == name + ".mod"))
                 continue;
 
-            if (available.TryGetValue(name, out var path))
-                order.Entries.Add(new LoadOrderEntry(name + ".mod", path));
+            if (available.TryGetValue(name, out var mod))
+            {
+                // Server-only code mods never contribute .mod records (clients do not load them).
+                if (mod.IsServerOnly) continue;
+
+                order.Entries.Add(new LoadOrderEntry(name + ".mod", mod.Path));
+            }
             else
+            {
                 order.Issues.Add(new GameDataIssue(
                     GameDataIssueKind.MissingFile, name + ".mod", null, "mod file not found (mods.cfg names it)"));
+            }
         }
 
         return order;

@@ -1417,7 +1417,7 @@ public sealed partial class PopulationSystem
         var state = _wildStates[b.Site];
         var site = _wildSites![b.Site];
         using var setup = world.BeginCharacterSetup();
-        var squad = SpawnSquad(world, built, null, 0);
+        var squad = SpawnSquad(world, built, null, 0, spawnKind: CharacterSpawnKind.Wild);
         if (site.Kind == WildKind.Nest)
         {
             squad.HomeCentre = b.Centre;

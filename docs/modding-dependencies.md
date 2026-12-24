@@ -77,6 +77,8 @@ dependent.
 - Checked before any DLL is opened, in order: API range and API 2 keys, `gameVersion`, an id a loaded mod has, a conflict with a loaded mod,
   a `loadAfter` mod enabled later ("move X above it"), the dependencies. Each refusal is a log line and a notice. Cycles cannot load.
 - The game passes the installed but disabled code mods to the loader (`ModHostOptions.Disabled`) only for the "not enabled" message.
+- A non-`serverOnly` mod cannot have a required dependency on a `serverOnly` plugin (refused at load, because clients never load `serverOnly`
+  plugins). A `serverOnly` plugin may depend on either regular code mods or other `serverOnly` plugins.
 
 ## Failed initialization
 
@@ -158,8 +160,8 @@ static void UseVisitors(ModContext c) => c.Dependency<VisitorsMod>("settlement.v
 
 ## Compatibility
 
-- `ModApi.Version` is 10 and `ModApi.MinimumVersion` 1 (what each version added: [modding](modding.md#versioning)). API 1 and 2
-  manifests load as before; a mod naming a newer API than the game's is refused.
+- `ModApi.Version` is 11 and `ModApi.MinimumVersion` 1 (what each version added: [modding](modding.md#versioning)). API 1 to 10
+  manifests load as before; a mod naming a newer API than the game's is refused. `"serverOnly": true` requires `apiVersion` 11 or higher.
 - `CodeModManifest` keeps its API 1 four-parameter constructor and four-part `Deconstruct` beside the six-part ones. `ModApi.Version` is a
   `const`, so an API 1 DLL keeps the 1 it was compiled with.
 

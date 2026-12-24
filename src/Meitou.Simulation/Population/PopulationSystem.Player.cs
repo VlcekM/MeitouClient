@@ -313,7 +313,7 @@ public sealed partial class PopulationSystem
 
         var squadPlan = new SquadPlan(group.Template ?? new SquadTemplate { Id = start.Id, Name = start.Name }, plans, [], []);
         var built = new BuiltSquad(squadPlan, at, faction, members);
-        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate);
+        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate, spawnKind: CharacterSpawnKind.Player);
 
         int count = Math.Min(squad.Members.Count, group.Members.Count);
         for (int i = 0; i < count; i++)

@@ -1,6 +1,6 @@
 # Code mods (C#)
 
-**Status: implemented, code-mod API version 10 (1 to 9 still run; [Versioning](#versioning)).** Meitou's own in-process loader,
+**Status: implemented, code-mod API version 11 (1 to 10 still run; [Versioning](#versioning)).** Meitou's own in-process loader,
 Lib.Harmony shipped by the game as the sanctioned patching library, and a registration surface kept to the cases where a patch would silently
 break an invariant. No BepInEx.
 RE_Kenshi plugin DLLs are never loaded: wishlist plugins get built in, or ported to this API as workshop mods of their own ([rekenshi](formats/rekenshi.md)). Code:
@@ -88,10 +88,12 @@ the game ([Loading](#loading)). The Metal backend's types (macOS builds only) ar
   `assemblies`: DLL file names in the mod folder, loaded in order. `entry`: the full name of the `IMod` type. Comments and trailing
   commas are allowed. API 2 adds optional `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion` and `replacesScripts`
   ([dependencies](modding-dependencies.md)). Optional `lighting`: the mod's lighting hook ("Lighting hooks" below). Optional
-  `characterSurface`: the mod's character surface hook ("Character surface hooks" below).
+  `characterSurface`: the mod's character surface hook ("Character surface hooks" below). Optional `serverOnly`: `true` marks a
+  [server-only plugin](#server-only-plugins) (requires `apiVersion` 11 or higher).
 - `ModInfo.HasCode` reports it beside `HasNativePlugin`; the launcher marks such mods.
-- Load set: the enabled mods of `mods.cfg` in order, filtered to those with a manifest. A disabled mod's DLL is never opened. Changes take
-  effect at the next launch, like data mods.
+- Load set: the enabled mods of `mods.cfg` in order, filtered to those with a manifest; on `--server`, followed by standalone plugins in
+  the server plugins folder (`<data>/plugins` by default, or `--plugins-dir`). A disabled mod's DLL is never opened. Changes take
+  effect at the next launch, like data mods. A `serverOnly` mod is never loaded on multiplayer replica clients (`--connect`, `--bots`).
 - A code mod whose feature Meitou has built in (`BuiltInMods`, [rekenshi](formats/rekenshi.md): the `player-only-xp` port) is left out
   of the load set and counted as disabled.
 
@@ -109,7 +111,63 @@ its `.mod` file, the `leveldata` folder, `.xml` collision files, every `*.lua` s
 (`.so`, `.dylib`), each by SHA-256 of the bytes; plus the load order, the game's build, the settings the replica's own data depends on and the
 fingerprints of what the code mods' data phases changed. A code mod is therefore the same code on both sides, not merely the same name. The client
 only ever fetches Workshop items by id through Steam, and a mod's code runs only after its files were checked against the server's digests; a server
-never makes a client download or run a DLL. A mod that wants to differ between server and client must not change the simulation's data or code.
+never makes a client download or run a DLL. Mods marked `"serverOnly": true` (and standalone plugins in `--plugins-dir`) are excluded
+from the parity manifest and hash: they run only on the simulation host, so installing or updating them never requires clients to install
+or update anything.
+
+## Server-only plugins
+
+A code mod with `"serverOnly": true` and `"apiVersion": 11` in `meitou.json` runs server-side gameplay rules without requiring clients to
+install or update the mod. Its effects reach multiplayer clients solely through standard simulation replication (inventory, equipment,
+appearance, health, stats, world states, chat, and vanilla sounds).
+
+- **Install and update without touching clients or `/kenshi`.** Place each plugin in its own subfolder under the server's plugins folder
+  (`<MEITOU_DATA_DIR>/plugins/<PluginName>/`, `/data/plugins/<PluginName>/` in the Docker image, or `--plugins-dir <dir>` / `pluginsDir`
+  in `meitou.server.json`; `--plugins-dir off` disables it). Plugins in that folder do not need a `.mod` file or a `mods.cfg` entry, load
+  after `mods.cfg` mods in deterministic order (sorted by folder name and arranged by dependencies when acyclic), and must set
+  `"serverOnly": true`. A `serverOnly` mod may also live in `mods/<Name>/` (with or without an empty `.mod` file) and be enabled in
+  `mods.cfg`; it is still skipped on `--connect` clients and excluded from mod parity.
+- **Contract enforced at load.** A `serverOnly` plugin is refused if it ships `.mod` records, `leveldata/` files, `*.lua` scripts,
+  collision `*.xml` files, `lighting` / `characterSurface` hooks, or implements `IModDataPhase`. Calling client-only or client-synced
+  registrations on `ModContext` (UI, rendering, shaders, key actions, custom record types, equipment slots, skills, status effects, wear
+  rules, custom jobs/goals, `RegisterCommand`, `RegisterSnapshotExtra`, `Terrain`, `Maps`, `Navigation`) throws `InvalidOperationException`
+  and refuses the plugin. A regular (non-`serverOnly`) mod cannot have a required dependency on a `serverOnly` plugin.
+- **Allowed APIs.** `AddSystem` (including simulation observers such as `ICharacterSpawnObserver`, `ICombatHitObserver`, `ITradeObserver`,
+  `IRaidObserver`, `IModSaveData`, `IStateHashed`), `AddWorldState`, `AddDialogueCondition`, `AddDialogueEffect`, `AddItemUse`,
+  `AddSaveWritten`, `AddConsoleCommand`, `AddDebugCommand`, `AddSettings`, `AddTranslations`, `Harmony`, `Dependency<T>`, `Enqueue`,
+  `Log`/`LogError`, `Data`, `Population`, `RngPurpose`, and `ModContext.IsServerOnly`.
+- **Example (boss respawn weapon downgrade).** Leaves a boss's first spawn unchanged; on each respawn (`spawn.IsUnique && spawn.IsRespawn`),
+  rolls 25% to keep its Meitou weapon and 75% to replace its grade with Edge Type 3, synced automatically through equipment replication:
+
+```csharp
+public sealed class BossWeaponPlugin : IMod
+{
+    public void Initialize(ModContext c) =>
+        c.AddSystem("boss-weapons", ctx => new BossWeaponSystem(ctx.Data, c.RngPurpose), SystemAnchor.End);
+}
+
+sealed class BossWeaponSystem(PopulationData data, RngPurpose purpose) : ICharacterSpawnObserver
+{
+    readonly WeaponGradeInfo? _edge3 = WeaponGrades.TryResolve(data.Db, "Edge Type 3", out var g) ? g : null;
+
+    public void CharacterSpawned(World world, in CharacterSpawned spawn)
+    {
+        if (!spawn.IsUnique || !spawn.IsRespawn || _edge3 is not { } edge3) return;
+        if (!world.Characters.TryResolveNext(spawn.Character, out int slot) || world.Characters.Cold(slot) is not { Inventory: { } inv } cold)
+            return;
+
+        ulong salt = (ulong)spawn.RespawnCount ^ Rng.StableHash(spawn.RecordId);
+        if (Rng.Float(Rng.Hash(world.Seed, Rng.Key(spawn.Character), purpose, salt)) < 0.25f) return;
+
+        bool changed = false;
+        foreach (var item in inv.All())
+        {
+            if (WeaponGrades.IsMeitou(item) && WeaponGrades.Apply(item, in edge3)) changed = true;
+        }
+        if (changed) CharacterRefresh.Refresh(data, cold, CharacterRefreshKind.Equipment);
+    }
+}
+```
 
 ## Loading
 
@@ -239,6 +297,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   it the same way; its other hooks (observers, filters, the goals and job contributors it registered) keep their own rules. `IStateHashed` puts a
   system's state into `World.StateHash`. A mod system implementing a source interface `World` looks
   up by first match (`IAnimationSource`, `IProjectileSource`...) and placed before the standard one would replace it.
+- **Character spawns:** a registered system implementing `ICharacterSpawnObserver` (`Meitou.Simulation.Population`) receives
+  `CharacterSpawned(World, in CharacterSpawned)` serially whenever a fresh character finishes spawn assembly in the simulation (towns,
+  roaming/campaign/mod platoons, wild/nest squads, captives, player starts, debug spawns, boss/vendor/bar recruit/boss-guard respawns, and
+  platoon regenerations; not save loads or unloaded stored squads returning). Runs on the simulation thread in system registration order
+  after `World.Characters`, `CharacterCold.Inventory`, `Fighter`, `Appearance`, squad membership, and `World.Uniques` are ready and before
+  the character is published to clients. `CharacterSpawned` carries `Character`, `RecordId`, `TemplateId`, `SquadId`, `Faction`, `Site`,
+  `Kind` (`CharacterSpawnKind`), `IsUnique`, `IsRespawn`, and `RespawnCount` (for unique characters, persisted in saves: 0 on first spawn,
+  1 on first boss respawn, etc.; any unique with `RespawnCount > 0` reports `CharacterSpawnKind.BossRespawn` and `IsRespawn = true`).
+  Throwing observers are logged, disabled for that world, and enter the state hash.
+- **Weapon grades:** `WeaponGrades` (`Meitou.Simulation.Items`) provides `IsMeitou(ItemInstance)`, `TryResolve(GameDatabase, [manufacturer,]
+  model, out WeaponGradeInfo)` (resolving manufacturer/model id or untranslated name to `WeaponGradeInfo(ManufacturerId, ModelId, Level)`),
+  `Apply(ItemInstance, in WeaponGradeInfo)`, and `SetGrade(PopulationData, CharacterCold, ItemInstance, in WeaponGradeInfo)` (applying the
+  grade and refreshing combat stats, weight, drawn weapon, and replicated appearance via `CharacterRefresh.Refresh`).
 - **Resolved combat:** a registered system implementing `ICombatHitObserver` receives `HitResolved(World, in CombatHit)` once per
   landed melee/projectile contact and execution blow on a captive (`CombatSystem.Execute`, `CombatHitSource.Execution`), after its
   ordinary medical, XP, reaction, crime and log work. A fully absorbed contact counts; blocks, dodges, misses and a contact that selects
@@ -3290,7 +3361,7 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   Harmony update that rewords it needs the rule checked. A throwing `Prepare`, `TargetMethod` or transpiler is wrapped the same way but comes
   from the mod (a `TargetInvocationException` over the mod's fault) and keeps its own notice; so does a parameter of a changed type ("The
   boxed value cannot have the requested type").
-- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (10); otherwise the mod is refused at load with a
+- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (11); otherwise the mod is refused at load with a
   message. 2 added `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion`, `ModContext.Dependency<T>` and
   `IModDependents`. 3 added the chooser surface ("Chooser goals and jobs", `World.GiveOrder`) and removed `CharacterCold.Engaged`,
   `AiMind.Engine` / `EngineGoals` and `HoldPlatoon`'s in-world hold, so a mod on that surface declares 3 and an older game refuses it at load.
@@ -3300,7 +3371,8 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows, [item
   picker categories](#item-picker-categories) and the production holds (`IProductionHold`). 9 added [networked commands](#networked-commands) and
   [networked snapshot extras](#networked-snapshot-extras). 10 added a mod's [shots](#shots) (`ModShot`, the `Gun*` rules, `ModGun`),
-  `ModMeshes.DrawTurret` and the [container sections](#container-sections)' rule asked about a main grid.
+  `ModMeshes.DrawTurret` and the [container sections](#container-sections)' rule asked about a main grid. 11 added
+  [server-only plugins](#server-only-plugins) (`"serverOnly": true`, `--plugins-dir`), `ICharacterSpawnObserver`, and `WeaponGrades`.
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

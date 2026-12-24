@@ -22,19 +22,32 @@ public static class ModParityBuilder
         GameInstall install, IReadOnlyList<string> files, IReadOnlyList<string> codeEdits, string engine, IReadOnlyDictionary<string, string> config)
     {
         var mods = ModList.Discover(install).ToDictionary(m => m.Name, StringComparer.Ordinal);
-        string[] names = [.. files, .. EnabledBeyond(install, files, mods)];
+        string[] names =
+        [
+            .. files.Where(file => !IsServerOnlyFile(file, mods)),
+            .. EnabledBeyond(install, files, mods),
+        ];
         var entries = new ModParityEntry[names.Length];
         Parallel.For(0, names.Length, i => entries[i] = EntryOf(install, names[i], mods));
         return new ModParityManifest(engine, config, entries, codeEdits);
     }
 
     /// <summary>
+    /// Whether <paramref name="file"/> names a server-only code mod, which is excluded from client-facing mod parity.
+    /// </summary>
+    static bool IsServerOnlyFile(string file, Dictionary<string, ModInfo> mods) =>
+        !LoadOrder.BaseFiles.Contains(file)
+        && mods.TryGetValue(Path.GetFileNameWithoutExtension(file), out var mod)
+        && mod.IsServerOnly;
+
+    /// <summary>
     /// The enabled mods on disk that <paramref name="files"/> does not name, in <c>mods.cfg</c> order, as <c>.mod</c> file names: a mod whose data file
     /// did not load still runs its Lua scripts and code (they are found from <c>mods.cfg</c>, not from the data), so its files are part of the manifest.
+    /// Server-only code mods are excluded so clients never need them installed or updated.
     /// </summary>
     static IEnumerable<string> EnabledBeyond(GameInstall install, IReadOnlyList<string> files, Dictionary<string, ModInfo> mods) =>
         ModList.ReadEnabled(install)
-            .Where(name => mods.ContainsKey(name) && !files.Contains(name + ".mod", StringComparer.Ordinal))
+            .Where(name => mods.TryGetValue(name, out var mod) && !mod.IsServerOnly && !files.Contains(name + ".mod", StringComparer.Ordinal))
             .Select(name => name + ".mod");
 
     /// <summary>

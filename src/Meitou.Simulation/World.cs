@@ -307,7 +307,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, SpawnObservers, IdleSeats,
             CoalitionObservers, WarObservers, Furniture, Shelters, GoalSources,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
@@ -1106,6 +1106,10 @@ public sealed partial class World : IDisposable
     /// The systems customizing fresh character spawns (<see cref="Population.ISpawnCustomizer"/>).
     /// </summary>
     internal Population.SpawnCustomizers SpawnCustomizers { get; } = new();
+    /// <summary>
+    /// The systems notified serially when fresh characters finish spawn assembly (<see cref="Population.ICharacterSpawnObserver"/>).
+    /// </summary>
+    internal Population.CharacterSpawnObservers SpawnObservers { get; } = new();
     /// <summary>
     /// The systems filtering experience gains (<see cref="Bodies.IExperienceFilter"/>).
     /// </summary>

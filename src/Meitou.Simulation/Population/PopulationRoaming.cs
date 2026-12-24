@@ -1554,7 +1554,7 @@ public sealed partial class PopulationSystem
                 squad = Saving.SavedCharacters.Spawn(world, p, saved, members, _data, _assembly, new Vector2(site.Position.X, site.Position.Z),
                     Math.Max(radius * 0.8f, 40));
             }
-            else squad = b.Squad is null ? null : SpawnSquad(world, b.Squad, site, radius, platoonId: p.Id);
+            else squad = b.Squad is null ? null : SpawnSquad(world, b.Squad, site, radius, platoonId: p.Id, spawnKind: CharacterSpawnKind.Platoon);
         }
 
         if (squad is null)
@@ -1995,6 +1995,7 @@ public sealed partial class PopulationSystem
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player, idle: false, yaw: 0, site);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
+        NotifyCharacterSpawned(world, id, squad, player ? CharacterSpawnKind.Player : CharacterSpawnKind.Platoon, isRespawn: false);
 
         setup.Complete();
         return id;

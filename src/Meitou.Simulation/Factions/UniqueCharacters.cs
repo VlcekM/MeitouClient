@@ -104,6 +104,11 @@ public sealed class UniqueCharacters
     /// respawn.
     /// </summary>
     readonly HashSet<string> _prisoners = new(StringComparer.Ordinal);
+    /// <summary>
+    /// How many times each unique CHARACTER record has been returned for respawn by <see cref="Return"/> (persisted in saves as
+    /// <see cref="RespawnsKey"/>).
+    /// </summary>
+    readonly SortedDictionary<string, int> _respawnCounts = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Meitou's CAMERA key of <see cref="UniqueEntry.AwaySince"/>, then the CHARACTER id (a float of game hours; docs/formats/save.md).
@@ -121,6 +126,10 @@ public sealed class UniqueCharacters
     /// Meitou's CAMERA key of <see cref="UniqueEntry.GuardsShortSince"/>, then the CHARACTER id (a float of game hours, written only while set).
     /// </summary>
     internal const string GuardsShortKey = "meitou unique guards short ";
+    /// <summary>
+    /// Meitou's CAMERA key of <see cref="RespawnCount"/>, then the CHARACTER id (an int, written only while above 0).
+    /// </summary>
+    internal const string RespawnsKey = "meitou unique respawns ";
 
     /// <summary>
     /// The number of entries.
@@ -158,6 +167,17 @@ public sealed class UniqueCharacters
     /// The unique record of a character in the world (null: not a tracked unique).
     /// </summary>
     public string? RecordOf(CharacterId id) => _byHandle.GetValueOrDefault(id);
+
+    /// <summary>
+    /// How many times the unique record <paramref name="recordId"/> has been returned for respawn by <see cref="Population.BossRespawn"/> (0 before
+    /// its first respawn).
+    /// </summary>
+    public int RespawnCount(string recordId) => _respawnCounts.GetValueOrDefault(recordId);
+
+    /// <summary>
+    /// All unique records with a positive <see cref="RespawnCount"/>, in record id order.
+    /// </summary>
+    internal IEnumerable<KeyValuePair<string, int>> AllRespawnCounts => _respawnCounts;
 
     /// <summary>
     /// Whether a character in the world is a boss, as the server's boss rules mean it (the loot claim, no boss assassination): a tracked unique
@@ -245,6 +265,7 @@ public sealed class UniqueCharacters
 
         Unbind(e);
         _entries.Remove(recordId);
+        _respawnCounts[recordId] = _respawnCounts.GetValueOrDefault(recordId) + 1;
         Version++;
     }
 
@@ -346,6 +367,14 @@ public sealed class UniqueCharacters
     }
 
     /// <summary>
+    /// Restores a loaded save's respawn count (<see cref="RespawnsKey"/>) for <paramref name="recordId"/>; values at or below 0 are ignored.
+    /// </summary>
+    public void LoadRespawnCount(string recordId, int count)
+    {
+        if (count > 0) _respawnCounts[recordId] = count;
+    }
+
+    /// <summary>
     /// New game and load (<c>FUN_1409a8970</c>), once per world: the unique leader, squad and squad2 of every SQUAD_TEMPLATE's first <c>prisoners</c>
     /// template are imprisoned and unclaimed. An entry already there (a loaded save's) is kept.
     /// </summary>
@@ -392,6 +421,17 @@ public sealed class UniqueCharacters
             if (e.PlayersOwn) h.Add(0x556E4F77);
             if (e.GuardsBoosted) h.Add(0x47756172);
             if (e.GuardsShortSince >= 0) h.Add((int)(e.GuardsShortSince * 64));
+        }
+
+        if (_respawnCounts.Count > 0)
+        {
+            h.Add(0x556E5273);
+            h.Add(_respawnCounts.Count);
+            foreach (var (id, count) in _respawnCounts)
+            {
+                h.Add(Rng.StableHash(id));
+                h.Add(count);
+            }
         }
     }
 }

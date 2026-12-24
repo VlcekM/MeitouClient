@@ -2,11 +2,9 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
-using Meitou.Data.Fcs;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
-using Meitou.Simulation.Trading;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -366,8 +364,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// <summary>
     /// Whether <paramref name="item"/> is a weapon of Meitou grade.
     /// </summary>
-    static bool IsMeitou(ItemInstance item) =>
-        item.Type == FcsRecordType.Weapon && ShopQuality.WeaponGrade(item.Level) == ShopQuality.MaxGrade;
+    static bool IsMeitou(ItemInstance item) => WeaponGrades.IsMeitou(item);
 
     #endregion
 

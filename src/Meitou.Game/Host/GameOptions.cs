@@ -358,6 +358,11 @@ sealed class GameOptions
     /// </summary>
     public string? ModsCfg;
     /// <summary>
+    /// <c>--plugins-dir</c>: with <c>--server</c>, the folder holding server-only code plugins (default <c>&lt;data&gt;/plugins</c>; <c>off</c>
+    /// disables the plugins folder).
+    /// </summary>
+    public string? PluginsDir;
+    /// <summary>
     /// <c>--utf8-names</c>: file and mod names as UTF-8 on Windows too (<see cref="Content.GameNameEncoding.UseUtf8"/>), so the names, and the record
     /// and instance ids made from them, are the same bytes on every system of a multiplayer session.
     /// </summary>
@@ -794,6 +799,7 @@ sealed class GameOptions
           --vsync / --no-vsync       vsync (default off)
           --seed <n>                 the world seed (default 0)
           --mods-cfg <file>          read the enabled mods from this file instead of data/mods.cfg (also MEITOU_MODS_CFG); the launcher still writes the real one
+          --plugins-dir <dir|off>    with --server: folder of server-only code plugins (default <data>/plugins; off disables it)
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
@@ -1044,11 +1050,28 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The server plugins folder to scan for this run, or null when not running <c>--server</c>, when running a benchmark, or when
+    /// <see cref="PluginsDir"/> is <c>off</c>.
+    /// </summary>
+    internal string? EffectivePluginsDir()
+    {
+        if (!Server || Benchmark is not null) return null;
+        if (string.Equals(PluginsDir, "off", StringComparison.OrdinalIgnoreCase)) return null;
+
+        return string.IsNullOrWhiteSpace(PluginsDir)
+            ? Content.ModList.DefaultPluginsDirectory
+            : Path.GetFullPath(PluginsDir);
+    }
+
+    /// <summary>
     /// The network options: <c>--listen</c> needs <c>--server</c>, <c>--bots</c> needs <c>--connect</c>, and the options that tune either need it.
     /// </summary>
     static void CheckNetwork(GameOptions g)
     {
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
+        if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
+        if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
+            throw new ArgumentException("--plugins-dir needs a directory path or 'off'");
         if (g.Listen is null && (g.SendRate is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
         if (g.Slowshift is not null && (g.Listen is null || g.StopWithHost))
@@ -1770,6 +1793,9 @@ sealed class GameOptions
                 break;
             case "--mods-cfg":
                 g.ModsCfg = Next();
+                break;
+            case "--plugins-dir":
+                g.PluginsDir = Next();
                 break;
             case "--utf8-names":
                 g.Utf8Names = true;

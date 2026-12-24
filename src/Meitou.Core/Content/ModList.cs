@@ -25,6 +25,39 @@ public static class ModList
     public const string CodeManifestFile = "meitou.json";
 
     /// <summary>
+    /// The default directory for standalone dedicated-server plugins (<c>&lt;data folder&gt;/plugins</c>, docs/dedicated-server.md "Server plugins").
+    /// </summary>
+    public static string DefaultPluginsDirectory => DataFolder.Folder("plugins");
+
+    /// <summary>
+    /// Discovers standalone server plugins in <paramref name="directory"/>: each direct subdirectory containing <see cref="CodeManifestFile"/>, sorted
+    /// by folder name and arranged by <see cref="CodeModDependencies.Arrange"/> when acyclic so plugin dependencies load first. Empty when
+    /// <paramref name="directory"/> does not exist.
+    /// </summary>
+    public static List<ModInfo> DiscoverPlugins(string directory)
+    {
+        if (!Directory.Exists(directory)) return [];
+
+        var plugins = new List<ModInfo>();
+        foreach (var folder in Directory.EnumerateDirectories(directory).Order(StringComparer.Ordinal))
+        {
+            if (!File.Exists(System.IO.Path.Combine(folder, CodeManifestFile))) continue;
+
+            var name = System.IO.Path.GetFileName(folder);
+            plugins.Add(new ModInfo(name, System.IO.Path.Combine(folder, name + ".mod"), ModSource.Plugin));
+        }
+
+        if (plugins.Count < 2) return plugins;
+
+        var entries = plugins.Select(p => CodeModDependencies.ReadEntry(p, enabled: true)).ToList();
+        var arranged = CodeModDependencies.Arrange(entries);
+        if (arranged.HasCycle) return plugins;
+
+        var byName = plugins.ToDictionary(p => p.Name, StringComparer.Ordinal);
+        return [.. arranged.Order.Select(n => byName[n])];
+    }
+
+    /// <summary>
     /// Mod names (without <c>.mod</c>) from <c>mods.cfg</c>, with the game's rules: lines are taken as they are
     /// (not trimmed); empty lines and lines starting with <c>#</c>, <c>/</c> or <c>;</c> are skipped; the text
     /// after the last dot must be exactly <c>mod</c>; core files are skipped. Duplicates are kept here.
@@ -80,8 +113,12 @@ public static class ModList
                 var file = LocalModFile(folder);
 
                 // A name the code page cannot hold becomes ?s in the original, and that path names no file.
-                if (GameNameEncoding.CanEncode(name) && File.Exists(file))
+                // A server-only code mod in mods/ may omit an empty .mod stub file.
+                if (GameNameEncoding.CanEncode(name) && (File.Exists(file)
+                    || CodeModManifest.TryReadServerOnly(Path.Combine(folder, CodeManifestFile))))
+                {
                     mods[name] = new ModInfo(name, file, ModSource.Local);
+                }
             }
         return [.. mods.Values.OrderBy(m => m.Name, StringComparer.Ordinal)];
     }
@@ -345,7 +382,12 @@ public enum ModSource
     /// <summary>
     /// A downloaded Steam workshop item of Kenshi.
     /// </summary>
-    Workshop
+    Workshop,
+
+    /// <summary>
+    /// A standalone server-only plugin from the dedicated server's plugins directory.
+    /// </summary>
+    Plugin
 }
 
 /// <summary>
@@ -373,6 +415,10 @@ public sealed class ModInfo(string name, string path, ModSource source)
     /// <see cref="HasCode"/> once checked; null before the first use.
     /// </summary>
     bool? _code;
+    /// <summary>
+    /// <see cref="IsServerOnly"/> once checked; null before the first use.
+    /// </summary>
+    bool? _serverOnly;
 
     /// <summary>
     /// The mod's name: the <c>.mod</c> file's name without its extension, as <c>mods.cfg</c> lists it.
@@ -421,6 +467,12 @@ public sealed class ModInfo(string name, string path, ModSource source)
     /// A Meitou code mod: its folder has <see cref="ModList.CodeManifestFile"/>, so it runs C# code of its own. Checked on first use.
     /// </summary>
     public bool HasCode => _code ??= File.Exists(CodeManifestPath);
+
+    /// <summary>
+    /// Whether this mod declares <c>"serverOnly": true</c> in its <see cref="ModList.CodeManifestFile"/> (docs/modding.md "Server-only plugins").
+    /// Checked on first use.
+    /// </summary>
+    public bool IsServerOnly => _serverOnly ??= HasCode && CodeModManifest.TryReadServerOnly(CodeManifestPath);
 
     /// <summary>
     /// Where the mod's <see cref="ModList.CodeManifestFile"/> is (or would be): in <see cref="Folder"/>.

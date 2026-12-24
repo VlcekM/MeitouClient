@@ -61,6 +61,7 @@ static class ServerConfigFile
         ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--war-open-reinforcements", false), ("--no-sparring", false),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
+        ("--plugins-dir", true),
     ];
 
     /// <summary>

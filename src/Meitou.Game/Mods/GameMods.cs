@@ -123,7 +123,7 @@ sealed class GameMods(GameHost host)
             var onDisk = Content.ModList.Discover(host.Install).ToDictionary(m => m.Name, StringComparer.Ordinal);
             foreach (string name in Content.ModList.ReadEnabled(host.Install))
             {
-                if (onDisk.GetValueOrDefault(name) is { } mod) _modFolders.Add((mod.Name, mod.Folder));
+                if (onDisk.GetValueOrDefault(name) is { IsServerOnly: false } mod) _modFolders.Add((mod.Name, mod.Folder));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -142,6 +142,7 @@ sealed class GameMods(GameHost host)
         var sources = new List<LightingHooks.Source>();
         foreach (var mod in CodeMods().Enabled)
         {
+            if (mod.IsServerOnly) continue;
             if (LightingSource(mod) is { } source) sources.Add(source);
         }
         if (sources.Count == 0) return;
@@ -160,6 +161,8 @@ sealed class GameMods(GameHost host)
         var sources = new List<CharacterSurfaceHooks.Source>();
         foreach (var mod in CodeMods().Enabled)
         {
+            if (mod.IsServerOnly) continue;
+
             try
             {
                 var manifest = Content.CodeModManifest.Read(Path.Combine(mod.Folder, Content.ModList.CodeManifestFile));
@@ -217,10 +220,12 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
-    /// The code mods on disk (<see cref="ModHost.CodeMods(Content.GameInstall)"/>): the data phase's reading when the session has one, so the
-    /// folders are scanned once.
+    /// The code mods on disk (<see cref="ModHost.CodeMods(Content.GameInstall, bool, string?)"/>): the data phase's reading when the session has
+    /// one, so the folders are scanned once.
     /// </summary>
-    (List<Content.ModInfo> Enabled, List<Content.ModInfo> Disabled) CodeMods() => host.DataPhase?.CodeMods() ?? ModHost.CodeMods(host.Install);
+    (List<Content.ModInfo> Enabled, List<Content.ModInfo> Disabled) CodeMods() =>
+        host.DataPhase?.CodeMods()
+        ?? ModHost.CodeMods(host.Install, host.Replica is null, host.GameOptions.EffectivePluginsDir());
 
     /// <summary>
     /// Starts the JIT warm-up held back for the code mods, once they are initialized.

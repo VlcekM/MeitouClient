@@ -2135,7 +2135,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
             // The member reached when the cages run out is destroyed at once; it is never made here, since the inputs phase that spawns a town may
             // not remove a character.
-            var prisoners = SpawnSquad(world, built, site, radius, unmade: cages.Count);
+            var prisoners = SpawnSquad(world, built, site, radius, unmade: cages.Count, spawnKind: CharacterSpawnKind.Captive);
             CagePrisoners(world, prisoners, cages, homeKey, ref picks);
 
             if (prisoners.Members.Count > 0) state.Squads.Add(prisoners.Id);
@@ -2308,7 +2308,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             {
                 Grounded = owner.Grounded,
             };
-            var slaves = SpawnSquad(world, slaveBuilt, site, radius, platoonId: platoonId, pinned: pinned, wild: wild);
+            var slaves = SpawnSquad(world, slaveBuilt, site, radius, platoonId: platoonId, pinned: pinned, wild: wild,
+                spawnKind: CharacterSpawnKind.Captive);
             slaves.SlaveCreated = true;
             onCreated(slaves, plan);
             foreach (var id in slaves.Members)
@@ -2353,7 +2354,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// (<c>FUN_1405067e0</c>'s only callers are the unload and spawn-mode-3 releases).
     /// </summary>
     Squad SpawnSquad(World world, BuiltSquad built, TownSite? site, float radius, bool player = false, int platoonId = -1, bool idle = false,
-        float yaw = 0, bool pinned = false, HashSet<int>? gated = null, bool wild = false, int unmade = -1)
+        float yaw = 0, bool pinned = false, HashSet<int>? gated = null, bool wild = false, int unmade = -1,
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false)
     {
         var table = world.Characters;
         var squad = NewSquad(world, built, site, radius, platoonId, pinned, wild);
@@ -2378,9 +2380,36 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         squad.SpawnSize = squad.Members.Count;
         if (squad.Leader.IsNone) squad.Leader = SquadRegistry.Successor(squad.Members, table);
         world.Squads.Add(squad);
+        if (world.SpawnObservers.Active)
+        {
+            foreach (var id in squad.Members) NotifyCharacterSpawned(world, id, squad, spawnKind, isRespawn);
+        }
+
         if (SpawnTrace is { } trace && !player && !idle) TraceSpawn(world, trace, squad, built, site, builtMembers, leaderPlan);
 
         return squad;
+    }
+
+    /// <summary>
+    /// Notifies registered <see cref="ICharacterSpawnObserver"/> hooks that <paramref name="id"/> finished fresh spawn assembly in
+    /// <paramref name="squad"/>. A unique character whose record has already been returned by <see cref="BossRespawn"/> is always reported as
+    /// <see cref="CharacterSpawnKind.BossRespawn"/> with <see cref="CharacterSpawned.IsRespawn"/> true and its persisted respawn count.
+    /// </summary>
+    void NotifyCharacterSpawned(World world, CharacterId id, Squad squad, CharacterSpawnKind kind, bool isRespawn)
+    {
+        if (!world.SpawnObservers.Active) return;
+        if (!world.Characters.TryResolveNext(id, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
+
+        bool isUnique = UniqueCharacters.IsUnique(_data.Db.Find(cold.RecordId));
+        int respawnCount = isUnique ? world.Uniques.RespawnCount(cold.RecordId) : 0;
+        if (isUnique && respawnCount > 0)
+        {
+            kind = CharacterSpawnKind.BossRespawn;
+            isRespawn = true;
+        }
+
+        world.SpawnObservers.Notify(world, new CharacterSpawned(
+            id, cold.RecordId, squad.TemplateId, squad.Id, cold.Faction, squad.Town, kind, isUnique, isRespawn, respawnCount));
     }
 
     /// <summary>

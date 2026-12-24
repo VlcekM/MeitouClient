@@ -99,6 +99,7 @@ static class Program
         if (install is null) return 1;
         if (game.Continue && ContinueSave(game, install) is { } continueExit) return continueExit;
         if (UseModsCfg(game) is { } modsExit) return modsExit;
+        if (CheckPluginsDir(game) is { } pluginsExit) return pluginsExit;
         if (game.WikiExport is { } wikiDir) return WikiExport.Run(wikiDir, install, game.WikiFactsOnly);
         if (game.DataCheck) return CheckData(install);
         if (game.Bots > 0) return BotMode.Run(install, game);
@@ -296,6 +297,21 @@ static class Program
     }
 
     /// <summary>
+    /// <c>--plugins-dir</c>: verifies an explicitly configured server plugins folder exists (exit code 2 when missing). The default
+    /// <c>&lt;data&gt;/plugins</c> folder is optional and may not exist yet.
+    /// </summary>
+    static int? CheckPluginsDir(GameOptions game)
+    {
+        if (game.PluginsDir is null || string.Equals(game.PluginsDir, "off", StringComparison.OrdinalIgnoreCase)) return null;
+
+        string full = Path.GetFullPath(game.PluginsDir);
+        if (Directory.Exists(full)) return null;
+
+        Console.Error.WriteLine($"--plugins-dir not found: {full}");
+        return 2;
+    }
+
+    /// <summary>
     /// <c>--data-check</c>: prints every game data and level file problem of the load order; the exit code (0 none, 1 some).
     /// </summary>
     static int CheckData(GameInstall install)
@@ -388,7 +404,8 @@ static class Program
         if (game.Battle is not null) PlaceBattle(game, rest, world);
 
         // The game data is read with the code mods' data phase (docs/modding.md "Data phase").
-        var dataPhase = new ModDataPhase(install);
+        var dataPhase = new ModDataPhase(install, includeServerOnly: game.Connect is null && game.Bots == 0,
+            pluginsDirectory: game.EffectivePluginsDir());
         Data.GameDatabase? db = null;
         Data.Gameplay.NewGameStart? start = null;
         if ((game.ListStarts || game.NewGame) && PrepareNewGame(install, dataPhase, game, rest, world, out db, out start) is { } startExit)
@@ -463,7 +480,7 @@ static class Program
     {
         // The animation sandbox: no world, a flat floor (docs/simulation.md "Sandbox"). The real game data is still loaded for the characters and
         // animations.
-        var dataPhase = new ModDataPhase(install);
+        var dataPhase = new ModDataPhase(install, includeServerOnly: true, pluginsDirectory: game.EffectivePluginsDir());
         var db = dataPhase.LoadData();
         (world.NoTextures, world.NoObjects, world.NoFoliage, world.NoWater, world.NoFogFeatures,
             world.WaterReflection, world.DistantZones) = (true, true, true, true, true, 0, 0);

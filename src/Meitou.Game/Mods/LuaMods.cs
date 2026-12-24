@@ -326,7 +326,7 @@ sealed class LuaMods
         List<(string ModId, string ModFolder)> enabled = [];
         foreach (string name in ModList.ReadEnabled(install))
         {
-            if (!onDisk.TryGetValue(name, out ModInfo? info)) continue;
+            if (!onDisk.TryGetValue(name, out ModInfo? info) || info.IsServerOnly) continue;
 
             if (replaced.Contains(info.Name))
             {
