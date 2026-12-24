@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Buffers;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Characters;
@@ -17,6 +17,21 @@ public static class HairFit
     #region State
 
     /// <summary>
+    /// Maximum cached headgear SDF entries retained in <see cref="Sdfs"/> before LRU eviction.
+    /// </summary>
+    internal const int MaxCachedSdfs = 128;
+
+    /// <summary>
+    /// Maximum cached neutral (unmorphed) <see cref="HeadModel"/> entries retained in <see cref="NeutralHeads"/> before LRU eviction.
+    /// </summary>
+    internal const int MaxCachedNeutralHeads = 32;
+
+    /// <summary>
+    /// Maximum cached morphed <see cref="HeadModel"/> entries retained in <see cref="MorphedHeads"/> before LRU eviction.
+    /// </summary>
+    internal const int MaxCachedMorphedHeads = 64;
+
+    /// <summary>
     /// Backing field of <see cref="Enabled"/> (on by default in the Meitou look; off in Faithful).
     /// </summary>
     static bool s_enabled = true;
@@ -27,20 +42,25 @@ public static class HairFit
     static int s_version;
 
     /// <summary>
-    /// Cached 40×40×40 headgear SDFs keyed by headgear mesh, body mesh, quantized head origin and head-bone bitmask.
+    /// Ordinal comparer used to sort pooled quantized head-morph entries without delegate allocations.
     /// </summary>
-    static readonly ConcurrentDictionary<SdfKey, HeadgearSdf?> Sdfs = new();
+    static readonly Comparer<(string Name, int Steps)> MorphNameComparer =
+        Comparer<(string Name, int Steps)>.Create(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
 
     /// <summary>
-    /// Cached morphed <see cref="HeadModel"/> (ellipsoid bounds + exact head triangle surface) keyed by body mesh, quantized head origin, head-bone
-    /// bitmask and quantized head-morph hash.
+    /// Bounded LRU cache of 40×40×40 headgear SDFs keyed by headgear mesh, body mesh, quantized head origin and head-bone bitmask.
     /// </summary>
-    static readonly ConcurrentDictionary<HeadKey, HeadModel> Heads = new();
+    static readonly BoundedLazyCache<SdfKey, HeadgearSdf?> Sdfs = new(MaxCachedSdfs);
 
     /// <summary>
-    /// Quantized head pose weights stored by their deterministic 64-bit FNV-1a hash (<see cref="Spec.HeadMorphHash"/>).
+    /// Bounded LRU cache of neutral (unmorphed) <see cref="HeadModel"/> entries kept separate so slider drags never evict base race heads.
     /// </summary>
-    static readonly ConcurrentDictionary<ulong, IReadOnlyDictionary<string, float>> MorphsByHash = new();
+    static readonly BoundedLazyCache<HeadKey, HeadModel> NeutralHeads = new(MaxCachedNeutralHeads);
+
+    /// <summary>
+    /// Bounded LRU cache of morphed <see cref="HeadModel"/> entries keyed by body mesh, quantized head origin, head-bone bitmask and morph hash.
+    /// </summary>
+    static readonly BoundedLazyCache<HeadKey, HeadModel> MorphedHeads = new(MaxCachedMorphedHeads);
 
     /// <summary>
     /// Whether dynamic procedural hair fitting under headgear is active (false: vanilla binary hair culling).
@@ -60,6 +80,36 @@ public static class HairFit
     /// Change counter bumped on each <see cref="Enabled"/> toggle for live <see cref="CharacterRenderer"/> invalidation.
     /// </summary>
     internal static int Version => Volatile.Read(ref s_version);
+
+    /// <summary>
+    /// Current entry count in <see cref="Sdfs"/>.
+    /// </summary>
+    internal static int CachedSdfCount => Sdfs.Count;
+
+    /// <summary>
+    /// Current entry count across <see cref="NeutralHeads"/> and <see cref="MorphedHeads"/>.
+    /// </summary>
+    internal static int CachedHeadCount => NeutralHeads.Count + MorphedHeads.Count;
+
+    /// <summary>
+    /// Current entry count in <see cref="MorphedHeads"/>.
+    /// </summary>
+    internal static int CachedMorphedHeadCount => MorphedHeads.Count;
+
+    /// <summary>
+    /// Clears all cached headgear SDFs and head surfaces (called on <see cref="CharacterContent.Dispose"/>).
+    /// </summary>
+    internal static void ClearCaches()
+    {
+        Sdfs.Clear();
+        NeutralHeads.Clear();
+        MorphedHeads.Clear();
+    }
+
+    /// <summary>
+    /// Evicts non-neutral morphed head surfaces while keeping neutral base heads (called when closing the character editor).
+    /// </summary>
+    internal static void ClearMorphedHeads() => MorphedHeads.Clear();
 
     #endregion
 
@@ -88,9 +138,35 @@ public static class HairFit
         ulong HeadBones)
     {
         /// <summary>
+        /// Quantized head pose weights paired with <see cref="HeadMorphHash"/> (null when neutral or during render-thread lookup); excluded from
+        /// record equality and hashing so <see cref="TryPeekDecision"/> keys match worker-resolved specs without allocating dictionaries.
+        /// </summary>
+        public IReadOnlyDictionary<string, float>? HeadMorphs { get; init; }
+
+        /// <summary>
         /// Quantized <c>Head</c>-bone bind origin in model space.
         /// </summary>
         public Vector3 HeadOrigin => new(HeadOriginX * 0.01f, HeadOriginY * 0.01f, HeadOriginZ * 0.01f);
+
+        /// <summary>
+        /// Returns a copy without <see cref="HeadMorphs"/> so long-lived GPU mesh cache keys do not retain morph dictionaries.
+        /// </summary>
+        public Spec WithoutMorphs() => HeadMorphs is null ? this : this with { HeadMorphs = null };
+
+        /// <inheritdoc/>
+        public bool Equals(Spec? other) =>
+            other is not null
+            && HeadOriginX == other.HeadOriginX
+            && HeadOriginY == other.HeadOriginY
+            && HeadOriginZ == other.HeadOriginZ
+            && HeadMorphHash == other.HeadMorphHash
+            && HeadBones == other.HeadBones
+            && string.Equals(HeadgearPath, other.HeadgearPath, StringComparison.Ordinal)
+            && string.Equals(BodyPath, other.BodyPath, StringComparison.Ordinal);
+
+        /// <inheritdoc/>
+        public override int GetHashCode() =>
+            HashCode.Combine(HeadgearPath, BodyPath, HeadOriginX, HeadOriginY, HeadOriginZ, HeadMorphHash, HeadBones);
     }
 
     /// <summary>
@@ -117,7 +193,8 @@ public static class HairFit
 
     /// <summary>
     /// Non-blocking check used on the render thread by <see cref="CharacterContent"/>: returns whether the headgear SDF for <paramref name="c"/> is
-    /// already cached and, if so, outputs the resolved <see cref="Decision"/> without performing disk I/O or voxelization.
+    /// already cached and, if so, outputs the resolved <see cref="Decision"/> without performing disk I/O, voxelization or morph dictionary
+    /// allocation.
     /// </summary>
     internal static bool TryPeekDecision(CharacterAppearance c, Vector3 headOrigin, ulong headBones, string bodyPath,
         Func<string, string?> findMesh, out Decision decision)
@@ -131,9 +208,9 @@ public static class HairFit
 
         var (ox, oy, oz) = QuantizeOrigin(headOrigin);
         var sdfKey = new SdfKey(hatPath, bodyPath, ox, oy, oz, headBones);
-        if (!Sdfs.TryGetValue(sdfKey, out var sdf)) return false;
+        if (!Sdfs.TryPeek(sdfKey, out var sdf)) return false;
 
-        decision = DecideFromSdf(c, sdf, hatPath, bodyPath, ox, oy, oz, headBones);
+        decision = DecideFromSdf(c, sdf, hatPath, bodyPath, ox, oy, oz, headBones, includePoses: false);
         return true;
     }
 
@@ -153,7 +230,7 @@ public static class HairFit
 
         var (ox, oy, oz) = QuantizeOrigin(origin);
         var sdf = GetOrBuildSdf(hatPath, bodyPath, ox, oy, oz, headBones);
-        return DecideFromSdf(c, sdf, hatPath, bodyPath, ox, oy, oz, headBones);
+        return DecideFromSdf(c, sdf, hatPath, bodyPath, ox, oy, oz, headBones, includePoses: true);
     }
 
     /// <summary>
@@ -165,47 +242,98 @@ public static class HairFit
         var sdf = GetOrBuildSdf(spec.HeadgearPath, spec.BodyPath, spec.HeadOriginX, spec.HeadOriginY, spec.HeadOriginZ, spec.HeadBones);
         if (sdf is null || !sdf.HasGrid) return new HairDeformResult(0, null);
 
-        var head = GetOrBuildHead(spec.BodyPath, spec.HeadOriginX, spec.HeadOriginY, spec.HeadOriginZ, spec.HeadBones, spec.HeadMorphHash);
+        var head = GetOrBuildHead(spec.BodyPath, spec.HeadOriginX, spec.HeadOriginY, spec.HeadOriginZ, spec.HeadBones, spec.HeadMorphHash,
+            spec.HeadMorphs);
         return HairDeformer.Deform(hairMesh, sdf, head.Bounds, head.Surface);
     }
 
     /// <summary>
-    /// Computes a deterministic 64-bit quantized hash of <paramref name="c"/>'s bind-pose head morph weights (<see cref="CharacterAppearance.PoseWeights"/>,
-    /// 0 when neutral), and registers the quantized pose dictionary in <see cref="MorphsByHash"/> when non-neutral. GPU bone-scale sliders are
-    /// excluded because they do not alter bind-pose vertex geometry.
+    /// Computes a deterministic 64-bit quantized hash of <paramref name="c"/>'s bind-pose head morph weights
+    /// (<see cref="CharacterAppearance.PoseWeights"/>, 0 when neutral) with zero heap allocations. GPU bone-scale sliders are excluded because they
+    /// do not alter bind-pose vertex geometry.
     /// </summary>
-    public static ulong ComputeHeadMorphHash(CharacterAppearance c)
-    {
-        if (c.PoseWeights.Count == 0) return 0UL;
-
-        Dictionary<string, float>? quantized = null;
-        ulong hash = 14695981039346656037UL;
-
-        foreach (var (name, raw) in c.PoseWeights.OrderBy(p => p.Key, StringComparer.Ordinal))
-        {
-            float q = MathF.Round(raw * 20f) * 0.05f;
-            if (MathF.Abs(q) < 0.025f) continue;
-
-            quantized ??= new Dictionary<string, float>(StringComparer.Ordinal);
-            quantized[name] = q;
-            HashString(ref hash, name);
-            HashInt(ref hash, (int)MathF.Round(q * 20f));
-        }
-
-        if (quantized is null) return 0UL;
-        MorphsByHash.TryAdd(hash, quantized);
-        return hash;
-    }
+    public static ulong ComputeHeadMorphHash(CharacterAppearance c) => ComputeHeadMorphs(c, buildPoses: false).Hash;
 
     #endregion
 
     #region Helpers
 
     /// <summary>
+    /// Computes the quantized head-morph hash of <paramref name="c"/> and, when <paramref name="buildPoses"/> is true and non-neutral, builds its
+    /// quantized pose weight dictionary.
+    /// </summary>
+    static (ulong Hash, IReadOnlyDictionary<string, float>? Poses) ComputeHeadMorphs(CharacterAppearance c, bool buildPoses)
+    {
+        var weights = c.PoseWeights;
+        if (weights.Count == 0) return (0UL, null);
+
+        int count = 0;
+        string singleName = "";
+        int singleSteps = 0;
+        foreach (var (name, raw) in weights)
+        {
+            if (!float.IsFinite(raw)) continue;
+
+            int steps = (int)Math.Clamp(MathF.Round(raw * 20f), -100_000f, 100_000f);
+            if (steps == 0) continue;
+
+            count++;
+            if (count == 1)
+            {
+                singleName = name;
+                singleSteps = steps;
+            }
+        }
+
+        if (count == 0) return (0UL, null);
+
+        ulong hash = 14695981039346656037UL;
+        if (count == 1)
+        {
+            HashString(ref hash, singleName);
+            HashInt(ref hash, singleSteps);
+            var singlePoses = buildPoses ? new Dictionary<string, float>(1, StringComparer.Ordinal) { [singleName] = singleSteps * 0.05f } : null;
+            return (hash, singlePoses);
+        }
+
+        var buffer = ArrayPool<(string Name, int Steps)>.Shared.Rent(count);
+        try
+        {
+            int filled = 0;
+            foreach (var (name, raw) in weights)
+            {
+                if (!float.IsFinite(raw)) continue;
+
+                int steps = (int)Math.Clamp(MathF.Round(raw * 20f), -100_000f, 100_000f);
+                if (steps == 0) continue;
+
+                buffer[filled++] = (name, steps);
+            }
+
+            Array.Sort(buffer, 0, filled, MorphNameComparer);
+            Dictionary<string, float>? poses = buildPoses ? new Dictionary<string, float>(filled, StringComparer.Ordinal) : null;
+            for (int i = 0; i < filled; i++)
+            {
+                var (name, steps) = buffer[i];
+                HashString(ref hash, name);
+                HashInt(ref hash, steps);
+                if (poses is not null) poses[name] = steps * 0.05f;
+            }
+
+            return (hash, poses);
+        }
+        finally
+        {
+            Array.Clear(buffer, 0, count);
+            ArrayPool<(string Name, int Steps)>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>
     /// Converts a resolved <paramref name="sdf"/> into the final <see cref="Decision"/> for <paramref name="c"/>.
     /// </summary>
     static Decision DecideFromSdf(CharacterAppearance c, HeadgearSdf? sdf, string hatPath, string bodyPath, int ox, int oy, int oz,
-        ulong headBones)
+        ulong headBones, bool includePoses)
     {
         if (sdf is null) return new Decision(null, c.Hair, null);
 
@@ -215,8 +343,8 @@ public static class HairFit
             return c.Hair is null ? new Decision(null, null, null) : new Decision(null, c.Hair, null);
         }
 
-        ulong morphHash = ComputeHeadMorphHash(c);
-        var spec = new Spec(hatPath, bodyPath, ox, oy, oz, morphHash, headBones);
+        var (morphHash, poses) = ComputeHeadMorphs(c, buildPoses: includePoses);
+        var spec = new Spec(hatPath, bodyPath, ox, oy, oz, morphHash, headBones) { HeadMorphs = poses };
         return c.Hair is not null
             ? new Decision(spec, c.Hair, null)
             : new Decision(spec, c.HiddenHair, c.HiddenHairPart);
@@ -265,7 +393,7 @@ public static class HairFit
         ((int)MathF.Round(origin.X * 100f), (int)MathF.Round(origin.Y * 100f), (int)MathF.Round(origin.Z * 100f));
 
     /// <summary>
-    /// Builds or fetches the cached 40×40×40 <see cref="HeadgearSdf"/> for one headgear mesh.
+    /// Builds or fetches the cached 40×40×40 <see cref="HeadgearSdf"/> for one headgear mesh (deduplicated across concurrent workers).
     /// </summary>
     static HeadgearSdf? GetOrBuildSdf(string hatPath, string bodyPath, int ox, int oy, int oz, ulong headBones) =>
         Sdfs.GetOrAdd(new SdfKey(hatPath, bodyPath, ox, oy, oz, headBones), static key =>
@@ -273,26 +401,30 @@ public static class HairFit
             var hat = ArmourClipFix.ReferenceMesh(key.HeadgearPath);
             if (hat is null) return null;
 
-            var head = GetOrBuildHead(key.BodyPath, key.HeadOriginX, key.HeadOriginY, key.HeadOriginZ, key.HeadBones, 0UL);
+            var head = GetOrBuildHead(key.BodyPath, key.HeadOriginX, key.HeadOriginY, key.HeadOriginZ, key.HeadBones, 0UL, null);
             return HeadgearSdfBuilder.Build(hat, head.Bounds);
         });
 
     /// <summary>
-    /// Builds or fetches the cached inner skull <see cref="HeadModel"/> for a body mesh and quantized head-morph hash.
+    /// Builds or fetches the cached inner skull <see cref="HeadModel"/> for a body mesh and quantized head-morph hash (deduplicated across
+    /// concurrent workers).
     /// </summary>
-    static HeadModel GetOrBuildHead(string bodyPath, int ox, int oy, int oz, ulong headBones, ulong morphHash) =>
-        Heads.GetOrAdd(new HeadKey(bodyPath, ox, oy, oz, headBones, morphHash), static key =>
+    static HeadModel GetOrBuildHead(string bodyPath, int ox, int oy, int oz, ulong headBones, ulong morphHash,
+        IReadOnlyDictionary<string, float>? poses)
+    {
+        var cache = morphHash == 0UL ? NeutralHeads : MorphedHeads;
+        return cache.GetOrAdd(new HeadKey(bodyPath, ox, oy, oz, headBones, morphHash), poses, static (key, p) =>
         {
             var origin = new Vector3(key.HeadOriginX * 0.01f, key.HeadOriginY * 0.01f, key.HeadOriginZ * 0.01f);
             var body = ArmourClipFix.ReferenceMesh(key.BodyPath);
             if (body is null) return new HeadModel(HeadBounds.Default(origin), null);
 
-            MorphsByHash.TryGetValue(key.HeadMorphHash, out var poses);
             Func<ushort, bool>? isHead = key.HeadBones != 0 ? bone => bone < 64 && (key.HeadBones & (1UL << bone)) != 0 : null;
-            var bounds = HeadBounds.FromBody(body, origin, isHead, poses);
-            var surface = HeadSurface.FromBody(body, origin, isHead, poses, bounds.SkullCenter);
+            var bounds = HeadBounds.FromBody(body, origin, isHead, p);
+            var surface = HeadSurface.FromBody(body, origin, isHead, p, bounds.SkullCenter);
             return new HeadModel(bounds, surface);
         });
+    }
 
     /// <summary>
     /// Mixes an ASCII/UTF-16 string into FNV-1a 64-bit <paramref name="hash"/>.
@@ -319,6 +451,135 @@ public static class HairFit
         {
             hash ^= (u >> (i * 8)) & 0xFF;
             hash *= 1099511628211UL;
+        }
+    }
+
+    /// <summary>
+    /// Thread-safe bounded LRU cache that deduplicates concurrent builds via <see cref="Lazy{T}"/> without holding its lock during factory
+    /// execution.
+    /// </summary>
+    sealed class BoundedLazyCache<TKey, TValue>(int capacity) where TKey : notnull
+    {
+        /// <summary>
+        /// One cached key/lazy pair stored in <see cref="_lru"/>.
+        /// </summary>
+        readonly record struct Entry(TKey Key, Lazy<TValue> Lazy);
+
+        /// <summary>
+        /// Synchronizes <see cref="_map"/> and <see cref="_lru"/> (never held while evaluating <see cref="Lazy{T}.Value"/>).
+        /// </summary>
+        readonly Lock _gate = new();
+
+        /// <summary>
+        /// Maximum number of retained entries.
+        /// </summary>
+        readonly int _capacity = capacity;
+
+        /// <summary>
+        /// Lookup table from cache key to its LRU node.
+        /// </summary>
+        readonly Dictionary<TKey, LinkedListNode<Entry>> _map = [];
+
+        /// <summary>
+        /// Recency list (most recently used at the front, eviction candidates at the back).
+        /// </summary>
+        readonly LinkedList<Entry> _lru = [];
+
+        /// <summary>
+        /// Current number of cached entries.
+        /// </summary>
+        public int Count
+        {
+            get
+            {
+                lock (_gate) return _map.Count;
+            }
+        }
+
+        /// <summary>
+        /// Non-blocking lookup that returns true only when <paramref name="key"/> is cached and its <see cref="Lazy{T}"/> has already completed.
+        /// </summary>
+        public bool TryPeek(TKey key, out TValue value)
+        {
+            Lazy<TValue>? lazy;
+            lock (_gate)
+            {
+                if (!_map.TryGetValue(key, out var node) || !node.Value.Lazy.IsValueCreated)
+                {
+                    value = default!;
+                    return false;
+                }
+
+                _lru.Remove(node);
+                _lru.AddFirst(node);
+                lazy = node.Value.Lazy;
+            }
+
+            value = lazy.Value;
+            return true;
+        }
+
+        /// <summary>
+        /// Returns the cached value for <paramref name="key"/>, deduplicating concurrent builds with <see cref="Lazy{T}"/>.
+        /// </summary>
+        public TValue GetOrAdd(TKey key, Func<TKey, TValue> factory) =>
+            GetOrAdd(key, factory, static (k, f) => f(k));
+
+        /// <summary>
+        /// Returns the cached value for <paramref name="key"/>, passing <paramref name="arg"/> to <paramref name="factory"/> on a miss.
+        /// </summary>
+        public TValue GetOrAdd<TArg>(TKey key, TArg arg, Func<TKey, TArg, TValue> factory)
+        {
+            Lazy<TValue> lazy;
+            lock (_gate)
+            {
+                if (_map.TryGetValue(key, out var node))
+                {
+                    _lru.Remove(node);
+                    _lru.AddFirst(node);
+                    lazy = node.Value.Lazy;
+                }
+                else
+                {
+                    lazy = new Lazy<TValue>(() => factory(key, arg), LazyThreadSafetyMode.ExecutionAndPublication);
+                    _map[key] = _lru.AddFirst(new Entry(key, lazy));
+                    while (_map.Count > _capacity && _lru.Last is { } oldest)
+                    {
+                        _lru.RemoveLast();
+                        _map.Remove(oldest.Value.Key);
+                    }
+                }
+            }
+
+            try
+            {
+                return lazy.Value;
+            }
+            catch
+            {
+                lock (_gate)
+                {
+                    if (_map.TryGetValue(key, out var node) && ReferenceEquals(node.Value.Lazy, lazy))
+                    {
+                        _lru.Remove(node);
+                        _map.Remove(key);
+                    }
+                }
+
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Drops every cached entry.
+        /// </summary>
+        public void Clear()
+        {
+            lock (_gate)
+            {
+                _map.Clear();
+                _lru.Clear();
+            }
         }
     }
 

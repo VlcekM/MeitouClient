@@ -667,6 +667,9 @@ internal sealed class CharacterContent : IDisposable
         _fittedPrepared.Clear();
         _fittedHairPrepared.Clear();
         _headFrames.Clear();
+        _fetching.Clear();
+        _closeUp.Clear();
+        HairFit.ClearCaches();
         MeshBytes = 0;
         AnyBulgedAssetBuilt = false;
         Textures.Dispose();
@@ -900,7 +903,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     LoadedMesh? FittedHairMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, HairFit.Spec hairFit)
     {
-        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, hairFit);
+        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, hairFit.WithoutMorphs());
         if (_fittedHairMeshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
@@ -918,7 +921,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     Lazy<Prepared> PrepareFittedHair(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
         HairFit.Spec hairFit) =>
-        _fittedHairPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, hairFit),
+        _fittedHairPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, hairFit.WithoutMorphs()),
                 _ => new Lazy<Prepared>(
                     () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn: worn, hairFit: hairFit)));
 
@@ -965,8 +968,9 @@ internal sealed class CharacterContent : IDisposable
             radius = Math.Min(radius, Math.Max(model.Radius, 1));
 
             // Hair and beards (HairLodScale) are alpha-tested cards: a collapse merges cards and strands go while the surface hardly moves, so the
-            // deviation underrates it.
-            var levels = close ? [FullLevel(mesh)] : GeneratedLevels(path, mesh, model, radius, pixelsPerRadian * lodScale, LodSettings);
+            // deviation underrates it. Fitted hair builds reduced levels in memory without writing per-morph files to LodRoot.
+            var levels = close ? [FullLevel(mesh)]
+                : GeneratedLevels(path, mesh, model, radius, pixelsPerRadian * lodScale, LodSettings, cacheOnDisk: hairFit is null);
 
             // Shadow-only levels (the body, which has no cut-outs): built without the texture guard, whose refusals stop the body at about 1300
             // triangles, so a crowd's shadows can be coarser than its picture; never picked by the picture (distance infinity), the depth pass
@@ -1178,9 +1182,10 @@ internal sealed class CharacterContent : IDisposable
     #region Fetching on workers
 
     /// <summary>
-    /// The appearances being prepared on workers for <see cref="Fetched"/>, kept until <see cref="Build"/> takes them.
+    /// The appearances being prepared on workers for <see cref="Fetched"/> with the <see cref="HairFit.Version"/> captured when started, kept until
+    /// <see cref="Build"/> takes them or <see cref="InvalidateHairFit"/> drops stale hatted entries.
     /// </summary>
-    readonly Dictionary<CharacterAppearance, Task> _fetching = [];
+    readonly Dictionary<CharacterAppearance, (Task Task, int HairFitVersion)> _fetching = [];
     /// <summary>
     /// How many preparations are running on workers (incremented on the render thread, decremented by the worker).
     /// </summary>
@@ -1210,15 +1215,31 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public bool Fetched(CharacterAppearance c, bool urgent = false)
     {
-        if (_fetching.TryGetValue(c, out var task)) return task.IsCompleted;
+        if (_fetching.TryGetValue(c, out var fetch))
+        {
+            if (fetch.HairFitVersion == HairFit.Version) return fetch.Task.IsCompleted;
+            _fetching.Remove(c);
+        }
         if (!urgent && Volatile.Read(ref _fetchesRunning) >= FetchLimit) return false;
 
         // Every mesh prepared already (a look that only lost a limb or its head, or changed what it carries): built at once, so the character is not
         // left undrawn a frame.
         if (AllPrepared(c, _closeUp.Contains(c))) return true;
+        int hairFitVersion = HairFit.Version;
         if (Start(c, urgent, _closeUp.Contains(c)) is not { } started) return true;   // no body mesh: Build reports it
-        _fetching[c] = started;
+        _fetching[c] = (started, hairFitVersion);
         return false;
+    }
+
+    /// <summary>
+    /// Drops in-flight or completed fetches for hatted characters when <see cref="HairFit.Enabled"/> toggles so stale pre-toggle fetches never reach
+    /// <see cref="Build"/> on the render thread.
+    /// </summary>
+    internal void InvalidateHairFit()
+    {
+        if (_fetching.Count == 0) return;
+
+        foreach (var look in _fetching.Keys.Where(HairFit.IsCandidate).ToArray()) _fetching.Remove(look);
     }
 
     /// <summary>
@@ -1249,6 +1270,7 @@ internal sealed class CharacterContent : IDisposable
         ReleaseCloseUpCache(_prepared, static key => key.Close && key.Bones != IconBones);
         ReleaseCloseUpCache(_fittedPrepared, static key => key.Close);
         ReleaseCloseUpCache(_fittedHairPrepared, static key => key.Close);
+        HairFit.ClearMorphedHeads();
     }
 
     /// <summary>
@@ -2068,11 +2090,11 @@ internal sealed class CharacterContent : IDisposable
     /// its detail as long as it would show.
     /// </summary>
     static List<MeshLodLevel> GeneratedLevels(string path, OgreMesh mesh, Model model, float radius, float pixelsPerRadian,
-        FoliageLodBuilder.Settings settings)
+        FoliageLodBuilder.Settings settings, bool cacheOnDisk = true)
     {
         var levels = new List<MeshLodLevel> { FullLevel(mesh) };
         var parts = model.Parts.Where(p => p.Indices.Length > 0).ToList();
-        if (parts.Count == 0 || BuildLevels(path, model, parts, radius, settings) is not { } set) return levels;
+        if (parts.Count == 0 || BuildLevels(path, model, parts, radius, settings, cacheOnDisk) is not { } set) return levels;
         var distances = ObjectLodGen.Distances(set, ObjectLodGen.TriangleExtent(parts), radius, pixelsPerRadian);
         for (int k = 1; k < set.Levels; k++)
         {
@@ -2087,9 +2109,10 @@ internal sealed class CharacterContent : IDisposable
     /// <see cref="FoliageLodBuilder.Build(Model, float, FoliageLodBuilder.Settings)"/> through <see cref="LodRoot"/>, keyed by all the build reads:
     /// the parts' vertices and indices, the radius and the settings (a mesh read for another bone count or limb marking has an entry of its own).
     /// </summary>
-    static FoliageLodSet? BuildLevels(string path, Model model, List<ModelPart> parts, float radius, FoliageLodBuilder.Settings settings)
+    static FoliageLodSet? BuildLevels(string path, Model model, List<ModelPart> parts, float radius, FoliageLodBuilder.Settings settings,
+        bool cacheOnDisk = true)
     {
-        if (Data.World.LoadCaches.Disabled) return FoliageLodBuilder.Build(model, radius, settings);
+        if (!cacheOnDisk || Data.World.LoadCaches.Disabled) return FoliageLodBuilder.Build(model, radius, settings);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var part in parts)
         {

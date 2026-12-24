@@ -461,8 +461,22 @@ public sealed class CharacterAppearance
             copy.Parts.RemoveAll(p => p.Slot == slot);
             if (item.GetBool("hide hair"))
             {
+                if (!Headless && copy.Hair is not null)
+                {
+                    copy.HiddenHair = copy.Hair;
+                    copy.HiddenHairPart = copy.Parts.FirstOrDefault(p => p.Slot == AttachSlot.Hair)
+                        ?? copy.ResolveWornPart(copy.Hair, Female, [], recordNotes: false);
+                }
+
                 copy.Parts.RemoveAll(p => p.Slot == AttachSlot.Hair);
                 copy.Hair = null;
+            }
+            else if (slot == AttachSlot.Hat && !Headless && copy.Hair is null && copy.HiddenHair is not null)
+            {
+                copy.Hair = copy.HiddenHair;
+                if (copy.HiddenHairPart is not null) copy.Parts.Add(copy.HiddenHairPart);
+                copy.HiddenHair = null;
+                copy.HiddenHairPart = null;
             }
 
             copy.AddWorn(item, Female, [], material);

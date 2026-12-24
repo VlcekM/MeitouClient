@@ -157,8 +157,13 @@ public static class HeadgearSdfBuilder
         const int n = HeadgearSdf.Resolution;
         var grid = new float[n * n * n];
         var step = (gridMax - gridMin) / (n - 1);
+        var options = new ParallelOptions
+        {
+            TaskScheduler = TaskScheduler.Default,
+            MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2),
+        };
 
-        Parallel.For(0, n, () => (Stamps: new int[accel.TriangleCount], Stamp: 0), (z, _, scratch) =>
+        Parallel.For(0, n, options, () => (Stamps: new int[accel.TriangleCount], Stamp: 0), (z, _, scratch) =>
         {
             float pz = gridMin.Z + z * step.Z;
             int zOff = z * n * n;
@@ -240,6 +245,8 @@ public static class HeadgearSdfBuilder
                 var a = positions[ia] - headOrigin;
                 var b = positions[ib] - headOrigin;
                 var c = positions[ic] - headOrigin;
+                if (!(Vector3.Cross(b - a, c - a).LengthSquared() > 1e-12f)) continue;
+
                 corners.Add(a);
                 corners.Add(b);
                 corners.Add(c);

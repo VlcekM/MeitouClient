@@ -590,7 +590,9 @@ public static class HairDeformer
 
             for (int t = 0; t + 2 < tris.Length; t += 3)
             {
-                int a = inv[tris[t]], b = inv[tris[t + 1]], c = inv[tris[t + 2]];
+                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+                if (ia >= (uint)inv.Length || ib >= (uint)inv.Length || ic >= (uint)inv.Length) continue;
+                int a = inv[ia], b = inv[ib], c = inv[ic];
                 if (!(moved[a] || moved[b] || moved[c])) continue;
 
                 anyLift |= CheckMidpointLift(ref state, (localOrig[a] + localOrig[b]) * 0.5f, (clampedLocal[a] + clampedLocal[b]) * 0.5f,
@@ -660,7 +662,9 @@ public static class HairDeformer
 
             for (int t = 0; t + 2 < tris.Length; t += 3)
             {
-                int a = inv[tris[t]], b = inv[tris[t + 1]], c = inv[tris[t + 2]];
+                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+                if (ia >= (uint)inv.Length || ib >= (uint)inv.Length || ic >= (uint)inv.Length) continue;
+                int a = inv[ia], b = inv[ib], c = inv[ic];
                 if (!(hit[a] || hit[b] || hit[c])) continue;
 
                 anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[a] + clampedLocal[b]) * 0.5f, a, b, -1, hit, tuckDirSum, tuckMax);
@@ -951,7 +955,7 @@ public static class HairDeformer
         var nEl = data.Find(OgreVertexSemantic.Normal);
         if (nEl is null || nEl.Type != OgreVertexElementType.Float3) return;
         if (!data.Buffers.TryGetValue(nEl.Source, out var vb)) return;
-        if (vb.Data.Length < data.VertexCount * vb.VertexSize) return;
+        if (vb.VertexSize < nEl.Offset + 12 || vb.Data.Length < (long)data.VertexCount * vb.VertexSize) return;
 
         var buf = vb.Data;
         int stride = vb.VertexSize;
@@ -968,11 +972,11 @@ public static class HairDeformer
             var origN = MemoryMarshal.Read<Vector3>(span);
             var outDir = weldedPos[wi] - skullCenterModel;
             float outLenSq = outDir.LengthSquared();
-            if (outLenSq < 1e-8f) continue;
+            if (!(outLenSq > 1e-8f)) continue;
 
             var blended = Vector3.Lerp(origN, outDir / MathF.Sqrt(outLenSq), blend);
             float lenSq = blended.LengthSquared();
-            if (lenSq < 1e-8f) continue;
+            if (!(lenSq > 1e-8f)) continue;
 
             var unit = blended / MathF.Sqrt(lenSq);
             MemoryMarshal.Write(span, in unit);

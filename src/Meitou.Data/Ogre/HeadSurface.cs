@@ -117,7 +117,7 @@ public sealed class HeadSurface
             var c = positions[ic] - headOrigin;
             var face = Vector3.Cross(b - a, c - a);
             float faceLenSq = face.LengthSquared();
-            if (faceLenSq < 1e-12f) continue;
+            if (!(faceLenSq > 1e-12f)) continue;
 
             var faceN = face / MathF.Sqrt(faceLenSq);
             var mid = (a + b + c) * (1f / 3f);
@@ -163,10 +163,16 @@ public sealed class HeadSurface
     {
         var el = data.Find(OgreVertexSemantic.Normal);
         if (el is null) return null;
+
         int nc = el.Type.ComponentCount();
-        if (nc < 3) return null;
+        if (nc < 3 || !CanReadFloats(el.Type)) return null;
+        if (!data.Buffers.TryGetValue(el.Source, out var vb)) return null;
+        if (vb.VertexSize == 0 || el.Offset + el.Type.Size() > vb.VertexSize) return null;
+        if ((uint)count > data.VertexCount || vb.Data.Length < (long)data.VertexCount * vb.VertexSize) return null;
 
         var raw = data.ReadFloats(el);
+        if (raw.Length < count * nc) return null;
+
         var result = new Vector3[count];
         for (int i = 0; i < count; i++)
         {
@@ -179,11 +185,21 @@ public sealed class HeadSurface
     }
 
     /// <summary>
+    /// Whether <see cref="OgreVertexData.ReadFloats"/> supports decoding <paramref name="type"/>.
+    /// </summary>
+    static bool CanReadFloats(OgreVertexElementType type) => type is
+        (>= OgreVertexElementType.Float1 and <= OgreVertexElementType.Float4)
+        or (>= OgreVertexElementType.Short1 and <= OgreVertexElementType.Short4)
+        or (>= OgreVertexElementType.UShort1 and <= OgreVertexElementType.UShort4)
+        or OgreVertexElementType.UByte4 or OgreVertexElementType.Colour
+        or OgreVertexElementType.ColourArgb or OgreVertexElementType.ColourAbgr;
+
+    /// <summary>
     /// Returns <paramref name="vertexNormal"/> if valid and consistent with <paramref name="faceNormal"/>, else <paramref name="faceNormal"/>.
     /// </summary>
     static Vector3 AlignNormal(Vector3 vertexNormal, Vector3 faceNormal)
     {
-        if (vertexNormal.LengthSquared() < 1e-6f) return faceNormal;
+        if (!(vertexNormal.LengthSquared() > 1e-6f)) return faceNormal;
         return Vector3.Dot(vertexNormal, faceNormal) < -0.25f ? -vertexNormal : vertexNormal;
     }
 

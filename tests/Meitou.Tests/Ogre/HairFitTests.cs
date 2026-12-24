@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -835,6 +836,250 @@ public class HairFitTests
             $"upper-back hair inside multi-bone hood should inherit Head weight, got {WeightOf(assigns, 0, headBone)}");
         Assert.True(WeightOf(assigns, 1, neckBone) > 0.45f && WeightOf(assigns, 1, spineBone) > 0.25f,
             $"lower-nape hair inside multi-bone coif should inherit Neck/Spine2 blend, got neck={WeightOf(assigns, 1, neckBone)} spine={WeightOf(assigns, 1, spineBone)}");
+    }
+
+    [Fact]
+    public async Task HeadgearSdfBuilder_does_not_deadlock_on_two_thread_non_inlining_scheduler()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var hat = BuildSphereShell(center, radius: 1.35f, latSteps: 8, lonSteps: 16, minLat: 0.20f, maxLat: MathF.PI * 0.5f);
+
+        var ct = TestContext.Current.CancellationToken;
+        using var scheduler = new NonInliningScheduler(2);
+        var tasks = new Task<HeadgearSdf?>[6];
+        for (int i = 0; i < tasks.Length; i++)
+            tasks[i] = Task.Factory.StartNew(() => HeadgearSdfBuilder.Build(hat, StandardHead), ct, TaskCreationOptions.None, scheduler);
+
+        var results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        Assert.All(results, sdf =>
+        {
+            Assert.NotNull(sdf);
+            Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+            Assert.True(sdf.HasGrid);
+        });
+    }
+
+    [Fact]
+    public void CharacterAppearance_WithCostume_preserves_and_restores_HiddenHair()
+    {
+        var db = BuildMinimalDatabase(hatHidesHair: true, out var characterId);
+        var bare = CharacterAppearance.Build(db, ".", characterId, new CharacterOptions { Naked = true });
+        Assert.NotNull(bare.Hair);
+        Assert.Null(bare.HiddenHair);
+
+        var costumeHide = MakeCostumeHat("costume_hide_hat", hideHair: true);
+        var dressedFromBare = bare.WithCostume([costumeHide], null);
+        Assert.Null(dressedFromBare.Hair);
+        Assert.Same(bare.Hair, dressedFromBare.HiddenHair);
+        Assert.NotNull(dressedFromBare.HiddenHairPart);
+        Assert.Equal("hair_test.mesh", dressedFromBare.HiddenHairPart.Mesh);
+        Assert.True(HairFit.IsCandidate(dressedFromBare));
+
+        var alreadyHatted = CharacterAppearance.Build(db, ".", characterId);
+        var dressedFromHat = alreadyHatted.WithCostume([costumeHide], null);
+        Assert.Null(dressedFromHat.Hair);
+        Assert.Same(alreadyHatted.HiddenHair, dressedFromHat.HiddenHair);
+        Assert.Same(alreadyHatted.HiddenHairPart, dressedFromHat.HiddenHairPart);
+
+        var costumeOpen = MakeCostumeHat("costume_open_hat", hideHair: false);
+        var restored = dressedFromHat.WithCostume([costumeOpen], null);
+        Assert.Same(alreadyHatted.HiddenHair, restored.Hair);
+        Assert.Null(restored.HiddenHair);
+        Assert.Null(restored.HiddenHairPart);
+        Assert.Contains(restored.Parts, p => p.Slot == AttachSlot.Hair && p.Mesh == "hair_test.mesh");
+    }
+
+    [Fact]
+    public void HairFit_caches_are_bounded_and_cleared_without_dropping_spec_morphs()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "MeitouHairFitCache_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        bool prev = HairFit.Enabled;
+        try
+        {
+            HairFit.Enabled = true;
+            HairFit.ClearCaches();
+            Assert.Equal(0, HairFit.CachedSdfCount);
+            Assert.Equal(0, HairFit.CachedHeadCount);
+
+            var center = HeadOrigin + StandardHead.SkullCenter;
+            string hatFile = Path.Combine(tempRoot, "cache_hat.mesh");
+            string bodyFile = Path.Combine(tempRoot, "cache_body.mesh");
+            var cone = BuildConicalHat(center, apexY: 1.90f, brimY: -0.20f, brimRadius: 2.80f, rings: 5, segments: 14);
+            var body = BuildSphereShell(center, radius: 0.90f, latSteps: 6, lonSteps: 10, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f);
+            File.WriteAllBytes(hatFile, SerializeSimpleOgreMesh(cone));
+            File.WriteAllBytes(bodyFile, SerializeSimpleOgreMesh(body));
+
+            var db = BuildMinimalDatabase(hatHidesHair: true, out var characterId);
+            var skel = new OgreSkeleton();
+            skel.Bones.Add(new OgreBone { Handle = 0, Name = "Bip01 Head", Position = HeadOrigin, Orientation = Quaternion.Identity, Scale = Vector3.One });
+            var rig = new SkeletonRig(skel);
+
+            HairFit.Spec? firstSpec = null;
+            for (int step = 1; step <= HairFit.MaxCachedMorphedHeads + 12; step++)
+            {
+                var look = CharacterAppearance.Build(db, tempRoot, characterId);
+                look.PoseWeights["bone_wide_jaw"] = step * 0.05f;
+                var decision = HairFit.Resolve(look, rig, bodyFile, name => name == "straw_hat.mesh" ? hatFile : null);
+                Assert.NotNull(decision.Fit);
+                Assert.NotNull(decision.Fit.HeadMorphs);
+                firstSpec ??= decision.Fit;
+
+                var stripped = decision.Fit.WithoutMorphs();
+                Assert.Null(stripped.HeadMorphs);
+                Assert.Equal(decision.Fit, stripped);
+                Assert.Equal(decision.Fit.GetHashCode(), stripped.GetHashCode());
+
+                Assert.True(HairFit.TryHeadFrame(rig, out var origin, out ulong bones));
+                Assert.True(HairFit.TryPeekDecision(look, origin, bones, bodyFile, name => name == "straw_hat.mesh" ? hatFile : null, out var peeked));
+                Assert.Equal(decision.Fit, peeked.Fit);
+                Assert.Null(peeked.Fit!.HeadMorphs);
+
+                var hair = BuildSkinnedMesh([center + new Vector3(0f, 2.1f, 0f), center + new Vector3(-0.2f, 1.9f, 0f), center + new Vector3(0.2f, 1.9f, 0f)],
+                    [Vector3.UnitY, Vector3.UnitY, Vector3.UnitY], [Vector2.Zero, Vector2.UnitX, Vector2.UnitY], [0, 1, 2], boneIndex: 0);
+                _ = HairFit.Apply(hair, decision.Fit);
+                Assert.True(HairFit.CachedMorphedHeadCount <= HairFit.MaxCachedMorphedHeads,
+                    $"MorphedHeads cache exceeded bound: {HairFit.CachedMorphedHeadCount} > {HairFit.MaxCachedMorphedHeads}");
+            }
+
+            HairFit.ClearMorphedHeads();
+            Assert.Equal(0, HairFit.CachedMorphedHeadCount);
+            Assert.Equal(1, HairFit.CachedHeadCount);
+
+            HairFit.ClearCaches();
+            Assert.Equal(0, HairFit.CachedSdfCount);
+            Assert.Equal(0, HairFit.CachedHeadCount);
+
+            // An already-resolved Spec retains its quantized morphs and still applies cleanly after cache eviction.
+            var postClearHair = BuildSkinnedMesh([center + new Vector3(0f, 2.1f, 0f), center + new Vector3(-0.2f, 1.9f, 0f), center + new Vector3(0.2f, 1.9f, 0f)],
+                [Vector3.UnitY, Vector3.UnitY, Vector3.UnitY], [Vector2.Zero, Vector2.UnitX, Vector2.UnitY], [0, 1, 2], boneIndex: 0);
+            var afterClear = HairFit.Apply(postClearHair, firstSpec!);
+            Assert.True(afterClear.MovedVertices >= 3);
+        }
+        finally
+        {
+            HairFit.ClearCaches();
+            HairFit.Enabled = prev;
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HairDeformer_handles_out_of_bounds_indices_and_NaN_normals()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 8, lonSteps: 14, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == 5);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5, skullCenterHint: bounds.SkullCenter);
+        var hat = BuildSphereShell(center, radius: 1.25f, latSteps: 8, lonSteps: 16, minLat: 0.15f, maxLat: MathF.PI * 0.5f);
+        var sdf = HeadgearSdfBuilder.Build(hat, bounds)!;
+
+        var positions = new[]
+        {
+            center + new Vector3(0f, 1.80f, 0f),
+            center + new Vector3(-0.20f, 1.65f, 0f),
+            center + new Vector3(0.20f, 1.65f, 0f),
+        };
+        var normals = new[]
+        {
+            new Vector3(float.NaN, 1f, 0f),
+            Vector3.UnitY,
+            Vector3.UnitY,
+        };
+        // Includes an out-of-bounds triangle (0, 1, 999) alongside the valid triangle (0, 1, 2).
+        var hair = BuildSkinnedMesh(positions, normals, [Vector2.Zero, Vector2.UnitX, Vector2.UnitY], [0, 1, 2, 0, 1, 999], boneIndex: 7);
+
+        var result = HairDeformer.Deform(hair, sdf, bounds, surface);
+        Assert.True(result.MovedVertices >= 3);
+
+        var vd = hair.SubMeshes[0].VertexData!;
+        var outNormals = vd.ReadFloats(vd.Find(OgreVertexSemantic.Normal)!)!;
+        Assert.True(float.IsFinite(outNormals[3]) && float.IsFinite(outNormals[4]) && float.IsFinite(outNormals[5]));
+    }
+
+    [Fact]
+    public void HeadgearSdfBuilder_ignores_degenerate_triangles()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var hat = BuildSphereShell(center, radius: 1.35f, latSteps: 8, lonSteps: 16, minLat: 0.22f, maxLat: MathF.PI * 0.5f);
+        var sub = hat.SubMeshes[0];
+        var indices = new List<uint>(sub.Indices.Indices);
+        // Append zero-area / collinear triangles.
+        indices.AddRange([0, 0, 1, 1, 1, 1]);
+        sub.Indices = new OgreIndexBuffer(true, [.. indices]);
+
+        var sdf = HeadgearSdfBuilder.Build(hat, StandardHead);
+        Assert.NotNull(sdf);
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+        Assert.True(float.IsFinite(sdf.Sample(StandardHead.SkullCenter + new Vector3(0f, 1.6f, 0f))));
+        Assert.True(float.IsFinite(sdf.Sample(StandardHead.SkullCenter + new Vector3(0f, 0.5f, 0f))));
+    }
+
+    [Fact]
+    public void HeadSurface_FromBody_guards_truncated_normal_buffer()
+    {
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 6, lonSteps: 10, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: 5);
+        var vd = body.SubMeshes[0].VertexData!;
+        // Move normals to a separate truncated buffer (too short for VertexCount).
+        vd.Elements.RemoveAll(e => e.Semantic == OgreVertexSemantic.Normal);
+        vd.Elements.Add(new OgreVertexElement(1, OgreVertexElementType.Float3, OgreVertexSemantic.Normal, 0, 0));
+        vd.Buffers[1] = new OgreVertexBuffer(12, new byte[12]);
+
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == 5);
+        Assert.NotNull(surface);
+        Assert.True(surface.TriangleCount > 0);
+        var scratch = surface.CreateScratch();
+        int stamp = 0;
+        float depth = surface.SignedDepth(StandardHead.SkullCenter + new Vector3(0f, 0f, 1.2f), scratch, ref stamp, out _, out var normal);
+        Assert.True(float.IsFinite(depth));
+        Assert.True(normal.LengthSquared() > 0.5f);
+    }
+
+    static (GameRecord Item, GameRecord Material) MakeCostumeHat(string id, bool hideHair)
+    {
+        var item = new FcsRecord { StringId = id, Name = id, RecordType = FcsRecordType.Armour };
+        item.Ints["slot"] = (int)AttachSlot.Hat;
+        item.Bools["hide hair"] = hideHair;
+        item.Filenames["mesh"] = id + ".mesh";
+
+        var mat = new FcsRecord { StringId = id + "_mat", Name = id, RecordType = FcsRecordType.MaterialSpecsClothing };
+        return (GameRecord.Local(item, ""), GameRecord.Local(mat, ""));
+    }
+
+    sealed class NonInliningScheduler : TaskScheduler, IDisposable
+    {
+        readonly BlockingCollection<Task> _queue = [];
+        readonly Thread[] _threads;
+
+        public NonInliningScheduler(int threadCount)
+        {
+            _threads = new Thread[threadCount];
+            for (int i = 0; i < threadCount; i++)
+            {
+                _threads[i] = new Thread(() =>
+                {
+                    foreach (var task in _queue.GetConsumingEnumerable())
+                        TryExecuteTask(task);
+                })
+                { IsBackground = true, Name = $"test-no-inline-{i}" };
+                _threads[i].Start();
+            }
+        }
+
+        protected override void QueueTask(Task task) => _queue.Add(task);
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+        protected override IEnumerable<Task> GetScheduledTasks() => _queue.ToArray();
+        public override int MaximumConcurrencyLevel => _threads.Length;
+
+        public void Dispose()
+        {
+            _queue.CompleteAdding();
+            foreach (var t in _threads) t.Join(TimeSpan.FromSeconds(5));
+            _queue.Dispose();
+        }
     }
 
     static Vector3 SkinVertex(Vector3 bindPos, uint vertexIndex, List<OgreBoneAssignment> assigns, ushort boneA, Matrix4x4 matA, ushort boneB,

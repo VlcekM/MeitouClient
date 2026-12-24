@@ -367,7 +367,8 @@ internal sealed class TriangleGrid
         float vc = d1 * d4 - d3 * d2;
         if (vc <= 0f && d1 >= 0f && d3 <= 0f)
         {
-            float v = d1 / (d1 - d3);
+            float edgeDenom = d1 - d3;
+            float v = edgeDenom > 0f ? d1 / edgeDenom : 0f;
             closest = a + ab * v;
             bary = new Vector3(1f - v, v, 0f);
             return Vector3.DistanceSquared(p, closest);
@@ -386,7 +387,8 @@ internal sealed class TriangleGrid
         float vb = d5 * d2 - d1 * d6;
         if (vb <= 0f && d2 >= 0f && d6 <= 0f)
         {
-            float w = d2 / (d2 - d6);
+            float edgeDenom = d2 - d6;
+            float w = edgeDenom > 0f ? d2 / edgeDenom : 0f;
             closest = a + ac * w;
             bary = new Vector3(1f - w, 0f, w);
             return Vector3.DistanceSquared(p, closest);
@@ -395,13 +397,23 @@ internal sealed class TriangleGrid
         float va = d3 * d6 - d5 * d4;
         if (va <= 0f && (d4 - d3) >= 0f && (d5 - d6) >= 0f)
         {
-            float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+            float d43 = d4 - d3;
+            float edgeDenom = d43 + (d5 - d6);
+            float w = edgeDenom > 0f ? d43 / edgeDenom : 0f;
             closest = b + (c - b) * w;
             bary = new Vector3(0f, 1f - w, w);
             return Vector3.DistanceSquared(p, closest);
         }
 
-        float denom = 1f / (va + vb + vc);
+        float areaSum = va + vb + vc;
+        if (!(areaSum > 0f))
+        {
+            closest = a;
+            bary = new Vector3(1f, 0f, 0f);
+            return Vector3.DistanceSquared(p, a);
+        }
+
+        float denom = 1f / areaSum;
         float vn = vb * denom;
         float wn = vc * denom;
         closest = a + ab * vn + ac * wn;
