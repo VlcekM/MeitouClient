@@ -12047,3 +12047,183 @@ msgstr "Schnee und Bewölkung einschalten"
 
 msgid "Disable all"
 msgstr "Alles ausschalten"
+
+msgid "Joined channel [{1}]."
+msgstr "Kanal [{1}] beigetreten."
+
+msgid "Created channel [{1}]."
+msgstr "Kanal [{1}] erstellt."
+
+msgid "Left channel [{1}]."
+msgstr "Kanal [{1}] verlassen."
+
+msgid "Channel [{1}] was deleted."
+msgstr "Kanal [{1}] wurde gelöscht."
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} hat dich in den Kanal [{2}] eingeladen. Gib /join \"{2}\" ein, um beizutreten."
+
+msgid "Invited {1} to [{2}]."
+msgstr "{1} in [{2}] eingeladen."
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "Du wurdest von {2} aus dem Kanal [{1}] geworfen."
+
+msgid "Kicked {1} from [{2}]."
+msgstr "{1} aus [{2}] geworfen."
+
+msgid "Updated settings for channel [{1}]."
+msgstr "Einstellungen für Kanal [{1}] aktualisiert."
+
+msgid "Channel [{1}] does not exist."
+msgstr "Kanal [{1}] existiert nicht."
+
+msgid "Channel [{1}] already exists."
+msgstr "Kanal [{1}] existiert bereits."
+
+msgid "Invalid channel name: {1}."
+msgstr "Ungültiger Kanalname: {1}."
+
+msgid "Wrong password for channel [{1}]."
+msgstr "Falsches Passwort für Kanal [{1}]."
+
+msgid "Channel [{1}] is invite-only."
+msgstr "Kanal [{1}] ist nur auf Einladung."
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "Du wurdest aus [{1}] geworfen und brauchst eine neue Einladung."
+
+msgid "You cannot leave channel [{1}]."
+msgstr "Du kannst Kanal [{1}] nicht verlassen."
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "Du hast keine Berechtigung, [{1}] zu verwalten."
+
+msgid "Player-created channels are disabled on this server."
+msgstr "Von Spielern erstellte Kanäle sind auf diesem Server deaktiviert."
+
+msgid "Channel limit reached."
+msgstr "Kanallimit erreicht."
+
+msgid "Player '{1}' is not online."
+msgstr "Spieler '{1}' ist nicht online."
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "Du kannst {1} nicht aus [{2}] werfen."
+
+msgid "You are not in channel [{1}]."
+msgstr "Du bist nicht im Kanal [{1}]."
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "Das Verlassen des globalen Chats ist auf diesem Server deaktiviert."
+
+msgid "The server could not save channel changes."
+msgstr "Der Server konnte die Kanaländerungen nicht speichern."
+
+msgid "You are already in channel [{1}]."
+msgstr "Du bist bereits im Kanal [{1}]."
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} ist bereits im Kanal [{2}]."
+
+msgid "That channel password is too long."
+msgstr "Dieses Kanalpasswort ist zu lang."
+
+msgid "Channel action failed."
+msgstr "Kanalaktion fehlgeschlagen."
+
+msgid "default"
+msgstr "Standard"
+
+msgid "invite"
+msgstr "Einladung"
+
+msgid "password"
+msgstr "Passwort"
+
+msgid "Usage: /join name [password]"
+msgstr "Verwendung: /join name [passwort]"
+
+msgid "Usage: /leave name"
+msgstr "Verwendung: /leave name"
+
+msgid "Usage: /delete name"
+msgstr "Verwendung: /delete name"
+
+msgid "Usage: /invite name player"
+msgstr "Verwendung: /invite name spieler"
+
+msgid "Usage: /kick name player"
+msgstr "Verwendung: /kick name spieler"
+
+msgid "Usage: /password name [password]"
+msgstr "Verwendung: /password name [passwort]"
+
+msgid "Global (joined)"
+msgstr "Global (beigetreten)"
+
+msgid "Global (hidden)"
+msgstr "Global (ausgeblendet)"
+
+msgid "No custom channels are available."
+msgstr "Keine benutzerdefinierten Kanäle verfügbar."
+
+msgid "joined"
+msgstr "beigetreten"
+
+msgid "not joined"
+msgstr "nicht beigetreten"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}, {3} online)"
+
+msgid "Usage: /create name [password]"
+msgstr "Verwendung: /create name [passwort]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "Verwendung: /channel <invite|default|optout> name <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels öffnet die Kanalliste; /channels list gibt die Kanäle im Chat aus."
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join name [passwort] tritt einem Kanal bei (oder erstellt ihn); /leave name verlässt oder blendet ihn aus."
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create name [passwort] erstellt einen eigenen Kanal; /delete name löscht einen, den du verwaltest."
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite name spieler und /kick name spieler verwalten Kanalmitglieder."
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password name [passwort] setzt oder löscht ein Kanalpasswort."
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite name on|off schaltet den Einladungsmodus um."
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default name on|off und /channel optout name on|off richten Admin-Kanäle ein."
+
+msgid "You are not in that channel."
+msgstr "Du bist nicht in diesem Kanal."
+
+msgid "Channels"
+msgstr "Kanäle"
+
+msgid "Prev"
+msgstr "Zurück"
+
+msgid "Required"
+msgstr "Pflicht"
+
+msgid "Player-created chat channels"
+msgstr "Spieler-Chatkanäle"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "Erlaubt Spielern ohne Adminrechte, eigene Chatkanäle zu erstellen, einzuladen, rauszuwerfen, mit Passwort zu schützen und zu löschen."
+
+msgid "Allow leaving Global chat"
+msgstr "Verlassen des globalen Chats erlauben"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "Erlaubt Spielern, den globalen Chat auszublenden; Server-Ankündigungen erreichen weiterhin alle."

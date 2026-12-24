@@ -32,6 +32,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ConnectMultiplayer(ui);
         ConnectInfoPanel(ui);
         ConnectVoice(ui);
+        ConnectChatChannels(ui);
         ui.ChristmasNotice = new ChristmasNotice(host.Config);
         ui.InventoryWindows.SplitStacks = host.Config.SplitStacks;
 
@@ -167,6 +168,46 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         host.Config.VoiceChatEnabled = enabled;
         host.Config.Save();
+    }
+
+    /// <summary>
+    /// Connects remembered per-server chat channel opt-outs to <c>meitou.user.json</c>.
+    /// </summary>
+    void ConnectChatChannels(PlayerInterface ui)
+    {
+        ui.Chat.RememberedOptOuts = remote =>
+        {
+            if (host.Config.Multiplayer is not { } mp) return [];
+
+            string key = remote.Trim().ToLowerInvariant();
+            foreach (var (k, list) in mp.ChannelOptOuts)
+            {
+                if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase) && list is not null) return list;
+            }
+
+            return [];
+        };
+        ui.Chat.SetRememberedOptOut = (remote, channel, optedOut) =>
+        {
+            if (host.Config.Multiplayer is not { } mp) return;
+
+            string key = remote.Trim().ToLowerInvariant();
+            var map = mp.ChannelOptOuts;
+            string? existingKey = map.Keys.FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+            List<string>? list = existingKey is not null ? map[existingKey] : null;
+            if (list is null)
+            {
+                if (!optedOut) return;
+                list = [];
+                map[existingKey ?? key] = list;
+            }
+
+            list.RemoveAll(n => n.Equals(channel, StringComparison.OrdinalIgnoreCase));
+            if (optedOut) list.Add(channel);
+            else if (list.Count == 0) map.Remove(existingKey ?? key);
+
+            host.Config.Save();
+        };
     }
 
     /// <summary>

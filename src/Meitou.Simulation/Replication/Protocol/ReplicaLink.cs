@@ -195,6 +195,16 @@ public sealed class ReplicaLink : IDisposable
     public event Action<ChatRefusal>? ChatRefused;
 
     /// <summary>
+    /// Raised on the pumping thread when the server sends the updated custom chat channel roster.
+    /// </summary>
+    public event Action<ChatChannelRoster>? ChatChannelsReceived;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server sends a custom chat channel notice.
+    /// </summary>
+    public event Action<ChatChannelNotice>? ChatChannelNoticeReceived;
+
+    /// <summary>
     /// Raised on the pumping thread for each proximity voice frame relayed by the server (docs/replication.md "Proximity voice chat").
     /// </summary>
     public event Action<VoicePacket>? VoiceReceived;
@@ -362,6 +372,12 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.ChatRefused:
                     ChatRefused?.Invoke((ChatRefusal)_reader.ReadByte());
+                    return false;
+                case ServerMessage.ChatChannels:
+                    ChatChannelsReceived?.Invoke(HubProtocol.ReadChatChannels(_reader));
+                    return false;
+                case ServerMessage.ChatChannelNotice:
+                    ChatChannelNoticeReceived?.Invoke(HubProtocol.ReadChatChannelNotice(_reader));
                     return false;
                 case ServerMessage.Motd:
                     Volatile.Write(ref _motd, _reader.ReadString());
@@ -532,12 +548,35 @@ public sealed class ReplicaLink : IDisposable
     /// Sends a chat message on <paramref name="channel"/>: the server finds who says it and who hears it (<see cref="ChatReceived"/>, or
     /// <see cref="ChatRefused"/>).
     /// </summary>
-    public bool SendChat(ChatChannel channel, string text)
+    public bool SendChat(ChatChannel channel, string text) => SendChat(channel, text, 0);
+
+    /// <summary>
+    /// Sends a chat message on <see cref="ChatChannel.Custom"/> channel <paramref name="channelId"/>.
+    /// </summary>
+    public bool SendCustomChat(ushort channelId, string text) => SendChat(ChatChannel.Custom, text, channelId);
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/>.
+    /// </summary>
+    bool SendChat(ChatChannel channel, string text, ushort customChannelId)
     {
         lock (_sendGate)
         {
             _writer.Reset();
-            HubProtocol.WriteChat(_writer, channel, text);
+            HubProtocol.WriteChat(_writer, channel, text, customChannelId);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Sends a custom chat channel action (<see cref="ClientMessage.ChatChannelAction"/>).
+    /// </summary>
+    public bool SendChatChannelAction(ChatChannelActionKind kind, string channel, string arg = "", byte flags = 0)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteChatChannelAction(_writer, kind, channel, arg, flags);
             return _connection.TrySend(_writer.Written);
         }
     }

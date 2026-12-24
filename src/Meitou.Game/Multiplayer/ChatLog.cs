@@ -68,6 +68,21 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// Whether one of <see cref="Mentions"/> names this player in another's line (it pings).
     /// </summary>
     public bool NamesMe => Mentions.Any(static m => m.Own);
+
+    /// <summary>
+    /// The server-assigned id of a <see cref="ChatChannel.Custom"/> entry's channel (0 for built-in channels).
+    /// </summary>
+    public ushort CustomChannelId { get; init; }
+
+    /// <summary>
+    /// The display name of a <see cref="ChatChannel.Custom"/> entry's channel (empty for built-in channels).
+    /// </summary>
+    public string CustomChannelName { get; init; } = "";
+
+    /// <summary>
+    /// Identifies the built-in or custom channel of this entry (null for notices).
+    /// </summary>
+    public ChatTopic? Topic => Channel is { } ch ? new ChatTopic(ch, CustomChannelId) : null;
 }
 
 /// <summary>
@@ -275,6 +290,17 @@ sealed class ChatLog(Action<string> announce)
     }
 
     /// <summary>
+    /// Removes active overhead speech bubbles belonging to <paramref name="topic"/> (server announcements are kept).
+    /// </summary>
+    public void PruneTopic(ChatTopic topic) => _speech.RemoveAll(item => !item.Entry.IsServer && item.Entry.Topic == topic);
+
+    /// <summary>
+    /// Removes active overhead speech bubbles whose topic is no longer visible according to <paramref name="isVisible"/> (server announcements stay).
+    /// </summary>
+    public void PruneUnjoined(Func<ChatTopic, bool> isVisible) =>
+        _speech.RemoveAll(item => !item.Entry.IsServer && item.Entry.Topic is { } topic && !isVisible(topic));
+
+    /// <summary>
     /// The name a channel is shown by.
     /// </summary>
     public static string ChannelName(ChatChannel channel) => channel switch
@@ -282,6 +308,7 @@ sealed class ChatLog(Action<string> announce)
         ChatChannel.Local => Loc.Tr("Local"),
         ChatChannel.Faction => Loc.Tr("Faction"),
         ChatChannel.Coalition => Loc.Tr("Coalition"),
+        ChatChannel.Custom => Loc.Tr("Custom"),
         _ => Loc.Tr("Global"),
     };
 
@@ -295,13 +322,31 @@ sealed class ChatLog(Action<string> announce)
     /// non-presence system notices (refusals and local command responses).
     /// </summary>
     public static bool MatchesChannel(ChatEntry entry, ChatChannel? channel) =>
-        channel is null || entry.Channel == channel || (entry.IsNotice && !entry.IsPresence);
+        MatchesTopic(entry, channel is { } ch ? new ChatTopic(ch) : null, null);
+
+    /// <summary>
+    /// Whether <paramref name="entry"/> belongs in <paramref name="view"/> (null: All, filtering out opted-out topics when <paramref name="inAll"/>
+    /// is supplied; server announcements and notices always show in All).
+    /// </summary>
+    public static bool MatchesTopic(ChatEntry entry, ChatTopic? view, Func<ChatTopic, bool>? inAll)
+    {
+        if (view is null)
+            return entry.IsNotice || entry.IsServer || entry.Topic is not { } topic || inAll is null || inAll(topic);
+
+        return entry.Topic == view || (entry.IsNotice && !entry.IsPresence);
+    }
 
     /// <summary>
     /// The lines shown by the <paramref name="channel"/> view, oldest first (all lines for null).
     /// </summary>
     public IReadOnlyList<ChatEntry> LinesFor(ChatChannel? channel) =>
-        channel is null ? _lines : [.. _lines.Where(e => MatchesChannel(e, channel))];
+        LinesFor(channel is { } ch ? new ChatTopic(ch) : null, null);
+
+    /// <summary>
+    /// The lines shown by <paramref name="view"/>, oldest first, filtering opted-out channels out of All using <paramref name="inAll"/>.
+    /// </summary>
+    public IReadOnlyList<ChatEntry> LinesFor(ChatTopic? view, Func<ChatTopic, bool>? inAll = null) =>
+        view is null && inAll is null ? _lines : [.. _lines.Where(e => MatchesTopic(e, view, inAll))];
 
     /// <summary>
     /// Forgets the lines, the ignores, the players seen and the tip told when the server is another than <paramref name="remote"/>'s.
@@ -353,6 +398,8 @@ sealed class ChatLog(Action<string> announce)
             IsServer = server,
             IsShout = shout,
             Mentions = mentions,
+            CustomChannelId = line.CustomChannelId,
+            CustomChannelName = line.CustomChannelName,
         };
         Add(entry);
         if (arrival.Epoch == _speechEpoch && server && line.IsAnnouncement) announce(text);
@@ -405,6 +452,7 @@ sealed class ChatLog(Action<string> announce)
         ChatRefusal.NoSpeaker => Loc.Tr("Select one of your characters to speak in Local chat."),
         ChatRefusal.TooFast => Loc.Tr("You are sending messages too fast."),
         ChatRefusal.NoCoalition => Loc.Tr("Join a coalition to speak in Coalition chat."),
+        ChatRefusal.NotInChannel => Loc.Tr("You are not in that channel."),
         _ => Loc.Tr("The message could not be sent."),
     };
 
@@ -433,12 +481,24 @@ sealed class ChatLog(Action<string> announce)
     public IReadOnlyList<ChatEntry> Recent(ChatChannel? channel = null) => [.. LinesFor(channel).TakeLast(ShownLines)];
 
     /// <summary>
+    /// The newest <see cref="ShownLines"/> lines matching <paramref name="view"/> (null: all active), the oldest first.
+    /// </summary>
+    public IReadOnlyList<ChatEntry> Recent(ChatTopic? view, Func<ChatTopic, bool>? inAll) =>
+        [.. LinesFor(view, inAll).TakeLast(ShownLines)];
+
+    /// <summary>
     /// <see cref="ShownLines"/> lines matching <paramref name="channel"/> (null: all) ending <paramref name="scroll"/> lines before the newest,
     /// the oldest first (the scrollback while typing).
     /// </summary>
-    public IReadOnlyList<ChatEntry> Page(int scroll, ChatChannel? channel = null)
+    public IReadOnlyList<ChatEntry> Page(int scroll, ChatChannel? channel = null) =>
+        Page(scroll, channel is { } ch ? new ChatTopic(ch) : null, null);
+
+    /// <summary>
+    /// <see cref="ShownLines"/> lines matching <paramref name="view"/> ending <paramref name="scroll"/> lines before the newest.
+    /// </summary>
+    public IReadOnlyList<ChatEntry> Page(int scroll, ChatTopic? view, Func<ChatTopic, bool>? inAll)
     {
-        var source = LinesFor(channel);
+        var source = LinesFor(view, inAll);
         int end = Math.Max(0, source.Count - scroll);
         int start = Math.Max(0, end - ShownLines);
         return [.. source.Skip(start).Take(end - start)];

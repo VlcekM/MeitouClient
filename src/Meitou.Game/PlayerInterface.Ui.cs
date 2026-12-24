@@ -1471,6 +1471,7 @@ sealed partial class PlayerInterface
         PointerPanel.AddPointerChance(controls);
         PointerPanel.AddPointerRefill(controls);
         ContextMenuWindow.AddContextMenu(controls);
+        if (!NativeMeitouHud) ChatPanel.AddPopup(controls);
         FeedbackPanel.AddFeedbackButton(controls);
         MemoryWarning.AddMemoryWarning(controls);
     }
@@ -1701,7 +1702,14 @@ sealed partial class PlayerInterface
     bool UiMouseDown(Vector2 p)
     {
         if (!UiVisible) return false;
+        if (!NativeMeitouHud && Chat.ChannelsPopupOpen && !ChatPanel.ContainsPopup(p)) Chat.ChannelsPopupOpen = false;
         var controls = ArrangeUi();
+        if (!NativeMeitouHud && Chat.ChannelsPopupOpen && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } chatPopup
+            && Multiplayer.FaithfulChatPanel.IsPopupInteractive(chatPopup.Name))
+        {
+            PressHudControl(chatPopup, p);
+            return true;
+        }
         if (PopupOverlayAt(controls, p) is { } popup)
         {
             PressHudControl(popup, p);
@@ -2220,6 +2228,7 @@ sealed partial class PlayerInterface
             return true;
         }
         if (key == Key.Escape && Build.CancelPlaceDrag()) return true;
+        if (key == Key.Escape && Chat.ClosePopup()) return true;
         if (key == Key.Escape && Build.Search.Escape()) return true;
         if (key == Key.Escape && LevelEditorPanel.LevelEscape()) return true;
         if (key == Key.Escape) return EscapeKey();

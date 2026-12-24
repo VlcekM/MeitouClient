@@ -1796,6 +1796,28 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   dot in its corner; Faithful: the caption gold and starred) until that tab or All is picked or the game leaves the server; the history window's tabs
   keep no mark. The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
+- **Custom chat channels and Global opt-out** (protocol 103): admins and (when `--player-chat-channels` / `playerChatChannels` is on) players
+  create persistent channels stored in `multiplayer/channels.json` (`ChatChannelsFile`, `HubChatChannels`). The file is loaded once at startup and
+  on RCON `channels reload`; message delivery never touches disk, and mutations write atomically (refusing to overwrite an unreadable file).
+  - **Access and flags**: `ChatChannel.Custom` (4) carries a server-assigned channel id (`VarUInt`) and display name (`String`). Channels support
+    public access, optional salted SHA-256 passwords, and invite-only access; admin-created channels may set `defaultJoined` (enrolling players
+    without listing every identity) and `allowOptOut: false`. Server admins always see every channel, bypass password/invite/kick checks, and can
+    invite, kick, change settings, or delete any channel; non-admins can never kick the host or an admin.
+  - **Global opt-out**: when `--global-chat-opt-out` (`globalChatOptOut`) is enabled, players may leave and rejoin Global chat; leaving excludes
+    regular player Global lines (`ChatRefusal.NotInChannel` on send) while server announcements (`Announce`, `server-say`, RCON `say`, `/announce`)
+    still reach every seated client.
+  - **Membership, bubbles and opt-outs**: custom messages carry `ChatLine.Speaker` and are sent only to seated members, matching the existing
+    Faction and Coalition speech bubble precedent (only members see overhead bubbles). Leaving or opting out of a channel removes its lines from
+    the `All` view (in both the chat panel and Overview chat history), prunes its active overhead bubbles, and remembers the opt-out per server in
+    `meitou.user.json` (`MultiplayerSettings.ChannelOptOuts`).
+  - **UI and commands**: both `MeitouChatPanel` and `FaithfulChatPanel` pack joined tabs cleanly with a `+` button (showing overflow count and
+    unread ping mark) that opens the popup list of public, joined, invited, and opt-outable channels (password-protected and invite-only channels
+    stay hidden from non-members and non-admins until invited or joined via slash command; owners still see channels they manage) with `Join`,
+    `Leave`, and `Hide` buttons. Custom speech bubbles use the channel's tab color. When `--player-chat-channels` is enabled, a non-admin running
+    `/join` on an unknown channel creates it as a personal channel. Slash
+    commands handle `/channels [list]`, `/join` (`/j`), `/leave` (`/part`, `/hide`, `/optout`), `/create` (`/ccreate`), `/delete` (`/cdelete`),
+    `/invite` (`/cinvite`), `/kick` (`/ckick`), `/password` (`/cpass`), and `/channel <invite|default|optout> <name> <on|off>`. RCON `channels`
+    supports listing (`--json`), `add`, `set`, `delete`, `allow-players`, `global-opt-out`, and `reload`.
 - **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
   every line kept, laid out as in the panel (`ChatRows`), under a search box (keeping lines whose sender or text holds the query, any case) and the same
   channel filter buttons (`All` by default), with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.

@@ -12051,3 +12051,183 @@ msgstr "Включить снег и облачность"
 
 msgid "Disable all"
 msgstr "Отключить всё"
+
+msgid "Joined channel [{1}]."
+msgstr "Вы вошли в канал [{1}]."
+
+msgid "Created channel [{1}]."
+msgstr "Канал [{1}] создан."
+
+msgid "Left channel [{1}]."
+msgstr "Вы покинули канал [{1}]."
+
+msgid "Channel [{1}] was deleted."
+msgstr "Канал [{1}] был удалён."
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} пригласил(а) вас в канал [{2}]. Введите /join \"{2}\", чтобы войти."
+
+msgid "Invited {1} to [{2}]."
+msgstr "Игрок {1} приглашён в [{2}]."
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "Вы были исключены из канала [{1}] игроком {2}."
+
+msgid "Kicked {1} from [{2}]."
+msgstr "Игрок {1} исключён из [{2}]."
+
+msgid "Updated settings for channel [{1}]."
+msgstr "Настройки канала [{1}] обновлены."
+
+msgid "Channel [{1}] does not exist."
+msgstr "Канал [{1}] не существует."
+
+msgid "Channel [{1}] already exists."
+msgstr "Канал [{1}] уже существует."
+
+msgid "Invalid channel name: {1}."
+msgstr "Недопустимое имя канала: {1}."
+
+msgid "Wrong password for channel [{1}]."
+msgstr "Неверный пароль для канала [{1}]."
+
+msgid "Channel [{1}] is invite-only."
+msgstr "Канал [{1}] доступен только по приглашению."
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "Вы исключены из [{1}] и для возврата нужно новое приглашение."
+
+msgid "You cannot leave channel [{1}]."
+msgstr "Вы не можете покинуть канал [{1}]."
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "У вас нет прав для управления [{1}]."
+
+msgid "Player-created channels are disabled on this server."
+msgstr "Каналы, создаваемые игроками, отключены на этом сервере."
+
+msgid "Channel limit reached."
+msgstr "Достигнут лимит каналов."
+
+msgid "Player '{1}' is not online."
+msgstr "Игрок '{1}' не в сети."
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "Вы не можете исключить {1} из [{2}]."
+
+msgid "You are not in channel [{1}]."
+msgstr "Вы не состоите в канале [{1}]."
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "Выход из глобального чата отключён на этом сервере."
+
+msgid "The server could not save channel changes."
+msgstr "Сервер не смог сохранить изменения канала."
+
+msgid "You are already in channel [{1}]."
+msgstr "Вы уже состоите в канале [{1}]."
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} уже состоит в канале [{2}]."
+
+msgid "That channel password is too long."
+msgstr "Пароль канала слишком длинный."
+
+msgid "Channel action failed."
+msgstr "Действие с каналом не удалось."
+
+msgid "default"
+msgstr "по умолчанию"
+
+msgid "invite"
+msgstr "приглашение"
+
+msgid "password"
+msgstr "пароль"
+
+msgid "Usage: /join name [password]"
+msgstr "Использование: /join имя [пароль]"
+
+msgid "Usage: /leave name"
+msgstr "Использование: /leave имя"
+
+msgid "Usage: /delete name"
+msgstr "Использование: /delete имя"
+
+msgid "Usage: /invite name player"
+msgstr "Использование: /invite имя игрок"
+
+msgid "Usage: /kick name player"
+msgstr "Использование: /kick имя игрок"
+
+msgid "Usage: /password name [password]"
+msgstr "Использование: /password имя [пароль]"
+
+msgid "Global (joined)"
+msgstr "Глобальный (в канале)"
+
+msgid "Global (hidden)"
+msgstr "Глобальный (скрыт)"
+
+msgid "No custom channels are available."
+msgstr "Пользовательские каналы отсутствуют."
+
+msgid "joined"
+msgstr "в канале"
+
+msgid "not joined"
+msgstr "не в канале"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}, в сети: {3})"
+
+msgid "Usage: /create name [password]"
+msgstr "Использование: /create имя [пароль]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "Использование: /channel <invite|default|optout> имя <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels открывает список каналов; /channels list выводит каналы в чат."
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join имя [пароль] входит в канал (или создаёт его); /leave имя выходит или скрывает его."
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create имя [пароль] создаёт пользовательский канал; /delete имя удаляет управляемый вами канал."
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite имя игрок и /kick имя игрок управляют участниками канала."
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password имя [пароль] задаёт или снимает пароль канала."
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite имя on|off переключает вход только по приглашению."
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default имя on|off и /channel optout имя on|off настраивают каналы администратора."
+
+msgid "You are not in that channel."
+msgstr "Вы не состоите в этом канале."
+
+msgid "Channels"
+msgstr "Каналы"
+
+msgid "Prev"
+msgstr "Назад"
+
+msgid "Required"
+msgstr "Обяз."
+
+msgid "Player-created chat channels"
+msgstr "Пользовательские каналы чата"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "Разрешает игрокам без прав администратора создавать, приглашать, исключать, защищать паролем и удалять свои каналы."
+
+msgid "Allow leaving Global chat"
+msgstr "Разрешить выход из глобального чата"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "Разрешает игрокам скрыть глобальный чат; объявления сервера по-прежнему получают все."

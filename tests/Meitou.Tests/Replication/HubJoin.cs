@@ -44,6 +44,21 @@ static class HubJoin
         /// The chat lines delivered, in order.
         /// </summary>
         public List<ChatLine> Chats { get; } = [];
+
+        /// <summary>
+        /// The chat refusals delivered, in order.
+        /// </summary>
+        public List<ChatRefusal> ChatRefusals { get; } = [];
+
+        /// <summary>
+        /// The latest custom chat channel roster received.
+        /// </summary>
+        public ChatChannelRoster? ChannelRoster { get; set; }
+
+        /// <summary>
+        /// The custom chat channel notices delivered, in order.
+        /// </summary>
+        public List<ChatChannelNotice> ChannelNotices { get; } = [];
     }
 
     /// <summary>
@@ -93,10 +108,20 @@ static class HubJoin
     /// <summary>
     /// Sends a chat message on <paramref name="channel"/> with <paramref name="text"/>.
     /// </summary>
-    internal static void SendChat(IConnection connection, ChatChannel channel, string text)
+    internal static void SendChat(IConnection connection, ChatChannel channel, string text, ushort customChannelId = 0)
     {
         using var writer = new WireWriter();
-        HubProtocol.WriteChat(writer, channel, text);
+        HubProtocol.WriteChat(writer, channel, text, customChannelId);
+        Assert.True(connection.TrySend(writer.Written));
+    }
+
+    /// <summary>
+    /// Sends a custom chat channel action (<see cref="ClientMessage.ChatChannelAction"/>).
+    /// </summary>
+    internal static void SendChannelAction(IConnection connection, ChatChannelActionKind kind, string channel, string arg = "", byte flags = 0)
+    {
+        using var writer = new WireWriter();
+        HubProtocol.WriteChatChannelAction(writer, kind, channel, arg, flags);
         Assert.True(connection.TrySend(writer.Written));
     }
 
@@ -145,6 +170,15 @@ static class HubJoin
                 break;
             case ServerMessage.Chat:
                 answers.Chats.Add(HubProtocol.ReadChatLine(reader));
+                break;
+            case ServerMessage.ChatRefused:
+                answers.ChatRefusals.Add((ChatRefusal)reader.ReadByte());
+                break;
+            case ServerMessage.ChatChannels:
+                answers.ChannelRoster = HubProtocol.ReadChatChannels(reader);
+                break;
+            case ServerMessage.ChatChannelNotice:
+                answers.ChannelNotices.Add(HubProtocol.ReadChatChannelNotice(reader));
                 break;
         }
     }
