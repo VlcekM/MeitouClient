@@ -1496,11 +1496,13 @@ public sealed class CharacterCold
     }
 
     /// <summary>
-    /// The OR of <paramref name="layers"/>, leaving out the layers of mods that have faulted in <paramref name="faults"/>.
+    /// The OR of <paramref name="layers"/>, leaving out the layers of mods that have faulted in <paramref name="faults"/> (no owner is looked up
+    /// while none has).
     /// </summary>
     static BodyRegions Together(BodyRegions[]? layers, ModSystemFaults? faults)
     {
         if (layers is null) return BodyRegions.None;
+        if (faults is { Count: 0 }) faults = null;
 
         var regions = BodyRegions.None;
         for (int layer = 0; layer < layers.Length; layer++)

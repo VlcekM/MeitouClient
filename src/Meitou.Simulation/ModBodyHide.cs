@@ -19,6 +19,12 @@ public sealed class ModBodyHide
     static readonly List<ModBodyHide> TakenLayers = [];
 
     /// <summary>
+    /// The owning mod of each taken layer, by <see cref="Order"/>: a copy made again whenever a layer is taken, so <see cref="ModAt"/> reads it
+    /// without a lock on the publish path.
+    /// </summary>
+    static volatile string[] s_mods = [];
+
+    /// <summary>
     /// Makes a layer for the mod <paramref name="mod"/>, used once the registry has taken it (<see cref="Take"/>).
     /// </summary>
     internal ModBodyHide(string mod) => Mod = mod;
@@ -44,18 +50,17 @@ public sealed class ModBodyHide
 
             Order = TakenLayers.Count;
             TakenLayers.Add(this);
+            s_mods = [.. TakenLayers.Select(l => l.Mod)];
         }
     }
 
     /// <summary>
-    /// The mod owning the layer at <paramref name="order"/>; empty for an unknown place.
+    /// The mod owning the layer at <paramref name="order"/>; empty for an unknown place. Takes no lock (<see cref="s_mods"/>).
     /// </summary>
     internal static string ModAt(int order)
     {
-        lock (TakenLayers)
-        {
-            return (uint)order < (uint)TakenLayers.Count ? TakenLayers[order].Mod : "";
-        }
+        var mods = s_mods;
+        return (uint)order < (uint)mods.Length ? mods[order] : "";
     }
 
     #endregion
