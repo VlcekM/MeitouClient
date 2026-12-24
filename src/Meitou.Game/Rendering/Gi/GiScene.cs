@@ -297,6 +297,17 @@ internal sealed unsafe class GiScene : IDisposable
     bool _split;
 
     /// <summary>
+    /// The GI diagnostics' GPU span of the update step running (from its first recorded command to the next step's, the top level's or the
+    /// list's close) and its column.
+    /// </summary>
+    GiDiagnostics.GpuSpan _stepSpan;
+
+    /// <summary>
+    /// See <see cref="_stepSpan"/>.
+    /// </summary>
+    GiDiag _stepColumn;
+
+    /// <summary>
     /// The foliage the block is rebuilt from, nearest first (reused between rebuilds).
     /// </summary>
     readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
@@ -685,7 +696,9 @@ internal sealed unsafe class GiScene : IDisposable
         // behaviour).
         bool lazy = ReuseTop && LazyScene, commit = true;
         if (lazy) commit = EnterCell(eye);
+        var origin = Origin;
         MoveOrigin(eye, commit);
+        NoteCell(commit, Origin != origin);
         var slot = _slots[_ctx.Frame.Slot];
 
         // The top level and what it was built over: the first slot's for all of them, or each slot's own.
@@ -699,30 +712,12 @@ internal sealed unsafe class GiScene : IDisposable
         _split = StageClock.OnClose is not null;
         if (_split) Open();
 
-        BeginStep("gi scene, compact");
-        CompactMeshes();
-        BeginStep("gi scene, terrain");
-        AddTerrain(eye, heights, commit);
-        GroundHash = HashGround();
-        BeginStep("gi scene, objects");
-        AddNearObjects(eye, objects, lamps, lazy);
-        if (SkipWorld) foliage = null;
-        BeginStep("gi scene, foliage");
-        if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
-        else SunChanges.ClearFoliage();
-        BeginStep("gi scene, far objects");
-        if (objects is not null) AddFarObjects(objects, lamps);
-        SunChanges.Finish();
-        BeginStep("gi scene, blas queries");
-        _compaction.Flush(Open);
-        if (LampShadows) UpdateCasters();
-        BeginStep("gi scene, grass");
-        UpdateGrass(eye, foliage);
-        BeginStep("gi scene, characters");
-        UpdateCharacters(eye, characters);
+        long lap = GiDiagnostics.Now();
+        AddScene(eye, heights, objects, foliage, lamps, characters, lazy, commit, ref lap);
         Evict();
         BuildTop(slot, topSlot, top);
         _scratch.TrimIdle();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuTop);
 
         GrowUpload(ref slot.Records, (ulong)(_records.Count * GeometryRecord.Size), "gi geometry records");
         CollectionsMarshal.AsSpan(_records).CopyTo(new Span<GeometryRecord>(slot.Records.Mapped, _records.Count));
@@ -730,7 +725,78 @@ internal sealed unsafe class GiScene : IDisposable
         Top = top;
         Records = new GpuBufferBinding(slot.Records.Handle, 0, (ulong)(Math.Max(_records.Count, 1) * GeometryRecord.Size));
         InstanceCount = _instances.Count;
+        NoteTotals();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuRecords);
         UpdateMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// The scene's instances and records, a step at a time (each a step of the native list, <see cref="BeginStep"/>, and a lap of the GI
+    /// diagnostics from <paramref name="lap"/>): the compacted copies, the terrain, the near objects, the foliage block, the far objects, the
+    /// compacted-size queries and the casters' cells, the grass and the characters.
+    /// </summary>
+    void AddScene(Vector3 eye, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage, WorldLamps? lamps,
+        Characters.CharacterRenderer? characters, bool lazy, bool commit, ref long lap)
+    {
+        BeginStep("gi scene, compact");
+        CompactMeshes();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuCompact);
+        BeginStep("gi scene, terrain");
+        AddTerrain(eye, heights, commit);
+        GroundHash = HashGround();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuTerrain);
+        BeginStep("gi scene, objects");
+        AddNearObjects(eye, objects, lamps, lazy);
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuObjects);
+        if (SkipWorld) foliage = null;
+        BeginStep("gi scene, foliage");
+        if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
+        else SunChanges.ClearFoliage();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuFoliage);
+        BeginStep("gi scene, far objects");
+        if (objects is not null) AddFarObjects(objects, lamps);
+        SunChanges.Finish();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuFarObjects);
+        BeginStep("gi scene, blas queries");
+        _compaction.Flush(Open);
+        if (LampShadows) UpdateCasters();
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuBlasQueries);
+        BeginStep("gi scene, grass");
+        UpdateGrass(eye, foliage);
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuGrass);
+        BeginStep("gi scene, characters");
+        UpdateCharacters(eye, characters);
+        GiDiagnostics.Lap(ref lap, GiDiag.CpuCharacters);
+    }
+
+    /// <summary>
+    /// The GI diagnostics of the scene's step: the commit cell, whether it committed, and the origin and whether it moved.
+    /// </summary>
+    void NoteCell(bool commit, bool shifted)
+    {
+        if (!GiDiagnostics.Recording) return;
+
+        GiDiagnostics.Set(GiDiag.CellX, _epochCell.X);
+        GiDiagnostics.Set(GiDiag.CellY, _epochCell.Y);
+        GiDiagnostics.Set(GiDiag.CellZ, _epochCell.Z);
+        GiDiagnostics.Set(GiDiag.Commit, commit ? 1 : 0);
+        GiDiagnostics.Set(GiDiag.OriginShift, shifted ? 1 : 0);
+        GiDiagnostics.Set(GiDiag.OriginX, Origin.X);
+        GiDiagnostics.Set(GiDiag.OriginY, Origin.Y);
+        GiDiagnostics.Set(GiDiag.OriginZ, Origin.Z);
+    }
+
+    /// <summary>
+    /// The GI diagnostics of the update's totals: the structures held, the records, the foliage block's instances and the characters.
+    /// </summary>
+    void NoteTotals()
+    {
+        if (!GiDiagnostics.Recording) return;
+
+        GiDiagnostics.Set(GiDiag.MeshStructures, _meshes.Count);
+        GiDiagnostics.Set(GiDiag.SceneRecords, _records.Count);
+        GiDiagnostics.Set(GiDiag.FoliageInstances, FoliageInstances);
+        GiDiagnostics.Set(GiDiag.CharactersShown, CharactersShown);
     }
 
     /// <summary>
@@ -788,6 +854,7 @@ internal sealed unsafe class GiScene : IDisposable
         _seg = null;
         _nextStep = null;
         _markedStep = null;
+        _stepSpan = default;
     }
 
     /// <summary>
@@ -853,7 +920,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
-        if (FoliageStale(eye, foliage, lazy, commit)) RebuildFoliage(eye, foliage);
+        if (FoliageStaleReason(eye, foliage, lazy, commit) is { } stale) RebuildFoliage(eye, foliage, stale);
         foreach (var entry in _foliageEntries) entry.LastUsed = _frame;
         int firstRecord = _records.Count;
         int recCount = _foliageRecords.Count;
@@ -1188,13 +1255,17 @@ internal sealed unsafe class GiScene : IDisposable
             (equal, close) = CompareInstances(bytes, built.AsSpan(0, bytes.Length), TopRefitChanges);
         bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 }), same = equal && !moving;
         bool refitTop = close && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
+        NoteTop(topSlot, bytes, same, refitTop, close, moving);
         TopReused = same;
         if (same) return;
 
         var cmd = _seg ?? OpenForTop();
+        EndStepSpan();
 
         // The new bottom levels must be complete before the top level reads them.
+        var barrier = GiDiagnostics.Begin(_ctx, cmd);
         cmd.Barrier(AccelerationStructure.BuildToTrace);
+        GiDiagnostics.End(_ctx, barrier, GiDiag.GpuTopBarrier, cmd);
         if (_split)
         {
             cmd.EndLabel();
@@ -1210,11 +1281,55 @@ internal sealed unsafe class GiScene : IDisposable
         bytes.CopyTo(new Span<byte>(slot.Instances.Mapped, bytes.Length));
         var info = new BufferDeviceAddressInfo { SType = StructureType.BufferDeviceAddressInfo, Buffer = slot.Instances.Buffer };
         ulong address = _device.Vk.GetBufferDeviceAddress(_device.Device, in info);
+        var build = GiDiagnostics.Begin(_ctx, cmd);
         top.RebuildTop(cmd, address, (uint)_instances.Count, TopFastTrace, updatable: moving, refit: refitTop);
+        GiDiagnostics.End(_ctx, build, GiDiag.GpuTopBuild, cmd);
         topSlot.Refits = refitTop ? topSlot.Refits + 1 : 0;
         topSlot.BuiltUpdatable = moving;
         if (!equal) RememberTop(topSlot, bytes);
     }
+
+    /// <summary>
+    /// The GI diagnostics of the top level, before it is built: its instances and refits, those that differ from its last build, what it does
+    /// (<paramref name="same"/>: reused, <paramref name="refit"/>: refitted, else built) and why it is built.
+    /// </summary>
+    void NoteTop(FrameSlot topSlot, ReadOnlySpan<byte> bytes, bool same, bool refit, bool close, bool moving)
+    {
+        if (!GiDiagnostics.Recording) return;
+
+        GiDiagnostics.Set(GiDiag.TopInstances, _instances.Count);
+        GiDiagnostics.Set(GiDiag.TopRefits, topSlot.Refits);
+        if (topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
+            GiDiagnostics.Set(GiDiag.TopChanged, CountChanged(bytes, built.AsSpan(0, bytes.Length)));
+
+        GiDiagnostics.Note(GiDiagText.TopMode, same ? "reuse" : refit ? "refit" : "rebuild");
+        if (!same && !refit) GiDiagnostics.Note(GiDiagText.TopReason, TopReason(topSlot, bytes.Length, close, moving));
+    }
+
+    /// <summary>
+    /// How many instances of <paramref name="now"/> differ from <paramref name="was"/> (the same length).
+    /// </summary>
+    static int CountChanged(ReadOnlySpan<byte> now, ReadOnlySpan<byte> was)
+    {
+        int changed = 0;
+        for (int at = 0; at < now.Length; at += InstanceRecord.Size)
+            if (!now.Slice(at, InstanceRecord.Size).SequenceEqual(was.Slice(at, InstanceRecord.Size))) changed++;
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Why the top level is built rather than reused or refitted, as <see cref="BuildTop"/> decides it.
+    /// </summary>
+    string TopReason(FrameSlot topSlot, int length, bool close, bool moving) =>
+        !ReuseTop ? "no-reuse"
+        : topSlot.BuiltBytes is null ? "first"
+        : topSlot.BuiltTrace != TopFastTrace ? "trace-flag"
+        : topSlot.BuiltLength != length ? "count"
+        : !close ? "changes"
+        : !moving ? "static-change"
+        : !topSlot.BuiltUpdatable ? "not-updatable"
+        : "refit-cap";
 
     /// <summary>
     /// Compares <paramref name="now"/> and <paramref name="was"/> in a single SIMD pass: <c>Equal</c> when byte-identical, <c>Close</c> when at
@@ -1262,8 +1377,11 @@ internal sealed unsafe class GiScene : IDisposable
     {
         if (_seg is not { } open) return;
 
+        EndStepSpan();
         if (_people is { Shown: > 0 }) _people.Stamp(open, 2);
+        var barrier = GiDiagnostics.Begin(_ctx, open);
         open.Barrier(AccelerationStructure.BuildToTrace);
+        GiDiagnostics.End(_ctx, barrier, GiDiag.GpuSceneClose, open);
         open.EndLabel();
         _ctx.EndNative(open);
         _seg = null;
@@ -1308,7 +1426,9 @@ internal sealed unsafe class GiScene : IDisposable
         {
             var c = (CommandList)_ctx.BeginNative("gi scene");
             c.BeginLabel("gi scene");
+            var barrier = GiDiagnostics.Begin(_ctx, c);
             c.Barrier(BarrierBatch.Full);
+            GiDiagnostics.End(_ctx, barrier, GiDiag.GpuSceneBarrier, c);
             if (_split)
             {
                 c.EndLabel();
@@ -1325,10 +1445,48 @@ internal sealed unsafe class GiScene : IDisposable
         {
             _ctx.MarkStep(_seg, step);
             _markedStep = step;
+            BeginStepSpan(step);
         }
 
         return _seg;
     }
+
+    /// <summary>
+    /// Ends the last step's span and starts <paramref name="step"/>'s, when it has a column.
+    /// </summary>
+    void BeginStepSpan(string step)
+    {
+        EndStepSpan();
+        if (StepColumn(step) is not { } column) return;
+
+        _stepColumn = column;
+        _stepSpan = GiDiagnostics.Begin(_ctx, _seg);
+    }
+
+    /// <summary>
+    /// Ends the running step's span, if any.
+    /// </summary>
+    void EndStepSpan()
+    {
+        if (_stepSpan.IsValid && _seg is { } cmd) GiDiagnostics.End(_ctx, _stepSpan, _stepColumn, cmd);
+        _stepSpan = default;
+    }
+
+    /// <summary>
+    /// The GI diagnostics' GPU column of an update step (<see cref="BeginStep"/>'s label); null for the top level, timed apart.
+    /// </summary>
+    static GiDiag? StepColumn(string step) => step switch
+    {
+        "gi scene, compact" => GiDiag.GpuStepCompact,
+        "gi scene, terrain" => GiDiag.GpuStepTerrain,
+        "gi scene, objects" => GiDiag.GpuStepObjects,
+        "gi scene, foliage" => GiDiag.GpuStepFoliage,
+        "gi scene, far objects" => GiDiag.GpuStepFarObjects,
+        "gi scene, blas queries" => GiDiag.GpuStepBlasQueries,
+        "gi scene, grass" => GiDiag.GpuStepGrass,
+        "gi scene, characters" => GiDiag.GpuStepCharacters,
+        _ => null,
+    };
 
     /// <summary>
     /// The mesh's structure, built now when there is budget left this frame (null: not yet, or nothing to trace).
@@ -1731,30 +1889,35 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// Whether the foliage block is due again: on the first update, on a commit (else when the eye moved past the hysteresis threshold), when a mesh
-    /// in the block was unloaded or its structure is gone, when new plants or levels came in within the block's range, soon after a block that lacked
-    /// meshes, or when <see cref="Casters"/>, the clamped gather range or the caster angle changed significantly.
+    /// Why the foliage block is due again, null when it is not: on the first update or when <see cref="Casters"/> changed, when the clamped gather
+    /// range or the caster angle changed significantly, on a commit (else when the eye moved past the hysteresis threshold), when a mesh in the block
+    /// was unloaded or its structure is gone, when new plants or levels came in within the block's range, or soon after a block that lacked meshes.
     /// </summary>
-    bool FoliageStale(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
+    string? FoliageStaleReason(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
-        if (_foliageCasters != Casters || _foliageFrame < 0) return true;
+        if (_foliageFrame < 0) return "first";
+        if (_foliageCasters != Casters) return "casters";
 
         float gatherRange = FoliageGatherRange(Casters, Range, foliage);
-        if (MathF.Abs(gatherRange - _foliageRange) > MathF.Max(1000f, 0.10f * _foliageRange)) return true;
-        if (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle) return true;
+        if (MathF.Abs(gatherRange - _foliageRange) > MathF.Max(1000f, 0.10f * _foliageRange)) return "range";
+        if (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle) return "angle";
         float moveLimit = FoliageMoveLimitFor(_foliageRange);
         if ((!lazy || commit) && Vector3.DistanceSquared(eye, _foliageEye) > moveLimit * moveLimit)
-            return true;
-        if (HasDisposedFoliage() || HasMissingFoliageStructures()) return true;
-        if (_frame - _foliageFrame >= AppearRebuildFrames && foliage.RayStamp(_foliageEye, _foliageRange) != _foliageAppearStamp) return true;
-        return !_foliageComplete && _frame - _foliageFrame >= 2;
+            return "moved";
+        if (HasDisposedFoliage()) return "disposed";
+        if (HasMissingFoliageStructures()) return "missing";
+        if (_frame - _foliageFrame >= AppearRebuildFrames && foliage.RayStamp(_foliageEye, _foliageRange) != _foliageAppearStamp) return "appeared";
+        return !_foliageComplete && _frame - _foliageFrame >= 2 ? "incomplete" : null;
     }
 
     /// <summary>
-    /// Trees, bushes and rocks big enough to matter for the probes (FoliageRenderer.RayInstances), nearest first while the budget lasts.
+    /// Trees, bushes and rocks big enough to matter for the probes (FoliageRenderer.RayInstances), nearest first while the budget lasts;
+    /// <paramref name="reason"/> is why (the GI diagnostics').
     /// </summary>
-    void RebuildFoliage(Vector3 eye, FoliageRenderer foliage)
+    void RebuildFoliage(Vector3 eye, FoliageRenderer foliage, string reason)
     {
+        long gather = GiDiagnostics.Now();
+        GiDiagnostics.Note(GiDiagText.FoliageStale, reason);
         _foliageVersion++;
         _foliageRecordsSynced = false;
         _foliageBlockCompactSeen = _foliageCompactionVersion;
@@ -1800,6 +1963,9 @@ internal sealed unsafe class GiScene : IDisposable
         FoliageInstances = _foliageBlock.Count;
         _foliageTexHash = HashFoliageTextures();
         _foliageRecordsSynced = true;
+        GiDiagnostics.Add(GiDiag.FoliageCandidates, _rayFoliage.Count);
+        GiDiagnostics.Add(GiDiag.FoliageSmallCandidates, _raySmallFoliage.Count);
+        GiDiagnostics.Lap(ref gather, GiDiag.CpuFoliageGather);
     }
 
     /// <summary>
@@ -1888,6 +2054,7 @@ internal sealed unsafe class GiScene : IDisposable
         var blas = AccelerationStructure.BuildBottom(_device, cmd, CollectionsMarshal.AsSpan(geometries), name, _scratch,
             compactable: _compaction.HasRoom);
         BuiltThisFrame++;
+        GiDiagnostics.Add(isFoliage ? GiDiag.FoliageNewMeshes : GiDiag.ObjectNewMeshes, 1);
         MeshBytes += (long)blas.Bytes;
         var entry = new MeshEntry
         {
@@ -1920,7 +2087,11 @@ internal sealed unsafe class GiScene : IDisposable
 
             long saved = StaticBlasQueries.Compact(ref entry.Blas, Open, size, name);
             MeshBytes -= saved;
-            if (saved > 0 && entry.IsFoliage) _foliageCompactionVersion++;
+            if (saved <= 0) continue;
+
+            GiDiagnostics.Add(GiDiag.MeshCompacted, 1);
+            GiDiagnostics.Add(GiDiag.MeshCompactedKb, saved / 1024.0);
+            if (entry.IsFoliage) _foliageCompactionVersion++;
         }
     }
 

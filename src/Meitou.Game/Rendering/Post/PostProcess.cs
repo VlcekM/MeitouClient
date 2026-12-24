@@ -2884,6 +2884,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var cache = RunGiCache();
         if (cache is not null) Stamp("gi cache");
 
+        var span = GiDiagnostics.Begin(Gpu, _segment);
         bool relocate = Options.GiRelocating;
         var r = _giResolvePasses[(relocate ? 1 : 0) | (cache is null ? 0 : 2)] ??= new GiResolvePass(Gpu, relocate, cache is not null);
         var a = _giApplyPass ??= new GiApplyPass(Gpu);
@@ -2897,6 +2898,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         a.P.ApplyGlobals();   // the atmosphere's uniforms: each pixel's own sky ambient
         Draw(a.P, _sceneColour.Attachment, _sceneColour.Format, _width, _height, _width, _height, GiAddState);
         Stamp("gi");
+        GiDiagnostics.End(Gpu, span, GiDiag.GpuGiResolve, _segment);
         CloseSegment();
     }
 

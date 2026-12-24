@@ -376,6 +376,7 @@ sealed class PlayBench(GameHost host)
         _benchCurrent = new BenchFrame { Segment = _benchSegment, T = _benchClock, FrameMs = dt * 1000,
             Characters = host.Session.CurrentSnapshot.Characters.Count, Far = host.LocalSession.World.FarSkipped, StartMs = _benchGc?.NowMs ?? 0 };
         if (profiler is not null) profiler.Tag = _benchFrames.Count;
+        GiDiagnostics.BeginFrame(_benchFrames.Count, _benchSegment, _benchClock);
         host.LocalSession.World.Profile.Clear();
         (host.Session.CameraMs, host.Session.HandlersMs) = (0, 0);
         _benchTickAt = host.Session.CommandTick;
@@ -437,6 +438,7 @@ sealed class PlayBench(GameHost host)
         f.WorkingSetMb = Environment.WorkingSet / 1048576.0;
         if (_benchFrames.Count % 30 == 0) _benchVramMb = ReadVideoMemoryMb();
         f.VramMb = _benchVramMb;
+        GiDiagnostics.EndFrame(f.Cpu);
         _benchFrames.Add(f);
         _benchCurrent = null;
     }
@@ -471,6 +473,7 @@ sealed class PlayBench(GameHost host)
 
         var f = _benchFrames[(int)tag];
         (f.Gpu, f.GpuTotal, f.GpuKnown) = ([.. stages], total, true);
+        GiDiagnostics.GpuStages(tag, stages);
     }
 
     /// <summary>
@@ -517,6 +520,7 @@ sealed class PlayBench(GameHost host)
             csv.AppendLine();
         }
         File.WriteAllText(Path.Combine(dir, "frames.csv"), csv.ToString());
+        GiDiagnostics.Write(dir, [.. _benchScript.Select(s => s.Name)]);
         string sweep = _sweep is null ? "" : new SweepReport(_sweep, FramesOf).Write(dir, _benchClock);
         File.WriteAllText(Path.Combine(dir, "summary.md"), sweep + BenchSummary(size) + GcSummary());
         _benchGc?.Dispose();

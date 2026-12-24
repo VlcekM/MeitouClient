@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Profiling;
 using Silk.NET.Vulkan;
 
 namespace Meitou.Game.Rendering.Gi;
@@ -627,6 +628,8 @@ sealed unsafe class TracedGrass : IDisposable
         }
 
         var cmd = (CommandList)open();
+        var span = GiDiagnostics.Begin(_ctx, cmd);
+        GiDiagnostics.Note(GiDiagText.GrassMap, incremental ? "incremental" : "full");
         cmd.Barrier(BarrierBatch.Full);   // the cards expanded this frame
         _ctx.MarkStep(cmd, "gi scene, grass map");
         if (!incremental)
@@ -669,6 +672,7 @@ sealed unsafe class TracedGrass : IDisposable
             fineAt = at;
         }
         cmd.Barrier(BarrierBatch.Full);
+        GiDiagnostics.End(_ctx, span, GiDiag.GpuGrassMap, cmd);
 
         (_mapKey, _mapReady, _mapOrigin, _mapWiden, _mapDrops, _mapEntryCount) =
             (made, true, origin, widen, _drops, shownSpan.Length);
@@ -913,22 +917,19 @@ sealed unsafe class TracedGrass : IDisposable
 
         _reach = ReachTowards(_reach, _range, _untraced);
 
-        bool patchesChanged = GatherPatches(foliage, eye);
+        string? gathered = GatherPatches(foliage, eye);
+        GiDiagnostics.Note(GiDiagText.GrassGather, gathered);
         PrepareCuts(cuts);
-        if (patchesChanged || _cutsHash != _steadyCutsHash || _budget > _steadyBudget) _steadyValid = false;
+        if (gathered is not null || _cutsHash != _steadyCutsHash || _budget > _steadyBudget) _steadyValid = false;
 
         _swayed.Clear();
         CommandList? list = null;
         if (_steadyValid && TryFastUpdateSway(open, foliage, frame, cuts, ref list, out int fastSway))
         {
-            if (list is not null)
-            {
-                list.Barrier(BarrierBatch.Full);
-                _ctx.MarkStep(list, "gi scene, grass refit");
-                foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
-            }
+            RecordRefits(list);
             SwayedTriangles = fastSway;
             MaybeEvict(frame);
+            NoteGrass(fast: true);
             return;
         }
 
@@ -941,12 +942,7 @@ sealed unsafe class TracedGrass : IDisposable
         _maxSway = 0;
 
         int swayTriangles = ShowPatches(open, foliage, frame, cuts, ref list, out bool complete);
-        if (list is not null)
-        {
-            list.Barrier(BarrierBatch.Full);
-            _ctx.MarkStep(list, "gi scene, grass refit");
-            foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
-        }
+        RecordRefits(list);
 
         _compaction.Flush(open);
         UpdateMap(open);
@@ -958,6 +954,37 @@ sealed unsafe class TracedGrass : IDisposable
         _steadyBudget = _budget;
         SwayedTriangles = swayTriangles;
         MaybeEvict(frame);
+        NoteGrass(fast: false);
+    }
+
+    /// <summary>
+    /// The swayed patches' structures refitted over their cards expanded into <paramref name="list"/> (none without a list), after a barrier.
+    /// </summary>
+    void RecordRefits(CommandList? list)
+    {
+        if (list is null) return;
+
+        var span = GiDiagnostics.Begin(_ctx, list);
+        list.Barrier(BarrierBatch.Full);
+        _ctx.MarkStep(list, "gi scene, grass refit");
+        foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
+        GiDiagnostics.End(_ctx, span, GiDiag.GpuGrassRefit, list);
+    }
+
+    /// <summary>
+    /// The GI diagnostics of the update: the gathering cell, the patches gathered and traced, whether it took the sway-only path, and the sway.
+    /// </summary>
+    void NoteGrass(bool fast)
+    {
+        if (!GiDiagnostics.Recording) return;
+
+        GiDiagnostics.Set(GiDiag.GrassCellX, _patchCellX);
+        GiDiagnostics.Set(GiDiag.GrassCellZ, _patchCellZ);
+        GiDiagnostics.Set(GiDiag.GrassPatches, _patches.Count);
+        GiDiagnostics.Set(GiDiag.GrassShown, _shown.Count);
+        GiDiagnostics.Set(GiDiag.GrassFast, fast ? 1 : 0);
+        GiDiagnostics.Set(GiDiag.GrassSwayed, _swayed.Count);
+        GiDiagnostics.Set(GiDiag.GrassSwayTriangles, SwayedTriangles);
     }
 
     /// <summary>
@@ -1024,16 +1051,22 @@ sealed unsafe class TracedGrass : IDisposable
 
     /// <summary>
     /// Refreshes <see cref="_patches"/> on a <see cref="GridSnap"/> XZ grid (padded by <see cref="GridPad"/>) whenever the cell, range, grass
-    /// stamp or rising-page state changes, keeping the gathered set stable between cell crossings. Returns true when <see cref="_patches"/> changed.
+    /// stamp or rising-page state changes, keeping the gathered set stable between cell crossings. Returns why <see cref="_patches"/> changed (first,
+    /// rising, cell, range or stamp), null when it did not.
     /// </summary>
-    bool GatherPatches(FoliageRenderer foliage, Vector3 eye)
+    string? GatherPatches(FoliageRenderer foliage, Vector3 eye)
     {
         int cellX = (int)MathF.Floor(eye.X / GridSnap), cellZ = (int)MathF.Floor(eye.Z / GridSnap);
         var snappedEye = new Vector3((cellX + 0.5f) * GridSnap, eye.Y, (cellZ + 0.5f) * GridSnap);
         int stamp = foliage.RayGrassStamp(snappedEye, _range + GridPad);
         if (_patchesValid && !_patchesRising && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange && stamp == _patchStamp)
-            return false;
+            return null;
 
+        string reason = !_patchesValid ? "first"
+            : _patchesRising ? "rising"
+            : cellX != _patchCellX || cellZ != _patchCellZ ? "cell"
+            : _range != _patchRange ? "range"
+            : "stamp";
         foliage.RayGrass(snappedEye, _range, _patches, GridPad);
         bool rising = false;
         var patchSpan = CollectionsMarshal.AsSpan(_patches);
@@ -1046,7 +1079,7 @@ sealed unsafe class TracedGrass : IDisposable
             }
         }
         (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid, _patchesRising) = (cellX, cellZ, _range, stamp, true, rising);
-        return true;
+        return reason;
     }
 
     /// <summary>
@@ -1269,6 +1302,8 @@ sealed unsafe class TracedGrass : IDisposable
             _swayed.Add(entry);
         }
 
+        GiDiagnostics.Add(GiDiag.GrassBuilds, builds);
+        GiDiagnostics.Add(GiDiag.GrassBuildTriangles, triangles);
         return swayTriangles;
     }
 
@@ -1520,17 +1555,23 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     void CompactPatches(Func<IGpuCommandList> open)
     {
+        GiDiagnostics.GpuSpan copies = default;
         foreach (var (key, blas, name, size) in _compaction.Read())
         {
             if (!_entries.TryGetValue(key, out var entry) || entry.Blas != blas) continue;
 
+            bool shrinks = size != 0 && size < entry.Blas.Bytes;   // StaticBlasQueries.Compact copies only then
+            if (shrinks && GiDiagnostics.Recording && !copies.IsValid) copies = GiDiagnostics.Begin(_ctx, open());
             long saved = StaticBlasQueries.Compact(ref entry.Blas, open, size, name);
             if (saved == 0) continue;
 
+            GiDiagnostics.Add(GiDiag.GrassCompacted, 1);
             _bytes -= saved;
             _cachedEmitValid = false;
             _steadyValid = false;
         }
+
+        if (copies.IsValid) GiDiagnostics.End(_ctx, copies, GiDiag.GpuGrassCopy, open());
     }
 
     /// <summary>
@@ -1611,6 +1652,7 @@ sealed unsafe class TracedGrass : IDisposable
     void Drop(object key, Entry entry)
     {
         _drops++;
+        GiDiagnostics.Add(GiDiag.GrassDropped, 1);
         _steadyValid = false;
         _cachedEmitValid = false;
         _bytes -= (long)(entry.Blas.Bytes + entry.Vertices.Size);

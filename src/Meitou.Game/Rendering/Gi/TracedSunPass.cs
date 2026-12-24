@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using InternalFormat = Meitou.Game.Rendering.Gpu.InternalFormat;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Meitou.Game.Rendering.Profiling;
 using Silk.NET.Vulkan;
 
 namespace Meitou.Game.Rendering.Gi;
@@ -172,13 +173,18 @@ sealed unsafe class TracedSunPass : IDisposable
 
         var cmd = (CommandList)_ctx.BeginNative("traced sun");
         cmd.BeginLabel("traced sun");
+        var trace = GiDiagnostics.Begin(_ctx, cmd);
         cmd.Barrier(BarrierBatch.Full);
         Bind(cmd, scene, t, constants);
         cmd.BindPipeline(_pipeline);
         cmd.Dispatch((uint)((t.Width + 7) / 8), (uint)((t.Height + 7) / 8));
         cmd.Barrier(BarrierBatch.Full);
+        GiDiagnostics.End(_ctx, trace, GiDiag.GpuTracedSunTrace, cmd);
+
+        var filtering = GiDiagnostics.Begin(_ctx, cmd);
         var filter = new PenumbraTargets(t.Depth, t.Surface, t.Mask, t.Scratch, t.Mask, t.Width, t.Height);
         penumbra.Run(cmd, filter, inverse, pixelSlope, rg16f: true);
+        GiDiagnostics.End(_ctx, filtering, GiDiag.GpuTracedSunFilter, cmd);
         cmd.EndLabel();
         _ctx.EndNative(cmd);
     }
