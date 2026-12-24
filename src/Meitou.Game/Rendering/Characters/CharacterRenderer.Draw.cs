@@ -264,17 +264,12 @@ internal sealed unsafe partial class CharacterRenderer
     /// The main colour pass's instance rows and storage bindings (bones, materials, morphs, previous bones, bulge deltas), kept for the blended pass:
     /// the frame's own allocations, alive until its jobs have run.
     /// </summary>
-    readonly GpuBufferBinding[] _blendedRows = new GpuBufferBinding[9], _blendedStorage = new GpuBufferBinding[5];
+    readonly GpuBufferBinding[] _blendedRows = new GpuBufferBinding[CharacterShaders.InstanceRows], _blendedStorage = new GpuBufferBinding[5];
 
     /// <summary>
-    /// The main colour pass's push block and how many instance rows it bound.
+    /// The main colour pass's push block.
     /// </summary>
     CharacterPush _blendedPush;
-
-    /// <summary>
-    /// How many of <see cref="_blendedRows"/> the main colour pass bound.
-    /// </summary>
-    int _blendedRowCount;
 
     /// <summary>
     /// The colour program's mode for the view being drawn (<see cref="CharacterPush.SeeThrough"/>).
@@ -346,7 +341,7 @@ internal sealed unsafe partial class CharacterRenderer
         }
         if (_blended.Count == 0) return;
 
-        (_blendedView, _blendedPush, _blendedRowCount) = (view, colour.Push with { SeeThrough = 2 }, colour.RowCount);
+        (_blendedView, _blendedPush) = (view, colour.Push with { SeeThrough = 2 });
         colour.Rows.CopyTo(_blendedRows, 0);
         storage.CopyTo(_blendedStorage);
     }
@@ -365,7 +360,7 @@ internal sealed unsafe partial class CharacterRenderer
         var job = _drawJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, _colourProg.P, 0);
         job.Frame = _nativeFrame.Prepare(in _blendedView, _blendedStorage);
-        (job.Cull, job.RowCount, job.Push) = (CullMode.Back, _blendedRowCount, _blendedPush);
+        (job.Cull, job.Push) = (CullMode.Back, _blendedPush);
         _blendedRows.CopyTo(job.Rows, 0);
         if (job.Draws.Length < _blended.Count) job.Draws = new DrawJob.Draw[Math.Max(_blended.Count, job.Draws.Length * 2)];
 
@@ -644,9 +639,7 @@ internal sealed unsafe partial class CharacterRenderer
         (job.Owner, job.Targets, job.State, job.Program, job.Count, job.Frame, job.Push, job.FeedbackSet) =
             (this, targets, state, prog.P, 0, frame, push, feedbackSet);
         job.Cull = _depthPass ? CullMode.None : CullMode.Back;
-        for (int a = 0; a < 9; a++) job.Rows[a] = new GpuBufferBinding(instances.Handle, instances.Offset + (ulong)(16 * a));
-        // Every pass binds all nine rows: the body program reads the last row of last frame's matrix for its hidden regions (aPrev3.w).
-        job.RowCount = 9;
+        for (int a = 0; a < job.Rows.Length; a++) job.Rows[a] = new GpuBufferBinding(instances.Handle, instances.Offset + (ulong)(16 * a));
         if (job.Draws.Length < active.Count) job.Draws = new DrawJob.Draw[Math.Max(active.Count, job.Draws.Length * 2)];
 
         int n = 0;
@@ -1503,13 +1496,9 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public CullMode Cull;
         /// <summary>
-        /// The instance row bindings, one per 16-byte column of an instance.
+        /// The instance row bindings, one per 16-byte column of an instance, all bound in every pass (<see cref="CharacterShaders.InstanceRows"/>).
         /// </summary>
-        public readonly GpuBufferBinding[] Rows = new GpuBufferBinding[9];
-        /// <summary>
-        /// How many of <see cref="Rows"/> are bound: 9 for the motion pass (with last frame's), else 5.
-        /// </summary>
-        public int RowCount;
+        public readonly GpuBufferBinding[] Rows = new GpuBufferBinding[CharacterShaders.InstanceRows];
         /// <summary>
         /// The push constants: the motion depth, the fill light and the skin table.
         /// </summary>
@@ -1534,7 +1523,7 @@ internal sealed unsafe partial class CharacterRenderer
             cmd.SetDepthBias(state.BiasEnable, state.BiasConstant, state.BiasSlope);
             NativeFrame.Record(cmd, Program, in Frame);
             if (!FeedbackSet.IsNull) cmd.BindSets(Program, 2, [FeedbackSet], []);
-            cmd.BindVertexBuffers(CharacterShaders.InstanceLocation, Rows.AsSpan(0, RowCount));
+            cmd.BindVertexBuffers(CharacterShaders.InstanceLocation, Rows);
             var push = Push;
             cmd.PushConstants(Program, GpuStage.Vertex | GpuStage.Fragment, in push);
             bool? twoSided = null;

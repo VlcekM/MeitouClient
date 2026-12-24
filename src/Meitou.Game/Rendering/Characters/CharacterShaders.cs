@@ -18,6 +18,12 @@ static class CharacterShaders
     /// <see cref="DataLocation"/>.
     /// </summary>
     public const int InstanceLocation = 7, DataLocation = 11, PreviousLocation = 12;
+
+    /// <summary>
+    /// The instance's 16-byte columns from <see cref="InstanceLocation"/> on (the matrix, the data word, last frame's matrix): every character
+    /// pass binds all of them, as every pass's body program reads the last one (its w holds the hidden regions).
+    /// </summary>
+    public const int InstanceRows = 9;
     /// <summary>
     /// The storage buffers of set 0 after the frame's own (the order of the extra list given to <c>NativeFrame.Prepare</c>): the bone palettes, the
     /// materials, the face morph offsets, last frame's palettes (motion pass) and the GPU-baked per-vertex bulge deltas.
