@@ -635,10 +635,11 @@ static class CharacterLightShaders
             // The surfel skinned as drawn (a hidden one, a lost limb's, gathers nothing: its pixels are discarded).
             uint vertex = Word(offsetBy(job.list, s * 4u)).v;
             mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
+            uint regions = floatBitsToUint(job.model[3].w);   // the body's hidden regions (CharacterRenderer.AddRayPart)
             vec2 uv;
             bool hidden;
             mat3 turn;
-            vec3 at = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, vertex, uv, hidden, turn);
+            vec3 at = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, regions, vertex, uv, hidden, turn);
             vec3 normal = turn * sourceNormal(job.vertices, job.morphBase, vertex);
             if (hidden || !(dot(normal, normal) > 1e-12))
             {
@@ -659,7 +660,7 @@ static class CharacterLightShaders
             {
                 bool memberHidden;
                 mat3 memberTurn;
-                vec3 memberAt = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, from, uv, memberHidden, memberTurn);
+                vec3 memberAt = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, regions, from, uv, memberHidden, memberTurn);
                 vec3 memberNormal = memberTurn * sourceNormal(job.vertices, job.morphBase, from);
                 if (!memberHidden && dot(memberNormal, memberNormal) > 1e-12)
                 {

@@ -34,7 +34,8 @@ sealed unsafe class TracedCharacters : IDisposable
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Words { uvec2 v; };
         {{CharacterBulgeArena.OctDecodeGlsl}}
 
-        vec3 skinVertex(uvec2 vertices, mat4 model, uint boneBase, uint morphBase, uint f, uint index, out vec2 uv, out bool hidden, out mat3 turn)
+        vec3 skinVertex(uvec2 vertices, mat4 model, uint boneBase, uint morphBase, uint f, uint regions, uint index, out vec2 uv, out bool hidden,
+            out mat3 turn)
         {
             uvec2 at = offsetBy(vertices, index * {{GpuVertex.CharacterSize}}u);
             vec3 position = Float3(at).v;
@@ -62,12 +63,15 @@ sealed unsafe class TracedCharacters : IDisposable
                 }
             }
             uint marks = uint(colour.y + 0.5);
-            hidden = ((marks & (f >> 12u) & 15u) | ((marks >> 4u) & (f >> 18u) & 1023u) | ((marks >> 14u) & (f >> 28u) & 1u)) != 0u;
-            if ((f & {{CharacterShaders.HeadOnly}}u) != 0u) hidden = (marks & {{CharacterContent.HeadBit}}u) == 0u;
-            uint side = (f >> 16u) & 3u;
-            // On the body, bits 16-17 are its hidden hands (CharacterContent.BodyMark, HandShift); elsewhere the boots' collapsed side.
+            // The colour pass's hidden limbs, parts and regions (CharacterShaders.Vertex; regions: the body's, the job model's w).
             bool bodyVertex = (marks & {{CharacterContent.BodyMark}}u) != 0u;
-            if (bodyVertex && ((marks >> {{CharacterContent.HandShift}}u) & side) != 0u) hidden = true;
+            uint partBit = 1u << ((marks >> {{CharacterContent.PartShift}}u) & 15u) >> 1u;
+            uint regionBit = bodyVertex ? 1u << ((marks >> {{CharacterContent.RegionShift}}u) & 31u) >> 1u : 0u;
+            uint hiddenMarks = (marks & (f >> 12u) & 15u) | ((marks >> 14u) & (f >> 28u) & 1u) | (partBit & (f >> 18u) & 1023u);
+            hidden = (hiddenMarks | (regionBit & regions)) != 0u;
+            if ((f & {{CharacterShaders.HeadOnly}}u) != 0u) hidden = (marks & {{CharacterContent.HeadBit}}u) == 0u;
+            // The boots' collapsed side (the body has none).
+            uint side = (f >> 16u) & 3u;
             if (!bodyVertex && ((side == 1u && position.x >= 0.0) || (side == 2u && position.x < 0.0))) hidden = true;
             mat4 placed = model * sk;
             turn = mat3(placed);
@@ -126,6 +130,7 @@ sealed unsafe class TracedCharacters : IDisposable
             uint t = g - job.first;
             if (t >= job.triangles) return;
             mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
+            uint regions = floatBitsToUint(job.model[3].w);   // the body's hidden regions (CharacterRenderer.AddRayPart)
             uvec3 tri = Corners(offsetBy(job.indices, t * 12u)).v;
             vec3 p[3];
             vec2 uv[3];
@@ -134,7 +139,7 @@ sealed unsafe class TracedCharacters : IDisposable
             {
                 bool h;
                 mat3 turn;
-                p[k] = skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, tri[k], uv[k], h, turn);
+                p[k] = skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, regions, tri[k], uv[k], h, turn);
                 hidden = hidden || h;
             }
             for (int k = 0; k < 3; k++)
@@ -186,10 +191,11 @@ sealed unsafe class TracedCharacters : IDisposable
             uint v = g - job.first;
             if (v >= job.vertexCount) return;
             mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
+            uint regions = floatBitsToUint(job.model[3].w);   // the body's hidden regions (CharacterRenderer.AddRayPart)
             vec2 uv;
             bool hidden;
             mat3 turn;
-            vec3 pos = skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, v, uv, hidden, turn);
+            vec3 pos = skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, regions, v, uv, hidden, turn);
             uvec2 to = offsetBy(job.target, v * {{Stride}}u);
             // A hidden vertex writes NaN: Vulkan RT treats any triangle with a NaN vertex as inactive (never hit; Flags is in Piece so changes rebuild).
             OutPosition(to).v = hidden ? vec3(uintBitsToFloat(0x7FC00000u)) : pos;
@@ -715,6 +721,7 @@ sealed unsafe class TracedCharacters : IDisposable
             var part = c.Parts[i];
             ref readonly var last = ref entry.Skinned[i];
             if (part.Flags != last.Flags || part.MorphBase != last.Morphs) return true;
+            if (BitConverter.SingleToUInt32Bits(part.Model.M44) != BitConverter.SingleToUInt32Bits(last.Model.M44)) return true;   // hidden regions
 
             Matrix4x4 a = part.Model, b = last.Model;
             if (Vector3.DistanceSquared(a.Translation, b.Translation) > PlacedShift * PlacedShift) return true;

@@ -1176,9 +1176,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   no value: read it with a fallback. Without a source or roll the editor and the generator are as before. Engine API, not in the original.
 - **Look extras:** `AddLookExtras(context => extras)` (`ModLooks`, `src/Meitou.Data/Characters`) adds to how people are drawn. The source is
   asked each time a person's look is built (`CharacterAppearance.Build`: in the world, the editor's previews, a loaded save; not animals), with
-  `LookExtrasContext`: the `Look` record (read only, so a value from the mod's editor rows is at hand), `Race`, `Female` and the `Head` drawn. It
-  answers null, or `LookExtras` with `PoseWeights` (shape keys by pose name, set over the look's own; 0 takes one off), `Tints`, `Body` and
-  `Bulges` (bind-space `LookBulge` lists drawn live in the world, portraits and character editor previews).
+  `LookExtrasContext`: the `Look` record (read only, so a value from the mod's editor rows is at hand), `Race`, `Female`, the `Head` drawn and the
+  `Worn` ARMOUR records. It answers null, or `LookExtras` with `PoseWeights` (shape keys by pose name, set over the look's own; 0 takes one off),
+  `Tints`, `Body`, `Bulges` (bind-space `LookBulge` lists drawn live in the world, portraits and character editor previews) and `HiddenRegions`
+  ([hidden body regions](characters.md#hidden-body-regions), added to the worn items' and every other mod's).
   A `LookBody(Mesh) { Texture, Normal, Mask, PartMap }` is drawn in place of the race's body (FCS paths found as a race's own; null: none; the
   race's strong and skinny normal maps are left out, being made for its mesh), so an editor row can offer body types within one race; the last
   mod that names one wins. A `LookTint` lays a colour over a disk of the skin: on `LookArea.Body` or `LookArea.Head` (the HEAD's
@@ -1238,6 +1239,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     falloff, `LookExtras.Bulges` merge and validation, prepending ahead of simulation layers, `HideableInEditor` preview filtering, `WithoutHat`
     preservation, faulted mods, GPU position/normal parity against `OgreMeshBulge` on real Kenshi meshes including folded face morphs, Metal MSL
     translation, bounded arena eviction and zero-growth editor scratch ring).
+- <a id="hidden-body-regions"></a>**Hidden body regions:** in `Initialize`, `context.AddBodyHide()` returns the mod's own layer (`ModBodyHide`,
+  `src/Meitou.Simulation`; only from there); a mod may add several. In a serial phase its systems call `layer.Set(cold, regions)` with
+  `BodyRegions` flags (`src/Meitou.Data/Characters`; regions and groups as [characters](characters.md#hidden-body-regions) names them),
+  `layer.Clear(cold)` to take them off, and `layer.Of(cold)` to read them back. The drawn character hides every layer's regions together (OR, in
+  load order) on top of its look's (worn items' `hide body`, look extras' `HiddenRegions`), so mods never undo each other's; a hidden head also
+  hides the hair and beard. The snapshot publishes the combined mask (`CharacterSnapshot.HiddenRegions`, replicated) and the renderer reads it
+  each frame: a change builds nothing again, and a character without a layer costs nothing. Once a mod's tick system faults in a world, its layers
+  are no longer drawn there. Display only: hits, coverage and armour are unchanged; not hashed or saved, so set layers again after a load
+  (`IWorldReady`). **Verified** by `BodyHideTests` (names and groups, worn items and look extras adding up, a throwing source left out, layers
+  adding up, faulted mods, replication) and `BodyRegionTests`. Engine API, not in the original.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

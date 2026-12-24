@@ -538,6 +538,7 @@ sealed class CharacterFeed(GameHost host)
             Build = c.Build,
             Rotation = rotation,
             Blood = c.BloodAmounts,
+            HiddenRegions = c.HiddenRegions,
         };
 
     /// <summary>

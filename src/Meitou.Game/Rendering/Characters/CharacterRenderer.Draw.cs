@@ -823,6 +823,20 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
+    /// Whether <paramref name="part"/> is drawn now (<see cref="ShowsNow"/>): not the hair or beard of a head the code mods' live layers hide
+    /// (docs/characters.md "Hidden body regions"; a look that hides the head has none).
+    /// </summary>
+    static bool Shows(in PartRow part, in Live l) =>
+        ShowsNow(part.Showing, in l) && !(part.Is(PartTraits.HeadHair) && (l.HiddenRegions & BodyRegions.Head) != 0);
+
+    /// <summary>
+    /// The body's hidden regions as the w of its draw row's last-frame matrix and its traced job's matrix carry them (uint bits; 0 for the other
+    /// parts): the look's and the code mods' live layers' (docs/characters.md "Hidden body regions").
+    /// </summary>
+    static float HiddenRegionsBits(in PartRow part, in Live l) =>
+        part.Is(PartTraits.Body) ? BitConverter.UInt32BitsToSingle(part.HiddenRegions | (uint)l.HiddenRegions) : 0;
+
+    /// <summary>
     /// One character's shown parts placed relative to <paramref name="origin"/>, each part's level chosen and its instance added to the batches.
     /// </summary>
     void CollectCharacter(ViewBatches vb, in Live l, Vector3 eye, Vector3 origin, float lodFloor, float minRadius)
@@ -832,7 +846,7 @@ internal sealed unsafe partial class CharacterRenderer
         float worldScale = world.ScaleLength();
         foreach (ref readonly var part in l.Asset.Rows.AsSpan())
         {
-            if (!ShowsNow(part.Showing, in l)) continue;
+            if (!Shows(in part, in l)) continue;
 
             var model = part.Shared ? world : _attach[l.AttachBase + part.Attach] * world;
             float modelScale = part.Shared ? worldScale : model.ScaleLength();
@@ -975,7 +989,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             ref readonly var part = ref rows[p];
             ref var f = ref _partFrames[l.PartBase + p];
-            f.Shows = !part.Is(PartTraits.Severed) && ShowsNow(part.Showing, in l);
+            f.Shows = !part.Is(PartTraits.Severed) && Shows(in part, in l);
             if (!f.Shows) continue;
 
             ref var model = ref f.Instance.Model;
@@ -1012,7 +1026,7 @@ internal sealed unsafe partial class CharacterRenderer
 
     /// <summary>
     /// Completes a draw row that holds the part's matrices: the palette, material and flags, and what travels in the matrices' w (blood, a glow, a
-    /// surface hook's value).
+    /// surface hook's value, the body's hidden regions).
     /// </summary>
     static void Dress(in PartRow part, in Live l, bool interior, ref CharInstance row)
     {
@@ -1025,6 +1039,7 @@ internal sealed unsafe partial class CharacterRenderer
         else PutGearBlood(in part, in l, ref row);
         PutGlow(part.Part, in l, ref row);
         if (part.Is(PartTraits.Hooked)) PutSurfaceValue(part.Part, in l, ref row.PreviousModel);
+        if (part.Is(PartTraits.Body)) row.PreviousModel.M44 = HiddenRegionsBits(in part, in l);
     }
 
     /// <summary>

@@ -1,0 +1,89 @@
+using Meitou.Data.Characters;
+
+namespace Meitou.Simulation;
+
+/// <summary>
+/// A code mod's own layer of hidden body regions (docs/modding.md "Hidden body regions"), only from <c>ModContext.AddBodyHide</c>: the mod's
+/// systems set which regions of each character are not drawn (an animation, a status, a one-sided prosthetic), and the drawn character hides every
+/// mod's layer together (OR, in load order), so two mods never undo each other's. Display only: hits, coverage and armour are unchanged, and a
+/// change reaches the next frame without rebuilding the look.
+/// </summary>
+public sealed class ModBodyHide
+{
+    #region Registration
+
+    /// <summary>
+    /// Every layer the registry has taken, by <see cref="Order"/>.
+    /// </summary>
+    static readonly List<ModBodyHide> TakenLayers = [];
+
+    /// <summary>
+    /// Makes a layer for the mod <paramref name="mod"/>, used once the registry has taken it (<see cref="Take"/>).
+    /// </summary>
+    internal ModBodyHide(string mod) => Mod = mod;
+
+    /// <summary>
+    /// The id of the mod that owns the layer.
+    /// </summary>
+    public string Mod { get; }
+
+    /// <summary>
+    /// The layer's place among all mods' layers (load order); -1 until the registry takes it, when it sets and reads nothing.
+    /// </summary>
+    public int Order { get; private set; } = -1;
+
+    /// <summary>
+    /// Gives the layer the next place, once; the registry calls it as it commits each mod's registrations in load order.
+    /// </summary>
+    internal void Take()
+    {
+        lock (TakenLayers)
+        {
+            if (Order >= 0) return;
+
+            Order = TakenLayers.Count;
+            TakenLayers.Add(this);
+        }
+    }
+
+    /// <summary>
+    /// The mod owning the layer at <paramref name="order"/>; empty for an unknown place.
+    /// </summary>
+    internal static string ModAt(int order)
+    {
+        lock (TakenLayers)
+        {
+            return (uint)order < (uint)TakenLayers.Count ? TakenLayers[order].Mod : "";
+        }
+    }
+
+    #endregion
+
+    #region Per character
+
+    /// <summary>
+    /// Hides <paramref name="regions"/> of <paramref name="cold"/> for this layer, in place of what it hid before (<see cref="BodyRegions.None"/>
+    /// takes the layer off). Serial phases only; neither hashed nor saved, so the mod sets it again after a load (<c>IWorldReady</c>).
+    /// </summary>
+    public void Set(CharacterCold cold, BodyRegions regions)
+    {
+        ArgumentNullException.ThrowIfNull(cold);
+        if (Order >= 0) cold.SetHiddenRegions(Order, regions & BodyRegions.All);
+    }
+
+    /// <summary>
+    /// Takes this layer off <paramref name="cold"/>.
+    /// </summary>
+    public void Clear(CharacterCold cold) => Set(cold, BodyRegions.None);
+
+    /// <summary>
+    /// What this layer hides on <paramref name="cold"/>, without the other mods'; none for a layer not taken.
+    /// </summary>
+    public BodyRegions Of(CharacterCold cold)
+    {
+        ArgumentNullException.ThrowIfNull(cold);
+        return Order < 0 ? BodyRegions.None : cold.HiddenRegionsOf(Order);
+    }
+
+    #endregion
+}

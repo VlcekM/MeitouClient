@@ -397,6 +397,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
             var part = c.Parts[i];
             ref readonly var last = ref entry.Skinned[i];
             if (part.Flags != last.Flags || part.MorphBase != last.Morphs) return true;
+            if (BitConverter.SingleToUInt32Bits(part.Model.M44) != BitConverter.SingleToUInt32Bits(last.Model.M44)) return true;   // hidden regions
 
             Matrix4x4 a = part.Model, b = last.Model;
             if (Vector3.DistanceSquared(a.Translation, b.Translation) > PlacedShift * PlacedShift) return true;

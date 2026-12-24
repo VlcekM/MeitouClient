@@ -119,6 +119,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModLookBulges> LookBulges { get; } = [];
     /// <summary>
+    /// The layers of hidden body regions, in registration order.
+    /// </summary>
+    public List<ModBodyHide> BodyHides { get; } = [];
+    /// <summary>
     /// The skills, in registration order.
     /// </summary>
     public List<ModSkill> Skills { get; } = [];
@@ -581,6 +585,7 @@ sealed class ModRegistry
         foreach (var source in r.LookExtras) Data.Characters.ModLooks.AddExtras(mod, source);
         foreach (var meter in r.Meters) ModMeters.Add(meter);
         foreach (var layer in r.LookBulges) layer.Take();
+        foreach (var layer in r.BodyHides) layer.Take();
         foreach (var skill in r.Skills) ModSkills.Add(skill);
         foreach (var (effect, modifiers, terms) in r.StatusEffects) StatusEffects.Add(effect, modifiers, terms);
         Ui.AddRange(r.Ui);

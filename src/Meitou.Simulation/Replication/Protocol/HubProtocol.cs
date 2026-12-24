@@ -700,8 +700,10 @@ public static class HubProtocol
     /// Version 100 publishes the Local chat radius with the world rules.
     /// Version 101 adds sleigh passengers and the parked deck pose.
     /// Version 102 identifies the carried passenger in sleigh transfers.
+    /// Version 103 adds hidden body regions: <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenRegions"/> on appearances and
+    /// <see cref="CharacterSnapshot.HiddenRegions"/>, the code mods' live layers.
     /// </summary>
-    public const int Version = 102;
+    public const int Version = 103;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
