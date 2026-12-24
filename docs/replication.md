@@ -94,9 +94,11 @@ selections, the allies' map pins and the pings; the single player's publish make
 and its friendly machines (`FinishFaction`). A worker reads the tick's state as the publish's own fills do, the
 publish's characters, the relations and the parts made before it starts (`MakeShared` makes every part made on first use that it reads), and writes its own
 faction's result alone; the results are put together on the tick thread in faction order, so a capture is the same whatever the thread count.
-**Seat parts**: each seat's facts, trade and views are made one after the other on the tick thread (the talk facts change the dialogue's dice and put
-them back; the trade and the dialogue's views come from their sources, which a mod's system may be; the shown storages and the seat view keep caches; the
-inspected building's views name things through the mods' text sources), then the fills of
+**Seat parts**: the seats' facts, trades and views are made in parallel on the world's workers (`PrepareSeats`), so what they read must be safe on any
+thread: the talk facts' dialogue dry run has dice of its own for each thread, a shown storage's view is made under its machine's lock, the map pins
+and the shops' squad templates are kept in concurrent tables, and the views of a seat that selects a building are made under one lock
+(`World.SeatViewsOf`), since the building's panel fills caches the production system keeps (a rock's yield, a town's power, the one level machine)
+and a corrupted table can stop the server. Then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own

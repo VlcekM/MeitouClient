@@ -734,6 +734,23 @@ public sealed partial class World
     /// </summary>
     internal WorldSnapshot SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
     {
+        if (vf.Viewer.InspectedBuilding is null) return MakeSeatViews(in vf, machines, combat);
+
+        lock (_inspectedPanels) return MakeSeatViews(in vf, machines, combat);
+    }
+
+    /// <summary>
+    /// Held while a seat's views with a selected building are made (<see cref="SeatViewsOf"/>). A send's capture makes the seats' views in parallel
+    /// (<see cref="Replication.ReplicationParts.PrepareSeats"/>), and the selected building's panel fills caches the production system keeps (a
+    /// rock's yield, a town's power, the one level machine), which two players' panels would write at once.
+    /// </summary>
+    readonly Lock _inspectedPanels = new();
+
+    /// <summary>
+    /// <see cref="SeatViewsOf"/>'s views, with <see cref="_inspectedPanels"/> held when the viewer selects a building.
+    /// </summary>
+    WorldSnapshot MakeSeatViews(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
+    {
         var viewer = vf.Viewer;
         var seat = viewer.Seat;
         var population = SystemOf<PopulationSystem>()?.Data;

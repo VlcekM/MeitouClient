@@ -9,7 +9,9 @@ namespace Meitou.Simulation.Bodies;
 /// when a change of the top speed reaches the stats and the mover (<see cref="TopSpeedDelay"/>). One <see cref="World.FrameTick"/> stands for one
 /// frame of that loop (every tick at 1x, the last of each <see cref="World.SpeedSteps"/> ticks at speed) and the occupied slots in slot order for
 /// its character list; each medical turn adds the frame's time (<see cref="World.TickSeconds"/> x <see cref="World.SpeedSteps"/>) to
-/// <see cref="CharacterCold.MedicalBudgetSeconds"/>. Serial, once a tick, before the body step.
+/// <see cref="CharacterCold.MedicalBudgetSeconds"/>. A character no time passes for (<see cref="World.StandsStill"/>) gets none: the original's loop
+/// walks the active characters only, and what gathered over hours would come down as one step when it wakes, enough to kill it by an untreated
+/// wound (#3413). Serial, once a tick, before the body step.
 /// </summary>
 public sealed class MedicalTimeBudget
 {
@@ -160,7 +162,9 @@ public sealed class MedicalTimeBudget
             bool turn = flag ? flaggedRound.Take(position, listed) : unflaggedRound.Take(position, listed);
             _turns[i] = turn;
             if (flag) flagged++;
-            if (turn && cold.Medical is { Dead: false }) cold.MedicalBudgetSeconds += world.FrameSeconds(world.TickSeconds);
+            if (turn && cold.Medical is { Dead: false } && !world.StandsStill(i))
+                cold.MedicalBudgetSeconds += world.FrameSeconds(world.TickSeconds);
+
             if (turn)
             {
                 Observers.Add(i);

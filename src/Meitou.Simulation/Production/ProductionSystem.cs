@@ -3660,11 +3660,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The one test of a flagged item move's reach of a site (<see cref="Near"/>, and the loot order at a stowed storage, <see cref="AtInventory"/>):
+    /// The one test of a flagged item move's reach of a site (<see cref="Near"/>, the loot order at a stowed storage, <see cref="AtInventory"/>, and
+    /// a trade at a player's shop counter, <see cref="Trading.Counter"/>):
     /// <paramref name="at"/> within <see cref="ProductionSettings.TransferReach"/> of the footprint or <see cref="ContainerAccess.TradingRange"/> of
     /// the position on the X/Z plane.
     /// </summary>
-    bool InTradingReach(BuildSite site, Vector3 at)
+    internal bool InTradingReach(BuildSite site, Vector3 at)
     {
         float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
         return GapTo(site, at) <= Settings.TransferReach || centre <= ContainerAccess.TradingRange;

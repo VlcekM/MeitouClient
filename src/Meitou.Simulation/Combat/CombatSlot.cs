@@ -191,17 +191,23 @@ public struct CombatSlot
     public int PickTick;
 
     /// <summary>
-    /// The Block order's timer while engaged (the tick it runs out, 0: not running) and the tick it last ran out: swings at the character started
-    /// before that hold no attack slot any more (<c>CircleStateAI</c> FUN_1402b3180 → FUN_1406658c0, docs/game/combat.md "Attack slots and
+    /// The Block order's timer while engaged (the tick it runs out, 0: not running) and the tick it last ran out: fighters granted an attack slot
+    /// at the character before that hold it no more (<c>CircleStateAI</c> FUN_1402b3180 → FUN_1406658c0, docs/game/combat.md "Attack slots and
     /// circling").
     /// </summary>
     public int BlockTimerTick, SlotsCleared;
 
     /// <summary>
-    /// The swing in progress was started without an attack slot (its target's melee fight was off, <c>FUN_140666a30</c>'s first answer), so it
-    /// holds none (<see cref="CombatSystem"/>'s <c>HasSlot</c>).
+    /// The swing in progress was started without an attack slot (its target's melee fight was off, <c>FUN_140666a30</c>'s first answer).
     /// </summary>
     public bool SlotFree;
+
+    /// <summary>
+    /// The character whose attack slot it holds (slot and generation, -1: none), the tick it was granted and that character's
+    /// <see cref="ListEpoch"/> then. An ask takes the slot before the initiative contest and a lost contest keeps it; the last blow of its swing or
+    /// a blow from that character gives it back (<see cref="CombatSystem"/>'s <c>HoldsSlot</c>).
+    /// </summary>
+    public int HeldSlot, HeldGeneration, HeldTick, HeldEpoch;
 
     // The ranged controller (docs/simulation.md "Combat", ranged; the original keeps it at Character +0x2f0). All zero for a character that never
     // used a crossbow.
@@ -263,6 +269,7 @@ public struct CombatSlot
         YieldTo = -1,
         LastTech = -1,
         RefusedTick = -1,
+        HeldSlot = -1,
     };
 
     /// <summary>
@@ -334,6 +341,13 @@ public struct CombatSlot
         }   // only once a list was emptied, so worlds without it hash as before
         if (CircleState) h.Add(0x43697263);   // only when set, so worlds without crowded fights hash as before
         if (SlotFree) h.Add(0x46726565);   // only when set, so worlds without slot-free swings hash as before
+        if (HeldSlot >= 0)
+        {
+            h.Add(HeldSlot);
+            h.Add(HeldGeneration);
+            h.Add(HeldTick);
+            h.Add(HeldEpoch);
+        }   // only with a slot, so worlds without fights hash as before
         if (RefusedTick >= 0) h.Add(RefusedTick);   // only once refused, so worlds without crowded fights hash as before
         if (Picked) h.Add(true);   // only when set, so worlds without player picks hash as before
         h.Add(PickTick);

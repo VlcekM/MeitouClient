@@ -1696,21 +1696,24 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Moves one unit between the shop and the first of the customer's selected characters with an open inventory within 20 of the counter
-    /// that holds it (selling) or has room for it (buying); null when moved, else why not: no such character selected, none in reach, no room,
-    /// or the unit gone (the counter sold out of it, or no one in reach holds it any more).
+    /// Moves one unit between the shop and the first of the customer's selected characters with an open inventory in reach of the counter that
+    /// holds it (selling) or has room for it (buying); null when moved, else why not: no such character selected, none in reach, no room, or the
+    /// unit gone (the counter sold out of it, or no one in reach holds it any more). The reach is that of an item moved by hand in or out of
+    /// another faction's building (<see cref="Production.ProductionSystem.InTradingReach"/>): a counter's ends lie 17 from its middle, so a
+    /// reach of 20 from the middle refused a customer standing against an end (#3374).
     /// </summary>
     string? Hand(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks, Inventory stock,
         ItemInstance item, bool buy)
     {
         bool any = false, near = false, full = false;
+        var production = world.SystemOf<Production.ProductionSystem>();
         foreach (var id in seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id)))
         {
             var cold = world.Characters.Cold(id.Slot);
             if (InventoryCommands.MainClosed(cold) || cold?.Inventory is not { } bag) continue;
 
             any = true;
-            if (Vector3.DistanceSquared(world.Characters.Next[id.Slot].Position, site.Position) > 400) continue;
+            if (production?.InTradingReach(site, world.Characters.Next[id.Slot].Position) != true) continue;
 
             near = true;
             var source = buy ? stock : bag;

@@ -774,6 +774,9 @@ public sealed partial class CombatSystem
             Strike(world, i, s, cold, tech, s.NextBlow, effects);
             s.Thrown++;
             s.NextBlow = s.NextBlow < tech.Blows ? s.NextBlow + 1 : 0;
+
+            // the last blow gives its attack slot back (FUN_14060a590)
+            if (s.NextBlow == 0) s.HeldSlot = -1;
         }
 
         // Someone attacking it (+0x120 in FUN_14060a970 / FUN_14060a590): checked every tick against clamp(blowsPassed, 0, numBlows - 1), so a
@@ -983,10 +986,18 @@ public sealed partial class CombatSystem
         // and no contest (FUN_140666a30's first test); only a fighter circling in (state 5) still needs a slot to come in (CircleStateAI).
         bool melee = InMeleeFight(t);
         if (melee && FacesBlow(world, i, t, now)) return;
-        if ((melee || s.CircleState) && !HasSlot(world, i, t, tc, now)) return;
-        if (melee && !HasInitiative(world, i, ref s, t, cold, tc, now, effects)) return;
+        bool slot = melee || s.CircleState;
+        if (slot && !HasSlot(world, i, in s, t, tc, now)) return;
+
+        // The slot is taken before the contest and kept when that is lost (Verified, FUN_140666a30): nobody else may ask while the loser defends. A
+        // fighter still yielding does not ask, so it takes none.
+        bool yields = s.YieldTo == t && now < s.YieldUntil;
+        bool wins = !melee || HasInitiative(world, i, ref s, t, cold, tc, now, effects);
+        if (slot && (wins || !yields)) TakeSlot(world, ref s, t, now);
+        if (!wins) return;
+
         var tech = _techniques[pick];
-        s.SlotFree = !melee && !s.CircleState;
+        s.SlotFree = !slot;
         s.AttackSeq++;
         s.AttackTech = pick;
         s.LastTech = pick;
@@ -1325,19 +1336,19 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="i"/> gets one of its target's attack slots for this swing (docs/game/combat.md "Attack slots and circling",
+    /// Whether <paramref name="i"/> gets, or already holds, one of its target's attack slots (docs/game/combat.md "Attack slots and circling",
     /// <c>FUN_140666310</c> / <c>FUN_1406661d0</c>): <see cref="AttackSlots"/> plus the target race's <c>extra attack slots</c> (1 to 5), only 1
-    /// while the target swings itself or plays a hit reaction (<c>FUN_1406661d0</c>, <b>Verified</b>). A slot is held from the grant to the swing's
-    /// last blow (<c>FUN_14060a590</c> gives it back), so the holders are the fighters at the target whose swing has a blow to come. The original
-    /// grants in its update order; here the other fighters that may ask on the same tick and have a lower slot go first (engine choice). Their asks
-    /// are foreseen from the last tick's state only, as Act and <see cref="StartAttack"/> gate them (engaged, deciding now, out of the pause or
-    /// attacked, enough body room, within their reach of the aim point, same floor, not on a path chase), so a crowded or blocked lower-slot fighter
-    /// does not lock higher slots out and the count is never exceeded. Asked only at a target in a melee fight or by a fighter circling in
-    /// (<see cref="InMeleeFight"/>); a swing started without a slot (<see cref="CombatSlot.SlotFree"/>) holds none.
+    /// while the target swings itself or plays a hit reaction (<c>FUN_1406661d0</c>, <b>Verified</b>). The slot outlasts a lost contest and a swing
+    /// given up (<see cref="HoldsSlot"/>). When the count drops, the ones granted first keep theirs. The original grants in its update order; here the
+    /// other fighters that may ask on the same tick and have a lower slot go first (engine choice). Their asks are foreseen from the last tick's
+    /// state only, as Act and <see cref="StartAttack"/> gate them (engaged, deciding now, out of the pause or attacked, enough body room, within
+    /// their reach of the aim point, same floor, not on a path chase), so a crowded or blocked lower-slot fighter does not lock higher slots out and
+    /// the count is never exceeded. Asked only at a target in a melee fight or by a fighter circling in (<see cref="InMeleeFight"/>).
     /// </summary>
-    bool HasSlot(World world, int i, int t, CharacterCold tc, int now)
+    bool HasSlot(World world, int i, in CombatSlot s, int t, CharacterCold tc, int now)
     {
         int slots = AvailableSlots(world, t, tc, now);
+        bool holds = HoldsSlot(world, in s, t, now);
         var table = world.Characters;
         var prev = table.Previous;
 
@@ -1353,22 +1364,48 @@ public sealed partial class CombatSystem
             ref readonly var o = ref _read[other];
             if (o.TargetGeneration != generation || o.Down || o.Ranged) continue;
 
-            // A swing started without a slot holds none (StartAttack).
-            if (o.AttackTech >= 0 && o.SlotFree) continue;
-
-            // A swing holds its slot unless the target (a blocker) freed its slots after the swing started, or it has run past SlotHoldSeconds
-            // (FUN_140668000).
-            if (o.AttackTech >= 0 && o.NextBlow > 0 && o.AttackStart >= _read[t].SlotsCleared
-                && now - o.AttackStart <= (int)MathF.Ceiling(SlotHoldSeconds / world.TickSeconds))
+            if (HoldsSlot(world, in o, t, now))
             {
+                // one granted later does not push out an earlier one (on the same tick, the lower slot first)
+                if (holds && (o.HeldTick, other).CompareTo((s.HeldTick, i)) > 0) continue;
                 if (++holders + ahead >= slots) return false;
                 continue;
             }
 
-            if (other < i && MayAskOther(world, other, t, tc, at, aim, now, open) && holders + ++ahead >= slots)
+            if (!holds && other < i && MayAskOther(world, other, t, tc, at, aim, now, open) && holders + ++ahead >= slots)
                 return false;
         }
         return holders + ahead < slots;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="o"/> holds an attack slot at <paramref name="t"/>. It holds it from the grant until the last blow of its swing
+    /// (<see cref="SwingOn"/>) or a blow of the target at it (<c>FUN_14060a2f0</c>, <see cref="ApplyBlow"/>), until the target frees its slots
+    /// (<see cref="CombatSlot.SlotsCleared"/>) or leaves its fight, or until the slot's timer runs out: past <see cref="SlotWaitSeconds"/> only a
+    /// swinging holder keeps it, past <see cref="SlotHoldSeconds"/> none does (<b>Verified</b>, <c>FUN_140668000</c>).
+    /// </summary>
+    bool HoldsSlot(World world, in CombatSlot o, int t, int now)
+    {
+        ref readonly var target = ref _read[t];
+        if (o.HeldSlot != t || o.HeldGeneration != world.Characters.Previous[t].Generation || o.HeldEpoch != target.ListEpoch
+            || o.HeldTick < target.SlotsCleared)
+            return false;
+
+        float held = (now - o.HeldTick) * world.TickSeconds;
+        return held <= (o.AttackTech >= 0 ? SlotHoldSeconds : SlotWaitSeconds);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="s"/> an attack slot at <paramref name="t"/>. One it holds already keeps its timer (<c>FUN_140666310</c>).
+    /// </summary>
+    void TakeSlot(World world, ref CombatSlot s, int t, int now)
+    {
+        if (HoldsSlot(world, in s, t, now)) return;
+
+        s.HeldSlot = t;
+        s.HeldGeneration = world.Characters.Previous[t].Generation;
+        s.HeldTick = now;
+        s.HeldEpoch = _read[t].ListEpoch;
     }
 
     /// <summary>
@@ -1443,6 +1480,11 @@ public sealed partial class CombatSystem
     /// still on.
     /// </summary>
     public const float SlotHoldSeconds = 20;
+
+    /// <summary>
+    /// A slot holder that is not swinging is dropped once its slot timer passes this (<c>FUN_140668000</c>, <c>DAT_141685340</c>, Verified).
+    /// </summary>
+    public const float SlotWaitSeconds = 5;
 
     /// <summary>
     /// The most attack slots a target can have (the slot count is clamped to 1 to 5, <c>FUN_1406661d0</c>).

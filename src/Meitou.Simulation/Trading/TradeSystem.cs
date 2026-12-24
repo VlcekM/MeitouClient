@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
@@ -777,9 +778,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     const ulong SpreadSalt = 0x5EEDB0C5UL;
 
     /// <summary>
-    /// The squad templates by id, as shops and homes read them (null: no such template).
+    /// The squad templates by id, as homes read them (null: no such template).
     /// </summary>
-    readonly Dictionary<string, SquadTemplate?> _templates = new(StringComparer.Ordinal), _homeTemplates = new(StringComparer.Ordinal);
+    readonly Dictionary<string, SquadTemplate?> _homeTemplates = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The squad templates by id, as shops read them (null: no such template). Concurrent: a send's capture publishes the seats' open trades in
+    /// parallel (<see cref="Replication.ReplicationParts.PrepareSeats"/>).
+    /// </summary>
+    readonly ConcurrentDictionary<string, SquadTemplate?> _templates = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The buildings the player's characters stand in or on at this check (<see cref="MarkShownHomes"/>), kept to spare an allocation.
