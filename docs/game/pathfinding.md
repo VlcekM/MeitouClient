@@ -784,11 +784,29 @@ faces lie at the sand, where Meitou's prism top stands 80..21 over it and Meitou
 wreckage and given move orders, its height read every frame): inside the tube it walked 12..21 over the sand, 0..6 under 20 over the tile's face
 under it, and from there to the open sand it went out under the open end; up the hump 2..11 under 20 over the face until that lies above the capsule,
 from there on the capsule's rounded top (204..208 over the sand where the prism stands 252..267).
-**Foliage meshes**: the same inside test applies to the triangle meshes of walkable foliage (FOLIAGE_MESH `walkable`), not to obstacle foliage (engine choice
-from the tiles). **Observed** (`--compare`): in 18.39 (Swamp Village; 371 of 383 foliage shapes are meshes, open below) the water and ground under walkable
-foliage domes (e.g. -60348,34444: water 100 under a face at 205) are ours only; with the test ours-only falls 6.6 → 5.0 %, floors under floors 395 → 286,
-original-only unchanged; 21.42 within 0.1 %. Obstacle foliage meshes are canopies open below: in 18.35 (Squin) the test removed ground the tile keeps
-(original-only 0.3 → 1.2 %, e.g. -60300,15908, terrain 421 under a face at 472), and closed obstacle meshes changed nothing in 18.39, 18.35, 21.42, 23.22.
+
+**Foliage meshes** use the same inside test for walkable foliage (FOLIAGE_MESH `walkable`). Obstacle foliage cuts ground only when each edge
+has exactly one reverse and each connected shell encloses nonzero volume (engine choice). A two-sided sheet has paired edges but no interior.
+`CollisionCache.FixClosedWinding` turns each shell outward, so an upward-facing first crossing suffices without horizontal rays.
+**Observed** (grouping triangles by shared edges): the map feature `First Nation Full_Wreck_COL.xml` has a 4,398-face shell and a separate
+triangle with its reverse in the same mesh. Its total volume alone would hide the sheet.
+
+**Observed** (`--compare`) in 18.39 (Swamp Village, 371 of 383 foliage shapes are meshes, open below)
+the test under walkable domes (-60348,34444, water 100 under a face at 205) cuts ours-only from 6.6 to 5.0 % and floors under floors from
+395 to 286, original-only unchanged. In 21.42 the difference is within 0.1 %. Applying it to open obstacle canopies in 18.35 (Squin)
+removed ground the tile keeps (original-only 0.3 → 1.2 %, e.g. -60300,15908, terrain 421 under a face at 472).
+
+**Observed** (#3525, vanilla 1.0.65, Stack copper at -55364,-15143). From (-55849,-14790) the [miner's aim](buildings-production.md#work-distance)
+snapped to (-55426,1185,-15104) in a visible hollow of `CinderBall01.mesh` but inside its closed collision mesh (`CinderBall01_COL.xml`,
+vertical crossings at 944 and 1620). Kenshi's `tile19.28.hkt` has no face there. The closest point on the four shipped tiles (19..20,28..29)
+is (-55296,1243,-15107), connected to the start across 83 face edges including `streamingSets` links. Two `seeds.def` points on an isolated
+11-face island in `tile20.28.hkt` kept 100 disconnected polygons inside the rock when Meitou cut only its shell.
+
+**Observed** (19.28 and 20.28, exterior sampled every 8 units). Of the samples removed by cutting the solid, 5,998 are absent from the
+shipped tiles and 253 lie on that island. The other five retain their walkable cells (two outside simplified contours, three behind
+pruned openings). With all four zones loaded, all 606,349 shared samples reachable both ways at radius 4 remain so after goal snapping.
+The miner reaches the deposit and produces copper (`A_mining_job_reaches_the_copper_inside_Stack`).
+
 **No path** (`meitou-tools navmesh --path ... --verbose`): with no path the tool lists the chain of polygons a search without clearance takes to the goal, each step with whether a radius-4 agent passes it under the query's rule and the widest radius that does, so the narrow portal shows.
 **Compare** (`meitou-tools navmesh --compare x,z ...`): samples each zone every 8 units against `tileX.Y.hkt`: points on both, only ours, only the
 original's, ours-only points in a building footprint, and points where ours has more layers than the original with one 10+ under our top (floors under

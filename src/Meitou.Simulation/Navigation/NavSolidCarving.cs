@@ -69,9 +69,9 @@ internal static class NavSolidCarving
     }
 
     /// <summary>
-    /// Removes the walkable spans inside a closed or bottom-open triangle mesh (<see cref="NavMeshSolid"/>): the span does not stand on one of its
-    /// upward faces, the nearest of its triangles above the span's floor, at the middle of the cell and more than <see cref="SolidTopInset"/> over
-    /// it, faces up (<see cref="SeesBack"/>), and the mesh walls the span in (<see cref="Enclosed"/>; docs/game/pathfinding.md, "Map features").
+    /// Removes spans inside a triangle mesh (<see cref="NavMeshSolid"/>). The span must stand off the mesh's own upward faces and see the back of
+    /// the nearest triangle more than <see cref="SolidTopInset"/> above the floor at the cell centre (<see cref="SeesBack"/>). Walkable meshes
+    /// must also wall the span in (<see cref="Enclosed"/>, docs/game/pathfinding.md, "Map features").
     /// </summary>
     internal static void RemoveInside(NavMeshSolid solid, RcCompactHeightfield chf)
     {
@@ -163,9 +163,10 @@ internal static class NavSolidCarving
                     float floor = chf.bmin.Y + chf.spans[i].y * ch;
                     if (!SeesBack(list, floor)) continue;
 
-                    // Under a single-sided top (a trestle bridge's deck) the ground stays walkable unless the mesh walls it in.
+                    // Obstacle meshes (zero slope) are admitted only when closed, so seeing the back already proves enclosure. Walkable
+                    // meshes can be open: under a single-sided top (a trestle bridge's deck) the ground stays unless the mesh walls it in.
                     var rayFrom = new Vector3(chf.bmin.X + (x + 0.5f) * cs, floor + EncloseRayHeight, chf.bmin.Z + (z + 0.5f) * cs);
-                    if (Enclosed(solid.Triangles, rayFrom)) chf.areas[i] = NavArea.Null;
+                    if (solid.WalkableSlope == 0 || Enclosed(solid.Triangles, rayFrom)) chf.areas[i] = NavArea.Null;
                 }
             }
         }
