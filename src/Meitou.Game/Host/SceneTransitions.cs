@@ -472,6 +472,7 @@ sealed class SceneTransitions(GameHost host)
     {
         host.Characters.ResetWorld();
         host.Player.Reset();
+        host.CharacterEditor.ResetForNewWorld();
         host.Player.Frontend.CloseFrontend();
         host.CharacterEditor.ClearEditorStage();
         host.CharacterEditor.Bar.ClearEditorBar();
