@@ -11967,3 +11967,66 @@ msgstr "{1} км/год"
 
 msgid "{1} m"
 msgstr "{1} м"
+
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Унікального персонажа, який стільки ігрових годин мертвий, у полоні чи без тями, створюють знову (0: ніколи)."
+
+msgid "Santa gi"
+msgstr "Куртка Санти"
+
+msgid "Santa trousers"
+msgstr "Штани Санти"
+
+msgid "Snow everywhere"
+msgstr "Сніг по всій карті"
+
+msgid "Overcast skies"
+msgstr "Похмуре небо"
+
+msgid "Christmas tree"
+msgstr "Різдвяна ялинка"
+
+msgid "Snowman"
+msgstr "Сніговик"
+
+msgid "Christmas lights"
+msgstr "Гірлянди"
+
+msgid "Ashlands Christmas menu"
+msgstr "Різдвяне меню в Попелястих землях"
+
+msgid "Menu and HUD lights"
+msgstr "Гірлянди в меню та інтерфейсі"
+
+msgid "Wrap dropped items"
+msgstr "Пакувати предмети на землі в подарунки"
+
+msgid "Santa hats"
+msgstr "Шапки Санти"
+
+msgid "White beards"
+msgstr "Білі бороди"
+
+msgid "Santa's sleigh"
+msgstr "Сани Санти"
+
+msgid "Sleigh trails"
+msgstr "Сліди саней"
+
+msgid "Sleigh bells"
+msgstr "Дзвіночки саней"
+
+msgid "Garru team"
+msgstr "Упряжка гарру"
+
+msgid "Embark"
+msgstr "Сісти"
+
+msgid "Disembark"
+msgstr "Вийти"
+
+msgid "Load passenger"
+msgstr "Посадити пасажира"
+
+msgid "Unload passenger"
+msgstr "Висадити пасажира"
