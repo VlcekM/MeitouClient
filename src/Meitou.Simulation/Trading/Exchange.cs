@@ -1696,11 +1696,11 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Moves one unit between the shop and the first of the customer's selected characters with an open inventory within 20 of the counter
-    /// that holds it (selling) or has room for it (buying); null when moved, else why not: no such character selected, none in reach, no room,
-    /// or the unit gone (the counter sold out of it, or no one in reach holds it any more).
+    /// Moves one unit between the shop and the first of the customer's selected characters with an open inventory in reach of the counter
+    /// (<see cref="ContainerAccess.InReach"/>) that holds it (selling) or has room for it (buying); null when moved, else why not: no such
+    /// character selected, none in reach, no room, or the unit gone (the counter sold out of it, or no one in reach holds it any more).
     /// </summary>
-    string? Hand(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks, Inventory stock,
+    internal string? Hand(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks, Inventory stock,
         ItemInstance item, bool buy)
     {
         bool any = false, near = false, full = false;
@@ -1710,7 +1710,7 @@ sealed class Counter(PlayerFaction owner)
             if (InventoryCommands.MainClosed(cold) || cold?.Inventory is not { } bag) continue;
 
             any = true;
-            if (Vector3.DistanceSquared(world.Characters.Next[id.Slot].Position, site.Position) > 400) continue;
+            if (!ContainerAccess.InReach(world, id.Slot, site.Id, world.Characters.Next[id.Slot].Position, site.Position)) continue;
 
             near = true;
             var source = buy ? stock : bag;

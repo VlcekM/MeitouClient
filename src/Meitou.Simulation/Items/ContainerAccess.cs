@@ -277,7 +277,7 @@ public static class ContainerAccess
     /// where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>); a machine where its operators reach it
     /// (<see cref="Production.ProductionSystem.AtInventory"/>, the original's <c>isAtLocation</c> at a building).
     /// </summary>
-    static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point)
+    internal static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point)
     {
         if (IsMachine(world, site)) return world.SystemOf<Production.ProductionSystem>()?.AtInventory(world, world.Characters.Next[slot], site) == true;
         if (site is not null && ContainerSources.Reaches(world, slot, site)) return true;
