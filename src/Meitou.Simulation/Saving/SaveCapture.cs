@@ -167,6 +167,9 @@ public static partial class SaveCapture
         // The item on the mouse is not saved: it goes back into its window first (docs/game/ui-screens.md section 6 "Holding an item").
         world.ReturnHeldItem();
 
+        // Any town still mid-spawn across ticks finishes before save capture reads buildings, fixtures, slots or squads.
+        world.Systems.OfType<PopulationSystem>().FirstOrDefault()?.FlushPartialSpawns(world);
+
         // From here to the next tick (the mods' save data included) no lasting id is given: one given now would miss the ids file written below.
         world.LastingIds.HoldForSave();
 

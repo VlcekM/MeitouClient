@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Characters;
@@ -169,6 +171,11 @@ public sealed class ItemSlots
     }
 
     /// <summary>
+    /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
+    /// </summary>
+    static readonly bool s_simDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+
+    /// <summary>
     /// Registers the slots of a town's buildings once, binding the loaded items lying in them and dropping unclaimed saved items left at an inactive
     /// layout's exact slot positions (e.g. a save whose building layouts changed).
     /// </summary>
@@ -176,10 +183,18 @@ public sealed class ItemSlots
     {
         if (site < 0 || site >= data.Sites.Count || !_sites.Add(site)) return;
 
+        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        int before = _all.Count;
         var town = data.Sites[site];
         foreach (var b in town.Buildings) AddBuilding(world, data, site, b);
 
         DropOrphanedSlotItems(world, data, town);
+        if (s_simDiag)
+        {
+            double totalMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"simdiag   itemslots.reg tick={world.Tick} site={site}({town.Town.Name}) added={_all.Count - before} total={_all.Count} ms={totalMs:F2}"));
+        }
     }
 
     /// <summary>
