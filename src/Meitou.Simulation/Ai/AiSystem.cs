@@ -1596,8 +1596,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether a character is within its squad's home town's radius (a site's or an outpost's, <see cref="HomePlace"/>). False wherever it stands
-    /// for a <see cref="Homeless"/> squad; true when the character is not alive, or its home town is not placed here (a nest's).
+    /// Whether a character is in its squad's home town: a placed home by the character's status town
+    /// (<see cref="HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/>), never by the home's radius: a character that leaves a player
+    /// town keeps that town out to 1.5 x its radius, and where the home's radius reaches into it, hired mercenaries stopped at the home's edge,
+    /// neither on the way home nor in their bar (#3553). An outpost as home goes by its radius (engine choice: a placed town's radius hides an
+    /// outpost inside it as status town). False wherever it stands for a <see cref="Homeless"/> squad; true when the character is not alive, or its
+    /// home town is not placed here (a nest's).
     /// </summary>
     internal bool AtHomeTown(World world, Squad squad, Blackboard board, CharacterId self)
     {
@@ -1606,8 +1610,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // FUN_1405a3710 wants the way home when the status town is none or not the Ownerships home town (+0x30): with no home town, everywhere.
         if (Homeless(world, squad, board)) return false;
         if (HomePlace(world, board) is not { } town) return true;
+        var at = world.Characters.Previous[self.Slot].Position;
+        if (town.Town.Site >= 0) return HeldStatusTown(data, world, world.Characters.Cold(self.Slot)!, at) == town.Town;
 
-        var p = Flat(world.Characters.Previous[self.Slot].Position);
+        var p = Flat(at);
         return Vector2.DistanceSquared(p, town.Centre) <= town.Radius * town.Radius;
     }
 
