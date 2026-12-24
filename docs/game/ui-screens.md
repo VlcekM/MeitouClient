@@ -1570,6 +1570,8 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   The faction change (Character slot 20 `FUN_1405cbac0` → `FUN_14050a9d0`) empties the goal lists; the job list goes (`FUN_140507280`) and the plan is
   emptied (`FUN_14050d1b0` on `+0x300`); nothing empties the order deque, so its orders stay, the front planned again (**Verified**, `FUN_14048fa30`).
   Recruiting (DA 3 / 18, `FUN_1407ff8b0`) changes the faction through the same vfunc `0xa0` and drops the jobs (`FUN_140507280`): its goals go, its orders stay (**Verified**, `FUN_1407ff8b0`).
+- Meitou: for a player who can leave a shared faction the question goes on with what a dismissal does (the character is gone for good, with all it carries) and
+  names the Clan tab's Leave faction as the way to take characters along (`SquadPanel.AskDismiss`).
 - Meitou: a portrait clicked without dragging selects the character (engine choice; Shift toggles, as the squad bar's); a box is dragged by its frame. The installed
   `Kenshi_SquadBox.layout` sets `NeedMouse=false` and `InheritsPick=true` on the cell root (**Observed**). Meitou makes the arranged frame
   pickable beneath its child controls.

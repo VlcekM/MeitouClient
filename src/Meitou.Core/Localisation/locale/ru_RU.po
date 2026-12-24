@@ -9482,6 +9482,9 @@ msgstr "---Кого забрать---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "Покиньте эту фракцию и выберите, каких персонажей забрать в свой новый клан."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "Персонаж уйдёт навсегда со всем, что несёт, и станет NPC. Чтобы забрать своих персонажей из этой фракции, используйте «Покинуть фракцию» на вкладке «Клан»."
+
 msgid "Confirm leave"
 msgstr "Подтвердить выход"
 
