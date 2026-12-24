@@ -782,9 +782,13 @@ wreckage and given move orders, its height read every frame): inside the tube it
 under it, and from there to the open sand it went out under the open end; up the hump 2..11 under 20 over the face until that lies above the capsule,
 from there on the capsule's rounded top (204..208 over the sand where the prism stands 252..267).
 
-**Foliage meshes** use the same inside test for walkable foliage (FOLIAGE_MESH `walkable`). Obstacle foliage cuts the ground inside a closed
-triangle mesh only (engine choice). Every edge has its reverse (`CollisionCache.FixClosedWinding`), so an upward-facing first crossing
-suffices without horizontal rays. **Observed** (`--compare`) in 18.39 (Swamp Village, 371 of 383 foliage shapes are meshes, open below)
+**Foliage meshes** use the same inside test for walkable foliage (FOLIAGE_MESH `walkable`). Obstacle foliage cuts ground only when each edge
+has exactly one reverse and each connected shell encloses nonzero volume (engine choice). A two-sided sheet has paired edges but no interior.
+`CollisionCache.FixClosedWinding` turns each shell outward, so an upward-facing first crossing suffices without horizontal rays.
+**Observed** (grouping triangles by shared edges): the map feature `First Nation Full_Wreck_COL.xml` has a 4,398-face shell and a separate
+triangle with its reverse in the same mesh. Its total volume alone would hide the sheet.
+
+**Observed** (`--compare`) in 18.39 (Swamp Village, 371 of 383 foliage shapes are meshes, open below)
 the test under walkable domes (-60348,34444, water 100 under a face at 205) cuts ours-only from 6.6 to 5.0 % and floors under floors from
 395 to 286, original-only unchanged. In 21.42 the difference is within 0.1 %. Applying it to open obstacle canopies in 18.35 (Squin)
 removed ground the tile keeps (original-only 0.3 → 1.2 %, e.g. -60300,15908, terrain 421 under a face at 472).
