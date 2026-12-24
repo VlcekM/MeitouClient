@@ -633,6 +633,7 @@ public sealed partial class CombatSystem
 
             // the stumble state (8) ends the pause (FUN_14060cf60 clears +0x144)
             dSlot.PauseUntil = 0;
+            dSlot.AskTick = 0;
             dc.StaggeredUntil = dSlot.StunUntil;
             dSlot.ReadyTick = Math.Max(dSlot.ReadyTick, dSlot.StunUntil);
         }
@@ -643,6 +644,9 @@ public sealed partial class CombatSystem
             dSlot.ReadyTick = until;
             dSlot.PauseUntil = until;
         }
+
+        // or the wait of one told to defend, the same timer (FUN_14060d0b0)
+        else if (now < dSlot.AskTick) dSlot.AskTick = now + PauseTicks(CombatTuning.InterruptPause, world.TickSeconds);
     }
 
     /// <summary>

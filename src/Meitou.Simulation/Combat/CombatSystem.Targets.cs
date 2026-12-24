@@ -825,6 +825,7 @@ public sealed partial class CombatSystem
         s.TargetGeneration = generation;
         s.Engaged = false;
         s.Approaching = false;
+        s.AskTick = 0;
         s.LastTech = -1;
         s.Picked = false;
     }

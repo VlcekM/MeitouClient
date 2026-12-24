@@ -960,12 +960,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.ReactTech = -1;
             s.Engaged = false;
             s.Approaching = false;
+            s.AskTick = 0;
             s.LastTech = -1;
             s.PauseUntil = Math.Max(s.PauseUntil, now + dead);
             s.ReadyTick = Math.Max(s.ReadyTick, s.PauseUntil);
         }
         else if (!cold.InCombat)
         {
+            s.AskTick = 0;
             if (s.DeadTicks > 0)
             {
                 s.PauseUntil = Math.Max(s.PauseUntil, now + s.DeadTicks);
@@ -1067,6 +1069,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.ReactTech = -1;
             s.Engaged = false;
             s.Approaching = false;
+            s.AskTick = 0;
             s.Picked = false;
             s.DeadTicks = dead;
         }
