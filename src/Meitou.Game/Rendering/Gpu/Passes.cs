@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meitou.Game.Rendering.Frame;
 using Silk.NET.Vulkan;
 
@@ -51,20 +52,55 @@ public sealed record PassTargets(RenderTarget Colour, RenderTarget Depth, Attach
         this with { ShadingRate = view, ShadingRateTexel = texel, Formats = Formats with { ShadingRate = true } };
 
     /// <summary>
+    /// Cached entry for <see cref="Of(GpuTexture?, GpuTexture?, GpuTexture?, GpuTexture?)"/> keyed by live attachment texture references.
+    /// </summary>
+    readonly record struct TargetCacheEntry(GpuTexture? Colour, GpuTexture? Depth, GpuTexture? Extra, GpuTexture? Extra2, PassTargets? Value);
+
+    /// <summary>
+    /// Per-thread direct-mapped cache of <see cref="Of"/> targets so per-frame passes avoid reallocating identical descriptors.
+    /// </summary>
+    [ThreadStatic]
+    static TargetCacheEntry[]? s_targetCache;
+
+    /// <summary>
     /// The targets of <paramref name="colour"/> and / or <paramref name="depth"/> (null: none), loaded, the whole area as viewport and scissor.
     /// </summary>
     public static PassTargets Of(GpuTexture? colour, GpuTexture? depth, GpuTexture? extra = null, GpuTexture? extra2 = null)
     {
+        var cache = s_targetCache ??= new TargetCacheEntry[64];
+        int slot = HashCode.Combine(
+            RuntimeHelpers.GetHashCode(colour),
+            RuntimeHelpers.GetHashCode(depth),
+            RuntimeHelpers.GetHashCode(extra),
+            RuntimeHelpers.GetHashCode(extra2)) & 63;
+
+        var entry = cache[slot];
+        if (entry.Value is { } cached)
+        {
+            if (entry.Colour?.IsDisposed == true || entry.Depth?.IsDisposed == true
+                || entry.Extra?.IsDisposed == true || entry.Extra2?.IsDisposed == true)
+            {
+                cache[slot] = default;
+            }
+            else if (ReferenceEquals(entry.Colour, colour) && ReferenceEquals(entry.Depth, depth)
+                && ReferenceEquals(entry.Extra, extra) && ReferenceEquals(entry.Extra2, extra2))
+            {
+                return cached;
+            }
+        }
+
         var any = colour ?? depth ?? throw new ArgumentException("a pass needs an attachment");
         int w = any.Desc.Width, h = any.Desc.Height;
         static RenderTarget Target(GpuTexture? t) => t is null ? default : new RenderTarget(t.Attachment(), LoadOp.Load, default);
         var formats = new AttachmentFormats(colour?.Desc.Format ?? InternalFormat.None, depth?.Desc.Format ?? InternalFormat.None, any.Desc.Samples,
             Extra: extra?.Desc.Format ?? InternalFormat.None, Extra2: extra2?.Desc.Format ?? InternalFormat.None);
 
-        return new PassTargets(Target(colour), Target(depth), formats, w, h, new PixelViewport(0, 0, w, h, 0, 1), Whole(w, h), Target(extra))
+        var built = new PassTargets(Target(colour), Target(depth), formats, w, h, new PixelViewport(0, 0, w, h, 0, 1), Whole(w, h), Target(extra))
         {
             Extra2 = Target(extra2),
         };
+        cache[slot] = new TargetCacheEntry(colour, depth, extra, extra2, built);
+        return built;
     }
 
     /// <summary>
@@ -112,6 +148,24 @@ public sealed record DrawState(CullMode Cull, FrontFaceDirection Front, bool Dep
     public bool CasterBiasFree { get; init; }
 
     /// <summary>
+    /// Value-type lookup key for cached <see cref="DrawState"/> descriptors produced by <see cref="For"/>.
+    /// </summary>
+    readonly record struct DrawStateKey(AttachmentFormats Formats, CullMode Cull, FrontFaceDirection Front, bool DepthTest, bool DepthWrite,
+        DepthFunction Compare, bool BiasEnable, float BiasConstant, float BiasSlope, BlendState Blend, ColorMask ColourMask, PolygonKind Polygon,
+        bool AlphaToCoverage, bool DepthClamp);
+
+    /// <summary>
+    /// Direct-mapped cache entry pairing a <see cref="DrawStateKey"/> with its shared <see cref="DrawState"/> instance.
+    /// </summary>
+    readonly record struct DrawStateCacheEntry(DrawStateKey Key, DrawState? Value);
+
+    /// <summary>
+    /// Per-thread direct-mapped cache of <see cref="DrawState"/> records so repeated passes avoid per-frame allocations.
+    /// </summary>
+    [ThreadStatic]
+    static DrawStateCacheEntry[]? s_stateCache;
+
+    /// <summary>
     /// The state for a draw into <paramref name="targets"/>, from the state the host means (GL's counter-clockwise front faces, which are Vulkan's
     /// clockwise with the flipped viewport, by default): VkGl's masking rules applied, so the record equals what VkGl reported for the same GL state.
     /// </summary>
@@ -121,10 +175,21 @@ public sealed record DrawState(CullMode Cull, FrontFaceDirection Front, bool Dep
         PolygonKind polygon = PolygonKind.Fill, bool alphaToCoverage = false)
     {
         bool test = depthTest && targets.Depth != InternalFormat.None;
+        bool write = test && depthWrite;
         bool on = blend.Enable && targets.Colour != InternalFormat.None;
         var b = on ? blend : BlendState.Off;
-        return new DrawState(cull, front, test, test && depthWrite, compare, biasEnable, biasConstant, biasSlope, b, mask, polygon,
-            alphaToCoverage && targets.Samples > 1, depthClamp && deviceDepthClamp);
+        bool atoc = alphaToCoverage && targets.Samples > 1;
+        bool clamp = depthClamp && deviceDepthClamp;
+
+        var key = new DrawStateKey(targets, cull, front, test, write, compare, biasEnable, biasConstant, biasSlope, b, mask, polygon, atoc, clamp);
+        var cache = s_stateCache ??= new DrawStateCacheEntry[64];
+        int slot = key.GetHashCode() & 63;
+        var entry = cache[slot];
+        if (entry.Value is { } cached && entry.Key.Equals(key)) return cached;
+
+        var built = new DrawState(cull, front, test, write, compare, biasEnable, biasConstant, biasSlope, b, mask, polygon, atoc, clamp);
+        cache[slot] = new DrawStateCacheEntry(key, built);
+        return built;
     }
 
     /// <summary>
