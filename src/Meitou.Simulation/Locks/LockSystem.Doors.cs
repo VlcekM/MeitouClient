@@ -506,9 +506,10 @@ public sealed partial class LockSystem
     readonly Dictionary<string, Fixture[]> _hibernatedDoors = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The player's finished buildings have their doors registered; a building no longer finished (dismantled, ruined) loses them, except a machine
-    /// being dismantled (its broken flag, docs/game/buildings-production.md "Broken machines"), which the original keeps standing: a cage or safe of
-    /// it stays, its lock counting as broken.
+    /// The player's finished buildings have their doors registered; a building no longer finished (dismantled, ruined) loses them, whoever is held in
+    /// it let out first (<see cref="FixtureRegistry.LetAllOut"/>), except a machine being dismantled (its broken flag,
+    /// docs/game/buildings-production.md "Broken machines"), which the original keeps standing: a cage or safe of it stays, its lock counting as
+    /// broken.
     /// </summary>
     void SyncPlayerBuildings(World world)
     {
@@ -536,6 +537,7 @@ public sealed partial class LockSystem
                     if (site.Hibernated) _hibernatedDoors[b] = [.. list];
                     else carried[b] = [.. list];
                 }
+                else fixtures.LetAllOut(world, b);
 
                 fixtures.Unregister(world, b);
             }

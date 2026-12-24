@@ -668,7 +668,11 @@ floor the original keeps whole (Hub L-House `4645-`: the seed's region covers 20
 walls' collision, is not laid out; its `destroyed boundary` is a ring of vertical faces (L-House `Storm_House_04_interior_destroyed_COL`: 40 faces,
 local Y −47..86) round the floor, the doorway and the steps outside it; the original adds it as cutting triangles (Generator, interiors). Rasterised as
 faces it only drew thin cuts, so the floor under the walls stayed meshed and walkers crossed the walls. Engine choice: the ring cut halfway up outlines
-the floor; polygons whose centre is outside it are dropped from the interior (so neither the border closure nor a join keeps them).
+the floor; polygons with less than half of their area inside it are dropped from the interior (so neither the border closure nor a join keeps them). The
+centre alone misjudged long thin polygons (#3634): the Snailhouse ruin `30.58:388-Dialogue-INGAME` stands across x = -9216, and a triangle 138 long and
+1 wide along that border, 86 % inside, has its centre in a notch of the ring. Without it the two zones' halves shared no border edge and the floor piece
+east of the border had no way out. The original builds that house as one mesh in tile 30.58 (**Observed**, 37 faces), so it has no seam there. Over the
+base game's 335 ruins with a ring the two rules differ on 10 of 16,678 polygons.
 **Open boundaries** (**Verified**, slice of the base game's 13 `destroyed boundary` meshes): three are open, each a chain with two ends 2..26 from any other
 cut, at the doorway or a fallen wall: `bravo-base_Damaged_COOKIECUTTER` (Outposts s-II, s-IV), `hpg-CookieCutter` (s-I, s-III, s-V),
 `OneStory_Watchtower_interior_destroyed_COL` (Broken Watchtower); the Storm House and Shack ones are closed rings. The even-odd outline test then dropped the

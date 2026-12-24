@@ -613,9 +613,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// <see cref="PickUpOrder"/>: the order's lift (225 Lifting/Snatching Order) may take a body another carries; a kidnap (246) may not. The
-    /// nearest of the characters that can lift it gets it. A prisoner in another faction's locked cage is not lifted, and the message says why
-    /// (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but Meitou's Ctrl + right click does);
-    /// out of the carriers' own locked cage it is (locks.md "Cages and beds").
+    /// nearest of the characters that can lift it gets it; when none can, the nearest one with a reason to say keeps it waiting and says it, as "My
+    /// arm is messed up too badly to lift anything." (<see cref="WaitsWithLine"/>). A prisoner in another faction's locked cage is not
+    /// lifted, and the message says why (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but
+    /// Meitou's Ctrl + right click does); out of the carriers' own locked cage it is (locks.md "Cages and beds").
     /// </summary>
     void GivePickUp(World world, PickUpOrder order)
     {
@@ -637,9 +638,19 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         // The order's checks test the body against each carrier (a standing friend regards one carrier, not another).
-        if (Nearest(table, ordered, body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
+        if ((Nearest(table, ordered, body, s => PlayerOrders.CanRun(world, s, lift).CanRun)
+                ?? Nearest(table, ordered, body, s => WaitsWithLine(world, s, lift))) is int carrier)
             PlayerOrders.Give(world, carrier, lift, order.Queued);
     }
+
+    /// <summary>
+    /// Whether the order would wait blocked for an awake character with a line to say (<see cref="PlayerOrders.CanRun"/>). The original's giver of an
+    /// order for one character (<c>FUN_1407fae70</c>, <b>Verified</b>) never asks whether it can run: the nearest selected one that is not
+    /// unconscious gets it, and the order step says why it cannot. A pure read.
+    /// </summary>
+    static bool WaitsWithLine(World world, int slot, OrderEntry order) =>
+        world.Characters.Cold(slot) is { Medical.Incapacitated: false }
+            && PlayerOrders.CanRun(world, slot, order) is { Verdict: OrderVerdict.Blocked, Why: not null };
 
     /// <summary>
     /// Gives <paramref name="carrier"/> a consented pick-up order for <paramref name="target"/> (<see cref="AcceptPickUpOfferCommand"/>); false
@@ -1849,8 +1860,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void TakeLoot(World world, PlayerSeat seat, TakeLootItem take)
     {
-        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } cold) return;
+        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } receiver) return;
         var table = world.Characters;
+        var cold = table.Cold(receiver)!;
         var looter = table.Cold(i)!;
         var victim = table.Cold(t)!;
         var from = victim.Inventory!;
@@ -1865,6 +1877,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     + "You can try to pick the lock, find a saw, or use brute strength.");
             return;
         }
+        if (!LootNear(world, i, t, t, receiver)) return;
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
 
         bool bagFirst = take.BagFirst || cold.IsPlayer && world.TakeIntoBackpack;
@@ -2029,16 +2042,39 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The character on the inventory side of the open loot of slot <paramref name="body"/>: the looter (<paramref name="looter"/>) for
+    /// Whether an item may move from slot <paramref name="source"/> to slot <paramref name="taker"/>, one of them the open loot's
+    /// <paramref name="body"/>, else posts "Out of trading range.": the item move's reach (<see cref="ItemMoveReach.CharactersNear"/>), flagged as
+    /// stealing for a body that is not the player's own (<see cref="Crime.CrimeSystem.IsStealing(World, CharacterCold)"/> of the source). The
+    /// <paramref name="looter"/> itself always may: the loot closes when it leaves its own reach (<see cref="OpenLootPair"/>).
+    /// </summary>
+    bool LootNear(World world, int looter, int body, int source, int taker)
+    {
+        if (source == looter || taker == looter) return true;
+
+        bool stealing = !OwnInventory(world, looter, body) && Crime.CrimeSystem.IsStealing(world, world.Characters.Cold(source)!);
+        return ItemMoveReach.CharactersNear(Data, world, source, taker, stealing);
+    }
+
+    /// <summary>
+    /// The reach of a drag from slot <paramref name="source"/> to slot <paramref name="taker"/> between the body of <paramref name="seat"/>'s open
+    /// loot and a character other than its looter, as a right click there has it; null for any other pair.
+    /// </summary>
+    internal bool? DragNear(World world, PlayerSeat seat, int source, int taker) =>
+        OpenLootPair(world, seat) is var (i, t) && (source == t || taker == t) && source != i && taker != i
+            ? LootNear(world, i, t, source, taker)
+            : null;
+
+    /// <summary>
+    /// The slot of the character on the inventory side of the open loot of slot <paramref name="body"/>: the looter (<paramref name="looter"/>) for
     /// <paramref name="who"/> none, else <paramref name="who"/> when it may work the loot (<see cref="MayWorkLoot"/>); null otherwise.
     /// </summary>
-    static CharacterCold? LootPartner(World world, CharacterId who, int looter, int body)
+    static int? LootPartner(World world, CharacterId who, int looter, int body)
     {
         var table = world.Characters;
-        if (who.IsNone) return table.Cold(looter);
+        if (who.IsNone) return looter;
         if (!MayWorkLoot(world, who, table.IdOf(looter), table.IdOf(body))) return null;
 
-        return table.TryResolveNext(who, out int slot) ? table.Cold(slot) : null;
+        return table.TryResolveNext(who, out int slot) ? slot : null;
     }
 
     /// <summary>
@@ -2074,8 +2110,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void PutLoot(World world, PlayerSeat seat, PutLootItem put)
     {
-        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } looter) return;
+        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } giver) return;
         var table = world.Characters;
+        var looter = table.Cold(giver)!;
         var body = table.Cold(t)!;
         var token = put.Item;
         var item = Player.HeldItems.Find(looter.Inventory!.All(), token, checkQuality: false);
@@ -2083,6 +2120,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (item.LockedOn || !InventoryCommands.IsMovableSection(item.Section))
             return;
+        if (!LootNear(world, i, t, giver, t)) return;
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
         if (owner is not null && PlayerSystem.CashTaken(world, Data, body, owner, item)) return;
