@@ -37,6 +37,11 @@ public sealed class SteerState
     public bool PowerThrough;
 
     /// <summary>
+    /// The room for its own body that comes off both ends of every band (+0x110), set as a fight starts (<see cref="Begin"/>; 0 before its first).
+    /// </summary>
+    public float Margin;
+
+    /// <summary>
     /// How many seconds of a fleeing target's way it seeks ahead of it (0: not leading; <see cref="PursuitSystem"/>, <c>FUN_1404354d0</c>).
     /// </summary>
     public float LeadSeconds;
@@ -87,6 +92,7 @@ public sealed class SteerState
         h.Add(Max);
         h.Add(Limit);
         h.Add(PowerThrough);
+        h.Add(Margin);
         if (LeadSeconds != 0) h.Add(LeadSeconds);
         h.Add(LineTick);
         h.Add(LineClear);
@@ -96,6 +102,15 @@ public sealed class SteerState
             h.Add(HistZ[k]);
         }
     }
+
+    /// <summary>
+    /// A fight starts (<c>initCombatMode</c> <c>FUN_1406659b0</c> mode 0, <c>FUN_1402ae6d0</c>, <b>Verified</b>): <see cref="Margin"/> is copied
+    /// from the fight object (+0x278). That one starts at <see cref="CombatSteering.FirstMargin"/> x the footprint, without the size (the constructor,
+    /// <c>FUN_14060a9e0</c>), and is <see cref="CombatSteering.LaterMargin"/> x the footprint x the size once a fight has run
+    /// (<c>FUN_14060ce30</c>), so an animal below full size keeps nearer to its target in its first fight than in the later ones.
+    /// </summary>
+    internal void Begin(CharacterCold cold) =>
+        Margin = Margin > 0 ? CombatSteering.LaterMargin * CombatSteering.Radius(cold) : CombatSteering.FirstMargin * CombatTuning.Footprint(cold);
 
     /// <summary>
     /// Back to a standing start: the smoothing forgets (engine choice: the original's filters keep what they had from its last fight).
@@ -173,16 +188,26 @@ public static class CombatSteering
     public const float FilterDecay = 0.8f;
 
     /// <summary>
-    /// The band from a state's near and far (<c>combatMovementOffensive</c>): with m = 1.5 x the footprint x size, min = clamp(near - m, 1, far'),
-    /// max = max(far', min + 5), far' = clamp(far - m, 0, 9999).
+    /// The room for its own body a fighter's bands leave out, in footprints, in its first fight and in the later ones (<see cref="SteerState.Begin"/>;
+    /// <b>Verified</b> literals 1.4 at <c>0x14169bb48</c> and 1.5 at <c>0x1416b3be0</c>).
     /// </summary>
-    public static (float Min, float Max) Band(float near, float far, float footprint)
+    public const float FirstMargin = 1.4f, LaterMargin = 1.5f;
+
+    /// <summary>
+    /// The band from a state's near and far (<c>combatMovementOffensive</c>): with m the margin (<see cref="SteerState.Margin"/>),
+    /// min = clamp(near - m, 1, far'), max = max(far', min + 5), far' = clamp(far - m, 0, 9999).
+    /// </summary>
+    internal static (float Min, float Max) BandWithin(float near, float far, float margin)
     {
-        float m = 1.5f * footprint;
-        float f = Math.Clamp(far - m, 0, 9999);
-        float min = MathF.Max(MathF.Min(near - m, f), 1);
+        float f = Math.Clamp(far - margin, 0, 9999);
+        float min = MathF.Max(MathF.Min(near - margin, f), 1);
         return (min, MathF.Max(f, min + 5));
     }
+
+    /// <summary>
+    /// The band of a fighter with steering radius <paramref name="radius"/> (<see cref="Radius"/>) in its later fights (<see cref="LaterMargin"/>).
+    /// </summary>
+    public static (float Min, float Max) Band(float near, float far, float radius) => BandWithin(near, far, LaterMargin * radius);
 
     /// <summary>
     /// Left out of the flocking list (<c>FUN_14085a070</c>, docs/game/combat.md "Attack slots and circling"): down, in a cage or a bed, or sitting on
@@ -199,11 +224,12 @@ public static class CombatSteering
     public static float Radius(CharacterCold? c) => CombatTuning.Footprint(c) * (c?.Medical?.ScaleK ?? 1);
 
     /// <summary>
-    /// The fighter's own draws (<c>setupCombatMovementVariables</c>): ENEMY_DIST 15 + 30u, ALLY_DIST 1.4r + 30u, and the dead zone's STOP and START.
+    /// The fighter's own draws (<c>setupCombatMovementVariables</c>): ENEMY_DIST 15 + 30u, ALLY_DIST the margin of
+    /// its running fight (<see cref="SteerState.Margin"/>) + 30u, and the dead zone's STOP and START.
     /// </summary>
     public static (float Enemy, float Ally, float Stop, float Start) Draws(ulong seed, ulong key, CharacterCold cold)
     {
-        float r = CombatTuning.Footprint(cold) * (cold.Medical?.ScaleK ?? 1);
+        float margin = cold.Steer is { Margin: > 0 } steer ? steer.Margin : FirstMargin * CombatTuning.Footprint(cold);
         float U(ulong k) => CombatRolls.Float(seed, key, CombatRoll.Steering, k);
         float stop = 3 + 3 * U(2), start = 30 + 3 * stop + 12 * U(3);
         if (cold.Fighter is { IsAnimal: false } f)
@@ -214,7 +240,7 @@ public static class CombatSteering
         }
         stop = Math.Clamp(stop, 0, 20);
         start = MathF.Max(MathF.Min(start, 90), stop + 10);
-        return (15 + 30 * U(0), 1.5f * r + 30 * U(1), stop, start);
+        return (15 + 30 * U(0), margin + 30 * U(1), stop, start);
     }
 
     /// <summary>

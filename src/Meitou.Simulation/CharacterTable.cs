@@ -3661,6 +3661,11 @@ public sealed class CharacterTable
             hasher.Add(chase.ChaseTarget);
             hasher.Add(chase.PathUntil);
         }   // a path chase, only while on one
+        if (k.Steer is { Active: false, Margin: not 0 } rested)
+        {
+            hasher.Add(0x4D617267);
+            hasher.Add(rested.Margin);
+        }   // its next fight's band, only once it has fought
         if (k.Ignored is { Count: > 0 } failures) HashIgnored(ref hasher, failures);
 
         if (k.SteerSpeed != 0)

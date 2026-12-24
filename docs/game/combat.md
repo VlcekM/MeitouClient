@@ -481,7 +481,7 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   with no place, slot, room or range test. Meitou: `CombatSlot.Approaching`, `CombatSystem.StartAttack` / `Asks` / `LosesApproach`, `CombatTuning.InAskRange`; the original's one update order is replaced by the
   last tick's state, so the loser of an approach sees it a tick later (`WonAskTick`).
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
-  (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
+  (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus the [margin](#fight-steering), 1.5rk after the first fight; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
   tick. An ask is no leave to swing: once it was answered, whatever the answer, and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
   re-deciding on a new one) and, with a free slot, re-decides (**Verified**, `CircleStateAI` `FUN_1402b3180`). It takes the slot (`addToSlotH`
   `FUN_140666310`) whatever the target is doing, so a fighter circling in waits for a slot even at a target that is not fighting (**Observed**,
@@ -489,7 +489,7 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   fight (+0x130 is set only by a melee fight's `initCombatMode`; the crossbow's shooting task never sets it).
   The attack start (`FUN_1402b4570`) passes `(m, FUN_14060cd20)` with `powerThrough` on when no technique is in reach.
 - **State 6** (`WaitingStateAI`, `FUN_1402b3760` / `FUN_1402b3800`): not engaged. Keep the body gap in
-  [n/4 + 15, 3n + 25], each end minus 1.5rk. n = engaged count + last frame's refusals. Its side speed s goes to
+  [n/4 + 15, 3n + 25], each end minus the [margin](#fight-steering). n = engaged count + last frame's refusals. Its side speed s goes to
   steering +0x114, which nothing reads ([steering](#fight-steering)). Try to join each tick; re-decide once engaged or attacked.
 - **Side-step speed** (unused): drawn on entry as s = 50u − 25. If |s| is below the steering's least speed c (+0x108,
   `FUN_1402ae6d0`), s becomes ±12. c = 30 + 3b + 12u′ with b = 3 + 3u″. For a humanoid, c′ = 3(1 − e)c + 1 and
@@ -723,13 +723,17 @@ Each frame it builds a velocity from forces, not a path:
 
 - **Band** (`combatMovementOffensive` `FUN_1402ae320`, via `CharMovement` `FUN_1402ae900`): each fight state gives a target, near n, far f, a
   "circling speed", `powerThrough` and a speed limit. min = clamp(n − m, 1, f′), max = max(f′, min + 5) with f′ = clamp(f − m, 0, 9999), m =
-  +0x110 = CombatClass +0x278 = 1.5 × the raw footprint × the size k (**Verified**: `FUN_14060ce30` rewrites it every tick from `myRadiusX` × the double at `0x1416b3be0` = 1.5, then × Character vfunc 0x390; `FUN_1402ae6d0` copies it; the 1.4 written here before was wrong). Calls (**Verified** constants/decompile): attack start (`FUN_1402b4570`: n = m, f = `FUN_14060cd20` = `+0x150 + m − L/4`, `powerThrough` on);
+  +0x110, the mover's own copy of CombatClass +0x278, taken once as the fight starts (`FUN_1402ae6d0`, its only caller `initCombatMode` `FUN_1406659b0` mode 0, **Verified**). +0x278 is
+  1.4 × the raw footprint from the constructor (`FUN_14060a9e0`, literal `0x14169bb48`, no size) and 1.5 × the raw footprint × the size k from the first fight tick on (`FUN_14060ce30`:
+  `myRadiusX` × the double at `0x1416b3be0`, then × Character vfunc 0x390). So m is 1.4 r in a character's first fight and 1.5 r k in every later one, while the m that `FUN_14060cd20` and
+  `FUN_1402b4af0` add to their ends is always the live 1.5 r k: a Skimmer (r 22) of size 0.66 keeps 9 units nearer to its target in its first fight. **Observed** (one fighter
+  against five of them, read tick by tick, two fights): they stand 18 to 28 from it, centre to centre, so one sweeping blow often hits two or three. Meitou: `SteerState.Margin`, `SteerState.Begin`. Calls (**Verified** constants/decompile): attack start (`FUN_1402b4570`: n = m, f = `FUN_14060cd20` = `+0x150 + m − L/4`, `powerThrough` on);
   state 5 (`FUN_1402b3180`: n = m, f = `FUN_14060cd20` (+ 12 while running when unfocused), `powerThrough` off unless focused);
   state 5 escorting (+0x178 → +0x20 set: n = `FUN_14060cd20` (+ 12 while running), f = 50); state 6 (n = N/4 + 15, f = 3N + 25, the drawn side speed); the walk
   of `AttackState.Enter` when no technique is in reach (slot 1 `1402b4af0` → `FUN_1402b4570`: n = 0.5m, f = 0.5 × `FUN_14060cd20`, `powerThrough` on; **a swing itself has no band**, see
   [Facing and movement in a swing](#facing-and-movement-in-a-swing)); defending plain block (slot 12 `FUN_14060a190`, skipped when `is dodge` is set: n = r + 7.5, f = r + 19, kept to the followed attacker +0x1a8 with limit 16, or to a designated
   target +0x2c8 with `powerThrough` and limit 18); the defaults are 10, 20, limit 200. The **circling speed +0x114 is written but never read** (no read of +0x114 or
-  CharMovement +0x22c anywhere): state 6 does not orbit. Note `FUN_14060cd20` adds `+m` so subtracting `m` in `FUN_1402ae320` yields `f′ = +0x150 − L/4` (`CombatTuning.StandGap`); passing `StandGap` directly to `Band` without `+m` subtracted `m` twice and collapsed large creatures' bands to `[1, 6]`.
+  CharMovement +0x22c anywhere): state 6 does not orbit. Note `FUN_14060cd20` adds `+m` so subtracting `m` in `FUN_1402ae320` yields (from the second fight on) `f′ = +0x150 − L/4` (`CombatTuning.StandGap`); passing `StandGap` directly to `Band` without `+m` subtracted `m` twice and collapsed large creatures' bands to `[1, 6]`.
 - **Seek** along the facing (the unit vector to the target, or the lead point while chasing): with d = centre distance and R = own radius
   `+0xe0` + target radius (`getRadius`, footprint × size), m(X) = (d / (R + X) − 1) × 100; outside max the seek is m(max) × 2 × speed mult
   (walk in), inside it min(m(min), 0) (back off only inside min; not while chasing). A forced point (+0x50) adds 750 × the unit vector to it.

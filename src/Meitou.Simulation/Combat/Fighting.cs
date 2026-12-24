@@ -413,8 +413,10 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// </summary>
     void SetBand(World world, CharacterCold cold, SteerState steer, in CombatSlot st, int t, int band)
     {
+        if (steer.Margin <= 0) steer.Begin(cold);   // a fight set up without its start (the fight task's Start)
+
         float r = CombatTuning.Footprint(cold);
-        float m = 1.5f * r * (cold.Medical?.ScaleK ?? 1);
+        float m = CombatSteering.LaterMargin * CombatSteering.Radius(cold);
         float reach = CombatTuning.StandGap(st.Reach, cold.Fighter?.WeaponLength ?? 0, false);
         bool waiting = InWait(world, in st);
         var held = WaitBand(world, t);
@@ -424,7 +426,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
             : st.Approaching ? (0.5f * m, 0.5f * (reach + m), true, 200f)
             : st.Engaged && !waiting ? (m, reach + m, !st.CircleState, 200f)
             : (held.Near, held.Far, false, 200f);
-        (steer.Min, steer.Max) = CombatSteering.Band(near, far, r * (cold.Medical?.ScaleK ?? 1));
+        (steer.Min, steer.Max) = CombatSteering.BandWithin(near, far, steer.Margin);
         (steer.PowerThrough, steer.Limit, steer.Target) = (through, limit, band);
     }
 
