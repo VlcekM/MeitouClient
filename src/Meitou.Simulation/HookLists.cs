@@ -166,6 +166,11 @@ sealed class SerialHooks<T>(uint tag, string what) where T : class
     internal bool Enabled(int i) => _hooks[i].Enabled;
 
     /// <summary>
+    /// Whether hook <paramref name="i"/> is a mod's system, not the engine's.
+    /// </summary>
+    internal bool IsMod(int i) => SimulationExtensions.FactoryOf(_hooks[i].System) is not null;
+
+    /// <summary>
     /// Registers <paramref name="system"/> when it is a <typeparamref name="T"/>.
     /// </summary>
     internal void Register(ITickSystem system, int systemIndex)

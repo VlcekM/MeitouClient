@@ -76,7 +76,8 @@ public sealed record ScriptGiveItems(CharacterId Character, string Record, int C
 public sealed record ScriptRemoveItems(CharacterId Character, string Item, int Count) : ScriptCommand(Character);
 
 /// <summary>
-/// Turns one limb of the character into a stump: <see cref="Limb"/> 0 the left arm, 1 the right arm, 2 the left leg, 3 the right leg.
+/// Cuts off one original or crushed limb of the character, as a cut in a fight does (<see cref="Bodies.LimbSurgery.Amputate"/>): <see cref="Limb"/>
+/// 0 the left arm, 1 the right arm, 2 the left leg, 3 the right leg. A stump or a prosthetic is left as it is.
 /// </summary>
 public sealed record ScriptAmputate(CharacterId Character, int Limb) : ScriptCommand(Character);
 
@@ -139,11 +140,6 @@ public static class ScriptCommandRules
     public const int MaxRemoveCount = 50;
 
     /// <summary>
-    /// The limbs <see cref="ScriptAmputate.Limb"/> names, by number: matched against the body parts' string ids.
-    /// </summary>
-    static readonly string[] Limbs = ["left arm", "right arm", "left leg", "right leg"];
-
-    /// <summary>
     /// Applies <paramref name="command"/> to <paramref name="world"/>, its items made by <paramref name="data"/>'s factory (a loaded world's own
     /// when there is none); inputs phase only.
     /// </summary>
@@ -168,7 +164,7 @@ public static class ScriptCommandRules
                 RemoveItems(items, cold, remove);
                 break;
             case ScriptAmputate amputate:
-                Amputate(cold, amputate.Limb);
+                if (data is not null) LimbSurgery.Amputate(world, data, amputate.Character, amputate.Limb);
                 break;
             case ScriptRename rename when !string.IsNullOrWhiteSpace(rename.Name):
                 CharacterEditing.Rename(cold, rename.Name);
@@ -250,24 +246,6 @@ public static class ScriptCommandRules
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Turns the first body part whose string id names limb <paramref name="limb"/> into a stump; nothing for another number.
-    /// </summary>
-    static void Amputate(CharacterCold cold, int limb)
-    {
-        if (cold.Medical is not { HasStatsObject: true } medical) return;
-        if (limb < 0 || limb >= Limbs.Length) return;
-
-        foreach (HealthPart part in medical.Parts)
-        {
-            if (!part.Template.StringId.Contains(Limbs[limb], StringComparison.OrdinalIgnoreCase)) continue;
-
-            part.Limb = LimbState.Stump;
-            part.Flesh = Math.Min(part.Flesh, -part.MaxHp);
-            break;
-        }
     }
 
     /// <summary>

@@ -82,7 +82,7 @@ Existing `UiRegistration` hooks (`AddCharacterPanelLines`, `AddCharacterStatus`,
 Between `BeginScrollWell` and `EndScrollWell` (and in a dock or panel, which is clipped to its rect) a button, slider, tick or tooltip takes the
 pointer only where it is visible, inside the clip ([kit input](meitou-ui.md#surfaces)).
 
-All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`). Any throwing callback is isolated per seam via `CodeModFaults`.
+All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`). A callback that throws turns off only its own piece, with a log line naming the mod and the piece.
 
 `Fill`, `Bar`, `Image`, `ImageButton`, `MeasureText`, `FitText`, `Bare`, `Measure`, `Placeholder`, the dock's rectangle, `Active` and `IsHudDockShown` raise no
 `apiVersion`: a mod using them sets `gameVersion` ([versioning](modding.md#versioning)).
