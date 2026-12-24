@@ -25,9 +25,8 @@ public readonly record struct LiveIconRequest(string Record, string Material, in
 /// <summary>
 /// The inventory icons the game would draw from an item's mesh (docs/game/ui-screens.md "Item icons"), made here when the game's saved picture is not
 /// at hand. An icon is the item's mesh drawn through the item shader into a texture of its own, from the camera <see cref="ItemIconStyle"/> describes
-/// and lit from the camera. Its mesh is read on a worker (<see cref="CharacterContent.IconMeshReady"/>); it is drawn each frame until the textures it
-/// uses are resident (they stream in), then kept, and saved to <see cref="IconSaveDirectory"/> as the game saves its pictures, so a later run reads
-/// the file instead of drawing it again.
+/// and lit from the camera. A worker reads its mesh (<see cref="CharacterContent.IconMeshReady"/>). Once its textures are resident the renderer
+/// draws the icon and saves it to <see cref="IconSaveDirectory"/> for later runs.
 /// </summary>
 internal sealed unsafe partial class CharacterRenderer
 {
@@ -36,7 +35,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     const int IconsPerFrame = 16;
     /// <summary>
-    /// Enhanced icons being drawn at once: each holds a supersampled half-float target and its depth (up to 48 MB for a 512 x 512 icon).
+    /// Enhanced icons drawn per frame through the shared supersampled half-float target.
     /// </summary>
     const int EnhancedIconsPerFrame = 4;
     /// <summary>
@@ -44,7 +43,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     const int IconAssetsPerFrame = 8;
     /// <summary>
-    /// Frames an icon is drawn waiting for its textures before it is shown with what it has.
+    /// Frames an icon waits for its textures before it is shown with what it has.
     /// </summary>
     const int IconGiveUpFrames = 300;
 
@@ -90,7 +89,7 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public volatile bool Drawn;
         /// <summary>
-        /// How many frames it has been drawn waiting for its textures (past <see cref="IconGiveUpFrames"/> it is shown with what it has).
+        /// Frames spent waiting for textures (past <see cref="IconGiveUpFrames"/> it is shown with what it has).
         /// </summary>
         public int Frames;
         /// <summary>
@@ -181,7 +180,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     readonly ConcurrentQueue<IconEntry> _iconRequests = new();
     /// <summary>
-    /// Icons being drawn until they settle; the first of them are drawn each frame.
+    /// Icons waiting for textures or a turn to draw. Only icons ready to draw use the frame's slots.
     /// </summary>
     readonly List<IconEntry> _iconsUnsettled = [];
     /// <summary>
@@ -224,9 +223,8 @@ internal sealed unsafe partial class CharacterRenderer
     public bool IconComplete(IconKey key) => _icons.TryGetValue(key, out var e) && e.Settled;
 
     /// <summary>
-    /// Adds the icons being made to this frame's list (after the characters: they are drawn only by <see cref="DrawIcons"/>, so the world and the
-    /// shadows skip them), building the asset of a new one (one a frame). Their node's matrix goes to <paramref name="attach"/> later
-    /// (<see cref="PoseIcons"/>). Called in <see cref="Update"/>.
+    /// Adds the icons ready to draw after the characters. Only <see cref="DrawIcons"/> draws them, so the world and the shadows skip them.
+    /// <see cref="PoseIcons"/> writes their node matrices later in <see cref="Update"/>.
     /// </summary>
     void GatherIcons(Vector3 eye, ref int attachCount)
     {
@@ -260,22 +258,26 @@ internal sealed unsafe partial class CharacterRenderer
                 continue;
             }
 
-            if (entry.Asset is not { } asset) continue;
-            entry.TexturesReady = IconTexturesReady(asset);
-            if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);
-            ref var l = ref _live[_liveCount++];
-            l = default;
-            l.Asset = asset;
-            l.World = Matrix4x4.Identity;
-            l.Centre = eye;
-            l.Radius = 1;
-            l.PortraitOnly = true;
-            l.AttachBase = attachCount;
-            attachCount += 1;
+            if (entry.Asset is not { } asset || !ReadyToDraw(entry, asset)) continue;
+
+            AddIconDraw(asset, eye, ref attachCount);
             gathered++;
         }
 
         GatherLiveIcon(eye, ref attachCount);
+    }
+
+    /// <summary>
+    /// Waiting icons must not block later ones (#3532). Under sustained memory pressure draw the available mips once after the timeout,
+    /// then wait for full quality before drawing again.
+    /// </summary>
+    static bool ReadyToDraw(IconEntry entry, CharacterAsset asset)
+    {
+        entry.TexturesReady = IconTexturesReady(asset);
+        if (entry.TexturesReady) return true;
+        if (entry.Drawn) return false;
+
+        return ++entry.Frames > IconGiveUpFrames;
     }
 
     /// <summary>
@@ -290,8 +292,7 @@ internal sealed unsafe partial class CharacterRenderer
         {
             if (t is null || t.State == WorldTexture.Residency.Missing) continue;
 
-            t.OfferNow(0);
-            _ = t.Key;
+            t.RequestFullQuality();
             if (t.Native is null || t.Dropped > t.QualityDrop) ready = false;
         }
 
@@ -340,7 +341,14 @@ internal sealed unsafe partial class CharacterRenderer
         mat.MarkStale();
         _liveIcon.TexturesReady = IconTexturesReady(asset);
         _liveIcon.Settled = false;
+        AddIconDraw(asset, eye, ref attachCount);
+    }
 
+    /// <summary>
+    /// Reserves a portrait-only draw and one attachment matrix for an inventory icon or the live dye preview.
+    /// </summary>
+    void AddIconDraw(CharacterAsset asset, Vector3 eye, ref int attachCount)
+    {
         if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);
         ref var l = ref _live[_liveCount++];
         l = default;
@@ -416,10 +424,6 @@ internal sealed unsafe partial class CharacterRenderer
             var entry = _iconByAsset[_live[i].Asset];
             bool isLive = ReferenceEquals(entry, _liveIcon);
 
-            // Regular inventory icons stay hidden (Drawn == false) until their textures are resident or they give up: skip redundant GPU draws
-            // while textures are still streaming in, drawing once when ready or on the give-up frame.
-            if (!isLive && !entry.TexturesReady && ++entry.Frames <= IconGiveUpFrames) continue;
-
             // The final drawing (everything resident) is also read back for its file.
             // An enhanced icon that gave up is drawn plainly from then on (see DrawIcon), so it is not saved among the supersampled ones.
             bool givenUp = entry.Frames > IconGiveUpFrames;
@@ -439,15 +443,14 @@ internal sealed unsafe partial class CharacterRenderer
                 continue;
             }
 
+            // A plain draw needs depth only for this frame, even if the memory guard delays the final draw.
+            entry.Depth?.Dispose();
+            entry.Depth = null;
             entry.Drawn = true;
-            if (entry.TexturesReady)
-            {
-                // Final: the depth buffer is only needed while drawing.
-                entry.Settled = true;
-                _iconsUnsettled.Remove(entry);
-                entry.Depth?.Dispose();
-                entry.Depth = null;
-            }
+            if (!entry.TexturesReady) continue;
+
+            entry.Settled = true;
+            _iconsUnsettled.Remove(entry);
         }
     }
 

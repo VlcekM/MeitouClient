@@ -147,6 +147,7 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
 
             unstreamed += t.Bytes << (2 * Math.Max(t.Dropped - t.QualityDrop, 0));
             RebalanceTexture(t, pass);
+            t.FullQualityRequested = false;
         }
 
         if (pass.InitialTrim && pass.GpuCoarsened < pass.GpuCoarsenLimit) _initialTrimPending = false;
@@ -231,7 +232,8 @@ sealed class MipGovernor(WorldTextureCache cache, AssetLocator assets)
 
         // A lean image whose need is unknown is refined to the quality's levels.
         int cpuTarget = Math.Max(float.IsFinite(t.Need) ? cache.Mips.Drop(t.FileWidth, t.FileHeight, t.Need) : 0, t.QualityDrop);
-        int target = pass.Feedback is { } fb ? FeedbackTarget(t, fb, cpuTarget) : cpuTarget;
+        bool useFeedback = !t.FullQualityRequested || pass.Pressure;
+        int target = useFeedback && pass.Feedback is { } fb ? FeedbackTarget(t, fb, cpuTarget) : cpuTarget;
 
         // Another cache holds the file at the target levels: taken (a coarser one after the same wait as a load), nothing loaded.
         bool ready = pass.InitialTrim || t.TooFineSince != 0 && pass.Now - t.TooFineSince >= pass.WaitMs;
