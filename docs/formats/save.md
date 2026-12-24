@@ -277,6 +277,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
 ```
 
 Meitou's writable save root also supports real playthrough subfolders (directories without `quick.save`, scanned up to 4 levels deep by `SaveCatalog.Scan` / `SaveCatalog.ScanGroups`; temporary `_current*` and `*.old` folders are skipped).
+Meitou writes a save into `_current<N>` beside its slot, with a `.meitou-claim` file in it until every file is written (`SaveWriter`). A game that stops in the middle of a write leaves that folder behind, as large as a save; the next write beside it deletes the ones whose claim is over an hour old (engine choice).
 
 ### Mod data
 

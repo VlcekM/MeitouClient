@@ -49,6 +49,7 @@ static class WorldGpuBuilder
             scene.Coarse)) : null;
 
         var (terrain, textures) = CreateTerrain(b, colourEncode, terrainSource);
+        if (withTextures) TerrainCacheUpkeep.MaintainInBackground();   // after this start's colour maps were read, so marked used
         var gpu = CreateSky(b, terrain);
         CreateWeather(b, gpu);
         if (particlesEnabled) CreateParticles(b, gpu, terrain);

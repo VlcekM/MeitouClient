@@ -15,16 +15,22 @@ public sealed class SaveWriter(SaveGame game)
     /// folder <c>_current&lt;N&gt;</c> beside it (the first N whose folder does not exist), then the finished folder replaces the old one in two
     /// renames, so a crash leaves either the old save or the new one, never half of one. The old folder's contents are replaced as a whole: files the
     /// new save no longer has are gone. <paramref name="beforeInstall"/> runs between the two renames (a test uses it to fail there); the old save is
-    /// then moved back.
+    /// then moved back. Working folders of writes that never finished go first (<see cref="RemoveAbandoned"/>).
     /// </summary>
     public void Write(string folder, Action? beforeInstall = null)
     {
         folder = Path.GetFullPath(folder);
-        var work = CreateWorkFolder(folder);
+        var (work, claim) = CreateWorkFolder(folder);
         string? old = null;
         try
         {
-            WriteFiles(work);
+            using (claim)
+            {
+                WriteFiles(work);
+
+                // The claim goes as soon as the files are whole: a folder that still holds one is never a finished save.
+                File.Delete(Path.Combine(work, ClaimFile));
+            }
 
             if (Directory.Exists(folder))
             {
@@ -33,7 +39,6 @@ public sealed class SaveWriter(SaveGame game)
                 Directory.Move(folder, old);
             }
             beforeInstall?.Invoke();
-            File.Delete(Path.Combine(work, ClaimFile));
             Directory.Move(work, folder);
         }
         catch
@@ -47,40 +52,78 @@ public sealed class SaveWriter(SaveGame game)
     }
 
     /// <summary>
-    /// The file that claims a working folder for one writer until its save is moved in (engine choice): it is made only if it does not exist yet,
-    /// so two saves written at once into folders with one parent never share a working folder.
+    /// The file that claims a working folder for one writer until its files are written (engine choice): it is made only if it does not exist yet,
+    /// so two saves written at once into folders with one parent never share a working folder. The writer keeps it open meanwhile, so nobody takes a
+    /// write that still runs for an abandoned one, whatever the clock says (<see cref="RemoveAbandoned"/>).
     /// </summary>
     const string ClaimFile = ".meitou-claim";
 
     /// <summary>
-    /// Makes the working folder <c>_current&lt;N&gt;</c> beside <paramref name="folder"/>: the first N whose folder does not exist and that this writer
-    /// claims (<see cref="ClaimFile"/>).
+    /// A working folder claimed this long ago was left by a game that stopped in the middle of a write (engine choice: a write takes seconds, and
+    /// the caches' abandoned temporary files go after the same hour).
     /// </summary>
-    static string CreateWorkFolder(string folder)
+    static readonly TimeSpan Abandoned = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Makes the working folder <c>_current&lt;N&gt;</c> beside <paramref name="folder"/>: the first N whose folder does not exist and that this writer
+    /// claims (<see cref="ClaimFile"/>), with the claim held open.
+    /// </summary>
+    static (string Work, FileStream Claim) CreateWorkFolder(string folder)
     {
         var parent = Path.GetDirectoryName(folder) ?? throw new ArgumentException("A save folder needs a parent folder.", nameof(folder));
         Directory.CreateDirectory(parent);
+        RemoveAbandoned(parent);
         for (int n = 1; ; n++)
         {
             string work = Path.Combine(parent, "_current" + n);
-            if (!Directory.Exists(work) && TryClaim(work)) return work;
+            if (!Directory.Exists(work) && TryClaim(work) is { } claim) return (work, claim);
         }
     }
 
     /// <summary>
-    /// Makes <paramref name="work"/> and its <see cref="ClaimFile"/>; false when another writer made the claim first (or moved the folder away).
+    /// Deletes the working folders in <paramref name="parent"/> left by writes that never finished: each is as large as a save, and the load window
+    /// does not show it. Only one that still holds its <see cref="ClaimFile"/>, made over an hour ago and open in no game, goes; the claim goes last,
+    /// so one that cannot go whole yet is found again by the next write.
     /// </summary>
-    static bool TryClaim(string work)
+    static void RemoveAbandoned(string parent)
+    {
+        foreach (string work in Directory.GetDirectories(parent, "_current*"))
+        {
+            string claim = Path.Combine(work, ClaimFile);
+            try
+            {
+                if (!File.Exists(claim) || DateTime.UtcNow - File.GetLastWriteTimeUtc(claim) <= Abandoned) continue;
+
+                using (new FileStream(claim, FileMode.Open, FileAccess.Read, FileShare.None))   // refused while its writer holds it
+                {
+                    foreach (string inner in Directory.GetDirectories(work)) Directory.Delete(inner, recursive: true);
+                    foreach (string file in Directory.GetFiles(work))
+                        if (Path.GetFileName(file) != ClaimFile) File.Delete(file);
+                }
+
+                Directory.Delete(work, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                /* the next write tries again */
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="work"/> and its <see cref="ClaimFile"/>, held open; null when another writer made the claim first (or moved the folder
+    /// away).
+    /// </summary>
+    static FileStream? TryClaim(string work)
     {
         Directory.CreateDirectory(work);
         try
         {
-            using var claim = new FileStream(Path.Combine(work, ClaimFile), FileMode.CreateNew, FileAccess.Write);
-            return true;
+            return new FileStream(Path.Combine(work, ClaimFile), FileMode.CreateNew, FileAccess.Write, FileShare.Delete);
         }
         catch (IOException)
         {
-            return false;
+            return null;
         }
     }
 

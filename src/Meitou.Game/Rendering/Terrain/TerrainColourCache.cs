@@ -53,13 +53,26 @@ static class TerrainColourCache
             .Select(t => TerrainMaps.OverlayTile(install, "colour", t % TerrainMaps.OverlayTiles, t / TerrainMaps.OverlayTiles));
 
     /// <summary>
-    /// The tiles that exist but have no cache file (none with the caches off).
+    /// The tiles that exist but have no cache file (none with the caches off); the cache files that exist are marked used
+    /// (<see cref="TerrainCacheUpkeep.Touch"/>).
     /// </summary>
-    static string[] Uncached(GameInstall install) =>
-        LoadCaches.Disabled ? [] : [.. TilePaths(install).Where(p => File.Exists(p) && !File.Exists(CachePath(p)))];
+    static string[] Uncached(GameInstall install)
+    {
+        if (LoadCaches.Disabled) return [];
+
+        var missing = new List<string>();
+        foreach (string tile in TilePaths(install).Where(File.Exists))
+        {
+            string cache = CachePath(tile);
+            if (File.Exists(cache)) TerrainCacheUpkeep.Touch(cache);
+            else missing.Add(tile);
+        }
+
+        return [.. missing];
+    }
 
     /// <summary>
-    /// Whether a tile has no cache file yet (the first start, or a mod's new tile).
+    /// Whether a tile has no cache file yet (the first start, or a mod's new tile). Marks the others' files used.
     /// </summary>
     public static bool Missing(GameInstall install) => Uncached(install).Length > 0;
 
