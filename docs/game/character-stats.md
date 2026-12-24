@@ -173,12 +173,20 @@ In order, per part: the hit multiplier, only while above 1, falls 0.01 a second 
 h - s < M - b) adds 0.05 dt `heal rate mult` R 0.4 to b and skips degeneration that tick; otherwise, while h < M and h > -3M,
 h -= 0.05 dt `bodypart degeneration rate` ChanceOfDeath degMult D 1.2 with D = clamp(((M-h-b)100/M - 20)/70, 0, 1), quartered
 when h + b > 0; degMult lerps 1.7..0.03 by toughness and is 0 for a non-vital robotic part (robot race or limb replacement)
-and in any bed. Healing: while h < M, b > 0 and the limb is not crushed (state 3), min(b, 0.05 dt `heal rate mult` R), x250
-on a robotic part, moves from b to h. R = M/100 x the organic rate (robotic for a robot race or a replacement); a stump
-(state 1) has base HP 5 and R = 2 x the organic rate without M/100. Repair (a repair bed): 0.05 dt `resting heal
-rate mult` x its rate comes off w (down to 0) and goes into b, held to at most M - h; with w at 0 it still goes into b, so the bed
-treats untreated damage too (**Observed**: a skeleton's limbs with wear only, damage only and both each gained HP at the same rate in a
-Skeleton Repair Bed, the last keeping its untreated gap until its wear was gone).
+and in any bed. While h < M, b > 0 and the limb is not crushed (state 3), healing moves min(b, 0.05 dt `heal rate mult` R x K)
+from b to h. K is 250 on a robotic part, 1 otherwise. R = M/100 x the organic rate (robotic for a robot race or a replacement); a stump
+(state 1) has base HP 5 and R = 2 x the organic rate without M/100.
+
+**Verified** (Steam 1.0.68 disassembly, `14064f9a8`..`14064fa58`; `PartRecoveryTests`): after that transfer, h > M - 0.01
+(double comparison) sets h to M. Repair then adds A = 0.05 dt `resting heal rate mult` x repair rate to b on every part,
+limiting h + b to the unworn maximum less (w - A) **before** flooring w - A at zero. Thus a full part can keep one step of
+treatment, and b can be negative when blunt wear has lowered M below h. The next tick can heal the new treatment.
+
+**Verified** (four base files, `BodyInstallTests`, `FUN_140652000` and `FUN_14064f5c0`): the intact, powered Skeleton Repair Bed
+(output 8, production multiplier 1) supplies 0.8 treatment per medical second to both a Greenlander's Skeleton Arm and a Skeleton.
+**Observed** in a Skeleton Repair Bed: a Skeleton's parts with wear only, untreated damage only and both gained HP at the same rate.
+The last kept its untreated gap until the wear was gone.
+
 Rig is held under 50 - (h - s); s falls 0.05 dt `stun recovery rate` `heal rate mult` R.
 In practice (**Observed**, original 1.0.65 via the harness, #904: a Re_Dev `vagrant bandits` squad beaten down by a `Slaver caravan`, untreated,
 camera on the caravan): the worst part's stun fell about 1.5 a game hour (90 to 77 in 8.6 h), so captives woke one by one over hours; Meitou's

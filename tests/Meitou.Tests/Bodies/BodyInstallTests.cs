@@ -3,7 +3,10 @@ using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Items;
+using Meitou.Simulation.Locks;
 
 namespace Meitou.Tests.Bodies;
 
@@ -96,5 +99,74 @@ public class BodyInstallTests
         Assert.Equal(40, byName["Right Arm"].HitWeight);
         Assert.Equal(80, byName["Left Leg"].HitWeight);
         Assert.Equal(80, byName["Right Leg"].HitWeight);
+    }
+
+    /// <summary>
+    /// A Greenlander's fitted Skeleton Arm and a Skeleton's native arm lose wear at the same rate. The treated right arm and its stun use
+    /// the patient's race and the part's own organic or robotic rate instead (character-stats.md "Part tick", #3517).
+    /// </summary>
+    [Theory]
+    [InlineData("17-gamedata.quack", "3460-otto.mod", 0, 0.1f, 0.1f)]
+    [InlineData("17-gamedata.quack", "64614-rebirth.mod", 0.8f, 0.0125f, 0.0125f)]
+    [InlineData("17946-stick_people.mod", "3460-otto.mod", 0, 12.5f, 0.05f)]
+    [InlineData("17946-stick_people.mod", "64614-rebirth.mod", 0.8f, 100, 0.4f)]
+    public void Bed_repair_and_treated_healing_in_one_medical_second(string raceId, string bedId, float repair, float healing, float stunRecovery)
+    {
+        var db = Database();
+        var race = Race(raceId);
+        var body = Patient(db, race);
+        var left = body.LimbPart(0)!;
+        var right = body.LimbPart(1)!;
+        float full = left.MaxHp;
+
+        left.Flesh -= 20;
+        left.Wear = 0.8f;
+        right.Flesh = 10;
+        right.Bandage = right.MaxHp - right.Flesh;
+        right.Stun = 5;
+
+        // A lone player gets twice the tick time as medical time. The first treatment becomes HP on the following tick.
+        var system = new BodySystem(GameConstants.FromDatabase(db), db: db);
+        using var world = new Meitou.Simulation.World(new WorldSettings(), new OpenGroundWalkability((_, _) => 0), [system]);
+        EnterBed(world, db, race, body, bedId);
+        world.RunTicks(15);
+
+        Assert.Equal(0.8f - repair, left.Wear, 4);
+        Assert.Equal(full - 20 + repair * 14 / 15, left.Flesh, 3);
+        Assert.Equal(repair / 15, left.Bandage, 4);
+        Assert.Equal(10 + healing, right.Flesh, tolerance: 0.0001f);
+        Assert.Equal(5 - stunRecovery, right.Stun, 4);
+    }
+
+    /// <summary>
+    /// A Skeleton with its original arms or a Greenlander with a level 40 Skeleton Arm (100 HP) on the left.
+    /// </summary>
+    static MedicalState Patient(GameDatabase db, RaceData race)
+    {
+        var body = MedicalState.Create(race, 50);
+        if (race.IsRobot) return body;
+
+        var arm = LimbReplacement.From(db.Find("95747-Newwworld.mod")!);
+        var item = new ItemInstance { Record = arm.StringId, Type = FcsRecordType.LimbReplacement, Level = 40 };
+        Assert.True(body.FitReplacement(arm, item));
+
+        return body;
+    }
+
+    /// <summary>
+    /// Places the patient in a registered bed so the body system reads the bed's own functionality and output.
+    /// </summary>
+    static void EnterBed(Meitou.Simulation.World world, GameDatabase db, RaceData race, MedicalState body, string bedId)
+    {
+        var patient = new CharacterCold { Name = race.Name, Race = race, Medical = body, Stats = new CharacterStats(), IsPlayer = true };
+        var id = world.Characters.Spawn(new CharacterHot { Health = 100 }, patient, 0);
+
+        var bed = new Fixture
+        {
+            Id = "house@bed0", Building = "house", Kind = FixtureKind.Bed, RecordId = bedId,
+            Bed = FixtureRegistry.BedDataOf(db, db.Find(bedId)!)!.Value,
+        };
+        world.Fixtures.IndexBuilding(bed.Building, [bed]);
+        Assert.True(world.Fixtures.EnterBed(world, id, bed));
     }
 }
