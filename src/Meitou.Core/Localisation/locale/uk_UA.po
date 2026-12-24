@@ -12277,3 +12277,258 @@ msgstr "Об'єкти рельєфу"
 
 msgid "Are you sure you want to save the mod?"
 msgstr "Ви впевнені, що хочете зберегти мод?"
+
+msgid "{1} enabled mods scanned"
+msgstr "Перевірено увімкнених модів: {1}"
+
+msgid "{1} files"
+msgstr "файлів: {1}"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "Конфліктів записів: {1}, замін файлів: {2}, проблем залежностей: {3}"
+
+msgid "{1} records"
+msgstr "записів: {1}"
+
+msgid "Add category"
+msgstr "Додати категорію"
+
+msgid "Add starter categories"
+msgstr "Додати базові категорії"
+
+msgid "Affected mods"
+msgstr "Зачеплені моди"
+
+msgid "All header dependencies are met in load order."
+msgstr "Усі залежності із заголовків дотримано в порядку завантаження."
+
+msgid "Animations"
+msgstr "Анімації"
+
+msgid "Asset overrides"
+msgstr "Заміни файлів"
+
+msgid "Category"
+msgstr "Категорія"
+
+msgid "Category '{1}' added."
+msgstr "Категорію «{1}» додано."
+
+msgid "Category '{1}' already exists."
+msgstr "Категорія «{1}» вже існує."
+
+msgid "Category name"
+msgstr "Назва категорії"
+
+msgid "Category options"
+msgstr "Параметри категорії"
+
+msgid "Click to pick another random color"
+msgstr "Натисніть, щоб обрати інший випадковий колір"
+
+msgid "Click to randomize category color"
+msgstr "Натисніть, щоб випадково змінити колір категорії"
+
+msgid "Code"
+msgstr "Код"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "Звіт про конфлікти скопійовано до буфера обміну."
+
+msgid "Conflicting records"
+msgstr "Конфліктні записи"
+
+msgid "Conflicts"
+msgstr "Конфлікти"
+
+msgid "Conflicts ({1})"
+msgstr "Конфлікти ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "Скопійовано увімкнених модів: {1}."
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "Профіль «{1}» (увімкнених модів: {2}) скопійовано до буфера обміну."
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "Копіювати список увімкнених модів (для відгуку)"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "Копіювати профіль «{1}» (увімкнені моди)"
+
+msgid "Copy report"
+msgstr "Копіювати звіт"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "Копіювати список для обміну (для Вставки)"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "Скопіювати активний список модів або вибраний профіль до буфера обміну"
+
+msgid "Delete category"
+msgstr "Видалити категорію"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "Видалити категорію «{1}»? Її моди ({2}) буде перенесено до «Без категорії»."
+
+msgid "Dependencies ({1})"
+msgstr "Залежності ({1})"
+
+msgid "Dependency issues"
+msgstr "Проблеми залежностей"
+
+msgid "Dependency issues: {1}"
+msgstr "Проблеми залежностей: {1}"
+
+msgid "Disable all in category"
+msgstr "Вимкнути всі в категорії"
+
+msgid "Disabled ({1})"
+msgstr "Вимкнені ({1})"
+
+msgid "Drop mods here"
+msgstr "Перетягніть моди сюди"
+
+msgid "Enable all in category"
+msgstr "Увімкнути всі в категорії"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "Увімкніть принаймні два моди, щоб перевірити конфлікти."
+
+msgid "Enter a name for the new mod category:"
+msgstr "Введіть назву нової категорії модів:"
+
+msgid "Filter by mod, record or file"
+msgstr "Фільтр за модом, записом або файлом"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "Знайдено: конфліктів записів: {1}, замін файлів: {2}, проблем залежностей: {3}."
+
+msgid "Hide expected patch overrides"
+msgstr "Приховати очікувані заміни патчів"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "Приховує заміни, коли пізніший мод вказує раніший у залежностях або посиланнях заголовка .mod"
+
+msgid "Check conflicts"
+msgstr "Перевірити конфлікти"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "Перевірка конфліктів серед {1} увімкнених модів..."
+
+msgid "Kanban"
+msgstr "Канбан"
+
+msgid "Loads after the mod that requires it"
+msgstr "Завантажується після мода, якому потрібен"
+
+msgid "Loads before required mod: {1}"
+msgstr "Завантажується перед потрібним модом: {1}"
+
+msgid "Missing or disabled"
+msgstr "Відсутній або вимкнений"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "Відсутня або вимкнена залежність: {1}"
+
+msgid "Mod conflicts"
+msgstr "Конфлікти модів"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "Конфлікти модів (увімкнених модів: {1})"
+
+msgid "Move category left"
+msgstr "Перемістити категорію ліворуч"
+
+msgid "Move category right"
+msgstr "Перемістити категорію праворуч"
+
+msgid "Move to bottom"
+msgstr "У самий низ"
+
+msgid "Move to top"
+msgstr "У самий верх"
+
+msgid "New category"
+msgstr "Нова категорія"
+
+msgid "New category..."
+msgstr "Нова категорія..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "Конфліктів серед {1} увімкнених модів не знайдено."
+
+msgid "No conflicts match the filter."
+msgstr "Немає конфліктів, що відповідають фільтру."
+
+msgid "No dependency issues match the filter."
+msgstr "Немає проблем залежностей, що відповідають фільтру."
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "Або почніть із типових категорій порядку завантаження Kenshi з власними кольорами:"
+
+msgid "Organize mods into color-coded category columns"
+msgstr "Організуйте моди в кольорові стовпці категорій"
+
+msgid "Overridden asset files"
+msgstr "Замінені файли ресурсів"
+
+msgid "overridden by"
+msgstr "перекрито модом"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "Перекрито записів ({1}) модами: {2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "Перекриває записи ({1}) з: {2}"
+
+msgid "Patch"
+msgstr "Патч"
+
+msgid "Patches"
+msgstr "Патчі"
+
+msgid "Pick color"
+msgstr "Обрати колір"
+
+msgid "Races & Factions"
+msgstr "Раси та фракції"
+
+msgid "Randomize color"
+msgstr "Випадковий колір"
+
+msgid "Record conflicts"
+msgstr "Конфлікти записів"
+
+msgid "Rename category"
+msgstr "Перейменувати категорію"
+
+msgid "Re-scan"
+msgstr "Перевірити знову"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "Перевірити увімкнені моди на конфлікти записів, заміни файлів ресурсів і проблеми залежностей"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "Показати моди вертикальним списком у порядку завантаження"
+
+msgid "Starter categories added."
+msgstr "Базові категорії додано."
+
+msgid "There are no enabled mods to copy."
+msgstr "Немає увімкнених модів для копіювання."
+
+msgid "UI & Graphics"
+msgstr "Інтерфейс і графіка"
+
+msgid "Uncategorized"
+msgstr "Без категорії"
+
+msgid "Warning"
+msgstr "Попередження"
+
+msgid "Weapons & Armor"
+msgstr "Зброя та броня"
+
+msgid "World & Overhauls"
+msgstr "Світ і переробки"

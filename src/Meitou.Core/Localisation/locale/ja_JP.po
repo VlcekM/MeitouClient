@@ -12280,3 +12280,258 @@ msgstr "地形オブジェクト"
 
 msgid "Are you sure you want to save the mod?"
 msgstr "MODを保存してもよろしいですか？"
+
+msgid "{1} enabled mods scanned"
+msgstr "有効なMOD {1}件をスキャン済み"
+
+msgid "{1} files"
+msgstr "{1} ファイル"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "レコード競合 {1}件、アセット上書き {2}件、依存関係の問題 {3}件"
+
+msgid "{1} records"
+msgstr "{1} レコード"
+
+msgid "Add category"
+msgstr "カテゴリを追加"
+
+msgid "Add starter categories"
+msgstr "標準カテゴリを追加"
+
+msgid "Affected mods"
+msgstr "影響を受けるMOD"
+
+msgid "All header dependencies are met in load order."
+msgstr "すべてのヘッダー依存関係がロード順で満たされています。"
+
+msgid "Animations"
+msgstr "アニメーション"
+
+msgid "Asset overrides"
+msgstr "アセット上書き"
+
+msgid "Category"
+msgstr "カテゴリ"
+
+msgid "Category '{1}' added."
+msgstr "カテゴリ「{1}」を追加しました。"
+
+msgid "Category '{1}' already exists."
+msgstr "カテゴリ「{1}」は既に存在します。"
+
+msgid "Category name"
+msgstr "カテゴリ名"
+
+msgid "Category options"
+msgstr "カテゴリのオプション"
+
+msgid "Click to pick another random color"
+msgstr "クリックして別のランダムな色を選択"
+
+msgid "Click to randomize category color"
+msgstr "クリックしてカテゴリの色をランダム変更"
+
+msgid "Code"
+msgstr "コード"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "競合レポートをクリップボードにコピーしました。"
+
+msgid "Conflicting records"
+msgstr "競合するレコード"
+
+msgid "Conflicts"
+msgstr "競合"
+
+msgid "Conflicts ({1})"
+msgstr "競合 ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "有効なMOD {1}件をクリップボードにコピーしました。"
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "プリセット「{1}」（有効なMOD {2}件）をクリップボードにコピーしました。"
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "有効なMOD一覧をコピー（フィードバック用）"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "プリセット「{1}」をコピー（有効なMOD）"
+
+msgid "Copy report"
+msgstr "レポートをコピー"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "共有用リストをコピー（貼り付け用）"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "現在のMOD一覧または選択中のプリセットをクリップボードにコピーします"
+
+msgid "Delete category"
+msgstr "カテゴリを削除"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "カテゴリ「{1}」を削除しますか？所属する {2}件のMODは未分類に移動します。"
+
+msgid "Dependencies ({1})"
+msgstr "依存関係 ({1})"
+
+msgid "Dependency issues"
+msgstr "依存関係の問題"
+
+msgid "Dependency issues: {1}"
+msgstr "依存関係の問題: {1}"
+
+msgid "Disable all in category"
+msgstr "カテゴリ内をすべて無効化"
+
+msgid "Disabled ({1})"
+msgstr "無効 ({1})"
+
+msgid "Drop mods here"
+msgstr "ここにMODをドロップ"
+
+msgid "Enable all in category"
+msgstr "カテゴリ内をすべて有効化"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "競合を確認するには2つ以上のMODを有効にしてください。"
+
+msgid "Enter a name for the new mod category:"
+msgstr "新しいMODカテゴリの名前を入力してください:"
+
+msgid "Filter by mod, record or file"
+msgstr "MOD・レコード・ファイルで絞り込み"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "レコード競合 {1}件、アセット上書き {2}件、依存関係の問題 {3}件が見つかりました。"
+
+msgid "Hide expected patch overrides"
+msgstr "想定されたパッチの上書きを隠す"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "後から読み込むMODが.modヘッダーの依存関係または参照に前のMODを含めている上書きを非表示にします"
+
+msgid "Check conflicts"
+msgstr "競合をチェック"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "有効なMOD {1}件の競合を確認中..."
+
+msgid "Kanban"
+msgstr "カンバン"
+
+msgid "Loads after the mod that requires it"
+msgstr "必要とするMODより後に読み込まれます"
+
+msgid "Loads before required mod: {1}"
+msgstr "必須MODより前に読み込み: {1}"
+
+msgid "Missing or disabled"
+msgstr "不足または無効"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "不足または無効な依存関係: {1}"
+
+msgid "Mod conflicts"
+msgstr "MODの競合"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "MODの競合（有効なMOD {1}件）"
+
+msgid "Move category left"
+msgstr "カテゴリを左へ移動"
+
+msgid "Move category right"
+msgstr "カテゴリを右へ移動"
+
+msgid "Move to bottom"
+msgstr "一番下へ移動"
+
+msgid "Move to top"
+msgstr "一番上へ移動"
+
+msgid "New category"
+msgstr "新しいカテゴリ"
+
+msgid "New category..."
+msgstr "新しいカテゴリ..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "有効なMOD {1}件の間に競合は見つかりませんでした。"
+
+msgid "No conflicts match the filter."
+msgstr "フィルターに一致する競合はありません。"
+
+msgid "No dependency issues match the filter."
+msgstr "フィルターに一致する依存関係の問題はありません。"
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "または、一般的なKenshiのロード順カテゴリを色分けして追加できます:"
+
+msgid "Organize mods into color-coded category columns"
+msgstr "色分けされたカテゴリ列でMODを整理します"
+
+msgid "Overridden asset files"
+msgstr "上書きされたアセットファイル"
+
+msgid "overridden by"
+msgstr "上書き元:"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "{1}件の項目が次により上書き: {2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "次の{1}件の項目を上書き: {2}"
+
+msgid "Patch"
+msgstr "パッチ"
+
+msgid "Patches"
+msgstr "パッチ"
+
+msgid "Pick color"
+msgstr "色を選択"
+
+msgid "Races & Factions"
+msgstr "種族・勢力"
+
+msgid "Randomize color"
+msgstr "ランダムな色"
+
+msgid "Record conflicts"
+msgstr "レコード競合"
+
+msgid "Rename category"
+msgstr "カテゴリ名を変更"
+
+msgid "Re-scan"
+msgstr "再スキャン"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "有効なMODをスキャンしてレコード競合、アセットファイルの上書き、依存関係の問題を確認します"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "MODを縦方向のロード順リストとして表示します"
+
+msgid "Starter categories added."
+msgstr "標準カテゴリを追加しました。"
+
+msgid "There are no enabled mods to copy."
+msgstr "コピーできる有効なMODがありません。"
+
+msgid "UI & Graphics"
+msgstr "UI・グラフィック"
+
+msgid "Uncategorized"
+msgstr "未分類"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Weapons & Armor"
+msgstr "武器・防具"
+
+msgid "World & Overhauls"
+msgstr "世界・オーバーホール"

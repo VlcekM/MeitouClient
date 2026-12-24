@@ -13090,3 +13090,258 @@ msgstr "地形物件"
 
 msgid "Are you sure you want to save the mod?"
 msgstr "确定要保存该模组吗？"
+
+msgid "{1} enabled mods scanned"
+msgstr "已扫描 {1} 个已启用的模组"
+
+msgid "{1} files"
+msgstr "{1} 个文件"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "{1} 处记录冲突、{2} 处资源覆盖、{3} 处依赖问题"
+
+msgid "{1} records"
+msgstr "{1} 条记录"
+
+msgid "Add category"
+msgstr "添加分类"
+
+msgid "Add starter categories"
+msgstr "添加预设分类"
+
+msgid "Affected mods"
+msgstr "受影响的模组"
+
+msgid "All header dependencies are met in load order."
+msgstr "加载顺序已满足所有文件头依赖项。"
+
+msgid "Animations"
+msgstr "动画"
+
+msgid "Asset overrides"
+msgstr "资源覆盖"
+
+msgid "Category"
+msgstr "分类"
+
+msgid "Category '{1}' added."
+msgstr "已添加分类“{1}”。"
+
+msgid "Category '{1}' already exists."
+msgstr "分类“{1}”已存在。"
+
+msgid "Category name"
+msgstr "分类名称"
+
+msgid "Category options"
+msgstr "分类选项"
+
+msgid "Click to pick another random color"
+msgstr "点击换一个随机颜色"
+
+msgid "Click to randomize category color"
+msgstr "点击随机更改分类颜色"
+
+msgid "Code"
+msgstr "代码"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "冲突报告已复制到剪贴板。"
+
+msgid "Conflicting records"
+msgstr "冲突的记录"
+
+msgid "Conflicts"
+msgstr "冲突"
+
+msgid "Conflicts ({1})"
+msgstr "冲突 ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "已复制 {1} 个已启用的模组到剪贴板。"
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "已复制预设“{1}”（{2} 个已启用模组）到剪贴板。"
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "复制已启用模组列表（用于反馈）"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "复制预设“{1}”（已启用模组）"
+
+msgid "Copy report"
+msgstr "复制报告"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "复制可分享列表（用于粘贴）"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "将当前模组列表或所选预设复制到剪贴板"
+
+msgid "Delete category"
+msgstr "删除分类"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "删除分类“{1}”？其中的 {2} 个模组将移至未分类。"
+
+msgid "Dependencies ({1})"
+msgstr "依赖项 ({1})"
+
+msgid "Dependency issues"
+msgstr "依赖问题"
+
+msgid "Dependency issues: {1}"
+msgstr "依赖问题：{1}"
+
+msgid "Disable all in category"
+msgstr "禁用该分类下全部"
+
+msgid "Disabled ({1})"
+msgstr "已禁用 ({1})"
+
+msgid "Drop mods here"
+msgstr "将模组拖放到此处"
+
+msgid "Enable all in category"
+msgstr "启用该分类下全部"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "请至少启用两个模组以检查冲突。"
+
+msgid "Enter a name for the new mod category:"
+msgstr "输入新模组分类的名称："
+
+msgid "Filter by mod, record or file"
+msgstr "按模组、记录或文件筛选"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "发现 {1} 处记录冲突、{2} 处资源覆盖和 {3} 处依赖问题。"
+
+msgid "Hide expected patch overrides"
+msgstr "隐藏预期的补丁覆盖"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "隐藏后加载模组在 .mod 文件头依赖或引用中明确列出前序模组的覆盖"
+
+msgid "Check conflicts"
+msgstr "检查冲突"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "正在检查 {1} 个已启用模组的冲突..."
+
+msgid "Kanban"
+msgstr "看板"
+
+msgid "Loads after the mod that requires it"
+msgstr "加载在需要它的模组之后"
+
+msgid "Loads before required mod: {1}"
+msgstr "加载在所需模组之前：{1}"
+
+msgid "Missing or disabled"
+msgstr "缺失或已禁用"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "缺失或已禁用的依赖项：{1}"
+
+msgid "Mod conflicts"
+msgstr "模组冲突"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "模组冲突（{1} 个已启用模组）"
+
+msgid "Move category left"
+msgstr "将分类向左移动"
+
+msgid "Move category right"
+msgstr "将分类向右移动"
+
+msgid "Move to bottom"
+msgstr "移至底部"
+
+msgid "Move to top"
+msgstr "移至顶部"
+
+msgid "New category"
+msgstr "新建分类"
+
+msgid "New category..."
+msgstr "新建分类..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "在 {1} 个已启用模组中未发现冲突。"
+
+msgid "No conflicts match the filter."
+msgstr "没有符合筛选条件的冲突。"
+
+msgid "No dependency issues match the filter."
+msgstr "没有符合筛选条件的依赖问题。"
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "或者从常见的 Kenshi 加载顺序分类开始，每个分类均有独立配色："
+
+msgid "Organize mods into color-coded category columns"
+msgstr "将模组整理到不同颜色的分类列中"
+
+msgid "Overridden asset files"
+msgstr "被覆盖的资源文件"
+
+msgid "overridden by"
+msgstr "被覆盖于"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "{1} 项被以下模组覆盖：{2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "覆盖了以下模组的 {1} 项：{2}"
+
+msgid "Patch"
+msgstr "补丁"
+
+msgid "Patches"
+msgstr "补丁"
+
+msgid "Pick color"
+msgstr "选择颜色"
+
+msgid "Races & Factions"
+msgstr "种族与派系"
+
+msgid "Randomize color"
+msgstr "随机颜色"
+
+msgid "Record conflicts"
+msgstr "记录冲突"
+
+msgid "Rename category"
+msgstr "重命名分类"
+
+msgid "Re-scan"
+msgstr "重新扫描"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "扫描已启用模组，查找记录冲突、资源文件覆盖和依赖问题"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "以垂直加载顺序列表显示模组"
+
+msgid "Starter categories added."
+msgstr "已添加预设分类。"
+
+msgid "There are no enabled mods to copy."
+msgstr "没有可复制的已启用模组。"
+
+msgid "UI & Graphics"
+msgstr "界面与画面"
+
+msgid "Uncategorized"
+msgstr "未分类"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Weapons & Armor"
+msgstr "武器与护甲"
+
+msgid "World & Overhauls"
+msgstr "世界与大型重制"

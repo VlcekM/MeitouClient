@@ -390,10 +390,23 @@ interpolated string, which no translation could match.
   disabled instead and names them in the status line, so a new subscription is not loaded until the player enables it; ports subscribed
   through the port question below still start enabled. Until the list is next saved, toggling it ticks or unticks that load's new mods in
   place, and they stay shown under **Hide disabled mods**; once saved they are in `__mods.list` and no longer new.
-- Ctrl+click and Shift+click select several mods; dragging a selected row's handle, Alt+Up / Alt+Down or the **Move selected** buttons
-  (up 10, up 1, down 1, down 10) move them all together, keeping their gaps, and stop at the list's ends. Alt+arrows and the buttons
-  count shown rows: under a search or filter the leading mod lands just past the shown row it reaches. The list scrolls to keep the
-  moved mods in view. The buttons work in **Load order** with a mod selected (`ModListDrag`).
+- Ctrl+click and Shift+click select several mods; dragging a selected row's handle or body shows a drop insertion line and auto-scrolls
+  near the top and bottom edges, committing the move once on release. Alt+Up / Alt+Down, Alt+Home / Alt+End, the row context menu and the
+  **Move selected** buttons (top, up 10, up 1, down 1, down 10, bottom) move selected rows together. Unticking a mod moves it past the
+  last enabled mod so disabled rows leave no gap inside the enabled load order; ticking a disabled mod moves it into the enabled section.
+  Enabled rows show their contiguous load-order index (`#1`, `#2`, …). Alt+arrows and the buttons count shown rows and work in **Load order**
+  (`ModListDrag`).
+- **List / Kanban** (`ModsViewMode` in `launcher.json`, `ModKanbanBoard`): switches between the vertical list and color-coded category columns
+  ordered left-to-right in load order (`ModCategories` and `ModCategoryMap` in `launcher.json`). Each new category picks a distinct random
+  color from the dark-theme palette (`ModCategoryPalette`); colors, names and column order are editable, and a first-run button offers starter
+  Kenshi categories. Dragging cards within or between columns, or moving categories left/right, reorders `mods.cfg` accordingly (enabled mods
+  in category order, then enabled uncategorized mods, then disabled mods). Categorized mods also carry color-coded badges in List view and
+  can be assigned from the right-click menu.
+- **Check conflicts** (`ModConflicts` / `ModConflictScan`, Meitou.Core; `ModConflictCheck`, `ModConflictsView`): scans enabled `.mod` files
+  and asset folders off the UI thread for field-level FCS record conflicts (comparing value hashes so identical writes do not trigger false
+  positives), overridden asset files and missing/out-of-order header dependencies. Expected patch overrides (where the later mod declares the
+  earlier mod in its `.mod` dependencies or references) can be hidden (`HideExpectedPatchConflicts` in `launcher.json`). Results mark rows
+  and Kanban cards with winning/overridden/mixed badges and open an inspectable, filterable report with plain-text clipboard export.
 - Search matches names and authors, ignoring case. **Hide incompatible RE_Kenshi plugins** hides DLL plugins without Meitou code,
   a built-in equivalent or their author's word that the mod is compatible with Meitou. An endorsed port is a separate mod. Hidden rows
   retain their enabled state and load order. Select all / Select none act on visible rows.
@@ -418,7 +431,8 @@ interpolated string, which no translation could match.
   links, lists, quotes, code, rules, tables, spoilers, noparse); unknown or unmatched tags stay literal, only http(s) links open and
   `[img]` is a link, never fetched.
 - **Hide disabled mods** persists in `launcher.json`. Hidden rows stay in the load order and are skipped by selection and move controls.
-- **Copy** shares the current list as text (`Meitou mods v1`, then one `+ name` or `- name` per line). **Paste** previews the local order and missing
+- **Copy** opens a menu to copy a clean numbered list of enabled mods (for feedback/bug reports), the selected preset's enabled mods, or the
+  shareable list (`Meitou mods v1`, one `+ name` or `- name` per line) for **Paste**. **Paste** previews the local order and missing
   names before applying. **Undo** restores the pre-import list until the next import, mod refresh or launcher restart.
 - **Save current preset** updates the selected preset. **Save as preset** saves under a typed name. Both capture the full load order
   and enabled flags, including hidden rows.

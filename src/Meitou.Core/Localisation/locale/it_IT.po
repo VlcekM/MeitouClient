@@ -12284,3 +12284,258 @@ msgstr "Elementi del terreno"
 
 msgid "Are you sure you want to save the mod?"
 msgstr "Vuoi davvero salvare la mod?"
+
+msgid "{1} enabled mods scanned"
+msgstr "{1} mod attivi analizzati"
+
+msgid "{1} files"
+msgstr "{1} file"
+
+msgid "{1} record conflicts, {2} asset overrides, {3} dependency issues"
+msgstr "{1} conflitti di record, {2} sovrascritture di file, {3} problemi di dipendenze"
+
+msgid "{1} records"
+msgstr "{1} record"
+
+msgid "Add category"
+msgstr "Aggiungi categoria"
+
+msgid "Add starter categories"
+msgstr "Aggiungi categorie iniziali"
+
+msgid "Affected mods"
+msgstr "Mod interessati"
+
+msgid "All header dependencies are met in load order."
+msgstr "Tutte le dipendenze dell'intestazione sono soddisfatte nell'ordine di caricamento."
+
+msgid "Animations"
+msgstr "Animazioni"
+
+msgid "Asset overrides"
+msgstr "Sovrascritture di file"
+
+msgid "Category"
+msgstr "Categoria"
+
+msgid "Category '{1}' added."
+msgstr "Categoria '{1}' aggiunta."
+
+msgid "Category '{1}' already exists."
+msgstr "La categoria '{1}' esiste già."
+
+msgid "Category name"
+msgstr "Nome categoria"
+
+msgid "Category options"
+msgstr "Opzioni categoria"
+
+msgid "Click to pick another random color"
+msgstr "Fai clic per scegliere un altro colore casuale"
+
+msgid "Click to randomize category color"
+msgstr "Fai clic per cambiare casualmente il colore della categoria"
+
+msgid "Code"
+msgstr "Codice"
+
+msgid "Conflict report copied to the clipboard."
+msgstr "Rapporto dei conflitti copiato negli appunti."
+
+msgid "Conflicting records"
+msgstr "Record in conflitto"
+
+msgid "Conflicts"
+msgstr "Conflitti"
+
+msgid "Conflicts ({1})"
+msgstr "Conflitti ({1})"
+
+msgid "Copied {1} enabled mods to the clipboard."
+msgstr "{1} mod attivi copiati negli appunti."
+
+msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
+msgstr "Preset '{1}' ({2} mod attivi) copiato negli appunti."
+
+msgid "Copy enabled mod list (for feedback)"
+msgstr "Copia elenco mod attivi (per segnalazioni)"
+
+msgid "Copy preset '{1}' (enabled mods)"
+msgstr "Copia preset '{1}' (mod attivi)"
+
+msgid "Copy report"
+msgstr "Copia rapporto"
+
+msgid "Copy shareable list (for Paste)"
+msgstr "Copia elenco condivisibile (per Incolla)"
+
+msgid "Copy the active mod list or selected preset to the clipboard"
+msgstr "Copia l'elenco mod attivo o il preset selezionato negli appunti"
+
+msgid "Delete category"
+msgstr "Elimina categoria"
+
+msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
+msgstr "Eliminare la categoria '{1}'? I suoi {2} mod passeranno a Senza categoria."
+
+msgid "Dependencies ({1})"
+msgstr "Dipendenze ({1})"
+
+msgid "Dependency issues"
+msgstr "Problemi di dipendenze"
+
+msgid "Dependency issues: {1}"
+msgstr "Problemi di dipendenze: {1}"
+
+msgid "Disable all in category"
+msgstr "Disattiva tutti nella categoria"
+
+msgid "Disabled ({1})"
+msgstr "Disattivati ({1})"
+
+msgid "Drop mods here"
+msgstr "Trascina i mod qui"
+
+msgid "Enable all in category"
+msgstr "Attiva tutti nella categoria"
+
+msgid "Enable at least two mods to check for conflicts."
+msgstr "Attiva almeno due mod per controllare i conflitti."
+
+msgid "Enter a name for the new mod category:"
+msgstr "Inserisci un nome per la nuova categoria di mod:"
+
+msgid "Filter by mod, record or file"
+msgstr "Filtra per mod, record o file"
+
+msgid "Found {1} record conflicts, {2} asset overrides and {3} dependency issues."
+msgstr "Trovati {1} conflitti di record, {2} sovrascritture di file e {3} problemi di dipendenze."
+
+msgid "Hide expected patch overrides"
+msgstr "Nascondi sovrascritture previste delle patch"
+
+msgid "Hide overrides where the later mod lists the earlier mod in its .mod header dependencies or references"
+msgstr "Nasconde le sovrascritture in cui il mod successivo dichiara il precedente nelle dipendenze o nei riferimenti dell'intestazione .mod"
+
+msgid "Check conflicts"
+msgstr "Controlla conflitti"
+
+msgid "Checking {1} enabled mods for conflicts..."
+msgstr "Controllo conflitti su {1} mod attivi..."
+
+msgid "Kanban"
+msgstr "Kanban"
+
+msgid "Loads after the mod that requires it"
+msgstr "Caricato dopo il mod che lo richiede"
+
+msgid "Loads before required mod: {1}"
+msgstr "Caricato prima del mod richiesto: {1}"
+
+msgid "Missing or disabled"
+msgstr "Mancante o disattivato"
+
+msgid "Missing or disabled dependency: {1}"
+msgstr "Dipendenza mancante o disattivata: {1}"
+
+msgid "Mod conflicts"
+msgstr "Conflitti dei mod"
+
+msgid "Mod conflicts ({1} enabled mods)"
+msgstr "Conflitti dei mod ({1} mod attivi)"
+
+msgid "Move category left"
+msgstr "Sposta categoria a sinistra"
+
+msgid "Move category right"
+msgstr "Sposta categoria a destra"
+
+msgid "Move to bottom"
+msgstr "Sposta in fondo"
+
+msgid "Move to top"
+msgstr "Sposta in cima"
+
+msgid "New category"
+msgstr "Nuova categoria"
+
+msgid "New category..."
+msgstr "Nuova categoria..."
+
+msgid "No conflicts found among {1} enabled mods."
+msgstr "Nessun conflitto trovato tra {1} mod attivi."
+
+msgid "No conflicts match the filter."
+msgstr "Nessun conflitto corrisponde al filtro."
+
+msgid "No dependency issues match the filter."
+msgstr "Nessun problema di dipendenza corrisponde al filtro."
+
+msgid "Or start with common Kenshi load-order categories, each with its own color:"
+msgstr "Oppure inizia con le categorie comuni dell'ordine di caricamento di Kenshi, ognuna con il proprio colore:"
+
+msgid "Organize mods into color-coded category columns"
+msgstr "Organizza i mod in colonne di categorie colorate"
+
+msgid "Overridden asset files"
+msgstr "File di risorse sovrascritti"
+
+msgid "overridden by"
+msgstr "sovrascritto da"
+
+msgid "Overridden on {1} entries by: {2}"
+msgstr "Sovrascritto su {1} voci da: {2}"
+
+msgid "Overrides {1} entries from: {2}"
+msgstr "Sovrascrive {1} voci da: {2}"
+
+msgid "Patch"
+msgstr "Patch"
+
+msgid "Patches"
+msgstr "Patch"
+
+msgid "Pick color"
+msgstr "Scegli colore"
+
+msgid "Races & Factions"
+msgstr "Razze e fazioni"
+
+msgid "Randomize color"
+msgstr "Colore casuale"
+
+msgid "Record conflicts"
+msgstr "Conflitti di record"
+
+msgid "Rename category"
+msgstr "Rinomina categoria"
+
+msgid "Re-scan"
+msgstr "Rianalizza"
+
+msgid "Scan enabled mods for conflicting records, overridden asset files and dependency issues"
+msgstr "Analizza i mod attivi per rilevare record in conflitto, file sovrascritti e problemi di dipendenze"
+
+msgid "Show mods as a vertical load-order list"
+msgstr "Mostra i mod come elenco verticale dell'ordine di caricamento"
+
+msgid "Starter categories added."
+msgstr "Categorie iniziali aggiunte."
+
+msgid "There are no enabled mods to copy."
+msgstr "Non ci sono mod attivi da copiare."
+
+msgid "UI & Graphics"
+msgstr "Interfaccia e grafica"
+
+msgid "Uncategorized"
+msgstr "Senza categoria"
+
+msgid "Warning"
+msgstr "Avviso"
+
+msgid "Weapons & Armor"
+msgstr "Armi e armature"
+
+msgid "World & Overhauls"
+msgstr "Mondo e revisioni"

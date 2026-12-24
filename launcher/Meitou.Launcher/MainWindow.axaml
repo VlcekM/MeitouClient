@@ -247,7 +247,19 @@
                         </StackPanel>
                       </ToggleButton>
                     </StackPanel>
-                    <TextBlock Text="Mods" />
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                      <TextBlock Text="Mods" VerticalAlignment="Center" />
+                      <Border Classes="tab-track" Padding="2">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <ToggleButton x:Name="ModsViewList" Classes="tab" MinWidth="62" MinHeight="24" Padding="10,2"
+                                        Content="List" Click="ModsViewMode_Click" IsChecked="True"
+                                        ToolTip.Tip="Show mods as a vertical load-order list" />
+                          <ToggleButton x:Name="ModsViewKanban" Classes="tab" MinWidth="74" MinHeight="24" Padding="10,2"
+                                        Content="Kanban" Click="ModsViewMode_Click"
+                                        ToolTip.Tip="Organize mods into color-coded category columns" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
                   </DockPanel>
                 </Border>
 
@@ -276,6 +288,13 @@
                             <TextBlock Text="Arrange" />
                           </StackPanel>
                         </Button>
+                        <Button x:Name="CheckConflictsButton" Click="CheckConflicts_Click"
+                                ToolTip.Tip="Scan enabled mods for conflicting records, overridden asset files and dependency issues">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Path Classes="glyph" Data="F0 M7,0 L14,13 H0 Z M6.2,4.5 V8.5 H7.8 V4.5 Z M6.2,9.8 V11.4 H7.8 V9.8 Z" />
+                            <TextBlock x:Name="CheckConflictsText" Text="Check conflicts" />
+                          </StackPanel>
+                        </Button>
                         <Button x:Name="GetMissingPorts" Click="GetMissingPorts_Click" IsVisible="False"
                                 ToolTip.Tip="Subscribe to the Meitou ports of every RE_Kenshi mod in the list that lacks one, or open their pages">
                           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -298,9 +317,12 @@
                             <ComboBoxItem Content="Last modified" />
                           </ComboBox>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                        <StackPanel x:Name="ModMoveGroup" Orientation="Horizontal" Spacing="6">
                           <TextBlock Text="Move selected:" Classes="desc" VerticalAlignment="Center" />
                           <StackPanel x:Name="ModMoveButtons" Orientation="Horizontal" Spacing="4" IsEnabled="False">
+                            <Button Tag="top" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move to top">
+                              <Path Classes="glyph" Data="M1,0 H13 V2 H1 Z M7,3.5 L13,9.5 L11.5,11 L7,6.5 L2.5,11 L1,9.5 Z" />
+                            </Button>
                             <Button Tag="-10" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move up 10 positions">
                               <Path Classes="glyph" Data="M7,0 L13,6 L11.5,7.5 L7,3 L2.5,7.5 L1,6 Z M7,6.5 L13,12.5 L11.5,14 L7,9.5 L2.5,14 L1,12.5 Z" />
                             </Button>
@@ -312,6 +334,9 @@
                             </Button>
                             <Button Tag="10" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move down 10 positions">
                               <Path Classes="glyph" Data="M7,14 L13,8 L11.5,6.5 L7,11 L2.5,6.5 L1,8 Z M7,7.5 L13,1.5 L11.5,0 L7,4.5 L2.5,0 L1,1.5 Z" />
+                            </Button>
+                            <Button Tag="bottom" Padding="9,6" Click="MoveMods_Click" ToolTip.Tip="Move to bottom">
+                              <Path Classes="glyph" Data="M1,12 H13 V14 H1 Z M7,10.5 L13,4.5 L11.5,3 L7,7.5 L2.5,3 L1,4.5 Z" />
                             </Button>
                           </StackPanel>
                         </StackPanel>
@@ -345,7 +370,12 @@
                             <TextBlock Text="Apply" />
                           </StackPanel>
                         </Button>
-                        <Button Click="CopyMods_Click" Content="Copy" ToolTip.Tip="Copy the current mod list" />
+                        <Button x:Name="CopyModsButton" Click="CopyMods_Click" ToolTip.Tip="Copy the active mod list or selected preset to the clipboard">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Copy" VerticalAlignment="Center" />
+                            <Path Classes="glyph" Data="M0,0 H8 L4,5 Z" Width="8" Height="5" Stretch="Uniform" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
                         <Button Click="PasteMods_Click" Content="Paste" ToolTip.Tip="Preview a shared mod list" />
                         <Button x:Name="UndoImport" Click="UndoImport_Click" Content="Undo" IsVisible="False" />
                         <Button x:Name="SaveCurrentPresetButton" Click="SaveCurrentPreset_Click" Content="Save current preset" IsEnabled="False" />
@@ -380,57 +410,79 @@
                       </ScrollViewer>
                     </Border>
                   </Border>
-                  <Border Classes="well">
-                    <Panel>
-                      <TextBlock x:Name="ModsEmpty" Classes="empty" IsVisible="False" />
-                      <ListBox x:Name="ModListBox" SelectionMode="Multiple" AutoScrollToSelectedItem="False" SelectionChanged="ModListBox_SelectionChanged" KeyDown="ModListBox_KeyDown">
-                        <ListBox.Styles>
-                          <Style Selector="ListBoxItem" x:DataType="l:ModRow">
-                            <Setter Property="Padding" Value="8,4" />
-                            <Setter Property="IsVisible" Value="{Binding IsShown}" />
-                          </Style>
-                          <Style Selector="TextBlock.name">
-                            <Setter Property="FontSize" Value="14" />
-                          </Style>
-                          <Style Selector="CheckBox">
-                            <Setter Property="MinHeight" Value="24" />
-                          </Style>
-                        </ListBox.Styles>
-                        <ListBox.ItemTemplate>
-                          <DataTemplate x:DataType="l:ModRow">
-                            <DockPanel>
-                              <TextBlock DockPanel.Dock="Left" Classes="handle" Text="≡" VerticalAlignment="Center" Margin="0,0,10,0"
-                                         IsVisible="{Binding CanReorder}" PointerPressed="DragHandle_PointerPressed"
-                                         ToolTip.Tip="Drag to change the load order; Ctrl+click or Shift+click selects several mods to move together" />
-                              <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                              <Button DockPanel.Dock="Right" Classes="icon" VerticalAlignment="Center" Margin="8,0,0,0" Click="ModPage_Click"
-                                      IsVisible="{Binding WorkshopPage, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding PageTip}">
-                                <Path Data="M0,2 H6 V4 H2 V12 H10 V8 H12 V14 H0 Z M8,0 H14 V6 H12 V3.4 L6.7,8.7 L5.3,7.3 L10.6,2 H8 Z" />
-                              </Button>
-                              <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="GetPort_Click"
-                                      Content="{Binding PortLabel}" IsVisible="{Binding PortPage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                      ToolTip.Tip="{Binding PortTip}" />
-                              <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="RequestPage_Click"
-                                      Content="{Binding RequestLabel}" IsVisible="{Binding RequestPage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                      ToolTip.Tip="{Binding RequestTip}" />
-                              <StackPanel VerticalAlignment="Center" Spacing="1">
-                                <DockPanel>
-                                  <TextBlock DockPanel.Dock="Left" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" />
-                                  <TextBlock Classes="desc" Text="{Binding Detail}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                             TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                </DockPanel>
-                                <TextBlock Classes="desc" Text="{Binding DatesNote}"
-                                           IsVisible="{Binding DatesNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                <TextBlock Classes="warn" Foreground="#93c9bf" Text="{Binding CodeNote}" IsVisible="{Binding HasCodeNote}" />
-                                <TextBlock Classes="warn" Foreground="#e59d84" Text="{Binding PluginNote}" IsVisible="{Binding HasIncompatiblePlugin}" />
-                                <TextBlock Classes="warn" Text="{Binding OtherNotes}" IsVisible="{Binding HasOtherNotes}" />
-                              </StackPanel>
-                            </DockPanel>
-                          </DataTemplate>
-                        </ListBox.ItemTemplate>
-                      </ListBox>
-                    </Panel>
-                  </Border>
+                  <Panel>
+                    <Border x:Name="ModListWell" Classes="well">
+                      <Panel>
+                        <TextBlock x:Name="ModsEmpty" Classes="empty" IsVisible="False" />
+                        <ListBox x:Name="ModListBox" SelectionMode="Multiple" AutoScrollToSelectedItem="False" SelectionChanged="ModListBox_SelectionChanged" KeyDown="ModListBox_KeyDown">
+                          <ListBox.Styles>
+                            <Style Selector="ListBoxItem" x:DataType="l:ModRow">
+                              <Setter Property="Padding" Value="8,4" />
+                              <Setter Property="IsVisible" Value="{Binding IsShown}" />
+                            </Style>
+                            <Style Selector="TextBlock.name">
+                              <Setter Property="FontSize" Value="14" />
+                            </Style>
+                            <Style Selector="CheckBox">
+                              <Setter Property="MinHeight" Value="24" />
+                            </Style>
+                          </ListBox.Styles>
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="l:ModRow">
+                              <DockPanel Opacity="{Binding RowOpacity}">
+                                <TextBlock DockPanel.Dock="Left" Classes="handle" Text="≡" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           IsVisible="{Binding CanReorder}" PointerPressed="DragHandle_PointerPressed"
+                                           ToolTip.Tip="Drag to change the load order; Ctrl+click or Shift+click selects several mods to move together" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding LoadOrderText}" Width="34" FontSize="11.5"
+                                           FontWeight="SemiBold" Foreground="{StaticResource BrassLight}"
+                                           VerticalAlignment="Center" Margin="0,0,4,0" TextAlignment="Right"
+                                           IsVisible="{Binding HasLoadOrder}" />
+                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Button DockPanel.Dock="Right" Classes="icon" VerticalAlignment="Center" Margin="8,0,0,0" Click="ModPage_Click"
+                                        IsVisible="{Binding WorkshopPage, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding PageTip}">
+                                  <Path Data="M0,2 H6 V4 H2 V12 H10 V8 H12 V14 H0 Z M8,0 H14 V6 H12 V3.4 L6.7,8.7 L5.3,7.3 L10.6,2 H8 Z" />
+                                </Button>
+                                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="GetPort_Click"
+                                        Content="{Binding PortLabel}" IsVisible="{Binding PortPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        ToolTip.Tip="{Binding PortTip}" />
+                                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Click="RequestPage_Click"
+                                        Content="{Binding RequestLabel}" IsVisible="{Binding RequestPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        ToolTip.Tip="{Binding RequestTip}" />
+                                <Border DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" Padding="6,2"
+                                        CornerRadius="4" BorderThickness="1"
+                                        Background="{Binding ConflictBackground}" BorderBrush="{Binding ConflictBorder}"
+                                        IsVisible="{Binding HasConflict}" ToolTip.Tip="{Binding ConflictTip}">
+                                  <TextBlock Text="{Binding ConflictBadge}" FontSize="11.5" FontWeight="SemiBold"
+                                             Foreground="{Binding ConflictForeground}" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center" Spacing="1">
+                                  <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <Border DockPanel.Dock="Left" VerticalAlignment="Center" Margin="8,0,0,0" Padding="6,1"
+                                            CornerRadius="4" BorderThickness="1"
+                                            Background="{Binding CategoryBackground}" BorderBrush="{Binding CategoryBorder}"
+                                            IsVisible="{Binding HasCategory}">
+                                      <TextBlock Text="{Binding CategoryName}" FontSize="11" FontWeight="SemiBold"
+                                                 Foreground="{Binding CategoryForeground}" />
+                                    </Border>
+                                    <TextBlock Classes="desc" Text="{Binding Detail}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                  </DockPanel>
+                                  <TextBlock Classes="desc" Text="{Binding DatesNote}"
+                                             IsVisible="{Binding DatesNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                  <TextBlock Classes="warn" Foreground="#93c9bf" Text="{Binding CodeNote}" IsVisible="{Binding HasCodeNote}" />
+                                  <TextBlock Classes="warn" Foreground="#e59d84" Text="{Binding PluginNote}" IsVisible="{Binding HasIncompatiblePlugin}" />
+                                  <TextBlock Classes="warn" Text="{Binding OtherNotes}" IsVisible="{Binding HasOtherNotes}" />
+                                </StackPanel>
+                              </DockPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Canvas x:Name="ModListDropOverlay" IsHitTestVisible="False" />
+                      </Panel>
+                    </Border>
+                    <Panel x:Name="ModKanbanHost" IsVisible="False" />
+                  </Panel>
                 </Grid>
               </DockPanel>
 

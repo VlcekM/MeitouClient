@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Meitou.Content;
+using Meitou.Localisation;
 
 namespace Meitou.Launcher;
 
@@ -21,8 +23,11 @@ static class ModDetailsView
         var header = new StackPanel { Spacing = 3 };
         header.Children.Add(Line(row.Name, 18, "PaperLight", FontWeight.SemiBold));
         header.Children.Add(Line(row.Detail, 12, "Quiet"));
+        if (row.Category is { } category) header.Children.Add(CategoryBadge(category));
         if (!row.Enabled) header.Children.Add(Line(LauncherText.Translate("Not enabled: the game does not load it"), 12, "Quiet"));
         pane.Children.Add(header);
+
+        if (row.HasConflict && row.Conflict is { } conflict) pane.Children.Add(ConflictsSection(conflict));
 
         if (row.HasNotes)
         {
@@ -40,6 +45,62 @@ static class ModDetailsView
         pane.Children.Add(Rule());
         pane.Children.Add(Folder(row.Mod.Folder));
         return pane;
+    }
+
+    /// <summary>
+    /// Colored pill showing the mod's assigned category.
+    /// </summary>
+    static Border CategoryBadge(ModCategory category) =>
+        new()
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new(0, 3, 0, 0),
+            Padding = new(8, 2),
+            CornerRadius = new(4),
+            Background = ModCategoryPalette.Tint(category.Color, 46),
+            BorderBrush = ModCategoryPalette.Rim(category.Color, 150),
+            BorderThickness = new(1),
+            Child = new TextBlock
+            {
+                Text = category.Name,
+                FontSize = 11.5,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = ModCategoryPalette.Foreground(category.Color),
+            },
+        };
+
+    /// <summary>
+    /// Summary of the latest conflict check for this mod: what it overrides and what overrides it.
+    /// </summary>
+    static StackPanel ConflictsSection(ModConflictSummary conflict)
+    {
+        var list = new StackPanel { Spacing = 4 };
+        list.Children.Add(SectionHeading(LauncherText.Translate("Conflicts")));
+        var box = new StackPanel { Spacing = 4 };
+        if (conflict.WinningTotal > 0)
+        {
+            string text = Loc.Format(LauncherText.Translate("Overrides {1} entries from: {2}"),
+                conflict.WinningTotal, string.Join(", ", conflict.OverridesMods));
+            box.Children.Add(Line(text, 12.5, "Good"));
+        }
+
+        if (conflict.OverriddenTotal > 0)
+        {
+            string text = Loc.Format(LauncherText.Translate("Overridden on {1} entries by: {2}"),
+                conflict.OverriddenTotal, string.Join(", ", conflict.OverriddenByMods));
+            box.Children.Add(Line(text, 12.5, "BadBright"));
+        }
+
+        foreach (var dep in conflict.DependencyIssues)
+        {
+            string text = dep.LoadedAfter
+                ? Loc.Format(LauncherText.Translate("Loads before required mod: {1}"), dep.Dependency)
+                : Loc.Format(LauncherText.Translate("Missing or disabled dependency: {1}"), dep.Dependency);
+            box.Children.Add(Line(text, 12.5, "BadBright"));
+        }
+
+        list.Children.Add(new Border { Classes = { "well" }, Padding = new(10, 7), Child = box });
+        return list;
     }
 
     /// <summary>
