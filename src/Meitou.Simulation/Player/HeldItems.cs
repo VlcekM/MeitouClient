@@ -573,22 +573,24 @@ sealed class HeldItems(PopulationData? data)
         if (buy && into != ItemOwner.Of(customer) || sell && held.From != ItemOwner.Of(customer)
                 || Resolve(world, seat, held, place) is not { } target)
             return null;
-        if (!CharactersNear(world, held.From, into)) return null;
+        if (!CharactersNear(world, seat, held.From, into)) return null;
 
         return target;
     }
 
     /// <summary>
-    /// Whether a placement from one player character's window into another's is within the item move's reach (<c>FUN_140715560</c>,
-    /// <see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."); true for any other placement, which keeps its own rules (the loot,
+    /// Whether a placement from one player character's window into another's, or between the open loot and a character other than its looter
+    /// (<see cref="Carrying.CarrySystem.DragNear"/>), is within the item move's reach (<c>FUN_140715560</c>,
+    /// <see cref="ItemMoveReach.CharactersNear"/>, "Out of trading range."); true for any other placement, which keeps its own rules (the looter's,
     /// containers, machines and the stock).
     /// </summary>
-    bool CharactersNear(World world, ItemOwner from, ItemOwner into)
+    bool CharactersNear(World world, PlayerSeat seat, ItemOwner from, ItemOwner into)
     {
         if (from.Holder != ItemHolder.Character || into.Holder != ItemHolder.Character || from.Character == into.Character) return true;
 
         var table = world.Characters;
         if (!table.TryResolveNext(from.Character, out int s) || !table.TryResolveNext(into.Character, out int t)) return true;
+        if (world.SystemOf<Carrying.CarrySystem>()?.DragNear(world, seat, s, t) is { } near) return near;
         if (table.Cold(s) is not { IsPlayer: true } || table.Cold(t) is not { IsPlayer: true }) return true;
 
         return ItemMoveReach.CharactersNear(data, world, s, t);

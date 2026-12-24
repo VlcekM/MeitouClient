@@ -23,21 +23,21 @@ static class ItemMoveReach
     const float HostileRelation = -30;
 
     /// <summary>
-    /// Whether an item may move from the player character in slot <paramref name="source"/> to the one in <paramref name="taker"/>, else posts "Out
-    /// of trading range." (<c>FUN_14070d290</c> for the right click's one-unit move <c>FUN_140713d20</c> and the placement <c>FUN_140715560</c>):
-    /// within <see cref="Range"/>, as a move between the player's own windows is not stealing; flagged for an imprisoned one or a source standing in
-    /// a town that restricts, within <see cref="ContainerAccess.TradingRange"/>.
+    /// Whether an item may move from the character in slot <paramref name="source"/> to the one in <paramref name="taker"/>, one of them a player's,
+    /// else posts "Out of trading range." to that player (<c>FUN_14070d290</c> for the right click's one-unit move <c>FUN_140713d20</c> and the
+    /// placement <c>FUN_140715560</c>): within <see cref="Range"/>; flagged for a move that is <paramref name="stealing"/> (never between the
+    /// player's own windows), an imprisoned one or a source standing in a town that restricts, within <see cref="ContainerAccess.TradingRange"/>.
     /// </summary>
-    internal static bool CharactersNear(PopulationData? towns, World world, int source, int taker)
+    internal static bool CharactersNear(PopulationData? towns, World world, int source, int taker, bool stealing = false)
     {
         var table = world.Characters;
         Vector3 from = table.Next[source].Position, to = table.Next[taker].Position;
-        int player = world.Players.OfOrFirst(table.Cold(source)).Index;
-        bool flagged = Imprisoned(table.Cold(source)) || Imprisoned(table.Cold(taker)) || Restricts(towns, world, from, player);
+        var player = world.Players.OfOrFirst(table.Cold(world.Players.Includes(table.Cold(source)) ? source : taker));
+        bool flagged = stealing || Imprisoned(table.Cold(source)) || Imprisoned(table.Cold(taker)) || Restricts(towns, world, from, player.Index);
         float reach = flagged ? ContainerAccess.TradingRange : Range;
         if (Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= reach) return true;
 
-        world.Post(world.Players.OfOrFirst(table.Cold(source)), "Out of trading range.");
+        world.Post(player, "Out of trading range.");
         return false;
     }
 

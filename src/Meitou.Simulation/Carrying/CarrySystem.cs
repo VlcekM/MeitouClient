@@ -1860,8 +1860,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void TakeLoot(World world, PlayerSeat seat, TakeLootItem take)
     {
-        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } cold) return;
+        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } receiver) return;
         var table = world.Characters;
+        var cold = table.Cold(receiver)!;
         var looter = table.Cold(i)!;
         var victim = table.Cold(t)!;
         var from = victim.Inventory!;
@@ -1876,6 +1877,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     + "You can try to pick the lock, find a saw, or use brute strength.");
             return;
         }
+        if (!LootNear(world, i, t, t, receiver)) return;
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
 
         bool bagFirst = take.BagFirst || cold.IsPlayer && world.TakeIntoBackpack;
@@ -2040,16 +2042,39 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The character on the inventory side of the open loot of slot <paramref name="body"/>: the looter (<paramref name="looter"/>) for
+    /// Whether an item may move from slot <paramref name="source"/> to slot <paramref name="taker"/>, one of them the open loot's
+    /// <paramref name="body"/>, else posts "Out of trading range.": the item move's reach (<see cref="ItemMoveReach.CharactersNear"/>), flagged as
+    /// stealing for a body that is not the player's own (<see cref="Crime.CrimeSystem.IsStealing(World, CharacterCold)"/> of the source). The
+    /// <paramref name="looter"/> itself always may: the loot closes when it leaves its own reach (<see cref="OpenLootPair"/>).
+    /// </summary>
+    bool LootNear(World world, int looter, int body, int source, int taker)
+    {
+        if (source == looter || taker == looter) return true;
+
+        bool stealing = !OwnInventory(world, looter, body) && Crime.CrimeSystem.IsStealing(world, world.Characters.Cold(source)!);
+        return ItemMoveReach.CharactersNear(Data, world, source, taker, stealing);
+    }
+
+    /// <summary>
+    /// The reach of a drag from slot <paramref name="source"/> to slot <paramref name="taker"/> between the body of <paramref name="seat"/>'s open
+    /// loot and a character other than its looter, as a right click there has it; null for any other pair.
+    /// </summary>
+    internal bool? DragNear(World world, PlayerSeat seat, int source, int taker) =>
+        OpenLootPair(world, seat) is var (i, t) && (source == t || taker == t) && source != i && taker != i
+            ? LootNear(world, i, t, source, taker)
+            : null;
+
+    /// <summary>
+    /// The slot of the character on the inventory side of the open loot of slot <paramref name="body"/>: the looter (<paramref name="looter"/>) for
     /// <paramref name="who"/> none, else <paramref name="who"/> when it may work the loot (<see cref="MayWorkLoot"/>); null otherwise.
     /// </summary>
-    static CharacterCold? LootPartner(World world, CharacterId who, int looter, int body)
+    static int? LootPartner(World world, CharacterId who, int looter, int body)
     {
         var table = world.Characters;
-        if (who.IsNone) return table.Cold(looter);
+        if (who.IsNone) return looter;
         if (!MayWorkLoot(world, who, table.IdOf(looter), table.IdOf(body))) return null;
 
-        return table.TryResolveNext(who, out int slot) ? table.Cold(slot) : null;
+        return table.TryResolveNext(who, out int slot) ? slot : null;
     }
 
     /// <summary>
@@ -2085,8 +2110,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void PutLoot(World world, PlayerSeat seat, PutLootItem put)
     {
-        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } looter) return;
+        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } giver) return;
         var table = world.Characters;
+        var looter = table.Cold(giver)!;
         var body = table.Cold(t)!;
         var token = put.Item;
         var item = Player.HeldItems.Find(looter.Inventory!.All(), token, checkQuality: false);
@@ -2094,6 +2120,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
         if (item.LockedOn || !InventoryCommands.IsMovableSection(item.Section))
             return;
+        if (!LootNear(world, i, t, giver, t)) return;
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
         if (owner is not null && PlayerSystem.CashTaken(world, Data, body, owner, item)) return;
