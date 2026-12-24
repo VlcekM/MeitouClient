@@ -327,6 +327,9 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
 One playing a sitting clip of the chair and throne functionalities gets none, in the world as in the editor's bar and on the title: the seat holds the
 body, whatever ground is found under its feet (**Observed**: over the step in front of Stack's throne the feet found ground 3.2 lower and High
 Inquisitor Seta sat 1.9 inside it, #3511). The pose for resting on the ground (`sitting idle`, which pillows use too) and a clip a code mod sets keep it.
+A replacement pose (`BonePose`: a ragdoll, or a code mod's pose modifier) that places the root or the pelvis takes the whole body from the IK by its
+weight. One of other bones leaves the hips and legs to the animation and keeps the IK, except in a leg it poses: a bent spine still stands on
+the ground (**Verified**, `CharacterIkTests`).
 
 - **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
   `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4
