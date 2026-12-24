@@ -122,14 +122,9 @@ public static class GhostSnap
             {
                 if (ray is { } r)
                 {
-                    var to = target.Position - r.Origin;
-                    float t = Vector3.Dot(to, r.Direction);
-                    if (t > 0)
-                    {
-                        float perp = Vector3.Distance(target.Position, r.Origin + r.Direction * t);
-                        if (perp < rayBestPerp - 0.5f || MathF.Abs(perp - rayBestPerp) <= 0.5f && t < rayBestT)
-                            (rayBest, rayBestPerp, rayBestT) = (target, perp, t);
-                    }
+                    var (perp, t) = FromRay(r, target.Position);
+                    if (t > 0 && (perp < rayBestPerp - 0.5f || MathF.Abs(perp - rayBestPerp) <= 0.5f && t < rayBestT))
+                        (rayBest, rayBestPerp, rayBestT) = (target, perp, t);
                 }
 
                 float distance = Vector3.Distance(target.Position, cursor);
@@ -144,5 +139,14 @@ public static class GhostSnap
         }
 
         return rayBest ?? best;
+    }
+
+    /// <summary>
+    /// How far <paramref name="point"/> is from the line of a view ray, and how far along the ray its nearest point lies (negative behind origin).
+    /// </summary>
+    internal static (float Distance, float Along) FromRay((Vector3 Origin, Vector3 Direction) ray, Vector3 point)
+    {
+        float along = Vector3.Dot(point - ray.Origin, ray.Direction);
+        return (Vector3.Distance(point, ray.Origin + ray.Direction * along), along);
     }
 }

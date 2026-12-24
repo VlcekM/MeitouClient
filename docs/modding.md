@@ -1106,6 +1106,31 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   is built for rules and the check is unchanged. A rule that throws is logged and
   not asked again. What a lifted reason allows is the mod's to answer for: furniture placed outdoors stands with no parent building, and
   whatever reads indoors (rain on farms and rain collectors, lights, beds) treats it as outdoors. Engine API, not in the original.
+- <a id="snap-sockets"></a>**Snap sockets:** a data field, no code: pieces made to stand edge to edge (walkways, wall panels, floor tiles, fences)
+  join by themselves in build mode. A BUILDING's string `meitou snap sockets` lists its joining edges as `x,y,z,yaw[,joint]`, separated by `;`: a
+  point in the record's own unscaled model space (the mesh file's axes, y up; the record's `scale` is applied), the turn in degrees that points out of
+  the edge (0 along +Z, 90 along +X), and the joint's name. `meitou snap kit` names the joint of the entries that give none; an entry with neither (or
+  only `+` or `-`) is left out. Two edges join when their joints have the same name, so mods that agree on a name fit each other's pieces; a name
+  ending in `+` joins only the one ending in `-` (a plug and its socket). A straight wall 32 long is `16,0,0,90;-16,0,0,-90` with a kit name.
+  - A ghost with sockets, brought near a free edge of a piece that stands (the player's own, or an ally's where building is permitted) or is queued,
+    takes the place and turn at which the two edges meet, face to face at the same height, leaning as the other piece leans. The view ray picks the
+    edge first (within 9 units, up to what the pointer rests on, so a raised edge can be pointed at), then the cursor (within 14 across the ground) or
+    the ghost's own end (within 14, turned within 45 degrees of it), both only for edges less than 40 above or below; of the ends that could join, the
+    one needing the least turn is taken, so turning the ghost chooses. An edge two pieces already share is passed over, and an edge where the piece
+    would be refused gives way to the next.
+  - It joins pieces in the same place only: on the terrain (there the level data's buildings too), on the same carrier, or on the same floor of the
+    same building. Furniture the level data puts inside a town's house is not joined. A `links together` wall joins by its line and ignores its own
+    sockets, though other pieces may join them.
+  - Holding Shift, or the Meitou HUD's Precision switch, places freely. The gizmo's ground handle joins a moved piece when one of its own ends comes
+    within reach while turned within 45 degrees of a free socket (no view-ray picking); its arrows and rings, the nudge keys and the `build` command
+    never pull a piece to a joint, but let one stand at a joint it meets exactly.
+  - Every placement rule still applies at the joint, with two differences: the pieces met at a joint may touch (their collision, footprint boxes, or
+    farm plant box separated along the joint's outward axis or the host's up axis to within 0.25), and the joint's height stands, so ground too low or
+    too high for the piece refuses it instead of moving it. The placed piece is an ordinary one: nothing of the joint is saved, and the original game
+    ignores both fields.
+  - To enter the fields in the construction set, add `meitou snap sockets: "" "Meitou: x,y,z,yaw[,joint]; ..."` and `meitou snap kit: "" "Meitou: the
+    joint's name"` under `[BUILDING]` in the install's `fcs.def` (kept as the weapon fields below are). Runs each frame while a ghost with sockets is
+    held; a building without them costs one count. Engine API, not in the original.
 - **Combat moves:** `AddCombatMove(source)`: `source(world, id, tick)` answers a `CombatMove` (a `CombatTechnique` and its progress, 0 to
   1) or null, and the animation plays the first answer, in load order, as the character's technique (`CombatSystem.ModMove`);
   `CombatMove.Clip(animation, progress)` plays any ANIMATION clip instead, by record name (else string id), e.g. `medic` (the first-aid

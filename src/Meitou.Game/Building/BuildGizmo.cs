@@ -732,13 +732,39 @@ internal sealed class BuildGizmo(PlayerInterface player)
             next = ClampToHalfBuildingSize(next, originAnchor, info.BoundsSize, out bool clamped);
             MoveLimitReached = clamped;
         }
+        var joined = JoinSocket(build, info.Data, info.Parent, info.Floor, info.BoundsSize, precision, ref next);
 
         DragDeltaVector = next - _dragOriginPos;
         DragDeltaUnits = ActiveAxis == GizmoAxis.XZ
             ? new Vector2(DragDeltaVector.X, DragDeltaVector.Z).Length()
             : Vector3.Dot(DragDeltaVector, AxisVector(ActiveAxis));
         DragPosition = next;
-        JudgeDrag(build, info.Data, info.Parent, info.Floor);
+        JudgeDrag(build, info.Data, info.Parent, info.Floor, joined);
+    }
+
+    /// <summary>
+    /// A piece dragged across the ground joins a snap socket one of its own ends comes near (<see cref="SocketSnap"/>, engine extension), turning
+    /// with it, unless Precision is on or the joint lies past the move limit; returns the evaluated snap, updating <paramref name="next"/>.
+    /// </summary>
+    SocketSnap.SnapResult? JoinSocket(BuildMode build, BuildingBuildData data, string? parent, int floor, Vector3 boundsSize, bool precision,
+        ref Vector3 next)
+    {
+        if (ActiveAxis != GizmoAxis.XZ) return null;
+
+        DragRotation = _dragOriginRot;
+        if (precision) return null;
+        if (build.GizmoSocket(data, next, _dragOriginRot, parent, floor, SelectedSiteId, SelectedQueuedIndex) is not { } joint) return null;
+
+        var jointPos = joint.Query.Position;
+        if (player.BuildMovesLimited && !player.LevelEditorPanel.LevelBuild && MoveLimitOrigin(build) is { } anchor)
+        {
+            ClampToHalfBuildingSize(jointPos, anchor, boundsSize, out bool past);
+            if (past) return null;
+        }
+
+        MoveLimitReached = false;
+        (next, DragRotation) = (jointPos, joint.Query.Rotation);
+        return joint;
     }
 
     /// <summary>
@@ -810,11 +836,12 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
-    /// Judges the dragged transform (<see cref="DragPosition"/>, <see cref="DragRotation"/>) for placement and moves a queued ghost along with it.
+    /// Judges the dragged transform (<see cref="DragPosition"/>, <see cref="DragRotation"/>; at a snap socket's joint as <paramref name="joined"/>
+    /// has it) for placement and moves a queued ghost along with it.
     /// </summary>
-    void JudgeDrag(BuildMode build, BuildingBuildData data, string? parent, int floor)
+    void JudgeDrag(BuildMode build, BuildingBuildData data, string? parent, int floor, SocketSnap.SnapResult? joined = null)
     {
-        var check = build.JudgeGizmoPosition(data, DragPosition, DragRotation, parent, floor, SelectedSiteId, SelectedQueuedIndex);
+        var check = build.JudgeGizmoPosition(data, DragPosition, DragRotation, parent, floor, SelectedSiteId, SelectedQueuedIndex, joined);
         DragFailure = check.Failure;
         DragRefusal = check.Refusal;
         _dragFloor = check.Floor;
