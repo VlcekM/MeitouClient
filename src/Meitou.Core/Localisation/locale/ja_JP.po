@@ -2064,8 +2064,8 @@ msgstr "カメラを見る"
 msgid "Loot into backpack"
 msgstr "略奪品をバックパックへ"
 
-msgid "{1} holds off: {2}."
-msgstr "{1} ではオフのまま：{2}。"
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} では Meitou 版をオフのまま：{2}。"
 
 msgid "Low impact"
 msgstr "影響小"
@@ -2073,8 +2073,8 @@ msgstr "影響小"
 msgid "Low power"
 msgstr "電力不足"
 
-msgid "{1} quality applied: {2} off until you keep them on."
-msgstr "{1} の品質を適用しました：オンに保つまで {2} はオフです。"
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "{1} の品質を適用しました：オンに保つまで Meitou 版の {2} はオフです。"
 
 msgid "Lower is cheaper and softer."
 msgstr "低いほど軽く柔らかくなります。"
@@ -6005,8 +6005,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• ウィンドウ 1920×1080、Vulkan、垂直同期・FPS上限オフ、HDRオフ"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 選択した品質ティア（Meitou ルック）、TAA 100% スケール（低: AA なし 83%）、アップスケーラーなし"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 選択した品質ティア（Meitou ルック）、TAA 100% スケール（低: FXAA、ポンコツ: AA なし 75%）、アップスケーラーなし"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"

@@ -125,7 +125,7 @@ rows above its tabs:
   distance, 1024², the simple filter), the landscape in the water, FXAA at full size, half-size particles. **Potato** is what `--low-end` sets (`WorldOptions.LowEnd*`): the simple
   ground, no shadows, reflection or anti-aliasing, 0.75 render scale, the shortest distances, quarter-size particles; and, not with `--low-end`,
   the character draw distance at 2500, which play feels: fewer characters are drawn and stepped every tick
-  ([simulation](simulation.md#far-cadence)). The effects that cost under 0.03 ms at Low (clouds and their shadows, planetshine, skin: **Observed**, an M6, Metal,
+  ([simulation](simulation.md#far-cadence)). A Low saved before Potato existed becomes Potato (config layout 14). The effects that cost under 0.03 ms at Low (clouds and their shadows, planetshine, skin: **Observed**, an M6, Metal,
   1080p, each switched in one run) stay on at both. What only these two set (`LowTierSliders`: anti-aliasing, render scale, particle size, character distance) goes back
   to what it was on leaving them. Both hold the costly look switches off (AO, light shafts, water, Meitou shadows,
   displacement) without changing the preset; turning one on keeps it on at both (`keepAtLow`), leaving them gives them back (displacement,

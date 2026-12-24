@@ -2064,8 +2064,8 @@ msgstr "Regarder la caméra"
 msgid "Loot into backpack"
 msgstr "Butin dans le sac à dos"
 
-msgid "{1} holds off: {2}."
-msgstr "{1} laisse désactivé : {2}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} laisse désactivé de Meitou : {2}."
 
 msgid "Low impact"
 msgstr "Faible impact"
@@ -2073,8 +2073,8 @@ msgstr "Faible impact"
 msgid "Low power"
 msgstr "Énergie faible"
 
-msgid "{1} quality applied: {2} off until you keep them on."
-msgstr "Qualité {1} appliquée : {2} désactivés jusqu'à ce que vous les gardiez activés."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Qualité {1} appliquée : {2} de Meitou désactivés jusqu'à ce que vous les gardiez activés."
 
 msgid "Lower is cheaper and softer."
 msgstr "Plus bas coûte moins et adoucit."
@@ -6007,8 +6007,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Fenêtré 1920×1080, Vulkan, VSync et limite de FPS désactivés, HDR désactivé"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Niveau de qualité choisi (style Meitou), TAA à 100 % (Bas : sans AA à 83 %), sans upscaler"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Niveau de qualité choisi (style Meitou), TAA à 100 % (Bas : FXAA, Patate : sans AA à 75 %), sans upscaler"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"

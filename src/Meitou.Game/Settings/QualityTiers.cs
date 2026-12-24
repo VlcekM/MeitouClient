@@ -677,7 +677,7 @@ sealed class QualityTiers(SettingsMenu menu)
 
         LastTier = CurrentPreset();
         menu.Notice = HoldsLookOff(preset) && menu.LookPresets.LowCut().Any()
-            ? Loc.Tr("{1} quality applied: {2} off until you keep them on.", Loc.Tr(PresetNames[preset]), menu.LookPresets.LowCutList())
+            ? Loc.Tr("{1} quality applied: Meitou's {2} off until you keep them on.", Loc.Tr(PresetNames[preset]), menu.LookPresets.LowCutList())
             : Loc.Tr("{1} quality applied.", Loc.Tr(PresetNames[preset]));
     }
 

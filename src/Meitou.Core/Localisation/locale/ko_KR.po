@@ -2064,8 +2064,8 @@ msgstr "카메라 보기"
 msgid "Loot into backpack"
 msgstr "전리품을 배낭에"
 
-msgid "{1} holds off: {2}."
-msgstr "{1}에서 꺼진 채 유지: {2}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1}에서 꺼진 채 유지되는 Meitou 효과: {2}."
 
 msgid "Low impact"
 msgstr "영향 적음"
@@ -2073,8 +2073,8 @@ msgstr "영향 적음"
 msgid "Low power"
 msgstr "전력 부족"
 
-msgid "{1} quality applied: {2} off until you keep them on."
-msgstr "{1} 품질 적용됨: 켜 두기 전까지 {2} 꺼짐."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "{1} 품질 적용됨: 켜 두기 전까지 Meitou의 {2} 꺼짐."
 
 msgid "Lower is cheaper and softer."
 msgstr "낮을수록 가볍고 부드럽습니다."
@@ -6005,8 +6005,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• 창 모드 1920×1080, Vulkan, VSync 및 프레임 제한 끔, HDR 끔"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 선택한 품질 등급(Meitou 스타일), TAA 100% 스케일(낮음: 83% AA 없음), 업스케일러 없음"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 선택한 품질 등급(Meitou 스타일), TAA 100% 스케일(낮음: FXAA, 감자: 75% AA 없음), 업스케일러 없음"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"

@@ -2064,8 +2064,8 @@ msgstr "Смотреть в камеру"
 msgid "Loot into backpack"
 msgstr "Добыча в рюкзак"
 
-msgid "{1} holds off: {2}."
-msgstr "«{1}» не включает: {2}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "«{1}» не включает эффекты Meitou: {2}."
 
 msgid "Low impact"
 msgstr "Слабая нагрузка"
@@ -2073,8 +2073,8 @@ msgstr "Слабая нагрузка"
 msgid "Low power"
 msgstr "Мало энергии"
 
-msgid "{1} quality applied: {2} off until you keep them on."
-msgstr "Применено качество «{1}»: {2} выключено, пока вы их не включите."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Применено качество «{1}»: {2} от Meitou выключено, пока вы их не включите."
 
 msgid "Lower is cheaper and softer."
 msgstr "Меньше — дешевле и мягче."
@@ -6009,8 +6009,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Оконный режим 1920×1080, Vulkan, без VSync и лимита FPS, без HDR"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Выбранный уровень качества (стиль Meitou), TAA при масштабе 100% (Низкий: без сглаживания при 83%), без апскейлера"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Выбранный уровень качества (стиль Meitou), TAA при масштабе 100% (Низкий: FXAA, Ведро: без сглаживания при 75%), без апскейлера"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"

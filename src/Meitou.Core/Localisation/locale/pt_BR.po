@@ -4033,8 +4033,8 @@ msgstr "Ilimitado"
 msgid "Delete preset?"
 msgstr "Excluir predefinição?"
 
-msgid "{1} holds off: {2}."
-msgstr "{1} mantém desligado: {2}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} mantém desligado do Meitou: {2}."
 
 msgid "Sky"
 msgstr "Céu"
@@ -4161,8 +4161,8 @@ msgstr "Batata"
 msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
 msgstr "Distâncias, sombras, detalhe e os efeitos do Meitou juntos, por classe de placa de vídeo. Batata é o mesmo que --low-end."
 
-msgid "{1} quality applied: {2} off until you keep them on."
-msgstr "Qualidade {1} aplicada: {2} desligados até você mantê-los ligados."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Qualidade {1} aplicada: {2} do Meitou desligados até você mantê-los ligados."
 
 msgid "{1} quality applied."
 msgstr "Qualidade {1} aplicada."
@@ -6434,8 +6434,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Janela 1920×1080, Vulkan, VSync e limite de FPS desligados, HDR desligado"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Nível de qualidade escolhido (visual Meitou), TAA em escala de 100% (Baixo: sem AA a 83%), sem upscaler"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Nível de qualidade escolhido (visual Meitou), TAA em escala de 100% (Baixo: FXAA, Batata: sem AA a 75%), sem upscaler"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
