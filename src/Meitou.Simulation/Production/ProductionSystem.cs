@@ -254,25 +254,45 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 RuntimeHelpers.PrepareMethod(method.MethodHandle);
         }
 
-        _npcDrawScratch.Add(new PseudoDraw("", 1, true));
-        _npcDrawScratch.Add(new PseudoDraw("", 2, false));
+        const int dummyGrid = int.MinValue;
+        const string dummyKey = "";
+        bool hadPower = _townPower.TryGetValue(dummyGrid, out var prevPower);
+        bool hadSupply = _townSupply.TryGetValue(dummyGrid, out var prevSupply);
+        bool hadMode = _batteryMode.TryGetValue(dummyGrid, out bool prevMode);
+        bool hadGrant = _pseudoGrants.TryGetValue(dummyKey, out var prevGrant);
+        bool hadDemand1 = _pseudoByDemand.TryGetValue((dummyGrid, 1f), out float prevDemand1);
+        bool hadDemand2 = _pseudoByDemand.TryGetValue((dummyGrid, 2f), out float prevDemand2);
+
+        _npcDrawScratch.Add(new PseudoDraw(dummyKey, 1f, true));
+        _npcDrawScratch.Add(new PseudoDraw(dummyKey, 2f, false));
         var order = ConsumerOrder(_shareConsumers, _npcDrawScratch);
         float supply = 1;
         int @short = ShareOut(order, ref supply);
         float bat = 1;
         TopUpFromBatteries(order, ref bat, @short);
-        RecordPseudoGrants(0, _npcDrawScratch);
+        RecordPseudoGrants(dummyGrid, _npcDrawScratch);
         _npcDrawScratch.Clear();
         _npcSort.Clear();
         _shareOrder.Clear();
-        _pseudoGrants.Clear();
-        _pseudoByDemand.Clear();
-        _townPower[0] = default;
-        _townPower.Remove(0);
-        _townSupply[0] = default;
-        _townSupply.Remove(0);
-        _batteryMode[0] = false;
-        _batteryMode.Remove(0);
+
+        if (hadGrant) _pseudoGrants[dummyKey] = prevGrant;
+        else _pseudoGrants.Remove(dummyKey);
+        if (hadDemand1) _pseudoByDemand[(dummyGrid, 1f)] = prevDemand1;
+        else _pseudoByDemand.Remove((dummyGrid, 1f));
+        if (hadDemand2) _pseudoByDemand[(dummyGrid, 2f)] = prevDemand2;
+        else _pseudoByDemand.Remove((dummyGrid, 2f));
+
+        _townPower[dummyGrid] = default;
+        if (hadPower) _townPower[dummyGrid] = prevPower;
+        else _townPower.Remove(dummyGrid);
+
+        _townSupply[dummyGrid] = default;
+        if (hadSupply) _townSupply[dummyGrid] = prevSupply;
+        else _townSupply.Remove(dummyGrid);
+
+        _batteryMode[dummyGrid] = false;
+        if (hadMode) _batteryMode[dummyGrid] = prevMode;
+        else _batteryMode.Remove(dummyGrid);
     }
 
     #endregion

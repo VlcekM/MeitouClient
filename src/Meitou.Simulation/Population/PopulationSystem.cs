@@ -2013,8 +2013,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void Unload(World world, int site, SiteState state)
     {
-        if (state.Status == SiteStatus.Loaded) world.TownSwitchObservers.Lifecycle?.Unloading(world, site);
         _committingSites.Remove(site);
+        if (state.PendingTown is not null) CommitTownStep(world, site, int.MaxValue, int.MaxValue);
+        else if (world.Fixtures.IsPartial(site)) world.Fixtures.RegisterSite(world, _data, site);
+
+        if (state.Status == SiteStatus.Loaded) world.TownSwitchObservers.Lifecycle?.Unloading(world, site);
 
         var parents = new Dictionary<int, int>();
         foreach (int id in state.Squads)
