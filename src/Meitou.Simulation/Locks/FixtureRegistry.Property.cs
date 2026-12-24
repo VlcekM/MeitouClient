@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -91,9 +90,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
     /// <summary>
-    /// The cache of <see cref="OwnedPropertyKeys"/>, by faction (cleared: made again). Concurrent, so workers may ask for it.
+    /// The keys of every faction's properties for <see cref="OwnedPropertyKeys"/>, grouped in one pass (null: made again). Never changed once made,
+    /// so workers may ask for it.
     /// </summary>
-    readonly ConcurrentDictionary<int, string[]> _ownedPropertyKeys = [];
+    volatile Dictionary<int, string[]>? _ownedPropertyKeys;
     /// <summary>
     /// The cache of <see cref="PlayedProperties"/> and the <see cref="PlayerRoster.Version"/> it was made for (null: made again).
     /// </summary>
@@ -404,27 +404,18 @@ public sealed partial class FixtureRegistry
     internal string[] OwnedPropertyKeys(int faction)
     {
         if (faction < 0) return [];
-        if (_ownedPropertyKeys.TryGetValue(faction, out var cached)) return cached;
 
-        var keys = new List<string>();
-        foreach (var (key, p) in _properties)
-            if (p.Owner == faction) keys.Add(key);
-
-        return _ownedPropertyKeys[faction] = [.. keys];
+        var owned = _ownedPropertyKeys ??= _properties
+            .GroupBy(p => p.Value.Owner, p => p.Key)
+            .ToDictionary(g => g.Key, g => g.ToArray());
+        return owned.GetValueOrDefault(faction) ?? [];
     }
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns (cached).
     /// </summary>
     public IReadOnlySet<string> OwnedProperties(int faction) =>
-        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = PropertiesOf(faction);
-
-    /// <summary>
-    /// The building keys of the properties <paramref name="faction"/> owns, looked up anew. Apart from <see cref="OwnedProperties"/>, whose cached
-    /// answer would otherwise allocate this lambda's capture on every call.
-    /// </summary>
-    HashSet<string> PropertiesOf(int faction) =>
-        _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = OwnedPropertyKeys(faction).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
@@ -449,7 +440,7 @@ public sealed partial class FixtureRegistry
     void DropOwnedLists()
     {
         _ownedProperties.Clear();
-        _ownedPropertyKeys.Clear();
+        _ownedPropertyKeys = null;
         _playedProperties = null;
     }
 
@@ -460,9 +451,9 @@ public sealed partial class FixtureRegistry
     public string? FirstHome(int faction)
     {
         string? first = null;
-        foreach (var (key, p) in _properties)
+        foreach (string key in OwnedPropertyKeys(faction))
         {
-            if (faction < 0 || p.Owner != faction || !p.Building.HasInterior) continue;
+            if (!_properties[key].Building.HasInterior) continue;
             if (first is null || string.CompareOrdinal(key, first) < 0) first = key;
         }
 

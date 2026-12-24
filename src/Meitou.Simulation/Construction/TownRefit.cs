@@ -36,8 +36,9 @@ static class TownRefit
     {
         if (touched is { Twin: true }) touched = null;
 
-        bool removed = touched is not null && Refit(world, touched, kinds);
-        foreach (var other in Refittable(world).Where(t => t != touched).ToList()) Refit(world, other, kinds);
+        var members = new TownMembers(world);
+        bool removed = touched is not null && Refit(world, touched, members.Of(touched), kinds);
+        foreach (var other in Refittable(world).Where(t => t != touched).ToList()) Refit(world, other, members.Of(other), kinds);
 
         if (touched is not null && !removed) Merge(world, touched, kinds);
     }
@@ -55,11 +56,12 @@ static class TownRefit
     /// </summary>
     public static void ClampInflatedOutposts(World world, ConstructionSystem? kinds)
     {
+        var grouped = new TownMembers(world);
         foreach (var town in Refittable(world))
         {
             if (town.Override <= 0) continue;
 
-            var members = world.Buildings.All.Where(s => IsMember(world, s, town)).ToList();
+            var members = grouped.Of(town);
             var (_, weight) = Weigh(members, kinds);
             if (weight == 0) continue;
 
@@ -69,23 +71,15 @@ static class TownRefit
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> counts toward <paramref name="town"/>'s centre and radius: its explicit members (sold plots included), plus
-    /// dangling-handle sites of the same owner that resolve to it (<see cref="TownLookup.KeyOf"/>); never another faction's townless site.
-    /// </summary>
-    static bool IsMember(World world, BuildSite site, PlayerTown town) =>
-        site.Town == town.Number || site.Owner == town.Owner && TownLookup.KeyOf(world, site) == town.Number;
-
-    /// <summary>
-    /// Moves the town's centre to its buildings and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
+    /// Moves the town's centre to its buildings (<paramref name="members"/>, <see cref="TownMembers.Of"/>) and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
     /// top-level refinery-function buildings (weight 1), put on the navmesh by the two-step 3D snap (<see cref="RefitSnap"/>, box <see cref="SnapReach"/>) at the terrain height (slot 32
     /// <c>FUN_140933b90</c>; the town keeps its old position when there is none); the radius is <see cref="ConstructionSystem.TownRadiusMargin"/> beyond the farthest building that is not a wall
     /// piece, at least <see cref="ConstructionSystem.TownRadiusStart"/>, within [<see cref="ConstructionSystem.TownRadiusMin"/>,
     /// <see cref="ConstructionSystem.TownRadiusMax"/>]. A town with no such building keeps its centre and radius, and is removed when it has no
     /// building at all. Returns true when the town was removed.
     /// </summary>
-    static bool Refit(World world, PlayerTown town, ConstructionSystem? kinds)
+    static bool Refit(World world, PlayerTown town, List<BuildSite> members, ConstructionSystem? kinds)
     {
-        var members = world.Buildings.All.Where(s => IsMember(world, s, town)).ToList();
         var (sum, weight) = Weigh(members, kinds);
         if (weight == 0)
         {
@@ -95,7 +89,7 @@ static class TownRefit
             return true;
         }
 
-        if (Snap(world.Walkability, sum / weight) is { } spot)
+        if (town.LastSnap.Snap(world.Walkability, sum / weight) is { } spot)
             town.Position = new Vector3(spot.X, world.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
 
         town.Override = Math.Clamp(RadiusOf(town, members, kinds), ConstructionSystem.TownRadiusMin, ConstructionSystem.TownRadiusMax);

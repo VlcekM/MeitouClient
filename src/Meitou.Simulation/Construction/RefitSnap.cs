@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Meitou.Simulation.Construction;
 
@@ -174,19 +175,56 @@ static class RefitSnap
         if (near.Count == 0) return null;
 
         var search = new ClearanceSearch(near, edges, start, extent);
-        search.Visit(-n, n, -n, n);
+        search.Search(-n, n, -n, n);
         return search.Best;
     }
 
     /// <summary>
-    /// Subdivide the grid around the start. Reject a tile when even its closest sample loses or one edge excludes the entire tile.
+    /// Subdivide the grid around the start. Reject a tile when even its closest sample loses, no face lies under it or one edge excludes the entire
+    /// tile. Each tile tests only the faces and edges of its parent's that reach it.
     /// </summary>
-    sealed class ClearanceSearch(List<SurfaceFace> faces, List<(Vector2 A, Vector2 B)> edges, Vector3 start, float extent)
+    sealed class ClearanceSearch
     {
+        /// <summary>
+        /// How far (units) beyond a tile a face or an edge's clearance may end and still be tested there: rounding at world scale.
+        /// </summary>
+        const float Slack = 1;
+
+        /// <summary>
+        /// The point searched round.
+        /// </summary>
+        readonly Vector3 _start;
+
+        /// <summary>
+        /// The clearance and the vertical reach.
+        /// </summary>
+        readonly float _extent;
+
+        /// <summary>
+        /// The faces of the tiles from the whole grid down to the one searched now, each tile's after its parent's, in the caller's order.
+        /// </summary>
+        readonly List<SurfaceFace> _faces;
+
+        /// <summary>
+        /// The open edges, laid out as <see cref="_faces"/>.
+        /// </summary>
+        readonly List<(Vector2 A, Vector2 B)> _edges;
+
         /// <summary>
         /// Squared grid distance and original scan order for equal distances.
         /// </summary>
         (int Distance, int X, int Z) _best = (int.MaxValue, 0, 0);
+
+        /// <summary>
+        /// A search over <paramref name="faces"/> and <paramref name="edges"/> round <paramref name="start"/>.
+        /// </summary>
+        public ClearanceSearch(List<SurfaceFace> faces, List<(Vector2 A, Vector2 B)> edges, Vector3 start, float extent)
+        {
+            _start = start;
+            _extent = extent;
+            _faces = [.. faces];
+            _edges = [.. edges];
+        }
 
         /// <summary>
         /// The winning sample so far.
@@ -194,9 +232,14 @@ static class RefitSnap
         public Vector3? Best { get; private set; }
 
         /// <summary>
-        /// Search the half nearer the origin first along the longer axis.
+        /// Searches the grid samples from (<paramref name="left"/>, <paramref name="low"/>) to (<paramref name="right"/>, <paramref name="high"/>).
         /// </summary>
-        public void Visit(int left, int right, int low, int high)
+        public void Search(int left, int right, int low, int high) => Visit(left, right, low, high, 0, 0);
+
+        /// <summary>
+        /// Searches one tile; its parent's faces and edges start at <paramref name="firstFace"/> and <paramref name="firstEdge"/>.
+        /// </summary>
+        void Visit(int left, int right, int low, int high, int firstFace, int firstEdge)
         {
             int x = Math.Clamp(0, left, right);
             int z = Math.Clamp(0, low, high);
@@ -205,43 +248,97 @@ static class RefitSnap
 
             if (left == right && low == high)
             {
-                var p = Point(x, z);
-                if (!ClearOf(edges, p, extent) || !TryHeight(faces, p, start.Y, extent, out float y)) return;
-
-                _best = key;
-                Best = new Vector3(p.X, y, p.Y);
+                Test(key, firstFace, firstEdge);
                 return;
             }
 
-            if (Blocked(left, right, low, high)) return;
+            int faces = _faces.Count, edges = _edges.Count;
+            NarrowFaces(Point(left, low), Point(right, high), firstFace);
+            if (_faces.Count > faces)
+            {
+                NarrowEdges(Point(left, low), Point(right, high), firstEdge);
+                if (!Blocked(left, right, low, high, edges)) Split(left, right, low, high, faces, edges);
+            }
 
+            _faces.RemoveRange(faces, _faces.Count - faces);
+            _edges.RemoveRange(edges, _edges.Count - edges);
+        }
+
+        /// <summary>
+        /// Takes the sample <paramref name="key"/> names when it stands on a face and clears every edge.
+        /// </summary>
+        void Test((int Distance, int X, int Z) key, int firstFace, int firstEdge)
+        {
+            var p = Point(key.X, key.Z);
+            if (!ClearOf(CollectionsMarshal.AsSpan(_edges)[firstEdge..], p, _extent)) return;
+            if (!TryHeight(CollectionsMarshal.AsSpan(_faces)[firstFace..], p, _start.Y, _extent, out float y)) return;
+
+            _best = key;
+            Best = new Vector3(p.X, y, p.Y);
+        }
+
+        /// <summary>
+        /// Search the half nearer the origin first along the longer axis.
+        /// </summary>
+        void Split(int left, int right, int low, int high, int firstFace, int firstEdge)
+        {
             if (right - left > high - low)
             {
                 int mid = left + (right - left) / 2;
-                if (mid < 0) Visit(mid + 1, right, low, high);
-                Visit(left, mid, low, high);
-                if (mid >= 0) Visit(mid + 1, right, low, high);
+                if (mid < 0) Visit(mid + 1, right, low, high, firstFace, firstEdge);
+                Visit(left, mid, low, high, firstFace, firstEdge);
+                if (mid >= 0) Visit(mid + 1, right, low, high, firstFace, firstEdge);
                 return;
             }
 
             int split = low + (high - low) / 2;
-            if (split < 0) Visit(left, right, split + 1, high);
-            Visit(left, right, low, split);
-            if (split >= 0) Visit(left, right, split + 1, high);
+            if (split < 0) Visit(left, right, split + 1, high, firstFace, firstEdge);
+            Visit(left, right, low, split, firstFace, firstEdge);
+            if (split >= 0) Visit(left, right, split + 1, high, firstFace, firstEdge);
+        }
+
+        /// <summary>
+        /// Appends the parent's faces whose box, seen from above, meets the tile from <paramref name="lo"/> to <paramref name="hi"/>.
+        /// </summary>
+        void NarrowFaces(Vector2 lo, Vector2 hi, int first)
+        {
+            int end = _faces.Count;
+            for (int i = first; i < end; i++)
+            {
+                var (min, max) = For(_faces[i]).Plan;
+                if (min.X > hi.X + Slack || max.X < lo.X - Slack || min.Y > hi.Y + Slack || max.Y < lo.Y - Slack) continue;
+
+                _faces.Add(_faces[i]);
+            }
+        }
+
+        /// <summary>
+        /// Appends the parent's edges whose clearance reaches the circle round the tile from <paramref name="lo"/> to <paramref name="hi"/>.
+        /// </summary>
+        void NarrowEdges(Vector2 lo, Vector2 hi, int first)
+        {
+            var middle = (lo + hi) / 2;
+            float reach = Vector2.Distance(lo, hi) / 2 + _extent + Slack;
+            int end = _edges.Count;
+            for (int i = first; i < end; i++)
+            {
+                var (a, b) = _edges[i];
+                if (SegmentDistance(middle, a, b) < reach) _edges.Add((a, b));
+            }
         }
 
         /// <summary>
         /// World coordinates of a grid sample.
         /// </summary>
-        Vector2 Point(int x, int z) => new(start.X + x * GridStep, start.Z + z * GridStep);
+        Vector2 Point(int x, int z) => new(_start.X + x * GridStep, _start.Z + z * GridStep);
 
         /// <summary>
         /// The clearance capsule of a segment is convex. Leave a margin for rounding at world scale and test borderline samples individually.
         /// </summary>
-        bool Blocked(int left, int right, int low, int high)
+        bool Blocked(int left, int right, int low, int high, int firstEdge)
         {
-            float limit = extent - 0.125f;
-            foreach (var (a, b) in edges)
+            float limit = _extent - 0.125f;
+            foreach (var (a, b) in CollectionsMarshal.AsSpan(_edges)[firstEdge..])
             {
                 if (SegmentDistance(Point(left, low), a, b) >= limit || SegmentDistance(Point(right, high), a, b) >= limit) continue;
                 if (SegmentDistance(Point(right, low), a, b) < limit && SegmentDistance(Point(left, high), a, b) < limit) return true;
@@ -254,7 +351,7 @@ static class RefitSnap
     /// <summary>
     /// Whether <paramref name="p"/> is at least <paramref name="clearance"/> from every edge.
     /// </summary>
-    static bool ClearOf(List<(Vector2 A, Vector2 B)> edges, Vector2 p, float clearance)
+    static bool ClearOf(ReadOnlySpan<(Vector2 A, Vector2 B)> edges, Vector2 p, float clearance)
     {
         foreach (var (a, b) in edges)
         {
@@ -268,7 +365,7 @@ static class RefitSnap
     /// The height at X/Z of the face under it whose surface is nearest <paramref name="nearY"/> (within <paramref name="reach"/>); false when no
     /// face lies under the point.
     /// </summary>
-    static bool TryHeight(List<SurfaceFace> near, Vector2 p, float nearY, float reach, out float height)
+    static bool TryHeight(ReadOnlySpan<SurfaceFace> near, Vector2 p, float nearY, float reach, out float height)
     {
         height = 0;
         bool found = false;
@@ -369,9 +466,9 @@ static class RefitSnap
     const float SurfaceEdge = 36;
 
     /// <summary>
-    /// A face's query triangles and the height range they cover.
+    /// A face's query triangles, the height range they cover and the face's box seen from above.
     /// </summary>
-    sealed record Prepared(List<(Vector3 A, Vector3 B, Vector3 C)> Triangles, (float Lo, float Hi) HeightRange);
+    sealed record Prepared(List<(Vector3 A, Vector3 B, Vector3 C)> Triangles, (float Lo, float Hi) HeightRange, (Vector2 Min, Vector2 Max) Plan);
 
     /// <summary>
     /// The face's triangles: the fan over its corners, cut to <see cref="SurfaceEdge"/> with the heights of <see cref="SurfaceFace.SurfaceHeight"/> at
@@ -400,7 +497,23 @@ static class RefitSnap
             hi = MathF.Max(hi, MathF.Max(a.Y, MathF.Max(b.Y, d.Y)));
         }
 
-        return new Prepared(triangles, (lo, hi));
+        return new Prepared(triangles, (lo, hi), PlanOf(c));
+    }
+
+    /// <summary>
+    /// The box of <paramref name="corners"/> seen from above (X/Z).
+    /// </summary>
+    static (Vector2 Min, Vector2 Max) PlanOf(Vector3[] corners)
+    {
+        var min = new Vector2(float.MaxValue);
+        var max = new Vector2(float.MinValue);
+        foreach (var c in corners)
+        {
+            min = Vector2.Min(min, new Vector2(c.X, c.Z));
+            max = Vector2.Max(max, new Vector2(c.X, c.Z));
+        }
+
+        return (min, max);
     }
 
     /// <summary>

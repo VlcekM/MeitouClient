@@ -3146,6 +3146,8 @@ of their mean, else a new outpost there; a level town of another faction leaves 
 `BuildSite.Town` names player towns only). After each placement, removal and load the town's `Position` and `Override`
 radius are [reassessed](game/buildings-production.md#placement) (`PlayerTown.Radius`, what campaigns, the AI's current town and
 dialogue use). Hashed (towns, and `Town` when set) only once there is one.
+Every placement refits every outpost, so one whose centre and zone meshes in reach are unchanged keeps its last snap (`TownSnapMemo`), and the members of
+all are grouped in one pass (`TownMembers`); **Engine**, the results are the same.
 
 **ConstructionSystem** (`StandardParts.Construction`, in `All`; `StandardSystemSet.Construction`) runs after Carry, before
 Combat; all of it is serial. `ConstructionSettings`: `BuildingSpeed` (the option, 1), `Footprint` (record -> radius,

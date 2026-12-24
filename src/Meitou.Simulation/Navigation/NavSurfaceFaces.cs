@@ -22,6 +22,29 @@ static class NavSurfaceFaces
         walk is NavAdapter adapter ? Of(adapter.Navmesh.World, centre, reach, true) : walk.SurfaceFaces(centre, reach);
 
     /// <summary>
+    /// The loaded meshes whose zones the square of half size <paramref name="reach"/> round <paramref name="centre"/> touches, by zone: all that
+    /// <see cref="ForSnap"/> reads there. Null when the zone under the centre is not loaded, or the walkability is a stand-in without a navmesh.
+    /// </summary>
+    internal static List<ZoneNavMesh>? MeshesNear(IWalkability walk, Vector3 centre, float reach)
+    {
+        if (walk is not NavAdapter adapter) return null;
+
+        var world = adapter.Navmesh.World;
+        if (!world.Contains(WorldLayout.ZoneOf(centre.X, centre.Z))) return null;
+
+        var low = WorldLayout.ZoneOf(centre.X - reach, centre.Z - reach);
+        var high = WorldLayout.ZoneOf(centre.X + reach, centre.Z + reach);
+        var meshes = new List<ZoneNavMesh>();
+        for (int y = low.Y; y <= high.Y; y++)
+        {
+            for (int x = low.X; x <= high.X; x++)
+                if (world.Find(new ZoneCoordinate(x, y)) is { } mesh) meshes.Add(mesh);
+        }
+
+        return meshes;
+    }
+
+    /// <summary>
     /// Whether any face of the loaded navmesh, the water's and the doors' too, lies over <paramref name="at"/> (<c>FUN_1403a2930</c>, the test of
     /// <see cref="GateFaces.TryFaceAbove"/>); false when the walkability is a stand-in without a navmesh.
     /// </summary>
