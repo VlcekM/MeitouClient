@@ -122,6 +122,26 @@ public sealed partial class World
     /// Population and occupation figures for world map tooltips (<see cref="WorldSnapshot.MapPlacePopulations"/>).
     /// </summary>
     readonly Population.MapPlacePopulations _mapPlacePopulations = new();
+    /// <summary>
+    /// <see cref="_mapPlacePopulations"/> as a server publishes it: a count over every town and camp, for the map's tooltips.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Population.MapPlacePopulation>> _slowMapPlaces = new(phase: 0, every: 30);
+    /// <summary>
+    /// The benches' smiths (<see cref="Production.ProductionSystem.SmithsView"/>) as a server publishes them.
+    /// </summary>
+    readonly SlowView<IReadOnlyDictionary<string, Production.CraftSmithView>> _slowSmiths = new(phase: 1);
+    /// <summary>
+    /// <see cref="ShopListings"/> as a server publishes them.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Trading.PlayerShopListing>> _slowShopListings = new(phase: 2);
+    /// <summary>
+    /// <see cref="ShopSignList"/> as a server publishes it.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Trading.ShopSignPlacement>> _slowShopSigns = new(phase: 4);
+    /// <summary>
+    /// <see cref="Locks.FixtureRegistry.ContainerSpots"/> as a server publishes them: every container's lock is looked at for it.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Locks.ContainerSpot>> _slowContainers = new(phase: 3, every: 4);
 
     /// <summary>
     /// The containers a take by the player's faction would steal from (<see cref="WorldSnapshot.TheftContainers"/>), kept between publishes.
@@ -211,6 +231,12 @@ public sealed partial class World
     internal CharacterSnapshot?[] ShownSlots => _shownBuffer?.Slots ?? [];
 
     /// <summary>
+    /// Whether the last publish was of a tick already published: a paused game's, after a command. What a server keeps between publishes is made
+    /// again then, as no later tick brings it up to date.
+    /// </summary>
+    internal bool RepeatedPublish { get; private set; }
+
+    /// <summary>
     /// Ensures <see cref="Snapshot"/> reflects the current <see cref="Tick"/> when publishing was deferred on a dedicated server.
     /// </summary>
     internal void EnsurePublished(TickProfile? prof = null)
@@ -229,6 +255,7 @@ public sealed partial class World
     /// snapshot's (<see cref="MotionOf"/>).</param>
     internal void Publish(TickProfile? prof = null, bool farShared = false, bool views = true)
     {
+        RepeatedPublish = _lastPublishedTick == Tick;
         var table = Characters;
         var state = table.Previous;
         var viewer = Player;
@@ -494,8 +521,8 @@ public sealed partial class World
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
             HouseListings = HouseMarket.Published(this, population),
-            PlayerShops = ShopListings.Published(this, population),
-            ShopSigns = ShopSignList.Published(this, population),
+            PlayerShops = _slowShopListings.Of(this, () => ShopListings.Published(this, population)),
+            ShopSigns = _slowShopSigns.Of(this, () => ShopSignList.Published(this, population)),
             HouseListingsRevision = HouseMarket.Revision,
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,
@@ -531,7 +558,7 @@ public sealed partial class World
             GroundItems = GroundItems.Published(),
             GroundItemsRevision = GroundItems.Revision,
             Doors = Fixtures.PublishedDoors(),
-            Containers = Fixtures.ContainerSpots,
+            Containers = _slowContainers.Of(this, () => Fixtures.ContainerSpots),
             TheftContainers = _theftContainers.Of(this),
             Beds = Fixtures.BedSpots,
             Dummies = Fixtures.TrainingSpots,
@@ -542,8 +569,8 @@ public sealed partial class World
             Outposts = _production?.OutpostView(this) ?? [],
             WorkSites = _production?.WorkSitesView(this) ?? [],
             MapSquads = _mapSquads.Published(this),
-            MapPlacePopulations = _mapPlacePopulations.Published(this),
-            Smiths = _production?.SmithsView(this) ?? Snapshot.Smiths,
+            MapPlacePopulations = _slowMapPlaces.Of(this, () => _mapPlacePopulations.Published(this)),
+            Smiths = _slowSmiths.Of(this, () => _production?.SmithsView(this) ?? Snapshot.Smiths),
         };
     }
 
@@ -1789,6 +1816,16 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Whether the character in <paramref name="slot"/> can be one <see cref="IsDownedNpc"/> is true for, by the slots' columns alone: out, in a
+    /// bed or resting.
+    /// </summary>
+    internal bool MayBeDowned(int slot) =>
+        slot < Characters.HighWater
+        && ((Characters.ColumnOf(ColdColumn.Posture)[slot] & (byte)PostureBits.Unconscious) != 0
+            || Characters.ColumnOf(ColdColumn.Held)[slot] == (byte)Locks.HeldState.Bed
+            || Characters.NextTaskColumn[slot] == (byte)CharacterTask.Rest);
+
+    /// <summary>
     /// Whether the character in <paramref name="slot"/> is an NPC asleep or unconscious: the ones <see cref="CharacterSnapshot.InPlayerBuilding"/>
     /// can be true for.
     /// </summary>
@@ -2308,6 +2345,27 @@ public sealed partial class World
     HudView HudOf(CharacterId id, CharacterCold cold, MedicalState med, RaceData race, CharacterStats stats, in CharacterHot hot,
         Combat.CombatSystem? combat,
         GameConstants? constants, bool inBuilding, bool inside, Data.GameDatabase? db = null)
+    {
+        if (Settings.Server is null) return MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
+        if (!RepeatedPublish && cold.KeptHud is { } kept && Tick - kept.Tick < ServerHudTicks)
+            return kept.View with { Blood = med.Blood, Bleeding = med.Bleeding, Fed = med.Fed };
+
+        var view = MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
+        cold.KeptHud = new Publishing.KeptHud(Tick, view);
+        return view;
+    }
+
+    /// <summary>
+    /// The ticks a server keeps a character's stat lines and tooltips for: they are long lists of texts, and every player's selection asks for them at
+    /// each update. Its blood and food are always the tick's.
+    /// </summary>
+    const int ServerHudTicks = 10;
+
+    /// <summary>
+    /// The HUD <see cref="HudOf"/> gives, made from the character's state now.
+    /// </summary>
+    HudView MakeHud(CharacterId id, CharacterCold cold, MedicalState med, RaceData race, CharacterStats stats, in CharacterHot hot,
+        Combat.CombatSystem? combat, GameConstants? constants, bool inBuilding, bool inside, Data.GameDatabase? db)
     {
         // Movement +0x24 currentlyMoving: the current speed (+0xb8, the Athletics line's too) above 0.1 (CharMovement::update).
         bool moving = hot.Velocity.X * hot.Velocity.X + hot.Velocity.Z * hot.Velocity.Z > 0.1f * 0.1f;

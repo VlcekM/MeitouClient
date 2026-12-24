@@ -78,6 +78,14 @@ public sealed class ActionLog
     /// </summary>
     readonly ActionLogRepeats _repeats = new();
     /// <summary>
+    /// Whether each slot has something to look at this time (<see cref="FindNews"/>).
+    /// </summary>
+    bool[] _news = [];
+    /// <summary>
+    /// The slots one job of <see cref="FindNews"/> takes.
+    /// </summary>
+    const int NewsBlock = 512;
+    /// <summary>
     /// The line being built.
     /// </summary>
     readonly StringBuilder _line = new();
@@ -121,10 +129,39 @@ public sealed class ActionLog
         var table = world.Characters;
         var state = table.Previous;   // the tick boundary: the state just computed
         bool wrote = false;
-        for (int slot = 0; slot < state.Length; slot++) wrote |= ObserveSlot(writer, world, slot, state[slot], scope);
+        FindNews(world, scope);
+        for (int slot = 0; slot < state.Length; slot++)
+            if (_news[slot]) wrote |= ObserveSlot(writer, world, slot, state[slot], scope);
 
         _boundary = table.Ticks;
         if (wrote) writer.Flush();
+    }
+
+    /// <summary>
+    /// Marks the slots <see cref="ObserveSlot"/> has something to do for, on the workers: most have nothing at most boundaries.
+    /// </summary>
+    void FindNews(World world, ActionLogScope scope)
+    {
+        int count = world.Characters.Previous.Length;
+        world.ParallelFor((count + NewsBlock - 1) / NewsBlock, World.ParallelFromJobs, job =>
+        {
+            var table = world.Characters;
+            var state = table.Previous;
+            for (int slot = job * NewsBlock, end = Math.Min(slot + NewsBlock, state.Length); slot < end; slot++)
+                _news[slot] = HasNews(world, slot, in state[slot], table.Cold(slot), scope);
+        });
+    }
+
+    /// <summary>
+    /// Whether <see cref="ObserveSlot"/> would write or remember something for the slot. Only reads.
+    /// </summary>
+    bool HasNews(World world, int slot, in CharacterHot hot, CharacterCold? cold, ActionLogScope scope)
+    {
+        if (cold is null || !Followed(hot, cold, scope)) return _generation[slot] != -1;
+        if (_generation[slot] != hot.Generation || _task[slot] != hot.Task || !ReferenceEquals(_running[slot], cold.Running)) return true;
+
+        return _repeats.Due(slot, world.Tick)
+            || scope == ActionLogScope.Everyone && (cold.Ai?.BedRescueNote ?? BedRescueNote.None) != _rescue[slot];
     }
 
     /// <summary>
@@ -201,6 +238,7 @@ public sealed class ActionLog
         Array.Resize(ref _running, size);
         Array.Resize(ref _decision, size);
         Array.Resize(ref _rescue, size);
+        Array.Resize(ref _news, size);
         _repeats.Resize(size);
         Array.Fill(_generation, -1, old, size - old);
     }

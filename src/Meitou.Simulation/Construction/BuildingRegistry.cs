@@ -148,7 +148,31 @@ public sealed class BuildSite
     /// that wall and its progress sets this one's (<see cref="ConstructionSystem.AttachWalls"/>). Rebuilt when placed, loaded or moved; not saved,
     /// not hashed.
     /// </summary>
-    public string? WallParent { get; set; }
+    public string? WallParent
+    {
+        get => _wallParent;
+        set
+        {
+            _wallParent = value;
+            Interlocked.Increment(ref s_wallLinks);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="WallParent"/>'s value.
+    /// </summary>
+    string? _wallParent;
+
+    /// <summary>
+    /// <see cref="WallLinks"/>'s value.
+    /// </summary>
+    static long s_wallLinks;
+
+    /// <summary>
+    /// Bumped whenever any site's <see cref="WallParent"/> is set: what the registry's index of the pieces compares.
+    /// </summary>
+    internal static long WallLinks => Interlocked.Read(ref s_wallLinks);
+
     /// <summary>
     /// The <see cref="PlayerTown.Number"/> of the player town it belongs to (the save's <c>town</c> handle); 0 for none.
     /// </summary>
@@ -211,6 +235,17 @@ public sealed class BuildSite
 
         if (changed) LayoutChanged?.Invoke();
     }
+
+    /// <summary>
+    /// The doors last found of the building with the fixtures' <see cref="Locks.FixtureRegistry.IdsRevision"/> they were found at
+    /// (<see cref="Locks.FixtureRegistry.DoorsOf"/>'s memory: every engineer looks at every building of its faction).
+    /// </summary>
+    internal KnownDoors? Doors { get; set; }
+
+    /// <summary>
+    /// The doors of a building at one <see cref="Locks.FixtureRegistry.IdsRevision"/>.
+    /// </summary>
+    internal sealed record KnownDoors(long Revision, Locks.Fixture[] Fixtures);
 
     /// <summary>
     /// The material entries.
@@ -603,6 +638,11 @@ public sealed partial class BuildingRegistry
     /// </summary>
     volatile Dictionary<int, List<BuildSite>>? _byOwner;
     /// <summary>
+    /// The attached pieces of each wall that has some, with the <see cref="Revision"/> and <see cref="BuildSite.WallLinks"/> they were gathered at
+    /// (<see cref="PiecesOf"/>). The lists are never changed once made.
+    /// </summary>
+    ((long Revision, long Links) Stamp, Dictionary<string, List<BuildSite>> Pieces)? _wallPieces;
+    /// <summary>
     /// The player towns in creation order.
     /// </summary>
     readonly List<PlayerTown> _towns = [];
@@ -654,6 +694,34 @@ public sealed partial class BuildingRegistry
         if (!groups.TryGetValue(site.Owner, out var owned)) groups[site.Owner] = owned = [];
 
         owned.Add(site);
+    }
+
+    /// <summary>
+    /// The pieces attached to wall <paramref name="wall"/> (<see cref="BuildSite.WallParent"/>), in registry order. Serial phases only.
+    /// </summary>
+    internal IReadOnlyList<BuildSite> PiecesOf(string wall)
+    {
+        var stamp = (Revision, BuildSite.WallLinks);
+        if (_wallPieces is not { } index || index.Stamp != stamp) _wallPieces = index = (stamp, GroupPieces());
+
+        return index.Pieces.TryGetValue(wall, out var pieces) ? pieces : [];
+    }
+
+    /// <summary>
+    /// Every attached piece by its wall.
+    /// </summary>
+    Dictionary<string, List<BuildSite>> GroupPieces()
+    {
+        var pieces = new Dictionary<string, List<BuildSite>>(StringComparer.Ordinal);
+        foreach (var site in _sites)
+        {
+            if (site.WallParent is not { } wall) continue;
+            if (!pieces.TryGetValue(wall, out var held)) pieces[wall] = held = [];
+
+            held.Add(site);
+        }
+
+        return pieces;
     }
 
     /// <summary>

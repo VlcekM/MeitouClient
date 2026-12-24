@@ -65,7 +65,7 @@ internal sealed class PlayerShopListings
     static List<PlayerShopListing> Make(World world, PopulationData data)
     {
         var list = new List<PlayerShopListing>();
-        var counters = CounterSites(world);
+        var counters = PlayerShops.CounterSites(world);
         if (counters.Count == 0) return list;
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -86,19 +86,5 @@ internal sealed class PlayerShopListings
         }
 
         return list;
-    }
-
-    /// <summary>
-    /// The sites whose machine is a shop counter, whoever owns them.
-    /// </summary>
-    static HashSet<BuildSite> CounterSites(World world)
-    {
-        var sites = new HashSet<BuildSite>(ReferenceEqualityComparer.Instance);
-        foreach (var counter in world.Machines.Counters)
-        {
-            if (world.Buildings.Find(counter.Site) is { } site) sites.Add(site);
-        }
-
-        return sites;
     }
 }

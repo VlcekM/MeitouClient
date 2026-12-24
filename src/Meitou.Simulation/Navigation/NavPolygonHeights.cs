@@ -35,6 +35,12 @@ internal static class NavPolygonHeights
     const float TerrainMatch = 3;
 
     /// <summary>
+    /// The building thread's flood (<see cref="FillFromNeighbours"/>): each drains it, so its room serves every tile the thread builds.
+    /// </summary>
+    [ThreadStatic]
+    static Queue<int>? s_flood;
+
+    /// <summary>
     /// The heights of each polygon's own surface (docs/game/pathfinding.md, "Heights"): every <see cref="HeightSampleCells"/> cells over its box, the
     /// walkable span of the region it was made from, else the walkable span nearest its plane within <see cref="HeightReach"/>, NaN where there is
     /// none; at the stitched vertices' level (half a cell under the span's top). DotRecast leaves the region 0 on polygons merged across regions:
@@ -50,8 +56,9 @@ internal static class NavPolygonHeights
         var corner = new Vector3[nvp];
         var regions = new HashSet<int>();
 
-        // Each flood drains the queue. Reuse its capacity across the tile without sharing it with another builder.
-        var queue = new Queue<int>();
+        var queue = s_flood ??= new Queue<int>();
+        queue.Clear();
+
         for (int p = 0; p < m.npolys; p++)
         {
             int reg = m.regs[p];

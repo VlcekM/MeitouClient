@@ -256,9 +256,9 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
 
     /// <summary>
     /// The finders' look (the town duty step), for each NPC with a full mind of its own in a squad on its slot's turn every
-    /// <paramref name="every"/> ticks, and every tick for a carrier no goal holds (it chooses its body's goal at once): the finders of the goals its
-    /// role, slave or race list holds in the hour (<see cref="AiSystem.WeighsGoal"/>) keep what they find; the think's desire, finder and states read
-    /// the picks (engine: the original's finders run at each score, so a pick is at most a look period old). Serial in slot order; a server's runs
+    /// <paramref name="every"/> ticks, and every tick (a server: <see cref="ServerSpread"/>) for a carrier no goal holds (it chooses its
+    /// body's goal at once): the finders of the goals its role, slave or race list holds in the hour (<see cref="AiSystem.WeighsGoal"/>) keep what
+    /// they find; the think's desire, finder and states read the picks (engine: the original's finders run at each score, so a pick is at most a look period old). Serial in slot order; a server's runs
     /// as a look round (<see cref="LookRound{T}"/>): no finder reads another slot's pick, so each slot's picks are what the serial look keeps,
     /// as of the pass's start.
     /// </summary>
@@ -301,6 +301,11 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     }
 
     /// <summary>
+    /// Over how many ticks a server spreads the slots' tests for a mind and the carriers' looks out of turn (<see cref="CollectDue"/>).
+    /// </summary>
+    const int ServerSpread = 4;
+
+    /// <summary>
     /// Forgets slots the look no longer serves and collects the minded slots due this tick into <see cref="_dueSlots"/> in slot order.
     /// </summary>
     void CollectDue(World world, int every)
@@ -314,6 +319,10 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         var mindCol = table.ColumnOf(ColdColumn.Mind);
         var carrying = table.ColumnOf(ColdColumn.Carrying);
 
+        // A server spreads what is asked of the character's own record, and a carrier that found nothing asks again some ticks later, not on the
+        // next (engine: with a few hundred bodies carried, the carriers' cage searches were most of this look).
+        int spread = world.Settings.Server is null ? 1 : ServerSpread;
+
         // Minded admits player-side minds for Getting food (243), including directly controlled characters.
         int forgetLimit = Math.Min(_looked.Length, table.HighWater);
         for (int s = 0; s < forgetLimit; s++)
@@ -321,7 +330,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
             if (!_looked[s]) continue;
             if (nextTask[s] == HotColumns.DeadTask || mindCol[s] == 0
                 || (posture[s] & (byte)PostureBits.Incapacitated) != 0 || held[s] == (byte)Locks.HeldState.Imprisoned || carried[s] != 0
-                || Minded(world, s) is null)
+                || (world.Tick + s) % spread == 0 && Minded(world, s) is null)
             {
                 Forget(s);
             }
@@ -330,7 +339,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         // Test turn arithmetic and the carrying column BEFORE touching CharacterCold or AiMind.
         foreach (int s in table.Slots(ColdColumn.Mind))
         {
-            if (carrying[s] == 0 && !world.RoutineTurn(s, every)) continue;
+            if ((carrying[s] == 0 || (world.Tick + s) % spread != 0) && !world.RoutineTurn(s, every)) continue;
             if (nextTask[s] == HotColumns.DeadTask
                 || (posture[s] & (byte)PostureBits.Incapacitated) != 0 || held[s] == (byte)Locks.HeldState.Imprisoned || carried[s] != 0)
             {

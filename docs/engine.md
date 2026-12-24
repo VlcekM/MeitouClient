@@ -96,6 +96,18 @@ within the runs' spread; `ConserveMemory` 5 changed nothing (2.9 s of pauses, no
 **Server near its memory limit** (**Observed**, a dedicated server with 300 bots, 11 GB `GCHeapHardLimit`, 6 heaps, one run each, collector events): once the
 collector's memory pressure reads 90 (a heap of 8 GB), gen2s turn blocking and compacting: 0.5 to 1.2 s of stopped world each, twice within 36 s. With
 `GCHighMemPercent` 97 it stayed at 88 with background gen2s alone over the same two minutes; `SustainedLowLatency` at 90 still had a blocking one.
+**Server gen0 budget:** a dedicated server's is 32 MB (`DOTNET_GCgen0MaxBudget=0x2000000`, which as an environment variable overrides the
+runtimeconfig's; set by `Relaunch.ServerSettings` and `server/Dockerfile`). **Observed** (2026-12-24, 112 active bots at x2 on a save with 6000
+buildings, 6 heaps, shared cache kept full by another process, ~220 MB/s allocated, one or two runs each):
+
+| Budget a heap | Ticks/s | gen0 + gen1 a minute | Time paused |
+| ---: | ---: | ---: | ---: |
+| 16 MB | 27.4, 27.6 | 140 | 1.4-1.6 % |
+| 32 MB | 28.6 | 69 | 0.9 % |
+| 64 MB | 28.7, 28.2 | 33 | 0.4-0.8 % |
+
+A gen1 pause takes ~9 ms at 16 MB and ~19 ms at 64 MB.
+
 **Thread priorities and GC:** no game thread runs below normal (the streaming, navmesh build, JIT warm-up and particle warm-up threads are normal;
 the render, render job, tick, simulation, particle and audio threads above normal). A collection first stops every thread running managed code
 (GC events `SuspendEEStart` to `SuspendEEStop`), and a below-normal thread that a busy CPU does not schedule holds that stop, every thread frozen

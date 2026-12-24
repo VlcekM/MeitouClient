@@ -539,26 +539,73 @@ public sealed class SquadRegistry
     internal Squad[] Values => Dense();
 
     /// <summary>
+    /// The ids of <see cref="_idsOf"/>'s squads in its order, side by side: a pass that only wants some squads need not touch the others.
+    /// </summary>
+    int[] _ids = [];
+
+    /// <summary>
+    /// The list <see cref="_ids"/> was made of.
+    /// </summary>
+    Squad[]? _idsOf;
+
+    /// <summary>
+    /// Fills <paramref name="into"/> with the squads whose turn of <paramref name="turns"/> is <paramref name="turn"/>, in id order (serial).
+    /// </summary>
+    internal void OnTurn(int turns, int turn, List<Squad> into)
+    {
+        into.Clear();
+        var all = Dense();
+        if (turns <= 1)
+        {
+            into.AddRange(all);
+            return;
+        }
+
+        if (!ReferenceEquals(_idsOf, all)) (_ids, _idsOf) = (Array.ConvertAll(all, static s => s.Id), all);
+
+        for (int i = 0; i < _ids.Length; i++)
+            if ((_ids[i] & int.MaxValue) % turns == turn) into.Add(all[i]);
+    }
+
+    /// <summary>
     /// The squads of each faction in id order, made on first use after a change; null: to be made.
     /// </summary>
-    Dictionary<int, List<Squad>>? _byFaction;
+    Dictionary<int, Squad[]>? _byFaction;
+
+    /// <summary>
+    /// The last <see cref="_byFaction"/> before the changes noted since (<see cref="_changedFactions"/>, <see cref="_joined"/>).
+    /// </summary>
+    Dictionary<int, Squad[]> _grouped = [];
+
+    /// <summary>
+    /// The factions whose squads changed since <see cref="_grouped"/> was made.
+    /// </summary>
+    readonly HashSet<int> _changedFactions = [];
+
+    /// <summary>
+    /// The squads that were added, or came to another faction, since <see cref="_grouped"/> was made.
+    /// </summary>
+    readonly List<Squad> _joined = [];
 
     /// <summary>
     /// The squads of faction <paramref name="faction"/> in id order; safe for parallel reads.
     /// </summary>
-    internal IReadOnlyList<Squad> OfFaction(int faction) =>
+    internal Squad[] OfFaction(int faction) =>
         (Volatile.Read(ref _byFaction) ?? GroupByFaction()).TryGetValue(faction, out var own) ? own : [];
 
     /// <summary>
-    /// Makes <see cref="_byFaction"/> and publishes it whole.
+    /// Makes <see cref="_byFaction"/>, again only for the factions that changed, and publishes it whole. Changes nothing else, so readers may race.
     /// </summary>
-    Dictionary<int, List<Squad>> GroupByFaction()
+    Dictionary<int, Squad[]> GroupByFaction()
     {
-        var groups = new Dictionary<int, List<Squad>>();
-        foreach (var squad in Dense())
+        var groups = new Dictionary<int, Squad[]>(_grouped);
+        foreach (int faction in _changedFactions)
         {
-            if (!groups.TryGetValue(squad.Faction, out var own)) groups[squad.Faction] = own = [];
-            own.Add(squad);
+            var own = new SortedDictionary<int, Squad>();
+            foreach (var squad in groups.GetValueOrDefault(faction, [])) AddOwn(own, squad, faction);
+            foreach (var squad in _joined) AddOwn(own, squad, faction);
+
+            groups[faction] = [.. own.Values];
         }
 
         Volatile.Write(ref _byFaction, groups);
@@ -566,12 +613,38 @@ public sealed class SquadRegistry
     }
 
     /// <summary>
+    /// Adds <paramref name="squad"/> to <paramref name="own"/> while it is still registered and of <paramref name="faction"/>.
+    /// </summary>
+    void AddOwn(SortedDictionary<int, Squad> own, Squad squad, int faction)
+    {
+        if (squad.Faction == faction && ReferenceEquals(Find(squad.Id), squad)) own[squad.Id] = squad;
+    }
+
+    /// <summary>
+    /// Notes that the squads of <paramref name="faction"/> changed, <paramref name="joined"/> being one that came to it (null: one left). Serial.
+    /// </summary>
+    void FactionChanged(int faction, Squad? joined)
+    {
+        if (_byFaction is { } last)
+        {
+            _grouped = last;
+            _changedFactions.Clear();
+            _joined.Clear();
+        }
+
+        _changedFactions.Add(faction);
+        if (joined is not null) _joined.Add(joined);
+        Volatile.Write(ref _byFaction, null);
+    }
+
+    /// <summary>
     /// Moves <paramref name="squad"/> to another faction (<see cref="Defection.DefectSquad"/>, which updates what follows from it).
     /// </summary>
     internal void SetFaction(Squad squad, int faction)
     {
+        FactionChanged(squad.Faction, null);
         squad.SetFaction(faction);
-        Volatile.Write(ref _byFaction, null);
+        FactionChanged(faction, squad);
     }
 
     /// <summary>
@@ -610,7 +683,9 @@ public sealed class SquadRegistry
     /// </summary>
     public void Add(Squad squad)
     {
+        if (Find(squad.Id) is { } replaced) FactionChanged(replaced.Faction, null);
         _squads[squad.Id] = _byId[squad.Id] = squad;
+        FactionChanged(squad.Faction, squad);
         SquadsChanged();
     }
 
@@ -621,7 +696,6 @@ public sealed class SquadRegistry
     {
         _structureVersion++;
         Volatile.Write(ref _dense, null);
-        Volatile.Write(ref _byFaction, null);
     }
 
     /// <summary>
@@ -629,10 +703,12 @@ public sealed class SquadRegistry
     /// </summary>
     public bool Remove(int id)
     {
-        bool removed = _byId.Remove(id) & _squads.Remove(id);
-        if (removed) SquadsChanged();
+        if (!_byId.Remove(id, out var squad)) return false;
 
-        return removed;
+        _squads.Remove(id);
+        FactionChanged(squad.Faction, null);
+        SquadsChanged();
+        return true;
     }
 
     /// <summary>
@@ -726,7 +802,7 @@ public sealed class SquadRegistry
     /// <summary>
     /// Whether the character in <paramref name="slot"/> is dead (a corpse still in the table).
     /// </summary>
-    static bool IsDead(CharacterTable table, int slot) => table.Cold(slot)?.Medical?.Dead == true;
+    static bool IsDead(CharacterTable table, int slot) => (table.ColumnOf(ColdColumn.Posture)[slot] & (byte)PostureBits.Dead) != 0;
 
     /// <summary>
     /// Whether a character is an animal: its fighter or its look says so.

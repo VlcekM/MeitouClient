@@ -363,16 +363,22 @@ public static class OrderSave
     /// </summary>
     internal static CharacterId FindCharacter(CharacterTable table, Hand hand)
     {
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (!table.Next[s].Alive || table.Cold(s)?.Save?.Source is not { } source) continue;
+        // Every saved character came with a spawn, so one the map does not name is not in the world.
+        if (!table.SavedSlots().TryGetValue(hand, out int known)) return CharacterId.None;
+        if (SavedAs(table, known, hand)) return table.IdOf(known);
 
-            // A slot mismatch rules out the handle without reading its four other fields.
-            if (source.Slot == hand.I && source.Handle == hand) return table.IdOf(s);
-        }
+        // The first one with the handle is gone: another may bear it.
+        for (int s = 0; s < table.HighWater; s++)
+            if (SavedAs(table, s, hand)) return table.IdOf(s);
 
         return CharacterId.None;
     }
+
+    /// <summary>
+    /// Whether the living character in slot <paramref name="slot"/> was loaded with handle <paramref name="hand"/>.
+    /// </summary>
+    static bool SavedAs(CharacterTable table, int slot, Hand hand) =>
+        table.Next[slot].Alive && table.Cold(slot)?.Save?.Source is { } source && source.Handle == hand;
 
     /// <summary>
     /// The site an order names: Meitou's id when the world has it (a build site, a fixture, a rock, a town dummy or turret), else the instance a building handle named, as a

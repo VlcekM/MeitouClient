@@ -440,6 +440,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             }
 
             if (!_drainAll && committed >= 1) break;
+            if (!_drainAll && RegisterAhead(world, b.Site)) break;
+
             _readyTowns.RemoveAt(i);
             CommitTown(world, b, state);
             committed++;
@@ -513,7 +515,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// The population's slow-world step: a closed build mode's level recalculated, factions met, nests topped up, the world states refreshed and
     /// towns discovered every tick; on every <see cref="PopulationSettings.CheckEveryTicks"/> the zones, towns (with their overrides off screen),
-    /// squads and campaigns.
+    /// squads and campaigns, in one tick or, on a server, each on its own (<see cref="TickPhases.ServerSquads"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -530,14 +532,27 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // changed), not at the look.
         RefreshStates(world);
         TickDiscover(world);
-        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck))
-        {
-            StartWildBuilds(world);
-            if (_wars is not null) StepWarManager(world);
+        bool spread = world.Settings.Server is not null;
+        int every = _settings.CheckEveryTicks;
+        bool check = world.Beat(every, TickPhases.PopulationCheck);
 
-            return;
-        }
+        if (check) CheckTowns(world);
+        else StartWildBuilds(world);
 
+        if (spread) StepSquadSlice(world);
+        else if (check) StepSquads(world);
+
+        CheckRoaming(world, check, spread);
+
+        if (spread ? world.Beat(every, TickPhases.ServerPopulationRest) : check) FinishCheck(world);
+        else if (_wars is not null) StepWarManager(world);
+    }
+
+    /// <summary>
+    /// The check's first part: the uniques and bosses, who sleeps offline, then the zones and the towns in them with their overrides.
+    /// </summary>
+    void CheckTowns(World world)
+    {
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
@@ -552,7 +567,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         RefreshZones(world);
         StepOverrides(world);
-        StepRoaming(world);
+    }
+
+    /// <summary>
+    /// The check's last part: the separated squads, the campaigns and wars, the item slots and the ground items' unload.
+    /// </summary>
+    void FinishCheck(World world)
+    {
         RejoinSeparated(world);
         StepCampaigns(world);
         StepWarManager(world);
@@ -1095,13 +1116,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Registers the buildings of a town in which a human faction's house stands in an active zone, without waiting for the town itself
     /// (<b>Engine</b>, #3409): the town loads with its own zone, once the navmesh of all its zones is ready, and until then the house was drawn as
-    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town.
+    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town. A server registers one town a look:
+    /// all at once, those of many players held it up as they joined.
     /// </summary>
     void RegisterHumanHouses(World world)
     {
         _houseTowns ??= HouseTowns(world);
         if (_houseTowns.Count == 0) return;
 
+        bool registered = false;
         foreach (int site in _houseTowns.Keys.Order().ToList())
         {
             if (!world.Fixtures.IsRegistered(site))
@@ -1109,9 +1132,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 if (!_houseTowns[site].Overlaps(_active)) continue;
 
                 world.Fixtures.RegisterSite(world, _data, site);
+                registered = true;
             }
 
             _houseTowns.Remove(site);
+            if (registered && world.Settings.Server is not null) return;
         }
     }
 
@@ -1274,8 +1299,34 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
         else
         {
-            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick)));
+            var readShapes = CampShapes(world, site);
+            var readSight = SightAhead(world, site.Index);
+            _work.Add(() =>
+            {
+                readShapes?.Invoke();
+                readSight?.Invoke();
+                _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick));
+            });
         }
+    }
+
+    /// <summary>
+    /// On a server, what works out the rooms and lights of a town's buildings on the build thread, before <see cref="RegisterAhead"/> adds them;
+    /// null elsewhere or when they are added already.
+    /// </summary>
+    Action? SightAhead(World world, int site) =>
+        world.Settings.Server is not null && _data.Sight is { } sight ? world.Fixtures.SightReader(sight, _data, site) : null;
+
+    /// <summary>
+    /// On a server, registers the fixtures of a built town that has none yet, which its spawn then finds made a tick later (<b>Engine</b>): with
+    /// the residents in one tick, a large town held the whole server up. True when it did.
+    /// </summary>
+    bool RegisterAhead(World world, int site)
+    {
+        if (world.Settings.Server is null || world.Fixtures.IsRegistered(site)) return false;
+
+        world.Fixtures.RegisterSite(world, _data, site);
+        return true;
     }
 
     /// <summary>

@@ -434,6 +434,20 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// <see cref="KeepsResidentsOut"/> for any faction a human plays: but in a town a code mod lets guests into, one look at the building's owner,
+    /// whatever the number of factions.
+    /// </summary>
+    internal bool HumansKeepResidentsOut(World world, PopulationData data, int site, string key)
+    {
+        if (data.Guests.ExcludedAt(site) is null) return OwnedByHuman(world, key);
+
+        foreach (var played in world.Players.Factions)
+            if (KeepsResidentsOut(data, site, key, played.Index)) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether <paramref name="site"/> is a player town a code mod lets guests into (<see cref="GuestResidents"/>).
     /// </summary>
     static bool GuestsAt(PopulationData data, int site, int player) =>

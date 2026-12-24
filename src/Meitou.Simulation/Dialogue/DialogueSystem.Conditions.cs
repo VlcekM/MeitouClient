@@ -407,10 +407,11 @@ public sealed partial class DialogueSystem
     /// </summary>
     bool IsRecruitable(World world, PlayerFaction recruiter, CharacterCold s)
     {
-        if (FactionIsFull(world, recruiter)) return false;
+        if (s.NpcClass is FundamentalType.LawEnforcement or FundamentalType.Military or FundamentalType.Trader or FundamentalType.Diplomat) return false;
         if (s.Stats is { } stats && CombatLevel(stats) >= RecruitableLevelLimit) return false;
 
-        return s.NpcClass is not (FundamentalType.LawEnforcement or FundamentalType.Military or FundamentalType.Trader or FundamentalType.Diplomat);
+        // Last: it counts the faction's characters.
+        return !FactionIsFull(world, recruiter);
     }
 
     /// <summary>

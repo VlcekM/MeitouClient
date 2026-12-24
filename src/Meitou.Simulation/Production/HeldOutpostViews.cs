@@ -11,7 +11,8 @@ namespace Meitou.Simulation.Production;
 sealed class HeldOutpostViews
 {
     /// <summary>
-    /// The ticks between two looks for the held outposts (one game second).
+    /// The ticks between two looks for the held outposts (one game second), counted from tick 0 so every faction looks on the same tick and the walk
+    /// over the buildings (<see cref="TownLookup.CollectPlotOutposts"/>) serves them all.
     /// </summary>
     const long LookTicks = 30;
 
@@ -26,9 +27,9 @@ sealed class HeldOutpostViews
     readonly HashSet<int> _next = [];
 
     /// <summary>
-    /// The tick of the last look; long.MinValue / 2 before the first (far back, and the time since it does not overflow).
+    /// The tick of the last look; -1 before the first.
     /// </summary>
-    long _lookedAt = long.MinValue / 2;
+    long _lookedAt = -1;
 
     /// <summary>
     /// Whether the last look found other outposts than the one before.
@@ -48,7 +49,7 @@ sealed class HeldOutpostViews
     /// <summary>
     /// Whether this faction's look is due on <paramref name="world"/>'s current tick.
     /// </summary>
-    internal bool NeedsLook(World world) => world.Tick - _lookedAt >= LookTicks || world.Tick < _lookedAt;
+    internal bool NeedsLook(World world) => _lookedAt < 0 || world.Tick / LookTicks != _lookedAt / LookTicks;
 
     /// <summary>
     /// Whether <paramref name="faction"/> holds a house in another faction's outpost, looked for again once <see cref="LookTicks"/> have passed;

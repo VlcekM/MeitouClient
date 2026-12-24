@@ -21,6 +21,11 @@ public interface ISightSource
     /// </summary>
     IReadOnlyList<WorldLight> Lights(TownBuilding building);
     /// <summary>
+    /// Works out <see cref="Room"/> and <see cref="Lights"/> of a building about to be added, which its adding then finds made. Called on the build
+    /// thread; does nothing by default.
+    /// </summary>
+    void Prepare(TownBuilding building) { }
+    /// <summary>
     /// A completed player building's lights (placed as the renderer lights them; none by default).
     /// </summary>
     IReadOnlyList<WorldLight> SiteLights(Construction.BuildSite site) => [];
@@ -72,6 +77,16 @@ public interface ISightSource
     GroundHit? TopAt(string record, string id, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation, bool destroyed,
         System.Numerics.Vector2 at) =>
         TopAt(record, id, position, rotation, destroyed, at, float.PositiveInfinity);
+    /// <summary>
+    /// The X/Z box outside which <see cref="TopAt(TownBuilding, bool, System.Numerics.Vector2, float)"/> meets nothing of the building; null when it is
+    /// not known (and by default).
+    /// </summary>
+    (System.Numerics.Vector2 Min, System.Numerics.Vector2 Max)? TopBox(TownBuilding building, bool destroyed) => null;
+    /// <summary>
+    /// As <see cref="TopBox(TownBuilding, bool)"/> for any placed BUILDING <paramref name="record"/>; null by default.
+    /// </summary>
+    (System.Numerics.Vector2 Min, System.Numerics.Vector2 Max)? TopBox(string record, string id, System.Numerics.Vector3 position,
+        System.Numerics.Quaternion rotation, bool destroyed) => null;
     /// <summary>
     /// The radius of the building's bounding box, as it stands or as a ruin (<see cref="BuildingShape.BoundsRadius"/>); 0 by default.
     /// </summary>
@@ -147,6 +162,17 @@ public sealed class SightMap
     readonly record struct SiteRoom(int Room, string Record, Vector3 Position, Quaternion Rotation, bool Live);
 
     /// <summary>
+    /// A player building's lights, and what they were made from: its record, place and whether it stands indoors.
+    /// </summary>
+    readonly record struct SiteLightsRead(string Record, Vector3 Position, Quaternion Rotation, bool Indoors, IReadOnlyList<WorldLight> Lights);
+
+    /// <summary>
+    /// The player buildings' lights as last read, by site id: placing one building changes no other's, and reading thousands takes tens of
+    /// milliseconds.
+    /// </summary>
+    Dictionary<string, SiteLightsRead> _siteLights = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The keys of the buildings added.
     /// </summary>
     readonly HashSet<string> _added = new(StringComparer.Ordinal);
@@ -184,7 +210,7 @@ public sealed class SightMap
     /// </summary>
     readonly List<Lamp> _siteLamps = [];
     /// <summary>
-    /// Each completed player building with its lights, read when the building registry changed; a change of rooms alone reuses them.
+    /// Each completed player building that has a lamp, with its lights, read when the building registry changed; a change of rooms alone reuses them.
     /// </summary>
     readonly List<(Construction.BuildSite Site, IReadOnlyList<WorldLight> Lights)> _siteSources = [];
     /// <summary>
@@ -263,7 +289,7 @@ public sealed class SightMap
         var own = new List<int>();
         foreach (var l in source.Lights(building))
         {
-            if (!(l.Intensity > 0) || !(l.Radius > 0)) continue;
+            if (!Lights(l)) continue;
             own.Add(_lamps.Count);
             _lamps.Add(new Lamp(l, l.Interior ? room : -1, LampFloor(l, l.Interior ? room : -1), l.Interior, Clocked(source, l)));
             LampCells(_lamps.Count - 1, add: true);
@@ -660,7 +686,7 @@ public sealed class SightMap
             if (!prev[s].Alive || table.Cold(s)?.Appearance is not { Lights.Count: > 0 } look) continue;
             foreach (var cl in look.Lights)
             {
-                if (cl.Light.Intensity > 0 && cl.Light.Radius > 0 && WorldLights.IsLit(cl.Light, Daylight))
+                if (Lights(cl.Light) && WorldLights.IsLit(cl.Light, Daylight))
                     _carried.Add((s, cl.Light, prev[s].Position + new Vector3(0, cl.Light.Position.Y, 0)));
             }
         }
@@ -934,22 +960,44 @@ public sealed class SightMap
     }
 
     /// <summary>
-    /// Each standing player building's lights, and its room in the cells; the rooms of those no longer standing out of them.
+    /// Each standing player building's lights, and its room in the cells; the rooms of those no longer standing out of them. Only a building with a
+    /// lamp that lights is kept for <see cref="PlaceSiteLamps"/>: most have none, and finding a building's room is a search.
     /// </summary>
     void ReadSites(World world)
     {
-        var standing = new HashSet<string>(StringComparer.Ordinal);
+        var lights = new Dictionary<string, SiteLightsRead>(_siteLights.Count, StringComparer.Ordinal);
         _siteSources.Clear();
         foreach (var site in world.Buildings.All)
         {
             if (!site.Complete || site.Destroyed || site.LevelPlacement is not null) continue;
-            _siteSources.Add((site, _source!.SiteLights(site)));
-            standing.Add(site.Id);
+            var read = lights[site.Id] = LightsOf(site);
+            if (read.Lights.Any(Lights)) _siteSources.Add((site, read.Lights));
             ShowSiteRoom(site);
         }
 
-        var gone = _siteRooms.Where(e => e.Value.Live && !standing.Contains(e.Key)).ToList();
+        _siteLights = lights;
+        var gone = _siteRooms.Where(e => e.Value.Live && !lights.ContainsKey(e.Key)).ToList();
         foreach (var (id, room) in gone) SiteRoomCells(id, room, live: false);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="light"/> lights anything: it has a power and a radius.
+    /// </summary>
+    static bool Lights(WorldLight light) => light.Intensity > 0 && light.Radius > 0;
+
+    /// <summary>
+    /// The lights of <paramref name="site"/>: those read before when it still is what they were read from.
+    /// </summary>
+    SiteLightsRead LightsOf(Construction.BuildSite site)
+    {
+        bool indoors = site.Parent is not null && !site.Outside;
+        if (_siteLights.TryGetValue(site.Id, out var had)
+            && (had.Record, had.Position, had.Rotation, had.Indoors) == (site.Record, site.Position, site.Rotation, indoors))
+        {
+            return had;
+        }
+
+        return new SiteLightsRead(site.Record, site.Position, site.Rotation, indoors, _source!.SiteLights(site));
     }
 
     /// <summary>
@@ -1010,7 +1058,7 @@ public sealed class SightMap
             int room = RoomOfLamp(site);
             foreach (var placed in lights)
             {
-                if (!(placed.Intensity > 0) || !(placed.Radius > 0)) continue;
+                if (!Lights(placed)) continue;
                 var l = room >= 0 ? placed with { Interior = true, Floor = site.Floor } : placed;
                 int lamp = _siteLamps.Count;
                 _siteLamps.Add(new Lamp(l, room, l.Floor, false, Clocked(_source!, l), site.Id));

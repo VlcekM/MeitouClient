@@ -179,6 +179,11 @@ sealed class TownPlaceClaims(PopulationData data)
     readonly Dictionary<TownBuilding, HashSet<int>> _townPostTaken = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// The squads <see cref="RevalidateSeats(World, int, int)"/> checks this time. A scratch list.
+    /// </summary>
+    readonly List<Squad> _turnSquads = [];
+
+    /// <summary>
     /// The positions of the town training dummies a character trains on by an order or job (<see cref="CharacterTask.Operate"/>) in the current
     /// cadence pass: no member claims them (#996); derived, not hashed.
     /// </summary>
@@ -1790,12 +1795,14 @@ sealed class TownPlaceClaims(PopulationData data)
     /// <summary>
     /// Drops invalid claims before characters think or move, including a chair closed while its sitter is en route, and refreshes shared-seat clips
     /// serially. Runs on every schedule, independently of the package cadence; reservations and the character's own seated task are released together.
+    /// Only the squads whose turn of <paramref name="turns"/>, by id, is <paramref name="turn"/> are checked (a server takes them in turns).
     /// Each claim is checked on every pass: code mods' seat filters and furniture policies are asked each time, the operators are stamped again
     /// before it, and the member's life, squad and hold have no change counter.
     /// </summary>
-    internal void RevalidateSeats(World world)
+    internal void RevalidateSeats(World world, int turns, int turn)
     {
-        foreach (var squad in world.Squads.All)
+        world.Squads.OnTurn(turns, turn, _turnSquads);
+        foreach (var squad in _turnSquads)
         {
             if (squad.Ai is not { } board) continue;
 
@@ -1803,6 +1810,11 @@ sealed class TownPlaceClaims(PopulationData data)
             if (board.SeatClaims.Count > 0) RevalidateBarSeats(world, squad, board);
         }
     }
+
+    /// <summary>
+    /// Checks every squad's held seats (<see cref="RevalidateSeats(World, int, int)"/>).
+    /// </summary>
+    internal void RevalidateSeats(World world) => RevalidateSeats(world, 1, 0);
 
     /// <summary>
     /// The live check of <paramref name="board"/>'s sitting-around claims (<see cref="Blackboard.SitClaims"/>), in their order: a claim that no

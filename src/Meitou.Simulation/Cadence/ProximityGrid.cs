@@ -65,7 +65,7 @@ sealed class ProximityGrid
         if (!_builtGrid) return;
 
         _first.Clear();
-        _reach.Clear();
+        Array.Clear(_reach);
         _builtGrid = false;
     }
 
@@ -103,9 +103,15 @@ sealed class ProximityGrid
     readonly Dictionary<long, int> _first = [];
 
     /// <summary>
-    /// The cells with a disc in them or in one of the eight round them: a point outside them is covered by none.
+    /// A bit per <see cref="ReachBit"/> of the cells with a disc in them or in one of the eight round them: a point whose cell's bit is clear is
+    /// covered by none. Two cells may share a bit, which only costs the point a look at its cells. Made with the first grid.
     /// </summary>
-    readonly HashSet<long> _reach = [];
+    ulong[] _reach = [];
+
+    /// <summary>
+    /// The bits of <see cref="_reach"/> (a power of two): several times the cells hundreds of scattered discs mark.
+    /// </summary>
+    const int ReachBits = 1 << 16;
 
     /// <summary>
     /// With no more discs than this, <see cref="Covers"/> scans them.
@@ -131,6 +137,7 @@ sealed class ProximityGrid
         if (_count <= ScanLimit) return;
 
         _builtGrid = true;
+        if (_reach.Length == 0) _reach = new ulong[ReachBits / 64];
         _cell = MathF.Max(_widest * 1.001f, 1);
         for (int i = 0; i < _count; i++)
         {
@@ -148,8 +155,25 @@ sealed class ProximityGrid
     {
         for (int x = column - 1; x <= column + 1; x++)
         for (int z = row - 1; z <= row + 1; z++)
-            _reach.Add(Key(x, z));
+        {
+            int bit = ReachBit(x, z);
+            _reach[bit >> 6] |= 1UL << (bit & 63);
+        }
     }
+
+    /// <summary>
+    /// Whether the cell (<paramref name="column"/>, <paramref name="row"/>) may be reached by a disc (<see cref="_reach"/>).
+    /// </summary>
+    bool MayReach(int column, int row)
+    {
+        int bit = ReachBit(column, row);
+        return (_reach[bit >> 6] & 1UL << (bit & 63)) != 0;
+    }
+
+    /// <summary>
+    /// The bit of a cell in <see cref="_reach"/>.
+    /// </summary>
+    static int ReachBit(int x, int z) => (int)(((uint)x * 0x9E3779B1u ^ (uint)z * 0x85EBCA77u) >> 16) & ReachBits - 1;
 
     /// <summary>
     /// The cell of a point, as one key.
@@ -179,8 +203,9 @@ sealed class ProximityGrid
         if (_count <= ScanLimit) return ScanCovers(at);
 
         int column = CellOf(at.X), row = CellOf(at.Z);
+        if (!MayReach(column, row)) return false;
+
         long center = Key(column, row);
-        if (!_reach.Contains(center)) return false;
 
         // Test the point's own cell first: covered points almost always match a disc in their own cell without checking neighbours.
         if (_first.TryGetValue(center, out int own) && AnyCovers(own, at)) return true;

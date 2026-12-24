@@ -57,6 +57,11 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     readonly SlotFinder _census = new();
 
     /// <summary>
+    /// Where <see cref="Relevant"/> may hold.
+    /// </summary>
+    static readonly SlotGate RelevantGate = new(PostureBits.Incapacitated, ColdColumn.CarryTarget, ColdColumn.Held);
+
+    /// <summary>
     /// Gather only characters weighing 254, then find victims from one stable view and resolve town factors in slot order.
     /// </summary>
     internal void Look(World world, int every)
@@ -96,7 +101,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
         _candidates.Clear();
         foreach (var act in _acting.Values) _claimed.Add(act.Victim);
 
-        foreach (int s in _census.Find(world, Relevant))
+        foreach (int s in _census.Find(world, RelevantGate, Relevant))
         {
             if (table.Next[s].Task == (byte)CharacterTask.PickUp && table.Cold(s)!.CarryTarget is { IsNone: false } target)
                 _claimed.Add(target);
@@ -109,10 +114,10 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     }
 
     /// <summary>
-    /// Both sides of the pick-up census.
+    /// Both sides of the pick-up census: who lifts someone, and the downed.
     /// </summary>
     static bool Relevant(CharacterTable table, int s) =>
-        table.Next[s].Alive && (table.Next[s].Task == (byte)CharacterTask.PickUp || IsDowned(table, s));
+        table.Next[s].Alive && (table.Next[s].Task == (byte)CharacterTask.PickUp && !table.Cold(s)!.CarryTarget.IsNone || IsDowned(table, s));
 
     /// <summary>
     /// A living downed character of a carriable race, including a sleeper.

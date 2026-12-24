@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation.Carrying;
@@ -286,7 +285,7 @@ public sealed class CorpseMachineCache(int everyTicks)
     /// <summary>
     /// Machines in each town and home area queried this period. Parallel looks can populate different areas together.
     /// </summary>
-    readonly ConcurrentDictionary<FixtureRegistry.TownArea, CorpseMachine[]> _byArea = new();
+    readonly TownAreaIndex<CorpseMachine> _byArea = new(static m => m.Position);
 
     /// <summary>
     /// The tick <see cref="_machines"/> was gathered (-1: never).
@@ -300,7 +299,7 @@ public sealed class CorpseMachineCache(int everyTicks)
     {
         if (Fresh(world)) return _machines;
 
-        if (!_byArea.IsEmpty) _byArea.Clear();
+        _byArea.Clear();
         _machines.Clear();
         _machines.AddRange(CorpseDisposal.Machines(world, data));
         _tick = world.Tick;
@@ -310,12 +309,7 @@ public sealed class CorpseMachineCache(int everyTicks)
     /// <summary>
     /// Machines inside either disc, preserving the original order for tied weights.
     /// </summary>
-    internal IReadOnlyList<CorpseMachine> InReach(FixtureRegistry.TownArea area)
-    {
-        if (area.Town is null) return _machines;
-
-        return _byArea.GetOrAdd(area, static (a, machines) => [.. machines.Where(m => a.Contains(m.Position))], _machines);
-    }
+    internal IReadOnlyList<CorpseMachine> InReach(FixtureRegistry.TownArea area) => _byArea.In(area, _machines);
 
     /// <summary>
     /// Finds a disposal among the machines gathered for this period.

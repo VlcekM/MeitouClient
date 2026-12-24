@@ -399,11 +399,34 @@ sealed class TurretManning
     }
 
     /// <summary>
+    /// The ticks between two full checks of an NPC gunner's post on a server (<see cref="KeepsGun"/>).
+    /// </summary>
+    const int ServerPostTicks = 4;
+
+    /// <summary>
+    /// Whether NPC gunner <paramref name="i"/>, still idle at its turret goal and able to man, keeps the town turret it manned last tick with no
+    /// look at its post (a server only, three ticks in four: a town turret and its gunner stand still).
+    /// </summary>
+    bool KeepsGun(World world, in CharacterHot n, int i, CharacterCold cold)
+    {
+        if ((world.Tick + i) % ServerPostTicks == 0 || cold.IsPlayer || cold.ModGun is not null || cold.CarriedTurret is not null) return false;
+        if (cold.Gunning is not { } key || cold.Ai is not { Behaviour: Ai.AiBehaviour.Turret } mind || Ai.AiSystem.GuardsTurret(mind)) return false;
+        if (!n.Alive || n.Task != (byte)CharacterTask.Idle || !CanMan(cold) || !_turrets.TryGetValue(key, out var t)) return false;
+        if (t.Manned || t.Gunner != i || t.GunnerGeneration != n.Generation) return false;
+
+        t.Manned = true;
+        cold.UseSkill(StatsEnumerated.Turrets, world.Tick);
+        return true;
+    }
+
+    /// <summary>
     /// Sets the turret character <paramref name="i"/> (<paramref name="cold"/>) mans this tick (its <see cref="CharacterCold.Gunning"/>), creating
     /// the turret's state on its first manning.
     /// </summary>
     void FindGunner(World world, CharacterTable table, int i, CharacterCold cold)
     {
+        if (world.Settings.Server is not null && KeepsGun(world, in table.Next[i], i, cold)) return;
+
         cold.Gunning = cold.ModGun;
         if (cold.TurretHand is not null && table.Previous[i].Velocity.LengthSquared() > HandKeptBelow * HandKeptBelow)
             cold.TurretHand = null;

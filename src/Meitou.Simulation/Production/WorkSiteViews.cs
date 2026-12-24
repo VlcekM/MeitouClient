@@ -47,6 +47,22 @@ sealed class WorkSiteViews
     WorkSiteSnapshot[] _published = [];
 
     /// <summary>
+    /// The ids <see cref="_published"/> was last made of and the tick it was looked at on: a server keeps it for <see cref="ServerKeepTicks"/>
+    /// while the jobs name the same sites.
+    /// </summary>
+    readonly List<string> _lookedUp = [];
+
+    /// <summary>
+    /// The tick of the last look at every site; -1 before.
+    /// </summary>
+    long _lookedAt = -1;
+
+    /// <summary>
+    /// The ticks a server's list stands while its ids are the same.
+    /// </summary>
+    const int ServerKeepTicks = 6;
+
+    /// <summary>
     /// Scratch buffer for <see cref="Of"/> so unchanged publishes allocate nothing.
     /// </summary>
     readonly List<WorkSiteSnapshot> _scratch = [];
@@ -54,8 +70,13 @@ sealed class WorkSiteViews
     /// <summary>
     /// The snapshot of each of <paramref name="ids"/> <paramref name="resolve"/> finds, in order: the last list while every site is the same.
     /// </summary>
-    public IReadOnlyList<WorkSiteSnapshot> Of(List<string> ids, Func<string, WorkSiteSnapshot?> resolve)
+    public IReadOnlyList<WorkSiteSnapshot> Of(World world, List<string> ids, Func<string, WorkSiteSnapshot?> resolve)
     {
+        if (Stands(world, ids)) return _published;
+
+        _lookedAt = world.Tick;
+        _lookedUp.Clear();
+        _lookedUp.AddRange(ids);
         _scratch.Clear();
         foreach (var id in ids)
             if (resolve(id) is { } site) _scratch.Add(site);
@@ -71,6 +92,13 @@ sealed class WorkSiteViews
         _published = [.. _scratch];
         return _published;
     }
+
+    /// <summary>
+    /// Whether a server hands out the last list again without a look at the sites <paramref name="ids"/> name.
+    /// </summary>
+    bool Stands(World world, List<string> ids) =>
+        world.Settings.Server is not null && !world.RepeatedPublish && _lookedAt >= 0 && world.Tick - _lookedAt < ServerKeepTicks
+        && ids.SequenceEqual(_lookedUp);
 
     /// <summary>
     /// Scratch site-id list and dedup set for <see cref="JobSiteIds(World)"/> so publishes do not allocate per tick.

@@ -508,7 +508,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        return _workSites.Of(_workSites.GatherJobSiteIds(world), id => WorkSiteOf(world, id));
+        return _workSites.Of(world, _workSites.GatherJobSiteIds(world), id => WorkSiteOf(world, id));
     }
 
     /// <summary>
@@ -1121,8 +1121,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool UsesCover(MachineData data) => data.IsLight || data.Farm is not null || data.Function == MachineData.RainCollectorFunction;
 
     /// <summary>
+    /// The ticks an operator that stands at its machine and does not move is taken to be there without another look on a server.
+    /// </summary>
+    const int ServerAtSiteTicks = 16;
+
+    /// <summary>
     /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
-    /// site have not changed since <see cref="Schedule"/> checked it.
+    /// site have not changed since <see cref="Schedule"/> checked it; on a server a yes stands for <see cref="ServerAtSiteTicks"/>.
     /// </summary>
     bool AtSiteCached(World world, int slot, in CharacterHot n, BuildSite site, Machine m)
     {
@@ -1130,8 +1135,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (slot < _atSiteCache.Length)
         {
             ref readonly var cached = ref _atSiteCache[slot];
-            if (cached.Tick == world.Tick && cached.Position == n.Position && cached.MoveFlag == moveFlag && ReferenceEquals(cached.Site, site.Id))
+            bool stands = cached.Result && world.Settings.Server is not null && !site.Hibernated && world.Tick - cached.Tick < ServerAtSiteTicks;
+            if ((stands || cached.Tick == world.Tick) && cached.Position == n.Position && cached.MoveFlag == moveFlag
+                && ReferenceEquals(cached.Site, site.Id))
+            {
                 return cached.Result;
+            }
         }
 
         bool at = AtSite(world, n, site, m, slot);
@@ -1665,6 +1674,27 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     int[] _benchLevels = [];
 
     /// <summary>
+    /// The machines that had an operator last tick; no other has <see cref="Machine.LastOperators"/> above 0.
+    /// </summary>
+    List<Machine> _operatedLast = [];
+
+    /// <summary>
+    /// The machines with an operator so far this tick (<see cref="CountOperators"/>).
+    /// </summary>
+    List<Machine> _operated = [];
+
+    /// <summary>
+    /// Sets how many characters work <paramref name="m"/> this tick: the one way to raise <see cref="Machine.Operators"/>, so
+    /// <see cref="ResetOperators"/> knows the machines to clear.
+    /// </summary>
+    void CountOperators(Machine m, int count)
+    {
+        if (m.Operators == 0 && count > 0) _operated.Add(m);
+
+        m.Operators = count;
+    }
+
+    /// <summary>
     /// Moves each machine's operator count to last tick's and clears it, and notes the best tech level of each human faction's complete research
     /// benches in <see cref="_benchLevels"/>.
     /// </summary>
@@ -1674,12 +1704,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_benchLevels.Length != factions) _benchLevels = new int[factions];
         else Array.Clear(_benchLevels);
 
-        foreach (var m in world.Machines.All)
+        foreach (var m in _operatedLast) m.LastOperators = 0;
+
+        foreach (var m in _operated)
         {
             m.LastOperators = m.Operators;
             m.Operators = 0;
             m.FarmerSkillTotal = 0;
         }
+
+        (_operatedLast, _operated) = (_operated, _operatedLast);
+        _operated.Clear();
 
         foreach (var m in world.Machines.ResearchBenches)
         {
@@ -1716,49 +1751,62 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Steps farms, clears blocked status on attended producers, and advances unattended producers and furnaces in a single pass over
-    /// <see cref="MachineRegistry.Steppable"/>, resolving each machine's site and live check at most once.
+    /// The ticks a server takes over every machine's own step and power state, which a big world's thousands of machines make a walk through cold
+    /// memory: each is stepped once in this many ticks, by as many ticks' time.
+    /// </summary>
+    const int ServerMachineTicks = 4;
+
+    /// <summary>
+    /// Steps the machines that work by themselves (<see cref="MachineRegistry.Steppable"/>): all of them, on a server the
+    /// <see cref="ServerMachineTicks"/>th part whose turn it is.
     /// </summary>
     void StepMachines(World world, float dt)
     {
-        foreach (var m in world.Machines.Steppable)
+        int parts = world.Settings.Server is null ? 1 : ServerMachineTicks;
+        var machines = world.Machines.Steppable;
+        for (int i = (int)(world.Tick % parts); i < machines.Count; i += parts) StepMachine(world, machines[i], dt * parts);
+    }
+
+    /// <summary>
+    /// Steps a farm, clears an attended producer's blocked status, or advances an unattended producer or furnace, resolving the machine's site and
+    /// live check at most once.
+    /// </summary>
+    void StepMachine(World world, Machine m, float dt)
+    {
+        bool hasFarm = m.Farm is not null;
+        bool clearBlocked = m.Data.IsProducer && !m.Data.Unattended && m.Output is not null;
+        bool unattended = m.Data.Unattended && m.Data.IsProducer;
+        bool furnace = !unattended && m.Data.IsFurnace && m.Storage is not null;
+        if (!hasFarm && !clearBlocked && !unattended && !furnace) return;
+
+        BuildSite? site = null;
+        bool live = false, checkedLive = false;
+        if (hasFarm) StepFarm(world, m, dt, ref site, ref live, ref checkedLive);
+
+        // A machine that takes operators clears its blocked status by itself (Verified, ProductionBuilding::vfunc_28 FUN_14029ad90, when +0x3a9
+        // is set): output full (1) -> 2 once room opens, empty input (0) -> 2 once filled; an operator's step sets it again if still blocked.
+        if (clearBlocked && IsLiveComplete(world, m, ref site, ref live, ref checkedLive))
         {
-            bool hasFarm = m.Farm is not null;
-            bool clearBlocked = m.Data.IsProducer && !m.Data.Unattended && m.Output is not null;
-            bool unattended = m.Data.Unattended && m.Data.IsProducer;
-            bool furnace = !unattended && m.Data.IsFurnace && m.Storage is not null;
-            if (!hasFarm && !clearBlocked && !unattended && !furnace) continue;
+            var held = m.Output!;
+            if (m.Status == 1 && !held.Full) m.Status = 2;
+            if (m.Status == 0 && !m.HasEmptyInputs) m.Status = 2;
+        }
 
-            BuildSite? site = null;
-            bool live = false, checkedLive = false;
+        // An unattended machine works with nobody at it at skill factor 1 (Verified, ProductionBuilding::vfunc_28 calls slot 150 when +0x3a9 is
+        // clear); a furnace burns and its metal is kept current.
+        if (unattended)
+        {
+            if (IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) ProduceStep(world, m, 1, dt);
+        }
+        else if (furnace)
+        {
+            if (m.Burning && IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) FurnaceStep(world, m, dt);
 
-            if (hasFarm) StepFarm(world, m, dt, ref site, ref live, ref checkedLive);
-            // A machine that takes operators clears its blocked status by itself (Verified, ProductionBuilding::vfunc_28 FUN_14029ad90, when +0x3a9
-            // is set): output full (1) -> 2 once room opens, empty input (0) -> 2 once filled; an operator's step sets it again if still blocked.
-            if (clearBlocked && IsLiveComplete(world, m, ref site, ref live, ref checkedLive))
-            {
-                var held = m.Output!;
-                if (m.Status == 1 && !held.Full) m.Status = 2;
-                if (m.Status == 0 && !m.HasEmptyInputs) m.Status = 2;
-            }
+            float metal = FurnaceMetal(m.Storage!);
+            if (metal == m.Metal) return;
 
-            // An unattended machine works with nobody at it at skill factor 1 (Verified, ProductionBuilding::vfunc_28 calls slot 150 when +0x3a9 is
-            // clear); a furnace burns and its metal is kept current.
-            if (unattended)
-            {
-                if (IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) ProduceStep(world, m, 1, dt);
-            }
-            else if (furnace)
-            {
-                if (m.Burning && IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) FurnaceStep(world, m, dt);
-
-                float metal = FurnaceMetal(m.Storage!);
-                if (metal != m.Metal)
-                {
-                    m.Metal = metal;
-                    world.Machines.Touch();
-                }
-            }
+            m.Metal = metal;
+            world.Machines.Touch();
         }
     }
 
@@ -1956,7 +2004,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             }
 
             if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
-            m.Operators++;
+            CountOperators(m, m.Operators + 1);
             cold.Operating = true;
             cold.UseSkill(StatsEnumerated.Turrets, world.Tick);
             return true;
@@ -2056,7 +2104,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (spot is { } s) StandAtWork(world, i, ref n, cold, site, m, in s);
         else if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
 
-        m.Operators++;
+        CountOperators(m, m.Operators + 1);
         cold.Operating = WorkStep(world, i, cold, m, dt, contributions);
         cold.OperateClipStart = spot is not null && cold.Operating ? world.Furniture.ClipClock(world, site.Id, site.Record) : null;
         if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
@@ -2989,12 +3037,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             held |= _heldOutposts[i].HoldsAny;
         }
 
-        if (look && !world.ViewBatch.Holds(_plotOutpostsBatch))
-        {
-            _plotOutpostsBatch = world.ViewBatch.Current;
-            TownLookup.CollectPlotOutposts(world, _plotOutposts);
-        }
-
+        _plotOutposts.Step(world);
+        if (look) _plotOutposts.Refresh(world);
         if (look || held) _ = OutpostView(world);
     }
 

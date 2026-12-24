@@ -130,6 +130,10 @@ public sealed class ItemSlots
     /// </summary>
     readonly Dictionary<string, ItemPlacementGroup?> _groups = new(StringComparer.Ordinal);
     /// <summary>
+    /// The loose-item slots of the layouts asked for so far (<see cref="GroupsOf"/>).
+    /// </summary>
+    readonly Dictionary<GameRecord, List<LayoutItem>> _layoutGroups = new(ReferenceEqualityComparer.Instance);
+    /// <summary>
     /// The ground items lying in a slot, as of <see cref="_seenRevision"/>.
     /// </summary>
     readonly HashSet<int> _lying = [];
@@ -137,6 +141,15 @@ public sealed class ItemSlots
     /// The ground items' revision <see cref="_lying"/> was taken at (-1: never).
     /// </summary>
     long _seenRevision = -1;
+
+    /// <summary>
+    /// The owner of each building with slots waiting for one, as this step found it (<see cref="OwnerNow"/>).
+    /// </summary>
+    readonly Dictionary<string, int> _ownersNow = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Whether each such building's residents may still come, as this step found it (<see cref="AwaitsResidents"/>).
+    /// </summary>
+    readonly Dictionary<string, bool> _awaiting = new(StringComparer.Ordinal);
 
     /// <summary>
     /// How many slots there are.
@@ -176,8 +189,17 @@ public sealed class ItemSlots
     {
         if (site < 0 || site >= data.Sites.Count || !_sites.Add(site)) return;
 
+        // What each building would look for in the whole world's lists, found once for the town.
         var town = data.Sites[site];
-        foreach (var b in town.Buildings) AddBuilding(world, data, site, b);
+        var slotted = _all.Where(s => s.Site == site).Select(s => BuildingOf(s.Id)!).ToHashSet(StringComparer.Ordinal);
+        var near = LooseNear(world, world.GroundItems.All, town.Buildings.SelectMany(b => b.ItemSlots).Select(s => s.Position));
+        var residents = Crime.CrimeSystem.ResidentSquadsOf(world, town);
+        foreach (var b in town.Buildings)
+        {
+            if (slotted.Contains(b.Key)) continue;
+
+            AddSlots(world, data, site, b, Crime.CrimeSystem.ResidentMark(world, residents.GetValueOrDefault(b.Key)).Faction, near);
+        }
 
         DropOrphanedSlotItems(world, data, town);
     }
@@ -189,11 +211,11 @@ public sealed class ItemSlots
     /// </summary>
     void DropOrphanedSlotItems(World world, PopulationData data, TownSite town)
     {
-        if (world.Fixtures.Saved is null || data.Layouts is null || world.GroundItems.Count == 0) return;
+        if (world.Fixtures.Saved is null || data.Layouts is null) return;
 
         var zones = town.Buildings.Select(b => b.Zone).ToHashSet();
         var unclaimed = world.GroundItems.All
-            .Where(g => g.Slot is null && g.Item.Saved is not null && zones.Contains(WorldLayout.ZoneOf(g.Position.X, g.Position.Z)))
+            .Where(g => zones.Contains(WorldLayout.ZoneOf(g.Position.X, g.Position.Z)) && IsLoose(g))
             .ToList();
         if (unclaimed.Count == 0) return;
 
@@ -226,12 +248,22 @@ public sealed class ItemSlots
     }
 
     /// <summary>
+    /// The loose-item slots of <paramref name="layout"/> (<see cref="BuildingLayouts.ItemGroups"/>), listed once: many buildings share a layout.
+    /// </summary>
+    List<LayoutItem> GroupsOf(BuildingLayouts layouts, GameRecord layout)
+    {
+        if (!_layoutGroups.TryGetValue(layout, out var groups)) _layoutGroups[layout] = groups = [.. layouts.ItemGroups(layout)];
+
+        return groups;
+    }
+
+    /// <summary>
     /// Drops items from <paramref name="near"/> matching an item-placement slot of <paramref name="layout"/> on <paramref name="resolved"/>.
     /// </summary>
     void DropOrphansOfLayout(World world, PopulationData data, ResolvedBuilding resolved, GameRecord layout, List<GroundItem> near,
         HashSet<int> taken)
     {
-        foreach (var groupItem in data.Layouts!.ItemGroups(layout))
+        foreach (var groupItem in GroupsOf(data.Layouts!, layout))
         {
             if (Group(data.Db, groupItem.Building.StringId) is not { } group) continue;
 
@@ -283,13 +315,23 @@ public sealed class ItemSlots
     /// </summary>
     void AddBuilding(World world, PopulationData data, int site, TownBuilding b)
     {
+        if (b.ItemSlots.Count == 0 || _all.Any(s => s.Id.StartsWith(b.Key + "/item", StringComparison.Ordinal))) return;
+
+        AddSlots(world, data, site, b, ItemOwner(world, b.Key), world.GroundItems.All);
+    }
+
+    /// <summary>
+    /// <see cref="AddBuilding"/> for a building without slots yet; <paramref name="itemOwner"/>: the owner of its loose items
+    /// (<see cref="ItemOwner"/>); <paramref name="items"/>: the ground items its slots may take, at least every loose one near it.
+    /// </summary>
+    void AddSlots(World world, PopulationData data, int site, TownBuilding b, int itemOwner, IReadOnlyList<GroundItem> items)
+    {
         if (b.ItemSlots.Count == 0 || world.Fixtures.IsEmptied(b.Key)   // a bought house has none (EmptyBuilding)
-            || world.Fixtures.IsDestroyed(b)   // nor a ruin, whose interior's item groups went with it
-            || _all.Any(s => s.Id.StartsWith(b.Key + "/item", StringComparison.Ordinal))) return;
+            || world.Fixtures.IsDestroyed(b)) return;   // nor a ruin, whose interior's item groups went with it
+
         int townFaction = data.FactionOfSite(site);
         int owner = data.LevelOwnerOf(b, townFaction);
         owner = world.Fixtures.PropertyOwner(b.Key) ?? owner;
-        int itemOwner = ItemOwner(world, b.Key);
         List<GroundItem>? loose = null;
         foreach (var s in b.ItemSlots)
         {
@@ -312,7 +354,7 @@ public sealed class ItemSlots
             {
                 slot.DueAt = Math.Min(due, world.GameHours + Math.Max(group.MaxRespawnHours, group.MinRespawnHours));
             }
-            else if (Lying(loose ??= LooseNear(world, b), slot, group, b) is { } found)
+            else if (Lying(loose ??= LooseNear(world, items, b.ItemSlots.Select(p => p.Position)), slot, group, b) is { } found)
             {
                 int claimedOwner = itemOwner >= 0 ? itemOwner : world.GroundItems.Find(found)?.OwnedBy ?? -1;
                 world.GroundItems.Claim(found, slot.Id, claimedOwner);
@@ -381,6 +423,26 @@ public sealed class ItemSlots
     }
 
     /// <summary>
+    /// <see cref="ItemOwner"/> of a building with slots waiting for an owner, looked up once a step for all of them: each asks every squad.
+    /// </summary>
+    int OwnerNow(World world, string building)
+    {
+        if (!_ownersNow.TryGetValue(building, out int owner)) _ownersNow[building] = owner = ItemOwner(world, building);
+
+        return owner;
+    }
+
+    /// <summary>
+    /// <see cref="HasPendingResidents"/> of such a building (<see cref="OwnerNow"/>), once a step too.
+    /// </summary>
+    bool AwaitsResidents(World world, PopulationData data, Slot s, string building)
+    {
+        if (!_awaiting.TryGetValue(building, out bool awaits)) _awaiting[building] = awaits = HasPendingResidents(world, data, s, building);
+
+        return awaits;
+    }
+
+    /// <summary>
     /// The faction owning loose items in <paramref name="building"/> (<c>BuildingItemGroup::spawn</c> <c>FUN_140547ed0</c>, <b>Verified</b> by
     /// disassembly: reads the building's residents handle <c>+0xd0</c>, resolves its squad leader and sets <c>ownedby</c>, leaving items ownerless
     /// when nobody lives there): the building's resident squad leader's faction (<see cref="Crime.CrimeSystem.ResidentMark"/>), or -1 when nobody
@@ -390,16 +452,22 @@ public sealed class ItemSlots
         building is null ? -1 : Crime.CrimeSystem.ResidentMark(world, building).Faction;
 
     /// <summary>
-    /// The loaded ground items in no slot that lie within <see cref="ClaimReach"/> in XZ of the box round <paramref name="b"/>'s slots, in the order
-    /// of <see cref="GroundItems.All"/>: every one <see cref="Lying"/> can pick for them, without a look at the whole world's items for each slot.
+    /// Whether <paramref name="g"/> is a loaded ground item in no slot.
     /// </summary>
-    static List<GroundItem> LooseNear(World world, TownBuilding b)
+    static bool IsLoose(GroundItem g) => g.Slot is null && g.Item.Saved is not null;
+
+    /// <summary>
+    /// The loose ones (<see cref="IsLoose"/>) of the ground items <paramref name="items"/> that lie within <see cref="ClaimReach"/> in XZ of the box
+    /// round <paramref name="slots"/> (the places of a building's slots, or a town's), in the order of the list: every one <see cref="Lying"/> can
+    /// pick for them, without a look at the whole world's items for each slot.
+    /// </summary>
+    static List<GroundItem> LooseNear(World world, IReadOnlyList<GroundItem> items, IEnumerable<Vector3> slots)
     {
         var min = new Vector2(float.MaxValue);
         var max = new Vector2(float.MinValue);
-        foreach (var s in b.ItemSlots)
+        foreach (var slot in slots)
         {
-            var at = new Vector2(s.Position.X, s.Position.Z);
+            var at = new Vector2(slot.X, slot.Z);
             min = Vector2.Min(min, at);
             max = Vector2.Max(max, at);
         }
@@ -407,13 +475,15 @@ public sealed class ItemSlots
         // A little past the reach, for the rounding of the box's edges.
         const float reach = ClaimReach + 1;
         var near = new List<GroundItem>();
-        foreach (var g in world.GroundItems.All)
+        for (int i = 0; i < items.Count; i++)
         {
-            if (g.Slot is not null || g.Item.Saved is null) continue;
+            var g = items[i];
             if (g.Position.X < min.X - reach || g.Position.X > max.X + reach) continue;
             if (g.Position.Z < min.Y - reach || g.Position.Z > max.Y + reach) continue;
+            if (!IsLoose(g)) continue;
 
-            near.Add(g);
+            // Asked again: a building before this one may have claimed it since the list was made.
+            if (world.GroundItems.Find(g.Id) is { Slot: null }) near.Add(g);
         }
 
         return near;
@@ -544,6 +614,8 @@ public sealed class ItemSlots
                 s.DueAt = NextDue(world, Group(data.Db, s.GroupId)!, s);
             }
         }
+        _ownersNow.Clear();
+        _awaiting.Clear();
         foreach (var s in _all)
         {
             if (s.OwnerPending)
@@ -552,12 +624,12 @@ public sealed class ItemSlots
                 {
                     s.OwnerPending = false;
                 }
-                else if (ItemOwner(world, building) is >= 0 and var liveOwner)
+                else if (OwnerNow(world, building) is >= 0 and var liveOwner)
                 {
                     world.GroundItems.Claim(s.Item, s.Id, liveOwner);
                     s.OwnerPending = false;
                 }
-                else if (active.Contains(s.Zone) && !HasPendingResidents(world, data, s, building))
+                else if (active.Contains(s.Zone) && !AwaitsResidents(world, data, s, building))
                 {
                     s.OwnerPending = false;
                 }

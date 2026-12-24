@@ -49,13 +49,13 @@ public sealed record PackageSave(bool Persist, bool Done, float Started, string?
     /// Whether the platoon is persistent on its own: its flag, or its save's <c>persistent</c> that no occupation set (one with <c>persist</c> is
     /// the occupation's, which its end takes off again, <c>FUN_140296070</c>).
     /// </summary>
-    public static bool OwnPersistent(Platoon p)
-    {
-        if (p.Persistent) return true;
-        if (p.Saved?.Source.Record is not { } record) return false;
+    public static bool OwnPersistent(Platoon p) => p.Persistent || p.Saved is { OwnPersistent: true };
 
-        return record.Bools.GetValueOrDefault("persistent") && !record.Bools.GetValueOrDefault(PersistKey);
-    }
+    /// <summary>
+    /// The save's part of <see cref="OwnPersistent"/>, read from its platoon's <paramref name="record"/>.
+    /// </summary>
+    internal static bool OwnPersistentIn(FcsRecord record) =>
+        record.Bools.GetValueOrDefault("persistent") && !record.Bools.GetValueOrDefault(PersistKey);
 
     /// <summary>
     /// The keys the record holds; null when it holds none of them.

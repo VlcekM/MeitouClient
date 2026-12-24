@@ -949,7 +949,26 @@ public sealed class CharacterCold
     /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
     /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
-    public long DiedTick { get; set; } = -1;
+    public long DiedTick
+    {
+        get => _diedTick;
+        set
+        {
+            _diedTick = value;
+            Mark(ColdColumn.Died);
+        }
+    }
+
+    /// <summary>
+    /// The value of <see cref="DiedTick"/>.
+    /// </summary>
+    long _diedTick = -1;
+
+    /// <summary>
+    /// The HUD a server last made of it (<see cref="World.HudOf"/>); null before the first. Replaced whole, so the publish's workers may race.
+    /// Derived, not hashed or saved.
+    /// </summary>
+    internal Publishing.KeptHud? KeptHud { get; set; }
 
     /// <summary>
     /// The ticks it had already lain dead at <see cref="DiedTick"/>: a corpse read from a save's <c>decay</c> (<see cref="Saving.CorpseSave"/>), dead
@@ -1691,9 +1710,22 @@ public sealed class CharacterCold
 
     /// <summary>
     /// Whom the <see cref="CharacterTask.PickUp"/>, <see cref="CharacterTask.Loot"/> or <see cref="CharacterTask.StealthKo"/> task is for; meaningful
-    /// only while one of those tasks is set.
+    /// only while one of those tasks is set. Whether it is set is a table column (<see cref="ColdColumn.CarryTarget"/>).
     /// </summary>
-    public CharacterId CarryTarget { get; set; } = CharacterId.None;
+    public CharacterId CarryTarget
+    {
+        get => _carryTarget;
+        set
+        {
+            _carryTarget = value;
+            Mark(ColdColumn.CarryTarget);
+        }
+    }
+
+    /// <summary>
+    /// The backing store of <see cref="CarryTarget"/>.
+    /// </summary>
+    CharacterId _carryTarget = CharacterId.None;
 
     /// <summary>
     /// Seconds into the <c>shoulder lift left</c> clip of a pick-up or put-down, or the <c>knockout</c> swing of a stealth KO, in progress (-1: not
@@ -2955,6 +2987,27 @@ public sealed class CharacterTable
     public long Spawns { get; private set; }
 
     /// <summary>
+    /// <see cref="SavedSlots"/> as last made, with the <see cref="Spawns"/> it was made at.
+    /// </summary>
+    (long Spawns, Dictionary<Data.Save.Hand, int> Slots)? _savedSlots;
+
+    /// <summary>
+    /// The first slot of each saved handle the living characters came with (<see cref="CharacterCold.Save"/>), made again after a spawn. A
+    /// character in it may be gone since, so the reader checks the slot. Serial phases.
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Save.Hand, int> SavedSlots()
+    {
+        if (_savedSlots is { } made && made.Spawns == Spawns) return made.Slots;
+
+        var slots = new Dictionary<Data.Save.Hand, int>();
+        for (int s = 0; s < HighWater; s++)
+            if (_next[s].Alive && _cold[s]?.Save?.Source is { } source) slots.TryAdd(source.Handle, s);
+
+        _savedSlots = (Spawns, slots);
+        return slots;
+    }
+
+    /// <summary>
     /// The characters ever removed: a pass pruning stale character references runs again only when this has changed.
     /// </summary>
     public long Removals { get; private set; }
@@ -3321,6 +3374,7 @@ public sealed class CharacterTable
         _columns.NextTask[slot] = _next[slot].Task;
         _coldColumns.SetByte(ColdColumn.FollowMeDirty, slot, 1);
         _suspended.Remove(slot);
+        _savedSlots = null;   // it was not alive when they were listed
         LifecycleVersion++;
     }
 

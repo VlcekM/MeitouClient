@@ -46,6 +46,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     readonly Dictionary<string, SeatSpot> _seatSpots = new(StringComparer.Ordinal);
     /// <summary>
+    /// The keys of the buildings that have seats in <see cref="_seatSpots"/>.
+    /// </summary>
+    readonly HashSet<string> _seatedBuildings = new(StringComparer.Ordinal);
+    /// <summary>
     /// The cache of <see cref="SeatSpots"/> (null: made again).
     /// </summary>
     IReadOnlyList<SeatSpot>? _publishedSeats;
@@ -133,6 +137,8 @@ public sealed partial class FixtureRegistry
                     FaithfulYaw = spot.FaithfulYaw, Site = site };
         }
 
+        if (index > 0) _seatedBuildings.Add(building.Key);
+
         _publishedSeats = null;
         IdsRevision++;
     }
@@ -142,10 +148,13 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void RemoveSeats(World? world, string building)
     {
-        foreach (var id in _seatSpots.Values.Where(s => s.Building == building).Select(s => s.Id).ToArray())
+        if (_seatedBuildings.Remove(building))
         {
-            _seatSpots.Remove(id);
-            world?.Furniture.Forget(id);
+            foreach (var id in _seatSpots.Values.Where(s => s.Building == building).Select(s => s.Id).ToArray())
+            {
+                _seatSpots.Remove(id);
+                world?.Furniture.Forget(id);
+            }
         }
 
         _publishedSeats = null;

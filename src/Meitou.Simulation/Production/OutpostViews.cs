@@ -16,8 +16,7 @@ sealed class OutpostViews
     OutpostSnapshot[] _published = [];
 
     /// <summary>
-    /// Each town's level, twin site and level figures by town number, rebuilt only when buildings, player faction, placed town levels or town count
-    /// change (<see cref="_levelsKey"/>).
+    /// Each town's level, twin site and level figures by town number, looked at again as <see cref="UpdateLevels"/> says.
     /// </summary>
     readonly Dictionary<int, (int Level, int Site, TownLevelCounts Counts)> _levels = [];
 
@@ -27,9 +26,26 @@ sealed class OutpostViews
     static readonly (int Level, int Site, TownLevelCounts Counts) NoLevel = (0, -1, default);
 
     /// <summary>
-    /// The building version, player faction, placed town level version and town count <see cref="_levels"/> was built for.
+    /// The building version, player faction, placed town level version and town count <see cref="_levels"/> was built for
+    /// (<see cref="BuildingsStamp"/>).
     /// </summary>
     (long BuildingsVersion, int PlayerFaction, int TownLevelVersion, int TownCount) _levelsKey = (-1, int.MinValue, -1, -1);
+
+    /// <summary>
+    /// The publishes over which a server looks at every town's buildings again for its level (engine choice), as their version moves nearly every tick.
+    /// </summary>
+    const int ServerLookTurns = 15;
+
+    /// <summary>
+    /// Whose turn it is: the towns at this place in each <see cref="ServerLookTurns"/>.
+    /// </summary>
+    int _turn;
+
+    /// <summary>
+    /// The <see cref="Publishing.FactionViewBatch"/> number the list was last looked at in (0 outside a batch): the factions' workers of that batch
+    /// ask for it all at once, so they only read it.
+    /// </summary>
+    long _batch;
 
     /// <summary>
     /// The outposts of <paramref name="towns"/> with their grids' totals from <paramref name="power"/> and their levels from
@@ -39,7 +55,9 @@ sealed class OutpostViews
         PopulationSystem? population)
     {
         if (towns.Count == 0) return [];
+        if (world.ViewBatch.Holds(_batch)) return _published;
 
+        _batch = world.ViewBatch.Current;
         IReadOnlyList<PlayerTown> active = towns;
         for (int i = 0; i < towns.Count; i++)
         {
@@ -70,17 +88,39 @@ sealed class OutpostViews
     }
 
     /// <summary>
-    /// Works out <see cref="_levels"/> again only when buildings, player faction, placed town levels or the town count changed.
+    /// What <see cref="_levelsKey"/> compares of the buildings: their version, which every site's progress moves; nothing on a server, whose towns
+    /// are looked at in turns.
+    /// </summary>
+    static long BuildingsStamp(World world) => world.Settings.Server is null ? world.Buildings.Version : 0;
+
+    /// <summary>
+    /// Works out <see cref="_levels"/> again only when buildings, player faction, placed town levels or the town count changed; on a server also one
+    /// town in <see cref="ServerLookTurns"/> at each publish, and all of them when a tick is published again (<see cref="World.RepeatedPublish"/>).
     /// </summary>
     void UpdateLevels(World world, IReadOnlyList<PlayerTown> towns, PopulationSystem? population)
     {
-        var key = (world.Buildings.Version, world.Player.Faction, population?.TownLevelVersion ?? 0, towns.Count);
-        if (_levelsKey == key) return;
+        _turn = (_turn + 1) % ServerLookTurns;
 
-        _levelsKey = key;
-        _levels.Clear();
-        foreach (var t in towns)
-            _levels[t.Number] = population is null ? NoLevel : LevelOf(world, t, population);
+        var key = (BuildingsStamp(world), world.Player.Faction, population?.TownLevelVersion ?? 0, towns.Count);
+        if (_levelsKey != key || world.Settings.Server is not null && world.RepeatedPublish)
+        {
+            _levelsKey = key;
+            _levels.Clear();
+            CountLevels(world, towns, population, first: 0, step: 1);
+        }
+        else if (world.Settings.Server is not null)
+        {
+            CountLevels(world, towns, population, first: _turn, step: ServerLookTurns);
+        }
+    }
+
+    /// <summary>
+    /// Works out <see cref="_levels"/> for one town in <paramref name="step"/>, from place <paramref name="first"/> on.
+    /// </summary>
+    void CountLevels(World world, IReadOnlyList<PlayerTown> towns, PopulationSystem? population, int first, int step)
+    {
+        for (int k = first; k < towns.Count; k += step)
+            _levels[towns[k].Number] = population is null ? NoLevel : LevelOf(world, towns[k], population);
     }
 
     /// <summary>

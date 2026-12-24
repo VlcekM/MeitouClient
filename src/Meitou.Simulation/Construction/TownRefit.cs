@@ -6,8 +6,9 @@ namespace Meitou.Simulation.Construction;
 
 /// <summary>
 /// A player town's reassessment after a placement or a dismantle (<c>FUN_14054d080</c>, <c>FUN_1405488f0</c> <c>Town::reassessTownPosition</c>,
-/// docs/game/buildings-production.md "Outposts"): the touched town is refitted, every other player-faction town is refitted, then the first
-/// overlapping town is merged into the larger.
+/// docs/game/buildings-production.md "Outposts"): the touched town is refitted, every other town of its human faction is refitted, then the first
+/// overlapping town is merged into the larger. The other human factions' towns stay out of it (the original has one player faction): their
+/// buildings did not change, and refitting every clan's held a server up at each building placed.
 /// </summary>
 static class TownRefit
 {
@@ -30,15 +31,18 @@ static class TownRefit
     /// Reassesses <paramref name="touched"/> (null: the town the building belongs to is not a player outpost, so only the others are refitted). A
     /// placed town's twin (<see cref="PlayerTown.Twin"/>) is left as it is: it keeps the placed town's centre and radius, which the player's buildings do
     /// not move, is not removed for having none of them (the level's buildings are the level town's) and takes no part in a merge (Meitou: the twin
-    /// and its placed town stay one town).
+    /// and its placed town stay one town). <paramref name="owner"/>: the faction whose other outposts are refitted (one no human plays: every human
+    /// faction's).
     /// </summary>
-    public static void Reassess(World world, PlayerTown? touched, ConstructionSystem? kinds)
+    public static void Reassess(World world, PlayerTown? touched, int owner, ConstructionSystem? kinds)
     {
         if (touched is { Twin: true }) touched = null;
 
         var members = new TownMembers(world);
         bool removed = touched is not null && Refit(world, touched, members.Of(touched), kinds);
-        foreach (var other in Refittable(world).Where(t => t != touched).ToList()) Refit(world, other, members.Of(other), kinds);
+        bool all = !world.Players.IsPlayed(owner);
+        foreach (var other in Refittable(world).Where(t => t != touched && (all || t.Owner == owner)).ToList())
+            Refit(world, other, members.Of(other), kinds);
 
         if (touched is not null && !removed) Merge(world, touched, kinds);
     }
@@ -157,6 +161,6 @@ static class TownRefit
         var removed = survivor == town ? other : town;
         world.Buildings.MoveTownBuildings(removed, survivor);
         world.Buildings.RemoveTown(removed);
-        Reassess(world, survivor, kinds);
+        Reassess(world, survivor, survivor.Owner, kinds);
     }
 }

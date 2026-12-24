@@ -109,7 +109,8 @@ internal sealed class ReplicationCapture
         }
 
         var factionParts = factions.ToDictionary(static f => f.Index, parts.FactionOf);
-        var seatParts = seats.DistinctBy(static s => s.Id).ToDictionary(static s => s.Id, parts.SeatOf);
+        var seatParts = new Dictionary<int, SeatPart>(seats.Count);
+        foreach (var seat in seats) seatParts[seat.Id] = parts.SeatOf(seat);
 
         return new ReplicationCapture(world, parts, StealthMasks.Find(parts), factionParts, seatParts)
         {

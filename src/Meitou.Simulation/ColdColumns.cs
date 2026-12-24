@@ -122,6 +122,10 @@ enum ColdColumn
     /// </summary>
     Carrying,
     /// <summary>
+    /// Has someone to lift, loot or knock out: <see cref="CharacterCold.CarryTarget"/> names someone, 1 or 0 (it may be left from an old task).
+    /// </summary>
+    CarryTarget,
+    /// <summary>
     /// Pending non-lying <see cref="CharacterCold.BodyEvents"/>: 1 or 0.
     /// </summary>
     BodyEvent,
@@ -137,6 +141,10 @@ enum ColdColumn
     /// Medical posture bitmask (<see cref="PostureBits"/>): down, dead, staying low, unreported death, collapsed limb.
     /// </summary>
     Posture,
+    /// <summary>
+    /// Has died: <see cref="CharacterCold.DiedTick"/> is set, 1 or 0.
+    /// </summary>
+    Died,
     /// <summary>
     /// <see cref="CharacterCold.InSomething"/> cast to byte (0 = None).
     /// </summary>
@@ -340,10 +348,12 @@ sealed class ColdColumns
             || cold.Ai is { WorkPost: not null } or { WorkOperate: not null } or { CollectFrom: not null } or { FillTo: not null }
                 or { PretendAt: not null }),
         ColdColumn.Carrying => Bit(!cold.Carrying.IsNone),
+        ColdColumn.CarryTarget => Bit(!cold.CarryTarget.IsNone),
         ColdColumn.BodyEvent => Bit((cold.BodyEvents & ~Combat.BodyEvents.Lying) != 0),
         ColdColumn.CarriedLight => Bit(cold.Appearance is { Lights.Count: > 0 }),
         ColdColumn.BuildSite => Bit(cold.BuildSite is not null),
         ColdColumn.Posture => PostureOf(cold.Medical),
+        ColdColumn.Died => cold.DiedTick >= 0 ? (byte)1 : (byte)0,
         ColdColumn.Held => (byte)cold.InSomething,
         ColdColumn.CageWork => Bit(!cold.Freeing.IsNone || cold.EnteringCage is not null),
         ColdColumn.Sitting => Bit(cold.Ai is { SitClip: not null }),

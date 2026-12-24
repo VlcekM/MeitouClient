@@ -29,22 +29,25 @@ static class Relaunch
     static string[]? s_pending;
 
     /// <summary>
-    /// The client disables both switches for frame pacing. Server processes can specialize hot simulation code after warmup.
+    /// The runtime settings of a server and their values. The client disables tiering for frame pacing, where a server can specialize hot
+    /// simulation code after warmup, and collects at 16 MB a heap for short pauses, where a server gains more from half the collections (32 MB,
+    /// hexadecimal; docs/engine.md "GC").
     /// </summary>
-    static readonly string[] ServerSwitches = ["TieredCompilation", "TieredPGO"];
+    static readonly (string Name, string Value)[] ServerSettings =
+        [("TieredCompilation", "1"), ("TieredPGO", "1"), ("GCgen0MaxBudget", "0x2000000")];
 
     /// <summary>
     /// Supplies server defaults before the runtime starts, respecting explicit settings in either runtime variable convention.
     /// </summary>
     public static void ServerDefaults(Action<string, string> set)
     {
-        foreach (string key in ServerSwitches)
+        foreach (var (key, value) in ServerSettings)
         {
             string name = "DOTNET_" + key;
             if (Environment.GetEnvironmentVariable(name) is not null) continue;
             if (Environment.GetEnvironmentVariable("COMPlus_" + key) is not null) continue;
 
-            set(name, "1");
+            set(name, value);
         }
     }
 

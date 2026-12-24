@@ -154,16 +154,16 @@ public static class TownLookup
     }
 
     /// <summary>
-    /// Collects every faction's held plot outposts into <paramref name="byFaction"/> in a single pass over <see cref="BuildingRegistry.All"/>,
-    /// avoiding repeated full-building scans across factions.
+    /// Adds to <paramref name="byFaction"/> every faction's held plot outposts from the buildings <paramref name="from"/> up to
+    /// <paramref name="to"/> of <see cref="BuildingRegistry.All"/>: one pass for every faction.
     /// </summary>
-    internal static void CollectPlotOutposts(World world, Dictionary<int, HashSet<int>> byFaction)
+    internal static void CollectPlotOutposts(World world, Dictionary<int, HashSet<int>> byFaction, int from, int to)
     {
-        byFaction.Clear();
         if (!world.Landlords) return;
 
-        foreach (var site in world.Buildings.All)
+        for (int i = from; i < to; i++)
         {
+            var site = world.Buildings.All[i];
             if (site.Owner < 0 || site.Container is not null) continue;
 
             // The plot's own outpost, its root's, before its record tests, which cost more: nearly every building stands in none or its owner's.

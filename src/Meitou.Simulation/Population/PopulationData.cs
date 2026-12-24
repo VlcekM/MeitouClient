@@ -625,17 +625,11 @@ public sealed class PopulationData
 
     /// <summary>
     /// Whether any human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town
-    /// <paramref name="site"/> (<see cref="Locks.FixtureRegistry.KeepsResidentsOut"/> for each).
+    /// <paramref name="site"/> (<see cref="Locks.FixtureRegistry.HumansKeepResidentsOut"/>); before a game starts, the game data's player's.
     /// </summary>
-    public bool KeepsResidentsOut(World world, int site, string key)
-    {
-        foreach (int player in PlayerFactionsOf(world))
-        {
-            if (world.Fixtures.KeepsResidentsOut(this, site, key, player)) return true;
-        }
-
-        return false;
-    }
+    public bool KeepsResidentsOut(World world, int site, string key) => world.Player.Exists
+        ? world.Fixtures.HumansKeepResidentsOut(world, this, site, key)
+        : world.Fixtures.KeepsResidentsOut(this, site, key, PlayerFaction);
 
     /// <summary>
     /// The human faction that owns the placed town <paramref name="site"/>, else the player's (<see cref="PlayerFactionOf"/>): the faction whose
@@ -1083,6 +1077,11 @@ public sealed class PopulationData
     /// The faction index a squad template's <c>faction</c> reference names, by template id (<see cref="HousedFaction"/>); -1 for none.
     /// </summary>
     readonly ConcurrentDictionary<string, int> _housedFaction = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a BUILDING record is a house a faction may hold as a plot, by record id (<see cref="Construction.PropertyScope"/>).
+    /// </summary>
+    internal ConcurrentDictionary<string, bool> PlotHouses { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The turret buildings of each site, cached by <see cref="Turrets"/> (locked: the AI asks from worker threads).
