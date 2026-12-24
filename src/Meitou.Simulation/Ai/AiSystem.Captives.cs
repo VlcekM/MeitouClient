@@ -36,17 +36,6 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// The town the squad leader stands in and its faction (-1 each: none).
-    /// </summary>
-    (int Site, int Faction) LeaderTown(World world, Squad squad)
-    {
-        if (!world.Characters.TryResolveNext(squad.Leader, out int s)) return (-1, -1);
-
-        int site = TownAt(world.Characters.Next[s].Position);
-        return (site, data.FactionOfSite(site));
-    }
-
-    /// <summary>
     /// Whether the squad's effective leader's current town (its status town, the original's status <c>+0x88</c>,
     /// <see cref="CharacterCold.StatusTown"/>, as its next update writes it: <see cref="StatusTownAt"/>) is a town of the squad's faction; false
     /// with no leader or no town. The leader is the one the original's platoon getter <c>FUN_14079aea0</c> gives a loaded platoon,
@@ -124,12 +113,6 @@ public sealed partial class AiSystem
         // then when a member carries someone. No test of the leader's life.
         PackageClass.CannibalRetreat => !LeaderInOwnTown(world, squad) && AnyCarrying(world, squad),
 
-        // Package_CannibalsAtHome slot 12 (FUN_140291ef0): in its home town, or in a town of a faction not hostile to it that has a bar (town vfunc
-        // 0x2d0 with BD_BAR).
-        PackageClass.CannibalsAtHome => LeaderTown(world, squad) is var (site, owner) && site >= 0
-            && (site == board.Town
-                || !(squad.Faction >= 0 && owner >= 0 && data.Relations.IsHostile(squad.Faction, owner)) && Places(site).Bars.Count > 0),
-
         // PrisonerGathering slot 12 (FUN_1402872a0): an intact squad, and a town with prisoners to gather.
         PackageClass.PrisonerGathering => board.Intact && GatherTown(world, squad, package.Signal == 24) >= 0,
 
@@ -147,7 +130,6 @@ public sealed partial class AiSystem
         // time or life test, and false without a leader or a town (its scan of the members for a carrier cannot change that). So a wiped raid
         // keeps its retreat, as the original does.
         PackageClass.CannibalRetreat => LeaderInOwnTown(world, squad),
-        PackageClass.CannibalsAtHome => !CaptiveCanStart(world, squad, board, package, kind),
 
         // Slot 13 (FUN_140288a00): more slaves than 3 x the squad's members, or nothing left to gather.
         PackageClass.PrisonerGathering => CaptiveSystem.SlavesOf(world, squad).Count() > 3 * squad.Members.Count
@@ -227,10 +209,10 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// <c>GoOutOnPatrol_Cannibal</c> slot 12 (<c>FUN_140289d80</c>): no patrol while every cage of the squad's faction in its town is taken
-    /// (CAGES_ARE_ALL_FULL).
+    /// <c>GoOutOnPatrol_Cannibal</c> slot 12 (<c>FUN_140289d80</c>): no patrol while every cage the leader knows is taken (CAGES_ARE_ALL_FULL,
+    /// <see cref="CaptiveSystem.CagesFull(World, PopulationData, int)"/>).
     /// </summary>
-    bool CannibalPatrolHeld(World world, Squad squad, Blackboard board, AiPackage package) =>
-        package.Signal == 4 && board.Town >= 0 && world.Characters.TryResolveNext(squad.Leader, out int leader)
-        && world.Characters.Cold(leader) is { } who && CaptiveSystem.CagesFull(world, data, board.Town, who);
+    bool CannibalPatrolHeld(World world, Squad squad, AiPackage package) =>
+        package.Signal == 4 && world.Characters.TryResolveNext(squad.Leader, out int leader)
+        && CaptiveSystem.CagesFull(world, data, leader);
 }
