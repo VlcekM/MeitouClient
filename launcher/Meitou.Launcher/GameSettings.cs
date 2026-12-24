@@ -158,7 +158,7 @@ sealed class GameSettings
     }
 
     /// <summary>
-    /// Reads a string list under <c>multiplayer.<paramref name="key"/></c> (e.g. <c>favorites</c> or <c>pinned</c>).
+    /// Reads a string list under <c>multiplayer.<paramref name="key"/></c> (e.g. <c>favorites</c>).
     /// </summary>
     public List<string> GetMultiplayerStrings(string key) =>
         _root["multiplayer"] is JsonObject mp && mp[key] is JsonArray list

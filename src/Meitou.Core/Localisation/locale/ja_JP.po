@@ -11469,12 +11469,6 @@ msgstr "お気に入り"
 msgid "Favorite"
 msgstr "お気に入り登録"
 
-msgid "Pin server"
-msgstr "サーバーをピン留め"
-
-msgid "Unpin server"
-msgstr "ピン留めを解除"
-
 msgid "Remove favorite"
 msgstr "お気に入りから削除"
 

@@ -1893,12 +1893,12 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 - **Window** (`MultiplayerDialog`, title â†’ Multiplayer (experimental); the Meitou UI draws it as `MeitouMultiplayerWindow`): until its Ok is pressed once
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. A valid name is required before the window opens or an invite connects.
   Cancel leaves multiplayer closed. A saved custom name skips the prompt. Older automatic names require a new choice.
-  Then two pages: a Join page (default: the public server browser with pinning, favorites, last-joined time and sortable headers,
+  Then two pages: a Join page (default: the public server browser with favorites, last-joined time and sortable headers,
   "Server list", plus a *Join IP* button that opens a direct-connect prompt for an address, invite link or `+connect` text) and a Host page
   (the saves and **New game**, inline server rules with the selected rule's hint and switch or box: "Hosted rules" under "Server rules", the
   port, default 27015, the players' mode, `coop` or `clans`, the transport, UDP by default, TCP, or Steam, the admin password, typed as
   stars and not kept, and *List publicly* with the server's name: "Server list"), with the player's name on both, which the other players
-  see (the player's key, not the name, decides the seat: "Identity"). The choices, pins, favorites and recent join times are kept in
+  see (the player's key, not the name, decides the seat: "Identity"). The choices, favorites and recent join times are kept in
   `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
@@ -2106,8 +2106,8 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   outcome (`ReplicationHub.TellHost`), that it is listed and where, or that its port is not open to the internet. Turning *List publicly* on
   puts "Your address becomes public" in the window's status line (the Meitou toggle's tooltip too).
 - **Browsers** (`ServerScan`): the game's Join page and the launcher's Servers page read the list, then ask every server themselves, 24 at
-  once, so players and ping are the server's own and a server that does not answer shows a dash. In-game pins stay at the top; clicking
-  any column header sorts by that column (reversing direction on repeat click), and the default order puts favorites and joinable servers
+  once, so players and ping are the server's own and a server that does not answer shows a dash. Favorites stay at the top; clicking
+  any column header sorts by that column (reversing direction on repeat click), and the default order puts joinable servers
   first, then by players, ping and name. Both browsers show favorite toggles, a *Favorites* filter and relative last-joined time (all
   shared in `meitou.user.json`). The game compares the protocol version and the build, greys other builds, and shows *Same as yours* where
   the mods hash equals its own (its manifest is made once on a worker when the page first opens); the launcher compares the version Play

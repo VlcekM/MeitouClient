@@ -294,6 +294,11 @@ public sealed partial class MyGuiScreenHost
     }
 
     /// <summary>
+    /// Whether the player's click on a column header has <paramref name="list"/> of screen <paramref name="id"/> sorted descending.
+    /// </summary>
+    internal bool SortsDescending(string id, string list) => _screens[id].Sorts.TryGetValue(list, out var sort) && !sort.Ascending;
+
+    /// <summary>
     /// A press that is not on a combo box's popup closes the popup (MyGUI: the list loses key focus); null: outside every window.
     /// </summary>
     void PressOutside(UiControl? c)

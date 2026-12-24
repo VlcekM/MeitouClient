@@ -161,14 +161,9 @@ public sealed class MultiplayerSettings
     public bool FavoritesOnly { get; set; }
 
     /// <summary>
-    /// Addresses (<c>host:port</c>) marked as favorites in the server browser.
+    /// Addresses (<c>host:port</c>) marked as favorites, which the server browser keeps at the top.
     /// </summary>
     public List<string> Favorites { get; set; } = [];
-
-    /// <summary>
-    /// Addresses (<c>host:port</c>) pinned to the top of the server browser.
-    /// </summary>
-    public List<string> Pinned { get; set; } = [];
 
     /// <summary>
     /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
@@ -222,24 +217,11 @@ public sealed class MultiplayerSettings
     public bool IsFavorite(string address) => Favorites.Any(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Whether <paramref name="address"/> is pinned to the top of the server browser.
-    /// </summary>
-    public bool IsPinned(string address) => Pinned.Any(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>
     /// Toggles <paramref name="address"/> in <see cref="Favorites"/>.
     /// </summary>
     public void ToggleFavorite(string address)
     {
         if (Favorites.RemoveAll(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) == 0) Favorites.Add(address);
-    }
-
-    /// <summary>
-    /// Toggles <paramref name="address"/> in <see cref="Pinned"/>.
-    /// </summary>
-    public void TogglePinned(string address)
-    {
-        if (Pinned.RemoveAll(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) == 0) Pinned.Add(address);
     }
 
     /// <summary>

@@ -11473,12 +11473,6 @@ msgstr "Preferiti"
 msgid "Favorite"
 msgstr "Preferito"
 
-msgid "Pin server"
-msgstr "Fissa server"
-
-msgid "Unpin server"
-msgstr "Sblocca server"
-
 msgid "Remove favorite"
 msgstr "Rimuovi preferito"
 

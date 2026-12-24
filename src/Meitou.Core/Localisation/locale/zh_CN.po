@@ -12279,12 +12279,6 @@ msgstr "收藏"
 msgid "Favorite"
 msgstr "收藏"
 
-msgid "Pin server"
-msgstr "置顶服务器"
-
-msgid "Unpin server"
-msgstr "取消置顶"
-
 msgid "Remove favorite"
 msgstr "取消收藏"
 

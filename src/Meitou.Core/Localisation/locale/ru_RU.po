@@ -11477,12 +11477,6 @@ msgstr "Избранное"
 msgid "Favorite"
 msgstr "В избранное"
 
-msgid "Pin server"
-msgstr "Закрепить сервер"
-
-msgid "Unpin server"
-msgstr "Открепить сервер"
-
 msgid "Remove favorite"
 msgstr "Убрать из избранного"
 

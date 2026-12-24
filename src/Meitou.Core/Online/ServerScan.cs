@@ -11,7 +11,7 @@ namespace Meitou.Online;
 public enum ServerSortColumn
 {
     /// <summary>
-    /// The browser's default order: pinned, favorites, joinable, most players, lowest ping, name.
+    /// The browser's default order: favorites, joinable, most players, lowest ping, name.
     /// </summary>
     Default,
 
@@ -307,15 +307,15 @@ public sealed class ServerScan(HttpClient http)
     /// </summary>
     public static List<ScannedServer> Arrange(IReadOnlyList<ScannedServer> servers, string search, bool hideFull, bool hideOthers,
         Func<ScannedServer, bool> joinable) =>
-        Arrange(servers, search, hideFull, hideOthers, joinable, favoritesOnly: false, _ => false, _ => false, _ => null, ServerSort.None);
+        Arrange(servers, search, hideFull, hideOthers, joinable, favoritesOnly: false, _ => false, _ => null, ServerSort.None);
 
     /// <summary>
-    /// <paramref name="servers"/> as a browser's rows, filtered by search, fullness, build compatibility and favorites, with pinned servers kept
+    /// <paramref name="servers"/> as a browser's rows, filtered by search, fullness, build compatibility and favorites, with favorites kept
     /// at the top and the rest ordered by <paramref name="sort"/> (or the default order when <see cref="ServerSortColumn.Default"/>).
     /// </summary>
     public static List<ScannedServer> Arrange(IReadOnlyList<ScannedServer> servers, string search, bool hideFull, bool hideOthers,
-        Func<ScannedServer, bool> joinable, bool favoritesOnly, Func<ScannedServer, bool> isPinned, Func<ScannedServer, bool> isFavorite,
-        Func<ScannedServer, DateTime?> lastJoinedUtc, ServerSort sort)
+        Func<ScannedServer, bool> joinable, bool favoritesOnly, Func<ScannedServer, bool> isFavorite, Func<ScannedServer, DateTime?> lastJoinedUtc,
+        ServerSort sort)
     {
         var filtered = servers.Where(server =>
             !(hideFull && server.IsFull)
@@ -323,7 +323,7 @@ public sealed class ServerScan(HttpClient http)
             && (!favoritesOnly || isFavorite(server))
             && Matches(server, search));
 
-        var ordered = filtered.OrderByDescending(isPinned);
+        var ordered = filtered.OrderByDescending(isFavorite);
         ordered = sort.Column switch
         {
             ServerSortColumn.Name => sort.Ascending
@@ -348,7 +348,6 @@ public sealed class ServerScan(HttpClient http)
                 ? ordered.ThenBy(s => s.PingMs < 0).ThenBy(s => s.PingMs)
                 : ordered.ThenBy(s => s.PingMs < 0).ThenByDescending(s => s.PingMs),
             _ => ordered
-                .ThenByDescending(isFavorite)
                 .ThenByDescending(joinable)
                 .ThenByDescending(s => s.Info.Players)
                 .ThenBy(s => s.PingMs < 0 ? int.MaxValue : s.PingMs),
