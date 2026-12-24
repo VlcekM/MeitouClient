@@ -42,6 +42,12 @@ sealed class OutpostViews
     int _turn;
 
     /// <summary>
+    /// The <see cref="Publishing.FactionViewBatch"/> number the list was last looked at in (0 outside a batch): the factions' workers of that batch
+    /// ask for it all at once, so they only read it.
+    /// </summary>
+    long _batch;
+
+    /// <summary>
     /// The outposts of <paramref name="towns"/> with their grids' totals from <paramref name="power"/> and their levels from
     /// <paramref name="population"/> (0 without one): the last list while nothing in it changed.
     /// </summary>
@@ -49,7 +55,9 @@ sealed class OutpostViews
         PopulationSystem? population)
     {
         if (towns.Count == 0) return [];
+        if (world.ViewBatch.Holds(_batch)) return _published;
 
+        _batch = world.ViewBatch.Current;
         IReadOnlyList<PlayerTown> active = towns;
         for (int i = 0; i < towns.Count; i++)
         {
