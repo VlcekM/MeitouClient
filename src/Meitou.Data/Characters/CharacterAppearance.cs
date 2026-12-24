@@ -420,6 +420,17 @@ public sealed class CharacterAppearance
     public GameRecord? Hair { get; private set; }
 
     /// <summary>
+    /// The hair ATTACHMENT that a worn hat's <c>hide hair</c> hid (null when no hat hid it, shaved or decapitated): kept so the renderer's dynamic
+    /// hair fitting can restore and fit it under open headgear without changing the vanilla <see cref="Hair"/> contract.
+    /// </summary>
+    public GameRecord? HiddenHair { get; private set; }
+
+    /// <summary>
+    /// The resolved worn part of <see cref="HiddenHair"/> (null when <see cref="HiddenHair"/> is null or has no mesh for this gender).
+    /// </summary>
+    public CharacterPart? HiddenHairPart { get; private set; }
+
+    /// <summary>
     /// A fixed body shape for a staged character (the Meitou title's wanderer), used instead of <see cref="CharacterShape.InputFor"/>; null in play.
     /// </summary>
     public CharacterShapeInput? Shape { get; set; }
@@ -428,6 +439,75 @@ public sealed class CharacterAppearance
     /// The beard ATTACHMENT from the body file; null when hidden or the head is cut off.
     /// </summary>
     public GameRecord? Beard { get; private set; }
+
+    /// <summary>
+    /// Optional facial hair tint independent of the scalp.
+    /// </summary>
+    public Vector3? BeardColour { get; private set; }
+
+    /// <summary>
+    /// Replace rendered armour slots on a derived look without editing the loadout. Keep unrelated equipment and its covered body regions.
+    /// </summary>
+    public CharacterAppearance WithCostume(IReadOnlyList<(GameRecord Item, GameRecord Material)> pieces, string? partMap)
+    {
+        if (pieces.Count == 0) return this;
+
+        var copy = CopyFull();
+        foreach (var (item, material) in pieces)
+        {
+            var slot = (AttachSlot)item.GetInt("slot");
+            if (Headless && slot == AttachSlot.Hat) continue;
+
+            copy.Parts.RemoveAll(p => p.Slot == slot);
+            if (item.GetBool("hide hair"))
+            {
+                if (!Headless && copy.Hair is not null)
+                {
+                    copy.HiddenHair = copy.Hair;
+                    copy.HiddenHairPart = copy.Parts.FirstOrDefault(p => p.Slot == AttachSlot.Hair)
+                        ?? copy.ResolveWornPart(copy.Hair, Female, [], recordNotes: false);
+                }
+
+                copy.Parts.RemoveAll(p => p.Slot == AttachSlot.Hair);
+                copy.Hair = null;
+            }
+            else if (slot == AttachSlot.Hat && !Headless && copy.Hair is null && copy.HiddenHair is not null)
+            {
+                copy.Hair = copy.HiddenHair;
+                if (copy.HiddenHairPart is not null) copy.Parts.Add(copy.HiddenHairPart);
+                copy.HiddenHair = null;
+                copy.HiddenHairPart = null;
+            }
+
+            copy.AddWorn(item, Female, [], material);
+        }
+
+        if (partMap is not null) copy.PartMap = partMap;
+        foreach (var part in Parts)
+            if (!copy.Parts.Contains(part)) copy.HiddenParts &= ~part.Record.GetInt("hide parts");
+
+        foreach (var part in copy.Parts)
+            if (part.Record.Type == FcsRecordType.Armour) copy.HiddenParts |= part.Record.GetInt("hide parts");
+
+        return copy;
+    }
+
+    /// <summary>
+    /// Replace the beard on a derived look using the shared skeleton and the standard mesh even on bodies without a beard picker.
+    /// </summary>
+    public CharacterAppearance WithBeard(GameRecord beard, Vector3 colour)
+    {
+        if (Headless || beard.Type != FcsRecordType.Attachment || beard.GetInt("attach slot") != (int)AttachSlot.Beard) return this;
+        if (beard.GetPath("mesh").Length == 0) return this;
+
+        var copy = CopyFull();
+        copy.Parts.RemoveAll(part => part.Slot == AttachSlot.Beard);
+        copy.Beard = beard;
+        copy.BeardColour = colour;
+        copy.AddWorn(beard, false, []);
+
+        return copy;
+    }
 
     /// <summary>
     /// Linear RGB multiplier the body shader gets as <c>skintone</c>: 1 − <c>Skin Tone</c> (white = no change).
@@ -907,8 +987,13 @@ public sealed class CharacterAppearance
         }
 
         result.Hair = hideHair || headless ? null : hair;
+        result.HiddenHair = hideHair && !headless ? hair : null;
         result.Beard = hideBeard || headless ? null : beard;
-        if (hideHair && hair is not null) result.Notes.Add($"hair '{hair.Name}' hidden by a hat");
+        if (hideHair && hair is not null)
+        {
+            result.Notes.Add($"hair '{hair.Name}' hidden by a hat");
+            if (!headless) result.HiddenHairPart = result.ResolveWornPart(hair, female, worn, recordNotes: false);
+        }
 
         foreach (var attachment in new[] { result.Hair, result.Beard })
             if (attachment is not null) result.AddWorn(attachment, female, worn);
@@ -1184,8 +1269,19 @@ public sealed class CharacterAppearance
     void AddWorn(GameRecord item, bool female, List<GameRecord> worn, GameRecord? material = null, GameRecord? colour = null,
         bool? dyeEnabled = null)
     {
+        if (ResolveWornPart(item, female, worn, material, colour, dyeEnabled, recordNotes: true) is { } part) Parts.Add(part);
+    }
+
+    /// <summary>
+    /// Resolves a worn item (ATTACHMENT, ARMOUR) to its shared-skeleton <see cref="CharacterPart"/> and, when <paramref name="recordNotes"/> is
+    /// true, records an ARMOUR's shirt vest layer and missing-mesh note. Null when the item has no mesh for this gender.
+    /// </summary>
+    CharacterPart? ResolveWornPart(GameRecord item, bool female, List<GameRecord> worn, GameRecord? material = null, GameRecord? colour = null,
+        bool? dyeEnabled = null, bool recordNotes = true)
+    {
         AttachSlot? slot = item.Type == FcsRecordType.Attachment ? (AttachSlot)item.GetInt("attach slot", (int)AttachSlot.Hair)
             : item.Ints.ContainsKey("slot") ? (AttachSlot)item.GetInt("slot") : null;
+
         // Mesh: by gender, no fallback for shared-skeleton items; "overlap mesh" when an "overlap items" item is worn too.
         string field = female ? "mesh female" : "mesh";
         string mesh = item.GetPath(field);
@@ -1201,19 +1297,30 @@ public sealed class CharacterAppearance
 
             // Only the shirt slot's vest texture reaches the body (FUN_140533b50); mods put one on body armour and collars too (#533).
             string vest = female ? " female" : "";
-            if (slot == AttachSlot.Shirt && item.GetPath("vest texture" + vest) is { Length: > 0 } diffuse)
+            if (recordNotes && slot == AttachSlot.Shirt && item.GetPath("vest texture" + vest) is { Length: > 0 } diffuse)
             {
                 var layer = new BodyLayer(item, diffuse, FilePath(item, "vest normalmap" + vest), FilePath(item, "vest colormap" + vest), colour);
                 BodyLayers.Add(layer with { ForceDye = dyeEnabled == true });
             }
         }
+
         if (mesh.Length == 0)
         {
-            if (female && item.GetPath("mesh").Length > 0) Notes.Add($"[Appearance] No female mesh for '{item.Name}'");
-            return;
+            if (recordNotes && female && item.GetPath("mesh").Length > 0) Notes.Add($"[Appearance] No female mesh for '{item.Name}'");
+            return null;
         }
-        Parts.Add(new CharacterPart { Record = item, Mesh = mesh, Field = field, Mode = AttachMode.SharedSkeleton, Slot = slot, Material = material,
-                Colour = colour, DyeEnabled = dyeEnabled });
+
+        return new CharacterPart
+        {
+            Record = item,
+            Mesh = mesh,
+            Field = field,
+            Mode = AttachMode.SharedSkeleton,
+            Slot = slot,
+            Material = material,
+            Colour = colour,
+            DyeEnabled = dyeEnabled,
+        };
     }
 
     /// <summary>
@@ -1517,8 +1624,11 @@ public sealed class CharacterAppearance
             PartMap = PartMap,
             Head = Head,
             Hair = Hair,
+            HiddenHair = HiddenHair,
+            HiddenHairPart = HiddenHairPart,
             Shape = Shape,
             Beard = Beard,
+            BeardColour = BeardColour,
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
             Bulges = Bulges,

@@ -30,7 +30,7 @@ public enum RaidOutcome
     /// </summary>
     NoAssault,
     /// <summary>
-    /// Another campaign-specific victory rule was met.
+    /// The campaign's own victory rule was met: a town held for 12 hours, or a trader's visit over.
     /// </summary>
     Won,
 }

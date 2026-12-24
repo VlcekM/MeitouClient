@@ -148,14 +148,16 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// A campaign's <c>dialog announcement</c> (docs/game/factions-squads-towns.md "Campaigns", announcement): <paramref name="dialogueId"/> fired as
-    /// event 2 by <paramref name="npc"/> with no target. Its lines are said one after another as speech bubbles. Their effects run as said (an
-    /// <c>interrupt</c> makes the next talk with the speaker that dialogue). An animal never announces (in the original only the leader's AI package
-    /// does). Returns whether it started.
+    /// event 2 by <paramref name="npc"/> with no target. The lines' conditions ask about the player of the campaign's target faction when it is a
+    /// played one, else about any player's (<see cref="Conversation.Side"/>). Its lines are said one after another as speech bubbles. Their effects
+    /// run as said (an <c>interrupt</c> makes the next talk with the speaker that dialogue). An animal never announces (in the original only the
+    /// leader's AI package does). Returns whether it started.
     /// </summary>
     public bool Announce(World world, CharacterId npc, string dialogueId) =>
         world.Characters.TryResolveNext(npc, out int slot) && world.Characters.Cold(slot) is { } c && !SquadRegistry.IsAnimal(c)
         && _dialogue.Node(dialogueId) is { IsRoot: true } root
-            && StartBubbles(world, npc, CharacterId.None, root, DialogueEvents.Announcement, now: false);
+            && StartBubbles(world, npc, CharacterId.None, root, DialogueEvents.Announcement, now: false,
+                side: Bodies.CharacterFacts.Campaign(world, c) is { } campaign ? world.Players.Of(campaign.Enemy) : null);
 
     /// <summary>
     /// <c>isMessageDelivered</c> (state 76, <c>FUN_140792190</c> -> <c>FUN_140673830(dialogue, 2)</c>, <b>Verified</b>): an ANNOUNCEMENT conversation of
@@ -208,9 +210,11 @@ public sealed partial class DialogueSystem
     /// talking or caged; what it was saying is dropped without the end step (no counter), as the original overwrites the state (a character in the
     /// open player conversation is still refused: engine choice). <paramref name="checkRoot"/>: the root itself must first pass the line check, its
     /// <c>repetition limit</c> included, as the arrival banter's <c>scoreCustomDialog</c> (<c>FUN_14067e060</c>) runs it on the DIALOGUE.
+    /// <paramref name="side"/>: <see cref="Conversation.Side"/>.
     /// </summary>
     internal bool StartBubbles(
-        World world, CharacterId npc, CharacterId whom, DialogueNode root, int ev, bool now = true, bool force = false, bool checkRoot = false)
+        World world, CharacterId npc, CharacterId whom, DialogueNode root, int ev, bool now = true, bool force = false, bool checkRoot = false,
+        PlayerFaction? side = null)
     {
         if (!world.Characters.TryResolveNext(npc, out int n)) return false;
         if (force)
@@ -219,7 +223,7 @@ public sealed partial class DialogueSystem
             DropBubbles(npc);
         }
         else if (!Awake(world.Characters, n) || BubbleOf(npc)) return false;
-        var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root };
+        var c = new Conversation { Npc = npc, Player = whom, Event = ev, Root = root, Side = side };
         IReadOnlyList<DialogueNode> from = checkRoot ? [root] : root.Children;
         if (Pick(world, c, from) is not { } first) return false;
 

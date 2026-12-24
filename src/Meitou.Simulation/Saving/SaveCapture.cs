@@ -1322,7 +1322,7 @@ public static partial class SaveCapture
         string ownerFactionId, bool isLeader, bool orders, int? portraitSerial = null, int? handleSerial = null)
     {
         // The seasonal mount belongs to the session. A save must resume on walkable ground.
-        if (world.Christmas.Rider == id) position = world.Sleigh.LandingPoint(world, position);
+        if (world.Christmas.Aboard(id)) position = world.Sleigh.LandingPoint(world, position);
 
         var hot = (Position: position, Yaw: yaw);
         bool isNew = sc is null;
@@ -1381,6 +1381,7 @@ public static partial class SaveCapture
         StrippedGearSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
+        ChristmasOutfitSave.Write(g, world.Christmas, id);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
             s_memoryPass?.ClanSlaves.Add((cold, Kidnap.ObedientSlave.OwnerOf(world, cold) ?? CharacterId.None));
@@ -1735,7 +1736,7 @@ public static partial class SaveCapture
         if (p is not null && (p.Dead || platoon.Record.Bools.ContainsKey("dead"))) platoon.Record.Bools["dead"] = p.Dead;   // +0x1f0
         if (p is not null) platoon.Record.Bools["intact"] = p.IntactFlag;   // +0x100
         ShopSave.Write(platoon.Record, squad is not null ? squad.Shop : sp.Shop, world, data);
-        WriteAi(platoon.Record, squad is not null ? AiSave.Of(squad.Ai) ?? squad.SavedAi : sp.Ai);
+        WriteAi(platoon.Record, squad is not null ? AiSave.OfSquad(squad) : sp.Ai);
         bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
         if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
         if (squad?.Ai is { } board) WriteCurrentTown(platoon.Record, board);
@@ -2325,7 +2326,7 @@ public static partial class SaveCapture
             var written = WritePlatoon(
                 HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
-                members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: SnapshotOf(_world, squad.Id),
+                members, squad.Shop, ai: AiSave.OfSquad(squad), memory: SnapshotOf(_world, squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
                 at: roamer is null ? default : Ground(_world, roamer.Position), into: into,
                 missionTown: squad.Ai is { } board && Ai.AiSystem.BoardMoves(board) && PopulationSystem.MissionSite(board) is >= 0 and var mission

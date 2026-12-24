@@ -635,6 +635,12 @@ audio thread (`AudioOutput.Devices`).
 - **Names** (Verified, OpenAL Soft 1.23.1 on Windows, `alcGetString` printed for each enum): only `ALC_ALL_DEVICES_SPECIFIER` (0x1013, the list with
   no device, the output it plays on with the open one) and `ALC_DEFAULT_ALL_DEVICES_SPECIFIER` (0x1012) carry real names (`OpenAL Soft on
   Speakers (...)`); `ALC_DEVICE_SPECIFIER` and `ALC_DEFAULT_DEVICE_SPECIFIER` give `OpenAL Soft` for every output.
+- **No HRTF** (Verified, OpenAL Soft 1.23.1: source `aluInitRenderer` and the WASAPI, PulseAudio and PipeWire backends; the bundled Windows DLL
+  queried on a device `alsoft.ini` calls headphones, and rendered on a loopback device): with no context attribute it turns HRTF on for a stereo
+  output the system reports as headphones (on Windows also a headset) and filters the finished mix as two virtual speakers: a left-only noise keeps
+  45 % of its energy on the left, 5 % crosses to the right, and the response is uneven, so it sounds muffled (issue #3513).
+  `OpenAlBackend.FinishedMixAttributes` (`ALC_HRTF_SOFT` false) goes to every context (`AudioOutput`, the launcher's `VideoAudio`) and to every
+  `alcReopenDeviceSOFT`, which without it turns HRTF on again. A stereo output then gets the mix's channels as they are (bit for bit on loopback).
 - **PulseAudio's library on Linux** (Observed, OpenAL Soft 1.23.1 and 1.25.2 on Arch with systemd 262, with `ALSOFT_LOGLEVEL=2` and the
   loader's `LD_DEBUG=files`): OpenAL Soft drops a backend whose library leaves a loader error (`dlerror`) behind, also when the load
   worked. `libpulse.so.0` brings in `libsystemd.so.0`, whose start-up code leaves one (it looks up libc functions that are missing, such as

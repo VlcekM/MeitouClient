@@ -39,8 +39,8 @@ public sealed class AiSettings
     public float Continuity { get; init; } = 1.25f;
 
     /// <summary>
-    /// The original's <c>attacks</c> (settings.cfg "Town attacks frequency": 0 Bombardment, 1 High, 2 Normal, 3 Fewer, 4 Rare, 5 Never; default 2): a
-    /// faction's wait between passing-by assaults on the player's towns (docs/game/ai.md "Package classes"); Never stops them.
+    /// The original's <c>attacks</c> (settings.cfg "Town attacks frequency": 0 Bombardment, 1 High, 2 Normal, 3 Fewer, 4 Rare, 5 Never; default 2): how
+    /// long a squad waits after its faction's last passing-by assault on the player's towns (docs/game/ai.md "Package classes"); Never stops them.
     /// </summary>
     public int TownAttacks { get; set; } = 2;
 }
@@ -1596,8 +1596,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether a character is within its squad's home town's radius (a site's or an outpost's, <see cref="HomePlace"/>). False wherever it stands
-    /// for a <see cref="Homeless"/> squad; true when the character is not alive, or its home town is not placed here (a nest's).
+    /// Whether a character is in its squad's home town: a placed home by the character's status town
+    /// (<see cref="HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/>), never by the home's radius: a character that leaves a player
+    /// town keeps that town out to 1.5 x its radius, and where the home's radius reaches into it, hired mercenaries stopped at the home's edge,
+    /// neither on the way home nor in their bar (#3553). An outpost as home goes by its radius (engine choice: a placed town's radius hides an
+    /// outpost inside it as status town). False wherever it stands for a <see cref="Homeless"/> squad; true when the character is not alive, or its
+    /// home town is not placed here (a nest's).
     /// </summary>
     internal bool AtHomeTown(World world, Squad squad, Blackboard board, CharacterId self)
     {
@@ -1606,8 +1610,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // FUN_1405a3710 wants the way home when the status town is none or not the Ownerships home town (+0x30): with no home town, everywhere.
         if (Homeless(world, squad, board)) return false;
         if (HomePlace(world, board) is not { } town) return true;
+        var at = world.Characters.Previous[self.Slot].Position;
+        if (town.Town.Site >= 0) return HeldStatusTown(data, world, world.Characters.Cold(self.Slot)!, at) == town.Town;
 
-        var p = Flat(world.Characters.Previous[self.Slot].Position);
+        var p = Flat(at);
         return Vector2.DistanceSquared(p, town.Centre) <= town.Radius * town.Radius;
     }
 
@@ -5417,8 +5423,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // Only a home the squad was given is an assignment (FUN_140553210): one its town gave it was noted when it was made, a saved squad's now
         // when its record needs it. A bar squad or roamer has no home in the original, so the building AssignHome picks for it (engine choice)
         // keeps its residents' record (#1567: a Mercenary guild squad's template on Blister Hill's bar refused its beds).
-        if (given && home is not null && template is not null && NeedsNote(world, home.Key, template))
-            world.Fixtures.NoteAssigned(home.Key, template);
+        if (given && home is not null && template is not null)
+        {
+            if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
+            else world.Fixtures.NoteHoused(home.Key, template);
+        }
 
         // The template's initial door state applies to the home it is given (docs/game/locks.md "Doors"); the first squad's wins, a saved building
         // keeps its own.
@@ -5462,11 +5471,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             platoon.SavedTown = null;
         }
 
-        // Likewise the stay a wild platoon left the world with.
-        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { Stay: { } kept } wild)
+        // Likewise the stay a wild or travelling platoon left the world with.
+        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { Stay: { } kept } away)
         {
             (squad.Ai.InTown, squad.Ai.InTownSince) = kept;
-            wild.Stay = null;
+            away.Stay = null;
         }
 
         if (squad.SavedAi is { } saved)

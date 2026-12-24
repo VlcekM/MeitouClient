@@ -406,8 +406,11 @@ are then shaded at the point the march gives, as after their own march, so colou
 Meitou option for weak GPUs, not in the game (`TerrainSimpleShading`; Graphics > Terrain "Simple terrain shading", on at the Potato preset, in either look, and with
 `--low-end`, off otherwise; A/B `terrain-simple`). A blended patch pixel shades only its dominant resident biome (its share stands for every resident
 biome's, so loading ones weigh as in the full blend), and in it the base layer, the strongest of grass, slope and dirt at its own weight, the road and
-the cliff's stronger projection; no normal-map samples. Its own compiled colour and resolve programs (`TERRAIN_SIMPLE`, `TerrainPrograms` keys sets by
-it), so the full blend's programs carry none of it. Map features, the material cache's bake and the rock bake keep the full material. Without sun shadows and probe GI the colour programs are also
+the cliff's stronger projection; no normal-map samples. Engine choice: a grass, slope or dirt layer within 0.25 of the strongest (`SIMPLE_MARGIN`)
+shows too, fading out over that margin, and the cliff's two projections cross over the same way; the strongest alone drew hard-edged pale patches
+wherever two of them were equally strong (**Observed**).
+Its own compiled colour and resolve programs (`TERRAIN_SIMPLE`, `TerrainPrograms` keys sets by it), so the full blend's programs carry none of it.
+Map features, the material cache's bake and the rock bake keep the full material. Without sun shadows and probe GI the colour programs are also
 built lean ([render-objects](render-objects.md#lean-lighting)).
 - **Cost** (**Observed**, 2026-11-23, Iris Xe, 1920x1080 at scale 0.83, `--low-end`): viewer A/B at a test scene's spot, terrain 6.65 -> 5.23 ms
   with the camera 800 units off, 15.1-15.9 -> 8.9-9.8 from the viewer's default distance (two runs). Play bench against master: terrain 13.4 -> 7.4 ms
@@ -430,7 +433,8 @@ Cost and the marks' grid: the colour programs read the two images at every step 
   that (fading at its window's edge), read through a cubic B-spline (four bilinear reads) so no texel shows in the normals. Every mark is stamped into both, with the same shape and noise (sizes scale
   by the texel); the columns and rows a window gains are wiped (the fine image then falls back on the coarse where it recorded nothing); all of it after a jump. A frame with nothing to change records nothing.
 - **Marks** (`GroundTrails`, within that reach, not carried, in bed or caged): every character with a pose leaves marks from its **posed body as capsules**
-  (`CharacterRenderer.ContactCapsules`: one per skinned bone, round the vertices it moves most, from the mesh's bone boxes; boxes under 0.5 units, fingers and toes, are left out).
+  (`CharacterRenderer.ContactCapsules`: one per skinned bone, round the vertices it moves most, from the mesh's bone boxes; boxes under 0.5 units, fingers and toes, are left out;
+  taken in the pose jobs, where the bones are still in the processor's cache, for the next frame's marks).
   A capsule whose underside is within 0.5 units (5 cm) of the terrain under its ends and under 2.5 cm (sink over 0.5 of 1) is cut at that plane. Its speed over the ground, per second
   (frame rate does not matter), against the body's own: over 1.2 times (+3 units/s) it **swings**: nothing; over 0.4 times (+1 unit/s) it **slides**; else it is **planted**.
   A planted part **prints once**, and never again until it has swung, slid or left the ground (a character turning on the spot does not rewrite its prints; a lying body stamps once).

@@ -2554,6 +2554,12 @@ public sealed partial class PopulationSystem : IStateHashed
                     h.Add(m.Position.X);
                     h.Add(m.Position.Z);
                 }
+
+                if (k.Stored.Dead.Count == 0) continue;
+
+                // Only for squads with dead, so worlds without them hash as before (as a stored platoon's).
+                h.Add(0x44656164);
+                h.Add(k.Stored.Dead.Count);
             }
         }
     }

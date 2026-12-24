@@ -141,6 +141,21 @@ public sealed record HubSettings
     public string? RulesFile { get; init; }
 
     /// <summary>
+    /// The server's persistent custom chat channels JSON file (docs/replication.md "Chat"); null keeps channels in memory for the run.
+    /// </summary>
+    public string? ChannelsFile { get; init; }
+
+    /// <summary>
+    /// Whether non-admin players may create and manage their own custom chat channels (<c>--player-chat-channels</c>; default off).
+    /// </summary>
+    public bool PlayerChatChannels { get; init; }
+
+    /// <summary>
+    /// Whether players may opt out of built-in Global chat (<c>--global-chat-opt-out</c>; default off).
+    /// </summary>
+    public bool GlobalChatOptOut { get; init; }
+
+    /// <summary>
     /// How far a Local chat message carries (docs/replication.md "Chat", <c>--chat-local-radius</c>): a player hears it when a living character of
     /// their faction stands within this horizontal distance of the speaker, in world units; by default the camera leash's
     /// (<see cref="KenshiCamera.LeashRadius"/>).

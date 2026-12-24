@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
@@ -777,9 +778,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     const ulong SpreadSalt = 0x5EEDB0C5UL;
 
     /// <summary>
-    /// The squad templates by id, as shops and homes read them (null: no such template).
+    /// The squad templates by id, as homes read them (null: no such template).
     /// </summary>
-    readonly Dictionary<string, SquadTemplate?> _templates = new(StringComparer.Ordinal), _homeTemplates = new(StringComparer.Ordinal);
+    readonly Dictionary<string, SquadTemplate?> _homeTemplates = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The squad templates by id, as shops read them (null: no such template). Concurrent: a send's capture publishes the seats' open trades in
+    /// parallel (<see cref="Replication.ReplicationParts.PrepareSeats"/>).
+    /// </summary>
+    readonly ConcurrentDictionary<string, SquadTemplate?> _templates = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The buildings the player's characters stand in or on at this check (<see cref="MarkShownHomes"/>), kept to spare an allocation.
@@ -1532,7 +1539,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!_refillHomes.TryGetValue(key, out var home)) return world.GameHours >= due;
 
         var boxes = StockBoxes(world, home.Building, out bool all);
-        var template = all ? RefillTemplate(world, home.Building, boxes) : null;
+        var template = all ? RefillTemplate(world, home.Site, home.Building, boxes) : null;
         bool never = all && template is null;
         MarkRefill(world, home.Building, never ? 0 : (float)due);
         if (never) return true;
@@ -1592,7 +1599,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         world.HomeRefill.End(home.Key);
         MarkRefill(world, home, 0);
 
-        if (HomeTemplateOf(world.Fixtures.ResidentsTemplate(home)) is { } template && HoldsStock(template, FactionRecord(first.Owner)))
+        if (GoodsTemplate(world, site, home, first.Owner) is { } template)
         {
             var terms = new Trader(site, first.Owner, template.BuyMult, template.BuysStolen, template.BuysIllegal);
             StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, specials: true);
@@ -1618,19 +1625,28 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// The template a home is filled again from: the one the building carries (<see cref="Locks.FixtureRegistry.ResidentsTemplate"/>) when it
-    /// fills a home (<see cref="HomeTemplateOf"/>, so no trader's shop, which restocks itself) and stocks something for the faction owning its
-    /// stock containers <paramref name="boxes"/>; null for a building with no stock container, a human faction's, a bought or ruined one, and
-    /// one with nothing to stock.
+    /// The template a home is filled again from (<see cref="GoodsTemplate"/>, for the faction owning its stock containers
+    /// <paramref name="boxes"/>); null for a building with no stock container, a human faction's, a bought or ruined one, and one with nothing to
+    /// stock.
     /// </summary>
-    SquadTemplate? RefillTemplate(World world, Meitou.Data.World.TownBuilding home, List<StockBox> boxes)
+    SquadTemplate? RefillTemplate(World world, int site, Meitou.Data.World.TownBuilding home, List<StockBox> boxes)
     {
         if (boxes.Count == 0 || boxes[0].Fixture is not { } first || PlayersFaction(world, first.Owner)) return null;
         if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return null;
 
-        return HomeTemplateOf(world.Fixtures.ResidentsTemplate(home)) is { } template && HoldsStock(template, FactionRecord(first.Owner))
-            ? template
-            : null;
+        return GoodsTemplate(world, site, home, first.Owner);
+    }
+
+    /// <summary>
+    /// The template that stocks <paramref name="home"/>, of town <paramref name="site"/>, for faction <paramref name="owner"/>: the one it was
+    /// housed for (<see cref="Locks.FixtureRegistry.HomeTemplate"/>), else the one it carries, when it fills a home (<see cref="HomeTemplateOf"/>,
+    /// so no trader's shop, which restocks itself) and stocks something; null when neither does.
+    /// </summary>
+    SquadTemplate? GoodsTemplate(World world, int site, Meitou.Data.World.TownBuilding home, int owner)
+    {
+        SquadTemplate? Stocks(string id) => HomeTemplateOf(id) is { } template && HoldsStock(template, FactionRecord(owner)) ? template : null;
+
+        return Stocks(world.Fixtures.HomeTemplate(_data, site, home)) ?? Stocks(world.Fixtures.ResidentsTemplate(home));
     }
 
     /// <summary>

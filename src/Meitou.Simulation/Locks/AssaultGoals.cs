@@ -39,11 +39,6 @@ internal sealed class AssaultGoals(LockSystem locks)
     ];
 
     /// <summary>
-    /// One member's cached target: who looked and the gate door or wall site found.
-    /// </summary>
-    readonly record struct Pick(CharacterId Id, PlanTarget Target);
-
-    /// <summary>
     /// The lock system whose gate regions and bash loops drive the assault.
     /// </summary>
     readonly LockSystem _locks = locks;
@@ -51,7 +46,7 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// <summary>
     /// Cached finder picks by slot (hashed).
     /// </summary>
-    readonly SortedDictionary<int, Pick> _picks = [];
+    readonly SortedDictionary<int, TargetPick> _picks = [];
 
     /// <summary>
     /// Population data resolved on first look.
@@ -93,7 +88,7 @@ internal sealed class AssaultGoals(LockSystem locks)
             foreach (int s in world.SlowTurns(WardenGoals.LookEveryTicks)) LookAt(world, s);
         }
 
-        Prune(table, _picks);
+        GoalPicks.Prune(table, _picks, static p => p.Id);
     }
 
     /// <summary>
@@ -116,7 +111,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         /// Stores or clears <paramref name="slot"/>'s proposed target on the tick thread.
         /// </summary>
         public void Grant(World world, int slot, ref PlanTarget proposal) =>
-            Keep(owner._picks, slot, world.Characters.IdOf(slot), proposal);
+            GoalPicks.Keep(owner._picks, slot, world.Characters.IdOf(slot), proposal);
     }
 
     /// <summary>
@@ -134,30 +129,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         }
 
         var id = table.IdOf(s);
-        Keep(_picks, s, id, PickTarget(world, cold, table.Next[s].Position));
-    }
-
-    /// <summary>
-    /// Stores <paramref name="target"/> for <paramref name="slot"/> or clears it when none.
-    /// </summary>
-    static void Keep(SortedDictionary<int, Pick> picks, int slot, CharacterId id, PlanTarget target)
-    {
-        if (target.IsNone) picks.Remove(slot);
-        else picks[slot] = new Pick(id, target);
-    }
-
-    /// <summary>
-    /// Drops slots whose owner has changed or died.
-    /// </summary>
-    static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
-    {
-        if (picks.Count == 0) return;
-
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
+        GoalPicks.Keep(_picks, s, id, PickTarget(world, cold, table.Next[s].Position));
     }
 
     /// <summary>

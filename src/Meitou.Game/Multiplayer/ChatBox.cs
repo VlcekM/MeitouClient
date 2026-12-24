@@ -73,17 +73,88 @@ sealed class ChatBox(PlayerInterface player)
     public bool Typing { get; private set; }
 
     /// <summary>
-    /// The channel the next message goes to; kept between messages.
+    /// The custom channel roster last sent by the server (empty before the first update).
     /// </summary>
-    public ChatChannel Channel { get; private set; } = ChatChannel.Global;
+    ChatChannelRoster _roster = new(ChatServerFlags.GlobalJoined, []);
 
     /// <summary>
-    /// Which channel the chat window is filtered to (null: All, the default).
+    /// The connection whose remembered opt-outs have already been pushed to the server this session.
     /// </summary>
-    public ChatChannel? ViewChannel { get; private set; }
+    ReplicaConnection? _optOutsSyncedConnection;
 
     /// <summary>
-    /// Entries arrived in the current <see cref="ViewChannel"/> view (used to keep the scrollback steady when new lines arrive).
+    /// Tracks topics currently joined so leaving or losing one prunes its overhead speech bubbles and unread marks.
+    /// </summary>
+    readonly HashSet<ChatTopic> _joinedCustom = [];
+
+    /// <summary>
+    /// Tracks whether Global was joined on the previous frame so opting out prunes Global speech bubbles.
+    /// </summary>
+    bool _globalWasJoined = true;
+
+    /// <summary>
+    /// True once any custom channel has been left, lost, or received while unjoined this session, so <see cref="AllFilter"/> stays null
+    /// (zero-allocation fast path) until filtering is actually needed.
+    /// </summary>
+    bool _sawHiddenCustom;
+
+    /// <summary>
+    /// Channel name requested via <c>/join</c> or <c>/create</c>, switched to once the server confirms membership in the next roster.
+    /// </summary>
+    string? _pendingSelectName;
+
+    /// <summary>
+    /// Reads remembered per-server opted-out channel names from <c>meitou.user.json</c>.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>>? RememberedOptOuts { get; set; }
+
+    /// <summary>
+    /// Saves or clears a remembered per-server channel opt-out in <c>meitou.user.json</c>.
+    /// </summary>
+    public Action<string, string, bool>? SetRememberedOptOut { get; set; }
+
+    /// <summary>
+    /// The active sending topic (built-in or custom channel); kept between messages.
+    /// </summary>
+    public ChatTopic Topic { get; private set; } = ChatTopic.Global;
+
+    /// <summary>
+    /// Which topic the chat window is filtered to (null: All, the default).
+    /// </summary>
+    public ChatTopic? ViewTopic { get; private set; }
+
+    /// <summary>
+    /// Compatibility accessor for the active sending <see cref="ChatChannel"/>.
+    /// </summary>
+    public ChatChannel Channel => Topic.Channel;
+
+    /// <summary>
+    /// Compatibility accessor for the filtered <see cref="ChatChannel"/> (null: All).
+    /// </summary>
+    public ChatChannel? ViewChannel => ViewTopic?.Channel;
+
+    /// <summary>
+    /// Whether the public channels popup list is currently open.
+    /// </summary>
+    public bool ChannelsPopupOpen { get; set; }
+
+    /// <summary>
+    /// Server-side custom channel settings and visible channel list.
+    /// </summary>
+    public ChatChannelRoster Roster => _roster;
+
+    /// <summary>
+    /// Whether the player is currently joined to built-in Global chat.
+    /// </summary>
+    public bool GlobalJoined => _roster.ServerFlags.HasFlag(ChatServerFlags.GlobalJoined);
+
+    /// <summary>
+    /// Whether the server allows players to opt out of Global chat.
+    /// </summary>
+    public bool AllowGlobalOptOut => _roster.ServerFlags.HasFlag(ChatServerFlags.AllowGlobalOptOut);
+
+    /// <summary>
+    /// Entries arrived in the current <see cref="ViewTopic"/> view (used to keep the scrollback steady when new lines arrive).
     /// </summary>
     internal int VisibleReceived { get; private set; }
 
@@ -126,14 +197,28 @@ sealed class ChatBox(PlayerInterface player)
     public int Scroll => _scroll;
 
     /// <summary>
-    /// The lines visible in the current <see cref="ViewChannel"/> view, oldest first.
+    /// The lines visible in the current <see cref="ViewTopic"/> view, oldest first.
     /// </summary>
-    public IReadOnlyList<ChatEntry> VisibleLines => Log.LinesFor(ViewChannel);
+    public IReadOnlyList<ChatEntry> VisibleLines => Log.LinesFor(ViewTopic, AllFilter());
 
     /// <summary>
     /// The lines to draw now, the oldest first: the scrollback while typing, else the newest.
     /// </summary>
-    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll, ViewChannel) : Log.Recent(ViewChannel);
+    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll, ViewTopic, AllFilter()) : Log.Recent(ViewTopic, AllFilter());
+
+    /// <summary>
+    /// Cached filter delegate so <see cref="AllFilter"/> allocates nothing per frame and filters opted-out, kicked, left private, and deleted
+    /// channels without altering Local, Faction, or Coalition history visibility.
+    /// </summary>
+    Func<ChatTopic, bool>? _allViewFilter;
+
+    /// <summary>
+    /// Returns the cached topic visibility predicate for the All view, or null when every topic in the log is visible (zero-allocation fast path).
+    /// </summary>
+    internal Func<ChatTopic, bool>? AllFilter() => GlobalJoined && !_sawHiddenCustom ? null : (_allViewFilter ??= IsTopicVisibleInAll);
+
+    bool IsTopicVisibleInAll(ChatTopic topic) =>
+        topic.IsCustom ? _joinedCustom.Contains(topic) : topic.Channel != ChatChannel.Global || GlobalJoined;
 
     /// <summary>
     /// The server's connection (the host menu's); null when the game plays no server.
@@ -146,21 +231,58 @@ sealed class ChatBox(PlayerInterface player)
     bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
 
     /// <summary>
-    /// Once a frame: drops an unavailable active channel or view back to Global / All, takes the lines the server delivered, ringing a ping among
-    /// them; typing ends when it no longer can (a window opened, the link went). Off a server no tab stays unread.
+    /// Once a frame: updates channel rosters and notices, drops an unavailable active topic back to Global/Local or All, takes delivered lines,
+    /// ringing pings among them; typing ends when it no longer can (a window opened, the link went). Off a server no tab stays unread.
     /// </summary>
     public void Poll()
     {
-        if (!IsChannelAvailable(Channel)) Channel = ChatChannel.Global;
-        if (ViewChannel is { } view && !IsChannelAvailable(view)) SetViewChannel(null);
+        var connection = Connection;
+        if (connection is null)
+        {
+            ResetChannels();
+            Log.Poll(null);
+            Pings.Read((ChatTopic?)null);
+            if (Typing) Close();
+            return;
+        }
+
+        if (_optOutsSyncedConnection is not null && !ReferenceEquals(_optOutsSyncedConnection, connection)) ResetChannels();
+
+        while (connection.TryTakeChannelRoster(out var roster))
+        {
+            if (roster is not null) ApplyRoster(connection, roster);
+        }
 
         int before = Log.Received;
-        Log.Poll(Connection);
-        int arrived = Log.Received - before;
-        Pings.Check(Log.Lines, arrived, ViewChannel, player.InterfaceSounds);
-        if (!OnServer) Pings.Read(null);
+        while (connection.TryTakeChannelNotice(out var notice))
+        {
+            if (notice is not null) ApplyChannelNotice(connection, notice);
+        }
 
-        int arrivedVisible = CountNewMatching(arrived, ViewChannel);
+        if (!IsTopicAvailable(Topic)) Topic = DefaultSendTopic();
+        if (ViewTopic is { } view && !IsTopicAvailable(view)) SetViewTopic(null);
+
+        Log.Poll(connection);
+        int arrived = Log.Received - before;
+        if (arrived > 0)
+        {
+            var lines = Log.Lines;
+            bool needPrune = false;
+            for (int i = Math.Max(0, lines.Count - arrived); i < lines.Count; i++)
+            {
+                var entry = lines[i];
+                if (entry.IsServer || entry.Topic is not { } topic || IsTopicVisibleInAll(topic)) continue;
+
+                if (topic.IsCustom) _sawHiddenCustom = true;
+                needPrune = true;
+            }
+
+            if (needPrune) Log.PruneUnjoined(_allViewFilter ??= IsTopicVisibleInAll);
+        }
+
+        Pings.Check(Log.Lines, arrived, ViewTopic, player.InterfaceSounds, GlobalJoined, AllFilter());
+
+        int arrivedVisible = CountNewMatching(arrived, ViewTopic);
         VisibleReceived += arrivedVisible;
         if (_scrollLimit is { } limit) _scrollLimit = limit + arrivedVisible;
         if (_scroll > 0) ScrollBy(arrivedVisible);
@@ -168,19 +290,245 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="channel"/> is offered to this player now: Global and Local always, Faction only when another human belongs to the
-    /// viewer's faction, and Coalition only while the viewer's faction is in an active coalition.
+    /// Resets cached custom channel state when disconnecting or switching servers.
     /// </summary>
-    public bool IsChannelAvailable(ChatChannel channel)
+    void ResetChannels()
     {
+        _roster = new(ChatServerFlags.GlobalJoined, []);
+        _optOutsSyncedConnection = null;
+        _joinedCustom.Clear();
+        _globalWasJoined = true;
+        _sawHiddenCustom = false;
+        _pendingSelectName = null;
+        Topic = ChatTopic.Global;
+        ViewTopic = null;
+        ChannelsPopupOpen = false;
+    }
+
+    /// <summary>
+    /// Applies a server channel roster update, pruning bubbles for channels no longer joined and syncing remembered opt-outs once per session.
+    /// </summary>
+    void ApplyRoster(ReplicaConnection connection, ChatChannelRoster roster)
+    {
+        _roster = roster;
+        bool globalNow = GlobalJoined;
+        if (_globalWasJoined && !globalNow)
+        {
+            Log.PruneTopic(ChatTopic.Global);
+            Pings.Forget(ChatTopic.Global);
+        }
+
+        _globalWasJoined = globalNow;
+
+        var nowJoined = new HashSet<ChatTopic>();
+        foreach (var ch in roster.Channels)
+        {
+            if (ch.Flags.HasFlag(ChatChannelFlags.Joined)) nowJoined.Add(ChatTopic.Custom(ch.Id));
+        }
+
+        foreach (var old in _joinedCustom)
+        {
+            if (nowJoined.Contains(old)) continue;
+
+            _sawHiddenCustom = true;
+            Log.PruneTopic(old);
+            Pings.Forget(old);
+        }
+
+        _joinedCustom.Clear();
+        _joinedCustom.UnionWith(nowJoined);
+
+        TrySelectPending();
+
+        if (ReferenceEquals(_optOutsSyncedConnection, connection)) return;
+
+        _optOutsSyncedConnection = connection;
+        var optOuts = RememberedOptOuts?.Invoke(connection.Remote);
+        if (optOuts is not { Count: > 0 }) return;
+
+        foreach (string name in optOuts)
+        {
+            if (name.Equals("global", StringComparison.OrdinalIgnoreCase))
+            {
+                if (AllowGlobalOptOut && globalNow) connection.SendChatChannelAction(ChatChannelActionKind.Leave, "Global");
+                continue;
+            }
+
+            var match = roster.Channels.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (match is null || !match.Flags.HasFlag(ChatChannelFlags.Joined) || IsChannelLocked(match)) continue;
+
+            connection.SendChatChannelAction(ChatChannelActionKind.Leave, match.Name);
+        }
+    }
+
+    /// <summary>
+    /// Converts a server channel notice into a localized chat notice and updates remembered opt-outs on confirmed join or leave.
+    /// </summary>
+    void ApplyChannelNotice(ReplicaConnection connection, ChatChannelNotice notice)
+    {
+        if (notice.Kind is ChatChannelNoticeKind.Joined or ChatChannelNoticeKind.Created)
+        {
+            SetRememberedOptOut?.Invoke(connection.Remote, notice.Channel, false);
+            _pendingSelectName = notice.Channel;
+            TrySelectPending();
+        }
+        else if (notice.Kind == ChatChannelNoticeKind.Left)
+        {
+            SetRememberedOptOut?.Invoke(connection.Remote, notice.Channel, true);
+            if (_pendingSelectName?.Equals(notice.Channel, StringComparison.OrdinalIgnoreCase) == true) _pendingSelectName = null;
+        }
+        else if (notice.Kind is ChatChannelNoticeKind.Kicked or ChatChannelNoticeKind.Deleted)
+        {
+            if (_pendingSelectName?.Equals(notice.Channel, StringComparison.OrdinalIgnoreCase) == true) _pendingSelectName = null;
+        }
+
+        Log.Notice(FormatChannelNotice(notice));
+    }
+
+    internal static string FormatChannelNotice(ChatChannelNotice notice) => notice.Kind switch
+    {
+        ChatChannelNoticeKind.Joined => Loc.Tr("Joined channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.Created => Loc.Tr("Created channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.Left => Loc.Tr("Left channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.Deleted => Loc.Tr("Channel [{1}] was deleted.", notice.Channel),
+        ChatChannelNoticeKind.Invited => Loc.Tr("{1} invited you to channel [{2}]. Type /join \"{2}\" to join.", notice.Detail, notice.Channel),
+        ChatChannelNoticeKind.InviteSent => Loc.Tr("Invited {1} to [{2}].", notice.Detail, notice.Channel),
+        ChatChannelNoticeKind.Kicked => Loc.Tr("You were kicked from channel [{1}] by {2}.", notice.Channel, notice.Detail),
+        ChatChannelNoticeKind.KickSent => Loc.Tr("Kicked {1} from [{2}].", notice.Detail, notice.Channel),
+        ChatChannelNoticeKind.Updated => Loc.Tr("Updated settings for channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.NotFound => Loc.Tr("Channel [{1}] does not exist.", notice.Channel),
+        ChatChannelNoticeKind.Exists => Loc.Tr("Channel [{1}] already exists.", notice.Channel),
+        ChatChannelNoticeKind.BadName => Loc.Tr("Invalid channel name: {1}.", notice.Channel),
+        ChatChannelNoticeKind.WrongPassword => Loc.Tr("Wrong password for channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.InviteRequired => Loc.Tr("Channel [{1}] is invite-only.", notice.Channel),
+        ChatChannelNoticeKind.BannedFromChannel => Loc.Tr("You were kicked from [{1}] and need a new invite to rejoin.", notice.Channel),
+        ChatChannelNoticeKind.OptOutForbidden => Loc.Tr("You cannot leave channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.NotAllowed => Loc.Tr("You do not have permission to manage [{1}].", notice.Channel),
+        ChatChannelNoticeKind.PlayerChannelsOff => Loc.Tr("Player-created channels are disabled on this server."),
+        ChatChannelNoticeKind.TooManyChannels => Loc.Tr("Channel limit reached."),
+        ChatChannelNoticeKind.PlayerNotFound => Loc.Tr("Player '{1}' is not online.", notice.Detail),
+        ChatChannelNoticeKind.Protected => Loc.Tr("You cannot kick {1} from [{2}].", notice.Detail, notice.Channel),
+        ChatChannelNoticeKind.NotMember => Loc.Tr("You are not in channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.GlobalOptOutOff => Loc.Tr("Leaving Global chat is disabled on this server."),
+        ChatChannelNoticeKind.Muted => Loc.Tr("You are muted on this server."),
+        ChatChannelNoticeKind.TooFast => Loc.Tr("You are sending messages too fast."),
+        ChatChannelNoticeKind.StorageError => Loc.Tr("The server could not save channel changes."),
+        ChatChannelNoticeKind.AlreadyMember => notice.Detail.Length > 0
+            ? Loc.Tr("{1} is already in channel [{2}].", notice.Detail, notice.Channel)
+            : Loc.Tr("You are already in channel [{1}].", notice.Channel),
+        ChatChannelNoticeKind.PasswordTooLong => Loc.Tr("That channel password is too long."),
+        _ => Loc.Tr("Channel action failed."),
+    };
+
+    /// <summary>
+    /// The fallback sending topic when the current topic is no longer available (Local when opted out of Global).
+    /// </summary>
+    ChatTopic DefaultSendTopic() => GlobalJoined ? ChatTopic.Global : ChatTopic.Local;
+
+    /// <summary>
+    /// Whether <paramref name="channel"/> is offered to this player now.
+    /// </summary>
+    public bool IsChannelAvailable(ChatChannel channel) => IsTopicAvailable(new ChatTopic(channel));
+
+    /// <summary>
+    /// Whether <paramref name="topic"/> is currently joined and available to read or send in.
+    /// </summary>
+    public bool IsTopicAvailable(ChatTopic topic)
+    {
+        if (topic.IsCustom) return _joinedCustom.Contains(topic);
+
         var snapshot = player.Session.CurrentSnapshot;
         int faction = snapshot.Viewer.Faction;
-        return channel switch
+        return topic.Channel switch
         {
+            ChatChannel.Global => GlobalJoined,
             ChatChannel.Faction => faction >= 0 && Ui.SquadPanel.HumanMembersOf(snapshot, faction) > 1,
             ChatChannel.Coalition => faction >= 0 && Ui.DiplomacySection.CoalitionOf(snapshot, faction) is not null,
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// The display label for <paramref name="topic"/> (null: "All").
+    /// </summary>
+    public string TopicLabel(ChatTopic? topic)
+    {
+        if (topic is not { } t) return Loc.Tr("All");
+        if (!t.IsCustom) return ChatLog.ChannelName(t.Channel);
+
+        var channels = _roster.Channels;
+        for (int i = 0; i < channels.Count; i++)
+        {
+            if (channels[i].Id == t.CustomId) return channels[i].Name;
+        }
+
+        return ChatLog.ChannelName(ChatChannel.Custom);
+    }
+
+    /// <summary>
+    /// Selects <see cref="_pendingSelectName"/> if the current roster already shows that channel as joined.
+    /// </summary>
+    void TrySelectPending()
+    {
+        if (_pendingSelectName is not { } wanted) return;
+
+        if (wanted.Equals("global", StringComparison.OrdinalIgnoreCase) && GlobalJoined)
+        {
+            Topic = ChatTopic.Global;
+            _pendingSelectName = null;
+        }
+        else if (_roster.Channels.FirstOrDefault(c => c.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase)
+            && c.Flags.HasFlag(ChatChannelFlags.Joined)) is { } joined)
+        {
+            Topic = ChatTopic.Custom(joined.Id);
+            _pendingSelectName = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether a non-manager is forbidden from leaving <paramref name="ch"/>.
+    /// </summary>
+    internal static bool IsChannelLocked(ChatChannelView ch) =>
+        !ch.Flags.HasFlag(ChatChannelFlags.AllowOptOut) && !ch.Flags.HasFlag(ChatChannelFlags.CanManage);
+
+    /// <summary>
+    /// Formats a custom channel's popup label with its flags and online member count.
+    /// </summary>
+    internal static string PopupLabel(ChatChannelView ch)
+    {
+        var tags = new List<string>(3);
+        if (ch.Flags.HasFlag(ChatChannelFlags.DefaultJoined)) tags.Add(Loc.Tr("default"));
+        if (ch.Flags.HasFlag(ChatChannelFlags.InviteOnly)) tags.Add(Loc.Tr("invite"));
+        if (ch.Flags.HasFlag(ChatChannelFlags.HasPassword)) tags.Add(Loc.Tr("password"));
+        string meta = tags.Count > 0 ? $" ({string.Join(", ", tags)}, {ch.MemberCount})" : $" ({ch.MemberCount})";
+        return ch.Name + meta;
+    }
+
+    /// <summary>
+    /// The ordered list of all currently joined tabs (null for All, built-in channels, then joined custom channels).
+    /// </summary>
+    public List<ChatTopic?> AvailableTabs()
+    {
+        var tabs = new List<ChatTopic?>();
+        FillAvailableTabs(tabs);
+        return tabs;
+    }
+
+    /// <summary>
+    /// Fills <paramref name="tabs"/> with all currently joined tabs (zero allocations when reusing a scratch list).
+    /// </summary>
+    internal void FillAvailableTabs(List<ChatTopic?> tabs)
+    {
+        tabs.Add(null);
+        if (IsTopicAvailable(ChatTopic.Global)) tabs.Add(ChatTopic.Global);
+        tabs.Add(ChatTopic.Local);
+        if (IsTopicAvailable(ChatTopic.Faction)) tabs.Add(ChatTopic.Faction);
+        if (IsTopicAvailable(ChatTopic.Coalition)) tabs.Add(ChatTopic.Coalition);
+        var channels = _roster.Channels;
+        for (int i = 0; i < channels.Count; i++)
+        {
+            if (channels[i].Flags.HasFlag(ChatChannelFlags.Joined)) tabs.Add(ChatTopic.Custom(channels[i].Id));
+        }
     }
 
     /// <summary>
@@ -189,17 +537,33 @@ sealed class ChatBox(PlayerInterface player)
     public bool IsTabVisible(ChatChannel? tab) => tab is null || IsChannelAvailable(tab.Value);
 
     /// <summary>
+    /// Closes the channels popup if open; returns true when it was open.
+    /// </summary>
+    public bool ClosePopup()
+    {
+        if (!ChannelsPopupOpen) return false;
+
+        ChannelsPopupOpen = false;
+        return true;
+    }
+
+    /// <summary>
     /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel;
     /// an unavailable channel falls back to All.
     /// </summary>
-    public void SetViewChannel(ChatChannel? channel)
+    public void SetViewChannel(ChatChannel? channel) => SetViewTopic(channel is { } ch ? new ChatTopic(ch) : null);
+
+    /// <summary>
+    /// Switches the chat window's visible topic (null: All), marking its pings read and selecting it for sending.
+    /// </summary>
+    public void SetViewTopic(ChatTopic? topic)
     {
-        if (channel is { } requested && !IsChannelAvailable(requested)) channel = null;
+        if (topic is { } requested && !IsTopicAvailable(requested)) topic = null;
 
-        ViewChannel = channel;
-        if (channel is { } ch) Channel = ch;
+        ViewTopic = topic;
+        if (topic is { } t) Topic = t;
 
-        Pings.Read(channel);
+        Pings.Read(topic);
 
         _scroll = 0;
         _scrollLimit = null;
@@ -211,18 +575,18 @@ sealed class ChatBox(PlayerInterface player)
     public void ShowPlace(Vector2 place) => player.WorldMap.FocusPlace(new Vector3(place.X, 0f, place.Y));
 
     /// <summary>
-    /// Counts how many of the newest <paramref name="arrived"/> entries in <see cref="Log"/> match <paramref name="channel"/>.
+    /// Counts how many of the newest <paramref name="arrived"/> entries in <see cref="Log"/> match <paramref name="view"/>.
     /// </summary>
-    int CountNewMatching(int arrived, ChatChannel? channel)
+    int CountNewMatching(int arrived, ChatTopic? view)
     {
         if (arrived <= 0) return 0;
-        if (channel is null) return arrived;
 
         var lines = Log.Lines;
         int start = Math.Max(0, lines.Count - arrived);
         int count = 0;
+        var inAll = AllFilter();
         for (int i = start; i < lines.Count; i++)
-            if (ChatLog.MatchesChannel(lines[i], channel)) count++;
+            if (ChatLog.MatchesTopic(lines[i], view, inAll)) count++;
 
         return count;
     }
@@ -328,21 +692,66 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// The next available channel (the one before with <paramref name="backwards"/>), skipping Faction while alone and Coalition outside a coalition.
+    /// Opens the typing line prefilled with <paramref name="prefill"/> (used when joining a password-protected channel from the popup).
+    /// </summary>
+    public void OpenPrefilled(string prefill)
+    {
+        if (!CanType || player.UiEditing) return;
+
+        ChannelsPopupOpen = false;
+        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, false, null);
+        _draft.Clear();
+        _caret = 0;
+        Insert(prefill);
+    }
+
+    /// <summary>
+    /// Requests joining or leaving a channel from the popup list.
+    /// </summary>
+    public void JoinOrLeave(bool isGlobal, ChatChannelView? custom)
+    {
+        if (Connection is not { } conn) return;
+
+        if (isGlobal)
+        {
+            conn.SendChatChannelAction(GlobalJoined ? ChatChannelActionKind.Leave : ChatChannelActionKind.Join, "Global");
+            return;
+        }
+
+        if (custom is null) return;
+        if (custom.Flags.HasFlag(ChatChannelFlags.Joined))
+        {
+            conn.SendChatChannelAction(ChatChannelActionKind.Leave, custom.Name);
+            return;
+        }
+
+        if (!conn.IsAdmin && custom.Flags.HasFlag(ChatChannelFlags.HasPassword) && !custom.Flags.HasFlag(ChatChannelFlags.Invited))
+        {
+            OpenPrefilled($"/join \"{custom.Name}\" ");
+            return;
+        }
+
+        conn.SendChatChannelAction(ChatChannelActionKind.Join, custom.Name);
+    }
+
+    /// <summary>
+    /// The next available topic (the one before with <paramref name="backwards"/>), cycling built-in and joined custom channels.
     /// </summary>
     void Cycle(bool backwards)
     {
-        const int channels = 4;
-        int step = backwards ? channels - 1 : 1;
-        int start = (int)Channel;
-        for (int i = 1; i <= channels; i++)
-        {
-            var next = (ChatChannel)((start + step * i) % channels);
-            if (!IsChannelAvailable(next)) continue;
+        var tabs = AvailableTabs();
+        tabs.RemoveAt(0);
+        if (tabs.Count == 0) return;
 
-            Channel = next;
+        int index = tabs.FindIndex(t => t == Topic);
+        if (index < 0)
+        {
+            Topic = tabs[0]!.Value;
             return;
         }
+
+        int next = backwards ? (index - 1 + tabs.Count) % tabs.Count : (index + 1) % tabs.Count;
+        Topic = tabs[next]!.Value;
     }
 
     /// <summary>
@@ -386,23 +795,27 @@ sealed class ChatBox(PlayerInterface player)
         string text = Draft.Trim();
         Close();
         if (text.Length == 0 || Command(text)) return;
-        if (!IsChannelAvailable(Channel)) Channel = ChatChannel.Global;
+        if (!IsTopicAvailable(Topic)) Topic = DefaultSendTopic();
 
-        if (Connection is not null && HubChat.IsQuickCommand(text, out var asked)) Log.AskedQuick(asked);
-        Connection?.SendChat(Channel, ChatLocation.Fill(text, player.Session.Camera.Current.Target));
+        string filled = ChatLocation.Fill(text, player.Session.Camera.Current.Target);
+        if (Connection is not { } conn) return;
+
+        if (HubChat.IsQuickCommand(text, out var asked)) Log.AskedQuick(asked);
+        if (Topic.IsCustom) conn.SendCustomChat(Topic.CustomId, filled);
+        else conn.SendChat(Topic.Channel, filled);
     }
 
     /// <summary>
-    /// Opens the roster for <c>/players</c>, requests character unstuck for <c>/unstuck</c>, lists the commands for <c>/help</c>, or handles an ignore
-    /// command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is none (it is sent as a message).
+    /// Handles client-side chat commands and custom channel slash commands; false when the text should be sent as a chat line.
     /// </summary>
     bool Command(string text)
     {
         if (!text.StartsWith('/')) return false;
 
         var parts = text.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        string name = parts.Length > 1 ? parts[1] : "";
-        switch (parts[0].ToLowerInvariant())
+        string cmd = parts[0].ToLowerInvariant();
+        string rest = parts.Length > 1 ? parts[1] : "";
+        switch (cmd)
         {
             case "/players":
                 player.Players.Open();
@@ -419,18 +832,186 @@ sealed class ChatBox(PlayerInterface player)
             case "/help":
                 foreach (string line in ChatHelp.Lines(Connection?.IsAdmin == true)) Log.Guide(line);
                 return true;
-            case "/ignore" when name.Length > 0:
-                Log.Ignore(name);
+            case "/ignore" when rest.Length > 0:
+                Log.Ignore(rest);
                 return true;
-            case "/unignore" when name.Length > 0:
-                Log.Unignore(name);
+            case "/unignore" when rest.Length > 0:
+                Log.Unignore(rest);
                 return true;
             case "/ignore" or "/ignored":
                 Log.ListIgnored();
                 return true;
+            case "/channels":
+                HandleChannelsCommand(rest);
+                return true;
+            case "/join" or "/j":
+                SendChannelPair(ChatChannelActionKind.Join, rest, Loc.Tr("Usage: /join name [password]"));
+                return true;
+            case "/leave" or "/part" or "/hide" or "/optout":
+                SendChannelSingle(ChatChannelActionKind.Leave, rest, Loc.Tr("Usage: /leave name"));
+                return true;
+            case "/create" or "/ccreate":
+                HandleCreateCommand(rest);
+                return true;
+            case "/delete" or "/cdelete":
+                SendChannelSingle(ChatChannelActionKind.Delete, rest, Loc.Tr("Usage: /delete name"));
+                return true;
+            case "/invite" or "/cinvite":
+                SendChannelPairRequired(ChatChannelActionKind.Invite, rest, Loc.Tr("Usage: /invite name player"));
+                return true;
+            case "/kick" or "/ckick":
+                SendChannelPairRequired(ChatChannelActionKind.Kick, rest, Loc.Tr("Usage: /kick name player"));
+                return true;
+            case "/password" or "/cpass":
+                SendChannelPair(ChatChannelActionKind.SetPassword, rest, Loc.Tr("Usage: /password name [password]"));
+                return true;
+            case "/channel":
+                HandleChannelSetting(rest);
+                return true;
             default:
                 return false;
         }
+    }
+
+    void HandleChannelsCommand(string rest)
+    {
+        if (rest.Equals("list", StringComparison.OrdinalIgnoreCase))
+        {
+            if (AllowGlobalOptOut || !GlobalJoined)
+                Log.Guide(GlobalJoined ? Loc.Tr("Global (joined)") : Loc.Tr("Global (hidden)"));
+
+            if (_roster.Channels.Count == 0)
+            {
+                Log.Guide(Loc.Tr("No custom channels are available."));
+                return;
+            }
+
+            foreach (var ch in _roster.Channels)
+            {
+                string state = ch.Flags.HasFlag(ChatChannelFlags.Joined) ? Loc.Tr("joined") : Loc.Tr("not joined");
+                Log.Guide(Loc.Tr("[{1}] ({2}, {3} online)", ch.Name, state, ch.MemberCount));
+            }
+
+            return;
+        }
+
+        ChannelsPopupOpen = !ChannelsPopupOpen;
+    }
+
+    void HandleCreateCommand(string rest)
+    {
+        if (Connection is not { } conn) return;
+
+        var args = HubProtocol.SplitArgs(rest);
+        if (args.Count == 0)
+        {
+            Log.Notice(Loc.Tr("Usage: /create name [password]"));
+            return;
+        }
+
+        string name = args[0];
+        string password = "";
+        var flags = ChatChannelFlags.AllowOptOut;
+        for (int i = 1; i < args.Count; i++)
+        {
+            string tok = args[i];
+            if (tok.Equals("--default", StringComparison.OrdinalIgnoreCase)) flags |= ChatChannelFlags.DefaultJoined;
+            else if (tok.Equals("--no-opt-out", StringComparison.OrdinalIgnoreCase)) flags &= ~ChatChannelFlags.AllowOptOut;
+            else if (tok.Equals("--invite-only", StringComparison.OrdinalIgnoreCase)) flags |= ChatChannelFlags.InviteOnly;
+            else if (tok.Equals("--password", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 >= args.Count)
+                {
+                    Log.Notice(Loc.Tr("Usage: /create name [password]"));
+                    return;
+                }
+
+                password = args[++i];
+            }
+            else if (tok.StartsWith("--", StringComparison.Ordinal) || password.Length > 0)
+            {
+                Log.Notice(Loc.Tr("Usage: /create name [password]"));
+                return;
+            }
+            else password = tok;
+        }
+
+        conn.SendChatChannelAction(ChatChannelActionKind.Create, name, password, (byte)flags);
+    }
+
+    void SendChannelSingle(ChatChannelActionKind kind, string rest, string usage)
+    {
+        if (Connection is not { } conn) return;
+
+        var args = HubProtocol.SplitArgs(rest);
+        if (args.Count == 0)
+        {
+            Log.Notice(usage);
+            return;
+        }
+
+        conn.SendChatChannelAction(kind, args[0]);
+    }
+
+    void SendChannelPair(ChatChannelActionKind kind, string rest, string usage)
+    {
+        if (Connection is not { } conn) return;
+
+        var args = HubProtocol.SplitArgs(rest);
+        if (args.Count == 0)
+        {
+            Log.Notice(usage);
+            return;
+        }
+
+        conn.SendChatChannelAction(kind, args[0], args.Count > 1 ? args[1] : "");
+    }
+
+    void SendChannelPairRequired(ChatChannelActionKind kind, string rest, string usage)
+    {
+        if (Connection is not { } conn) return;
+
+        var args = HubProtocol.SplitArgs(rest);
+        if (args.Count < 2)
+        {
+            Log.Notice(usage);
+            return;
+        }
+
+        conn.SendChatChannelAction(kind, args[0], args[1]);
+    }
+
+    void HandleChannelSetting(string rest)
+    {
+        if (Connection is not { } conn) return;
+
+        var args = HubProtocol.SplitArgs(rest);
+        if (args.Count < 3)
+        {
+            Log.Notice(Loc.Tr("Usage: /channel <invite|default|optout> name <on|off>"));
+            return;
+        }
+
+        ChatChannelActionKind? kind = args[0].ToLowerInvariant() switch
+        {
+            "invite" or "invite-only" => ChatChannelActionKind.SetInviteOnly,
+            "default" => ChatChannelActionKind.SetDefaultJoined,
+            "optout" or "opt-out" => ChatChannelActionKind.SetAllowOptOut,
+            _ => null,
+        };
+        bool? value = args[2].ToLowerInvariant() switch
+        {
+            "on" or "true" => true,
+            "off" or "false" => false,
+            _ => null,
+        };
+        if (kind is null || value is null)
+        {
+            Log.Notice(Loc.Tr("Usage: /channel <invite|default|optout> name <on|off>"));
+            return;
+        }
+
+        conn.SendChatChannelAction(kind.Value, args[1], "", value.Value ? (byte)1 : (byte)0);
     }
 
     #endregion

@@ -220,8 +220,15 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
     /// <inheritdoc/>
     public int FramesInFlight => Device.Frames.Count;
 
+    /// <summary>
+    /// The most the sizes chosen from the budget are told on a small integrated heap (4 GB: the least size of each of them), however much system
+    /// memory it shares: the chip is a slow one (an engine choice). The guard watches the whole of it (<see cref="VulkanDevice.VideoMemory"/>).
+    /// </summary>
+    const ulong SharedHeapSizing = 4UL << 30;
+
     /// <inheritdoc/>
-    public ulong VideoMemoryBudget => Device.VideoMemory().Budget;
+    public ulong VideoMemoryBudget =>
+        Device.Allocator.SharesSystemHeap ? Math.Min(Device.VideoMemory().Budget, SharedHeapSizing) : Device.VideoMemory().Budget;
 
     /// <inheritdoc/>
     public void DeferDelete(Action release) => Device.Frames.DeferDelete(release);

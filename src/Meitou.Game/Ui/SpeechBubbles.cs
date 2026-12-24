@@ -145,7 +145,7 @@ sealed class SpeechBubbles(PlayerInterface player)
     {
         if (placed.Entry is not { } entry) return placed.Text.Lines;
 
-        string ink = PlayerInterface.Tag(ChatInk.Tag(entry.Channel));
+        string ink = PlayerInterface.Tag(ChatInk.Tag(entry.Topic));
         List<ChatMention> spans = [.. entry.Mentions];
         var lines = new List<string>();
         int cursor = 0;

@@ -180,7 +180,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             _unloadedMeshes.Add(gpu);
             RemoveBatches(gpu);
         };
-        _streamer = new ObjectStreamer(objects, _meshes);
+        _streamer = new ObjectStreamer(objects, _meshes) { Removed = _loadingBuildings.Removed };
         Doors = new DoorPoses(this);
         Joints = new JointPoses(Rotors);
         Farms = new FarmPlants(_streamer);
@@ -1516,6 +1516,33 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         foreach (var inst in _streamer.Loose.Real)
             if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
                 && !LeftOutOfRays(inst.Placed) && !Arriving(inst)) yield return inst;
+    }
+
+    /// <summary>
+    /// Adds the bounding spheres (xyz centre, w radius) of the static objects that may be drawn within <paramref name="reach"/> of
+    /// <paramref name="at"/>, whatever the view: the zones' objects and stand-ins, the landmarks, the crops and the moved meshes.
+    /// </summary>
+    internal void StandingNear(Vector3 at, float reach, List<Vector4> spheres)
+    {
+        // No object reaches half a zone past its own.
+        foreach (var zone in _streamer.AllZones)
+        {
+            if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, at) > reach + WorldLayout.ZoneSize / 2) continue;
+            AddStanding(zone.Real, at, reach, spheres);
+            AddStanding(zone.Stand, at, reach, spheres);
+        }
+
+        if (_streamer.LandmarkZone is { } landmarks) AddStanding(landmarks.Real, at, reach, spheres);
+        AddStanding(_streamer.Loose.Real, at, reach, spheres);
+    }
+
+    /// <summary>
+    /// Adds the spheres of the resolved <paramref name="instances"/> within <paramref name="reach"/> of <paramref name="at"/>.
+    /// </summary>
+    static void AddStanding(List<ObjectStreamer.Instance> instances, Vector3 at, float reach, List<Vector4> spheres)
+    {
+        foreach (var inst in instances)
+            if (inst.Gpu is not null && Vector3.Distance(inst.Centre, at) - inst.Radius <= reach) spheres.Add(new Vector4(inst.Centre, inst.Radius));
     }
 
     /// <summary>

@@ -78,7 +78,7 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The town whose cages a gathering squad takes prisoners from (<c>PrisonerGathering</c> slot 19, <c>FUN_140290b70</c> / <c>FUN_140295b10</c>):
-    /// the leader's town, else the nearest town of its faction within 3062 (squared 9.375e6); not a slave camp or prison. It has a prisoner when a
+    /// the leader's status town, else the nearest town of its faction within 3062 (squared 9.375e6); not a slave camp or prison. It has a prisoner when a
     /// cage of the town whose owner is not the player's faction and is its own or an ally holds an awake live character, a player character too (the
     /// player test reads the cage's owner only, <b>Verified</b>; the unholy kind: a woman, or one of another race than the leader). -1: none.
     /// </summary>
@@ -88,7 +88,7 @@ public sealed partial class AiSystem
         if (!table.TryResolveNext(squad.Leader, out int ls)) return -1;
 
         var at = table.Next[ls].Position;
-        int site = TownAt(at);
+        int site = HeldStatusTown(data, world, ls).Site;
         if (site < 0 && NearestTownOf(at, squad.Faction) is >= 0 and var near
             && Vector2.DistanceSquared(Flat(at), Flat(data.Sites[near].Position)) <= 9.375e6f)
             site = near;

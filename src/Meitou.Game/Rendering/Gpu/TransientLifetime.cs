@@ -20,7 +20,8 @@ public enum TransientPhase
     OpaqueScene = 1,
 
     /// <summary>
-    /// Character visibility buffer (<c>CharacterVisibility</c>): written and resolved inside character rendering.
+    /// Character visibility buffer (<c>CharacterVisibility</c>): written and resolved inside character rendering, read again for the characters'
+    /// motion in <see cref="PostUpscale"/>.
     /// </summary>
     Characters = 2,
 

@@ -7,9 +7,9 @@ namespace Meitou.Game.Title;
 /// <summary>
 /// Keeps each pair of the title's road fight apart: its world has no fight footwork (the pursuit's band and repulsion), so blows and lunges carry the
 /// two into each other, and facing a target a hair away turned them round every tick. At the end of each tick it pushes an overlapping pair back
-/// apart, each half the way, along its last good axis. Slots 2p and 2p + 1 are pair p (<see cref="TitleBattle"/>).
+/// apart, each half the way, along its last good axis. Each group occupies consecutive slots.
 /// </summary>
-sealed class TitleSpacing(int pairs) : ITickSystem
+sealed class TitleSpacing(int groups, int size) : ITickSystem
 {
     /// <summary>
     /// The gap kept between the two bodies' radii: the fight steering's band never closes below it (<see cref="CombatSteering.Band"/>).
@@ -22,24 +22,30 @@ sealed class TitleSpacing(int pairs) : ITickSystem
     const float Degenerate = 1e-4f;
 
     /// <summary>
-    /// Each pair's last direction from its first fighter to its second (they are spawned along +Z).
+    /// Last direction between each pair within a group, in slot order.
     /// </summary>
-    readonly Vector2[] _axes = Enumerable.Repeat(Vector2.UnitY, pairs).ToArray();
+    readonly Vector2[] _axes = Enumerable.Repeat(Vector2.UnitY, groups * size * (size - 1) / 2).ToArray();
 
     /// <summary>
     /// Pushes every pair that came closer than its radii and <see cref="MinGap"/> back to that distance.
     /// </summary>
     public void SlowWorld(World world)
     {
-        var table = world.Characters;
-        for (int p = 0; p < _axes.Length && 2 * p + 1 < table.HighWater; p++)
-            Separate(world, 2 * p, 2 * p + 1, ref _axes[p]);
+        int pair = 0;
+        int limit = Math.Min(groups * size, world.Characters.HighWater);
+        for (int first = 0; first < limit; first += size)
+        {
+            int end = Math.Min(first + size, limit);
+            for (int a = first; a < end; a++)
+                for (int b = a + 1; b < end; b++)
+                    Separate(world, a, b, size > 2 && a == first, ref _axes[pair++]);
+        }
     }
 
     /// <summary>
     /// Separates the fighters in slots <paramref name="a"/> and <paramref name="b"/>, remembering their axis while it is well defined.
     /// </summary>
-    static void Separate(World world, int a, int b, ref Vector2 axis)
+    static void Separate(World world, int a, int b, bool pursuing, ref Vector2 axis)
     {
         // A pair the title's Beak Thing struck down lies where it fell (TitleAmbush).
         if (Incapacitated(world, a) || Incapacitated(world, b)) return;
@@ -48,6 +54,14 @@ sealed class TitleSpacing(int pairs) : ITickSystem
         var offset = new Vector2(next[b].Position.X - next[a].Position.X, next[b].Position.Z - next[a].Position.Z);
         float distance = offset.Length();
         if (distance * distance > Degenerate) axis = offset / distance;
+
+        // The title has no pursuit system. Close the gap to the hunter at a walk after either fighter lunges out of range.
+        if (pursuing && distance > AshlandsSwarm.Reach)
+        {
+            float step = Math.Min(distance - AshlandsSwarm.Reach, 18 * (float)world.TickSeconds);
+            Shift(world, b, -axis * step);
+            return;
+        }
 
         float min = CombatSteering.Radius(world.Characters.Cold(a)) + CombatSteering.Radius(world.Characters.Cold(b)) + MinGap;
         if (distance >= min) return;

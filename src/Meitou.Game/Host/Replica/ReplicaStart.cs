@@ -250,20 +250,38 @@ static class ReplicaStart
     /// </summary>
     internal static CharacterSnapshot? SeatLeader(WorldSnapshot snapshot)
     {
-        var active = snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad);
-        var squads = active is null ? snapshot.PlayerSquads : snapshot.PlayerSquads.Prepend(active);
-        foreach (var squad in squads)
+        if (ActiveLeader(snapshot) is { } lead) return lead;
+
+        foreach (var squad in snapshot.PlayerSquads)
         {
-            foreach (var id in squad.Members.Prepend(squad.Leader))
-            {
-                if (snapshot.Characters.FirstOrDefault(c => c.Id == id) is { } found) return found;
-            }
+            if (FirstShown(snapshot, squad) is { } found) return found;
         }
 
         int faction = snapshot.Viewer.Faction;
         return faction >= 0
             ? snapshot.Characters.FirstOrDefault(c => c.IsPlayer && c.Faction == faction)
             : snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
+    }
+
+    /// <summary>
+    /// The leader of the seat's active squad in <paramref name="snapshot"/>, else another of its members; null while it shows none of them. In a
+    /// faction several players share, a joining player's own characters come back a moment after the others' are shown, or once the server's rules
+    /// are accepted: <see cref="SeatLeader"/> is then somebody else's.
+    /// </summary>
+    internal static CharacterSnapshot? ActiveLeader(WorldSnapshot snapshot) =>
+        snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad) is { } active ? FirstShown(snapshot, active) : null;
+
+    /// <summary>
+    /// The leader of <paramref name="squad"/> in <paramref name="snapshot"/>, else the first of its members it shows; null when it shows none.
+    /// </summary>
+    static CharacterSnapshot? FirstShown(WorldSnapshot snapshot, SquadView squad)
+    {
+        foreach (var id in squad.Members.Prepend(squad.Leader))
+        {
+            if (snapshot.Characters.FirstOrDefault(c => c.Id == id) is { } found) return found;
+        }
+
+        return null;
     }
 }
 

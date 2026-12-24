@@ -33,6 +33,11 @@ public sealed partial class UiPainter : IDisposable
     internal const string LineType = "Line", LineFrom = "LineFrom", LineTo = "LineTo", LineWidth = "LineWidth";
 
     /// <summary>
+    /// The type of the control that stands for the world map's roads in the painting order: drawn by <see cref="MapRoads"/>, inside its clip.
+    /// </summary>
+    internal const string MapRoadsType = "MapRoads";
+
+    /// <summary>
     /// The type of a control drawn as a vector speaker icon inside its bounds in its background colour, with optional <see cref="SpeakerLevel"/>
     /// (0..1) and <see cref="SpeakerMuted"/> (<c>"true"</c>).
     /// </summary>
@@ -48,6 +53,11 @@ public sealed partial class UiPainter : IDisposable
     /// The overlay everything is drawn with: its device, its batches and its text when no font of the painter's is made.
     /// </summary>
     readonly DebugOverlay _overlay;
+
+    /// <summary>
+    /// Queues the world map's roads on the overlay, for a <see cref="MapRoadsType"/> control.
+    /// </summary>
+    internal Action<DebugOverlay>? MapRoads { get; init; }
 
     /// <summary>
     /// The GPU render target of the underlying overlay, used when <see cref="Ui.Hud.HudComposer"/> paints standalone menus in Meitou mode.
@@ -564,6 +574,14 @@ public sealed partial class UiPainter : IDisposable
             return;
         }
 
+        if (c.Type == MapRoadsType)
+        {
+            _paintVolatile = true;   // the map pans and zooms without the control changing
+            MapRoads?.Invoke(_overlay);
+            _overlay.Flush(width, height, clip, pass);
+            return;
+        }
+
         if (c.Type == SpeakerIconType)
         {
             PaintSpeakerIcon(c, b, clip, width, height, pass);
@@ -976,14 +994,19 @@ public sealed partial class UiPainter : IDisposable
     static float CaptionTop(UiControl c, UiRect textArea, DebugOverlay font, float scale, int lineCount, string align, bool original)
     {
         // An EditBox scrolled by its bar (MyGuiPresentation: TextScroll pixels); the client clips the lines.
-        string? scroll = c.Properties.GetValueOrDefault("TextScroll");
-        float scrolled = float.TryParse(scroll, NumberStyles.Float, CultureInfo.InvariantCulture, out float textScroll) ? textScroll : 0;
+        float scrolled = TextScroll(c) ?? 0;
         float space = Math.Max(0, textArea.Height - font.LineHeight * scale * lineCount);
         return -scrolled + textArea.Y
             + (align.Contains("Bottom", StringComparison.Ordinal) ? space
                 : UiTextLayout.HasAlignWord(align, "Center", "VCenter") ? HalfSpace(space, original)
                 : 0);
     }
+
+    /// <summary>
+    /// How far <paramref name="c"/>'s bar scrolled its text (<c>TextScroll</c>); null without a bar.
+    /// </summary>
+    static float? TextScroll(UiControl c) =>
+        float.TryParse(c.Properties.GetValueOrDefault("TextScroll"), NumberStyles.Float, CultureInfo.InvariantCulture, out float scroll) ? scroll : null;
 
     /// <summary>
     /// Half of <paramref name="space"/>, the room a centred text leaves in its box (or lacks, when taller). MyGUI halves it in whole pixels
@@ -1011,8 +1034,8 @@ public sealed partial class UiPainter : IDisposable
     internal static bool IsTypedCaption(UiControl c) => IsEditCaption(c) && c.Properties.GetValueOrDefault("Static") != "true";
 
     /// <summary>
-    /// A focused edit box's selection and blinking caret, scrolling multi-line text up to keep the caret line in view. Returns the first line's top
-    /// after any scroll.
+    /// A focused edit box's selection and blinking caret, scrolling multi-line text to keep the caret line in view (with a bar, while the box follows
+    /// its caret: <see cref="MyGuiPresentation.FollowCaretProperty"/>). Returns the first line's top after any scroll.
     /// </summary>
     float PaintEditSelection(UiControl c, TextLayout laid, CaptionFrame frame, float y, string align, bool wrap)
     {
@@ -1045,7 +1068,9 @@ public sealed partial class UiPainter : IDisposable
 
         var map = MapLineIndices(laid.Text, laid.Lines);
         var (caretLine, caretCol) = IndexToLineCol(map, caret);
-        y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
+        if (TextScroll(c) is not { } scrolled) y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
+        else if (c.Properties.GetValueOrDefault(MyGuiPresentation.FollowCaretProperty) == "true")
+            y += scrolled - MyGuiPresentation.KeepInView(scrolled, caretLine * lineHeight, lineHeight, textArea.Height);
 
         if (length > 0)
         {

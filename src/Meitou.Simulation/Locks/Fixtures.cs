@@ -784,7 +784,13 @@ public readonly record struct LockDetail(bool Locked, int Level)
 /// <summary>
 /// The selected bed's own panel data; cost uses the same faction rules as sleeping (-1 private, 0 free).
 /// </summary>
-public sealed record BedDetail(string Name, string? Town, int Cost, float HealingBonus);
+public sealed record BedDetail(string Name, string? Town, int Cost, float HealingBonus)
+{
+    /// <summary>
+    /// How many characters lie in it: a repair bed's <c>Workers:</c> and so its <c>Efficiency:</c>.
+    /// </summary>
+    public int Users { get; init; }
+}
 
 /// <summary>
 /// One door for the panel: open (open or opening: where it is heading), effectively locked, whether it wants its lock, its lock's level (0..100),

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Simulation;
+using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Session;
 
 namespace Meitou.Game.Effects;
@@ -82,6 +83,11 @@ sealed class GrassBenders(GameHost host)
     /// </summary>
     readonly Dictionary<GameRecord, float> _raceHalfExtent = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// Picks the characters nearest the camera's target, as many as the field takes.
+    /// </summary>
+    readonly NearestSlots _nearest = new();
+
     #endregion
 
     #region Per-frame gather
@@ -131,12 +137,21 @@ sealed class GrassBenders(GameHost host)
     {
         float alpha = host.Session.SimulationAlpha;
         float cull = FoliageGrassBend.Reach + 45f;
-
-        foreach (var c in host.Session.CurrentSnapshot.Characters)
+        var characters = host.Session.CurrentSnapshot.Characters;
+        _nearest.Begin(FoliageGrassBend.MaxBenders);
+        for (int i = 0; i < characters.Count; i++)
         {
-            if (MathF.Abs(c.Position.X - focus.X) > cull || MathF.Abs(c.Position.Z - focus.Z) > cull) continue;
+            var c = characters[i];
+            var away = new Vector2(c.Position.X - focus.X, c.Position.Z - focus.Z);
+            if (MathF.Abs(away.X) > cull || MathF.Abs(away.Y) > cull || _nearest.Beyond(away.LengthSquared())) continue;
             if (c.Appearance is null || !c.CarriedBy.IsNone || c.InBed || c.Imprisoned) continue;
 
+            _nearest.Add(i, away.LengthSquared());
+        }
+
+        foreach (int i in _nearest.Nearest())
+        {
+            var c = characters[i];
             var shown = host.Characters.PreviousById.TryGetValue(c.Id, out var before)
                 ? Interp.Lerp(before.Position, c.Position, alpha)
                 : c.Position;

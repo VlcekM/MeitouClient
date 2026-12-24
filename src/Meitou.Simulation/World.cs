@@ -83,6 +83,17 @@ public sealed record WorldSettings
     public int ChristmasParts { get; init; }
 
     /// <summary>
+    /// Horizontal Local chat reach published to listeners even when voice chat is disabled.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
+    /// Optional host calendar, read on the input thread so a running session crosses both midnight boundaries.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<int>? ChristmasSchedule { get; init; }
+
+    /// <summary>
     /// The world seed; with the entity and the purpose it keys every random roll.
     /// </summary>
     public ulong Seed { get; init; }
@@ -288,7 +299,6 @@ public sealed partial class World : IDisposable
         PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
-        _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
         _hookHolders =
         [
             CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
@@ -298,7 +308,7 @@ public sealed partial class World : IDisposable
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
             GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
-            CoalitionObservers, WarObservers, Furniture, Shelters,
+            CoalitionObservers, WarObservers, Furniture, Shelters, GoalSources,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -781,8 +791,8 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;
     /// <summary>
-    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead or
-    /// imprisoned for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
+    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead, imprisoned or
+    /// unconscious for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
     /// </summary>
     public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
     /// <summary>
@@ -1223,9 +1233,9 @@ public sealed partial class World : IDisposable
     internal Player.SeatEyes SeatEyes { get; } = new();
 
     /// <summary>
-    /// Whether any system is a goal source (<see cref="IGoalSource"/>).
+    /// The systems that publish their work into the squads' goal list (<see cref="IGoalSource"/>).
     /// </summary>
-    readonly bool _hasGoalSources;
+    internal GoalSources GoalSources { get; } = new();
     /// <summary>
     /// The characters' places and light levels for the sight tests (docs/game/perception.md "Sight"), worked out each tick.
     /// </summary>
@@ -1633,6 +1643,12 @@ public sealed partial class World : IDisposable
     public int StepTicks(int slot) => _steps.Ticks(slot);
 
     /// <summary>
+    /// Whether no time passes for <paramref name="slot"/>: its zone is not loaded (<see cref="CharacterHot.Dormant"/>), or it is a sleeping squad's
+    /// member that gets no turn. A far character between two turns is not: its next step covers the time.
+    /// </summary>
+    internal bool StandsStill(int slot) => Characters.PreviousDormant[slot] != 0 || _steps.StandsStill(slot);
+
+    /// <summary>
     /// Dedicated host input, set between frames under sustained pressure. Player actions, direct interactions and combat keep the base clock.
     /// </summary>
     internal bool ReduceBackgroundWork { get; set; }
@@ -1992,6 +2008,12 @@ public sealed partial class World : IDisposable
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Inputs;
+        if (Settings.ChristmasSchedule?.Invoke() is { } parts && Christmas.Parts != parts)
+        {
+            if ((parts & ChristmasState.Sleigh) == 0) Sleigh.Land(this);
+            Christmas = Christmas with { Parts = parts };
+        }
+
         var due = TakeDue();
         TakeTerrain(due);
         prof?.Lap(TickProfile.Inputs);
@@ -2006,7 +2028,7 @@ public sealed partial class World : IDisposable
             prof?.Lap(TickProfile.Inputs, k);
         }
 
-        if (Christmas.Rider.HasValue) Sleigh.Advance(this);
+        if (Christmas.Rider.HasValue || Christmas.Passengers.Count > 0) Sleigh.Advance(this);
     }
 
     /// <summary>
@@ -2261,7 +2283,7 @@ public sealed partial class World : IDisposable
             TaskStart.CheckStarts(this);
             prof?.Part("task starts");
             Claims.Now = Tick;
-            if (_hasGoalSources)
+            if (GoalSources.Active)
                 SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go
         }
         finally

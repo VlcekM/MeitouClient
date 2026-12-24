@@ -847,10 +847,31 @@ public sealed unsafe class VulkanDevice : IDisposable
     public bool HasMemoryBudget { get; private set; }
 
     /// <summary>
+    /// The memory the renderer has for its resources: this process's usage and budget. The device-local heaps' (<see cref="LocalMemory"/>), and on
+    /// a small integrated heap (<see cref="GpuAllocator.SharesSystemHeap"/>) the part of the system heap the allocator places resources in besides:
+    /// both are the same RAM there.
+    /// </summary>
+    public (ulong Used, ulong Budget) VideoMemory()
+    {
+        var (used, total) = LocalMemory();
+        if (Allocator is not { SharesSystemHeap: true }) return (used, total);
+
+        foreach (var (flags, _, usage, budget) in Heaps())
+        {
+            if ((flags & MemoryHeapFlags.DeviceLocalBit) != 0) continue;
+
+            used += usage;
+            total += GpuAllocator.SharedLimit(budget);
+        }
+
+        return (used, total);
+    }
+
+    /// <summary>
     /// Device-local memory summed over the device-local heaps: this process's usage and the budget the driver allows it (VK_EXT_memory_budget;
     /// the usage includes the driver's own allocations). Without the extension, the allocator's bytes and the heaps' size.
     /// </summary>
-    public (ulong Used, ulong Budget) VideoMemory()
+    public (ulong Used, ulong Budget) LocalMemory()
     {
         var budget = new PhysicalDeviceMemoryBudgetPropertiesEXT { SType = StructureType.PhysicalDeviceMemoryBudgetPropertiesExt };
         var props = new PhysicalDeviceMemoryProperties2
@@ -910,7 +931,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// <c>MEITOU_VRAM_BUDGET_MB</c> makes <see cref="VideoMemory"/> report at most that budget (a card with less memory, for testing the
+    /// <c>MEITOU_VRAM_BUDGET_MB</c> makes <see cref="LocalMemory"/> report at most that budget (a card with less memory, for testing the
     /// memory-pressure guard, <c>VramGuard</c>, and the viewer's watch on a bigger one).
     /// </summary>
     static readonly ulong BudgetOverride =

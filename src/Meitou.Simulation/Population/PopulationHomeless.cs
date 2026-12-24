@@ -16,11 +16,12 @@ namespace Meitou.Simulation.Population;
 /// or with <c>patrol approaches towns</c> sometimes a town of it, aimed 200 outside its gate or wall (<see cref="OutsideTown"/>); near the point it
 /// picks the next. Neighbours are weighted by how crowded they are (<see cref="SectorWeight"/>); the leader walks to the point
 /// (<see cref="Squad.PatrolPoint"/>), its squad following, and the next is drawn once it is within <see cref="PointArrive"/>.</item>
-/// <item><b>Refill</b> (area tick <c>FUN_1408f9240</c>): while the loaded sectors hold fewer squads than the sum of P × <c>homeless spawn amount</c>,
-/// one sector below its own share and with no town in it makes one squad. Engine choice: the loaded sectors are one island.</item>
+/// <item><b>Refill</b> (area tick <c>FUN_1408f9240</c>): while an island of loaded sectors (<see cref="IslandsOfSectors"/>) holds fewer squads than
+/// the sum of its sectors' P × <c>homeless spawn amount</c>, one sector of it below its own share and with no town in it makes one squad.</item>
 /// <item><b>Sectors by place</b>: a squad belongs to the sector it stands in (<see cref="Refile"/>), so one that walks out of the loaded sectors
 /// leaves the world (after a grace and away from the player, <see cref="MayRefile"/>) (kept by its new sector with <see cref="KeepWild"/>, up to that
-/// sector's count) and its old sector is refilled, while the total stays bounded.</item>
+/// sector's count; an occupier, or one a code mod's veto keeps, is kept all the same, past the count too) and its old sector is refilled, while the
+/// total stays bounded.</item>
 /// </list>
 /// </summary>
 public sealed partial class PopulationSystem
@@ -213,9 +214,10 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A homeless squad that walked into another sector is that sector's (the original files a platoon in the sector it stands in,
     /// <c>FUN_1408f6c80</c>): a loaded one takes it as it is; an unloaded one keeps it as its kept squads (the Meitou <see cref="KeepWild"/> switch),
-    /// or, Faithful, it leaves the world as the original's off-screen homeless platoons do.
+    /// or, Faithful, it leaves the world as the original's off-screen homeless platoons do. A squad that would leave is kept all the same when a code
+    /// mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>), as an occupier is.
     /// </summary>
-    void Refile(World world, int id, int from, int to)
+    internal void Refile(World world, int id, int from, int to)
     {
         _wildStates[from].Squads.Remove(id);
         var state = _wildStates[to];
@@ -233,21 +235,22 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Takes homeless squad <paramref name="id"/>, already off sector <paramref name="from"/>'s list, out of the world with its slaves there: kept
     /// by the unloaded (or unloading) sector <paramref name="to"/> while that has room (<see cref="SectorKeepsAnother"/>) or its own master remains
-    /// (<see cref="MasterRemains(World, Squad)"/>), else dropped, and with it the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
+    /// (<see cref="MasterRemains(World, Squad)"/>) or a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>), else dropped, and with it
+    /// the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
     /// </summary>
     void KeepOrDrop(World world, int id, int from, int to)
     {
         var one = new SiteState();
         one.Squads.Add(id);
 
-        // An occupier always, as the original's persistent one.
+        // An occupier always, as the original's persistent one, and one a code mod's veto keeps.
         var squad = world.Squads.Find(id);
         bool kept = squad is not null && (Occupying(squad) || KeepWild && MasterRemains(world, squad));
-        if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)))
+        if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)) && (squad is null || !VetoKeeps(world, squad)))
         {
             Drop(world, one);
-            RefileSlaves(world, id, from, to, keep: false, loaded: false);
-            if (KeepWild) DropKeptSlaves(world, id);
+            var stay = RefileSlaves(world, id, from, to, keep: false, loaded: false);
+            if (KeepWild) DropKeptSlaves(world, id, stay);
             return;
         }
 
@@ -279,6 +282,14 @@ public sealed partial class PopulationSystem
             state.Squads.Remove(id);
             KeepOrDrop(world, id, site, site);
         }
+
+        // Squads that are slaves of one another: no master's turn took them.
+        while (state.Squads.Count > 0)
+        {
+            int id = state.Squads[0];
+            state.Squads.RemoveAt(0);
+            if (world.Squads.Find(id) is not null) KeepOrDrop(world, id, site, site);
+        }
     }
 
     /// <summary>
@@ -286,7 +297,7 @@ public sealed partial class PopulationSystem
     /// where the player goes, and towns that traders stop at, do not pile them up (engine choice: the original keeps none). The one limit of
     /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>) and a save's homeless platoons in it together. Those kept
     /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, and slaves while their master remains, so a
-    /// master and his slaves are one squad whichever of them left first.
+    /// master and his slaves are one squad whichever of them left first. One a code mod's veto keeps past the limit takes a place in it.
     /// </summary>
     bool SectorKeepsAnother(World world, int sector)
     {
@@ -429,9 +440,21 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Drops the slave squads out of the world that only <see cref="KeepWild"/> keeps and whose master is <paramref name="masterId"/>, a homeless
     /// squad its full sector did not keep (<see cref="SectorKeepsAnother"/>): a wild site's kept ones and platoons, as <see cref="RefileSlaves"/>
-    /// drops those filed with it. Its other slaves in the world stay there, as they may be in view, and count as any squad when they leave.
+    /// drops those filed with it, and theirs. A code mod's veto keeps one (<see cref="VetoKeeps(World, StoredSquad)"/>); those of
+    /// <paramref name="stay"/>, kept as they left with him, are not asked for again, and one that has another master who remains stays with that one.
+    /// Its other slaves in the world stay there, as they may be in view, and count as any squad when they leave.
     /// </summary>
-    void DropKeptSlaves(World world, int masterId)
+    void DropKeptSlaves(World world, int masterId, List<int>? stay = null)
+    {
+        var masters = new List<int> { masterId };
+        for (int i = 0; i < masters.Count; i++) DropKeptSlavesOf(world, masters[i], stay, masters);
+    }
+
+    /// <summary>
+    /// <see cref="DropKeptSlaves"/> for the slaves of <paramref name="masterId"/> alone; each squad dropped is added to
+    /// <paramref name="gone"/> (its own slaves are next).
+    /// </summary>
+    void DropKeptSlavesOf(World world, int masterId, List<int>? stay, List<int> gone)
     {
         bool Obeys(CharacterCold? c) => c is { SlaveState: 1 or 2 } && c.SlaveMaster == masterId;
         foreach (int site in _keptWild.Keys.ToArray())
@@ -441,10 +464,12 @@ public sealed partial class PopulationSystem
             {
                 var stored = kept[i].Stored;
                 if (AiSystem.Occupies(_data.Ai, stored.Package) || !stored.Members.Any(m => Obeys(m.Cold))) continue;
+                if (MasterRemains(world, stored) || stay?.Contains(stored.SquadId) == true || VetoKeeps(world, stored)) continue;
 
                 ReleaseUniques(world, stored);
                 NoteCarriedGone(world, stored);
                 kept.RemoveAt(i);
+                if (stored.SquadId >= 0) gone.Add(stored.SquadId);
             }
 
             if (kept.Count == 0) _keptWild.Remove(site);
@@ -455,7 +480,11 @@ public sealed partial class PopulationSystem
             if (p.State != PlatoonState.Unloaded || p.Pinned || p.ModSpawned || !HeldByWildSwitch(p) || OriginalKeeps(p)) continue;
 
             bool obeys = p.Stored?.Members.Any(m => Obeys(m.Cold)) == true || p.Saved?.Members.Any(m => Obeys(m.Cold)) == true;
-            if (obeys && !world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned)) Despawn(world, p);
+            if (!obeys || (p.Saved is { } sp ? MasterRemains(world, p, sp) : MasterRemains(world, p.Stored!, p.Id))) continue;
+            if (world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned)) continue;
+
+            if ((p.Stored?.SquadId ?? p.Saved?.SquadId) is >= 0 and var squad) gone.Add(squad);
+            Despawn(world, p);
         }
     }
 
@@ -476,28 +505,61 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Moves, keeps or drops any slave squads in <paramref name="from"/> whose living slaves obey master <paramref name="masterId"/> alongside it.
+    /// Moves, keeps or drops any slave squads in <paramref name="from"/> whose living slaves obey master <paramref name="masterId"/> alongside it,
+    /// and theirs with them; a slave squad that would be dropped is kept when a code mod's veto keeps it (<see cref="VetoKeeps(World, Squad)"/>),
+    /// else those it has out of the world go too (<see cref="DropKeptSlaves"/>). With <see cref="KeepWild"/> one that has another master who remains
+    /// (<see cref="MasterRemains(World, Squad)"/>) stays filed there when <paramref name="masterId"/> is dropped. Returns the ids of those kept
+    /// (null: none).
     /// </summary>
-    void RefileSlaves(World world, int masterId, int from, int to, bool keep, bool loaded)
+    List<int>? RefileSlaves(World world, int masterId, int from, int to, bool keep, bool loaded)
     {
-        foreach (int sId in _wildStates![from].Squads.ToArray())
+        // Those with another master who remains wait for his turn: one filed here may be kept, and takes them.
+        int[] filed = _wildStates![from].Squads.ToArray();
+        List<int>? stay = null, waiting = null;
+        for (int i = 0; i < filed.Length + (waiting?.Count ?? 0); i++)
         {
+            bool waited = i >= filed.Length;
+            int sId = waited ? waiting![i - filed.Length] : filed[i];
             if (world.Squads.Find(sId) is not { } slaves || !ObeysMaster(world, slaves, masterId)) continue;
 
+            // Gone already with other slaves of his.
+            if (!_wildStates[from].Squads.Contains(sId)) continue;
+
+            if (!keep && !loaded && MasterRemains(world, slaves))
+            {
+                if (!waited) (waiting ??= []).Add(sId);
+                if (!waited || KeepWild) continue;
+            }
+
             _wildStates[from].Squads.Remove(sId);
+
             _outsideSince.Remove(sId);
             if (loaded)
             {
                 _wildStates[to].Squads.Add(sId);
+                RefileSlaves(world, sId, from, to, keep, loaded);
                 continue;
             }
 
             SplitLeaving(world, sId);
             var one = new SiteState();
             one.Squads.Add(sId);
-            if (keep) KeepAlso(world, to, one);
-            else Drop(world, one);
+            bool stays = keep || VetoKeeps(world, slaves);
+            if (stays)
+            {
+                (stay ??= []).Add(sId);
+                KeepAlso(world, to, one);
+            }
+            else
+            {
+                Drop(world, one);
+            }
+
+            if (RefileSlaves(world, sId, from, to, stays, loaded) is { } theirs) (stay ??= []).AddRange(theirs);
+            if (!stays && KeepWild) DropKeptSlaves(world, sId, stay);
         }
+
+        return stay;
     }
 
     /// <summary>
@@ -942,10 +1004,73 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The area tick's homeless branch (<c>FUN_1408f9240</c>): when the loaded sectors' load (an intact squad 1, another 0.5, a persistent one
-    /// nothing; a sector with a town counts at most 2) is below the sum of their shares, one sector is drawn by weight max(0, share + 1 − load),
-    /// halved by its own town, (w + 1) × 2 when nobody stands in it, and 0 when a town stands in it (<see cref="PlayerSide.TownZones"/>) or the
-    /// camera looks at it; one whose intact squads are below its share makes one squad (built on the population thread), else the next draw.
+    /// One island of loaded sectors in a refill (<see cref="RefillSectors"/>).
+    /// </summary>
+    sealed class SectorIsland
+    {
+        /// <summary>
+        /// Its loaded sectors' sites.
+        /// </summary>
+        public readonly List<int> Sectors = [];
+        /// <summary>
+        /// For each of <see cref="Sectors"/>, whether the town nearest it stands in it (<see cref="OwnTown"/>).
+        /// </summary>
+        public readonly List<bool> OwnTowns = [];
+        /// <summary>
+        /// The sum of its sectors' shares, and the load they hold.
+        /// </summary>
+        public float Target, Load;
+        /// <summary>
+        /// A squad of it is still being made, so it waits for the next look (one at a time, as the original's tick).
+        /// </summary>
+        public bool Busy;
+    }
+
+    /// <summary>
+    /// The island each loaded (or loading) sector's zone is in, numbered from 0 in site order: the loaded zones joined by their four sides
+    /// (<c>ZoneManager::_calculateIslands</c>, <c>FUN_140a0a3f0</c>, <b>Verified</b>). Players far apart, or one player's squads, have islands of
+    /// their own.
+    /// </summary>
+    Dictionary<ZoneCoordinate, int> IslandsOfSectors(out int count)
+    {
+        var loaded = new HashSet<ZoneCoordinate>(_active);
+        foreach (int i in _wildLoaded)
+            if (_wildSites![i].Kind == WildKind.Sector) loaded.Add(_wildSites[i].Zone);
+
+        count = 0;
+        var islands = new Dictionary<ZoneCoordinate, int>();
+        var open = new Stack<ZoneCoordinate>();
+        foreach (int i in _wildLoaded)
+        {
+            var site = _wildSites![i];
+            if (site.Kind != WildKind.Sector || !islands.TryAdd(site.Zone, count)) continue;
+
+            open.Push(site.Zone);
+            while (open.TryPop(out var zone))
+            {
+                Join(new ZoneCoordinate(zone.X - 1, zone.Y), count);
+                Join(new ZoneCoordinate(zone.X + 1, zone.Y), count);
+                Join(new ZoneCoordinate(zone.X, zone.Y - 1), count);
+                Join(new ZoneCoordinate(zone.X, zone.Y + 1), count);
+            }
+
+            count++;
+        }
+
+        return islands;
+
+        void Join(ZoneCoordinate zone, int island)
+        {
+            if (loaded.Contains(zone) && islands.TryAdd(zone, island)) open.Push(zone);
+        }
+    }
+
+    /// <summary>
+    /// The area tick's homeless branch (<c>FUN_1408f9240</c>, called for each island): when the load of an island's sectors (an intact squad 1,
+    /// another 0.5, a persistent one nothing; a sector with a town counts at most 2) is below the sum of their shares, one sector is drawn by weight
+    /// max(0, share + 1 − load), halved by its own town, (w + 1) × 2 when nobody stands in it, and 0 when a town stands in it
+    /// (<see cref="PlayerSide.TownZones"/>) or the camera looks at it; one whose intact squads are below its share makes one squad (built on the
+    /// population thread), else the next draw.
     /// </summary>
     void RefillSectors(World world)
     {
@@ -955,12 +1080,12 @@ public sealed partial class PopulationSystem
         // squads stand.
         var standing = new Dictionary<ZoneCoordinate, float>();
         var intactIn = new Dictionary<ZoneCoordinate, int>();
-        var sectors = new List<int>();
-        var ownTown = new List<bool>();
         var side = SideOf(world);
         var towns = side.TownZones;
         HashSet<int>? persistent = null;
-        float target = 0, load = 0;
+        var islandOf = IslandsOfSectors(out int count);
+        var islands = new SectorIsland[count];
+        for (int k = 0; k < count; k++) islands[k] = new SectorIsland();
         var roaming = new Dictionary<ZoneCoordinate, float>();
         AddPlatoonLoad(world, roaming, intactIn);
         foreach (var (zone, held) in roaming) standing[zone] = standing.GetValueOrDefault(zone) + held;
@@ -969,28 +1094,41 @@ public sealed partial class PopulationSystem
             var site = _wildSites![i];
             if (site.Kind != WildKind.Sector) continue;
             var state = _wildStates[i];
-            if (state.Status != SiteStatus.Loaded || state.Pending) return;   // one at a time, as the original's tick
+            var island = islands[islandOf[site.Zone]];
+            if (state.Status != SiteStatus.Loaded || state.Pending) island.Busy = true;
+            if (island.Busy) continue;
 
             // A sector an area patch retired (docs/game/map-patches.md) has no share and is never drawn; its squads count where they stand.
             float held = CountSquads(world, site.Zone, state, standing, intactIn, ref persistent);
             if (site.Retired) continue;
 
-            sectors.Add(i);
-            ownTown.Add(OwnTown(site, side.Towns));
-            target += _settings.PopulationMultiplier * groups[site.Group].HomelessSpawnAmount;
+            island.Sectors.Add(i);
+            island.OwnTowns.Add(OwnTown(site, side.Towns));
+            island.Target += _settings.PopulationMultiplier * groups[site.Group].HomelessSpawnAmount;
             held += roaming.GetValueOrDefault(site.Zone);
 
             // Clamped to [0, 2] where a town is: its own, or the sector flag (FUN_1408f62e0, +0x30).
-            load += ownTown[^1] || towns.Contains(site.Zone) ? Math.Min(held, 2) : held;
+            island.Load += island.OwnTowns[^1] || towns.Contains(site.Zone) ? Math.Min(held, 2) : held;
         }
 
-        if (sectors.Count == 0 || load >= target) return;
+        for (int k = 0; k < count; k++)
+        {
+            var island = islands[k];
+            if (island.Busy || island.Sectors.Count == 0 || island.Load >= island.Target) continue;
 
-        var weights = SectorWeights(groups, sectors, ownTown, standing, intactIn, towns);
+            RefillIsland(world, k, island.Sectors, SectorWeights(groups, island.Sectors, island.OwnTowns, standing, intactIn, towns));
+        }
+    }
 
+    /// <summary>
+    /// Makes one squad in the island numbered <paramref name="island"/> (<see cref="RefillSectors"/>): its <paramref name="sectors"/> are tried in
+    /// the order drawn by <paramref name="weights"/> until one makes it.
+    /// </summary>
+    void RefillIsland(World world, int island, List<int> sectors, float[] weights)
+    {
         // The sectors in draw order: the original draws one by weight, takes it out of the tree and tries the next while it made no squad (a sector
         // with no usable spot), so the order is a weighted draw without replacement, the first draw as before.
-        ulong key = Rng.Mix(SeedSalts.HomelessRefill ^ (ulong)world.Tick);
+        ulong key = Rng.Mix(SeedSalts.HomelessRefill ^ (ulong)world.Tick ^ ((ulong)island << 48));
         var tries = new List<(WildSite Site, long LoadId, WildHold Hold, int Number)>();
         for (ulong n = 0; Pick(weights, Rng.Hash(world.Seed, key, RngPurpose.Spawn, n)) is >= 0 and var picked; n++)
         {

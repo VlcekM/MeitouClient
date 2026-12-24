@@ -84,6 +84,11 @@ public static class ArmourTooltip
     static string Number(float v, string format = "0.##") => v.ToString(format, CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// The decimal places of a <paramref name="printed"/> number (<see cref="Number"/>).
+    /// </summary>
+    static int DecimalsOf(string printed) => printed.IndexOf('.') is >= 0 and var dot ? printed.Length - dot - 1 : 0;
+
+    /// <summary>
     /// A resistance as the original prints it: whole numbers, truncated (<b>Observed</b>: 61.75 % reads 61 %, 73.56 % reads 73 %, 85.5 pts reads 85
     /// pts).
     /// </summary>
@@ -215,7 +220,11 @@ public static class ArmourTooltip
         if (a.FistInjuryMult < 1f)
         {
             float fist = (1f - a.FistInjuryMult) * 100f;
-            skills.Add(new("-Fist protection", Number(fist) + "%", LineKind.Effect, 1) { Amount = fist, AmountSuffix = "%" });
+            string printed = Number(fist);
+            skills.Add(new("-Fist protection", printed + "%", LineKind.Effect, 1)
+            {
+                Amount = fist, AmountDecimals = DecimalsOf(printed), AmountSuffix = "%",
+            });
         }
 
         // Leg pieces (slot 6) zero both melee attack and defence bonuses in the armour loader (FUN_140898e90).

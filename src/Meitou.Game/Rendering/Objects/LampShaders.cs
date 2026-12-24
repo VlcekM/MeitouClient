@@ -4,10 +4,11 @@ namespace Meitou.Game.Rendering.Objects;
 /// The lamps' GLSL (docs/render-lights.md), shared by the world's lighting (<c>kenshiLight</c>) and the probe trace. It needs the declarations
 /// of <c>uLightGrid</c> (x, z of the grid's corner, its cell size, its cells per side: 0 while there are no lamps) and the samplers
 /// <c>uLightCells</c> (RG32F per cell: first entry, count), <c>uLightIndex</c> (R32F entries: lamp numbers, <see cref="WorldLamps.IndexWidth"/>
-/// per row) and <c>uLightData</c> (RGBA32F, a row per lamp: position and radius; radiance and type; spot direction and cos of the outer half
-/// angle; cos of the inner half angle, falloff and room edge count; room heights and tile, source radius and room run, inward footprint planes).
-/// <c>LAMP_DIFFUSE_ONLY</c> leaves the specular out; <c>LAMP_VISIBILITY</c> supplies the trace's shadow query for interior sources; <c>LAMP_SKIN</c>
-/// (the characters) takes the diffuse term from <c>vec3 lampSkinDiffuse(vec3 n, vec3 l)</c>, which the including shader defines.
+/// per row) and <c>uLightData</c> (RGBA32F, a row per lamp: position and radius; radiance and type (1 a spot, else a point: 1 - n for n identical
+/// fires as one); spot direction and cos of the outer half angle; cos of the inner half angle, falloff and room edge count; room heights and tile,
+/// source radius and room run, inward footprint planes). <c>LAMP_DIFFUSE_ONLY</c> leaves the specular out; <c>LAMP_VISIBILITY</c> supplies the
+/// trace's shadow query for interior sources; <c>LAMP_SKIN</c> (the characters) takes the diffuse term from
+/// <c>vec3 lampSkinDiffuse(vec3 n, vec3 l)</c>, which the including shader defines.
 /// </summary>
 static class LampShaders
 {
@@ -253,6 +254,8 @@ static class LampShaders
                 int edges = int(s2.z);
                 vec3 l = toLamp / max(d, 1e-4);
                 vec4 c = texelFetch(uLightData, ivec2(1, lamp), 0);
+                // How many identical fires the lamp stands for (WorldLamps, MergedFires): their light adds up, each as this one's.
+                float fires = max(1.0 - c.w, 1.0);
                 float shape = lampAttenuation(d, p.w);
                 if (c.w > 0.5)
                 {
@@ -275,7 +278,7 @@ static class LampShaders
                 }
                 #endif
                 #ifdef LAMP_RANK
-                LAMP_RANK(lamp, l, d, c.rgb, shape, uint(s2.w));
+                LAMP_RANK(lamp, l, d, c.rgb * fires, shape, uint(s2.w));
                 #endif
                 float nl = dot(n, l);
                 float lampNl = abs(nl);   // the linear response's N.L (deferred.hlsl light_fs: the raw N.L)
@@ -294,7 +297,8 @@ static class LampShaders
                 // response (lampModel.z), so one lamp shows as the game's (KenshiNative's tuned linear look).
                 bool linear = lampModel.y > 0.5;
                 bool tuned = linear && lampModel.z > 0.0;
-                vec3 radiance = (linear ? lightDecode(c.rgb * 3.14159265358979) / 3.14159265358979 : c.rgb) * shape;
+                // The fires' count goes on after the decode: n lamps add as light, not as one of n times the encoded colour.
+                vec3 radiance = (linear ? lightDecode(c.rgb * 3.14159265358979) / 3.14159265358979 : c.rgb) * (shape * fires);
                 if (tuned) radiance *= pow(max(lampNl * shape, 1e-6), lampModel.z - 1.0);
                 float seen = LAMP_VISIBILITY(world, n, toLamp, edges, uint(s2.w));
                 if (seen <= 0.0) continue;

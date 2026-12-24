@@ -30,6 +30,53 @@ public interface IGoalSource
 }
 
 /// <summary>
+/// The world's systems that publish their work (<see cref="IGoalSource"/>).
+/// </summary>
+sealed class GoalSources : IHookHolder
+{
+    /// <summary>
+    /// The registered sources, each disabled for this world once it fails.
+    /// </summary>
+    readonly SerialHooks<IGoalSource> _hooks = new(0x474F414C, "goal source");
+
+    /// <summary>
+    /// Whether any source is asked.
+    /// </summary>
+    internal bool Active => _hooks.Active;
+
+    /// <summary>
+    /// Registers <paramref name="system"/> when it is a source.
+    /// </summary>
+    public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
+
+    /// <summary>
+    /// Adds the disabled sources to the world's state hash: a failed source publishes no more. Working sources add nothing.
+    /// </summary>
+    public void HashFaults(ref StateHasher hash) => _hooks.HashFaults(ref hash);
+
+    /// <summary>
+    /// Asks every enabled source for its work now, in system order. A mod's source that throws is disabled for this world; an engine source's throw
+    /// goes on to the caller. Serial phases only.
+    /// </summary>
+    internal void Publish(World world, SquadGoals goals)
+    {
+        for (int i = 0; i < _hooks.Count; i++)
+        {
+            if (!_hooks.Enabled(i)) continue;
+
+            try
+            {
+                _hooks[i].Publish(world, goals);
+            }
+            catch (Exception e) when (_hooks.IsMod(i))
+            {
+                _hooks.Threw(i, e);
+            }
+        }
+    }
+}
+
+/// <summary>
 /// The squads' goal list: the entries of each squad blackboard's list at +0x238 (worker, sub-target hand). Every finder that skips what a squad mate
 /// already works on asks it (<c>Blackboard::howManyGuysWorkingOnThisSubTarget</c>, <c>FUN_1402690e0</c>: the entries of the asker's squad whose
 /// worker is neither the asker nor the target and whose sub-target is the target; <c>isMySubTarget</c>, <c>FUN_140269190</c>: an entry of that worker
@@ -60,8 +107,7 @@ public sealed class SquadGoals
         // The sources publish about the pairs the book holds from its last refresh and the snapshot is the book's live entries, so the list is
         // sized for them once instead of growing pair by pair (a finder asks for a snapshot per character).
         goals._entries.EnsureCapacity(book.Count);
-        foreach (var system in world.Systems)
-            if (system is IGoalSource source) source.Publish(world, goals);
+        world.GoalSources.Publish(world, goals);
 
         goals._entries.Clear();
         goals._entries.EnsureCapacity(book.Count);

@@ -41,7 +41,7 @@ sealed class GroundItemPicks(PlayerInterface player)
     #region Picking
 
     /// <summary>
-    /// Each ground item shape's bounding sphere in its own space, by the shape (the host keeps one per record): the cheap test before its triangles.
+    /// Each collision shape's bounding sphere in its own space, by the shape (the host keeps one per record): the cheap test before its triangles.
     /// </summary>
     readonly Dictionary<IReadOnlyList<(Vector3[] Vertices, int[] Indices)>, (Vector3 Centre, float Radius)> _shapeSpheres =
         new(ReferenceEqualityComparer.Instance);
@@ -74,7 +74,7 @@ sealed class GroundItemPicks(PlayerInterface player)
         float bestT = limit;
         foreach (var g in player.Session.CurrentSnapshot.GroundItems)
         {
-            bool gift = Rendering.Overlays.ChristmasScene.Wrapped(g, player.Session.CurrentSnapshot);
+            bool gift = Rendering.Overlays.ChristmasScene.Wrapped(g, player.Session);
             var reachKey = (g.Record, g.Fall is not null, gift);
             if (_shapeReach.TryGetValue(reachKey, out float reach) && !WorldPicking.RayPassesXz(ray, g.Position, reach, limit)) continue;
             if (GroundItemHidden?.Invoke(g.Id) == true) continue;
@@ -136,7 +136,7 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// <summary>
     /// How far the shape reaches from its own origin, however it is turned: its bounding sphere's centre distance plus radius.
     /// </summary>
-    float ShapeReach(IReadOnlyList<(Vector3[] Vertices, int[] Indices)> mesh)
+    internal float ShapeReach(IReadOnlyList<(Vector3[] Vertices, int[] Indices)> mesh)
     {
         var sphere = ShapeSphere(mesh);
         return sphere.Centre.Length() + sphere.Radius;

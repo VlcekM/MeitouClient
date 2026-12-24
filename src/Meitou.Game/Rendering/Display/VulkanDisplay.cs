@@ -248,7 +248,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
 
     /// <summary>
     /// Every Vulkan device with its kind and why one was skipped, why the GPU asked for is not in use, and a warning when the device in use is a
-    /// software renderer (docs/renderer-native.md "Which GPU"), in log.txt.
+    /// software renderer (docs/renderer-native.md "Which GPU"), and the memory a small integrated GPU shares with the system, in log.txt.
     /// </summary>
     void ReportGpus()
     {
@@ -258,6 +258,12 @@ public sealed unsafe class VulkanDisplay : IDisposable
         }
 
         if (Device.GpuProblem is { } problem) Console.WriteLine($"gpu       the GPU asked for is not in use: {problem}");
+        if (Device.Allocator.SharesSystemHeap)
+        {
+            ulong own = Device.LocalMemory().Budget, all = Device.VideoMemory().Budget;
+            Console.WriteLine($"gpu       {own >> 20} MB of video memory of its own: up to {(all - own) >> 20} MB of system memory is used with it");
+        }
+
         if (Device.IsSoftware) Console.WriteLine($"warning   {SoftwareRendererLog}");
         SoftwareRendererNotice.Report(Device);
     }

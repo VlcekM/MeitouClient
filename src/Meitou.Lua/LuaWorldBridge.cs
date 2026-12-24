@@ -149,7 +149,13 @@ public sealed record LuaCameraSnap(
     double Yaw,
     double Pitch,
     double FovY,
-    double Aspect = 16.0 / 9.0);
+    double Aspect = 16.0 / 9.0)
+{
+    /// <summary>
+    /// How far the view is turned about its forward direction, in radians (0: level), as a camera modifier rolls it.
+    /// </summary>
+    public double Roll { get; init; }
+}
 
 /// <summary>
 /// Narrow read-only game event forwarded to Lua handlers.
@@ -361,6 +367,11 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     volatile LuaCameraSnap? _camera;
 
     /// <summary>
+    /// The camera of the last frame drawn (<see cref="SetCamera"/>).
+    /// </summary>
+    volatile LuaCameraSnap? _frameCamera;
+
+    /// <summary>
     /// The viewport size in pixels the renderer last reported.
     /// </summary>
     (int Width, int Height) _viewSize = (1920, 1080);
@@ -438,7 +449,13 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     /// Updates the live camera snapshot from the renderer/UI host so <c>worldToScreen</c> and <c>getCamera</c>
     /// track the active frame camera even when <see cref="World.View"/> is not populated.
     /// </summary>
-    public void SetCamera(LuaCameraSnap camera) => _camera = camera;
+    public void SetCamera(LuaCameraSnap camera) => _camera = _frameCamera = camera;
+
+    /// <summary>
+    /// The world's camera with the roll and the lens of the last frame's while that is rolled: the world is told only a wider, level cone then.
+    /// </summary>
+    LuaCameraSnap Rolled(LuaCameraSnap camera) =>
+        _frameCamera is { Roll: not 0 } frame ? camera with { Roll = frame.Roll, FovY = frame.FovY * Math.PI / 180, Aspect = frame.Aspect } : camera;
 
     /// <summary>
     /// Sets the query <see cref="IsKeyDown"/> answers with: the game host's read-only key state, already false while the player types.
@@ -548,7 +565,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
         _cats = world.Player.Exists ? world.Player.Money : null;
 
         _scan = _scanner.CaptureScan(world);
-        if (LuaWorldScanner.CaptureCamera(world) is { } camera) _camera = camera;
+        if (LuaWorldScanner.CaptureCamera(world) is { } camera) _camera = Rolled(camera);
     }
 
     /// <summary>

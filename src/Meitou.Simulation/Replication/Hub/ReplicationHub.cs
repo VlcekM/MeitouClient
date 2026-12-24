@@ -61,6 +61,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubChat _chat;
 
     /// <summary>
+    /// Custom chat channels and Global chat opt-out.
+    /// </summary>
+    readonly HubChatChannels _chatChannels;
+
+    /// <summary>
     /// The proximity voice relay.
     /// </summary>
     readonly HubVoice _voice;
@@ -114,9 +119,13 @@ public sealed class ReplicationHub : IDisposable
         _host = new HubHost(_settings, _replies, allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
         _chat = new HubChat(_settings, _moderation);
+        _chatChannels = new HubChatChannels(_settings, _moderation);
+        _chat.Channels = _chatChannels;
+        admins.ChatChannels = _chatChannels;
         _voice = new HubVoice(_settings, _moderation, _chat);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, rules, _chat, _voice);
-        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, rules, _chat,
+            _chatChannels, _voice);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation, rules, _chatChannels);
         int threads = Math.Max(1, Math.Max(_settings.EncodeThreads, _settings.FanOutThreads));
         _sendThreads = new ThreadScheduler("meitou-send", threads, Platform.LinuxAffinity.PinCurrentToSend);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats, _sendThreads), _sendThreads, _settings);
@@ -169,6 +178,7 @@ public sealed class ReplicationHub : IDisposable
         _clients.Clear();
         _replies.Dispose();
         _chat.Dispose();
+        _chatChannels.Dispose();
         _voice.Dispose();
     }
 
@@ -256,6 +266,11 @@ public sealed class ReplicationHub : IDisposable
     /// listing), on the tick thread. False while no host is seated to read it.
     /// </summary>
     public bool TellHost(string text) => _chat.TellHost(_clients, text);
+
+    /// <summary>
+    /// Runs an operator RCON <c>channels</c> command against this hub's custom chat channels on the tick thread.
+    /// </summary>
+    public string ChatChannelsRcon(string args) => _chatChannels.ExecuteRcon(_clients, args);
 
     /// <summary>
     /// The players' list the host and the admins are shown (empty before the first frame).

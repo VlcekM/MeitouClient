@@ -1,4 +1,3 @@
-using Meitou.Data.Textures;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
@@ -107,19 +106,8 @@ static class ClansGuideSlides
     {
         if (textures is null) return;
 
-        var assembly = typeof(ClansGuideSlides).Assembly;
-        for (int i = 0; i < SlideAssets.Length; i++)
-        {
-            var (_, resource, key) = SlideAssets[i];
-            if (textures.HasTexture(key)) continue;
-
-            using var stream = assembly.GetManifestResourceStream(resource);
-            if (stream is null) continue;
-
-            using var bytes = new MemoryStream();
-            stream.CopyTo(bytes);
-            textures.SetImage(key, TextureLoader.LoadImage(bytes.ToArray()), srgb: false);
-        }
+        foreach (var (_, resource, key) in SlideAssets)
+            textures.EnsureEmbeddedImage(key, resource, srgb: false);
     }
 
     /// <summary>

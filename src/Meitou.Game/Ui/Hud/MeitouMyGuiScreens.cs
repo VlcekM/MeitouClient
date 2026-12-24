@@ -559,7 +559,7 @@ internal sealed class MeitouMyGuiScreens
             float step = lineH + 1f;
             bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
             int[][]? map = focused && lines.Count > 0 ? UiPainter.MapLineIndices(plain, lines) : null;
-            float drawY = c.Bounds.Y + padY - WrappedEditScroll(c, plain, map, innerH, step);
+            float drawY = c.Bounds.Y + padY - WrappedEditScroll(c, plain, map, lines.Count, innerH, step);
             var wrappedOrigin = new Vector2(c.Bounds.X + padX, drawY);
 
             canvas.Renderer.PushClip(c.Bounds);
@@ -596,18 +596,26 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Vertical scroll for a wrapped edit box: explicit <c>TextScroll</c> when given, else enough to keep the caret line in view when focused.
+    /// Vertical scroll for a wrapped edit box of <paramref name="lineCount"/> lines: its bar's position (<c>TextScroll</c> of <c>TextScrollMax</c>, by
+    /// its share of this text's own range, whose line step differs from the measured one) moved to the caret line while the box follows it
+    /// (<see cref="MyGuiPresentation.FollowCaretProperty"/>); without a bar enough to keep the caret line in view when focused.
     /// </summary>
-    static float WrappedEditScroll(UiControl c, string plain, int[][]? map, float innerH, float step)
+    static float WrappedEditScroll(UiControl c, string plain, int[][]? map, int lineCount, float innerH, float step)
     {
-        if (TryReadTextScroll(c, out float scroll)) return scroll;
-        if (map is null) return 0f;
+        bool barred = TryReadTextScroll(c, out float scroll);
+        if (barred && float.TryParse(c.Properties.GetValueOrDefault("TextScrollMax"), NumberStyles.Float, CultureInfo.InvariantCulture, out float max)
+            && max > 0f)
+        {
+            scroll = scroll / max * MathF.Max(0f, lineCount * step - innerH);
+        }
+
+        if (map is null || barred && c.Properties.GetValueOrDefault(MyGuiPresentation.FollowCaretProperty) != "true") return scroll;
 
         int caret = int.TryParse(c.Properties.GetValueOrDefault("CaretIndex"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v)
             ? Math.Clamp(v, 0, plain.Length)
             : plain.Length;
         var (caretLine, _) = UiPainter.IndexToLineCol(map, caret);
-        return MathF.Max(0f, (caretLine + 1) * step - innerH);
+        return MyGuiPresentation.KeepInView(scroll, caretLine * step, step, innerH);
     }
 
     /// <summary>

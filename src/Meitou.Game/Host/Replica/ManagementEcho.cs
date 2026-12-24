@@ -283,7 +283,7 @@ sealed class ManagementEcho
             changed = true;
         }
 
-        changed |= SettleMap(_characters, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
+        changed |= EchoMap.Settle(_characters, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
 
         if (_factionName is { } fn && SeatEcho.Applied(fn.Ping, fn.SentAt, fastTick, pings, timeoutSeconds))
         {
@@ -291,8 +291,8 @@ sealed class ManagementEcho
             changed = true;
         }
 
-        changed |= SettleMap(_buildings, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
-        changed |= SettleMap(_outposts, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
+        changed |= EchoMap.Settle(_buildings, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
+        changed |= EchoMap.Settle(_outposts, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
 
         if (_mapPins is { } pins && SeatEcho.Applied(pins.Ping, pins.SentAt, fastTick, pings, timeoutSeconds))
         {
@@ -316,28 +316,6 @@ sealed class ManagementEcho
         _mapPins = null;
         _nextTempSquadId = FirstSyntheticId;
         _nextTempPinId = FirstSyntheticId;
-    }
-
-    /// <summary>
-    /// Removes entries from <paramref name="map"/> matching <paramref name="settled"/>.
-    /// </summary>
-    static bool SettleMap<TKey, TVal>(Dictionary<TKey, TVal> map, Func<TVal, bool> settled) where TKey : notnull
-    {
-        if (map.Count == 0) return false;
-
-        List<TKey>? done = null;
-        foreach (var (key, val) in map)
-        {
-            if (!settled(val)) continue;
-
-            done ??= [];
-            done.Add(key);
-        }
-
-        if (done is null) return false;
-
-        foreach (var key in done) map.Remove(key);
-        return true;
     }
 
     #endregion

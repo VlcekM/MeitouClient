@@ -10222,6 +10222,21 @@ msgstr "Desvincular"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Desvincula el cofre de su cama antes de fijarle su propio alquiler."
 
+msgid "Dynamic hair fitting"
+msgstr "Ajuste dinámico del cabello"
+
+msgid "Vanilla Hair Culling"
+msgstr "Ocultación original del cabello"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Ajuste dinámico del cabello"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "el juego oculta toda la malla del cabello de un personaje bajo casi cualquier sombrero; Meitou ajusta el cabello dentro de sombreros abiertos, coronas y capuchas con un campo de distancia 3D en caché mientras mantiene oculto el de los cascos cerrados (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Ajusta el cabello de forma procedural bajo sombreros abiertos, coronas y capuchas en lugar de ocultarlo por completo; los cascos cerrados siguen ocultándolo."
+
 msgid "[online]"
 msgstr "[en línea]"
 
@@ -10320,6 +10335,9 @@ msgstr "La guerra empieza cuando también la declares."
 
 msgid "Age"
 msgstr "Edad"
+
+msgid "This player is an admin of this server"
+msgstr "Este jugador es administrador de este servidor"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "Este jugador lleva un arma Meitou"
@@ -11155,8 +11173,8 @@ msgstr "Número máximo de combatientes que pueden atacar cuerpo a cuerpo a un j
 msgid "Boss respawn"
 msgstr "Reaparición de jefes"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Un personaje único que lleva muerto o preso estas horas de juego vuelve a crearse (0: nunca)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Un personaje único que lleva muerto, preso o inconsciente estas horas de juego vuelve a crearse (0: nunca)."
 
 msgid "Boss pursuit radius"
 msgstr "Radio de persecución de los jefes"
@@ -11942,3 +11960,297 @@ msgstr "¿Abandonar la partida en curso para unirte a {1}? Tus personajes están
 
 msgid "Leave the game in play to join {1}?"
 msgstr "¿Abandonar la partida en curso para unirte a {1}?"
+
+msgid "Land"
+msgstr "Aterrizar"
+
+msgid "Ho ho ho!"
+msgstr "¡Jo, jo, jo!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "Extras"
+
+msgid "Disable Christmas"
+msgstr "Desactivar la Navidad"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Oculta los efectos navideños del 23 al 31 de diciembre."
+
+msgid "Christmas"
+msgstr "Navidad"
+
+msgid "Spawn sleigh"
+msgstr "Invocar trineo"
+
+msgid "Despawn sleigh"
+msgstr "Retirar trineo"
+
+msgid "Select a conscious player character first."
+msgstr "Selecciona primero un personaje consciente del jugador."
+
+msgid "Belly"
+msgstr "Barriga"
+
+msgid "Hat"
+msgstr "Gorro"
+
+msgid "Beard"
+msgstr "Barba"
+
+msgid "EXTRAS"
+msgstr "EXTRAS"
+
+msgid "Santa gi"
+msgstr "Gi de Papá Noel"
+
+msgid "Santa trousers"
+msgstr "Pantalón de Noel"
+
+msgid "Snow everywhere"
+msgstr "Nieve en todo el mapa"
+
+msgid "Overcast skies"
+msgstr "Cielo cubierto"
+
+msgid "Christmas tree"
+msgstr "Árbol de Navidad"
+
+msgid "Snowman"
+msgstr "Muñeco de nieve"
+
+msgid "Christmas lights"
+msgstr "Luces de Navidad"
+
+msgid "Ashlands Christmas menu"
+msgstr "Menú navideño en las Tierras de Ceniza"
+
+msgid "Menu and HUD lights"
+msgstr "Luces del menú y del HUD"
+
+msgid "Wrap dropped items"
+msgstr "Envolver objetos del suelo"
+
+msgid "Santa hats"
+msgstr "Gorros de Papá Noel"
+
+msgid "White beards"
+msgstr "Barbas blancas"
+
+msgid "Santa's sleigh"
+msgstr "Trineo de Papá Noel"
+
+msgid "Sleigh trails"
+msgstr "Estelas del trineo"
+
+msgid "Sleigh bells"
+msgstr "Cascabeles del trineo"
+
+msgid "Garru team"
+msgstr "Tiro de garrus"
+
+msgid "Embark"
+msgstr "Subir"
+
+msgid "Disembark"
+msgstr "Bajar"
+
+msgid "Load passenger"
+msgstr "Subir al pasajero"
+
+msgid "Unload passenger"
+msgstr "Bajar al pasajero"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "Puedes desactivar los efectos navideños en Ajustes > Extras."
+
+msgid "Enable snow + overcast"
+msgstr "Activar nieve y cielo cubierto"
+
+msgid "Disable all"
+msgstr "Desactivar todo"
+
+msgid "Joined channel [{1}]."
+msgstr "Te uniste al canal [{1}]."
+
+msgid "Created channel [{1}]."
+msgstr "Canal [{1}] creado."
+
+msgid "Left channel [{1}]."
+msgstr "Saliste del canal [{1}]."
+
+msgid "Channel [{1}] was deleted."
+msgstr "El canal [{1}] fue eliminado."
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} te invitó al canal [{2}]. Escribe /join \"{2}\" para unirte."
+
+msgid "Invited {1} to [{2}]."
+msgstr "Se invitó a {1} a [{2}]."
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "{2} te expulsó del canal [{1}]."
+
+msgid "Kicked {1} from [{2}]."
+msgstr "Se expulsó a {1} de [{2}]."
+
+msgid "Updated settings for channel [{1}]."
+msgstr "Configuración del canal [{1}] actualizada."
+
+msgid "Channel [{1}] does not exist."
+msgstr "El canal [{1}] no existe."
+
+msgid "Channel [{1}] already exists."
+msgstr "El canal [{1}] ya existe."
+
+msgid "Invalid channel name: {1}."
+msgstr "Nombre de canal inválido: {1}."
+
+msgid "Wrong password for channel [{1}]."
+msgstr "Contraseña incorrecta para el canal [{1}]."
+
+msgid "Channel [{1}] is invite-only."
+msgstr "El canal [{1}] es solo por invitación."
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "Fuiste expulsado de [{1}] y necesitas una nueva invitación para volver."
+
+msgid "You cannot leave channel [{1}]."
+msgstr "No puedes salir del canal [{1}]."
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "No tienes permiso para administrar [{1}]."
+
+msgid "Player-created channels are disabled on this server."
+msgstr "Los canales creados por jugadores están desactivados en este servidor."
+
+msgid "Channel limit reached."
+msgstr "Se alcanzó el límite de canales."
+
+msgid "Player '{1}' is not online."
+msgstr "El jugador '{1}' no está en línea."
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "No puedes expulsar a {1} de [{2}]."
+
+msgid "You are not in channel [{1}]."
+msgstr "No estás en el canal [{1}]."
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "Salir del chat global está desactivado en este servidor."
+
+msgid "The server could not save channel changes."
+msgstr "El servidor no pudo guardar los cambios del canal."
+
+msgid "You are already in channel [{1}]."
+msgstr "Ya estás en el canal [{1}]."
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} ya está en el canal [{2}]."
+
+msgid "That channel password is too long."
+msgstr "Esa contraseña de canal es demasiado larga."
+
+msgid "Channel action failed."
+msgstr "La acción del canal falló."
+
+msgid "default"
+msgstr "predeterminado"
+
+msgid "invite"
+msgstr "invitación"
+
+msgid "password"
+msgstr "contraseña"
+
+msgid "Usage: /join name [password]"
+msgstr "Uso: /join nombre [contraseña]"
+
+msgid "Usage: /leave name"
+msgstr "Uso: /leave nombre"
+
+msgid "Usage: /delete name"
+msgstr "Uso: /delete nombre"
+
+msgid "Usage: /invite name player"
+msgstr "Uso: /invite nombre jugador"
+
+msgid "Usage: /kick name player"
+msgstr "Uso: /kick nombre jugador"
+
+msgid "Usage: /password name [password]"
+msgstr "Uso: /password nombre [contraseña]"
+
+msgid "Global (joined)"
+msgstr "Global (unido)"
+
+msgid "Global (hidden)"
+msgstr "Global (oculto)"
+
+msgid "No custom channels are available."
+msgstr "No hay canales personalizados disponibles."
+
+msgid "joined"
+msgstr "unido"
+
+msgid "not joined"
+msgstr "no unido"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}, {3} en línea)"
+
+msgid "Usage: /create name [password]"
+msgstr "Uso: /create nombre [contraseña]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "Uso: /channel <invite|default|optout> nombre <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels abre la lista de canales; /channels list muestra los canales en el chat."
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join nombre [contraseña] se une a (o crea) un canal; /leave nombre sale u oculta uno."
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create nombre [contraseña] crea un canal personalizado; /delete nombre elimina uno que administras."
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite nombre jugador y /kick nombre jugador gestionan los miembros del canal."
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password nombre [contraseña] establece o borra la contraseña del canal."
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite nombre on|off cambia el modo solo por invitación."
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default nombre on|off y /channel optout nombre on|off configuran canales de administrador."
+
+msgid "You are not in that channel."
+msgstr "No estás en ese canal."
+
+msgid "Channels"
+msgstr "Canales"
+
+msgid "Prev"
+msgstr "Ant."
+
+msgid "Required"
+msgstr "Oblig."
+
+msgid "Player-created chat channels"
+msgstr "Canales de chat de jugadores"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "Permite a los jugadores no administradores crear, invitar, expulsar, proteger con contraseña y eliminar sus propios canales."
+
+msgid "Allow leaving Global chat"
+msgstr "Permitir salir del chat global"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "Permite a los jugadores salir del chat global; los anuncios del servidor siguen llegando a todos."

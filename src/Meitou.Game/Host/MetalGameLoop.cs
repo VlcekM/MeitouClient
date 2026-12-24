@@ -1463,7 +1463,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.ScreenAction += e =>
         {
             var rest = host.Input.TakeScreenAction(e);
-            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.Visible = true;
+            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.OpenFromMenu(e.Widget);
             else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
         };
 
@@ -1815,6 +1815,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(SwitchToggle("chars2"));
             toggles.Add(SwitchToggle("ik"));
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
+            toggles.Add(SwitchToggle("hairfit"));
         }
         toggles.Add(SwitchToggle("trails"));
         toggles.Add(SwitchToggle("normalframe"));

@@ -386,7 +386,8 @@ public sealed class GameDatabase
     #region Merging
 
     /// <summary>
-    /// Copies every value and reference of <paramref name="from"/> onto <paramref name="to"/>, replacing values of the same key and kind.
+    /// Copies every value, reference and instance of <paramref name="from"/> onto <paramref name="to"/>, replacing values of the same key and kind
+    /// and instances of the same id. A building's instances are its nodes, lights and effects: a copy without them takes no turret (#3380).
     /// </summary>
     internal static void CopyFields(GameRecord from, GameRecord to)
     {
@@ -399,11 +400,22 @@ public sealed class GameDatabase
         if (from.FilenameTableOrNull is { Count: > 0 } filenames) CopyTable(filenames, to.FilenameTable);
         foreach (var list in from.ReferenceLists)
             foreach (var r in from.GetReferences(list)) to.ReferenceList(list)[r.TargetStringId] = r.Values;
+        foreach (var instance in from.Instances.Values) to.MutableInstances[instance.Id] = Copy(instance);
     }
 
     /// <summary>
-    /// Copies the values of <paramref name="from"/> whose key and kind <paramref name="to"/> lacks, and each reference list <paramref name="to"/> has
-    /// no entry in, keeping everything <paramref name="to"/> has.
+    /// An instance of its own with the values of <paramref name="from"/>.
+    /// </summary>
+    static GameInstance Copy(GameInstance from)
+    {
+        var copy = new GameInstance(from.Id) { Target = from.Target, Position = from.Position, Rotation = from.Rotation };
+        copy.States.AddRange(from.States);
+        return copy;
+    }
+
+    /// <summary>
+    /// Copies the values of <paramref name="from"/> whose key and kind <paramref name="to"/> lacks, each reference list <paramref name="to"/> has no
+    /// entry in, and the instances of <paramref name="from"/> when <paramref name="to"/> has none, keeping everything <paramref name="to"/> has.
     /// </summary>
     internal static void CopyMissingFields(GameRecord from, GameRecord to)
     {
@@ -416,6 +428,9 @@ public sealed class GameDatabase
         if (from.FilenameTableOrNull is { Count: > 0 } filenames) CopyMissingTable(filenames, to.FilenameTable);
         foreach (var list in from.ReferenceLists.Where(l => to.ReferenceCount(l) == 0))
             foreach (var r in from.GetReferences(list)) to.ReferenceList(list)[r.TargetStringId] = r.Values;
+        if (to.Instances.Count > 0) return;
+
+        foreach (var instance in from.Instances.Values) to.MutableInstances[instance.Id] = Copy(instance);
     }
 
     /// <summary>

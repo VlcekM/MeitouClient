@@ -452,6 +452,10 @@ public sealed class CharacterCold
     /// </summary>
     public int SpliceEnd { get; set; }
     /// <summary>
+    /// The point on the leg past <see cref="SpliceEnd"/> the splice goes to; null: it goes to the point <see cref="SpliceEnd"/> itself.
+    /// </summary>
+    public Vector3? SpliceTo { get; set; }
+    /// <summary>
     /// The goal the splice was asked for (see <see cref="SplicePath"/>).
     /// </summary>
     public Vector2 SpliceGoal { get; set; }
@@ -2027,7 +2031,21 @@ public sealed class CharacterCold
     /// <see cref="Crime.ArrestSystem"/> before the status tests (<see cref="Freed"/>, the slave escape). Runtime only, not saved and not hashed: none
     /// at load (whether the original's is set before a loaded character's first update is <b>Unknown</b>).
     /// </summary>
-    public CampaignTown StatusTown { get; set; } = CampaignTown.None;
+    public CampaignTown StatusTown
+    {
+        get;
+        set
+        {
+            field = value;
+            StatusTownWritten = true;
+        }
+    } = CampaignTown.None;
+
+    /// <summary>
+    /// Whether <see cref="StatusTown"/> was written since the character was made or loaded: its none then means in no town, not one still to work
+    /// out (<see cref="Ai.AiSystem.HeldStatusTown(Population.PopulationData, World, CharacterCold, Vector3)"/>). Runtime only.
+    /// </summary>
+    internal bool StatusTownWritten { get; private set; }
 
     /// <summary>
     /// The backing store of <see cref="SlaveState"/>.
@@ -2071,7 +2089,8 @@ public sealed class CharacterCold
     /// <summary>
     /// The last character whose melee blow left this one knocked out or dead (Character <c>+0x2c0</c>, written only by the melee take-hit
     /// <c>FUN_1404394f0</c>, <b>Verified</b>; the bolt hit <c>FUN_140439c90</c> has no write to it). Read by a slave's escape as its savior
-    /// (<see cref="Kidnap.SlaveEscape"/>). Not saved; hashed while set.
+    /// (<see cref="Kidnap.SlaveEscape"/>) and by a death no blow dealt as its killer (<see cref="Combat.CombatSystem.Died"/>).
+    /// Not saved; hashed while set.
     /// </summary>
     public CharacterId DefeatedBy { get; set; } = CharacterId.None;
 

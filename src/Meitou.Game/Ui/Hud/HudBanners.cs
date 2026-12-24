@@ -170,6 +170,9 @@ internal sealed class HudBanners
             cursorY += h + 8f * s;
         }
 
+        if (player.ChristmasNotice is { } noticeCard && noticeCard.Visible(player))
+            cursorY = DrawChristmas(canvas, noticeCard, centerX, cursorY, viewportW, s, pausedBounds);
+
         // 2. Restart, while everyone of the player's clan is down
         if (RestartOffered(player)) cursorY = DrawRestart(canvas, player, centerX, cursorY, s, pausedBounds);
 
@@ -466,6 +469,39 @@ internal sealed class HudBanners
     /// Out of the player's hands: dead or knocked out (playing dead is not: the player can stand it up).
     /// </summary>
     static bool Down(Simulation.CharacterSnapshot c) => c.Body is { Dead: true } or { Unconscious: true, PlayingDead: false };
+
+    /// <summary>
+    /// Fit the three Christmas actions and their explanation on one plate above the usual notifications.
+    /// </summary>
+    static float DrawChristmas(KitCanvas canvas, ChristmasNotice notice, float centerX, float y, float viewportW, float s, UiRect avoid)
+    {
+        float scale = Math.Min(s, viewportW / 740f);
+        float w = 716 * scale;
+        float h = 84 * scale;
+        centerX = Math.Clamp(centerX, w / 2, viewportW - w / 2);
+        y = ClearOf(y, w, h, centerX, avoid, 8 * scale);
+        var panel = new UiRect(centerX - w / 2, y, w, h);
+        canvas.Input.RegisterHitArea(panel);
+        canvas.Scale = scale;
+        canvas.Plate(panel, 4f, dropShadow: true);
+
+        var text = new UiRect(panel.X, y + 5 * scale, w, 34 * scale);
+        canvas.DrawCenteredText(ChristmasNotice.Message, text, 15 * scale, canvas.Tokens.BrassLight);
+
+        bool Button(int index, float offset, float width, string label)
+        {
+            var rect = new UiRect(panel.X + offset * scale, y + 41 * scale, width * scale, 31 * scale);
+
+            return canvas.ForgedButton(KitMotion.Id(0xC4F9u, index), rect, label, fontSize: 13, uppercase: false);
+        }
+
+        if (Button(0, 14, 100, Loc.Tr("OK"))) notice.Accept();
+        if (Button(1, 122, 386, ChristmasNotice.Weather)) notice.EnableWeather();
+        if (Button(2, 516, 186, ChristmasNotice.All)) notice.DisableAll();
+        canvas.Scale = s;
+
+        return y + h + 8 * scale;
+    }
 
     /// <summary>
     /// Draws the Restart button centred at <paramref name="centerX"/>, which asks as the pause menu's does; returns the stack's next top.

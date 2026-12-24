@@ -83,18 +83,12 @@ internal sealed class TownWatchFinders(PopulationData data)
     {
         if (squad.Ai is { } board)
         {
-            if (Resolves(world, board.ContractMissionTown)) return board.ContractMissionTown;
-            if (Resolves(world, board.Destination)) return board.Destination;
+            if (Ai.SquadTown.Stands(world, board.ContractMissionTown)) return board.ContractMissionTown;
+            if (Ai.SquadTown.Stands(world, board.Destination)) return board.Destination;
         }
 
         return AiSystem.HeldStatusTown(data, world, slot);
     }
-
-    /// <summary>
-    /// Whether <paramref name="town"/> names a placed town or a player outpost that still stands.
-    /// </summary>
-    static bool Resolves(World world, CampaignTown town) =>
-        town.Site >= 0 || town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is not null;
 
     /// <summary>
     /// The town's houses, each by its building key and position: its buildings of function key 19 BF_SHELL_WITH_INTERIOR (a building with an

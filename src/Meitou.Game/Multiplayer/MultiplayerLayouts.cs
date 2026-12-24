@@ -287,12 +287,19 @@ static class MultiplayerLayouts
     {
         const string text = "Kenshi_TextboxStandardText";
         string tabs = string.Concat(
-            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.11, 0.11),
-            Button(FaithfulChatPanel.TabGlobal, 0.14, 0.03, 0.14, 0.11),
-            Button(FaithfulChatPanel.TabLocal, 0.29, 0.03, 0.13, 0.11),
-            Button(FaithfulChatPanel.TabFaction, 0.43, 0.03, 0.15, 0.11),
-            Button(FaithfulChatPanel.TabCoalition, 0.59, 0.03, 0.17, 0.11),
-            Button(FaithfulChatPanel.MuteVoiceToggle, 0.77, 0.03, 0.21, 0.11));
+            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.09, 0.11),
+            Button(FaithfulChatPanel.TabGlobal, 0.12, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.TabLocal, 0.25, 0.03, 0.11, 0.11),
+            Button(FaithfulChatPanel.TabFaction, 0.37, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.TabCoalition, 0.50, 0.03, 0.14, 0.11),
+            Button(FaithfulChatPanel.CustomTabPrefix + "0", 0.02, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.CustomTabPrefix + "1", 0.02, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.CustomTabPrefix + "2", 0.02, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.CustomTabPrefix + "3", 0.02, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.CustomTabPrefix + "4", 0.02, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.CustomTabPrefix + "5", 0.02, 0.03, 0.12, 0.11),
+            Button(FaithfulChatPanel.ChannelsButton, 0.65, 0.03, 0.09, 0.11),
+            Button(FaithfulChatPanel.MuteVoiceToggle, 0.75, 0.03, 0.23, 0.11));
         string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
         string suggestions = Widget("TextBox", text, FaithfulChatPanel.SuggestionsBox, 0.06, 0.04, 0.88, 0.92, "TextAlign", "Left Top");
@@ -305,6 +312,33 @@ static class MultiplayerLayouts
               </Widget>
               <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.015 0.292 0.14 0.15" layer="Middle" name="{FaithfulChatPanel.SuggestionsRoot}">
                 {suggestions}
+              </Widget>
+            </MyGUI>
+            """);
+    }
+
+    /// <summary>
+    /// The Faithful UI public channels popup (<see cref="FaithfulChatPanel.AddPopup"/>), drawn above the HUD whether typing or not.
+    /// </summary>
+    public static MyGuiLayout ChatPopup()
+    {
+        var popupItems = new System.Text.StringBuilder();
+        popupItems.Append(Label(FaithfulChatPanel.PopupTitle, 0.04, 0.03, 0.78, 0.08));
+        popupItems.Append(Button(FaithfulChatPanel.PopupClose, 0.85, 0.03, 0.11, 0.08));
+        for (int i = 0; i < FaithfulChatPanel.PopupPageSize; i++)
+        {
+            double y = 0.13 + i * 0.092;
+            popupItems.Append(Button(FaithfulChatPanel.PopupRowPrefix + i, 0.04, y, 0.66, 0.082));
+            popupItems.Append(Button(FaithfulChatPanel.PopupActPrefix + i, 0.72, y, 0.24, 0.082));
+        }
+        popupItems.Append(Button(FaithfulChatPanel.PopupPrev, 0.04, 0.89, 0.24, 0.08));
+        popupItems.Append(Button(FaithfulChatPanel.PopupNext, 0.72, 0.89, 0.24, 0.08));
+        return MyGuiReader.ParseLayout($"""
+            <MyGUI type="Layout">
+              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin"
+                      position_real="0.006 0.292 0.30 0.34" layer="Window" name="{FaithfulChatPanel.PopupRoot}">
+                <Property key="Depth" value="1"/>
+                {popupItems}
               </Widget>
             </MyGUI>
             """);
@@ -436,8 +470,9 @@ static class MultiplayerLayouts
         var background = root.Children[0];
         var import = background.Children.First(w => w.Name == "ImportGameButton");
         var added = import with { Name = TitleButton, Properties = new Dictionary<string, string>(import.Properties) { ["Caption"] = "MULTIPLAYER (EXPERIMENTAL)" } };
-        var order = new[] { "ContinueButton", "NewGameButton", "LoadGameButton", "ImportGameButton", TitleButton, "OptionsButton", "CreditsButton", "ExitButton" };
-        var buttons = background.Children.Append(added).Where(w => order.Contains(w.Name)).ToDictionary(w => w.Name);
+        var extras = import with { Name = "ExtrasButton", Properties = new Dictionary<string, string>(import.Properties) { ["Caption"] = "EXTRAS" } };
+        var order = new[] { "ContinueButton", "NewGameButton", "LoadGameButton", "ImportGameButton", TitleButton, "OptionsButton", "ExtrasButton", "CreditsButton", "ExitButton" };
+        var buttons = background.Children.Append(added).Append(extras).Where(w => order.Contains(w.Name)).ToDictionary(w => w.Name);
         const double top = 0.1, bottom = 0.9;
         double height = buttons["ExitButton"].Position.Height, pitch = (bottom - top - height) / (order.Length - 1);
         var spaced = order.Select((name, i) => buttons[name] with { Position = buttons[name].Position with { Y = (float)(top + i * pitch) } }).ToList();

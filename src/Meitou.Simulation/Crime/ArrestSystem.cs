@@ -618,9 +618,11 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// Whether a slave is held in a cage that has an owner. Entering a cage gives the slave the cage's owner handle (<c>FUN_140330600</c>), a
     /// registered object, so the original's ownerless escape never applies there; Meitou's stand-in for that handle, the resident squad of the
     /// cage's building, is missing for a cage without one (a Prisoner Pole), which made a start prisoner an escaped slave in its cage (#647).
+    /// A loaded prisoner's cage registers with its zone, later than the prisoner (<see cref="FixtureRegistry.Bind"/>): until then it counts as
+    /// owned, or the slave would escape in it.
     /// </summary>
     static bool CagedByOwner(World world, CharacterCold c) =>
-        c is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id) is { Kind: FixtureKind.Cage, Owner: >= 0 };
+        c is { IsImprisoned: true, InWhat: { } id } && (world.Fixtures.Find(id) is null or { Kind: FixtureKind.Cage, Owner: >= 0 });
 
     /// <summary>
     /// Whether the character is a guard or target of an arrest.
@@ -750,7 +752,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
                 }
                 float d2 = Vector3.DistanceSquared(next[w].Position, at);
                 if (d2 > range2) continue;
-                int bounty = Crimes.BountyOf(c, wc.Faction);
+                int bounty = CrimeSystem.BountyWith(world, s, wc.Faction, Crimes.Factions);
                 // Any uniform piece hides the bounty, a partial or blown disguise too: FUN_140856f00's bounty branch needs the level at 0, and only
                 // a looker that sees through a working disguise recognises it (Disguise).
                 bool bare = c.DisguiseLevel <= 0;
@@ -966,15 +968,14 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <summary>
     /// The guard stands in the town his resident squad belongs to (dialogue action 29, <c>FUN_140680560</c> case 0x1d, <b>Verified</b>: the status
     /// object's current town <c>+0x88</c> is the speaker's ownership town <c>+0x30</c>, by pointer; event 45's test in <c>FUN_140859680</c> is the
-    /// same compare). The town the point stands in is <see cref="Ai.AiSystem.TownAt"/>'s (its radius, as the original's lookup <c>FUN_1402688d0</c>);
-    /// without town data, <b>engine</b> stand-in: <see cref="ArrestSettings.TownSlack"/> times the squad's home radius.
+    /// same compare). The status town is <see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/>'s; without town data, <b>engine</b> stand-in: <see cref="ArrestSettings.TownSlack"/> times the squad's home radius.
     /// </summary>
     public bool InOwnTown(World world, int guard)
     {
         var table = world.Characters;
         if (table.Cold(guard) is not { SquadId: >= 0 } c || world.Squads.Find(c.SquadId) is not { TownOwn: true } squad) return false;
         var p = table.Next[guard].Position;
-        if (Towns is { } data) return AiSystem.TownAt(data, world, p).Site == squad.Town;
+        if (Towns is { } data) return AiSystem.HeldStatusTown(data, world, c, p).Site == squad.Town;
         float r = squad.HomeRadius * Settings.TownSlack;
         return Vector2.DistanceSquared(new Vector2(p.X, p.Z), squad.HomeCentre) <= r * r;
     }
@@ -1042,7 +1043,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (world.SystemOf<CombatSystem>() is { } combat)
             PlayerOrders.Give(world, g, new OrderEntry(TaskType.MeleeAttack, combat) { Target = target }, queued: false);
 
-        int bounty = Crimes.BountyOf(table.Cold(t)!, gc.Faction);
+        int bounty = CrimeSystem.BountyWith(world, t, gc.Faction, Crimes.Factions);
         Note(world, ArrestEventKind.Attack, guard, target, gc.Faction, bounty);
     }
 
@@ -1153,7 +1154,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             world.PostAbout(table.Cold(t), Loc.Tr("{1} is arresting {2}!", guardName, targetName));
         }
         Note(world, ArrestEventKind.Arrest, arrest.Guard, arrest.Target, arrest.Faction,
-            Crimes.BountyOf(table.Cold(t)!, arrest.Faction));
+            CrimeSystem.BountyWith(world, t, arrest.Faction, Crimes.Factions));
     }
 
     /// <summary>

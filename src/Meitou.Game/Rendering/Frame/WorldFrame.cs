@@ -113,9 +113,11 @@ static partial class WorldFrame
         if (o.Town is not { } name) return (0, 0, null);
 
         var levels = WorldLevelData.Load(install);
-        var towns = levels.Towns().Select(t => (Place: t, Record: db!.Find(t.TownId)))
-            .Where(t => t.Record is not null && t.Record.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(t => t.Record!.Name.Length).ToList();
+        var towns = levels.Towns()
+            .Select(t => (Place: t, Record: db!.Find(t.TownId)))
+            .Where(t => MatchesTown(t.Record, name))
+            .OrderBy(t => t.Record!.Name.Length)
+            .ToList();
         if (towns.Count == 0)
         {
             Console.Error.WriteLine($"No placed town matches '{name}'.");
@@ -127,6 +129,15 @@ static partial class WorldFrame
         var pick = towns[0].Place.Position;
         return (pick.X, pick.Z, pick.Y);
     }
+
+    /// <summary>
+    /// Whether a town record matches <paramref name="name"/> in either the active language (<see cref="GameRecord.Name"/>) or the data files'
+    /// original name (<see cref="GameRecord.BaseName"/>).
+    /// </summary>
+    static bool MatchesTown(GameRecord? record, string name) =>
+        record is not null
+        && (record.Name.Contains(name, StringComparison.OrdinalIgnoreCase)
+            || record.BaseName.Contains(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The heights of the window round (<paramref name="x"/>, <paramref name="z"/>), <c>--radius</c> zones each way: a whole number of 64-cell blocks
@@ -412,6 +423,11 @@ static partial class WorldFrame
     public const string MaterialHairSwitch = "Hair highlights", MaterialClothSwitch = "Cloth sheen", MaterialSkinSwitch = "Skin sheen and glow",
         MaterialEyesSwitch = "Eye catchlights", MaterialMetalSwitch = "Metal on characters", MaterialPolishSwitch = "Polished armour",
         MaterialBeadsSwitch = "Water beads";
+
+    /// <summary>
+    /// Procedural SDF hair fitting under open headgear (<c>HairFit.Enabled</c>; Faithful hides hair completely as in vanilla).
+    /// </summary>
+    public const string HairFittingSwitch = "Dynamic hair fitting";
 
     /// <summary>
     /// Grass keeps its cover at a distance (<c>FoliageRenderer.GrassFarCover</c>), a plain on / off row.

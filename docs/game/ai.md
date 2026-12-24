@@ -139,7 +139,8 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   engine choice: their bars are not read).
 - **Package_WanderingTrader** (16): start draws the stay W = uniform[5, 8) h, state 0 and the next town with the chooser `FUN_14092c5e0` (faction = own, from the
   platoon's position, excluding the current town, mask 0x6c: towns of type town, village, slave camp or military, or any player town; kept only when `is public`
-  (Town +0x380) or of its own faction, not hostile, not in its `no-go zones` (FactionWarMgr +0xa0); the 4 nearest by X/Z, one uniformly). Update (`FUN_140288c30`,
+  (Town +0x380) or of its own faction, the town's faction not hostile to it, not `not real`, a bandit one (type 8) only for a bandit trader and one with a default relation
+  below -30 only when its ally (**Verified**; Meitou `PopulationData.TakesTrader`), not in its `no-go zones` (FactionWarMgr +0xa0); the 4 nearest by X/Z, one uniformly). Update (`FUN_140288c30`,
   **Verified**): no town → start again; in any town other than the one it last left (+0xb0), not only the one it set out for, state 0 → 1 → 2, so
   any town it passes through is a stop (a private outpost only for a moment, as it is ready there at once); when ready (`FUN_1402868c0`: in a player
   town that is not public at once, else W h after arriving and between 06:00 and 20:59) it drops its town (`FUN_140288bd0`: that town becomes the last
@@ -155,9 +156,10 @@ A slave's Slave role list runs through the Obedient Slave job (187): [role lists
   Meitou (`AiSystem.StepTrader`, `Blackboard.TraderLeft`): the same stop rule; "a player town" is any town of the player's faction (`InPrivatePlayerTown`).
 - **Package_PassingByTownAssault** (29): can start when `attacks` (settings.cfg) is not 5, it is not spent (+0xb4), its leader's town is a player town (its faction's +0x250, any kind
   of town, **Verified** by disassembly, GOG 1.0.68) whose faction it is not allied with (`FUN_1406b2630`: same or relation ≥ 50), the platoon is intact, the faction's wait has passed (global map by faction `DAT_14212dde0` of
-  {last end, running}: free while one runs; a faction that never ended one is free; else more than the wait since the last end) and that town's faction has someone
-  within 2500 of it (and Town vfunc 0x2f0, +0x3b0 set). Start: the wait for next time by `attacks` (`FUN_140286a70`, uniform, game hours **Observed**: 0 none, 1 [6, 48),
-  2 [32, 96), 3 [72, 144), 4 [130, 188)), the town as mission town and target, its faction the enemy (+0x100), start hour, and the enemy's people within 2500 as targets;
+  {last end, running}: free while one runs; a faction that never ended one is free; else more than this squad's own wait since the last end) and that town's faction has someone
+  within 2500 of it (and Town vfunc 0x2f0, +0x3b0 set). The wait is the package's own (+0xb0), rolled as the package is made
+  and again as it starts (**Verified**, the constructor `FUN_14028dc60` and the start `FUN_1402900c0`), by `attacks` (`FUN_140286a70`, uniform, game hours **Observed**: 0 none, 1 [6, 48),
+  2 [32, 96), 3 [72, 144), 4 [130, 188); 5 keeps the constructor's 6). Start: the town as mission town and target, its faction the enemy (+0x100), start hour, and the enemy's people within 2500 as targets;
   each one seen later (and every enemy-tagged, awake, posture-0 character in a town in the members' sensed lists, `FUN_140294980`) is added, never removed, and tagged squad memory 4 (the tag has no expiry and the end does not clear it, **Verified** `FUN_140296150` never calls the clearer; Meitou: `AggroSystem.Refresh` emits it for every sensed character of `Squad.War`, the hook's in-view gate `+0x1a9` taken as always true, engine choice). End: the faction's running count drops, at 0 the last-end hour is set. Finished: not intact (spent); else not
   before 0.25 h, not while a target stands (**Verified**, `FUN_14028eca0` and the hand-over `FUN_14028ea90`: its current town is the mission town — the hand compare vfunc `0x10`, `FUN_1400cd0b0`, returns "differs", the test wants it false — with the inside-town-walls value `0x118` non-zero, not unconscious or dead, `+0x2f8` not 2 caged, posture 0; Meitou `AiSystem.DefenderStanding`, the walls value not modelled), then (spent) with at least 2 members up. May lead
   (to the occupation): intact, no target standing, at least 2 up. Data (rebirth.mod): 33 bandit/raider templates have it at slot 1-3 with `hostile occupy town` above it.

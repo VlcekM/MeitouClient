@@ -204,7 +204,7 @@ Goal 118/119 shoppers: the sale is `FUN_14074a630`, called by [`FUN_1409a14b0`](
 - **Homes are filled once** (**Observed**, decompile of 1.0.68): only a trader's platoon restocks on its `inventory refresh time`; a resident without `is trader` gets its
   home filled by the squad factory when the platoon is made, and again only when it is remade (the [remake mark](factions-squads-towns.md#off-screen-world)), each fill clearing the containers it uses.
   An emptied home stays empty through days and loads (but under a server's [loot respawn](../simulation.md#loot-respawn-meitou-only)). Meitou (`TradeSystem.FillHome`, `Squad.HomeFilled`): one fill with the specials when the squad is made or remade, the used containers cleared
-  but their unique items; a squad a save gives back, or one coming back into the world after its fill, is not filled again. `StockEmptyHome` (a template that made no squad) fills only containers
+  but their unique items; a squad a save gives back, or one coming back into the world after its fill, is not filled again. `StockEmptyHome` (a template that made no squad) runs once, when the town is made ([`started`](factions-squads-towns.md#off-screen-world)), and fills only containers
   holding nothing but unique items ([artifacts](#artifacts)), engine choice. The stock rolls as a building shop's and is placed as below (`PlaceFill`, `HomeStock`); the purse is untouched.
 - **Observed** in the original (KH 1.0.65, a new "The Slaves" start, `kh containers` after 50 s of play): in Rebirth only the four garrison towers' containers (`rebirth garrison`, `vendors`) hold items, 6 to 12 each; the workmaster / cage guard houses (designation 0 and 10, no lists) and the slave processing HQ (8, the Holy Nation has no `item spawns HQ`) stay empty, as in Meitou (#768).
 - Meitou, traders (`TradeSystem.RefillBuilding`, `PlaceFill`): each fill of a building shop unlocks its stock containers, clears only the usable ones but their unique items and spreads the same way over them; the others keep what they hold, unlocked (with Fixes "Shop restock clears all containers", `World.ShopRestockClearFix`, on by default, [optional-fixes](../optional-fixes.md#sold-items-survive-a-shop-restock-2262), non-unique items are cleared from every stock container in the shop). With none usable nothing is made, the purse and the specials untouched, and the restock time moves on (`FUN_1404ff5e0` sets it after the filler returns).
@@ -460,7 +460,7 @@ A bounty whose faction books none (below) is kept under a null key (**Verified**
 so does the largest bounty (`getTotalBounty` `FUN_140853740`, a max over every entry, read only by the bounty panel's builders). The perceived bounty (`FUN_140853fd0`, with or
 without a looker) returns 0 for a null key, and the panel's faction rows (`FUN_1405d2da0`) and the save writer `FUN_1406262b0` skip it. So such a character shows `Bounty:`
 with the amount and no faction row, and has the entry until it expires or the game is saved and loaded. Meitou: `BountyLedger.NoFaction` (`BookedFor` reads it,
-`PerceivedAmount` does not), the key rule `CrimeSystem.KeyOf`.
+`CrimeSystem.PerceivedBountyWith` does not), the key rule `CrimeSystem.KeyOf`.
 
 ### 11.2 How a bounty is gained
 
@@ -471,7 +471,7 @@ with the amount and no faction row, and has the entry until it expires or the ga
   stores it there; e.g. Bounty Hunters and Medics Guild -> United Cities) when it has one, else the given faction itself when its `+0x40` flag is set (else the null key of
   [11.1](#111-ledger); no faction has booked it). `FUN_140851fb0(faction)` is the same choice without the cage rule ("booking
   faction" below). **Verified** (decompile of `FUN_140853ec0`, `FUN_140852010`, `FUN_140851fb0`, `FUN_140853e20`): every ledger read, claim and erase by a faction goes through the
-  same key. Meitou: `CrimeSystem.Book` (`BountyBook.Book`; cage owner while imprisoned, `CrimeFactions.BookingOf`), every lookup through `BountyLedger.BookedFor` / `BookedAmount`, the release's erase of the releaser's and the jail's entries too (`FUN_1408539f0`).
+  same key. Meitou: `CrimeSystem.Book` (`BountyBook.Book`; cage owner while imprisoned, `CrimeFactions.BookingOf`), every rule's lookup through `CrimeSystem.BountyWith` / `PerceivedBountyWith` (the same key), the payments through `BountyLedger.BookedFor`, the release's erase of the releaser's and the jail's entries too (`FUN_1408539f0`).
   The given faction is the **booking police witness's** (or the police in the hit rule of 11.6), not the victim's (**Observed**: both callers pass their own faction); the crime bit is set, the timestamp is reset to now, and the "wanted" UI is refreshed. The very first crime
   code (1, Enslaving) sets the flag but adds nothing (**Observed**; the code returns before the add). The same function also sets the status float `Character+0x1a0 -> +0x110` to 250.0: the **"recently wanted" marker** that makes a bounty
   visible at once (11.8); setting or witnessing a pending crime (`FUN_140852e10`, `FUN_140851f40`) sets it too. Its decrement was not traced.

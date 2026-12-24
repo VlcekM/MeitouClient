@@ -542,9 +542,9 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     {
         var (world, slot, cold) = (me.World, me.Slot, me.Cold);
 
-        // 243 and 131 search the blackboard's target town (Blackboard.Destination), else the current one, else the 3 x 3 zone cells round the member
+        // 243 and 131 search the blackboard's target town (SquadTown.Target), else the current one, else the 3 x 3 zone cells round the member
         // (FUN_1408cb650).
-        var foodTown = me.Squad.Ai is { Destination.IsNone: false } target ? target.Destination : me.Town;
+        var foodTown = Ai.SquadTown.Target(world, me.Squad.Ai) is { IsNone: false } target ? target : me.Town;
         if (me.Weighs(BitAquireFoodAtHomebase))
             look.Food = StorePickOf(me.Id, owner.FoodPick(world, slot, cold, me.At, me.Town, foodTown));
 
@@ -646,33 +646,17 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// </summary>
     void PruneAll(CharacterTable table)
     {
-        Prune(table, _intruders, p => p.Id);
-        Prune(table, _guests, p => p.Id);
-        Prune(table, _corpses, p => p.Id);
-        Prune(table, _disposals, p => p.Id);
-        Prune(table, _loads, p => p.Id);
-        Prune(table, _food, p => p.Id);
-        Prune(table, _loot, p => p.Id);
-        Prune(table, _stash, p => p.Id);
-        Prune(table, _prisoners, p => p.Id);
-        Prune(table, _strangers, p => p.Id);
-        Prune(table, _raids, p => p.Id);
-    }
-
-    /// <summary>
-    /// Drops the picks in <paramref name="picks"/> whose looker no longer stands in their slot.
-    /// </summary>
-    static void Prune<T>(CharacterTable table, SortedDictionary<int, T> picks, Func<T, CharacterId> looker)
-    {
-        if (picks.Count == 0) return;
-
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-        {
-            if (!table.TryResolveNext(looker(pick), out int at) || at != slot) (stale ??= []).Add(slot);
-        }
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
+        GoalPicks.Prune(table, _intruders, static p => p.Id);
+        GoalPicks.Prune(table, _guests, static p => p.Id);
+        GoalPicks.Prune(table, _corpses, static p => p.Id);
+        GoalPicks.Prune(table, _disposals, static p => p.Id);
+        GoalPicks.Prune(table, _loads, static p => p.Id);
+        GoalPicks.Prune(table, _food, static p => p.Id);
+        GoalPicks.Prune(table, _loot, static p => p.Id);
+        GoalPicks.Prune(table, _stash, static p => p.Id);
+        GoalPicks.Prune(table, _prisoners, static p => p.Id);
+        GoalPicks.Prune(table, _strangers, static p => p.Id);
+        GoalPicks.Prune(table, _raids, static p => p.Id);
     }
 
     /// <summary>

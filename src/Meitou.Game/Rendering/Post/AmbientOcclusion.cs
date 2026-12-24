@@ -10,24 +10,34 @@ namespace Meitou.Game.Rendering.Post;
 /// takes it off the characters' pixels. <see cref="PostProcess"/> decides when it runs and where the result goes (the scene colour before the
 /// particles, the merged layers or the composite).
 /// </summary>
-sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, AmbientOcclusion.BlurPass blur, AmbientOcclusion.SsaoMaskPass mask)
+sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, AmbientOcclusion.BlurPass blur,
+    AmbientOcclusion.OccludersPass occluders)
 {
     #region Passes
 
     /// <summary>
-    /// The characters' mask at the half size (<see cref="PostProcessShaders.SsaoMask"/>).
+    /// The occluders at the half size (<see cref="PostProcessShaders.SsaoOccluders"/>).
     /// </summary>
-    internal sealed class SsaoMaskPass : PostProcess.FullscreenProgram
+    internal sealed class OccludersPass : PostProcess.FullscreenProgram
     {
         /// <summary>
-        /// The scene colour (its alpha is the characters' mask).
+        /// The scene depth and colour (its alpha is the characters' mask).
         /// </summary>
-        public readonly SamplerSlot Scene;
+        public readonly SamplerSlot Depth, Scene;
+
+        /// <summary>
+        /// The depth's planes and size, and whether a character was drawn.
+        /// </summary>
+        public readonly UniformHandle NearFar, Size, Characters;
 
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
-        public SsaoMaskPass(GpuContext gpu) : base(gpu, PostProcessShaders.SsaoMask, "post ssao mask") => Scene = P.Sampler("uScene");
+        public OccludersPass(GpuContext gpu) : base(gpu, PostProcessShaders.SsaoOccluders, "post ssao occluders")
+        {
+            (Depth, Scene) = (P.Sampler("uDepth"), P.Sampler("uScene"));
+            (NearFar, Size, Characters) = (P.Uniform("uNearFar"), P.Uniform("uSize"), P.Uniform("uCharacters"));
+        }
     }
 
     /// <summary>
@@ -58,9 +68,14 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
     internal sealed class SsaoPass : PostProcess.FullscreenProgram
     {
         /// <summary>
-        /// The scene depth and the characters' mask.
+        /// The scene depth and the occluders.
         /// </summary>
-        public readonly SamplerSlot Depth, Mask;
+        public readonly SamplerSlot Depth, Occluders;
+
+        /// <summary>
+        /// The occluders' size.
+        /// </summary>
+        public readonly UniformHandle OccluderSize;
 
         /// <summary>
         /// The view's tangents, planes and size, the occlusion's radius, strength and fade, the view's axes and eye, the characters' weight and
@@ -79,8 +94,8 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
         /// </summary>
         public SsaoPass(GpuContext gpu) : base(gpu, PostProcessShaders.Ssao, "post ssao")
         {
-            (Depth, Mask, CharacterOccluder, WaterY) = (P.Sampler("uDepth"), P.Sampler("uMask"), P.Uniform("uCharacterOccluder"),
-                P.Uniform("uWaterY"));
+            (Depth, Occluders, OccluderSize) = (P.Sampler("uDepth"), P.Sampler("uOccluders"), P.Uniform("uOccluderSize"));
+            (CharacterOccluder, WaterY) = (P.Uniform("uCharacterOccluder"), P.Uniform("uWaterY"));
             (Tan, NearFar, Size, Radius, Strength, FadeStart, FadeEnd) = (P.Uniform("uTan"), P.Uniform("uNearFar"), P.Uniform("uSize"),
                 P.Uniform("uRadius"), P.Uniform("uStrength"), P.Uniform("uFadeStart"), P.Uniform("uFadeEnd"));
             (Right, Up, Back, Eye) = (P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uSsaoEye"));
@@ -113,9 +128,9 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
     public Target2D? B { get; internal set; }
 
     /// <summary>
-    /// The characters' mask at the half size.
+    /// The occluders the taps read, at the half size.
     /// </summary>
-    public Target2D? Mask { get; private set; }
+    public Target2D? Occluders { get; private set; }
 
     /// <summary>
     /// Whether any character was drawn into the scene this frame (set by the world frame after the scene's characters): none means the scene colour's
@@ -136,13 +151,13 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
         var aoLife = new TransientLifetime(TransientPhase.FogAndAo, TransientPhase.PostUpscale);
         A = post.Make(batch, hw, hh, InternalFormat.Rg16F, TextureMinFilter.Linear, "post ssao", transient: aoLife);
         B = post.Make(batch, hw, hh, InternalFormat.Rg16F, TextureMinFilter.Linear, "post ssao", transient: aoLife);
-        Mask = post.Make(batch, hw, hh, InternalFormat.R8, TextureMinFilter.Linear, "post ssao mask", transient: aoLife);
+        Occluders = post.Make(batch, hw, hh, InternalFormat.R16F, TextureMinFilter.Nearest, "post ssao occluders", transient: aoLife);
     }
 
     /// <summary>
     /// The targets are gone (the post targets were freed).
     /// </summary>
-    public void Free() => A = B = Mask = null;
+    public void Free() => A = B = Occluders = null;
 
     /// <summary>
     /// The occlusion of this frame into <see cref="B"/>.
@@ -152,6 +167,7 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
         post.Gpu.BeginTransientPhase(TransientPhase.FogAndAo);
         var a = A!;
         var b = B!;
+        KeepOccluders();
         Generate(a);
         BlurInto(a, b);
 
@@ -160,25 +176,38 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
     }
 
     /// <summary>
+    /// The occluders the taps read into <see cref="Occluders"/>, from the scene depth and the characters' mask.
+    /// </summary>
+    void KeepOccluders()
+    {
+        var o = occluders;
+        bool characters = ReadCharacters;
+        post.Bind(o.P, o.Depth, post.SceneDepthTarget);
+        post.Bind(o.P, o.Scene, characters ? post.SceneColourTarget : null);
+        o.P.Set(o.NearFar, post.NearPlane, post.FarPlane);
+        o.P.Set(o.Size, (float)post.RenderWidth, (float)post.RenderHeight);
+        o.P.Set(o.Characters, characters ? 1f : 0f);
+        post.Draw(o.P, Occluders!);
+    }
+
+    /// <summary>
+    /// Whether the scene colour's alpha marks characters this frame.
+    /// </summary>
+    bool ReadCharacters => post.SceneColourTarget is not null && (CharactersDrawn || !MaskSkip);
+
+    /// <summary>
     /// The occlusion from the depth into <paramref name="a"/>.
     /// </summary>
     void Generate(Target2D a)
     {
         float tanY = MathF.Tan(post.FovY * 0.5f);
         var s = ssao;
-        var scene = post.SceneColourTarget;
         post.Bind(s.P, s.Depth, post.SceneDepthTarget);
+        post.Bind(s.P, s.Occluders, Occluders);
+        s.P.Set(s.OccluderSize, (float)Occluders!.Width, (float)Occluders.Height);
 
         // Characters count less as occluders (the mask, as the blur's below): a body lying on the ground darkened a halo round it as wide as itself.
-        bool characters = scene is not null && (CharactersDrawn || !MaskSkip);
-        if (characters)
-        {
-            // The characters' mask at this half size first (PostProcessShaders.SsaoMask): the taps below read it instead of the scene colour.
-            post.Bind(mask.P, mask.Scene, scene);
-            post.Draw(mask.P, Mask!);
-        }
-        post.Bind(s.P, s.Mask, characters ? Mask : null);
-        s.P.Set(s.CharacterOccluder, characters ? PostOptions.SsaoCharacterOccluder : 1f);
+        s.P.Set(s.CharacterOccluder, PostOptions.SsaoCharacterOccluder);
         s.P.Set(s.Tan, ViewWindow.Tan(tanY * post.Aspect, tanY));
         s.P.Set(s.NearFar, post.NearPlane, post.FarPlane);
         s.P.Set(s.Size, (float)post.RenderWidth, (float)post.RenderHeight);
@@ -220,10 +249,9 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
 
         // The second pass also takes the occlusion off the characters' pixels (the scene colour's alpha; only they write it), by
         // SsaoCharacterStrength.
-        var scene = post.SceneColourTarget;
-        bool characters = scene is not null && (CharactersDrawn || !MaskSkip);
+        bool characters = ReadCharacters;
         post.Bind(bl.P, bl.Ao, b);
-        post.Bind(bl.P, bl.Mask, characters ? scene : null);
+        post.Bind(bl.P, bl.Mask, characters ? post.SceneColourTarget : null);
         bl.P.Set(bl.Step, 0f, 1f / a.Height);
         bl.P.Set(bl.CharacterAo, characters ? PostOptions.SsaoCharacterStrength : 1f);
         post.Draw(bl.P, a);
@@ -240,7 +268,7 @@ sealed class AmbientOcclusion(PostProcess post, AmbientOcclusion.SsaoPass ssao, 
     public void Dispose()
     {
         ssao.P.Dispose();
-        mask.P.Dispose();
+        occluders.P.Dispose();
         blur.P.Dispose();
     }
 

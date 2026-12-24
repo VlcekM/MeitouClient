@@ -265,12 +265,14 @@ out of the combat stance; the rate is drawn once per world from its seed (engine
 
 ### In a bed or a cage
 
-**Observed** (decompilation of the out-of-combat pick `@ 140520500`; `Character+0x2f8` 1 bed, 2 imprisoned, [carry-loot](game/carry-loot.md)). In a bed with no action running the animation plays the
-bed's functionality `animation` clip (field `+0x408`, `sleepinbed` in the base data) at weight 1 and a layer rate of exactly 0.1 (`@ 14033a1b0` hands the rate to the layer as is, it is not multiplied by the
+**Observed** (decompilation of the out-of-combat pick `@ 140520500`; `Character+0x2f8` 1 bed, 2 imprisoned, [carry-loot](game/carry-loot.md)). In a bed the sleeper's task (`Task_UseBed`: start
+`FUN_140357d00`, every update `FUN_140347950`, **Verified** by decompile) plays the bed's clip as an action by name at rate 1.0 (`FUN_1405203b0` -> `FUN_14051eab0`: x the record's `play speed`), and the pick
+leaves the bed alone while an action is set (`+0x210`). With no action running (nobody's task plays it: a body out cold in a bed) the pick plays the bed's functionality `animation` clip (field `+0x408`, `sleepinbed` in the base data) at weight 1 and a layer rate of exactly 0.1 (`@ 14033a1b0` hands the rate to the layer as is, it is not multiplied by the
 record's `play speed`); an action in progress (`gotobed`) runs by the normal rules. In a cage the functionality supplies three clips, entry 0 of each list (`UseableStuff::UseableStuff` `FUN_1402a0900`, **Verified**): `+0x408` `animation`
 (the Cage: `stand 1`), `+0x410` `animation KO` (`foetal`), `+0x418` `animation dazed` (`sitting dazed`). The pick: when character vfunc `0x30` (unconscious) is true, the KO clip at
 rate 1.0; else `Character+0x51c` (`MedicalSystem::dazedOrAlert`, KenshiLib name **Observed**) at or under 0.05, or a leg-collapse state, gives `+0x418` at rate 0.025, at or under 0.2 `+0x418` at 0.5, else `+0x408` at 0.5; a running `stand 1` action is dropped first.
-Meitou: a sleeper plays `CharacterCold.OperateClip` as a held clip at that flat 0.1 (`AnimationSystem.BedRate`; #634: a mod's `sleepinbed` `play speed` 0.2 does not speed it up); a prisoner (`CharacterCold.CageClips`) plays the KO clip while down, the dazed clip
+Meitou: a sleeper plays `CharacterCold.OperateClip` as a held clip at the record's `play speed` (`sleepinbed` 0.01 in the base data, so only a mod's animated clip shows it: #3504), one out cold in a bed at that
+flat 0.1 (`AnimationSystem.BedRate`); a prisoner (`CharacterCold.CageClips`) plays the KO clip while down, the dazed clip
 with a leg down (engine reading of dazedOrAlert), else the idle clip, at the records' play speeds.
 **Movement scale in a bed** (**Verified**, decompiled `FUN_14052bb10`, run on entering and leaving a bed `FUN_14032e2f0` / `FUN_140345620` and by the body shape `FUN_14052e6c0`):
 the skeleton's movement scale (Kenshi's `OldSkeletonInstance::setMovementScale`, which `Skeleton::setAnimationState` passes to every track as the translations' scale) is 1.0 (`DAT_14167c308`)

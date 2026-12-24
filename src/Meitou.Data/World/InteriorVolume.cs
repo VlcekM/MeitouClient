@@ -249,6 +249,14 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// </summary>
     Lazy<RoofCover>? _roofCover;
     /// <summary>
+    /// Where lights hang along the drawn roof, made the first time it is asked for; null for a volume made by hand and for a ruin.
+    /// </summary>
+    Lazy<RoofLine>? _roofLine;
+    /// <summary>
+    /// Non-zero once <see cref="RoofLineWhenReady"/> has queued <see cref="_roofLine"/> on a background worker.
+    /// </summary>
+    int _warmingRoofLine;
+    /// <summary>
     /// Cached surface-cull test for <see cref="SurfaceCull"/> (zero per-frame allocation).
     /// </summary>
     Func<Vector3, float, bool>? _surfaceCull;
@@ -305,19 +313,32 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         if (_floors is null) return false;
         if (_floors.IsValueCreated) return _floors.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
         if (Interlocked.Exchange(ref _warmingCover, 1) == 0)
-            ThreadPool.UnsafeQueueUserWorkItem(static s => WarmCover((Lazy<FloorSurfaces>)s!), _floors);
+            ThreadPool.UnsafeQueueUserWorkItem(static s => Warm((Lazy<FloorSurfaces>)s!), _floors);
         return false;
     }
 
     /// <summary>
-    /// Builds <paramref name="floors"/> on the pool. A failure is kept by the <see cref="Lazy{T}"/> for the first blocking reader, which reports it;
-    /// thrown from a pool thread it would end the game.
+    /// Where strings of lights hang round the building, without making a frame wait: null until a background worker has read the drawn roof, and
+    /// for a ruin.
     /// </summary>
-    static void WarmCover(Lazy<FloorSurfaces> floors)
+    public RoofLine? RoofLineWhenReady()
+    {
+        if (_roofLine is null) return null;
+        if (_roofLine.IsValueCreated) return _roofLine.Value;
+        if (Interlocked.Exchange(ref _warmingRoofLine, 1) == 0)
+            ThreadPool.UnsafeQueueUserWorkItem(static s => Warm((Lazy<RoofLine>)s!), _roofLine);
+        return null;
+    }
+
+    /// <summary>
+    /// Builds <paramref name="surfaces"/> on the pool. A failure is kept by the <see cref="Lazy{T}"/> for the first blocking reader, which reports
+    /// it; thrown from a pool thread it would end the game.
+    /// </summary>
+    static void Warm<T>(Lazy<T> surfaces)
     {
         try
         {
-            _ = floors.Value;
+            _ = surfaces.Value;
         }
         catch (Exception)
         {
@@ -607,6 +628,9 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             _floors = new Lazy<FloorSurfaces>(() => FloorSurfaces.For(db, building, placementId, position, rotation, node, collision, destroyed)),
             // A ruin's drawn rubble is no roof: its collision (the floors' structure) is what stands over a ghost.
             _roofCover = destroyed ? null : new Lazy<RoofCover>(() => RoofCover.For(db, building, placementId, position, rotation, collision)),
+            _roofLine = destroyed
+                ? null
+                : new Lazy<RoofLine>(() => RoofLine.For(db, building, placementId, position, rotation, collision, hull, yMin)),
             _drawnMask = new Lazy<Vector3[]>(() => [.. meshes.SelectMany(m => collision.RenderTriangles(m)).Select(v => Vector3.Transform(v, node))]),
         };
     }

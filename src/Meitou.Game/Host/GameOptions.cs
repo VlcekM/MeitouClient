@@ -86,6 +86,18 @@ sealed class GameOptions
     public bool PlayerQuicksaves { get; set; }
 
     /// <summary>
+    /// Non-admin players may create and manage their own custom chat channels (<c>--player-chat-channels</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.PlayerChatChannels"/>).
+    /// </summary>
+    public bool PlayerChatChannels { get; set; }
+
+    /// <summary>
+    /// Players may opt out of built-in Global chat (<c>--global-chat-opt-out</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.GlobalChatOptOut"/>).
+    /// </summary>
+    public bool GlobalChatOptOut { get; set; }
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
@@ -114,7 +126,7 @@ sealed class GameOptions
     public int BossAttackSlots { get; set; } = Simulation.ServerScaling.Default.BossAttackSlots;
 
     /// <summary>
-    /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
+    /// A unique character dead, imprisoned or unconscious for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
     /// </summary>
     public float BossRespawn { get; set; }
@@ -796,13 +808,15 @@ sealed class GameOptions
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --player-quicksaves        with --listen: any player may quicksave and quickload the server's players' slot with the /quicksave and
                                      /quickload chat commands, in Clans only an admin's; each at most once a minute
+          --player-chat-channels     with --listen: allow non-admin players to create and manage custom chat channels
+          --global-chat-opt-out      with --listen: allow players to opt out of built-in Global chat (announcements still reach everyone)
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock at midnight each game day (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
-          --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
@@ -1193,6 +1207,12 @@ sealed class GameOptions
                 break;
             case "--player-quicksaves":
                 g.PlayerQuicksaves = true;
+                break;
+            case "--player-chat-channels":
+                g.PlayerChatChannels = true;
+                break;
+            case "--global-chat-opt-out":
+                g.GlobalChatOptOut = true;
                 break;
             case "--mutual-war":
                 g.MutualWar = true;

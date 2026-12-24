@@ -252,9 +252,10 @@ NVIDIA's DLSS-G through Streamline 2.14.16 (Windows; `Upscalers/DlssFrameGenerat
 ## SSAO, fog and layers
 
 SSAO reads the scene depth; character mask controls character occlusion (default strength0.25).
-`ssao-mask-skip` may omit a mask read only when no character was drawn. The taps read the mask from a half-size R8 copy of the scene colour's
-alpha (`SsaoMask`), not the scene colour: **Observed** (Nsight, 2560x1440) SSAO 0.35 ms, L2-bound, 0.2 ms of it the scattered scene-colour reads;
-GPU frame -0.15 ms, the picture within 4 levels. Sky/far-depth edges and
+`ssao-mask-skip` may omit a mask read only when no character was drawn. The taps read one half-size R16F map (`SsaoOccluders`: the view depth of one
+depth texel, negative on a character's pixel), not the full-size depth and a mask. **Observed** (RTX 4070, Vulkan, Medium, 3840x2160 at scale 1,
+`bench-bases-2026-10-27` paused, two views, 2-3 alternating runs a build): the gather with the map's pass 1.05-1.3 -> 0.4-0.5 ms, the picture as two
+runs of one build differ. Metal: the same passes, untested. Sky/far-depth edges and
 transparent water/particles require explicit exclusion/compositing rules. The water writes no depth, so a surface below the
 water plane fades out of the occlusion over the water's last 2 units along the ray, as the water's edge does
 ([water](render-water.md) "Edges"). Passes rebuild view depth through `DepthConvention.Glsl` (`depthViewZ`, `depthIsSky`):
@@ -270,8 +271,7 @@ and that of what lies behind it (where the fog volumes end). [Fog volumes](forma
 **Metal** (`PostComposite`, region "Merged scene layers"): the same merge, always on, with no `layers-lean` split. `RunLightShafts` builds the atlases and
 holds the apply back; `ApplyScene` then runs the SSAO gather (half size), and with fog volumes in view `LayersHalf` (fog and the shafts' apply at half size, one
 texel per 2 x 2 pixels), then `SceneLayers` over the scene colour (upsample by depth, full size where no texel fits, times the occlusion). Without fog
-volumes the shafts and the occlusion share the full-size pass; with neither, only the occlusion's multiply runs. The SSAO taps read a half-size R8 mask of the scene
-alpha (`SsaoMask`) as on Vulkan; before 2026-11-13 the Metal chain bound the RGBA16F scene colour there, and the shader read its red channel.
+volumes the shafts and the occlusion share the full-size pass; with neither, only the occlusion's multiply runs. The SSAO taps read `SsaoOccluders` as on Vulkan.
 Row order: the Metal passes draw with `vUv` flipped (`flipY`), so a pass that rebuilds a ray from `vUv` or a pixel's row gets clip y negated; `PostComposite.UpAxis` gives
 those passes (SSAO, the shafts' atlases, the merged layers) the negated up axis, which makes `-up * -y` the true ray. Before, the rays were mirrored about the horizontal:
 sky pixels were pulled in to the water plane (`sceneDistance`) and the shafts' and fog's rays were wrong. **Observed** (owner, Metal, before: dark streaks and banded copies in the sky

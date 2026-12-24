@@ -237,9 +237,10 @@ sealed class WorldPicking(PlayerInterface player)
     /// </summary>
     StaticHit? SiteHit(BuildServices host, BuildingSnapshot site, Vector3 origin, Vector3 direction, float limit)
     {
+        if (!RayNearSite(host, (origin, direction), site, limit, site.Destroyed, out var footprint) || footprint is null) return null;
+
         // Not drawn above the viewed floor of an opened house: no face there.
         if (HasRooms?.Invoke(site.Id) == true || player.Furniture.SiteAboveViewedFloor(site)) return null;
-        if (host.Placement.Footprint(site.Record) is not { } footprint) return null;
 
         var mesh = ClosedMeshOf(site.Record, site.Id, site.Destroyed);
         var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
@@ -631,13 +632,13 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// The player's characters whose middle projects into the screen box from <paramref name="a"/> to <paramref name="b"/>, within the box-select
-    /// range.
+    /// range, but for those a mod shut away under a closed roof (<see cref="StealthView.ShutAway"/>).
     /// </summary>
     internal IReadOnlyList<CharacterId> InBox(Vector2 a, Vector2 b)
     {
         var list = new List<CharacterId>();
         foreach (var c in player.Session.CurrentSnapshot.Characters)
-            if (player.MaySelect(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
+            if (player.MaySelect(c) && BoxedAt(c, a, b) is not null && !player.StealthView.ShutAway(c, player.Where(c))) list.Add(c.Id);
 
         return list;
     }
@@ -708,9 +709,39 @@ sealed class WorldPicking(PlayerInterface player)
     readonly Dictionary<(string Record, bool Destroyed), IReadOnlyList<int>> _collisionDoors = [];
 
     /// <summary>
+    /// Each loaded site footprint and the reach of both its hull and its collision, including a ruin's different collision.
+    /// </summary>
+    readonly Dictionary<(string Record, bool Destroyed), (BuildingFootprint Footprint, float Reach)> _siteBounds = [];
+
+    /// <summary>
     /// The up axis's height below which a placement counts as tilted (<see cref="Tilted"/>): cos 0.8 degrees.
     /// </summary>
     const float TiltedUp = 0.9999f;
+
+    /// <summary>
+    /// Rejects distant sites before placing their hulls or filtering door shapes. Selection tests the intact mesh even on a ruin, while
+    /// movement and occlusion test its destroyed mesh. A tilted site's full collision can extend beyond the upright hull.
+    /// </summary>
+    internal bool RayNearSite(BuildServices host, (Vector3 Origin, Vector3 Direction) ray, BuildingSnapshot site, float limit, bool destroyed,
+        out BuildingFootprint? footprint)
+    {
+        var key = (site.Record, destroyed);
+        if (!_siteBounds.TryGetValue(key, out var bounds))
+        {
+            // A plot, a sitting node or a site still loading has no footprint. Leave it to the caller and try again next time.
+            footprint = host.Placement.Footprint(site.Record);
+            if (footprint is null) return true;
+
+            float reach = player.GroundItemPicks.ShapeReach(CollisionMeshOf(site.Record, destroyed));
+            foreach (var point in footprint.Hull) reach = MathF.Max(reach, point.Length());
+
+            bounds = (footprint, reach);
+            _siteBounds[key] = bounds;
+        }
+
+        footprint = bounds.Footprint;
+        return RayPassesXz(ray, site.Position, bounds.Reach, limit);
+    }
 
     /// <summary>
     /// The collision triangles of building record <paramref name="record"/>, intact or <paramref name="destroyed"/> (a ruin's: no doors), read once

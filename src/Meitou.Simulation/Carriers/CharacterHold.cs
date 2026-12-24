@@ -17,6 +17,11 @@ public sealed class CharacterHold(CarrierId by)
     public CarrierId By { get; } = by;
 
     /// <summary>
+    /// A seat supports the body like furniture. Keep the seated clip even during unconsciousness, without changing medical state.
+    /// </summary>
+    internal bool Seated { get; init; }
+
+    /// <summary>
     /// The holder's tilt without its yaw, applied after the character's yaw where it is drawn (null: upright). The mod sets it as the holder moves.
     /// </summary>
     public Quaternion? Lean { get; set; }

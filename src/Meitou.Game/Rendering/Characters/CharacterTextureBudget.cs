@@ -33,9 +33,14 @@ internal sealed class CharacterTextureBudget(Func<long>? clock = null)
     long _lastCommit;
 
     /// <summary>
-    /// The smallest and largest distances passed to <see cref="Scaled"/> since the last commit (infinity and 0: none).
+    /// The smallest and largest distances of the users noted (<see cref="Note"/>) since the last commit (infinity and 0: none).
     /// </summary>
     float _nearest = float.PositiveInfinity, _farthest;
+
+    /// <summary>
+    /// Held while <see cref="_nearest"/> and <see cref="_farthest"/> change: the users are offered on the render jobs.
+    /// </summary>
+    readonly Lock _noting = new();
 
     /// <summary>
     /// The distance from the eye (world units) past which textures are coarsened: infinity while the cache is within its mark.
@@ -51,18 +56,25 @@ internal sealed class CharacterTextureBudget(Func<long>? clock = null)
     /// <summary>
     /// The need a part used at <paramref name="distance"/> offers its textures, its world length of a texture-coordinate unit being
     /// <paramref name="uvScale"/>: distance over that, past <see cref="Pivot"/> times the distance's ratio to the pivot (at most
-    /// <see cref="MaxFactor"/>). Notes the distance for the next <see cref="Commit"/>.
+    /// <see cref="MaxFactor"/>). Any thread between commits.
     /// </summary>
-    public float Scaled(float distance, float uvScale)
+    public float Need(float distance, float uvScale)
     {
-        if (distance > 0 && float.IsFinite(distance))
-        {
-            _nearest = Math.Min(_nearest, distance);
-            _farthest = Math.Max(_farthest, distance);
-        }
-
         float need = distance / uvScale;
         return distance <= Pivot ? need : need * Math.Min(distance / Pivot, MaxFactor);
+    }
+
+    /// <summary>
+    /// Notes users from <paramref name="nearest"/> to <paramref name="farthest"/> away for the next <see cref="Commit"/> (none: infinity and 0). Any
+    /// thread.
+    /// </summary>
+    public void Note(float nearest, float farthest)
+    {
+        lock (_noting)
+        {
+            _nearest = Math.Min(_nearest, nearest);
+            _farthest = Math.Max(_farthest, farthest);
+        }
     }
 
     /// <summary>

@@ -126,7 +126,7 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// The characters' mask at the occlusion's half size.
     /// </summary>
-    readonly SsaoMaskPass _ssaoMaskP;
+    readonly OccludersPass _occludersP;
     /// <summary>
     /// The FXAA pass.
     /// </summary>
@@ -184,7 +184,7 @@ sealed class PostComposite : IDisposable
     /// <summary>
     /// The SSAO's half-size targets, and the characters' mask (R8) the occlusion's taps read.
     /// </summary>
-    GpuTexture? _aoA, _aoB, _aoMask;
+    GpuTexture? _aoA, _aoB, _aoOccluders;
     /// <summary>
     /// The half-size scene layers texture (RGBA16F: colour and factor), made when fog volumes are in view.
     /// </summary>
@@ -261,7 +261,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP = new ShaftScatterPass(ctx, vertex);
         _layersHalfP = new LayersHalfPass(ctx, vertex);
         _sceneLayersP = new SceneLayersPass(ctx, vertex);
-        _ssaoMaskP = new SsaoMaskPass(ctx, vertex);
+        _occludersP = new OccludersPass(ctx, vertex);
         _fxaa = new FxaaPass(ctx, vertex);
         _stretch = new StretchPass(ctx, vertex);
         _smaa = new SmaaPasses(ctx, vertex);
@@ -770,11 +770,12 @@ sealed class PostComposite : IDisposable
     {
         int w = Math.Max((scene.Desc.Width + 1) / 2, 1), h = Math.Max((scene.Desc.Height + 1) / 2, 1);
         EnsureOcclusionTargets(w, h);
-        if (i.CharactersDrawn) RunSsaoMask(cmd, scene, w, h);
+        KeepOccluders(cmd, scene, depth, i, w, h);
         var s = _ssao;
         s.P.Bind(s.Depth, _pointSampler with { View = depth.View() });
-        s.P.Bind(s.Mask, i.CharactersDrawn ? _plainSampler with { View = _aoMask!.View() } : _ctx.Dummy(s.P.SamplerInfo(s.Mask)));
-        s.P.Set(s.CharacterOccluder, i.CharactersDrawn ? PostOptions.SsaoCharacterOccluder : 1f);
+        s.P.Bind(s.Occluders, _pointSampler with { View = _aoOccluders!.View() });
+        s.P.Set(s.OccluderSize, (float)w, (float)h);
+        s.P.Set(s.CharacterOccluder, PostOptions.SsaoCharacterOccluder);
         float tanY = MathF.Tan(i.FieldOfView * 0.5f);
         s.P.Set(s.Tan, ViewWindow.Tan(tanY * i.Aspect, tanY));
         s.P.Set(s.NearFar, i.Near, i.Far);
@@ -829,31 +830,34 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The half-size occlusion targets and the character mask, made again at a new size.
+    /// The half-size occlusion targets and the occluders, made again at a new size.
     /// </summary>
     void EnsureOcclusionTargets(int w, int h)
     {
         if (_aoA is not null && _aoA.Desc.Width == w && _aoA.Desc.Height == h) return;
         _aoA?.Dispose();
         _aoB?.Dispose();
-        _aoMask?.Dispose();
+        _aoOccluders?.Dispose();
         _aoA = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rg16F, w, h,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao"));
         _aoB = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rg16F, w, h,
             Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao"));
-        _aoMask = _ctx.CreateTexture(new TextureDesc(InternalFormat.R8, w, h,
-            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao mask"));
+        _aoOccluders = _ctx.CreateTexture(new TextureDesc(InternalFormat.R16F, w, h,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "post ssao occluders"));
     }
 
     /// <summary>
-    /// The characters' mask at the occlusion's half size: the scene colour's alpha read once per pixel, so the twelve taps of the occlusion read
-    /// 1 byte each instead of RGBA16F at scattered places (<see cref="PostProcessShaders.SsaoMask"/>).
+    /// The occluders the SSAO's taps read, at its half size (<see cref="PostProcessShaders.SsaoOccluders"/>).
     /// </summary>
-    void RunSsaoMask(IGpuCommandList cmd, GpuTexture scene, int w, int h)
+    void KeepOccluders(IGpuCommandList cmd, GpuTexture scene, GpuTexture depth, in SceneInputs i, int w, int h)
     {
-        var m = _ssaoMaskP;
-        m.P.Bind(m.Scene, _sceneSampler with { View = scene.View() });
-        Fullscreen(cmd, m.P, _aoMask!, w, h);
+        var o = _occludersP;
+        o.P.Bind(o.Depth, _pointSampler with { View = depth.View() });
+        o.P.Bind(o.Scene, i.CharactersDrawn ? _sceneSampler with { View = scene.View() } : _ctx.Dummy(o.P.SamplerInfo(o.Scene)));
+        o.P.Set(o.NearFar, i.Near, i.Far);
+        o.P.Set(o.Size, (float)scene.Desc.Width, (float)scene.Desc.Height);
+        o.P.Set(o.Characters, i.CharactersDrawn ? 1f : 0f);
+        Fullscreen(cmd, o.P, _aoOccluders!, w, h);
     }
 
     /// <summary>
@@ -1013,9 +1017,9 @@ sealed class PostComposite : IDisposable
         // SSAO targets are made at the first ApplyScene/End for this size.
         _aoA?.Dispose();
         _aoB?.Dispose();
-        _aoMask?.Dispose();
+        _aoOccluders?.Dispose();
         _layerHalf?.Dispose();
-        _aoA = _aoB = _aoMask = _layerHalf = null;
+        _aoA = _aoB = _aoOccluders = _layerHalf = null;
     }
 
     /// <summary>
@@ -1310,7 +1314,7 @@ sealed class PostComposite : IDisposable
         _smaaWeights?.Dispose();
         _aoA?.Dispose();
         _aoB?.Dispose();
-        _aoMask?.Dispose();
+        _aoOccluders?.Dispose();
         _layerHalf?.Dispose();
         _shaftInjected?.Dispose();
         _shaftLight?.Dispose();
@@ -1330,7 +1334,7 @@ sealed class PostComposite : IDisposable
         _shaftScatterP.P.Dispose();
         _layersHalfP.P.Dispose();
         _sceneLayersP.P.Dispose();
-        _ssaoMaskP.P.Dispose();
+        _occludersP.P.Dispose();
         _fxaa.P.Dispose();
         _stretch.P.Dispose();
         _smaa.Dispose();
@@ -1360,22 +1364,23 @@ sealed class PostComposite : IDisposable
     sealed class SsaoPass : Pass
     {
         /// <summary>
-        /// The program's samplers <c>uDepth</c>, <c>uMask</c>.
+        /// The program's samplers <c>uDepth</c>, <c>uOccluders</c>.
         /// </summary>
-        public readonly SamplerSlot Depth, Mask;
+        public readonly SamplerSlot Depth, Occluders;
         /// <summary>
         /// The program's uniforms <c>uTan</c>, <c>uNearFar</c>, <c>uSize</c>, <c>uRadius</c>, <c>uStrength</c>, <c>uFadeStart</c>, <c>uFadeEnd</c>,
-        /// <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uSsaoEye</c>, <c>uCharacterOccluder</c>, <c>uWaterY</c>, <c>uContact</c>, <c>uSsaoTaps</c>.
+        /// <c>uRight</c>, <c>uUp</c>, <c>uBack</c>, <c>uSsaoEye</c>, <c>uCharacterOccluder</c>, <c>uWaterY</c>, <c>uContact</c>, <c>uSsaoTaps</c>,
+        /// <c>uOccluderSize</c>.
         /// </summary>
         public readonly UniformHandle Tan, NearFar, Size, Radius, Strength, FadeStart, FadeEnd, Right, Up, Back, Eye, CharacterOccluder, WaterY,
-            Contact, Taps;
+            Contact, Taps, OccluderSize;
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
         public SsaoPass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.Ssao, "post ssao")
         {
-            (Depth, Mask, CharacterOccluder, WaterY) = (P.Sampler("uDepth"), P.Sampler("uMask"), P.Uniform("uCharacterOccluder"),
-                P.Uniform("uWaterY"));
+            (Depth, Occluders, OccluderSize) = (P.Sampler("uDepth"), P.Sampler("uOccluders"), P.Uniform("uOccluderSize"));
+            (CharacterOccluder, WaterY) = (P.Uniform("uCharacterOccluder"), P.Uniform("uWaterY"));
             (Tan, NearFar, Size, Radius, Strength, FadeStart, FadeEnd) = (P.Uniform("uTan"), P.Uniform("uNearFar"), P.Uniform("uSize"),
                 P.Uniform("uRadius"), P.Uniform("uStrength"), P.Uniform("uFadeStart"), P.Uniform("uFadeEnd"));
             (Right, Up, Back, Eye) = (P.Uniform("uRight"), P.Uniform("uUp"), P.Uniform("uBack"), P.Uniform("uSsaoEye"));
@@ -1550,19 +1555,26 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The characters' mask at the occlusion's half size (<see cref="PostProcessShaders.SsaoMask"/>).
+    /// The SSAO's occluders at its half size (<see cref="PostProcessShaders.SsaoOccluders"/>).
     /// </summary>
-    sealed class SsaoMaskPass : Pass
+    sealed class OccludersPass : Pass
     {
         /// <summary>
-        /// The program's sampler <c>uScene</c>.
+        /// The program's samplers <c>uDepth</c>, <c>uScene</c>.
         /// </summary>
-        public readonly SamplerSlot Scene;
+        public readonly SamplerSlot Depth, Scene;
+        /// <summary>
+        /// The program's uniforms <c>uNearFar</c>, <c>uSize</c>, <c>uCharacters</c>.
+        /// </summary>
+        public readonly UniformHandle NearFar, Size, Characters;
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
-        public SsaoMaskPass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.SsaoMask, "post ssao mask") =>
-            Scene = P.Sampler("uScene");
+        public OccludersPass(IGpuContext ctx, string vertex) : base(ctx, vertex, PostProcessShaders.SsaoOccluders, "post ssao occluders")
+        {
+            (Depth, Scene) = (P.Sampler("uDepth"), P.Sampler("uScene"));
+            (NearFar, Size, Characters) = (P.Uniform("uNearFar"), P.Uniform("uSize"), P.Uniform("uCharacters"));
+        }
     }
 
     /// <summary>

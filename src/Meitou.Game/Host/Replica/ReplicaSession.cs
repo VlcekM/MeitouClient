@@ -48,6 +48,16 @@ public sealed class ReplicaSession : ClientSession
     int _cameraFaction;
 
     /// <summary>
+    /// The active squad whose characters the camera still waits for: it was placed on another squad's because the frame showed none of this one's
+    /// (<see cref="ReplicaStart.ActiveLeader"/>). -1: none.
+    /// </summary>
+    int _cameraAwaits = -1;
+    /// <summary>
+    /// Where the camera was placed when that wait began: it ends once the player moved the camera.
+    /// </summary>
+    Vector2 _cameraPlacedAt;
+
+    /// <summary>
     /// A session that shows the server <paramref name="connection"/> holds, which has applied its first frame; the camera rig works over
     /// <paramref name="ground"/> and the nearby picks ask <paramref name="walkability"/>.
     /// </summary>
@@ -60,6 +70,7 @@ public sealed class ReplicaSession : ClientSession
         _frame = connection.Latest ?? throw new InvalidOperationException("the replica has no frame yet");
         (_cameraEpoch, _shownSequence, _fedEpoch) = (_frame.Epoch, _frame.Sequence, _frame.Epoch);
         _cameraFaction = ReplicaStart.SeatLeader(_frame.Current) is not null ? _frame.Current.Viewer.Faction : -1;
+        AwaitActiveSquad(_frame.Current);
         _events = new ReplicaSessionEvents(() => ShownTick);
         connection.Events = _events.Feed;
         _events.WantedChanged += _ => _interestDue = true;
@@ -97,9 +108,15 @@ public sealed class ReplicaSession : ClientSession
     public ReplicaLink Link => _connection.Link;
 
     /// <summary>
-    /// Marks the camera as already placed for the current faction (a reconnect that keeps where the camera looked).
+    /// Marks the camera as already placed for the current faction. <paramref name="kept"/>: where it looked before a reconnect, so it does not go to
+    /// the active squad once that is shown.
     /// </summary>
-    internal void MarkCameraPlaced() => _cameraFaction = _frame.Current.Viewer.Faction;
+    internal void MarkCameraPlaced(bool kept)
+    {
+        _cameraFaction = _frame.Current.Viewer.Faction;
+        _cameraPlacedAt = Camera.Strategy.PivotXz;
+        if (kept) _cameraAwaits = -1;
+    }
 
     /// <inheritdoc/>
     public override void Dispose()
@@ -693,6 +710,7 @@ public sealed class ReplicaSession : ClientSession
         _shown = null;
         if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
+        else if (_cameraAwaits >= 0) FollowActiveSquad(latest.Current);
 
         TakeClock(latest.Current.Clock);
         _details.Remember(latest.Current);
@@ -731,7 +749,28 @@ public sealed class ReplicaSession : ClientSession
         if (ReplicaStart.SeatLeader(snapshot) is not { } lead || (faction >= 0 && lead.Faction != faction)) return;
 
         _cameraFaction = faction;
+        AwaitActiveSquad(snapshot);
         LookAt(lead);
+    }
+
+    /// <summary>
+    /// Notes whether the camera was placed on another squad's character because <paramref name="snapshot"/> shows none of the active squad's.
+    /// </summary>
+    void AwaitActiveSquad(WorldSnapshot snapshot) =>
+        _cameraAwaits = ReplicaStart.ActiveLeader(snapshot) is null ? snapshot.ActiveSquad : -1;
+
+    /// <summary>
+    /// The camera goes to the awaited squad's leader once <paramref name="snapshot"/> shows one of its characters; no longer once the player made
+    /// another squad active or moved the camera.
+    /// </summary>
+    void FollowActiveSquad(WorldSnapshot snapshot)
+    {
+        bool same = snapshot.ActiveSquad == _cameraAwaits && !Camera.IsFree && Camera.Strategy.PivotXz == _cameraPlacedAt;
+        var lead = same ? ReplicaStart.ActiveLeader(snapshot) : null;
+        if (same && lead is null) return;
+
+        _cameraAwaits = -1;
+        if (lead is not null) LookAt(lead);
     }
 
     /// <summary>
@@ -741,6 +780,7 @@ public sealed class ReplicaSession : ClientSession
     {
         var view = Camera.Current;
         Camera.Place(new Vector2(lead.Position.X, lead.Position.Z), view.Yaw, view.Pitch, view.Distance, lead.Position.Y);
+        _cameraPlacedAt = Camera.Strategy.PivotXz;
     }
 
     /// <summary>
@@ -856,6 +896,11 @@ public sealed class ReplicaSession : ClientSession
     /// This player took its vote back (<see cref="Withdraw"/>) and has asked nothing since, whatever an older snapshot still shows of it.
     /// </summary>
     bool _withdrawn;
+
+    /// <summary>
+    /// This player asked for the pause it holds while it had no vote: taking the pause back leaves none, not one for a speed it never asked for.
+    /// </summary>
+    bool _pausedWithoutVote;
 
     /// <summary>
     /// When the last clock vote or withdrawal (<see cref="_asked"/>, <see cref="_withdrawn"/>) was sent (<see cref="Stopwatch.GetTimestamp"/>), so
@@ -1011,7 +1056,7 @@ public sealed class ReplicaSession : ClientSession
     /// <inheritdoc/>
     public override void RequestSpeed(double speed)
     {
-        if (speed == 0) Ask(paused: true, OwnSpeed);
+        if (speed == 0) RequestPause();
         else if (OwnVote() is { Paused: false, Forced: false } vote && vote.Speed == speed) Withdraw();
         else Ask(paused: false, speed);
     }
@@ -1033,16 +1078,24 @@ public sealed class ReplicaSession : ClientSession
         else Ask(paused, paused ? OwnSpeed : speed, forced: true);
     }
 
-    /// <inheritdoc/>
-    public override void RequestPause() => Ask(paused: true, OwnSpeed);
+    /// <summary>
+    /// Holds the pause. Nothing from a player who is no admin in free clans: the server takes the pause out of the request (<c>CommandGate</c>), which
+    /// would leave a vote for a speed.
+    /// </summary>
+    public override void RequestPause()
+    {
+        if (CurrentSnapshot.Viewer.Mode != PlayerMode.FreeClans || MayCheat) Ask(paused: true, OwnSpeed);
+    }
 
     /// <summary>
-    /// Takes back this player's pause, or holds the pause, whatever the others ask: the world stays paused while any other player holds it.
+    /// Takes back this player's pause, or holds the pause, whatever the others ask: the world stays paused while any other player holds it. The vote
+    /// it had before the pause stands again: its speed, or none.
     /// </summary>
     public override void RequestTogglePause()
     {
-        bool holdsPause = OwnVote() is { Paused: true };
-        Ask(!holdsPause, OwnSpeed);
+        if (OwnVote() is not { Paused: true }) RequestPause();
+        else if (_pausedWithoutVote) Withdraw();
+        else Ask(paused: false, OwnSpeed);
     }
 
     /// <summary>
@@ -1113,6 +1166,8 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Ask(bool paused, double speed, bool forced = false)
     {
+        var before = OwnVote();
+        if (paused && before is not { Paused: true }) _pausedWithoutVote = before is null;
         (_asked, _withdrawn, _voteSentAt) = (new(paused, speed) { Forced = forced }, false, Stopwatch.GetTimestamp());
         Enqueue(new SetTimeScale(paused, speed) { Forced = forced, Tick = CommandTick });
     }

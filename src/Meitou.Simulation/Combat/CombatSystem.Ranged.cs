@@ -992,15 +992,19 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // From behind: the bolt flies the way the victim faces.
         d.HitBehind = p.Direction.X * StrictMathF.Sin(prev[v].Yaw) + p.Direction.Z * StrictMathF.Cos(prev[v].Yaw) > 0;
-        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, events, shooter);
+        var (knockout, death) = HitEvents(world, v, dc, dc.Medical, dc.Race, part, events, shooter);
         if (knockout || death) Knockdown(world, v, dc, new Vector2(p.Direction.X, p.Direction.Z), damage.Cut + damage.Blunt + damage.Pierce, part);
 
         BoltReaction(world, ref d, v, dc, dc.Medical, p, damage, toughness, death, now);
         if (dc.Stats is { } vs && dc.Fighter is { } vf)
         {
-            _xp.Combat(vs, dc.Race, XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf), p.Damage,
-                ownSkill: DefenceRating(world, v, dc, vf, guard: false));
-            if (vf.Unarmed && dc.Race is not null) DodgeXp(dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
+            _xp.Combat(vs, dc.Race, new CombatXp(XpEvent.HitTaken, vf.Unarmed, StatsEnumerated.None, p.ShooterSkill, StrengthFactor(dc, vf))
+            {
+                OwnSkill = DefenceRating(world, v, dc, vf, guard: false),
+                DamageTaken = p.Damage,
+                Opponents = FightersAt(world, v),
+            });
+            if (vf.Unarmed && dc.Race is not null) DodgeXp(world, v, dc, p.ShooterSkill, dodged: false);   // stat-set kind 5 (FUN_1408c6980 event 4)
         }
 
         BoltShooterEffects(world, p, v, dc, dc.Medical, intended, death);
@@ -1059,8 +1063,8 @@ public sealed partial class CombatSystem : IProjectileSource
     }
 
     /// <summary>
-    /// What a bolt hit means for a shooter that still lives: a landed hit when it was meant for the victim, an NPC shooter's renewed Assault, the
-    /// victim's alarm, replan and broken-off conversation, the relation events; then a unique's death and the Luckyren burst.
+    /// What a bolt hit means for a shooter that still lives: when it was meant for the victim, a landed hit, an NPC shooter's renewed Assault and the
+    /// victim's alarm, replan and broken-off conversation; the relation events; then a unique's death and the Luckyren burst.
     /// </summary>
     void BoltShooterEffects(World world, in Projectile p, int v, CharacterCold dc, MedicalState medical, bool intended, bool death)
     {
@@ -1078,7 +1082,9 @@ public sealed partial class CombatSystem : IProjectileSource
         if (shooterAlive && intended && p.Turret && p.ShooterIsPlayer && TurretAssault)
             Crimes?.Assault(world, p.Shooter, v, VictimFighting(world.Characters, world.Characters.IdOf(v)));
 
-        if (shooterAlive && !medical.Incapacitated)
+        // Only a bolt that struck the one it was shot at (FUN_140439c90's last argument, the harpoon's +0x80: the body struck is the target): a stray
+        // bolt gives its victim no attacker.
+        if (shooterAlive && intended && !medical.Incapacitated)
         {
             // the victim senses the shooter, with the alarm flag (FUN_140999d50 tests melee +0x130 alone, so a shooter replans too)
             var victimId = world.Characters.IdOf(v);
@@ -1092,6 +1098,7 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // The bolt hit's relation events (FUN_140439c90: none without a shooter; a bolt that was not meant for the victim is a minor knock-out and
         // no hit).
+        if (death && shooterAlive) medical.DeathCharged = true;
         if (shooterAlive) Deeds?.Blow(world, p.Shooter, v, medical.Incapacitated, death, bolt: true, aimed: intended);
         if (death && world.Uniques.RecordOf(world.Characters.IdOf(v)) is { } unique) world.Uniques.Died(unique, p.ShooterIsPlayer, dc.Faction);
         if (death && world.Luckyren) dc.Burst = new Vector2(p.Direction.X, p.Direction.Z);

@@ -34,6 +34,12 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
     they were hidden but lit its floor; now no light, and post, flame and light together in the interior view.
   - Lanterns characters carry (`CharacterAppearance.Lights`, [lights](formats/lights.md#carried-lanterns)) are posed with the character each frame
     (`CharacterRenderer.CollectLamps`) and binned after the others as `WorldLamps.Moving`; they are night-only.
+- **Crowded fires** (`MergedFires`; Meitou's, in both looks, no switch). A lit fragment shades every lamp of its cell, so its cost follows their
+  number. Three or more identical [open fires](formats/lights.md#open-fires) outdoors (same colour, reach, power, effect and power factor) in one
+  world-aligned cube of a quarter of their reach (a campfire 35 units, a torch 17.5) are binned as one lamp at their mean place that the shader counts that many times (row texel 1, w = 1 - count; after the linear decode, so the sum
+  is that of the same lamps in one spot). Single fires, pairs, electric lamps, carried lanterns and lamps bounded by a room are drawn as they are.
+  The grouping depends on world position alone, so a merged lamp is the same one in every cell (no seams); lighting or removing a third fire in a
+  cube moves its pool once. `lamps list` prints how many fires stand merged.
 - **Binning.** Each frame, the lights whose reach overlaps a 64 × 64 grid of 128-unit cells around the eye (8192 units across, at most
   1024 lights) are written to three textures, one set per frame slot. The nearest come first (by how far the eye is outside a light's reach,
   X/Z), kept while fewer than 1024 and while their cells still fit the index (16384 entries, `WorldLamps.CollectNear`), so a crowded grid
@@ -41,7 +47,7 @@ The game draws these lights in both looks, so this is not a Faithful / Meitou sw
   lamp at all while the eye was over it, before):
   - `uLightCells` (RG32F): each cell's first entry and count;
   - `uLightIndex` (R32F): the light numbers, 1024 per row;
-  - `uLightData` (RGBA32F): a row of37 texels per light: position/radius; radiance/type; spot direction/outer cosine;
+  - `uLightData` (RGBA32F): a row of37 texels per light: position/radius; radiance/type (w: 1 spot, else 1 - fires); spot direction/outer cosine;
     inner cosine/falloff/room edge count/emitter id; room min/max height; up to32 inward footprint planes (normal X/Z, offset, 0).
     Edge count0 means an exterior lamp; unused room texels are ignored.
 

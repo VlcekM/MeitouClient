@@ -295,18 +295,20 @@ public static partial class SaveCapture
 
                 writer.Write(site, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                     [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
-                    SnapshotOf(world, squad.Id), dead: dead, stay: Ai.TownStay.Of(squad), ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id,
+                    SnapshotOf(world, squad.Id), dead: dead, stay: Ai.TownStay.Of(squad), ai: AiSave.OfSquad(squad), squadId: squad.Id,
                     canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup);
             }
 
-            // Kept while the site is unloaded (the Meitou KeepWild switch): their characters as they were stored.
+            // Kept while the site is unloaded (the Meitou KeepWild switch, an occupier or a code mod's veto): their characters as they were stored,
+            // the living first, then the dead, as a stored platoon's (WriteStoredSquads).
             foreach (var k in population.KeptWildOf(site.Index))
             {
                 if (k.Faction < 0 || k.Faction >= data.Factions.Count || k.Stored.Members.Count == 0) continue;
 
+                var every = k.Stored.Members.Concat(k.Stored.Dead);
                 bool hasLeader = k.Stored.Members.Any(m => m.Leader);
                 writer.Write(site, k.TemplateId, k.Faction, k.Money, k.Stored.Package,
-                    [.. k.Stored.Members.Select((m, i) => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader || !hasLeader && i == 0))],
+                    [.. every.Select((m, i) => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader || !hasLeader && i == 0))],
                         k.Stored.Memory, stay: k.Stay, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated,
                         patrolGroup: k.PatrolGroup);
             }
@@ -339,7 +341,7 @@ public static partial class SaveCapture
             writer.Write(null, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                 [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
                 SnapshotOf(world, squad.Id), persistent: true, dead: dead, stay: Ai.TownStay.Of(squad),
-                ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id, patrolGroup: squad.PatrolGroup);
+                ai: AiSave.OfSquad(squad), squadId: squad.Id, patrolGroup: squad.PatrolGroup);
         }
     }
 

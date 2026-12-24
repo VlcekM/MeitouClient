@@ -172,6 +172,13 @@ public static class SquadManagement
     }
 
     /// <summary>
+    /// How many led squads of <paramref name="faction"/> are <see cref="Squad.InUse"/>: what a player joining it, or characters traded to it, must
+    /// find room beside under <c>max squads</c> (Meitou: an empty squad makes way for theirs, <see cref="MakeWay"/>). NEW SQUAD and recruiting
+    /// count every led squad, as the original.
+    /// </summary>
+    internal static int SquadsInUse(World world, PlayerFaction faction) => LedSquads(world, faction).Count(static s => s.InUse);
+
+    /// <summary>
     /// <see cref="LedSquads(World, PlayerFaction)"/> of every human faction, by faction index, from one pass over the squads (<see cref="SortOut"/>).
     /// </summary>
     static Dictionary<int, List<Squad>> LedSquadsByFaction(World world)
@@ -345,7 +352,7 @@ public static class SquadManagement
     /// <summary>
     /// The original fallback for a platoon made without a template.
     /// </summary>
-    static GameRecord? BlankSquad(GameDatabase? db) => db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
+    internal static GameRecord? BlankSquad(GameDatabase? db) => db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
 
     /// <summary>
     /// Keeps every seat's active squad one of its faction's (<see cref="KeepActive(World, PlayerSeat)"/>).
@@ -360,7 +367,7 @@ public static class SquadManagement
             if (!NeedsActive(world, seat, out bool controlled)) continue;
 
             led ??= LedSquadsByFaction(world);
-            PickActive(seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
+            PickActive(world, seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
         }
     }
 
@@ -383,7 +390,7 @@ public static class SquadManagement
     /// </summary>
     static void KeepActive(World world, PlayerSeat seat)
     {
-        if (NeedsActive(world, seat, out bool controlled)) PickActive(seat, LedSquads(world, seat.Faction), controlled);
+        if (NeedsActive(world, seat, out bool controlled)) PickActive(world, seat, LedSquads(world, seat.Faction), controlled);
     }
 
     /// <summary>
@@ -402,14 +409,34 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// Puts the seat on the first of its faction's led squads <paramref name="led"/> (in order) it may control that has members; when none has,
-    /// a controlled active squad stays, else the first it may control (none: -1). <paramref name="led"/> is only read.
+    /// Puts the seat on the first of its faction's led squads <paramref name="led"/> (in order) it may control that has members, one holding a
+    /// character of its player's before the others (<see cref="HoldsOwn"/>); when none has, a controlled active squad stays, else the first it may
+    /// control (none: -1). <paramref name="led"/> is only read.
     /// </summary>
-    static void PickActive(PlayerSeat seat, List<Squad> led, bool controlled)
+    static void PickActive(World world, PlayerSeat seat, List<Squad> led, bool controlled)
     {
         var squads = led.Where(q => seat.MayControl(q.Id)).ToList();
-        var next = squads.FirstOrDefault(q => q.Members.Count > 0);
+        var next = squads.FirstOrDefault(q => HoldsOwn(world, seat, q)) ?? squads.FirstOrDefault(q => q.Members.Count > 0);
         if (next is not null || !controlled) seat.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/> holds a character that is the seat's player's (<see cref="Clans.ClaimOf"/>), one out of the world until its
+    /// player is back too. In a faction several players share, every member may control the first squad, which is mostly another's.
+    /// </summary>
+    static bool HoldsOwn(World world, PlayerSeat seat, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var id in squad.Members)
+        {
+            if (table.TryResolveKept(id, out int slot) && table.Cold(slot) is { DiedTick: < 0 } cold
+                && Clans.ClaimOf(seat.Faction, cold) is { } member && member == seat.MemberKey)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -551,6 +578,37 @@ public static class SquadManagement
             return;
         }
 
+        Discard(world, faction, doomed);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="squad"/> of <paramref name="faction"/> when its last member just went to another faction (Meitou: a clan's squads are
+    /// made for the characters that join it and go with them). It stays when it has members, is the faction's last led squad, is one the players do
+    /// not lead, or is a code mod's (<see cref="Squad.ModHeld"/>).
+    /// </summary>
+    internal static void DiscardVacated(World world, PlayerFaction faction, Squad squad)
+    {
+        if (squad.InUse || Own(world, faction, squad.Id) is null || LedSquads(world, faction).Count == 1) return;
+
+        Discard(world, faction, squad);
+    }
+
+    /// <summary>
+    /// Removes the first empty squad of <paramref name="faction"/> when the one just made for characters who joined it takes it over its
+    /// <c>max squads</c> (Meitou: <see cref="SquadsInUse"/> let them in); nothing when every squad is in use.
+    /// </summary>
+    internal static void MakeWay(World world, PopulationData data, PlayerFaction faction)
+    {
+        var squads = LedSquads(world, faction);
+        if (squads.Count > MaxSquadsCap(world, data.Bodies.MaxSquads) && squads.Find(static s => !s.InUse) is { } empty) Discard(world, faction, empty);
+    }
+
+    /// <summary>
+    /// The one way to take an empty squad of a human faction out of the game while the faction lives on; never call <c>world.Squads.Remove</c>
+    /// for one directly. The caller has checked that it may go.
+    /// </summary>
+    static void Discard(World world, PlayerFaction faction, Squad doomed)
+    {
         // A shop a code mod gave it leaves its goods on the ground where it was made (it has no members); a purse goes to the faction's money.
         if (Trading.TradeSystem.GiveBack(world, doomed) is > 0 and var dropped)
             world.Post(faction, Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));

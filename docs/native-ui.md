@@ -154,7 +154,7 @@ them in one saved choice (`WorldFrame.ChoiceSliders`), which the menu shows as t
 (`SettingsMenu.Techniques`: soft cascades or ray traced; SSAO or GTAO; probes or probes and cache); turning the effect back on
 returns to the technique last used. A row shows only while it acts (`RowShown`): an effect's settings while the effect is on, a
 technique's with that technique (map size, filter and cascade count with the cascades; grass shadows with the traced sun; contact
-shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light and GTAO). The launcher shows the choices as
+shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light). The launcher shows the choices as
 drop-downs and hides by `ShownWhen`. A look row that differs from the preset has a brass name and Reset (a header for anything
 inside); a moved quality row shows as Custom. Named values are drop-downs (two of them too, as the wave resolution's 128 and 256; only Off / On
 is a switch), amounts sliders with right = more (terrain error mirrored, `Slider.Reversed`). The Meitou water's own rows (grid segments, wave

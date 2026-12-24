@@ -734,6 +734,23 @@ public sealed partial class World
     /// </summary>
     internal WorldSnapshot SeatViewsOf(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
     {
+        if (vf.Viewer.InspectedBuilding is null) return MakeSeatViews(in vf, machines, combat);
+
+        lock (_inspectedPanels) return MakeSeatViews(in vf, machines, combat);
+    }
+
+    /// <summary>
+    /// Held while a seat's views with a selected building are made (<see cref="SeatViewsOf"/>). A send's capture makes the seats' views in parallel
+    /// (<see cref="Replication.ReplicationParts.PrepareSeats"/>), and the selected building's panel fills caches the production system keeps (a
+    /// rock's yield, a town's power, the one level machine), which two players' panels would write at once.
+    /// </summary>
+    readonly Lock _inspectedPanels = new();
+
+    /// <summary>
+    /// <see cref="SeatViewsOf"/>'s views, with <see cref="_inspectedPanels"/> held when the viewer selects a building.
+    /// </summary>
+    WorldSnapshot MakeSeatViews(in ViewerFacts vf, IReadOnlyList<Production.MachineSnapshot> machines, Combat.CombatSystem? combat)
+    {
         var viewer = vf.Viewer;
         var seat = viewer.Seat;
         var population = SystemOf<PopulationSystem>()?.Data;
@@ -1789,7 +1806,7 @@ public sealed partial class World
     static readonly string[] MainGrid = ["main"];
 
     /// <summary>
-    /// Display-only world root pose for a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
+    /// Display-only world root pose for a sleigh pilot or a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
     /// null otherwise. Fast-paths out with one null check when unused.
     /// </summary>
     Carriers.ModClipPose? DrawnModPose(CharacterCold? cold)
@@ -1873,7 +1890,7 @@ public sealed partial class World
         string name = data is { Factions: { } factions } && (uint)c.DisguiseFaction < (uint)factions.Count
             ? ShownName(factions[c.DisguiseFaction])
             : "";
-        bool secure = SystemOf<Crime.ArrestSystem>()?.SecureLocation(this, at) ?? false;
+        bool secure = SystemOf<Crime.ArrestSystem>()?.SecureLocation(this, c, at) ?? false;
         return new DisguiseView(c.DisguiseLevel, name, c.RecentlyWanted, Crime.ArrestSystem.SeenFaction(c) != c.Faction, secure,
             Marked(Crime.ArrestSystem.SameFactionMark), Marked(Crime.ArrestSystem.SlaveOwnerMark), Marked(Crime.ArrestSystem.KnowsMeMark));
     }

@@ -98,7 +98,7 @@ sealed class MovePrediction
             if (!own.TryGetValue(who[i], out var c) || c.Down || prediction.Routes.ContainsKey(c.Id)) continue;
 
             // A mounted rider travels above the navmesh. Only the server knows the flight path.
-            if (latest.Rules.Christmas.Rider == c.Id) continue;
+            if (latest.Rules.Christmas.Aboard(c.Id)) continue;
 
             var goal = kept[i] ? move.Points![c.Id] : new Vector3(spread[i].X, move.Target.Y, spread[i].Y);
             if (!IsFinite(goal)) continue;

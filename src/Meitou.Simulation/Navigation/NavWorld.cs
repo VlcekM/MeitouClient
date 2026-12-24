@@ -31,6 +31,12 @@ public sealed class NavWorld
     public static readonly NavWorld Empty = new([], [], [], []);
 
     /// <summary>
+    /// The most the heights of two zones' border edges may differ for them to be linked (engine choice: the builder's <c>MaxClimb</c> 5 plus half a
+    /// unit, as between tiles).
+    /// </summary>
+    internal const float BorderStep = 5.5f;
+
+    /// <summary>
     /// The last stamp handed out (<see cref="StampOf"/>), by any world.
     /// </summary>
     static long s_lastStamp;
@@ -115,9 +121,9 @@ public sealed class NavWorld
 
     /// <summary>
     /// A new world with <paramref name="mesh"/> added (or replacing the zone's), linked to its loaded neighbours where the borders' heights differ by
-    /// at most <paramref name="maxStep"/> (engine choice: the builder's <c>MaxClimb</c> 5 plus half a unit, as between tiles).
+    /// at most <paramref name="maxStep"/> (<see cref="BorderStep"/>).
     /// </summary>
-    public NavWorld With(ZoneNavMesh mesh, float maxStep = 5.5f)
+    public NavWorld With(ZoneNavMesh mesh, float maxStep = BorderStep)
     {
         var zone = new ZoneCoordinate(mesh.ZoneX, mesh.ZoneZ);
         bool replaced = _slots.TryGetValue(zone, out int slot);
@@ -278,14 +284,25 @@ public sealed class NavWorld
         {
             foreach (var eb in edgesB)
             {
-                var sa = Span(ma, ea, alongX);
-                var sb = Span(mb, eb, alongX);
-                if (!NavGeometry.SpansMeet(sa, sb, maxStep) && !SurfacesMeet(ma, ea, mb, eb, sa, sb, alongX, maxStep)) continue;
+                if (!EdgesMeet(ma, ea, mb, eb, alongX, maxStep)) continue;
 
                 Add(new NavRef(a, ea.Polygon), new NavLink(ea.Edge, new NavRef(b, eb.Polygon)));
                 Add(new NavRef(b, eb.Polygon), new NavLink(eb.Edge, new NavRef(a, ea.Polygon)));
             }
         }
+    }
+
+    /// <summary>
+    /// Whether border edge <paramref name="ea"/> of one zone and <paramref name="eb"/> of the zone next to it are linked: they overlap along the border
+    /// line (X when <paramref name="alongX"/>) and their heights, or the surfaces behind them, differ by at most <paramref name="maxStep"/>. Also what
+    /// the kept sets grow across a border by (<see cref="ZoneKeptClosure.GrowAcross"/>).
+    /// </summary>
+    internal static bool EdgesMeet(ZoneNavMesh ma, (int Polygon, int Edge) ea, ZoneNavMesh mb, (int Polygon, int Edge) eb, bool alongX,
+        float maxStep = BorderStep)
+    {
+        var sa = Span(ma, ea, alongX);
+        var sb = Span(mb, eb, alongX);
+        return NavGeometry.SpansMeet(sa, sb, maxStep) || SurfacesMeet(ma, ea, mb, eb, sa, sb, alongX, maxStep);
     }
 
     /// <summary>

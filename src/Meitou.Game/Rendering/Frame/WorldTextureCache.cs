@@ -167,6 +167,36 @@ public sealed class WorldTexture
     }
 
     /// <summary>
+    /// <see cref="OfferNow"/> by one of several threads at once, which also marks the texture used now. False when the cache has unloaded it: the
+    /// render thread is to read its <see cref="Key"/>, which loads it again.
+    /// </summary>
+    internal bool OfferShared(float need)
+    {
+        Lower(ref Need, need);
+        Lower(ref NeedPass, need);
+
+        // Written only when it changes: a crowd's characters share their textures, and a write takes the line from the other threads.
+        long now = FrameTick.Now;
+        if (LastUsed != now) LastUsed = now;
+        return State != Residency.Unloaded;
+    }
+
+    /// <summary>
+    /// Lowers <paramref name="value"/> to <paramref name="to"/> unless it is lower already, whatever other threads lower it to meanwhile.
+    /// </summary>
+    static void Lower(ref float value, float to)
+    {
+        float seen = Volatile.Read(ref value);
+        while (to < seen)
+        {
+            float held = Interlocked.CompareExchange(ref value, to, seen);
+            if (held == seen) return;
+
+            seen = held;
+        }
+    }
+
+    /// <summary>
     /// Where the texture is: loading, resident, unloaded (comes back when used) or missing.
     /// </summary>
     internal Residency State;
@@ -535,7 +565,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// <summary>
     /// What a lean load is counted as before its file is read (a 256² RGBA8 image with its levels).
     /// </summary>
-    const long LeanBytes = 512 << 10;
+    internal const long LeanBytes = 512 << 10;
 
     #endregion
 

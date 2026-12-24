@@ -432,7 +432,7 @@ internal static class CharacterIk
 
         foreach (var part in asset.Parts)
         {
-            if (!part.Shared || part.IsWeapon || part.PickBoxes.Length == 0) continue;
+            if (!part.Shared || part.Showing.IsWeapon || part.PickBoxes.Length == 0) continue;
             if (part.IsBody && hideBody) continue;
             if ((part.HideSide == 1 && leg.Side > 0) || (part.HideSide == 2 && leg.Side < 0)) continue;
 

@@ -142,8 +142,14 @@ sealed partial class PlayerInterface
     /// The interface is drawn and takes input (F7 and the cinema's clean picture hide it).
     /// </summary>
     public bool UiVisible { get; set; } = true;
-    /// <summary>The title screen is Meitou's (its menu over the staged world) rather than the original's picture; a switch of its own, not <see cref="UiMode"/>.</summary>
-    public bool MeitouMainMenu { get; set; } = true;
+    /// <summary>
+    /// The seasonal scene temporarily overrides the regular main menu style, independently of <see cref="UiMode"/>.
+    /// </summary>
+    public bool MeitouMainMenu
+    {
+        get => field || Title.TitleSpots.ChristmasMenu(Session.ChristmasMask?.Invoke() ?? 0);
+        set;
+    } = true;
 
     /// <summary>
     /// The share of the screen under fully opaque controls in the last drawn UI frame (<see cref="UiPainter.OpaqueCoverage"/>); 0 without a painter.
@@ -427,6 +433,7 @@ sealed partial class PlayerInterface
             Mode = UiMode,
             FontSizeSetting = _fontSize,
             InterfaceScale = _interfaceScale,
+            MapRoads = WorldMap.DrawFaithfulRoads,
         };
 
         // The screens' pictures are read ahead (the overview's map is 43 MB), so that opening a screen only uploads them.
@@ -839,6 +846,16 @@ sealed partial class PlayerInterface
     /// Whether any interface extension changes overhead character name tags.
     /// </summary>
     internal bool HasModNameTags => _uiHost.HasNameTagOverrides;
+
+    /// <summary>
+    /// Whether any interface extension filters which characters open interiors.
+    /// </summary>
+    internal bool HasModInteriorOpeners => _uiHost.HasInteriorOpenerFilters;
+
+    /// <summary>
+    /// Whether a character opens the building it stands in after the interface extensions' filters (<see cref="UiHost.OpensInterior"/>).
+    /// </summary>
+    internal bool ModOpensInterior(in UiInteriorOpenerContext context) => _uiHost.OpensInterior(in context);
 
     /// <summary>
     /// Hands a world map input to the interface extensions (<see cref="UiHost.MapInput"/>); false without such an extension.
@@ -1436,6 +1453,7 @@ sealed partial class PlayerInterface
             float nextY = FaithfulBannerStartY(controls);
             if (hud)
             {
+                ChristmasNotice?.AddBanner(this, controls, ref nextY);
                 Exchange.AddBanner(controls, ref nextY);
                 TownShops.AddBanner(controls, ref nextY);
                 CarryOffers.AddBanner(controls, ref nextY);
@@ -1454,6 +1472,7 @@ sealed partial class PlayerInterface
         PointerPanel.AddPointerChance(controls);
         PointerPanel.AddPointerRefill(controls);
         ContextMenuWindow.AddContextMenu(controls);
+        if (!NativeMeitouHud) ChatPanel.AddPopup(controls);
         FeedbackPanel.AddFeedbackButton(controls);
         MemoryWarning.AddMemoryWarning(controls);
     }
@@ -1645,6 +1664,7 @@ sealed partial class PlayerInterface
 
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
+        if (!NativeMeitouHud && ChristmasNotice?.TryClick(this, c) == true) return;
         if (!NativeMeitouHud && (Exchange.TryClickBanner(c) || TownShops.TryClickBanner(c))) return;
         if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
@@ -1683,7 +1703,14 @@ sealed partial class PlayerInterface
     bool UiMouseDown(Vector2 p)
     {
         if (!UiVisible) return false;
+        if (!NativeMeitouHud && Chat.ChannelsPopupOpen && !ChatPanel.ContainsPopup(p)) Chat.ChannelsPopupOpen = false;
         var controls = ArrangeUi();
+        if (!NativeMeitouHud && Chat.ChannelsPopupOpen && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } chatPopup
+            && Multiplayer.FaithfulChatPanel.IsPopupInteractive(chatPopup.Name))
+        {
+            PressHudControl(chatPopup, p);
+            return true;
+        }
         if (PopupOverlayAt(controls, p) is { } popup)
         {
             PressHudControl(popup, p);
@@ -2202,8 +2229,11 @@ sealed partial class PlayerInterface
             return true;
         }
         if (key == Key.Escape && Build.CancelPlaceDrag()) return true;
+        if (key == Key.Escape && Chat.ClosePopup()) return true;
         if (key == Key.Escape && Build.Search.Escape()) return true;
         if (key == Key.Escape && LevelEditorPanel.LevelEscape()) return true;
+        // A mod's map mode takes Esc before it closes the map, but not from a text box or a window that holds the keys.
+        if (key == Key.Escape && !FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WorldMap.ModMapKey(key, ctrl, shift)) return true;
         if (key == Key.Escape) return EscapeKey();
         if (FaithfulScreens.HasKeyboardFocus && EditFocusKey(key, ctrl, shift)) return true;
         if (!FaithfulScreens.HasKeyboardFocus) LuaKeyDown?.Invoke(key);

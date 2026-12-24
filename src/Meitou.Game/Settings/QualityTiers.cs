@@ -240,7 +240,7 @@ sealed class QualityTiers(SettingsMenu menu)
 
         // A matter of taste or content, not of cost.
         WorldFrame.NearTreeFadeDistanceSlider,
-        .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
+        .. SwitchKeys("Gear sway", "Full-body IK", WorldFrame.HairFittingSwitch, "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
             "Item icons", "Portrait and editor sun", "Character editor bar"),
 
         // The Faithful / Meitou base the tier's distances scale from.

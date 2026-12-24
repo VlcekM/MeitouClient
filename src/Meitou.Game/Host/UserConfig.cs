@@ -142,16 +142,16 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
     /// </summary>
     public const float DefaultFlightSeconds = 2, FlightDistance = 10000;
     /// <summary>
-    /// <see cref="AttackSlots"/>'s Faithful value (the game's 1) and its Meitou value.
+    /// <see cref="AttackSlots"/>'s Faithful value, the loaded game data's own number (1 in the base game, more under some mods), and its Meitou value.
     /// </summary>
-    public const int FaithfulAttackSlots = 1, MeitouAttackSlots = 3;
+    public const int FaithfulAttackSlots = 0, MeitouAttackSlots = 3;
     /// <summary>
     /// The Controls slider's range of <see cref="CameraRotateSpeed"/> (the original's 2 … 50).
     /// </summary>
@@ -716,8 +716,9 @@ sealed class UserConfig
     /// </summary>
     public TickAheadMode TickAhead { get; set; } = TickAheadMode.Always;
     /// <summary>
-    /// How many enemies may swing at one target at once (Advanced settings, 1-5; plus the race's extra slots): Faithful 1 (the game's CONSTANTS, the
-    /// default), Meitou 3.
+    /// How many enemies may swing at one target at once (Advanced settings, 1-5; plus the race's extra slots): Faithful
+    /// <see cref="FaithfulAttackSlots"/> (the default, whatever the loaded CONSTANTS say), Meitou 3. A number chosen other than the
+    /// loaded data's holds over a mod's (<see cref="ChooseAttackSlots"/>).
     /// </summary>
     public int AttackSlots { get; set; } = FaithfulAttackSlots;
 
@@ -727,6 +728,18 @@ sealed class UserConfig
     /// </summary>
     public int? AttackSlotsOption =>
         AttackSlots == FaithfulAttackSlots ? null : Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
+
+    /// <summary>
+    /// The number the slider shows for <see cref="AttackSlots"/>: the chosen one, else <paramref name="loaded"/>, the loaded game data's.
+    /// </summary>
+    public int ShownAttackSlots(int loaded) => AttackSlotsOption ?? loaded;
+
+    /// <summary>
+    /// Chooses <paramref name="slots"/> attackers per target; the loaded game data's own number (<paramref name="loaded"/>) is the Faithful value, so
+    /// the setting keeps following the data.
+    /// </summary>
+    public void ChooseAttackSlots(int slots, int loaded) =>
+        AttackSlots = slots == loaded ? FaithfulAttackSlots : Math.Clamp(slots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
     /// <summary>
     /// The off-screen switches (Advanced settings; Faithful off, Meitou on; docs/simulation.md "Off-screen tier"): roaming squads keep their
     /// characters off screen, hostile squads that meet off screen fight it out, a squad coming back has healed for the time away.
@@ -1333,14 +1346,38 @@ sealed class UserConfig
     public bool LuckyrenMode { get; set; }
 
     /// <summary>
-    /// Local Christmas switches. A fresh profile follows December until changed.
+    /// Opt out of the annual Christmas special, including the main menu.
     /// </summary>
-    public int? ChristmasParts { get; set; }
+    public bool DisableChristmas { get; set; }
 
     /// <summary>
-    /// Initial decorations for the menu and local worlds.
+    /// Individually disabled decorations and effects. Map-wide weather is opt-in.
     /// </summary>
-    internal int ChristmasMask => ChristmasParts ?? (DateTime.Now.Month == 12 ? Simulation.ChristmasState.Part("all") : 0);
+    public int DisabledChristmasEffects { get; set; } = DefaultDisabledChristmasEffects;
+
+    /// <summary>
+    /// Whether this installation has answered the Christmas notice in a world.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ChristmasNoticeDismissed { get; set; }
+
+    /// <summary>
+    /// Snowfall and overcast skies start off.
+    /// </summary>
+    internal const int DefaultDisabledChristmasEffects = ChristmasWeather;
+
+    /// <summary>
+    /// Weather switches grouped by the Christmas notice.
+    /// </summary>
+    internal const int ChristmasWeather = Simulation.ChristmasState.Snow | Simulation.ChristmasState.Cloudy;
+
+    /// <summary>
+    /// Local time from midnight on 23 December up to, but excluding, New Year's Day.
+    /// </summary>
+    internal int ChristmasMask => !DisableChristmas && DateTime.Now is { Month: 12, Day: >= 23 }
+        ? Simulation.ChristmasState.Part("all") & ~DisabledChristmasEffects
+        : 0;
+
     /// <summary>
     /// Classic arcade big-head mode: enlarges every character's head (humans, custom races and animals) around the neck-head joint
     /// (Advanced settings; an easter egg, off by default; <see cref="Rendering.Characters.BigHeadMode"/>).
@@ -1920,6 +1957,16 @@ sealed class UserConfig
 
         // Every old file wrote the scene choice, even when untouched. Take the new default once.
         if (from < 12) json.Remove("mainMenuSceneFromSave");
+        if (from < 13) MigrateAttackSlots(json);
+    }
+
+    /// <summary>
+    /// Layout 13 saves the Faithful attackers per target as 0, the loaded game data's number, so a chosen 1 can hold over a mod's (#3418). Until
+    /// then 1 was both the Faithful value and the default every file wrote: it goes.
+    /// </summary>
+    static void MigrateAttackSlots(JsonObject json)
+    {
+        if (json["attackSlots"] is JsonValue value && value.TryGetValue(out int slots) && slots == 1) json.Remove("attackSlots");
     }
 
     /// <summary>
@@ -2145,7 +2192,7 @@ sealed class UserConfig
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
-        AttackSlots = Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
+        AttackSlots = Math.Clamp(AttackSlots, FaithfulAttackSlots, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;

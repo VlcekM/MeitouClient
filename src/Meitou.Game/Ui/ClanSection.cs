@@ -200,6 +200,16 @@ sealed class ClanSection(PlayerInterface player)
     internal static bool OwnsFaction(WorldSnapshot snapshot) => RoleOf(snapshot, snapshot.Viewer.SeatId) == FactionRole.Owner;
 
     /// <summary>
+    /// Whether the viewer may control <paramref name="squad"/> of its faction: the host's seat and the owner always, any other player when the squad
+    /// is open to them. The one way for the interface to ask what the server's <c>PlayerSeat.MayControl</c> answers.
+    /// </summary>
+    internal static bool ViewerControls(WorldSnapshot snapshot, SquadView squad)
+    {
+        int seat = snapshot.Viewer.SeatId;
+        return squad.ControlledBy(seat, seat == 0 || OwnsFaction(snapshot));
+    }
+
+    /// <summary>
     /// The other players of the viewer's faction when the viewer owns it: the ones the squads' control ticks name (both UI styles); none otherwise.
     /// </summary>
     internal static List<SeatListing> ControlMembers(WorldSnapshot snapshot)

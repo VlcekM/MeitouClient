@@ -41,6 +41,11 @@ sealed class TradeWindows(PlayerInterface player)
     bool _tradeLinked;
 
     /// <summary>
+    /// A trade or loot window is open with the character's inventory, and closes with it: the inventory window stays the pair's.
+    /// </summary>
+    internal bool HoldsInventory => _tradeLinked || _lootLinked;
+
+    /// <summary>
     /// The names of the restock line's box and panel (<see cref="AddRestockBox"/>).
     /// </summary>
     const string RestockBox = "restock-box", RestockPanel = "restock-panel";

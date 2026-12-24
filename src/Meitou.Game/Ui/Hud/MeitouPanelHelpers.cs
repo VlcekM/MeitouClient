@@ -379,10 +379,24 @@ internal static class MeitouPanelHelpers
 
         float leftInset = showSearchIcon ? 26f * s : 8f * s;
         var fieldR = new UiRect(r.X + leftInset, r.Y, MathF.Max(16f, r.Width - (leftInset + 4f * s) - (hasText ? clearSize + 6f * s : 0f)), r.Height);
+        return DrawSearchText(canvas, id, fieldR, currentQuery, placeholder, s, hoverRadius: 3f);
+    }
+
+    /// <summary>
+    /// The one way to draw and edit a search field's text: the caret placed by a click, selection by drag and double click, the selection and caret
+    /// drawn, and <paramref name="placeholder"/> while it is empty; never write it out in a window. Fills <paramref name="fieldR"/> and leaves the
+    /// frame, the icon and the clear button to the caller; returns the live query text.
+    /// </summary>
+    public static string DrawSearchText(KitCanvas canvas, ulong id, UiRect fieldR, string currentQuery, string placeholder, float s, float hoverRadius)
+    {
+        var t = canvas.Tokens;
+        bool editing = canvas.Input.EditingId == id;
+        string query = editing ? canvas.Input.EditBuffer : currentQuery;
+
         float px = 12.5f * s;
         float lh = canvas.Renderer.LineHeight(px);
         float textX = fieldR.X + 2f * s;
-        float textY = r.Y + (r.Height - lh) * 0.5f;
+        float textY = fieldR.Y + (fieldR.Height - lh) * 0.5f;
 
         var (hov, _, _, dbl, _) = canvas.Input.Interact(id, fieldR, null, focusable: true, silent: true);
         if (editing)
@@ -413,7 +427,7 @@ internal static class MeitouPanelHelpers
             query = canvas.Input.EditBuffer;
         }
 
-        if (hov && !editing) canvas.Renderer.Rect(fieldR, t.Main with { W = 0.05f }, 3f * s);
+        if (hov && !editing) canvas.Renderer.Rect(fieldR, t.Main with { W = 0.05f }, hoverRadius * s);
 
         canvas.Renderer.PushClip(fieldR);
         if (editing)
@@ -432,7 +446,7 @@ internal static class MeitouPanelHelpers
                 canvas.Renderer.Rect(new UiRect(caretX, textY, 1.5f * s, lh), t.PaperLight);
             }
         }
-        else if (hasText)
+        else if (query.Length > 0)
         {
             string fitted = canvas.Renderer.FitText(query, fieldR.Width - 4f * s, px);
             canvas.Renderer.DrawText(fitted, textX, textY, px, t.PaperLight);

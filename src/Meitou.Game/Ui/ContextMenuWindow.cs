@@ -661,8 +661,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
     /// <summary>
     /// A caged character's own rows (<c>FUN_1407a6bc0</c>'s imprisoned branch; the cage's lock, pick, force and site rows are its cage's menu beside
-    /// these, <see cref="CharacterMenu"/>): Talk To (12) and Loot (26); once the cage is open Escape (207, the selected prisoner), else Set Free (110)
-    /// out of the player's own cage (locked too) and Pick Up (225, a mate lifts it out; out of another faction's cage a crime, locks.md "Cages and
+    /// these, <see cref="CharacterMenu"/>): Talk To (12) and Loot (26); in an open cage or the player's own Escape (207, the selected prisoner), else
+    /// Set Free (110) out of the player's own cage (locked too) and Pick Up (225, a mate lifts it out; out of another faction's cage a crime, locks.md "Cages and
     /// beds"); Stealth KO (228) out of any cage but the player's.
     /// </summary>
     void PrisonerVerbs(List<(string, Action)> verbs, CharacterSnapshot target, PrisonView prison, IReadOnlyList<CharacterId> selection, bool down)
@@ -681,9 +681,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (ownCage && !selected && !down && target.CarriedBy.IsNone)
             verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], id) { Tick = player.Session.CommandTick })));
 
-        // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20). Pick Up out of an unlocked cage or the
-        // player's own cage, locked too (lifting out unlocks it, locks.md "Cages and beds", #2670).
-        if (!prison.Locked && selected && !down)
+        // Escape for the selected prisoner (every selected one, FUN_1407f9e20) once the cage is open, and in the player's own cage locked too (it
+        // unlocks it first, CageEscape). Pick Up out of an unlocked cage or the player's own cage, locked too (lifting out unlocks it, locks.md
+        // "Cages and beds", #2670).
+        if ((ownCage || !prison.Locked) && selected && !down)
             verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.CommandTick })));
         if ((ownCage || !prison.Locked) && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
 

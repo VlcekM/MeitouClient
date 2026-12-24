@@ -163,9 +163,9 @@ public static class ArmourClipFix
     static string BareName(string fcsPath) => Path.GetFileName(fcsPath.Replace('\\', '/'));
 
     /// <summary>
-    /// Reads and caches a reference body or coat mesh; null if unreadable.
+    /// Reads and caches a reference body, coat or headgear mesh; null if unreadable.
     /// </summary>
-    static OgreMesh? ReferenceMesh(string path) => Refs.GetOrAdd(path, static p =>
+    internal static OgreMesh? ReferenceMesh(string path) => Refs.GetOrAdd(path, static p =>
     {
         try
         {

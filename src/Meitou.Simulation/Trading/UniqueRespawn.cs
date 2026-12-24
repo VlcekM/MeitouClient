@@ -98,7 +98,8 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
             if (boxes.Count == 0 || boxes[0].Fixture is not { } first || trade.PlayersFaction(world, first.Owner)) continue;
             if (world.Fixtures.IsEmptied(b.Key) || world.Fixtures.IsDestroyed(b)) continue;
 
-            homes.Add(new Home(b, boxes, ShopFiller.Specials(world.Fixtures.ResidentsTemplate(b), data.Db, trade.Market(world))));
+            var specials = ShopFiller.Specials(world.Fixtures.HomeTemplate(data, site.Index, b), data.Db, trade.Market(world));
+            homes.Add(new Home(b, boxes, specials));
         }
 
         bool trading = world.Squads.All.Any(s => s.Shop is { Building: { } key, View.Live: true } && homes.Exists(h => h.Building.Key == key));

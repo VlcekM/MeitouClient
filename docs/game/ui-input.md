@@ -722,8 +722,8 @@ flag +0x1d0 (`not real`) and whose +0x1a0 → +0x88 object (**Observed**: the to
 else, when the bounty is below 1 and its NPC class (+0x1a0 → +0xdc) is not 8 (Bandit): 246 Kidnap, or 225 while imprisoned (+0x2f8 = 2); every other case 225. The bounty
 (`FUN_140854080(+0xf0, 0)`, **Verified**) is the amount (+8, claimed or not, [economy](economy.md#111-ledger)) of the ledger entry of the faction `FUN_140852010` picks with none given:
 the prison owner's booking faction when caged, else the booking faction (legal system, or itself when it books) of the faction owning the +0x88 town, not the target's own faction. Meitou
-(`World.VerbFactsOf`, `PlayerInterface.KidnapOffered`): the town is the one the target's point is in (`AiSystem.TownAt`, player towns included); the bounty is the town owner's booking faction's entry
-([BountyLedger.BookedAmount](economy.md#112-how-a-bounty-is-gained)); outside every town the verb is Pick Up.
+(`World.VerbFactsOf`, `PlayerInterface.KidnapOffered`): the town is the target's status town (`AiSystem.HeldStatusTown`); the bounty is its local one
+([CrimeSystem.BountyWith](economy.md#112-how-a-bounty-is-gained) with no faction); outside every town the verb is Pick Up.
 Kidnap's chance column is `Character::getKidnappingChance` ([carry-loot](carry-loot.md#kidnapping)). `FUN_140793d80` (**Verified**) adds one of two exclusive verbs by the +0x88 town:
 not set, or its faction not the player's: 223 when the target's home (slot 59) is a building handle whose faction is the player's; set and the player's: 273 when the target's `amInsideTownWalls`
 (slot 35) is above 0 and the LEAD does not regard the target as friendly (slot 126 called on the lead, so friendliness, not enmity). The "+0x88 is the town it stands in" reading is **Observed**.
@@ -877,30 +877,47 @@ The menu opens on its categories, each a sub-view that takes every key on a row 
 The Tools and Overlays categories open or switch the debug tools (Enter, Space, Left or Right): the pick & collision inspector's menu (docs/viewer.md "Pick & collision inspector"),
 the interior and level editors (Shift+F12 is the original's `editor_toggle` and opens the level editor), "Action log" (off, squad, everyone: simulation.md "Action log"), "Teleport on map..." (a switch: while on, every left click on the open Map tab, a press and release within 4 px so panning works, teleports the selected characters there, with nothing selected the first player character, and puts the camera on the spot; it stays on until switched off in the menu or another world is shown (a save or new game loaded, a server joined or left); a hint line with the last result shows on the map while on. It is a cheat, gated as `DebugApply` gates the others (`ClientSession.MayCheat`): a server's client offers no row for it, the console's `tpmap on` is refused there with the admin-login error unless the connection is an admin's, and `tpmap off` always works; a click once the connection is no admin's switches it off, and such a click or one with nobody to send sends and reports nothing. The server takes the `DebugTeleport` only from an admin's connection ([replication](../replication.md#commands))), "Rebuild navmesh zone" (builds the zone under the camera's target again without its cache file; the status line gives the time and polygon count once it is live, or says the zone is not loaded; [simulation](../simulation.md) "Cache key"), then under Overlays the navmesh view, the frame statistics, the two tickboxes of the statistics' characters line (Character boxes, Walk paths; the same switches, so panel and menu stay in step, and both stay drawn with the statistics hidden), the fps counter, the VRAM pie (Ctrl+F12) and the profiler; each keeps its own key too.
 
-### Dev console
+### Christmas special
 
-**Christmas special**
+**Observed** in a Wanderer start at The Hub and in `ChristmasScene`. The local calendar enables effects from December 23
+through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
+owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
-**Observed** in a Wanderer start at The Hub and in `ChristmasScene`. Defaults on in December. In a local game the
-console saves explicit switches in `meitou.user.json` (`christmasParts`). The Meitou title scene follows the local
-setting. Multiplayer world switches belong to the server session (`WorldRules.Christmas`).
-
-- `christmas all on|off` or replace `all` with `hats`, `beards`, `jacket`, `belly`, `gifts`, `tree`, `snowman`, `lights` or `sleigh`.
-  The pilot's open jacket and belly are independent. The belly uses a temporary spine-relative
-  [look bulge](../modding.md#look-bulges) over the existing appearance. Saved sliders and equipment stay unchanged.
-  Switching off the sleigh removes the ride. Enabling it alone leaves it unoccupied.
-- `christmas faction off|on` opts the issuing player's faction out of or back into costumes. Everyone starts opted in.
-- `sleigh spawn` mounts the selected free, conscious player humanoid. The camera follows the pilot. Right-click flies,
-  Shift queues destinations and Stop hovers. `sleigh despawn` lands the pilot. Airborne saves resume on the ground.
-- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
-  walkable surface, with a 105-unit cruise clearance and 48-unit lookahead. Both Garru and the reins share the
+- **Observed** in `ChristmasNotice` and `UserConfig`. The first in-game Christmas banner offers OK to keep current settings,
+  Enable snow + overcast or Disable all. Answering saves the choice locally. Settings > Extras remembers each switch
+  independently. Snow everywhere and Overcast skies default off. They affect outdoor views across regions without
+  changing simulation weather or hazards. Snow follows game time.
+- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera. They hang along the rim of
+  the drawn roof beside the interior's footprint (`RoofLine`), and a ruin has none.
+- Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
+  The pilot defaults to both garments and the spine-relative
+  [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
+- F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
+  Admins select characters they control and right-click the hull for Embark or Disembark. The original-width bench
+  seats two side by side. A solo pilot sits in the middle. The top panel also disembarks selected riders.
+  An independently boarded passenger takes over if the pilot leaves. With no pilot the sleigh parks for reboarding.
+  Riders use the [chair animation](ai-tasks.md). Both local and multiplayer animations ignore sleigh speed.
+- **Observed** in `SleighFlight`. Select a carrier and right-click the sleigh for Load passenger. The passenger
+  seat accepts a carried living humanoid, including an unconscious NPC or another player's character. The pilot
+  seat stays reserved. A transferred passenger never takes over. Right-click for Unload passenger without needing
+  control of that character. A failed transfer leaves the carry intact.
+  With the pilot selected, right-click ground to fly, Shift to queue destinations and Stop to hover. Speed ranges from 0 to 500 km/h. Height ranges from
+  0 to 500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
+  Ho ho ho! plays a random Santa call. Bells and twin trails accompany travel. Airborne saves resume on the ground.
+- **Observed** in `SleighSounds`. Bells and calls fade from a quarter of their range to a cutoff at twice the server's
+  Local chat radius (4,500 world units by default), measured horizontally from the audio listener.
+- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers). In flight it checks
+  terrain and walkable surfaces under the runners and both columns of Garru, looking up to half a second ahead.
+  The climb accelerates as time to clear a rise shrinks. The team and reins pitch with the
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
-  travel and idling in hover. The pair adds no animals to the squad. [Blender models](../formats/christmas.md).
-- **Observed** in `CommandGate` and `CommandTable`. Only the faction command is seat-accessible. The other controls
-  require admin access on a server. Rides and faction preferences clear with the world.
+  travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
+- **Observed** in `CommandGate` and `CommandTable`. Players can dress humanoids in squads they control.
+  Sleigh commands require admin access. Rides end with the session. [Wardrobe choices](../formats/save.md#player-platoons-meitou-mapping) persist.
+- **Verified** against the base ATTACHMENT records and Ogre mesh bounds. The Santa beard uses `ark_beard09`
+  (`59450-Ark Haircuts.mod`, 3.93 units tall). The shared mesh gets a separate white tint regardless of race or sex.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.
 
-**Console controls**
+### Dev console
 
 Meitou only (no original counterpart: the install's `controls.cfg` and changelog name no console or debug-menu key, only `editor_toggle`, so Insert and Ctrl+Backquote are Meitou's choice; the Metal host has it too, drawn at the framebuffer's pixel scale). Insert or Ctrl+Backquote opens a panel over the top of the screen (the backquote alone is the game's select-all); Esc or the same key closes it. While open it takes every key, as the debug menu does on a row with a typed field
 (opening it closes the menu). The input line has a caret (Left/Right/Home/End/Delete, Ctrl+V pastes), Enter runs, Up/Down walk the history, Tab completes a command name or, for `give`, `spawn` and `tp`, a record or town name (one match is filled in whole, several as far as they agree and listed),

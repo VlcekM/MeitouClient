@@ -258,6 +258,7 @@ sealed class DebugMenu(GameHost host)
                 int row = host.Modding.DebugRowCount + t;
                 switch (DebugTools[t].Section)
                 {
+                    case "Christmas": break;
                     case "World": worldRows.Add(row); break;
                     case "Overlays": overlays.Add(row); break;
                     default: tools.Add(row); break;
@@ -281,6 +282,14 @@ sealed class DebugMenu(GameHost host)
                 (int)DebugRow.NoStumble, (int)DebugRow.FastBuild, (int)DebugRow.FreeBuild, (int)DebugRow.FastCraft, (int)DebugRow.HideName,
                 (int)DebugRow.ControlNpcs, (int)DebugRow.GiveItem, (int)DebugRow.ClearBounties]),
         };
+        if (host.Session.MayCheat && (host.Session.ChristmasParts & ChristmasState.Sleigh) != 0)
+        {
+            var rows = Enumerable.Range(0, DebugTools.Length)
+                .Where(i => DebugTools[i].Section == "Christmas")
+                .Select(i => host.Modding.DebugRowCount + i);
+            categories.Add(new(Loc.Tr("Christmas"), [.. rows]));
+        }
+
         if (OnServer) return ServerCategories(categories);
 
         if (host.Modding.DebugRowCount > DebugLabels.Length)
@@ -577,11 +586,31 @@ sealed class DebugMenu(GameHost host)
     };
 
     /// <summary>
+    /// Admin-only seasonal vehicle management. The world independently validates the pilot and calendar.
+    /// </summary>
+    void SetSleigh(bool spawn)
+    {
+        if (!host.Session.MayCheat || (host.Session.ChristmasParts & ChristmasState.Sleigh) == 0) return;
+
+        var rider = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Selected && c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone);
+        if (spawn && rider is null)
+        {
+            DebugFail(Loc.Tr("Select a conscious player character first."));
+            return;
+        }
+
+        if (spawn) host.Player.Follow = rider!.Id;
+        host.Session.Enqueue(new DebugChristmas("ride", spawn, rider?.Id) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
     /// The tool rows below the cheats: each opens a tool or switches an overlay; a new tool adds its row here (tools first, then the Overlays
     /// section).
     /// </summary>
     internal DebugTool[] DebugTools => _debugTools ??=
     [
+        new("Christmas", Loc.Tr("Spawn sleigh"), "", () => "", () => SetSleigh(true)),
+        new("Christmas", Loc.Tr("Despawn sleigh"), "", () => "", () => SetSleigh(false)),
         new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { }) { Step = DebugStepTime },
         new("Tools", "Pick & collision inspector...", "", () => "", () => { DebugMenuOpen = false; InspectorMenuOpen = true; }),
         new("Tools", "Interior editor...", "", () => "", host.InteriorEditorHost.OpenInteriorEditor),

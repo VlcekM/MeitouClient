@@ -114,9 +114,9 @@ public sealed class TerrainDecalStore
     /// </summary>
     readonly Dictionary<uint, Cell> _cells = [];
     /// <summary>
-    /// Each cell's <see cref="CellVersion"/> and <see cref="CellRewrite"/>.
+    /// Each cell's <see cref="CellVersion"/>, <see cref="CellRewrite"/> and <see cref="CellGrowth"/>.
     /// </summary>
-    readonly Dictionary<uint, int> _versions = [], _rewrites = [];
+    readonly Dictionary<uint, int> _versions = [], _rewrites = [], _growths = [];
     /// <summary>
     /// Per cell, the decals placed or grown since its last rewrite, in that order.
     /// </summary>
@@ -204,6 +204,12 @@ public sealed class TerrainDecalStore
     /// (the original likely draws a cell's new decals onto its texture too: it clears it only for a new cell, docs/game/blood-decals.md).
     /// </summary>
     public int CellRewrite(uint key) => _rewrites.GetValueOrDefault(key);
+
+    /// <summary>
+    /// A number that changes when a pool of <paramref name="key"/> grew in place: a texture of the cell shows its old size until it is drawn again
+    /// from <see cref="In"/>. In a fight some pool grows every tick, so when to do that is the renderer's choice.
+    /// </summary>
+    public int CellGrowth(uint key) => _growths.GetValueOrDefault(key);
 
     /// <summary>
     /// The decals placed in <paramref name="key"/> or grown there since its last rewrite (<see cref="CellRewrite"/>), oldest first.
@@ -414,11 +420,11 @@ public sealed class TerrainDecalStore
                 at0 = cell.Decals.FindIndex(x => x.Type == old.Type && Same(x, old) && x.LocalX == lx && x.LocalZ == lz);
             if (at0 >= 0)
             {
-                // Meitou: a grown pool's cell is drawn again from its list (one pass a frame however often the pool grew), not with the larger copy
-                // over the old one: that stacked the pool's translucent edge a hundred times, hardening it, and showed a pop when the cell was
-                // redrawn later.
+                // Meitou: a grown pool's cell is drawn again from its list (CellGrowth), not with the larger copy over the old one: that stacked the
+                // pool's translucent edge a hundred times, hardening it, and showed a pop when the cell was redrawn later.
                 cell.Grow(at0, copy with { Life = cell.Decals[at0].Life });
-                Rewrite(key);
+                _growths[key] = ++_nextVersion;
+                Touch(key);
             }
             else { cell.Add(copy); Count++; Append(key, copy); }
         }

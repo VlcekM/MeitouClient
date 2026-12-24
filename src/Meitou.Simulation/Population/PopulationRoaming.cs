@@ -273,8 +273,26 @@ public sealed partial class PopulationSystem
         else p.OrphanSeconds = 0;
         if (p.OrphanSeconds > OrphanLimitSeconds) return;
 
+        var from = p.Position;
         if (p.Held) ModTravel(world, p, dt);
         else StandIn(world, p, dt);
+
+        // One that has not moved has not left, wherever in the town it stood: at a gate or in a house past the reach, which a stand-in cannot test
+        // with the town out of the world. Slaves are moved in the serial pass (FollowMasters).
+        bool moved = p.Position != from || p.MasterPlatoon >= 0;
+        if (moved && p.Stay is { } stay && !p.Wild && LeftTown(world, stay.Town, p.Position)) p.Stay = null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is out of <paramref name="town"/>, as a leader's status town is left (<see cref="AiSystem.StayReach"/>), or the
+    /// town is gone.
+    /// </summary>
+    bool LeftTown(World world, CampaignTown town, Vector2 at)
+    {
+        if (AiSystem.TownCircle(_data, world, town) is not { } circle) return true;
+
+        float reach = circle.Radius * AiSystem.StayReach;
+        return Vector2.DistanceSquared(at, circle.Centre) > reach * reach;
     }
 
     /// <summary>
@@ -1022,14 +1040,16 @@ public sealed partial class PopulationSystem
         // a made never-made one keeps its squad in Stored
         if (p.Saved is { } saved && p.Stored is null) Saving.SavedCharacters.Store(world, saved, p.Position);
         p.Money = squad.Money;
-        if (HeldByWildSwitch(p) && !OriginalKeeps(p) && squad.Ai is not null) p.Stay = Ai.TownStay.Of(squad);
+
+        // One on the road takes the town it is in when it comes back as already entered, like a squad just made (AiSystem.Attach).
+        if (!p.Pinned && squad.Ai is not null) p.Stay = Ai.TownStay.Of(squad) is { Town.IsNone: false } stay ? stay : null;
 
         // Meitou: a roaming squad the population made keeps its characters from now on.
         if (p.Stored is null && p.Saved is null && !p.Pinned) p.Stored = new StoredSquad { Name = squad.Name, Pinned = false };
         if (p.Stored is { } stored)
         {
             stored.Shop = squad.Shop;
-            stored.Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi;
+            stored.Ai = Saving.AiSave.OfSquad(squad);
             stored.Memory = Memory?.Take(squad.Id);
             stored.HomeFilled = squad.HomeFilled;
             stored.Package = p.Package = squad.Ai?.Current?.Id ?? stored.Package;
