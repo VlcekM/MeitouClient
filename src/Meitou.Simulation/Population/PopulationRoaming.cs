@@ -1384,6 +1384,18 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Registers the buildings of the town a platoon has its home in before its members come in (<b>Engine</b>, #3653). A saved resident whose own
+    /// zone is active comes in while its town still waits for the town's zone (<see cref="Ready"/>). Without the home's doors its shopkeeper found
+    /// none left to open and cleared the squad's house flag, so the shop the save had locked up for the night was never opened again.
+    /// </summary>
+    void RegisterHomeTown(World world, Platoon p)
+    {
+        if (!p.Pinned || p.Origin < 0 || world.Fixtures.IsRegistered(p.Origin)) return;
+
+        if (HomeOf(world, p, _data.Sites[p.Origin]) is not null) world.Fixtures.RegisterSite(world, _data, p.Origin);
+    }
+
+    /// <summary>
     /// Starts bringing a platoon's characters into the world: a stand-in that travelled comes back on walkable ground, and its characters are built
     /// (on the build thread when there is one). A wiped shop squad kept for its new vendor stays out until its shop's day is up
     /// (<see cref="ShopVendorRespawn.Holds"/>).
@@ -1392,6 +1404,7 @@ public sealed partial class PopulationSystem
     {
         if (DropOutdated(world, p) || RefuseReplacedHome(world, p) || _vendors.Holds(world, p)) return;
         p.State = PlatoonState.Activating;
+        RegisterHomeTown(world, p);
 
         // A stand-in that travelled comes back on walkable ground (it went in straight lines, over water and through buildings); one that did not
         // keeps its characters' places.
