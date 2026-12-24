@@ -823,18 +823,18 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Whether <paramref name="part"/> is drawn now (<see cref="ShowsNow"/>): not the hair or beard of a head the code mods' live layers hide
-    /// (docs/characters.md "Hidden body regions"; a look that hides the head has none).
+    /// Whether <paramref name="part"/> is drawn now (<see cref="ShowsNow"/>): not the hair or beard of a head the code mods' live layers hide and
+    /// none shows (docs/characters.md "Hidden body regions"; a look that hides the head has none).
     /// </summary>
     static bool Shows(in PartRow part, in Live l) =>
-        ShowsNow(part.Showing, in l) && !(part.Is(PartTraits.HeadHair) && (l.HiddenRegions & BodyRegions.Head) != 0);
+        ShowsNow(part.Showing, in l) && !(part.Is(PartTraits.HeadHair) && (l.HiddenRegions & ~l.ShownRegions & BodyRegions.Head) != 0);
 
     /// <summary>
     /// The body's hidden regions as the w of its draw row's last-frame matrix and its traced job's matrix carry them (uint bits; 0 for the other
-    /// parts): the look's and the code mods' live layers' (docs/characters.md "Hidden body regions").
+    /// parts): the look's and the code mods' live layers', less what a layer shows (docs/characters.md "Hidden body regions").
     /// </summary>
     static float HiddenRegionsBits(in PartRow part, in Live l) =>
-        part.Is(PartTraits.Body) ? BitConverter.UInt32BitsToSingle(part.HiddenRegions | (uint)l.HiddenRegions) : 0;
+        part.Is(PartTraits.Body) ? BitConverter.UInt32BitsToSingle((part.HiddenRegions | (uint)l.HiddenRegions) & ~(uint)l.ShownRegions) : 0;
 
     /// <summary>
     /// One character's shown parts placed relative to <paramref name="origin"/>, each part's level chosen and its instance added to the batches.

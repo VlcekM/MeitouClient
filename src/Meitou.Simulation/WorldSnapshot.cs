@@ -604,6 +604,14 @@ public sealed class CharacterSnapshot
     public BodyRegions HiddenRegions { get; internal set; }
 
     /// <summary>
+    /// The body regions the code mods' live layers show this tick whatever hides them (<see cref="CharacterCold.DrawnShownRegions()"/>,
+    /// docs/modding.md "Hidden body regions"): taken off the look's <see cref="CharacterAppearance.HiddenRegions"/> and <see cref="HiddenRegions"/>
+    /// when drawn; none without a layer.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public BodyRegions ShownRegions { get; internal set; }
+
+    /// <summary>
     /// The look to draw for the viewer: <see cref="OwnAppearance"/> when present, else <see cref="Appearance"/>.
     /// </summary>
     public CharacterAppearance? DrawnLook() => OwnAppearance ?? Appearance;

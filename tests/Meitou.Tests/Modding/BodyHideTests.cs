@@ -163,6 +163,58 @@ public sealed class BodyHideTests
     }
 
     /// <summary>
+    /// A layer's show beats a worn item's region and another layer's hide, in either load order; shows from several layers add up; clearing the
+    /// showing layer brings the hides back.
+    /// </summary>
+    [Fact]
+    public void ShowBeatsEveryHide()
+    {
+        var db = Database(Armour("10-helm", "Closed helm", slot: 3, hideBody: "head, neck"), Armour("11-gloves", "Gauntlets", slot: 6, hands: true));
+        var look = CharacterAppearance.Build(db, "", "TestRace", new CharacterOptions { Equip = ["Closed helm", "Gauntlets"] });
+        var cold = new CharacterCold { Appearance = look };
+        var visor = Layer("show-visor");
+        var costume = Layer("show-costume");
+        var sleeves = Layer("show-sleeves");
+
+        costume.Set(cold, BodyRegions.Arms);
+        visor.Show(cold, BodyRegions.Head);
+        sleeves.Show(cold, BodyRegions.LeftForearm | BodyRegions.LeftHand);
+        visor.Set(cold, BodyRegions.Feet);
+
+        Assert.Equal(BodyRegions.Head | BodyRegions.LeftForearm | BodyRegions.LeftHand, cold.DrawnShownRegions());
+        Assert.Equal(BodyRegions.Head, visor.ShownOf(cold));
+        Assert.Equal(BodyRegions.Neck | BodyRegions.RightHand, Drawn(look, cold) & (BodyRegions.Head | BodyRegions.Neck | BodyRegions.Hands));
+        Assert.Equal(BodyRegions.LeftUpperArm, Drawn(look, cold) & BodyRegions.LeftArm);
+        Assert.True((Drawn(look, cold) & BodyRegions.Feet) == BodyRegions.Feet);
+        Assert.Same(look, cold.DrawnAppearance());
+
+        visor.Clear(cold);
+        sleeves.Show(cold, BodyRegions.None);
+        Assert.Equal(BodyRegions.None, cold.DrawnShownRegions());
+        Assert.Equal(BodyRegions.Head | BodyRegions.Neck | BodyRegions.Arms, Drawn(look, cold));
+    }
+
+    /// <summary>
+    /// A faulted mod's show is dropped as its hide is: what it showed is hidden again.
+    /// </summary>
+    [Fact]
+    public void FaultedModsShowIsLeftOut()
+    {
+        var cold = new CharacterCold();
+        Layer("show-faulty").Show(cold, BodyRegions.Head);
+        Layer("show-fine").Show(cold, BodyRegions.Feet);
+
+        var system = new IdleSystem();
+        SimulationExtensions.Made(system, new SystemFactory("show-faulty", "idle", default, _ => null));
+        var faults = new ModSystemFaults();
+        faults.Add(system);
+        faults.Fault(0, "test", new InvalidOperationException("test"));
+
+        Assert.Equal(BodyRegions.Feet, cold.DrawnShownRegions(faults));
+        Assert.Equal(BodyRegions.Feet | BodyRegions.Head, cold.DrawnShownRegions());
+    }
+
+    /// <summary>
     /// A faulted mod's layer is not drawn; the others' are.
     /// </summary>
     [Fact]
@@ -211,6 +263,13 @@ public sealed class BodyHideTests
         reader.Reset(CharSetCodec.WriteDelta(before, after));
         CharSetCodec.Apply(reader, PublicUnits.Table, tables, held);
         Assert.Equal(BodyRegions.LeftArm, held[plain.Id].HiddenRegions);
+
+        var shown = hidden.Copy();
+        shown.ShownRegions = BodyRegions.Head;
+        reader.Reset(CharSetCodec.WriteDelta(after, CharSetEncoder.Encode(PublicUnits.Table, tables, [shown])));
+        CharSetCodec.Apply(reader, PublicUnits.Table, tables, held);
+        Assert.Equal(BodyRegions.Head, held[plain.Id].ShownRegions);
+        Assert.Equal(BodyRegions.LeftArm, held[plain.Id].HiddenRegions);
     }
 
     #endregion
@@ -238,6 +297,12 @@ public sealed class BodyHideTests
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// The regions drawn hidden on <paramref name="cold"/> wearing <paramref name="look"/>: the look's and the layers' hides, less the layers' shows.
+    /// </summary>
+    static BodyRegions Drawn(CharacterAppearance look, CharacterCold cold) =>
+        (look.HiddenRegions | cold.DrawnHiddenRegions()) & ~cold.DrawnShownRegions();
 
     /// <summary>
     /// A database of a race "TestRace" and <paramref name="records"/>.

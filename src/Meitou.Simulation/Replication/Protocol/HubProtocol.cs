@@ -701,7 +701,7 @@ public static class HubProtocol
     /// Version 101 adds sleigh passengers and the parked deck pose.
     /// Version 102 identifies the carried passenger in sleigh transfers.
     /// Version 103 adds hidden body regions: <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenRegions"/> on appearances and
-    /// <see cref="CharacterSnapshot.HiddenRegions"/>, the code mods' live layers.
+    /// <see cref="CharacterSnapshot.HiddenRegions"/> and <see cref="CharacterSnapshot.ShownRegions"/>, the code mods' live layers.
     /// </summary>
     public const int Version = 103;
 

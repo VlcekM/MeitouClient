@@ -249,6 +249,8 @@ internal static class PublicUnits
         CharacterUnit.Value("LimbBits", static c => c.LimbBits, static (c, v) => c.LimbBits = v, static c => c.LimbBits == 0),
         CharacterUnit.Value("HiddenRegions", static c => c.HiddenRegions, static (c, v) => c.HiddenRegions = v,
             static c => c.HiddenRegions == BodyRegions.None),
+        CharacterUnit.Value("ShownRegions", static c => c.ShownRegions, static (c, v) => c.ShownRegions = v,
+            static c => c.ShownRegions == BodyRegions.None),
         CharacterUnit.Value("BloodAmounts", static c => c.BloodAmounts, static (c, v) => c.BloodAmounts = v, static c => c.BloodAmounts == 0),
         CharacterUnit.Value("Knockdown", static c => c.Knockdown, static (c, v) => c.Knockdown = v, static c => IsPositiveZero(c.Knockdown)),
         CharacterUnit.Value("CarriedBy", static c => c.CarriedBy, static (c, v) => c.CarriedBy = v, static c => c.CarriedBy.IsNone),

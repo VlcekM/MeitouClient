@@ -1115,6 +1115,7 @@ public sealed partial class World
         s.Id = id;
         s.Appearance = LocalHiddenSlots || PvpHiddenSlots ? cold?.DrawnAppearance(ModFaults) : cold?.DrawnOwnAppearance(ModFaults);
         s.HiddenRegions = cold?.DrawnHiddenRegions(ModFaults) ?? BodyRegions.None;
+        s.ShownRegions = cold?.DrawnShownRegions(ModFaults) ?? BodyRegions.None;
         s.Lean = cold is { InSomething: Locks.HeldState.Bed, InWhat: { } lainIn } && Fixtures.Find(lainIn) is { } bed
             ? Locks.FixtureRegistry.LeanOf(bed)
             : cold?.ModHold?.Lean;

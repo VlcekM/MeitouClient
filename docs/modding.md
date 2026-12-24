@@ -1242,13 +1242,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="hidden-body-regions"></a>**Hidden body regions:** in `Initialize`, `context.AddBodyHide()` returns the mod's own layer (`ModBodyHide`,
   `src/Meitou.Simulation`; only from there); a mod may add several. In a serial phase its systems call `layer.Set(cold, regions)` with
   `BodyRegions` flags (`src/Meitou.Data/Characters`; regions and groups as [characters](characters.md#hidden-body-regions) names them),
-  `layer.Clear(cold)` to take them off, and `layer.Of(cold)` to read them back. The drawn character hides every layer's regions together (OR, in
-  load order) on top of its look's (worn items' `hide body`, look extras' `HiddenRegions`), so mods never undo each other's; a hidden head also
-  hides the hair and beard. The snapshot publishes the combined mask (`CharacterSnapshot.HiddenRegions`, replicated) and the renderer reads it
-  each frame: a change builds nothing again, and a character without a layer costs nothing. Once a mod's tick system faults in a world, its layers
+  `layer.Of(cold)` to read them back. `layer.Show(cold, regions)` shows regions whatever hides them (an open visor, rolled-up sleeves while the
+  item stays worn) and `layer.ShownOf(cold)` reads it; `layer.Clear(cold)` takes off both. Drawn hidden = (worn items' `hide body` | look extras'
+  `HiddenRegions` | every layer's hide) & ~(every layer's show): hides from different mods add up and never undo each other's, and a show from any
+  mod beats a hide from any source. A show brings back only the body's vertices: the worn item stays drawn, and hair or a beard the look left out
+  under a head-hiding item stays out; a head hidden by a layer alone also hides the hair and beard, unless a layer shows it. The snapshot
+  publishes both combined masks (`CharacterSnapshot.HiddenRegions` and `ShownRegions`, replicated) and the renderer reads them each frame: a change
+  builds nothing again, and a character without a layer costs nothing. Once a mod's tick system faults in a world, its layers
   are no longer drawn there. Display only: hits, coverage and armour are unchanged; not hashed or saved, so set layers again after a load
   (`IWorldReady`). **Verified** by `BodyHideTests` (names and groups, worn items and look extras adding up, a throwing source left out, layers
-  adding up, faulted mods, replication) and `BodyRegionTests`. Engine API, not in the original.
+  adding up, a show beating a worn item's region and other layers' hides, faulted mods' hides and shows left out, replication of both masks) and `BodyRegionTests`. Engine API, not in the original.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

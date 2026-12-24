@@ -199,7 +199,8 @@ Boots (slot 9, not `is locked`) on a character with exactly one fitted leg prost
 
 Engine extension, not in the original (which hides only by `hide parts`, `hide hair` and `hide beard`): a worn item, a code mod's look extras or a
 code mod's live layer hides named regions of the body, so a closed helmet, gauntlets, boots, a one-sided prosthetic or an open-back plate do not show
-the skin through them. Display only: hits, coverage and armour are unchanged.
+the skin through them. A live layer can also show regions whatever hides them (an open visor, rolled-up sleeves;
+[modding](modding.md#hidden-body-regions)). Display only: hits, coverage and armour are unchanged.
 
 - **Data**: a worn ARMOUR's or WEAPON's string `hide body`, a list of names split by `,` or `;` (any case and spacing). Regions: `head`, `neck`,
   `chest front`, `chest back`, `belly front`, `lower back`, `pelvis`, and per side (`left`/`right`) `upper arm`, `forearm`, `hand`, `thigh`, `shin`,
@@ -216,7 +217,7 @@ the skin through them. Display only: hits, coverage and armour are unchanged.
   and right lie apart, fronts ahead of backs, the limbs' regions stacked down the hanging arms and legs. The female body's trunk is nearly all
   `Spine2`'s (the spine bones hold 62 vertices), hence the split by height and not by bone.
 - **Drawing**: each body vertex carries its region's index + 1 in bits 8-12 of its colour Y (`CharacterContent.RegionShift`); the body's draw row
-  carries the hidden regions' bits in the w of its last-frame matrix's fourth row (`CharInstance.PreviousModel.M44`, which the motion vectors
+  carries the hidden regions' bits (the look's and the live layers' hides, less the layers' shows) in the w of its last-frame matrix's fourth row (`CharInstance.PreviousModel.M44`, which the motion vectors
   do not read; a surface hook reads 0 there on body vertices), the traced characters' job in its matrix's M44; the colour, visibility and traced
   passes hide a vertex of a hidden region like a hidden limb. A look's regions change with the look; a live layer's reach the next frame
   without building it again.

@@ -5,8 +5,9 @@ namespace Meitou.Simulation;
 /// <summary>
 /// A code mod's own layer of hidden body regions (docs/modding.md "Hidden body regions"), only from <c>ModContext.AddBodyHide</c>: the mod's
 /// systems set which regions of each character are not drawn (an animation, a status, a one-sided prosthetic), and the drawn character hides every
-/// mod's layer together (OR, in load order), so two mods never undo each other's. Display only: hits, coverage and armour are unchanged, and a
-/// change reaches the next frame without rebuilding the look.
+/// mod's layer together (OR, in load order), so two mods' hides never undo each other's. A layer can also show regions (<see cref="Show"/>: an
+/// open visor, rolled-up sleeves) whatever the worn items, the look or any layer hide: a show from any mod beats a hide from any source. Display
+/// only: hits, coverage and armour are unchanged, and a change reaches the next frame without rebuilding the look.
 /// </summary>
 public sealed class ModBodyHide
 {
@@ -72,9 +73,25 @@ public sealed class ModBodyHide
     }
 
     /// <summary>
-    /// Takes this layer off <paramref name="cold"/>.
+    /// Shows <paramref name="regions"/> of <paramref name="cold"/> for this layer whatever hides them (the worn items' <c>hide body</c>, the look
+    /// extras, any layer's <see cref="Set"/>), in place of what it showed before (<see cref="BodyRegions.None"/> shows nothing more). Only the
+    /// body's vertices come back: a worn item stays drawn, and hair or a beard the look left out under a head-hiding item stays out. Serial phases
+    /// only; neither hashed nor saved.
     /// </summary>
-    public void Clear(CharacterCold cold) => Set(cold, BodyRegions.None);
+    public void Show(CharacterCold cold, BodyRegions regions)
+    {
+        ArgumentNullException.ThrowIfNull(cold);
+        if (Order >= 0) cold.SetShownRegions(Order, regions & BodyRegions.All);
+    }
+
+    /// <summary>
+    /// Takes this layer off <paramref name="cold"/>: it hides and shows nothing.
+    /// </summary>
+    public void Clear(CharacterCold cold)
+    {
+        Set(cold, BodyRegions.None);
+        Show(cold, BodyRegions.None);
+    }
 
     /// <summary>
     /// What this layer hides on <paramref name="cold"/>, without the other mods'; none for a layer not taken.
@@ -83,6 +100,15 @@ public sealed class ModBodyHide
     {
         ArgumentNullException.ThrowIfNull(cold);
         return Order < 0 ? BodyRegions.None : cold.HiddenRegionsOf(Order);
+    }
+
+    /// <summary>
+    /// What this layer shows on <paramref name="cold"/> (<see cref="Show"/>), without the other mods'; none for a layer not taken.
+    /// </summary>
+    public BodyRegions ShownOf(CharacterCold cold)
+    {
+        ArgumentNullException.ThrowIfNull(cold);
+        return Order < 0 ? BodyRegions.None : cold.ShownRegionsOf(Order);
     }
 
     #endregion
