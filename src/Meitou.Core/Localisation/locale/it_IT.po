@@ -12575,3 +12575,27 @@ msgstr "Eventi in arrivo"
 
 msgid "Active"
 msgstr "Attivo"
+
+msgid "Sell to townsfolk"
+msgstr "Vendi ai cittadini"
+
+msgid "Townsfolk: On"
+msgstr "Cittadini: Sì"
+
+msgid "Townsfolk: Off"
+msgstr "Cittadini: No"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "Consente ai PNG cittadini di acquistare da questo bancone e dai magazzini del negozio ai prezzi impostati (prezzo di mercato se non impostato)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Alterna tra questa qualità o superiore e solo questa qualità esatta."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Qualità minima o esatta per prezzi di vendita e ordini di acquisto di equipaggiamento (ignorata per gli altri oggetti)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "Vendi {1} ({2}) a c.{3} ciascuno dal magazzino di questo bancone."
+
+msgid "{1} prices"
+msgstr "{1} prezzi"

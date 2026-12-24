@@ -12575,3 +12575,27 @@ msgstr "Próximos eventos"
 
 msgid "Active"
 msgstr "Activo"
+
+msgid "Sell to townsfolk"
+msgstr "Vender a vecinos"
+
+msgid "Townsfolk: On"
+msgstr "Vecinos: Sí"
+
+msgid "Townsfolk: Off"
+msgstr "Vecinos: No"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "Permite que los PNJ vecinos compren en este mostrador y en sus almacenes de tienda a tus precios fijados (precio de mercado si no hay precio)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Cambia entre aceptar esta calidad o superior, o solo esta calidad exacta."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Calidad mínima o exacta para precios de venta y órdenes de compra de equipo (se ignora para otros objetos)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "Vender {1} ({2}) a c.{3} cada uno desde el almacén de este mostrador."
+
+msgid "{1} prices"
+msgstr "{1} precios"

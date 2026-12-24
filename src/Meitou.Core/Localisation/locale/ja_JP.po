@@ -12571,3 +12571,27 @@ msgstr "今後のイベント"
 
 msgid "Active"
 msgstr "進行中"
+
+msgid "Sell to townsfolk"
+msgstr "町民に売る"
+
+msgid "Townsfolk: On"
+msgstr "町民販売: オン"
+
+msgid "Townsfolk: Off"
+msgstr "町民販売: オフ"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "NPCの町民がこのカウンターと関連する店在庫ストレージから設定価格で購入できるようにします（未設定の場合は市場価格）。"
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "この品質以上と、この品質のみを切り替えます。"
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "装備の販売価格と買取注文に適用する最低または指定品質（装備以外では無視）。"
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "このカウンターの保管庫から {1}（{2}）を1つ c.{3} で販売。"
+
+msgid "{1} prices"
+msgstr "価格 {1}件"

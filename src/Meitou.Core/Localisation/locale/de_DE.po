@@ -12575,3 +12575,27 @@ msgstr "Bevorstehende Ereignisse"
 
 msgid "Active"
 msgstr "Aktiv"
+
+msgid "Sell to townsfolk"
+msgstr "An Bewohner verkaufen"
+
+msgid "Townsfolk: On"
+msgstr "Bewohner: Ein"
+
+msgid "Townsfolk: Off"
+msgstr "Bewohner: Aus"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "NPC-Bewohnern erlauben, an diesem Tresen und aus den zugehörigen Ladenlagern zu deinen festgelegten Preisen zu kaufen (Marktpreis ohne eigenen Preis)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Zwischen dieser Qualität oder höher und genau dieser Qualität wechseln."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Mindest- oder genaue Qualität für Verkaufspreise und Kaufaufträge von Ausrüstung (wird bei Nicht-Ausrüstung ignoriert)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "{1} ({2}) für je c.{3} aus dem Lager dieses Tresens verkaufen."
+
+msgid "{1} prices"
+msgstr "{1} Preise"

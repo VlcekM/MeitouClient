@@ -3039,13 +3039,13 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction in a multiplayer world with player
-    /// shops enabled (the counters <see cref="Simulation.Trading.Exchange"/> opens a trade menu for).
+    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction with player shops enabled (the
+    /// counters <see cref="Simulation.Trading.Exchange"/> opens a trade and management menu for, in singleplayer and multiplayer).
     /// </summary>
     internal bool IsPlayerShopCounter(BuildingSnapshot site)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Viewer.NoPlayerShops || snapshot.HumanFactions.Count < 2) return false;
+        if (snapshot.Viewer.NoPlayerShops) return false;
         if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
         if (!IsHumanFaction(snapshot, site.Owner)) return false;
 

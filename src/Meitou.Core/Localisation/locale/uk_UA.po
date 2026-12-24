@@ -12568,3 +12568,27 @@ msgstr "Найближчі події"
 
 msgid "Active"
 msgstr "Активно"
+
+msgid "Sell to townsfolk"
+msgstr "Продавати містянам"
+
+msgid "Townsfolk: On"
+msgstr "Містяни: Увімк"
+
+msgid "Townsfolk: Off"
+msgstr "Містяни: Вимк"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "Дозволити NPC-містянам купувати з цього прилавка та пов'язаних складів крамниці за вашими цінами (ринкова ціна, якщо не задано)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Перемикає між цією якістю або вищою та лише точним збігом."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Мінімальна або точна якість для цін продажу та замовлень на купівлю спорядження (ігнорується для інших предметів)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "Продавати {1} ({2}) по c.{3} за штуку зі складу цього прилавка."
+
+msgid "{1} prices"
+msgstr "{1} цін"

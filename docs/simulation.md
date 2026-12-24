@@ -1602,17 +1602,19 @@ sellable item, an item is named with its grade (`ShopQuality.LabelWithGrade`: `K
 its inventory cell shows (`ExchangeRow.Item`, `ExchangeTerm.Item`), in both UI styles.
 
 Select or right-click a completed indoor Shop Counter to trade (hovering shows the `talk` pointer with or without a selection, quick right-click
-opens its trade menu, and holding right-click still offers `Trade`, `Inventory`, and own `Dismantle`); its panel and right-click trade apply only
-while the world has two or more human factions (a host alone on a
-save, or a shared co-op game, has one). The faction's owner and leaders enable it and set per-item prices and buy limits from sample
-goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
-actions. Zero stops a listing. Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
+opens its trade menu, and holding right-click still offers `Trade`, `Inventory`, and own `Dismantle`); owners can open their counter in both
+singleplayer (for townsfolk sales and custom prices) and multiplayer (for player trading as well). The faction's owner and leaders enable it,
+toggle `Sell to townsfolk` (off by default), and set per-item, per-quality sale prices (exact quality wins, then highest matching minimum grade,
+then any-quality fallback) and buy limits from sample goods in the counter, selected inventories, or the all-items catalog; active sale prices and
+buy orders are listed in the right column with Clear / Remove actions. Zero stops a listing. When `Sell to townsfolk` is enabled, NPC shoppers
+(`NpcTrade`) buy from the counter and its linked shop-stock storages and pay the counter's custom quality-specific sale price (falling back to the
+built-in market price when unpriced). Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
 character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
 item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
-The counter's Trade switch, prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
+The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
 with its shop's name (`PlayerShops.NameOf`): the building's custom name, which its owner sets with the building panel's Rename, else its name.

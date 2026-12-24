@@ -92,14 +92,31 @@ public sealed record SavedInnLease(string Site, string Name, string LandlordId, 
 /// <param name="Prices">The unit sale prices, in the order they were set.</param>
 /// <param name="Orders">The buy orders, in the order they were made.</param>
 public sealed record SavedShopCounter(string Site, string OwnerId, bool Open, IReadOnlyList<SavedShopPrice> Prices,
-    IReadOnlyList<SavedShopOrder> Orders);
+    IReadOnlyList<SavedShopOrder> Orders)
+{
+    /// <summary>
+    /// Whether NPC townsfolk shoppers may buy from this counter (defaults to <see langword="false"/>).
+    /// </summary>
+    public bool SellToTownsfolk { get; init; }
+}
 
 /// <summary>
 /// A unit sale price of a <see cref="SavedShopCounter"/>.
 /// </summary>
 /// <param name="Item">The item's record id.</param>
 /// <param name="Price">The price of one in cats.</param>
-public sealed record SavedShopPrice(string Item, int Price);
+public sealed record SavedShopPrice(string Item, int Price)
+{
+    /// <summary>
+    /// Quality grade this sale price applies to (0 to 5); -1 for any/default quality.
+    /// </summary>
+    public sbyte Grade { get; init; } = -1;
+
+    /// <summary>
+    /// Whether only that exact grade matches, rather than that grade or higher.
+    /// </summary>
+    public bool Exact { get; init; }
+}
 
 /// <summary>
 /// A buy order of a <see cref="SavedShopCounter"/>.
@@ -328,7 +345,10 @@ static class HouseMarketFile
         var prices = new List<SavedShopPrice>();
         foreach (var entry in Items(item, "prices"))
         {
-            if (Text(entry, "item") is { Length: > 0 } record && Positive(entry, "price") is { } price) prices.Add(new(record, price));
+            if (Text(entry, "item") is not { Length: > 0 } record || Positive(entry, "price") is not { } price) continue;
+
+            sbyte grade = Number(entry, "grade") is { } asked ? asked.GetSByte() : (sbyte)-1;
+            prices.Add(new(record, price) { Grade = grade, Exact = Flag(entry, "exact") });
         }
 
         var orders = new List<SavedShopOrder>();
@@ -342,7 +362,10 @@ static class HouseMarketFile
             orders.Add(new(record, price, count, grade, Flag(entry, "exact")));
         }
 
-        return new SavedShopCounter(site, owner, Flag(item, "open"), prices, orders);
+        return new SavedShopCounter(site, owner, Flag(item, "open"), prices, orders)
+        {
+            SellToTownsfolk = Flag(item, "sellToTownsfolk"),
+        };
     }
 
     /// <summary>
@@ -575,6 +598,7 @@ static class HouseMarketFile
             w.WriteString("site", counter.Site);
             w.WriteString("owner", counter.OwnerId);
             if (counter.Open) w.WriteBoolean("open", true);
+            if (counter.SellToTownsfolk) w.WriteBoolean("sellToTownsfolk", true);
             if (counter.Prices.Count > 0) WritePrices(w, counter.Prices);
             if (counter.Orders.Count > 0) WriteOrders(w, counter.Orders);
             w.WriteEndObject();
@@ -594,6 +618,8 @@ static class HouseMarketFile
             w.WriteStartObject();
             w.WriteString("item", price.Item);
             w.WriteNumber("price", price.Price);
+            if (price.Grade >= 0) w.WriteNumber("grade", price.Grade);
+            if (price.Exact) w.WriteBoolean("exact", true);
             w.WriteEndObject();
         }
 

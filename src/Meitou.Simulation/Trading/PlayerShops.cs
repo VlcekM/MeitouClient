@@ -28,6 +28,8 @@ static class PlayerShops
 
         foreach (var (site, storage) in sites.CountersOf(player))
         {
+            if (!world.Players.Exchange.SellsToTownsfolk(site)) continue;
+
             string key = BuildingOf(world, site);
             (counters.TryGetValue(key, out var list) ? list : counters[key] = []).Add(storage);
         }
@@ -45,10 +47,10 @@ static class PlayerShops
     }
 
     /// <summary>
-    /// The storages of the complete, standing shop counters <paramref name="player"/> built inside buildings it also built (an outpost's), together
-    /// with any shop-stock storages (<see cref="Machine.ShopStock"/>) in the same building or the same player outpost, by the site id of the
-    /// building each counter stands in, in the order of the player's buildings: from the counters and storages a refresh found in one pass over
-    /// the buildings (<paramref name="sites"/>).
+    /// The storages of the complete, standing shop counters <paramref name="player"/> built inside buildings it also built (an outpost's) with
+    /// townsfolk sales enabled, together with any shop-stock storages (<see cref="Machine.ShopStock"/>) in the same building or the same player
+    /// outpost, by the site id of the building each counter stands in, in the order of the player's buildings: from the counters and storages a
+    /// refresh found in one pass over the buildings (<paramref name="sites"/>).
     /// </summary>
     public static Dictionary<string, List<Inventory>> InBuiltBuildings(World world, PlayerShopSites sites, int player)
     {
@@ -57,6 +59,7 @@ static class PlayerShops
 
         foreach (var (site, storage) in sites.CountersOf(player))
         {
+            if (!world.Players.Exchange.SellsToTownsfolk(site)) continue;
             if (world.Buildings.Find(site.Parent!) is not { } host) continue;
 
             string hostId = site.Parent!;
@@ -86,17 +89,26 @@ static class PlayerShops
     }
 
     /// <summary>
+    /// The shop counters <paramref name="player"/> built inside <paramref name="building"/> that allow selling to townsfolk, followed by any
+    /// shop-stock storages (<see cref="Machine.ShopStock"/>) linked to such a counter, each its site id, storage, and the counter supplying custom
+    /// prices. None when the building is not owned by <paramref name="player"/> or has no counter enabled for townsfolk sales.
+    /// </summary>
+    internal static IEnumerable<(string Site, Inventory Storage, Counter PriceCounter)> TownsfolkSellers(World world, TownBuilding building,
+        int player)
+    {
+        if (building.RuntimeKey is { } id && world.Buildings.Find(id) is { } built)
+            return built.Owner == player ? TownsfolkInBuilt(world, built, player) : [];
+
+        return world.Fixtures.OwnsBuilding(building.Key, player) ? TownsfolkInTownBuilding(world, building, player) : [];
+    }
+
+    /// <summary>
     /// The shop counters <paramref name="player"/> built inside <paramref name="building"/>, followed by any shop-stock storages
     /// (<see cref="Machine.ShopStock"/>) linked to it, each its site id and storage, in the order of the player's buildings; none for a building
     /// the player does not own. A building the player built stands in for itself by its site id (<see cref="TownBuilding.RuntimeKey"/>).
     /// </summary>
-    public static IEnumerable<(string Site, Inventory Storage)> Counters(World world, TownBuilding building, int player)
-    {
-        if (building.RuntimeKey is { } id && world.Buildings.Find(id) is { } built)
-            return built.Owner == player ? InBuilt(world, built, player) : [];
-
-        return world.Fixtures.OwnsBuilding(building.Key, player) ? InTownBuilding(world, building, player) : [];
-    }
+    public static IEnumerable<(string Site, Inventory Storage)> Counters(World world, TownBuilding building, int player) =>
+        TownsfolkSellers(world, building, player).Select(static s => (s.Site, s.Storage));
 
     /// <summary>
     /// Single-pass index of complete standing shop-stock storages (<see cref="Machine.ShopStock"/>) grouped by owner, building, and outpost so
@@ -201,38 +213,56 @@ static class PlayerShops
     }
 
     /// <summary>
-    /// The shop counters <paramref name="player"/> built inside <paramref name="host"/>, followed by any shop-stock storages in <paramref name="host"/>
-    /// or its player outpost: site id and storage.
+    /// The townsfolk-enabled shop counters <paramref name="player"/> built inside <paramref name="host"/>, followed by any shop-stock storages in
+    /// <paramref name="host"/> or its player outpost when at least one counter allows townsfolk sales: site id, storage, and price counter.
     /// </summary>
-    static IEnumerable<(string Site, Inventory Storage)> InBuilt(World world, BuildSite host, int player)
+    static IEnumerable<(string Site, Inventory Storage, Counter PriceCounter)> TownsfolkInBuilt(World world, BuildSite host, int player)
     {
         string id = host.Id;
+        Counter? primary = null;
         foreach (var site in world.Buildings.All)
-            if (site.Parent == id && CounterOf(world, site, player) is { } storage) yield return (site.Id, storage);
+        {
+            if (site.Parent != id || CounterOf(world, site, player) is not { } storage) continue;
+            if (world.Players.Exchange.TownsfolkCounterOf(site) is not { } counter) continue;
+
+            primary ??= counter;
+            yield return (site.Id, storage, counter);
+        }
+
+        if (primary is null) yield break;
 
         int shopTown = TownLookup.MemberKey(world.Buildings, host);
         foreach (var site in world.Buildings.All)
         {
             if (ShopStorageOf(world, site, player) is not { } storage) continue;
-            if (site.Parent == id || shopTown > 0 && TownLookup.MemberKey(world.Buildings, site) == shopTown) yield return (site.Id, storage);
+            if (site.Parent == id || shopTown > 0 && TownLookup.MemberKey(world.Buildings, site) == shopTown)
+                yield return (site.Id, storage, primary);
         }
     }
 
     /// <summary>
-    /// The shop counters <paramref name="player"/> built inside the town building <paramref name="building"/>, followed by any shop-stock storages
-    /// inside it: site id and storage.
+    /// The townsfolk-enabled shop counters <paramref name="player"/> built inside the town building <paramref name="building"/>, followed by any
+    /// shop-stock storages inside it when at least one counter allows townsfolk sales: site id, storage, and price counter.
     /// </summary>
-    static IEnumerable<(string Site, Inventory Storage)> InTownBuilding(World world, TownBuilding building, int player)
+    static IEnumerable<(string Site, Inventory Storage, Counter PriceCounter)> TownsfolkInTownBuilding(World world, TownBuilding building, int player)
     {
         string key = building.Key;
+        Counter? primary = null;
         foreach (var site in world.Buildings.All)
         {
-            if (CounterOf(world, site, player) is { } storage && TownLookup.ParentKeyOf(world, site) == key) yield return (site.Id, storage);
+            if (CounterOf(world, site, player) is not { } storage || TownLookup.ParentKeyOf(world, site) != key) continue;
+            if (world.Players.Exchange.TownsfolkCounterOf(site) is not { } counter) continue;
+
+            primary ??= counter;
+            yield return (site.Id, storage, counter);
         }
+
+        if (primary is null) yield break;
 
         foreach (var site in world.Buildings.All)
         {
-            if (ShopStorageOf(world, site, player) is { } storage && TownLookup.ParentKeyOf(world, site) == key) yield return (site.Id, storage);
+            if (ShopStorageOf(world, site, player) is { } storage && TownLookup.ParentKeyOf(world, site) == key)
+                yield return (site.Id, storage, primary);
         }
     }
 

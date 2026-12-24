@@ -13381,3 +13381,27 @@ msgstr "即将发生的事件"
 
 msgid "Active"
 msgstr "进行中"
+
+msgid "Sell to townsfolk"
+msgstr "向居民出售"
+
+msgid "Townsfolk: On"
+msgstr "居民购买: 开"
+
+msgid "Townsfolk: Off"
+msgstr "居民购买: 关"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "允许NPC居民按你设定的价格从该柜台及其关联的商店库存中购买商品（未定价时按市场价）。"
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "在该品质及以上与仅匹配该精确品质之间切换。"
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "装备售价和求购单的最低或精确品质（非装备物品会忽略）。"
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "从该柜台库存中以每件 c.{3} 出售 {1} ({2})。"
+
+msgid "{1} prices"
+msgstr "{1} 个价格"

@@ -12579,3 +12579,27 @@ msgstr "Ближайшие события"
 
 msgid "Active"
 msgstr "Активно"
+
+msgid "Sell to townsfolk"
+msgstr "Продавать горожанам"
+
+msgid "Townsfolk: On"
+msgstr "Горожане: Вкл"
+
+msgid "Townsfolk: Off"
+msgstr "Горожане: Выкл"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "Разрешить NPC-горожанам покупать с этого прилавка и связанных складов магазина по вашим ценам (рыночная цена, если не задана)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Переключает между этим качеством или выше и только точным совпадением."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Минимальное или точное качество для цен продажи и заказов на покупку снаряжения (игнорируется для прочих предметов)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "Продавать {1} ({2}) по c.{3} за штуку со склада этого прилавка."
+
+msgid "{1} prices"
+msgstr "{1} цен"

@@ -12991,3 +12991,27 @@ msgstr "Próximos eventos"
 
 msgid "Active"
 msgstr "Ativo"
+
+msgid "Sell to townsfolk"
+msgstr "Vender aos moradores"
+
+msgid "Townsfolk: On"
+msgstr "Moradores: Sim"
+
+msgid "Townsfolk: Off"
+msgstr "Moradores: Não"
+
+msgid "Allow NPC townsfolk to buy from this counter and its shop stock storages at your set prices (market price if unpriced)."
+msgstr "Permite que NPCs moradores comprem neste balcão e nos estoques ligados à loja pelos preços definidos (preço de mercado se não houver preço)."
+
+msgid "Switch between matching this quality or higher, or only this exact quality."
+msgstr "Alterna entre aceitar esta qualidade ou superior, ou apenas esta qualidade exata."
+
+msgid "Minimum or exact quality for gear sale prices and buy orders (ignored for non-gear items)."
+msgstr "Qualidade mínima ou exata para preços de venda e pedidos de compra de equipamento (ignorada para outros itens)."
+
+msgid "Sell {1} ({2}) at c.{3} each from this counter's storage."
+msgstr "Vender {1} ({2}) por c.{3} cada do estoque deste balcão."
+
+msgid "{1} prices"
+msgstr "{1} preços"
