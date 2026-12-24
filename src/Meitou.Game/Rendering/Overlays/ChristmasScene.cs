@@ -25,6 +25,11 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     const long GarruKey = long.MinValue + (9L << 40);
 
     /// <summary>
+    /// Draw reach for small seasonal decorations in world units.
+    /// </summary>
+    const float DecorationReach = 1600;
+
+    /// <summary>
     /// Cache each skinned costume only as long as its base appearance remains in use.
     /// </summary>
     readonly KenshmasOutfits _outfits = new();
@@ -77,7 +82,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// <summary>
     /// The title uses local preferences even before a world is joined.
     /// </summary>
-    internal void Prepare(WorldCamera camera, bool outdoors)
+    internal void Prepare(WorldCamera camera, float aspect, bool outdoors)
     {
         Draws.Clear();
         SnowTime = outdoors && (LocalEffects & Snow) != 0 ? (float)host.Session.ShownGameSeconds : null;
@@ -99,7 +104,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
             Display(parts, hub.Position - new Vector3(45, 0, 27), 0, 1);
         }
 
-        if ((parts & Lights) != 0) Roofs(camera.Eye);
+        if ((parts & Lights) != 0) Roofs(camera, aspect);
         if ((parts & Sleigh) != 0 && state.Rider is { } rider)
         {
             foreach (var c in snapshot.Characters)
@@ -113,7 +118,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         foreach (var item in snapshot.GroundItems)
         {
             if (!Wrapped(item, host.Session) || host.GroundItemSync.HiddenGround.Contains(item.Id)) continue;
-            if (Vector3.DistanceSquared(camera.Eye, item.Position) > 1600 * 1600) continue;
+            if (Vector3.DistanceSquared(camera.Eye, item.Position) > DecorationReach * DecorationReach) continue;
 
             Draws.Add((models.Present, item.Position, Matrix4x4.CreateFromQuaternion(GiftRotation(item.Id))));
         }
@@ -248,7 +253,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// </summary>
     (Vector3 Position, float Lift) Feet(Vector3 origin, Matrix4x4 turn, int index)
     {
-        var offset = new Vector3(index % 2 == 0 ? -9f : 9f, -3f, FirstPair + index / 2 * PairSpacing);
+        var offset = new Vector3(index % 2 == 0 ? -PairOffset : PairOffset, -3f, FirstPair + index / 2 * PairSpacing);
         var position = origin + Vector3.TransformNormal(offset, turn);
         float ground = host.ActiveGround(position.X, position.Z);
         float clearance = origin.Y - host.ActiveGround(origin.X, origin.Z);
@@ -306,15 +311,17 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// <summary>
     /// Run one or more scallops along each loaded exterior edge near the camera.
     /// </summary>
-    void Roofs(Vector3 eye)
+    void Roofs(WorldCamera camera, float aspect)
     {
         if (host.ActiveObjects is not { } objects) return;
 
+        var eye = new Vector2(camera.Eye.X, camera.Eye.Z);
+        var planes = WorldCamera.FrustumPlanes(camera.View * camera.Projection(aspect, camera.ClipNear, camera.ViewDistance));
         foreach (var room in objects.LoadedInteriors())
         {
             var points = room.Footprint;
             if (points.Length < 3 || host.Interiors.InteriorFloors.ContainsKey(room.PlacementId)) continue;
-            if (Vector2.DistanceSquared(points[0], new(eye.X, eye.Z)) > 650 * 650) continue;
+            if (Vector2.DistanceSquared(points[0], eye) > DecorationReach * DecorationReach) continue;
 
             for (int i = 0; i < points.Length; i++)
             {
@@ -328,7 +335,9 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
                 for (int j = 0; j < count; j++)
                 {
                     var p = Vector2.Lerp(a, b, (j + .5f) / count);
-                    Draws.Add((models.Garland, new(p.X, room.YMax + 2, p.Y), turn));
+                    var centre = new Vector3(p.X, room.YMax + 2, p.Y);
+                    if (FrustumTests.SphereVisible(planes, centre, length / (2 * count) + 10))
+                        Draws.Add((models.Garland, centre, turn));
                 }
             }
         }

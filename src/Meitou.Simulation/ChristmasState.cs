@@ -79,6 +79,11 @@ public sealed record ChristmasState
     public const int Rows = 3, FirstPair = 40, PairSpacing = 32;
 
     /// <summary>
+    /// Distance from the centre line to either animal in a pair.
+    /// </summary>
+    internal const float PairOffset = 9;
+
+    /// <summary>
     /// Selected cruise speed in km/h.
     /// </summary>
     public int SpeedKmh { get; init; } = 55;

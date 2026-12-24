@@ -146,7 +146,7 @@ internal sealed class SleighFlight
         Hover();
         _pitch = 0;
         if (_pose is { } deck)
-            _pose = Place(world, new(deck.Position.X, deck.Position.Z), _yaw, deck.Position.Y, 0, world.TickSeconds, parked: true);
+            _pose = Place(world, new(deck.Position.X, deck.Position.Z), deck.Position, 0, parked: true);
 
         world.Christmas = state with { Rider = null, Parked = _pose, Altitude = 0 };
     }
@@ -238,7 +238,7 @@ internal sealed class SleighFlight
         else if (at.Y >= ground + 8 && _route.TryPeek(out var goal))
             next = Fly(next, goal, ref _yaw, dt, settings.SpeedKmh / .36f);
 
-        deck = Place(world, next, _yaw, at.Y, settings.Altitude * 10, dt);
+        deck = Place(world, next, at, settings.Altitude * 10);
         _pose = deck;
         float offset = settings.PilotOffset();
         Sit(world, rider, deck, offset);
@@ -271,37 +271,97 @@ internal sealed class SleighFlight
     /// <summary>
     /// Check the full team length in flight. Blend the rocking motion into the slope under the runners near touchdown.
     /// </summary>
-    ModClipPose Place(World world, Vector2 at, float yaw, float previous, float clearance, float dt, bool parked = false)
+    ModClipPose Place(World world, Vector2 at, Vector3 previous, float clearance, bool parked = false)
     {
-        var (sin, cos) = StrictMathF.SinCos(yaw);
+        float dt = world.TickSeconds;
+        var (sin, cos) = StrictMathF.SinCos(_yaw);
         var forward = new Vector2(sin, cos);
         var right = new Vector2(cos, -sin);
 
         float Ground(Vector2 point) => world.Walkability.GroundHeight(point.X, point.Y);
 
         float floor = Ground(at) + Deck;
-        float target = floor;
-        if (clearance > 0)
-        {
-            for (int row = 0; row < ChristmasState.Rows; row++)
-                target = MathF.Max(target, Ground(at + forward * (ChristmasState.FirstPair + ChristmasState.PairSpacing * row)) + Deck);
-        }
+        float height = parked ? floor : FlightHeight(world, at, forward, right, previous, floor, clearance);
+        float rise = Math.Clamp((height - previous.Y) / (Climb * dt), -1, 1);
 
-        // Accelerate through large height changes, easing back to the original rate near the target and the ground.
-        float delta = target + clearance - previous;
-        float rate = Math.Clamp(Math.Min(Math.Abs(delta), previous - floor) * .8f, Climb, 550);
-        float rise = Math.Clamp(delta, -rate * dt, rate * dt);
-        float height = parked ? floor : MathF.Max(floor, previous + rise);
         float air = Math.Clamp((height - floor) / 40, 0, 1);
         float slope = StrictMathF.Atan2(Ground(at - forward * 12) - Ground(at + forward * 12), 24);
         float bank = StrictMathF.Atan2(Ground(at + right * 6) - Ground(at - right * 6), 12);
 
         var (wave, _) = StrictMathF.SinCos((float)(world.Tick * (double)dt % 4) * (MathF.PI / 2));
-        if (!parked) _pitch += (-rise / (rate * dt) * .095f - _pitch) * Math.Min(1, dt * 4);
+        if (!parked) _pitch += (-rise * .095f - _pitch) * Math.Min(1, dt * 4);
         float pitch = float.Lerp(slope, wave * .052f + _pitch, air);
-        var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, bank * (1 - air));
+        var rotation = Quaternion.CreateFromYawPitchRoll(_yaw, pitch, bank * (1 - air));
 
         return new ModClipPose(new Vector3(at.X, height, at.Y), rotation);
+    }
+
+    /// <summary>
+    /// Keep the normal easing for landing and altitude changes. In motion, reserve up to four metres above the whole team.
+    /// </summary>
+    float FlightHeight(World world, Vector2 at, Vector2 forward, Vector2 right, Vector3 previous, float floor, float clearance)
+    {
+        float dt = world.TickSeconds;
+        float travel = Vector2.Distance(at, new(previous.X, previous.Z));
+        float minimum = floor;
+        float target = floor + clearance;
+        float climb = 0;
+        if (clearance > 0)
+        {
+            const float nose = ChristmasState.FirstPair + ChristmasState.PairSpacing * (ChristmasState.Rows - 1) + 8;
+            float highest = floor;
+            for (float d = -16; d <= nose; d += 8)
+                highest = Math.Max(highest, CrossSection(world, at + forward * d, right));
+
+            target = highest + clearance;
+            if (travel > 0)
+            {
+                // Build the safety margin gradually during takeoff.
+                float altitude = previous.Y - world.Walkability.GroundHeight(previous.X, previous.Z) - Deck;
+                float margin = Math.Clamp(altitude, 0, Math.Min(40, clearance));
+                minimum = highest + margin;
+                if (_route.TryPeek(out var goal))
+                {
+                    float reach = Math.Min(travel * .5f / dt, Vector2.Distance(goal, at));
+                    climb = ApproachClimb(world, at + forward * nose, forward, right, previous.Y - margin, travel, reach);
+                }
+            }
+        }
+
+        float delta = target - previous.Y;
+        float rate = Math.Clamp(Math.Min(Math.Abs(delta), previous.Y - floor) * .8f, Climb, 550);
+        float rise = Math.Clamp(delta, -rate * dt, rate * dt);
+        if (climb > 0) rise = Math.Max(rise, climb);
+
+        return Math.Max(minimum, previous.Y + rise);
+    }
+
+    /// <summary>
+    /// Look half a second ahead along the actual heading, stopping at the waypoint. Divide each shortfall by the ticks left to clear it.
+    /// </summary>
+    static float ApproachClimb(World world, Vector2 nose, Vector2 forward, Vector2 right, float bottom, float travel, float reach)
+    {
+        float rise = 0;
+        for (float d = 8; d <= reach; d += 8)
+        {
+            float gap = CrossSection(world, nose + forward * d, right) - bottom;
+            rise = Math.Max(rise, gap / Math.Max(1, d / travel));
+        }
+
+        return rise;
+    }
+
+    /// <summary>
+    /// Ground under the centre line and both columns of the team, measured at the seat root.
+    /// </summary>
+    static float CrossSection(World world, Vector2 at, Vector2 right)
+    {
+        var surface = world.Walkability;
+        float Ground(Vector2 p) => Math.Max(surface.TerrainHeight(p.X, p.Y), surface.GroundHeight(p.X, p.Y));
+
+        var side = right * ChristmasState.PairOffset;
+
+        return Math.Max(Ground(at), Math.Max(Ground(at - side), Ground(at + side))) + Deck;
     }
 
     /// <summary>

@@ -1911,7 +1911,7 @@ static partial class WorldFrame
             (camera.ClipNear, camera.ViewDistance, camera.Projection(aspect, camera.ClipNear, camera.ViewDistance));
 
         // The movement marker and stealth arrows, in their materials' colours, like the game's debug_marker.
-        gpu.Markers?.Christmas?.Prepare(camera, f.Render.SurfaceHiddenOutside is null && !IsUnderwater(in f));
+        gpu.Markers?.Christmas?.Prepare(camera, aspect, f.Render.SurfaceHiddenOutside is null && !IsUnderwater(in f));
         if (gpu.Markers is { Active: true } marker && !gpu.MarkersHidden && f.ParticleNear > 0 && post.Target is { } picture)
         {
             marker.Record(picture, width, height, post.SceneDepth, post.RenderWidth, post.RenderHeight,
