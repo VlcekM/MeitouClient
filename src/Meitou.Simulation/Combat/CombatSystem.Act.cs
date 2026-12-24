@@ -732,9 +732,11 @@ public sealed partial class CombatSystem
 
         // One that lost the initiative roll to it: it turns on that one (FUN_140666a30 sets the winner to attack the asker), unless it fights the
         // player's pick, or swings at (walking in to it too) or defends against the one it fights: then the asker is only refused (Verified, FUN_140666a30 reaches
-        // the turn FUN_140665650 only without a current opponent, in the wait after a swing, or in a state other than attacking or defending).
+        // the turn FUN_140665650 only without a current opponent, in the wait after a swing, or in a state other than attacking or defending). One
+        // whose fight task does not run is never turned (its first test, +0x130, Verified): a body taken on a shoulder the tick after the roll had
+        // left its fight and went on swinging from there (#3588).
         bool busy = fighting && (approaching || s.AttackTech >= 0 || s.ReactTech >= 0) || cold.Bashing is not null;
-        if (yielder >= 0 && yielder != s.TargetSlot && !s.Ranged && !(fighting && s.Picked) && !busy)
+        if (yielder >= 0 && cold.InCombat && yielder != s.TargetSlot && !s.Ranged && !(fighting && s.Picked) && !busy)
         {
             s.TargetSlot = yielder;
             s.TargetGeneration = prev[yielder].Generation;

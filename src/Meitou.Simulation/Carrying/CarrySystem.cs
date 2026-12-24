@@ -1397,8 +1397,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || !bc.CarriedBy.IsNone) return;
 
         world.Fixtures.ReleaseHeld(world, table.IdOf(body));
-        if (bc.Medical is { Incapacitated: false } && RegardsBody(world, carrier, body)) bc.CarriedAwake = true;
-        Link(table, carrier, body);
+        Link(world, carrier, body);
     }
 
     /// <summary>
@@ -1470,13 +1469,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             if (table.TryResolveNext(body.CarriedBy, out int holder)) Unlink(world, holder, b, drop: true);
             if (cold.AdminLift && table.TryResolveNext(body.Carrying, out int carried)) Unlink(world, b, carried, drop: true);
             if (cold.ConsentedLift) body.CarriedByConsent = true;
-            if (body.Medical is { Incapacitated: false })
-            {
-                // An awake body (a crawler, a squad mate or friend, a consented player, or a prisoner out of a cage): it leaves its fight and task cleanly.
-                TaskStart.End(world, b, TaskEnd.Stopped);
-                if (RegardsBody(world, i, b) || cold.ConsentedLift) body.CarriedAwake = true;
-            }
-            Link(table, i, b);
+            Link(world, i, b);
         }
         else if (!attached && before > CarrySettings.AttachAt * LiftSeconds)
         {
@@ -1535,12 +1528,21 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// Links a carrier and a body (serial). The body stops whatever it did and takes the carrier's place.
+    /// Links a carrier and a body (serial). The body stops whatever it did and takes the carrier's place; an awake one (a crawler, a squad mate or
+    /// friend, a consented player, a prisoner out of a cage, or an enemy taken up again after a load, <see cref="Relink"/>) leaves its fight and task
+    /// through their handlers, or it goes on swinging at its carrier (#3588).
     /// </summary>
-    static void Link(CharacterTable table, int carrier, int body)
+    void Link(World world, int carrier, int body)
     {
+        var table = world.Characters;
         var c = table.Cold(carrier)!;
         var b = table.Cold(body)!;
+        if (b.Medical is { Incapacitated: false })
+        {
+            TaskStart.End(world, body, TaskEnd.Stopped);
+            if (RegardsBody(world, carrier, body) || c.ConsentedLift) b.CarriedAwake = true;
+        }
+
         c.Carrying = table.IdOf(body);
         b.CarriedBy = table.IdOf(carrier);
         TaskStart.Stand(table, body);
