@@ -1136,12 +1136,15 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame: a press held long enough opens the menu.
+    /// Once a frame: a press held long enough opens the menu. When <paramref name="now"/> is true, opens any pending menu immediately.
     /// </summary>
-    internal void UpdateContextMenu()
+    internal void UpdateContextMenu(bool now = false)
     {
-        if (_contextPending is not { } pending || System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < pending.Hold)
+        if (_contextPending is not { } pending
+            || !now && System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < pending.Hold)
+        {
             return;
+        }
 
         _contextPending = null;
         OpenMenu = pending.Menu(pending.At);

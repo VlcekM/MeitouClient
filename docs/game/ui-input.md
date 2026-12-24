@@ -132,7 +132,7 @@ follow the game's rows and share its rule of one action per key ([modding](../mo
 Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (default left) and `Command` (right) are rebindable, as is `Orbit` (middle, Ctrl).
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
 right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
-The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button.
+The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button, except that `Orbit` and `Command` may share a mouse button (`InputBindings.CanShare`): pressing it in the world and dragging past `DragThreshold` orbits the camera and suppresses the command, releasing within the threshold runs the command, and holding still opens the target's context menu.
 Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`, the mouse-press listener) each press, any OIS button, goes through
 the binding lookup `FUN_140360b30` as code (button + 1) * 0x1000, so `Mouse4` / `Mouse5` raise any action. Meitou: a button other than
 Select's and Command's triggers what it is bound to as the key would: the tick's actions through the button state, the game view's hotkeys, chat and

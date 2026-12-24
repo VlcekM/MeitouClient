@@ -1558,7 +1558,98 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// <summary>
     /// Returns true when the click belonged to the HUD or the interface (the camera input should not see it).
     /// </summary>
-    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl = false, bool alt = false)
+    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl = false, bool alt = false) =>
+        MouseDownCore(button, p, shift, ctrl, alt, deferWorldRight: false);
+
+    /// <summary>
+    /// Runs the HUD and interface stages of a right-button press when Command and Orbit share a button. Returns true when consumed (never
+    /// orbits), or false when the press landed cleanly in the 3D world and should wait for drag vs click vs hold.
+    /// </summary>
+    internal bool TryConsumeSharedRightDown(Vector2 p, bool shift, bool ctrl, bool alt) =>
+        MouseDownCore(MouseButton.Right, p, shift, ctrl, alt, deferWorldRight: true);
+
+    /// <summary>
+    /// Opens the hold-to-open context menu for the world target at <paramref name="p"/> when a button shared by Command and Orbit has been held
+    /// still past <see cref="ContextMenuWindow.ContextHoldSeconds"/>. Returns true when a menu actually opened.
+    /// </summary>
+    internal bool TryOpenSharedContextMenu(Vector2 p, bool ctrl, bool alt)
+    {
+        if (alt || ctrl || SleighPanel.Contains(this, p)) return false;
+
+        var kind = Picking.PickAt(p).Kind;
+        if (kind == WorldPicking.Picked.Character)
+        {
+            if (!ContextMenuWindow.ContextPress(p, quick: null)) return false;
+
+            ContextMenuWindow.UpdateContextMenu(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind == WorldPicking.Picked.Bed && Furniture.BedPress(p))
+        {
+            Furniture.UpdateBed(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind == WorldPicking.Picked.Seat && Furniture.SeatPress(p))
+        {
+            Furniture.UpdateSeat(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind == WorldPicking.Picked.Dummy && Furniture.DummyPress(p))
+        {
+            Furniture.UpdateDummy(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind == WorldPicking.Picked.TownTurret && Furniture.TownTurretPress(p))
+        {
+            ContextMenuWindow.UpdateContextMenu(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind == WorldPicking.Picked.TownMachine && TownMachines.Press(p))
+        {
+            ContextMenuWindow.UpdateContextMenu(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind == WorldPicking.Picked.Rock && Furniture.RockPress(p))
+        {
+            Furniture.UpdateRock(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind is WorldPicking.Picked.Site or WorldPicking.Picked.None && Build.SitePress(p))
+        {
+            Build.UpdateSite(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+        if (kind is WorldPicking.Picked.None or WorldPicking.Picked.Site or WorldPicking.Picked.Rock
+            && _uiHost.HasTargetMenuVerbs && Ray(p) is { } ray && Picking.MoveHit(ray.Origin, ray.Direction) is { } hit
+            && GroundMenuPress(p, hit, static () => { }))
+        {
+            ContextMenuWindow.UpdateContextMenu(now: true);
+            return ContextMenuWindow.OpenMenu is not null;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Executes a deferred world right-click command after a shared Command+Orbit button is released without dragging past
+    /// <see cref="DragThreshold"/>.
+    /// </summary>
+    internal void ExecuteSharedRightClick(Vector2 p, bool shift, bool ctrl, bool alt)
+    {
+        WorldRightDown(p, shift, ctrl, alt);
+        ContextMenuWindow.ContextRelease();
+        Build.SiteRelease();
+        Furniture.RockRelease();
+        Furniture.BedRelease();
+        Furniture.DummyRelease();
+        Furniture.SeatRelease();
+        Steering = false;
+    }
+
+    /// <summary>
+    /// Shared body of <see cref="MouseDown"/> and <see cref="TryConsumeSharedRightDown"/>.
+    /// </summary>
+    bool MouseDownCore(MouseButton button, Vector2 p, bool shift, bool ctrl, bool alt, bool deferWorldRight)
     {
         Mouse = p;
         UiInput++;
@@ -1612,7 +1703,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && PortraitBar.PortraitMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
         if (button == MouseButton.Right && HudButtonRightDown(p)) return true;
         if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
-        if (button == MouseButton.Right && !OverHud(p)) return WorldRightDown(p, shift, ctrl, alt);
+        if (button == MouseButton.Right && !OverHud(p))
+            return !deferWorldRight && WorldRightDown(p, shift, ctrl, alt);
         if (bindable && !UiEditing && !ModalOpen && !TitleOpen && !CharacterEditor.EditorOpen)
         {
             var held = InputBindings.Modifiers(ctrl, shift, alt);

@@ -2386,7 +2386,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is { UiVisible: true } && select && host.Sandbox.SandboxToggleClick(at)) return;
 
         // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
-        if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, Ctrl(), host.Input.HighlightHeld())) return;
+        bool ctrl = Ctrl();
+        bool alt = host.Input.HighlightHeld();
+        if (_hud is not null && host.Input.SharedPointerDown(mapped, at, _shiftDown, ctrl, alt)) return;
+        if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, ctrl, alt)) return;
         host.Session.Input.SetMouseButton(mapped, true);
     }
 
@@ -2396,11 +2399,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void PointerUp(EngineButton? physical, Vector2 at)
     {
         if (physical is { } up) host.Session.Input.SetPointer(up, false);
-        if (host.Transitions.Covered) return;
+        if (host.Transitions.Covered)
+        {
+            host.Input.CancelSharedPress();
+            return;
+        }
         bool menuClick = _debugMenuClick;
         _debugMenuClick = false;
         bool settingsDrag = _settings?.MouseUp(at, physical) == true;
-        if (_settings?.Modal == true || settingsDrag) return;
+        if (_settings?.Modal == true || settingsDrag)
+        {
+            host.Input.CancelSharedPress();
+            return;
+        }
         if (physical is not { } mapped) return;
         if (_photo is { Active: true } photo)
         {
@@ -2410,7 +2421,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         bool selectUp = host.Input.PlayerButton(mapped) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
-        if (!menuClick && !pickerRelease) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+        bool suppressPlayerUp = menuClick || pickerRelease;
+        if (!host.Input.SharedPointerUp(mapped, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
+            _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
         host.Session.Input.SetMouseButton(mapped, false);
     }
 
@@ -2486,6 +2499,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _lastMouse = p;
             return;
         }
+        host.Input.SharedPointerMove(Pixels(p));
         bool hold = _lastMouse is not null && host.Input.MouseLook();
         _hud?.MouseMove(Pixels(hold ? _lastMouse!.Value : p));
         // The panels and their drags own the pointer: the camera must not also turn under them.
@@ -2509,6 +2523,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void OnFocusChanged(bool focused)
     {
         if (focused) return;
+        host.Input.CancelSharedPress();
         host.Session.Input.ReleaseAll();
         if (_hud is not null) _hud.SlowModifier = false;
         _shiftDown = false;
@@ -3620,6 +3635,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud.Eye = eye;
             _hud.ViewProjection = view * host.Camera.Projection(aspect, host.Camera.Near, host.Camera.ViewDistance);
             // The move order under a held right button follows the cursor once a frame, as the Vulkan host's Steer does.
+            host.Input.UpdateSharedPress();
             _hud.Steer();
 
             // The world draws the marker, so it fades with the interface hidden (F7) too.

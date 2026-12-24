@@ -567,7 +567,11 @@ sealed class HeadlessGameLoop(GameHost host)
 
         bool covered = host.Transitions.Covered;
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !covered && !host.GameOptions.NoPopulation;
-        if (!host.GameOptions.NoPopulation && !covered) host.Player.Steer();
+        if (!host.GameOptions.NoPopulation && !covered)
+        {
+            host.Input.UpdateSharedPress();
+            host.Player.Steer();
+        }
         host.Player.MoveMarker.FadeMarker();
 
         host.Player.PollFrame(host.WorldOptions.Width, host.WorldOptions.Height);
@@ -647,7 +651,11 @@ sealed class HeadlessGameLoop(GameHost host)
         host.DevConsoleHost.HeadlessMouse = _appliedMouse = at;
         host.DevConsoleHost.ConsolePointer = at;
         host.Session.Input.SetMousePosition(at.X, at.Y);
-        if (!host.Transitions.Covered) host.Player.MouseMove(at);
+        if (!host.Transitions.Covered)
+        {
+            host.Input.SharedPointerMove(at);
+            host.Player.MouseMove(at);
+        }
     }
 
     /// <summary>
@@ -657,7 +665,9 @@ sealed class HeadlessGameLoop(GameHost host)
     {
         host.Session.Input.SetPointer(button, true);
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
-        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, host.Input.HighlightHeld())) return;
+        bool alt = host.Input.HighlightHeld();
+        if (host.Input.SharedPointerDown(button, at, false, false, alt)) return;
+        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, alt)) return;
 
         host.Session.Input.SetMouseButton(button, true);
     }
@@ -668,7 +678,7 @@ sealed class HeadlessGameLoop(GameHost host)
     void PointerUp(MouseButton button, Vector2 at)
     {
         host.Session.Input.SetPointer(button, false);
-        host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
+        if (!host.Input.SharedPointerUp(button)) host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
         host.Session.Input.SetMouseButton(button, false);
     }
 

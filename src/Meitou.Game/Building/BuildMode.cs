@@ -3026,12 +3026,12 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame: a site press held long enough opens its menu.
+    /// Once a frame: a site press held long enough opens its menu. When <paramref name="now"/> is true, opens any pending site menu immediately.
     /// </summary>
-    void UpdateSite()
+    internal void UpdateSite(bool now = false)
     {
         if (_sitePending is not { } pending) return;
-        if (System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
+        if (!now && System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
 
         _sitePending = null;
         if (player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == pending.Site.Id) is not { } site) return;

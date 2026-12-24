@@ -766,8 +766,25 @@ public sealed class InputBindings
     public static bool IsBuildMap(InputAction action) => action is >= InputAction.BuildRotateLeft and <= InputAction.BuildApply;
 
     /// <summary>
+    /// Whether <paramref name="a"/> and <paramref name="b"/> may share <paramref name="binding"/>: Orbit and Command may share a mouse button
+    /// (pressing and releasing clicks to command; pressing and dragging orbits the camera).
+    /// </summary>
+    public static bool CanShare(InputAction a, InputAction b, Binding binding) =>
+        binding.IsMouse && (a == InputAction.Orbit && b == InputAction.Command || a == InputAction.Command && b == InputAction.Orbit);
+
+    /// <summary>
+    /// Whether <paramref name="physical"/> is explicitly bound to both <see cref="InputAction.Orbit"/> and <see cref="InputAction.Command"/>.
+    /// </summary>
+    public bool SharedCommandOrbit(MouseButton physical)
+    {
+        var binding = Binding.Of(physical);
+        return Get(InputAction.Orbit).Contains(binding) && Get(InputAction.Command).Contains(binding);
+    }
+
+    /// <summary>
     /// The other actions of <paramref name="action"/>'s key map that have <paramref name="binding"/>: what binding it there takes the key from.
-    /// Rotate item shares its control with whatever acts elsewhere, so it neither takes nor loses one.
+    /// Rotate item shares its control with whatever acts elsewhere, so it neither takes nor loses one. Orbit and Command may also share a mouse
+    /// button (<see cref="CanShare"/>).
     /// </summary>
     public InputAction[] Holders(InputAction action, Binding binding)
     {
@@ -775,7 +792,7 @@ public sealed class InputBindings
 
         return [.. Actions
             .Where(a => IsBuildMap(a) == IsBuildMap(action))
-            .Where(a => a != action && a != InputAction.RotateItem && Get(a).Contains(binding))];
+            .Where(a => a != action && a != InputAction.RotateItem && !CanShare(action, a, binding) && Get(a).Contains(binding))];
     }
 
     /// <summary>
