@@ -176,12 +176,17 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// Background patch gather/sort job in flight (null when idle).
     /// </summary>
-    Task<(int CellX, int CellZ, float Range, int Stamp, string Reason, long Serial)>? _gatherJob;
+    Task<(int CellX, int CellZ, float Range, int Stamp, int DropVersion, string Reason, long Serial)>? _gatherJob;
 
     /// <summary>
     /// Monotonic generation incremented on <see cref="Release"/> to discard any in-flight gather from before reset.
     /// </summary>
     long _gatherSerial;
+
+    /// <summary>
+    /// Last <see cref="FoliageRenderer.RayGrassDropVersion"/> observed for immediate dropped-buffer reaping and re-gather.
+    /// </summary>
+    int _patchDropVersion = -1, _reapDropVersion = -1;
 
     /// <summary>
     /// Newly built incremental patches staged before batch commit into <see cref="_shown"/>.
@@ -1028,6 +1033,13 @@ sealed unsafe class TracedGrass : IDisposable
 
         _reach = ReachTowards(_reach, _range, _untraced);
 
+        int dropVersion = foliage.RayGrassDropVersion;
+        if (dropVersion != _reapDropVersion)
+        {
+            _reapDropVersion = dropVersion;
+            ReapDroppedEntries();
+        }
+
         string? gathered = GatherPatches(foliage, eye, frame);
         GiDiagnostics.Note(GiDiagText.GrassGather, gathered);
         PrepareCuts(cuts);
@@ -1377,8 +1389,8 @@ sealed unsafe class TracedGrass : IDisposable
             if (done.Serial == _gatherSerial)
             {
                 (_patches, _gatherInto) = (_gatherInto, _patches);
-                (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) =
-                    (done.CellX, done.CellZ, done.Range, done.Stamp, true);
+                (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchDropVersion, _patchesValid) =
+                    (done.CellX, done.CellZ, done.Range, done.Stamp, done.DropVersion, true);
                 _patchStampFrame = frame;
                 return done.Reason;
             }
@@ -1386,7 +1398,9 @@ sealed unsafe class TracedGrass : IDisposable
         if (_gatherJob is not null) return null;
 
         int cellX = (int)MathF.Floor(eye.X / GridSnap), cellZ = (int)MathF.Floor(eye.Z / GridSnap);
-        bool sameCellAndRange = _patchesValid && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange;
+        int dropVersion = foliage.RayGrassDropVersion;
+        bool sameCellAndRange = _patchesValid && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange
+            && dropVersion == _patchDropVersion;
         if (sameCellAndRange && frame - _patchStampFrame < StampCooldownFrames)
             return null;
 
@@ -1409,16 +1423,27 @@ sealed unsafe class TracedGrass : IDisposable
         _gatherJob = Task.Run(() =>
         {
             FoliageRenderer.RunRayGrass(snapshot, into, sort);
-            return (cellX, cellZ, range, stamp, reason, serial);
+            return (cellX, cellZ, range, stamp, dropVersion, reason, serial);
         });
         if (_patchesValid) return null;
 
         var first = _gatherJob.Result;
         _gatherJob = null;
         (_patches, _gatherInto) = (_gatherInto, _patches);
-        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) =
-            (first.CellX, first.CellZ, first.Range, first.Stamp, true);
+        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchDropVersion, _patchesValid) =
+            (first.CellX, first.CellZ, first.Range, first.Stamp, first.DropVersion, true);
         return first.Reason;
+    }
+
+    /// <summary>
+    /// Drops entries whose backing <see cref="FoliageGrassBuffer"/> was freed by the grass store so they never remain emitted in the TLAS.
+    /// </summary>
+    void ReapDroppedEntries()
+    {
+        _stale.Clear();
+        foreach (var key in _entries.Keys)
+            if (key is FoliageGrassBuffer { Dropped: true }) _stale.Add(key);
+        foreach (var key in _stale) Drop(key, _entries[key]);
     }
 
     /// <summary>

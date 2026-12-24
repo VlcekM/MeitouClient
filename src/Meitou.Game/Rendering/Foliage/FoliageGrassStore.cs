@@ -236,7 +236,11 @@ sealed class FoliageGrassStore
     bool Resize(int scale, Dictionary<ZoneCoordinate, FoliageZoneState> zones)
     {
         bool keep = Fits(scale);
-        if (!keep) DropAllPages(zones);
+        if (!keep)
+        {
+            DropAllPages(zones);
+            DropVersion++;
+        }
         Replace(scale, keep);
         return keep;
     }
@@ -251,6 +255,8 @@ sealed class FoliageGrassStore
             foreach (var page in state.Pages.Values)
             {
                 page.Dropped = true;
+                if (page.Buffers is { } buffers)
+                    for (int i = 0; i < buffers.Length; i++) buffers[i].Dropped = true;
                 (page.PendingBlades, page.PendingPrefixes, page.Buffers) = (null, null, null);
             }
             state.Pages.Clear();
@@ -330,6 +336,12 @@ sealed class FoliageGrassStore
     public int Version { get; private set; }
 
     /// <summary>
+    /// Bumped whenever any grass page buffer is dropped or the arena is replaced without keeping pages, so traced grass invalidates stale
+    /// caches immediately.
+    /// </summary>
+    public int DropVersion { get; private set; }
+
+    /// <summary>
     /// The store had no room for the last page tried (<see cref="TryQueuePage"/>).
     /// </summary>
     public bool Full { get; set; }
@@ -387,6 +399,7 @@ sealed class FoliageGrassStore
     public void FreePage(FoliageGrassPage page)
     {
         Version++;
+        DropVersion++;
         page.Dropped = true;   // an upload still queued for it frees what it made instead of attaching it
         page.PendingBlades = null;
         page.PendingPrefixes = null;
@@ -401,6 +414,7 @@ sealed class FoliageGrassStore
     public void ReleaseBuffers(FoliageGrassBuffer[] buffers)
     {
         if (Disposing) return;
+        DropVersion++;
         foreach (var b in buffers)
         {
             b.Dropped = true;
