@@ -52,7 +52,7 @@ static class WorldShaderPrecompile
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && world.Shadow is not { Enabled: true };
         LeanLighting.ShadowMeitou = LeanLighting.Enabled && world.Shadow is { Enabled: true } s ? s.Meitou : null;
-        LeanLighting.SimpleShadows = world.Shadow is { SimpleFilter: true };
+        LeanLighting.SimpleShadows = world.Shadow is { Enabled: true, Meitou: false, SimpleFilter: true };
         LeanLighting.NoWetWorld = LeanLighting.Enabled && world.Surfaces is not { WetWorld: true };
     }
 

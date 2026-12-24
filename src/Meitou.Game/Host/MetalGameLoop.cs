@@ -1738,8 +1738,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             WorldFrame.AddFoliageSliders(sliders, _foliage);
             toggles.Add(SwitchToggle("range"));
-            toggles.Add(new Toggle(WorldFrame.NearTreeFadeSwitch, () => _foliage.NearFade.Enabled, v => _foliage.NearFade.Enabled = v));
-            toggles.Add(new Toggle(WorldFrame.GrassCoverSwitch, () => _foliage.GrassFarCover, v => _foliage.GrassFarCover = v));
+            toggles.Add(WorldFrame.NearTreeFade(_foliage));
+            toggles.Add(WorldFrame.GrassCover(_foliage));
             toggles.Add(SwitchToggle("grassbend"));
             toggles.Add(SwitchToggle("impostors"));
         }
@@ -1818,7 +1818,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         toggles.Add(SwitchToggle("trails"));
         toggles.Add(SwitchToggle("normalframe"));
-        toggles.Add(new Toggle(WorldFrame.SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v));
+        toggles.Add(WorldFrame.SimpleTerrain());
         // Ground relief (docs/render-terrain.md): the Tab panel's quality, depth, parallax distance and toggle.
         if (GroundRelief.Enabled)
         {

@@ -418,7 +418,7 @@ static partial class WorldFrame
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && gpu.Shadow is not { Enabled: true };
         LeanLighting.ShadowMeitou = LeanLighting.Enabled && gpu.Shadow is { Enabled: true } s ? s.Meitou : null;
-        LeanLighting.SimpleShadows = gpu.Shadow is { SimpleFilter: true };
+        LeanLighting.SimpleShadows = gpu.Shadow is { Enabled: true, Meitou: false, SimpleFilter: true };
         LeanLighting.NoWetWorld = LeanLighting.Enabled && gpu.Surfaces is not { WetWorld: true };
         System.Diagnostics.Debug.Assert(!LeanLighting.NoProbes || (gpu.Probes is null && gpu.ProbeGi is null), "probes in a world built without them");
     }

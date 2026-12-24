@@ -743,9 +743,9 @@ sealed class QualityTiers(SettingsMenu menu)
     readonly HashSet<string> _lowTurnedOff = [];
 
     /// <summary>
-    /// --low-end's switches outside the look (<see cref="LowOffSwitches"/> that are no look switch: the ground displacement): Low turns
-    /// them off, another tier turns on again those Low turned off; the look's are <see cref="LookPresets.ApplyLowCut"/>'s. Left off, a later tier
-    /// read back as that tier without them (Observed, M6, Metal, High at a sea view after Low: the parallax off, 2.5 ms less terrain).
+    /// --low-end's switches outside the look (<see cref="LowOffSwitches"/> that are no look switch: the ground displacement): Potato and Low
+    /// turn them off, another tier turns on again those they turned off; the look's are <see cref="LookPresets.ApplyLowCut"/>'s. Left off, a later
+    /// tier read back as that tier without them (Observed, M6, Metal, High at a sea view after Low: the parallax off, 2.5 ms less terrain).
     /// </summary>
     void ApplyLowOffOutsideLook(int preset)
     {

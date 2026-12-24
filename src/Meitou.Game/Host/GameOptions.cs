@@ -1826,7 +1826,7 @@ sealed class GameOptions
                 {
                     string tier = Next();
                     g.Benchmark = DevTools.Benchmark.BenchmarkSpec.TierOf(tier)
-                        ?? throw new ArgumentException($"--benchmark {tier}: the tier must be low, medium, high, ultra or extreme");
+                        ?? throw new ArgumentException($"--benchmark {tier}: the tier must be potato, low, medium, high, ultra or extreme");
                     break;
                 }
             case "--benchmark-out":

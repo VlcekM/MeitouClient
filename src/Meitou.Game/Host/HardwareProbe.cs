@@ -191,7 +191,7 @@ static class HardwareProbe
 
         if (gpu.Length == 0 && appleSilicon) gpu = MetalGpuName();
         bool apple = appleSilicon || gpu.StartsWith("Apple", StringComparison.Ordinal);
-        // A software renderer's "video memory" is the system's: Low, whatever it reports.
+        // A software renderer's "video memory" is the system's: Potato, whatever it reports.
         string preset = software ? QualityTiers.PresetChoices[QualityTiers.PotatoPreset] : Recommend(integrated, apple, videoMemoryMb, memoryMb, cores, gpu);
         // An integrated GPU's device-local heap is a share of the system's memory, not memory of its own.
         string what = gpu.Length == 0 ? NoDevice(problem)

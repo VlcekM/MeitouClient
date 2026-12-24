@@ -117,7 +117,7 @@ sealed class LookBar(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Optional second row revealed when <c>Presets</c> is toggled open, unsaved look changes exist, or Low holds features off.
+    /// Optional second row revealed when <c>Presets</c> is toggled open, unsaved look changes exist, or the tier holds features off.
     /// </summary>
     void DrawSubRow(int changes, string cut)
     {

@@ -43,7 +43,8 @@ internal enum LightingMode
     NoWetWorld = 16,
 
     /// <summary>
-    /// With <see cref="FaithfulShadows"/>: its cheaper filter (<c>SHADOW_SIMPLE</c>, <see cref="ShadowPass.SimpleFilter"/>). Changes the picture.
+    /// The Faithful receiver's cheaper filter (<c>SHADOW_SIMPLE</c>, <see cref="ShadowPass.SimpleFilter"/>), with <see cref="FaithfulShadows"/> or
+    /// the runtime dispatch. Changes the picture.
     /// </summary>
     SimpleShadows = 32,
 }
@@ -79,7 +80,8 @@ public static class LeanLighting
     public static bool? ShadowMeitou { get; internal set; }
 
     /// <summary>
-    /// The Faithful receiver filters with four taps (<see cref="ShadowPass.SimpleFilter"/>); without effect with the Meitou one.
+    /// The frame's sun shadows are the Faithful ones, filtered with four taps (<see cref="ShadowPass.SimpleFilter"/>). A setting, so it holds with
+    /// <see cref="Enabled"/> off too.
     /// </summary>
     public static bool SimpleShadows { get; internal set; }
 
@@ -100,9 +102,8 @@ public static class LeanLighting
     internal static LightingMode ModeFor(bool usesWetWorld)
     {
         LightingMode mode = Active ? LightingMode.Lean : (ProbesIdle && !NoProbes ? LightingMode.NoProbes : LightingMode.Full);
-        if (!Active && ShadowMeitou is { } meitou)
-            mode |= meitou ? LightingMode.MeitouShadows
-                : SimpleShadows ? LightingMode.FaithfulShadows | LightingMode.SimpleShadows : LightingMode.FaithfulShadows;
+        if (!Active && ShadowMeitou is { } meitou) mode |= meitou ? LightingMode.MeitouShadows : LightingMode.FaithfulShadows;
+        if (!Active && SimpleShadows) mode |= LightingMode.SimpleShadows;
         if (usesWetWorld && NoWetWorld) mode |= LightingMode.NoWetWorld;
         return mode;
     }
