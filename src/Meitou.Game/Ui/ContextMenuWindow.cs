@@ -683,8 +683,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // Escape for the selected prisoner (every selected one, FUN_1407f9e20) once the cage is open, and in the player's own cage locked too (it
         // unlocks it first, CageEscape). Pick Up out of an unlocked cage or the player's own cage, locked too (lifting out unlocks it, locks.md
-        // "Cages and beds", #2670).
-        if ((ownCage || !prison.Locked) && selected && !down)
+        // "Cages and beds", #2670). A prisoner whose cage is gone (a save from before it was let out with the cage) has no lock to hold it.
+        bool cageGone = prison is { Locked: true, LockLevel: < 0 };
+        if ((ownCage || cageGone || !prison.Locked) && selected && !down)
             verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.CommandTick })));
         if ((ownCage || !prison.Locked) && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
 
