@@ -118,7 +118,8 @@ internal sealed class ModHudHost
         public bool Faulted { get; set; }
     }
 
-    sealed class ButtonEntry(string modId, string id, string label, Func<MeitouHudContext, bool> isOn, Action<MeitouHudContext> onClick, string? tooltip)
+    sealed class ButtonEntry(DockColumn column, int sequence, string modId, string id, string label, Func<MeitouHudContext, bool> isOn,
+        Action<MeitouHudContext> onClick, string? tooltip)
     {
         public string ModId { get; } = modId;
         public string Id { get; } = id;
@@ -126,6 +127,7 @@ internal sealed class ModHudHost
         public Func<MeitouHudContext, bool> IsOn { get; } = isOn;
         public Action<MeitouHudContext> OnClick { get; } = onClick;
         public string? Tooltip { get; } = tooltip;
+        public ulong WidgetId { get; } = KitMotion.Id(0x7700u, $"{modId}:{id}:{(int)column}:{sequence}");
         public bool Faulted { get; set; }
     }
 
@@ -333,15 +335,15 @@ internal sealed class ModHudHost
 
     /// <summary>Registers a navigation button.</summary>
     public void RegisterNavButton(string modId, string id, string label, Func<MeitouHudContext, bool> isActive, Action<MeitouHudContext> onClick, string? tooltip) =>
-        _navButtons.Add(new(modId, id, label, isActive, onClick, tooltip));
+        _navButtons.Add(new(DockColumn.Nav, _navButtons.Count, modId, id, label, isActive, onClick, tooltip));
 
     /// <summary>Registers a stance toggle.</summary>
     public void RegisterStanceToggle(string modId, string id, string label, Func<MeitouHudContext, bool> isOn, Action<MeitouHudContext> onToggle, string? tooltip) =>
-        _stanceToggles.Add(new(modId, id, label, isOn, onToggle, tooltip));
+        _stanceToggles.Add(new(DockColumn.Stances, _stanceToggles.Count, modId, id, label, isOn, onToggle, tooltip));
 
     /// <summary>Registers a field action button.</summary>
     public void RegisterFieldAction(string modId, string id, string label, Func<MeitouHudContext, bool> isActive, Action<MeitouHudContext> onClick, string? tooltip) =>
-        _fieldActions.Add(new(modId, id, label, isActive, onClick, tooltip));
+        _fieldActions.Add(new(DockColumn.Actions, _fieldActions.Count, modId, id, label, isActive, onClick, tooltip));
 
     /// <summary>
     /// Registers a toolbar button for an Overview window tab.
@@ -581,6 +583,18 @@ internal sealed class ModHudHost
     /// <summary>Whether any mod utility pill is registered.</summary>
     public bool HasUtilityPills => _utilityPills.Count > 0;
 
+    /// <summary>
+    /// How many buttons the mods add to a column of the Command Dock (one that threw is no longer there): the dock makes room for that many.
+    /// </summary>
+    public int CountOf(DockColumn column)
+    {
+        int n = 0;
+        foreach (var entry in ButtonsOf(column))
+            if (!entry.Faulted) n++;
+
+        return n;
+    }
+
     /// <summary>Whether any mod portrait overlay is registered.</summary>
     public bool HasPortraitOverlays => _portraitOverlays.Count > 0;
 
@@ -591,6 +605,72 @@ internal sealed class ModHudHost
     /// Whether any mod Overview tab toolbar button is registered.
     /// </summary>
     public bool HasOverviewTabButtons => _overviewTabButtons.Count > 0;
+
+    /// <summary>
+    /// The mods' buttons of a column of the Command Dock.
+    /// </summary>
+    List<ButtonEntry> ButtonsOf(DockColumn column) => column switch
+    {
+        DockColumn.Nav => _navButtons,
+        DockColumn.Stances => _stanceToggles,
+        _ => _fieldActions,
+    };
+
+    /// <summary>
+    /// The registration call a column's buttons come from, for the log.
+    /// </summary>
+    static string CallOf(DockColumn column) => column switch
+    {
+        DockColumn.Nav => nameof(MeitouUiApi.AddNavButton),
+        DockColumn.Stances => nameof(MeitouUiApi.AddStanceToggle),
+        _ => nameof(MeitouUiApi.AddFieldAction),
+    };
+
+    /// <summary>
+    /// Draws the mods' buttons of <paramref name="column"/>, <paramref name="across"/> side by side from <paramref name="first"/> on and then the
+    /// next row, <paramref name="gap"/> between them, in the look of the column's own (toggles among the stances). One whose callback throws is
+    /// turned off with a line in the log.
+    /// </summary>
+    public void DrawButtons(KitCanvas canvas, MeitouHudContext ctx, DockColumn column, UiRect first, int across, float gap)
+    {
+        var buttons = ButtonsOf(column);
+        int slot = 0;
+        for (int i = 0; i < buttons.Count; i++) // a callback may add another
+        {
+            var entry = buttons[i];
+            if (entry.Faulted) continue;
+
+            var r = first with { X = first.X + slot % across * (first.Width + gap), Y = first.Y + slot / across * (first.Height + gap) };
+            slot++;
+            try
+            {
+                if (DrawButton(canvas, column, entry, entry.IsOn(ctx), r)) entry.OnClick(ctx);
+            }
+            catch (Exception e)
+            {
+                entry.Faulted = true;
+                ModHookLog.TurnedOff(entry.ModId, $"{CallOf(column)}:{entry.Id}", e);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws one of the mods' buttons in <paramref name="r"/>, its label shortened to fit; whether it was clicked.
+    /// </summary>
+    static bool DrawButton(KitCanvas canvas, DockColumn column, ButtonEntry entry, bool on, UiRect r)
+    {
+        float s = canvas.Scale;
+        if (column == DockColumn.Stances)
+        {
+            string toggle = canvas.Renderer.FitText(entry.Label, MathF.Max(0f, r.Width - KitCanvas.StanceLabelInset * s),
+                KitCanvas.StanceFontSize * s, 0.6f * s, uppercase: true);
+            return canvas.StanceToggle(entry.WidgetId, r, toggle, on, tooltip: entry.Tooltip);
+        }
+
+        float fontSize = column == DockColumn.Nav ? 12f : 11f; // the column's own
+        string label = canvas.Renderer.FitText(entry.Label, MathF.Max(0f, r.Width - 8f * s), fontSize * s, 0.6f * s, uppercase: true);
+        return canvas.ForgedButton(entry.WidgetId, r, label, selected: on, fontSize: fontSize, tooltip: entry.Tooltip);
+    }
 
     /// <summary>
     /// Draws any visible, non-faulted mod toolbar buttons registered for <paramref name="activeTab"/> across <paramref name="barR"/>,

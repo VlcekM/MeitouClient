@@ -454,8 +454,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   on in the free camera and the cinema's cameras; on asks for the camera effects, [render-post](render-post.md#camera-effects-order), and
   takes the near tree fade away). `OnPhotoModeChanged(active)` tells each modifier when photo mode opens and when it ends (left, or
   abandoned at a load). A throw is logged with the mod id and turns that modifier off. Both backends (`GameLoop.MoveCamera`,
-  `MetalGameLoop.FollowWithCamera`); Metal draws the camera effects in every camera, so there `CinematicView` only lifts the near fade;
-  Metal untested. Engine API, not in the original. **Verified** by `ModCameraModifierTests` (order and `Exclusive`, the lens restored, photo
+  `MetalGameLoop.FollowWithCamera`) and `--no-gpu` (`HeadlessGameLoop.MoveCamera`, not on a server nobody plays on); Metal draws the camera
+  effects in every camera, so there `CinematicView` only lifts the near fade; Metal untested. Engine API, not in the original. **Verified** by `ModCameraModifierTests` (order and `Exclusive`, the lens restored, photo
   mode, a throwing modifier); not seen in the game.
 - **Graphics overrides:** `context.Graphics` (`ModGraphics`) lays a mod's values over the player's look settings for as long as the mod
   holds them, without changing what the player set: `Override(setting, value)` (clamped to the setting's range, a switch on from 0.5),
@@ -2788,7 +2788,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
   residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
   with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
-  residents only as any town does: none for a town made once, its own at the first load of one never made. Refusals are the plain call's.
+  residents only as any town does: none for a town made once, its own at the next load of one never made or made with
+  nobody in it (a ruin). Refusals are the plain call's.
   A town of the player's faction makes no residents, as in the game (its bar squads still come).
   `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
   then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming

@@ -1511,6 +1511,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _overrides.Changed(site.Index);
         Retag(kept, TownIdOf(site));
 
+        // A place made with nobody living there (a ruin) has no one to keep: the new version makes its own residents, as in one never made.
+        if (kept.Count == 0 && PoolsOf(site.Index) is { Started: true, Residents.Desired: 0 } pools)
+            (pools.Started, pools.Ded) = (false, false);
+
         var state = _states[site.Index];
         if (state.Repopulate)
         {
@@ -2015,7 +2019,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // After residents are spawned, so loose-item slots claiming saved items see the building's resident squad.
         world.ItemSlots.RegisterSite(world, _data, town.Site);
 
-        if (town.Squads.Count > 0) MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
+        // A town whose homes' templates all made nothing (a ruin, a lost library) is made too, as the original's whose residents' platoons are
+        // empty: its homes are stocked this once, not at every load of the place.
+        if (town.Squads.Count > 0 || town.Homes.Count > 0)
+            MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
         int housed = town.Squads.Count(s => s.Home is not null);
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);   // nobody reads it in a headless world
         _townLog.Add($"{site.Town.Name}: {town.Squads.Count} squad(s), {town.Squads.Sum(s => s.Members.Count)} characters; {housed} at home in " +

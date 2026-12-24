@@ -330,6 +330,16 @@ internal sealed class KitCanvas
         DrawStanceToggle(id, r, label, isOn, stopped && !isOn, disabled, tooltip);
 
     /// <summary>
+    /// Where a stance toggle's label starts, in logical pixels from its left edge (after the pip).
+    /// </summary>
+    internal const float StanceLabelInset = 20f;
+
+    /// <summary>
+    /// A stance toggle's label size, in logical pixels.
+    /// </summary>
+    internal const float StanceFontSize = 12f;
+
+    /// <summary>
     /// Draws a stance toggle (<see cref="StanceToggle"/>, <see cref="StanceToggleWithStop"/>); answers its left and right clicks.
     /// </summary>
     (bool Clicked, bool RightClicked) DrawStanceToggle(ulong id, UiRect r, string label, bool isOn, bool stopped, bool disabled, string? tooltip)
@@ -370,8 +380,8 @@ internal sealed class KitCanvas
             Renderer.Rect(pipR, UiTokens.Rgba(12, 9, 8, 0.90f), pipSize * 0.5f, Tokens.Main with { W = 0.30f }, 1f);
         }
 
-        float textX = pipR.X + pipSize + 7f * Scale;
-        float fontPx = 12f * Scale;
+        float textX = r.X + StanceLabelInset * Scale;
+        float fontPx = StanceFontSize * Scale;
         float textY = r.Y + (r.Height - Renderer.LineHeight(fontPx)) * 0.5f;
         var textCol = disabled ? Tokens.Greyed : (isOn || hovered ? Tokens.PaperLight : Tokens.Main);
         Renderer.DrawText(label, textX, textY, fontPx, textCol, 0.6f * Scale, uppercase: true);

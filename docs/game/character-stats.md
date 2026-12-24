@@ -947,6 +947,9 @@ replaced, 3 crushed) and the fitted item (holder `FUN_1400cd3f0`; **Verified** b
 | arms | `strength mult`, `dexterity mult`, `thievery mult` (applied to both 10 and 37), `ranged mult` | 1, 18, 10 and 37, 35 |
 | legs | `athletics mult`, `stealth mult` | 17, 16 |
 
+The limb's setup (`FUN_1400ce2d0`, **Verified**) reads only its own slot's row, so a field of the other row does nothing and gets no tooltip row: the
+Economy Arm's `athletics mult 1` 1.4 is a value the record keeps from its defaults. Meitou: `LimbReplacement.Multiplier` (#3490).
+
 Part HP is `HP` to `HP 1` by quality (level x 0.01), rounded to the nearest 5, half up (**Verified**, `FUN_1400ce2d0` -> `FUN_1409b2310` with 5; 70..200 at level 95 gives 195).
 A race switched in the character creator (`setRace` -> `FUN_14064dd10`, **Verified** by decompile) rebuilds the parts fresh from the new race's
 `combat anatomy` and keeps the 4-slot limb table: a stump or crushed limb stays so, a fitted prosthetic is fitted again; `starting health` is not

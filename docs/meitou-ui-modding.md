@@ -55,7 +55,10 @@ creates the HUD, Metal after), and each HUD made later gets them again (`PlayerI
 - `AddUtilityPill(id, order, draw)`: adds compact pills above the Command Dock utility strip. The strip lies outside the dock's hit area, so
   each interactive widget a pill draws (`Button`, `StanceToggle`, `Tick`, ...) registers its own rectangle: presses on it reach it, and the
   rest of the strip stays open to the world.
-- `AddNavButton(...)`, `AddStanceToggle(...)`, `AddFieldAction(...)`: extends Command Dock columns.
+- `AddNavButton(id, label, isActive, onClick, tooltip)`, `AddStanceToggle(...)`, `AddFieldAction(...)`: a button in a column of the Command Dock:
+  below WIKI, below the stances, and in a row of its own under RESCUE, MEDIC and PROSPECT. The column's own buttons make room for up to two
+  rows (the row of field actions, three across, comes off the job queue); more scroll there with the wheel. A long label is shortened. A
+  callback that throws turns its button off with a line in the log.
 - `AddOverviewTabButton(MeitouOverviewTab, id, label, isActive, onClick, tooltip, order, isVisible)`: adds a toolbar button at the top of any Overview window tab (`Map`, `Faction`, `Research`, `Crafting`, `Squads`, `Dialogue`, `Ai`, `Clan`, `Market`); multiple mods stack left to right sorted by `order`, and the strip is omitted when no visible button targets the active tab.
 - `AddPortraitOverlay(draw)` / `AddSquadTabBadge(draw)`: draws overlays on squad portraits and tabs.
 - `AddPanel(id, MeitouPanelOptions, draw)`: registers a standalone draggable, Esc-closable floating Meitou window opened/closed via `ModContext.Interface.OpenWindow(id)` / `CloseWindow(id)` / `IsWindowOpen(id)`. With `HoldPause` the game is paused while it is open, as under the settings panel; a multiplayer client's game goes on.

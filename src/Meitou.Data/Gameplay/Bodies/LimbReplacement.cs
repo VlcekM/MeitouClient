@@ -179,11 +179,13 @@ public sealed record LimbReplacement
 
     /// <summary>
     /// The multiplier this limb applies to a stat (1 when it has none, <c>FUN_1400cd780</c>): swimming lerps by <paramref name="t"/> like HP;
-    /// strength, dexterity, thieving and lockpicking (the same field), crossbows, athletics and stealth follow <see cref="GradeCurve"/> of the level
-    /// round(t x 100).
+    /// strength, dexterity, thieving and lockpicking (the same field) and crossbows of an arm, athletics and stealth of a leg
+    /// (<see cref="Affects"/>) follow <see cref="GradeCurve"/> of the level round(t x 100).
     /// </summary>
     public float Multiplier(StatsEnumerated stat, float t)
     {
+        if (!Affects(stat)) return 1;
+
         int level = (int)MathF.Round(t * 100);
         return stat switch
         {
@@ -197,6 +199,14 @@ public sealed record LimbReplacement
             _ => 1,
         };
     }
+
+    /// <summary>
+    /// Whether the limb's slot gives it a multiplier for <paramref name="stat"/> (its setup <c>FUN_1400ce2d0</c>, <b>Verified</b>): athletics and
+    /// stealth are read for a leg only, the other skills for an arm only, whatever the record holds (the Economy Arm's <c>athletics mult 1</c> 1.4
+    /// does nothing and is not shown); swimming for both.
+    /// </summary>
+    bool Affects(StatsEnumerated stat) =>
+        stat is StatsEnumerated.Swimming || (stat is StatsEnumerated.Athletics or StatsEnumerated.Stealth) == IsLeg;
 
     /// <summary>
     /// A skill multiplier at item level <paramref name="level"/> (<c>FUN_1400cd500</c>, docs/game/character-stats.md "Limb replacements and robots",

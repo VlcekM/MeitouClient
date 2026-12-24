@@ -807,6 +807,10 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
 - **Town pools in saves** (**Observed**, three of the owner's saves): every town has `pop` = `popd`, `started` true when populated, `popd2` 0 (none of
   304), while `read_roaming_population_n4` (`0x1408f98d0`) would set pool 2 to the faction's `roaming population`. `pop` is near the living members of the town's resident platoons (`is resident`) of the town's own faction:
   save 2 Squin 36 = 36, the Hub 12 vs 10, Stack 93 vs 95 (Squin without a Tech Hunters resident shop of 4).
+- **Places without residents** are made too: `started` is set once the resident set holds any platoon (**Verified**, `FUN_1408f7a80`), and a home whose template
+  makes nobody still gets its empty one. **Observed** in two original saves: `Empty Ruin`, `Lost Library Outpost`, `Lost Armour Store`, `Farm Ruin`, `Shek Ruins` and
+  eight more have `started` true with `pop` and `popd` 0, and `ded` true (nobody intact, the wipe below). Meitou (`PopulationSystem.MadeTown`): a town
+  that housed any template is made, so its [homes are stocked once](economy.md#building-shops), not again at each load of the place.
 - **Town wipe** (**Verified**, `TownPopulationManager::vfunc_4` `FUN_1408f7a80`): once started, roaming `pop` <= 3, <= 25 roaming living and no intact resident platoon
   (more than 200 unresolvable handles in the set, or any at all, also keep it) sets `ded`, saved, never cleared. `setDead` is empty for towns (only nests remove themselves), so
   nothing is shown; a dead town skips the remake pass at activation and its `regenerates` squads die. The loop over the resident set (**Verified**): a platoon that resolves and is intact
