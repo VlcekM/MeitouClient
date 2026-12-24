@@ -5417,8 +5417,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // Only a home the squad was given is an assignment (FUN_140553210): one its town gave it was noted when it was made, a saved squad's now
         // when its record needs it. A bar squad or roamer has no home in the original, so the building AssignHome picks for it (engine choice)
         // keeps its residents' record (#1567: a Mercenary guild squad's template on Blister Hill's bar refused its beds).
-        if (given && home is not null && template is not null && NeedsNote(world, home.Key, template))
-            world.Fixtures.NoteAssigned(home.Key, template);
+        if (given && home is not null && template is not null)
+        {
+            if (NeedsNote(world, home.Key, template)) world.Fixtures.NoteAssigned(home.Key, template);
+            else world.Fixtures.NoteHoused(home.Key, template);
+        }
 
         // The template's initial door state applies to the home it is given (docs/game/locks.md "Doors"); the first squad's wins, a saved building
         // keeps its own.
