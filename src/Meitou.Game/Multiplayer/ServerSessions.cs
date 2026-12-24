@@ -268,7 +268,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         if (target is { } at)
         {
             host.Session.Camera.Place(new Vector2(at.X, at.Z), view.Yaw, view.Pitch, view.Distance, at.Y);
-            session.MarkCameraPlaced();
+            session.MarkCameraPlaced(kept: reconnectFocus is not null);
         }
         else
         {

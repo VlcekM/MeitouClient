@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
@@ -7,6 +8,7 @@ using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Multiplayer;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Carrying;
@@ -731,7 +733,7 @@ sealed class WorldMap(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         var players = snapshot.Characters.Where(c => c.IsPlayer).ToList();
         var frame = new MapFrame { Controls = controls, At = imageIndex, Bounds = bounds, Ui = ui, Level = level, Players = players };
-        if (ShowRoads) AddFaithfulRoads(ref frame, snapshot);
+        if (ShowRoads) AddFaithfulRoads(ref frame);
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
         if (ShowCustomPins)
@@ -1282,61 +1284,56 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Adds road polylines (and translucent no-build corridors when <c>--no-road-building</c> is active) as <see cref="UiPainter.LineType"/> controls
-    /// directly over the Faithful map image.
+    /// Adds the one control the roads are painted at, directly over the Faithful map image (<see cref="DrawFaithfulRoads"/>). The network is
+    /// thousands of segments and the open map is arranged every frame, so a segment is no control of its own.
     /// </summary>
-    void AddFaithfulRoads(ref MapFrame frame, WorldSnapshot snapshot)
+    void AddFaithfulRoads(ref MapFrame frame) =>
+        frame.Controls.Insert(++frame.At, new("map-roads", UiPainter.MapRoadsType, _mapViewport, "", "", "", true,
+            ReadOnlyDictionary<string, string>.Empty, Vector4.Zero, Pickable: false, Clip: _mapViewport));
+
+    /// <summary>
+    /// Queues the road polylines (and translucent no-build corridors when <c>--no-road-building</c> is active) on <paramref name="overlay"/>, where
+    /// the map image last stood; <see cref="UiPainter.MapRoads"/>.
+    /// </summary>
+    internal void DrawFaithfulRoads(DebugOverlay overlay)
     {
         var roads = MapRoads?.Invoke();
         if (roads is null || roads.Count == 0) return;
 
-        bool showMargin = snapshot.Rules.NoRoadBuilding;
-        float pxPerUnit = frame.Bounds.Width / (2f * MapExtent);
-        float roadThickness = Math.Clamp(frame.Bounds.Width / 2200f, 1.4f, 3.2f) * frame.Ui;
-        float minSegSq = 9f;
-        int lineId = 0;
+        var bounds = _mapView.ImageBounds(_mapViewport);
+        float roadThickness = Math.Clamp(bounds.Width / 2200f, 1.4f, 3.2f) * UiScale;
 
-        if (showMargin)
+        if (player.Session.CurrentSnapshot.Rules.NoRoadBuilding)
         {
+            float pxPerUnit = bounds.Width / (2f * MapExtent);
             for (int r = 0; r < roads.Count; r++)
             {
-                float widthPx = MathF.Max(3f * frame.Ui, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
-                AddRoadPolyline(ref frame, roads.PointsOf(r), widthPx, RoadMarginColour, minSegSq, ref lineId);
+                float widthPx = MathF.Max(3f * UiScale, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
+                DrawRoadPolyline(overlay, roads.PointsOf(r), bounds, widthPx, RoadMarginColour);
             }
         }
 
-        for (int r = 0; r < roads.Count; r++)
-            AddRoadPolyline(ref frame, roads.PointsOf(r), roadThickness, RoadColour, minSegSq, ref lineId);
+        for (int r = 0; r < roads.Count; r++) DrawRoadPolyline(overlay, roads.PointsOf(r), bounds, roadThickness, RoadColour);
     }
 
     /// <summary>
-    /// Emits clipped, simplified <see cref="UiPainter.LineType"/> segments for one road polyline into <paramref name="frame"/>.
+    /// Queues one road polyline on <paramref name="overlay"/>, simplified to steps of 3 pixels, without the segments outside the viewport.
     /// </summary>
-    void AddRoadPolyline(ref MapFrame frame, ReadOnlySpan<Vector2> points, float thickness, Vector4 colour, float minSegSq, ref int lineId)
+    void DrawRoadPolyline(DebugOverlay overlay, ReadOnlySpan<Vector2> points, UiRect bounds, float thickness, Vector4 colour)
     {
         if (points.Length < 2) return;
 
+        const float minSegSq = 9f;
         float pad = thickness * 0.5f + 2f;
-        var prev = MapScreen2D(frame.Bounds, points[0]);
+        var prev = MapScreen2D(bounds, points[0]);
         for (int i = 1; i < points.Length; i++)
         {
-            var cur = MapScreen2D(frame.Bounds, points[i]);
+            var cur = MapScreen2D(bounds, points[i]);
             bool last = i == points.Length - 1;
             if (!last && Vector2.DistanceSquared(prev, cur) < minSegSq) continue;
 
             if (SegmentTouchesViewport(prev, cur, _mapViewport, pad))
-            {
-                float x0 = MathF.Min(prev.X, cur.X) - pad, y0 = MathF.Min(prev.Y, cur.Y) - pad;
-                float w = MathF.Abs(cur.X - prev.X) + pad * 2f, h = MathF.Abs(cur.Y - prev.Y) + pad * 2f;
-                var props = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [UiPainter.LineFrom] = string.Format(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##}", prev.X, prev.Y),
-                    [UiPainter.LineTo] = string.Format(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##}", cur.X, cur.Y),
-                    [UiPainter.LineWidth] = thickness.ToString("0.##", CultureInfo.InvariantCulture),
-                };
-                frame.Controls.Insert(++frame.At, new($"map-road-{lineId++}", UiPainter.LineType, new(x0, y0, w, h), "", "", "", true,
-                    props, colour, Pickable: false, Clip: _mapViewport));
-            }
+                overlay.Line(prev.X, prev.Y, cur.X, cur.Y, MathF.Max(1f, thickness), colour);
 
             prev = cur;
         }

@@ -301,7 +301,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
 
         foreach (var home in site.Buildings)
         {
-            if (!requested.TryGetValue(home.Key, out string? id) || world.Fixtures.ResidentsTemplate(home) != id) continue;
+            if (!requested.TryGetValue(home.Key, out string? id) || world.Fixtures.HomeTemplate(data, site.Index, home) != id) continue;
             if (MissingShop(world, site, home, id) is { } template) population.SpawnTownSquad(world, site, template, home);
         }
     }
@@ -316,7 +316,7 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
 
         foreach (var home in site.Buildings)
         {
-            string id = world.Fixtures.ResidentsTemplate(home);
+            string id = world.Fixtures.HomeTemplate(data, site.Index, home);
             if (MissingShop(world, site, home, id) is not { } template) continue;
 
             if (loaded)

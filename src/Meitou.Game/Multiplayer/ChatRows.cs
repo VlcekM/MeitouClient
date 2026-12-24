@@ -21,7 +21,7 @@ namespace Meitou.Game.Multiplayer;
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
 /// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), after the tag, in the monospace font.</param>
 /// <param name="Channel">The channel the tag names, in a tooltip while the pointer is on it; null for a notice.</param>
-/// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (e.g. why it is yellow); null for none.</param>
+/// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (<see cref="ChatInk.NameTooltip"/>); null for none.</param>
 /// <param name="Shout">Whether the line is shouted (1.1x font size and bold).</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Name, Vector4 NameInk, int Entry,
     IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatTopic? Channel = null, string? NameTooltip = null, bool Shout = false,
@@ -271,7 +271,7 @@ internal static class ChatRows
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width - MonoExcess(renderer, tag + time, px), px);
         var (tagInk, nameInk) = (Ink(ChatInk.Tag(topic)), Ink(ChatInk.NameOf(entry)));
-        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+        string? nameTooltip = ChatInk.NameTooltip(entry);
         string? chTooltip = topic.IsCustom && entry.CustomChannelName.Length > 0 ? entry.CustomChannelName : null;
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
@@ -302,7 +302,7 @@ internal static class ChatRows
 
         var (lines, headOnFirst) = WrapShout(renderer, entry.Text, firstW, restW, textPx);
         var (tagInk, nameInk) = (Ink(ChatInk.Tag(topic)), Ink(ChatInk.NameOf(entry)));
-        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+        string? nameTooltip = ChatInk.NameTooltip(entry);
         string? chTooltip = topic.IsCustom && entry.CustomChannelName.Length > 0 ? entry.CustomChannelName : null;
         var mentions = entry.Mentions.ToList();
 

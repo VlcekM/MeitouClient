@@ -10327,6 +10327,9 @@ msgstr "La guerre commence quand vous la déclarez à votre tour."
 msgid "Age"
 msgstr "Âge"
 
+msgid "This player is an admin of this server"
+msgstr "Ce joueur est un administrateur de ce serveur"
+
 msgid "This player is carrying a Meitou weapon"
 msgstr "Ce joueur porte une arme Meitou"
 

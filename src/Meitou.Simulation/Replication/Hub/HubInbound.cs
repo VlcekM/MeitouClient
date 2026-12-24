@@ -133,26 +133,28 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             var seat = client.Seat!;
             if (client.FactionIndex != seat.Faction.Index) client.NeedsResync = true;   // the seat moved to another faction: its overlays start over
             client.FactionIndex = seat.Faction.Index;
-            if (seat.ViewPosition is null && client.FallbackView is null) client.FallbackView = FirstCharacter(world, seat.Faction.Index);
+            if (seat.ViewPosition is null && client.FallbackView is null) client.FallbackView = FirstCharacter(world, seat);
         }
     }
 
     /// <summary>
-    /// Where the first shown (alive, not departed) player character of faction <paramref name="faction"/> is drawn, or null: the one the last
-    /// publish's character list would give, read from the table so no publish is forced.
+    /// Where the first shown (alive, not departed) character of the active squad of <paramref name="seat"/> is drawn, else of its faction, or null:
+    /// the one the last publish's character list would give, read from the table so no publish is forced.
     /// </summary>
-    static Vector3? FirstCharacter(World world, int faction)
+    static Vector3? FirstCharacter(World world, Player.PlayerSeat seat)
     {
         var table = world.Characters;
         var hot = table.Previous;
+        Vector3? first = null;
         foreach (int slot in table.Slots(ColdColumn.Player))
         {
-            if (!hot[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Departed: false } c || c.Faction != faction) continue;
+            if (!hot[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Departed: false } c || c.Faction != seat.Faction.Index) continue;
+            if (c.SquadId == seat.Squad) return world.DrawnPositionOf(slot);
 
-            return world.DrawnPositionOf(slot);
+            first ??= world.DrawnPositionOf(slot);
         }
 
-        return null;
+        return first;
     }
 
     #endregion
@@ -549,7 +551,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (client.Seat is { AwaitingRules: true } seat)
         {
             SeatJoiner.ReleaseRules(world, client, seat);
-            if (seat.ViewPosition is null) client.FallbackView = FirstCharacter(world, seat.Faction.Index);
+            if (seat.ViewPosition is null) client.FallbackView = FirstCharacter(world, seat);
             chatChannels.BroadcastRosters(_clients);
         }
     }

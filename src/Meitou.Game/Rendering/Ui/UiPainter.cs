@@ -33,6 +33,11 @@ public sealed partial class UiPainter : IDisposable
     internal const string LineType = "Line", LineFrom = "LineFrom", LineTo = "LineTo", LineWidth = "LineWidth";
 
     /// <summary>
+    /// The type of the control that stands for the world map's roads in the painting order: drawn by <see cref="MapRoads"/>, inside its clip.
+    /// </summary>
+    internal const string MapRoadsType = "MapRoads";
+
+    /// <summary>
     /// The type of a control drawn as a vector speaker icon inside its bounds in its background colour, with optional <see cref="SpeakerLevel"/>
     /// (0..1) and <see cref="SpeakerMuted"/> (<c>"true"</c>).
     /// </summary>
@@ -48,6 +53,11 @@ public sealed partial class UiPainter : IDisposable
     /// The overlay everything is drawn with: its device, its batches and its text when no font of the painter's is made.
     /// </summary>
     readonly DebugOverlay _overlay;
+
+    /// <summary>
+    /// Queues the world map's roads on the overlay, for a <see cref="MapRoadsType"/> control.
+    /// </summary>
+    internal Action<DebugOverlay>? MapRoads { get; init; }
 
     /// <summary>
     /// The GPU render target of the underlying overlay, used when <see cref="Ui.Hud.HudComposer"/> paints standalone menus in Meitou mode.
@@ -561,6 +571,14 @@ public sealed partial class UiPainter : IDisposable
         if (c.Type == LineType)
         {
             PaintLine(c, clip, width, height, pass);
+            return;
+        }
+
+        if (c.Type == MapRoadsType)
+        {
+            _paintVolatile = true;   // the map pans and zooms without the control changing
+            MapRoads?.Invoke(_overlay);
+            _overlay.Flush(width, height, clip, pass);
             return;
         }
 

@@ -407,15 +407,15 @@ public static class MachineSave
     static SaveItem StorageItem(ItemInstance item) => SavedKit.FromItem(item, item.Section == "main" ? StorageSection : item.Section);
 
     /// <summary>
-    /// Reads the machines of the player buildings the world holds (after <see cref="BuildingSave.Read"/>); an unfinished one keeps its stock too (an
-    /// upgrade being built).
+    /// Reads the machines of the player buildings the world holds (after <see cref="BuildingSave.Read"/>), and those of the town's own the level
+    /// editor placed (<see cref="ProductionSystem.GetsMachine"/>); an unfinished one keeps its stock too (an upgrade being built).
     /// </summary>
     public static void Read(SaveGame save, World world, ProductionSystem production, ItemFactory factory)
     {
         var states = HeldSave.BuildingStates(save);
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != world.Player.Faction) continue;
+            if (site.Owner != world.Player.Faction && !TownPowerSite(world, production, site)) continue;
 
             var state = states.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id));
             if (Restore(world, production, site, state) is { } m) ReadInventory(save, site, m, factory);
@@ -424,6 +424,13 @@ public static class MachineSave
         world.Machines.RecountPriorities();
         world.Machines.Touch();
     }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a town's own power building the level editor placed, whose machine this save's zones hold (a clan's
+    /// buildings come from its sidecar, <see cref="ClanBuildingSave"/>).
+    /// </summary>
+    static bool TownPowerSite(World world, ProductionSystem production, BuildSite site) =>
+        !world.Players.IsPlayed(site.Owner) && production.Data(site.Record) is { } data && ProductionSystem.GetsMachine(world, site, data);
 
     /// <summary>
     /// Makes the machine of a site (null: its record is none) with the keys of its saved building state (none: a machine as new). The caller puts

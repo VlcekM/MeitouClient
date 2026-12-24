@@ -31,8 +31,9 @@ public sealed record DoorOrder(IReadOnlyList<CharacterId> Characters, string Doo
 /// The context menu's Lock (77) or Unlock (140) on one of the player's doors, or Lock (77) / Unlock (78) on one of its cages (<c>FUN_1407a6bc0</c>):
 /// the nearest of the characters (the selection when empty) walks to it and works the lock for <see cref="LockSystem.LockWorkSeconds"/>
 /// (Task_LockDoor / Task_UnlockDoor, whose update closes the target's door only when it has one, <c>FUN_140337670</c>); not the panel's instant
-/// toggle (<see cref="ToggleDoorLocksOrder"/>). A cage's unlock runs row 140, whose conditions are 78's. On an empty cage, a carrier puts the one
-/// it carries in instead (<see cref="LockSystem.CagesCarried"/>).
+/// toggle (<see cref="ToggleDoorLocksOrder"/>). Row 78 is a prisoner's and a crawler's too, where 140 is not: a character locked in its own
+/// faction's cage unlocks it from inside (<see cref="LockSystem.UnlocksOwnCage"/>, #3477). On an empty cage, a carrier puts the one it carries in
+/// instead (<see cref="LockSystem.CagesCarried"/>).
 /// </summary>
 public sealed record DoorLockOrder(IReadOnlyList<CharacterId> Characters, string Door, bool Lock) : OrderCommand;
 
@@ -278,7 +279,8 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// The lock-door order: the nearest player character able to locks or unlocks a door or cage the player owns.
+    /// The lock-door order: the nearest player character able to locks or unlocks a door or cage the player owns; of the prisoners only one
+    /// that unlocks the cage it is in (<see cref="UnlocksOwnCage"/>).
     /// </summary>
     void DoorLockInput(World world, DoorLockOrder order)
     {
@@ -293,11 +295,12 @@ public sealed partial class LockSystem
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        var row = order.Lock ? TaskType.LockDoor : TaskType.UnlockDoorPlayerOrder;
+        var row = order.Lock ? TaskType.LockDoor : door.Kind == FixtureKind.Cage ? TaskType.UnlockDoor : TaskType.UnlockDoorPlayerOrder;
         foreach (var id in world.Ordered(order, order.Characters))
         {
-            if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
-                    || !c.CarriedBy.IsNone || !TaskStart.Eligible(world, c, row))
+            if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
+                    || !c.CarriedBy.IsNone || !TaskStart.Eligible(world, c, row)
+                    || c.IsImprisoned && !UnlocksOwnCage(world, c, door))
                 continue;
 
             float d = Vector2.Distance(Flat(table.Next[s].Position), WorkSpot(world, door, Flat(table.Next[s].Position)).At);
@@ -305,8 +308,19 @@ public sealed partial class LockSystem
         }
 
         if (best < 0 || CagesCarried(world, best, door, order)) return;
-        StartWork(world, best, CharacterTask.GoTo, row, door.Id, queued: order.Queued);
+        StartWork(world, best, table.Cold(best)!.IsImprisoned ? CharacterTask.Idle : CharacterTask.GoTo, row, door.Id, queued: order.Queued);
     }
+
+    /// <summary>
+    /// Whether <paramref name="prisoner"/> may unlock <paramref name="cage"/>, the one it is held in, from inside: 78 Unlocking door is a row of the
+    /// imprisoned repertoire (not of a pole's chained one), at the cage by being in it (57), and Task_UnlockDoor takes the prisoner as its target
+    /// for the cage that holds it (<c>FUN_14033d420</c>). Its list B wants the cage to be the prisoner's (70 <c>isObjectMine</c>,
+    /// <c>FUN_1405a3c10</c>): its faction's, and for the player's own faction not while the town has occupiers (Town <c>+0x118</c>), so the squad
+    /// that took an outpost keeps its prisoners. <b>Verified</b>, decompile. A pure read.
+    /// </summary>
+    internal static bool UnlocksOwnCage(World world, CharacterCold prisoner, Fixture cage) =>
+        prisoner.InWhat == cage.Id && FixtureRegistry.OwnedBy(cage, prisoner.Faction) && TaskStart.Eligible(world, prisoner, TaskType.UnlockDoor)
+        && !(prisoner.IsPlayer && AiSystem.Occupied(world, world.Fixtures.TownOfFixture(world, cage)));
 
     /// <summary>
     /// Lock or Unlock on the player's own empty cage given to a character carrying someone puts the carried one in, as Put in (108) does, and the
@@ -336,14 +350,15 @@ public sealed partial class LockSystem
             ref var n = ref next[s];
             if (world.Fixtures.Find(job.Door) is not { Kind: FixtureKind.Door or FixtureKind.Cage, DoorBroken: false, Lock: { } l } door
                     || world.Offline.Frozen(door.Owner) || job.Lock == l.EffectivelyLocked
-                || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone || c.IsImprisoned || c.InCombat
+                || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone || c.InCombat
+                || c.IsImprisoned && (job.Lock || !UnlocksOwnCage(world, c, door))
                         || n.Task is not ((byte)CharacterTask.Idle or (byte)CharacterTask.GoTo))
             {
                 c.DoorJob = null;
                 continue;
             }
 
-            if (!AtWorkSpot(world, door, n, out var at, out float reach))
+            if (!AtWorkSpot(world, door, n, out var at, out float reach) && !c.IsImprisoned)
             {
                 // Still walking; another order (a new goal) or a failed path ends it, and so does being led away from the work.
                 if (job.Work > 0 || Redirected(n, at, reach)) c.DoorJob = null;

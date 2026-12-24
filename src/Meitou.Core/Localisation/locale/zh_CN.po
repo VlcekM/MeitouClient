@@ -11133,6 +11133,9 @@ msgstr "你方也宣战后战争才会开始。"
 msgid "Age"
 msgstr "年龄"
 
+msgid "This player is an admin of this server"
+msgstr "该玩家是此服务器的管理员"
+
 msgid "This player is carrying a Meitou weapon"
 msgstr "该玩家随身携带了一件 Meitou 武器"
 
