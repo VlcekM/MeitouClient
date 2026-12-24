@@ -220,6 +220,49 @@ public sealed class BodyHideTests
         Assert.True(HairFit.IsCandidate(strawed));
     }
 
+    /// <summary>
+    /// A costume swap that uncovers a hidden head puts the body's hair and beard back by the rules a look is built with: a hat that hides hair keeps
+    /// the hair aside for fitting, one that hides none shows it, and the beard shows unless an item hides it. Covered again, they go again.
+    /// </summary>
+    [Fact]
+    public void CostumeThatUncoversTheHeadBringsItsHairAndBeardBack()
+    {
+        var closed = Armour("10-closed", "Closed helm", (int)AttachSlot.Hat, hideBody: "head", hideHair: true, mesh: "closed.mesh");
+        var santa = Armour("11-santa", "Santa hat", (int)AttachSlot.Hat, hideHair: true, mesh: "santa.mesh");
+        var band = Armour("12-band", "Headband", (int)AttachSlot.Hat, hideHair: false, mesh: "band.mesh");
+        var mask = Armour("13-mask", "Face mask", (int)AttachSlot.Hat, hideHair: false, mesh: "mask.mesh");
+        mask.Bools["hide beard"] = true;
+        var db = HairDatabase(closed, santa, band, mask);
+
+        var helmed = Bearded(db, closed);
+        Assert.True(helmed.HidesHead);
+        Assert.Null(helmed.Beard);
+        Assert.DoesNotContain(helmed.Parts, p => p.Slot is AttachSlot.Hair or AttachSlot.Beard);
+
+        var hatted = helmed.WithCostume([Piece(db.Find(santa.StringId)!)], null);
+        Assert.False(hatted.HidesHead);
+        Assert.Null(hatted.Hair);
+        Assert.Equal("2-hair", hatted.HiddenHair?.StringId);
+        Assert.True(HairFit.IsCandidate(hatted));
+        Assert.Equal("4-beard", hatted.Beard?.StringId);
+        Assert.Contains(hatted.Parts, p => p.Slot == AttachSlot.Beard);
+
+        var banded = helmed.WithCostume([Piece(db.Find(band.StringId)!)], null);
+        Assert.Equal("2-hair", banded.Hair?.StringId);
+        Assert.Null(banded.HiddenHair);
+        Assert.Contains(banded.Parts, p => p.Slot == AttachSlot.Hair);
+
+        var masked = helmed.WithCostume([Piece(db.Find(mask.StringId)!)], null);
+        Assert.Equal("2-hair", masked.Hair?.StringId);
+        Assert.Null(masked.Beard);
+        Assert.DoesNotContain(masked.Parts, p => p.Slot == AttachSlot.Beard);
+
+        var helmedAgain = hatted.WithCostume([Piece(db.Find(closed.StringId)!)], null);
+        Assert.True(helmedAgain.HidesHead);
+        Assert.DoesNotContain(helmedAgain.Parts, p => p.Slot is AttachSlot.Hair or AttachSlot.Beard);
+        Assert.Equal("4-beard", helmedAgain.WithCostume([Piece(db.Find(santa.StringId)!)], null).Beard?.StringId);
+    }
+
     #endregion
 
     #region Live layers
@@ -514,13 +557,16 @@ public sealed class BodyHideTests
         var hair = new FcsRecord { StringId = "2-hair", Flags = New, Name = "Test hair", RecordType = FcsRecordType.Attachment };
         hair.Ints["attach slot"] = (int)AttachSlot.Hair;
         hair.Filenames["mesh"] = "hair.mesh";
+        var beard = new FcsRecord { StringId = "4-beard", Flags = New, Name = "Test beard", RecordType = FcsRecordType.Attachment };
+        beard.Ints["attach slot"] = (int)AttachSlot.Beard;
+        beard.Filenames["mesh"] = "beard.mesh";
         var race = new FcsRecord { StringId = "1-race", Flags = New, Name = "TestRace", RecordType = FcsRecordType.Race };
         race.References["hairs"] = [new FcsReference(hair.StringId, 100, 0, 0)];
         var character = new FcsRecord { StringId = "3-wanderer", Flags = New, Name = "Wanderer", RecordType = FcsRecordType.Character };
         character.References["race"] = [new FcsReference(race.StringId, 100, 0, 0)];
 
         var file = new FcsFile();
-        file.Records.AddRange([hair, race, character]);
+        file.Records.AddRange([hair, beard, race, character]);
         file.Records.AddRange(records);
         var db = new GameDatabase();
         db.Apply(file, "test.mod");
@@ -532,6 +578,19 @@ public sealed class BodyHideTests
     /// </summary>
     static CharacterAppearance Wearer(GameDatabase db, params string[] worn) =>
         CharacterAppearance.Build(db, "", "3-wanderer", new CharacterOptions { Naked = true, Equip = [.. worn] });
+
+    /// <summary>
+    /// A TestRace man whose body file gives him the test hair and beard, wearing <paramref name="clothing"/>.
+    /// </summary>
+    static CharacterAppearance Bearded(GameDatabase db, params FcsRecord[] clothing)
+    {
+        var body = new FcsRecord();
+        body.Strings["hair style"] = "2-hair";
+        body.Strings["beard"] = "4-beard";
+        var loadout = new Loadout { Seed = 1, Race = db.Find("1-race")!, Female = false, Appearance = new AppearanceFile { Record = body } };
+        loadout.Clothing.AddRange(clothing.Select(c => new LoadoutItem(db.Find(c.StringId)!)));
+        return CharacterAppearance.Build(db, "", "TestRace", new CharacterOptions { Loadout = loadout });
+    }
 
     /// <summary>
     /// A TestRace character with a body (so the look extras run) wearing <paramref name="clothing"/> and carrying <paramref name="weapons"/>.

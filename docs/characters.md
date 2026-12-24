@@ -209,7 +209,8 @@ the skin through them. A live layer can also show regions whatever hides them (a
   The regions of every worn item add up (`CharacterAppearance.HiddenRegions`, `BodyRegionNames`). A costume swap (`WithCostume`) shows what the
   pieces it took off hid, then hides again what every worn armour, worn unarmed weapon and the look extras hide.
 - **Head**: hiding it hides the body's head only, never a worn item, and leaves out the parts in the hair and beard slots. It keeps no hat-hidden
-  hair (`HiddenHair`), so [dynamic hair fitting](character-renderer.md) has none to bring back.
+  hair (`HiddenHair`), so [dynamic hair fitting](character-renderer.md) has none to bring back. A costume swap that uncovers the head puts the
+  body's hair and beard back as a look is built: under a hat that hides hair the hair is kept for fitting, and an item that hides the beard keeps it off.
 - **Regions** (`BodyRegionMap`): a body vertex's heaviest bone decides. The race's head part's bones are the head; an arm's or leg's bones (the limb
   map above) are the hand or foot (`Hand`, `Finger`, `Foot`, `Toe` in the bone's or its nearest named ancestor's name), the forearm or shin
   (`Forearm`, `Calf`, `Shin`), else the upper arm or thigh; `Neck` the neck; `Pelvis` and the root the pelvis; the rest of the trunk (spine, clavicles,

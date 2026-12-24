@@ -431,6 +431,17 @@ public sealed class CharacterAppearance
     public CharacterPart? HiddenHairPart { get; private set; }
 
     /// <summary>
+    /// The body's hair ATTACHMENT while a hidden head (<see cref="HidesHead"/>) leaves it out, whether a hat hid it too or not (null when shaved,
+    /// decapitated or the head shows): kept so a costume swap that uncovers the head puts it back (<see cref="UncoverHead"/>).
+    /// </summary>
+    GameRecord? HeadHair { get; set; }
+
+    /// <summary>
+    /// The body's beard ATTACHMENT while a hidden head leaves it out, whether an item hid it too or not; see <see cref="HeadHair"/>.
+    /// </summary>
+    GameRecord? HeadBeard { get; set; }
+
+    /// <summary>
     /// A fixed body shape for a staged character (the Meitou title's wanderer), used instead of <see cref="CharacterShape.InputFor"/>; null in play.
     /// </summary>
     public CharacterShapeInput? Shape { get; set; }
@@ -471,7 +482,7 @@ public sealed class CharacterAppearance
     /// <summary>
     /// The hair under costume piece <paramref name="item"/> in <paramref name="slot"/>: a piece that hides hair keeps it as hat-hidden hair
     /// (<see cref="HiddenHair"/>, for dynamic hair fitting), a hat that hides none brings hat-hidden hair back. A hidden head is no hat's matter:
-    /// <see cref="CoverAgain"/> takes the hair off with it and keeps none.
+    /// <see cref="CoverAgain"/> takes the hair off with it, and puts it back once the head shows (<see cref="UncoverHead"/>).
     /// </summary>
     void HairUnder(GameRecord item, AttachSlot slot)
     {
@@ -518,6 +529,37 @@ public sealed class CharacterAppearance
         }
 
         HideRegions(regions);
+        if (!HidesHead) UncoverHead();
+    }
+
+    /// <summary>
+    /// The hair and beard a hidden head left out (<see cref="HeadHair"/>, <see cref="HeadBeard"/>) back once no worn item hides the head, by the
+    /// rules a look is built with: under a hat that hides hair the hair is kept aside for dynamic hair fitting (<see cref="HiddenHair"/>), and an
+    /// item that hides the beard keeps it off.
+    /// </summary>
+    void UncoverHead()
+    {
+        if (HeadHair is null && HeadBeard is null) return;
+
+        var (hair, beard) = (HeadHair, HeadBeard);
+        (HeadHair, HeadBeard) = (null, null);
+        List<GameRecord> worn = [.. Parts.Where(p => p.Record.Type == FcsRecordType.Armour).Select(p => p.Record)];
+
+        if (hair is not null && worn.Any(HidesHair))
+        {
+            HiddenHair = hair;
+            HiddenHairPart = ResolveWornPart(hair, Female, worn, recordNotes: false);
+        }
+        else if (hair is not null)
+        {
+            Hair = hair;
+            AddWorn(hair, Female, worn);
+        }
+
+        if (beard is null || worn.Any(w => w.GetBool("hide beard"))) return;
+
+        Beard = beard;
+        AddWorn(beard, Female, worn);
     }
 
     /// <summary>
@@ -1022,13 +1064,20 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// Hides <paramref name="regions"/> on top of <see cref="HiddenRegions"/>; the head takes the hair and beard already added off too, and leaves
-    /// no hat-hidden hair for dynamic hair fitting to bring back (<see cref="HiddenHair"/>).
+    /// Hides <paramref name="regions"/> on top of <see cref="HiddenRegions"/>; the head takes the hair and beard already added off too, keeping
+    /// them for a costume swap that uncovers it (<see cref="HeadHair"/>), and leaves no hat-hidden hair for dynamic hair fitting to bring back
+    /// (<see cref="HiddenHair"/>).
     /// </summary>
     void HideRegions(BodyRegions regions)
     {
         HiddenRegions |= regions;
         if (!HidesHead) return;
+
+        if (!Headless)
+        {
+            HeadHair ??= Hair ?? HiddenHair;
+            HeadBeard ??= Beard;
+        }
 
         Parts.RemoveAll(p => p.Slot is AttachSlot.Hair or AttachSlot.Beard);
         Hair = null;
@@ -1043,14 +1092,18 @@ public sealed class CharacterAppearance
     static bool IsHat(GameRecord worn) => (AttachSlot)worn.GetInt("slot", 5) == AttachSlot.Hat;
 
     /// <summary>
+    /// Whether a worn ARMOUR hides the hair: fcs.def's <c>hide hair</c> (default true) is for hats only.
+    /// </summary>
+    static bool HidesHair(GameRecord worn) => IsHat(worn) && worn.GetBool("hide hair", true);
+
+    /// <summary>
     /// The hair and beard: the body's, else (for a character without a body file) a rolled hair; a hat hides the hair, a cut-off head takes both off.
     /// </summary>
     static void AddHairAndBeard(
         GameDatabase db, CharacterAppearance result, AppearanceFile? body, GameRecord? character, GameRecord race, Random? random, bool female,
         List<GameRecord> worn, bool headless)
     {
-        // fcs.def: "hide hair" (default true) is for hats only.
-        bool hideHair = worn.Any(w => IsHat(w) && w.GetBool("hide hair", true));
+        bool hideHair = worn.Any(HidesHair);
         bool hideBeard = worn.Any(w => w.GetBool("hide beard"));
         foreach (var w in worn)
         {
@@ -1070,6 +1123,7 @@ public sealed class CharacterAppearance
 
         // A hidden head (hide body) has no hair to fit under a hat either: dynamic hair fitting must not bring it back.
         bool noHead = headless || result.HidesHead;
+        if (noHead && !headless) (result.HeadHair, result.HeadBeard) = (hair, beard);
         result.Hair = hideHair || noHead ? null : hair;
         result.HiddenHair = hideHair && !noHead ? hair : null;
         result.Beard = hideBeard || noHead ? null : beard;
@@ -1680,6 +1734,7 @@ public sealed class CharacterAppearance
         copy.HiddenHands = HiddenHands;
         copy.HiddenRegions = HiddenRegions;
         copy.ExtraRegions = ExtraRegions;
+        (copy.HeadHair, copy.HeadBeard) = (HeadHair, HeadBeard);
         copy.Headless = Headless;
         copy.Lights.AddRange(Lights);
         foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
