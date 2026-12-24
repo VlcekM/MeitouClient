@@ -5400,6 +5400,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     internal (GpuBuffer Buffer, ulong Bytes) RayGrassBlades => (_grass.Store.BladeBuffer, _grass.Store.ArenaBytes);
 
     /// <summary>
+    /// Monotonic version incremented whenever any grass page buffer is dropped or the store replaces without keeping pages.
+    /// </summary>
+    internal int RayGrassDropVersion => _grass.DropVersion;
+
+    /// <summary>
     /// This frame's sway phase, as the blade program's (<see cref="Gi.TracedGrass"/>'s near cards follow it).
     /// </summary>
     internal float RayGrassPhase => SwayPhase();

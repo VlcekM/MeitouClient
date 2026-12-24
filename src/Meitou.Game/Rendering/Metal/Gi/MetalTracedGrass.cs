@@ -47,12 +47,17 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// <summary>
     /// Background patch gather/sort job in flight (null when idle).
     /// </summary>
-    Task<(int CellX, int CellZ, float Range, int Stamp, long Serial)>? _gatherJob;
+    Task<(int CellX, int CellZ, float Range, int Stamp, int DropVersion, long Serial)>? _gatherJob;
 
     /// <summary>
     /// Monotonic generation incremented on <see cref="Release"/> to discard any in-flight gather from before reset.
     /// </summary>
     long _gatherSerial;
+
+    /// <summary>
+    /// Last <see cref="FoliageRenderer.RayGrassDropVersion"/> observed for immediate re-gather when grass buffers are dropped.
+    /// </summary>
+    int _patchDropVersion = -1;
 
     /// <summary>
     /// The patches in this frame's scene, with their sprites and how far they still stand below the ground.
@@ -277,15 +282,17 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             if (done.Serial == _gatherSerial)
             {
                 (_patches, _gatherInto) = (_gatherInto, _patches);
-                (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) =
-                    (done.CellX, done.CellZ, done.Range, done.Stamp, true);
+                (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchDropVersion, _patchesValid) =
+                    (done.CellX, done.CellZ, done.Range, done.Stamp, done.DropVersion, true);
                 _patchStampFrame = _frame;
             }
         }
         if (_gatherJob is not null) return;
 
         int cellX = (int)MathF.Floor(eye.X / TracedGrass.GridSnap), cellZ = (int)MathF.Floor(eye.Z / TracedGrass.GridSnap);
-        bool sameCellAndRange = _patchesValid && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange;
+        int dropVersion = foliage.RayGrassDropVersion;
+        bool sameCellAndRange = _patchesValid && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange
+            && dropVersion == _patchDropVersion;
         if (sameCellAndRange && _frame - _patchStampFrame < TracedGrass.StampCooldownFrames)
             return;
 
@@ -304,15 +311,15 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         _gatherJob = Task.Run(() =>
         {
             FoliageRenderer.RunRayGrass(snapshot, into, sort);
-            return (cellX, cellZ, range, stamp, serial);
+            return (cellX, cellZ, range, stamp, dropVersion, serial);
         });
         if (_patchesValid) return;
 
         var first = _gatherJob.Result;
         _gatherJob = null;
         (_patches, _gatherInto) = (_gatherInto, _patches);
-        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) =
-            (first.CellX, first.CellZ, first.Range, first.Stamp, true);
+        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchDropVersion, _patchesValid) =
+            (first.CellX, first.CellZ, first.Range, first.Stamp, first.DropVersion, true);
     }
 
     /// <summary>
