@@ -301,13 +301,16 @@ sealed class PlayBench(GameHost host)
         }
 
         var script = new PlayBenchScript(host, _benchLeader, _benchOrigin, _benchDirection);
-        if (host.GameOptions.Benchmark is null || Benchmark.BenchmarkSpec.Find(host.GameOptions.BenchmarkScenario) is not { } scenario)
+        bool hasScenario = host.GameOptions.Benchmark is not null
+            || host.GameOptions.BenchmarkScenario != Benchmark.BenchmarkSpec.DefaultScenario;
+        if (!hasScenario || Benchmark.BenchmarkSpec.Find(host.GameOptions.BenchmarkScenario) is not { } scenario)
             return script.Segments();
 
         return scenario.Id switch
         {
             Benchmark.SharkFlyby.Id => new Benchmark.SharkFlyby(host).Segments(),
             Benchmark.HubSpin.Id => Benchmark.HubSpin.Segments(host),
+            Benchmark.HubToBadTeeth.Id => Benchmark.HubToBadTeeth.Segments(host),
             _ => script.Segments(scenario.Timeline),
         };
     }

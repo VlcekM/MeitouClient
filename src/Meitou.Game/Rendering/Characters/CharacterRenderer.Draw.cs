@@ -582,9 +582,33 @@ internal sealed unsafe partial class CharacterRenderer
         (DrawnCharacters, DrawnParts) = (vb.Characters, vb.Parts);
         if (!_depthPass && !_motionPass && _portraitLive < 0) (_countedFrustum, _countedFog) = (frustum, FogCull);
         if (vb.Active.Count > 0) RecordDraws(in view, vb);
+        else if (!_depthPass && !_motionPass && !_hoverMaskPass && !_visibilityPass && _portraitLive < 0) WarmWorldPipelines();
 
         LastDrawCpuMs = cpu.Elapsed.TotalMilliseconds;
         if (!_depthPass && _portraitLive < 0 && vb.Active.Count > 0) _drawCpu.Add(LastDrawCpuMs);
+    }
+
+    /// <summary>
+    /// Warms the world prepass and colour pipelines for the current pass targets when no characters are visible in the view (for example,
+    /// water reflections during loading warm-up) so the first character entering the view does not compile pipelines mid-gameplay.
+    /// </summary>
+    void WarmWorldPipelines()
+    {
+        if (_cachedColourLayout is not { } layout) return;
+
+        var targets = Gpu.CurrentTargets();
+        bool prepass = PrepassWanted;
+        bool wantFeedback = _feedback is { ActiveThisFrame: true };
+        var prog = ColourProg(prepass, wantFeedback);
+        LightingMode lighting = LeanLighting.ModeFor(usesWetWorld: false);
+        string label = "characters" + LeanLighting.Suffix(lighting) + (prepass ? " after prepass" : "") + (wantFeedback ? " feedback" : "");
+        var state = Gpu.CurrentState() with { Cull = CullMode.None, ColourMask = DrawState.Rgba };
+        if (prepass)
+        {
+            Gpu.Pipelines.Get(PrepassState(state).Pipeline(PrepassProg().P, layout, PrimitiveType.Triangles, targets.Formats, "characters prepass"));
+            state = ShadedState(state);
+        }
+        Gpu.Pipelines.Get(state.Pipeline(prog.P, layout, PrimitiveType.Triangles, targets.Formats, label));
     }
 
     /// <summary>
@@ -654,6 +678,7 @@ internal sealed unsafe partial class CharacterRenderer
             var part = b.Part;
             ref var native = ref (_motionPass ? ref MotionNative(part) : ref _depthPass ? ref part.DepthNative : ref part.ColourNative);
             Current(ref native, part, prog);
+            if (!_motionPass && !_depthPass && _portraitLive < 0) _cachedColourLayout ??= native.Layout;
             job.Draws[n++] = new DrawJob.Draw
             {
                 Pipeline = Gpu.Pipelines.Get(state.Pipeline(prog.P, native.Layout!, PrimitiveType.Triangles, targets.Formats, label)),
@@ -796,6 +821,11 @@ internal sealed unsafe partial class CharacterRenderer
         foreach (var b in vb.Active)
             MemoryMarshal.AsBytes(b.Data.AsSpan(0, b.Count)).CopyTo(target[(b.Offset * CharInstance.Size)..]);
     }
+
+    /// <summary>
+    /// Cached world colour vertex layout used to warm prepass and colour pipelines for empty views (such as water reflections) under the cover.
+    /// </summary>
+    VertexLayout? _cachedColourLayout;
 
     /// <summary>
     /// The view from the parts <see cref="Update"/> placed: gathered in parallel chunks, then the slots and rows laid out and scattered.

@@ -884,7 +884,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         float nearReach = NearReach, farReach = FarReach, wholeReach = WholeReach;
         FollowTerrain();
         FlushGrassSlotMoves();
-        AcceptLayouts();
+        AcceptLayouts(settling || Covered);
         if (OnlyLoadedZones) _loadedZones.Refresh(eye, settling ? [] : Kept, settling ? null : Ahead);
         else _loadedZones.Reset();   // the range switch turned back off later starts from the camera, not from where it was left
         DropFarZones(eye, settling, nearReach, farReach);
@@ -918,14 +918,23 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
+    /// Maximum finished foliage zone layouts accepted per frame during live gameplay (<see cref="AcceptLayouts"/>).
+    /// </summary>
+    const int AcceptLayoutBudget = 1;
+
+    /// <summary>
     /// The finished layout jobs into their zones.
     /// </summary>
-    void AcceptLayouts()
+    void AcceptLayouts(bool unlimited)
     {
         _dropping.Clear();
+        int accepted = 0;
         foreach (var state in _zones.Values)
         {
             if (state.Job is not { IsCompleted: true } job) continue;
+            if (!unlimited && accepted >= AcceptLayoutBudget) break;
+
+            accepted++;
 
             if (state.JobTier != FoliageZoneTier.Far) _runningWhole--;
             else
@@ -1180,6 +1189,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             foreach (int key in stalePages)
             {
                 _grass.FreePage(state.Pages[key]);
+                state.GrassVersion++;
                 state.Pages.Remove(key);
             }
         }
@@ -1709,6 +1719,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     {
         FreeArena(state.Groups);
         foreach (var page in state.Pages.Values) _grass.FreePage(page);
+        state.GrassVersion++;
         state.Pages.Clear();
         _grass.ReleaseZone(state);
         _zones.Remove(state.Zone);
@@ -1909,6 +1920,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         if (walk.EyeWaiting && _grass.Full && walk.Victim is not null)
         {
             _grass.FreePage(walk.Victim);
+            walk.VictimState!.GrassVersion++;
             walk.VictimState!.Pages.Remove(walk.VictimKey);
             _grass.Full = false;   // the waiting page tries the room next frame
         }
@@ -1984,6 +1996,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         if (page.Job is null && MathF.Min(d, dk) > range + PageSize * 2)
         {
             _grass.FreePage(page);
+            state.GrassVersion++;
             state.Pages.Remove(key);
         }
         else if (page.Job is { IsCompleted: false } && d < near) _grassNear++;
@@ -2046,6 +2059,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             {
                 if (held.Distance <= nearest + PageSize) break;
                 _grass.FreePage(held.Page);
+                held.State.GrassVersion++;
                 held.State.Pages.Remove(held.Key);
             }
         }
@@ -5250,6 +5264,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
+    /// Snapshots ready foliage groups for lock-free background gathering (<see cref="FoliageRayScene.PrepareGatherPair"/>). Render thread.
+    /// </summary>
+    internal RayLodView PrepareRayGather(Vector3 eye, float range, float bigMinRadius, float smallMinRadius, float smallMinAngle,
+        List<FoliageRayScene.GatherGroup> into, float smallSlack = 0)
+    {
+        var lod = CurrentRayLod();
+        _rays.PrepareGatherPair(eye, range, bigMinRadius, smallMinRadius, smallMinAngle, into, _drawnRange ??= DrawnRange,
+            _zoneMargin ??= ZoneMargin, lod, smallSlack);
+        return lod;
+    }
+
+    /// <summary>
     /// Collects both big (<paramref name="bigMinRadius"/> and above) and small (<paramref name="smallMinRadius"/> up to
     /// <paramref name="bigMinRadius"/>, spanning at least <paramref name="smallMinAngle"/> with <paramref name="smallSlack"/> travel slack) traced
     /// foliage instances in a single pass over ready zones. Render thread.
@@ -5280,7 +5306,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// they rise in (<see cref="GrassSunk"/>), and the sprite the sun reads its coverage from (<see cref="GrassCoverage"/>; 0: none).
     /// </summary>
     internal readonly record struct RayGrassPatch(object Key, uint FirstBlade, int Blades, Vector3 Corner, float YSpan, Vector4 Size, bool Cross,
-        uint Sprite, float Distance, float Sway, float Sunk = 0, uint Coverage = 0);
+        uint Sprite, float Distance, float Sway, float Sunk = 0, uint Coverage = 0, long Born = 0);
 
     /// <summary>
     /// The arena holding the blades (read by <see cref="Gi.TracedGrass"/>'s kernel).
@@ -5309,7 +5335,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     internal int RayGrassStamp(Vector3 eye, float range)
     {
         var hash = new HashCode();
-        hash.Add(_grass.Version);
+        hash.Add(_grass.StoreVersion);
         hash.Add(_grassSpriteVersion);
         hash.Add(GrassRangeSetting);
         hash.Add(GrassDensitySetting);
@@ -5320,6 +5346,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
             if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= range) continue;
 
+            hash.Add(state.Zone);
+            hash.Add(state.GrassVersion);
             for (int i = 0; i < state.Patches.Count; i++)
             {
                 var sprite = GrassSprite(state.Patches[i].Grass.Sprite);
@@ -5392,7 +5420,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
             float sway = patch.Layer.Wind ? g.SwayLength : 0f;
             into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, spriteIndex, distance,
-                sway, GrassSunk(page, g.QuadMaxHeight), coverage));
+                sway, GrassSunk(page, g.QuadMaxHeight), coverage, page.Born));
         }
     }
 

@@ -147,6 +147,15 @@ internal sealed class MotionMeshes : IDisposable
         (new Vector4(p.M11, p.M21, p.M31, p.M41), new Vector4(p.M12, p.M22, p.M32, p.M42), new Vector4(p.M13, p.M23, p.M33, p.M43));
 
     /// <summary>
+    /// Compiles the mesh motion pipeline for <paramref name="formats"/> ahead of the first moving mesh draw.
+    /// </summary>
+    internal void Warm(AttachmentFormats formats)
+    {
+        var state = _gpu.CurrentState() with { Cull = CullMode.None, DepthTest = false, DepthWrite = false, Blend = BlendState.Off };
+        _gpu.Pipelines.Get(state.Pipeline(_program.P, _layout, PrimitiveType.Triangles, formats, "mesh motion"));
+    }
+
+    /// <summary>
     /// Opens the guest pass for the draws that follow (<see cref="Mesh"/>, <see cref="Draw"/>), then <see cref="End"/>.
     /// </summary>
     public void Begin(MotionTargets targets, MotionCamera camera)

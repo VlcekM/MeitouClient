@@ -89,6 +89,11 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     int _patchCellX, _patchCellZ, _patchStamp;
 
     /// <summary>
+    /// Last frame <see cref="GatherPatches"/> checked <see cref="FoliageRenderer.RayGrassStamp"/>.
+    /// </summary>
+    long _patchStampFrame = long.MinValue;
+
+    /// <summary>
     /// See <see cref="_patchCellX"/>.
     /// </summary>
     float _patchRange;
@@ -96,7 +101,12 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// <summary>
     /// See <see cref="_patchCellX"/>.
     /// </summary>
-    bool _patchesValid, _patchesRising;
+    bool _patchesValid;
+
+    /// <summary>
+    /// Reusable list for O(N log N) farthest-entry eviction in <see cref="MakeRoom"/>.
+    /// </summary>
+    readonly List<(float DistSq, object Key, Entry Entry)> _evictable = [];
 
     /// <summary>
     /// See <see cref="_frame"/>.
@@ -227,27 +237,23 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
 
     /// <summary>
     /// Refreshes <see cref="_patches"/> on <see cref="TracedGrass.GridSnap"/> cells (padded by <see cref="TracedGrass.GridPad"/>) whenever the
-    /// cell, range, grass stamp or rising-page state changes.
+    /// cell, range, or grass stamp changes (throttled on <c>stamp</c>-only changes inside the same cell).
     /// </summary>
     void GatherPatches(FoliageRenderer foliage, Vector3 eye)
     {
         int cellX = (int)MathF.Floor(eye.X / TracedGrass.GridSnap), cellZ = (int)MathF.Floor(eye.Z / TracedGrass.GridSnap);
+        bool sameCellAndRange = _patchesValid && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange;
+        if (sameCellAndRange && _frame - _patchStampFrame < TracedGrass.StampCooldownFrames)
+            return;
+
         var snappedEye = new Vector3((cellX + 0.5f) * TracedGrass.GridSnap, eye.Y, (cellZ + 0.5f) * TracedGrass.GridSnap);
         int stamp = foliage.RayGrassStamp(snappedEye, _range + TracedGrass.GridPad);
-        if (_patchesValid && !_patchesRising && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange && stamp == _patchStamp)
+        _patchStampFrame = _frame;
+        if (sameCellAndRange && stamp == _patchStamp)
             return;
 
         foliage.RayGrass(snappedEye, _range, _patches, TracedGrass.GridPad);
-        bool rising = false;
-        for (int i = 0; i < _patches.Count; i++)
-        {
-            if (_patches[i].Sunk > 0f)
-            {
-                rising = true;
-                break;
-            }
-        }
-        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid, _patchesRising) = (cellX, cellZ, _range, stamp, true, rising);
+        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) = (cellX, cellZ, _range, stamp, true);
     }
 
     /// <summary>
@@ -320,29 +326,31 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// Drops the farthest structures no nearer patch asked for this update until the memory is under its limit; false when none is left to drop.
+    /// Reaps any entries orphaned by the grass store, then drops the farthest structures no nearer patch asked for this update in a single
+    /// O(N log N) pass until memory is under <see cref="_budget"/>.
     /// </summary>
     bool MakeRoom(float distance)
     {
-        while (_bytes >= _budget)
+        foreach (var key in _entries.Keys.Where(k => k is FoliageGrassBuffer b && b.Dropped).ToList())
+            Drop(key, _entries[key]);
+        if (_bytes < _budget) return true;
+
+        _evictable.Clear();
+        float farSq = distance >= 0f ? distance * distance : -1f;
+        foreach (var (key, e) in _entries)
         {
-            object? farthestKey = null;
-            Entry? farthest = null;
-            float far = distance;
-            foreach (var (key, e) in _entries)
-            {
-                if (e.LastUsed == _frame) continue;
+            if (e.LastUsed == _frame) continue;
 
-                float d = Vector2.Distance(new Vector2(e.Corner.X, e.Corner.Z), new Vector2(_eye.X, _eye.Z));
-                if (d > far) (farthestKey, farthest, far) = (key, e, d);
-            }
-
-            if (farthest is null) return false;
-
-            Drop(farthestKey!, farthest);
+            float dx = e.Corner.X - _eye.X, dz = e.Corner.Z - _eye.Z;
+            float dSq = dx * dx + dz * dz;
+            if (dSq > farSq) _evictable.Add((dSq, key, e));
         }
 
-        return true;
+        _evictable.Sort(static (a, b) => b.DistSq.CompareTo(a.DistSq));
+        for (int i = 0; i < _evictable.Count && _bytes >= _budget; i++)
+            Drop(_evictable[i].Key, _evictable[i].Entry);
+
+        return _bytes < _budget;
     }
 
     /// <summary>
@@ -504,11 +512,12 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     public string Describe() => $"{_entries.Count} grass structures ({_bytes >> 20} MB), {_shown.Count} traced";
 
     /// <summary>
-    /// Drops the entries unused for more than <see cref="TracedGrass.KeepFrames"/> updates.
+    /// Drops entries orphaned by the grass store or unused for more than <see cref="TracedGrass.KeepFrames"/> updates.
     /// </summary>
     void Evict()
     {
-        foreach (var key in _entries.Where(e => _frame - e.Value.LastUsed > TracedGrass.KeepFrames).Select(e => e.Key).ToList())
+        foreach (var key in _entries.Where(e => (e.Key is FoliageGrassBuffer b && b.Dropped)
+            || _frame - e.Value.LastUsed > TracedGrass.KeepFrames).Select(e => e.Key).ToList())
             Drop(key, _entries[key]);
     }
 

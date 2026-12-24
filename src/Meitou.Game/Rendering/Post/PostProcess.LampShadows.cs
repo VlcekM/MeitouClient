@@ -129,8 +129,16 @@ public sealed unsafe partial class PostProcess
     {
         var (colour, depth, surface) = (_sceneColour, _sceneDepth, _giAlbedo);
         if (!Options.LampShadows || GiResolve <= 0 || surface is null || colour is null || depth is null || !_haveScene) return;
-        if (scene?.Top is null || lamps is null || lamps.Grid.W <= 0 || !SupportsStorage(InternalFormat.Rgba16F))
+        if (!SupportsStorage(InternalFormat.Rgba16F)) return;
+        if (scene?.Top is null || lamps is null || lamps.Grid.W <= 0)
+        {
+            if (_lampShadowApplyTiled is null)
+            {
+                _lampShadowApplyTiled = new LampShadowApplyPass(Gpu, perLamp: true);
+                WarmPass(_lampShadowApplyTiled.P, LampsApart?.Desc.Format ?? colour.Format, GiSubtractState);
+            }
             return;
+        }
 
         MarkScene();
         var trace = _lampShadowTrace ??= new Gi.LampShadowPass(Gpu, SharedPenumbra());

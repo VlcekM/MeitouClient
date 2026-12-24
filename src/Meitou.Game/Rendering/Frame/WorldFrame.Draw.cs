@@ -841,7 +841,7 @@ static partial class WorldFrame
         SetGiSceneInputs(ref f, gi);
         long cpu = GiDiagnostics.Now();
         var span = GiDiagnostics.Begin(ctx);
-        gi.Update(f.Eye, heights, objects, gpu.Foliage is { Enabled: true } giFoliage ? giFoliage : null, gpu.Lamps, gpu.Characters);
+        gi.Update(f.Eye, heights, objects, gpu.Foliage is { Enabled: true } giFoliage ? giFoliage : null, gpu.Lamps, gpu.Characters, f.Camera.Target);
         GiDiagnostics.End(ctx, span, GiDiag.GpuGiScene);
         GiDiagnostics.Lap(ref cpu, GiDiag.CpuGiScene);
 

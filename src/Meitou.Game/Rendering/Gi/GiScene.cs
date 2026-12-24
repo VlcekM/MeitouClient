@@ -255,6 +255,11 @@ internal sealed unsafe class GiScene : IDisposable
     const int TopRefits = 30;
 
     /// <summary>
+    /// Maximum incremental terrain tile BLAS builds per frame across all three grids.
+    /// </summary>
+    const int TerrainBuildBudget = 4;
+
+    /// <summary>
     /// The most instances that may differ from the top level's last build for it to be refitted over them rather than built again: a walking
     /// character or a turning object changes its own, a new set of instances shifts the list and changes most.
     /// </summary>
@@ -358,9 +363,9 @@ internal sealed unsafe class GiScene : IDisposable
     float _foliageAngle;
 
     /// <summary>
-    /// This frame's objects past <see cref="ProbeRange"/>, added after the foliage (reused).
+    /// This frame's objects gathered by <see cref="WorldObjectRenderer.RayInstances"/> and those past <see cref="ProbeRange"/> (reused).
     /// </summary>
-    readonly List<ObjectStreamer.Instance> _farObjects = [];
+    readonly List<ObjectStreamer.Instance> _nearObjects = [], _farObjects = [];
 
     /// <summary>
     /// The device context the builds are recorded on.
@@ -528,6 +533,11 @@ internal sealed unsafe class GiScene : IDisposable
     public int BuiltThisFrame { get; private set; }
 
     /// <summary>
+    /// Terrain tiles built in the current update, used to share the per-frame BLAS build budget with grass.
+    /// </summary>
+    int _terrainBuiltThisFrame;
+
+    /// <summary>
     /// The bytes of the object and foliage structures held.
     /// </summary>
     public long MeshBytes { get; private set; }
@@ -638,11 +648,13 @@ internal sealed unsafe class GiScene : IDisposable
         _compaction = new StaticBlasQueries(ctx);
 
         // The fine grid follows the drawn ground's smooth surface at half its samples' spacing: the heightmap's 18-unit facets (resampled at 16)
-        // cast saw-toothed shadow edges along ridges.
-        var fine = new TerrainTiles(_ctx, _scratch, "gi terrain fine", TracedSunShaders.FineTerrainCells, 8);
-        var mid = new TerrainTiles(_ctx, _scratch, "gi terrain mid", TracedSunShaders.MidTerrainCells, TracedSunShaders.MidTerrainSpacing, fine);
+        // cast saw-toothed shadow edges along ridges. The middle grid uses a 1-tile slack (4096 units) so full-zoom orbits stay inside without
+        // ping-ponging mid/coarse hole rebuilds.
+        var fine = new TerrainTiles(_ctx, _scratch, "gi terrain fine", TracedSunShaders.FineTerrainCells, 8, maxCache: 64);
+        var mid = new TerrainTiles(_ctx, _scratch, "gi terrain mid", TracedSunShaders.MidTerrainCells, TracedSunShaders.MidTerrainSpacing, fine,
+            slack: 1.0f, maxCache: 24);
         _terrain = [fine, mid, new TerrainTiles(_ctx, _scratch, "gi terrain coarse", TracedSunShaders.CoarseTerrainCells,
-            TracedSunShaders.CoarseTerrainSpacing, fine, mid)];
+            TracedSunShaders.CoarseTerrainSpacing, fine, mid, maxCache: 16)];
         int count = _device.Frames.Count;
         _slots = new FrameSlot[count];
         for (int i = 0; i < count; i++)
@@ -685,7 +697,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// tracing shaders.
     /// </summary>
     public void Update(Vector3 eye, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage = null, WorldLamps? lamps = null,
-        Characters.CharacterRenderer? characters = null)
+        Characters.CharacterRenderer? characters = null, Vector3? focus = null)
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         _frame++;
@@ -713,7 +725,7 @@ internal sealed unsafe class GiScene : IDisposable
         if (_split) Open();
 
         long lap = GiDiagnostics.Now();
-        AddScene(eye, heights, objects, foliage, lamps, characters, lazy, commit, ref lap);
+        AddScene(eye, focus, heights, objects, foliage, lamps, characters, lazy, commit, ref lap);
         Evict();
         BuildTop(slot, topSlot, top);
         _scratch.TrimIdle();
@@ -735,7 +747,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// diagnostics from <paramref name="lap"/>): the compacted copies, the terrain, the near objects, the foliage block, the far objects, the
     /// compacted-size queries and the casters' cells, the grass and the characters.
     /// </summary>
-    void AddScene(Vector3 eye, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage, WorldLamps? lamps,
+    void AddScene(Vector3 eye, Vector3? focus, HeightSnapshot heights, WorldObjectRenderer? objects, FoliageRenderer? foliage, WorldLamps? lamps,
         Characters.CharacterRenderer? characters, bool lazy, bool commit, ref long lap)
     {
         BeginStep("gi scene, compact");
@@ -750,7 +762,7 @@ internal sealed unsafe class GiScene : IDisposable
         GiDiagnostics.Lap(ref lap, GiDiag.CpuObjects);
         if (SkipWorld) foliage = null;
         BeginStep("gi scene, foliage");
-        if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
+        if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, focus, foliage, lazy, commit);
         else SunChanges.ClearFoliage();
         GiDiagnostics.Lap(ref lap, GiDiag.CpuFoliage);
         BeginStep("gi scene, far objects");
@@ -851,6 +863,7 @@ internal sealed unsafe class GiScene : IDisposable
         _movingNames.Clear();
         _movingSpheres.Clear();
         BuiltThisFrame = 0;
+        _terrainBuiltThisFrame = 0;
         _seg = null;
         _nextStep = null;
         _markedStep = null;
@@ -863,11 +876,12 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddTerrain(Vector3 eye, HeightSnapshot heights, bool commit)
     {
+        int budget = TerrainBuildBudget;
         foreach (var grid in _terrain)
         {
             if (SkipWorld) break;
 
-            grid.Update(Open, eye, heights, commit);
+            grid.Update(Open, eye, heights, commit, ref budget);
             var mask = grid.Mask;
             foreach (var tile in grid.Tiles)
             {
@@ -880,6 +894,7 @@ internal sealed unsafe class GiScene : IDisposable
                 _records.Add(tile.Record);
             }
         }
+        _terrainBuiltThisFrame = TerrainBuildBudget - budget;
     }
 
     /// <summary>
@@ -901,8 +916,11 @@ internal sealed unsafe class GiScene : IDisposable
         _farObjects.Clear();
         if (objects is null) return;
 
-        foreach (var inst in objects.RayInstances(selectionEye, selectionRange))
+        objects.RayInstances(selectionEye, selectionRange, _nearObjects);
+        var nearSpan = CollectionsMarshal.AsSpan(_nearObjects);
+        for (int i = 0; i < nearSpan.Length; i++)
         {
+            var inst = nearSpan[i];
             if (Vector3.Distance(inst.Centre, selectionEye) - inst.Radius > ProbeRange + SelectionSnap)
             {
                 _farObjects.Add(inst);
@@ -914,13 +932,65 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// The foliage's cached block (rebuilt when stale), moved to this frame's origin, its records with this frame's texture indices (a texture
-    /// can be unloaded or move in the table between rebuilds). The block's structures stay while it holds them, including frames
-    /// <see cref="SkipWorld"/> leaves the world foliage out. With <see cref="Casters"/> it leaves room for the grass and the characters.
+    /// Background foliage gather task and reusable worker scratch.
     /// </summary>
-    void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
+    Task<FoliageGather>? _foliageJob;
+
+    /// <summary>
+    /// See <see cref="_foliageJob"/>.
+    /// </summary>
+    readonly List<FoliageRayScene.GatherGroup> _foliageGatherGroups = [];
+
+    /// <summary>
+    /// See <see cref="_foliageJob"/>.
+    /// </summary>
+    readonly FoliageRayScene.GatherScratch _foliageGatherScratch = new();
+
+    /// <summary>
+    /// Completed background foliage gather result installed into <see cref="_foliageBlock"/> on the render thread.
+    /// </summary>
+    sealed record FoliageGather(
+        string Reason,
+        Vector3 Anchor,
+        float GatherRange,
+        bool Casters,
+        float CasterAngle,
+        ulong AppearStamp,
+        int Room,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> Big,
+        List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> Small);
+
+    /// <summary>
+    /// The foliage's cached block (rebuilt asynchronously on a worker when stale), moved to this frame's origin, its records with this frame's
+    /// texture indices (a texture can be unloaded or move in the table between rebuilds). The block's structures stay while it holds them,
+    /// including frames <see cref="SkipWorld"/> leaves the world foliage out. With <see cref="Casters"/> it leaves room for the grass and the
+    /// characters.
+    /// </summary>
+    void AddFoliageBlock(Vector3 eye, Vector3? focus, FoliageRenderer foliage, bool lazy, bool commit)
     {
-        if (FoliageStaleReason(eye, foliage, lazy, commit) is { } stale) RebuildFoliage(eye, foliage, stale);
+        if (_foliageJob is { IsCompleted: true })
+        {
+            InstallFoliage(foliage, _foliageJob.Result);
+            _foliageJob = null;
+        }
+
+        var anchor = FoliageAnchor(eye, focus, out float anchorGap);
+        if (_foliageJob is null && FoliageStaleReason(anchor, foliage, lazy, commit) is { } stale)
+        {
+            StartFoliageGather(anchor, anchorGap, foliage, stale);
+            if (_foliageFrame < 0)
+            {
+                _foliageJob!.Wait();
+                InstallFoliage(foliage, _foliageJob.Result);
+                _foliageJob = null;
+            }
+        }
+
+        if (HasDisposedFoliage())
+        {
+            SunChanges.ClearFoliage();
+            return;
+        }
         foreach (var entry in _foliageEntries) entry.LastUsed = _frame;
         int firstRecord = _records.Count;
         int recCount = _foliageRecords.Count;
@@ -1218,7 +1288,8 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         _grass ??= new TracedGrass(_ctx, _scratch);
-        _grass.Update(Open, foliage, eye, _frame, InteriorCuts, GrassReach);
+        int grassBudget = _frame <= 2 ? TracedGrass.MaxBuilds : Math.Max(4, TracedGrass.MaxBuilds - BuiltThisFrame * 3 - _terrainBuiltThisFrame * 4);
+        _grass.Update(Open, foliage, eye, _frame, InteriorCuts, GrassReach, grassBudget);
         _grass.Emit(_instances, _records, Origin, MaxInstances, MaxRecords);
     }
 
@@ -1489,11 +1560,17 @@ internal sealed unsafe class GiScene : IDisposable
     };
 
     /// <summary>
+    /// Effective per-frame object/foliage BLAS build cap after the opening frames, preventing large town-entry mesh spikes.
+    /// </summary>
+    int MeshBuildBudget => _frame <= 2 ? MaxBuildsPerFrame : Math.Min(MaxBuildsPerFrame, 8);
+
+    /// <summary>
     /// The mesh's structure, built now when there is budget left this frame (null: not yet, or nothing to trace).
     /// </summary>
     MeshEntry? EntryFor(GpuObjectMesh gpu)
     {
-        if (BuiltThisFrame >= MaxBuildsPerFrame && !_meshes.ContainsKey(gpu)) return null;
+        int meshBudget = MeshBuildBudget;
+        if (BuiltThisFrame >= meshBudget && !_meshes.ContainsKey(gpu)) return null;
 
         // The finest level the mesh holds: its own parts at that level, or the manual mesh standing in for it.
         int level = Math.Clamp(gpu.MinLevel, 0, Math.Max(gpu.LevelCount - 1, 0));
@@ -1503,7 +1580,7 @@ internal sealed unsafe class GiScene : IDisposable
         {
             if (BuiltFrom(entry, source)) return entry;
             Drop(gpu, entry);
-            if (BuiltThisFrame >= MaxBuildsPerFrame) return null;
+            if (BuiltThisFrame >= meshBudget) return null;
         }
         var sources = source.Parts.Select(p => (object)p.Vertices).Prepend(source).ToArray();
         var geometries = new List<TriangleGeometry>();
@@ -1531,7 +1608,7 @@ internal sealed unsafe class GiScene : IDisposable
     MeshEntry? FoliageEntryFor(FoliageRayMesh mesh)
     {
         if (_meshes.TryGetValue(mesh.Key, out var entry)) return entry;
-        if (BuiltThisFrame >= MaxBuildsPerFrame) return null;
+        if (BuiltThisFrame >= MeshBuildBudget) return null;
         var geometries = new List<TriangleGeometry>();
         var recs = new List<GeometryRecord>();
         var partOf = new List<int>();
@@ -1846,18 +1923,42 @@ internal sealed unsafe class GiScene : IDisposable
     bool _foliageCasters;
 
     /// <summary>
-    /// How far the eye may move from where the foliage block was gathered for <paramref name="gatherRange"/> before it is gathered again.
+    /// Anchors the foliage gather centre to <paramref name="focus"/> clamped within <see cref="Data.World.KenshiCamera.MaxDistance"/> of
+    /// <paramref name="eye"/>, so camera orbits around a fixed pivot do not trigger foliage rebuilds.
     /// </summary>
-    static float FoliageMoveLimitFor(float gatherRange) => MathF.Min(1024f, MathF.Max(512f, gatherRange * 0.10f));
+    static Vector3 FoliageAnchor(Vector3 eye, Vector3? focus, out float gap)
+    {
+        if (focus is not { } target)
+        {
+            gap = 0f;
+            return eye;
+        }
+
+        float dist = Vector3.Distance(eye, target);
+        if (dist > Data.World.KenshiCamera.MaxDistance)
+        {
+            gap = Data.World.KenshiCamera.MaxDistance;
+            return eye + (target - eye) * (Data.World.KenshiCamera.MaxDistance / dist);
+        }
+
+        gap = dist;
+        return target;
+    }
 
     /// <summary>
-    /// How far the eye can be from where the block was gathered for <paramref name="gatherRange"/>: the move limit, and with <see cref="LazyScene"/>
-    /// the diagonal of the cell it may cross without a commit. Small foliage is gathered as it would be seen from anywhere that close
-    /// (<see cref="FoliageRayScene.Instances"/>), else a rock that came within its size on screen after the gathering cast nothing until the next one.
+    /// How far the anchor may move from where the foliage block was gathered for <paramref name="gatherRange"/> before it is gathered again.
     /// </summary>
-    float SmallFoliageSlackFor(float gatherRange)
+    static float FoliageMoveLimitFor(float gatherRange) => MathF.Min(2048f, MathF.Max(512f, gatherRange * 0.12f));
+
+    /// <summary>
+    /// How far the eye can be from where the block was gathered for <paramref name="gatherRange"/>: the move limit, the anchor-to-eye gap, and
+    /// with <see cref="LazyScene"/> the diagonal of the cell it may cross without a commit. Small foliage is gathered as it would be seen from
+    /// anywhere that close (<see cref="FoliageRayScene.Instances"/>), else a rock that came within its size on screen after the gathering cast
+    /// nothing until the next one.
+    /// </summary>
+    float SmallFoliageSlackFor(float gatherRange, float anchorGap)
     {
-        float limit = FoliageMoveLimitFor(gatherRange);
+        float limit = FoliageMoveLimitFor(gatherRange) + anchorGap;
         return ReuseTop && LazyScene ? limit + EpochSize * 1.7321f : limit;
     }
 
@@ -1893,7 +1994,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// range or the caster angle changed significantly, on a commit (else when the eye moved past the hysteresis threshold), when a mesh in the block
     /// was unloaded or its structure is gone, when new plants or levels came in within the block's range, or soon after a block that lacked meshes.
     /// </summary>
-    string? FoliageStaleReason(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
+    string? FoliageStaleReason(Vector3 anchor, FoliageRenderer foliage, bool lazy, bool commit)
     {
         if (_foliageFrame < 0) return "first";
         if (_foliageCasters != Casters) return "casters";
@@ -1902,7 +2003,7 @@ internal sealed unsafe class GiScene : IDisposable
         if (MathF.Abs(gatherRange - _foliageRange) > MathF.Max(1000f, 0.10f * _foliageRange)) return "range";
         if (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle) return "angle";
         float moveLimit = FoliageMoveLimitFor(_foliageRange);
-        if ((!lazy || commit) && Vector3.DistanceSquared(eye, _foliageEye) > moveLimit * moveLimit)
+        if ((!lazy || commit) && Vector3.DistanceSquared(anchor, _foliageEye) > moveLimit * moveLimit)
             return "moved";
         if (HasDisposedFoliage()) return "disposed";
         if (HasMissingFoliageStructures()) return "missing";
@@ -1911,13 +2012,45 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
-    /// Trees, bushes and rocks big enough to matter for the probes (FoliageRenderer.RayInstances), nearest first while the budget lasts;
-    /// <paramref name="reason"/> is why (the GI diagnostics').
+    /// Snapshots ready foliage groups on the render thread and starts scanning/selecting candidates on a background worker.
     /// </summary>
-    void RebuildFoliage(Vector3 eye, FoliageRenderer foliage, string reason)
+    void StartFoliageGather(Vector3 anchor, float anchorGap, FoliageRenderer foliage, string reason)
     {
         long gather = GiDiagnostics.Now();
         GiDiagnostics.Note(GiDiagText.FoliageStale, reason);
+        float gatherRange = FoliageGatherRange(Casters, Range, foliage);
+        bool casters = Casters;
+        float angle = CasterAngle;
+        int room = MaxInstances - 2048 - (casters ? SmallFoliageInstances : 0) - DynamicReserve;
+        bool sortTop = !_foliageComplete;
+        int extra = sortTop ? 2048 : 0;
+        ulong stamp = foliage.RayStamp(anchor, gatherRange);
+        float smallSlack = SmallFoliageSlackFor(gatherRange, anchorGap);
+
+        var lod = foliage.PrepareRayGather(anchor, gatherRange, FoliageMinSize, casters ? TracedFoliageMinSize : float.PositiveInfinity,
+            casters ? angle : 0f, _foliageGatherGroups, smallSlack);
+        _rayFoliage.Clear();
+        _raySmallFoliage.Clear();
+        var bigInto = _rayFoliage;
+        var smallInto = _raySmallFoliage;
+        var groups = _foliageGatherGroups;
+        var scratch = _foliageGatherScratch;
+
+        _foliageJob = Task.Run(() =>
+        {
+            FoliageRayScene.RunGatherPair(groups, scratch, anchor, FoliageMinSize, casters ? TracedFoliageMinSize : float.PositiveInfinity,
+                casters ? angle : 0f, smallSlack, lod, bigInto, room + extra, smallInto, casters ? SmallFoliageInstances + extra : 0, sortTop);
+            return new FoliageGather(reason, anchor, gatherRange, casters, angle, stamp, room, bigInto, smallInto);
+        });
+        GiDiagnostics.Lap(ref gather, GiDiag.CpuFoliageGather);
+    }
+
+    /// <summary>
+    /// Installs a completed <see cref="FoliageGather"/> into <see cref="_foliageBlock"/> on the render thread.
+    /// </summary>
+    void InstallFoliage(FoliageRenderer foliage, FoliageGather done)
+    {
+        long gather = GiDiagnostics.Now();
         _foliageVersion++;
         _foliageRecordsSynced = false;
         _foliageBlockCompactSeen = _foliageCompactionVersion;
@@ -1931,40 +2064,37 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageEntries.Clear();
         _foliageMeshes.Clear();
         _foliageRebuildEntries.Clear();
-        _rayFoliage.Clear();
 
-        // Room for the terrain and the objects; once all foliage BLASes are built, linear selection picks the exact nearest set without O(N log N) sort.
-        float gatherRange = FoliageGatherRange(Casters, Range, foliage);
-        int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances : 0) - DynamicReserve;
-        bool sortTop = !_foliageComplete;
-        int extra = sortTop ? 2048 : 0;
-        (_foliageNewest, _foliageAppearStamp) = (0, foliage.RayStamp(eye, gatherRange));
-        _raySmallFoliage.Clear();
-        if (Casters)
-        {
-            _foliageAngle = CasterAngle;
-            foliage.RayInstancesPair(eye, gatherRange, FoliageMinSize, TracedFoliageMinSize, _foliageAngle,
-                _rayFoliage, room + extra, _raySmallFoliage, SmallFoliageInstances + extra, SmallFoliageSlackFor(gatherRange), sortTop);
-        }
-        else foliage.RayInstances(eye, gatherRange, FoliageMinSize, _rayFoliage, limit: room + extra, sortTop: sortTop);
+        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageComplete, _foliageCasters, _foliageRange, _foliageAngle, _foliageNewest, _foliageAppearStamp) =
+            (Origin, done.Anchor, _frame, true, done.Casters, done.GatherRange, done.CasterAngle, 0, done.AppearStamp);
 
-        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageComplete, _foliageCasters, _foliageRange) =
-            (Origin, eye, _frame, true, Casters, gatherRange);
-
-        var bigSpan = CollectionsMarshal.AsSpan(_rayFoliage);
+        var bigSpan = CollectionsMarshal.AsSpan(done.Big);
         for (int i = 0; i < bigSpan.Length; i++)
         {
-            if (_foliageBlock.Count >= room) break;
+            if (_foliageBlock.Count >= done.Room) break;
             ref readonly var item = ref bigSpan[i];
+            if (!item.Mesh.IsAlive) continue;
             AddFoliage(foliage, item.Mesh, in item.Transform, item.Sphere, TracedSunShaders.Foliage, item.Appeared);
         }
 
-        if (Casters) AddSmallFoliage(foliage, room + SmallFoliageInstances);
+        if (done.Casters)
+        {
+            var smallSpan = CollectionsMarshal.AsSpan(done.Small);
+            int smallRoom = done.Room + SmallFoliageInstances;
+            for (int i = 0; i < smallSpan.Length; i++)
+            {
+                if (_foliageBlock.Count >= smallRoom || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
+                ref readonly var item = ref smallSpan[i];
+                if (!item.Mesh.IsAlive) continue;
+                AddFoliage(foliage, item.Mesh, in item.Transform, item.Sphere, TracedSunShaders.SmallFoliage, item.Appeared);
+            }
+        }
+
         FoliageInstances = _foliageBlock.Count;
         _foliageTexHash = HashFoliageTextures();
         _foliageRecordsSynced = true;
-        GiDiagnostics.Add(GiDiag.FoliageCandidates, _rayFoliage.Count);
-        GiDiagnostics.Add(GiDiag.FoliageSmallCandidates, _raySmallFoliage.Count);
+        GiDiagnostics.Add(GiDiag.FoliageCandidates, done.Big.Count);
+        GiDiagnostics.Add(GiDiag.FoliageSmallCandidates, done.Small.Count);
         GiDiagnostics.Lap(ref gather, GiDiag.CpuFoliageGather);
     }
 
@@ -1986,16 +2116,6 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// The foliage the probes leave out, for the sun alone: a bush casts a shadow as a tree does.
     /// </summary>
-    void AddSmallFoliage(FoliageRenderer foliage, int room)
-    {
-        var smallSpan = CollectionsMarshal.AsSpan(_raySmallFoliage);
-        for (int i = 0; i < smallSpan.Length; i++)
-        {
-            if (_foliageBlock.Count >= room || _foliageRecords.Count >= MaxRecords - RecordsKept) break;
-            ref readonly var item = ref smallSpan[i];
-            AddFoliage(foliage, item.Mesh, in item.Transform, item.Sphere, TracedSunShaders.SmallFoliage, item.Appeared);
-        }
-    }
 
     /// <summary>
     /// A foliage instance into the block, unless its structure is not built yet (the block is then incomplete).
@@ -2147,6 +2267,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _foliageJob?.Wait();
         _compaction.Dispose();
         _scratch.Dispose();
         foreach (var t in _terrain) t.Dispose();

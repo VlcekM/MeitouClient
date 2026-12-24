@@ -1216,7 +1216,15 @@ public sealed unsafe class WorldTextureCache : IDisposable
                 if (CanUploadCompressed(dds))
                 {
                     // Only the level the swizzle test looks at is decoded on the CPU.
-                    int level = Math.Max(Array.FindIndex(dds.Surfaces.ToArray(), s => s.Width <= 256 && s.Height <= 256), 0);
+                    int level = 0;
+                    for (int s = 0; s < dds.Surfaces.Count; s++)
+                    {
+                        if (dds.Surfaces[s].Width <= 256 && dds.Surfaces[s].Height <= 256)
+                        {
+                            level = s;
+                            break;
+                        }
+                    }
                     var compressed = new TextureData(new LoadedTexture([DdsDecoder.Decode(dds, 0, level)], null), dds, dropped, whole.Width,
                         whole.Height, droppable);
                     handedOver = true;

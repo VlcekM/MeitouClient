@@ -273,26 +273,88 @@ public static class OgreMeshWeld
         void GroupVertices()
         {
             // The key: every buffer's bytes with the tangent frame's zeroed, the handedness, the bone assignments and the pose offsets.
-            var groups = new Dictionary<byte[], int>(_n, ByteKey.Instance);
-            var lookup = groups.GetAlternateLookup<ReadOnlySpan<byte>>();
-            _remap = new uint[_n];
-            _first = new List<int>(_n);
-            _key = new byte[256];
-            _length = 0;
-            Span<byte> scratch = stackalloc byte[4];
-            Column? normals = Column.Of(_data, _normal);
-            _tangents0 = Column.Of(_data, _tangent);
-            _binormals0 = Column.Of(_data, _binormal);
-            for (int v = 0; v < _n; v++)
+            // Stored in one rented byte arena + flat int[] chain table so welding allocates zero per-vertex byte[] keys.
+            int bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(_n * 2, 16));
+            int bucketMask = bucketCount - 1;
+            var pool = System.Buffers.ArrayPool<byte>.Shared;
+            var intPool = System.Buffers.ArrayPool<int>.Shared;
+            int[] buckets = intPool.Rent(bucketCount);
+            Array.Fill(buckets, -1, 0, bucketCount);
+            int[] next = intPool.Rent(_n);
+            int[] keyOffsets = intPool.Rent(_n);
+            int[] keyLengths = intPool.Rent(_n);
+            int[] keyHashes = intPool.Rent(_n);
+            byte[] arena = pool.Rent(Math.Max(_n * 64, 4096));
+            int arenaPos = 0;
+
+            try
             {
-                var k = Key(v, normals, scratch);
-                if (!lookup.TryGetValue(k, out int g))
+                _remap = new uint[_n];
+                _first = new List<int>(_n);
+                _key = new byte[256];
+                _length = 0;
+                Span<byte> scratch = stackalloc byte[4];
+                Column? normals = Column.Of(_data, _normal);
+                _tangents0 = Column.Of(_data, _tangent);
+                _binormals0 = Column.Of(_data, _binormal);
+                for (int v = 0; v < _n; v++)
                 {
-                    lookup[k] = g = _first.Count;
-                    _first.Add(v);
+                    var k = Key(v, normals, scratch);
+                    int hash = HashKey(k);
+                    int b = hash & bucketMask;
+                    int found = -1;
+                    for (int g = buckets[b]; g >= 0; g = next[g])
+                    {
+                        if (keyHashes[g] == hash && keyLengths[g] == k.Length && arena.AsSpan(keyOffsets[g], k.Length).SequenceEqual(k))
+                        {
+                            found = g;
+                            break;
+                        }
+                    }
+
+                    if (found < 0)
+                    {
+                        found = _first.Count;
+                        _first.Add(v);
+                        if (arenaPos + k.Length > arena.Length)
+                        {
+                            byte[] grown = pool.Rent(Math.Max(arena.Length * 2, arenaPos + k.Length));
+                            arena.AsSpan(0, arenaPos).CopyTo(grown);
+                            pool.Return(arena);
+                            arena = grown;
+                        }
+                        k.CopyTo(arena.AsSpan(arenaPos));
+                        keyOffsets[found] = arenaPos;
+                        keyLengths[found] = k.Length;
+                        keyHashes[found] = hash;
+                        arenaPos += k.Length;
+                        next[found] = buckets[b];
+                        buckets[b] = found;
+                    }
+                    _remap[v] = (uint)found;
                 }
-                _remap[v] = (uint)g;
             }
+            finally
+            {
+                pool.Return(arena);
+                intPool.Return(buckets);
+                intPool.Return(next);
+                intPool.Return(keyOffsets);
+                intPool.Return(keyLengths);
+                intPool.Return(keyHashes);
+            }
+        }
+
+        /// <summary>
+        /// The hash of a vertex key span, mixed eight bytes at a time.
+        /// </summary>
+        static int HashKey(ReadOnlySpan<byte> k)
+        {
+            ulong h = 14695981039346656037UL ^ (ulong)k.Length;
+            var words = MemoryMarshal.Cast<byte, ulong>(k);
+            foreach (var w in words) h = BitOperations.RotateLeft(h ^ w, 29) * 0x9E3779B97F4A7C15UL;
+            for (int i = words.Length * 8; i < k.Length; i++) h = (h ^ k[i]) * 0x100000001B3UL;
+            return (int)(h ^ (h >> 32));
         }
 
         /// <summary>
@@ -427,45 +489,5 @@ public static class OgreMeshWeld
         /// Whether vertex <paramref name="v"/> is its group's first (the one kept).
         /// </summary>
         bool Kept(uint v) => v < _n && _first[(int)_remap[v]] == v;
-    }
-
-    /// <summary>
-    /// Compares and hashes vertex keys by their bytes, with a lookup by span so a key is copied only when it is new.
-    /// </summary>
-    sealed class ByteKey : IEqualityComparer<byte[]>, IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>
-    {
-        /// <summary>
-        /// The one comparer.
-        /// </summary>
-        public static readonly ByteKey Instance = new();
-        /// <summary>
-        /// Whether two keys hold the same bytes.
-        /// </summary>
-        public bool Equals(byte[]? a, byte[]? b) => a.AsSpan().SequenceEqual(b);
-        /// <summary>
-        /// The hash of a key's bytes (as for its span).
-        /// </summary>
-        public int GetHashCode(byte[] k) => GetHashCode(k.AsSpan());
-        /// <summary>
-        /// Whether a span holds the same bytes as a key.
-        /// </summary>
-        public bool Equals(ReadOnlySpan<byte> a, byte[] b) => a.SequenceEqual(b);
-        /// <summary>
-        /// The hash of a span's bytes, mixed eight bytes at a time; the same for a key and its span.
-        /// </summary>
-        public int GetHashCode(ReadOnlySpan<byte> k)
-        {
-            // Eight bytes at a time (a vertex key is some 50 to 100 bytes, hashed once per vertex).
-            ulong h = 14695981039346656037UL ^ (ulong)k.Length;
-            var words = MemoryMarshal.Cast<byte, ulong>(k);
-            foreach (var w in words) h = (BitOperations.RotateLeft(h ^ w, 29) * 0x9E3779B97F4A7C15UL);
-            for (int i = words.Length * 8; i < k.Length; i++) h = (h ^ k[i]) * 0x100000001B3UL;
-            return (int)(h ^ (h >> 32));
-        }
-
-        /// <summary>
-        /// Copies a new key out of its span.
-        /// </summary>
-        public byte[] Create(ReadOnlySpan<byte> k) => k.ToArray();
     }
 }

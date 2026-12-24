@@ -2431,6 +2431,17 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     }
 
     /// <summary>
+    /// Compiles and caches the fullscreen pipeline for <paramref name="p"/> on <paramref name="format"/> ahead of first use.
+    /// </summary>
+    internal void WarmPass(LegacyProgram p, InternalFormat format, DrawState state)
+    {
+        if (_pipelines.ContainsKey((p, format, InternalFormat.None, InternalFormat.None, state))) return;
+
+        _pipelines[(p, format, InternalFormat.None, InternalFormat.None, state)] = Gpu.Pipelines.Get(
+            state.Pipeline(p.Program, p.VertexLayout([]), PrimitiveType.Triangles, new AttachmentFormats(format, InternalFormat.None), p.Name));
+    }
+
+    /// <summary>
     /// A texture with the GL sampler state and the current LOD bias.
     /// </summary>
     SampledTexture Sampled(GpuTexture t, TextureMinFilter min, TextureMagFilter mag, TextureWrapMode wrap, float anisotropy) =>

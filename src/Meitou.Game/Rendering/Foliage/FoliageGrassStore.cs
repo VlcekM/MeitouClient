@@ -277,6 +277,7 @@ sealed class FoliageGrassStore
             MeshMotionGpu = ArenaMesh(MotionGpuProgram);
         }
         Full = false;
+        StoreVersion++;
         Version++;
         _gpu.DeferDelete(old.Dispose);
     }
@@ -316,6 +317,11 @@ sealed class FoliageGrassStore
     /// Zone numbers given back.
     /// </summary>
     readonly Stack<int> _freeGrassZones = [];
+
+    /// <summary>
+    /// Bumped only when the backing <see cref="Store"/> is replaced (<see cref="Replace"/>).
+    /// </summary>
+    public int StoreVersion { get; private set; }
 
     /// <summary>
     /// Bumped by every change the page walk (<see cref="FoliageRenderer.UpdateGrass"/>) reads besides the eye and the kept points: a zone laid out
@@ -397,6 +403,7 @@ sealed class FoliageGrassStore
         if (Disposing) return;
         foreach (var b in buffers)
         {
+            b.Dropped = true;
             if (b.Store?.Current != Store) continue;
             if (b.Slot >= 0) Store.FreeSlot(b.Slot);
             if (!b.Range.IsEmpty) Store.FreeBlades(b.Range);
@@ -482,6 +489,7 @@ sealed class FoliageGrassStore
                     Count = (uint)b.Count, Zone = zone, Local = (uint)i, Tie = serial << 8 | (uint)i, Born = born }, b.Prefixes);
             }
             page.Buffers = buffers;
+            state.GrassVersion++;
             Version++;
         });
         return true;

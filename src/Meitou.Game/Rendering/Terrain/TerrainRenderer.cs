@@ -445,6 +445,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
     {
         _wetWorldEnabled = wetWorld || wanted;
         _puddlesWanted = wanted;
+        if (wetWorld && !wanted) _puddleHollow.Warm();
         var cells = new Vector4(_coarseSize - 1f, _coarseSize - 1f, _fine.Columns - 1f, _fine.Rows - 1f);
         var heights = new PuddleHollow.Heights(_coarseTexture, _fineTexture, CoarseRect, FineRect, cells, _fineBand, _fine, _heightsVersion);
         _puddleHollow.Update(eye, wanted, heights);
@@ -1382,6 +1383,9 @@ public sealed unsafe class TerrainRenderer : IDisposable
             RecordPatches((resolve ? p.PatchPrepassResolveTess : p.PatchPrepassTess)!, "terrain relief prepass", mode, _reliefCount, _reliefDraws);
         if (_cutCount > 0)
             RecordPatches(resolve ? p.PatchPrepassResolveCut : p.PatchPrepassCut, "terrain prepass interior cut", mode, _cutCount, _cutDraws);
+        else
+            ResolvePatches(resolve ? p.PatchPrepassResolveCut : p.PatchPrepassCut, PatchState(_gpu.CurrentState(), mode), _gpu.CurrentTargets(),
+                "terrain prepass interior cut");
         if (_cutReliefCount > 0)
         {
             var cutRelief = (resolve ? p.PatchPrepassResolveCutTess : p.PatchPrepassCutTess)!;

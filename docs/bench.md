@@ -313,6 +313,7 @@ is the launcher's benchmark: the play bench machinery with a fixed workload, com
     speed-x5 (the fight goes on at x2 and x5). Groups: camera (idle, orbit, zoom, pan), simulation (paths to speed-x5).
     **Observed** (2026-11-29, Linux Debug build, `--headless`, Low, one run): exit 0, 114 s measured, the spawned fight engaged.
   - [`hub-spin`](#hub-spin) compares a fixed view with fast rotation at maximum zoom out in The Hub. Groups `idle` and `spin`.
+  - `hub-to-bad-teeth`: a new game at the default start and seed 0; settles over The Hub then pans at Shift-pan speed (`3333.33` units/s) with maximum boom (`2000`), pitch `30°`, and full simulation speed (`x5`) towards Bad Teeth. Group `travel`.
   - Every scenario has `all` (every segment but settle); settle is never counted.
   - **Observed** (2026-11-23, RTX 4070, Linux, `--headless`, Medium and High): `bases` with all 62 player characters' flights measured
     about 1005 s (flights 744 s), hence the cap; `shark-flyby` measures 75 s, 108 s with loading, 198 s on a cold navmesh cache

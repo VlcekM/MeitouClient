@@ -181,9 +181,15 @@ static class BenchmarkSpec
         WithAll(HubSpin.Timeline, [(HubSpin.Idle, [HubSpin.Idle]), (HubSpin.Spin, [HubSpin.Spin])]));
 
     /// <summary>
+    /// A new game's Shift-pan camera flight from The Hub to Bad Teeth at maximum zoom out and full simulation speed.
+    /// </summary>
+    static readonly BenchmarkScenario HubToBadTeethScenario = new(HubToBadTeeth.Id, HubToBadTeeth.Start, null, null, HubToBadTeeth.Timeline,
+        WithAll(HubToBadTeeth.Timeline, [(HubToBadTeeth.Travel, [HubToBadTeeth.Travel])]));
+
+    /// <summary>
     /// The scenarios, the default first.
     /// </summary>
-    public static IReadOnlyList<BenchmarkScenario> Scenarios { get; } = [Bases, SharkFlybyScenario, StressBase, HubSpinScenario];
+    public static IReadOnlyList<BenchmarkScenario> Scenarios { get; } = [Bases, SharkFlybyScenario, StressBase, HubSpinScenario, HubToBadTeethScenario];
 
     /// <summary>
     /// The scenario <paramref name="id"/>; null for an unknown one.
