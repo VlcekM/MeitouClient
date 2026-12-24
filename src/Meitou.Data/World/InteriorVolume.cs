@@ -899,37 +899,52 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
-    /// Bounded shared pool of triangle corner scratch lists reused by <see cref="AddMesh"/> and <see cref="AddVisualTriangles"/>.
+    /// Reusable corner staging lists for <see cref="AddMesh"/> and <see cref="AddVisualTriangles"/>.
     /// </summary>
-    static readonly (List<Vector3> Kept, List<Vector3> Under)?[] FloorScratchPool =
-        new (List<Vector3> Kept, List<Vector3> Under)?[Math.Max(Environment.ProcessorCount * 2, 16)];
-
-    /// <summary>
-    /// Rents a reusable corner scratch pair from <see cref="FloorScratchPool"/>.
-    /// </summary>
-    static (List<Vector3> Kept, List<Vector3> Under) RentFloorScratch()
+    sealed class FloorScratch
     {
-        var slots = FloorScratchPool;
-        int start = Environment.CurrentManagedThreadId % slots.Length;
-        for (int i = 0; i < slots.Length; i++)
-        {
-            int idx = (start + i) % slots.Length;
-            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } pair) return pair;
-        }
-        return ([], []);
+        /// <summary>
+        /// Retained walkable triangle corners.
+        /// </summary>
+        public readonly List<Vector3> Kept = [];
+
+        /// <summary>
+        /// Flat underside triangle corners.
+        /// </summary>
+        public readonly List<Vector3> Under = [];
     }
 
     /// <summary>
-    /// Returns a corner scratch pair to <see cref="FloorScratchPool"/> if a free slot is available.
+    /// Bounded shared pool of <see cref="FloorScratch"/> instances reused by <see cref="AddMesh"/> and <see cref="AddVisualTriangles"/>.
     /// </summary>
-    static void ReturnFloorScratch((List<Vector3> Kept, List<Vector3> Under) pair)
+    static readonly FloorScratch?[] FloorScratchPool = new FloorScratch?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable <see cref="FloorScratch"/> instance from <see cref="FloorScratchPool"/>.
+    /// </summary>
+    static FloorScratch RentFloorScratch()
     {
         var slots = FloorScratchPool;
         int start = Environment.CurrentManagedThreadId % slots.Length;
         for (int i = 0; i < slots.Length; i++)
         {
             int idx = (start + i) % slots.Length;
-            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], pair, null) is null) return;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } scratch) return scratch;
+        }
+        return new FloorScratch();
+    }
+
+    /// <summary>
+    /// Returns <paramref name="scratch"/> to <see cref="FloorScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnFloorScratch(FloorScratch scratch)
+    {
+        var slots = FloorScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], scratch, null) is null) return;
         }
     }
 
