@@ -1452,6 +1452,7 @@ sealed partial class PlayerInterface
             float nextY = FaithfulBannerStartY(controls);
             if (hud)
             {
+                ChristmasNotice?.AddBanner(this, controls, ref nextY);
                 Exchange.AddBanner(controls, ref nextY);
                 TownShops.AddBanner(controls, ref nextY);
                 CarryOffers.AddBanner(controls, ref nextY);
@@ -1661,6 +1662,7 @@ sealed partial class PlayerInterface
 
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
+        if (!NativeMeitouHud && ChristmasNotice?.TryClick(this, c) == true) return;
         if (!NativeMeitouHud && (Exchange.TryClickBanner(c) || TownShops.TryClickBanner(c))) return;
         if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))

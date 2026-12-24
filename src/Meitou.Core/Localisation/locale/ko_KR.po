@@ -12034,3 +12034,12 @@ msgstr "승객 태우기"
 
 msgid "Unload passenger"
 msgstr "승객 내리기"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "설정 > 추가 기능에서 크리스마스 효과를 끌 수 있습니다."
+
+msgid "Enable snow + overcast"
+msgstr "눈과 흐린 하늘 켜기"
+
+msgid "Disable all"
+msgstr "모두 끄기"

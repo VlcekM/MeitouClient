@@ -278,6 +278,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// Player-to-player pick-up offer formatting, commands and Faithful HUD banner.
     /// </summary>
     internal CarryOfferBanner CarryOffers => field ??= new(this);
+
+    /// <summary>
+    /// Local Christmas preferences shared by the two HUD styles.
+    /// </summary>
+    internal ChristmasNotice? ChristmasNotice { get; set; }
     /// <summary>
     /// The shop sign picker of a shop counter's panel.
     /// </summary>
