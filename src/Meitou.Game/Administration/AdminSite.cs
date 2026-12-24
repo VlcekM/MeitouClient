@@ -51,7 +51,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         var map = new AdminMap(host.Assets.Find("GUI_Map.dds"));
         var property = new AdminProperty(() => RconCommands.Scope(host));
         var history = new CharacterHistory(host.ActionLogs.Log);
-        var load = new ServerLoad(hub.Stats, (options.ServerSettings() ?? new Meitou.Simulation.ServerScaling()).SendRate);
+        var load = new ServerLoad(host, hub.Stats, (options.ServerSettings() ?? new Meitou.Simulation.ServerScaling()).SendRate);
         var live = new ServerLive(host, hub.Stats);
         var site = new AdminSite(web, hub, map, property, history, load, live);
         var login = new OperatorLogin(password);
@@ -183,17 +183,13 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
     internal void Audit(Meitou.Simulation.World world, string line) => history.Admin(world, line);
 
     /// <summary>
-    /// Keeps the load charts' history (<see cref="ServerLoad.Measure"/>); <paramref name="tickMs"/> is the world's average tick time.
-    /// </summary>
-    internal void Measure(double tickMs) => load.Measure(tickMs);
-
-    /// <summary>
     /// Samples what the page shows of the world, then runs a bounded batch of the same commands as the TCP listener.
     /// </summary>
     internal void Poll(RconCommands commands)
     {
         map.Update(hub);
         property.Update();
+        load.Measure();
         live.Update();
 
         for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)

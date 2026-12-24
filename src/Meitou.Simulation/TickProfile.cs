@@ -47,6 +47,11 @@ public sealed class TickProfile
     /// </summary>
     public int Ticks { get; private set; }
     /// <summary>
+    /// Game seconds advanced by these ticks, including any cadence changes within the window.
+    /// </summary>
+    internal double GameSeconds { get; private set; }
+
+    /// <summary>
     /// Ms per phase (<see cref="PhaseNames"/>) since the last <see cref="Clear"/>.
     /// </summary>
     public double[] PhaseMs { get; } = new double[PhaseNames.Length];
@@ -75,6 +80,7 @@ public sealed class TickProfile
     public void Clear()
     {
         Ticks = 0;
+        GameSeconds = 0;
         Array.Clear(PhaseMs);
         Array.Clear(SystemMs);
         Array.Clear(PhaseSystemMs);
@@ -84,12 +90,13 @@ public sealed class TickProfile
     /// <summary>
     /// Starts a tick's measuring for <paramref name="systems"/> systems.
     /// </summary>
-    internal void Begin(int systems)
+    internal void Begin(int systems, double tickSeconds)
     {
         if (SystemMs.Length != systems)
             (SystemMs, PhaseSystemMs) = (new double[systems], new double[systems * PhaseNames.Length]);
 
         Ticks++;
+        GameSeconds += tickSeconds;
         _last = _partLast = Stopwatch.GetTimestamp();
     }
 

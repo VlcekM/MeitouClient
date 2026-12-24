@@ -1913,7 +1913,7 @@ public sealed partial class World : IDisposable
     {
         var table = Characters;
         var prof = Profile.Enabled ? Profile : null;
-        prof?.Begin(_systems.Count);
+        prof?.Begin(_systems.Count, TickSeconds);
 
         ApplyHeldCommands();
         try

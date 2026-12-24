@@ -38,10 +38,10 @@ sealed class ServerLive(GameHost host, HubStats stats)
     sealed record Breakdown(int Ticks, double Ms, TickShare[] Phases, TickShare[] Systems);
 
     /// <summary>
-    /// The tick: its running average in ms, the ticks a second over the last seconds (null before two readings), the clock's speed and whether
-    /// it is paused, the worker threads (null with no world) and the last log window's profile (null when no tick ran in it).
+    /// Current clock and workload settings alongside the last completed interval's measurements.
     /// </summary>
-    sealed record Tick(double Ms, double? PerSecond, double Speed, bool Paused, int? Threads, Breakdown? Window);
+    sealed record Tick(double? Ms, double? PerSecond, double Speed, bool Paused, int? Threads, Breakdown? Window,
+        long? At, bool Slowshift, bool ReducedBackground, double TargetRate, double? BudgetMs, double? EffectiveSpeed);
 
     /// <summary>
     /// The hub: the clients connected, the bytes a second the sockets took (all clients, their average and the busiest one's), the running
@@ -68,13 +68,13 @@ sealed class ServerLive(GameHost host, HubStats stats)
     /// The counters a rate is taken between: when they were read (<see cref="Stopwatch.GetTimestamp"/>), the ticks the clock ran, the
     /// process's CPU time, the bytes allocated and the time the GC paused the process.
     /// </summary>
-    readonly record struct Reading(long At, long Ticks, TimeSpan Cpu, long Allocated, TimeSpan Paused);
+    readonly record struct Reading(long At, TimeSpan Cpu, long Allocated, TimeSpan Paused);
 
     /// <summary>
     /// What changed a second between two readings: the ticks, the CPU seconds (the cores busy), the bytes allocated and the seconds the GC
     /// paused the process (its share of the time).
     /// </summary>
-    readonly record struct Rates(double Ticks, double Cores, double Allocated, double Paused);
+    readonly record struct Rates(double Cores, double Allocated, double Paused);
 
     /// <summary>
     /// The milliseconds between samples.
@@ -175,28 +175,25 @@ sealed class ServerLive(GameHost host, HubStats stats)
         var characters = world is null ? null : CharactersOf(world);
         var extent = world is null ? null : ExtentOf(world);
 
-        return new Sample(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), characters, extent, TickOf(world, rates), NetworkOf(), MachineOf(rates));
+        return new Sample(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), characters, extent, TickOf(world), NetworkOf(), MachineOf(rates));
     }
 
     /// <summary>
     /// The counters the rates are taken between, as of now.
     /// </summary>
-    Reading Read() => new(Stopwatch.GetTimestamp(), host.Session.Simulation.TotalTicks, Environment.CpuUsage.TotalTime,
+    Reading Read() => new(Stopwatch.GetTimestamp(), Environment.CpuUsage.TotalTime,
         GC.GetTotalAllocatedBytes(), GC.GetTotalPauseDuration());
 
     /// <summary>
-    /// The rates between the oldest reading kept and <paramref name="now"/>, which is kept for the next; null with no earlier reading, and
-    /// after a load set the clock's ticks back (the readings then start over).
+    /// The rates between the oldest reading kept and <paramref name="now"/>, which is kept for the next. Null with no earlier reading.
     /// </summary>
     Rates? RatesTo(Reading now)
     {
         Rates? rates = null;
-        if (_readings.TryPeek(out var then) && now.Ticks < then.Ticks) _readings.Clear();
-
-        if (_readings.TryPeek(out then))
+        if (_readings.TryPeek(out var then))
         {
             double seconds = Stopwatch.GetElapsedTime(then.At, now.At).TotalSeconds;
-            rates = new Rates((now.Ticks - then.Ticks) / seconds, (now.Cpu - then.Cpu).TotalSeconds / seconds,
+            rates = new Rates((now.Cpu - then.Cpu).TotalSeconds / seconds,
                 (now.Allocated - then.Allocated) / seconds, (now.Paused - then.Paused).TotalSeconds / seconds);
         }
 
@@ -239,14 +236,20 @@ sealed class ServerLive(GameHost host, HubStats stats)
     }
 
     /// <summary>
-    /// The tick's figures; <paramref name="world"/> gives the threads. The log window is left out with no world: through a load the hub
-    /// still holds the one from before it.
+    /// Only show measurements from the loaded world. The hub can still hold the previous world's profile during a load.
     /// </summary>
-    Tick TickOf(World? world, Rates? rates)
+    Tick TickOf(World? world)
     {
         var clock = host.Session.Simulation;
-        var window = world is null ? null : BreakdownOf(host.ServerHub?.Ticks);
-        return new Tick(Math.Round(host.Session.TickMs, 2), Rounded(rates?.Ticks, 1), clock.Speed, clock.IsPaused, world?.Settings.Threads, window);
+        var report = host.ServerHub?.LastReport;
+        if (report?.Epoch != world?.Epoch) report = null;
+
+        var window = BreakdownOf(report?.Profile);
+        double? rate = report is null ? null : (window?.Ticks ?? 0) / report.Seconds;
+
+        return new Tick(window?.Ms, Rounded(rate, 1), clock.Speed, clock.IsPaused, world?.Settings.Threads, window,
+            report?.At, clock.Slowshift, world?.ReduceBackgroundWork == true, 1 / clock.TickSeconds,
+            Rounded(report?.BudgetMs, 2), Rounded(report?.EffectiveSpeed, 3));
     }
 
     /// <summary>

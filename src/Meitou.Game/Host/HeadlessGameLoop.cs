@@ -433,7 +433,6 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
-        _site?.Measure(host.Session.TickMs);
         if (_hub?.StopRequested == true && !_quit) _quit = (_hostedStop ??= new Multiplayer.HostedServerStop(host)).Step();   // saved first
 
         host.Duel.DuelHoldClock();

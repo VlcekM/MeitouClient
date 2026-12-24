@@ -91,7 +91,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #historyTools{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 #historyTools small{margin-right:auto}
 @media(max-width:650px){#historyList article{grid-template-columns:1fr 1fr}#historyList time{grid-column:span 2}}
-#load .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px 28px}
+#load .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:18px 28px}
 #load figure{margin:0;min-width:0}
 #load figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:4px}
 #load figcaption b{font-size:20px;color:#f3f1ee}
@@ -99,6 +99,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #load svg{display:block}
 #load text{font-size:11px;fill:#afa68b;font-variant-numeric:tabular-nums}
 #load text.note{paint-order:stroke;stroke:#191412;stroke-width:4px;stroke-linejoin:round}
+#load .shift,#live .shift dd{color:#efb76f}
 #load>small{display:block;margin-top:10px}
 #tip{position:fixed;display:none;pointer-events:none;z-index:3;background:#0b0908;border:1px solid #514539;border-radius:6px;padding:6px 10px;
     font-size:13px;line-height:1.45;white-space:nowrap;box-shadow:0 6px 16px #08060588}
@@ -139,19 +140,23 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
             <div class="plot" id="tickChart"></div>
         </figure>
         <figure>
+            <figcaption><span>Effective game speed</span><b id="speedNow"></b></figcaption>
+            <div class="plot" id="speedChart"></div>
+        </figure>
+        <figure>
             <figcaption><span>Updates to players a second</span><b id="sendsNow"></b></figcaption>
             <div class="plot" id="sendsChart"></div>
         </figure>
     </div>
-    <small>One sample every 10 seconds since the server started (its last day at most), drawn as medians. The tick time is the server's
-        running average, so a stall of a second hardly shows.</small>
+    <small>Each point covers about 10 seconds, up to 24 hours. <span class="shift">Amber shading</span> marks windows with slowshift.
+        The gold line shows the tick budget at 1x, averaged across ticks when the rate changes. Gaps mean no ticks ran.</small>
 </section>
 <section id="live">
     <details>
         <summary>Live server stats</summary>
         <div id="liveStats"><small>Collecting the first sample</small></div>
-        <small>The server's figures now, read every second while this is open; rates are over the last five seconds. The tick's breakdown
-            covers the last ten seconds, as the server's tickprof log line.</small>
+        <small>Clock settings refresh every second. Tick measurements and bars use the same completed window as the charts.
+            Process rates cover the last five seconds.</small>
     </details>
 </section>
 <div class="grid">
@@ -892,7 +897,7 @@ async function survey() {
 survey();
 
 // Server load: the samples the server keeps (one every ten seconds since it started), asked for whole once and after that only the new ones.
-// A sample is [Unix seconds, tick ms, sends a second, players].
+// A sample is [end time, tick ms or null, sends a second, players, mean budget at 1x, effective speed].
 const load = {samples: [], started: 0, budget: 0, target: 0, points: null, pointers: []};
 const tip = find("#tip");
 
@@ -907,21 +912,23 @@ function hourMinute(seconds) {
     return new Date(seconds * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
 }
 
-// The medians of runs of samples: three to a point (30 seconds), more once the server has been up for long, so a chart holds about 600 points.
-function medians(column) {
-    const run = Math.max(3, Math.ceil(load.samples.length / 600));
-    const points = [];
-    for (let i = 0; i < load.samples.length; i += run) {
-        const part = load.samples.slice(i, i + run);
-        const sorted = part.map(sample => sample[column]).sort((a, b) => a - b);
-        const middle = part[part.length >> 1];
-        points.push({at: middle[0], value: sorted[sorted.length >> 1], players: middle[3]});
+// Each point represents the whole interval ending at its timestamp. Keep pauses as gaps in the tick line.
+function chartLines(points, x, y, top, bottom) {
+    let line = "", budget = "", shade = "", gap = true;
+    for (const p of points) {
+        const left = x(p.start).toFixed(2), right = x(p.at).toFixed(2);
+        if (p.shift) shade += "M" + left + " " + top + "H" + right + "V" + bottom + "H" + left + "Z";
+        budget += (budget ? "V" : "M" + left + " ") + y(p.reference).toFixed(2) + "H" + right;
+        if (p.value !== null) line += (gap ? "M" + left + " " : "V") + y(p.value).toFixed(2) + "H" + right;
+        gap = p.value === null;
     }
-    return points;
+    return {line, budget, shade};
 }
 
 // The top of a value axis: three steps of 1, 2 or 5 times a power of ten that hold the largest value.
 function ceiling(most) {
+    if (most <= 1.5) return 1.5;
+
     for (let step = 1; ; step *= 10) {
         for (const factor of [1, 2, 5]) if (step * factor * 3 >= most) return step * factor * 3;
     }
@@ -937,16 +944,16 @@ function steps(from, to, width) {
 }
 
 // One chart: the points as a line over a value axis from zero, with the reference value drawn across and named by the note.
-function plot(host, points, reference, note, label) {
+function plot(host, points, note, label) {
     host.replaceChildren();
-    if (points.length < 2) {
+    if (!points.length) {
         host.append(element("small", "Collecting the first samples"));
         return;
     }
 
     const width = host.clientWidth, height = 150, left = 34, right = 10, top = 10, bottom = 20;
-    const from = points[0].at, to = Math.max(points[points.length - 1].at, from + 600);
-    const most = ceiling(Math.max(reference * 1.25, ...points.map(p => p.value)));
+    const from = points[0].start, to = Math.max(points[points.length - 1].at, from + 600);
+    const most = ceiling(Math.max(...points.map(p => Math.max(p.reference * 1.25, p.value ?? 0))));
     const x = at => left + (at - from) / (to - from) * (width - left - right);
     const y = value => height - bottom - value / most * (height - top - bottom);
     const svg = shape("svg", {width, height, role: "img", "aria-label": label}, host);
@@ -961,42 +968,45 @@ function plot(host, points, reference, note, label) {
         const anchor = x(at) > width - right - 20 ? "end" : "middle";
         shape("text", {x: x(at), y: height - 5, "text-anchor": anchor}, svg).textContent = hourMinute(at);
     }
-    shape("line", {x1: left, x2: width - right, y1: y(reference), y2: y(reference), stroke: "#afa68b"}, svg);
-    shape("path", {d: points.map((p, i) => (i ? "L" : "M") + x(p.at).toFixed(1) + " " + y(p.value).toFixed(1)).join(""), fill: "none",
-        stroke: "#3987e5", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+    const paths = chartLines(points, x, y, top, height - bottom);
+    shape("path", {d: paths.shade, fill: "#efad55", opacity: 0.16}, svg);
+    shape("path", {d: paths.budget, fill: "none", stroke: "#d0b680", "stroke-width": 1.5}, svg);
+    shape("path", {d: paths.line, fill: "none", stroke: "#3987e5", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+    shape("text", {x: left + 4, y: y(points[0].reference) - 5, class: "note"}, svg).textContent = note;
 
-    // The note sits at the end where the line is farther from the reference, on the side of it the line is not.
-    const first = points[0].value, last = points[points.length - 1].value;
-    const atStart = Math.abs(first - reference) > Math.abs(last - reference);
-    const below = (atStart ? first : last) > reference;
-    shape("text", {x: atStart ? left + 4 : width - right - 4, y: y(reference) + (below ? 14 : -5), "text-anchor": atStart ? "start" : "end",
-        class: "note"}, svg).textContent = note;
+    trackChart(svg, points, x, y, {left, top, width: width - left - right, height: height - bottom, from, to});
+}
 
-    const cross = shape("line", {y1: top, y2: height - bottom, stroke: "#afa68b", visibility: "hidden"}, svg);
+function trackChart(svg, points, x, y, bounds) {
+    const {left, top, width, height, from, to} = bounds;
+    const cross = shape("line", {y1: top, y2: height, stroke: "#afa68b", visibility: "hidden"}, svg);
     const dot = shape("circle", {r: 4, fill: "#3987e5", stroke: "#191412", "stroke-width": 2, visibility: "hidden"}, svg);
     load.pointers.push(point => {
         cross.setAttribute("visibility", point ? "visible" : "hidden");
-        dot.setAttribute("visibility", point ? "visible" : "hidden");
-        if (!point) return;
+        if (!point) {
+            dot.setAttribute("visibility", "hidden");
+            return;
+        }
 
         const p = points[Math.min(point.index, points.length - 1)];
         cross.setAttribute("x1", x(p.at));
         cross.setAttribute("x2", x(p.at));
+        dot.setAttribute("visibility", p.value === null ? "hidden" : "visible");
         dot.setAttribute("cx", x(p.at));
         dot.setAttribute("cy", y(p.value));
     });
 
-    const area = shape("rect", {x: left, y: 0, width: width - left - right, height, fill: "transparent"}, svg);
+    const area = shape("rect", {x: left, y: 0, width, height, fill: "transparent"}, svg);
     area.onpointermove = event => {
-        const at = from + (event.clientX - area.getBoundingClientRect().left) / (width - left - right) * (to - from);
-        let index = 0;
-        for (let i = 1; i < points.length; i++) if (Math.abs(points[i].at - at) < Math.abs(points[index].at - at)) index = i;
+        const at = from + (event.clientX - area.getBoundingClientRect().left) / width * (to - from);
+        let index = points.findIndex(p => p.at >= at);
+        if (index < 0) index = points.length - 1;
         pointAt({index}, event);
     };
     area.onpointerleave = () => pointAt(null);
 }
 
-// Both charts mark the same moment, and one box by the pointer tells its figures.
+// All charts mark the same moment, and one box by the pointer tells its figures.
 function pointAt(point, event) {
     for (const pointer of load.pointers) pointer(point);
     if (!point) {
@@ -1004,9 +1014,11 @@ function pointAt(point, event) {
         return;
     }
 
-    const tick = load.points.ticks[point.index], sends = load.points.sends[point.index];
-    const head = element("b", hourMinute(tick.at));
-    const lines = [tick.value.toFixed(1) + " ms a tick", sends.value.toFixed(1) + " updates a second", tick.players + " players"];
+    const tick = load.points.ticks[point.index], sends = load.points.sends[point.index], speed = load.points.speed[point.index];
+    const head = element("b", new Date(tick.at * 1000).toLocaleTimeString());
+    const lines = [tick.value === null ? "No ticks" : tick.value.toFixed(2) + " ms a tick",
+        tick.reference.toFixed(2) + " ms at 1x" + (tick.shift ? " (slowshift)" : ""),
+        speed.value.toFixed(2) + "x effective speed", sends.value.toFixed(1) + " updates a second", tick.players + " players"];
     tip.replaceChildren(head, ...lines.map(text => element("div", text)));
     tip.style.display = "block";
     tip.style.left = Math.max(6, Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 6)) + "px";
@@ -1015,17 +1027,24 @@ function pointAt(point, event) {
 
 function drawLoad() {
     load.pointers = [];
-    load.points = {ticks: medians(1), sends: medians(2)};
-    const last = load.samples[load.samples.length - 1];
-    find("#tickNow").textContent = last ? last[1].toFixed(1) + " ms" : "";
+    const series = (column, reference) => load.samples.map((row, i) => ({
+        at: row[0], start: i ? load.samples[i - 1][0] : row[0] - load.every,
+        players: row[3], value: row[column], reference: reference ?? row[4], shift: row[4] > load.budget,
+    }));
+    load.points = {ticks: series(1), sends: series(2, load.target), speed: series(5, 1)};
+    const last = load.samples.at(-1);
+    find("#tickNow").textContent = last && last[1] !== null ? last[1].toFixed(2) + " ms" : "";
+    find("#speedNow").textContent = last ? last[5].toFixed(2) + "x" : "";
     find("#sendsNow").textContent = last ? last[2].toFixed(1) : "";
-    plot(find("#tickChart"), load.points.ticks, load.budget, load.budget.toFixed(1) + " ms: a tick's time at 1x",
-        "World tick time since the server started");
-    plot(find("#sendsChart"), load.points.sends, load.target, load.target + " a second: the server's aim",
-        "Updates sent to the players a second since the server started");
+    plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "World tick time in milliseconds");
+    plot(find("#speedChart"), load.points.speed, "1x", "Game seconds advanced per real second");
+    plot(find("#sendsChart"), load.points.sends, load.target + " a second", "Updates sent to the players a second");
 }
 
 async function sample() {
+    if (load.fetching) return;
+    clearTimeout(load.timer);
+    load.fetching = true;
     let wait = 10000;
     try {
         const last = load.samples.length ? load.samples[load.samples.length - 1][0] : 0;
@@ -1037,6 +1056,7 @@ async function sample() {
             wait = 0;
         } else {
             load.started = reply.started;
+            load.every = reply.every;
             load.budget = reply.tickBudget;
             load.target = reply.sendTarget;
             load.samples = load.samples.concat(reply.samples).slice(-reply.most);
@@ -1046,7 +1066,8 @@ async function sample() {
     } catch {
         // The header says when the server is away; the charts keep what they have.
     }
-    setTimeout(sample, wait);
+    load.fetching = false;
+    load.timer = setTimeout(sample, wait);
 }
 sample();
 new ResizeObserver(() => { if (load.points) drawLoad(); }).observe(find("#load .charts"));
@@ -1146,10 +1167,38 @@ function tiers(c) {
                 : "Active characters updated every tick"));
 }
 
-function drawLive(s) {
-    const c = s.characters, w = s.world, t = s.tick, n = s.network, p = s.process;
-    const loading = group => [tile("loading " + group, "World", "Loading", "")];
-    const characters = c ? [
+function clockTiles(t) {
+    const mode = tile("mode", "Cadence", t.slowshift ? "Slowshift" : "Normal", t.targetRate + " Hz");
+    mode.className = t.slowshift ? "shift" : "";
+    const background = tile("background", "Background NPCs", t.reducedBackground ? "Reduced" : "Normal", "");
+    background.className = t.reducedBackground ? "shift" : "";
+    return [
+        mode,
+        tile("speed", "Requested speed", t.paused ? "Paused" : t.speed + "x", ""),
+        tile("target", "Target ticks/s", t.paused ? "0" : String(t.speed * t.targetRate), ""),
+        tile("currentBudget", "Budget at 1x", (1000 / t.targetRate).toFixed(2), "ms"),
+        background,
+        ...(t.threads === null ? [] : [tile("threads", "Worker threads", whole(t.threads), "")]),
+    ];
+}
+
+function measurementTiles(t) {
+    const used = t.budgetMs ? Math.round(100 * t.ms / t.budgetMs) + "%" : "\u2014";
+    const budget = tile("used", "Budget used at 1x", used, "", "Mean tick time divided by the mean game time per tick");
+    budget.className = t.budgetMs && t.ms > t.budgetMs ? "shift" : "";
+    return [
+        tile("tickMs", "Tick time", t.ms === null ? "\u2014" : t.ms.toFixed(2), t.ms === null ? "" : "ms"),
+        tile("ticks", "Ticks a second", rate(t.perSecond, 1), ""),
+        tile("effective", "Effective speed", t.effectiveSpeed === null ? "..." : t.effectiveSpeed.toFixed(2) + "x", ""),
+        tile("budget", "Mean budget at 1x", t.budgetMs === null ? "\u2014" : t.budgetMs.toFixed(2), t.budgetMs === null ? "" : "ms"),
+        budget,
+    ];
+}
+
+const loading = group => [tile("loading " + group, "World", "Loading", "")];
+
+function characterTiles(c) {
+    return c ? [
         tile("simulated", "Simulated", whole(c.simulated), "", "Alive in the last tick and not dormant: each steps as often as its tier"),
         tile("stepped", "Stepped last tick", whole(c.stepped), "", "Took a turn in the last tick: simulated, and its tier's turn"),
         ...tiers(c),
@@ -1157,24 +1206,20 @@ function drawLive(s) {
         tile("held", "Left out", whole(c.held), "", "Of players who are away or still joining: no tick takes them"),
         tile("alive", "In the world", whole(c.alive), "", "Everyone alive: simulated, dormant and left out"),
     ] : loading("characters");
-    const world = w ? [
+}
+
+function worldTiles(w) {
+    return w ? [
         tile("zones", "Active zones", whole(w.zones), ""),
         tile("towns", "Loaded towns", whole(w.towns), ""),
         tile("squads", "Squads", whole(w.squads), ""),
         tile("buildings", "Player buildings", whole(w.buildings), "", "Built by players, with what stands inside them"),
         tile("items", "Items on the ground", whole(w.items), ""),
     ] : loading("world");
-    const tick = [
-        tile("tickMs", "Tick time", t.ms.toFixed(2), "ms", "The running average the chart above draws"),
-        tile("ticks", "Ticks a second", rate(t.perSecond, 1), "", "30 at 1x when the server keeps up"),
-        tile("speed", "Game speed", t.paused ? "Paused" : t.speed + "x", ""),
-        ...(t.threads === null ? [] : [tile("threads", "Worker threads", whole(t.threads), "")]),
-    ];
-    const lists = t.window ? [
-        shares("By phase", t.window.phases, t.window.ms),
-        shares("By system, the largest", t.window.systems, t.window.ms),
-    ] : [];
-    const network = [
+}
+
+function networkTiles(n) {
+    return [
         tile("players", "Players", whole(n.players), ""),
         tile("out", "Data out", kilobytes(n.bytesPerSecond), "KB/s"),
         tile("perPlayer", "Per player", kilobytes(n.perPlayer), "KB/s", "The average of the players"),
@@ -1187,9 +1232,12 @@ function drawLive(s) {
         tile("abandoned", "Sends abandoned", whole(n.abandoned), "", "Since the server started: the world moved on before the encode ended"),
         tile("dropped", "Frames dropped", whole(n.dropped), "", "Since the server started: each made a player resync"),
     ];
+}
+
+function processTiles(p) {
     const collections = tile("collections", "Collections", p.collections.map(whole).join(" / "), "", "Generation 0 / 1 / 2 since the server started");
     collections.className = "wide";
-    const process = [
+    return [
         tile("uptime", "Uptime", lasted(p.uptime), ""),
         tile("cores", "CPU", rate(p.cores, 1), "of " + p.processors + " cores"),
         tile("memory", "Memory", bytes(p.workingSet), "", "The process's working set"),
@@ -1198,8 +1246,27 @@ function drawLive(s) {
         tile("gcPause", "GC pauses", p.gcPause === null ? "..." : (p.gcPause * 100).toFixed(2), "% of the time"),
         collections,
     ];
-    fill(live.host, [group("Characters", characters), group("World", world), group("Tick", tick, lists), group("Network", network),
-        group("Process", process)]);
+}
+
+function drawLive(s) {
+    const {world: w, tick: t} = s;
+    if (t.at && t.at > (load.samples.at(-1)?.[0] ?? 0)) sample();
+
+    const tick = w ? clockTiles(t) : loading("clock");
+    const measured = measurementTiles(t);
+    const lists = t.window ? [
+        shares("By phase", t.window.phases, t.window.ms),
+        shares("By system, the largest", t.window.systems, t.window.ms),
+    ] : [];
+
+    fill(live.host, [
+        group("Characters", characterTiles(s.characters)),
+        group("World", worldTiles(w)),
+        group("Clock now", tick),
+        group("Tick profile", measured, lists),
+        group("Network", networkTiles(s.network)),
+        group("Process", processTiles(s.process)),
+    ]);
 }
 
 async function watch() {
