@@ -4003,7 +4003,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (take.Slot == -2 && m.Craft is { } craft)
         {
-            TakeCrafted(world, craft, root, take, mark, BagFirst(world, cold, take));
+            TakeCrafted(world, craft, cold, take, mark, BagFirst(world, cold, take));
             return;
         }
 
@@ -4013,7 +4013,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (take.Count > 0) held.Count = Math.Min(held.Count, take.Count);
         if (held.Count <= 0 || _items.Create(held.Item, held.Count) is not { } made) return;
         made.Mark = mark;
-        int moved = Placed(root, made, BagFirst(world, cold, take));
+        int moved = Placed(root, made, BagFirst(world, cold, take), InventoryCommands.MainClosed(cold));
         if (moved <= 0) return;
         if (take.Slot == -2) m.Output!.Count -= moved;
         else if (m.Inputs[take.Slot].Strays.Count > 0) m.Inputs[take.Slot].TakeStray(held.Item, moved);
@@ -4054,7 +4054,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_items.Create(record, 1) is not { } unit) return true;
 
         unit.Mark = mark;
-        return cold.Inventory!.HasRoomFor(unit);
+        return cold.Inventory!.HasRoomFor(unit, InventoryCommands.MainClosed(cold));
     }
 
     /// <summary>

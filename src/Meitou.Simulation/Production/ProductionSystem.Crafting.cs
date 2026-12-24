@@ -678,8 +678,10 @@ public sealed partial class ProductionSystem
     /// first with <paramref name="bagFirst"/> (what does not fit stays). The units taken get <paramref name="mark"/> when it is a theft
     /// (<see cref="CaughtTaking"/>).
     /// </summary>
-    static void TakeCrafted(World world, CraftState state, Inventory root, TakeFromMachine take, StolenMark mark, bool bagFirst)
+    static void TakeCrafted(World world, CraftState state, CharacterCold cold, TakeFromMachine take, StolenMark mark, bool bagFirst)
     {
+        var root = cold.Inventory!;
+        bool mainShut = InventoryCommands.MainClosed(cold);
         int index = take.Index;
         if (index < 0 || index >= state.Done.Count) return;
 
@@ -690,7 +692,7 @@ public sealed partial class ProductionSystem
         {
             var unit = item.WithQuantity(take.Count);
             unit.Mark = taken;
-            item.Quantity -= Placed(root, unit, bagFirst);
+            item.Quantity -= Placed(root, unit, bagFirst, mainShut);
             world.Machines.Touch();
             return;
         }
@@ -698,7 +700,7 @@ public sealed partial class ProductionSystem
         int units = item.Quantity;
         state.Done.RemoveAt(index);
         item.Mark = taken;
-        if (Placed(root, item, bagFirst) < units && item.Quantity > 0)
+        if (Placed(root, item, bagFirst, mainShut) < units && item.Quantity > 0)
         {
             item.Mark = kept;   // what stayed keeps its mark
             state.Done.Insert(index, item);

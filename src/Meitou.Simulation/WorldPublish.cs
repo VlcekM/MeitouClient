@@ -2094,7 +2094,8 @@ public sealed partial class World
     /// The inventory window's view: Total Weight is the carried weight (<see cref="Bodies.Encumbrance.CarriedWeight"/>, a carried person included
     /// and a living holder's death items left out, as the original's panel <c>FUN_1405d4260</c>, docs/game/ui-screens.md), the maximum from the
     /// holder's strength times the stats multiplier (an animal's age) and the burden factor from its strength; both with code mods' carry
-    /// modifiers. The weight counts the item on the <paramref name="viewer"/>'s mouse.
+    /// modifiers. The weight counts the item on the <paramref name="viewer"/>'s mouse. A live animal's shut grid
+    /// (<see cref="Items.InventoryCommands.MainClosed"/>) leaves its death items out, so its window can show goods that got in there.
     /// </summary>
     InventoryView InventoryViewOf(CharacterCold cold, Items.Inventory grid, PopulationData? population, GameConstants? constants,
         Func<Items.ItemInstance, float?>? steal, PlayerState viewer)
@@ -2105,7 +2106,7 @@ public sealed partial class World
         var stats = constants is null ? null : cold.Stats;
         var carry = stats?.CarryModifiersOrNull;
         return new InventoryView(grid.Width, grid.Height, grid.Backpack?.Contents?.Width ?? 0, grid.Backpack?.Contents?.Height ?? 0,
-            ItemsOf(grid, cold.Faction, population, steal))
+            ItemsOf(grid, cold.Faction, population, steal, withoutDeath: Items.InventoryCommands.MainClosed(cold)))
         {
             TotalWeight = constants is null ? items : Encumbrance.CarriedWeight(constants, items, carrying),
             CarryCapacity = stats is null ? null : Encumbrance.WindowCapacity(constants!, stats.Strength * stats.Scale, strengthMult, carry, stats.Terms),
@@ -2127,11 +2128,13 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none).
+    /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none);
+    /// <paramref name="withoutDeath"/>: none of the main grid's death items.
     /// </summary>
     IReadOnlyList<InventoryItemView> ItemsOf(Items.Inventory grid, int faction, PopulationData? population,
-        Func<Items.ItemInstance, float?>? steal = null) =>
-        Array.AsReadOnly(grid.Shown().Select(shown => ItemViewOf(shown.Index, shown.Item, faction, population, steal)).ToArray());
+        Func<Items.ItemInstance, float?>? steal = null, bool withoutDeath = false) =>
+        Array.AsReadOnly(grid.Shown().Where(shown => !withoutDeath || shown.Item is not { Death: true, Section: "main" })
+            .Select(shown => ItemViewOf(shown.Index, shown.Item, faction, population, steal)).ToArray());
 
     /// <summary>
     /// One item of <see cref="ItemsOf"/>, with its stolen mark for its holder's <paramref name="faction"/> (<see cref="WithStolenMark"/>).

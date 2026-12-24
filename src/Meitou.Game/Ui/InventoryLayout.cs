@@ -44,7 +44,7 @@ sealed class InventoryLayout(PlayerInterface player)
         if (InventoryWindows.ScreenKind(id) is "inventory" or "loot"
             && player.InventoryWindows.WindowCharacter(id) is { ItemGrid: { } grid } character)
         {
-            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character), character.ClosedSlots.Contains("main"));
+            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character), LeavesMainOut(character));
         }
 
         if (id == "trader") player.TradeWindows.BindTraderGeometry(b);
@@ -645,6 +645,13 @@ sealed class InventoryLayout(PlayerInterface player)
         if (i < belt) belt--;
         return at;
     }
+
+    /// <summary>
+    /// Whether the window leaves the main grid out: a shut one (<see cref="TrimAnimalWindow"/>) with nothing in it to take out. Goods that got into
+    /// an animal's grid (its published view holds no death items) stay in reach (Meitou, #3633).
+    /// </summary>
+    internal static bool LeavesMainOut(CharacterSnapshot character) =>
+        character.ClosedSlots.Contains("main") && character.ItemGrid?.Items.Any(i => i.Section == "main") != true;
 
     /// <summary>
     /// An inventory or loot window of an animal whose main grid is shut (<see cref="Simulation.Items.InventoryCommands.MainClosed"/>: alive, and

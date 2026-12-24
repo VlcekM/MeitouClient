@@ -1709,7 +1709,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int cashed = CashMoney(world, cold, victim.Inventory!);
         var (taken, left) = TakeAll(bag, victim.Inventory!,
             Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null,
-            item => Trading.BlueprintReading.Pinned(world, item));
+            item => Trading.BlueprintReading.Pinned(world, item), InventoryCommands.MainClosed(cold));
         taken += cashed;
         Butcher(world, i, t, death);
         bool seen = Looted(world, table, i, t, taken, left, crime: true);
@@ -2122,7 +2122,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <see cref="TakeAll(Inventory, Inventory, StolenMark?)"/> leaving out what <paramref name="stays"/> keeps in place (a blueprint read in place,
     /// <see cref="Trading.BlueprintReading.Pinned"/>), which counts as left.
     /// </summary>
-    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays)
+    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays) =>
+        TakeAll(into, from, stolen, stays, mainShut: false);
+
+    /// <summary>
+    /// The take-all into a taker whose own grid may be shut (<paramref name="mainShut"/>: a live animal's, only its worn bag takes anything,
+    /// <see cref="InventoryCommands.MainClosed"/>).
+    /// </summary>
+    static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays, bool mainShut)
     {
         var items = new List<ItemInstance>();
         foreach (var item in from.Items)
@@ -2143,7 +2150,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             bool death = item.Death;
             if (stolen is { } s && mark == StolenMark.None) item.Mark = s;
             item.Death = false;
-            if (into.Add(item))
+            if (into.Add(item, mainShut))
             {
                 from.Remove(item);
                 taken++;
