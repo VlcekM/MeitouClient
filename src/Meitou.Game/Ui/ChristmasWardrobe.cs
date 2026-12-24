@@ -22,14 +22,14 @@ sealed class ChristmasWardrobe
     static readonly int[] Parts = [ChristmasState.Belly, ChristmasState.Hats, ChristmasState.Beards, ChristmasState.Jacket, ChristmasState.Trousers];
 
     /// <summary>
-    /// Button beside the pin and side panel anchored to the window.
+    /// Button beside the pin and side panel anchored to the window (empty while closed).
     /// </summary>
     readonly record struct Layout(CharacterId Id, UiRect Button, UiRect Panel, float Scale);
 
     /// <summary>
-    /// Fit beside the inventory, using the left when the window is against the right edge.
+    /// Place the button in <paramref name="window"/>'s caption, and the open panel beside it.
     /// </summary>
-    static Layout? Arrange(PlayerInterface ui, string screen, UiRect window, IReadOnlyList<UiControl> controls, float scale)
+    Layout? Arrange(PlayerInterface ui, string screen, UiRect window, IReadOnlyList<UiControl> controls, float scale)
     {
         if (InventoryWindows.ScreenKind(screen) != "inventory" || (ui.Session.ChristmasParts & ChristmasState.Wardrobe) == 0) return null;
         if (ui.InventoryWindows.WindowCharacter(screen) is not { IsPlayer: true, Animal: false } c) return null;
@@ -41,13 +41,50 @@ sealed class ChristmasWardrobe
         var r = pin.Bounds;
         float width = Math.Min(128 * scale, (r.X - window.X) * .54f);
         var button = new UiRect(r.X - width - 5 * scale, r.Y, width, r.Height);
-        float x = window.X + window.Width + 5 * scale;
-        if (x + 184 * scale > ui.Width) x = Math.Max(0, window.X - 189 * scale);
-        int count = BitOperations.PopCount((uint)(ui.Session.ChristmasParts & ChristmasState.Wardrobe));
-        float height = (51 + count * 31) * scale;
-        var panel = new UiRect(x, Math.Clamp(window.Y, 0, Math.Max(0, ui.Height - height)), 184 * scale, height);
+        if (_open != c.Id) return new Layout(c.Id, button, default, scale);
 
-        return new Layout(c.Id, button, panel, scale);
+        int count = BitOperations.PopCount((uint)(ui.Session.ChristmasParts & ChristmasState.Wardrobe));
+        return new Layout(c.Id, button, PlacePanel(ui, window, 184 * scale, (51 + count * 31) * scale, 5 * scale), scale);
+    }
+
+    /// <summary>
+    /// Right of the inventory, left of it, below it or above it: the first of them that covers no window once it is kept on the screen, else the one that
+    /// covers least (the panel takes the clicks where it lies, so the storage opened beside the inventory stays usable, #3630).
+    /// </summary>
+    static UiRect PlacePanel(PlayerInterface ui, UiRect window, float width, float height, float gap)
+    {
+        float right = window.X + window.Width, below = window.Y + window.Height;
+        float y = Math.Clamp(window.Y, 0, Math.Max(0, ui.Height - height));
+        ReadOnlySpan<UiRect> places =
+        [
+            new(right + gap, y, width, height),
+            new(window.X - gap - width, y, width, height),
+            new(right - width, below + gap, width, height),
+            new(right - width, window.Y - gap - height, width, height),
+        ];
+
+        UiRect best = default;
+        float least = float.MaxValue;
+        foreach (var place in places)
+        {
+            var spot = place with
+            {
+                X = Math.Clamp(place.X, 0, Math.Max(0, ui.Width - width)),
+                Y = Math.Clamp(place.Y, 0, Math.Max(0, ui.Height - height)),
+            };
+
+            float covered = 0;
+            foreach (var frame in ui.FaithfulScreens.LastFrame)
+                if (frame.Controls.FirstOrDefault(c => c.Type == "Window") is { } other)
+                    covered += UiTooltips.OverlapArea(spot, other.Bounds);
+
+            if (covered >= least) continue;
+
+            least = covered;
+            best = spot;
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -104,7 +141,7 @@ sealed class ChristmasWardrobe
         var text = new UiRect(r.X + 19 * s, r.Y, r.Width - 22 * s, r.Height);
         canvas.DrawCenteredText(label, text, 11 * s, canvas.Tokens.PaperLight, .4f * s, uppercase: true);
         Tree(canvas, r, s);
-        if (_open == layout.Id) Panel(ui, canvas, screen, layout);
+        if (_open == layout.Id && layout.Panel.Width > 0) Panel(ui, canvas, screen, layout);
 
         return r.X - 5 * s;
     }
@@ -154,7 +191,7 @@ sealed class ChristmasWardrobe
     /// <summary>
     /// The original UI uses the same caption and flyout geometry.
     /// </summary>
-    static IEnumerable<Layout> Windows(PlayerInterface ui)
+    IEnumerable<Layout> Windows(PlayerInterface ui)
     {
         foreach (var frame in ui.FaithfulScreens.LastFrame)
         {

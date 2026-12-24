@@ -890,6 +890,7 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
 - Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera. They hang along the rim of
   the drawn roof beside the interior's footprint (`RoofLine`), and a ruin has none.
 - Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
+  The panel opens right of, left of, below or above the inventory, where it covers no other window, else where it covers least.
   The pilot defaults to both garments and the spine-relative
   [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
 - F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.

@@ -547,7 +547,7 @@ public static class UiTooltips
     /// <summary>
     /// Area of the intersection between <paramref name="a"/> and <paramref name="b"/> (0 when disjoint).
     /// </summary>
-    static float OverlapArea(UiRect a, UiRect b)
+    internal static float OverlapArea(UiRect a, UiRect b)
     {
         float x = MathF.Min(a.X + a.Width, b.X + b.Width) - MathF.Max(a.X, b.X);
         if (x <= 0) return 0;
