@@ -421,9 +421,10 @@ public static class DialogueActions
 public static class DialogueConditions
 {
     /// <summary>
-    /// The DC_* numbers: 2 DC_PLAYERMONEY (the <c>/COST/</c> token), 23 DC_HAS_TAG and 26 DC_PERSONALITY_TAG (folded into the node's tag masks).
+    /// The DC_* numbers: 2 DC_PLAYERMONEY (the <c>/COST/</c> token), 23 DC_HAS_TAG and 26 DC_PERSONALITY_TAG (folded into the node's tag masks),
+    /// 45 DC_IS_FEMALE (a translation's gendered word swaps).
     /// </summary>
-    public const int PlayerMoney = 2, HasTag = 23, PersonalityTag = 26;
+    public const int PlayerMoney = 2, HasTag = 23, PersonalityTag = 26, IsFemale = 45;
 }
 
 /// <summary>

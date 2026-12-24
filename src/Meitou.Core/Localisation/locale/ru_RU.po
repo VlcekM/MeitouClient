@@ -1893,6 +1893,9 @@ msgstr "Вид"
 msgid "Korean"
 msgstr "Корейский"
 
+msgid "Ukrainian"
+msgstr "Украинский"
+
 msgid "LIMBS"
 msgstr "КОНЕЧНОСТИ"
 

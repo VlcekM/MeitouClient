@@ -1893,6 +1893,9 @@ msgstr "Art"
 msgid "Korean"
 msgstr "Koreanisch"
 
+msgid "Ukrainian"
+msgstr "Ukrainisch"
+
 msgid "LIMBS"
 msgstr "GLIEDMASSEN"
 
