@@ -127,9 +127,9 @@ public static class OgreMeshWeld
         public readonly List<OgrePose> Poses = [];
 
         /// <summary>
-        /// Reusable first-vertex-per-group index list.
+        /// Reusable first-vertex-per-group index buffer.
         /// </summary>
-        public readonly List<int> First = [];
+        public int[] First = [];
 
         /// <summary>
         /// Reusable vertex-to-pose-offsets lookup.
@@ -142,19 +142,21 @@ public static class OgreMeshWeld
         public readonly Stack<List<(int Pose, OgrePoseVertex Vertex)>> PoseListPool = new();
 
         /// <summary>
-        /// Reusable map of already-remapped shared LOD index buffers.
+        /// Reusable set of index arrays already remapped in place for shared LOD levels.
         /// </summary>
-        public readonly Dictionary<OgreIndexBuffer, OgreIndexBuffer> Done = new(ReferenceEqualityComparer.Instance);
+        public readonly HashSet<uint[]> DoneIndices = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
-        /// Ensures <paramref name="array"/> has at least <paramref name="length"/> elements and retains reasonable capacities on this scratch instance.
+        /// Ensures <paramref name="array"/> has at least <paramref name="length"/> elements, doubling to avoid repeated stepwise reallocations on
+        /// worker threads, and retains reasonable capacities on this scratch instance.
         /// </summary>
         public static T[] Ensure<T>(ref T[] array, int length, int maxRetained = MaxRetainedVertices)
         {
             if (array.Length >= length) return array;
 
-            var next = new T[length];
-            if (length <= maxRetained) array = next;
+            int cap = Math.Max(length, array.Length == 0 ? 16384 : array.Length * 2);
+            var next = new T[cap];
+            if (cap <= maxRetained) array = next;
             return next;
         }
 
@@ -165,8 +167,7 @@ public static class OgreMeshWeld
         {
             Sources.Clear();
             Poses.Clear();
-            First.Clear();
-            Done.Clear();
+            DoneIndices.Clear();
             if (PoseEntries.Count > 0)
             {
                 foreach (var list in PoseEntries.Values)
@@ -237,14 +238,12 @@ public static class OgreMeshWeld
     }
 
     /// <summary>
-    /// The index buffer with every index below the vertex count renumbered to its group.
+    /// Renumbers every index in <paramref name="indices"/> below <paramref name="remap"/>'s length in place.
     /// </summary>
-    static OgreIndexBuffer Remapped(OgreIndexBuffer buffer, ReadOnlySpan<uint> remap)
+    static void RemapInPlace(uint[] indices, ReadOnlySpan<uint> remap)
     {
-        var indices = new uint[buffer.Indices.Length];
         for (int i = 0; i < indices.Length; i++)
-            indices[i] = buffer.Indices[i] < (uint)remap.Length ? remap[(int)buffer.Indices[i]] : buffer.Indices[i];
-        return buffer with { Indices = indices };
+            if (indices[i] < (uint)remap.Length) indices[i] = remap[(int)indices[i]];
     }
 
     /// <summary>
@@ -308,6 +307,16 @@ public static class OgreMeshWeld
         uint[] _remap = [];
 
         /// <summary>
+        /// First vertex index kept for each group (<c>0.._firstCount - 1</c>).
+        /// </summary>
+        int[] _first = [];
+
+        /// <summary>
+        /// Number of welded vertex groups produced by <see cref="GroupVertices"/>.
+        /// </summary>
+        int _firstCount;
+
+        /// <summary>
         /// Filtered and sorted bone assignments for the current run.
         /// </summary>
         OgreBoneAssignment[] _assignments = [];
@@ -344,7 +353,7 @@ public static class OgreMeshWeld
                 CollectPoses();
 
                 GroupVertices();
-                int count = _scratch.First.Count;
+                int count = _firstCount;
                 if (count == _n) return 0;
 
                 Repack(count);
@@ -473,13 +482,12 @@ public static class OgreMeshWeld
             int[] keyOffsets = WeldScratch.Ensure(ref _scratch.KeyOffsets, _n);
             int[] keyLengths = WeldScratch.Ensure(ref _scratch.KeyLengths, _n);
             int[] keyHashes = WeldScratch.Ensure(ref _scratch.KeyHashes, _n);
-            byte[] arena = WeldScratch.Ensure(ref _scratch.Arena, Math.Max(_n * 64, 4096), WeldScratch.MaxRetainedArenaBytes);
+            byte[] arena = WeldScratch.Ensure(ref _scratch.Arena, Math.Max(_n * 96, 65536), WeldScratch.MaxRetainedArenaBytes);
             int arenaPos = 0;
 
             _remap = WeldScratch.Ensure(ref _scratch.Remap, _n);
-            var first = _scratch.First;
-            first.Clear();
-            first.EnsureCapacity(_n);
+            _first = WeldScratch.Ensure(ref _scratch.First, _n);
+            int firstCount = 0;
             _length = 0;
             Span<byte> scratch = stackalloc byte[4];
             Column? normals = Column.Of(_data, _normal);
@@ -502,8 +510,8 @@ public static class OgreMeshWeld
 
                 if (found < 0)
                 {
-                    found = first.Count;
-                    first.Add(v);
+                    found = firstCount++;
+                    _first[found] = v;
                     if (arenaPos + k.Length > arena.Length)
                     {
                         int nextSize = Math.Max(arena.Length * 2, arenaPos + k.Length);
@@ -522,6 +530,7 @@ public static class OgreMeshWeld
                 }
                 _remap[v] = (uint)found;
             }
+            _firstCount = firstCount;
         }
 
         /// <summary>
@@ -621,7 +630,7 @@ public static class OgreMeshWeld
             }
 
             var sources = _scratch.Sources;
-            var first = _scratch.First;
+            var first = _first;
             for (int s = 0; s < sources.Count; s++)
             {
                 var (source, buffer) = sources[s];
@@ -636,22 +645,20 @@ public static class OgreMeshWeld
         }
 
         /// <summary>
-        /// The submesh's indices and its generated LOD levels' renumbered (a buffer shared by levels once).
+        /// The submesh's indices and its generated LOD levels' renumbered in place (each shared array remapped once).
         /// </summary>
         void RemapIndices()
         {
             var remap = _remap.AsSpan(0, _n);
-            _sub.Indices = Remapped(_sub.Indices, remap);
+            var done = _scratch.DoneIndices;
+            done.Clear();
+            if (done.Add(_sub.Indices.Indices)) RemapInPlace(_sub.Indices.Indices, remap);
+
             if (_mesh.Lod is { } lod)
             {
-                var done = _scratch.Done;
-                done.Clear();
                 foreach (var level in lod.Levels)
-                    if (_s < level.Faces.Count && level.Faces[_s].Buffer is { } buffer)
-                        level.Faces[_s] = level.Faces[_s] with
-                        {
-                            Buffer = done.TryGetValue(buffer, out var made) ? made : done[buffer] = Remapped(buffer, remap)
-                        };
+                    if (_s < level.Faces.Count && level.Faces[_s].Buffer is { } buffer && done.Add(buffer.Indices))
+                        RemapInPlace(buffer.Indices, remap);
             }
         }
 
@@ -688,6 +695,6 @@ public static class OgreMeshWeld
         /// <summary>
         /// Whether vertex <paramref name="v"/> is its group's first (the one kept).
         /// </summary>
-        bool Kept(uint v) => v < _n && _scratch.First[(int)_remap[v]] == v;
+        bool Kept(uint v) => v < _n && _first[(int)_remap[v]] == v;
     }
 }

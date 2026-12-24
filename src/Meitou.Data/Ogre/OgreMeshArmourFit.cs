@@ -46,15 +46,35 @@ public static class OgreMeshArmourFit
     /// position so UV/tangent seams never tear and smoothed outward across adjacent rings. Returns the number of vertices moved.
     /// </summary>
     public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, float tol = 0.05f, float reach = 1.0f, float margin = 0.06f,
-        float maxPush = 0.90f, int smoothRings = 2, int passes = 3) =>
-        PushOutFromSurface(mesh, ReadSurface(body), tol, reach, margin, maxPush, smoothRings, passes);
+        float maxPush = 0.90f, int smoothRings = 2, int passes = 3)
+    {
+        var surface = ReadSurface(body);
+        try
+        {
+            return PushOutFromSurface(mesh, surface, tol, reach, margin, maxPush, smoothRings, passes);
+        }
+        finally
+        {
+            surface.Return();
+        }
+    }
 
     /// <summary>
     /// <see cref="PushOutFromBody(OgreMesh, OgreMesh, float, float, float, float, int, int)"/>, except that a vertex whose nearest body vertex is
     /// hidden (<paramref name="hiddenAt"/> of its texture coordinate) stays: skin a worn item hides is not drawn, so nothing need clear it.
     /// </summary>
-    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<Vector2, bool> hiddenAt) =>
-        PushOutFromSurface(mesh, ReadSurface(body, hiddenAt), 0.05f, 1.0f, 0.06f, 0.90f, 2, 3);
+    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<Vector2, bool> hiddenAt)
+    {
+        var surface = ReadSurface(body, hiddenAt);
+        try
+        {
+            return PushOutFromSurface(mesh, surface, 0.05f, 1.0f, 0.06f, 0.90f, 2, 3);
+        }
+        finally
+        {
+            surface.Return();
+        }
+    }
 
     /// <summary>
     /// Adapts <paramref name="legs"/> to sit under <paramref name="coat"/> without poking through it or clipping into <paramref name="body"/>:
@@ -80,14 +100,21 @@ public static class OgreMeshArmourFit
         if (profile.YMin > CoatOverlapMaxBottomY) return 0;
 
         var surface = ReadSurface(body);
-        if (surface.Positions.Length == 0) return 0;
+        try
+        {
+            if (surface.Count == 0) return 0;
 
-        var grid = new SpatialGrid(surface.Positions, GridCell);
-        int moved = 0;
-        foreach (var (data, tris) in GeometryBlocks(legs))
-            moved += TuckBlockUnderCoat(data, tris, profile, surface, grid, coatMargin, islandMargin, bodyClearance, maxShrink, smoothRings);
+            var grid = new SpatialGrid(surface.Positions, GridCell, surface.Count);
+            int moved = 0;
+            foreach (var (data, tris) in GeometryBlocks(legs))
+                moved += TuckBlockUnderCoat(data, tris, profile, surface, grid, coatMargin, islandMargin, bodyClearance, maxShrink, smoothRings);
 
-        return moved;
+            return moved;
+        }
+        finally
+        {
+            surface.Return();
+        }
     }
 
     /// <summary>
@@ -102,14 +129,21 @@ public static class OgreMeshArmourFit
     {
         var cloth = TrouserSurface.Read(trousers);
         var flesh = ReadSurface(body);
-        if (cloth is null || flesh.Positions.Length == 0) return 0;
+        try
+        {
+            if (cloth is null || flesh.Count == 0) return 0;
 
-        var grid = new SpatialGrid(flesh.Positions, GridCell);
-        int moved = 0;
-        foreach (var (data, tris) in GeometryBlocks(limb))
-            moved += TuckBlockUnderTrousers(data, tris, cloth, flesh, grid, depth);
+            var grid = new SpatialGrid(flesh.Positions, GridCell, flesh.Count);
+            int moved = 0;
+            foreach (var (data, tris) in GeometryBlocks(limb))
+                moved += TuckBlockUnderTrousers(data, tris, cloth, flesh, grid, depth);
 
-        return moved;
+            return moved;
+        }
+        finally
+        {
+            flesh.Return();
+        }
     }
 
     #endregion
@@ -122,9 +156,9 @@ public static class OgreMeshArmourFit
     static int PushOutFromSurface(OgreMesh mesh, BodySurface surface, float tol, float reach, float margin, float maxPush, int smoothRings,
         int passes)
     {
-        if (surface.Positions.Length == 0) return 0;
+        if (surface.Count == 0) return 0;
 
-        var grid = new SpatialGrid(surface.Positions, GridCell);
+        var grid = new SpatialGrid(surface.Positions, GridCell, surface.Count);
         int moved = 0;
         foreach (var (data, tris) in GeometryBlocks(mesh))
             moved += PushBlockOut(data, tris, surface, grid, tol, reach, margin, maxPush, smoothRings, passes);
@@ -540,7 +574,26 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// A body mesh's surface points and unit normals, flattened across its drawable submeshes, and which points are hidden (null: none).
     /// </summary>
-    readonly record struct BodySurface(Vector3[] Positions, Vector3[] Normals, bool[]? Hidden = null);
+    /// <summary>
+    /// Sampled vertex positions, unit normals and optional hidden-vertex mask of a body mesh, pooled from <see cref="ArrayPool{T}"/>.
+    /// </summary>
+    readonly record struct BodySurface(Vector3[] Positions, Vector3[] Normals, bool[]? Hidden, int Count)
+    {
+        /// <summary>
+        /// An empty pooled surface.
+        /// </summary>
+        public static readonly BodySurface Empty = new([], [], null, 0);
+
+        /// <summary>
+        /// Returns rented arrays back to <see cref="ArrayPool{T}.Shared"/> when non-empty.
+        /// </summary>
+        public void Return()
+        {
+            if (Positions.Length > 0) ArrayPool<Vector3>.Shared.Return(Positions);
+            if (Normals.Length > 0) ArrayPool<Vector3>.Shared.Return(Normals);
+            if (Hidden is { Length: > 0 } h) ArrayPool<bool>.Shared.Return(h);
+        }
+    }
 
     /// <summary>
     /// Welded unique positions, per-original-vertex weld index and welded triangle adjacency.
@@ -664,13 +717,14 @@ public static class OgreMeshArmourFit
         readonly Dictionary<(int, int, int), List<int>> _cells = [];
 
         /// <summary>
-        /// Builds a grid over <paramref name="points"/> with cell edge <paramref name="cellSize"/>.
+        /// Builds a grid over the first <paramref name="count"/> entries of <paramref name="points"/> with cell edge <paramref name="cellSize"/>.
         /// </summary>
-        public SpatialGrid(Vector3[] points, float cellSize)
+        public SpatialGrid(Vector3[] points, float cellSize, int count = -1)
         {
+            int n = count < 0 ? points.Length : count;
             _pts = points;
             _invCell = 1f / cellSize;
-            for (int i = 0; i < points.Length; i++)
+            for (int i = 0; i < n; i++)
             {
                 var key = CellOf(points[i]);
                 if (!_cells.TryGetValue(key, out var list)) _cells[key] = list = [];
@@ -879,68 +933,120 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
-    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes, with the vertices for which
-    /// <paramref name="hiddenAt"/> (their texture coordinate) is true marked hidden.
+    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes into pooled arrays, with the vertices for
+    /// which <paramref name="hiddenAt"/> (their texture coordinate) is true marked hidden. Call <see cref="BodySurface.Return"/> when done.
     /// </summary>
     static BodySurface ReadSurface(OgreMesh mesh, Func<Vector2, bool>? hiddenAt = null)
     {
-        var pts = new List<Vector3>();
-        var nrms = new List<Vector3>();
-        var hidden = new List<bool>();
-        foreach (var (data, _) in GeometryBlocks(mesh))
+        int totalCount = 0;
+        bool hasShared = false;
+        for (int s = 0; s < mesh.SubMeshes.Count; s++)
         {
-            int count = (int)data.VertexCount;
-            if (count == 0) continue;
-            var p = ArrayPool<Vector3>.Shared.Rent(count);
-            float[]? nf = null, uv = null;
-            try
+            var sub = mesh.SubMeshes[s];
+            if (sub.Indices.Indices.Length < 3) continue;
+            if (sub.UseSharedVertices)
             {
-                if (!data.ReadPositions(p.AsSpan(0, count))) continue;
-                var nEl = data.Find(OgreVertexSemantic.Normal);
-                int nc = nEl?.Type.ComponentCount() ?? 0;
-                if (nEl is not null)
-                {
-                    nf = ArrayPool<float>.Shared.Rent(count * nc);
-                    data.ReadFloats(nEl, nf.AsSpan(0, count * nc));
-                }
-
-                var uvEl = hiddenAt is null ? null : data.Find(OgreVertexSemantic.TextureCoordinates);
-                int uc = uvEl?.Type.ComponentCount() ?? 0;
-                if (uvEl is not null)
-                {
-                    uv = ArrayPool<float>.Shared.Rent(count * uc);
-                    data.ReadFloats(uvEl, uv.AsSpan(0, count * uc));
-                }
-
-                pts.EnsureCapacity(pts.Count + count);
-                nrms.EnsureCapacity(nrms.Count + count);
-                if (hiddenAt is not null) hidden.EnsureCapacity(hidden.Count + count);
-
-                for (int i = 0; i < count; i++)
-                {
-                    pts.Add(p[i]);
-                    if (hiddenAt is not null) hidden.Add(uv is not null && uc >= 2 && hiddenAt(new Vector2(uv[i * uc], uv[i * uc + 1])));
-                    if (nf is not null && nc >= 3)
-                    {
-                        var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);
-                        float len = n.Length();
-                        nrms.Add(len > 1e-6f ? n / len : Vector3.UnitY);
-                    }
-                    else
-                    {
-                        nrms.Add(Vector3.UnitY);
-                    }
-                }
+                hasShared = true;
             }
-            finally
+            else if (sub.VertexData is { VertexCount: > 0 } vd)
             {
-                ArrayPool<Vector3>.Shared.Return(p);
-                if (nf is not null) ArrayPool<float>.Shared.Return(nf);
-                if (uv is not null) ArrayPool<float>.Shared.Return(uv);
+                totalCount += (int)vd.VertexCount;
             }
         }
 
-        return new BodySurface(pts.ToArray(), nrms.ToArray(), hiddenAt is null ? null : hidden.ToArray());
+        if (hasShared && mesh.SharedVertexData is { VertexCount: > 0 } shared) totalCount += (int)shared.VertexCount;
+        if (totalCount == 0) return BodySurface.Empty;
+
+        var pts = ArrayPool<Vector3>.Shared.Rent(totalCount);
+        var nrms = ArrayPool<Vector3>.Shared.Rent(totalCount);
+        var hidden = hiddenAt is null ? null : ArrayPool<bool>.Shared.Rent(totalCount);
+        int written = 0;
+        bool returned = false;
+        try
+        {
+            if (hasShared && mesh.SharedVertexData is { VertexCount: > 0 } sharedData)
+                ReadSurfaceBlock(sharedData, hiddenAt, pts, nrms, hidden, ref written);
+
+            for (int s = 0; s < mesh.SubMeshes.Count; s++)
+            {
+                var sub = mesh.SubMeshes[s];
+                if (!sub.UseSharedVertices && sub.Indices.Indices.Length >= 3 && sub.VertexData is { VertexCount: > 0 } vd)
+                    ReadSurfaceBlock(vd, hiddenAt, pts, nrms, hidden, ref written);
+            }
+
+            if (written == 0)
+            {
+                returned = true;
+                ArrayPool<Vector3>.Shared.Return(pts);
+                ArrayPool<Vector3>.Shared.Return(nrms);
+                if (hidden is not null) ArrayPool<bool>.Shared.Return(hidden);
+                return BodySurface.Empty;
+            }
+
+            return new BodySurface(pts, nrms, hidden, written);
+        }
+        catch
+        {
+            if (!returned)
+            {
+                ArrayPool<Vector3>.Shared.Return(pts);
+                ArrayPool<Vector3>.Shared.Return(nrms);
+                if (hidden is not null) ArrayPool<bool>.Shared.Return(hidden);
+            }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Appends positions, normals and optional hidden flags for one vertex block into pooled surface arrays.
+    /// </summary>
+    static void ReadSurfaceBlock(OgreVertexData data, Func<Vector2, bool>? hiddenAt, Vector3[] pts, Vector3[] nrms, bool[]? hidden,
+        ref int written)
+    {
+        int count = (int)data.VertexCount;
+        if (!data.ReadPositions(pts.AsSpan(written, count))) return;
+
+        float[]? nf = null, uv = null;
+        try
+        {
+            var nEl = data.Find(OgreVertexSemantic.Normal);
+            int nc = nEl?.Type.ComponentCount() ?? 0;
+            if (nEl is not null)
+            {
+                nf = ArrayPool<float>.Shared.Rent(count * nc);
+                data.ReadFloats(nEl, nf.AsSpan(0, count * nc));
+            }
+
+            var uvEl = hiddenAt is null ? null : data.Find(OgreVertexSemantic.TextureCoordinates);
+            int uc = uvEl?.Type.ComponentCount() ?? 0;
+            if (uvEl is not null)
+            {
+                uv = ArrayPool<float>.Shared.Rent(count * uc);
+                data.ReadFloats(uvEl, uv.AsSpan(0, count * uc));
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (hidden is not null) hidden[written + i] = uv is not null && uc >= 2 && hiddenAt!(new Vector2(uv[i * uc], uv[i * uc + 1]));
+                if (nf is not null && nc >= 3)
+                {
+                    var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);
+                    float len = n.Length();
+                    nrms[written + i] = len > 1e-6f ? n / len : Vector3.UnitY;
+                }
+                else
+                {
+                    nrms[written + i] = Vector3.UnitY;
+                }
+            }
+
+            written += count;
+        }
+        finally
+        {
+            if (nf is not null) ArrayPool<float>.Shared.Return(nf);
+            if (uv is not null) ArrayPool<float>.Shared.Return(uv);
+        }
     }
 
     /// <summary>
