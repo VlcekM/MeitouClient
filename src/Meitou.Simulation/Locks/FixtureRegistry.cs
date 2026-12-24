@@ -885,7 +885,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
     /// </summary>
-    static readonly bool s_simDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+    static readonly bool SimDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
 
     /// <summary>
     /// Next building index per site currently mid-registration during amortized town loading (<see cref="RegisterSiteStep"/>).
@@ -911,7 +911,7 @@ public sealed partial class FixtureRegistry
     {
         if (site < 0 || site >= data.Sites.Count || _sites.Contains(site)) return true;
 
-        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         var town = data.Sites[site];
         var buildings = town.Buildings;
         int cursor = _partialSites.GetValueOrDefault(site);
@@ -922,7 +922,7 @@ public sealed partial class FixtureRegistry
         if (end < buildings.Count)
         {
             _partialSites[site] = end;
-            if (s_simDiag)
+            if (SimDiag)
             {
                 double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -936,7 +936,7 @@ public sealed partial class FixtureRegistry
         _sites.Add(site);
         Bind(world);
         EmptyPurchased(world, site);
-        if (s_simDiag)
+        if (SimDiag)
         {
             double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
