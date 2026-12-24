@@ -582,6 +582,17 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
+    /// The map features of <paramref name="zone"/> changed (the level editor): it and the zones round it, which a feature reaches into, are built
+    /// again.
+    /// </summary>
+    public void FeaturesChanged(ZoneCoordinate zone)
+    {
+        for (int x = zone.X - 1; x <= zone.X + 1; x++)
+            for (int y = zone.Y - 1; y <= zone.Y + 1; y++)
+                if (new ZoneCoordinate(x, y) is { IsInsideGrid: true } near) RebuildZone(near);
+    }
+
+    /// <summary>
     /// The building is gone (dismantled, cancelled, a world replaced): the zones it shaped are built again without it.
     /// </summary>
     public void RemoveRuntimeBuilding(string instanceId)

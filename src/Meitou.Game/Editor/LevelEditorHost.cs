@@ -31,6 +31,10 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal IReadOnlyDictionary<ZoneCoordinate, byte[]>? PendingLevelEdits;
     /// <summary>
+    /// The editor's other files of the game save just loaded (<see cref="SaveGame.LevelEditorFiles"/>), until then too.
+    /// </summary>
+    internal IReadOnlyDictionary<string, byte[]>? PendingEditorFiles;
+    /// <summary>
     /// The level data's buildings by key (for the level data and revision they were read from), to find one to clear.
     /// </summary>
     (WorldLevelData Levels, int Revision, Dictionary<string, BuildingPlacement> ByKey)? _levelPlacements;
@@ -53,6 +57,26 @@ sealed class LevelEditorHost(GameHost host)
     /// The level editor's "Fix stuff".
     /// </summary>
     internal LevelEditorFixes Fixes => _fixes ??= new(host, this);
+
+    /// <summary>
+    /// The mod the level editor saves into (made on first use).
+    /// </summary>
+    LevelEditorMod? _mod;
+
+    /// <summary>
+    /// The mod the level editor saves into.
+    /// </summary>
+    internal LevelEditorMod Mod => _mod ??= new(host, this);
+
+    /// <summary>
+    /// The level editor's Terrain Features (made on first use).
+    /// </summary>
+    LevelEditorFeatures? _features;
+
+    /// <summary>
+    /// The level editor's Terrain Features.
+    /// </summary>
+    internal LevelEditorFeatures Features => _features ??= new(host, this);
 
     /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
@@ -100,6 +124,9 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorServices MakeLevelEditorServices() => new()
     {
         ModName = LevelEdits.ModName,
+        ChosenMod = () => Mod.Name,
+        ModNames = () => Mod.Names,
+        ChooseMod = Mod.Choose,
         Place = LevelPlace,
         Added = () =>
         {
@@ -109,13 +136,29 @@ sealed class LevelEditorHost(GameHost host)
         Clear = key => LevelClear(key),
         ClearPlayerBuilding = LevelClearPlayerBuilding,
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
-        Save = LevelSave,
+        Save = Mod.Save,
         Fix = host.Replica is null ? Fixes.Run : null,
-        Inspect = key => host.Replica is null ? Moves.Inspect(key) : null,
-        Move = (key, position, rotation) => host.Replica is null ? Moves.Move(key, position, rotation) : null,
+        Inspect = key => host.Replica is not null ? null : LevelEditorFeatures.IsFeature(key) ? Features.Inspect(key) : Moves.Inspect(key),
+        Move = MoveObject,
+        PlaceRecord = host.Replica is null ? (_, record, at) => Features.Place(record, at) : null,
+        RecordParts = Features.Parts,
+        PickFeature = host.Replica is null ? Features.Pick : null,
+        CopyFeature = Features.Copy,
+        DeleteFeature = Features.Delete,
+        FeatureScale = Features.ScaleOf,
         Revert = key => host.Replica is null ? Moves.Revert(key) : null,
         Ground = (x, z) => host.ActiveGround(x, z),
     };
+
+    /// <summary>
+    /// Stands a building or map feature elsewhere for the Transform window; its key afterwards, null when there is none.
+    /// </summary>
+    string? MoveObject(string key, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation)
+    {
+        if (host.Replica is not null) return null;
+
+        return LevelEditorFeatures.IsFeature(key) ? Features.Move(key, position, rotation) : Moves.Move(key, position, rotation);
+    }
 
     /// <summary>
     /// A loaded save or a new game replaces the world: the edits of the old one are taken out of the level data, the renderer, the navmesh and the
@@ -127,6 +170,8 @@ sealed class LevelEditorHost(GameHost host)
     {
         if (_levelEditsWorld == host.Session.Epoch) return;
         _levelEditsWorld = host.Session.Epoch;
+        host.Player.LevelEditorPanel.Transform.Close();   // what it shows was the world's before
+
         // The level data (and the town lists of the shared population data) outlive the world: take the edits back out of them.
         if (host.Scene.Objects is { } objects)
         {
@@ -148,6 +193,7 @@ sealed class LevelEditorHost(GameHost host)
             }
             Moves.Forget(objects, townBuilder);
             Fixes.Forget(objects);
+            Features.Forget();
         }
         foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
         LevelEdits.Forget();
@@ -194,13 +240,29 @@ sealed class LevelEditorHost(GameHost host)
     }
 
     /// <summary>
+    /// The edits a loaded game save holds, the zones' and the other files', put back once the host has met the new world.
+    /// </summary>
+    internal void ReplayPending()
+    {
+        if (PendingLevelEdits is { Count: > 0 } edits) ReplayLevelEdits(edits);
+        if (PendingEditorFiles?.GetValueOrDefault(LevelEditorFeatures.FileName) is { } features) Features.Replay(features);
+        PendingLevelEdits = null;
+        PendingEditorFiles = null;
+    }
+
+    /// <summary>
     /// Puts the session's edits into a game save being captured (the world they belong to is the one saved); a save of a session with none holds
     /// none.
     /// </summary>
     internal void WriteLevelEdits(SaveGame game)
     {
         game.LevelEdits.Clear();
-        if (_levelEditsWorld != host.Session.Epoch || LevelEdits.IsEmpty || host.Scene.Objects is not { } objects) return;
+        game.LevelEditorFiles.Clear();
+        if (_levelEditsWorld != host.Session.Epoch || host.Scene.Objects is not { } objects) return;
+
+        if (Features.Edited) game.LevelEditorFiles[LevelEditorFeatures.FileName] = Features.Snapshot();
+        if (LevelEdits.IsEmpty) return;
+
         foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))
             game.LevelEdits[zone] = bytes;
     }
@@ -491,42 +553,6 @@ sealed class LevelEditorHost(GameHost host)
                 return true;
             default:
                 return false;
-        }
-    }
-
-    /// <summary>
-    /// Save Mod: the zone files go into <c>mods/&lt;LevelEdits.ModName&gt;/leveldata/</c>, a folder Meitou made (it carries <see
-    /// cref="LevelEdits.MarkerFile"/>).
-    /// </summary>
-    string LevelSave()
-    {
-        if (host.Replica is not null) return "MP town edits are saved automatically with the server save";
-        if (host.Scene.Objects is not { } objects) return "Level editor: no level data loaded";
-        LevelEditsFollowWorld();
-        if (LevelEdits.IsEmpty) return "Level editor: nothing to save";
-        string mod = Path.Combine(host.Install.ModsDirectory, LevelEdits.ModName);
-        string marker = Path.Combine(mod, LevelEdits.MarkerFile);
-        if (Directory.Exists(mod) && !File.Exists(marker))
-            return $"Level editor: mods/{LevelEdits.ModName} exists and is not Meitou's; nothing saved";
-        try
-        {
-            Directory.CreateDirectory(mod);
-            if (!File.Exists(marker)) File.WriteAllText(marker,
-                "Written by Meitou's level editor (docs/game/level-editor.md). Meitou only writes into this folder while this file is here.\n");
-            // The mod's own game-data file, empty, so the launcher lists it and the game loads its leveldata/ once it is active.
-            string data = Path.Combine(mod, LevelEdits.ModName + ".mod");
-            if (!File.Exists(data))
-                Data.Fcs.FcsWriter.WriteFile(new Data.Fcs.FcsFile { Author = "Meitou", Description = "Buildings placed with Meitou's level editor" },
-                    data);
-            var zones = LevelEdits.Save(Path.Combine(mod, "leveldata"), objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id,
-                host.Scene.Database);
-            Console.WriteLine($"level     saved {LevelEdits.Added.Count} placed, {LevelEdits.Cleared.Count} cleared and "
-                + $"{LevelEdits.MovedEntries.Count} moved buildings in {zones.Count} zones to {mod}");
-            return $"Saved mod {LevelEdits.ModName}";
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return $"Level editor: saving failed: {e.Message}";
         }
     }
 }

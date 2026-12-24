@@ -159,14 +159,17 @@ public sealed class SaveWriter(SaveGame game)
     }
 
     /// <summary>
-    /// The level editor's edits, one file per zone, when the save has any.
+    /// The level editor's edits, one file per zone and its other files, when the save has any.
     /// </summary>
     void WriteLevelEdits(string work)
     {
-        if (_game.LevelEdits.Count == 0) return;
+        if (_game.LevelEdits.Count == 0 && _game.LevelEditorFiles.Count == 0) return;
+
         Directory.CreateDirectory(Path.Combine(work, SaveFolder.LevelEditsDirectory));
         foreach (var (zone, bytes) in _game.LevelEdits)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.LevelEditsName(zone).Replace('/', Path.DirectorySeparatorChar)), bytes);
+        foreach (var (file, bytes) in _game.LevelEditorFiles)
+            File.WriteAllBytes(Path.Combine(work, SaveFolder.LevelEditorFileName(file).Replace('/', Path.DirectorySeparatorChar)), bytes);
     }
 
     /// <summary>

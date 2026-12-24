@@ -33,8 +33,13 @@ public sealed class MapFeatureFile
     /// <summary>
     /// Every placement with its zone, zone by zone.
     /// </summary>
-    public IEnumerable<(ZoneCoordinate Zone, MapFeature Feature)> All() =>
-        Zones.SelectMany((list, i) => list.Select(f => (ZoneOf(i), f)));
+    public IEnumerable<(ZoneCoordinate Zone, MapFeature Feature)> All()
+    {
+        // By index: an edit (Set) replaces a zone's list while another thread goes through the zones.
+        for (int i = 0; i < Zones.Count; i++)
+            foreach (var feature in Zones[i])
+                yield return (ZoneOf(i), feature);
+    }
 
     /// <summary>
     /// The file the game reads: it opens <c>features.dat</c> by bare name from the resource group <c>Landscape</c> (docs/formats/overview.md), so
@@ -51,6 +56,152 @@ public sealed class MapFeatureFile
         string path = PathOf(install);
         return File.Exists(path) ? Read(File.ReadAllBytes(path)) : new MapFeatureFile();
     }
+
+    #region Edits
+
+    /// <summary>
+    /// The files <see cref="Shared"/> has opened, by path.
+    /// </summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MapFeatureFile>> SharedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The zones the level editor changed, with the list each had before; under its own lock.
+    /// </summary>
+    readonly Dictionary<ZoneCoordinate, List<MapFeature>> _before = [];
+
+    /// <summary>
+    /// The one copy of the file the running game's parts share (the renderer, the navmesh, the level editor), so an edit reaches them all.
+    /// </summary>
+    public static MapFeatureFile Shared(GameInstall install) =>
+        SharedFiles.GetOrAdd(PathOf(install), _ => new Lazy<MapFeatureFile>(() => Open(install))).Value;
+
+    /// <summary>
+    /// The features placed in <paramref name="zone"/>; none outside the grid.
+    /// </summary>
+    public IReadOnlyList<MapFeature> In(ZoneCoordinate zone) => zone.IsInsideGrid && Zones.Count > 0 ? Zones[IndexOf(zone)] : [];
+
+    /// <summary>
+    /// Gives <paramref name="zone"/> another list of features (the level editor's edit). A list handed out before stays as it was, so a worker
+    /// reading it is not disturbed.
+    /// </summary>
+    public void Set(ZoneCoordinate zone, IEnumerable<MapFeature> features)
+    {
+        if (!zone.IsInsideGrid) throw new ArgumentOutOfRangeException(nameof(zone));
+
+        lock (_before)
+        {
+            while (Zones.Count < WorldLayout.ZoneCount * WorldLayout.ZoneCount) Zones.Add([]);
+
+            int index = IndexOf(zone);
+            _before.TryAdd(zone, Zones[index]);
+            Zones[index] = [.. features];
+        }
+    }
+
+    /// <summary>
+    /// Takes every edit back; returns the zones that had one.
+    /// </summary>
+    public IReadOnlyList<ZoneCoordinate> Restore()
+    {
+        lock (_before)
+        {
+            foreach (var (zone, list) in _before) Zones[IndexOf(zone)] = list;
+
+            ZoneCoordinate[] zones = [.. _before.Keys];
+            _before.Clear();
+            return zones;
+        }
+    }
+
+    /// <summary>
+    /// Whether a zone was edited.
+    /// </summary>
+    public bool Edited
+    {
+        get { lock (_before) return _before.Count > 0; }
+    }
+
+    /// <summary>
+    /// The whole file with the edits, as the game reads and writes it (<c>FUN_14039b740</c>).
+    /// </summary>
+    public byte[] Write() => Write(_ => true);
+
+    /// <summary>
+    /// The edited zones alone in the file's own form (the other zones have no block): what a game save holds (<see cref="Apply"/> reads it).
+    /// </summary>
+    public byte[] WriteEdits()
+    {
+        lock (_before) return Write(_before.ContainsKey);
+    }
+
+    /// <summary>
+    /// Puts the zones of <paramref name="edits"/> (<see cref="WriteEdits"/>) in place of this file's; returns them.
+    /// </summary>
+    public IReadOnlyList<ZoneCoordinate> Apply(byte[] edits)
+    {
+        var read = Read(edits);
+        var zones = new List<ZoneCoordinate>();
+        for (int i = 0; i < read.Zones.Count; i++)
+        {
+            // A zone with a block was edited, an empty block included.
+            if (BinaryPrimitives.ReadUInt32LittleEndian(edits.AsSpan(8 + 8 * i)) == 0) continue;
+
+            Set(ZoneOf(i), read.Zones[i]);
+            zones.Add(ZoneOf(i));
+        }
+
+        return zones;
+    }
+
+    /// <summary>
+    /// The place of <paramref name="zone"/> in <see cref="Zones"/>.
+    /// </summary>
+    static int IndexOf(ZoneCoordinate zone) => zone.Y * WorldLayout.ZoneCount + zone.X;
+
+    /// <summary>
+    /// The file with a block for each zone <paramref name="wanted"/> names that has features (or was edited down to none).
+    /// </summary>
+    byte[] Write(Func<ZoneCoordinate, bool> wanted)
+    {
+        int count = WorldLayout.ZoneCount * WorldLayout.ZoneCount;
+        var table = new byte[8 + 8 * count];
+        Magic.CopyTo(table, 0);
+        BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(4), count);
+
+        using var blocks = new MemoryStream();
+        using var writer = new BinaryWriter(blocks);
+        for (int i = 0; i < Zones.Count; i++)
+        {
+            bool edited = _before.ContainsKey(ZoneOf(i));
+            if (!wanted(ZoneOf(i)) || Zones[i].Count == 0 && !edited) continue;
+
+            int start = (int)blocks.Position;
+            WriteBlock(writer, Zones[i]);
+            BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(8 + 8 * i), table.Length + start);
+            BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(12 + 8 * i), (int)blocks.Position - start);
+        }
+
+        return [.. table, .. blocks.ToArray()];
+    }
+
+    /// <summary>
+    /// One zone's block, as <see cref="ReadBlock"/> reads it.
+    /// </summary>
+    static void WriteBlock(BinaryWriter writer, List<MapFeature> features)
+    {
+        writer.Write(features.Count);
+        foreach (var f in features)
+        {
+            var id = Encoding.UTF8.GetBytes(f.StringId);
+            writer.Write((byte)id.Length);
+            writer.Write(id);
+            foreach (float v in (ReadOnlySpan<float>)[f.Position.X, f.Position.Y, f.Position.Z, f.Scale.X, f.Scale.Y, f.Scale.Z,
+                f.Rotation.W, f.Rotation.X, f.Rotation.Y, f.Rotation.Z])
+                writer.Write(v);
+        }
+    }
+
+    #endregion
 
     /// <summary>
     /// Parses a map feature file as the original reads it (<c>FUN_14039a4d0</c>, <c>FUN_14039a820</c>): the magic, the zone count, a table of

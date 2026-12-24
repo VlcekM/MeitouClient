@@ -12278,3 +12278,9 @@ msgstr "Stadtnamen oder IDs durch Kommas trennen. Leer lassen, um nur den urspr�
 
 msgid "Start in {1}"
 msgstr "Start in {1}"
+
+msgid "Terrain Features"
+msgstr "Geländeobjekte"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "Möchtest du die Mod wirklich speichern?"

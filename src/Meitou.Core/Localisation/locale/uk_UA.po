@@ -12271,3 +12271,9 @@ msgstr "Укажіть назви або ідентифікатори міст �
 
 msgid "Start in {1}"
 msgstr "Місце старту - {1}"
+
+msgid "Terrain Features"
+msgstr "Об'єкти рельєфу"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "Ви впевнені, що хочете зберегти мод?"

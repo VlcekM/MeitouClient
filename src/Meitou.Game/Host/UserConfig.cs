@@ -480,6 +480,11 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool LevelEditorShortcutHintSeen { get; set; }
     /// <summary>
+    /// The mod the level editor saves into, by name; empty for the one Meitou makes (docs/game/level-editor.md "Save Mod").
+    /// </summary>
+    [BenchmarkNeutral]
+    public string LevelEditorMod { get; set; } = "";
+    /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
     /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
     /// </summary>

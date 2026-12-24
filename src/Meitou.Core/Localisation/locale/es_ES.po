@@ -12278,3 +12278,9 @@ msgstr "Separa los nombres o identificadores de las ciudades con comas. Deja el 
 
 msgid "Start in {1}"
 msgstr "Empezar en {1}"
+
+msgid "Terrain Features"
+msgstr "Elementos del terreno"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "¿Seguro que quieres guardar el mod?"

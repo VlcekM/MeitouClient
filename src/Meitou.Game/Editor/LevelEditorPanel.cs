@@ -1,8 +1,10 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.Fcs;
 using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Building;
+using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -43,9 +45,46 @@ public sealed class LevelEditorServices
     /// </summary>
     public Func<string>? Fix { get; init; }
     /// <summary>
+    /// Places a record of a list window's tool (its top bar button's name) at a world position; the placed thing's key, null when it cannot stand
+    /// there. Null on a server's client.
+    /// </summary>
+    public Func<string, string, Vector3, string?>? PlaceRecord { get; init; }
+    /// <summary>
+    /// A listed record's ghost parts at the origin.
+    /// </summary>
+    public Func<string, IReadOnlyList<PlacedMesh>>? RecordParts { get; init; }
+    /// <summary>
+    /// The nearest map feature a ray meets within a distance, by key.
+    /// </summary>
+    public Func<(Vector3 Origin, Vector3 Direction), float, string?>? PickFeature { get; init; }
+    /// <summary>
+    /// Leaves a copy of the map feature of a key where it stands.
+    /// </summary>
+    public Func<string, bool>? CopyFeature { get; init; }
+    /// <summary>
+    /// Deletes the map feature of a key.
+    /// </summary>
+    public Func<string, bool>? DeleteFeature { get; init; }
+    /// <summary>
+    /// The scale the map feature of a key stands with.
+    /// </summary>
+    public Func<string, Vector3>? FeatureScale { get; init; }
+    /// <summary>
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
     public required string ModName { get; init; }
+    /// <summary>
+    /// The mod saved into: the one chosen, else <see cref="ModName"/>.
+    /// </summary>
+    public required Func<string> ChosenMod { get; init; }
+    /// <summary>
+    /// The names of the mods that can be saved into.
+    /// </summary>
+    public required Func<IReadOnlyList<string>> ModNames { get; init; }
+    /// <summary>
+    /// Chooses the mod to save into, by name.
+    /// </summary>
+    public required Action<string> ChooseMod { get; init; }
     /// <summary>
     /// Where the building of a key stands and where it comes from (the Transform window's lines); null when there is none.
     /// </summary>
@@ -105,6 +144,21 @@ sealed class LevelEditorPanel(PlayerInterface player)
     internal LevelTransformWindow Transform => _transform ??= new(player, this);
 
     /// <summary>
+    /// The list window, made on first use.
+    /// </summary>
+    LevelRecordWindow? _records;
+
+    /// <summary>
+    /// The list window of the tools that place a record.
+    /// </summary>
+    internal LevelRecordWindow Records => _records ??= new(player, this);
+
+    /// <summary>
+    /// A drag's or a held record's ghost wants drawing.
+    /// </summary>
+    internal bool WantsGhost => Transform.WantsGhost || Records.Holding;
+
+    /// <summary>
     /// What the editor needs from the host (the host sets it).
     /// </summary>
     public LevelEditorServices? LevelHost { get => Services; set => Services = value; }
@@ -139,6 +193,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
         LevelEditor = false;
         player.FaithfulScreens.Close("leveleditor");
         Transform.Close();
+        Records.Close();
     }
 
     /// <summary>
@@ -149,6 +204,46 @@ sealed class LevelEditorPanel(PlayerInterface player)
         if (LevelEditor && (!player.FaithfulScreens.IsOpen("leveleditor") || !player.Session.MayCheat)) CloseLevelEditor();
         if (LevelBuild && !player.Build.Active) LevelBuild = false;
         if (LevelEditor) Transform.Update();
+    }
+
+    /// <summary>
+    /// How far past the ground a click still reaches a map feature (its collision lies on or a little in it; engine choice).
+    /// </summary>
+    const float FeatureSlack = 5;
+
+    /// <summary>
+    /// A left press in the world with the bar open: the gizmo's handle, a held record's place, or the map feature under the pointer, which opens the
+    /// Transform window (a building in front of it is the selection's). True: the press is the editor's.
+    /// </summary>
+    internal bool WorldPress(Vector2 p, bool ctrl)
+    {
+        if (Transform.Press(p, copy: ctrl) || Records.Press(keep: ctrl)) return true;
+        if (LevelBuild || Services?.PickFeature is not { } pick || player.Ray(p) is not { } ray) return false;
+        if (player.Picking.Pick(p) is not null) return false;
+
+        float reach = player.BuildingSelection.PickBuildingAt(p)?.T
+            ?? player.Picking.PickReach(ray.Origin, ray.Direction, FeatureReach).Reach + FeatureSlack;
+        if (pick(ray, reach) is not { } key) return false;
+
+        Transform.Show(key);
+        return true;
+    }
+
+    /// <summary>
+    /// How far a click reaches a map feature where the ray meets no ground (engine choice).
+    /// </summary>
+    const float FeatureReach = 6000;
+
+    /// <summary>
+    /// Delete with the Transform window on a map feature deletes it; true when it did.
+    /// </summary>
+    internal bool DeleteSelected()
+    {
+        if (!LevelEditor || Transform.Feature is not { } key || Services?.DeleteFeature?.Invoke(key) != true) return false;
+
+        player.InterfaceSounds.Sound("Building_Undo");
+        Transform.Close();
+        return true;
     }
 
     /// <summary>
@@ -194,13 +289,28 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// </summary>
     internal static MyGuiLayout LevelEditorBar(MyGuiLayout layout) =>
         layout with { Roots = [.. layout.Roots.Select(r => r.RealPosition
-            ? r with { Position = r.Position with { X = (1 - r.Position.Width) / 2 } } : r)] };
+            ? r with { Position = r.Position with { X = (1 - r.Position.Width) / 2 }, Children = [.. r.Children, .. SwitchButtons()] } : r)] };
+
+    /// <summary>
+    /// Meitou's own switches of the BUILDINGS tool: placed buildings are the town's, and placed as ruins.
+    /// </summary>
+    const string TownSwitch = "townowned", RuinSwitch = "ruin";
+
+    /// <summary>
+    /// The switches' buttons, in the bar's free place under Reset Population.
+    /// </summary>
+    static IReadOnlyList<MyGuiWidget> SwitchButtons() => MyGuiReader.ParseLayout($"""
+        <MyGUI type="Layout">
+          <Widget type="Button" skin="Kenshi_Button1" position_real="0.0131579 0.625 0.114 0.3125" name="{TownSwitch}"/>
+          <Widget type="Button" skin="Kenshi_Button1" position_real="0.127158 0.625 0.0965 0.3125" name="{RuinSwitch}"/>
+        </MyGUI>
+        """).Roots;
 
     /// <summary>
     /// The top bar's tools in layout order: the BUILDINGS tool, Save Mod and Exit work; the rest are not done.
     /// </summary>
     static readonly string[] LevelEditorButtons = ["towns", "populate", "buildings", "items", "snaps", "navmesh", "features",
-        "fogfeatures", "save", "exit"];
+        "fogfeatures", "save", "exit", TownSwitch, RuinSwitch];
 
     /// <summary>
     /// Fills the top bar's bindings: its buttons, the Town Owned and Place as Ruin toggles, the mod's name and the exe's "Fix stuff" caption.
@@ -213,10 +323,45 @@ sealed class LevelEditorPanel(PlayerInterface player)
             b.Actions[name] = name;
         }
 
-        b.Text["towns"] = PlaceTownOwned ? "Town: ON" : "Town: OFF";
-        b.Text["features"] = PlaceAsRuin ? "Ruin: ON" : "Ruin: OFF";
+        b.Text[TownSwitch] = PlaceTownOwned ? "Town: ON" : "Town: OFF";
+        b.Text[RuinSwitch] = PlaceAsRuin ? "Ruin: ON" : "Ruin: OFF";
         b.Text["snaps"] = "Fix stuff";   // the exe sets this caption over the layout's "Update Snaps"
-        b.Text["mod"] = player.Session is Host.WorldSession ? Services?.ModName ?? "" : "MP Server";
+        BindModBox(b);
+    }
+
+    /// <summary>
+    /// The mod box: the mods that can be saved into, the chosen one shown; a server's client saves into none.
+    /// </summary>
+    void BindModBox(UiBindings b)
+    {
+        if (player.Session is not Host.WorldSession || Services is not { } host)
+        {
+            b.Text["mod"] = "MP Server";
+            return;
+        }
+
+        var names = host.ModNames();
+        string chosen = host.ChosenMod();
+        b.Text["mod"] = chosen;
+        b.Lists["mod"] = [.. names.Select(name => new UiListItem(name, name))];
+        b.SelectedItems["mod"] = names.ToList().IndexOf(chosen);
+    }
+
+    /// <summary>
+    /// SAVE MOD asks first, naming the mod: it may be one of the player's own or a downloaded one, whose files change without a copy being kept.
+    /// </summary>
+    void AskSave(LevelEditorServices host)
+    {
+        if (player.Session is not Host.WorldSession)
+        {
+            player.Notice(host.Save());
+            return;
+        }
+
+        player.Confirm(
+            Loc.Mark("Level editor"),
+            Loc.Tr("Are you sure you want to save the mod?") + "\n\n" + host.ChosenMod(),
+            () => player.Notice(host.Save()));
     }
 
     /// <summary>
@@ -227,13 +372,13 @@ sealed class LevelEditorPanel(PlayerInterface player)
     {
         switch (e.Widget)
         {
-            case "towns":
+            case TownSwitch:
                 PlaceTownOwned = !PlaceTownOwned;
                 player.Notice(PlaceTownOwned
                     ? "Level editor: Town Owned ON (placements in towns belong to the town)"
                     : "Level editor: Town Owned OFF");
                 break;
-            case "features":
+            case RuinSwitch:
                 PlaceAsRuin = !PlaceAsRuin;
                 player.Notice(PlaceAsRuin
                     ? "Level editor: Place as Ruin ON (buildings placed destroyed)"
@@ -246,6 +391,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
                     break;
                 }
                 if (player.Build.Active) player.Build.SetBuildMode(false);
+                Records.Close();
                 LevelBuild = true;
                 player.Build.SetBuildMode(true);
                 if (!player.Build.Active) LevelBuild = false;
@@ -254,11 +400,17 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 if (Services?.Fix is { } fix) player.PlainMessageBox(Loc.Mark("Level editor"), fix());
                 else player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
                 break;
+            case "features":
+                ToggleRecords(e.Widget, Loc.Mark("Terrain Features"), FcsRecordType.MapFeatures);
+                break;
             case "populate":
                 AskResetPopulation();
                 break;
             case "save":
-                if (Services is { } host) player.Notice(host.Save());
+                if (Services is { } host) AskSave(host);
+                break;
+            case "mod":
+                if (e.Action == "select") Services?.ChooseMod(e.Text);
                 break;
             case "exit":
                 CloseLevelEditor();
@@ -269,6 +421,15 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 player.Notice($"{caption}: not in Meitou yet");
                 break;
         }
+    }
+
+    /// <summary>
+    /// A tool that places a record of <paramref name="type"/>: its list window opens or closes. A server's client cannot place them.
+    /// </summary>
+    void ToggleRecords(string tool, string caption, FcsRecordType type)
+    {
+        if (Services?.PlaceRecord is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+        else Records.Toggle(tool, caption, type);
     }
 
     /// <summary>

@@ -211,6 +211,9 @@ sealed class HeadlessObjects : IObjectSpace
     }
 
     /// <inheritdoc/>
+    public void FeaturesChanged(ZoneCoordinate zone) => _objects.InvalidateFeatures(zone);
+
+    /// <inheritdoc/>
     public void ClearRuntime()
     {
         foreach (var zone in _objects.ClearRuntime()) Relay(zone, "");

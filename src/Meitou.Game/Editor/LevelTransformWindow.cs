@@ -41,7 +41,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     const string FieldSubmit = "transform-set";
 
     /// <summary>
-    /// The window's size in layout pixels (at a 1080 line screen), and its top-left corner.
+    /// The window's size in layout pixels (at a 1080 line screen), and its top-left corner (right of the list window while that shows).
     /// </summary>
     static readonly Vector2 WindowSize = new(320, 330), WindowCorner = new(24, 120);
 
@@ -106,6 +106,11 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     (Vector3 Position, Quaternion Rotation)? _preview;
 
     /// <summary>
+    /// Ctrl was held when the drag began: a map feature leaves a copy where it stood.
+    /// </summary>
+    bool _copy;
+
+    /// <summary>
     /// The window is open.
     /// </summary>
     internal bool Shown => player.FaithfulScreens.IsRegistered(Screen) && player.FaithfulScreens.IsOpen(Screen);
@@ -156,6 +161,22 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
         (_key, _siteId, _pendingSite, _shown, _caption) = (key, null, null, shown, selected.Name);
         Open();
     }
+
+    /// <summary>
+    /// Opens the window on a map feature (placed or clicked) by its key.
+    /// </summary>
+    internal void Show(string key)
+    {
+        if (panel.Services?.Inspect?.Invoke(key) is not { } shown) return;
+
+        (_key, _siteId, _pendingSite, _shown, _caption) = (key, null, null, shown, shown.Name);
+        Open();
+    }
+
+    /// <summary>
+    /// The map feature the window shows, by key; null when it is closed or on a building.
+    /// </summary>
+    internal string? Feature => Shown && _key is { } key && LevelEditorFeatures.IsFeature(key) ? key : null;
 
     /// <summary>
     /// Opens the window on a movable player-built site (resolving a wall's short piece, connector or wedge under the cursor by itself, matching the
@@ -295,7 +316,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
 
         float scale = player.UiScale;
         b.TemplateScale = scale;
-        b.WindowPosition = WindowCorner * scale;
+        b.WindowPosition = (panel.Records.Tool is null ? WindowCorner : WindowCorner with { X = LevelRecordWindow.WindowSize.X + WindowCorner.X }) * scale;
         b.Positions[Root] = new(0, 0, WindowSize.X * scale, WindowSize.Y * scale);
         b.Text[Root] = _caption.Length > 0 ? _caption : shown.Name;
         BindState(b, shown.State);
@@ -606,9 +627,11 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// <summary>
     /// A left press: takes the gizmo's handle under the pointer, starting a drag; true when it did.
     /// </summary>
-    internal bool Press(Vector2 p)
+    internal bool Press(Vector2 p, bool copy)
     {
         if (Subject() is not { } subject || !_gizmo.Press(player, subject, p)) return false;
+
+        _copy = copy;
 
         _preview = (_shown!.Position, _shown.Rotation);
         return true;
@@ -626,13 +649,15 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     }
 
     /// <summary>
-    /// The left release: a drag ends and the building moves where its ghost stands; true when a drag ended.
+    /// The left release: a drag ends and the building moves where its ghost stands (a map feature dragged with Ctrl held at the press leaves a copy
+    /// behind); true when a drag ended.
     /// </summary>
     internal bool Release()
     {
         if (!_gizmo.Dragging) return false;
 
         _gizmo.Release();
+        if (_copy && _preview is not null && Feature is { } feature) panel.Services?.CopyFeature?.Invoke(feature);
         if (_preview is { } to && _shown is { } shown && (to.Position != shown.Position || to.Rotation != shown.Rotation))
             Commit(to.Position, to.Rotation);
         _preview = null;
@@ -653,6 +678,15 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     internal void AppendGhost(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws)
     {
         if (_preview is not { } to || _shown?.BuildingId is not { } record) return;
+
+        if (Feature is { } feature)
+        {
+            if (panel.Services?.RecordParts is not { } parts) return;
+
+            var scale = Matrix4x4.CreateScale(panel.Services.FeatureScale?.Invoke(feature) ?? Vector3.One);
+            draws.Add(new(parts(record), scale * BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
+            return;
+        }
 
         draws.Add(new(host.PartsAt(record, to.Position), BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
     }

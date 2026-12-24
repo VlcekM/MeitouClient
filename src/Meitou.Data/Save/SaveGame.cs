@@ -113,6 +113,12 @@ public sealed class SaveGame
     public SortedDictionary<ZoneCoordinate, byte[]> LevelEdits { get; } = new(Comparer<ZoneCoordinate>.Create(CompareZones));
 
     /// <summary>
+    /// The level editor's other edits of the session, in the same folder, by file name (<see cref="SaveFolder.LevelEditorFiles"/>): the map features
+    /// (docs/game/level-editor.md "In the game save"). A save without them has none.
+    /// </summary>
+    public SortedDictionary<string, byte[]> LevelEditorFiles { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The order of <see cref="Zones"/> and <see cref="LevelEdits"/>: by X, then by Y.
     /// </summary>
     static int CompareZones(ZoneCoordinate a, ZoneCoordinate b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y);
@@ -288,6 +294,8 @@ public sealed class SaveGame
         foreach (var (id, name) in folder.ModDataFiles) ModData[id] = folder.ReadAllBytes(name);
         if (folder.Exists(SaveFolder.ModEnvironmentName)) ModEnvironment = folder.ReadAllBytes(SaveFolder.ModEnvironmentName);
         foreach (var (zone, name) in folder.LevelEditFiles) LevelEdits[zone] = folder.ReadAllBytes(name);
+        foreach (string file in SaveFolder.LevelEditorFiles)
+            if (folder.Exists(SaveFolder.LevelEditorFileName(file))) LevelEditorFiles[file] = folder.ReadAllBytes(SaveFolder.LevelEditorFileName(file));
         if (folder.Exists(SaveFolder.WeaponBloodName)) WeaponBlood = folder.ReadAllBytes(SaveFolder.WeaponBloodName);
         if (folder.Exists(SaveFolder.LootRecoveryName)) LootRecovery = folder.ReadAllBytes(SaveFolder.LootRecoveryName);
         if (folder.Exists(SaveFolder.LastingIdsName)) LastingIds = folder.ReadAllBytes(SaveFolder.LastingIdsName);
@@ -470,6 +478,7 @@ public sealed class SaveGame
         foreach (var (id, bytes) in ModData) copy.ModData[id] = bytes.ToArray();
         copy.ModEnvironment = ModEnvironment?.ToArray();
         foreach (var (zone, bytes) in LevelEdits) copy.LevelEdits[zone] = bytes.ToArray();
+        foreach (var (file, bytes) in LevelEditorFiles) copy.LevelEditorFiles[file] = bytes.ToArray();
         copy.WeaponBlood = WeaponBlood?.ToArray();
         copy.LootRecovery = LootRecovery?.ToArray();
         copy.LastingIds = LastingIds?.ToArray();

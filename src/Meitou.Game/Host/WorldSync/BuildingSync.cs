@@ -103,8 +103,7 @@ sealed class BuildingSync(GameHost host)
             _buildingsWorld = host.Session.Epoch;
             // The old world's level edits leave the level data, the loaded save's own (if any) are put back.
             host.LevelEditorHost.LevelEditsFollowWorld();
-            if (host.LevelEditorHost.PendingLevelEdits is { Count: > 0 } edits) host.LevelEditorHost.ReplayLevelEdits(edits);
-            host.LevelEditorHost.PendingLevelEdits = null;
+            host.LevelEditorHost.ReplayPending();
         }
         var snapshot = host.Session.CurrentSnapshot;
         host.TownChanges.UpdateRuins(snapshot);

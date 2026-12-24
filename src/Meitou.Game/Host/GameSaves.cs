@@ -867,6 +867,7 @@ sealed class GameSaves(GameHost host)
         host.Modding.NoticeModChanges(read.Result);
         if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);
         host.LevelEditorHost.PendingLevelEdits = read.Result.LevelEdits;   // replayed once the host has met the new world (UpdateBuildings)
+        host.LevelEditorHost.PendingEditorFiles = read.Result.LevelEditorFiles;
         var world = host.LocalSession.World;
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);

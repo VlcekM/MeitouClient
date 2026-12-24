@@ -643,6 +643,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// The map features of a zone changed (the level editor): the zone is laid out again.
+    /// </summary>
+    public void FeaturesChanged(ZoneCoordinate zone)
+    {
+        _objects.InvalidateFeatures(zone);
+        _streamer.Reload([zone]);
+    }
+
+    /// <summary>
     /// Forgets every runtime building (a loaded save replaces the world) and lays out the zones that had one again.
     /// </summary>
     public void ClearRuntime() => _streamer.Reload(_objects.ClearRuntime());

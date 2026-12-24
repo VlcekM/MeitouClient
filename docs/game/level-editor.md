@@ -32,6 +32,13 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 - **Reset Population** (`FUN_14076c370`, `FUN_1409fdb00`) asks nothing. **Observed** (harness, saves before and after): every squad of every faction
   is gone, the player's too (538 platoons to 2, then 14 wild ones); the money stays; the towns keep `started` and their pools, and nobody comes back to
   them, also after the camera has been away.
+- **List windows** (`GamedataSelectionList` `FUN_1407797f0`, **Verified** by decompile): Town Placement, Items and Terrain Features each list the records
+  of their type (13, 83, 69) with a filter box; a record picked goes to build mode (`FUN_1404e1440`) as a placement object that follows the pointer.
+  Opening one tool's window closes the others'.
+- **Terrain Features** (`FUN_1404e3910`, `FUN_1404d5940`, **Verified** by decompile): a click places the feature on the ground, unturned and at unit
+  scale, and selects it; with a modifier key held the tool stays on, and a drag begun with it leaves a copy. Outside the map: "Oi, You can't place that
+  there."; dragged into another zone: "Feature changed zones: A -> B". Delete deletes the selected one. The changed list is written to the game's own
+  `data/newland/land/features.dat` when a zone is saved or unloaded (`FUN_14039bf90`, `FUN_14039bc10`), not into the mod.
 - Road tools: "Place road marker", "Start road", "Stop road", "Validate road network", "Project roads".
 - **Mod list and saving** (Save Mod `FUN_140777ce0`, **Observed** by disassembly over the function): asks "Are you sure you want to
   save the mod?" (with a warning that saving player-built towns into a mod can cause weird issues), writes
@@ -50,8 +57,9 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, SAVE MOD and EXIT work; the other tools say
-  "not in Meitou yet". The mod box shows the one mod Meitou saves into. Esc or EXIT closes the bar.
+- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, SAVE MOD and EXIT work; the
+  other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
+  The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
   ghosts, CONFIRM places them as level buildings (complete, no construction). Right click drops a queued ghost under the
@@ -63,6 +71,13 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
 - **RESET POPULATION** (`DebugResetPopulation`, `PopulationSystem.ResetPopulation`) asks first (Meitou's choice), then does what the original does; in a
   paused game once it runs again. On a server it takes the debug access, like the other debug commands. **Observed** (`--no-gpu`, Sho-Battai): 290
   characters to 66, all of wild squads; the town stays empty after a save and load.
+- **TERRAIN FEATURES** (`LevelRecordWindow`, `LevelEditorFeatures`): the list, the filter and the clicks are the original's; Ctrl is the modifier. A
+  right click, Esc or a click on the picked row lets go of the record. A click on a feature (by its collision, unless a building is nearer) opens the
+  [Transform window](#moving) on it, Delete removes it. The edits stand in the running game's one copy of the file (`MapFeatureFile.Shared`): the zone is
+  laid out again and the navmesh of it and the zones round it built again. Meitou keeps them in the game save (`meitou-level-edits/features.dat`, the
+  changed zones) and SAVE MOD writes the whole file to `<mod>/newland/land/textures/features.dat`, where the game reads a mod's; `data/` stays as it is.
+  The game reads one such file, the last mod's. **Observed** (headless, Sho-Battai): a rock placed, moved 80 along X, saved, loaded and picked again;
+  saved into an active mod and there after a restart.
 - **Dropping the placement choice** (the user's rule for Meitou): a right click on nothing (no queued ghost, building or item under the cursor) drops the
   chosen row: no ghost follows the cursor and the list shows no choice; queued ghosts stay. Meitou also drops it with Esc (a further Esc
   closes the window as above, then the bar) and with a click on the chosen row; any row or category click chooses again.
@@ -77,16 +92,16 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   the level files at load, so the host adds a placed building's own, keyed by its instance id, and silences a cleared building's) are
   told as well. **Observed** in play: not yet; read from the code.
 - Placed buildings get ids `<n>-zone<x>.<z>-INGAME` (n from the zone's `nextId`) and state ids `<id>-S23`.
-- **SAVE MOD** writes `<Kenshi>/mods/Meitou Level Editor/leveldata/zone.<x>.<y>.zone` for each edited zone, merged over an
-  earlier save there: placed buildings as building-list entries with a state (`is complete`, `destroyed`, `world Y pos`,
+- **SAVE MOD** asks first, naming the mod, then writes `<mod folder>/leveldata/zone.<x>.<y>.zone` for each edited zone, merged over
+  what the mod holds there and without a backup, as the original (any active mod, a Workshop one too): placed buildings as building-list entries with a state (`is complete`, `destroyed`, `world Y pos`,
   `version` 270, `floornum` 0, `flags` 1, `name`; a finished building's `construction progress` and `<i>construction mats`, and with a
   functionality `broken` false, `power on`, `gets battery` true and `batterycharge` 0, as the original's live building has once completion
   switched it on), cleared ones as entries of the same id with no target. The zone's slot
-  list is written as the trailer. The folder gets `meitou-level-editor.txt` and an empty `Meitou Level Editor.mod`, so the
-  launcher can activate it; Meitou never writes into a folder of that name without the marker, nor into `data/`, another mod or
-  `settings.cfg`. `leveldata.level` and `fogfeatures.dat` are not written (towns and fog are not edited).
+  list is written as the trailer. `Meitou Level Editor` is made when it is saved into: `<Kenshi>/mods/Meitou Level Editor` with `meitou-level-editor.txt`
+  and an empty `Meitou Level Editor.mod`, so the launcher can activate it; a folder of that name without the marker is left alone. Meitou writes neither
+  `data/` nor `settings.cfg`. Player outposts are never among the edits, so the original's warning about them has nothing to warn of.
 - Meitou reads each active mod's `leveldata/` as a layer in load order ([zones](../formats/zones.md#mods)), so after a
-  restart with the mod `Meitou Level Editor` active the saved buildings are level buildings read at load, as the session's were.
+  restart with the mod active the saved buildings are level buildings read at load, as the session's were.
 - **Simulation side**: a building placed or cleared in the session is a town building at once, as one the level data holds at load. The host makes the placed building's `TownBuilding` with
   `TownBuildingBuilder`, the code the boot pass (`TownBuildings.Build`) runs for every level building (town by radius, owner from the state or the town, doors, beds, seats, containers, item slots, interior layouts),
   and queues `DebugPlaceBuilding` (cleared: `DebugClearBuilding`) with the current tick. The simulation applies it in the serial phase (`TownEdits`): the town's list in `PopulationData.Sites[].Buildings` is replaced by
@@ -105,7 +120,7 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   `DebugPlaceBuilding`), cleared level buildings through the clear a click makes; both are among the session's edits again, so the next save and SAVE MOD keep them. The same step takes the previous world's edits back out first
   (level data, navmesh, renderer and the shared town lists outlive a world), also for a new game. A building the level data has already (the mod written by SAVE MOD is active) is noted only, not placed twice.
   Why a placed building vanished before: the save's zone file is made from the level data but nothing read it back as level data, and the loaded world dropped the edits (**Verified** by code); the mod's files are read only while the
-  launcher has `Meitou Level Editor` active (Meitou never edits `mods.cfg`), so SAVE MOD alone does not bring the building back on a plain reload. **Observed** in play: not yet.
+  launcher has the mod active (Meitou never edits `mods.cfg`), so SAVE MOD alone does not bring the building back on a plain reload. **Observed** in play: not yet.
 - Level data is shared with worker threads: an edit is merged on the main thread while zones may be read elsewhere (editor only).
 - **Moving and rotating with the build gizmo** (Meitou UI's `BuildGizmo` in the editor's BUILDINGS tool): the Actions plate splits the gizmo control
   into `Move` (X/Y/Z arrows, XZ centre dot, horizontal yaw ring) and `Rotate` (Pitch X, Yaw Y and Roll Z rings). A placed player building (houses,
@@ -119,7 +134,7 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   it are made again by the rule a load uses (`ConstructionSystem.Rejoin`, engine choice), so a piece moved away no longer takes its old wall's
   work, orders or removal.
 - Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM,
-  floors, the mod choice, confirming the save, residents for a building placed in a running town (see Simulation side).
+  floors, residents for a building placed in a running town (see Simulation side).
 
 ## Moving
 
@@ -168,7 +183,7 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
 - **REVERT** stands the building where the last layer before the editor's mod had it: a session move is forgotten; a move the saved mod holds becomes
   an entry at the earlier transform (the mod keeps an entry for it).
 - State lines: NEW for a session building, CHANGED for one moved in the session, else from the layers (`WorldLevelData.LayerEntries`) against
-  `Meitou Level Editor`'s place in the load order (after every layer while it is not active).
+  the chosen mod's place in the load order (after every layer while it is not active).
 - Clearing a moved building clears it where the level data had it. A world replaced takes the moves back out of the level data, as the other edits.
 - The window is a panel: Esc passes it by and closes the bar (and the window with it); its X closes it, and the next click on a building opens it.
 - Unlike the original, the furniture of the building's layouts moves with it (the renderer lays them out with the building). **Observed** in the run

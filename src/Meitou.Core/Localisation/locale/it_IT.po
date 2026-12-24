@@ -12278,3 +12278,9 @@ msgstr "Separa i nomi o gli ID delle città con virgole. Lascia vuoto per manten
 
 msgid "Start in {1}"
 msgstr "Inizia a {1}"
+
+msgid "Terrain Features"
+msgstr "Elementi del terreno"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "Vuoi davvero salvare la mod?"

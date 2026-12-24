@@ -235,6 +235,16 @@ public sealed partial class SaveFolder
     public static string LevelEditsName(ZoneCoordinate zone) => $"{LevelEditsDirectory}/zone.{zone.X}.{zone.Y}.zone";
 
     /// <summary>
+    /// The files the level editor's folder may hold beside the zones' (<see cref="SaveGame.LevelEditorFiles"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<string> LevelEditorFiles = ["features.dat"];
+
+    /// <summary>
+    /// The name of a level-editor file in the save: <c>meitou-level-edits/&lt;file&gt;</c>.
+    /// </summary>
+    public static string LevelEditorFileName(string file) => $"{LevelEditsDirectory}/{file}";
+
+    /// <summary>
     /// The name of <paramref name="zone"/>'s zone file: <c>zone/zone.X.Y.zone</c>.
     /// </summary>
     public static string ZoneName(ZoneCoordinate zone) => $"{ZoneDirectory}/zone.{zone.X}.{zone.Y}.zone";

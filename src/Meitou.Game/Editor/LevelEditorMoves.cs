@@ -107,11 +107,11 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     /// <summary>
     /// The state of a level building relative to the editor's mod (the original compares the layer that made it and the last one that changed it
     /// with the active mod's): whether the editor's mod changed it, and whether an earlier layer made it. The editor's mod is the layer of
-    /// <see cref="LevelEdits.ModName"/>, after every layer while it is not loaded.
+    /// <see cref="LevelEditorMod.Name"/>, after every layer while it is not loaded.
     /// </summary>
-    static (LevelObjectState State, bool ModChanged, bool Earlier) Provenance(WorldLevelData levels, BuildingPlacement placement)
+    (LevelObjectState State, bool ModChanged, bool Earlier) Provenance(WorldLevelData levels, BuildingPlacement placement)
     {
-        int mod = levels.Layers.FindIndex(l => l.Name == LevelEdits.ModName);
+        int mod = levels.Layers.FindIndex(l => l.Name == editor.Mod.Name);
         if (mod < 0) mod = levels.Layers.Count;
 
         var entries = levels.LayerEntries(placement.Zone, placement.InstanceId);
@@ -309,7 +309,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     {
         if (host.Scene.Objects is not { } objects || Find(objects, key) is not { } now) return null;
 
-        int mod = objects.Levels.Layers.FindIndex(l => l.Name == LevelEdits.ModName);
+        int mod = objects.Levels.Layers.FindIndex(l => l.Name == editor.Mod.Name);
         if (mod < 0) mod = objects.Levels.Layers.Count;
         var earlier = objects.Levels.LayerEntries(now.Zone, now.InstanceId).LastOrDefault(e => e.Layer < mod);
         if (earlier.Entry is not { IsRemoved: false } entry) return key;

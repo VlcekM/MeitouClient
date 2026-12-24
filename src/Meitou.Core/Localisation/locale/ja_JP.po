@@ -12274,3 +12274,9 @@ msgstr "町の名前またはIDをカンマで区切って入力します。空�
 
 msgid "Start in {1}"
 msgstr "{1}から開始"
+
+msgid "Terrain Features"
+msgstr "地形オブジェクト"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "MODを保存してもよろしいですか？"

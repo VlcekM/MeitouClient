@@ -12274,3 +12274,9 @@ msgstr "도시 이름이나 ID를 쉼표로 구분하세요. 비워 두면 기�
 
 msgid "Start in {1}"
 msgstr "{1}에서 시작"
+
+msgid "Terrain Features"
+msgstr "지형 요소"
+
+msgid "Are you sure you want to save the mod?"
+msgstr "모드를 저장하시겠습니까?"
