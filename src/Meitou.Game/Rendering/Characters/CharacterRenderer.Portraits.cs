@@ -172,11 +172,11 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// What a cell last showed: the character's key, the serial and vertical offset of its camera, its asset, its radius and its textures' images, so
-    /// an unchanged cell is not drawn again.
+    /// What a cell last showed: the character's key, the serial and vertical offset of its camera, its asset, its radius, the body regions the code
+    /// mods' live layers hid and showed and its textures' images, so an unchanged cell is not drawn again.
     /// </summary>
-    sealed record ShownPortrait(long Key, uint Serial, float VerticalOffset, CharacterAsset Asset, float Radius,
-        (GpuTexture? Image, bool Swizzled)[] Textures);
+    sealed record ShownPortrait(long Key, uint Serial, float VerticalOffset, CharacterAsset Asset, float Radius, BodyRegions HiddenRegions,
+        BodyRegions ShownRegions, (GpuTexture? Image, bool Swizzled)[] Textures);
     /// <summary>
     /// The character, appearance and streamed texture images each cell last showed.
     /// </summary>
@@ -508,8 +508,8 @@ internal sealed unsafe partial class CharacterRenderer
     {
         ref var l = ref _live[index];
         var head = PosePortrait(in l);
-        _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, request.VerticalOffset, l.Asset, l.Radius,
-            l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
+        _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, request.VerticalOffset, l.Asset, l.Radius, l.HiddenRegions,
+            l.ShownRegions, l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
         _cellPictures[request.Cell] = request.Key;
         _portraitRefreshPending.Remove(request.Cell);
 
@@ -594,8 +594,16 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
+    /// Whether <paramref name="shown"/> is <paramref name="request"/>'s character as <paramref name="l"/> has it now, but for its texture images:
+    /// the same key, camera serial and offset, asset, radius and live hidden and shown body regions.
+    /// </summary>
+    static bool Same(ShownPortrait shown, PortraitRequest request, in Live l) =>
+        shown.Key == request.Key && shown.Serial == request.Serial && shown.VerticalOffset == request.VerticalOffset && shown.Asset == l.Asset
+        && shown.Radius == l.Radius && shown.HiddenRegions == l.HiddenRegions && shown.ShownRegions == l.ShownRegions;
+
+    /// <summary>
     /// Whether <paramref name="request"/>'s cell needs drawing: its character is in the list and the cell shows someone else or another
-    /// appearance, size, camera serial or sharper streamed texture images (<see cref="Sharper"/>); <paramref name="refresh"/> is true when only
+    /// appearance, size, camera serial, live hidden or shown body regions, or sharper streamed texture images (<see cref="Sharper"/>); <paramref name="refresh"/> is true when only
     /// the texture images are the reason (debounced by <see cref="PortraitRefreshDebounceMs"/> in play).
     /// </summary>
     bool Due(PortraitRequest request, out int index, out bool refresh, long now)
@@ -608,8 +616,7 @@ internal sealed unsafe partial class CharacterRenderer
         if (index < 0) return false;
 
         ref var l = ref _live[index];
-        if (!_portraitShown.TryGetValue(request.Cell, out var shown) || shown.Key != request.Key ||
-            shown.Serial != request.Serial || shown.VerticalOffset != request.VerticalOffset || shown.Asset != l.Asset || shown.Radius != l.Radius)
+        if (!_portraitShown.TryGetValue(request.Cell, out var shown) || !Same(shown, request, in l))
         {
             _portraitRefreshPending.Remove(request.Cell);
             return true;
