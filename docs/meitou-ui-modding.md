@@ -82,7 +82,8 @@ Existing `UiRegistration` hooks (`AddCharacterPanelLines`, `AddCharacterStatus`,
 Between `BeginScrollWell` and `EndScrollWell` (and in a dock or panel, which is clipped to its rect) a button, slider, tick or tooltip takes the
 pointer only where it is visible, inside the clip ([kit input](meitou-ui.md#surfaces)).
 
-All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`). A callback that throws turns off only its own piece, with a log line naming the mod and the piece.
+All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`).
+A callback that throws turns off only its own piece, with a log line naming the mod and the piece.
 
 `Fill`, `Bar`, `Image`, `ImageButton`, `MeasureText`, `FitText`, `Bare`, `Measure`, `Placeholder`, the dock's rectangle, `Active` and `IsHudDockShown` raise no
 `apiVersion`: a mod using them sets `gameVersion` ([versioning](modding.md#versioning)).
@@ -122,4 +123,5 @@ end)
 meitou.ui.inspector("karma", "Karma", "+12")
 ```
 
-Bounded to 24 widgets per Lua mod (`meitou.ui.pill`, `meitou.ui.inspector`, `meitou.ui.dock`, `meitou.ui.panel`, `meitou.ui.remove`).
+At most 24 widgets of one Lua mod show at once (`meitou.ui.pill`, `meitou.ui.inspector`, `meitou.ui.dock`, `meitou.ui.panel`). Calling one
+again with the same id changes the widget in place, and `meitou.ui.remove(id)` takes it off and frees its row.

@@ -752,7 +752,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Raid endings:** a system implementing `IRaidObserver` (`Meitou.Simulation.Population`) receives `RaidEnded(World, in RaidEnd)`
   once when a hostile campaign against a player town enters its final phase. The notice names the target town, attacker faction,
   campaign record and faction-local instance id. It distinguishes defeat, retreat, victory with open defences, assault time limit,
-  return home, and a campaign ending without an assault phase. The existing `Reached` and `FoughtPlayer` flags distinguish a
+  return home, a campaign ending without an assault phase, and `Won`, the win of a campaign with a rule of its own (a town held for 12 hours, a
+  trader's visit over). The existing `Reached` and `FoughtPlayer` flags distinguish a
   fight at the target from a march that failed before arriving. Open defences describe the engine's victory condition. They do not
   report whether a unit crossed a wall or gate. The notice runs in serial phases and is not saved or replayed after a load.
 - **Crimes:** a registered system implementing `ICrimeObserver` (`Meitou.Simulation.Crime`) receives `CrimeNoted(World, in CrimeEvent)` for each
@@ -1350,7 +1351,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`TaskStart.StartOwn`) or for the act-out's own `Step` / `StepTo`, so a mod also checks its characters in its own serial step (alive, not down,
   `Running` still its row and running the task). Start each walk with `TaskStart.Walk`: a `StepTo` keeps the provenance of the task it steps
   from. A row's handler takes the place of the task's, so the engine's walk does not start by itself: call the task's own (`tasks.Of(task)`) from
-  it to keep it. `Register(CharacterTask, handler)` replaces the engine's handler of that task for every row; a mod registers rows only. A row
+  it to keep it. `Register(CharacterTask, handler)` replaces the engine's handler of that task for every row; a mod registers rows only. A mod
+  that takes a task or a row below 1000 from the game or another mod all the same is named in the log with what it took. A row
   from 1000 up has one owning mod: claim every number you use as a row (`AddJobType` or `AddGoalType`; one number may be both of one mod's); a
   mod's `Register(row)` or `RegisterOnSite(row)` of a row another mod claimed, or registered first, throws. Handlers run in the serial phases
   only (`TaskStart.Start` throws in a parallel one). Handlers are registered only inside `RegisterTasks` (a `Register` elsewhere throws; a system
@@ -1612,8 +1614,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   thread each frame for each living, on-screen character within tag range (skipping characters hidden by stealth or undrawn non-viewer
   characters), so it must be cheap and must not touch the world. `UiNameTagContext` gives `Character` (`CharacterSnapshot`), `DefaultVisible`
   (whether the game shows the tag by default), `Own`, `ShowNames`, and the effective `Visible`, `Caption`, `TextColour`, `Subtitle` and
-  `SubtitleColour` after earlier sources. `UiNameTagOverride` answers `Visible` (true forces the tag on even for non-player characters such as
-  player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
+  `SubtitleColour` after earlier sources. `Caption` starts as the name the tag would show, what the mods' text sources (`AddText`) made of it
+  included, so a source that adds to it keeps theirs. `UiNameTagOverride` answers `Visible` (true
+  forces the tag on even for non-player characters such as player-owned slaves, quest targets or bounties; false hides it), `Caption`
+  (display-only replacement, at most 200 characters), `TextColour`
   (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
   previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong
   text or non-finite colour is logged once and dropped. Without a source nothing is asked.
@@ -1675,7 +1679,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   registration order, each seeing the last caption; a throw or a bad answer drops the source (logged once). Not seen in a running game.
 - **World map input:** `registration.AddMapInput(input => taken)` gets `UiMapInput`s while the overview's Map tab shows, in either UI style: `Press`
   (a mouse button down over the map image or its markers, not over a mod's own control, which its screen takes), `Key` (a key no text box took;
-  `Typing` says whether one has the keys) and `Closed` (the map stopped showing; every handler hears it). Each carries `Button` or `Key`, `Point`,
+  `Typing` says whether one has the keys; Esc among them, before it closes the map, while no other window holds the keys) and
+  `Closed` (the map stopped showing; every handler hears it). Each carries `Button` or `Key`, `Point`,
   `Shift`, `Ctrl`, `Alt`, the `View` (`UiWorldMapView`: the map image and viewport on screen, the zoom level and UI scale;
   `ScreenToMap`/`MapToScreen` for map points 0..1, `ScreenToWorld`/`WorldToScreen` and the static `MapToWorld`/`WorldToMap` for world X, Z),
   `Snapshot`, `Tick` and `Enqueue`. Returning true takes the press or key from the game (no pan, no move order, no hotkey); the first handler in

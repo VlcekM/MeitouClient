@@ -560,7 +560,8 @@ internal sealed class KenshiLuaBindings
     }
 
     /// <summary>
-    /// The screen table (<c>x</c>, <c>y</c>, <c>dist</c>, <c>visible</c>) of a world point: a pinhole projection with the camera's right and up axes.
+    /// The screen table (<c>x</c>, <c>y</c>, <c>dist</c>, <c>visible</c>) of a world point: a pinhole projection with the camera's right and up axes,
+    /// turned by its roll as the view drawn is.
     /// </summary>
     private Table ProjectToScreen(LuaCameraSnap c, double wx, double wy, double wz)
     {
@@ -573,6 +574,11 @@ internal sealed class KenshiLuaBindings
         (double rx, double rz, double ux, double uy, double uz) = CameraAxes(c);
         double cx = (dx * rx) + (dz * rz);
         double cy = (dx * ux) + (dy * uy) + (dz * uz);
+        if (c.Roll != 0 && double.IsFinite(c.Roll))
+        {
+            (double sin, double cos) = Math.SinCos(c.Roll);
+            (cx, cy) = ((cx * cos) - (cy * sin), (cy * cos) + (cx * sin));
+        }
 
         double tanHalfY = Math.Tan(VerticalFovRadians(c) * 0.5);
         double aspect = double.IsFinite(c.Aspect) && c.Aspect > 0.1 ? c.Aspect : (16.0 / 9.0);

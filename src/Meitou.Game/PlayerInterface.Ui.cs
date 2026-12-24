@@ -2232,6 +2232,8 @@ sealed partial class PlayerInterface
         if (key == Key.Escape && Chat.ClosePopup()) return true;
         if (key == Key.Escape && Build.Search.Escape()) return true;
         if (key == Key.Escape && LevelEditorPanel.LevelEscape()) return true;
+        // A mod's map mode takes Esc before it closes the map, but not from a text box or a window that holds the keys.
+        if (key == Key.Escape && !FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WorldMap.ModMapKey(key, ctrl, shift)) return true;
         if (key == Key.Escape) return EscapeKey();
         if (FaithfulScreens.HasKeyboardFocus && EditFocusKey(key, ctrl, shift)) return true;
         if (!FaithfulScreens.HasKeyboardFocus) LuaKeyDown?.Invoke(key);

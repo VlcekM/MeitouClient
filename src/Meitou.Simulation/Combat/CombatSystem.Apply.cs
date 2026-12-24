@@ -79,7 +79,7 @@ public sealed partial class CombatSystem
     /// </summary>
     void DodgeXp(CharacterCold dc, float attackerRating, bool dodged)
     {
-        _xp.Dodge(dc.Stats!, dc.Race!, DodgeRating(dc, guard: true), attackerRating, dc.Fighter!.EncumbranceFactor, dodged);
+        _xp.Dodge(dc.Stats!, dc.Race!, DodgeRating(dc, guard: true, trained: true), attackerRating, dc.Fighter!.EncumbranceFactor, dodged);
     }
 
     /// <summary>
