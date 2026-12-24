@@ -2245,6 +2245,12 @@ public sealed class CharacterCold
     public HashSet<string>? HiddenSlots { get; set; }
 
     /// <summary>
+    /// Per-character override for hair visibility while wearing headgear (<see cref="Items.SetHeadgearHair"/>): saved under
+    /// <c>meitou headgear hair</c> (<see cref="Saving.SavedKit.WriteHeadgearHair"/>); hashed while non-default.
+    /// </summary>
+    public HeadgearHairMode HeadgearHair { get; set; }
+
+    /// <summary>
     /// Cached sorted view of <see cref="HiddenSlots"/> kept in sync by <see cref="SetHiddenSlots"/> and <see cref="SetSlotHidden"/> so snapshot
     /// publishing and hashing allocate nothing in steady state.
     /// </summary>
@@ -3911,6 +3917,12 @@ public sealed class CharacterTable
             hasher.Add(0x48696453);
             foreach (string section in k.HiddenSlotsSorted)
                 hasher.Add(Rng.StableHash(section));
+        }
+
+        if (k.HeadgearHair != HeadgearHairMode.Default)
+        {
+            hasher.Add(0x48644872);
+            hasher.Add((int)k.HeadgearHair);
         }
         if (k.Crouched) hasher.Add(0x43726F63);
         if (k.PickingLock is { } pick)

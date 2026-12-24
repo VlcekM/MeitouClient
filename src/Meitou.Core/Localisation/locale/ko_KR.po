@@ -10248,6 +10248,12 @@ msgstr "플레이어: {1}"
 msgid "Hide slot"
 msgstr "슬롯 숨기기"
 
+msgid "Hide hair"
+msgstr "머리카락 숨기기"
+
+msgid "Show hair"
+msgstr "머리카락 표시"
+
 msgid "Show slot"
 msgstr "슬롯 표시"
 

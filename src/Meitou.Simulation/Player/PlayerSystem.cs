@@ -441,6 +441,17 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                         _assembly?.RefreshLook(target);
                 }
                 break;
+            case Items.SetHeadgearHair hair:
+                if (Enum.IsDefined(hair.Mode)
+                    && table.TryResolveNext(hair.Character, out int hairSlot)
+                    && table.Cold(hairSlot) is { IsPlayer: true } hairTarget
+                    && seat.Faction.Includes(hairTarget)
+                    && hairTarget.HeadgearHair != hair.Mode)
+                {
+                    hairTarget.HeadgearHair = hair.Mode;
+                    _assembly?.RefreshLook(hairTarget);
+                }
+                break;
         }
     }
 

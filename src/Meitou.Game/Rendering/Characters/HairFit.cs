@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Characters;
@@ -53,6 +54,11 @@ public static class HairFit
     static readonly BoundedLazyCache<SdfKey, HeadgearSdf?> Sdfs = new(MaxCachedSdfs);
 
     /// <summary>
+    /// Cached <see cref="HeadgearKind"/> by hat record id and body mesh name so UI toggles can read fitting decisions without I/O.
+    /// </summary>
+    static readonly ConcurrentDictionary<(string HatId, string BodyMesh), HeadgearKind> Kinds = new();
+
+    /// <summary>
     /// Bounded LRU cache of neutral (unmorphed) <see cref="HeadModel"/> entries kept separate so slider drags never evict base race heads.
     /// </summary>
     static readonly BoundedLazyCache<HeadKey, HeadModel> NeutralHeads = new(MaxCachedNeutralHeads);
@@ -104,6 +110,7 @@ public static class HairFit
         Sdfs.Clear();
         NeutralHeads.Clear();
         MorphedHeads.Clear();
+        Kinds.Clear();
     }
 
     /// <summary>
@@ -181,10 +188,61 @@ public static class HairFit
 
     /// <summary>
     /// Whether <paramref name="c"/> is a non-animal, headed character wearing a hat with hair (visible or hat-hidden), regardless of
-    /// <see cref="Enabled"/>; a head the look hides (<see cref="CharacterAppearance.HidesHead"/>) has no hair to fit.
+    /// <see cref="Enabled"/>; a head the look hides (<see cref="CharacterAppearance.HidesHead"/>) or forces hair off
+    /// (<see cref="HeadgearHairMode.Hide"/>) has no hair to fit.
     /// </summary>
     internal static bool IsCandidate(CharacterAppearance c) =>
-        c.Animal is null && !c.Headless && !c.HidesHead && (c.Hair is not null || c.HiddenHair is not null) && FindHatPart(c) is not null;
+        c.Animal is null
+        && !c.Headless
+        && !c.HidesHead
+        && c.HeadgearHair != HeadgearHairMode.Hide
+        && (c.Hair is not null || c.HiddenHair is not null)
+        && FindHatPart(c) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s hair is currently displayed (directly or restored by <see cref="HairFit"/> for a classified open hat).
+    /// </summary>
+    internal static bool ShowsHair(CharacterAppearance c) => ShowsHair(c, c.HeadgearHair);
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s hair is displayed under <paramref name="overrideMode"/> (using <paramref name="overrideMode"/> instead of
+    /// <see cref="CharacterAppearance.HeadgearHair"/> so client echoes stay consistent before the rebuilt appearance arrives).
+    /// </summary>
+    internal static bool ShowsHair(CharacterAppearance c, HeadgearHairMode overrideMode) => overrideMode switch
+    {
+        HeadgearHairMode.Show => true,
+        HeadgearHairMode.Hide => false,
+        _ => DefaultShowsHair(c),
+    };
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s hair would be displayed under <see cref="HeadgearHairMode.Default"/> with the current <see cref="Enabled"/>
+    /// setting.
+    /// </summary>
+    internal static bool DefaultShowsHair(CharacterAppearance c)
+    {
+        var hatPart = FindHatPart(c);
+        if (hatPart is null) return true;
+        if (!hatPart.Record.GetBool("hide hair", true)) return true;
+        if (!Enabled || c.Animal is not null || c.Headless || c.HidesHead) return false;
+        if (hatPart.Record.GetBool("force hide hair")) return false;
+
+        return Kinds.TryGetValue((hatPart.Record.StringId, c.BodyMesh), out var kind) && kind != HeadgearKind.FullEnclosure;
+    }
+
+    /// <summary>
+    /// Computes the next <see cref="HeadgearHairMode"/> that flips hair visibility relative to what is currently shown under
+    /// <paramref name="overrideMode"/>, returning <see cref="HeadgearHairMode.Default"/> whenever that matches the headgear's natural state.
+    /// </summary>
+    internal static HeadgearHairMode NextMode(CharacterAppearance c, HeadgearHairMode overrideMode)
+    {
+        bool currentlyShown = ShowsHair(c, overrideMode);
+        bool defaultShown = DefaultShowsHair(c);
+        if (currentlyShown)
+            return defaultShown ? HeadgearHairMode.Hide : HeadgearHairMode.Default;
+
+        return defaultShown ? HeadgearHairMode.Default : HeadgearHairMode.Show;
+    }
 
     /// <summary>
     /// Whether dynamic hair fitting applies to <paramref name="c"/> right now.
@@ -336,6 +394,7 @@ public static class HairFit
         ulong headBones, bool includePoses)
     {
         if (sdf is null) return new Decision(null, c.Hair, null);
+        if (FindHatPart(c) is { } hat) Kinds[(hat.Record.StringId, c.BodyMesh)] = sdf.Kind;
 
         if (sdf.Kind == HeadgearKind.FullEnclosure)
         {

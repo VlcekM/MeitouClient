@@ -65,6 +65,11 @@ public sealed record ArrangeInventory(CharacterId Character, bool Bag = false) :
 public sealed record SetSlotHidden(CharacterId Character, string Section, bool Hidden) : SimCommand;
 
 /// <summary>
+/// Sets the per-character override controlling whether hair renders while wearing headgear in the <c>head</c> slot.
+/// </summary>
+public sealed record SetHeadgearHair(CharacterId Character, HeadgearHairMode Mode) : SimCommand;
+
+/// <summary>
 /// Sets the dye on the worn item identified by its inventory position, section and record.
 /// </summary>
 public sealed record SetItemDye(CharacterId Character, int Index, string Section, string Record, bool Enabled) : SimCommand;

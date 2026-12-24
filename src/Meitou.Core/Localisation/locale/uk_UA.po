@@ -10214,6 +10214,12 @@ msgstr "Гравці: {1}"
 msgid "Hide slot"
 msgstr "Сховати слот"
 
+msgid "Hide hair"
+msgstr "Сховати волосся"
+
+msgid "Show hair"
+msgstr "Показати волосся"
+
 msgid "Show slot"
 msgstr "Показати слот"
 

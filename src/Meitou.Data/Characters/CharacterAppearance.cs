@@ -293,6 +293,33 @@ public sealed record CharacterOptions
     /// <see cref="CharacterAppearance.WithoutHat"/>).
     /// </summary>
     public bool HideHat { get; init; }
+
+    /// <summary>
+    /// Per-character override for hair visibility while wearing headgear in the hat slot (<see cref="HeadgearHairMode.Default"/> matches the
+    /// headgear's <c>hide hair</c> rule and dynamic hair fitting).
+    /// </summary>
+    public HeadgearHairMode HeadgearHair { get; init; }
+}
+
+/// <summary>
+/// Per-character override for whether hair renders while wearing headgear in the hat slot.
+/// </summary>
+public enum HeadgearHairMode : byte
+{
+    /// <summary>
+    /// Follow the headgear's <c>hide hair</c> rule and the dynamic hair fitting setting (matches original Kenshi when fitting is off).
+    /// </summary>
+    Default = 0,
+
+    /// <summary>
+    /// Show hair while wearing headgear even when the headgear hides hair or is classified as a full enclosure.
+    /// </summary>
+    Show = 1,
+
+    /// <summary>
+    /// Hide hair while wearing headgear even when the headgear allows hair or dynamic hair fitting would restore it.
+    /// </summary>
+    Hide = 2,
 }
 
 /// <summary>
@@ -431,6 +458,11 @@ public sealed class CharacterAppearance
     public CharacterPart? HiddenHairPart { get; private set; }
 
     /// <summary>
+    /// Per-character override for hair visibility while wearing headgear in the hat slot (<see cref="HeadgearHairMode.Default"/> when unset).
+    /// </summary>
+    public HeadgearHairMode HeadgearHair { get; private set; }
+
+    /// <summary>
     /// The body's hair ATTACHMENT while a hidden head (<see cref="HidesHead"/>) leaves it out, whether a hat hid it too or not (null when shaved,
     /// decapitated or the head shows): kept so a costume swap that uncovers the head puts it back (<see cref="UncoverHead"/>).
     /// </summary>
@@ -486,7 +518,10 @@ public sealed class CharacterAppearance
     /// </summary>
     void HairUnder(GameRecord item, AttachSlot slot)
     {
-        if (item.GetBool("hide hair"))
+        bool hidesHair = slot == AttachSlot.Hat && HeadgearHair != HeadgearHairMode.Default
+            ? HeadgearHair == HeadgearHairMode.Hide
+            : item.GetBool("hide hair");
+        if (hidesHair)
         {
             if (!Headless && Hair is not null)
             {
@@ -545,7 +580,7 @@ public sealed class CharacterAppearance
         (HeadHair, HeadBeard) = (null, null);
         List<GameRecord> worn = [.. Parts.Where(p => p.Record.Type == FcsRecordType.Armour).Select(p => p.Record)];
 
-        if (hair is not null && worn.Any(HidesHair))
+        if (hair is not null && ShouldHideHair(worn, HeadgearHair))
         {
             HiddenHair = hair;
             HiddenHairPart = ResolveWornPart(hair, Female, worn, recordNotes: false);
@@ -753,6 +788,7 @@ public sealed class CharacterAppearance
         bool headless = ApplyDecapitation(result, loadout, worn);
         if (ModLooks.HasExtras && body is not null) AddExtras(result, body, race, female, worn);
         result.Shaved = options.Shaved ?? character?.GetBool("shaved") == true;
+        result.HeadgearHair = options.HeadgearHair;
         AddHairAndBeard(db, result, body, character, race, random, female, worn, headless);
         AddWornItems(db, result, race, female, items, worn, materials, colours, character, faction, loadout);
 
@@ -1095,13 +1131,24 @@ public sealed class CharacterAppearance
     static bool HidesHair(GameRecord worn) => IsHat(worn) && worn.GetBool("hide hair", true);
 
     /// <summary>
+    /// Whether hair should be hidden by worn headgear, applying any per-character <see cref="HeadgearHairMode"/> override.
+    /// </summary>
+    static bool ShouldHideHair(List<GameRecord> worn, HeadgearHairMode mode) =>
+        worn.Any(IsHat) && mode switch
+        {
+            HeadgearHairMode.Show => false,
+            HeadgearHairMode.Hide => true,
+            _ => worn.Any(HidesHair),
+        };
+
+    /// <summary>
     /// The hair and beard: the body's, else (for a character without a body file) a rolled hair; a hat hides the hair, a cut-off head takes both off.
     /// </summary>
     static void AddHairAndBeard(
         GameDatabase db, CharacterAppearance result, AppearanceFile? body, GameRecord? character, GameRecord race, Random? random, bool female,
         List<GameRecord> worn, bool headless)
     {
-        bool hideHair = worn.Any(HidesHair);
+        bool hideHair = ShouldHideHair(worn, result.HeadgearHair);
         bool hideBeard = worn.Any(w => w.GetBool("hide beard"));
         foreach (var w in worn)
         {
@@ -1709,7 +1756,14 @@ public sealed class CharacterAppearance
     {
         if (Character is null || Loadout is null || !Parts.Any(p => p.Slot == AttachSlot.Hat && p.Record.Type == FcsRecordType.Armour)) return this;
 
-        var options = new CharacterOptions { Loadout = Loadout, Shaved = Shaved, Faction = Faction?.StringId, HideHat = true };
+        var options = new CharacterOptions
+        {
+            Loadout = Loadout,
+            Shaved = Shaved,
+            Faction = Faction?.StringId,
+            HideHat = true,
+            HeadgearHair = HeadgearHair,
+        };
         var bare = Build(db, installRoot, Character.StringId, options);
         bare.Shape = Shape;
         if (Bulges.Count > 0)
@@ -1767,6 +1821,7 @@ public sealed class CharacterAppearance
             Hair = Hair,
             HiddenHair = HiddenHair,
             HiddenHairPart = HiddenHairPart,
+            HeadgearHair = HeadgearHair,
             Shape = Shape,
             Beard = Beard,
             BeardColour = BeardColour,

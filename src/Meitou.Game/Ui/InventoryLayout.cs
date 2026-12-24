@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -424,8 +425,8 @@ sealed class InventoryLayout(PlayerInterface player)
     /// <summary>
     /// Control name prefixes and property keys for per-character equipment slot visibility toggles.
     /// </summary>
-    internal const string DyeAction = "slot-dye:", SlotTogglePrefix = "slot-vis-", SlotVeilPrefix = "slot-hidden-veil-",
-        SlotToggleActionPrefix = "slot-vis:", SlotHiddenProp = "SlotHidden";
+    internal const string DyeAction = "slot-dye:", HeadHairAction = "head-hair:", SlotTogglePrefix = "slot-vis-",
+        SlotVeilPrefix = "slot-hidden-veil-", SlotToggleActionPrefix = "slot-vis:", SlotHiddenProp = "SlotHidden";
 
     /// <summary>
     /// Adds a small corner visibility toggle button (and a subtle dimming veil when hidden) to every enabled, hideable worn equipment slot of
@@ -456,6 +457,7 @@ sealed class InventoryLayout(PlayerInterface player)
                 size,
                 size);
             AddEyeToggle(controls, slot, btnRect, hidden);
+            if (slot.Name == "head" && !hidden) AddHeadHairToggle(controls, lead, slot, btnRect, pad);
             AddDyeToggle(controls, lead, slot, btnRect, pad);
         }
     }
@@ -484,14 +486,64 @@ sealed class InventoryLayout(PlayerInterface player)
     /// </summary>
     void AddEyeToggle(List<UiControl> controls, UiControl slot, UiRect btnRect, bool hidden)
     {
-        var rules = player.Session.CurrentSnapshot.Rules;
         string tip = hidden ? Loc.Tr("Show slot") : Loc.Tr("Hide slot");
+        var props = VisibilityToggleProps(tip, hidden);
 
+        controls.Add(new UiControl(
+            SlotTogglePrefix + slot.Name,
+            "Button",
+            btnRect,
+            hidden ? "X" : "o",
+            SlotToggleActionPrefix + slot.Name,
+            "Kenshi_Button1Skin",
+            true,
+            props,
+            default,
+            Clip: slot.Clip));
+    }
+
+    /// <summary>
+    /// Places the head-slot hair toggle beside the slot eye (or below it if the slot is too narrow) when headgear is equipped on a character with
+    /// hair.
+    /// </summary>
+    void AddHeadHairToggle(List<UiControl> controls, CharacterSnapshot lead, UiControl slot, UiRect eye, float pad)
+    {
+        if (lead.ItemGrid?.Items.Any(i => i.Section == "head") != true) return;
+        if (lead.DrawnLook() is not { Animal: null, Headless: false, HidesHead: false } look) return;
+        if (look.Hair is null && look.HiddenHair is null) return;
+
+        bool shown = HairFit.ShowsHair(look, lead.HeadgearHair);
+        float leftX = eye.X - eye.Width - pad;
+        var bounds = leftX >= slot.Bounds.X + pad
+            ? eye with { X = leftX }
+            : eye with { Y = eye.Y + eye.Height + pad };
+        string tip = shown ? Loc.Tr("Hide hair") : Loc.Tr("Show hair");
+        var props = VisibilityToggleProps(tip, !shown);
+
+        controls.Add(new UiControl(
+            SlotTogglePrefix + "hair-" + slot.Name,
+            "Button",
+            bounds,
+            shown ? "H" : "-",
+            HeadHairAction + slot.Name,
+            "Kenshi_Button1Skin",
+            true,
+            props,
+            default,
+            Clip: slot.Clip));
+    }
+
+    /// <summary>
+    /// Builds standard toggle button properties and applies server visibility warnings when hidden-slot overrides are local or PvP-scoped.
+    /// </summary>
+    Dictionary<string, string> VisibilityToggleProps(string tip, bool selected)
+    {
+        var rules = player.Session.CurrentSnapshot.Rules;
         var props = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["NeedMouse"] = "true",
-            ["StateSelected"] = hidden ? "true" : "false",
-            [SlotHiddenProp] = hidden ? "true" : "false",
+            ["StateSelected"] = selected ? "true" : "false",
+            [SlotHiddenProp] = selected ? "true" : "false",
             ["TextAlign"] = "Center",
         };
 
@@ -511,17 +563,7 @@ sealed class InventoryLayout(PlayerInterface player)
             props[UiTooltips.Text] = tip;
         }
 
-        controls.Add(new UiControl(
-            SlotTogglePrefix + slot.Name,
-            "Button",
-            btnRect,
-            hidden ? "X" : "o",
-            SlotToggleActionPrefix + slot.Name,
-            "Kenshi_Button1Skin",
-            true,
-            props,
-            default,
-            Clip: slot.Clip));
+        return props;
     }
 
     /// <summary>

@@ -10248,6 +10248,12 @@ msgstr "プレイヤー: {1}"
 msgid "Hide slot"
 msgstr "スロットを非表示"
 
+msgid "Hide hair"
+msgstr "髪を非表示"
+
+msgid "Show hair"
+msgstr "髪を表示"
+
 msgid "Show slot"
 msgstr "スロットを表示"
 

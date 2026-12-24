@@ -10252,6 +10252,12 @@ msgstr "Giocatori: {1}"
 msgid "Hide slot"
 msgstr "Nascondi slot"
 
+msgid "Hide hair"
+msgstr "Nascondi capelli"
+
+msgid "Show hair"
+msgstr "Mostra capelli"
+
 msgid "Show slot"
 msgstr "Mostra slot"
 

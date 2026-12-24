@@ -145,7 +145,7 @@ sealed class SeatDetailMemory
 
         // The seat's own members a selected or inspected character's panels and menus read.
         if (isOwn) shown.ItemGrid ??= _grids.GetValueOrDefault(server.Id) ?? last!.ItemGrid;
-        (shown.ClosedSlots, shown.HiddenSlots) = (last!.ClosedSlots, last.HiddenSlots);
+        (shown.ClosedSlots, shown.HiddenSlots, shown.HeadgearHair) = (last!.ClosedSlots, last.HiddenSlots, last.HeadgearHair);
         (shown.CarriesShackles, shown.HasMedkit, shown.HasSplintKit) = (last.CarriesShackles, last.HasMedkit, last.HasSplintKit);
         (shown.ShacklesLocked, shown.ShackleLevel, shown.ShacklesOpen, shown.CanBeShackled) =
             (last.ShacklesLocked, last.ShackleLevel, last.ShacklesOpen, last.CanBeShackled);

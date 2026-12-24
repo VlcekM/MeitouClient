@@ -11058,6 +11058,12 @@ msgstr "玩家：{1}"
 msgid "Hide slot"
 msgstr "隐藏槽位"
 
+msgid "Hide hair"
+msgstr "隐藏头发"
+
+msgid "Show hair"
+msgstr "显示头发"
+
 msgid "Show slot"
 msgstr "显示槽位"
 

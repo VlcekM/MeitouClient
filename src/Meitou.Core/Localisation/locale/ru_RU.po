@@ -10256,6 +10256,12 @@ msgstr "Игроки: {1}"
 msgid "Hide slot"
 msgstr "Скрыть слот"
 
+msgid "Hide hair"
+msgstr "Скрыть волосы"
+
+msgid "Show hair"
+msgstr "Показать волосы"
+
 msgid "Show slot"
 msgstr "Показать слот"
 

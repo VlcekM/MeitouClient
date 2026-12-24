@@ -56,6 +56,12 @@ public interface IAppearanceSource
     CharacterAppearance? Create(string recordId, Loadout loadout, bool? shaved) => Create(recordId, loadout);
 
     /// <summary>
+    /// As <see cref="Create(string, Loadout, bool?)"/> with the character's <paramref name="headgearHair"/> override.
+    /// </summary>
+    CharacterAppearance? Create(string recordId, Loadout loadout, bool? shaved, HeadgearHairMode headgearHair) =>
+        Create(recordId, loadout, shaved);
+
+    /// <summary>
     /// The look of an ANIMAL_CHARACTER record wearing the CONTAINER <paramref name="backpackId"/> (null: no bag). Null: no look.
     /// </summary>
     CharacterAppearance? CreateAnimal(string recordId, string? backpackId) => null;
@@ -272,14 +278,22 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
     /// The look of a CHARACTER record dressed in <paramref name="loadout"/>, its head shaven or not as <paramref name="shaved"/> says (null: the
     /// record's own <c>shaved</c>); an animal's: its species' look. Null, with a warning, when it cannot be built.
     /// </summary>
-    public CharacterAppearance? Create(string recordId, Loadout loadout, bool? shaved)
+    public CharacterAppearance? Create(string recordId, Loadout loadout, bool? shaved) =>
+        Create(recordId, loadout, shaved, HeadgearHairMode.Default);
+
+    /// <summary>
+    /// The look of a CHARACTER record dressed in <paramref name="loadout"/>, with <paramref name="shaved"/> and <paramref name="headgearHair"/>
+    /// applied; an animal's: its species' look. Null, with a warning, when it cannot be built.
+    /// </summary>
+    public CharacterAppearance? Create(string recordId, Loadout loadout, bool? shaved, HeadgearHairMode headgearHair)
     {
         try
         {
             if (db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter })
                 return CreateAnimal(recordId, loadout.Backpack?.Record.StringId, loadout.Race.StringId);
 
-            return CharacterAppearance.Build(db, installRoot, recordId, new CharacterOptions { Loadout = loadout, Shaved = shaved });
+            var options = new CharacterOptions { Loadout = loadout, Shaved = shaved, HeadgearHair = headgearHair };
+            return CharacterAppearance.Build(db, installRoot, recordId, options);
         }
         catch (Exception e) when (e is IOException or FcsFormatException or KeyNotFoundException or InvalidDataException or UnauthorizedAccessException)
         {

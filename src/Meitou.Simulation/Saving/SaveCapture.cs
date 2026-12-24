@@ -1381,6 +1381,7 @@ public static partial class SaveCapture
         StrippedGearSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
+        SavedKit.WriteHeadgearHair(g, cold);
         ChristmasOutfitSave.Write(g, world.Christmas, id);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))

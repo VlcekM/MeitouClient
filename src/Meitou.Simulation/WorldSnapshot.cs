@@ -557,8 +557,8 @@ public sealed class CharacterSnapshot
         var n = NeutralValues;
         (Selected, FirstSelected, Inspected) = (n.Selected, n.FirstSelected, n.Inspected);
         (Skills, AllSkills, StoredSkills, SkillXpMultipliers, HealthParts) = (n.Skills, n.AllSkills, n.StoredSkills, n.SkillXpMultipliers, n.HealthParts);
-        (ClosedSlots, HiddenSlots, Hud, Meters, ModSkills, Effects, ItemGrid) =
-            (n.ClosedSlots, n.HiddenSlots, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
+        (ClosedSlots, HiddenSlots, HeadgearHair, Hud, Meters, ModSkills, Effects, ItemGrid) =
+            (n.ClosedSlots, n.HiddenSlots, n.HeadgearHair, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
         (Path, PathExact, Bounties, Disguise, Status, KidnapVictim) = (n.Path, n.PathExact, n.Bounties, n.Disguise, n.Status, n.KidnapVictim);
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
         (CarriesShackles, HasMedkit, HasSplintKit) = (n.CarriesShackles, n.HasMedkit, n.HasSplintKit);
@@ -870,6 +870,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public IReadOnlyList<string> HiddenSlots { get; internal set; } = [];
+    /// <summary>
+    /// Per-character override for hair visibility while wearing headgear (<see cref="CharacterCold.HeadgearHair"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public HeadgearHairMode HeadgearHair { get; internal set; }
     /// <summary>
     /// The HUD's numbers for a selected character (null for the others).
     /// </summary>

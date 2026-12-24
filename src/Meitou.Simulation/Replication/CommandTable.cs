@@ -388,6 +388,7 @@ public static class CommandTable
         new(287, typeof(DebugChristmas), CommandAccess.Debug),
         new(288, typeof(ChristmasCostume), CommandAccess.Seat),
         new(289, typeof(Ground.SetMapOrigin), CommandAccess.Mod),
+        new(290, typeof(Items.SetHeadgearHair), CommandAccess.Seat),
     ];
 
     /// <summary>

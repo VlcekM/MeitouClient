@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meitou.Data.Ui;
 using Meitou.Game.DevTools;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Localisation;
 using Meitou.Simulation;
 
@@ -83,6 +84,11 @@ sealed class ScreenRouter(PlayerInterface player)
             player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
         else if (InventoryWindows.ScreenKind(e.Screen) == "inventory" && e.Action.StartsWith(InventoryLayout.DyeAction, StringComparison.Ordinal))
             ToggleItemDye(e);
+        else if (InventoryWindows.ScreenKind(e.Screen) == "inventory"
+            && e.Action.StartsWith(InventoryLayout.HeadHairAction, StringComparison.Ordinal))
+        {
+            ToggleHeadgearHair(e);
+        }
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "limbs"
             && e.Action.StartsWith(InventoryLayout.SlotToggleActionPrefix, StringComparison.Ordinal))
         {
@@ -136,6 +142,19 @@ sealed class ScreenRouter(PlayerInterface player)
 
         bool hide = !owner.HiddenSlots.Contains(section);
         player.Say(new Simulation.Items.SetSlotHidden(owner.Id, section, hide) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Toggles hair visibility while wearing headgear on the window's character (<see cref="InventoryLayout.AddHeadHairToggle"/>).
+    /// </summary>
+    void ToggleHeadgearHair(MyGuiEvent e)
+    {
+        if (player.InventoryWindows.WindowCharacter(e.Screen) is not { } owner || !player.IsViewers(owner)) return;
+        if (owner.DrawnLook() is not { Animal: null, Headless: false, HidesHead: false } look) return;
+        if (look.Hair is null && look.HiddenHair is null) return;
+
+        var next = HairFit.NextMode(look, owner.HeadgearHair);
+        player.Say(new Simulation.Items.SetHeadgearHair(owner.Id, next) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
