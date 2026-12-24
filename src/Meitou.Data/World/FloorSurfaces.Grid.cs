@@ -107,15 +107,24 @@ public sealed partial class FloorSurfaces
         {
             for (int c = 0; c < _nx * _nz; c++) _start[c + 1] += _start[c];
             var result = new int[_start[^1]];
-            var next = _start[..^1];
-            for (int i = 0; i + 2 < corners.Length; i += 3)
+            int cellCount = _nx * _nz;
+            var next = System.Buffers.ArrayPool<int>.Shared.Rent(cellCount);
+            try
             {
-                var (x0, x1, z0, z1) = Cells(corners, i);
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++)
-                        result[next[z * _nx + x]++] = i;
+                Array.Copy(_start, next, cellCount);
+                for (int i = 0; i + 2 < corners.Length; i += 3)
+                {
+                    var (x0, x1, z0, z1) = Cells(corners, i);
+                    for (int z = z0; z <= z1; z++)
+                        for (int x = x0; x <= x1; x++)
+                            result[next[z * _nx + x]++] = i;
+                }
+                return result;
             }
-            return result;
+            finally
+            {
+                System.Buffers.ArrayPool<int>.Shared.Return(next);
+            }
         }
 
         /// <summary>

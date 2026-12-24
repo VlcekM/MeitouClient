@@ -371,9 +371,9 @@ sealed class BenchGcListener : EventListener
         long lohBytes = snapshot.Values.Sum(v => v.LohBytes);
         int totalCount = snapshot.Values.Sum(v => v.Count);
         var sb = new StringBuilder();
-        sb.Append(ci, $"\n## Travel-only allocation trace ({seconds:0.1} s)\n\n");
-        sb.Append(ci, $"- Sampled total: {totalBytes / 1048576.0:0.1} MB ({totalBytes / 1048576.0 / seconds:0.1} MB/s), "
-            + $"{totalCount} ticks, LOH {lohBytes / 1048576.0:0.1} MB.\n\n");
+        sb.Append(ci, $"\n## Travel-only allocation trace ({seconds:0.0} s)\n\n");
+        sb.Append(ci, $"- Sampled total: {totalBytes / 1048576.0:0.0} MB ({totalBytes / 1048576.0 / seconds:0.0} MB/s), "
+            + $"{totalCount} ticks, LOH {lohBytes / 1048576.0:0.0} MB.\n\n");
         sb.Append("Top 25 allocating types during `travel`:\n\n| type | MB | LOH MB | share | samples |\n|---|---|---|---|---|\n");
         foreach (var (type, sample) in snapshot.OrderByDescending(kv => kv.Value.Bytes).Take(25))
         {
@@ -459,7 +459,7 @@ sealed class BenchGcListener : EventListener
         var ci = CultureInfo.InvariantCulture;
         long total = allocs.Sum(a => a.Amount);
         var sb = new StringBuilder();
-        sb.Append(ci, $"\nTop 20 allocating call stacks during `travel` ({allocs.Count} EventPipe samples, {total / 1048576.0:0.1} MB):\n\n");
+        sb.Append(ci, $"\nTop 20 allocating call stacks during `travel` ({allocs.Count} EventPipe samples, {total / 1048576.0:0.0} MB):\n\n");
         int rank = 1;
         foreach (var (stackKey, entry) in grouped.OrderByDescending(kv => kv.Value.Bytes).Take(20))
         {

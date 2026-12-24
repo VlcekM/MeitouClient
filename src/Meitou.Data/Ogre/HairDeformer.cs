@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -254,51 +255,64 @@ public static class HairDeformer
         var orig = OgreMeshArmourFit.ReadVertexPositions(posBuf, posStride, posOffset, n);
         var welded = OgreMeshArmourFit.Weld(orig, tris);
         int nw = welded.Positions.Length;
-        var localOrig = new Vector3[nw];
-        var localNew = new Vector3[nw];
-        var hit = new bool[nw];
+        var localOrig = ArrayPool<Vector3>.Shared.Rent(nw);
+        var localNew = ArrayPool<Vector3>.Shared.Rent(nw);
+        var hit = ArrayPool<bool>.Shared.Rent(nw);
+        float[]? origDepth = null;
+        Vector3[]? clampedLocal = null;
 
-        var state = new DeformState(sdf, head, headSurface, maxPush);
-        float stepCap = MathF.Max(MathF.Max(sdf.VoxelSize.X, MathF.Max(sdf.VoxelSize.Y, sdf.VoxelSize.Z)) * 1.5f, 0.15f);
-        bool anyHit = false;
-
-        for (int i = 0; i < nw; i++)
+        try
         {
-            var p0 = welded.Positions[i] - head.Origin;
-            localOrig[i] = p0;
-            localNew[i] = ProjectPoint(ref state, p0, stepCap, maxIterations, out bool moved);
-            hit[i] = moved;
-            if (moved) anyHit = true;
-        }
+            var state = new DeformState(sdf, head, headSurface, maxPush);
+            float stepCap = MathF.Max(MathF.Max(sdf.VoxelSize.X, MathF.Max(sdf.VoxelSize.Y, sdf.VoxelSize.Z)) * 1.5f, 0.15f);
+            bool anyHit = false;
 
-        if (!anyHit)
+            for (int i = 0; i < nw; i++)
+            {
+                var p0 = welded.Positions[i] - head.Origin;
+                localOrig[i] = p0;
+                localNew[i] = ProjectPoint(ref state, p0, stepCap, maxIterations, out bool moved);
+                hit[i] = moved;
+                if (moved) anyHit = true;
+            }
+
+            if (!anyHit)
+            {
+                ConformBoneWeights(ref state, localOrig, hit, welded.Inverse, welded.Adjacency, boneAssignments, n, nw);
+                return 0;
+            }
+
+            if (headSurface is not null)
+            {
+                origDepth = ArrayPool<float>.Shared.Rent(nw);
+                for (int i = 0; i < nw; i++) origDepth[i] = state.SignedHeadDepth(localOrig[i], out _);
+                state.OrigSkinDepth = origDepth;
+            }
+
+            clampedLocal = ArrayPool<Vector3>.Shared.Rent(nw);
+            for (int i = 0; i < nw; i++)
+            {
+                clampedLocal[i] = headSurface is not null
+                    ? ClampToHeadSurface(ref state, i, localOrig[i], localNew[i], hit[i])
+                    : ClampToSkull(ref state, localOrig[i], localNew[i], hit[i]);
+            }
+
+            if (smoothRings > 0) SmoothTransition(ref state, localOrig, clampedLocal, hit, welded.Adjacency, smoothRings, nw);
+            if (headSurface is not null) LiftBowingTriangles(ref state, localOrig, clampedLocal, tris, welded.Inverse, nw);
+            if (sdf.Kind == HeadgearKind.CrownOrHood && sdf.HasShell)
+                TuckShellBridgingTriangles(ref state, localOrig, clampedLocal, hit, tris, welded.Inverse, nw);
+
+            ConformBoneWeights(ref state, clampedLocal, hit, welded.Inverse, welded.Adjacency, boneAssignments, n, nw);
+            return WriteBlockResult(data, posBuf, posStride, posOffset, orig, localOrig, clampedLocal, welded.Inverse, sdf.Kind, head, vertexAo, nw);
+        }
+        finally
         {
-            ConformBoneWeights(ref state, localOrig, hit, welded.Inverse, welded.Adjacency, boneAssignments, n);
-            return 0;
+            ArrayPool<Vector3>.Shared.Return(localOrig);
+            ArrayPool<Vector3>.Shared.Return(localNew);
+            ArrayPool<bool>.Shared.Return(hit);
+            if (origDepth is not null) ArrayPool<float>.Shared.Return(origDepth);
+            if (clampedLocal is not null) ArrayPool<Vector3>.Shared.Return(clampedLocal);
         }
-
-        if (headSurface is not null)
-        {
-            var origDepth = new float[nw];
-            for (int i = 0; i < nw; i++) origDepth[i] = state.SignedHeadDepth(localOrig[i], out _);
-            state.OrigSkinDepth = origDepth;
-        }
-
-        var clampedLocal = new Vector3[nw];
-        for (int i = 0; i < nw; i++)
-        {
-            clampedLocal[i] = headSurface is not null
-                ? ClampToHeadSurface(ref state, i, localOrig[i], localNew[i], hit[i])
-                : ClampToSkull(ref state, localOrig[i], localNew[i], hit[i]);
-        }
-
-        if (smoothRings > 0) SmoothTransition(ref state, localOrig, clampedLocal, hit, welded.Adjacency, smoothRings);
-        if (headSurface is not null) LiftBowingTriangles(ref state, localOrig, clampedLocal, tris, welded.Inverse);
-        if (sdf.Kind == HeadgearKind.CrownOrHood && sdf.HasShell)
-            TuckShellBridgingTriangles(ref state, localOrig, clampedLocal, hit, tris, welded.Inverse);
-
-        ConformBoneWeights(ref state, clampedLocal, hit, welded.Inverse, welded.Adjacency, boneAssignments, n);
-        return WriteBlockResult(data, posBuf, posStride, posOffset, orig, localOrig, clampedLocal, welded.Inverse, sdf.Kind, head, vertexAo);
     }
 
     /// <summary>
@@ -387,59 +401,75 @@ public static class HairDeformer
     /// beneath a cap rim or past goggles curve smoothly instead of forming a squared step, while re-clamping newly feathered vertices outside the
     /// head skin and never pulling hit vertices back outside the exact headgear shell.
     /// </summary>
-    static void SmoothTransition(ref DeformState state, Vector3[] localOrig, Vector3[] clampedLocal, bool[] hit, int[][] adj, int rings)
+    static void SmoothTransition(ref DeformState state, Vector3[] localOrig, Vector3[] clampedLocal, bool[] hit, int[][] adj, int rings, int nw)
     {
-        int nw = localOrig.Length;
-        var cur = new Vector3[nw];
-        var edgeWeights = new float[nw][];
+        int totalEdges = 0;
+        for (int i = 0; i < nw; i++) totalEdges += adj[i].Length;
 
-        for (int i = 0; i < nw; i++)
+        var cur = ArrayPool<Vector3>.Shared.Rent(nw);
+        var nxt = ArrayPool<Vector3>.Shared.Rent(nw);
+        var edgeWeights = totalEdges > 0 ? ArrayPool<float>.Shared.Rent(totalEdges) : [];
+        try
         {
-            cur[i] = clampedLocal[i] - localOrig[i];
-            var nb = adj[i];
-            var ew = new float[nb.Length];
-            for (int k = 0; k < nb.Length; k++)
-                ew[k] = MathF.Exp(-Vector3.Distance(localOrig[i], localOrig[nb[k]]) / FeatherFalloff);
-            edgeWeights[i] = ew;
-        }
-
-        for (int ring = 0; ring < rings; ring++)
-        {
-            var nxt = new Vector3[nw];
+            int edgeOffset = 0;
             for (int i = 0; i < nw; i++)
             {
+                cur[i] = clampedLocal[i] - localOrig[i];
                 var nb = adj[i];
-                if (nb.Length == 0)
-                {
-                    nxt[i] = cur[i];
-                    continue;
-                }
-
-                var wSumVec = Vector3.Zero;
-                float wSum = 0f;
-                var ew = edgeWeights[i];
                 for (int k = 0; k < nb.Length; k++)
-                {
-                    float w = ew[k];
-                    wSumVec += cur[nb[k]] * w;
-                    wSum += w;
-                }
+                    edgeWeights[edgeOffset++] = MathF.Exp(-Vector3.Distance(localOrig[i], localOrig[nb[k]]) / FeatherFalloff);
+            }
 
-                if (hit[i])
+            for (int ring = 0; ring < rings; ring++)
+            {
+                edgeOffset = 0;
+                for (int i = 0; i < nw; i++)
                 {
-                    if (wSum <= 1e-6f)
+                    var nb = adj[i];
+                    if (nb.Length == 0)
                     {
                         nxt[i] = cur[i];
                         continue;
                     }
 
-                    var cand = cur[i] * 0.78f + (wSumVec / wSum) * 0.22f;
-                    var candPos = localOrig[i] + cand;
-                    bool shellOk = !state.ExceedsShell(candPos, ExactShellClearance, out _, out _);
-                    if (shellOk && state.Sdf.Sample(candPos) >= state.Sdf.Sample(localOrig[i] + cur[i]) - 0.01f)
+                    var wSumVec = Vector3.Zero;
+                    float wSum = 0f;
+                    for (int k = 0; k < nb.Length; k++)
                     {
-                        bool allowTuck = state.Sdf.Kind == HeadgearKind.CrownOrHood && state.IsLocallyOccluded(candPos);
-                        var safePos = ClampToSkinFloor(ref state, i, localOrig[i], candPos, allowTuck);
+                        float w = edgeWeights[edgeOffset++];
+                        wSumVec += cur[nb[k]] * w;
+                        wSum += w;
+                    }
+
+                    if (hit[i])
+                    {
+                        if (wSum <= 1e-6f)
+                        {
+                            nxt[i] = cur[i];
+                            continue;
+                        }
+
+                        var cand = cur[i] * 0.78f + (wSumVec / wSum) * 0.22f;
+                        var candPos = localOrig[i] + cand;
+                        bool shellOk = !state.ExceedsShell(candPos, ExactShellClearance, out _, out _);
+                        if (shellOk && state.Sdf.Sample(candPos) >= state.Sdf.Sample(localOrig[i] + cur[i]) - 0.01f)
+                        {
+                            bool allowTuck = state.Sdf.Kind == HeadgearKind.CrownOrHood && state.IsLocallyOccluded(candPos);
+                            var safePos = ClampToSkinFloor(ref state, i, localOrig[i], candPos, allowTuck);
+                            nxt[i] = safePos - localOrig[i];
+                        }
+                        else
+                        {
+                            nxt[i] = cur[i];
+                        }
+                    }
+                    else if (wSumVec.LengthSquared() > 1e-10f)
+                    {
+                        var feathered = wSumVec / (wSum + FeatherRestStiffness);
+                        float mag = feathered.Length();
+                        if (mag > state.MaxPush) feathered *= state.MaxPush / mag;
+
+                        var safePos = ClampToSkinFloor(ref state, i, localOrig[i], localOrig[i] + feathered, allowSnugTuck: false);
                         nxt[i] = safePos - localOrig[i];
                     }
                     else
@@ -447,25 +477,18 @@ public static class HairDeformer
                         nxt[i] = cur[i];
                     }
                 }
-                else if (wSumVec.LengthSquared() > 1e-10f)
-                {
-                    var feathered = wSumVec / (wSum + FeatherRestStiffness);
-                    float mag = feathered.Length();
-                    if (mag > state.MaxPush) feathered *= state.MaxPush / mag;
 
-                    var safePos = ClampToSkinFloor(ref state, i, localOrig[i], localOrig[i] + feathered, allowSnugTuck: false);
-                    nxt[i] = safePos - localOrig[i];
-                }
-                else
-                {
-                    nxt[i] = cur[i];
-                }
+                (cur, nxt) = (nxt, cur);
             }
 
-            cur = nxt;
+            for (int i = 0; i < nw; i++) clampedLocal[i] = localOrig[i] + cur[i];
         }
-
-        for (int i = 0; i < nw; i++) clampedLocal[i] = localOrig[i] + cur[i];
+        finally
+        {
+            ArrayPool<Vector3>.Shared.Return(cur);
+            ArrayPool<Vector3>.Shared.Return(nxt);
+            if (totalEdges > 0) ArrayPool<float>.Shared.Return(edgeWeights);
+        }
     }
 
     /// <summary>
@@ -576,44 +599,54 @@ public static class HairDeformer
     /// Lifts moved vertices of hair-card triangles whose deformed centroid or edge midpoints bow below <see cref="MidpointClearance"/> over a curved
     /// visible forehead or temple while their original hair card sat clear of the skin.
     /// </summary>
-    static void LiftBowingTriangles(ref DeformState state, Vector3[] localOrig, Vector3[] clampedLocal, uint[] tris, int[] inv)
+    static void LiftBowingTriangles(ref DeformState state, Vector3[] localOrig, Vector3[] clampedLocal, uint[] tris, int[] inv, int nw)
     {
-        int nw = localOrig.Length;
-        var moved = new bool[nw];
-        for (int i = 0; i < nw; i++) moved[i] = Vector3.DistanceSquared(clampedLocal[i], localOrig[i]) > 1e-10f;
-
-        for (int pass = 0; pass < 2; pass++)
+        var moved = ArrayPool<bool>.Shared.Rent(nw);
+        var liftDirSum = ArrayPool<Vector3>.Shared.Rent(nw);
+        var liftMax = ArrayPool<float>.Shared.Rent(nw);
+        try
         {
-            var liftDirSum = new Vector3[nw];
-            var liftMax = new float[nw];
-            bool anyLift = false;
+            for (int i = 0; i < nw; i++) moved[i] = Vector3.DistanceSquared(clampedLocal[i], localOrig[i]) > 1e-10f;
 
-            for (int t = 0; t + 2 < tris.Length; t += 3)
+            for (int pass = 0; pass < 2; pass++)
             {
-                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
-                if (ia >= (uint)inv.Length || ib >= (uint)inv.Length || ic >= (uint)inv.Length) continue;
-                int a = inv[ia], b = inv[ib], c = inv[ic];
-                if (!(moved[a] || moved[b] || moved[c])) continue;
+                Array.Clear(liftDirSum, 0, nw);
+                Array.Clear(liftMax, 0, nw);
+                bool anyLift = false;
 
-                anyLift |= CheckMidpointLift(ref state, (localOrig[a] + localOrig[b]) * 0.5f, (clampedLocal[a] + clampedLocal[b]) * 0.5f,
-                    a, b, -1, moved, liftDirSum, liftMax);
-                anyLift |= CheckMidpointLift(ref state, (localOrig[b] + localOrig[c]) * 0.5f, (clampedLocal[b] + clampedLocal[c]) * 0.5f,
-                    b, c, -1, moved, liftDirSum, liftMax);
-                anyLift |= CheckMidpointLift(ref state, (localOrig[c] + localOrig[a]) * 0.5f, (clampedLocal[c] + clampedLocal[a]) * 0.5f,
-                    c, a, -1, moved, liftDirSum, liftMax);
-                anyLift |= CheckMidpointLift(ref state, (localOrig[a] + localOrig[b] + localOrig[c]) * (1f / 3f),
-                    (clampedLocal[a] + clampedLocal[b] + clampedLocal[c]) * (1f / 3f), a, b, c, moved, liftDirSum, liftMax);
+                for (int t = 0; t + 2 < tris.Length; t += 3)
+                {
+                    uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+                    if (ia >= (uint)inv.Length || ib >= (uint)inv.Length || ic >= (uint)inv.Length) continue;
+                    int a = inv[ia], b = inv[ib], c = inv[ic];
+                    if (!(moved[a] || moved[b] || moved[c])) continue;
+
+                    anyLift |= CheckMidpointLift(ref state, (localOrig[a] + localOrig[b]) * 0.5f, (clampedLocal[a] + clampedLocal[b]) * 0.5f,
+                        a, b, -1, moved, liftDirSum, liftMax);
+                    anyLift |= CheckMidpointLift(ref state, (localOrig[b] + localOrig[c]) * 0.5f, (clampedLocal[b] + clampedLocal[c]) * 0.5f,
+                        b, c, -1, moved, liftDirSum, liftMax);
+                    anyLift |= CheckMidpointLift(ref state, (localOrig[c] + localOrig[a]) * 0.5f, (clampedLocal[c] + clampedLocal[a]) * 0.5f,
+                        c, a, -1, moved, liftDirSum, liftMax);
+                    anyLift |= CheckMidpointLift(ref state, (localOrig[a] + localOrig[b] + localOrig[c]) * (1f / 3f),
+                        (clampedLocal[a] + clampedLocal[b] + clampedLocal[c]) * (1f / 3f), a, b, c, moved, liftDirSum, liftMax);
+                }
+
+                if (!anyLift) break;
+
+                for (int i = 0; i < nw; i++)
+                {
+                    if (liftMax[i] <= 0f) continue;
+                    float lenSq = liftDirSum[i].LengthSquared();
+                    if (lenSq <= 1e-10f) continue;
+                    clampedLocal[i] += liftDirSum[i] * (liftMax[i] / MathF.Sqrt(lenSq));
+                }
             }
-
-            if (!anyLift) break;
-
-            for (int i = 0; i < nw; i++)
-            {
-                if (liftMax[i] <= 0f) continue;
-                float lenSq = liftDirSum[i].LengthSquared();
-                if (lenSq <= 1e-10f) continue;
-                clampedLocal[i] += liftDirSum[i] * (liftMax[i] / MathF.Sqrt(lenSq));
-            }
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(moved);
+            ArrayPool<Vector3>.Shared.Return(liftDirSum);
+            ArrayPool<float>.Shared.Return(liftMax);
         }
     }
 
@@ -650,42 +683,50 @@ public static class HairDeformer
     /// Tucks hair-card triangles whose deformed edge midpoints or centroid bridge outward through a curved headgear plate or headband (such as a
     /// hachigane or flared/spike helmet rim), keeping exposed neck vertices outside the head surface.
     /// </summary>
-    static void TuckShellBridgingTriangles(ref DeformState state, Vector3[] localOrig, Vector3[] clampedLocal, bool[] hit, uint[] tris, int[] inv)
+    static void TuckShellBridgingTriangles(ref DeformState state, Vector3[] localOrig, Vector3[] clampedLocal, bool[] hit, uint[] tris, int[] inv, int nw)
     {
-        int nw = localOrig.Length;
-
-        for (int pass = 0; pass < 2; pass++)
+        var tuckDirSum = ArrayPool<Vector3>.Shared.Rent(nw);
+        var tuckMax = ArrayPool<float>.Shared.Rent(nw);
+        try
         {
-            var tuckDirSum = new Vector3[nw];
-            var tuckMax = new float[nw];
-            bool anyTuck = false;
-
-            for (int t = 0; t + 2 < tris.Length; t += 3)
+            for (int pass = 0; pass < 2; pass++)
             {
-                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
-                if (ia >= (uint)inv.Length || ib >= (uint)inv.Length || ic >= (uint)inv.Length) continue;
-                int a = inv[ia], b = inv[ib], c = inv[ic];
-                if (!(hit[a] || hit[b] || hit[c])) continue;
+                Array.Clear(tuckDirSum, 0, nw);
+                Array.Clear(tuckMax, 0, nw);
+                bool anyTuck = false;
 
-                anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[a] + clampedLocal[b]) * 0.5f, a, b, -1, hit, tuckDirSum, tuckMax);
-                anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[b] + clampedLocal[c]) * 0.5f, b, c, -1, hit, tuckDirSum, tuckMax);
-                anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[c] + clampedLocal[a]) * 0.5f, c, a, -1, hit, tuckDirSum, tuckMax);
-                anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[a] + clampedLocal[b] + clampedLocal[c]) * (1f / 3f),
-                    a, b, c, hit, tuckDirSum, tuckMax);
+                for (int t = 0; t + 2 < tris.Length; t += 3)
+                {
+                    uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+                    if (ia >= (uint)inv.Length || ib >= (uint)inv.Length || ic >= (uint)inv.Length) continue;
+                    int a = inv[ia], b = inv[ib], c = inv[ic];
+                    if (!(hit[a] || hit[b] || hit[c])) continue;
+
+                    anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[a] + clampedLocal[b]) * 0.5f, a, b, -1, hit, tuckDirSum, tuckMax);
+                    anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[b] + clampedLocal[c]) * 0.5f, b, c, -1, hit, tuckDirSum, tuckMax);
+                    anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[c] + clampedLocal[a]) * 0.5f, c, a, -1, hit, tuckDirSum, tuckMax);
+                    anyTuck |= CheckMidpointShellTuck(ref state, (clampedLocal[a] + clampedLocal[b] + clampedLocal[c]) * (1f / 3f),
+                        a, b, c, hit, tuckDirSum, tuckMax);
+                }
+
+                if (!anyTuck) break;
+
+                for (int i = 0; i < nw; i++)
+                {
+                    if (tuckMax[i] <= 0f) continue;
+                    float lenSq = tuckDirSum[i].LengthSquared();
+                    if (lenSq <= 1e-10f) continue;
+
+                    var cand = clampedLocal[i] + tuckDirSum[i] * (tuckMax[i] / MathF.Sqrt(lenSq));
+                    bool allowTuck = hit[i] && state.IsLocallyOccluded(clampedLocal[i]);
+                    clampedLocal[i] = ClampToSkinFloor(ref state, i, localOrig[i], cand, allowTuck);
+                }
             }
-
-            if (!anyTuck) break;
-
-            for (int i = 0; i < nw; i++)
-            {
-                if (tuckMax[i] <= 0f) continue;
-                float lenSq = tuckDirSum[i].LengthSquared();
-                if (lenSq <= 1e-10f) continue;
-
-                var cand = clampedLocal[i] + tuckDirSum[i] * (tuckMax[i] / MathF.Sqrt(lenSq));
-                bool allowTuck = hit[i] && state.IsLocallyOccluded(clampedLocal[i]);
-                clampedLocal[i] = ClampToSkinFloor(ref state, i, localOrig[i], cand, allowTuck);
-            }
+        }
+        finally
+        {
+            ArrayPool<Vector3>.Shared.Return(tuckDirSum);
+            ArrayPool<float>.Shared.Return(tuckMax);
         }
     }
 
@@ -755,20 +796,31 @@ public static class HairDeformer
     /// deform in lockstep with helmets and draping coifs across animations and posture sliders.
     /// </summary>
     static void ConformBoneWeights(ref DeformState state, Vector3[] localPos, bool[] hit, int[] inv, int[][] adj,
-        List<OgreBoneAssignment> boneAssignments, int vertexCount)
+        List<OgreBoneAssignment> boneAssignments, int vertexCount, int nw)
     {
         if (state.Sdf.Kind != HeadgearKind.CrownOrHood || !state.Sdf.HasShellSkin || boneAssignments.Count == 0) return;
         if (state.Sdf.SingleShellBone is { } hatBone && AllAssignmentsOnBone(boneAssignments, hatBone)) return;
 
-        int nw = localPos.Length;
-        var locked = new bool[nw];
-        var blend = new float[nw];
-        var hatSkin = new VertexSkin[nw];
+        var locked = ArrayPool<bool>.Shared.Rent(nw);
+        var blend = ArrayPool<float>.Shared.Rent(nw);
+        var hatSkin = ArrayPool<VertexSkin>.Shared.Rent(nw);
+        try
+        {
+            Array.Clear(locked, 0, nw);
+            Array.Clear(blend, 0, nw);
+            Array.Clear(hatSkin, 0, nw);
 
-        if (!SeedShellWeights(ref state, localPos, hit, locked, blend, hatSkin)) return;
+            if (!SeedShellWeights(ref state, localPos, hit, locked, blend, hatSkin, nw)) return;
 
-        PropagateShellWeights(localPos, adj, locked, ref blend, ref hatSkin);
-        RewriteBoneAssignments(boneAssignments, vertexCount, inv, blend, hatSkin);
+            PropagateShellWeights(localPos, adj, locked, ref blend, ref hatSkin, nw);
+            RewriteBoneAssignments(boneAssignments, vertexCount, inv, blend, hatSkin);
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(locked);
+            ArrayPool<float>.Shared.Return(blend);
+            ArrayPool<VertexSkin>.Shared.Return(hatSkin);
+        }
     }
 
     /// <summary>
@@ -785,10 +837,10 @@ public static class HairDeformer
     /// <summary>
     /// Seeds per-welded-vertex headgear skinning weights and blend factors from radial shell coverage and Euclidean proximity to the shell.
     /// </summary>
-    static bool SeedShellWeights(ref DeformState state, Vector3[] localPos, bool[] hit, bool[] locked, float[] blend, VertexSkin[] hatSkin)
+    static bool SeedShellWeights(ref DeformState state, Vector3[] localPos, bool[] hit, bool[] locked, float[] blend, VertexSkin[] hatSkin, int nw)
     {
         bool any = false;
-        for (int i = 0; i < localPos.Length; i++)
+        for (int i = 0; i < nw; i++)
         {
             var p = localPos[i];
             bool covered = hit[i] || state.IsCoveredByShell(p);
@@ -818,50 +870,59 @@ public static class HairDeformer
     /// Propagates headgear bone-weight blends along connected welded edges for <see cref="WeightFeatherRings"/> rings so strands exiting a rim
     /// transition smoothly back to their natural spine/neck skinning.
     /// </summary>
-    static void PropagateShellWeights(Vector3[] localPos, int[][] adj, bool[] locked, ref float[] blend, ref VertexSkin[] hatSkin)
+    static void PropagateShellWeights(Vector3[] localPos, int[][] adj, bool[] locked, ref float[] blend, ref VertexSkin[] hatSkin, int nw)
     {
-        int nw = localPos.Length;
-        Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[32];
-
-        for (int ring = 0; ring < WeightFeatherRings; ring++)
+        var nextBlend = ArrayPool<float>.Shared.Rent(nw);
+        var nextSkin = ArrayPool<VertexSkin>.Shared.Rent(nw);
+        try
         {
-            var nextBlend = (float[])blend.Clone();
-            var nextSkin = (VertexSkin[])hatSkin.Clone();
-            bool anyChange = false;
+            Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[32];
 
-            for (int i = 0; i < nw; i++)
+            for (int ring = 0; ring < WeightFeatherRings; ring++)
             {
-                if (locked[i]) continue;
-                var nb = adj[i];
-                if (nb.Length == 0) continue;
+                Array.Copy(blend, nextBlend, nw);
+                Array.Copy(hatSkin, nextSkin, nw);
+                bool anyChange = false;
 
-                float wSum = 0f, bSum = 0f;
-                int accCount = 0;
-                for (int k = 0; k < nb.Length; k++)
+                for (int i = 0; i < nw; i++)
                 {
-                    int j = nb[k];
-                    float edge = Vector3.Distance(localPos[i], localPos[j]);
-                    float w = MathF.Exp(-edge / WeightFeatherFalloff);
-                    wSum += w;
+                    if (locked[i]) continue;
+                    var nb = adj[i];
+                    if (nb.Length == 0) continue;
 
-                    if (blend[j] <= 1e-4f || hatSkin[j].IsEmpty) continue;
-                    bSum += blend[j] * w;
-                    hatSkin[j].AddTo(acc, ref accCount, blend[j] * w);
+                    float wSum = 0f, bSum = 0f;
+                    int accCount = 0;
+                    for (int k = 0; k < nb.Length; k++)
+                    {
+                        int j = nb[k];
+                        float edge = Vector3.Distance(localPos[i], localPos[j]);
+                        float w = MathF.Exp(-edge / WeightFeatherFalloff);
+                        wSum += w;
+
+                        if (blend[j] <= 1e-4f || hatSkin[j].IsEmpty) continue;
+                        bSum += blend[j] * w;
+                        hatSkin[j].AddTo(acc, ref accCount, blend[j] * w);
+                    }
+
+                    if (bSum <= 1e-5f) continue;
+
+                    float prop = bSum / (wSum + WeightFeatherRest);
+                    if (prop <= nextBlend[i] + 1e-4f) continue;
+
+                    nextBlend[i] = prop;
+                    if (nextSkin[i].IsEmpty && accCount > 0) nextSkin[i] = VertexSkin.FromAccumulated(acc, accCount);
+                    anyChange = true;
                 }
 
-                if (bSum <= 1e-5f) continue;
-
-                float prop = bSum / (wSum + WeightFeatherRest);
-                if (prop <= nextBlend[i] + 1e-4f) continue;
-
-                nextBlend[i] = prop;
-                if (nextSkin[i].IsEmpty && accCount > 0) nextSkin[i] = VertexSkin.FromAccumulated(acc, accCount);
-                anyChange = true;
+                (blend, nextBlend) = (nextBlend, blend);
+                (hatSkin, nextSkin) = (nextSkin, hatSkin);
+                if (!anyChange) break;
             }
-
-            blend = nextBlend;
-            hatSkin = nextSkin;
-            if (!anyChange) break;
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(nextBlend);
+            ArrayPool<VertexSkin>.Shared.Return(nextSkin);
         }
     }
 
@@ -870,31 +931,42 @@ public static class HairDeformer
     /// </summary>
     static void RewriteBoneAssignments(List<OgreBoneAssignment> boneAssignments, int vertexCount, int[] inv, float[] blend, VertexSkin[] hatSkin)
     {
-        var origSkins = VertexSkin.FromAssignments(vertexCount, boneAssignments);
-        var existing = boneAssignments.ToArray();
-        boneAssignments.Clear();
-
-        for (int i = 0; i < existing.Length; i++)
+        int existingCount = boneAssignments.Count;
+        var origSkins = ArrayPool<VertexSkin>.Shared.Rent(vertexCount);
+        var existing = ArrayPool<OgreBoneAssignment>.Shared.Rent(existingCount);
+        try
         {
-            var a = existing[i];
-            if (a.VertexIndex >= (uint)vertexCount)
+            VertexSkin.FillFromAssignments(origSkins.AsSpan(0, vertexCount), boneAssignments);
+            boneAssignments.CopyTo(existing);
+            boneAssignments.Clear();
+
+            for (int i = 0; i < existingCount; i++)
             {
-                boneAssignments.Add(a);
-                continue;
+                var a = existing[i];
+                if (a.VertexIndex >= (uint)vertexCount)
+                {
+                    boneAssignments.Add(a);
+                    continue;
+                }
+
+                int wi = inv[a.VertexIndex];
+                if (blend[wi] <= 1e-4f || hatSkin[wi].IsEmpty) boneAssignments.Add(a);
             }
 
-            int wi = inv[a.VertexIndex];
-            if (blend[wi] <= 1e-4f || hatSkin[wi].IsEmpty) boneAssignments.Add(a);
+            for (int v = 0; v < vertexCount; v++)
+            {
+                int wi = inv[v];
+                float alpha = blend[wi];
+                if (alpha <= 1e-4f || hatSkin[wi].IsEmpty || origSkins[v].IsEmpty) continue;
+
+                var blended = VertexSkin.Blend(origSkins[v], hatSkin[wi], alpha);
+                blended.WriteAssignments(boneAssignments, (uint)v);
+            }
         }
-
-        for (int v = 0; v < vertexCount; v++)
+        finally
         {
-            int wi = inv[v];
-            float alpha = blend[wi];
-            if (alpha <= 1e-4f || hatSkin[wi].IsEmpty || origSkins[v].IsEmpty) continue;
-
-            var blended = VertexSkin.Blend(origSkins[v], hatSkin[wi], alpha);
-            blended.WriteAssignments(boneAssignments, (uint)v);
+            ArrayPool<VertexSkin>.Shared.Return(origSkins);
+            ArrayPool<OgreBoneAssignment>.Shared.Return(existing);
         }
     }
 
@@ -907,29 +979,36 @@ public static class HairDeformer
     /// normals toward the outward skull direction.
     /// </summary>
     static int WriteBlockResult(OgreVertexData data, byte[] posBuf, int posStride, int posOffset, Vector3[] orig, Vector3[] localOrig,
-        Vector3[] clampedLocal, int[] inv, HeadgearKind kind, HeadBounds head, float[] vertexAo)
+        Vector3[] clampedLocal, int[] inv, HeadgearKind kind, HeadBounds head, float[] vertexAo, int nw)
     {
-        int nw = localOrig.Length;
-        var wOut = new Vector3[nw];
-        var wAo = new float[nw];
-        var wBlend = new float[nw];
-
-        for (int i = 0; i < nw; i++)
+        var wOut = ArrayPool<Vector3>.Shared.Rent(nw);
+        var wAo = ArrayPool<float>.Shared.Rent(nw);
+        var wBlend = ArrayPool<float>.Shared.Rent(nw);
+        try
         {
-            var p = clampedLocal[i];
-            wOut[i] = p + head.Origin;
+            for (int i = 0; i < nw; i++)
+            {
+                var p = clampedLocal[i];
+                wOut[i] = p + head.Origin;
 
-            float movedDist = Vector3.Distance(p, localOrig[i]);
-            wBlend[i] = Math.Clamp(movedDist / 0.60f, 0f, 0.65f);
-            wAo[i] = ComputeInteriorAo(movedDist, kind);
+                float movedDist = Vector3.Distance(p, localOrig[i]);
+                wBlend[i] = Math.Clamp(movedDist / 0.60f, 0f, 0.65f);
+                wAo[i] = ComputeInteriorAo(movedDist, kind);
+            }
+
+            int movedCount = OgreMeshArmourFit.WriteMovedPositions(posBuf, posStride, posOffset, orig, wOut, inv);
+            if (movedCount == 0) return 0;
+
+            for (int i = 0; i < vertexAo.Length; i++) vertexAo[i] = wAo[inv[i]];
+            BlendNormals(data, wOut, wBlend, inv, head.Origin + head.SkullCenter);
+            return movedCount;
         }
-
-        int movedCount = OgreMeshArmourFit.WriteMovedPositions(posBuf, posStride, posOffset, orig, wOut, inv);
-        if (movedCount == 0) return 0;
-
-        for (int i = 0; i < vertexAo.Length; i++) vertexAo[i] = wAo[inv[i]];
-        BlendNormals(data, wOut, wBlend, inv, head.Origin + head.SkullCenter);
-        return movedCount;
+        finally
+        {
+            ArrayPool<Vector3>.Shared.Return(wOut);
+            ArrayPool<float>.Shared.Return(wAo);
+            ArrayPool<float>.Shared.Return(wBlend);
+        }
     }
 
     /// <summary>

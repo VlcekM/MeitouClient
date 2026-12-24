@@ -210,6 +210,7 @@ internal static class MeshSimplifier
             Array.Fill(_valid, true, 0, _groups);
             _edgeUse = s_edgeUse ??= [];
             _edgeUse.Clear();
+            _edgeUse.EnsureCapacity(_triCount * 3 / 2);
             _queue = s_queue ??= new();
             _queue.Clear();
             _normalWeight = uvPerWorld > 0 ? 1f : 0.05f;
@@ -676,7 +677,8 @@ internal static class MeshSimplifier
         /// </summary>
         uint[] Snapshot()
         {
-            var list = new List<uint>(_live * 3);
+            var arr = new uint[_live * 3];
+            int count = 0;
             var pick = s_pick ??= [];
             pick.Clear();
             for (int t = 0; t < _triCount; t++)
@@ -699,12 +701,12 @@ internal static class MeshSimplifier
                 }
 
                 if (c0 == c1 || c1 == c2 || c0 == c2) continue;
-                list.Add((uint)c0);
-                list.Add((uint)c1);
-                list.Add((uint)c2);
+                arr[count++] = (uint)c0;
+                arr[count++] = (uint)c1;
+                arr[count++] = (uint)c2;
             }
 
-            return [.. list];
+            return count == arr.Length ? arr : arr[..count];
         }
 
         /// <summary>

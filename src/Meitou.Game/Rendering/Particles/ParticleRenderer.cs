@@ -1666,6 +1666,30 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     }
 
     /// <summary>
+    /// Cached per-draw <see cref="DrawState"/> variants keyed by base state, depth-test flag, blend mode, and colour mask.
+    /// </summary>
+    readonly Dictionary<(DrawState Base, bool DepthTest, BlendState Blend, ColorMask Mask), DrawState> _drawStateCache = [];
+
+    /// <summary>
+    /// Returns a cached <see cref="DrawState"/> matching the particle pass parameters without allocating on every draw.
+    /// </summary>
+    DrawState CachedParticleState(DrawState baseState, bool depthTest, BlendState blend, ColorMask mask)
+    {
+        var key = (baseState, depthTest, blend, mask);
+        if (_drawStateCache.TryGetValue(key, out var cached)) return cached;
+
+        if (_drawStateCache.Count >= 64) _drawStateCache.Clear();
+        return _drawStateCache[key] = baseState with
+        {
+            Cull = CullMode.None,
+            DepthTest = depthTest,
+            DepthWrite = false,
+            ColourMask = mask,
+            Blend = blend,
+        };
+    }
+
+    /// <summary>
     /// Records the prepared draws of <paramref name="divisor"/> for <paramref name="kind"/>: per draw the far particles depth tested, then the ones
     /// nearer than the near plane without the test. The draws keep their order (the blending needs it); each pass records only the state and
     /// uniforms that differ from the previous one's (<see cref="Recorded"/>).
@@ -1697,14 +1721,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 bool close = pass == 1;
                 int first = close ? 0 : d.Close, count = close ? d.Close : d.Count - d.Close;
                 if (count == 0) continue;
-                var state = baseState with
-                {
-                    Cull = CullMode.None,
-                    DepthTest = hasDepth && m.DepthCheck && !close,
-                    DepthWrite = false,
-                    ColourMask = rgb,
-                    Blend = BlendOf(m, rgb, kind, coverage, hasColour),
-                };
+                var state = CachedParticleState(baseState, hasDepth && m.DepthCheck && !close, BlendOf(m, rgb, kind, coverage, hasColour), rgb);
                 _program.Set(_viewProjection, close ? closeVp : vp);
                 RecordPass(cmd, state, targets, d, first, count, ref recorded);
             }
