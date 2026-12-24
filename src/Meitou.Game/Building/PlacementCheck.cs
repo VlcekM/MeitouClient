@@ -539,6 +539,7 @@ public static class PlacementCheck
                 && !OtherFloor(q, parent, site.Parent, site.Floor)
                 && !q.Passes(site.Record, site.Position, site.Rotation)
                 && q.Services.Footprint(site.Record) is { } siteFootprint
+                && Near(at, site.Position, siteFootprint.Reach)
                 && (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, siteFootprint))
                 && Contains(siteFootprint.Place(site.Position, site.Rotation), at)
                 && UnderCentre(q, line, hull, siteFootprint, site.Position, site.Rotation))
@@ -552,6 +553,13 @@ public static class PlacementCheck
         }
         return PlacementFailure.None;
     }
+
+    /// <summary>
+    /// Whether <paramref name="position"/> lies within <paramref name="reach"/> of <paramref name="at"/> (X, Z): the coarse test before a site's
+    /// hull is placed.
+    /// </summary>
+    static bool Near(Vector2 at, Vector3 position, float reach) =>
+        Vector2.DistanceSquared(at, new Vector2(position.X, position.Z)) <= reach * reach;
 
     /// <summary>
     /// The ghost's upright centre line as a thin box (engine stand-in for the cursor's ray), from its footprint's bottom to its top (else from its
@@ -598,7 +606,7 @@ public static class PlacementCheck
         if (hull is not null && CutsStructure(q, hull)) return PlacementFailure.TooCloseToBuilding;
 
         var boxes = q.On is null ? FootprintBoxes(q) : null;
-        if (StaticBlocks(q, hull, boxes, at, parent) || SiteBlocks(q, hull, boxes, parent) || QueuedBlocks(q, hull, boxes, parent))
+        if (StaticBlocks(q, hull, boxes, at, parent) || SiteBlocks(q, hull, boxes, at, parent) || QueuedBlocks(q, hull, boxes, parent))
             return PlacementFailure.TooCloseToBuilding;
         if (boxes is { Length: > 0 } && PlantBlocks(q, boxes, at, parent)) return PlacementFailure.TooCloseToBuilding;
 
@@ -613,7 +621,7 @@ public static class PlacementCheck
     {
         foreach (var site in q.Sites)
         {
-            if (site.Id == parent || q.Passes(site.Record, site.Position, site.Rotation)) continue;
+            if (!q.Services.HasPlantBox(site.Record) || site.Id == parent || q.Passes(site.Record, site.Position, site.Rotation)) continue;
             if (q.Services.PlantBox(site.Id, site.Record, site.Position, site.Rotation) is { } box && Meets(boxes, [box])) return true;
         }
 
@@ -633,7 +641,7 @@ public static class PlacementCheck
     /// </summary>
     static bool StaticBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, Vector2 at, string? parent)
     {
-        float reach = MathF.Max(hull?.Max(p => Vector2.Distance(p, at)) ?? 0, BoxReach(boxes, at)) + 150;
+        float reach = GhostReach(hull, boxes, at) + 150;
         foreach (var other in q.Services.StaticAround(at, reach))
         {
             if (!Blocks(q, other, parent)) continue;
@@ -652,13 +660,14 @@ public static class PlacementCheck
     /// Whether a site meets the ghost, as <see cref="StaticBlocks"/> has it for a level building; a site on another floor of the building the ghost
     /// stands in, or one it passes, never does.
     /// </summary>
-    static bool SiteBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, string? parent)
+    static bool SiteBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, Vector2 at, string? parent)
     {
+        float reach = GhostReach(hull, boxes, at);
         var ghostFootprint = q.Services.Footprint(q.Building.Id);
         foreach (var site in q.Sites)
         {
             if (site.Id == parent || OtherFloor(q, parent, site.Parent, site.Floor) || q.Passes(site.Record, site.Position, site.Rotation)) continue;
-            if (q.Services.Footprint(site.Record) is not { } f) continue;
+            if (q.Services.Footprint(site.Record) is not { } f || !Near(at, site.Position, reach + f.Reach)) continue;
 
             bool meets = boxes is not null
                 ? Meets(boxes, f, site.Position, site.Rotation)
@@ -1172,6 +1181,12 @@ public static class PlacementCheck
 
         return false;
     }
+
+    /// <summary>
+    /// How far from <paramref name="at"/> (X, Z) the ghost's <paramref name="hull"/> and <paramref name="boxes"/> reach.
+    /// </summary>
+    static float GhostReach(Vector2[]? hull, FootprintBox[]? boxes, Vector2 at) =>
+        MathF.Max(hull?.Max(p => Vector2.Distance(p, at)) ?? 0, BoxReach(boxes, at));
 
     /// <summary>
     /// How far from <paramref name="at"/> (X, Z) the farthest of <paramref name="boxes"/> reaches; 0 without boxes.
