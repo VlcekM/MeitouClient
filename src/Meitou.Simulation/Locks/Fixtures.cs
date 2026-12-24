@@ -633,6 +633,15 @@ public sealed class Fixture
     /// </summary>
     public bool Rack { get; init; }
     /// <summary>
+    /// Racks: the site id of its machine when a town's building or layout object is one
+    /// (<see cref="Production.ProductionSystem.TownWorkPrefix"/>). Made on first use. Not saved, not hashed.
+    /// </summary>
+    internal string TownWorkSite => _townWorkSite ??= Production.ProductionSystem.TownWorkPrefix + Id;
+    /// <summary>
+    /// The value of <see cref="TownWorkSite"/> once made.
+    /// </summary>
+    string? _townWorkSite;
+    /// <summary>
     /// Racks: the armour timer (<c>+0x490</c>, game seconds) and whether the last frame stretched its user (<c>+0x3a9</c> clear). Not saved; hashed
     /// only on a rack.
     /// </summary>

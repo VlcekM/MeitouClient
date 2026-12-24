@@ -291,6 +291,15 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     internal ProductionSystem.ResolvedSite? Resolved { get; set; }
     /// <summary>
+    /// The key the building's fixtures are registered under (<see cref="ProductionSystem.WorkplaceKey"/> of <see cref="Site"/>): a town machine's
+    /// building or layout object, any other's site id. Made on first use. Not saved, not hashed.
+    /// </summary>
+    internal string Place => _place ??= ProductionSystem.WorkplaceKey(Site);
+    /// <summary>
+    /// The value of <see cref="Place"/> once made.
+    /// </summary>
+    string? _place;
+    /// <summary>
     /// Cached level-town site index of a town-work machine (<see cref="int.MinValue"/>: not resolved yet, -1: none). Not saved, not hashed.
     /// </summary>
     internal int TownSiteIndex { get; set; } = int.MinValue;

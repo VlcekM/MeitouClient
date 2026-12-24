@@ -1586,8 +1586,9 @@ is lost once a part moves):
   25°/s, blades 180°/s wind 4 to 25 (its share), dynamo wind 5 to 25; refinery spinners 16, drills 100, generator spinner 100, looms 90.
 
 Meitou (`RotorSpec`, `RotatingParts.Advance`): the renderer turns the parts it draws by the game frame time and the scheduled
-wind; a level building's mult comes from its data as its sound emitter's efficiency does (generator output x 0.01, batteries and machines
-needing neither operators nor power their `output rate`, other machines 0; engine choice).
+wind; a town machine's mult is its machine's, as a player building's is (`BuildingSync.PlaceOf`); any other level building's comes from its
+data as its sound emitter's efficiency does (generator output x 0.01, batteries and machines needing neither operators nor power their
+`output rate`, other machines 0; engine choice).
 
 **Storage** (**Verified**, 603 buildings): 87 have `has inventory` (a grid section `backpack_content`, [section names](../formats/save.md#folder-and-state-mapping)); default 18 x 18, `itemtype limit` 4; `stackable bonus
 mult` 1 to 100000; `limit inventory` restricts the items. Loader note (`FUN_14057cc70`:192-202, 555-567, **Verified**): when the functionality record's int `flags` has bit 4 set the loader only prints the log line 'Warning: Nest building loaded <name>' and goes on, no state changes. Grid (**Observed**, the `StorageBuilding` constructor `FUN_1402a30d0`): a function 2 building whose `limit inventory`
