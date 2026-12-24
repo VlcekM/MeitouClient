@@ -385,6 +385,7 @@ sealed class DebugMenu(GameHost host)
             if (!_debugMenuOpen)
             {
                 _titleScenes.Reset();
+                ClearItemMatches();
                 return;
             }
             if (OnTitle)
@@ -1075,8 +1076,6 @@ sealed class DebugMenu(GameHost host)
             return;
         }
 
-        if (key is not (EngineKey.LeftShift or EngineKey.RightShift)) _itemMatches = null;
-
         if (DebugAtCategories) RootKey(key);
         else CategoryKey(key);
     }
@@ -1167,8 +1166,10 @@ sealed class DebugMenu(GameHost host)
             case EngineKey.Down:
                 _debugPart = (_debugPart + 1) % parts.Length;
                 break;
-            case EngineKey.Backspace when field.Length > 0: DebugFields[_debugRow] = field[..^1];
-            break;
+            case EngineKey.Backspace when field.Length > 0:
+                DebugFields[_debugRow] = field[..^1];
+                if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+                break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim(), parts[_debugPart]);
                 if ((DebugRow)_debugRow == DebugRow.RemoveLimb && DebugParts is not null && DebugPartList() is { } refreshed)
@@ -1239,8 +1240,10 @@ sealed class DebugMenu(GameHost host)
                     break;
                 tool.Switch();
                 break;
-            case EngineKey.Backspace when field.Length > 0: DebugFields[_debugRow] = field[..^1];
-            break;
+            case EngineKey.Backspace when field.Length > 0:
+                DebugFields[_debugRow] = field[..^1];
+                if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+                break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim());
                 break;
@@ -1447,7 +1450,11 @@ sealed class DebugMenu(GameHost host)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown) _login.Type(c);
-        else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c)) DebugFields[_debugRow] += c;
+        else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c))
+        {
+            DebugFields[_debugRow] += c;
+            if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+        }
     }
 
     /// <summary>
@@ -2092,6 +2099,15 @@ sealed class DebugMenu(GameHost host)
         int count = _itemMatches.Length;
         _itemMatch = (_itemMatch + (reverse ? -1 : 1) + count) % count;
         DebugFields[_debugRow] = _itemMatches[_itemMatch];
+    }
+
+    /// <summary>
+    /// Clears cached Give Item Tab completion matches so the next Tab searches the current field text.
+    /// </summary>
+    void ClearItemMatches()
+    {
+        _itemMatches = null;
+        _itemMatch = 0;
     }
 
     /// <summary>
