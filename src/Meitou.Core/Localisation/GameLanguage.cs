@@ -10,7 +10,8 @@ namespace Meitou.Localisation;
 /// mod's own.</param>
 /// <param name="IsDefault">The built-in English (<c>en_GB</c>): no files are added.</param>
 /// <param name="OverlayFolder"><c>locale/&lt;code&gt;</c> of the user's language, registered as a resource folder after the base game's and before
-/// the mods': the install's, else Meitou's own (<see cref="BuiltInLocaleRoot"/>); null for English or when neither has one.</param>
+/// the mods': the install's when it holds a resource of its own, else Meitou's own (<see cref="BuiltInLocaleRoot"/>); null for English or when
+/// neither exists. <see cref="MessagesDirectory"/> and <see cref="CoreTranslationFile"/> fall back to Meitou's folder each on its own.</param>
 /// <param name="MessagesDirectory">The <c>LC_MESSAGES</c> folder the source-code strings (<c>main.mo</c>) are read from; null when there is
 /// none.</param>
 /// <param name="CoreTranslationFile"><c>locale/&lt;code&gt;/&lt;code&gt;.translation</c> (or its text form <c>.translation.json</c>), applied after
@@ -98,10 +99,10 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
         string localeRoot = Path.Combine(install.Root, "locale");
         string code = Choose(install).Code;
         bool isDefault = code == DefaultCode;
-        string? folder = isDefault ? null : LanguageFolder(code, localeRoot, builtInLocaleRoot);
-
-        string? messages = folder is not null && Directory.Exists(Path.Combine(folder, "LC_MESSAGES")) ? Path.Combine(folder, "LC_MESSAGES") : null;
-        string? core = folder is null ? null : CoreTranslation(folder, code);
+        string[] folders = isDefault ? [] : LanguageFolders(code, localeRoot, builtInLocaleRoot);
+        string? folder = OverlayOf(folders);
+        string? messages = folders.Select(f => Path.Combine(f, "LC_MESSAGES")).FirstOrDefault(Directory.Exists);
+        string? core = folders.Select(f => CoreTranslation(f, code)).FirstOrDefault(c => c is not null);
         string? modTranslation = null, modName = null;
         bool languageFromMod = false;
 
@@ -141,19 +142,34 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
     }
 
     /// <summary>
-    /// The folder of language <paramref name="code"/>: the install's <c>locale/&lt;code&gt;</c>, else Meitou's own under
-    /// <paramref name="builtInLocaleRoot"/>, so a translation in the install (a newer or corrected one) wins; null when neither exists.
+    /// The folders of language <paramref name="code"/> that exist, the install's <c>locale/&lt;code&gt;</c> before Meitou's own under
+    /// <paramref name="builtInLocaleRoot"/>. Each resource (the overlay, <c>LC_MESSAGES</c>, the core translation) is taken from the first that
+    /// has it, so a translation in the install (a newer or corrected one) wins, and a folder holding only some of them (a <c>meitou.po</c>
+    /// alone) leaves the rest to Meitou's (Meitou's own rule: the original has no built-in folder).
     /// </summary>
-    static string? LanguageFolder(string code, string localeRoot, string? builtInLocaleRoot)
+    static string[] LanguageFolders(string code, string localeRoot, string? builtInLocaleRoot)
     {
-        foreach (var root in new[] { localeRoot, builtInLocaleRoot })
-        {
-            if (root is null) continue;
-            var folder = Path.Combine(root, code);
-            if (Directory.Exists(folder)) return folder;
-        }
-        return null;
+        string?[] roots = [localeRoot, builtInLocaleRoot];
+        return [.. roots.OfType<string>().Select(r => Path.Combine(r, code)).Where(Directory.Exists)];
     }
+
+    /// <summary>
+    /// The overlay among a language's <paramref name="folders"/> (<see cref="LanguageFolders"/>): the first holding a resource of its own, anything
+    /// but <c>LC_MESSAGES</c>, a translation or <c>meitou.po</c>; with none, the first folder, as the original registers any
+    /// <c>locale/&lt;code&gt;</c>; null when there is none.
+    /// </summary>
+    static string? OverlayOf(string[] folders) =>
+        folders.FirstOrDefault(HasOverlayFiles) ?? folders.FirstOrDefault();
+
+    /// <summary>
+    /// <paramref name="folder"/> holds a file or folder the overlay registers: anything but <c>LC_MESSAGES</c>, <c>*.translation</c>,
+    /// <c>*.translation.json</c> and <see cref="MeitouTranslations.OverrideFile"/>.
+    /// </summary>
+    static bool HasOverlayFiles(string folder) =>
+        Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).Any(name => name is not "LC_MESSAGES"
+            && name != MeitouTranslations.OverrideFile
+            && !name!.EndsWith(".translation", StringComparison.Ordinal)
+            && !name.EndsWith(".translation.json", StringComparison.Ordinal));
 
     /// <summary>
     /// Stores the language choice in settings.cfg as the original does at every start (<b>Verified</b> <c>FUN_140175a90</c>): <c>language</c>

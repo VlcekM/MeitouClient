@@ -49,11 +49,14 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   detected. The launcher's Settings page
   picks the language for the game and itself: it writes only the `language` line of `settings.cfg` ([launcher](../launcher.md)).
 - **Built-in language folders** (Meitou's rule): `assets/locale/<code>` is copied beside the executable as `locale/<code>`
-  (`GameLanguage.BuiltInLocaleRoot`) and stands in for an install without `locale/<code>`; the install's own folder wins. It is laid out as an
+  (`GameLanguage.BuiltInLocaleRoot`) and stands in for an install without `locale/<code>`. The install's own folder wins each resource it has
+  (the overlay only when it holds files besides `LC_MESSAGES`, translations and `meitou.po`; `LC_MESSAGES`; the core translation), so a
+  `meitou.po` alone there keeps the built-in folder's fonts, catalogue and translation. It is laid out as an
   install's (overlay, `LC_MESSAGES/main.po` read as `.po`), with the record translation in its text form (below). `uk_UA` ships one: Kenshi's
   interface catalogue (`main.po`, English msgids as keys), `tips.txt`, `names*.txt`, `uk_UA.translation.json` and a `gui/fonts/kenshi_fonts.xml`
-  that draws every resource in the game's Exo 2 faces (Sentencia and Mailart Rubberstamp have no Cyrillic) with Codes 32-126, 1025-1169 and
-  U+2019, so Faithful mode shows є і ї ґ and the apostrophe.
+  that draws every resource in the game's Exo 2 faces (Sentencia and Mailart Rubberstamp have no Cyrillic) with Codes 32-126, 1025-1169,
+  U+2019 and the symbols Meitou's texts use (° · × • …), so Faithful mode shows є і ї ґ, the apostrophe and those symbols (**Verified**: the
+  install's three Exo 2 faces have all of them in their cmap, fontTools).
 - **Text form of a translation** (Meitou's rule, `RecordTextFile`): a language folder with no `<code>.translation` may have
   `<code>.translation.json`, a JSON object of record string id to `{"name": …, "strings": {field: text}}`. It applies in the core translation's
   place as the `.translation` with the same changes would (a rename keeps `BaseName`; string fields set as given); an id no data file defined is

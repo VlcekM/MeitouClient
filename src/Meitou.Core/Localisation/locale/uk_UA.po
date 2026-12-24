@@ -11125,9 +11125,6 @@ msgstr "Найбільша кількість бійців ближнього б
 msgid "Boss respawn"
 msgstr "Відродження босів"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Унікальний персонаж, мертвий чи ув'язнений стільки ігрових годин, створюється знову (0: ніколи)."
-
 msgid "Boss pursuit radius"
 msgstr "Радіус переслідування босів"
 
@@ -12030,3 +12027,12 @@ msgstr "Посадити пасажира"
 
 msgid "Unload passenger"
 msgstr "Висадити пасажира"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "Різдвяні ефекти можна вимкнути в розділі \"Налаштування\" > \"Додатково\"."
+
+msgid "Enable snow + overcast"
+msgstr "Увімкнути сніг і хмарність"
+
+msgid "Disable all"
+msgstr "Вимкнути все"

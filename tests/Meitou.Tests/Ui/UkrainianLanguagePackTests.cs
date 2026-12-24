@@ -44,20 +44,68 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
         Assert.Null(language.CoreTranslationFile);
     }
 
-    // The install's own folder wins over Meitou's, so a newer or corrected translation dropped into Kenshi replaces the shipped one.
+    // The install's own folder wins over Meitou's for each resource it has, so a newer or corrected translation dropped into Kenshi replaces the
+    // shipped one, while what it lacks still comes from Meitou's.
     [Fact]
     public void Install_folder_wins_over_the_built_in_one()
     {
         var install = FakeInstall("uk_UA");
         string own = Path.Combine(install.Root, "locale", "uk_UA");
-        Directory.CreateDirectory(own);
+        Directory.CreateDirectory(Path.Combine(own, "gui"));
         string builtIn = Path.Combine(_root, "builtin");
         Directory.CreateDirectory(Path.Combine(builtIn, "uk_UA", "LC_MESSAGES"));
+        File.WriteAllText(Path.Combine(builtIn, "uk_UA", "uk_UA.translation.json"), "{}");
 
         var language = GameLanguage.Detect(install, [], builtIn);
 
         Assert.Equal(own, language.OverlayFolder);
+        Assert.Equal(Path.Combine(builtIn, "uk_UA", "LC_MESSAGES"), language.MessagesDirectory);
+        Assert.Equal(Path.Combine(builtIn, "uk_UA", "uk_UA.translation.json"), language.CoreTranslationFile);
+
+        Directory.CreateDirectory(Path.Combine(own, "LC_MESSAGES"));
+        File.WriteAllBytes(Path.Combine(own, "uk_UA.translation"), []);
+        language = GameLanguage.Detect(install, [], builtIn);
+
+        Assert.Equal(Path.Combine(own, "LC_MESSAGES"), language.MessagesDirectory);
+        Assert.Equal(Path.Combine(own, "uk_UA.translation"), language.CoreTranslationFile);
+    }
+
+    // A meitou.po alone in the install's folder (a tweak of Meitou's texts) applies over the built-in texts and leaves Meitou's folder in place:
+    // its fonts, interface catalogue and record translation.
+    [Fact]
+    public void A_meitou_po_alone_keeps_the_built_in_folder()
+    {
+        var install = FakeInstall("uk_UA");
+        string own = Path.Combine(install.Root, "locale", "uk_UA");
+        Directory.CreateDirectory(own);
+        string tweak = Path.Combine(own, MeitouTranslations.OverrideFile);
+        File.WriteAllText(tweak, "");
+        string shipped = Path.Combine(_root, "builtin", "uk_UA");
+        Directory.CreateDirectory(Path.Combine(shipped, "LC_MESSAGES"));
+        Directory.CreateDirectory(Path.Combine(shipped, "gui", "fonts"));
+        File.WriteAllText(Path.Combine(shipped, "uk_UA.translation.json"), "{}");
+
+        var language = GameLanguage.Detect(install, [], Path.Combine(_root, "builtin"));
+
+        Assert.Equal(shipped, language.OverlayFolder);
+        Assert.Equal(Path.Combine(shipped, "LC_MESSAGES"), language.MessagesDirectory);
+        Assert.Equal(Path.Combine(shipped, "uk_UA.translation.json"), language.CoreTranslationFile);
+        Assert.Equal([tweak], language.MeitouFiles);
+    }
+
+    // Without a built-in folder the install's folder is the overlay whatever it holds, as in the original.
+    [Fact]
+    public void Install_folder_alone_is_the_overlay_even_empty()
+    {
+        var install = FakeInstall("uk_UA");
+        string own = Path.Combine(install.Root, "locale", "uk_UA");
+        Directory.CreateDirectory(own);
+
+        var language = GameLanguage.Detect(install, [], Path.Combine(_root, "builtin"));
+
+        Assert.Equal(own, language.OverlayFolder);
         Assert.Null(language.MessagesDirectory);
+        Assert.Null(language.CoreTranslationFile);
     }
 
     // English never takes a folder, built in or not.
@@ -228,6 +276,21 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
             Assert.StartsWith("Exo2-", font.Source, StringComparison.Ordinal);
             foreach (char letter in alphabet)
                 Assert.True(font.Codes.Contains(letter), $"{resource.Attribute("name")?.Value} lacks {letter}");
+        }
+    }
+
+    // Every character of Meitou's own Ukrainian texts is one the shipped fonts draw, so Faithful mode shows none as a substitute.
+    [Fact]
+    public void Shipped_fonts_draw_every_character_of_Meitous_texts()
+    {
+        var resources = XDocument.Load(Path.Combine(Shipped, "gui", "fonts", "kenshi_fonts.xml")).Root!.Elements("Resource");
+        string used = string.Concat(MeitouTranslations.Load("uk_UA", (string?)null).Messages.Select(m => m.Value));
+
+        foreach (var resource in resources)
+        {
+            var font = MyGuiTrueTypeFont.Read(resource)!;
+            foreach (char c in used.Where(c => c is not '\n' and not '\t').Distinct())
+                Assert.True(font.Codes.Contains(c), $"{resource.Attribute("name")?.Value} lacks U+{(int)c:X4}");
         }
     }
 
