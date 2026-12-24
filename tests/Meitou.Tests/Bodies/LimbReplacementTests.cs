@@ -55,6 +55,8 @@ public class LimbReplacementTests
             Assert.Equal(0.6f, limb.Multiplier(StatsEnumerated.Swimming, t));
         }
     }
+
+    [Slow]
     [Fact]
     public void Base_game_economy_arms_do_not_have_athletics_bonuses()
     {
