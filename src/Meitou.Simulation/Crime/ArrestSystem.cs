@@ -618,9 +618,11 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// Whether a slave is held in a cage that has an owner. Entering a cage gives the slave the cage's owner handle (<c>FUN_140330600</c>), a
     /// registered object, so the original's ownerless escape never applies there; Meitou's stand-in for that handle, the resident squad of the
     /// cage's building, is missing for a cage without one (a Prisoner Pole), which made a start prisoner an escaped slave in its cage (#647).
+    /// A loaded prisoner's cage registers with its zone, later than the prisoner (<see cref="FixtureRegistry.Bind"/>): until then it counts as
+    /// owned, or the slave would escape in it.
     /// </summary>
     static bool CagedByOwner(World world, CharacterCold c) =>
-        c is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id) is { Kind: FixtureKind.Cage, Owner: >= 0 };
+        c is { IsImprisoned: true, InWhat: { } id } && (world.Fixtures.Find(id) is null or { Kind: FixtureKind.Cage, Owner: >= 0 });
 
     /// <summary>
     /// Whether the character is a guard or target of an arrest.

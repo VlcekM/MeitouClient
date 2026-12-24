@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Factions;
 
@@ -22,6 +23,15 @@ public sealed partial class CaptiveSystem
     /// The <c>slaves</c> list of each squad template looked at for a lost owner, by its string id.
     /// </summary>
     readonly Dictionary<string, IReadOnlyList<RecordLink>> _slavesOf = [];
+
+    /// <summary>
+    /// The string ids every squad template's <c>slaves</c> list names (<see cref="MadeAsSlaves"/>).
+    /// </summary>
+    readonly Lazy<HashSet<string>> _madeAsSlaves = new(() =>
+    [
+        .. data.Db.OfType(FcsRecordType.SquadTemplate).Concat(data.Db.OfType(FcsRecordType.UniqueSquadTemplate))
+            .SelectMany(r => SquadTemplate.From(r).Slaves).Select(l => l.Id),
+    ]);
 
     /// <summary>
     /// A loaded slave whose save names its owner character (<see cref="Saving.SavedCharacterLink.Slaver"/>) takes it once that character is in the
@@ -166,7 +176,9 @@ public sealed partial class CaptiveSystem
     /// <summary>
     /// A slave whose Meitou save lost its owner (<see cref="Saving.SavedCharacterLink.SlaverLost"/>) takes as its master the nearest squad in the
     /// world of its owner faction whose template lists the slave's squad template under <c>slaves</c>: the squad the factory made it for
-    /// (<see cref="Population.PopulationSystem"/>'s slaves). Engine choice, for saves written before the owner was; one no longer a slave stops looking.
+    /// (<see cref="Population.PopulationSystem"/>'s slaves). Engine choice, for saves written before the owner was. One no longer a slave stops
+    /// looking. So does one of a squad no template lists (<see cref="MadeAsSlaves"/>: a captured player character), which no squad could ever claim:
+    /// it has no owner, so it escapes as in the original (#3535). A player's or clan's slave keeps its owner faction and waits.
     /// </summary>
     void RestoreLostSlaver(World world, int i, CharacterCold cold, Saving.SavedCharacterLink link)
     {
@@ -176,11 +188,24 @@ public sealed partial class CaptiveSystem
             return;
         }
 
-        if (world.Squads.Find(cold.SquadId) is not { } own || MasterFor(world, i, cold.SlaveOwner, own.TemplateId) is not { } master) return;
+        if (world.Squads.Find(cold.SquadId) is not { } own) return;
+
+        if (!MadeAsSlaves(own.TemplateId) && !data.IsPlayerFaction(world, cold.SlaveOwner))
+        {
+            link.SlaverLost = false;
+            return;
+        }
+
+        if (MasterFor(world, i, cold.SlaveOwner, own.TemplateId) is not { } master) return;
 
         cold.SlaveMaster = master.Id;
         link.SlaverLost = false;
     }
+
+    /// <summary>
+    /// Whether any squad template of the data lists <paramref name="template"/> under <c>slaves</c>: its members are made as another squad's slaves.
+    /// </summary>
+    bool MadeAsSlaves(string template) => _madeAsSlaves.Value.Contains(template);
 
     /// <summary>
     /// The squad of <paramref name="faction"/> with a living leader nearest to slot <paramref name="i"/> whose template's <c>slaves</c> name
