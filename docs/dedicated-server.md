@@ -130,18 +130,23 @@ Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Ba
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
-The Meitou Rust dashboard reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
+The dashboard has six tabs (Overview, Map, Chat, Players, History and Server). Use the arrow keys on a tab to switch views.
+Server holds saves and the console. The address remembers the active tab.
+
+Map reads the installed `GUI_Map.dds`. A green marker follows each connected player's first living selected
 character in their faction. Brass shows their camera centre when no such character is selected. Players without either position have no marker.
-The server samples the markers at most four times a second and the page asks for them twice a second; players, bans, warnings and chat refresh every second.
+The server samples the markers at most four times a second and the page asks for them twice a second; players and chat refresh every second.
+Players also requests bans and warnings once a second while open.
 The mouse wheel zooms the map about the pointer (1x to 8x). Each nameplate sits at the free spot nearest its marker, clear of other nameplates and markers.
 
 The map also shows the players' property (`GET /api/property`, sampled every 5 seconds once asked): an orange marker for each player town, at
-its centre and named after it, and a blue one for each town where player factions own houses, each house named with its owner. Below the map
+its centre and named after it, and a blue one for each town where player factions own houses, each house named with its owner. In the property list
 each is listed with its owner (or how many factions own houses there) and buildings (alike ones counted, `Wall ×12`); a name centres the map on it. Checkboxes show or hide the players, the
 player towns and the owned city buildings, remembered in the browser.
 
-Chat shows the last 100 accepted lines across Global, Faction and Local chat in memory, each with the time the server accepted it
-(`hh:mm:ss` in the browser's time zone).
+Chat keeps the last 100 accepted lines in memory across channels, with local timestamps and the game's colours for names, channels,
+mentions and coordinates. New lines slide in unless reduced motion is enabled. Scroll up to pause following and count unread lines.
+Select a connected player to open their moderation controls. `GET /api/chat?latest=<id>` returns 204 while that line is still the newest.
 Send announces to everyone as the server. Moderate by player identity or use any [RCON command](#rcon) in Console. Each player row has Mute,
 Kick (connected players), Warn (a reason, required) and Ban. The right-hand pane is split in half: the bans over the warnings (`warnings --json`, every
 second), each with when, by whom, the reason and when the player confirmed it. A click on a player row picks that player and the warnings half shows theirs
@@ -149,21 +154,22 @@ alone (the row filled, its name brighter); a click anywhere else but in a dialog
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the local TCP playtest channel. Host-game sessions and client playtests retain it.
 
-Server load draws two charts from when the server started (its last 24 hours at most): the world's average tick time in ms against the
-33.3 ms a tick has at 1x, and the updates sent to the players a second against the rate the server aims for (`--send-rate`,
-15 by default). The server keeps a sample every 10 seconds in memory, the figures of its `hub` log line; the page draws the medians of
-three or more samples and asks `GET /api/load` every 10 seconds (`since`: Unix seconds, for the samples after it). The tick time is a running
-average, so a stall of a second hardly shows.
+Server load keeps up to 24 hours of completed hub log windows (about 10 seconds each) in memory. The charts show the mean profiled
+tick time against the 1x budget, effective game speed against 1x and updates sent per second against the configured send rate.
+Amber shading marks slowshift. Each tick contributes its actual game duration (normally 33.3 ms, shifted 66.7 ms) to the window's
+mean budget and to effective speed (game seconds advanced per real second). A window without ticks shows a gap and zero speed.
+`GET /api/load` takes `since` (Unix seconds, exclusive). Rows give window end, tick ms or null, sends/s, clients, budget ms and effective speed.
 
-Live server stats, below the charts and collapsed until opened, shows the server's figures now (`ServerLive`). While it is open the page asks
+Overview shows live server figures (`ServerLive`) below the charts. While open it requests
 `GET /api/live` every second; the server samples once a second between ticks only while asked (the first request gets `204` and starts it),
-so a closed panel costs nothing. Rates are over the last five seconds.
+so a closed panel costs nothing. Process rates cover the last five seconds.
 - **Characters**, as the last tick counted them: simulated (alive in it and not dormant); stepped last tick (took a turn); the
   [far cadence](simulation.md#far-cadence) tiers, grouped by update period, excluding dormant characters; dormant (in a zone that is
   not loaded); left out (of players who are away or still joining, which no tick takes). And everyone in the world now.
 - **World**: active zones, loaded towns, squads, the buildings players built (`BuildingRegistry`), items on the ground.
-- **Tick**: the smoothed tick time, ticks a second, game speed, worker threads, and the last `tickprof` line's window as ms a tick by phase
-  and by system (the 8 largest), each bar its share of the tick.
+- **Clock now** shows the current cadence, slowshift, requested speed, target ticks/s, 1x budget, reduced background work and worker threads.
+- **Tick profile** uses the charts' last completed window for tick time, ticks/s, effective speed, mean budget and its use.
+  The bars show that window's `tickprof` phases and eight largest systems as shares of the mean tick time.
 - **Network**: players, bytes a second (all, per player, the busiest), the `hub` line's running averages (capture, encode, fan-out, pump)
   and its counts of sends skipped and abandoned and frames dropped. The line's maxima are not read: reading one starts it over.
 - **Process**: uptime, cores busy, working set, managed heap, allocation rate, the GC's share of the time, collections by generation.

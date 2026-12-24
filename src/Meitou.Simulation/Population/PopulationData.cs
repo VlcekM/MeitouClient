@@ -1022,9 +1022,29 @@ public sealed class PopulationData
     public ISightSource? Sight { get; set; }
 
     /// <summary>
+    /// Backing field for <see cref="Roads"/> so the level editor can replace the network safely while readers inspect it.
+    /// </summary>
+    RoadNetwork? _roads;
+
+    /// <summary>
     /// The road network squads travel by, off screen here and on screen through the walkability's long routes (null: none, they go straight).
     /// </summary>
-    public RoadNetwork? Roads { get; init; }
+    public RoadNetwork? Roads { get => Volatile.Read(ref _roads); init => _roads = value; }
+
+    /// <summary>
+    /// Replaces <see cref="Roads"/> in place on the running world (the level editor's <see cref="DebugSetRoads"/>).
+    /// </summary>
+    internal void SetRoads(RoadNetwork? roads) => Volatile.Write(ref _roads, roads);
+
+    /// <summary>
+    /// This data with <paramref name="roads"/> for the next world: a shallow copy so the running world keeps its own road network.
+    /// </summary>
+    internal PopulationData WithRoads(RoadNetwork? roads)
+    {
+        var copy = (PopulationData)MemberwiseClone();
+        copy._roads = roads;
+        return copy;
+    }
 
     /// <summary>
     /// The new-game options that change the body mechanics (hunger time, chance of death...).

@@ -63,6 +63,10 @@ public sealed record ArrestSettings
     /// </summary>
     public bool LostFix { get; init; } = true;
     /// <summary>
+    /// Places a legally released player outside a locked jail so the jailers do not immediately report trespassing.
+    /// </summary>
+    public bool ReleaseOutsideFix { get; init; } = true;
+    /// <summary>
     /// Keep a <see cref="ArrestSystem.Log"/> (tests).
     /// </summary>
     public bool RecordLog { get; init; }

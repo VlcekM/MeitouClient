@@ -652,6 +652,11 @@ public sealed record DebugPutTown(TownPlacement Town, IReadOnlyList<ZoneCoordina
 public sealed record DebugRemoveTown(string Town) : DebugCommand;
 
 /// <summary>
+/// Replaces the running world's road network with <see cref="Roads"/> (the level editor's Navmesh Tools, docs/game/level-editor.md).
+/// </summary>
+public sealed record DebugSetRoads(IReadOnlyList<RoadPath> Roads) : DebugCommand;
+
+/// <summary>
 /// The debug commands' work: the stat and heal cheats, explosions, kills, damage and the level editor's buildings.
 /// </summary>
 static class DebugCheats
@@ -1031,6 +1036,9 @@ static class DebugCheats
                 break;
             case DebugRemoveTown remove when data is not null:
                 TownEdits.RemoveTown(world, data, remove.Town);
+                break;
+            case DebugSetRoads roads when data is not null:
+                data.SetRoads(new Towns.RoadNetwork(roads.Roads));
                 break;
             case DebugPlaceItem lay when data is not null:
                 if (data.Items.Create(lay.Record, lay.Quantity) is not { } laid)

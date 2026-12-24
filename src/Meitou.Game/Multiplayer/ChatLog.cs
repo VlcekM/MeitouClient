@@ -384,22 +384,37 @@ sealed class ChatLog(Action<string> announce)
             return;
         }
 
-        // The server's own line (its operator's announcement) has no tag, which no player's has: it is named here and cannot be ignored.
-        bool server = line.SenderTag.Length == 0;
-
         string? ownName = ChatPings.OwnName(connection);
-        bool own = !server && line.Sender == ownName;
+        bool own = line.SenderTag.Length > 0 && line.Sender == ownName;
 
-        // This player's quick command back as chat text means the server keeps its quick pair off, so nothing answers it.
-        if (own && HubChat.IsQuickCommand(line.Text, out var command))
-            Unask(command);
-        if (!server && _ignored.ContainsKey(line.SenderTag)) return;
+        // This player's quick command back as chat means the server keeps its quick pair off.
+        if (own && HubChat.IsQuickCommand(line.Text, out var command)) Unask(command);
+        if (line.SenderTag.Length > 0 && _ignored.ContainsKey(line.SenderTag)) return;
 
+        string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
+        var entry = Delivered(line, names, ownName, own);
+
+        Add(entry);
+        if (arrival.Epoch == _speechEpoch && entry.IsServer && line.IsAnnouncement) announce(entry.Text);
+
+        if (line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
+
+        _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
+        _speech.Add((new SpeechBubble(line.Speaker, entry.Text, Large: entry.IsShout), entry));
+    }
+
+    /// <summary>
+    /// Interpret a delivered line for a player or the server dashboard, which has no seat of its own.
+    /// </summary>
+    internal static ChatEntry Delivered(ChatLine line, IReadOnlyCollection<string> names, string? ownName = null, bool own = false)
+    {
+        // Only the server's own announcements have no sender tag.
+        bool server = line.SenderTag.Length == 0;
         string sender = server ? Loc.Tr("Server") : line.Sender;
         bool shout = TryShout(line.Text, out string shouted) && !server;
         string text = shout ? shouted : line.Text;
-        var mentions = MentionsOf(text, ownName, own, connection);
-        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
+        var mentions = MentionsOf(text, ownName, own, names);
+        return new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
         {
             IsAdmin = line.IsAdmin,
             HasMeitou = line.HasMeitou,
@@ -410,13 +425,6 @@ sealed class ChatLog(Action<string> announce)
             CustomChannelId = line.CustomChannelId,
             CustomChannelName = line.CustomChannelName,
         };
-        Add(entry);
-        if (arrival.Epoch == _speechEpoch && server && line.IsAnnouncement) announce(text);
-
-        if (line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
-
-        _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
-        _speech.Add((new SpeechBubble(line.Speaker, text, Large: shout), entry));
     }
 
     /// <summary>
@@ -440,12 +448,10 @@ sealed class ChatLog(Action<string> announce)
     }
 
     /// <summary>
-    /// The mentions of <paramref name="connection"/>'s held seats in <paramref name="text"/>, one of <paramref name="ownName"/> its own unless
-    /// <paramref name="ownLine"/>, and the shared places in it, in order.
+    /// Mentions of held seats and shared places in display order.
     /// </summary>
-    static IReadOnlyList<ChatMention> MentionsOf(string text, string? ownName, bool ownLine, ReplicaConnection connection)
+    static IReadOnlyList<ChatMention> MentionsOf(string text, string? ownName, bool ownLine, IReadOnlyCollection<string> names)
     {
-        string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
         var mentions = ChatPings.FindAll(text, names, ownName, ownLine);
         return [.. mentions.Concat(ChatLocation.FindAll(text)).OrderBy(static m => m.Start)];
     }

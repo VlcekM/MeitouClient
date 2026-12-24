@@ -12874,3 +12874,57 @@ msgstr "Aviso: la sustitución automática de edificios está activa. Puedes per
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "Se omitieron {1} edificios duplicados y {2} nodos duplicados al guardar esta distribución"
+
+msgid "No navmesh loaded."
+msgstr "No hay navmesh cargado."
+
+msgid "Sector rebuild already in progress."
+msgstr "La reconstrucción del sector ya está en curso."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Reconstruyendo el sector de navmesh {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Sector {1}.{2} reconstruido ({3} ms)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Error al reconstruir el sector: {1}"
+
+msgid "Projected {1} roads."
+msgstr "Se proyectaron {1} caminos."
+
+msgid "No roads needed projecting."
+msgstr "Ningún camino necesitó proyección."
+
+msgid "Road overlay update already running."
+msgstr "Ya hay una actualización de la capa de caminos en curso."
+
+msgid "Nothing selected to render."
+msgstr "No hay nada seleccionado para renderizar."
+
+msgid "Erasing road overlay..."
+msgstr "Borrando la capa de caminos..."
+
+msgid "Rendering road overlay..."
+msgstr "Renderizando la capa de caminos..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Capa borrada ({1} bloques)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Capa renderizada ({1} bloques)."
+
+msgid "No overlay pixels changed."
+msgstr "No cambió ningún píxel de la capa."
+
+msgid "Overlay update failed: {1}"
+msgstr "Error al actualizar la capa: {1}"
+
+msgid "Validate Roads"
+msgstr "Validar caminos"
+
+msgid "Release outside locked jails"
+msgstr "Liberación fuera de cárceles cerradas"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Si la cárcel está cerrada, apareces fuera cuando los guardias te liberan o alguien paga tu fianza. Así evitas que te acusen de allanamiento."

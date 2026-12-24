@@ -124,6 +124,11 @@ public sealed class InnRentals
     public bool AnyActive => _leases.Count > 0;
 
     /// <summary>
+    /// Changes to the tenant a site resolves to, including linked chests. Payment and notice changes keep the same tenant.
+    /// </summary>
+    internal long TenantRevision { get; private set; }
+
+    /// <summary>
     /// The primary rentable site id for <paramref name="site"/>: its linked bed when it is a linked chest, else <paramref name="site"/>.
     /// </summary>
     public string PrimaryOf(string site) => _links.TryGetValue(site, out var bed) ? bed : site;
@@ -360,7 +365,7 @@ public sealed class InnRentals
 
         if (string.IsNullOrEmpty(command.Bed))
         {
-            _links.Remove(chest.Id);
+            if (_links.Remove(chest.Id)) TenantRevision++;
             return;
         }
 
@@ -379,6 +384,7 @@ public sealed class InnRentals
 
         _rates.Remove(chest.Id);
         _links[chest.Id] = bed.Id;
+        TenantRevision++;
     }
 
     /// <summary>
@@ -406,6 +412,7 @@ public sealed class InnRentals
         var lease = new Lease(name, landlord.Index, HouseReclaims.IdOf(data, landlord.Index), tenant.Index, HouseReclaims.IdOf(data, tenant.Index),
             rent, world.GameHours + PeriodHours, false, -1);
         _leases[primary] = lease;
+        TenantRevision++;
         EvictSleeper(world, primary, tenant.Index);
         CloseOtherContainers(world, primary, tenant.Index);
         Tell(world, lease, Loc.Tr("{1} rented for c.{2,num} a day.", name, rent));
@@ -452,7 +459,9 @@ public sealed class InnRentals
 
         foreach (var (chest, _) in _links.ToList())
         {
-            if (world.Buildings.Find(chest) is not { } found || found.Owner == faction) _links.Remove(chest);
+            if (world.Buildings.Find(chest) is { } found && found.Owner != faction) continue;
+
+            if (_links.Remove(chest)) TenantRevision++;
         }
     }
 
@@ -549,6 +558,7 @@ public sealed class InnRentals
     void EndLease(World world, string primary, Lease lease, bool refund, string text)
     {
         _leases.Remove(primary);
+        TenantRevision++;
         if (refund) Refund(world, lease);
         EvictSleeper(world, primary, lease.Landlord);
         CloseOtherContainers(world, primary, lease.Landlord);
@@ -571,6 +581,7 @@ public sealed class InnRentals
             }
         }
 
+        if (_removeScratch.Count > 0) TenantRevision++;
         for (int i = 0; i < _removeScratch.Count; i++) _links.Remove(_removeScratch[i]);
         _removeScratch.Clear();
     }
@@ -857,6 +868,7 @@ public sealed class InnRentals
         }
 
         _links.Clear();
+        TenantRevision++;
         foreach (var link in links)
         {
             if (link.Chest.Length > 0 && link.Bed.Length > 0 && link.Chest != link.Bed) _links[link.Chest] = link.Bed;

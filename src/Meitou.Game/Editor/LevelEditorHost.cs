@@ -110,11 +110,23 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorLayouts Layouts => _layouts ??= new(host, this);
 
     /// <summary>
-    /// The population data of the next world: the game's with the towns and layouts of the save it is loaded from (null: a new game). The running
-    /// world keeps its own.
+    /// The level editor's Navmesh Tools (made on first use).
+    /// </summary>
+    LevelEditorRoads? _roads;
+
+    /// <summary>
+    /// The level editor's Navmesh Tools (sector rebuild, roads and foliage removal).
+    /// </summary>
+    internal LevelEditorRoads Roads => _roads ??= new(host, this);
+
+    /// <summary>
+    /// The population data of the next world: the game's with the towns, roads and layouts of the save it is loaded from (null: a new game). The
+    /// running world keeps its own.
     /// </summary>
     internal PopulationData ForNextWorld(PopulationData data, SaveGame? save) =>
-        Layouts.ForNextWorld(Towns.ForNextWorld(data, save?.LevelEditorFiles), save?.LevelEdits, save?.LevelEditorFiles);
+        Layouts.ForNextWorld(
+            Roads.ForNextWorld(Towns.ForNextWorld(data, save?.LevelEditorFiles), save?.LevelEditorFiles),
+            save?.LevelEdits, save?.LevelEditorFiles);
 
     /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
@@ -187,6 +199,7 @@ sealed class LevelEditorHost(GameHost host)
         Fog = host.Replica is null ? Fog : null,
         Towns = host.Replica is null ? Towns : null,
         Layouts = host.Replica is null ? Layouts : null,
+        Roads = host.Replica is null ? Roads : null,
         Revert = key => host.Replica is null ? Moves.Revert(key) : null,
         Ground = (x, z) => host.ActiveGround(x, z),
     };
@@ -228,7 +241,9 @@ sealed class LevelEditorHost(GameHost host)
         host.Player.LevelEditorPanel.WorldReplaced();
 
         // First of all: the buildings put back below go to the towns the new world has.
-        Towns.FollowWorld(PendingEditorFiles?.GetValueOrDefault(LevelEditorTowns.FileName));
+        var levelFile = PendingEditorFiles?.GetValueOrDefault(LevelEditorTowns.FileName);
+        Towns.FollowWorld(levelFile);
+        Roads.FollowWorld(levelFile);
 
         // Then the layouts, whose names the buildings put back below are laid out by.
         Layouts.FollowWorld(PendingLevelEdits, PendingEditorFiles?.GetValueOrDefault(LevelEditorLayouts.FileName));
@@ -325,13 +340,23 @@ sealed class LevelEditorHost(GameHost host)
 
         if (Features.Edited) game.LevelEditorFiles[LevelEditorFeatures.FileName] = Features.Snapshot();
         if (Fog.Edited) game.LevelEditorFiles[LevelEditorFog.FileName] = Fog.Snapshot();
-        if (Towns.Edited) game.LevelEditorFiles[LevelEditorTowns.FileName] = Towns.Write();
+        if (Towns.Edited || Roads.Edited) game.LevelEditorFiles[LevelEditorTowns.FileName] = WriteLevelData(null);
         if (Layouts.Edits.HasWorking) game.LevelEditorFiles[LevelEditorLayouts.FileName] = Layouts.Edits.Write();
         if (LevelEdits.IsEmpty) return;
 
         foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))
             game.LevelEdits[zone] = bytes;
     }
+
+    /// <summary>
+    /// Writes edited towns and roads together into one <c>leveldata.level</c> over <paramref name="earlier"/> (a mod's own; null: none).
+    /// </summary>
+    internal byte[] WriteLevelData(Data.Fcs.FcsFile? earlier) =>
+        LevelTownEdits.WriteLevelData(earlier, host.SaveLevels!, (file, containers) =>
+        {
+            if (Towns.Edited) Towns.PutInto(file, containers);
+            if (Roads.Edited) Roads.PutInto(file);
+        });
 
     /// <summary>
     /// The level data's buildings by key (made again when the level data changed).

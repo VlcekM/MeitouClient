@@ -75,7 +75,8 @@ static class HostRuledRows
     [
         "Squad size multiplier", "Global population multiplier", "Town raid events: size", "Town raid events: frequency",
         "Town attacks frequency", "Dismemberment", "Auto save", "Auto save time (minutes)", "Fast zone hopping",
-        "Raids as written", "Raids keep their progress", "Guards stop passing bodies", "Guards give up lost suspects", "Turret gunners turn",
+        "Raids as written", "Raids keep their progress", "Guards stop passing bodies", "Guards give up lost suspects",
+        "Release outside locked jails", "Turret gunners turn",
         "Weak punch reach", "Kick with an arm out", "Shots into buildings", "Gates stop shots", "Swamp turtle attacks", "Turret fire is a crime",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
         "Eat from a food store with a full bag",

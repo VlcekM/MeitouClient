@@ -3235,17 +3235,37 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Puts a character leaving <paramref name="cage"/> at its <see cref="ExitSpot"/> put on the navmesh (<see cref="StandOutSpot"/>), facing as it
-    /// did, standing through the start path as <see cref="Hold"/> does (a cage keeps whatever task its occupant came in or was loaded with,
-    /// <see cref="HoldCaged"/>); it stays where it is when the cage has no use node or no navmesh lies near that node.
+    /// Places a character leaving <paramref name="cage"/> at the jail exit on a lawful release from a locked jail, otherwise at the cage's
+    /// <see cref="ExitSpot"/>. Both snap to the navmesh and keep its facing. With neither landing it stays where it is. Stand it through the start
+    /// path as <see cref="Hold"/> does (a cage keeps whatever task its occupant came in or was loaded with, <see cref="HoldCaged"/>).
     /// </summary>
-    static void StepOut(World world, int slot, Fixture cage)
+    static void StepOut(World world, int slot, Fixture cage, bool lawfulRelease = false)
     {
         var table = world.Characters;
-        if (ExitSpot(cage) is not { } node || StandOutSpot(world.Walkability, node, table.Cold(slot)) is not { } at) return;
+        var leaving = table.Cold(slot);
+        var landing = lawfulRelease ? JailExit(world, cage, leaving) : null;
+
+        if (landing is null && ExitSpot(cage) is { } node) landing = StandOutSpot(world.Walkability, node, leaving);
+        if (landing is not { } at) return;
 
         table.Place(slot, at, table.Next[slot].Yaw);
         TaskStart.Step(table, slot, CharacterTask.Idle);   // the teleport stands it
+    }
+
+    /// <summary>
+    /// The Meitou release point for a player in a locked jail. Use the same exterior point as a move kept outside the building.
+    /// Leave the doors and the residents' lock flag alone. No door geometry or no walkable landing means the usual cage exit.
+    /// </summary>
+    static Vector3? JailExit(World world, Fixture cage, CharacterCold? leaving)
+    {
+        if (leaving is not { IsPlayer: true, SlaveState: 0 } || world.Players.IsPlayed(cage.Owner)) return null;
+        if (world.SystemOf<ArrestSystem>() is not { Settings.ReleaseOutsideFix: true }) return null;
+
+        // Residents can still report trespass after a stranger has picked the door. A locked door can also block exit without the house flag.
+        if (!world.Fixtures.IsShut(cage.Building) && world.SystemOf<LockSystem>()?.IsHouseLocked(world, cage.Building) != true) return null;
+        if (LockSystem.FirstDoor(world, cage.Building) is not { } door || DoorPoints.PastFirstDoor(world, door) is not { } point) return null;
+
+        return StandOutSpot(world.Walkability, point, leaving);
     }
 
     /// <summary>
@@ -3298,7 +3318,9 @@ public sealed partial class FixtureRegistry
             // A cage the server's offline rule opened for this prisoner keeps its lock (OfflineProtection.CageLetsOut).
             if (cage.Lock is { } l && !world.Offline.CageLetsOut(cage.Owner, c)) l.Locked = false;
             if (cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-            StepOut(world, s, cage);
+
+            bool lawful = jailer && releaserFaction == cage.Owner && crimes?.Factions.Books(releaserFaction) == true;
+            StepOut(world, s, cage, lawful);
         }
 
         if (releaserFaction >= 0 && crimes is not null && crimes.Factions.Books(releaserFaction) && c.Bounties is { } ledger)
@@ -3411,7 +3433,7 @@ public sealed partial class FixtureRegistry
         var cage = c.InWhat is { } id ? Find(id) : null;
         bool escape = cage is not null && !c.Kidnapped && !VoluntaryRack(cage) && EscapeFlag(world, c, cage, escapeFlag, crimes);
         if (cage is not null && cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-        if (cage is not null) StepOut(world, s, cage);
+        if (cage is not null) StepOut(world, s, cage, lawfulRelease: !escapeFlag);
         Clear(c);
 
         if (!(cage is not null && crimes?.Factions.NotReal(cage.Owner) == true)) c.Escaped = escape;

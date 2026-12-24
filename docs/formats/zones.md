@@ -186,6 +186,21 @@ size0.1..3590 (**Observed**, likely clearing radius). Furnished interiors use GA
 ITEM_PLACEMENT_GROUP, inventory states and collections, often `<n>-[basedata]-INGAME` IDs;
 `WorldLevelData.Load(includeInteriors:true)` merges them. Item groups: [loose items](../game/factions-squads-towns.md#loose-items-in-buildings); inventory semantics Unknown.
 
+### Level data (`leveldata.level`)
+
+**Verified** (`FUN_14045eb80`, `FUN_14045e760`, `FUN_14045f2d0` and base `Newwworld/leveldata.level`): holds `0-townlist`
+(GAMESTATE_TOWN_INSTANCE_LIST) and GAMESTATE_TOWN states, plus roads and road foliage:
+- `4-roadlist` (INSTANCE_COLLECTION, type 30, name `"0"`): one entry per road (`id` = `target` = ROAD string id, position 0, rotation `1,0,0,0`).
+  An entry with an empty target deletes the road in a later layer (`WorldLevelData.Roads()` skips it). Base `Newwworld` lists all 2109 roads.
+- `ROAD` (type 53 / `0x35`, name `"0"`): bool `hidden`, floats `length`, `width`, `weight`, ints `start`, `end`, and point instances keyed by
+  lowercase hex index (`"0"`, `"1"`, ..., `"a"`, ...), target `"-"`, absolute world position, rotation `w=1, x=fraction, y=0, z=0` (reading stops
+  when a key is missing or `x >= 1`, the last point). New road ids take `<n>-<mod>` without `-INGAME`. The original's saver renumbers junctions
+  `2i`/`2i+1` across all roads while writing only changed roads, causing mismatched junction numbers across layers; Meitou keeps ends sharing a
+  number over `RoadNetwork.JunctionReach` (100) apart as separate junctions.
+- `5-roadfoliage` (INSTANCE_COLLECTION, type 30, name `"0"`): foliage removal discs keyed by lowercase hex slot (`"0"`, `"1"`, ...), target `"-"`,
+  world position, radius stored in the first quaternion component on disk (`w`; `Quaternion.W` in C#; `0` = deleted slot). Base `Newwworld` holds
+  2666 discs (`rebirth` overrides 59 slots).
+
 ### Files
 
 715 files (701 `.zone`, 14 `.level`). **Verified**: all parse to their exact end, and all 709 non-legacy

@@ -3334,6 +3334,10 @@ ghost, commands), `Building/PlacementCheck.cs`, `Building/BuildMenu.cs` (categor
 `Production/ProductionSystem` runs the player's complete buildings: mines, wells, refiners (function 4), farms, research and
 crafting benches, generators and batteries. Facts: [production](game/buildings-production.md#production), [crafting](game/buildings-production.md#crafting),
 [farming](game/buildings-production.md#farming), [research](game/buildings-production.md#research), [power](game/buildings-production.md#power).
+- **Reuse across ticks** (engine choice). `SeatFacings` groups targets by parent or outdoor town in placement order, original tables first.
+  `BuildingRegistry.LayoutRevision` covers structural edits, moves and direct property changes. Grid membership also tracks machine order,
+  site resolution, town centres, rentals and frozen owners. Power, weather and fuel still step every tick. `OperatorArrivals` reuses a stopped
+  worker's successful use-node check only for matching geometry, reach, navmesh and door state.
 - **Machines** (`Production/Machines.cs`, data `Construction/MachineData.cs`). A machine is made when a player site completes
   or loads (complete or not), a fuel generator's or battery's when placed (switched off until completion), and dropped with the site; its items fall on the ground. It holds:
   - the recipe inputs and the output, as item counts plus a level or progress (engine choice: crops and water have no quality);

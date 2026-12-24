@@ -12874,3 +12874,57 @@ msgstr "Achtung: Automatischer Gebäudeaustausch ist aktiv. Beim Bearbeiten vorh
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "Beim Speichern wurden {1} doppelte Gebäude und {2} doppelte Knoten übersprungen"
+
+msgid "No navmesh loaded."
+msgstr "Kein Navmesh geladen."
+
+msgid "Sector rebuild already in progress."
+msgstr "Sektor-Neuberechnung läuft bereits."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Navmesh-Sektor {1}.{2} wird neu berechnet..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Sektor {1}.{2} neu berechnet ({3} ms)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Sektor-Neuberechnung fehlgeschlagen: {1}"
+
+msgid "Projected {1} roads."
+msgstr "{1} Straßen projiziert."
+
+msgid "No roads needed projecting."
+msgstr "Keine Straßen mussten projiziert werden."
+
+msgid "Road overlay update already running."
+msgstr "Aktualisierung des Straßen-Overlays läuft bereits."
+
+msgid "Nothing selected to render."
+msgstr "Nichts zum Rendern ausgewählt."
+
+msgid "Erasing road overlay..."
+msgstr "Straßen-Overlay wird gelöscht..."
+
+msgid "Rendering road overlay..."
+msgstr "Straßen-Overlay wird gerendert..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Overlay gelöscht ({1} Blöcke)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Overlay gerendert ({1} Blöcke)."
+
+msgid "No overlay pixels changed."
+msgstr "Keine Overlay-Pixel geändert."
+
+msgid "Overlay update failed: {1}"
+msgstr "Overlay-Aktualisierung fehlgeschlagen: {1}"
+
+msgid "Validate Roads"
+msgstr "Straßen prüfen"
+
+msgid "Release outside locked jails"
+msgstr "Freilassung vor verschlossenen Gefängnissen"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Wenn die Wachen dich freilassen oder jemand deine Kaution zahlt, stehst du vor der Tür des verschlossenen Gefängnisses. So vermeidest du eine Anzeige wegen Hausfriedensbruchs."

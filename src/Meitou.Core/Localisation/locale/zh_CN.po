@@ -13677,3 +13677,57 @@ msgstr "警告：建筑自动替换已启用。编辑此城镇的现有室内可
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "保存此布局时跳过了 {1} 个重复建筑和 {2} 个重复节点"
+
+msgid "No navmesh loaded."
+msgstr "未加载导航网格。"
+
+msgid "Sector rebuild already in progress."
+msgstr "区域重建正在进行中。"
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "正在重建导航网格区域 {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "已重建区域 {1}.{2}（{3} 毫秒）。"
+
+msgid "Sector rebuild failed: {1}"
+msgstr "区域重建失败：{1}"
+
+msgid "Projected {1} roads."
+msgstr "已投影 {1} 条道路。"
+
+msgid "No roads needed projecting."
+msgstr "没有需要投影的道路。"
+
+msgid "Road overlay update already running."
+msgstr "道路图层更新已在运行。"
+
+msgid "Nothing selected to render."
+msgstr "未选择要渲染的对象。"
+
+msgid "Erasing road overlay..."
+msgstr "正在擦除道路图层..."
+
+msgid "Rendering road overlay..."
+msgstr "正在渲染道路图层..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "已擦除图层（{1} 个区块）。"
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "已渲染图层（{1} 个区块）。"
+
+msgid "No overlay pixels changed."
+msgstr "图层像素未发生变化。"
+
+msgid "Overlay update failed: {1}"
+msgstr "图层更新失败：{1}"
+
+msgid "Validate Roads"
+msgstr "验证道路"
+
+msgid "Release outside locked jails"
+msgstr "在上锁的监狱外获释"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "如果监狱已上锁，守卫释放你或有人替你缴纳保释金后，你会出现在监狱门外，避免被指控非法入侵。"

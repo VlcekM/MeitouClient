@@ -12870,3 +12870,57 @@ msgstr "경고: 건물 자동 교체가 켜져 있습니다. 이 마을의 기�
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "이 배치를 저장하면서 중복된 건물 {1}개와 노드 {2}개를 건너뛰었습니다"
+
+msgid "No navmesh loaded."
+msgstr "불러온 내비메시가 없습니다."
+
+msgid "Sector rebuild already in progress."
+msgstr "섹터 재구성이 이미 진행 중입니다."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "내비메시 섹터 {1}.{2} 재구성 중..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "섹터 {1}.{2} 재구성 완료 ({3} ms)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "섹터 재구성 실패: {1}"
+
+msgid "Projected {1} roads."
+msgstr "도로 {1}개를 지형에 투영했습니다."
+
+msgid "No roads needed projecting."
+msgstr "투영이 필요한 도로가 없습니다."
+
+msgid "Road overlay update already running."
+msgstr "도로 오버레이 업데이트가 이미 실행 중입니다."
+
+msgid "Nothing selected to render."
+msgstr "렌더링할 대상이 선택되지 않았습니다."
+
+msgid "Erasing road overlay..."
+msgstr "도로 오버레이 지우는 중..."
+
+msgid "Rendering road overlay..."
+msgstr "도로 오버레이 렌더링 중..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "오버레이를 지웠습니다 ({1}블록)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "오버레이를 렌더링했습니다 ({1}블록)."
+
+msgid "No overlay pixels changed."
+msgstr "변경된 오버레이 픽셀이 없습니다."
+
+msgid "Overlay update failed: {1}"
+msgstr "오버레이 업데이트 실패: {1}"
+
+msgid "Validate Roads"
+msgstr "도로 검사"
+
+msgid "Release outside locked jails"
+msgstr "잠긴 감옥 밖에서 석방"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "감옥이 잠겨 있을 때 간수가 풀어 주거나 누군가 보석금을 내면 무단 침입으로 고발당하지 않도록 감옥 문 밖으로 나옵니다."

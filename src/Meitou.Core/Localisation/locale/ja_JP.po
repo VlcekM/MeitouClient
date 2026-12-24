@@ -12870,3 +12870,57 @@ msgstr "警告: 建物の自動置き換えが有効です。この町の既存�
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "このレイアウトの保存時に、重複した建物 {1} 件とノード {2} 件を省きました"
+
+msgid "No navmesh loaded."
+msgstr "ナビメッシュが読み込まれていません。"
+
+msgid "Sector rebuild already in progress."
+msgstr "セクターの再構築はすでに進行中です。"
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "ナビメッシュセクター {1}.{2} を再構築中..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "セクター {1}.{2} を再構築しました ({3} ms)。"
+
+msgid "Sector rebuild failed: {1}"
+msgstr "セクターの再構築に失敗しました: {1}"
+
+msgid "Projected {1} roads."
+msgstr "{1} 本の道路を地形に投影しました。"
+
+msgid "No roads needed projecting."
+msgstr "投影が必要な道路はありませんでした。"
+
+msgid "Road overlay update already running."
+msgstr "道路オーバーレイの更新はすでに実行中です。"
+
+msgid "Nothing selected to render."
+msgstr "描画する対象が選択されていません。"
+
+msgid "Erasing road overlay..."
+msgstr "道路オーバーレイを消去中..."
+
+msgid "Rendering road overlay..."
+msgstr "道路オーバーレイを描画中..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "オーバーレイを消去しました ({1} ブロック)。"
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "オーバーレイを描画しました ({1} ブロック)。"
+
+msgid "No overlay pixels changed."
+msgstr "オーバーレイのピクセルは変更されませんでした。"
+
+msgid "Overlay update failed: {1}"
+msgstr "オーバーレイの更新に失敗しました: {1}"
+
+msgid "Validate Roads"
+msgstr "道路を検証"
+
+msgid "Release outside locked jails"
+msgstr "施錠中の監獄では門の外で釈放"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"

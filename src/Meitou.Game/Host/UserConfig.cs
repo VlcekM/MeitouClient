@@ -779,6 +779,10 @@ sealed class UserConfig
     /// </summary>
     public bool FixArrestChases { get; set; } = true;
     /// <summary>
+    /// A player released from a locked jail steps outside its door. Read at load.
+    /// </summary>
+    public bool FixJailExit { get; set; } = true;
+    /// <summary>
     /// Wild animals and homeless squads keep their characters while their area is unloaded (Advanced settings; Faithful off: removed and made anew,
     /// as the game does).
     /// </summary>

@@ -33,6 +33,16 @@ public sealed class WorldLevelData
     public const string BuildingListId = "0-buildinglist";
 
     /// <summary>
+    /// Record holding the placed roads of <see cref="LevelFileName"/> (a cleared entry removes the road).
+    /// </summary>
+    public const string RoadListId = "4-roadlist";
+
+    /// <summary>
+    /// Record holding the road foliage removal discs of <see cref="LevelFileName"/>.
+    /// </summary>
+    public const string RoadFoliageId = "5-roadfoliage";
+
+    /// <summary>
     /// Layers in the order they were applied.
     /// </summary>
     public List<WorldLevelLayer> Layers { get; } = [];
@@ -548,10 +558,19 @@ public sealed class WorldLevelData
             : null;
 
     /// <summary>
-    /// Road segments: <see cref="FcsRecordType.Road"/> records whose instances are the path's points.
+    /// Road segments: <see cref="FcsRecordType.Road"/> records whose instances are the path's points, leaving out any road whose
+    /// <see cref="RoadListId"/> entry was cleared by a later layer.
     /// </summary>
-    public IEnumerable<RoadPath> Roads() =>
-        Level.OfType(FcsRecordType.Road).Select(RoadOf);
+    public IEnumerable<RoadPath> Roads()
+    {
+        var list = Level.Find(RoadListId);
+        foreach (var road in Level.OfType(FcsRecordType.Road))
+        {
+            if (list is not null && list.Instances.TryGetValue(road.StringId, out var entry) && entry.IsCleared) continue;
+
+            yield return RoadOf(road);
+        }
+    }
 
     /// <summary>
     /// The road of a <see cref="FcsRecordType.Road"/> record.
