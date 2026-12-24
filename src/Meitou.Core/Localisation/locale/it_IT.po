@@ -12557,3 +12557,9 @@ msgstr "Salva l'elenco dei mod e l'ordine di caricamento attuali come nuovo pres
 
 msgid "Update the selected preset with the current mod list"
 msgstr "Aggiorna il preset selezionato con l'elenco dei mod attuale"
+
+msgid "Upcoming events"
+msgstr "Eventi in arrivo"
+
+msgid "Active"
+msgstr "Attivo"

@@ -13363,3 +13363,9 @@ msgstr "将当前模组列表和加载顺序保存为新预设"
 
 msgid "Update the selected preset with the current mod list"
 msgstr "使用当前模组列表更新所选预设"
+
+msgid "Upcoming events"
+msgstr "即将发生的事件"
+
+msgid "Active"
+msgstr "进行中"

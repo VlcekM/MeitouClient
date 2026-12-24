@@ -12557,3 +12557,9 @@ msgstr "Guardar la lista de mods y el orden de carga actuales como un nuevo perf
 
 msgid "Update the selected preset with the current mod list"
 msgstr "Actualizar el perfil seleccionado con la lista de mods actual"
+
+msgid "Upcoming events"
+msgstr "Próximos eventos"
+
+msgid "Active"
+msgstr "Activo"

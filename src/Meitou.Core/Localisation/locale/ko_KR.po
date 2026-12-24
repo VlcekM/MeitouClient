@@ -12553,3 +12553,9 @@ msgstr "현재 모드 목록과 로드 순서를 새 프리셋으로 저장합�
 
 msgid "Update the selected preset with the current mod list"
 msgstr "선택한 프리셋을 현재 모드 목록으로 업데이트합니다"
+
+msgid "Upcoming events"
+msgstr "예정된 이벤트"
+
+msgid "Active"
+msgstr "진행 중"

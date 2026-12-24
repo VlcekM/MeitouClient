@@ -12553,3 +12553,9 @@ msgstr "現在のMOD一覧とロード順を新しいプリセットとして保
 
 msgid "Update the selected preset with the current mod list"
 msgstr "選択中のプリセットを現在のMOD一覧で更新します"
+
+msgid "Upcoming events"
+msgstr "今後のイベント"
+
+msgid "Active"
+msgstr "進行中"

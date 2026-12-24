@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using Meitou.Data.Ui;
 using Meitou.Game.Title;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
+using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
@@ -13,8 +16,8 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// Right-edge collapsible native Meitou Outpost / Owned-Town card (sits above <see cref="CommandDock"/>), sliding open and shut.
 /// Shows inline editable town name (<see cref="RenameTown"/>, a pencil behind it), town tier tag with its conditions on hover, collapse toggle,
-/// <c>Open to public</c> tickbox (<see cref="SetTownPublic"/>), Research / Power / Battery charge progress meters, and <c>AddTownPanelLines</c> mod
-/// lines.
+/// <c>Open to public</c> tickbox (<see cref="SetTownPublic"/>), Research / Power / Battery charge progress meters, <c>AddTownPanelLines</c> mod
+/// lines, and active or upcoming faction events with countdown timers.
 /// </summary>
 internal sealed class OutpostDock
 {
@@ -31,9 +34,54 @@ internal sealed class OutpostDock
     const float CollapsedWidth = 214f;
 
     /// <summary>
+    /// Seconds between <see cref="FactionWindow.FactionInfo"/> refreshes for the outpost bar's events list.
+    /// </summary>
+    const double EventsRefreshSeconds = 0.5;
+
+    /// <summary>
+    /// Maximum event rows visible without scrolling inside the outpost card.
+    /// </summary>
+    const int MaxVisibleEvents = 4;
+
+    /// <summary>
+    /// Logical height of one event row.
+    /// </summary>
+    const float EventRowHeight = 20f;
+
+    /// <summary>
+    /// Logical vertical gap between event rows.
+    /// </summary>
+    const float EventRowGap = 2f;
+
+    /// <summary>
+    /// Logical top gap before the Upcoming events section header.
+    /// </summary>
+    const float EventsTopGap = 2f;
+
+    /// <summary>
+    /// Logical height of the Upcoming events section header.
+    /// </summary>
+    const float EventsHeaderHeight = 16f;
+
+    /// <summary>
+    /// Logical gap between the Upcoming events header and the events well.
+    /// </summary>
+    const float EventsHeaderGap = 4f;
+
+    /// <summary>
+    /// Logical vertical padding inside the events well.
+    /// </summary>
+    const float EventsPadY = 4f;
+
+    /// <summary>
     /// The inline name box's widget id; the pencil starts its edit.
     /// </summary>
     static readonly ulong NameId = KitMotion.Id(0x402u);
+
+    /// <summary>
+    /// The upcoming events scroll well's widget id.
+    /// </summary>
+    static readonly ulong EventsScrollId = KitMotion.Id(0x430u);
 
     /// <summary>
     /// Live screen-space bounding rectangle of the outpost card.
@@ -44,7 +92,27 @@ internal sealed class OutpostDock
     /// The town the meters show (<see cref="KitMotion.ShownSubject{T}"/>): its number and place, as owned-property towns share number 0, and the
     /// world, as a load can give the same number again.
     /// </summary>
-    KitMotion.ShownSubject<(int Number, System.Numerics.Vector3 Position, long World)> _shownTown;
+    KitMotion.ShownSubject<(int Number, Vector3 Position, long World)> _shownTown;
+
+    /// <summary>
+    /// Cached active and queued faction events shown at the bottom of the expanded outpost card.
+    /// </summary>
+    readonly List<OutpostEvent> _events = [];
+
+    /// <summary>
+    /// Stopwatch timestamp of the last <see cref="_events"/> refresh.
+    /// </summary>
+    long _eventsReadAt;
+
+    /// <summary>
+    /// World epoch <see cref="_events"/> was read from (-1: none yet).
+    /// </summary>
+    long _eventsEpoch = -1;
+
+    /// <summary>
+    /// One active raid or queued campaign parsed from <see cref="FactionWindow.FactionInfo"/>.
+    /// </summary>
+    readonly record struct OutpostEvent(string Name, string Faction, string Target, double Hours, bool Active);
 
     #endregion
 
@@ -58,6 +126,7 @@ internal sealed class OutpostDock
         if (!placement.Visible)
         {
             _shownTown.Hide();
+            ClearEvents();
             return;
         }
 
@@ -65,6 +134,7 @@ internal sealed class OutpostDock
         if (town is null)
         {
             _shownTown.Hide();
+            ClearEvents();
             LastBounds = default;
             return;
         }
@@ -78,10 +148,12 @@ internal sealed class OutpostDock
         bool showTradeVis = town.Number > 0 && player.Chat.OnServer && !snapshot.Viewer.NoPlayerShops;
         bool showAllyBuild = ShowAllyBuild(player, snapshot, town);
         var modLines = player.HasModTownLines ? player.ModTownLines(town, own, snapshot) : [];
+        if (!placement.Collapsed) RefreshEvents(player);
 
         // The card slides between its collapsed and expanded sizes; the body fades with it.
         float open = canvas.Motion.Approach(KitMotion.Id(0x406u), placement.Collapsed ? 0f : 1f, KitMotion.DrawerTau);
-        float bodyH = 140f + (showTradeVis ? 30f : 0f) + (showAllyBuild ? 30f : 0f) + modLines.Count * 18f;
+        float eventsH = EventsSectionHeight(_events.Count);
+        float bodyH = 140f + (showTradeVis ? 30f : 0f) + (showAllyBuild ? 30f : 0f) + modLines.Count * 18f + eventsH;
         float logicalW = Lerp(CollapsedWidth, ExpandedWidth, open);
         float logicalH = Lerp(36f, 44f + bodyH, open);
 
@@ -283,7 +355,8 @@ internal sealed class OutpostDock
         canvas.Renderer.PushOpacity(open);
 
         DrawBody(canvas, player, town, own, showTradeVis, showAllyBuild, x, ref y, w, s);
-        DrawModLines(canvas, modLines, x, y, w, s);
+        DrawModLines(canvas, modLines, x, ref y, w, s);
+        if (_events.Count > 0) DrawUpcomingEvents(canvas, x, y, w, s);
 
         canvas.Renderer.PopOpacity();
         canvas.Renderer.PopClip();
@@ -339,7 +412,7 @@ internal sealed class OutpostDock
     /// <summary>
     /// Draws the mod-added town panel lines (<c>AddTownPanelLines</c>) from <paramref name="y"/> down.
     /// </summary>
-    static void DrawModLines(KitCanvas canvas, IReadOnlyList<UiTownLine> modLines, float x, float y, float w, float s)
+    static void DrawModLines(KitCanvas canvas, IReadOnlyList<UiTownLine> modLines, float x, ref float y, float w, float s)
     {
         for (int i = 0; i < modLines.Count; i++)
         {
@@ -438,6 +511,221 @@ internal sealed class OutpostDock
         y += 17f * s;
         canvas.ProgressBar(id, new UiRect(x, y, w, 9f * s), frac);
         y += 15f * s;
+    }
+
+    #endregion
+
+    #region Upcoming events
+
+    /// <summary>
+    /// Drops cached events when the outpost card is hidden or has no active town.
+    /// </summary>
+    void ClearEvents()
+    {
+        _events.Clear();
+        _eventsEpoch = -1;
+    }
+
+    /// <summary>
+    /// Refreshes <see cref="_events"/> from <see cref="FactionWindow.FactionInfo"/> at most every <see cref="EventsRefreshSeconds"/>, or at once
+    /// when the world epoch changes.
+    /// </summary>
+    void RefreshEvents(PlayerInterface player)
+    {
+        long epoch = player.Session.Epoch;
+        if (epoch == _eventsEpoch && Stopwatch.GetElapsedTime(_eventsReadAt).TotalSeconds < EventsRefreshSeconds) return;
+
+        _eventsEpoch = epoch;
+        _eventsReadAt = Stopwatch.GetTimestamp();
+        _events.Clear();
+
+        var (_, raw) = player.FactionWindow.FactionInfo?.Invoke() ?? ([], []);
+        if (raw.Count == 0) return;
+
+        ParseEvents(raw, _events);
+        _events.Sort(CompareEvents);
+    }
+
+    /// <summary>
+    /// Logical height reserved for the Upcoming events section (0 when there are no active or queued events).
+    /// </summary>
+    static float EventsSectionHeight(int count)
+    {
+        if (count == 0) return 0f;
+
+        int shown = Math.Min(count, MaxVisibleEvents);
+        float listH = shown * EventRowHeight + (shown - 1) * EventRowGap + EventsPadY * 2f;
+        return EventsTopGap + EventsHeaderHeight + EventsHeaderGap + listH - 6f;
+    }
+
+    /// <summary>
+    /// Parses the Faction tab's <see cref="FactionInfoLine"/> sequence into structured <see cref="OutpostEvent"/> entries (active running raids
+    /// and queued upcoming campaigns).
+    /// </summary>
+    static void ParseEvents(IReadOnlyList<FactionInfoLine> lines, List<OutpostEvent> target)
+    {
+        string faction = "";
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            switch (line.Kind)
+            {
+                case FactionInfoKind.Heading:
+                    faction = line.Label.Trim('-');
+                    break;
+                case FactionInfoKind.Name:
+                    string detail = "";
+                    if (i + 1 < lines.Count && lines[i + 1].Kind == FactionInfoKind.Detail)
+                    {
+                        detail = lines[i + 1].Value;
+                        i++;
+                    }
+
+                    target.Add(new(line.Label, faction, detail, double.NaN, Active: true));
+                    break;
+                case FactionInfoKind.Queued:
+                    target.Add(new(line.Label, faction, "", line.Hours, Active: false));
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Orders active raids first, then queued events from soonest to latest.
+    /// </summary>
+    static int CompareEvents(OutpostEvent a, OutpostEvent b)
+    {
+        if (a.Active != b.Active) return a.Active ? -1 : 1;
+        if (a.Active) return string.Compare(EventTitle(a), EventTitle(b), StringComparison.OrdinalIgnoreCase);
+
+        bool aNan = double.IsNaN(a.Hours);
+        bool bNan = double.IsNaN(b.Hours);
+        if (aNan != bNan) return aNan ? 1 : -1;
+        if (aNan) return 0;
+
+        return a.Hours.CompareTo(b.Hours);
+    }
+
+    /// <summary>
+    /// Returns the display title of <paramref name="ev"/>, falling back to its faction name when the campaign has no display name.
+    /// </summary>
+    static string EventTitle(OutpostEvent ev)
+    {
+        if (!string.IsNullOrWhiteSpace(ev.Name)) return Loc.Tr(ev.Name);
+        if (!string.IsNullOrWhiteSpace(ev.Faction)) return ev.Faction;
+        return Loc.Tr("Upcoming events");
+    }
+
+    /// <summary>
+    /// Builds the hover tooltip for one upcoming or active event row.
+    /// </summary>
+    static string EventTooltip(OutpostEvent ev)
+    {
+        var tip = new StringBuilder();
+        tip.Append(TooltipRuntime.TitleTag).Append(EventTitle(ev));
+        if (!string.IsNullOrWhiteSpace(ev.Faction))
+            tip.Append('\n').Append(TooltipRuntime.MainTag).Append(Loc.Tr("Faction:")).Append('\t').Append(ev.Faction);
+
+        if (ev.Active)
+        {
+            if (!string.IsNullOrWhiteSpace(ev.Target))
+                tip.Append('\n').Append(TooltipRuntime.MainTag).Append(Loc.Tr("Target")).Append('\t').Append(ev.Target);
+            tip.Append('\n').Append(TooltipRuntime.GreyTag).Append(Loc.Tr("Active"));
+        }
+        else if (!double.IsNaN(ev.Hours))
+        {
+            tip.Append('\n').Append(TooltipRuntime.MainTag).Append(Loc.Tr("ETA:")).Append('\t').Append(FactionWindow.TotalTime(ev.Hours));
+        }
+
+        return tip.ToString();
+    }
+
+    /// <summary>
+    /// Draws the Upcoming events section header and compact scrollable list of active raids and queued events with their countdown timers.
+    /// </summary>
+    void DrawUpcomingEvents(KitCanvas canvas, float x, float y, float w, float s)
+    {
+        y += EventsTopGap * s;
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Upcoming events"), new UiRect(x, y, w, EventsHeaderHeight * s), s);
+        y += (EventsHeaderHeight + EventsHeaderGap) * s;
+
+        int shown = Math.Min(_events.Count, MaxVisibleEvents);
+        float padY = EventsPadY * s;
+        float rowH = EventRowHeight * s;
+        float step = (EventRowHeight + EventRowGap) * s;
+        float viewH = shown * rowH + (shown - 1) * EventRowGap * s;
+        float wellH = viewH + padY * 2f;
+        var wellR = new UiRect(x, y, w, wellH);
+
+        MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
+
+        float contentH = _events.Count * rowH + (_events.Count - 1) * EventRowGap * s;
+        bool scrollable = contentH > viewH + 1f;
+        float scroll = scrollable
+            ? canvas.Input.Scroll(EventsScrollId, wellR, contentH, stepPx: step, viewHeight: viewH, barPadY: padY)
+            : 0f;
+
+        float innerX = wellR.X + 5f * s;
+        float innerW = MathF.Max(10f, wellR.Width - (scrollable ? 15f : 10f) * s);
+        var innerClip = new UiRect(wellR.X + 2f * s, wellR.Y + padY, MathF.Max(1f, wellR.Width - 4f * s), viewH);
+
+        canvas.Renderer.PushClip(innerClip);
+        float rowY = wellR.Y + padY - scroll;
+        for (int i = 0; i < _events.Count; i++)
+        {
+            var rowR = new UiRect(innerX, rowY, innerW, rowH);
+            if (rowY + rowH >= innerClip.Y && rowY <= innerClip.Y + innerClip.Height)
+                DrawEventRow(canvas, _events[i], rowR, s);
+
+            rowY += step;
+        }
+
+        canvas.Renderer.PopClip();
+        if (scrollable) canvas.Scrollbar(EventsScrollId, wellR, contentH, viewH, insetRight: 3f, padY: EventsPadY);
+    }
+
+    /// <summary>
+    /// Draws a single active raid or queued event row with its label on the left and status/timer on the right.
+    /// </summary>
+    static void DrawEventRow(KitCanvas canvas, OutpostEvent ev, UiRect rowR, float s)
+    {
+        bool hovered = canvas.Input.Hovers(rowR);
+        Vector4 fill;
+        Vector4 border;
+        if (ev.Active)
+        {
+            fill = canvas.Tokens.BadBright with { W = hovered ? 0.22f : 0.14f };
+            border = canvas.Tokens.BadBright with { W = hovered ? 0.45f : 0.26f };
+        }
+        else
+        {
+            fill = hovered ? UiTokens.Rgba(44, 38, 32, 0.72f) : UiTokens.Rgba(28, 24, 20, 0.35f);
+            border = hovered ? canvas.Tokens.PlateRimSoft with { W = 0.28f } : canvas.Tokens.PlateRimSoft;
+        }
+
+        canvas.Renderer.Rect(rowR, fill, 2.5f * s, border, 1f);
+
+        float px = 11f * s;
+        float padX = 5f * s;
+        float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        string timer = ev.Active
+            ? Loc.Tr("Active")
+            : double.IsNaN(ev.Hours)
+                ? ""
+                : FactionWindow.TotalTime(ev.Hours);
+        bool urgent = ev.Active || (!double.IsNaN(ev.Hours) && ev.Hours <= 1.0);
+        var timerCol = urgent ? canvas.Tokens.BadBright : canvas.Tokens.BrassLight;
+        var labelCol = ev.Active || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+
+        float timerW = timer.Length > 0 ? canvas.Renderer.MeasureText(timer, px) : 0f;
+        float maxLabelW = timerW > 0f ? MathF.Max(10f, rowR.Width - padX * 2f - timerW - 6f * s) : rowR.Width - padX * 2f;
+        string label = canvas.Renderer.FitText(EventTitle(ev), maxLabelW, px);
+
+        canvas.Renderer.DrawText(label, rowR.X + padX, ty, px, labelCol);
+        if (timer.Length > 0)
+            canvas.Renderer.DrawText(timer, rowR.X + rowR.Width - padX - timerW, ty, px, timerCol);
+
+        if (hovered) canvas.Input.SetTooltip(rowR, EventTooltip(ev));
     }
 
     #endregion

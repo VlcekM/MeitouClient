@@ -12557,3 +12557,9 @@ msgstr "Aktuelle Modliste und Ladereihenfolge als neue Voreinstellung speichern"
 
 msgid "Update the selected preset with the current mod list"
 msgstr "Ausgewählte Voreinstellung mit der aktuellen Modliste aktualisieren"
+
+msgid "Upcoming events"
+msgstr "Bevorstehende Ereignisse"
+
+msgid "Active"
+msgstr "Aktiv"

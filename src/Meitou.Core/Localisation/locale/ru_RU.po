@@ -12561,3 +12561,9 @@ msgstr "Сохранить текущий список модов и поряд�
 
 msgid "Update the selected preset with the current mod list"
 msgstr "Обновить выбранный профиль текущим списком модов"
+
+msgid "Upcoming events"
+msgstr "Ближайшие события"
+
+msgid "Active"
+msgstr "Активно"
