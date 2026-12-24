@@ -1270,7 +1270,7 @@ or address; an IPv6 one in brackets; port 1-65535). The command line takes `+con
 `meitou://join/lobby/<id>` or `meitou://join/ip/<host>:<port>` link as an argument; the Rich Presence value is `+connect <value>`. Anything else is refused with a message and exit
 code 2: unknown kinds, non-digit or zero ids, ids that are not lobbies, ports out of range, hosts with characters beyond letters, digits, `.` and `-`, unbracketed IPv6, a second join, a join
 with `--connect`. An address join sets `--connect host:port`; a lobby join enters the lobby (20 s), reads the host's id, port and version (a different version is refused), leaves the
-lobby and connects with `--transport steam` (exit code 3 when it cannot). `--connect`, `--transport` and the join options are in [launch options](launch-options.md).
+lobby and connects with `--transport steam`. When it cannot, the title opens with the reason; a run without a window or for a picture ends with exit code 3 (`GameRelaunch.ReturnsToTitle`). `--connect`, `--transport` and the join options are in [launch options](launch-options.md).
 
 **Launcher** (`JoinLinkHandler`). Settings â†’ **Join links** registers the launcher as the handler of `meitou://` for the user, on request only: Windows under
 `HKEY_CURRENT_USER\Software\Classes\meitou`; Linux as `wiki.kenshi.meitou.join.desktop` in the user's applications folder with `MimeType=x-scheme-handler/meitou;` and `xdg-mime default`
@@ -1896,7 +1896,7 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
   `GameRelaunch` starts the game's executable for the hosted server (`StartServer`: this run's options a server needs; it keeps `log.txt`, the server writing
-  `server.log`) and for the title a `--connect` game with `MEITOU_RETURN_TO_TITLE` (the restart of a mod switch from the title) opens with the reason in a message box
+  `server.log`) and for the title a `+connect` game with a window, or a `--connect` one with `MEITOU_RETURN_TO_TITLE` (the restart of a mod switch from the title), opens with the reason in a message box
   when it cannot connect or its link ends (`StartTitle`: this run's options without the ones that choose a world, a script or a join; it closes `log.txt` first so the
   new run can open it on Windows, reopening it if starting fails).
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
@@ -1991,9 +1991,9 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   goes to its carrier): nobody could select them to end it.
   Characters whose squad no present player commands then leave the world (docs/simulation.md "Logging off").
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
-  server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
-  (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with
-  exit code 3.
+  server joined from the title, or by a player's start on it (`GameRelaunch.ReturnsToTitle`: `+connect`, which the launcher's Continue and Steam give, or an invite link, each in a run with
+  a window; or `MEITOU_RETURN_TO_TITLE`), first joins again when the link was lost ("Same process", reconnect), else goes back to the title in the same process with "The connection to
+  the server ended: <reason>" in a message box; a plain `--connect` run, and a `+connect` one with `--headless`, `--no-gpu` or `--screenshot`, ends with exit code 3.
 
 **Verified** (2026-12-11, `--no-gpu --low-end --texture-quality 4` as systemd user units on a separate data folder holding a copy of the fixture mid-game save, vanilla, over
 loopback; driven through the control channel): Host on the title's Multiplayer window with the save started the server (`hub       listening on udp:27015, host token set`), the
@@ -2023,7 +2023,7 @@ notice.
   (`ServerSessions.AwaitHostedServerAtExit`): a UDP goodbye needs the process alive to be sent. A `--connect` run's Main menu leaves the same way.
 - **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
   over at each swap.
-- **Reconnect** (a server joined from the title): a link that was lost (`ReplicaConnection.Lost`: neither refused, a kick, a ban, the mods, nor closed by the
+- **Reconnect** (a server joined from the title or by a player's start on it): a link that was lost (`ReplicaConnection.Lost`: neither refused, a kick, a ban, the mods, nor closed by the
   server, `ClosedByPeer`: its stop, a cull, another connection of the same id taking the seat, so two games of one name never evict each other in turn) is joined
   again with the same address, name and, for the server this game hosts while it still runs, host token. The world stays shown under a box with the reason, the
   attempt and Cancel; attempts start 1, 2, 4, 8 and 15 s after the loss or the last failure (five). An attempt that seats enters as a join does, the camera where

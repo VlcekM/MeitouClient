@@ -179,6 +179,17 @@ sealed class WorldAudio(GameHost host)
     readonly List<(PlacedEmitter Emitter, (float Min, float Max) Rotor)> _levelWind = [];
 
     /// <summary>
+    /// The emitters the towns' machines have run in this world, by key, with the <see cref="_machinePass"/> each was last told its machine's
+    /// state in. One of an earlier pass has lost its machine.
+    /// </summary>
+    readonly Dictionary<string, long> _townMachineEmitters = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Counts the passes over the snapshot's machines (<see cref="UpdateMachineEmitters"/>).
+    /// </summary>
+    long _machinePass;
+
+    /// <summary>
     /// Keeps the emitters in step with the world's buildings: the level's once read, the player's as their sites change.
     /// </summary>
     void UpdateEmitters()
@@ -196,16 +207,31 @@ sealed class WorldAudio(GameHost host)
         if (host.Scene.Database is not { } db) return;
 
         UpdateRuntimeEmitters(emitters, db);
+        UpdateMachineEmitters(emitters);
+    }
 
-        // The machines of the player's buildings tell their emitters what they do (the exe's per-frame call, docs/audio.md "Point emitters");
-        // one without an emitter is ignored.
+    /// <summary>
+    /// The machines of the player's and the towns' buildings tell their emitters what they do (the exe's per-frame call, docs/audio.md "Point
+    /// emitters"); one without an emitter is ignored. A town machine that is gone (its house ruined or bought) leaves its emitter off until the
+    /// object has a machine again. A level wind generator hears its wind share here only while no machine has run its emitter.
+    /// </summary>
+    void UpdateMachineEmitters(WorldEmitters emitters)
+    {
+        _machinePass++;
         foreach (var machine in host.Session.CurrentSnapshot.Machines)
         {
-            if (!machine.IsContainer) emitters.SetPower(machine.Site, machine.Sound.Efficiency, machine.Sound.Powered);
+            if (machine.IsContainer) continue;
+
+            string place = host.BuildingSync.PlaceOf(machine.Site);
+            emitters.SetPower(place, machine.Sound.Efficiency, machine.Sound.Powered);
+            if (ProductionSystem.IsTownWork(machine.Site)) _townMachineEmitters[place] = _machinePass;
         }
 
+        foreach (var (place, pass) in _townMachineEmitters)
+            if (pass != _machinePass) emitters.SetPower(place, 0, false);
+
         foreach (var (emitter, rotor) in _levelWind)
-            emitters.SetPower(emitter.Key, LevelWindShare(emitter.Position, rotor), true);
+            if (!_townMachineEmitters.ContainsKey(emitter.Key)) emitters.SetPower(emitter.Key, LevelWindShare(emitter.Position, rotor), true);
     }
 
     /// <summary>
@@ -258,7 +284,7 @@ sealed class WorldAudio(GameHost host)
     }
 
     /// <summary>
-    /// Whether a level building's emitter plays although the simulation does not run the building (docs/audio.md "Point emitters", Meitou's choice):
+    /// Whether a level building's emitter plays while the simulation does not run the building (docs/audio.md "Point emitters", Meitou's choice):
     /// one that needs power and whose class powers it once when built, a generator, a battery and a furnace-like machine that needs no operator
     /// (their efficiency is the data's); not the machines that need operators or town power.
     /// </summary>
@@ -300,6 +326,7 @@ sealed class WorldAudio(GameHost host)
     {
         _levelMachines.Clear();
         _levelWind.Clear();
+        _townMachineEmitters.Clear();
         _emittersFor = 0;
         _levelEmitters = null;
         _levelEmittersAdded = false;

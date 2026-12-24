@@ -230,9 +230,9 @@ each frame (`GameHost.UpdateEmitters`, key = the building's instance id). **Engi
   A battery bank (constant `Intensity` 100) plays while it is full or charging, not while it drains or is empty.
 - **Once-powered classes** (benches, research, farms, others): `Sound` = (0, powered), the exe's completion call: they play from the moment the machine exists, at the base `Intensity` (global when 0). **Engine choice**: the order for
   a building the player finishes is Observed only (above), the sound is given to it as for the level's.
-- **The level's buildings** and layout furniture have no machine (the simulation runs only the player's buildings), so the host decides once when it adds the emitter (`GameHost.LevelPowered`, **engine choice**; the exe runs their
-  classes): needs-power emitters of once-powered classes play as above; generators, wind generators (efficiency their wind share, each frame), battery banks (the town is assumed to produce power) and furnace-like machines needing no operators
-  play; machines that need operators or town power (wells, mines, processors, stills, looms, silos, distillers, the Electrical Workbench) stay silent, since the NPC workers and town grids are not simulated. Level furniture
+- **The level's buildings** and layout furniture: one the simulation runs as a [town machine](game/buildings-production.md#npc-town-machines) sounds by its machine, as the player's do (`BuildingSync.PlaceOf` finds its emitter), and is off once that machine is gone (its house ruined or bought). For
+  every other the host decides once when it adds the emitter (`WorldAudio.LevelPowered`, **engine choice**; the exe runs their classes): needs-power emitters of once-powered classes play as above; generators, wind generators (efficiency their wind share, each frame), battery banks (the town is assumed to produce power) and furnace-like machines needing no operators
+  play; machines that need operators or town power (wells, mines, processors, stills, looms, silos, distillers, the Electrical Workbench) stay silent. Level furniture
   that is a bench or generator follows the same rule through its own BUILDING record.
 - **Machine volume** (Meitou only). The Audio settings' Machine volume (`AudioSettings.Machine`, 0-100 %, default 100 %: the game's level) scales
   every emitter whose AMBIENT_SOUND has `needs power` or a positive `efficiency multiplier`, dry and sent (`WorldEmitters.MachineGain` through

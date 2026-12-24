@@ -3639,9 +3639,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// It is flagged for a site not the player's (the stealing test <c>FUN_140711740</c>), an imprisoned character, or a source standing in a town
     /// that restricts (<see cref="ItemMoveReach.Restricts"/>); then <see cref="ProductionSettings.TransferReach"/> of the footprint or
     /// <see cref="ContainerAccess.TradingRange"/> of the position, so a small storage is never stricter than the original (#505; engine reading of
-    /// the original's same place and floor, 60 or the bounds radius + 40).
+    /// the original's same place and floor, 60 or the bounds radius + 40). <paramref name="quiet"/> leaves the message out.
     /// </summary>
-    bool Near(World world, CharacterId who, BuildSite site, bool fromSite, out CharacterCold cold)
+    bool Near(World world, CharacterId who, BuildSite site, bool fromSite, out CharacterCold cold, bool quiet = false)
     {
         cold = null!;
         var table = world.Characters;
@@ -3655,8 +3655,32 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         bool near = flagged ? InTradingReach(site, at) : centre <= ItemMoveReach.Range;
         if (near) return true;
 
-        world.PostAbout(c, "Out of trading range.");
+        if (!quiet) world.PostAbout(c, "Out of trading range.");
         return false;
+    }
+
+    /// <summary>
+    /// The machine at <paramref name="site"/> when its window trades straight with the trader at <paramref name="trader"/>, for the faction of
+    /// <paramref name="customer"/>: every window of the player's does while a trade is open, not only the customer's (<c>FUN_14070ff10</c>: one of
+    /// the two windows is of a trade and not both are the player's), a building's too, whose owner's faction pays and is paid
+    /// (<c>FUN_14054e560</c>). So a complete building of that faction, not rented out, in reach of the trader whatever the customer's place
+    /// (<c>FUN_14070d290</c> between the two owners): within <see cref="ItemMoveReach.Range"/>, or <see cref="InTradingReach"/> when the building
+    /// stands in a town that restricts (<see cref="ItemMoveReach.Restricts(PopulationData?, World, Vector3, int)"/>). Else null after "Out of
+    /// trading range.", which <paramref name="quiet"/> leaves out.
+    /// </summary>
+    internal Machine? TradesAt(World world, CharacterCold customer, string site, Vector3 trader, bool quiet = false)
+    {
+        if (world.Offline.FrozenSite(world, site) || Site(world, site) is not { Complete: true } built || Ensure(world, built) is not { } m)
+            return null;
+        if (world.Players.OfCharacter(customer) is not { } side || side.Index != built.Owner) return null;
+        if (world.Players.InnRentals.IsBlockedFor(built.Id, side.Index)) return null;
+
+        bool near = ItemMoveReach.Restricts(_towns, world, built.Position, side.Index) ? InTradingReach(built, trader)
+            : Vector2.Distance(new(trader.X, trader.Z), new(built.Position.X, built.Position.Z)) <= ItemMoveReach.Range;
+        if (near) return m;
+
+        if (!quiet) world.Post(side, "Out of trading range.");
+        return null;
     }
 
     /// <summary>
@@ -3806,13 +3830,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The complete machine at <paramref name="site"/> when <paramref name="who"/> (one of the player's characters) may move items in and out of it
     /// from where it stands, the site's or the character's being the source (<paramref name="fromSite"/>); posts "Out of trading range." when it is
-    /// too far. For the held item (<see cref="PlayerState.Held"/>).
+    /// too far, unless <paramref name="quiet"/>. For the held item (<see cref="PlayerState.Held"/>).
     /// </summary>
-    internal Machine? Reach(World world, CharacterId who, string site, bool fromSite, out CharacterCold? cold)
+    internal Machine? Reach(World world, CharacterId who, string site, bool fromSite, out CharacterCold? cold, bool quiet = false)
     {
         cold = null;
-        if (Site(world, site) is not { Complete: true } built || Ensure(world, built) is not { } m || !Near(world, who, built, fromSite, out var c))
+        if (Site(world, site) is not { Complete: true } built || Ensure(world, built) is not { } m
+            || !Near(world, who, built, fromSite, out var c, quiet))
+        {
             return null;
+        }
 
         cold = c;
         return m;

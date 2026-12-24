@@ -1307,10 +1307,11 @@ sealed class InventoryEcho
 
     /// <summary>
     /// Echoes right-click or cell-dropped <see cref="SellItem"/> into the open trade's stock, skipping items with fence rolls or smuggling blocks.
+    /// A sale out of a machine's window waits for the server, as the trade's view prices no machine's goods.
     /// </summary>
     bool ApplySellItem(SellItem sell, uint ping, long now, WorldSnapshot shown)
     {
-        if (shown.Trade is not { } trade) return false;
+        if (shown.Trade is not { } trade || sell.Site is not null) return false;
 
         var sellerId = sell.From.IsNone ? trade.Customer : sell.From;
         if (!trade.GoodsOf.TryGetValue(sellerId, out var goods)) goods = sellerId == trade.Customer ? trade.Goods : [];

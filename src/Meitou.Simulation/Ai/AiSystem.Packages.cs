@@ -563,7 +563,7 @@ public sealed partial class AiSystem
     {
         if (board.Current == package && PatrolFinished(world, board)) return false;
         if (squad.Members.Count == 0 || !board.Intact || AnyCarrying(world, squad)) return false;
-        if (CannibalPatrolHeld(world, squad, board, package)) return false;
+        if (CannibalPatrolHeld(world, squad, package)) return false;
 
         var table = world.Characters;
         var lead = world.SystemOf<PopulationSystem>()?.EffectiveLeader(world, squad) ?? squad.Leader;

@@ -118,15 +118,20 @@ public sealed partial class FixtureRegistry
     /// Cages inside the town and home discs. Index the union on demand so overlapping discs contribute a cage only once, in its original
     /// place among equal weights. No town means the finder visits every cage.
     /// </summary>
-    IReadOnlyList<Fixture> CagesInReach(World world, PopulationData? data, CharacterCold carrier, Vector3 at)
-    {
-        if (data is null) return Cages;
+    internal IReadOnlyList<Fixture> CagesInReach(World world, PopulationData? data, CharacterCold carrier, Vector3 at) =>
+        data is null ? Cages : CagesIn(GatherArea(world, data, carrier, at));
 
-        var area = GatherArea(world, data, carrier, at);
-        if (area.Town is null) return Cages;
+    /// <summary>
+    /// <see cref="CagesInReach"/> of a character of <paramref name="carrier"/>'s squad whose town is <paramref name="town"/> (none: every cage).
+    /// </summary>
+    internal IReadOnlyList<Fixture> CagesAround(World world, PopulationData data, CharacterCold carrier, CampaignTown town) =>
+        CagesIn(GatherArea(world, data, WithHome(world, carrier, town)));
 
-        return _cagesByArea.GetOrAdd(area, static (a, cages) => [.. cages.Where(f => a.Contains(f.Position))], Cages);
-    }
+    /// <summary>
+    /// The cages of <paramref name="area"/>, indexed on its first ask.
+    /// </summary>
+    IReadOnlyList<Fixture> CagesIn(TownArea area) =>
+        area.Town is null ? Cages : _cagesByArea.GetOrAdd(area, static (a, cages) => [.. cages.Where(f => a.Contains(f.Position))], Cages);
 
     /// <summary>
     /// The building gatherer's town rule (<c>FUN_1408cbea0</c> -> <c>FUN_140a00690</c>, <b>Verified</b>) as a test on a position: within
@@ -142,10 +147,16 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Registers both towns before a finder takes their current reach or reads the cage index.
     /// </summary>
-    internal TownArea GatherArea(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    internal TownArea GatherArea(World world, PopulationData data, CharacterCold carrier, Vector3 at) =>
+        GatherArea(world, data, CandidateTowns(world, data, carrier, at));
+
+    /// <summary>
+    /// The search area of the towns of <paramref name="towns"/>, both registered first.
+    /// </summary>
+    TownArea GatherArea(World world, PopulationData data, (CampaignTown Town, CampaignTown Home) towns)
     {
         _usableData ??= data;
-        var (town, home) = CandidateTowns(world, data, carrier, at);
+        var (town, home) = towns;
 
         if (town.Site >= 0) RegisterSite(world, data, town.Site);
         if (home.Site >= 0) RegisterSite(world, data, home.Site);
@@ -181,7 +192,14 @@ public sealed partial class FixtureRegistry
     static (CampaignTown Town, CampaignTown Home) CandidateTowns(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         var town = AiSystem.HeldStatusTown(data, world, carrier, at);
-        if (town.IsNone) town = NearestTownOf(world, data, carrier.Faction, at);
+        return WithHome(world, carrier, town.IsNone ? NearestTownOf(world, data, carrier.Faction, at) : town);
+    }
+
+    /// <summary>
+    /// <paramref name="town"/> and the home town of <paramref name="carrier"/>'s squad when that is another one; no home without a town.
+    /// </summary>
+    static (CampaignTown Town, CampaignTown Home) WithHome(World world, CharacterCold carrier, CampaignTown town)
+    {
         if (town.IsNone) return (town, CampaignTown.None);
 
         var home = world.Squads.Find(carrier.SquadId) is { Town: >= 0 } squad ? CampaignTown.OfSite(squad.Town) : CampaignTown.None;

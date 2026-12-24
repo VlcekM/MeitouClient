@@ -1292,11 +1292,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     internal float Score(World world, AiGoal g, TaskProfile profile, float desire, Squad squad, Blackboard board, AiMind mind, CharacterId id)
     {
-        int crowd = profile.Crowd == 1 ? 0
-            : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
-                CrowdTarget(g.Task.Target, squad, board, id), id);
-        float score = desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
-
+        float score = FreshScore(g, profile, desire, squad, board, id);
         if (IsCurrent(world, g, mind, id.Slot))
         {
             score *= Settings.Continuity;
@@ -1312,6 +1308,28 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         return score;
+    }
+
+    /// <summary>
+    /// A goal's score while it is not the current one: its desire times its weight and its crowd factor. The first part of <see cref="Score"/>.
+    /// </summary>
+    static float FreshScore(AiGoal g, TaskProfile profile, float desire, Squad squad, Blackboard board, CharacterId id)
+    {
+        int crowd = profile.Crowd == 1 ? 0
+            : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
+                CrowdTarget(g.Task.Target, squad, board, id), id);
+        return desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
+    }
+
+    /// <summary>
+    /// What goal <paramref name="g"/> would score if it were taken up anew with the game's desire <paramref name="desire"/>: that desire after the
+    /// code mods' filters, times weight and crowd, and neither the current goal's raise nor its held score. 0 or less: not wanted.
+    /// </summary>
+    internal static float ScoreAnew(World world, AiGoal g, float desire, Squad squad, Blackboard board, CharacterId id)
+    {
+        var filters = world.Decisions.DesireFilters;
+        if (filters.Active) desire = filters.Pass(world, id, g.Task.Type, GoalDesireKind.Goal, desire);
+        return desire <= 0 ? 0 : FreshScore(g, TaskProfiles.Of(g.Task.Type), desire, squad, board, id);
     }
 
     /// <summary>
@@ -5842,8 +5860,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             PackageClass.Retreat => !board.Intact,
             PackageClass.Patrol or PackageClass.PatrolRunning => _system.PatrolCanStart(_world, _squad, board, package),
-            PackageClass.Bar or PackageClass.BarOutdoors => BarHere(board),
-            PackageClass.CannibalRetreat or PackageClass.CannibalsAtHome or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
+            PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome => BarHere(board),
+            PackageClass.CannibalRetreat or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
                 _system.CaptiveCanStart(_world, _squad, board, package, kind),
             PackageClass.WanderingTrader => _system.TraderCanStart(_world, _squad, board),
             PackageClass.PassingAssault => _system.AssaultCanStart(_world, _squad, board),
@@ -5856,7 +5874,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         };
 
         /// <summary>
-        /// <c>Package_HangAroundBar</c>'s start test, both kinds (<c>FUN_140291ef0</c>, <b>Verified</b>; the outdoors flag <c>+0x151</c> is not read):
+        /// <c>Package_HangAroundBar</c>'s start test, both kinds and <c>Package_CannibalsAtHome</c> (<c>FUN_140291ef0</c>, <b>Verified</b>;
+        /// the outdoors flag <c>+0x151</c> is not read):
         /// the squad's current town (<see cref="Blackboard.InTown"/>) is set and is its home town (<see cref="SquadTown.Home"/>, a nest included), or
         /// a placed town not hostile to it that has a bar. So off-town the package cannot start and is finished, and the slot walk falls to a lower
         /// slot (#1697: Bandit Raiders away from their nest patrol on slot 1). A player town that is not home: never (engine choice: their bars are
@@ -5886,10 +5905,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             PackageClass.Retreat => board.Intact,
             PackageClass.Patrol or PackageClass.PatrolRunning => PatrolFinished(_world, board),
-            PackageClass.CannibalRetreat or PackageClass.CannibalsAtHome or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
+            PackageClass.CannibalRetreat or PackageClass.PrisonerGathering or PackageClass.SlaverShipping =>
                 _system.CaptiveFinished(_world, _squad, board, package, kind),
             // FUN_140291810 (Verified): where it could not start (its test in a player town that is not public is BarHere's player-town case).
-            PackageClass.Bar or PackageClass.BarOutdoors => !BarHere(board),
+            PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome => !BarHere(board),
             PackageClass.WanderingTrader => board.TraderState == 2,
             PackageClass.PassingAssault => _system.AssaultFinished(_world, _squad, board, package),
             PackageClass.OccupyTown => _system.OccupyFinished(_world, _squad, board),

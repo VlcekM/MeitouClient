@@ -2593,6 +2593,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
+    /// Whether the character carries its own squad's leader, still one goal 142 would lift (<see cref="LeaderToRescue"/>): alive and out cold or
+    /// crawling, so not one goal 169 puts down.
+    /// </summary>
+    internal static bool CarriesLeader(World world, int slot, CharacterCold cold) =>
+        cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { } squad && squad.Leader == cold.Carrying
+        && world.Characters.TryResolveNext(cold.Carrying, out int l) && l != slot
+        && world.Characters.Cold(l) is { Medical: { Dead: false, Incapacitated: true } or { Dead: false, Crawling: true } };
+
+    /// <summary>
     /// Goal 148's body for the rescuer in <paramref name="i"/>: the finder's when the rescuer could lift, someone is down (<paramref name="down"/>,
     /// asked once per beat), goal 106 would lay that body in a bed (<see cref="Locks.BedSystem.WouldPutIn"/>; engine choice, so no body is lifted
     /// only to be put down again) and the bed search finds it a bed; else -1, with why in <paramref name="note"/>.

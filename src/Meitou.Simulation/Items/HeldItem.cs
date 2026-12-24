@@ -93,6 +93,11 @@ public sealed class HeldItem
     /// The character whose inventory window holds it (none: no one).
     /// </summary>
     public CharacterId Actor { get; init; } = CharacterId.None;
+    /// <summary>
+    /// Whether it was lifted for the open trade out of a machine <see cref="Actor"/> does not reach: it may be sold or go back, but goes to no other
+    /// window or character before the actor reaches that machine.
+    /// </summary>
+    public bool ForTrade { get; init; }
 }
 
 /// <summary>
