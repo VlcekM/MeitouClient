@@ -81,7 +81,7 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
         if (host.Scene.Objects is not { } objects) return "Level editor: no level data loaded";
 
         editor.LevelEditsFollowWorld();
-        if (editor.LevelEdits.IsEmpty && !editor.Features.Edited) return "Level editor: nothing to save";
+        if (editor.LevelEdits.IsEmpty && !editor.Features.Edited && !editor.Fog.Edited) return "Level editor: nothing to save";
 
         string name = Name, folder = Folders[name];
         try
@@ -90,11 +90,12 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
 
             var zones = SaveLevel(folder, objects.Levels);
             if (editor.Features.Edited) SaveLandscape(folder, LevelEditorFeatures.FileName, editor.Features.Whole());
+            if (editor.Fog.Edited) SaveLandscape(folder, LevelEditorFog.FileName, editor.Fog.Snapshot());
 
             var edits = editor.LevelEdits;
             Console.WriteLine($"level     saved {edits.Added.Count} placed, {edits.Cleared.Count} cleared and {edits.MovedEntries.Count} moved buildings in "
                 + $"{zones.Count} zones"
-                + $"{(editor.Features.Edited ? " and the map features" : "")} to {folder}");
+                + $"{(editor.Features.Edited ? " and the map features" : "")}{(editor.Fog.Edited ? " and the fog" : "")} to {folder}");
             return $"Saved mod {name}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

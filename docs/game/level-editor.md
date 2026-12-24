@@ -39,6 +39,14 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
   scale, and selects it; with a modifier key held the tool stays on, and a drag begun with it leaves a copy. Outside the map: "Oi, You can't place that
   there."; dragged into another zone: "Feature changed zones: A -> B". Delete deletes the selected one. The changed list is written to the game's own
   `data/newland/land/features.dat` when a zone is saved or unloaded (`FUN_14039bf90`, `FUN_14039bc10`), not into the mod.
+- **Terrain Fog** (`FogEditor`, `Fog_Editor.layout`; **Verified** by decompile and the harness): the window "Fog Volumes" lists the volumes of
+  [fogfeatures.dat](../formats/fogfeatures.md) in the file's order. Add (`FUN_14010eb90`) makes a white volume of the type box's type at the camera's
+  target, named `<type>  (x, z)`: Block, faces +X +Y +Z -X -Z 1000 away and two slanted ones (X and Z alike) 800 away, distance 1000, edge 60; Sphere,
+  radius and distance 1000; Cylinder, 1000 up, radius and distance 500, edge 300. Del removes the chosen one. Its lines (`FUN_14010d8d0`): Name,
+  Distance 0..50000, Red, Green, Blue 0..255, a sphere's and cylinder's Radius 10..10000, a cylinder's and block's Edge 0..1000. The
+  [Transform window](#moving) moves the sphere, one end of the cylinder ("Fog Cylinder B" the start, "A" the end; "Select other end") or one face of
+  the block ("Fog - Plane0".., at the mean of the face's corners; its up axis is the face's outside; "Select next face"), and the volume follows at
+  once (`FUN_14010a760`, `FUN_14010c5d0`). A chosen block's edges are drawn white, without depth (material `debuglines`).
 - Road tools: "Place road marker", "Start road", "Stop road", "Validate road network", "Project roads".
 - **Mod list and saving** (Save Mod `FUN_140777ce0`, **Observed** by disassembly over the function): asks "Are you sure you want to
   save the mod?" (with a warning that saving player-built towns into a mod can cause weird issues), writes
@@ -57,8 +65,8 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, SAVE MOD and EXIT work; the
-  other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
+- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN FOG, SAVE MOD
+  and EXIT work; the other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
   The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
@@ -78,6 +86,10 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   changed zones) and SAVE MOD writes the whole file to `<mod>/newland/land/textures/features.dat`, where the game reads a mod's; `data/` stays as it is.
   The game reads one such file, the last mod's. **Observed** (headless, Sho-Battai): a rock placed, moved 80 along X, saved, loaded and picked again;
   saved into an active mod and there after a restart.
+- **TERRAIN FOG** (`LevelFogWindow`, `LevelEditorFog`) is the original's; a new volume shows at once on both backends (`FogVolumes.SetFeatures`). The
+  whole file is kept in the game save (`meitou-level-edits/fogfeatures.dat`) and SAVE MOD writes it beside the mod's `features.dat`. **Verified**: the
+  base game's file written back is the same byte for byte. **Observed** (headless, Sho-Battai): a volume of each type added, changed, deleted, and
+  back after a save and load. The Metal side is untested.
 - **Dropping the placement choice** (the user's rule for Meitou): a right click on nothing (no queued ghost, building or item under the cursor) drops the
   chosen row: no ghost follows the cursor and the list shows no choice; queued ghosts stay. Meitou also drops it with Esc (a further Esc
   closes the window as above, then the bar) and with a click on the chosen row; any row or category click chooses again.

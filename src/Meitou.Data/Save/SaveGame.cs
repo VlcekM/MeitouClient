@@ -114,7 +114,7 @@ public sealed class SaveGame
 
     /// <summary>
     /// The level editor's other edits of the session, in the same folder, by file name (<see cref="SaveFolder.LevelEditorFiles"/>): the map features
-    /// (docs/game/level-editor.md "In the game save"). A save without them has none.
+    /// and the fog volumes (docs/game/level-editor.md "In the game save"). A save without them has none.
     /// </summary>
     public SortedDictionary<string, byte[]> LevelEditorFiles { get; } = new(StringComparer.Ordinal);
 

@@ -237,7 +237,7 @@ public sealed partial class SaveFolder
     /// <summary>
     /// The files the level editor's folder may hold beside the zones' (<see cref="SaveGame.LevelEditorFiles"/>).
     /// </summary>
-    public static readonly IReadOnlyList<string> LevelEditorFiles = ["features.dat"];
+    public static readonly IReadOnlyList<string> LevelEditorFiles = ["features.dat", "fogfeatures.dat"];
 
     /// <summary>
     /// The name of a level-editor file in the save: <c>meitou-level-edits/&lt;file&gt;</c>.

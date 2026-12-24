@@ -79,6 +79,16 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorFeatures Features => _features ??= new(host, this);
 
     /// <summary>
+    /// The level editor's Terrain Fog (made on first use).
+    /// </summary>
+    LevelEditorFog? _fog;
+
+    /// <summary>
+    /// The level editor's Terrain Fog.
+    /// </summary>
+    internal LevelEditorFog Fog => _fog ??= new(host, this);
+
+    /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
     /// (<see cref="Host.ClientSession.MayCheat"/>) may open it.
     /// </summary>
@@ -138,7 +148,7 @@ sealed class LevelEditorHost(GameHost host)
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = Mod.Save,
         Fix = host.Replica is null ? Fixes.Run : null,
-        Inspect = key => host.Replica is not null ? null : LevelEditorFeatures.IsFeature(key) ? Features.Inspect(key) : Moves.Inspect(key),
+        Inspect = InspectObject,
         Move = MoveObject,
         PlaceRecord = host.Replica is null ? (_, record, at) => Features.Place(record, at) : null,
         RecordParts = Features.Parts,
@@ -146,16 +156,29 @@ sealed class LevelEditorHost(GameHost host)
         CopyFeature = Features.Copy,
         DeleteFeature = Features.Delete,
         FeatureScale = Features.ScaleOf,
+        Fog = host.Replica is null ? Fog : null,
         Revert = key => host.Replica is null ? Moves.Revert(key) : null,
         Ground = (x, z) => host.ActiveGround(x, z),
     };
 
     /// <summary>
-    /// Stands a building or map feature elsewhere for the Transform window; its key afterwards, null when there is none.
+    /// A building, map feature or fog handle for the Transform window; null when there is none.
+    /// </summary>
+    LevelTransform? InspectObject(string key)
+    {
+        if (host.Replica is not null) return null;
+        if (LevelEditorFog.IsFog(key)) return Fog.Inspect();
+
+        return LevelEditorFeatures.IsFeature(key) ? Features.Inspect(key) : Moves.Inspect(key);
+    }
+
+    /// <summary>
+    /// Stands a building, map feature or fog handle elsewhere for the Transform window; its key afterwards, null when there is none.
     /// </summary>
     string? MoveObject(string key, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation)
     {
         if (host.Replica is not null) return null;
+        if (LevelEditorFog.IsFog(key)) return Fog.Move(position, rotation) ? key : null;
 
         return LevelEditorFeatures.IsFeature(key) ? Features.Move(key, position, rotation) : Moves.Move(key, position, rotation);
     }
@@ -170,7 +193,7 @@ sealed class LevelEditorHost(GameHost host)
     {
         if (_levelEditsWorld == host.Session.Epoch) return;
         _levelEditsWorld = host.Session.Epoch;
-        host.Player.LevelEditorPanel.Transform.Close();   // what it shows was the world's before
+        host.Player.LevelEditorPanel.WorldReplaced();
 
         // The level data (and the town lists of the shared population data) outlive the world: take the edits back out of them.
         if (host.Scene.Objects is { } objects)
@@ -195,6 +218,7 @@ sealed class LevelEditorHost(GameHost host)
             Fixes.Forget(objects);
             Features.Forget();
         }
+        Fog.Forget();
         foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
         LevelEdits.Forget();
     }
@@ -246,6 +270,7 @@ sealed class LevelEditorHost(GameHost host)
     {
         if (PendingLevelEdits is { Count: > 0 } edits) ReplayLevelEdits(edits);
         if (PendingEditorFiles?.GetValueOrDefault(LevelEditorFeatures.FileName) is { } features) Features.Replay(features);
+        if (PendingEditorFiles?.GetValueOrDefault(LevelEditorFog.FileName) is { } fog) Fog.Replay(fog);
         PendingLevelEdits = null;
         PendingEditorFiles = null;
     }
@@ -261,6 +286,7 @@ sealed class LevelEditorHost(GameHost host)
         if (_levelEditsWorld != host.Session.Epoch || host.Scene.Objects is not { } objects) return;
 
         if (Features.Edited) game.LevelEditorFiles[LevelEditorFeatures.FileName] = Features.Snapshot();
+        if (Fog.Edited) game.LevelEditorFiles[LevelEditorFog.FileName] = Fog.Snapshot();
         if (LevelEdits.IsEmpty) return;
 
         foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))

@@ -967,7 +967,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             o.Line(from.X, Mouse.Y, from.X, from.Y, 1, edge);
         }
 
-        if (LevelEditorPanel.LevelEditor) LevelEditorPanel.Transform.Draw(o, Mouse);
+        if (LevelEditorPanel.LevelEditor) LevelEditorPanel.Draw(o, Mouse);
         DrawGameUi(o, width, height, pass);
         _sleighPanel.Draw(this, o);
         Wardrobe.DrawFaithful(this, o);

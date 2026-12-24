@@ -41,7 +41,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     const string FieldSubmit = "transform-set";
 
     /// <summary>
-    /// The window's size in layout pixels (at a 1080 line screen), and its top-left corner (right of the list window while that shows).
+    /// The window's size in layout pixels (at a 1080 line screen), and its top-left corner (right of an open tool's window).
     /// </summary>
     static readonly Vector2 WindowSize = new(320, 330), WindowCorner = new(24, 120);
 
@@ -163,7 +163,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     }
 
     /// <summary>
-    /// Opens the window on a map feature (placed or clicked) by its key.
+    /// Opens the window on a map feature (placed or clicked) or a fog volume's handle by its key.
     /// </summary>
     internal void Show(string key)
     {
@@ -177,6 +177,11 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// The map feature the window shows, by key; null when it is closed or on a building.
     /// </summary>
     internal string? Feature => Shown && _key is { } key && LevelEditorFeatures.IsFeature(key) ? key : null;
+
+    /// <summary>
+    /// The window shows a fog volume's handle.
+    /// </summary>
+    internal bool ShowsFog => Shown && LevelEditorFog.IsFog(_key);
 
     /// <summary>
     /// Opens the window on a movable player-built site (resolving a wall's short piece, connector or wedge under the cursor by itself, matching the
@@ -316,7 +321,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
 
         float scale = player.UiScale;
         b.TemplateScale = scale;
-        b.WindowPosition = (panel.Records.Tool is null ? WindowCorner : WindowCorner with { X = LevelRecordWindow.WindowSize.X + WindowCorner.X }) * scale;
+        b.WindowPosition = (WindowCorner + new Vector2(panel.ToolWidth, 0)) * scale;
         b.Positions[Root] = new(0, 0, WindowSize.X * scale, WindowSize.Y * scale);
         b.Text[Root] = _caption.Length > 0 ? _caption : shown.Name;
         BindState(b, shown.State);
@@ -617,12 +622,21 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// <summary>
     /// A drag along an arrow: the ghost goes to <paramref name="position"/>.
     /// </summary>
-    void MoveTo(Vector3 position) => _preview = (position, (_preview ?? (_shown!.Position, _shown.Rotation)).Rotation);
+    void MoveTo(Vector3 position) => Preview(position, (_preview ?? (_shown!.Position, _shown.Rotation)).Rotation);
 
     /// <summary>
     /// A drag round a ring: the ghost turns to <paramref name="rotation"/>.
     /// </summary>
-    void TurnTo(Quaternion rotation) => _preview = ((_preview ?? (_shown!.Position, _shown.Rotation)).Position, rotation);
+    void TurnTo(Quaternion rotation) => Preview((_preview ?? (_shown!.Position, _shown.Rotation)).Position, rotation);
+
+    /// <summary>
+    /// Where the drag stands now: a fog volume has no ghost and follows it at once.
+    /// </summary>
+    void Preview(Vector3 position, Quaternion rotation)
+    {
+        _preview = (position, rotation);
+        if (ShowsFog) panel.Services?.Move?.Invoke(_key!, position, rotation);
+    }
 
     /// <summary>
     /// A left press: takes the gizmo's handle under the pointer, starting a drag; true when it did.
@@ -677,7 +691,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// </summary>
     internal void AppendGhost(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws)
     {
-        if (_preview is not { } to || _shown?.BuildingId is not { } record) return;
+        if (_preview is not { } to || _shown?.BuildingId is not { } record || ShowsFog) return;
 
         if (Feature is { } feature)
         {

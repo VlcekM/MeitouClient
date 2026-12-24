@@ -5,6 +5,7 @@ using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Building;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -69,6 +70,10 @@ public sealed class LevelEditorServices
     /// The scale the map feature of a key stands with.
     /// </summary>
     public Func<string, Vector3>? FeatureScale { get; init; }
+    /// <summary>
+    /// The placed fog volumes; null on a server's client.
+    /// </summary>
+    internal LevelEditorFog? Fog { get; init; }
     /// <summary>
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
@@ -154,6 +159,48 @@ sealed class LevelEditorPanel(PlayerInterface player)
     internal LevelRecordWindow Records => _records ??= new(player, this);
 
     /// <summary>
+    /// The fog window, made on first use.
+    /// </summary>
+    LevelFogWindow? _fog;
+
+    /// <summary>
+    /// The Terrain Fog tool's window.
+    /// </summary>
+    internal LevelFogWindow Fog => _fog ??= new(player, this);
+
+    /// <summary>
+    /// The width the open tool's window takes at the left of the screen, in layout pixels; 0 with none open.
+    /// </summary>
+    internal float ToolWidth => Records.Tool is not null ? LevelRecordWindow.WindowSize.X : Fog.Shown ? LevelFogWindow.WindowSize.X : 0;
+
+    /// <summary>
+    /// Closes the tools' windows: one tool's closes the others'.
+    /// </summary>
+    internal void CloseTools()
+    {
+        Records.Close();
+        Fog.Close();
+    }
+
+    /// <summary>
+    /// Another world came: what was chosen in the one before is let go of.
+    /// </summary>
+    internal void WorldReplaced()
+    {
+        Fog.Choose(null);
+        Transform.Close();
+    }
+
+    /// <summary>
+    /// The editor's marks over the picture: the chosen fog block's edges and the Transform window's gizmo.
+    /// </summary>
+    internal void Draw(DebugOverlay o, Vector2 pointer)
+    {
+        Fog.Draw(o);
+        Transform.Draw(o, pointer);
+    }
+
+    /// <summary>
     /// A drag's or a held record's ghost wants drawing.
     /// </summary>
     internal bool WantsGhost => Transform.WantsGhost || Records.Holding;
@@ -193,7 +240,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
         LevelEditor = false;
         player.FaithfulScreens.Close("leveleditor");
         Transform.Close();
-        Records.Close();
+        CloseTools();
     }
 
     /// <summary>
@@ -203,7 +250,10 @@ sealed class LevelEditorPanel(PlayerInterface player)
     {
         if (LevelEditor && (!player.FaithfulScreens.IsOpen("leveleditor") || !player.Session.MayCheat)) CloseLevelEditor();
         if (LevelBuild && !player.Build.Active) LevelBuild = false;
-        if (LevelEditor) Transform.Update();
+        if (!LevelEditor) return;
+
+        Fog.Update();
+        Transform.Update();
     }
 
     /// <summary>
@@ -391,7 +441,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
                     break;
                 }
                 if (player.Build.Active) player.Build.SetBuildMode(false);
-                Records.Close();
+                CloseTools();
                 LevelBuild = true;
                 player.Build.SetBuildMode(true);
                 if (!player.Build.Active) LevelBuild = false;
@@ -402,6 +452,10 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 break;
             case "features":
                 ToggleRecords(e.Widget, Loc.Mark("Terrain Features"), FcsRecordType.MapFeatures);
+                break;
+            case "fogfeatures":
+                if (Services?.Fog is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                else Fog.Toggle();
                 break;
             case "populate":
                 AskResetPopulation();

@@ -558,7 +558,7 @@ sealed class DebugOverlays(GameHost host)
     /// <summary>
     /// A segment in pixels, cut where it passes behind the eye; null when all of it is behind.
     /// </summary>
-    static (Vector2, Vector2)? Clip(Vector3 a, Vector3 b, Matrix4x4 viewProjection, int width, int height)
+    internal static (Vector2, Vector2)? Clip(Vector3 a, Vector3 b, Matrix4x4 viewProjection, int width, int height)
     {
         var ca = Vector4.Transform(new Vector4(a, 1), viewProjection);
         var cb = Vector4.Transform(new Vector4(b, 1), viewProjection);

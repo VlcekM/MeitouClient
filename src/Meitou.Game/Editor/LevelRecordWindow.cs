@@ -80,7 +80,7 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     internal void Toggle(string tool, string caption, FcsRecordType type)
     {
         bool same = Tool == tool;
-        Close();
+        panel.CloseTools();
         if (same || player.GameDb?.Invoke() is not { } db) return;
 
         if (panel.LevelBuild) player.Build.SetBuildMode(false);

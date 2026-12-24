@@ -104,9 +104,14 @@ internal sealed class FogVolumes
         float Alpha, bool Additive, float Fade);
 
     /// <summary>
-    /// The placed fog features' volumes, built once.
+    /// The placed fog features' volumes.
     /// </summary>
     readonly List<Volume> _statics = [];
+
+    /// <summary>
+    /// The volume of each placed feature that has one.
+    /// </summary>
+    readonly Dictionary<FogFeature, Volume> _built = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The weather effects' volumes, reused frame to frame (one per effect, remade when its kind changes).
@@ -355,7 +360,7 @@ internal sealed class FogVolumes
     /// <summary>
     /// The fog volumes the world places (<see cref="FogFeature"/>s from the install).
     /// </summary>
-    public IReadOnlyList<FogFeature> Features { get; }
+    public IReadOnlyList<FogFeature> Features { get; private set; } = [];
 
     /// <summary>
     /// The placed features' built volumes.
@@ -370,12 +375,7 @@ internal sealed class FogVolumes
     /// <summary>
     /// Builds the packed volume of each placed fog feature (none for a block whose box no ray can meet).
     /// </summary>
-    public FogVolumes(IReadOnlyList<FogFeature> features)
-    {
-        Features = features;
-        foreach (var f in features)
-            if (Build(f) is { } v) _statics.Add(v);
-    }
+    public FogVolumes(IReadOnlyList<FogFeature> features) => SetFeatures(features);
 
     /// <summary>
     /// With the frame globals published (the world's renderer).
@@ -386,6 +386,27 @@ internal sealed class FogVolumes
         g.PublishUniform("uFogVolumeEye", () => _eyeLight);
         g.PublishUniform("uFogVolumeInfo", () => _info);
         g.PublishUniformArray("uFogVolumeData", _data, () => _used);
+    }
+
+    /// <summary>
+    /// Replaces the placed features (the level editor's Terrain Fog); one that stays keeps its volume, which the cull's solved bound goes by.
+    /// </summary>
+    internal void SetFeatures(IReadOnlyList<FogFeature> features)
+    {
+        var kept = new Dictionary<FogFeature, Volume>(ReferenceEqualityComparer.Instance);
+        foreach (var f in Features)
+            if (_built.TryGetValue(f, out var v)) kept[f] = v;
+
+        Features = features;
+        _built.Clear();
+        _statics.Clear();
+        foreach (var f in features)
+        {
+            if ((kept.GetValueOrDefault(f) ?? Build(f)) is not { } volume) continue;
+
+            _built[f] = volume;
+            _statics.Add(volume);
+        }
     }
 
     /// <summary>
