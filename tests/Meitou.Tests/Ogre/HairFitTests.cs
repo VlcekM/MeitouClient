@@ -850,7 +850,8 @@ public class HairFitTests
         for (int i = 0; i < tasks.Length; i++)
             tasks[i] = Task.Factory.StartNew(() => HeadgearSdfBuilder.Build(hat, StandardHead), ct, TaskCreationOptions.None, scheduler);
 
-        var results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(15), ct);
+        // A deadlock never ends, so the limit only has to outlast slow builds on a loaded machine.
+        var results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromMinutes(3), ct);
         Assert.All(results, sdf =>
         {
             Assert.NotNull(sdf);

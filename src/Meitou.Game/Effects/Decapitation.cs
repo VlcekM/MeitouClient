@@ -150,7 +150,7 @@ sealed class Decapitation(GameHost host)
             Blood = c.BloodAmounts,
         };
         _heads.Add(head);
-        characters.Prefetch(head.Look);
+        characters.Prefetch(head.Look, withHair: false);
         Spurt(from, look, start);
         while (_heads.Count > Math.Max(host.Config.GroundItemLimit, 1)) _heads.RemoveAt(0);
     }
