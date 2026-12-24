@@ -862,11 +862,15 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   ([save](../formats/save.md)), so they come back from the seed each load (**Observed**). The fog nests' Prisoner Poles come from here (`Fog Deathyard`
   6, `ruin- fogman resident` 4, `Cannibals` 5; `Nest of Beak Things` has `Beak Thing Egg` debris). Towns with `spawn in town centre` (`Cannibal Village`,
   `Deadhive Overrun` and overrides) queue the same at their own position from `Town::setup` (`FUN_1409353c0` → `FUN_140929340`), run on load (`FUN_14092f260`).
-  - Centres (disassembly): each a random direction (X, Z uniform in [-1, 1], normalised) × uniform [0, `size radius`] from the nest, snapped to the navmesh
-    (`FUN_140927600`); one within 140 of an earlier centre is put 190 from it, along the line between them.
+  - Centres (disassembly): each a random direction (X, Z uniform in [-1, 1], normalised) × uniform [0, `size radius`] from the nest, put
+    on the navmesh (`FUN_140927600`, **Verified**): kept where any navmesh face lies over the point, the water's too (`FUN_1403a2930`), else moved to the
+    closest point in a cube of half size 60, else 600 (extent 5, water and door faces skipped: [refit snap](pathfinding.md#refit-snap)). Height: with a home the first hit
+    of a ray from 1000 over it, else the terrain's (the bed under water). One within 140 of an earlier centre is put 190 from it at that one's
+    height, along the line between them.
   - Per centre, per `debris building` entry: count from v0 (0: one on a coin flip; 1: one; more: v0 + an int in [-v0/2, v0/2]); each piece (`FUN_140930120`)
-    a random direction × uniform [v1, v2] from the centre, put 25 from a piece of the same entry within 17 (the list is cleared per entry), dropped when the
-    navmesh query (`FUN_1403a2300`, box half-size 60 round the point at the centre's height) finds nothing or a piece of the entry is within 12; ground and
+    a random direction × uniform [v1, v2] from the centre, put 25 from a piece of the same entry within 17 (the list is cleared per entry), then moved to
+    the closest navmesh point (**Verified**, `FUN_1403a3ac0`: cube of half size 60 round the point at the centre's height, extent 5, water and door faces skipped, so
+    a piece keeps to the banks, in the water only where a dry face, a terrain triangle with one corner under water, reaches over it), dropped when there is none or a piece of the entry is within 12 of the moved point; ground and
     normal from a ray down from 10000; facing a random yaw, tilted to the normal, a tilt over the BUILDING's `max slope` (degrees) slerped back to it
     (t = max slope / tilt); owned by the nest's faction (the nest's vtable +0x58, **Observed**).
   - `debris` (`spawnDebris` `FUN_140937510`, disassembly for the arguments): per entry v0 to v1 clusters (`Rand_IntInRange`: lo + a uniform step over
@@ -881,14 +885,20 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     two-storey home's debris lies on its floor-0 parts, not its upper floor (#1090). With a `physics file` (`Beak Thing Egg`): as many real items within `cluster range` of the entry's point, each persisted to
     the nest. Then the item's own `cluster` list from the last one placed (v0 to v1 clusters within v2; the egg's `Bone Fragment=15,0,0` is 15).
   - `loot spawn` (VENDOR_LIST): the list for the nest's faction (`FUN_1409592a0`), v0 to v1 items rolled as an item slot's (`FUN_1409540d0`), each at
-    a point within `size radius` snapped to the navmesh, none below height 1; persisted to the nest.
+    a point within `size radius` placed as a centre is, none below height 1; persisted to the nest.
   - The real items (physics debris, loot) are made only when the zone's `ZoneMapContent::newGameFirstTimeLoaded` (+0xa8, read through
     `getZoneMapLocation`) is set: a zone with no save file. The meshes and buildings come every load.
   - Meitou (`NestFurniture`, `PopulationCamps.cs`): all of it when a nest's zone activates, removed when it unloads (NPCs in its cages let out); a
     `spawn in town centre` town's when it is made, kept (again when its TOWN record changed), with its residents' nests round their homes
-    ([zones](../formats/zones.md#nest-debris-and-loot)). Its own rolls keyed by the camp's place; a centre snaps to the closest walkable point within 60
-    (unsnapped, a centre in a ruin's rubble lost every piece near it); the navmesh query
-    is the walkability at the centre's height within 60. The items are loose ground items, laid once per camp in this world and only in a zone the
+    ([zones](../formats/zones.md#nest-debris-and-loot)). Its own rolls keyed by the camp's place; centres, pieces and loot are put on the navmesh
+    as above (#3510: camp beds stood on a lake), a homeless nest's pieces at the navmesh's
+    height, or on the terrain where a shore's navmesh reaches out over the water, a home's centre and loot at the height of the surface nearest
+    the home's (engine choice). A nest waits until the navmesh of every zone its layout looks at is ready, those beside its own loaded for it
+    without becoming active (engine choice, `NestFurniture.NavZones`: laid with only its own zone loaded, 124 of 649 rolled nests came out different,
+    and the pieces are numbered in order, so a save's cage could name another piece). From the moment its own zone is ready it waits at most 60 game
+    seconds (engine choice, `PopulationSystem.LayoutWaitSeconds`): zones are built one at a time, those with a player's characters in them first, so
+    with squads all over the map and no cached meshes a neighbour can take many minutes. It is then laid on what is loaded, as the original does,
+    which waits for the nest's own zone only. The items are loose ground items, laid once per camp in this world and only in a zone the
     loaded save has no file of. Its pieces are fixtures: cages, locked containers and beds (a bandit camp's Camp Beds, #362). A standing nest is a town for the cage finders (the status town `+0x88` of a character in it, radius 625 x 1.1:
     [economy 11.7](economy.md#117-arrest)) and for the fogman worship finder (nest markers skipped). Not modelled: the dedupe of a town's saved pieces (Meitou makes them again, not saving them).
 - **Homeless squads** (area tick `FUN_1408f9240`, every 2 s, per island: the loaded zones joined by their four sides,

@@ -220,6 +220,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         /// residents are made at its next load whatever gates the load's own choice.
         /// </summary>
         public bool SwitchedAway;
+        /// <summary>
+        /// The tick from which a nest waits for the navmesh its layout looks at (<see cref="WaitedForLayout"/>; -1: not waiting).
+        /// </summary>
+        public long LayoutWaitFrom = -1;
+        /// <summary>
+        /// The tick of the last look at which it still waited.
+        /// </summary>
+        public long LayoutWaitSeen;
     }
 
     /// <summary>
@@ -1035,6 +1043,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _anchors.Clear();
         if (world.Player.Exists) GatherPlayers(world);
 
+        _layoutZones.Clear();
         var camera = CameraToLoad(world);
         if (_players.Count == 0 && camera is null) return;
 
@@ -1230,6 +1239,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             return;   // retried at the next look
         }
 
+        if (site.Town.SpawnInTownCentre && !LayoutZonesReady(site.Town, new Vector2(site.Position.X, site.Position.Z))
+                && !WaitedForLayout(world, state))
+            return;
+
         state.Status = SiteStatus.Loading;
         state.LoadId++;
         long loadId = state.LoadId;
@@ -1287,6 +1300,69 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (!gate(zone)) return false;
 
         return true;
+    }
+
+    /// <summary>
+    /// Zones a nest waits for whose navmesh is not ready (<see cref="LayoutZonesReady"/>), as of the last look. The host loads their navmesh; they
+    /// are not active, so nothing else is made in them.
+    /// </summary>
+    public IReadOnlyCollection<ZoneCoordinate> LayoutZones => _layoutZones;
+
+    /// <summary>
+    /// The set behind <see cref="LayoutZones"/>, filled anew at each look.
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _layoutZones = [];
+
+    /// <summary>
+    /// Whether the navmesh is ready in every zone the layout of <paramref name="nest"/> at <paramref name="at"/> looks at
+    /// (<see cref="NestFurniture.NavZones"/>). Engine choice: the original waits for the nest's own zone only. Here a nest beside a border would be
+    /// laid out differently by which of its neighbours happen to be loaded, and its pieces are numbered in order, so a save's cage could name
+    /// another piece after a load. The wait has an end (<see cref="WaitedForLayout"/>).
+    /// </summary>
+    bool LayoutZonesReady(TownData nest, Vector2 at)
+    {
+        bool ready = true;
+        foreach (var zone in NestFurniture.NavZones(nest, at)) ready &= NavmeshReady(zone);
+
+        return ready;
+    }
+
+    /// <summary>
+    /// How long (game seconds) a nest whose own zone is ready waits for its neighbours' navmesh (engine choice). Zones are built one at a time, those
+    /// with the player's characters in them first, so with squads all over the map and no cached meshes a neighbour can take many minutes; the
+    /// nest is then laid out on what is there, as the original does.
+    /// </summary>
+    const double LayoutWaitSeconds = 60;
+
+    /// <summary>
+    /// A nest not looked at for this long (game seconds) starts its wait again: its zone was left meanwhile.
+    /// </summary>
+    const double LayoutWaitGap = 10;
+
+    /// <summary>
+    /// Whether a nest whose layout zones are not ready has waited for them long enough (<see cref="LayoutWaitSeconds"/>); called at each look at
+    /// which they are not.
+    /// </summary>
+    static bool WaitedForLayout(World world, SiteState state)
+    {
+        long now = world.Tick;
+        if (state.LayoutWaitFrom < 0 || (now - state.LayoutWaitSeen) * world.TickSeconds > LayoutWaitGap) state.LayoutWaitFrom = now;
+        state.LayoutWaitSeen = now;
+        if ((now - state.LayoutWaitFrom) * world.TickSeconds < LayoutWaitSeconds) return false;
+
+        state.LayoutWaitFrom = -1;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a zone's navmesh is ready (<see cref="ZoneGate"/>); a missing one is added to <see cref="LayoutZones"/>.
+    /// </summary>
+    bool NavmeshReady(ZoneCoordinate zone)
+    {
+        if (ZoneGate is not { } gate || !zone.IsInsideGrid || gate(zone)) return true;
+
+        _layoutZones.Add(zone);
+        return false;
     }
 
     /// <summary>

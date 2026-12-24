@@ -1214,6 +1214,8 @@ public sealed partial class PopulationSystem
     void LoadWild(World world, WildSite site, SiteState state)
     {
         if (ZoneGate is { } gate && !gate(site.Zone)) return;   // retried at the next look
+        if (site.Kind == WildKind.Nest && !NestZonesReady(world, site) && !WaitedForLayout(world, state)) return;
+
         state.Status = SiteStatus.Loading;
         state.LoadId++;
         _wildLoaded.Add(site.Index);
@@ -1260,6 +1262,24 @@ public sealed partial class PopulationSystem
             _work.Add(() => _builtWild.Enqueue(BuildSector(site, loadId, seed, walk, regions, players, side, hold, worldShare, room: room,
                 customizers: sectorCustomizers, tick: sectorTick)));
         }
+    }
+
+    /// <summary>
+    /// Whether the navmesh a nest needs is ready: that under its spots up to the first it can stand at, and that its layout there looks at
+    /// (<see cref="LayoutZonesReady"/>).
+    /// </summary>
+    bool NestZonesReady(World world, WildSite site)
+    {
+        if (ZoneGate is null) return true;
+
+        var regions = RegionsOf(world);
+        foreach (var spot in site.Spots)
+        {
+            if (!NavmeshReady(WorldLayout.ZoneOf(spot.X, spot.Y))) return false;
+            if (SpotGround(spot, world.Walkability, regions) is not null) return LayoutZonesReady(site.Nest!, spot);
+        }
+
+        return true;
     }
 
     /// <summary>

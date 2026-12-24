@@ -458,6 +458,18 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         /// </summary>
         public Matrix4x4 PublishedIn;
         /// <summary>
+        /// A replica's: the ticks in a row the body has been cut off from the server's place (<see cref="CutOff"/>).
+        /// </summary>
+        public int CutOffTicks;
+        /// <summary>
+        /// A replica's: how often this body was put back at the server's place (<see cref="MaxPutBacks"/>).
+        /// </summary>
+        public int PutBacks;
+        /// <summary>
+        /// A replica's: how far above the server's place the root was started (<see cref="AtRoot"/>), less what it has come down since.
+        /// </summary>
+        public float Lift;
+        /// <summary>
         /// Whether any body is in the scene.
         /// </summary>
         public bool InScene => Bodies.Any(b => b is not null);
@@ -974,6 +986,12 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // Struck by a moving obstacle: its bodies start inside it, and pass through it a moment so that they keep their throw.
         if (blow.Strike is { Obstacle.IsNone: false } struck) (r.PassObstacle, r.PassUntil) = (_obstacles?.HandleOf(struck.Obstacle) ?? 0, tick + PassTicks);
 
+        if (r.CutOffTicks >= PutBackTicks)
+        {
+            PutBack(r);
+            blow = default;
+        }
+
         var placement = Placement(r, cold, next[i]);
         var animated = wanted != r.Mask
             ? Remask(world, r, cold, ref next[i], wanted, placement, restore, blow, advanced, env)
@@ -1168,7 +1186,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // through the floor (#327).
         bool letGo = (r.Mask & RagdollPart.CarryMode) != 0 && (wanted & RagdollPart.CarryMode) == 0;
         var animated = Animated(r, cold, letGo && r.HungIn is { } hung ? hung : placement);
-        if (cold.Remote is { StartAtRoot: true } remote && (wanted & RagdollPart.Whole) != 0 && !r.InScene) animated = AtRoot(r, animated, remote.Position);
+        if (cold.Remote is { } remote && (remote.StartAtRoot || r.PutBacks > 0) && (wanted & RagdollPart.Whole) != 0 && !r.InScene)
+            animated = AtRoot(r, animated, remote.Position, env);
         bool restored = restore is not null && Fits(r.Definition, restore, hot.Position);
         var initialPose = restored ? restore!.Pose : animated;
         bool indoors = IsIndoors(world, r.Definition.RootAt(initialPose));
@@ -1251,8 +1270,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
                     + "its ragdoll is dropped");
             }
 
-            Clear(r);
-            (r.Mask, r.Frozen, r.Unloaded, r.Carrier, r.BlendLeft) = (RagdollPart.None, false, false, 0, 0);
+            TakeOut(r);
+            r.BlendLeft = 0;
         }
     }
 
@@ -1296,7 +1315,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             ref var hot = ref table.Next[slot];
             var cold = table.Cold(slot)!;
             FrozenByObstacles(world, r, ref hot);
-            if (cold.Remote is { } remote) Tether(r, remote, cold);
+            if (cold.Remote is { } remote) Tether(r, remote, cold, env);
             if (r.Mask != RagdollPart.None && !r.Frozen)
             {
                 bool indoors = (r.Mask & RagdollPart.CarryMode) == 0 && IsIndoors(world, r.Definition.RootAt(r.Pose));
@@ -2693,26 +2712,60 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         Placement(r, cold.CarriedBy.IsNone, cold.CarryAttach, new CharacterHot { Position = remote.Position, Yaw = remote.Yaw });
 
     /// <summary>
-    /// The animated pose moved so that its root body is at <paramref name="root"/>.
+    /// The ticks (1 s) a body may be cut off from the server's place before it is put back there, and how often that is tried for one knockdown
+    /// (engine choices: a body thrown over an edge gets the time to land where the server's does, and one that falls off again is not moved for
+    /// ever).
     /// </summary>
-    static RigidTransform[] AtRoot(Ragdoll r, RigidTransform[] animated, Vector3 root)
+    const int PutBackTicks = 30, MaxPutBacks = 3;
+    /// <summary>
+    /// How much lower (units) than the server's place a root within the slack must lie before a floor between the two is looked for (engine choice:
+    /// more than the parts of a body lying on one floor differ in height).
+    /// </summary>
+    const float UnderFloor = 3;
+
+    /// <summary>
+    /// The animated pose moved so that its root body is at <paramref name="root"/>, then up until no body is under the floor the root rests on: the
+    /// animation is a standing one as a rule, whose legs reach through that floor, and a floor holds from both sides.
+    /// </summary>
+    static RigidTransform[] AtRoot(Ragdoll r, RigidTransform[] animated, Vector3 root, IRagdollEnvironment env)
     {
         var by = root - r.Definition.RootAt(animated);
+        float reach = Reach(r.Definition.Bodies[r.Definition.Root]) + RestGap;
+        float floor = Combat.SolidHits.BuildingHit(env, root, new Vector3(0, -reach, 0), out _);
+        if (floor >= 0)
+        {
+            float lowest = float.MaxValue;
+            for (int b = 0; b < animated.Length; b++) lowest = MathF.Min(lowest, animated[b].Position.Y - Thickness(r.Definition.Bodies[b]));
+
+            by.Y = MathF.Max(by.Y, root.Y - floor * reach - lowest);
+        }
+
+        r.Lift = r.Definition.RootAt(animated).Y + by.Y - root.Y;
+
         return [.. animated.Select(p => p with { Position = p.Position + by })];
     }
 
     /// <summary>
     /// Pulls a whole body's root towards the server's position (<see cref="RagdollRemote.Position"/>) once it is more than <see cref="TetherSlack"/>
-    /// from it: every body moves by <see cref="TetherPull"/> of the excess a tick, speeds kept, so the body slides to it while it falls or lies. A
-    /// carried body or limbs are the carrier's and the animation's, and never tethered.
+    /// from it: every body moves by <see cref="TetherPull"/> of the excess a tick, speeds kept, so the body slides to it while it falls or lies. The
+    /// height it was started above the place (<see cref="Ragdoll.Lift"/>) it comes down by itself: pulled, a long-legged animal went through the floor
+    /// it was lifted over. A carried body or limbs are the carrier's and the animation's, and never tethered. Counts the ticks the pull is in vain
+    /// (<see cref="Ragdoll.CutOffTicks"/>).
     /// </summary>
-    void Tether(Ragdoll r, RagdollRemote remote, CharacterCold cold)
+    void Tether(Ragdoll r, RagdollRemote remote, CharacterCold cold, IRagdollEnvironment env)
     {
         if ((r.Mask & RagdollPart.Whole) == 0 || (r.Mask & RagdollPart.CarryMode) != 0 || !cold.CarriedBy.IsNone || r.Bodies.Length == 0) return;
 
-        var error = remote.Position - r.Definition.RootAt(r.Pose);
+        var root = r.Definition.RootAt(r.Pose);
+        var error = remote.Position - root;
         float distance = error.Length();
-        if (distance <= TetherSlack || !float.IsFinite(distance)) return;
+        if (!float.IsFinite(distance)) return;
+
+        r.CutOffTicks = r.PutBacks < MaxPutBacks && CutOff(r, root, error, distance, env) ? r.CutOffTicks + 1 : 0;
+        r.Lift = Math.Clamp(-error.Y, 0, r.Lift);
+        error.Y += r.Lift;
+        distance = error.Length();
+        if (distance <= TetherSlack) return;
 
         var by = error / distance * MathF.Min((distance - TetherSlack) * TetherPull, TetherMaxStep);
         foreach (var handle in r.Bodies)
@@ -2725,9 +2778,42 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         ReadBack(r);
     }
 
+    /// <summary>
+    /// Whether a floor or a wall keeps the body at <paramref name="root"/> from the server's place, <paramref name="error"/> away: past the slack
+    /// anything solid between the two, within it only a floor over the body that the server's lies on. The tether then presses the body against it
+    /// for ever (#3604: a boss lying on an upper floor hung under it on a client).
+    /// </summary>
+    static bool CutOff(Ragdoll r, Vector3 root, Vector3 error, float distance, IRagdollEnvironment env)
+    {
+        if (distance > TetherSlack) return Combat.SolidHits.BuildingHit(env, root, error, out _) >= 0;
+
+        // A settled body was looked at while it moved.
+        if (error.Y < UnderFloor || r.Frozen && r.CutOffTicks == 0) return false;
+
+        return Combat.SolidHits.BuildingHit(env, root, new Vector3(0, error.Y, 0), out _) >= 0;
+    }
+
+    /// <summary>
+    /// Takes the bodies out of the scene, to be started again at the server's place (<see cref="AtRoot"/>) as a character's first seen down are.
+    /// </summary>
+    void PutBack(Ragdoll r)
+    {
+        TakeOut(r);
+        (r.CutOffTicks, r.PutBacks) = (0, r.PutBacks + 1);
+    }
+
     #endregion
 
     #region Removal and the hash
+
+    /// <summary>
+    /// Takes the ragdoll out of the scene with nothing simulated, so the next tick that wants one builds it anew.
+    /// </summary>
+    void TakeOut(Ragdoll r)
+    {
+        Clear(r);
+        (r.Mask, r.Frozen, r.Unloaded, r.Carrier) = (RagdollPart.None, false, false, 0);
+    }
 
     /// <summary>
     /// Removes the ragdoll's joints, servos and bodies from the scene.

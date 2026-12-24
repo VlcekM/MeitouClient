@@ -180,7 +180,7 @@ internal static class NavGeometry
     /// The 2D cross product of (<paramref name="a"/> - <paramref name="o"/>) and (<paramref name="b"/> - <paramref name="o"/>): positive when o, a, b
     /// turn counter-clockwise.
     /// </summary>
-    static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+    internal static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
     /// <summary>
     /// Barycentric coordinates of (x, z) in the triangle seen from above; false for a triangle without area on that plane.

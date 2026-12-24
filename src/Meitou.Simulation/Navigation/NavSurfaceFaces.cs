@@ -22,6 +22,31 @@ static class NavSurfaceFaces
         walk is NavAdapter adapter ? Of(adapter.Navmesh.World, centre, reach, true) : walk.SurfaceFaces(centre, reach);
 
     /// <summary>
+    /// Whether any face of the loaded navmesh, the water's and the doors' too, lies over <paramref name="at"/> (<c>FUN_1403a2930</c>, the test of
+    /// <see cref="GateFaces.TryFaceAbove"/>); false when the walkability is a stand-in without a navmesh.
+    /// </summary>
+    internal static bool LiesUnder(IWalkability walk, Vector3 at) =>
+        walk is NavAdapter adapter && GateFaces.TryFaceAbove(adapter.Navmesh.World, at, out _);
+
+    /// <summary>
+    /// Whether <paramref name="at"/>, a point on the navmesh, lies on a face of the terrain that reaches out over the water: a terrain triangle
+    /// (<see cref="NavTerrainTriangles"/>, 36 units wide) with one corner under the water is dry ground to the navmesh. False on a deck or a rock
+    /// over the water, and when the walkability is a stand-in without a navmesh.
+    /// </summary>
+    internal static bool IsShore(IWalkability walk, Vector3 at) =>
+        walk is NavAdapter adapter
+        && adapter.TerrainHeight(at.X, at.Z) < WorldWater.Height
+        && adapter.Navmesh.World.Find(WorldLayout.ZoneOf(at.X, at.Z))?.Terrain is { } ground
+        && NavTerrainTriangles.TryHeightAt(ground, at.X, at.Z, out float height)
+        && MathF.Abs(at.Y - height) <= ShoreSlack;
+
+    /// <summary>
+    /// How far (units) a navmesh face of the terrain may lie from the terrain triangle under it (engine choice: the mesh's own height steps are 0.5,
+    /// a deck a character walks under is much higher).
+    /// </summary>
+    const float ShoreSlack = 2;
+
+    /// <summary>
     /// The kept polygons of the loaded zones whose box meets the cube of half size <paramref name="reach"/> round <paramref name="centre"/>; null
     /// when the zone under the centre has no mesh loaded yet. A polygon's edge is open when no kept polygon lies behind it, it has no link and it
     /// is not on the zone's border (the next zone continues there). Door and water polygons are filtered (the original's hit filter skips them).
