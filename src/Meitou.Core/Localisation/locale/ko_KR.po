@@ -10347,8 +10347,8 @@ msgstr "동료를 기다리는 중"
 msgid "Machine volume"
 msgstr "기계 음량"
 
-msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
-msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 램프 (게임: 100%)."
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches, ovens, lamps and miners (the game: 100%)."
+msgstr "가동 중인 기계의 웅웅거림과 갈리는 소리의 음량: 드릴, 우물, 발전기, 풍력 발전기, 배터리, 가공기, 증류기, 베틀, 작업대, 오븐, 램프, 광부 (게임: 100%)."
 
 msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
 msgstr "Meitou는 Vulkan 1.3을 지원하는 그래픽 카드가 필요하지만 사용할 수 있는 카드를 찾지 못했습니다. 그래픽 카드 드라이버를 업데이트하세요. 일부 오래된 카드에서는 Meitou를 실행할 수 없습니다. log.txt에 각 그래픽 장치와 사용되지 않은 이유가 기록되어 있습니다."

@@ -239,7 +239,10 @@ each frame (`GameHost.UpdateEmitters`, key = the building's instance id). **Engi
   `WwisePlayer.SetObjectGain`, Meitou's own per-object gain, no Wwise call). In the base data those are the drills, wells, generators, batteries,
   wind generators, processors, stills, looms, benches, lamp hum and ovens (`95397-sfx.mod`, `needs power` 0 and `efficiency multiplier` 0.6;
   **Verified**, the 27 AMBIENT_SOUND records); effects, map features and foliage have both forced off, and the fires, water tanks, ceiling fan and
-  corpse flies have neither set, so they keep their level.
+  corpse flies have neither set, so they keep their level. It also scales miners' pickaxe swings (`Attack` with `Weapons` = `Work_Pick`) and
+  `Impact` events with `Impacts` = `Ore`, `Stone` or `Copper` fired from a working layer (`CharacterSounds.MachineGain` through
+  `WwisePlayer.PostWithGain`, per play so footsteps, voices and combat on the character keep their level; at 0 % they are skipped; door bashing and
+  dismantling have no work layer and are unaffected).
 - **Power switch.** The exe's `FarmBuilding::vfunc_161` (the machine panel's power button) flips `power on`, then sets the `Generator` switch to `On` / `Off` on the GUI object 110 and posts `UI_Generator`
   (**Verified**). Meitou: the building panel's power and battery toggles (`BuildingSelection.SiteAction`, `machine-power` / `machine-battery`) post it the same way before `SetMachinePower`.
 

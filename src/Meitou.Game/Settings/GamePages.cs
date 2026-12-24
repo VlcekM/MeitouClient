@@ -850,7 +850,7 @@ sealed class GamePages(SettingsMenu menu)
             "Volume of the interface sounds.",
             "Volume of the voices.",
             "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, "
-            + "benches and lamps (the game: 100%).",
+            + "benches, ovens, lamps and miners (the game: 100%).",
             "Average minutes of silence between pieces of biome music.",
             "The most sounds heard at once: the loudest play, quieter ones wait silently and come back when they are loud enough. Lower it if big "
             + "fights stutter; All mixes every sound.",
