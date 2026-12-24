@@ -25,6 +25,11 @@ public sealed class ModBodyHide
     static volatile string[] s_mods = [];
 
     /// <summary>
+    /// <see cref="Order"/>, written only after <see cref="s_mods"/> names the layer's owner, so a reader that sees the place finds the owner.
+    /// </summary>
+    int _order = -1;
+
+    /// <summary>
     /// Makes a layer for the mod <paramref name="mod"/>, used once the registry has taken it (<see cref="Take"/>).
     /// </summary>
     internal ModBodyHide(string mod) => Mod = mod;
@@ -37,7 +42,7 @@ public sealed class ModBodyHide
     /// <summary>
     /// The layer's place among all mods' layers (load order); -1 until the registry takes it, when it sets and reads nothing.
     /// </summary>
-    public int Order { get; private set; } = -1;
+    public int Order => Volatile.Read(ref _order);
 
     /// <summary>
     /// Gives the layer the next place, once; the registry calls it as it commits each mod's registrations in load order.
@@ -46,11 +51,11 @@ public sealed class ModBodyHide
     {
         lock (TakenLayers)
         {
-            if (Order >= 0) return;
+            if (_order >= 0) return;
 
-            Order = TakenLayers.Count;
             TakenLayers.Add(this);
             s_mods = [.. TakenLayers.Select(l => l.Mod)];
+            Volatile.Write(ref _order, TakenLayers.Count - 1);
         }
     }
 
