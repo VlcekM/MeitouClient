@@ -256,9 +256,20 @@ public sealed class SquadMemory
         if (Due(world.GameHours, _shortFloor, FadeAfterHours)) Fade(world, ref lost);
         if (_crowded > 0) Forget(world, ref lost);
 
-        if (lost is null) return;
+        if (lost is not null) DropTempEnemies(lost);
+    }
+
+    /// <summary>
+    /// Takes the squads of <paramref name="lost"/> that hold no TEMP_ENEMY tag any more out of <see cref="_tempEnemySquads"/>.
+    /// </summary>
+    void DropTempEnemies(List<int> lost)
+    {
+        var holding = new HashSet<int>();
+        foreach (var (key, entry) in _entries)
+            if ((entry.Short >> MemoryTag.TempEnemy & 1) != 0) holding.Add(key.Squad);
+
         foreach (int squad in lost)
-            if (!_entries.Any(kv => kv.Key.Squad == squad && (kv.Value.Short >> MemoryTag.TempEnemy & 1) != 0)) _tempEnemySquads.Remove(squad);
+            if (!holding.Contains(squad)) _tempEnemySquads.Remove(squad);
     }
 
     /// <summary>
@@ -407,9 +418,20 @@ public sealed class SquadMemory
     public SquadMemoryData? Snapshot(int squad)
     {
         if (squad < 0) return null;
+
         SquadMemoryData? data = null;
-        foreach (var ((q, who), e) in _entries)
-            if (q == squad) (data ??= new()).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
+        int left = _counts.GetValueOrDefault(squad);
+        if (left > 0)
+        {
+            foreach (var ((q, who), e) in _entries)
+            {
+                if (q != squad) continue;
+
+                (data ??= new()).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
+                if (--left == 0) break;
+            }
+        }
+
         foreach (int faction in FactionsOf(squad)) AddFaction(data ??= new(), faction, squad);
 
         return data;

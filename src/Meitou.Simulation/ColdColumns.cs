@@ -122,6 +122,10 @@ enum ColdColumn
     /// </summary>
     Carrying,
     /// <summary>
+    /// Has someone to lift, loot or knock out: <see cref="CharacterCold.CarryTarget"/> names someone, 1 or 0 (it may be left from an old task).
+    /// </summary>
+    CarryTarget,
+    /// <summary>
     /// Pending non-lying <see cref="CharacterCold.BodyEvents"/>: 1 or 0.
     /// </summary>
     BodyEvent,
@@ -344,6 +348,7 @@ sealed class ColdColumns
             || cold.Ai is { WorkPost: not null } or { WorkOperate: not null } or { CollectFrom: not null } or { FillTo: not null }
                 or { PretendAt: not null }),
         ColdColumn.Carrying => Bit(!cold.Carrying.IsNone),
+        ColdColumn.CarryTarget => Bit(!cold.CarryTarget.IsNone),
         ColdColumn.BodyEvent => Bit((cold.BodyEvents & ~Combat.BodyEvents.Lying) != 0),
         ColdColumn.CarriedLight => Bit(cold.Appearance is { Lights.Count: > 0 }),
         ColdColumn.BuildSite => Bit(cold.BuildSite is not null),

@@ -102,7 +102,8 @@ public sealed partial class CarrySystem
     /// The lootable characters (carried ones too: a looter that starts may drop its load), in slot order: what <see cref="LootTarget"/> tests,
     /// collected once a pass.
     /// </summary>
-    internal List<int> LootableBodies(World world) => [.. _lootable.Find(world, IsLootable)];
+    internal List<int> LootableBodies(World world) => 
+        [.. _lootable.Find(world, new SlotGate(PostureBits.Incapacitated, ColdColumn.Carried), IsLootable)];
 
     /// <summary>
     /// Whether the character at <paramref name="s"/> is alive in the table and lootable (<see cref="CanBeLooted"/>).

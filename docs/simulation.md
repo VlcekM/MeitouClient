@@ -164,6 +164,9 @@ takes 15 publishes (`PlotOutposts`). Sleepers are put back on their bed every fo
 looked at over the 30 ticks of a round (`LeaveSweep`). A selected character's stat lines and tooltips are made again every 10 ticks, its blood and food each publish (`World.HudOf`).
 The views that list or count over the whole world are made again every 4 to 30 ticks (`SlowView`: containers, smiths, shops, shop signs, map figures;
 `FactionViewCache`, `WorkSiteViews`, `OwnedTownViews`), and one outpost in 15 has its level counted at each publish (`OutpostViews`).
+One wild site starts loading a tick (`SpreadsWildStarts`), those started within a second share the counts of the population's squads (`SharedCountSeconds`),
+and at most one town is registered for a human faction's house a population check (`RegisterHumanHouses`). A town's rooms and lamps are worked out on the
+population's build thread (`ISightSource.Prepare`) before it is registered. The navmesh queue is ranked at most every 0.1 s (`NavBuildQueue.ServerRankSeconds`).
 A tick published again, after a command in a paused game, remakes all of these (`World.RepeatedPublish`).
 
 **Lookups that do not grow with the world** (both modes, same answers). A finder that only takes what stands in its character's town walks that town's
@@ -611,8 +614,8 @@ does not know yet; the sides meet them serially in character and slot order); th
 character's town from its own place and held town, `AiSystem.StatusTownAt`, which the parallel think asks too, written to its own record; the nests' and owned
 towns' lists it makes on first use are made before the jobs); and the flag sweeps that look at one test of every character and work the few that pass
 (`SlotFinder`: from 4,096 slots the test runs in blocks of 512 on the workers, and the caller works the slots found serially in slot order; the
-test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag is run only on the
-column's hits, "Slot sweeps" above). The same finder lists the slots a medic's finder cannot place from the grid.
+test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag, or that can
+hold only for the down or for a few flags (`SlotGate`), is run only on the columns' hits, "Slot sweeps" above). The same finder lists the slots a medic's finder cannot place from the grid.
 The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
 On a server the town, loot, warden and arrest goals' looks, the Medic goal's and the decision look's medic job finders fan out too (`TownGoals.Look`,
 `LootGoals.Look`, `KidnapGoals.Look`, `WardenGoals.Look`, `ArrestGoals.Look`, `MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).

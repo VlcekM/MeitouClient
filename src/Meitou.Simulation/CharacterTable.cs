@@ -1710,9 +1710,22 @@ public sealed class CharacterCold
 
     /// <summary>
     /// Whom the <see cref="CharacterTask.PickUp"/>, <see cref="CharacterTask.Loot"/> or <see cref="CharacterTask.StealthKo"/> task is for; meaningful
-    /// only while one of those tasks is set.
+    /// only while one of those tasks is set. Whether it is set is a table column (<see cref="ColdColumn.CarryTarget"/>).
     /// </summary>
-    public CharacterId CarryTarget { get; set; } = CharacterId.None;
+    public CharacterId CarryTarget
+    {
+        get => _carryTarget;
+        set
+        {
+            _carryTarget = value;
+            Mark(ColdColumn.CarryTarget);
+        }
+    }
+
+    /// <summary>
+    /// The backing store of <see cref="CarryTarget"/>.
+    /// </summary>
+    CharacterId _carryTarget = CharacterId.None;
 
     /// <summary>
     /// Seconds into the <c>shoulder lift left</c> clip of a pick-up or put-down, or the <c>knockout</c> swing of a stealth KO, in progress (-1: not

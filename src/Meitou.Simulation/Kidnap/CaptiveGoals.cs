@@ -542,7 +542,8 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// <summary>
     /// The slots a meal search tests, null (every slot) outside a look.
     /// </summary>
-    IReadOnlyList<int>? Bodies(World world) => _looking ? _bodies ??= _bodyFinder.Find(world, CaptiveSystem.LooseBody) : null;
+    IReadOnlyList<int>? Bodies(World world) =>
+        _looking ? _bodies ??= _bodyFinder.Find(world, new SlotGate(PostureBits.Incapacitated), CaptiveSystem.LooseBody) : null;
 
     /// <summary>
     /// The slots a dog's chase finder tests, null (every slot) outside a look.
