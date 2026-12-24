@@ -15,6 +15,8 @@ const core = [creator, 'Bazouz660', 'Demitrix2k', 'teppuM'];
 const excluded = new Set(['claude']);
 // What a contributor outside the core team is known for, shown under their name.
 const roles = { spacecowboyserver: 'macOS port' };
+const featured = 'deseven';
+const last = 'spacecowboyserver';
 // People credited for work that came in without commits of their own (a mod built into the game), drawn after the committers with what it was;
 // they need no GitHub account: without one their initial stands in for the picture.
 const credited = [{ login: 'ErasmianFolly', credit: 'Camera offset, item rotation' }];
@@ -126,22 +128,23 @@ for (const [i, u] of team.entries()) {
 }
 y += coreH + 16;
 
-// Everyone else in balanced rows of as many as fit, their areas under the name; those with a role first, larger, in amber.
+// Everyone else in balanced rows of as many as fit, their areas under the name; the featured contributor first in amber, the macOS port credit last.
 if (others.length) {
-  const role = u => roles[key(u)];
-  others.sort((a, b) => !!role(b) - !!role(a));
+  const highlighted = u => key(u) === featured;
+  const position = u => Number(key(u) === last) - Number(highlighted(u));
+  others.sort((a, b) => position(a) - position(b));
   // Rows differ by one at most, the longer ones first (ten in fours: 4, 3, 3).
   const cell = 270, rows = Math.ceil(others.length / Math.floor((W - 2 * P) / cell)), r = 46, rr = 52;
   for (let k = 0, i = 0; k < rows; k++) {
     const n = Math.floor(others.length / rows) + (k < others.length % rows ? 1 : 0), row = others.slice(i, i += n), x0 = (W - row.length * cell) / 2;
-    const R = row.some(role) ? rr : r;
+    const R = row.some(highlighted) ? rr : r;
     let lines = 0;
     for (const [j, u] of row.entries()) {
       const cx = x0 + j * cell + cell / 2, name = u.login.length > 18 ? `${u.login.slice(0, 17)}…` : u.login;
-      await face(u, cx, y + R + 8, role(u) ? rr : r, role(u) ? amber : muted);
-      body += text(cx, y + 2 * R + 44, 24, muted, name, role(u) ? 700 : 600);
+      await face(u, cx, y + R + 8, highlighted(u) ? rr : r, highlighted(u) ? amber : muted);
+      body += text(cx, y + 2 * R + 44, 24, muted, name, highlighted(u) ? 700 : 600);
       if (areas(u)) {
-        const t = wrapped(cx, y + 2 * R + 72, 19, role(u) ? amber : muted, areas(u), role(u) ? 600 : 400, cell - 20);
+        const t = wrapped(cx, y + 2 * R + 72, 19, highlighted(u) ? amber : muted, areas(u), highlighted(u) ? 600 : 400, cell - 20);
         body += t.svg;
         lines = Math.max(lines, t.lines);
       }
