@@ -810,7 +810,7 @@ public sealed partial class MainWindow
     void AddLook(DockPanel main, StackPanel panel, SettingsLooks l, bool unlocked)
     {
         var all = AllLooks(l);
-        var active = ActiveLook(l);
+        var active = SavedLook(l, all, IsFaithful(l));
         int changes = l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Changed(s));
         string folder = Path.Combine(LauncherConfig.DataDirectory, l.Folder);
 
