@@ -12251,3 +12251,21 @@ msgstr "Verlassen des globalen Chats erlauben"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "Erlaubt Spielern, den globalen Chat auszublenden; Server-Ankündigungen erreichen weiterhin alle."
+
+msgid "Reset population"
+msgstr "Bevölkerung zurücksetzen"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "Das löscht alle Personen der Welt, auch deine eigenen Trupps. Die Städte bleiben leer. Speichere vorher, wenn du weiterspielen willst.\n\nAlle löschen?"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "Es gab nichts zu reparieren. Juhu!"
+
+msgid "Snapped {1} buildings."
+msgstr "{1} Gebäude eingerastet."
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "{1} doppelte Gebäude gelöscht."
+
+msgid "Fixed {1} building states."
+msgstr "{1} Gebäudezustände repariert."

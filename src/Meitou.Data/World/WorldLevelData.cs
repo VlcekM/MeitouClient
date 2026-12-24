@@ -209,6 +209,16 @@ public sealed class WorldLevelData
     }
 
     /// <summary>
+    /// The building a level building is taken to stand in or on, and the floor (the level editor repaired its state); null for none.
+    /// </summary>
+    public void StandIn(string key, (string Key, int Floor)? house)
+    {
+        if (house is { } on) _mounts[key] = on;
+        else _mounts.Remove(key);
+        EditRevision++;
+    }
+
+    /// <summary>
     /// A mod's own world layer, under its folder (docs/formats/zones.md "Mods").
     /// </summary>
     public const string ModDirectory = "leveldata";

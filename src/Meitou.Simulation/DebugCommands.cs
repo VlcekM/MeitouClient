@@ -142,6 +142,12 @@ public sealed record DebugFreeBuild(bool On) : DebugCommand;
 public sealed record DebugDiscoverTowns : DebugCommand;
 
 /// <summary>
+/// The level editor's Reset Population (docs/game/level-editor.md "Reset Population"): everybody in the world is gone, the player's squads too
+/// (<see cref="PopulationSystem"/> applies it in the tick's slow phase).
+/// </summary>
+public sealed record DebugResetPopulation : DebugCommand;
+
+/// <summary>
 /// Forces the world's weather to the WEATHER record <see cref="WeatherId"/> everywhere, or returns to each region's schedule when null.
 /// </summary>
 public sealed record DebugSetWeather(string? WeatherId) : DebugCommand;

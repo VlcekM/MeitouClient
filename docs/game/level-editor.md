@@ -18,9 +18,21 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 - **Commands box** (exe strings next to `PlayerBuildMode`, shown in this order in the screenshot): "Place Building: Left-Click",
   "Clear Building: Right-Click", "Rotate: {1} or {2} keys" (< > or.), "Change Height: + and -", "Change Slope: [ and ]",
   "Undo: Backspace", "Cancel All: Esc", "Press [Confirm] when finished".
-- **Fix stuff** reports "Fixed N duplicated buildings", "Snapped N buildings", "Nothing needed fixing. Yay!",
-  "Updated interior usage nodes" (**Observed**, exe strings; flow not traced). Road tools: "Place road marker",
-  "Start road", "Stop road", "Validate road network", "Project roads".
+- **Fix stuff** (`FUN_140772c60`, **Verified** by decompile) works on the loaded zones, in this order:
+  1. Snapping (`FUN_14076e8a0`): buildings of `function` 15 (light) onto the nearest node of `node type` 5, of function 12 (turret) onto one of
+     type 3 (its orientation a quarter turn back round Y), when it is within 10 across the ground and 80 in height.
+  2. Duplicates (`FUN_140772150`): of two buildings of one record in one zone, less than 0.1 apart across the ground and 1 in height, the later one
+     goes, or the one inside a building when the other is not.
+  3. States (`FUN_1407727b0`, `FUN_140771da0`): a building with a `mounted` handle gets the outside flag; interior furniture that names no building
+     gets the one it stands in (`FUN_1409b2ba0`); one inside a building gets the floor under it, and the outside flag when nothing is over it.
+
+  It then says "Snapped N buildings.", "Deleted N duplicated buildings." and "Fixed N building states.", or "Nothing needed fixing. Yay!".
+  **Observed** (harness, Sho-Battai): "Snapped 3 buildings." and "Fixed 19 building states.", on a second press nothing. The lights and turrets of
+  the zone files there stand on their nodes within float rounding, and none of their states needs a repair (**Verified**, zone 43.11).
+- **Reset Population** (`FUN_14076c370`, `FUN_1409fdb00`) asks nothing. **Observed** (harness, saves before and after): every squad of every faction
+  is gone, the player's too (538 platoons to 2, then 14 wild ones); the money stays; the towns keep `started` and their pools, and nobody comes back to
+  them, also after the camera has been away.
+- Road tools: "Place road marker", "Start road", "Stop road", "Validate road network", "Project roads".
 - **Mod list and saving** (Save Mod `FUN_140777ce0`, **Observed** by disassembly over the function): asks "Are you sure you want to
   save the mod?" (with a warning that saving player-built towns into a mod can cause weird issues), writes
   `fogfeatures.dat`, `leveldata.level` and `zone.<x>.<y>.zone` files (with the zone's `0-buildinglist`; "Moved building...
@@ -38,12 +50,19 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. BUILDINGS, SAVE MOD and EXIT work; the other tools say
+- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, SAVE MOD and EXIT work; the other tools say
   "not in Meitou yet". The mod box shows the one mod Meitou saves into. Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
   ghosts, CONFIRM places them as level buildings (complete, no construction). Right click drops a queued ghost under the
   cursor, else clears the building the ray meets first: one placed in this session is removed, a level-data one is cleared.
+- **FIX STUFF** (`LevelEditorFixes`, rules in `LevelFixes`) follows the original's three steps, on the zone files' buildings; a light or turret within
+  0.05 of its node counts as on it. A repair is an edit: the game save and SAVE MOD hold it as a state record of the repaired fields (`FixedState`),
+  the furniture's new house with its height counted from it. **Observed** (`--no-gpu`, Sho-Battai, a generator placed in a house and an outhouse placed
+  twice): one duplicate deleted and one state fixed, nothing on a second press nor after a save and load.
+- **RESET POPULATION** (`DebugResetPopulation`, `PopulationSystem.ResetPopulation`) asks first (Meitou's choice), then does what the original does; in a
+  paused game once it runs again. On a server it takes the debug access, like the other debug commands. **Observed** (`--no-gpu`, Sho-Battai): 290
+  characters to 66, all of wild squads; the town stays empty after a save and load.
 - **Dropping the placement choice** (the user's rule for Meitou): a right click on nothing (no queued ghost, building or item under the cursor) drops the
   chosen row: no ghost follows the cursor and the list shows no choice; queued ghosts stay. Meitou also drops it with Esc (a further Esc
   closes the window as above, then the bar) and with a click on the chosen row; any row or category click chooses again.

@@ -4,6 +4,8 @@ using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Building;
 using Meitou.Game.Ui;
+using Meitou.Localisation;
+using Meitou.Simulation;
 
 namespace Meitou.Game.Editor;
 
@@ -36,6 +38,10 @@ public sealed class LevelEditorServices
     /// Writes the edits into the editor's mod; returns the message to show.
     /// </summary>
     public required Func<string> Save { get; init; }
+    /// <summary>
+    /// "Fix stuff": repairs the loaded zones' buildings and returns the message to show; null on a server's client.
+    /// </summary>
+    public Func<string>? Fix { get; init; }
     /// <summary>
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
@@ -244,6 +250,13 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 player.Build.SetBuildMode(true);
                 if (!player.Build.Active) LevelBuild = false;
                 break;
+            case "snaps":
+                if (Services?.Fix is { } fix) player.PlainMessageBox(Loc.Mark("Level editor"), fix());
+                else player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                break;
+            case "populate":
+                AskResetPopulation();
+                break;
             case "save":
                 if (Services is { } host) player.Notice(host.Save());
                 break;
@@ -257,6 +270,17 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 break;
         }
     }
+
+    /// <summary>
+    /// RESET POPULATION asks first (engine choice: the original clears the world at once), as nobody comes back from it.
+    /// </summary>
+    void AskResetPopulation() =>
+        player.Confirm(
+            Loc.Mark("Reset population"),
+            Loc.Mark("This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\n"
+                + "Delete everybody?"),
+            () => player.Session.Enqueue(new DebugResetPopulation { Tick = player.Session.CommandTick }),
+            large: true);
 
     /// <summary>
     /// The COMMANDS box in the editor: the original's lines (exe strings; the screenshot shows them in this order) with Meitou's keys.

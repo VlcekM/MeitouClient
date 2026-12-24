@@ -234,7 +234,7 @@ public sealed class TownBuildingBuilder
     /// <summary>
     /// Whether a state's handle <paramref name="name"/> names a building (known or not): type BUILDING, with a slot.
     /// </summary>
-    static bool NamesBuilding(GameRecord? state, string name) =>
+    public static bool NamesBuilding(GameRecord? state, string name) =>
         state is not null && state.GetInt(name + "TYPE") == (int)FcsRecordType.Building && state.Ints.ContainsKey(name + "I");
 
     /// <summary>

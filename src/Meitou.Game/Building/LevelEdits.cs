@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Saving;
 
@@ -37,6 +38,11 @@ public sealed class LevelEdits
     /// </summary>
     readonly Dictionary<string, (BuildingPlacement Before, BuildingPlacement Now)> _moved = new(StringComparer.Ordinal);
     /// <summary>
+    /// The level buildings whose state "Fix stuff" repaired, by placement key: the floor they stand on and whether they are outside
+    /// (docs/game/level-editor.md "Fix stuff").
+    /// </summary>
+    readonly Dictionary<string, FixedState> _states = new(StringComparer.Ordinal);
+    /// <summary>
     /// Per zone, the number the next placed building's instance id takes (above the zone's highest <c>nextId</c>).
     /// </summary>
     readonly Dictionary<ZoneCoordinate, int> _nextId = [];
@@ -72,7 +78,11 @@ public sealed class LevelEdits
     /// <summary>
     /// Whether nothing was placed, cleared or moved.
     /// </summary>
-    public bool IsEmpty => _added.Count == 0 && _cleared.Count == 0 && _moved.Count == 0;
+    public bool IsEmpty => _added.Count == 0 && _cleared.Count == 0 && _moved.Count == 0 && _states.Count == 0;
+    /// <summary>
+    /// The repaired states.
+    /// </summary>
+    public IReadOnlyCollection<FixedState> FixedStates => _states.Values;
 
     /// <summary>
     /// A new building at <paramref name="position"/> (absolute height): its instance id is <c>&lt;n&gt;-zone&lt;x&gt;.&lt;z&gt;-INGAME</c>, n
@@ -138,10 +148,60 @@ public sealed class LevelEdits
     public BuildingPlacement? Unmove(string key) => _moved.Remove(key, out var moved) ? moved.Before : null;
 
     /// <summary>
+    /// Notes a repaired state (a building repaired twice keeps what it had before the first, and the house the first gave it).
+    /// </summary>
+    public void FixState(FixedState state)
+    {
+        if (_states.TryGetValue(state.Key, out var earlier))
+            state = state with { Before = earlier.Before, Now = state.Now with { House = state.Now.House ?? earlier.Now.House } };
+        _states[state.Key] = state;
+    }
+
+    /// <summary>
+    /// The repair of the building of <paramref name="key"/>, null when its state was not repaired.
+    /// </summary>
+    public FixedState? RepairOf(string key) => _states.GetValueOrDefault(key);
+
+    /// <summary>
+    /// The zone file that gives a building's state <paramref name="now"/>'s floor, outside flag and house; its other fields stay (a later layer's
+    /// record merges field by field).
+    /// </summary>
+    public static FcsFile StateFile(string stateId, StateRepair now)
+    {
+        var data = new FcsFile { FileType = FcsFileType.V15 };
+        data.Records.Add(StatePatch(stateId, now));
+        return data;
+    }
+
+    /// <summary>
+    /// The state record of <see cref="StateFile"/>.
+    /// </summary>
+    static FcsRecord StatePatch(string stateId, StateRepair now)
+    {
+        var state = new FcsRecord { Type = (int)FcsRecordType.GamestateBuilding, Name = "0", StringId = stateId };
+        Patch(state, now);
+        return state;
+    }
+
+    /// <summary>
+    /// Puts a repair's fields into a state record: its house too when the repair gave (or takes back) one.
+    /// </summary>
+    static void Patch(FcsRecord state, StateRepair now)
+    {
+        state.Ints["floornum"] = now.Floor;
+        state.Ints["flags"] = now.Flags;
+        if (now.House is not { } house) return;
+
+        state.Bools["is inside building"] = !house.IsNull;
+        house.Write(state, "isInsideBuilding");
+    }
+
+    /// <summary>
     /// Drops every edit (a new world or level data).
     /// </summary>
     public void Forget()
     {
+        _states.Clear();
         _added.Clear();
         _cleared.Clear();
         _moved.Clear();
@@ -255,7 +315,7 @@ public sealed class LevelEdits
     /// The zones with an edit, by row, then column.
     /// </summary>
     List<ZoneCoordinate> EditedZones() =>
-        [.. _added.Values.Concat(_cleared.Values).Concat(Moved).Select(p => p.Zone).Distinct().OrderBy(z => z.Y).ThenBy(z => z.X)];
+        [.. _added.Values.Concat(_cleared.Values).Concat(Moved).Select(p => p.Zone).Concat(_states.Values.Select(s => s.Zone)).Distinct().OrderBy(z => z.Y).ThenBy(z => z.X)];
 
     /// <summary>
     /// A zone's file: <paramref name="data"/> with the zone's cleared entries and placed buildings (with their states) put in, the building list
@@ -288,6 +348,8 @@ public sealed class LevelEdits
             data.Records.RemoveAll(r => r.StringId == p.StateId);
             data.Records.Insert(data.Records.IndexOf(list), State(p, recordName(p.BuildingId), db));
         }
+        foreach (var fixedState in _states.Values.Where(s => s.Zone == zone)) PutState(data, fixedState);
+
         // The building list stays the last record, as in the game's files.
         data.Records.Remove(list);
         data.Records.Add(list);
@@ -303,6 +365,52 @@ public sealed class LevelEdits
         w.Flush();
         return stream.ToArray();
     }
+
+    /// <summary>
+    /// Puts a repaired state into a zone's file: into the record the file has of it (a building placed here, an earlier save), else as a record of
+    /// its two fields.
+    /// </summary>
+    static void PutState(FcsFile data, FixedState state)
+    {
+        if (data.Records.FirstOrDefault(r => r.StringId == state.StateId) is { } known)
+        {
+            Patch(known, state.Now);
+            return;
+        }
+
+        data.Records.Insert(0, StatePatch(state.StateId, state.Now));
+    }
+
+    /// <summary>
+    /// Whether a zone file's state record is a placed building's whole state, not a repair of two fields.
+    /// </summary>
+    static bool IsWhole(FcsRecord state) => state.Bools.TryGetValue("is complete", out _);
+
+    /// <summary>
+    /// The states a zone file of a game save repairs: its state records that are no whole building's (<see cref="StatePatch"/> writes no
+    /// <c>is complete</c>), and a placed building's that names a house, by state id.
+    /// </summary>
+    public static List<(string StateId, StateRepair Repair)> ReadFixedStates(byte[] bytes)
+    {
+        try
+        {
+            return
+            [
+                .. LevelFile.Read(bytes).Data.Records
+                    .Where(r => r.Type == (int)FcsRecordType.GamestateBuilding && (!IsWhole(r) || HouseOf(r) is not null))
+                    .Select(r => (r.StringId, new StateRepair(r.Ints.GetValueOrDefault("floornum"), r.Ints.GetValueOrDefault("flags"), HouseOf(r)))),
+            ];
+        }
+        catch (Exception e) when (e is FcsFormatException or EndOfStreamException or InvalidDataException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// The house a state record names (<c>isInsideBuilding</c>), null when it names none.
+    /// </summary>
+    static Hand? HouseOf(FcsRecord state) => Hand.Read(state, "isInsideBuilding") is { IsNull: false } house ? house : null;
 
     /// <summary>
     /// Puts the instance into the building list, replacing one of the same id.
@@ -352,7 +460,7 @@ public sealed class LevelEdits
                     continue;
                 }
                 string? stateId = i.States.FirstOrDefault();
-                if (stateId is null || !states.ContainsKey(stateId))
+                if (stateId is null || !states.TryGetValue(stateId, out var whole) || !IsWhole(whole))
                 {
                     moved.Add(new BuildingPlacement(zone, i.Id, i.Target, i.Position, i.Rotation, stateId, null));
                     continue;
@@ -410,3 +518,14 @@ public sealed class LevelEdits
         return state;
     }
 }
+
+/// <summary>
+/// What "Fix stuff" sets in a building's state: the floor it stands on, its <c>flags</c> and, for furniture that named no building, the handle of the
+/// one it stands in (null: left as it is; the null handle: none again).
+/// </summary>
+public readonly record struct StateRepair(int Floor, int Flags, Hand? House = null);
+
+/// <summary>
+/// A level building's state repaired by "Fix stuff": what it had before and has now.
+/// </summary>
+public sealed record FixedState(string Key, ZoneCoordinate Zone, string StateId, StateRepair Before, StateRepair Now);

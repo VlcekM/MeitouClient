@@ -156,6 +156,19 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     }
 
     /// <summary>
+    /// Counts the height of the building of <paramref name="key"/> from the house it stands in, <paramref name="above"/> over
+    /// <paramref name="houseY"/>, no longer from the ground ("Fix stuff" gave furniture its house).
+    /// </summary>
+    internal void StandInHouse(string key, float houseY, float above)
+    {
+        if (host.Scene.Objects is not { } objects || Find(objects, key) is not { } before) return;
+
+        var now = before with { Position = before.Position with { Y = above }, WorldY = houseY + above };
+        if (editor.LevelEdits.IsAdded(key)) MoveAdded(objects, before, now);
+        else MoveLevel(objects, before, now);
+    }
+
+    /// <summary>
     /// Whether every component of <paramref name="v"/> is finite (a gizmo drag off the terrain gives none).
     /// </summary>
     static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
@@ -184,6 +197,8 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
         editor.LevelEdits.Move(before, now);
         string name = host.Scene.Database?.Find(now.BuildingId)?.Name ?? now.BuildingId;
         objects.Levels.ApplyEdit(now.Zone, LevelEdits.PlacedFile(now, name, host.Scene.Database), LevelEdits.ModName);
+        if (editor.LevelEdits.RepairOf(now.Key) is { } repair)
+            objects.Levels.ApplyEdit(now.Zone, LevelEdits.StateFile(repair.StateId, repair.Now), LevelEdits.ModName);
         host.ObjectSpace?.AddRuntime(now);
         if (host.Nav is { } nav && nav.Runtime.All().Any(p => p.Key == now.Key)) nav.AddRuntimeBuilding(now);
         else NavChanged(before, now);

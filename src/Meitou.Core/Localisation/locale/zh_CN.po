@@ -13057,3 +13057,21 @@ msgstr "允许退出全局聊天"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "允许玩家退出全局聊天；服务器公告仍会发送给所有人。"
+
+msgid "Reset population"
+msgstr "重置人口"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "这会删除世界上的所有人，包括你自己的小队。城镇将一直空着。如果还想继续玩，请先存档。\n\n删除所有人？"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "没有需要修复的地方。太好了！"
+
+msgid "Snapped {1} buildings."
+msgstr "已对齐 {1} 个建筑。"
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "已删除 {1} 个重复建筑。"
+
+msgid "Fixed {1} building states."
+msgstr "已修复 {1} 个建筑状态。"

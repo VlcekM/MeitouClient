@@ -45,6 +45,16 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorMoves Moves => _moves ??= new(host, this);
 
     /// <summary>
+    /// The level editor's "Fix stuff" (made on first use).
+    /// </summary>
+    LevelEditorFixes? _fixes;
+
+    /// <summary>
+    /// The level editor's "Fix stuff".
+    /// </summary>
+    internal LevelEditorFixes Fixes => _fixes ??= new(host, this);
+
+    /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
     /// (<see cref="Host.ClientSession.MayCheat"/>) may open it.
     /// </summary>
@@ -100,6 +110,7 @@ sealed class LevelEditorHost(GameHost host)
         ClearPlayerBuilding = LevelClearPlayerBuilding,
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = LevelSave,
+        Fix = host.Replica is null ? Fixes.Run : null,
         Inspect = key => host.Replica is null ? Moves.Inspect(key) : null,
         Move = (key, position, rotation) => host.Replica is null ? Moves.Move(key, position, rotation) : null,
         Revert = key => host.Replica is null ? Moves.Revert(key) : null,
@@ -136,6 +147,7 @@ sealed class LevelEditorHost(GameHost host)
                 TownPlaced(townBuilder, cleared);
             }
             Moves.Forget(objects, townBuilder);
+            Fixes.Forget(objects);
         }
         foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
         LevelEdits.Forget();
@@ -176,6 +188,7 @@ sealed class LevelEditorHost(GameHost host)
                 if (LevelClear(key)) cleared++;
             foreach (var move in moves)
                 if (Moves.Replay(move)) moved++;
+            Fixes.Replay(objects, zone, bytes);
         }
         Console.WriteLine($"level     replayed {placed} placed, {cleared} cleared and {moved} moved buildings from the save");
     }

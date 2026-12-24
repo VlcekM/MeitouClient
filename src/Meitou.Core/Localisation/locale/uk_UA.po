@@ -12244,3 +12244,21 @@ msgstr "Гравець {1} запрошує вас до каналу [{2}]. Вв
 
 msgid "{1} is already in channel [{2}]."
 msgstr "Гравець {1} уже перебуває в каналі [{2}]."
+
+msgid "Reset population"
+msgstr "Скинути населення"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "Це видалить усіх у світі, зокрема й ваші загони. Міста залишаться порожніми. Спершу збережіться, якщо хочете грати далі.\n\nВидалити всіх?"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "Виправляти нічого. Ура!"
+
+msgid "Snapped {1} buildings."
+msgstr "Прив’язано будівель: {1}."
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "Видалено повторних будівель: {1}."
+
+msgid "Fixed {1} building states."
+msgstr "Виправлено станів будівель: {1}."

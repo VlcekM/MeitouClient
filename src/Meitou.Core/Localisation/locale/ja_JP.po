@@ -12247,3 +12247,21 @@ msgstr "全体チャットからの退出を許可"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "プレイヤーが全体チャットを非表示にできるようにします。サーバーのお知らせは全員に届きます。"
+
+msgid "Reset population"
+msgstr "住民をリセット"
+
+msgid "This deletes everybody in the world, your own squads too. Towns stay empty. Save first if you want to play on.\n\nDelete everybody?"
+msgstr "自分の部隊も含め、世界中の全員を削除します。町は無人のままになります。続けて遊ぶ場合は先にセーブしてください。\n\n全員を削除しますか？"
+
+msgid "Nothing needed fixing. Yay!"
+msgstr "直すところはありませんでした。やった！"
+
+msgid "Snapped {1} buildings."
+msgstr "{1}件の建物を取り付け位置に合わせました。"
+
+msgid "Deleted {1} duplicated buildings."
+msgstr "重複した建物を{1}件削除しました。"
+
+msgid "Fixed {1} building states."
+msgstr "建物の状態を{1}件修正しました。"

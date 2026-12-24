@@ -372,4 +372,103 @@ public sealed partial class PopulationSystem
         squad.DebugAggro = spawn.Aggro;
         squad.DebugPatrol = true;
     }
+
+    #region Reset Population
+
+    /// <summary>
+    /// A <see cref="DebugResetPopulation"/> came in with this tick's commands: characters can only be removed in the slow phase.
+    /// </summary>
+    bool _resetAsked;
+
+    /// <summary>
+    /// The level editor's Reset Population as the original does it (docs/game/level-editor.md "Reset Population"): every squad of every faction is
+    /// gone, those out of the world and the player's among them. The towns keep their pools and <c>started</c> flags, so a town made once stays
+    /// empty; the wild sites are laid out afresh, so the wild fills again.
+    /// </summary>
+    void ResetPopulation(World world)
+    {
+        foreach (var platoon in world.Platoons.All.ToList()) RemovePlatoonForGood(world, platoon);
+        foreach (var squad in world.Squads.All.ToList()) RemoveSquadForGood(world, squad);
+        RemoveEverybody(world);
+
+        ForgetSavedPlatoons(world);
+        ForgetTownSquads();
+        ForgetWildSquads();
+        foreach (var seat in world.Players.Seats)
+        {
+            seat.Selection.Clear();
+            seat.Squad = -1;
+        }
+    }
+
+    /// <summary>
+    /// A platoon gone with its characters, wherever they are kept; its uniques are free again.
+    /// </summary>
+    void RemovePlatoonForGood(World world, Platoon platoon)
+    {
+        ReleaseUniques(world, platoon);
+        world.Platoons.Remove(platoon.Id, PlatoonGone.Despawned);
+    }
+
+    /// <summary>
+    /// A squad in the world gone with its members.
+    /// </summary>
+    void RemoveSquadForGood(World world, Squad squad)
+    {
+        ReleaseUniques(world, squad);
+        foreach (var member in squad.Members.ToList()) RemoveMember(world, member);
+        world.Squads.Remove(squad.Id);
+        ForgetSquad(squad.Id);
+    }
+
+    /// <summary>
+    /// The characters no squad listed (bodies split off, ones without a squad).
+    /// </summary>
+    static void RemoveEverybody(World world)
+    {
+        var table = world.Characters;
+        for (int slot = 0; slot < table.Next.Length; slot++)
+        {
+            if (table.Next[slot].Alive && table.Cold(slot) is { } cold) RemoveMember(world, cold.Id);
+        }
+    }
+
+    /// <summary>
+    /// The loaded save's platoons are written no more.
+    /// </summary>
+    static void ForgetSavedPlatoons(World world)
+    {
+        foreach (var saved in world.Saved?.Platoons ?? [])
+        {
+            saved.PlatoonId = -1;
+            saved.Despawned = true;
+            foreach (var member in saved.Members) member.Gone = true;
+        }
+    }
+
+    /// <summary>
+    /// The towns' squads forgotten: a loaded town stays loaded with nobody in it, one being built is built again.
+    /// </summary>
+    void ForgetTownSquads()
+    {
+        foreach (var state in _states)
+        {
+            if (state.Status == SiteStatus.Loading) Reset(state);
+            else state.Squads.Clear();
+        }
+    }
+
+    /// <summary>
+    /// The wild sites back to unloaded, with nobody kept for them: the active ones make their squads again at the next look.
+    /// </summary>
+    void ForgetWildSquads()
+    {
+        foreach (int site in _wildLoaded) Reset(_wildStates[site]);
+        _wildLoaded.Clear();
+        _keptWild.Clear();
+        _nestSquads.Clear();
+        _nestSites.Clear();
+    }
+
+    #endregion
 }

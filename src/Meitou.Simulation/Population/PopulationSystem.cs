@@ -401,6 +401,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (c is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
+            else if (c is DebugResetPopulation) _resetAsked = true;
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
@@ -518,6 +519,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (_buildModeClosed) RecalculateLevelAtFocus(world);
         _buildModeClosed = false;
+
+        if (_resetAsked) ResetPopulation(world);
+        _resetAsked = false;
 
         MeetFactions(world);
         TopUpNest(world);
