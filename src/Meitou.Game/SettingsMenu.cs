@@ -1177,9 +1177,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Contact shadows" => sun is not (3 or 4),
             "Moving shadows" => sun is -1 or 2,
             WorldFrame.TracedGrassSwitch or "Light through grass" or WorldFrame.SunSizeSlider => sun is -1 or 3 or 4,
-            "Indoor GI" or WorldFrame.GiRelocateSwitch or WorldFrame.GiRaysSwitch
+            "Indoor GI" or WorldFrame.GiRelocateSwitch or WorldFrame.GiRaysSwitch or WorldFrame.GiCharactersSwitch
                 or WorldFrame.GiBounceIntensitySlider or WorldFrame.GiBounceSaturationSlider => gi != 0,
-            WorldFrame.GiCharactersSwitch => gi != 0 && occlusion is -1 or 2,
             WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch => gi is -1 or 2,
             WorldFrame.GtaoQualitySlider => occlusion != 0 && SwitchOn("Ambient occlusion"),
             WorldFrame.ShaftStrengthSlider or WorldFrame.ShaftAirSlider or WorldFrame.ShaftAirDawnSlider
