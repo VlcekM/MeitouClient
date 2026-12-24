@@ -186,7 +186,7 @@ just cleared, picks a new target at once. The drop comes before 0.98 arms +0x144
 combo still resolves against the zone (the swing update runs on in state 0). Base martial-arts tails after the last blow (frames): Double strike 31→40 of 57, Double punch 23→33 of 52, kicklow 22→35 of 40,
 shotei 18→36 of 45, badpunch 24→38 of 45, mega kick 32→54 of 63, jump knee 40→75 of 80; a row with marker 0 drops at once. Meitou: `CombatSystem.FinishingSwing` (before, the
 swing was cut on the killing blow's tick and the next one started at once). Before swinging, an attacker in reach asks its target
-(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending against someone else (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`), or with another incoming attack already queued (`+0x240 != 0`) while free of its own swing or fighting the asker →
+(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending against someone else (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`) or told to (state 3 with plan 1), or with another incoming attack already queued (`+0x240 != 0`) while free of its own swing or fighting the asker →
 attack with no initiative roll; otherwise an initiative roll on both attack skills (`FUN_140665370`, the skill roll above). If the asker wins,
 the target blocks. If the target wins while swinging at someone else, the asker gets state 5 (circle, re-asking next tick with no lockout); if the target is free and targets the asker, the asker is told to defend (plan 1): it stays in state 3 until a defence starts or its 0.5 s wait runs out, and only then asks again (`FUN_14060d0b0`, below); with no free slot it is refused too, and waits
 (see [Attack slots and circling](#attack-slots-and-circling)). `max simultaneous hits` caps one blow's targets ([attack zone](#attack-zone));
@@ -236,7 +236,7 @@ so a defender sees the list an attacker built last tick (the original reads it i
 **Verified** (decompile of `FUN_140666a30`, `FUN_140665650`): a target answering a request is asked by anyone, not only its own target. It
 turns to attack the asker (`FUN_140665650` sets its opponent +0x290/+0x298 to the asker) only on the path taken without a current opponent, in
 the wait after its swing (+0x144), or in a state other than attacking (0) or defending (1); while it swings at or defends against its opponent
-the asker gets the plain answer (defending: the asker may swing; attacking: the initiative roll, a lost one refuses the asker) and the target
+the asker gets the plain answer (defending, or told to: the asker may swing; attacking: the initiative roll, a lost one refuses the asker) and the target
 keeps its opponent. One whose fight task does not run (+0x130) is not turned at all. So a fighter in a crowd finishes its combo on the one it started
 it on. Meitou: `CombatSystem.TurnOnYielder` (without the +0x130 test a body lifted out of its fight swung at its carrier, #3588; before, a
 fighter mobbed by a squad switched target between the blows of a combo, 46 times in 30 s on the save of #1248, and the later blows went to
@@ -482,7 +482,7 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   last tick's state, so the loser of an approach sees it a tick later (`WonAskTick`).
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
   (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
-  tick. Once the ask passes and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
+  tick. An ask is no leave to swing: once it was answered, whatever the answer, and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
   re-deciding on a new one) and, with a free slot, re-decides (**Verified**, `CircleStateAI` `FUN_1402b3180`). It takes the slot (`addToSlotH`
   `FUN_140666310`) whatever the target is doing, so a fighter circling in waits for a slot even at a target that is not fighting (**Observed**,
   decompile). One deciding in reach is answered by `FUN_140666a30`, whose first test lets it swing with no slot at a target out of a melee
@@ -509,9 +509,13 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within the asking range,
   engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
   never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+- **Circling in** (`CombatSystem.CirclesIn`, `CombatSlot.CircleState`): a circling fighter's ask only takes it back to deciding, where it asks again on the next tick, so it
+  has to win the contest there to swing. The first answer still tells on the target (`FUN_140666a30` writes the target's plan): one that loses the contest defends
+  (`CombatSystem.AskedAndLost`), one that wins it has the turn, unless it is in the wait after its swing. **Observed** (the original's fighters read tick by tick, one fighter with
+  attack 54 against five skimmers with 20 to 36, three fights): the skimmers threw 16 to 24 swings per 1000 ticks together, the fighter 18 to 19.
 - **Target out of a melee fight** (`CombatSystem.InMeleeFight`: no fight task, or shooting): a fighter that walked in (a failed ask, out of
-  reach included, leaves it circling in, `CombatSlot.CircleState`) still needs a free slot for its first swing, as in the original. Once in reach
-  and deciding again after a swing, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
+  reach included, leaves it circling in, `CombatSlot.CircleState`) still needs a free slot to come in, as in the original. Once in reach
+  and deciding, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
   answer gives only after this test), so up to five (the engaged list) hit a worker, an idle character or a shooter together; such a swing holds
   no slot (`CombatSlot.SlotFree`). Before, every swing waited for a slot, one at a time in the Faithful setting.
 - **Ask while defending** (`CombatSystem.Open`, `ReactionEnds`): only a defence still active this tick grants a free attack, and only to another than the

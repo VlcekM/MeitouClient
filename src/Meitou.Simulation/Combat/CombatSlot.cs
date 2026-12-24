@@ -175,8 +175,8 @@ public struct CombatSlot
     public int ListEpoch, JoinedEpoch;
 
     /// <summary>
-    /// In state 5 (<c>CircleStateAI</c>): engaged, its last ask failed while nothing was coming at it; its asks then need 1.2 x the body room
-    /// (<see cref="CombatSystem.BodyRoom"/>, docs/game/combat.md "Attack slots and circling").
+    /// In state 5 (<c>CircleStateAI</c>): engaged, its last ask failed while nothing was coming at it; its asks then only take it back to deciding,
+    /// with a free slot and 1.2 x the body room (<see cref="CombatSystem.BodyRoom"/>, docs/game/combat.md "Attack slots and circling").
     /// </summary>
     public bool CircleState;
 
