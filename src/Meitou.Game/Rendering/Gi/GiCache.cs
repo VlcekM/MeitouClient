@@ -291,12 +291,18 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     }
 
     /// <summary>
-    /// The trace for the frame's options (<see cref="GiCacheShaders.Trace"/>), made on first use.
+    /// Whether the device supports the 32-wide zero-LDS subgroup trace.
+    /// </summary>
+    bool UseSubgroup32 => ctx.Device.HasWave32Subgroups;
+
+    /// <summary>
+    /// The trace for the frame's options (<see cref="GiCacheShaders.Trace(bool, bool, bool)"/>), made on first use.
     /// </summary>
     (GpuProgram Program, GpuComputePipeline Pipeline) Trace(bool relocate, bool clouds)
     {
         if (_traces.TryGetValue((relocate, clouds), out var built)) return built;
 
+        bool subgroup32 = UseSubgroup32;
         (uint, DescriptorType)[] set0 =
         [
             (0, DescriptorType.AccelerationStructureKhr), (1, DescriptorType.StorageBuffer), (2, DescriptorType.StorageBuffer),
@@ -308,7 +314,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
             (18, DescriptorType.CombinedImageSampler),
             .. clouds ? new (uint, DescriptorType)[] { (15, DescriptorType.CombinedImageSampler), (16, DescriptorType.CombinedImageSampler) } : [],
         ];
-        var program = ctx.Shaders.Compute(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds), capacity), "gi cache trace", set0, GpuSetLayout.Bindless);
+        var source = GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), capacity);
+        var program = ctx.Shaders.Compute(source, "gi cache trace", set0, subgroup32 ? 32u : 0u, GpuSetLayout.Bindless);
         return _traces[(relocate, clouds)] = (program, ctx.Pipelines.Get(new ComputePipelineDesc(program, "gi cache trace")));
     }
 

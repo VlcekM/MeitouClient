@@ -1195,7 +1195,9 @@ internal sealed unsafe class GiProbes : IDisposable
             (19, DescriptorType.StorageBuffer), (20, DescriptorType.StorageBuffer), (21, DescriptorType.StorageBuffer),
             (22, DescriptorType.StorageBuffer),
         ];
-        _surfelGather = _ctx.Shaders.Compute(CharacterLightShaders.Gather, "gi character surfels", gatherBindings, GpuSetLayout.Bindless);
+        bool subgroup32 = _ctx.Device.HasWave32Subgroups;
+        _surfelGather = _ctx.Shaders.Compute(CharacterLightShaders.GatherFor(subgroup32), "gi character surfels", gatherBindings,
+            subgroup32 ? 32u : 0u, GpuSetLayout.Bindless);
         _surfelGatherPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_surfelGather.Value, "gi character surfels"));
         _lightExpand = _ctx.Shaders.Compute(CharacterLightShaders.Expand, "gi character light spread", [(0, DescriptorType.StorageBuffer)]);
         _lightExpandPipeline = _ctx.Pipelines.Get(new ComputePipelineDesc(_lightExpand, "gi character light spread"));

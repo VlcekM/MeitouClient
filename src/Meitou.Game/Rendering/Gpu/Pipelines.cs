@@ -440,13 +440,29 @@ public static unsafe class PipelineFactory
     /// <summary>
     /// A compute pipeline of the module's <c>main</c> entry point and the layout.
     /// </summary>
-    public static Pipeline CreateCompute(VulkanDevice device, ShaderModule module, PipelineLayout layout)
+    public static Pipeline CreateCompute(VulkanDevice device, ShaderModule module, PipelineLayout layout) =>
+        CreateCompute(device, module, layout, 0);
+
+    /// <summary>
+    /// A compute pipeline of the module's <c>main</c> entry point, the layout, and an optional required full subgroup size (0: driver's choice).
+    /// </summary>
+    public static Pipeline CreateCompute(VulkanDevice device, ShaderModule module, PipelineLayout layout, uint requiredSubgroupSize)
     {
+        if (requiredSubgroupSize != 0 && (!device.HasSubgroupSizeControl || !device.HasComputeFullSubgroups))
+            throw new NotSupportedException("Compute required subgroup size needs subgroupSizeControl and computeFullSubgroups");
+
         fixed (byte* name = "main"u8)
         {
+            var subgroup = new PipelineShaderStageRequiredSubgroupSizeCreateInfo
+            {
+                SType = StructureType.PipelineShaderStageRequiredSubgroupSizeCreateInfo,
+                RequiredSubgroupSize = requiredSubgroupSize,
+            };
             var stage = new PipelineShaderStageCreateInfo
             {
                 SType = StructureType.PipelineShaderStageCreateInfo,
+                PNext = requiredSubgroupSize != 0 ? &subgroup : null,
+                Flags = requiredSubgroupSize != 0 ? PipelineShaderStageCreateFlags.RequireFullSubgroupsBit : 0,
                 Stage = ShaderStageFlags.ComputeBit,
                 Module = module,
                 PName = name,
@@ -610,7 +626,7 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
             if (_compute.TryGetValue(desc, out var p)) return new GpuComputePipeline(desc, p.Handle);
             var vp = _shaders.Backend(desc.Program);
             Console.WriteLine($"pipeline  {Named(desc.Name, vp.Name)}: compute");
-            p = PipelineFactory.CreateCompute(_device, vp.ComputeModule, vp.Layout);
+            p = PipelineFactory.CreateCompute(_device, vp.ComputeModule, vp.Layout, vp.RequiredSubgroupSize);
             _compute[desc] = p;
             return new GpuComputePipeline(desc, p.Handle);
         }

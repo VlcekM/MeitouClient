@@ -31,9 +31,9 @@ static class WorldShaderPrecompile
         CollectTerrain(world, render, native, tess);
         CollectSceneGeometry(gpu, world, native);
         CollectSkyAndClouds(world, compute, legacy);
-        if (gpu is GpuContext)
+        if (gpu is GpuContext ctx)
         {
-            CollectGiAndLighting(world, compute, legacy);
+            CollectGiAndLighting(ctx, world, compute, legacy);
             CollectPost(world, compute, legacy);
         }
 
@@ -169,7 +169,7 @@ static class WorldShaderPrecompile
     /// <summary>
     /// Appends the active Vulkan ray-query GI, traced sun, penumbra, ground-side and lamp-shadow compute and resolve shaders.
     /// </summary>
-    static void CollectGiAndLighting(WorldGpu world, List<string> compute, List<(string, string)> legacy)
+    static void CollectGiAndLighting(GpuContext gpu, WorldGpu world, List<string> compute, List<(string, string)> legacy)
     {
         string vs = PostProcessShaders.Vertex;
         bool hasGi = world.Gi is not null;
@@ -178,6 +178,7 @@ static class WorldShaderPrecompile
         bool relocate = world.Probes?.Relocate == true;
         bool clouds = world.Probes?.CloudShadows == true;
         int rays = world.Probes?.Rays ?? GiProbes.DefaultRays;
+        bool subgroup32 = gpu.Device.HasWave32Subgroups;
 
         if (world.Probes is not null)
         {
@@ -189,7 +190,7 @@ static class WorldShaderPrecompile
             compute.Add(GiShaders.Reflect);
             compute.Add(CharacterLightShaders.SurfelList);
             compute.Add(CharacterLightShaders.SurfelWeights);
-            compute.Add(CharacterLightShaders.Gather);
+            compute.Add(CharacterLightShaders.GatherFor(subgroup32));
             compute.Add(CharacterLightShaders.Expand);
             compute.Add(CharacterLightShaders.Pixels);
             compute.Add(CharacterOcclusionPass.Trace);
@@ -202,7 +203,7 @@ static class WorldShaderPrecompile
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Evict, cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Touch, cap));
             compute.Add(GiCacheShaders.Arguments);
-            compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds), cap));
+            compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Trace(relocate, clouds, subgroup32), cap));
             compute.Add(GiCacheShaders.ForCapacity(GiCacheShaders.Gather, cap));
         }
 

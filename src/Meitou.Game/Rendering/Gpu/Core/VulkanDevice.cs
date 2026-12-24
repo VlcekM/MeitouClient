@@ -715,6 +715,19 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasRayQuery { get; private set; }
     /// <summary>
+    /// Vulkan 1.3 <c>subgroupSizeControl</c> is enabled: compute pipelines may require a specific subgroup size.
+    /// </summary>
+    public bool HasSubgroupSizeControl { get; private set; }
+    /// <summary>
+    /// Vulkan 1.3 <c>computeFullSubgroups</c> is enabled: compute pipelines can require every subgroup to be filled.
+    /// </summary>
+    public bool HasComputeFullSubgroups { get; private set; }
+    /// <summary>
+    /// Compute shaders support full 32-wide subgroups with basic, arithmetic, ballot and shuffle operations on this device (AMD RDNA and NVIDIA;
+    /// excludes GCN Wave64-only, Intel SIMD8/16 and software renderers).
+    /// </summary>
+    public bool HasWave32Subgroups { get; private set; }
+    /// <summary>
     /// The device offers the ray query extensions (<see cref="HasRayQuery"/>'s three), whether or not <see cref="VulkanDeviceOptions.RayTracing"/>
     /// asked for them: what the hardware can do, for the benchmark's hardware record.
     /// </summary>
@@ -958,7 +971,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             $"drawIndirectCount={DrawIndirectCount} shaderDrawParameters={ShaderDrawParameters}");
         sb.AppendLine($"pushDescriptor={HasPushDescriptor} (max {MaxPushDescriptors}) vertexInputDynamicState={HasVertexInputDynamicState} " +
             $"swapchain={HasSwapchain} fullScreenExclusive={HasFullScreenExclusive}");
-        sb.AppendLine($"rayQuery={HasRayQuery} bufferDeviceAddress={HasBufferDeviceAddress}");
+        sb.AppendLine($"rayQuery={HasRayQuery} bufferDeviceAddress={HasBufferDeviceAddress} wave32Subgroups={HasWave32Subgroups}");
         sb.AppendLine($"memoryBudget={HasMemoryBudget} memoryPriority={HasMemoryPriority} pageableDeviceLocalMemory={HasPageableMemory}");
         sb.AppendLine($"fragmentShadingRate={HasFragmentShadingRate} (attachment texel {ShadingRateTexel}, largest square rate " +
             $"{MaxShadingRate}x{MaxShadingRate}, forced to 1x1 by depth writes {ShadingRateForcedByDepthWrite})");
@@ -1719,6 +1732,8 @@ public sealed unsafe class VulkanDevice : IDisposable
         HasDynamicRendering = v13.DynamicRendering;
         HasSynchronization2 = v13.Synchronization2;
         HasDemoteToHelperInvocation = v13.ShaderDemoteToHelperInvocation;
+        HasSubgroupSizeControl = v13.SubgroupSizeControl;
+        HasComputeFullSubgroups = v13.ComputeFullSubgroups;
         HasTimelineSemaphore = v12.TimelineSemaphore;
         HasExtendedDynamicState = true;
         HasExtendedDynamicState2 = extEds2 && eds2.ExtendedDynamicState2;
@@ -2082,6 +2097,8 @@ public sealed unsafe class VulkanDevice : IDisposable
         // Unusable (no attachment feature, no R8_UINT attachment, no listed rate): the extension is not enabled and the feature stays off.
         if (extVrs) QueryShadingRate(pd);
 
+        QuerySubgroups(pd);
+
         if (HasPushDescriptor)
         {
             var pushProps = new PhysicalDevicePushDescriptorPropertiesKHR { SType = StructureType.PhysicalDevicePushDescriptorPropertiesKhr };
@@ -2112,6 +2129,28 @@ public sealed unsafe class VulkanDevice : IDisposable
             Vk.GetPhysicalDeviceProperties2(pd, &p2);
             ScratchAlignment = Math.Max(asProps.MinAccelerationStructureScratchOffsetAlignment, 1);
         }
+    }
+
+    /// <summary>
+    /// Reads Vulkan 1.1 and 1.3 subgroup properties and sets <see cref="HasWave32Subgroups"/> when full 32-wide compute subgroups with basic,
+    /// arithmetic, ballot and shuffle operations are supported (Intel and software renderers excluded).
+    /// </summary>
+    void QuerySubgroups(PhysicalDevice pd)
+    {
+        if (!HasSubgroupSizeControl || !HasComputeFullSubgroups || IsIntel || IsSoftware) return;
+
+        var p11 = new PhysicalDeviceVulkan11Properties { SType = StructureType.PhysicalDeviceVulkan11Properties };
+        var p13 = new PhysicalDeviceVulkan13Properties { SType = StructureType.PhysicalDeviceVulkan13Properties, PNext = &p11 };
+        var p2 = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &p13 };
+        Vk.GetPhysicalDeviceProperties2(pd, &p2);
+
+        const SubgroupFeatureFlags needed = SubgroupFeatureFlags.BasicBit | SubgroupFeatureFlags.ArithmeticBit
+            | SubgroupFeatureFlags.BallotBit | SubgroupFeatureFlags.ShuffleBit;
+        bool stages = (p11.SubgroupSupportedStages & ShaderStageFlags.ComputeBit) != 0
+            && (p13.RequiredSubgroupSizeStages & ShaderStageFlags.ComputeBit) != 0;
+        bool ops = (p11.SubgroupSupportedOperations & needed) == needed;
+        bool size32 = p13.MinSubgroupSize <= 32 && p13.MaxSubgroupSize >= 32 && p13.MaxComputeWorkgroupSubgroups >= 1;
+        HasWave32Subgroups = stages && ops && size32 && (IsAmd || p11.SubgroupSize == 32);
     }
 
     /// <summary>

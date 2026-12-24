@@ -349,15 +349,22 @@ static class GiCacheShaders
         """;
 
     /// <summary>
-    /// The trace's declarations; its Params block: <see cref="GiProbes"/>' constants, the rays' reach, then the view.
+    /// Builds the trace's declarations; its Params block: <see cref="GiProbes"/>' constants, the rays' reach, then the view.
     /// </summary>
-    static readonly string TraceSource = $$"""
+    static string BuildTraceSource(bool subgroup32)
+    {
+        string subgroupExtensions = subgroup32 ? """
+            #extension GL_KHR_shader_subgroup_basic : require
+            #extension GL_KHR_shader_subgroup_ballot : require
+            #extension GL_KHR_shader_subgroup_arithmetic : require
+            """ + "\n" : "";
+        return $$"""
         #version 460
         #extension GL_EXT_ray_query : require
         #extension GL_EXT_buffer_reference : require
         #extension GL_EXT_buffer_reference_uvec2 : require
         #extension GL_EXT_scalar_block_layout : require
-        layout(local_size_x = {{GiCache.RaysPerCell}}) in;
+        {{subgroupExtensions}}layout(local_size_x = {{GiCache.RaysPerCell}}) in;
         {{Meitou.Game.Rendering.Gpu.BindlessTable.Declarations(1)}}
 
         layout(set = 0, binding = 0) uniform accelerationStructureEXT uScene;
@@ -402,14 +409,65 @@ static class GiCacheShaders
         {{GiShaders.HitFunctions}}
         {{Hashes}}
         """;
+    }
 
     /// <summary>
-    /// One workgroup per cell listed this frame, one ray per invocation from the cell's surface point (its texels' mean, averaged over frames) round
-    /// its normal, cosine weighted; the mean into the ring's slot for this frame's subset of directions, and the cell's light the mean of the subsets
-    /// it holds. So a still scene's cells hold a fixed set of <see cref="GiCache.Ring"/> × <see cref="GiCache.RaysPerCell"/> rays, each subset
-    /// refreshed every <see cref="GiCache.Ring"/> frames.
+    /// Builds the trace's body: one workgroup per cell listed this frame, one ray per invocation from the cell's surface point (its texels' mean,
+    /// averaged over frames) round its normal, cosine weighted; the mean into the ring's slot for this frame's subset of directions, and the cell's
+    /// light the mean of the subsets it holds. With <paramref name="subgroup32"/>, uses zero shared memory and zero barriers.
     /// </summary>
-    static readonly string TraceBody = $$"""
+    static string BuildTraceBody(bool subgroup32)
+    {
+        string overlayDecl = subgroup32 ? "" : "shared float overlay;   // the group's cell's overlayOver\n";
+        string partialDecl = subgroup32 ? "" : $"shared vec3 partial[{GiCache.RaysPerCell}];\n";
+        string cellSetup = subgroup32
+            ? "uint slot = listed[gl_WorkGroupID.x], i = gl_SubgroupInvocationID;"
+            : "uint slot = listed[gl_WorkGroupID.x], i = gl_LocalInvocationID.x;";
+        string activeExpr = "gl_NumWorkGroups.x";
+        string overlayCompute = subgroup32 ? """
+                float overlay = 0.0;
+                if (subgroupElect())
+                {
+                    float high = overlayOver(world, n);
+                    overlay = high > 0.0 ? 2.0 * high + 0.5 : 0.0;
+                }
+                overlay = subgroupBroadcastFirst(overlay);
+            """ : """
+                if (i == 0u)
+                {
+                    float high = overlayOver(world, n);
+                    overlay = high > 0.0 ? 2.0 * high + 0.5 : 0.0;
+                }
+                barrier();
+            """;
+        string reduceLoop = subgroup32 ? $$"""
+                    vec3 sampleLight = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
+                    vec3 sumLight = subgroupAdd(sampleLight);
+                    if (i == 0u)
+                    {
+                        vec3 traced = sumLight / float({{GiCache.RaysPerCell}});
+                        if (!warming && subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
+                        ring[slot * RING + k] = packLight(traced);
+                    }
+                    mask |= 1u << k;
+            """ : $$"""
+                    partial[i] = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
+                    barrier();
+                    for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
+                    {
+                        if (i < step) partial[i] += partial[i + step];
+                        barrier();
+                    }
+                    if (i == 0u)
+                    {
+                        vec3 traced = partial[0] / float({{GiCache.RaysPerCell}});
+                        if (!warming && subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
+                        ring[slot * RING + k] = packLight(traced);
+                    }
+                    mask |= 1u << k;
+                    barrier();
+            """;
+        return $$"""
         vec3 axisDirection(int axis)
         {
             int a = axis % 6;
@@ -492,8 +550,7 @@ static class GiCacheShaders
             TRACE(rq)
             return rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT ? 0.0 : rayQueryGetIntersectionTEXT(rq, true) * rise;
         }
-        shared float overlay;   // the group's cell's overlayOver
-
+        {{overlayDecl}}
         // One ray's light: a hit lit as a probe ray's, on either side (the underside of a tent's canvas is a surface: it is drawn one-sided and the probes where the ray
         // started moved from frame to frame, docs/render-gi.md "Radiance cache"); a miss, the probes at its end (or the room probes at start when an
         // interior ray passed floor-view-hidden geometry). Clamped per channel (KenshiNative's firefly clamp).
@@ -553,18 +610,17 @@ static class GiCacheShaders
             return held && abs(dot(now - before, lum)) > limit && abs(dot(now - mean, lum)) > limit;
         }
 
-        shared vec3 partial[{{GiCache.RaysPerCell}}];
-
+        {{partialDecl}}
         // Ray i of subset k: a Fibonacci lattice of the subset's rays, shifted by the subset (R2) and by the cell; every subset is stratified, and they interleave.
         vec2 rayPoint(uint i, uint k, vec2 shift)
         {
-            vec2 lattice = vec2((float(i) + 0.5) / float(gl_WorkGroupSize.x), fract(float(i) * 0.6180339887));
+            vec2 lattice = vec2((float(i) + 0.5) / float({{GiCache.RaysPerCell}}), fract(float(i) * 0.6180339887));
             return fract(lattice + fract(vec2(0.7548776662, 0.5698402910) * float(k)) + shift);
         }
 
         void main()
         {
-            uint slot = listed[gl_WorkGroupID.x], i = gl_LocalInvocationID.x;
+            {{cellSetup}}
             Cell cell = cells[slot];
             uint seed = cacheMix(uint(cell.coord.x) * 73856093u ^ uint(cell.coord.y) * 19349663u ^ uint(cell.coord.z) * 83492791u ^ uint(cell.coord.w));
             uint mask = uint(cell.normal.w);
@@ -576,7 +632,7 @@ static class GiCacheShaders
             // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat);
             // when zooming out or turning fast brings thousands of new cells in at once, trace 2 subsets per frame (reaching FirstSubsets in 2 frames
             // using per-frame ring slots instead of repeating the same stride turn).
-            int initSubsets = gl_NumWorkGroups.x > 4096u ? 2 : {{GiCache.FirstSubsets}};
+            int initSubsets = {{activeExpr}} > 4096u ? 2 : {{GiCache.FirstSubsets}};
             bool warming = bitCount(mask) < {{GiCache.FirstSubsets}};
             int subsets = warming ? initSubsets : due ? 1 : 0;
             if (subsets == 0 && i != 0u) return;
@@ -611,33 +667,14 @@ static class GiCacheShaders
                 // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
                 vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
                 // The plane may be tilted: twice its height here, and a margin.
-                if (i == 0u)
-                {
-                    float high = overlayOver(world, n);
-                    overlay = high > 0.0 ? 2.0 * high + 0.5 : 0.0;
-                }
-                barrier();
+        {{overlayCompute}}
                 vec2 shift = vec2(cacheMix(seed), cacheMix(seed ^ 0x68bc21ebu)) / 4294967296.0;
                 uint baseSlot = warming ? (vFrame.z * uint(subsets)) % RING : (stride == 1u ? vFrame.z : (turn % RING));
                 for (int j = 0; j < subsets; j++)
                 {
                     uint k = (baseSlot + RING - uint(j)) % RING;
                     vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
-                    partial[i] = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
-                    barrier();
-                    for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
-                    {
-                        if (i < step) partial[i] += partial[i + step];
-                        barrier();
-                    }
-                    if (i == 0u)
-                    {
-                        vec3 traced = partial[0] / float(gl_WorkGroupSize.x);
-                        if (!warming && subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
-                        ring[slot * RING + k] = packLight(traced);
-                    }
-                    mask |= 1u << k;
-                    barrier();
+        {{reduceLoop}}
                 }
             }
             if (i != 0u) return;
@@ -655,13 +692,19 @@ static class GiCacheShaders
             sums[slot * 2u + 1u] = uvec4(0u);
         }
         """;
+    }
 
     /// <summary>
     /// The trace for the frame's options (<see cref="GiShaders.Relocating"/>, <see cref="GiShaders.Clouded"/>).
     /// </summary>
-    public static string Trace(bool relocate, bool clouds)
+    public static string Trace(bool relocate, bool clouds) => Trace(relocate, clouds, subgroup32: false);
+
+    /// <summary>
+    /// The trace for the frame's options, using a 32-wide subgroup with zero shared memory when <paramref name="subgroup32"/> is set.
+    /// </summary>
+    internal static string Trace(bool relocate, bool clouds, bool subgroup32)
     {
-        string trace = TraceSource + TraceBody;
+        string trace = BuildTraceSource(subgroup32) + BuildTraceBody(subgroup32);
 
         if (clouds) trace = GiShaders.Clouded(trace.Replace("vec4 cloudSlots[3];", "", StringComparison.Ordinal));
 
