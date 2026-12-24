@@ -406,7 +406,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
     /// </summary>
-    static readonly bool s_simDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+    static readonly bool SimDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
 
     /// <summary>
     /// Converts two <see cref="Stopwatch"/> timestamps into elapsed milliseconds.
@@ -419,7 +419,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
-        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         _world = world;
         EnsureArtifacts(world);
         RestoreOverrides(world);
@@ -469,14 +469,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // A clan the commands founded or seated has its owner from this tick on.
         Leadership.Step(world);
-        long tCmd = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tCmd = SimDiag ? Stopwatch.GetTimestamp() : 0;
 
         while (_built.TryDequeue(out var b)) _readyTowns.Add(b);
         if (_readyTowns.Count > 1) _readyTowns.Sort(static (a, b) => a.Site.CompareTo(b.Site));
         bool drain = _drainAll || world.LoadingScreen;
         int committed = drain ? FlushPendingSpawns(world) : StepPendingCommits(world);
 
-        long tCommit = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tCommit = SimDiag ? Stopwatch.GetTimestamp() : 0;
         int roamCount = 0, wildCount = 0;
         if (_drainAll)
         {
@@ -486,7 +486,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         else if (DrainRoamers(world)) roamCount = 1;
         else if (DrainWild(world)) wildCount = 1;
 
-        long tDrain = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tDrain = SimDiag ? Stopwatch.GetTimestamp() : 0;
         while (world.Characters.LimbsChanged.TryDequeue(out var cut))
         {
             if (world.Characters.Cold(cut.Character) is not { } cold) continue;
@@ -497,7 +497,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (cut.Drops) DropSeveredLimb(world, cut.Character, cold, cut.Limb);
         }
 
-        if (s_simDiag)
+        if (SimDiag)
         {
             long tEnd = Stopwatch.GetTimestamp();
             double totalMs = ElapsedMs(t0, tEnd);
@@ -639,7 +639,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public void SlowWorld(World world)
     {
-        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         if (_buildModeClosed) RecalculateLevelAtFocus(world);
         _buildModeClosed = false;
 
@@ -650,13 +650,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // changed), not at the look.
         RefreshStates(world);
         TickDiscover(world);
-        long tEarly = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tEarly = SimDiag ? Stopwatch.GetTimestamp() : 0;
         if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck))
         {
             StartWildBuilds(world);
             if (_wars is not null) StepWarManager(world);
 
-            if (s_simDiag)
+            if (SimDiag)
             {
                 long tFastEnd = Stopwatch.GetTimestamp();
                 double fastMs = ElapsedMs(t0, tFastEnd);
@@ -681,20 +681,20 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             world.Departures.Step(world, _data, server);
         }
 
-        long tPreZones = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tPreZones = SimDiag ? Stopwatch.GetTimestamp() : 0;
         RefreshZones(world);
-        long tZones = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tZones = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepOverrides(world);
-        long tOverrides = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tOverrides = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepRoaming(world);
         RejoinSeparated(world);
-        long tRoaming = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tRoaming = SimDiag ? Stopwatch.GetTimestamp() : 0;
         StepCampaigns(world);
         StepWarManager(world);
-        long tCampaigns = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tCampaigns = SimDiag ? Stopwatch.GetTimestamp() : 0;
         world.ItemSlots.Step(world, _data);
         _itemUnload.Step(world, _data, _active);
-        if (s_simDiag)
+        if (SimDiag)
         {
             long tEnd = Stopwatch.GetTimestamp();
             double totalMs = ElapsedMs(t0, tEnd);
@@ -1427,14 +1427,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (drain)
         {
-            long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+            long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
             var site = _data.Sites[town.Site];
             world.Fixtures.RegisterSite(world, _data, town.Site);
             SpawnPreamble(world, town, site, state);
             SpawnSquadsRange(world, town, site, state, 0, town.Squads.Count);
             SpawnFinale(world, town, site, state);
             state.PendingTown = null;
-            if (s_simDiag)
+            if (SimDiag)
             {
                 double totalMs = ElapsedMs(t0, Stopwatch.GetTimestamp());
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -1462,14 +1462,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             return true;
         }
 
-        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         var town = pending.Town;
         var site = _data.Sites[town.Site];
         if (!pending.FixturesDone)
         {
             if (!world.Fixtures.RegisterSiteStep(world, _data, town.Site, maxBuildings))
             {
-                if (s_simDiag)
+                if (SimDiag)
                 {
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) fixtures ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
@@ -1483,7 +1483,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             pending.PreambleDone = true;
             if (maxSquads != int.MaxValue && town.Squads.Count > 0)
             {
-                if (s_simDiag)
+                if (SimDiag)
                 {
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) preamble ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
@@ -1507,7 +1507,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             pending.SquadCursor = end;
             if (pending.SquadCursor < town.Squads.Count)
             {
-                if (s_simDiag)
+                if (SimDiag)
                 {
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) squads={from}..{end}/{town.Squads.Count} ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));
@@ -1519,7 +1519,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         SpawnFinale(world, town, site, state);
         state.PendingTown = null;
-        if (s_simDiag)
+        if (SimDiag)
         {
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"simdiag   pop.step tick={world.Tick} site={town.Site}({site.Town.Name}) done ms={ElapsedMs(t0, Stopwatch.GetTimestamp()):F2}"));

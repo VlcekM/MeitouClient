@@ -202,7 +202,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Private power-tick methods pre-compiled during <see cref="WarmForPlay"/> so first town grid activation avoids Tier-0 JIT spikes.
     /// </summary>
-    static readonly HashSet<string> s_warmPowerMethods = new(StringComparer.Ordinal)
+    static readonly HashSet<string> WarmPowerMethods = new(StringComparer.Ordinal)
     {
         "PowerTick", "JoinGrids", "JoinGridStatePass", "JoinGridState", "ShareOneTown", "NpcGeneration", "Share", "ConsumerOrder",
         "ShareOut", "TopUpFromBatteries", "RecordPseudoGrants", "ChargeFromSurplus", "ChargeBatteries", "BurnGenerators", "PowerStatePass",
@@ -250,7 +250,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         foreach (var method in typeof(ProductionSystem).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic))
         {
-            if (!method.IsGenericMethodDefinition && s_warmPowerMethods.Contains(method.Name))
+            if (!method.IsGenericMethodDefinition && WarmPowerMethods.Contains(method.Name))
                 RuntimeHelpers.PrepareMethod(method.MethodHandle);
         }
 
@@ -1695,7 +1695,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
     /// </summary>
-    static readonly bool s_simDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+    static readonly bool SimDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
 
     /// <summary>
     /// The serial step: prospecting, the sync and the errands, the operator counts and the research bench, the town workers and obedient slaves; then
@@ -1705,7 +1705,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (world.LoadingScreen && !_warmedForPlay) WarmForPlay(world);
 
-        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long t0 = SimDiag ? Stopwatch.GetTimestamp() : 0;
         ProspectStep(world);
         Sync(world);
         Errands(world);
@@ -1715,17 +1715,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         ResetOperators(world);
-        long tPreTm = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tPreTm = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TownMachines(world);
-        long tTm = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tTm = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TownWorkers(world, world.TickSeconds);
         HomePretenders(world, world.TickSeconds);
         RaiseBenchLevels(world);
-        long tPreMach = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tPreMach = SimDiag ? Stopwatch.GetTimestamp() : 0;
 
         if (world.Machines.Count == 0)
         {
-            if (s_simDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPreMach, tPreMach, tPreMach);
+            if (SimDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPreMach, tPreMach, tPreMach);
             return;
         }
 
@@ -1733,16 +1733,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         FrontUnheld(world);
         StepMachines(world, dt);
         OperatorsStep(world, dt);
-        long tPrePower = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tPrePower = SimDiag ? Stopwatch.GetTimestamp() : 0;
         PowerTick(world, dt);
-        long tPower = s_simDiag ? Stopwatch.GetTimestamp() : 0;
+        long tPower = SimDiag ? Stopwatch.GetTimestamp() : 0;
         TouchWorkedResearch(world);
         world.Machines.Work();
-        if (s_simDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPrePower, tPower, Stopwatch.GetTimestamp());
+        if (SimDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPrePower, tPower, Stopwatch.GetTimestamp());
     }
 
     /// <summary>
-    /// Logs a sub-span breakdown of <see cref="SlowWorld"/> when <see cref="s_simDiag"/> is set and elapsed time &gt;= 0.5 ms.
+    /// Logs a sub-span breakdown of <see cref="SlowWorld"/> when <see cref="SimDiag"/> is set and elapsed time &gt;= 0.5 ms.
     /// </summary>
     static void LogSlowWorld(World world, long t0, long tPreTm, long tTm, long tPreMach, long tPrePower, long tPower, long tEnd)
     {

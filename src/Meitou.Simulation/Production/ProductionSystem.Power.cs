@@ -386,7 +386,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Shared empty pseudo-draw list to avoid allocating empty arrays on player-only grids.
     /// </summary>
-    static readonly List<PseudoDraw> s_emptyDraws = [];
+    static readonly List<PseudoDraw> EmptyDraws = [];
 
     /// <summary>
     /// The power step: every machine's indoor, active, wind and rain state, each town's grid sharing its power (<see cref="ShareOneTown"/>), the
@@ -1501,7 +1501,7 @@ public sealed partial class ProductionSystem
         supply += _npcSupply.GetValueOrDefault(town);
         float generated = supply;
         _townSupply[town] = (generated > 0, batteries > 0);
-        var npc = _npcDraws.GetValueOrDefault(town) ?? s_emptyDraws;
+        var npc = _npcDraws.GetValueOrDefault(town) ?? EmptyDraws;
         var order = ConsumerOrder(consumers, npc);
         int @short = ShareOut(order, ref supply);
         for (int i = 0; i < npc.Count; i++) demandTotal += npc[i].Demand;
