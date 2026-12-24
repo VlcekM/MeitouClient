@@ -947,8 +947,8 @@ msgstr "Відстань, на якій рослинність змінюєть�
 msgid "Distances"
 msgstr "Відстані"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Відстані, тіні, деталізація й ефекти Meitou разом, за класом відеокарти. Низькі те саме, що --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Відстані, тіні, деталізація й ефекти Meitou разом, за класом відеокарти. Картопля те саме, що --low-end."
 
 msgid "Distant towns"
 msgstr "Далекі міста"
@@ -2057,8 +2057,8 @@ msgstr "Дивитися в камеру"
 msgid "Loot into backpack"
 msgstr "Здобич у рюкзак"
 
-msgid "Low holds off: {1}."
-msgstr "Низькі лишають вимкненим: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "«{1}» лишає вимкненими ефекти Meitou: {2}."
 
 msgid "Low impact"
 msgstr "Слабкий удар"
@@ -2066,8 +2066,8 @@ msgstr "Слабкий удар"
 msgid "Low power"
 msgstr "Енергоощадний"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Застосовано низьку якість: {1} вимкнено, доки ви не залишите їх увімкненими."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Застосовано якість «{1}»: {2} від Meitou вимкнено, доки ви не залишите їх увімкненими."
 
 msgid "Lower is cheaper and softer."
 msgstr "Менше означає дешевше й м'якше."
@@ -2504,8 +2504,8 @@ msgstr "Об'єкти"
 msgid "Off (flat ambient)"
 msgstr "Вимкнено (рівне фонове світло)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Вимкнено на низькій якості. Виберіть Meitou, щоб залишити його на низькій."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Вимкнено на якості «Картопля» та «Низький». Виберіть Meitou, щоб залишити його там увімкненим."
 
 msgid "Offline: saved posts"
 msgstr "Офлайн: збережені дописи"
@@ -3139,6 +3139,12 @@ msgstr "Дальність тіней"
 
 msgid "Shadow distance (game 1k-9k, 0 off)"
 msgstr "Дальність тіней (гра 1k-9k, 0 вимк.)"
+
+msgid "Simple shadow filter"
+msgstr "Простий фільтр тіней"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Швидші тіні для слабкої графіки: 4 вибірки на піксель замість 12. Краї плавні, а не зернисті."
 
 msgid "Shadow filter"
 msgstr "Фільтр тіней"
@@ -5582,6 +5588,10 @@ msgid "Shark fly-by: a new game, flying round Shark"
 msgstr "Проліт над Акулою: нова гра, політ навколо Акули"
 
 #. machine-translated
+msgid "Potato"
+msgstr "Картопля"
+
+#. machine-translated
 msgid "Low"
 msgstr "Низький"
 
@@ -5980,8 +5990,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Вікно 1920×1080, Vulkan, VSync і обмеження кадрів вимкнено, HDR вимкнено"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Вибраний рівень якості (вигляд Meitou), TAA на 100% масштабу (Низький: без згладжування на 83%), без масштабувальника"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Вибраний рівень якості (вигляд Meitou), TAA на 100% масштабу (Низький: FXAA, Картопля: без згладжування на 75%), без масштабувальника"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
