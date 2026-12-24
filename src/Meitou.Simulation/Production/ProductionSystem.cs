@@ -215,6 +215,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     (long Tick, Vector3 Position, ushort MoveFlag, string? Site, bool Result)[] _atSiteCache = [];
 
     /// <summary>
+    /// Successful use-node arrivals that remain valid for a stationary operator across ticks.
+    /// </summary>
+    readonly OperatorArrivals _arrivals = new();
+
+    /// <summary>
     /// Makes the machine of a complete site (empty, a farm freshly planted) unless it has one; <paramref name="world"/> seeds the planting.
     /// </summary>
     public Machine? Ensure(World world, BuildSite site)
@@ -1129,7 +1134,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 return cached.Result;
         }
 
-        bool at = AtSite(world, n, site, m);
+        bool at = AtSite(world, n, site, m, slot);
         if (slot >= _atSiteCache.Length) Array.Resize(ref _atSiteCache, Math.Max(slot + 1, _atSiteCache.Length * 2));
         _atSiteCache[slot] = (world.Tick, n.Position, moveFlag, site.Id, at);
         return at;
@@ -1140,7 +1145,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// within <see cref="RockReach"/> of its footprint or stopped at its walk's end (<see cref="AtRockWalkEnd"/>), else within reach of the site; a
     /// gunner also on the turret's floor, a machine's operator at the site's height.
     /// </summary>
-    bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
+    bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m, int slot = -1)
     {
         if (site.Hibernated) return false;
         // Stowed in a carrier's closed space (Meitou, docs/modding.md "Carriers"): only a turret and a seat are used, from within their use
@@ -1171,15 +1176,31 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_naturalBounds.TryGetValue(site.Id, out var rock))
             return SiteReach.Within(n, rock.Gap(n.Position), RockReach) || AtRockWalkEnd(n, site);
 
+        return AtMachine(world, n, site, m, slot);
+    }
+
+    /// <summary>
+    /// Arrival at an ordinary machine. Only the serial operator passes supply a slot for reuse across ticks.
+    /// </summary>
+    bool AtMachine(World world, in CharacterHot n, BuildSite site, Machine m, int slot)
+    {
         // The machine's use range (UseableStuff::getReachRange): from its position marker when it has use nodes (FUN_14059c6d0: the X/Z distance to
         // getPositionMarker), and for one inside a building from the same building's floor as that node (engine choice: the original's worker
         // pressed against the outside of a wall walked round through the door to a bench against the wall's inside, though within reach of its
         // node, #1180); else from its footprint, which stands in for the original's touching the building.
-        bool door = world.Fixtures.DoorsByBuilding[site.Id].Any(), inside = SiteReach.InBuilding(site);
+        bool door = world.Fixtures.DoorsByBuilding[site.Id].Any();
+        bool inside = SiteReach.InBuilding(site);
+        var arrival = _arrivals.Check(world, slot, n, site, m, door, inside);
+        if (arrival.Known) return true;
+
         if (UseNodeMarker(world, site, n.Position, SiteReach.HeightLimit(door, inside)) is { } marker)
         {
-            return SiteReach.Within(n, Gap(n.Position, marker), m.Data.UseRange) && SiteReach.AtHeight(n, site, door)
-                && (!inside || SameRoom(world.Walkability, n.Position, marker));
+            if (!SiteReach.Within(n, Gap(n.Position, marker), m.Data.UseRange)) return false;
+            if (!SiteReach.AtHeight(n, site, door)) return false;
+            if (inside && !SameRoom(world.Walkability, n.Position, marker)) return false;
+
+            _arrivals.Remember(arrival, marker);
+            return true;
         }
 
         // The footprint hull only from the site's room (Perception.SightMap.InRoomOfSite, #2038).

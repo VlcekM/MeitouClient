@@ -73,6 +73,11 @@ sealed class OfflineProtection
     public bool Frozen(int owner) => _freeze && _offline.Contains(owner);
 
     /// <summary>
+    /// Factions whose sites are suspended, for comparing cached grid membership. Empty when offline simulation continues.
+    /// </summary>
+    internal IReadOnlyCollection<int> FrozenOwners => _freeze ? _offline : Array.Empty<int>();
+
+    /// <summary>
     /// Whether <paramref name="seat"/> is a remote one that has not confirmed its starter yet (<see cref="Player.PlayerSeat.Starter"/>), or plays
     /// the shared player faction while a new cooperative server still waits for creation: its faction takes no part in the world until creation ends.
     /// </summary>

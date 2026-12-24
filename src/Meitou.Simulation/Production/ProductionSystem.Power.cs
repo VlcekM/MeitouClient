@@ -285,9 +285,9 @@ public sealed partial class ProductionSystem
     /// </summary>
     const int NoPowerTown = 0;
     /// <summary>
-    /// The grid each town-less site was resolved to, with the player towns' layout it was resolved for (<see cref="_townLayout"/>).
+    /// The grid each town-less site was resolved to, with its position and the player towns' layout (<see cref="_townLayout"/>).
     /// </summary>
-    readonly Dictionary<string, (int Town, int Layout)> _powerTowns = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (int Town, int Layout, Vector3 Position)> _powerTowns = new(StringComparer.Ordinal);
     /// <summary>
     /// A hash of the player towns' numbers and centres this tick; a cached <see cref="_powerTowns"/> entry is valid for one layout.
     /// </summary>
@@ -299,9 +299,25 @@ public sealed partial class ProductionSystem
     (int Layout, IReadOnlyList<TownlessBuilding> Source, Dictionary<int, List<TownlessBuilding>> ByGrid)? _townlessByGrid;
     /// <summary>
     /// The machines the power step works this tick (none frozen, <see cref="OfflineProtection.FrozenSite"/>) in the registry's order, each with
-    /// the site and power town its first pass resolved (<see cref="JoinGrids"/>); the later passes walk this list. A scratch list.
+    /// the site and power town its first pass resolved (<see cref="JoinGrids"/>); the later passes walk this list until membership changes.
     /// </summary>
     readonly List<PowerEntry> _powerPass = [];
+
+    /// <summary>
+    /// The machine order, site resolution, building layout, town centres and rental assignments the current grids reflect.
+    /// </summary>
+    (long Epoch, long Machines, long Sites, long Layout, int Towns, long Rentals) _gridStamp;
+
+    /// <summary>
+    /// Owners excluded by offline protection at the last grid rebuild.
+    /// </summary>
+    readonly HashSet<int> _frozenOwners = [];
+
+    /// <summary>
+    /// Sites that can appear without a revision change, such as a natural rock waiting for its host.
+    /// </summary>
+    readonly List<(Machine Machine, BuildSite? Site)> _unresolved = [];
+
 
     /// <summary>
     /// A machine of <see cref="_powerPass"/> with its site (<c>Site(world, m)</c>), its power town (<see cref="PowerTownOf"/>), and its grid
@@ -354,11 +370,21 @@ public sealed partial class ProductionSystem
         // it joins, though Meitou keeps it out of the player outposts as NO_TOWN.
         if (root is { TownBuilt: true, TownSiteIndex: >= 0 }) return -(root.TownSiteIndex + 1);
         if (site.InNoTown || root.InNoTown) return NoPowerTown;
-        if (_powerTowns.TryGetValue(site.Id, out var known) && known.Layout == _townLayout) return known.Town;
 
-        int found = TownLookup.NearestKey(world, site.Position);
+        return NearestGrid(world, site.Id, site.Position);
+    }
 
-        _powerTowns[site.Id] = (found, _townLayout);
+    /// <summary>
+    /// Player sites and level buildings without a fixed town share the same nearest-town lookup.
+    /// </summary>
+    int NearestGrid(World world, string id, Vector3 position)
+    {
+        if (_powerTowns.TryGetValue(id, out var known) && known.Layout == _townLayout && known.Position == position)
+            return known.Town;
+
+        int found = TownLookup.NearestKey(world, position);
+        _powerTowns[id] = (found, _townLayout, position);
+
         return found;
     }
 
@@ -389,11 +415,11 @@ public sealed partial class ProductionSystem
     /// </summary>
     void PowerTick(World world, float dt)
     {
-        foreach (var list in _grids.Values) list.Clear();
         int layout = TownLayout(world);
         if (layout != _townLayout) _powerTowns.Clear();   // every entry is stale now, and the removed sites' are gone with them
         _townLayout = layout;
         JoinGrids(world);
+        JoinGridStatePass(world);
 
         ShareOneTown(world, dt);
         BurnGenerators(world, dt);
@@ -446,22 +472,46 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The first pass of <see cref="PowerTick"/>: lists the machines it works (<see cref="_powerPass"/>, those not frozen: nothing later in the step
     /// freezes or thaws a site, and the item use observers <c>BurnFuel</c> calls may not change world state) with their site and power town, joins
-    /// each grid in machine order, then evaluates per-machine indoor, active, wind and rain state (in parallel when large).
+    /// each grid in machine order. Weather, indoor and activity checks still run every tick.
     /// </summary>
     void JoinGrids(World world)
     {
+        var stamp = (world.Epoch, world.Machines.Revision, SiteStamp(world), world.Buildings.LayoutRevision, _townLayout,
+            world.Players.InnRentals.TenantRevision);
+        var frozen = world.Offline.FrozenOwners;
+        if (_gridStamp == stamp && _frozenOwners.SetEquals(frozen) && PendingSitesUnchanged(world)) return;
+
+        _gridStamp = stamp;
+        _frozenOwners.Clear();
+        _frozenOwners.UnionWith(frozen);
+        _unresolved.Clear();
         _powerPass.Clear();
+        foreach (var list in _grids.Values) list.Clear();
+
         foreach (var m in world.Machines.All)
         {
             var site = Site(world, m);
+            if (site is null || RockPending(m.Site)) _unresolved.Add((m, site));
+
             if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
 
             int town = PowerTownOf(world, m, site);
             byte powerMode = RegisterInGrid(m, site, town);
             _powerPass.Add(new PowerEntry(m, site, town, powerMode));
         }
+    }
 
-        JoinGridStatePass(world);
+    /// <summary>
+    /// Recheck only those sites for which the normal site cache cannot guarantee a stable answer.
+    /// </summary>
+    bool PendingSitesUnchanged(World world)
+    {
+        foreach (var (machine, previous) in _unresolved)
+        {
+            if (Site(world, machine) != previous) return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -724,15 +774,7 @@ public sealed partial class ProductionSystem
     /// The grid of a level building no town takes: its handle is dropped on import, so its power town is the nearest non-nest town however far
     /// (<c>FUN_1409f9180</c>, <see cref="TownLookup.NearestKey"/>), a player town's included; resolved again when the player towns move.
     /// </summary>
-    int TownlessGrid(World world, TownlessBuilding b)
-    {
-        string id = TownlessMark + b.Key;
-        if (_powerTowns.TryGetValue(id, out var known) && known.Layout == _townLayout) return known.Town;
-
-        int found = TownLookup.NearestKey(world, b.Position);
-        _powerTowns[id] = (found, _townLayout);
-        return found;
-    }
+    int TownlessGrid(World world, TownlessBuilding b) => NearestGrid(world, TownlessMark + b.Key, b.Position);
 
     /// <summary>
     /// The draws of the machine-class buildings placed in the level-data town of <paramref name="index"/> (<b>Observed</b>, <c>FUN_1402a1750</c>

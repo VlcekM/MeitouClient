@@ -47,6 +47,11 @@ public sealed partial class ProductionSystem
     readonly HashSet<(TaskType Row, string Seat, SeatAnswer Answer)> _seatRefusalsLogged = [];
 
     /// <summary>
+    /// Player-built chairs and the furniture they can face.
+    /// </summary>
+    readonly SeatFacings _seatFacings = new();
+
+    /// <summary>
     /// The facing a sitter takes on a seat site. Town-layout seats already carry their effective facing. A player-built chair must resolve its
     /// current house/outpost's furniture at use time.
     /// </summary>
@@ -58,23 +63,7 @@ public sealed partial class ProductionSystem
         if (m.Data.Function != TownBuildings.ChairFunction || m.Data.FunctionFlags is not (1 or 2) || world.Buildings.Find(site.Id) is null)
             return yaw;
 
-        return TownBuildings.SeatYaw(site.Position, yaw, m.Data.FunctionFlags, Targets(), faithful: !world.BenchFacingFix);
-
-        IEnumerable<Vector3> Targets()
-        {
-            if (site.Parent is { } parent)
-                foreach (var at in world.Fixtures.TablesOfBuilding(parent)) yield return at;
-
-            foreach (var other in world.Buildings.All)
-            {
-                if (other.Complete && !other.Destroyed && other.Parent == site.Parent && (site.Parent is not null || other.Town == site.Town)
-                    && Data(other.Record)?.Function is TownBuildings.TableFunction or TownBuildings.CorpseDisposalFunction
-                        or TownBuildings.RefineryFunction)
-                {
-                    yield return other.Position;
-                }
-            }
-        }
+        return _seatFacings.Yaw(world, this, site, yaw, m.Data.FunctionFlags);
     }
 
     /// <summary>
