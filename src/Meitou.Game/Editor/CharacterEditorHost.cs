@@ -118,9 +118,10 @@ sealed class CharacterEditorHost(GameHost host)
     internal const float EditorStageShift = (0.5f * (0.161458f + 0.7f)) * 2 - 1;
 
     /// <summary>
-    /// The character the stage's platform was placed for (it is placed once per character, where the character stands when first shown).
+    /// The world epoch and character the stage's platform was placed for (placed once per character in a world, where the character stands when first
+    /// shown).
     /// </summary>
-    CharacterId? _editorPlatformFor;
+    (long Epoch, CharacterId Character)? _editorPlatformFor;
 
     /// <summary>
     /// Whether the editor's stage was drawn since it last closed (<see cref="ClearEditorStage"/>).
@@ -171,9 +172,10 @@ sealed class CharacterEditorHost(GameHost host)
         if (host.ActiveObjects is not { } objects || host.PopData is not { } data || characters.StageView is not { } stage
                 || characters.StageDrawTarget is not { } target)
             return;
-        if (_editorPlatformFor != character)
+        long epoch = host.Session.Epoch;
+        if (!PlatformMatches(_editorPlatformFor, epoch, character))
         {
-            _editorPlatformFor = character;
+            _editorPlatformFor = (epoch, character);
             objects.SetStageProp(WorldObjectLayout.EditorPlatformMesh(data.Db, Matrix4x4.CreateRotationY(MathF.PI) * stage.Feet));
         }
         objects.Update(stage.Eye);
@@ -210,6 +212,23 @@ sealed class CharacterEditorHost(GameHost host)
     {
         if (TakeStudioShot() is not { } shot) return;
         FramebufferCapture.SavePng(context, shot.Picture, shot.Path, shot.Picture.Desc.Width, shot.Picture.Desc.Height);
+    }
+
+    /// <summary>
+    /// Whether the cached stage platform (<paramref name="placed"/>) already matches <paramref name="character"/> in world
+    /// <paramref name="epoch"/>.
+    /// </summary>
+    internal static bool PlatformMatches((long Epoch, CharacterId Character)? placed, long epoch, CharacterId character) =>
+        placed is { } p && p.Epoch == epoch && p.Character == character;
+
+    /// <summary>
+    /// Drops the editor's stage and bar when a new world replaces the old one (for example New Game -> Esc -> New Game, where the editor stays open
+    /// across the swap so the frame loop's closed-editor cleanup never runs; #3562).
+    /// </summary>
+    internal void ResetForNewWorld()
+    {
+        ClearEditorStage();
+        Bar.ClearEditorBar();
     }
 
     internal void ClearEditorStage()
