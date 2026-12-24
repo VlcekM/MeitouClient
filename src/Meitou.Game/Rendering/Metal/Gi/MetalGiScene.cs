@@ -39,12 +39,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The most bottom levels built in a frame; a structure unused this many updates is dropped.
     /// </summary>
-    const int MaxBuildsPerFrame = 32, KeepFrames = 600;
+    const int MaxBuildsPerFrame = 32, LiveBuildsPerFrame = 4, KeepFrames = 600;
 
     /// <summary>
     /// Shared per-frame GPU BLAS build cost budget (weighted triangle-equivalents across terrain, objects, foliage, grass, and characters).
     /// </summary>
-    const int FrameBlasCostBudget = 130_000;
+    const int FrameBlasCostBudget = 65_000;
 
     /// <summary>
     /// The foliage the probes see: at least this radius, within this range.
@@ -397,7 +397,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
             Drop(gpu, entry);
         }
 
-        if (_builds.Count >= MaxBuildsPerFrame) return null;
+        int meshBudget = _frame <= 2 ? MaxBuildsPerFrame : LiveBuildsPerFrame;
+        if (_builds.Count >= meshBudget) return null;
 
         return BuildObject(gpu, source, sourceLevel);
     }
@@ -433,7 +434,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
             resident.Add(indices.NativePtr);
         }
 
-        int cost = triangles + geometries.Count * 1_500;
+        int cost = triangles * 2 + geometries.Count * 2_500;
         if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining)
         {
             foreach (var g in geometries) g.Dispose();
@@ -725,7 +726,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
     MetalBottomLevel? FoliageEntry(FoliageRayMesh mesh)
     {
         if (_meshes.TryGetValue(mesh.Key, out var entry)) return entry;
-        if (_builds.Count >= MaxBuildsPerFrame) return null;
+        int meshBudget = _frame <= 2 ? MaxBuildsPerFrame : LiveBuildsPerFrame;
+        if (_builds.Count >= meshBudget) return null;
 
         var geometries = new List<MTLAccelerationStructureTriangleGeometryDescriptor>();
         var records = new List<GeometryRecord>();
@@ -754,7 +756,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
             resident.Add(indices.NativePtr);
         }
 
-        int cost = triangles + geometries.Count * 1_500;
+        int cost = triangles * 2 + geometries.Count * 2_500;
         if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining)
         {
             foreach (var g in geometries) g.Dispose();
