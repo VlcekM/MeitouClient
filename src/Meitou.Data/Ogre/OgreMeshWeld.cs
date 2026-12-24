@@ -182,7 +182,7 @@ public static class OgreMeshWeld
     /// <summary>
     /// Orders bone assignments by vertex, then bone, then weight without allocating closures.
     /// </summary>
-    static readonly Comparer<OgreBoneAssignment> s_assignmentComparer = Comparer<OgreBoneAssignment>.Create(static (a, b) =>
+    static readonly Comparer<OgreBoneAssignment> AssignmentComparer = Comparer<OgreBoneAssignment>.Create(static (a, b) =>
         a.VertexIndex != b.VertexIndex ? a.VertexIndex.CompareTo(b.VertexIndex)
         : a.BoneIndex != b.BoneIndex ? a.BoneIndex.CompareTo(b.BoneIndex)
         : a.Weight.CompareTo(b.Weight));
@@ -419,7 +419,7 @@ public static class OgreMeshWeld
             }
 
             _assignmentCount = count;
-            if (count > 1) Array.Sort(_assignments, 0, count, s_assignmentComparer);
+            if (count > 1) Array.Sort(_assignments, 0, count, AssignmentComparer);
 
             _boneStart = WeldScratch.Ensure(ref _scratch.BoneStart, _n + 1, WeldScratch.MaxRetainedVertices + 1);
             Array.Clear(_boneStart, 0, _n + 1);
