@@ -6,7 +6,7 @@ using Meitou.Game.Rendering.Frame;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// The Meitou main menu's "Where you left off" scene. Prefer the last played region, falling back to Continue's quick.save on first use.
+/// Selects the Meitou title location from the seasonal, region and Continue preferences.
 /// </summary>
 static class TitleSpots
 {
@@ -150,33 +150,42 @@ static class TitleSpots
         Spots.FirstOrDefault(s => string.Equals(s.Region, region, StringComparison.OrdinalIgnoreCase))?.Code ?? TitleComposition.OkransPride;
 
     /// <summary>
-    /// Place the world around the last played view unless the command line already names a place.
+    /// The seasonal view temporarily takes precedence over the remembered region.
     /// </summary>
-    internal static void UseLastPlace(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
-    {
-        if (!game.BootsToTitle || !config.MeitouMainMenu || !config.MainMenuSceneFromSave) return;
-        if ((world.X, world.Z) != TitleComposition.Focus || world.Town is not null || world.Zone is not null) return;
-        if (config.LastTitleRegion is { } region)
-        {
-            TitleComposition.Spot = RegionCode(region);
-            Console.WriteLine($"title     main menu scene: {region} {TitleComposition.Spot} (last played)");
-            (world.X, world.Z) = TitleComposition.Focus;
-            return;
-        }
+    internal static bool ChristmasMenu(UserConfig config) => (config.ChristmasMask & Simulation.ChristmasState.AshlandsMenu) != 0;
 
-        if (config.ContinueFolder(install) is not { Length: > 0 } folder) return;
+    /// <summary>
+    /// Choose the same location at startup, on return from play and after changing the seasonal setting.
+    /// </summary>
+    internal static string PreferredCode(UserConfig config, Content.GameInstall install, bool preview)
+    {
+        if (ChristmasMenu(config)) return RegionCode("Ashlands");
+        if (preview || !config.MainMenuSceneFromSave) return TitleComposition.OkransPride;
+        if (config.LastTitleRegion is { } region) return RegionCode(region);
+        if (config.ContinueFolder(install) is not { Length: > 0 } folder) return TitleComposition.OkransPride;
 
         try
         {
-            if (Choose(folder) is not { } spot) return;
-            TitleComposition.Spot = spot.Code;
-            (world.X, world.Z) = TitleComposition.Focus;
-            Console.WriteLine($"title     main menu scene: {spot.Region} {spot.Code} (where the squad was in {folder})");
+            return Choose(folder)?.Code ?? TitleComposition.OkransPride;
         }
         catch (Exception e) when (SaveCatalog.IsReadError(e))
         {
             Console.Error.WriteLine($"title     main menu scene: {folder}: did not read ({e.Message}); Okran's Pride");
+            return TitleComposition.OkransPride;
         }
+    }
+
+    /// <summary>
+    /// Centre the initial world on the selected view unless the command line already names a place.
+    /// </summary>
+    internal static void PlaceTitle(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
+    {
+        if (!game.TitlePreview && (!game.BootsToTitle || !config.MeitouMainMenu)) return;
+        if ((world.X, world.Z) != TitleComposition.Focus || world.Town is not null || world.Zone is not null) return;
+
+        TitleComposition.Spot = PreferredCode(config, install, game.TitlePreview);
+        (world.X, world.Z) = TitleComposition.Focus;
+        Console.WriteLine($"title     main menu scene: {Find(TitleComposition.Spot)?.Region ?? "Okran's Pride"} {TitleComposition.Spot}");
     }
 
     /// <summary>

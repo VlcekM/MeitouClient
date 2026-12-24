@@ -12000,6 +12000,9 @@ msgstr "Muñeco de nieve"
 msgid "Christmas lights"
 msgstr "Luces de Navidad"
 
+msgid "Ashlands Christmas menu"
+msgstr "Menú navideño en las Tierras de Ceniza"
+
 msgid "Menu and HUD lights"
 msgstr "Luces del menú y del HUD"
 

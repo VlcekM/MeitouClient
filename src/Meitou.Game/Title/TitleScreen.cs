@@ -40,9 +40,19 @@ sealed class TitleScreen(GameHost host)
     TitleComposition? _titleComposition;
 
     /// <summary>
+    /// Seasonal setting at the last title frame. A change reselects the view without overriding manual scene picks each frame.
+    /// </summary>
+    bool? _christmasMenu;
+
+    /// <summary>
     /// Ground anchor for decorations on the title stage.
     /// </summary>
     internal Vector3? ChristmasAnchor => _titleComposition?.Wanderer;
+
+    /// <summary>
+    /// Centre of the usual road fight in the Ashlands composition.
+    /// </summary>
+    internal Vector3? ChristmasTreeSite => _christmasMenu == true && ActiveSpot?.Region == "Ashlands" ? _titleComposition?.Fights[1] : null;
 
     /// <summary>
     /// The road fight under the title; null when unavailable.
@@ -148,9 +158,7 @@ sealed class TitleScreen(GameHost host)
     {
         RememberPlace(saveNow: true);
 
-        TitleComposition.Spot = host.Config.MainMenuSceneFromSave && host.Config.LastTitleRegion is { } region
-            ? TitleSpots.RegionCode(region)
-            : TitleComposition.OkransPride;
+        TitleComposition.Spot = TitleSpots.PreferredCode(host.Config, host.Install, host.GameOptions.TitlePreview);
     }
 
     /// <summary>
@@ -428,6 +436,11 @@ sealed class TitleScreen(GameHost host)
             return;
         }
 
+        bool seasonal = TitleSpots.ChristmasMenu(host.Config);
+        if (_christmasMenu is { } previous && seasonal != previous)
+            ResetSpot(TitleSpots.PreferredCode(host.Config, host.Install, host.GameOptions.TitlePreview));
+
+        _christmasMenu = seasonal;
         EnsureTitleScene();
         if (_titleComposition is not { } title) return;
         _gameplayLens ??= host.Camera.FieldOfView;
@@ -672,6 +685,15 @@ sealed class TitleScreen(GameHost host)
         if (string.Equals(TitleComposition.Spot, code, StringComparison.Ordinal) && _titleComposition is not null) return;
         if (WorldCameraCode.Decode(code) is null) return;
 
+        ResetSpot(code);
+        if (TitleVisible) ApplyTitleCamera();
+    }
+
+    /// <summary>
+    /// Release the previous scene's actors and staging before the new camera is applied.
+    /// </summary>
+    void ResetSpot(string code)
+    {
         TitleComposition.Spot = code;
         TitleBattle?.Dispose();
         TitleBattle = null;
@@ -679,7 +701,6 @@ sealed class TitleScreen(GameHost host)
         _spotWeather = null;
         _titleAppearances = [];
         _titleComposition = null;
-        if (TitleVisible) ApplyTitleCamera();
     }
 
     /// <summary>

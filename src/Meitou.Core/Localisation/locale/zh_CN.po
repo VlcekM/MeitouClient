@@ -12806,6 +12806,9 @@ msgstr "雪人"
 msgid "Christmas lights"
 msgstr "圣诞彩灯"
 
+msgid "Ashlands Christmas menu"
+msgstr "灰烬之地圣诞主菜单"
+
 msgid "Menu and HUD lights"
 msgstr "菜单和 HUD 彩灯"
 

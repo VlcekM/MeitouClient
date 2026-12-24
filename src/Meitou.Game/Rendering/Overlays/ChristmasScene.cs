@@ -83,15 +83,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         SnowTime = outdoors && (LocalEffects & Snow) != 0 ? (float)host.Session.ShownGameSeconds : null;
         if (host.TitleScreen.TitleVisible)
         {
-            if (host.TitleScreen.ChristmasAnchor is { } anchor)
-            {
-                var toward = camera.Eye - anchor;
-                float yaw = MathF.Atan2(toward.X, toward.Z);
-                // The title ridge is a staged mesh above the terrain. Use its surface at the wanderer's feet.
-                var offset = Vector3.Transform(new Vector3(12, -.3f, -3), Matrix4x4.CreateRotationY(yaw));
-                Display(host.Config.ChristmasMask, anchor + offset, yaw, .33f, staged: true);
-            }
-
+            DecorateTitle(camera, host.Config.ChristmasMask);
             return;
         }
 
@@ -128,15 +120,54 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     }
 
     /// <summary>
-    /// Ground the two props independently on slopes.
+    /// The Ashlands tree occupies the road fight's screen position. Other scenes keep the small display beside the wanderer.
     /// </summary>
-    void Display(int parts, Vector3 at, float yaw, float size, bool staged = false)
+    void DecorateTitle(WorldCamera camera, int parts)
+    {
+        if ((parts & (Tree | Snowman)) == 0) return;
+        if (host.TitleScreen.ChristmasTreeSite is { } site)
+        {
+            var toward = camera.Eye - site;
+            float depth = -Vector3.Dot(toward, camera.Forward);
+            float height = 2 * depth * MathF.Tan(camera.FieldOfView / 2);
+            float yaw = MathF.Atan2(toward.X, toward.Z);
+
+            // The tree is 65 units tall. Frame it against the skyline at about two fifths of the view height.
+            Display(parts, site, yaw, height * .4f / 65, group: true);
+            return;
+        }
+
+        if (host.TitleScreen.ChristmasAnchor is not { } anchor) return;
+
+        // The title ridge is a staged mesh above the terrain. Use its surface at the wanderer's feet.
+        var eye = camera.Eye - anchor;
+        float angle = MathF.Atan2(eye.X, eye.Z);
+        var offset = Vector3.Transform(new Vector3(12, -.3f, -3), Matrix4x4.CreateRotationY(angle));
+        Display(parts, anchor + offset, angle, .33f, staged: true);
+    }
+
+    /// <summary>
+    /// Ground each prop independently on slopes, keeping the ridge display on its staged surface.
+    /// </summary>
+    void Display(int parts, Vector3 at, float yaw, float size, bool staged = false, bool group = false)
     {
         var turn = Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(yaw);
         if ((parts & Tree) != 0) Draws.Add((models.Tree, staged ? at : Ground(at), turn));
 
-        var beside = at + Vector3.Transform(new Vector3(21, 0, 11), turn);
-        if ((parts & Snowman) != 0) Draws.Add((models.Snowman, staged ? beside : Ground(beside), turn));
+        if ((parts & Snowman) == 0) return;
+
+        void SnowFigure(float x, float z, float facing, float scale)
+        {
+            var feet = at + Vector3.Transform(new Vector3(x, 0, z), turn);
+            var pose = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationY(facing) * turn;
+            Draws.Add((models.Snowman, staged ? feet : Ground(feet), pose));
+        }
+
+        SnowFigure(21, 11, 0, 1);
+        if (!group) return;
+
+        SnowFigure(-24, 6, .35f, 1.15f);
+        SnowFigure(-12, 17, -.22f, .8f);
     }
 
     /// <summary>

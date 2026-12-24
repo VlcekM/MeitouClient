@@ -1388,6 +1388,7 @@ sealed class GamePages(SettingsMenu menu)
 
         Add(Loc.Tr("Snow everywhere"), Xmas.Snow);
         Add(Loc.Tr("Overcast skies"), Xmas.Cloudy);
+        Add(Loc.Tr("Ashlands Christmas menu"), Xmas.AshlandsMenu);
         Add(Loc.Tr("Christmas tree"), Xmas.Tree);
         Add(Loc.Tr("Snowman"), Xmas.Snowman);
         Add(Loc.Tr("Christmas lights"), Xmas.Lights);

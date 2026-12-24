@@ -12000,6 +12000,9 @@ msgstr "Pupazzo di neve"
 msgid "Christmas lights"
 msgstr "Luci di Natale"
 
+msgid "Ashlands Christmas menu"
+msgstr "Menu natalizio nelle Terre delle Ceneri"
+
 msgid "Menu and HUD lights"
 msgstr "Luci del menu e dell’HUD"
 

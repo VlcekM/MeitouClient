@@ -180,6 +180,11 @@ first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride a
 Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
 the usual screen point, with the patrons behind and no outdoor ridge.
 
+**Observed** in `TitleSpots`, `TitleScreen` and `ChristmasScene`. Ashlands Christmas menu defaults on during the Christmas event.
+It selects Ashlands at startup, on return, in the title preview and when switched on. The tree and three snowmen occupy the
+lower-right fight area and respect their individual switches. Turning it off restores the usual scene choice without changing
+the remembered region. Vulkan and Metal share the staging (Metal runtime untested).
+
 Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) uses
 `LastTitleRegion` on return to the menu and at startup. Leaving singleplayer or multiplayer records the region of the
 viewer's nearest living character within 30000 units of the camera pivot, else the first living character. It is kept under its

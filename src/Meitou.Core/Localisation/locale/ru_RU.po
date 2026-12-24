@@ -12004,6 +12004,9 @@ msgstr "Снеговик"
 msgid "Christmas lights"
 msgstr "Гирлянды"
 
+msgid "Ashlands Christmas menu"
+msgstr "Рождественское меню в Пепельных землях"
+
 msgid "Menu and HUD lights"
 msgstr "Гирлянды в меню и интерфейсе"
 

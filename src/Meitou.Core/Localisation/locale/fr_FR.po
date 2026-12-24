@@ -12000,6 +12000,9 @@ msgstr "Bonhomme de neige"
 msgid "Christmas lights"
 msgstr "Guirlandes lumineuses"
 
+msgid "Ashlands Christmas menu"
+msgstr "Menu de Noël dans les Terres de cendres"
+
 msgid "Menu and HUD lights"
 msgstr "Guirlandes du menu et du HUD"
 

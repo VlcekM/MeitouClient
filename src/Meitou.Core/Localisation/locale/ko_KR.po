@@ -11996,6 +11996,9 @@ msgstr "눈사람"
 msgid "Christmas lights"
 msgstr "크리스마스 조명"
 
+msgid "Ashlands Christmas menu"
+msgstr "잿빛 땅 크리스마스 메뉴"
+
 msgid "Menu and HUD lights"
 msgstr "메뉴 및 HUD 장식 조명"
 

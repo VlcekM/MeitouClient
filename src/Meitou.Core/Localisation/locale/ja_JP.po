@@ -11996,6 +11996,9 @@ msgstr "雪だるま"
 msgid "Christmas lights"
 msgstr "クリスマスの電飾"
 
+msgid "Ashlands Christmas menu"
+msgstr "アッシュランドのクリスマスメニュー"
+
 msgid "Menu and HUD lights"
 msgstr "メニューとHUDの電飾"
 

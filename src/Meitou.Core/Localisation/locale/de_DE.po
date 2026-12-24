@@ -12000,6 +12000,9 @@ msgstr "Schneemann"
 msgid "Christmas lights"
 msgstr "Weihnachtsbeleuchtung"
 
+msgid "Ashlands Christmas menu"
+msgstr "Weihnachtsmenü in den Aschlanden"
+
 msgid "Menu and HUD lights"
 msgstr "Lichter für Menü und HUD"
 

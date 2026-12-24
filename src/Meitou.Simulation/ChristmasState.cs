@@ -27,6 +27,11 @@ public sealed record ChristmasState
     public const int UiLights = 65536;
 
     /// <summary>
+    /// Seasonal main menu location and decorations.
+    /// </summary>
+    public const int AshlandsMenu = 131072;
+
+    /// <summary>
     /// Foot height above the runners, shared by terrain sampling and the mounted pilot transform.
     /// </summary>
     public const float DeckHeight = 3.75f;
@@ -43,6 +48,7 @@ public sealed record ChristmasState
         "snowman" => Snowman,
         "lights" => Lights,
         "ui-lights" => UiLights,
+        "ashlands-menu" => AshlandsMenu,
         "sleigh" => Sleigh,
         "belly" => Belly,
         "jacket" => Jacket,
@@ -53,7 +59,7 @@ public sealed record ChristmasState
         "bells" => Bells,
         "calls" => Calls,
         "garru" => Garru,
-        "all" => Wardrobe | Gifts | Tree | Snowman | Lights | UiLights | Sleigh | Trails | Bells | Calls | Snow | Cloudy | Garru,
+        "all" => Wardrobe | Gifts | Tree | Snowman | Lights | UiLights | AshlandsMenu | Sleigh | Trails | Bells | Calls | Snow | Cloudy | Garru,
         _ => 0,
     };
 
