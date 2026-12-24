@@ -422,25 +422,55 @@ internal sealed class TierRungs : ITierRungs
     /// <summary>
     /// The pick (<c>FUN_140510650</c>): the candidates highest first; a source or a second-list entry wins as it is (the look found it can run, its
     /// code in <paramref name="source"/>); the current goal with a step running is kept as it is (<see cref="AiSystem.Kept"/>), else the first whose
-    /// plan succeeds wins; a secure bedtime whose home is not locked wins as its lock-up (<see cref="AiSystem.PlanContext.LockUpBeforeBed"/>).
+    /// plan succeeds wins; a secure bedtime whose home is not locked wins as its lock-up (<see cref="AiSystem.PlanContext.LockUpBeforeBed"/>). A goal
+    /// that would lay the squad's leader down only for 142 to lift them again plans nothing (<see cref="KeepsLeader"/>).
     /// </summary>
     AiGoal? PickGoal(List<(AiGoal? Goal, float Score, float Desire, int Source)> candidates, out int source)
     {
         source = -1;
         for (int k = 0; k < candidates.Count; k++)
         {
-            var (g, _, desire, from) = candidates[k];
+            var (g, score, desire, from) = candidates[k];
             if (from != -1)
             {
                 source = from;
                 return null;
             }
 
-            if (AiSystem.Kept(_mind, g!) || _plans.TryPlan(g!, desire)) return g;
+            if (AiSystem.Kept(_mind, g!) || _plans.TryPlan(g!, desire, keepBody: KeepsLeader(g!, score))) return g;
             if (_plans.LockUpBeforeBed(g!, desire) is { } lockUp) return lockUp;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether goal <paramref name="g"/> (scored <paramref name="score"/>) may not put down the body the character carries: it is its squad's
+    /// leader, still down (<see cref="Carrying.CarrySystem.CarriesLeader"/>), and goal 142 of its role list, taken up anew at the desire of 1 it has
+    /// with empty hands (a code mod's filter may lower or refuse it), would rank above <paramref name="g"/> and lift them again. Engine choice
+    /// (#3605, as #3443), with the Fixes option <see cref="Crime.ArrestSettings.LiftFix"/>: the original has no such test and lifts and lays down the
+    /// same leader without end where a package lists 142 beside a goal that needs empty hands (36 beside it in the base data's raid retreat). A goal
+    /// that ranks above 142 still lays the leader down: it goes on until it is done.
+    /// </summary>
+    bool KeepsLeader(AiGoal g, float score)
+    {
+        if (_world.Characters.Cold(_slot) is not { Carrying.IsNone: false } cold) return false;
+        if (!Carrying.CarrySystem.CarriesLeader(_world, _slot, cold)) return false;
+        if (_world.SystemOf<Crime.ArrestSystem>() is { Settings.LiftFix: false }) return false;
+
+        // Started, the goal is the current one, which the scorer raises.
+        if (_mind.Goal?.Task.Type != g.Task.Type) score *= _ai.Settings.Continuity;
+        for (int k = 0; k < _roles.Count; k++)
+        {
+            var lift = _roles[k];
+            if (lift.Task.Type != TaskType.FindAndRescueLeader || !lift.InWindow(_hour)) continue;
+
+            float again = AiSystem.ScoreAnew(_world, lift, 1, _squad, _board, _id);
+            if (again <= 0) continue;
+            if (lift.Task.Priority == g.Task.Priority ? again > score : lift.Task.Priority > g.Task.Priority) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

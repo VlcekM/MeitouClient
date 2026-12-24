@@ -1292,11 +1292,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     internal float Score(World world, AiGoal g, TaskProfile profile, float desire, Squad squad, Blackboard board, AiMind mind, CharacterId id)
     {
-        int crowd = profile.Crowd == 1 ? 0
-            : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
-                CrowdTarget(g.Task.Target, squad, board, id), id);
-        float score = desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
-
+        float score = FreshScore(g, profile, desire, squad, board, id);
         if (IsCurrent(world, g, mind, id.Slot))
         {
             score *= Settings.Continuity;
@@ -1312,6 +1308,28 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         return score;
+    }
+
+    /// <summary>
+    /// A goal's score while it is not the current one: its desire times its weight and its crowd factor. The first part of <see cref="Score"/>.
+    /// </summary>
+    static float FreshScore(AiGoal g, TaskProfile profile, float desire, Squad squad, Blackboard board, CharacterId id)
+    {
+        int crowd = profile.Crowd == 1 ? 0
+            : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
+                CrowdTarget(g.Task.Target, squad, board, id), id);
+        return desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
+    }
+
+    /// <summary>
+    /// What goal <paramref name="g"/> would score if it were taken up anew with the game's desire <paramref name="desire"/>: that desire after the
+    /// code mods' filters, times weight and crowd, and neither the current goal's raise nor its held score. 0 or less: not wanted.
+    /// </summary>
+    internal static float ScoreAnew(World world, AiGoal g, float desire, Squad squad, Blackboard board, CharacterId id)
+    {
+        var filters = world.Decisions.DesireFilters;
+        if (filters.Active) desire = filters.Pass(world, id, g.Task.Type, GoalDesireKind.Goal, desire);
+        return desire <= 0 ? 0 : FreshScore(g, TaskProfiles.Of(g.Task.Type), desire, squad, board, id);
     }
 
     /// <summary>
