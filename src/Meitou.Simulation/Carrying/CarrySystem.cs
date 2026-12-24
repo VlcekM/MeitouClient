@@ -613,9 +613,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// <see cref="PickUpOrder"/>: the order's lift (225 Lifting/Snatching Order) may take a body another carries; a kidnap (246) may not. The
-    /// nearest of the characters that can lift it gets it. A prisoner in another faction's locked cage is not lifted, and the message says why
-    /// (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but Meitou's Ctrl + right click does);
-    /// out of the carriers' own locked cage it is (locks.md "Cages and beds").
+    /// nearest of the characters that can lift it gets it; when none can, the nearest one with a reason to say keeps it waiting and says it, as "My
+    /// arm is messed up too badly to lift anything." (<see cref="WaitsWithLine"/>). A prisoner in another faction's locked cage is not
+    /// lifted, and the message says why (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but
+    /// Meitou's Ctrl + right click does); out of the carriers' own locked cage it is (locks.md "Cages and beds").
     /// </summary>
     void GivePickUp(World world, PickUpOrder order)
     {
@@ -637,9 +638,19 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         // The order's checks test the body against each carrier (a standing friend regards one carrier, not another).
-        if (Nearest(table, ordered, body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
+        if ((Nearest(table, ordered, body, s => PlayerOrders.CanRun(world, s, lift).CanRun)
+                ?? Nearest(table, ordered, body, s => WaitsWithLine(world, s, lift))) is int carrier)
             PlayerOrders.Give(world, carrier, lift, order.Queued);
     }
+
+    /// <summary>
+    /// Whether the order would wait blocked for an awake character with a line to say (<see cref="PlayerOrders.CanRun"/>). The original's giver of an
+    /// order for one character (<c>FUN_1407fae70</c>, <b>Verified</b>) never asks whether it can run: the nearest selected one that is not
+    /// unconscious gets it, and the order step says why it cannot. A pure read.
+    /// </summary>
+    static bool WaitsWithLine(World world, int slot, OrderEntry order) =>
+        world.Characters.Cold(slot) is { Medical.Incapacitated: false }
+            && PlayerOrders.CanRun(world, slot, order) is { Verdict: OrderVerdict.Blocked, Why: not null };
 
     /// <summary>
     /// Gives <paramref name="carrier"/> a consented pick-up order for <paramref name="target"/> (<see cref="AcceptPickUpOfferCommand"/>); false
