@@ -9,7 +9,7 @@ namespace Meitou.Simulation.Player;
 /// <summary>
 /// The item on the mouse (docs/game/ui-screens.md section 6 "Holding an item"; the original's <c>MouseInventory</c>, <b>Observed</b> by decompile):
 /// one item at a time is lifted out of a window (<see cref="LiftItem"/>), then placed in a window's section (<see cref="PlaceHeld"/>: moved, merged
-/// onto the one stack under it, or swapped with the one item under it, which takes its place on the mouse), given to a character in the world
+/// onto the one stack under it, or swapped with the one item under it, which takes its place on the mouse), given to a squad member
 /// (<see cref="GiveHeld"/>), dropped on the ground (<see cref="DropHeld"/>) or put back (<see cref="ReturnHeld"/>). Lifting from the trader's stock
 /// buys nothing: the purchase happens when it is placed in the customer's window, priced then; a sale when the customer's item is placed on the
 /// stock. The item is world state (<see cref="PlayerState.Held"/>); it goes back when its window closes or its holder goes down
@@ -979,7 +979,7 @@ sealed class HeldItems(PopulationData? data)
     #region Give and drop
 
     /// <summary>
-    /// Gives the held item to a character in the world (<c>FUN_1407136a0</c>): someone other than its window's owner, within <see cref="GiveRange"/>
+    /// Gives the held item to a character (<c>FUN_1407136a0</c>): someone other than its window's owner, within <see cref="GiveRange"/>
     /// (<see cref="StealRange"/> for a non-player window's item; "Out of trading range."), added where it fits in its inventory
     /// (<see cref="Inventory.Add"/>; a live animal's worn bag only, <see cref="InventoryCommands.MainClosed"/>), else in a free slot that takes it.
     /// Nothing fits: "No room for that item." and it goes back; what does not fit stays on the mouse. Stock is not given away.

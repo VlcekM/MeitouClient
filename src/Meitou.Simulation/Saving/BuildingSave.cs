@@ -117,7 +117,7 @@ public static class BuildingSave
 
     /// <summary>
     /// Reserves the ids of every <c>-zone&lt;X&gt;.&lt;Y&gt;-INGAME</c> building of the save (generated interiors share the pattern) and reads the
-    /// player faction's into the world's registry, in zone and list order. Returns how many sites it made.
+    /// player faction's into the world's registry, by zone and then by id. Returns how many sites it made.
     /// </summary>
     public static int Read(SaveGame save, World world, GameDatabase db, string playerFactionId, int playerIndex, PopulationData? population = null)
     {
@@ -150,7 +150,8 @@ public static class BuildingSave
         {
             if (zone.BuildingList is not { } list) continue;
 
-            foreach (var instance in list.Instances)
+            // A loaded zone makes its buildings in the string order of their ids (FUN_14036d7e0, an ordered map; docs/game/factions-squads-towns.md).
+            foreach (var instance in list.Instances.OrderBy(i => i.Id, StringComparer.Ordinal))
             {
                 if (instance.IsRemoved || IsStaleCopy(save, zone, instance)
                     || !states.TryGetValue(BuildingKey.Of(zone.Coordinate, instance.Id), out var state)

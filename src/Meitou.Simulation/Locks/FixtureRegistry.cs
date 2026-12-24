@@ -981,9 +981,27 @@ public sealed partial class FixtureRegistry
     {
         foreach (var f in OfBuilding(building).ToArray())
         {
+            LetGoSuspended(world, f);
             if (f.Kind == FixtureKind.Bed) LeaveAll(world, f);
-            else if (f.Kind == FixtureKind.Cage && !f.Occupant.IsNone)
-                LetOut(world, f.Occupant);
+            else if (f.Kind == FixtureKind.Cage && !f.Occupant.IsNone) LetOut(world, f.Occupant);
+        }
+    }
+
+    /// <summary>
+    /// Lets go of whoever a cage or bed that goes holds while suspended with their offline player (<see cref="CharacterTable.Suspend"/>), whom no
+    /// release resolves: else they would come back held by one that is no more. Only the hold is cleared, so they come back where it stood.
+    /// </summary>
+    static void LetGoSuspended(World world, Fixture fixture)
+    {
+        var table = world.Characters;
+        foreach (var held in fixture.Occupants.ToArray())
+        {
+            if (table.TryResolveNext(held, out _) || !table.TryResolveKept(held, out int s)) continue;
+            if (table.Cold(s) is not { InSomething: not HeldState.None } c || c.InWhat != fixture.Id) continue;
+
+            fixture.RemoveOccupant(held);
+            if (c.InSomething == HeldState.Bed) world.Furniture.Release(fixture.Id, held);
+            Clear(c);
         }
     }
 
@@ -1417,7 +1435,10 @@ public sealed partial class FixtureRegistry
         foreach (var piece in pieces)
         {
             foreach (var f in OfBuilding(piece.Id))
+            {
+                LetGoSuspended(world, f);
                 if (!f.Occupant.IsNone) Release(world, f.Occupant);
+            }
             Unregister(world, piece.Id);
         }
     }

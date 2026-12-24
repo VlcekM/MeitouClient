@@ -80,7 +80,7 @@ Metal untested).
   far arrays hold the same chain from level `FarShift` down, BC5 too, 32 bytes a block pair instead of 24.
   **Disk cache** (`NormalCachePath`): each decoded layer is kept in `%LOCALAPPDATA%\Meitou\terrain\normals\<hash>.bc5` (magic `MNB5`, level count, each level's length and blocks; 5.6 MB a 2048² layer),
   hash of a version tag (`NormalCacheVersion`, bump it when the decoding or the encoding changes), the size (a far layer's with the near size it is cut from; 0.35 MB at 512²) and the source file's path, length and write time, so a mod's replacement gets its own
-  file; a missing or misfitting file is rebuilt and written. **Observed** (the sand scene's start, same machine): a hit takes 3-79 ms of worker time, a miss 100-430 ms.
+  file; a missing or misfitting file is rebuilt and written. A hit sets the file's write time, and each start deletes the normal layers, colour tiles and world colour maps unused for 30 days (`TerrainCacheUpkeep`, engine choice). **Observed** (the sand scene's start, same machine): a hit takes 3-79 ms of worker time, a miss 100-430 ms.
   **Observed** VRAM: the log line for 32 near and 152 far slots went from 332 MB (BC3+BC1) to 417 MB with BC5 near layers; at 96 slots the formula gives about 1365 MB instead of 1024 MB. With BC5 far layers too, 32 near and 133 far slots went from 407 to 430 MB.
   **Observed** cost: the viewer bench (`--world --at 57400,-119500`, 2560x1440, FSR 0.67, sand views at distance 60 and 400) varies by streaming more than by this change (terrain stage medians
   0.14 ms close and 0.7-0.9 ms mid with the BC5 build against 0.18 and 2.0 ms for a BC1 build of an older commit with other terrain changes): no cost from BC5 is measurable there.
@@ -112,7 +112,7 @@ Metal untested).
 **World colour map** (`TerrainTextures.PrepareWorld`): the 8 × 8 colour tiles box-filtered into one 2048² RGBA map for the far terrain
 and foliage. Cached raw (16 MB, no header) in `%LOCALAPPDATA%\Meitou\terrain\worldcolour_<hash>.bin`: hash of a version tag, the size and
 each tile's path, length and write time, so a mod's tile gets its own file; a file of the wrong length is rebuilt. Decoding the tiles
-took over a second a start. Old files are never deleted; bump the tag when the filtering changes. `--no-load-cache` skips it.
+took over a second a start. Files unused for 30 days are deleted (`TerrainCacheUpkeep`); bump the tag when the filtering changes. `--no-load-cache` skips it.
 
 **Colour window** (`MapWindows`, `TerrainColourCache`): the colour map near the eye, a 4096² texture addressed toroidally (the overlay
 window beside it is 2048² RGBA8). It is BC3 (21 MB instead of 85 MB RGBA8), not BC1: the colour tiles' alpha is gloss (**Observed**: all 256

@@ -12324,10 +12324,10 @@ msgid "Category"
 msgstr "Категорія"
 
 msgid "Category '{1}' added."
-msgstr "Категорію «{1}» додано."
+msgstr "Категорію \"{1}\" додано."
 
 msgid "Category '{1}' already exists."
-msgstr "Категорія «{1}» вже існує."
+msgstr "Категорія \"{1}\" вже існує."
 
 msgid "Category name"
 msgstr "Назва категорії"
@@ -12360,13 +12360,13 @@ msgid "Copied {1} enabled mods to the clipboard."
 msgstr "Скопійовано увімкнених модів: {1}."
 
 msgid "Copied preset '{1}' ({2} enabled mods) to the clipboard."
-msgstr "Профіль «{1}» (увімкнених модів: {2}) скопійовано до буфера обміну."
+msgstr "Профіль \"{1}\" (увімкнених модів: {2}) скопійовано до буфера обміну."
 
 msgid "Copy enabled mod list (for feedback)"
 msgstr "Копіювати список увімкнених модів (для відгуку)"
 
 msgid "Copy preset '{1}' (enabled mods)"
-msgstr "Копіювати профіль «{1}» (увімкнені моди)"
+msgstr "Копіювати профіль \"{1}\" (увімкнені моди)"
 
 msgid "Copy report"
 msgstr "Копіювати звіт"
@@ -12381,7 +12381,7 @@ msgid "Delete category"
 msgstr "Видалити категорію"
 
 msgid "Delete category '{1}'? Its {2} mods will move to Uncategorized."
-msgstr "Видалити категорію «{1}»? Її моди ({2}) буде перенесено до «Без категорії»."
+msgstr "Видалити категорію \"{1}\"? Її моди ({2}) буде перенесено до \"Без категорії\"."
 
 msgid "Dependencies ({1})"
 msgstr "Залежності ({1})"
@@ -12773,10 +12773,10 @@ msgid "Copy share code"
 msgstr "Копіювати код обміну"
 
 msgid "Delete '{1}'"
-msgstr "Видалити «{1}»"
+msgstr "Видалити \"{1}\""
 
 msgid "Delete saved visual style '{1}'?"
-msgstr "Видалити збережений візуальний стиль «{1}»?"
+msgstr "Видалити збережений візуальний стиль \"{1}\"?"
 
 msgid "Delete visual style"
 msgstr "Видалити візуальний стиль"
@@ -12794,7 +12794,7 @@ msgid "Revert"
 msgstr "Скасувати"
 
 msgid "Revert changes to '{1}'"
-msgstr "Повернути зміни до «{1}»"
+msgstr "Повернути зміни до \"{1}\""
 
 msgid "Save as new visual style..."
 msgstr "Зберегти як новий візуальний стиль..."
@@ -12803,7 +12803,7 @@ msgid "Save custom visual styles, copy or import share codes, or delete saved st
 msgstr "Зберігати власні візуальні стилі, копіювати чи імпортувати коди обміну або видаляти збережені стилі"
 
 msgid "Save changes to '{1}'"
-msgstr "Зберегти зміни в «{1}»"
+msgstr "Зберегти зміни в \"{1}\""
 
 msgid "Save visual style"
 msgstr "Зберегти візуальний стиль"

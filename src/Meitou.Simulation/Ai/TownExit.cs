@@ -12,12 +12,13 @@ namespace Meitou.Simulation.Ai;
 /// <summary>
 /// A town's point outside its gates (<c>Town::getPositionOutsideTownGates(dist)</c>, <c>FUN_140927120</c> over <c>FUN_140929560</c>,
 /// docs/game/factions-squads-towns.md): the first of the town's gate set (its <c>is gateway</c> buildings, <see cref="TownBuilding.IsGateway"/>; Town
-/// <c>+0x390</c>, which <c>FUN_140929560</c> walks), in list order, that is a gate outside the walls (its own gate code 0) or a wall with an
-/// interior, moved <see cref="Offset"/> outward (<see cref="GatePoint"/>, <see cref="Away"/>); the town's position when there is none. It takes
-/// only the town, so every walker is given the same point (<b>Verified</b>; no walkability test anywhere, and the original's cache of the point is
-/// <b>Unknown</b>, not modelled). The patrols, the throwing out of an intruder (274), the travel rows 53 / 130, the war point and the homeward walks use it; for a town
-/// without gates the original's waypoint (Town <c>+0x38</c>) is the door point of the building under its position, for which the town's position
-/// stands (engine reading). Also holds the status-town gate reach (<see cref="NearGate"/>).
+/// <c>+0x390</c>, which <c>FUN_140929560</c> walks; the last built first in a player town, list order in a placed one) that is a gate outside the
+/// walls (its own gate code 0) or a wall with an interior, moved <see cref="Offset"/> outward (<see cref="GatePoint"/>, <see cref="Away"/>); the
+/// town's position when there is none. It takes only the town, so every walker is given the same point (<b>Verified</b>; no walkability test
+/// anywhere, and the original's cache of the point is <b>Unknown</b>, not modelled). The patrols, the throwing out of an intruder (274), the
+/// travel rows 53 / 130, the war point and the homeward walks use it; for a town without gates the original's
+/// waypoint (Town <c>+0x38</c>) is the door point of the building under its position, for which the town's position stands
+/// (engine reading). Also holds the status-town gate reach (<see cref="NearGate"/>).
 /// </summary>
 public static class TownExit
 {
@@ -115,17 +116,21 @@ public static class TownExit
     }
 
     /// <summary>
-    /// A player town's point outside its gates over the buildings of its gate set (<c>is gateway</c>) in list order: the first gate outside the
-    /// walls (<see cref="GatePoint"/>) or other linking building with an interior (<see cref="Away"/>); the town's centre with neither. A building
-    /// still under construction counts (<c>FUN_140929560</c> has no completion test, and an unfinished building has its doors); a ruin has no doors,
+    /// A player town's point outside its gates over the buildings of its gate set (<c>is gateway</c>), the last built first: the set is a hash
+    /// table whose new entries go to the front of its one chain, and a zone's buildings are made in the order of its list (<b>Verified</b>,
+    /// <c>FUN_140293bd0</c>, <c>FUN_14036d7e0</c>; two gates in one hash bucket can swap, not modelled). It gives the first gate outside the walls
+    /// (<see cref="GatePoint"/>) or other linking building with an interior (<see cref="Away"/>); the town's centre with neither. A building still
+    /// under construction counts (<c>FUN_140929560</c> has no completion test, and an unfinished building has its doors); a ruin has no doors,
     /// and one being rebuilt is left out too (engine choice). <paramref name="cache"/> is the caller's functionality cache (not shared between
     /// threads).
     /// </summary>
     public static Vector2 Of(World world, GameDatabase db, IGateRegions? regions, PlayerTown town, Dictionary<string, GameRecord?> cache)
     {
         var centre = Flat(town.Position);
-        foreach (var site in world.Buildings.All)
+        var sites = world.Buildings.All;
+        for (int i = sites.Count - 1; i >= 0; i--)
         {
+            var site = sites[i];
             if (site.Town != town.Number || site.Destroyed || site.Hibernated || site.Ruined) continue;
             if (db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
 

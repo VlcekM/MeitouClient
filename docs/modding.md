@@ -2018,7 +2018,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   drawn centred at that size, an item on the mouse at the game's. It is drawn with the game's slot skin, item cell and item tooltip; `Tint`
   (RGBA) is laid over the cells while empty and `Frame` (RGBA, `FrameWidth` 2) is a border outside them, for a slot that must be filled. A
   caption or a panel behind a slot is a layout widget placed with `bind.Place`. The item moves by drag and drop as in the inventory windows,
-  to and from any item window, a character in the world or the ground, with the placement highlight where the section takes the held item
+  to and from any item window, a squad portrait or the ground, with the placement highlight where the section takes the held item
   (the world's answer, a frame or two late); a right click on it or with a slot window open does what it does in the game. The mover is the
   inventory window's character, else the first selected; with neither nothing moves. The world publishes the shown containers' sections
   (`WorldSnapshot.ContainerSections`) one snapshot after a slot is first declared. Mod windows are MyGUI windows in both interface modes; a

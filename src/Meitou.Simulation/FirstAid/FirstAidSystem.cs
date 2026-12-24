@@ -568,7 +568,19 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
             }
 
             cold.TreatKneels = false;
-            if (t != i && !TargetStandingStill(world, t)) AskToStandStill(world, i, t, still: false);
+            if (t != i && !TargetStandingStill(world, t))
+            {
+                AskToStandStill(world, i, t, still: false);
+
+                // 64 is planned before the walk and has none of its own: a medic that stands stays standing while it asks. Only a walk already under
+                // way (67 Running, which re-aims at its target) goes on until it is in reach. A slave keeps its place by its master whatever it is
+                // asked, so with its master walking after it to treat it neither ever stopped (#3646). One that found no way gives up below.
+                if ((n.Flags & path) == 0 && !cold.PathFailed)
+                {
+                    n.TaskTime = 0;
+                    continue;
+                }
+            }
 
             n.TaskTime -= dt;
             var goal = new Vector2(spot.X, spot.Z);
