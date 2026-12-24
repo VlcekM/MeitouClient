@@ -899,6 +899,12 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
+    /// Thread-local corner scratch lists reused by <see cref="AddMesh"/> and <see cref="AddVisualTriangles"/>.
+    /// </summary>
+    [ThreadStatic]
+    static (List<Vector3> Kept, List<Vector3> Under)? s_floorScratch;
+
+    /// <summary>
     /// Adds a collision mesh placed with <paramref name="node"/> as one part on <paramref name="floor"/>: its floor (or unwalkable roof) triangles
     /// and its flat undersides.
     /// </summary>
@@ -906,8 +912,12 @@ public sealed partial class FloorSurfaces
     {
         // A solid's flat underside (outward and facing down: a slab's or steps' bottom) is no floor; a wall hit dropped onto it put the goal
         // under the building.
-        var kept = new List<Vector3>(mesh.Indices.Length);
-        var under = new List<Vector3>();
+        var scratch = s_floorScratch ??= ([], []);
+        var kept = scratch.Kept;
+        var under = scratch.Under;
+        kept.Clear();
+        under.Clear();
+        kept.EnsureCapacity(mesh.Indices.Length);
         bool mirrored = node.GetDeterminant() < 0;
         for (int t = 0; t + 2 < mesh.Indices.Length; t += 3)
         {
@@ -929,6 +939,8 @@ public sealed partial class FloorSurfaces
 
         if (Of(floor, stairs, kept) is { } surface) (roof ? _roofs : _surfaces).Add(surface);
         if (Of(floor, false, under) is { } bottom) _undersides.Add(bottom);
+        kept.Clear();
+        under.Clear();
     }
 
     /// <summary>
@@ -938,7 +950,9 @@ public sealed partial class FloorSurfaces
     {
         float minNy = NormalYLimit(stairs);
         bool mirrored = transform.GetDeterminant() < 0;
-        var kept = new List<Vector3>();
+        var scratch = s_floorScratch ??= ([], []);
+        var kept = scratch.Kept;
+        kept.Clear();
 
         for (int t = 0; t + 2 < tris.Length; t += 3)
         {
@@ -957,6 +971,7 @@ public sealed partial class FloorSurfaces
         }
 
         if (Of(floor, stairs, kept) is { } surface) _surfaces.Add(surface);
+        kept.Clear();
     }
 
     /// <summary>
@@ -971,9 +986,14 @@ public sealed partial class FloorSurfaces
     {
         if (kept.Count == 0) return null;
         var corners = kept.ToArray();
-        var min = new Vector2(corners.Min(c => c.X), corners.Min(c => c.Z));
-        var max = new Vector2(corners.Max(c => c.X), corners.Max(c => c.Z));
-        return new Surface(floor, stairs, corners, corners.Min(c => c.Y), corners.Max(c => c.Y), min, max);
+        var min3 = corners[0];
+        var max3 = corners[0];
+        for (int i = 1; i < corners.Length; i++)
+        {
+            min3 = Vector3.Min(min3, corners[i]);
+            max3 = Vector3.Max(max3, corners[i]);
+        }
+        return new Surface(floor, stairs, corners, min3.Y, max3.Y, new Vector2(min3.X, min3.Z), new Vector2(max3.X, max3.Z));
     }
 
     /// <summary>

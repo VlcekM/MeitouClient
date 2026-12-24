@@ -958,13 +958,25 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
+    /// Thread-local scratch map, unique vertex list, and adjacency set pool reused by <see cref="Weld"/>.
+    /// </summary>
+    [ThreadStatic]
+    static (Dictionary<(int, int, int), int> Map, List<Vector3> Unique, Stack<HashSet<int>> Sets)? s_weldScratch;
+
+    /// <summary>
     /// Welds coincident positions at <see cref="WeldScale"/> and builds the deduplicated vertex adjacency graph from <paramref name="tris"/>.
     /// </summary>
     internal static WeldedMesh Weld(Vector3[] positions, uint[] tris)
     {
         int n = positions.Length;
-        var map = new Dictionary<(int, int, int), int>(n);
-        var unique = new List<Vector3>(n);
+        var scratch = s_weldScratch ??= ([], [], new Stack<HashSet<int>>());
+        var map = scratch.Map;
+        var unique = scratch.Unique;
+        var setPool = scratch.Sets;
+        map.Clear();
+        unique.Clear();
+        map.EnsureCapacity(n);
+        unique.EnsureCapacity(n);
         var inv = new int[n];
 
         for (int i = 0; i < n; i++)
@@ -980,39 +992,65 @@ public static class OgreMeshArmourFit
 
             inv[i] = id;
         }
+        map.Clear();
 
         int nw = unique.Count;
-        var sets = new HashSet<int>[nw];
-        for (int i = 0; i < nw; i++) sets[i] = [];
+        var sets = ArrayPool<HashSet<int>>.Shared.Rent(nw);
+        for (int i = 0; i < nw; i++) sets[i] = setPool.Count > 0 ? setPool.Pop() : [];
 
-        for (int t = 0; t + 2 < tris.Length; t += 3)
+        try
         {
-            uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
-            if (ia >= n || ib >= n || ic >= n) continue;
-            int a = inv[ia], b = inv[ib], c = inv[ic];
-            if (a != b)
+            for (int t = 0; t + 2 < tris.Length; t += 3)
             {
-                sets[a].Add(b);
-                sets[b].Add(a);
+                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+                if (ia >= n || ib >= n || ic >= n) continue;
+                int a = inv[ia], b = inv[ib], c = inv[ic];
+                if (a != b)
+                {
+                    sets[a].Add(b);
+                    sets[b].Add(a);
+                }
+
+                if (b != c)
+                {
+                    sets[b].Add(c);
+                    sets[c].Add(b);
+                }
+
+                if (c != a)
+                {
+                    sets[c].Add(a);
+                    sets[a].Add(c);
+                }
             }
 
-            if (b != c)
+            var adj = new int[nw][];
+            for (int i = 0; i < nw; i++)
             {
-                sets[b].Add(c);
-                sets[c].Add(b);
+                var s = sets[i];
+                if (s.Count == 0)
+                {
+                    adj[i] = [];
+                    continue;
+                }
+                var arr = new int[s.Count];
+                s.CopyTo(arr);
+                adj[i] = arr;
             }
 
-            if (c != a)
-            {
-                sets[c].Add(a);
-                sets[a].Add(c);
-            }
+            return new WeldedMesh(unique.ToArray(), inv, adj);
         }
-
-        var adj = new int[nw][];
-        for (int i = 0; i < nw; i++) adj[i] = sets[i].ToArray();
-
-        return new WeldedMesh(unique.ToArray(), inv, adj);
+        finally
+        {
+            unique.Clear();
+            for (int i = 0; i < nw; i++)
+            {
+                sets[i].Clear();
+                if (setPool.Count < 8192) setPool.Push(sets[i]);
+                sets[i] = null!;
+            }
+            ArrayPool<HashSet<int>>.Shared.Return(sets);
+        }
     }
 
     /// <summary>

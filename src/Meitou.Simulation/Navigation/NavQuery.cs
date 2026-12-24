@@ -196,9 +196,13 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         /// </summary>
         public float Through;
         /// <summary>
-        /// The <see cref="NavRef.Key"/> of the node it was reached from; -1 for the start.
+        /// The node index of the parent node in the search tree (-1 for the start).
         /// </summary>
-        public long Parent;
+        public int Parent;
+        /// <summary>
+        /// Intrusive linked-list link inside the bucket chain (-1 for end of chain).
+        /// </summary>
+        public int Next;
         /// <summary>
         /// Whether the node has been expanded.
         /// </summary>
@@ -220,9 +224,20 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         const int PageShift = 10, PageSize = 1 << PageShift, PageMask = PageSize - 1;
 
         /// <summary>
-        /// The nodes of the current search by <see cref="NavRef.Key"/> (maps to node index).
+        /// Log2 and size of each SOH bucket page (16,384 ints = 64 KB, never LOH).
         /// </summary>
-        public readonly Dictionary<long, int> Nodes = [];
+        const int BucketPageShift = 14, BucketPageSize = 1 << BucketPageShift, BucketPageMask = BucketPageSize - 1;
+
+        /// <summary>
+        /// SOH hash bucket pages storing 1-based node indices (0 means empty).
+        /// </summary>
+        readonly List<int[]> _bucketPages = [new int[BucketPageSize]];
+
+        /// <summary>
+        /// Bitmask across all allocated bucket pages (<c>(_bucketPages.Count * BucketPageSize) - 1</c>).
+        /// </summary>
+        int _bucketMask = BucketPageSize - 1;
+
         /// <summary>
         /// The open list of node indices, by <see cref="Node.F"/>.
         /// </summary>
@@ -263,11 +278,82 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         public ref Node At(int index) => ref _pages[index >> PageShift][index & PageMask];
 
         /// <summary>
+        /// Mixes a 64-bit <see cref="NavRef.Key"/> into an evenly distributed hash bucket index.
+        /// </summary>
+        static int HashKey(long key)
+        {
+            ulong x = (ulong)key;
+            x ^= x >> 33;
+            x *= 0xff51afd7ed558ccdUL;
+            x ^= x >> 33;
+            return (int)x;
+        }
+
+        /// <summary>
+        /// Looks up <paramref name="key"/> in the SOH-paged hash table.
+        /// </summary>
+        public bool TryGetNode(long key, out int index)
+        {
+            int bucket = HashKey(key) & _bucketMask;
+            int head = _bucketPages[bucket >> BucketPageShift][bucket & BucketPageMask];
+            for (int cur = head - 1; cur >= 0;)
+            {
+                ref readonly var node = ref At(cur);
+                if (node.Ref.Key == key)
+                {
+                    index = cur;
+                    return true;
+                }
+                cur = node.Next;
+            }
+            index = -1;
+            return false;
+        }
+
+        /// <summary>
+        /// Inserts <paramref name="index"/> (whose <see cref="Node.Ref"/> key is already populated) into the SOH-paged hash table.
+        /// </summary>
+        public void AddNode(long key, int index)
+        {
+            if (_used > _bucketMask + 1 && _bucketPages.Count < 4)
+            {
+                while (_bucketPages.Count < 4) _bucketPages.Add(new int[BucketPageSize]);
+                _bucketMask = (_bucketPages.Count << BucketPageShift) - 1;
+                for (int p = 0; p < _bucketPages.Count; p++) Array.Clear(_bucketPages[p]);
+                for (int i = 0; i < _used; i++)
+                {
+                    if (i == index) continue;
+                    ref var n = ref At(i);
+                    int b = HashKey(n.Ref.Key) & _bucketMask;
+                    ref int slot = ref _bucketPages[b >> BucketPageShift][b & BucketPageMask];
+                    n.Next = slot - 1;
+                    slot = i + 1;
+                }
+            }
+
+            int bucket = HashKey(key) & _bucketMask;
+            ref int head = ref _bucketPages[bucket >> BucketPageShift][bucket & BucketPageMask];
+            At(index).Next = head - 1;
+            head = index + 1;
+        }
+
+        /// <summary>
         /// Empties the node table and the open list for a new search, keeping their capacity and node pages.
         /// </summary>
         public void Reset()
         {
-            Nodes.Clear();
+            if (_used <= 512)
+            {
+                for (int i = 0; i < _used; i++)
+                {
+                    int b = HashKey(At(i).Ref.Key) & _bucketMask;
+                    _bucketPages[b >> BucketPageShift][b & BucketPageMask] = 0;
+                }
+            }
+            else
+            {
+                for (int p = 0; p < _bucketPages.Count; p++) Array.Clear(_bucketPages[p]);
+            }
             Open.Clear();
             _used = 0;
         }
@@ -289,6 +375,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
                 F = f,
                 Through = float.MaxValue,
                 Parent = -1,
+                Next = -1,
             };
             return index;
         }
@@ -577,10 +664,9 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         // (docs/bench.md "Play benchmark").
         var scratch = s_searchScratch ??= new SearchScratch();
         scratch.Reset();
-        var nodes = scratch.Nodes;
         var open = scratch.Open;
         int first = scratch.Take(start, startPoint, 0, Vector3.Distance(startPoint, goalPoint));
-        nodes[start.Key] = first;
+        scratch.AddNode(start.Key, first);
         open.Enqueue(first, scratch.At(first).F);
         var search = new CorridorSearch(scratch, agent, first, goalPoint, startDoor);
         var (last, nearest, iterations) = Search(ref search, goal, partial, deadline);
@@ -606,11 +692,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (last < 0) return null;
 
         var path = new List<NavRef>();
-        for (int idx = last; ; idx = nodes[scratch.At(idx).Parent])
+        for (int idx = last; idx >= 0;)
         {
             ref readonly var n = ref scratch.At(idx);
             path.Add(n.Ref);
-            if (n.Parent < 0) break;
+            idx = n.Parent;
         }
         path.Reverse();
         return new Corridor(path, startPoint, goalPoint, iterations);
@@ -665,9 +751,9 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     static void SqueezeOut(ref CorridorSearch search)
     {
         var scratch = search.Scratch;
-        if (scratch.Nodes.Count > SqueezeCluster || scratch.Nodes.Count == search.Squeezed) return;
+        if (scratch.Count > SqueezeCluster || scratch.Count == search.Squeezed) return;
 
-        search.Squeezed = scratch.Nodes.Count;
+        search.Squeezed = scratch.Count;
         for (int i = 0; i < scratch.Count; i++)
         {
             ref var node = ref scratch.At(i);
@@ -703,10 +789,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     void Relax(ref CorridorSearch search, int fromIdx, ZoneNavMesh mesh, int edge, NavRef to, float factor)
     {
         var scratch = search.Scratch;
-        var nodes = scratch.Nodes;
         int nodeIdx = -1;
-        if (nodes.TryGetValue(to.Key, out int existing) && scratch.At(existing).Closed) return;
-        if (nodes.TryGetValue(to.Key, out existing)) nodeIdx = existing;
+        if (scratch.TryGetNode(to.Key, out int existing))
+        {
+            if (scratch.At(existing).Closed) return;
+            nodeIdx = existing;
+        }
 
         ref readonly var from = ref scratch.At(fromIdx);
         var agent = search.Agent;
@@ -729,11 +817,10 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (nodeIdx < 0)
         {
             nodeIdx = scratch.Take(to, mid, float.MaxValue, 0);
-            nodes[to.Key] = nodeIdx;
+            scratch.AddNode(to.Key, nodeIdx);
         }
 
         ref var node = ref scratch.At(nodeIdx);
-        ref readonly var fromRefreshed = ref scratch.At(fromIdx);
 
         // A polygon keeps one entry point. Of two, the cheaper so far is not the better one when it lies farther from the goal across a large
         // polygon of costly ground: the way on is counted at the polygon's own factor (docs/game/pathfinding.md, "Search cost").
@@ -748,7 +835,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         node.Through = through;
         node.G = g;
         node.Position = mid;
-        node.Parent = fromRefreshed.Ref.Key;
+        node.Parent = fromIdx;
         node.F = g + toGoal * search.MinFactor;
         scratch.Open.Enqueue(nodeIdx, node.F);
     }
@@ -758,11 +845,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// </summary>
     static bool Descends(SearchScratch scratch, int nodeIdx, int ancestorIdx)
     {
-        for (int idx = nodeIdx; ; idx = scratch.Nodes[scratch.At(idx).Parent])
+        for (int idx = nodeIdx; idx >= 0; idx = scratch.At(idx).Parent)
         {
             if (idx == ancestorIdx) return true;
-            if (scratch.At(idx).Parent < 0) return false;
         }
+        return false;
     }
 
     /// <summary>

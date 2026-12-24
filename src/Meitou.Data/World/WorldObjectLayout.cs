@@ -1094,10 +1094,10 @@ public static class WorldObjectLayout
     {
         var refs = part.GetReferences("material");
         if (refs.Count > 0 && a.Db.Find(refs[0].TargetStringId) is { Type: FcsRecordType.MaterialSpec } own)
-            return ResolveCollection(a.Db, own, a.PlacementId + part.StringId);
+            return ResolveCollection(a.Db, own, a.PlacementId, part.StringId);
         if (a.BaseMaterial is not null) return a.BaseMaterial;
 
-        return ResolveCollection(a.Db, a.Db.Find(FallbackPartMaterial), a.PlacementId + part.StringId);
+        return ResolveCollection(a.Db, a.Db.Find(FallbackPartMaterial), a.PlacementId, part.StringId);
     }
 
     /// <summary>
@@ -1116,28 +1116,51 @@ public static class WorldObjectLayout
     /// A MATERIAL_SPEC whose own <c>material</c> list is non-empty is a collection: one entry is used, weighted by val0 (0 counts as
     /// 100). The game rolls without a fixed seed; the viewer's roll is seeded by <paramref name="seedKey"/> so it is stable.
     /// </summary>
-    public static GameRecord? ResolveCollection(GameDatabase db, GameRecord? spec, string seedKey)
+    public static GameRecord? ResolveCollection(GameDatabase db, GameRecord? spec, string seedKey) =>
+        ResolveCollection(db, spec, seedKey, "");
+
+    /// <summary>
+    /// Overload of <see cref="ResolveCollection(GameDatabase, GameRecord?, string)"/> that defers concatenating <paramref name="seedPrefix"/> and
+    /// <paramref name="seedSuffix"/> until <paramref name="spec"/> holds multiple valid collection entries.
+    /// </summary>
+    static GameRecord? ResolveCollection(GameDatabase db, GameRecord? spec, string seedPrefix, string seedSuffix)
     {
         if (spec is null) return null;
 
-        var entries = spec.GetReferences("material")
-            .Select(r => (Record: db.Find(r.TargetStringId), Weight: r.Values.Value0 == 0 ? 100 : r.Values.Value0))
-            .Where(e => e.Record is not null && e.Weight > 0)
-            .ToList();
-        if (spec.GetReferences("material").Count == 0) return spec;
-        if (entries.Count == 0) return null;
-        if (entries.Count == 1) return entries[0].Record;
+        var refs = spec.GetReferences("material");
+        if (refs.Count == 0) return spec;
 
-        float total = entries.Sum(e => (float)e.Weight);
+        GameRecord? first = null, last = null;
+        int valid = 0;
+        float total = 0;
+        for (int i = 0; i < refs.Count; i++)
+        {
+            var r = refs[i];
+            int weight = r.Values.Value0 == 0 ? 100 : r.Values.Value0;
+            if (weight <= 0 || db.Find(r.TargetStringId) is not { } rec) continue;
+
+            first ??= rec;
+            last = rec;
+            valid++;
+            total += weight;
+        }
+        if (valid == 0) return null;
+        if (valid == 1) return first;
+
+        string seedKey = seedSuffix.Length == 0 ? seedPrefix : seedPrefix + seedSuffix;
         float roll = new BuildingRandom(Seed(seedKey)).NextFloat(0, total);
         float sum = 0;
-        foreach (var (record, weight) in entries)
+        for (int i = 0; i < refs.Count; i++)
         {
+            var r = refs[i];
+            int weight = r.Values.Value0 == 0 ? 100 : r.Values.Value0;
+            if (weight <= 0 || db.Find(r.TargetStringId) is not { } rec) continue;
+
             sum += weight;
-            if (roll < sum) return record;
+            if (roll < sum) return rec;
         }
 
-        return entries[^1].Record;
+        return last;
     }
 
     /// <summary>

@@ -751,20 +751,92 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     const int IconBones = -2;
     /// <summary>
-    /// The uploaded meshes by (lower-case path, bone count or <see cref="IconBones"/> or -1 unskinned, close-up, part map, the rule its hanging
-    /// mass was baked by); null: the file could not be read.
+    /// Case-insensitive comparer for base mesh cache tuples.
     /// </summary>
-    readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway), LoadedMesh?> _meshes = [];
+    sealed class MeshKeyComparer : IEqualityComparer<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway)>
+    {
+        /// <summary>
+        /// Shared singleton comparer instance.
+        /// </summary>
+        public static readonly MeshKeyComparer Instance = new();
+
+        public bool Equals((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway) x,
+            (string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway) y) =>
+            x.Bones == y.Bones && x.Close == y.Close && Equals(x.Sway, y.Sway)
+            && string.Equals(x.Path, y.Path, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.PartMap, y.PartMap, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway) obj) =>
+            HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Path),
+                obj.Bones,
+                obj.Close,
+                obj.PartMap is null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj.PartMap),
+                obj.Sway);
+    }
+
+    /// <summary>
+    /// Case-insensitive comparer for fitted armour mesh cache tuples.
+    /// </summary>
+    sealed class FittedMeshKeyComparer : IEqualityComparer<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit)>
+    {
+        /// <summary>
+        /// Shared singleton comparer instance.
+        /// </summary>
+        public static readonly FittedMeshKeyComparer Instance = new();
+
+        public bool Equals((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) x,
+            (string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) y) =>
+            x.Bones == y.Bones && x.Close == y.Close && Equals(x.Sway, y.Sway) && Equals(x.Fit, y.Fit)
+            && string.Equals(x.Path, y.Path, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.PartMap, y.PartMap, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) obj) =>
+            HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Path),
+                obj.Bones,
+                obj.Close,
+                obj.PartMap is null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj.PartMap),
+                obj.Sway,
+                obj.Fit);
+    }
+
+    /// <summary>
+    /// Case-insensitive comparer for fitted hair mesh cache tuples.
+    /// </summary>
+    sealed class FittedHairKeyComparer : IEqualityComparer<(string Path, int Bones, bool Close, HairFit.Spec Fit)>
+    {
+        /// <summary>
+        /// Shared singleton comparer instance.
+        /// </summary>
+        public static readonly FittedHairKeyComparer Instance = new();
+
+        public bool Equals((string Path, int Bones, bool Close, HairFit.Spec Fit) x,
+            (string Path, int Bones, bool Close, HairFit.Spec Fit) y) =>
+            x.Bones == y.Bones && x.Close == y.Close && Equals(x.Fit, y.Fit)
+            && string.Equals(x.Path, y.Path, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Path, int Bones, bool Close, HairFit.Spec Fit) obj) =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Path), obj.Bones, obj.Close, obj.Fit);
+    }
+
+    /// <summary>
+    /// The uploaded meshes by (case-insensitive path, bone count or <see cref="IconBones"/> or -1 unskinned, close-up, part map, the rule its
+    /// hanging mass was baked by); null: the file could not be read.
+    /// </summary>
+    readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway), LoadedMesh?> _meshes =
+        new(MeshKeyComparer.Instance);
     /// <summary>
     /// Uploaded meshes modified at load time (<see cref="MeshEdits"/>: an armour fit, a look bulge), by their base mesh key plus the edits.
     /// </summary>
     readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit), LoadedMesh?>
-        _fittedMeshes = [];
+        _fittedMeshes = new(FittedMeshKeyComparer.Instance);
     /// <summary>
     /// Uploaded hair meshes deformed against headgear SDFs (<see cref="HairFit"/>), keyed by hair mesh, skeleton bone count, close-up flag and
     /// <see cref="HairFit.Spec"/> (headgear, body, quantized head origin and head morph hash).
     /// </summary>
-    readonly Dictionary<(string Path, int Bones, bool Close, HairFit.Spec Fit), LoadedMesh?> _fittedHairMeshes = [];
+    readonly Dictionary<(string Path, int Bones, bool Close, HairFit.Spec Fit), LoadedMesh?> _fittedHairMeshes =
+        new(FittedHairKeyComparer.Instance);
     /// <summary>
     /// Cached <c>Head</c>-bone bind origin and head-subtree bone bitmask per body mesh file, for non-blocking render-thread readiness checks.
     /// </summary>
@@ -800,16 +872,18 @@ internal sealed class CharacterContent : IDisposable
     /// The meshes prepared or being prepared, by the key of <see cref="_meshes"/>; an uploaded one is left as <see cref="Uploaded"/> so no worker
     /// prepares it again.
     /// </summary>
-    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway), Lazy<Prepared>> _prepared = new();
+    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway), Lazy<Prepared>> _prepared =
+        new(MeshKeyComparer.Instance);
     /// <summary>
     /// Fitted armour meshes prepared or being prepared on workers, by the key of <see cref="_fittedMeshes"/>.
     /// </summary>
     readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit),
-        Lazy<Prepared>> _fittedPrepared = new();
+        Lazy<Prepared>> _fittedPrepared = new(FittedMeshKeyComparer.Instance);
     /// <summary>
     /// Fitted hair meshes prepared or being prepared on workers, by the key of <see cref="_fittedHairMeshes"/>.
     /// </summary>
-    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, HairFit.Spec Fit), Lazy<Prepared>> _fittedHairPrepared = new();
+    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, HairFit.Spec Fit), Lazy<Prepared>> _fittedHairPrepared =
+        new(FittedHairKeyComparer.Instance);
 
     /// <summary>
     /// A character mesh ready to draw: its GPU mesh, first material, bounding sphere, morphs, shadow and file levels, pick boxes, and neck
@@ -854,7 +928,7 @@ internal sealed class CharacterContent : IDisposable
     LoadedMesh? Mesh(string path, int? boneCount, float lodScale = 1, bool shadowLevels = false, LimbHide? limbs = null, bool close = false,
         bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null)
     {
-        var key = (path.ToLowerInvariant(), icon ? IconBones : boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway);
+        var key = (path, icon ? IconBones : boneCount ?? -1, close, partMap, sway);
         if (_meshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
@@ -872,7 +946,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     Lazy<Prepared> Prepare(string path, int? boneCount, float lodScale, bool shadowLevels, float pixelsPerRadian, LimbHide? limbs = null,
         bool close = false, bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null) =>
-        _prepared.GetOrAdd((path.ToLowerInvariant(), icon ? IconBones : boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway),
+        _prepared.GetOrAdd((path, icon ? IconBones : boneCount ?? -1, close, partMap, sway),
                 _ => new Lazy<Prepared>(
                     () => PrepareMesh(path, boneCount, lodScale, shadowLevels, pixelsPerRadian, limbs, close, icon, partMap, worn, sway)));
 
@@ -883,7 +957,7 @@ internal sealed class CharacterContent : IDisposable
     LoadedMesh? FittedMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, GearSway.Bake? sway,
         MeshEdits fit, bool shadowLevels = false, string? partMap = null)
     {
-        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway, fit);
+        var key = (path, boneCount ?? -1, close, partMap, sway, fit);
         if (_fittedMeshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
@@ -902,7 +976,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     Lazy<Prepared> PrepareFitted(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
         GearSway.Bake? sway, MeshEdits fit, bool shadowLevels = false, string? partMap = null) =>
-        _fittedPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway, fit),
+        _fittedPrepared.GetOrAdd((path, boneCount ?? -1, close, partMap, sway, fit),
                 _ => new Lazy<Prepared>(
                     () => PrepareMesh(path, boneCount, lodScale, shadowLevels, pixelsPerRadian, limbs, close, false, partMap, worn, sway, fit)));
 
@@ -912,7 +986,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     LoadedMesh? FittedHairMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, HairFit.Spec hairFit)
     {
-        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, hairFit.WithoutMorphs());
+        var key = (path, boneCount ?? -1, close, hairFit.WithoutMorphs());
         if (_fittedHairMeshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
@@ -930,7 +1004,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     Lazy<Prepared> PrepareFittedHair(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
         HairFit.Spec hairFit) =>
-        _fittedHairPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, hairFit.WithoutMorphs()),
+        _fittedHairPrepared.GetOrAdd((path, boneCount ?? -1, close, hairFit.WithoutMorphs()),
                 _ => new Lazy<Prepared>(
                     () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn: worn, hairFit: hairFit)));
 
@@ -1167,7 +1241,7 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     LoadedMesh? NeckCapMesh(string bodyPath, LoadedMesh body, int bones, bool head)
     {
-        var key = (bodyPath.ToLowerInvariant() + (head ? "#head cap" : "#neck cap"), bones, false, (string?)null, (GearSway.Bake?)null);
+        var key = (bodyPath + (head ? "#head cap" : "#neck cap"), bones, false, (string?)null, (GearSway.Bake?)null);
         if (_meshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
@@ -1227,7 +1301,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Icon meshes whose reading has been started on a worker (<see cref="IconMeshReady"/>).
     /// </summary>
-    readonly HashSet<string> _iconFetches = [];
+    readonly HashSet<string> _iconFetches = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>
     /// The reading <see cref="IconMeshReady"/> waits on, by item (null: nothing to wait for).
     /// </summary>
@@ -1322,7 +1396,7 @@ internal sealed class CharacterContent : IDisposable
         // Asked again every frame while it waits: the first answer's reading is kept by item.
         if (_iconReads.TryGetValue(item, out var started)) return started is null || started.IsValueCreated;
         string field = ItemIconStyle.MeshOf(item);
-        if (field.Length == 0 || FindMesh(field) is not { } path || _meshes.ContainsKey((path.ToLowerInvariant(), IconBones, true, null, null)))
+        if (field.Length == 0 || FindMesh(field) is not { } path || _meshes.ContainsKey((path, IconBones, true, null, null)))
         {
             _iconReads[item] = null;
             return true;
@@ -1331,7 +1405,7 @@ internal sealed class CharacterContent : IDisposable
         var lazy = Prepare(path, null, 1, false, LodPixelsPerRadian, close: true, icon: true);
         _iconReads[item] = lazy;
         if (lazy.IsValueCreated) return true;
-        if (_iconFetches.Add(path.ToLowerInvariant()))
+        if (_iconFetches.Add(path))
         {
             BackgroundWork.RunUrgent(() =>
             {
@@ -1413,8 +1487,8 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     bool IsPrepared(string path, bool close)
     {
-        string key = path.ToLowerInvariant();
-        foreach (var (k, lazy) in _prepared) if (k.Path == key && k.Close == close && lazy.IsValueCreated) return true;
+        foreach (var (k, lazy) in _prepared)
+            if (k.Close == close && string.Equals(k.Path, path, StringComparison.OrdinalIgnoreCase) && lazy.IsValueCreated) return true;
         return false;
     }
 
@@ -1423,8 +1497,8 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     bool IsFittedPrepared(string path, bool close, MeshEdits fit)
     {
-        string key = path.ToLowerInvariant();
-        foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && k.Fit == fit && lazy.IsValueCreated) return true;
+        foreach (var (k, lazy) in _fittedPrepared)
+            if (k.Close == close && string.Equals(k.Path, path, StringComparison.OrdinalIgnoreCase) && k.Fit == fit && lazy.IsValueCreated) return true;
         return false;
     }
 
@@ -1433,8 +1507,8 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     bool IsFittedHairPrepared(string path, bool close, HairFit.Spec fit)
     {
-        string key = path.ToLowerInvariant();
-        foreach (var (k, lazy) in _fittedHairPrepared) if (k.Path == key && k.Close == close && k.Fit == fit && lazy.IsValueCreated) return true;
+        foreach (var (k, lazy) in _fittedHairPrepared)
+            if (k.Close == close && string.Equals(k.Path, path, StringComparison.OrdinalIgnoreCase) && k.Fit == fit && lazy.IsValueCreated) return true;
         return false;
     }
 
