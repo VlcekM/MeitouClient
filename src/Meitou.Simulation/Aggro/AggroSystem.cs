@@ -2575,7 +2575,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     internal bool Innocent(World world, int l, CharacterCold looker, CharacterCold attacker, int v, CharacterCold victim)
     {
-        if (victim.NpcClass is FundamentalType.Slaver or FundamentalType.Bandit || victim.Bounties?.AmountFor(looker.Faction) >= 1
+        if (victim.NpcClass is FundamentalType.Slaver or FundamentalType.Bandit || Crime.CrimeSystem.BountyWith(world, v, looker.Faction) >= 1
             || victim.Pending is not null)
         {
             return false;

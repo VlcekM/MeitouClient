@@ -2233,7 +2233,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (OtherMissionTown(world, c.SquadId, here)) return 0;
 
         if (b.Fighter is { IsAnimal: true }) return 0;
-        if (b.SlaveState != 0 && (b.Bounties?.BookedAmount(data.Relations, c.Faction) ?? 0) < 1
+        if (b.SlaveState != 0 && Crime.CrimeSystem.BountyWith(world, body, c.Faction) < 1
                 && world.SystemOf<Crime.CrimeSystem>()?.IsPoliceLike(world, c) == true)
             return PoliceSlaveDesire;
 

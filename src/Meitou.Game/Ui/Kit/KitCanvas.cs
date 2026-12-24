@@ -958,8 +958,8 @@ internal sealed class KitCanvas
         float tx = MathF.Max(trackR.X + (trackR.Width - textW) * 0.5f, innerX + 4f * Scale);
         float ty = MathF.Round(trackR.Y + (trackR.Height - textH) * 0.5f - 1f * Scale);
 
-        // Cut at the bar's ends only: a rib cage hole can be lower than the text's line.
-        var lineR = new UiRect(innerX, ty, innerW, textH);
+        // Cut at the bar's ends only: a rib cage hole can be lower than the text's line, and a robot's shadow lies a pixel under it.
+        var lineR = new UiRect(innerX, ty, innerW, textH + 1f);
         Renderer.PushClip(lineR);
         if (spec.IsRobot) Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f));
 

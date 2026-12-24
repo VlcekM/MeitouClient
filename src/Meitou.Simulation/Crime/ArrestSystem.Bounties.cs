@@ -564,7 +564,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             world.Bark(guard, Loc.Tr("I can't carry anyone with this arm."));
 
         PlayerOrders.Give(world, g, CageOrder(body, enslave), queued: true);
-        int bounty = Crimes.BountyOf(table.Cold(t)!, gc.Faction);
+        int bounty = CrimeSystem.BountyWith(world, t, gc.Faction, Crimes.Factions);
         Note(world, ArrestEventKind.Arrest, guard, body, gc.Faction, bounty);
         return true;
     }
@@ -610,17 +610,17 @@ public sealed partial class ArrestSystem : IOrderOwner
         if (!Talks || !Talk!.FireEvent(world, hunterId, targetId, BountySpotted)) return;
 
         Note(world, ArrestEventKind.Spotted, hunterId, targetId, hc.Faction, BountySpotted);
-        Note(world, ArrestEventKind.Hunt, hunterId, targetId, hc.Faction, Crimes.BountyOf(table.Cold(target)!, hc.Faction));
+        Note(world, ArrestEventKind.Hunt, hunterId, targetId, hc.Faction, CrimeSystem.BountyWith(world, target, hc.Faction, Crimes.Factions));
     }
 
     /// <summary>
     /// A bounty the target carries that the guard sees (goal 204's finder, <c>FUN_140853fd0</c>, <b>Verified</b>): the entry of the guard's booking
-    /// faction is above 0 (<see cref="BountyLedger.PerceivedAmount"/>: never the null key's), and either the target is recently wanted (the status
+    /// faction is above 0 (<see cref="CrimeSystem.PerceivedBountyWith"/>: never the null key's), and either the target is recently wanted (the status
     /// marker above 0) or it is down and the guard regards it as an enemy (<see cref="Enemy"/>, the guard's vfunc <c>0x3e8</c> with 1).
     /// </summary>
     internal bool PerceivedBounty(World world, int g, CharacterCold guard, int t, CharacterCold target)
     {
-        if ((target.Bounties?.PerceivedAmount(Crimes.Relations, guard.Faction) ?? 0) <= 0) return false;
+        if (CrimeSystem.PerceivedBountyWith(world, t, guard.Faction, Crimes.Factions) <= 0) return false;
         if (target.RecentlyWanted > 0) return true;
 
         return target.Medical is { Incapacitated: true } && Enemy(world, g, guard, t, target);

@@ -262,7 +262,12 @@ internal sealed class NavMeshService : IDisposable
     /// <summary>
     /// Ranks the queued zones by where <paramref name="world"/>'s player characters stand and walk (<see cref="NavBuildQueue.Favour"/>).
     /// </summary>
-    public void Favour(World world) => _queue.Favour(world);
+    public void Favour(World world, float gameSpeed) => _queue.Favour(world, gameSpeed);
+
+    /// <summary>
+    /// The zones those characters reach soon (<see cref="NavBuildQueue.Soon"/>).
+    /// </summary>
+    public IReadOnlyCollection<ZoneCoordinate> ReachedSoon => _queue.Soon;
 
     /// <summary>
     /// Builds a zone again although its mesh is loaded (the buildings round it changed, <see cref="NavRuntimeBuildings"/>): the new mesh replaces the

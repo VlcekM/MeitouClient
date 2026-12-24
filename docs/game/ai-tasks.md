@@ -2238,7 +2238,7 @@ place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface
   `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
   player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones);
   **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
-  unticked (`SquadAi.SkipCarried`), a player medic's pass 4 skips a carried patient of a faction neither its own nor allied (#1562). CAMERA bools
+  unticked (`SquadAi.SkipCarried`), a player medic's passes 2 and 4 skip a patient its own faction carries that is neither of its faction nor allied (#1562), with Heal Neutrals on as well. CAMERA bools
   `meitou heal neutrals` / `meitou heal all` / `meitou heal players` / `meitou skip carried`, written only while on; the
   tab's lines shrink to fit the original panel. Code mods' tick buttons come after these ([modding](../modding.md#registration-surface), squad AI tab options) and shrink
   the lines the same way.

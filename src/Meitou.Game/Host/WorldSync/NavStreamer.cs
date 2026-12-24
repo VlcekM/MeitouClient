@@ -134,8 +134,8 @@ sealed class NavStreamer(GameHost host)
         }
         if (wait) FinishNavUnload();
 
-        host.Nav.Favour(local.World);
         host.Nav.Walkability.GameSpeed = local.World.PhysicsSpeed;
+        host.Nav.Favour(local.World);
         var pending = LoadWantedZones(host.Nav, host.Population, now);
         ServerNavStep(host.Nav);
         DropStaleZones(host.Nav, now);
@@ -182,12 +182,13 @@ sealed class NavStreamer(GameHost host)
     const int ReplicaNavCharacters = 12;
 
     /// <summary>
-    /// Starts loading the population's zones and those the walkers' long routes lead into (NavmeshWalkability.RouteZones), and marks them wanted now.
+    /// Starts loading the population's zones, those the walkers' long routes lead into (NavmeshWalkability.RouteZones) and those the player's
+    /// characters reach soon (<see cref="NavSystem.ReachedSoon"/>), and marks them wanted now.
     /// </summary>
     List<Task<NavZoneReady>> LoadWantedZones(NavSystem nav, PopulationSystem population, long now)
     {
         var pending = new List<Task<NavZoneReady>>();
-        foreach (var z in population.ActiveZones.Concat(nav.Walkability.RouteZones(TimeSpan.FromSeconds(30))))
+        foreach (var z in population.ActiveZones.Concat(nav.Walkability.RouteZones(TimeSpan.FromSeconds(30))).Concat(nav.ReachedSoon))
         {
             if (_navUnloading.Contains(z)) continue;
             if (!NavZones.ContainsKey(z)) pending.Add(nav.LoadZone(z));

@@ -133,9 +133,16 @@ public sealed class NavSystem : IDisposable
 
     /// <summary>
     /// Has the builder serve the asked-for zones in the order <paramref name="world"/>'s player characters reach them: those their paths enter,
-    /// nearest along the path first, then the others by distance (<see cref="NavBuildQueue"/>). Call between ticks.
+    /// nearest along the path first, then the others by distance (<see cref="NavBuildQueue"/>). Call between ticks, with
+    /// <see cref="NavmeshWalkability.GameSpeed"/> set.
     /// </summary>
-    public void Favour(World world) => _service.Favour(world);
+    public void Favour(World world) => _service.Favour(world, Walkability.GameSpeed);
+
+    /// <summary>
+    /// The zones the player's characters reach soon along the paths they follow (<see cref="NavBuildQueue.Soon"/>), for the host to load, as of the
+    /// last <see cref="Favour"/>.
+    /// </summary>
+    public IReadOnlyCollection<ZoneCoordinate> ReachedSoon => _service.ReachedSoon;
 
     /// <summary>
     /// Asks for a zone and its neighbours within <paramref name="radius"/> (1 = the 3 × 3 ring around the player), nearest first.

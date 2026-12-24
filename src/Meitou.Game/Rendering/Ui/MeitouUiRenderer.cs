@@ -45,6 +45,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         /// Valid float count in <see cref="Vertices"/>.
         /// </summary>
         public int FloatCount;
+
+        /// <summary>
+        /// Screen-space bounding box of the bucket's glyphs.
+        /// </summary>
+        public UiRect Bounds;
     }
 
     /// <summary>
@@ -1490,7 +1495,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
     /// <summary>
     /// Queues a lightweight 32-byte R8 glyph quad into the deferred <c>(Texture, Scissor)</c> bucket so glyphs coalesce across sibling shapes
-    /// without breaking Z-order.
+    /// without breaking Z-order: the queued glyphs are flushed first when one of a bucket drawn after the glyph's own lies under it (a text's shadow
+    /// reaching past the clip its text fits in).
     /// </summary>
     void EmitGlyphQuad(SampledTexture texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, Vector4 colour)
     {
@@ -1501,7 +1507,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
         if (_opacity < 0.999f) colour.W *= _opacity;
 
-        var bucket = GetDeferredGlyphBucket(texture, scissor);
+        float sx0 = x + _offset.X;
+        float sy0 = y + _offset.Y;
+        float sx1 = sx0 + w;
+        float sy1 = sy0 + h;
+        var bucket = GetDeferredGlyphBucket(texture, scissor, new UiRect(sx0, sy0, w, h));
         int needed = bucket.FloatCount + MeitouUiShader.GlyphVertexFloats * 6;
         if (needed > bucket.Vertices.Length)
         {
@@ -1510,10 +1520,6 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             Array.Resize(ref bucket.Vertices, next);
         }
 
-        float sx0 = x + _offset.X;
-        float sy0 = y + _offset.Y;
-        float sx1 = sx0 + w;
-        float sy1 = sy0 + h;
         var v = bucket.Vertices;
         int i = bucket.FloatCount;
 
@@ -1525,29 +1531,51 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         v[i + 40] = sx0; v[i + 41] = sy1; v[i + 42] = u0; v[i + 43] = v1; v[i + 44] = colour.X; v[i + 45] = colour.Y; v[i + 46] = colour.Z; v[i + 47] = colour.W;
         bucket.FloatCount = i + 48;
 
-        if (_deferredGlyphBounds.Width <= 0f)
-        {
-            _deferredGlyphBounds = new UiRect(sx0, sy0, w, h);
-        }
-        else
-        {
-            float minX = MathF.Min(_deferredGlyphBounds.X, sx0);
-            float minY = MathF.Min(_deferredGlyphBounds.Y, sy0);
-            float maxX = MathF.Max(_deferredGlyphBounds.X + _deferredGlyphBounds.Width, sx1);
-            float maxY = MathF.Max(_deferredGlyphBounds.Y + _deferredGlyphBounds.Height, sy1);
-            _deferredGlyphBounds = new UiRect(minX, minY, maxX - minX, maxY - minY);
-        }
+        var glyph = new UiRect(sx0, sy0, w, h);
+        bucket.Bounds = Around(bucket.Bounds, glyph);
+        _deferredGlyphBounds = Around(_deferredGlyphBounds, glyph);
     }
 
     /// <summary>
-    /// Returns the pooled deferred glyph bucket matching <paramref name="texture"/> and <paramref name="scissor"/>.
+    /// The box around <paramref name="bounds"/> (none when its width is 0) and <paramref name="rect"/>.
     /// </summary>
-    DeferredGlyphBucket GetDeferredGlyphBucket(SampledTexture texture, PixelRect scissor)
+    static UiRect Around(UiRect bounds, UiRect rect)
     {
-        for (int i = 0; i < _deferredGlyphCount; i++)
+        if (bounds.Width <= 0f) return rect;
+
+        float minX = MathF.Min(bounds.X, rect.X);
+        float minY = MathF.Min(bounds.Y, rect.Y);
+        float maxX = MathF.Max(bounds.X + bounds.Width, rect.X + rect.Width);
+        float maxY = MathF.Max(bounds.Y + bounds.Height, rect.Y + rect.Height);
+        return new UiRect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    /// <summary>
+    /// Whether the screen rectangles <paramref name="a"/> and <paramref name="b"/> share an area.
+    /// </summary>
+    static bool Overlap(UiRect a, UiRect b) =>
+        a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+
+    /// <summary>
+    /// Returns the pooled deferred glyph bucket matching <paramref name="texture"/> and <paramref name="scissor"/> for a glyph at
+    /// <paramref name="glyph"/> (screen space). The buckets are drawn in the order they were begun, so when a later one than the match has glyphs
+    /// under it, all are flushed and a new one is begun.
+    /// </summary>
+    DeferredGlyphBucket GetDeferredGlyphBucket(SampledTexture texture, PixelRect scissor, UiRect glyph)
+    {
+        bool under = false;
+        for (int i = _deferredGlyphCount - 1; i >= 0; i--)
         {
             var b = _deferredGlyphs[i];
-            if (b.Texture.Equals(texture) && b.Scissor == scissor) return b;
+            if (b.Texture.Equals(texture) && b.Scissor == scissor)
+            {
+                if (!under) return b;
+
+                FlushDeferredGlyphs();
+                break;
+            }
+
+            under |= Overlap(b.Bounds, glyph);
         }
 
         if (_deferredGlyphCount == _deferredGlyphs.Count) _deferredGlyphs.Add(new DeferredGlyphBucket());
@@ -1555,6 +1583,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         bucket.Texture = texture;
         bucket.Scissor = scissor;
         bucket.FloatCount = 0;
+        bucket.Bounds = default;
         return bucket;
     }
 
