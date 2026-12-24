@@ -5,6 +5,7 @@ using Meitou.Data.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
 
@@ -746,6 +747,18 @@ sealed class InventoryWindows(PlayerInterface player)
         var view = View(stock.Record, stock.Name, stock.Material, stock.Quantity, stock.Width, stock.Height, stock.Charge, ItemOwner.Stock,
             stock.Rotated);
         return new(code, ItemOwner.Stock, trade.Customer, stock.Token, view);
+    }
+
+    /// <summary>
+    /// The sale a right click on <paramref name="control"/> of the machine window <paramref name="screen"/> makes while a trade is open: one unit of
+    /// its item, or the whole stack with <paramref name="all"/>, straight to the trader (the original's right click <c>FUN_140714a20</c> takes any
+    /// window's item to the partner window). Null for any other control.
+    /// </summary>
+    internal SellItem? MachineSale(string screen, UiControl control, bool all)
+    {
+        if (!control.Properties.TryGetValue("MachineItem", out var raw) || MachineLift(screen, raw) is not { } lift) return null;
+
+        return new SellItem(lift.Token, all ? lift.View.Quantity : 1) { Tick = player.Session.CommandTick, Site = lift.Window.Site };
     }
 
     /// <summary>

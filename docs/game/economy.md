@@ -89,6 +89,18 @@ dragged back buys for 27). Meitou: an open trade passes to a knocked-out player 
 or right-clicked into that window is bought and their goods sell (`TradeSystem.Trades`, `Parties`; `HeldItems.KeepHeld` keeps a stock lift for them); opening a trade
 needs a conscious one, and a dead one does not trade.
 
+Which windows trade (**Observed**, `FUN_14070ff10`, asked by the drop `FUN_140715560` and the right click `FUN_140714a20`): a move is a sale or a purchase when one
+of its two windows was opened by the trade (`FUN_1407918a0` flags the customer's and the trader's, `FUN_14070f2a0`) and not both are the player's. So the window of a
+building of the player's (a storage, a bench, a mine) that is open beside a trade sells straight to the trader and buys straight from it, with no character in
+between; the drop treats every section of the building's window alike but the output ("out"), which takes nothing, so stock dropped on a bench's input is bought into
+it. The reach is the one above between the building and the trader: 1000, or the flagged one when the building stands in a town that restricts, wherever the player's
+characters are (the lift `FUN_1407139a0` asks `FUN_14070d290` with the building as both owners, so it never refuses). The money is the building's faction's
+(`UseableStuff` slots 0x1b0 / 0x1b8: `FUN_14054e560`, `FUN_14054e5d0`). A building has no character behind its window (`FUN_14070cfe0`), so a stolen item out of it
+is neither asked about (`FUN_140715290`) nor caught (`FUN_140793770`, `FUN_140793490`); only the smuggling check is left. Meitou: `ProductionSystem.TradesAt` for the
+drag (`HeldItems.Reached`, `HeldItems.PlaceInSlot`) and the right click (`SellItem.Site`, `TradeSystem.SellFromMachine`), for a machine of the customer's own faction
+(#3601); an item lifted out of a machine its character does not reach (`HeldItem.ForTrade`) can only be sold, put back or dropped at the machine. A right click on
+the stock still buys into the customer's window only.
+
 Opening a trade from dialogue (**Observed**, read): the Trade effect (`FUN_1409524f0`, the speaker's squad must have stock) only queues a pending open (kind 1, both
 characters) on the player interface (`FUN_140791830`; kind 3 is loot/inspect, `FUN_140354dc0`); its per-frame update (`FUN_1406ea070`) opens both inventory windows
 (`FUN_1407918a0`) with no distance test and no walk, so the trade opens where the conversation stands. The two queued characters are the conversation's
