@@ -884,7 +884,7 @@ internal sealed class CharacterContent : IDisposable
         try
         {
             var mesh = OgreMeshReader.ReadFile(path);
-            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
+            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit, limbs?.Regions);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);
             var morphs = MeshMorphs.From(mesh, model, messages, Path.GetFileName(path));
