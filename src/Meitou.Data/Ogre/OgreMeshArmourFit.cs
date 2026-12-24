@@ -988,13 +988,13 @@ public static class OgreMeshArmourFit
         try
         {
             if (hasShared && mesh.SharedVertexData is { VertexCount: > 0 } sharedData)
-                ReadSurfaceBlock(sharedData, hiddenAt, pts, nrms, hidden, ref written);
+                ReadSurfaceBlock(mesh, sharedData, hiddenAt, pts, nrms, hidden, ref written);
 
             for (int s = 0; s < mesh.SubMeshes.Count; s++)
             {
                 var sub = mesh.SubMeshes[s];
                 if (!sub.UseSharedVertices && sub.Indices.Indices.Length >= 3 && sub.VertexData is { VertexCount: > 0 } vd)
-                    ReadSurfaceBlock(vd, hiddenAt, pts, nrms, hidden, ref written);
+                    ReadSurfaceBlock(mesh, vd, hiddenAt, pts, nrms, hidden, ref written);
             }
 
             if (written == 0)
@@ -1023,8 +1023,8 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Appends positions, normals and optional hidden flags for one vertex block into pooled surface arrays.
     /// </summary>
-    static void ReadSurfaceBlock(OgreVertexData data, Func<Vector2, bool>? hiddenAt, Vector3[] pts, Vector3[] nrms, bool[]? hidden,
-        ref int written)
+    static void ReadSurfaceBlock(OgreMesh mesh, OgreVertexData data, Func<BodyVertex, bool>? hiddenAt, Vector3[] pts, Vector3[] nrms,
+        bool[]? hidden, ref int written)
     {
         int count = (int)data.VertexCount;
         if (!data.ReadPositions(pts.AsSpan(written, count))) return;
@@ -1048,9 +1048,15 @@ public static class OgreMeshArmourFit
                 data.ReadFloats(uvEl, uv.AsSpan(0, count * uc));
             }
 
+            var bones = hiddenAt is null ? null : StrongestBones(count, WeightsOf(mesh, data));
+
             for (int i = 0; i < count; i++)
             {
-                if (hidden is not null) hidden[written + i] = uv is not null && uc >= 2 && hiddenAt!(new Vector2(uv[i * uc], uv[i * uc + 1]));
+                if (hidden is not null)
+                {
+                    Vector2? at = uv is not null && uc >= 2 ? new Vector2(uv[i * uc], uv[i * uc + 1]) : null;
+                    hidden[written + i] = hiddenAt!(new BodyVertex(at, pts[written + i], bones![i].Weight < 0 ? -1 : bones[i].Bone));
+                }
                 if (nf is not null && nc >= 3)
                 {
                     var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);

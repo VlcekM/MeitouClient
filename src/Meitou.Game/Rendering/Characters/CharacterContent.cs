@@ -1704,13 +1704,13 @@ internal sealed class CharacterContent : IDisposable
     internal static LimbHide? LimbHideOf(GameDatabase db, CharacterAppearance c, SkeletonRig rig)
     {
         if (c.Animal is not null) return null;
-        return _limbHideCache.GetOrAdd((c.Race.StringId, c.Female, rig), _ => BuildLimbHide(c, rig));
+        return BuildLimbHide(db, c, rig);
     }
 
     /// <summary>
     /// Builds the limb-hide and hand bone lookup tables for <paramref name="c"/> on <paramref name="rig"/>.
     /// </summary>
-    LimbHide BuildLimbHide(CharacterAppearance c, SkeletonRig rig)
+    static LimbHide BuildLimbHide(GameDatabase db, CharacterAppearance c, SkeletonRig rig)
     {
         var claimed = new Dictionary<string, int>(StringComparer.Ordinal);
 
