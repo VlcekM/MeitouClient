@@ -161,6 +161,8 @@ public sealed class ReplicaConnection : IDisposable
         _link.AdminAnswered += OnAdminAnswered;
         _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default) { Epoch = Latest?.Epoch ?? 0 });
         _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
+        _link.ChatChannelsReceived += _channelRosters.Enqueue;
+        _link.ChatChannelNoticeReceived += _channelNotices.Enqueue;
         _link.VoiceReceived += packet => Volatile.Read(ref _onVoice)?.Invoke(packet);
         _link.WarningReceived += _warnings.Enqueue;
         Remote = remote;
@@ -606,14 +608,45 @@ public sealed class ReplicaConnection : IDisposable
     readonly System.Collections.Concurrent.ConcurrentQueue<ChatArrival> _chat = new();
 
     /// <summary>
+    /// Updated custom chat channel rosters queued by the receive thread.
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<ChatChannelRoster> _channelRosters = new();
+
+    /// <summary>
+    /// Custom chat channel notices queued by the receive thread.
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<ChatChannelNotice> _channelNotices = new();
+
+    /// <summary>
     /// Sends a chat message on <paramref name="channel"/>; the server's line or refusal comes back through <see cref="TryTakeChat"/>.
     /// </summary>
     public bool SendChat(ChatChannel channel, string text) => _link.SendChat(channel, text);
 
     /// <summary>
+    /// Sends a chat message on custom channel <paramref name="channelId"/>.
+    /// </summary>
+    public bool SendCustomChat(ushort channelId, string text) => _link.SendCustomChat(channelId, text);
+
+    /// <summary>
+    /// Sends a custom chat channel action to the server.
+    /// </summary>
+    public bool SendChatChannelAction(ChatChannelActionKind kind, string channel, string arg = "", byte flags = 0) =>
+        _link.SendChatChannelAction(kind, channel, arg, flags);
+
+    /// <summary>
     /// Takes the oldest chat arrival not taken yet (game's thread); false when there is none.
     /// </summary>
     public bool TryTakeChat(out ChatArrival arrival) => _chat.TryDequeue(out arrival);
+
+    /// <summary>
+    /// Takes the oldest queued custom chat channel roster update (game's thread); false when there is none.
+    /// </summary>
+    public bool TryTakeChannelRoster(out ChatChannelRoster? roster) => _channelRosters.TryDequeue(out roster);
+
+    /// <summary>
+    /// Takes the oldest queued custom chat channel notice (game's thread); false when there is none.
+    /// </summary>
+    public bool TryTakeChannelNotice(out ChatChannelNotice? notice) => _channelNotices.TryDequeue(out notice);
 
     #endregion
 

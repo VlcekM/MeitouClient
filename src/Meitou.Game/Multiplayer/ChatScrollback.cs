@@ -36,18 +36,18 @@ sealed class ChatScrollback
     int _arrived;
 
     /// <summary>
-    /// <see cref="ChatBox.ViewChannel"/> as of the last frame (switching resets smooth scrollback).
+    /// <see cref="ChatBox.ViewTopic"/> as of the last frame (switching resets smooth scrollback).
     /// </summary>
-    ChatChannel? _viewChannel;
+    ChatTopic? _viewTopic;
 
     /// <summary>
     /// Once a frame, whether or not the panel draws: counts the lines that arrived; the scroll back drops while not typing or on a view switch.
     /// </summary>
     public void Track(ChatBox chat)
     {
-        if (chat.ViewChannel != _viewChannel)
+        if (chat.ViewTopic != _viewTopic)
         {
-            _viewChannel = chat.ViewChannel;
+            _viewTopic = chat.ViewTopic;
             _received = chat.VisibleReceived;
             _arrived = 0;
             _back = 0f;

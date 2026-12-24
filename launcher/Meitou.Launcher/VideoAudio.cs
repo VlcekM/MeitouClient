@@ -112,7 +112,8 @@ sealed partial class VideoAudio : IDisposable
             OpenAlBackend.Preload();
             device = AlcOpenDevice(null);
             if (device == 0) return null;
-            context = alcCreateContext(device, 0);
+            var attributes = OpenAlBackend.FinishedMixAttributes(AlcIsExtensionPresent(device, OpenAlBackend.HrtfExtension));
+            context = alcCreateContext(device, attributes);
             if (context == 0 || !AlcMakeContextCurrent(context))
                 throw new InvalidOperationException("no OpenAL context");
             return new VideoAudio(device, context, Decoder(file, first), file.AudioFrames[first].Time);
@@ -354,9 +355,15 @@ sealed partial class VideoAudio : IDisposable
     [LibraryImport(Al, EntryPoint = "alcOpenDevice")] private static partial IntPtr AlcOpenDevice([MarshalAs(UnmanagedType.LPStr)] string? name);
 
     /// <summary>
+    /// <c>alcIsExtensionPresent</c>.
+    /// </summary>
+    [LibraryImport(Al, EntryPoint = "alcIsExtensionPresent")] [return: MarshalAs(UnmanagedType.U1)]
+    private static partial bool AlcIsExtensionPresent(IntPtr device, [MarshalAs(UnmanagedType.LPStr)] string name);
+
+    /// <summary>
     /// <c>alcCreateContext</c>.
     /// </summary>
-    [LibraryImport(Al)] private static partial IntPtr alcCreateContext(IntPtr device, IntPtr attributes);
+    [LibraryImport(Al)] private static partial IntPtr alcCreateContext(IntPtr device, int[]? attributes);
 
     /// <summary>
     /// <c>alcMakeContextCurrent</c>.

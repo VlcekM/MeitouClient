@@ -542,10 +542,11 @@ and round to the goal, not over the line 18 away; from 1.5 inside the line it wa
 cursor's no-entry sign, goal Aimless). In 3 fights with Carp teleported to 4606,-36197 a standing ninja stood up to 3 past the line inside the hole for
 about 1 s, so the line held no fighter at its radius there: whether an unlinked zone-line edge is a wall is still **Unknown** (a 3-unit overshoot fits
 neither a wall at the line nor a free step). Nobody stayed in the hole.
-**No path at all** (the start sits on a pocket of the mesh with no way out: a walker shoved into solid geometry): a player's move order
-is kept instead of being dropped when its goal is within 64 units (`StraightOrderReach`) and walkable at the walker's height: the walker heads straight at
-the goal, the step test still refusing what cannot be walked (**engine choice**, `MovementSystem.ApplyAnswers`); a goal further off or off the mesh still drops the
-order.
+**No path at all** (not [shut off](#unreachable-goals): no start or goal polygon, or nothing to walk to nearer the goal than where the walker
+stands): a player's move order is kept instead of being dropped when its goal is within 64 units (`StraightOrderReach`) and walkable at the
+walker's height: the walker heads straight at the goal, the step test still refusing what cannot be walked (**engine choice**,
+`MovementSystem.ApplyAnswers`); a goal further off or off the mesh still drops the order. A walker on a closed piece of the mesh is answered
+shut off as a rule, so nothing walks it out: the pruning must leave no such piece ([zone borders](#zone-borders)).
 A goal that cannot be reached is replaced by the reachable point nearest it in 3D (engine choice). **Observed** (Hub north wall, zone 20.32, scratch probe, issue #59):
 the walkway keeps corner pockets of 8..64 square units whose only exits are 3..8 wide between wall ends; nearest on the X/Z plane, a click there
 sent the walker to the ground beside the wall, 115..138 below; in 3D all such goals end on the walkway within 10. Cache key and unload rules: [simulation](../simulation.md#navmesh). Original Havok tiles are
@@ -715,8 +716,8 @@ In an interior the building's own obstacle shapes (unwalkable roofs) do not; its
 (#2240, Tengu's Vault, Ancient Citadel `38.22:11-rebirth-INGAME`, its `Prison` layout's 49 `Prisoner Cage`s on floor 2; the original's interior
 group in `tile38.22` read with `OriginalNavTiles.LoadInteriors`, five points inside each cage's box and in the aisles): the original has no face
 inside any cage and has faces in the aisles. Ours had floor inside every cage, an island walled in by the box's sides; seeds pruned most, but the four
-cages beside the 37.22/38.22 border (x 27648, `/212`..`/215`) lie within `SeedDistance` of it, so 38.22's border points kept their islands and a guard
-standing in one had a path of one point to the cage wall and stood there for good (`probe`, a scratch mode). With the furniture carving no cage has
+cages beside the 37.22/38.22 border (x 27648, `/212`..`/215`) lie within 4 of it, where a claim by distance ([zone borders](#zone-borders)) kept
+their islands and a guard standing in one had a path of one point to the cage wall and stood there for good (`probe`, a scratch mode). With the furniture carving no cage has
 floor inside, and a path from a cage's centre leaves it.
 Non-convex triangle meshes of open walkable buildings and their layout objects (buildings without a real interior, such as `Ancient Lab Ramp`,
 `Ancient Lab Ramp Gate` and `Outpost Prison Ramp`, whose `Outpost01_Concrete_Base_B_RAMP_COL.xml` is **Observed** to be a bottom-open hollow
@@ -998,32 +999,19 @@ near-vertical polygons (normal.y < 0.34, an edge of 30 or more) 34 → 14, 52 �
 <a id="zone-borders"></a>**Zone borders** (engine choice): each zone is pruned by its own seeds and cached that way; when the loaded set changes, every loaded zone's kept set is
 resolved again (`ZoneKeptClosure.Resolve`): its own, plus every region with an open edge on the zone's border line at ground level (edge middle within
 `SeedPruner.BorderGroundSlack` 30 of the terrain, or the water height over it; roofs and walkways crossing the border stay pruned) toward a side whose
-neighbour is not loaded, plus what the loaded neighbours' kept border edges reach (points on them seed the neighbour's full mesh, and back, until nothing
-grows; interiors cut by a border need it). A border point claims a polygon within `SeedDistance` 4 in plan and in height, the original's
-`minDistanceToSeedPoints` (`SeedPruner.ExtendAcross`), not the authored seeds' 18 (and 54) height slack. The points are each kept border edge's
-middle and two points 4 (that reach) in from its ends, all three at the middle on an edge under 8 (`ZoneKeptClosure.BorderSeeds`), so on a longer
-edge an end point no longer claims past its edge's end. **Observed** (#1971's save, Heft, border 46.16/47.16 at x 69120; `navmesh --zone 47,16 --around 1
---path ... --from-y` for ours, `--probe` for the original's 47.16 tile): with the end points 1 in, the Ancient Lab Ramp's edge claimed a strip of the
-ramp 2.7 past its end, behind the face of the Ancient Lab base's collision (`Outpost01_Concrete_BASE_C__COL.xml`); 47.16's own seeds prune it, and
-neither the original's 47.16 tile nor its 37.35 tile, where the same pair stands, has floor there. A Samurai Elite shoved onto it reached neither its
-post nor the player; the original, loading the save in the harness, stood it on the ramp outside the face. Scratch probe (the 3 x 3 blocks round
-47.16, 25.33, 20.32, 35.42, 26.13, 18.35, 33.29 and 14.26 built and resolved together, each centre zone sampled against the original's tile): samples on
-both meshes and on the original's only unchanged, 47.16's on ours only 7,205 → 7,137; 35.42, 33.29 and 14.26 keep 1-2 polygons fewer with no sample
-changed. A polygon beside a point is measured at its edge nearest the point, at the edge's own height (`NavWorld.OutlinePoint`), for the authored
-seeds too: its height samples cover its box and hold what lies beside it. **Observed** (#3279's save, a player's L-House straddling 25.34/25.35 at
-z 13824): read from the samples, a slanted piece of the roof's parapet 3.8 beside the roof's border edge gave the roof's height, so the roof (1805.8)
-claimed the parapet (1815.8 to 1818.3) in both zones, 86 polygons joined to nothing, and a Nomad on it could not path off; at the edge it stays
-pruned, and the roof, stairs and ground floor stay kept. Flats Lagoon's own `44-Newwworld-INGAME` over 35.42/36.42 lost its parapet the same way (78
-polygons, 10 over the roof): the original's tiles have no face there, nor on the parapet of `38.29:3-rebirth-INGAME`.
-**Observed** (#1871 save, a player's
-Stationhouse `4078-D-TwoStorey` straddling 25.33/26.33 at x −27648): with the slack a point on its hall floor's border edge (1799) claimed the sloped
-top of the balustrade along the hall (1806..1814, `Storm_House_08_base`, area 1), 8 polygons joined to nothing, and a walker lifted onto its lip
-could not path off it; with the claim it is pruned and that walker walks down off it to the street. Off a border Meitou prunes it too (24.22 `409471-`), and the original's 23.22 and 24.22 tiles have no face on it. Over 63 zones
-(3 x 3 round 25.33, 20.32, 35.42, 26.13, 18.35, 14.26, 33.29; scratch probe against the original's exterior tiles) the narrower claim drops 50,000
-sq units where the original's tiles have no face (most in 34.28/34.29 at y 552, 13.27, 20.32/21.32 at y 1654) and 256 where they have (19.34/19.35). The original seeds a new zone from already built neighbours' border midpoints (order dependent) and ships every
-tile built, so a region going on into the next zone is kept wherever its seed is; Meitou loads zones alone (only the loaded zones are active: the camera's
+neighbour is not loaded, plus what the loaded neighbours' kept border edges are linked to (`ZoneKeptClosure.GrowAcross`, the linker's own test
+`NavWorld.EdgesMeet`, [tile seams](#tile-seams)), with what that reaches, until nothing grows; interiors cut by a border need it. The original seeds
+a new zone from already built neighbours' border midpoints (order dependent; minDistanceToSeedPoints 0.4 Havok) and ships every tile built. Meitou
+takes only what a link joins: a claim by distance to a border point kept polygons a wall or a step parted from the edge, joined to nothing, and a
+walker on one got no path. **Observed** (#3437, `--no-gpu`, one `Stone Processor II` on open ground at -13800,24980, 24 units past the zone line
+x -13824): four polygons of its floor, 2 units past the line, were claimed by a point of 28.37's edge 3.4 away beyond its wall, and every move from
+them was dropped. A claim by distance also kept a strip of the Ancient Lab Ramp behind the base's wall, which the original's tile lacks (#1971's
+save, Heft, border 46.16/47.16); a slanted parapet of a player's L-House straddling 25.34/25.35, 86 polygons (#3279), and the balustrade top of a
+Stationhouse straddling 25.33/26.33, 8 polygons (#1871). A polygon beside a seed is measured at its edge nearest the seed, at the edge's own
+height (`NavWorld.OutlinePoint`): its height samples cover its box and hold what lies beside it (#3279's parapet read the roof's height).
+Meitou loads zones alone (only the loaded zones are active: the camera's
 3 x 3 block and the 340 box of the player's characters, [corpses](character-stats.md#corpses)), so it cannot wait for the neighbours. **Observed** (scratch probe, original tile
-polygons vs Meitou's unpruned polygons sampled every 25 units): with own seeds alone Meitou kept 3.1 % of the shared area in 14.26
+polygons vs Meitou's unpruned polygons sampled every 25 units, with neighbours claimed by distance): with own seeds alone Meitou kept 3.1 % of the shared area in 14.26
 (1 seed), 15.5 % in 25.13, 42 % in 26.14, 94..100 % elsewhere; with the border rule 98.9..99.9 % in all of 14.26, 13.26, 18.35, 19.29,
 20.32, 21.32, 25.13, 26.14, while area kept where the original has none rises to 3..5 % of the zone. Once the neighbour is loaded the border rule no longer
 applies on that side, so ground enclosed by a building straddling the line is kept only if either zone's seeds reach it: **Observed** (World's End, issue
@@ -1045,7 +1033,7 @@ doors in 20.29; built only in 19.29 they had no door join and their 20.29 half w
 street reaches the door and the far end of the Y-House. Doorless interiors on a border (20.32/21.32 `20-`, `26-Newwworld`) lose their
 fallback island. Such a part, like every tile ([tile seams](#tile-seams)), keeps the contour vertices Recast drops on the tile's edge (RC_BORDER_VERTEX; `NavContourJoints.KeepBorderVertices`):
 where two regions met on the border line, the dropped vertex ran the neighbouring region's edge off the line to its next vertex, so the two parts
-touched at one point, which neither the closure's border seeds nor the border links take. **Observed** (#1720, Ancient Lab `28.43:2-rebirth-INGAME`
+touched at one point, which the border links, and so the closure, do not take. **Observed** (#1720, Ancient Lab `28.43:2-rebirth-INGAME`
 over 28.43/28.42, `meitou-tools navmesh --compare-interiors 28,43 --around 1`): its stair rises in 28.42 and its top met floor 1 in 28.43 at a
 vertex only, so floors 1 and 2 were pruned: 248 of the original's 524 faces covered (47.3 %) before, 523 (99.8 %) after; on a save with the squad
 on floor 2 of that lab, `probe path --nav` from floor 0 to the Ancient Safe on floor 2 and from floor 2 out to the ground both arrive;

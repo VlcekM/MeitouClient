@@ -24,8 +24,18 @@ static class ChatHelp
         yield return Loc.Tr("/rules shows the server's rules.");
         yield return Loc.Tr("/unstuck frees your selected characters when they are stuck.");
         yield return Loc.Tr("/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore.");
+        yield return Loc.Tr("/channels opens the channels list; /channels list prints channels in chat.");
+        yield return Loc.Tr("/join name [password] joins (or creates) a channel; /leave name leaves or hides one.");
+        yield return Loc.Tr("/create name [password] creates a custom channel; /delete name deletes one you manage.");
+        yield return Loc.Tr("/invite name player and /kick name player manage channel members.");
+        yield return Loc.Tr("/password name [password] sets or clears a channel password.");
+        yield return Loc.Tr("/channel invite name on|off switches invite-only mode.");
         yield return Loc.Tr("/quicksave saves the players' quicksave, /quickload loads it, when the server allows it.");
         yield return Loc.Tr("/help shows this list.");
-        if (admin) yield return Loc.Tr("/announce text or /say text announces to every player as the server.");
+        if (admin)
+        {
+            yield return Loc.Tr("/channel default name on|off and /channel optout name on|off configure admin channels.");
+            yield return Loc.Tr("/announce text or /say text announces to every player as the server.");
+        }
     }
 }

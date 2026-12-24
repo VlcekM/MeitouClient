@@ -35,29 +35,37 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     readonly Dictionary<string, (int Failures, long LockedUntil)> _failures = [];
 
     /// <summary>
+    /// Custom chat channels notified on admin login and logout so channel visibility updates immediately.
+    /// </summary>
+    public HubChatChannels? ChatChannels { get; set; }
+
+    /// <summary>
     /// A login: the connection becomes an admin's when <paramref name="proof"/> proves the server's password for its challenge
     /// <paramref name="nonce"/>; the client is told how it ended. The server's log says who logged in or gave a wrong password; the refusals without
     /// a check (no password set, locked out) are not logged, so a client repeating them cannot flood it.
     /// </summary>
-    public void Authenticate(HubClient client, byte[] nonce, byte[] proof)
+    public void Authenticate(HubClient client, byte[] nonce, byte[] proof, IReadOnlyList<HubClient> clients)
     {
         var answer = Check(client, nonce, proof);
         if (answer == AdminAnswer.Granted) client.IsAdmin = true;
 
         if (answer is AdminAnswer.Granted or AdminAnswer.Wrong) Console.WriteLine($"hub       admin login by {client.LogName}: {answer}");
         replies.AdminGrant(client, answer);
+        if (answer == AdminAnswer.Granted) ChatChannels?.SendRoster(client, clients);
     }
 
     /// <summary>
     /// A logout: the connection is no admin's any more (the host's stays one, as it owns the server) and is told so; the seat's clock request is
     /// withdrawn when only an admin could make it. The server's log says who logged out; a connection that was no admin's is answered alone.
     /// </summary>
-    public void LogOut(World world, HubClient client)
+    public void LogOut(World world, HubClient client, IReadOnlyList<HubClient> clients)
     {
+        bool changed = false;
         if (client.IsAdmin && !client.IsHost)
         {
             Console.WriteLine($"hub       admin logout by {client.LogName}");
             client.IsAdmin = false;
+            changed = true;
             if (client.Seat is { } seat)
             {
                 DropAdminClock(world, seat);
@@ -71,6 +79,7 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
         }
 
         replies.AdminGrant(client, AdminAnswer.LoggedOut);
+        if (changed) ChatChannels?.SendRoster(client, clients);
     }
 
     /// <summary>

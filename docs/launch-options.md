@@ -56,6 +56,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
 | `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
 | `--player-quicksaves` | | off | With `--listen`: any seated player may quicksave and quickload the server with the `/quicksave` and `/quickload` chat commands (in Clans: admins only), in the players' own save slot, each at most once a minute ([Chat](replication.md#chat)). |
+| `--player-chat-channels` | | off | With `--listen`: let non-admins create and manage custom chat channels ([Chat](replication.md#chat)). |
+| `--global-chat-opt-out` | | off | With `--listen`: let players opt out of Global chat; announcements still arrive ([Chat](replication.md#chat)). |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
 | `--max-coalition-factions <n>` | 0-64 | `0` (unlimited) | With `--server`: maximum human factions allowed in one [coalition](simulation.md#coalitions-and-n-to-n-wars) (`0`: no cap). |
 | `--boss-loot-claim-seconds <s>` | 0-600 | `120` | With `--server`: exclusive loot/carry claim window on a downed unique boss for the solo faction or coalition that dealt strictly more than 50% of its damage received (`0`: disabled; [boss loot claim](simulation.md#boss-loot-claim)). |

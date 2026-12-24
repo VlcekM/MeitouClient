@@ -8,8 +8,8 @@ namespace Meitou.Simulation.Navigation;
 /// loaded zone out again, which on a server with the whole continent loaded is every publish). <b>Engine</b> (docs/simulation.md "Server scaling"):
 /// the result is the one <see cref="ZoneKeptClosure.Resolve"/> gives for the same zones.
 /// <para>A kept set is the least fixpoint of: the zone's base set (<see cref="ZoneKeptClosure.BaseKept"/>), grown by what its loaded neighbours' kept
-/// border edges reach. A change to a zone (added, replaced, removed, a standing point) changes its base set and its neighbours', and may take away
-/// what other zones grew from it. So the cluster of the zones round the change, and every zone that grew from a zone in the cluster
+/// border edges are linked to. A change to a zone (added, replaced, removed, a standing point) changes its base set and its neighbours', and may take
+/// away what other zones grew from it. So the cluster of the zones round the change, and every zone that grew from a zone in the cluster
 /// (<see cref="_fedBy"/>: whom each zone's growth was claimed from, chained), start again from their base sets, and the growth is run from those
 /// and from the zones that feed them, spreading on to a further zone only when its set grows. A zone outside the cluster owes nothing to the
 /// change, its set only can grow, and a zone outside that fed one in it feeds it as before.</para>
@@ -163,7 +163,7 @@ internal sealed class ZoneKeptSolver(NavBuildSettings settings)
             if (!full.TryGetValue(target, out var targetMesh) || only?.Contains(target) == false) continue;
 
             var grown = (bool[])_keep[target].Clone();
-            if (!ZoneKeptClosure.GrowAcross(full[source], _keep[source], targetMesh, grown, dx, dz, settings)) continue;
+            if (!ZoneKeptClosure.GrowAcross(full[source], _keep[source], targetMesh, grown, dx, dz)) continue;
 
             _keep[target] = grown;
             _fedBy[target] = _fedBy.TryGetValue(target, out var feeders) ? [.. feeders, source] : [source];

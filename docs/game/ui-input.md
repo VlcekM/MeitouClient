@@ -883,8 +883,10 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
 owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
-- Extras remembers each switch independently. Snow everywhere and Overcast skies default off. They affect
-  outdoor views across regions without changing simulation weather or hazards. Snow follows game time.
+- **Observed** in `ChristmasNotice` and `UserConfig`. The first in-game Christmas banner offers OK to keep current settings,
+  Enable snow + overcast or Disable all. Answering saves the choice locally. Settings > Extras remembers each switch
+  independently. Snow everywhere and Overcast skies default off. They affect outdoor views across regions without
+  changing simulation weather or hazards. Snow follows game time.
 - Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera.
 - Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
   The pilot defaults to both garments and the spine-relative
@@ -909,7 +911,7 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
   travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Players can dress humanoids in squads they control.
-  Sleigh commands require admin access. Rides and outfit choices clear with the world.
+  Sleigh commands require admin access. Rides end with the session. [Wardrobe choices](../formats/save.md#player-platoons-meitou-mapping) persist.
 - **Verified** against the base ATTACHMENT records and Ogre mesh bounds. The Santa beard uses `ark_beard09`
   (`59450-Ark Haircuts.mod`, 3.93 units tall). The shared mesh gets a separate white tint regardless of race or sex.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.
