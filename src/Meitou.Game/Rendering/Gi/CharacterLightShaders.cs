@@ -708,11 +708,12 @@ static class CharacterLightShaders
                 else
                 {
                     moverDraw = fract(float(i) * 0.7548776662 + 0.11);
+                    vec2 hitBary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
         {{GiShaders.HitShadeAt("3.0", bounce: true)}}
                     lamps *= gatherMoverLamps(hit, n);
                     if (g.kind == {{GeometryRecord.Character}}u)
                     {
-                        vec4 there = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
+                        vec4 there = characterLightAt(g, tri, hitBary);
                         if (there.a > {{GiShaders.F(KnownShare)}})
                         {
                             vec3 hitSky = skyIrradiance(n) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env;

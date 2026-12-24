@@ -454,11 +454,15 @@ static class GiShaders
             vec3 sun = vec3(0.0);
             if (nl > 0.0)
             {
-                rayQueryEXT shadow;
-                rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}},
-                    hit - origin.xyz + n * (0.5 + t * 0.001), 0.0, l, 1e5);
-                TRACE(shadow)
-                if (rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+                bool sunClear;
+                {
+                    rayQueryEXT shadow;
+                    rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}},
+                        hit - origin.xyz + n * (0.5 + t * 0.001), 0.0, l, 1e5);
+                    TRACE(shadow)
+                    sunClear = rayQueryGetIntersectionTypeEXT(shadow, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+                }
+                if (sunClear)
                     sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * nl * sunLight.rgb * amHit.a * 2.0;
                 if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
             }
@@ -621,10 +625,10 @@ static class GiShaders
             rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}}, world - origin.xyz, 0.0, dir, tMax);
             TRACE(rq)
             float env = lightDir.w;
-            vec4 am = ambientMap(world);
             uint slot = gl_WorkGroupID.x * gl_WorkGroupSize.x + ray;
             if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
             {
+                vec4 am = ambientMap(world);
                 rays[slot] = vec4(skyLight(dir, {{F(1 - Data.World.KenshiLighting.DielectricSpecular)}} * am.rgb * env), 1e6);
                 return;
             }
