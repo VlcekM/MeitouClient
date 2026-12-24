@@ -12,7 +12,7 @@ internal sealed partial class CharacterRenderer
 {
     /// <summary>
     /// One mesh group of a character's part as the traced scene skins it: the group and its drawn level, the part's model relative to the
-    /// character's anchor (M44: the body's hidden regions, <see cref="HiddenRegionsBits"/>), the instance flags of what the look hides
+    /// character's anchor (M44: the body's hidden regions, <see cref="HiddenRegionsValue"/>), the instance flags of what the look hides
     /// (<see cref="HiddenFlags"/>), its morph base, the cut-out the shadow draws use
     /// (map, threshold, channel: 0 none), and what a reflection shows (diffuse and head maps, packed tint).
     /// </summary>
@@ -184,7 +184,7 @@ internal sealed partial class CharacterRenderer
         // The matrix alone (its w holds the blood and glow of the draw row once a view was gathered), the body's hidden regions in M44 (the kernels
         // read the matrix's xyz only).
         var model = f.Instance.Model;
-        (model.M14, model.M24, model.M34, model.M44) = (0, 0, 0, HiddenRegionsBits(in part, in l));
+        (model.M14, model.M24, model.M34, model.M44) = (0, 0, 0, HiddenRegionsValue(in part, in l));
         model.Translation += shift;
 
         // The drawn level (the colour pass's rule): a surface's ray leaves the same triangles it drew, so its own body shadows it only where it

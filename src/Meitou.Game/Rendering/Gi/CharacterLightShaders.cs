@@ -635,7 +635,7 @@ static class CharacterLightShaders
             // The surfel skinned as drawn (a hidden one, a lost limb's, gathers nothing: its pixels are discarded).
             uint vertex = Word(offsetBy(job.list, s * 4u)).v;
             mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
-            uint regions = floatBitsToUint(job.model[3].w);   // the body's hidden regions (CharacterRenderer.AddRayPart)
+            uint regions = uint(job.model[3].w + 0.5);   // the body's hidden regions (CharacterRenderer.AddRayPart)
             vec2 uv;
             bool hidden;
             mat3 turn;

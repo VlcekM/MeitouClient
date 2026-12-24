@@ -645,7 +645,8 @@ internal sealed unsafe partial class CharacterRenderer
             (this, targets, state, prog.P, 0, frame, push, feedbackSet);
         job.Cull = _depthPass ? CullMode.None : CullMode.Back;
         for (int a = 0; a < 9; a++) job.Rows[a] = new GpuBufferBinding(instances.Handle, instances.Offset + (ulong)(16 * a));
-        job.RowCount = _motionPass ? 9 : 5;
+        // Every pass binds all nine rows: the body program reads the last row of last frame's matrix for its hidden regions (aPrev3.w).
+        job.RowCount = 9;
         if (job.Draws.Length < active.Count) job.Draws = new DrawJob.Draw[Math.Max(active.Count, job.Draws.Length * 2)];
 
         int n = 0;
@@ -830,11 +831,16 @@ internal sealed unsafe partial class CharacterRenderer
         ShowsNow(part.Showing, in l) && !(part.Is(PartTraits.HeadHair) && (l.HiddenRegions & ~l.ShownRegions & BodyRegions.Head) != 0);
 
     /// <summary>
-    /// The body's hidden regions as the w of its draw row's last-frame matrix and its traced job's matrix carry them (uint bits; 0 for the other
-    /// parts): the look's and the code mods' live layers', less what a layer shows (docs/characters.md "Hidden body regions").
+    /// The body's hidden regions as the w of its draw row's last-frame matrix and its traced job's matrix carry them: the mask's bits as a whole
+    /// number (exact below 2^24; raw bits would be a subnormal float that flush-to-zero can drop), read back with <c>uint(w + 0.5)</c>; 0 for
+    /// the other parts. The look's and the code mods' live layers', less what a layer shows (docs/characters.md "Hidden body regions").
     /// </summary>
-    static float HiddenRegionsBits(in PartRow part, in Live l) =>
-        part.Is(PartTraits.Body) ? BitConverter.UInt32BitsToSingle((part.HiddenRegions | (uint)l.HiddenRegions) & ~(uint)l.ShownRegions) : 0;
+    static float HiddenRegionsValue(in PartRow part, in Live l) => part.Is(PartTraits.Body) ? HiddenRegionsMask(in part, in l) : 0;
+
+    /// <summary>
+    /// The body's hidden regions as a mask (<see cref="HiddenRegionsValue"/>): the look's and the live layers', less what a layer shows.
+    /// </summary>
+    static uint HiddenRegionsMask(in PartRow part, in Live l) => (part.HiddenRegions | (uint)l.HiddenRegions) & ~(uint)l.ShownRegions;
 
     /// <summary>
     /// One character's shown parts placed relative to <paramref name="origin"/>, each part's level chosen and its instance added to the batches.
@@ -1039,7 +1045,7 @@ internal sealed unsafe partial class CharacterRenderer
         else PutGearBlood(in part, in l, ref row);
         PutGlow(part.Part, in l, ref row);
         if (part.Is(PartTraits.Hooked)) PutSurfaceValue(part.Part, in l, ref row.PreviousModel);
-        if (part.Is(PartTraits.Body)) row.PreviousModel.M44 = HiddenRegionsBits(in part, in l);
+        if (part.Is(PartTraits.Body)) row.PreviousModel.M44 = HiddenRegionsValue(in part, in l);
     }
 
     /// <summary>

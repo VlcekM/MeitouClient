@@ -130,7 +130,7 @@ sealed unsafe class TracedCharacters : IDisposable
             uint t = g - job.first;
             if (t >= job.triangles) return;
             mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
-            uint regions = floatBitsToUint(job.model[3].w);   // the body's hidden regions (CharacterRenderer.AddRayPart)
+            uint regions = uint(job.model[3].w + 0.5);   // the body's hidden regions (CharacterRenderer.AddRayPart)
             uvec3 tri = Corners(offsetBy(job.indices, t * 12u)).v;
             vec3 p[3];
             vec2 uv[3];
@@ -191,13 +191,13 @@ sealed unsafe class TracedCharacters : IDisposable
             uint v = g - job.first;
             if (v >= job.vertexCount) return;
             mat4 model = mat4(vec4(job.model[0].xyz, 0.0), vec4(job.model[1].xyz, 0.0), vec4(job.model[2].xyz, 0.0), vec4(job.model[3].xyz, 1.0));
-            uint regions = floatBitsToUint(job.model[3].w);   // the body's hidden regions (CharacterRenderer.AddRayPart)
+            uint regions = uint(job.model[3].w + 0.5);   // the body's hidden regions (CharacterRenderer.AddRayPart)
             vec2 uv;
             bool hidden;
             mat3 turn;
             vec3 pos = skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, regions, v, uv, hidden, turn);
             uvec2 to = offsetBy(job.target, v * {{Stride}}u);
-            // A hidden vertex writes NaN: Vulkan RT treats any triangle with a NaN vertex as inactive (never hit; Flags is in Piece so changes rebuild).
+            // A hidden vertex writes NaN: Vulkan RT treats any triangle with a NaN vertex as inactive (never hit; Flags and Regions are in Piece so changes rebuild).
             OutPosition(to).v = hidden ? vec3(uintBitsToFloat(0x7FC00000u)) : pos;
             OutUv(offsetBy(to, {{GpuVertex.UvOffset}}u)).v = uv;
         }
@@ -402,10 +402,11 @@ sealed unsafe class TracedCharacters : IDisposable
     int _held;
 
     /// <summary>
-    /// What a character's structure was built over: per geometry its group, level, unique vertex count, triangle count, hide flags (so a limb or
-    /// hide-mask change triggers a full build instead of a refit across active/inactive NaN triangles) and whether it is opaque.
+    /// What a character's structure was built over: per geometry its group, level, unique vertex count, triangle count, hide flags and hidden
+    /// regions (the job matrix's M44 as bits; so a limb, hide-mask or region change triggers a full build instead of a refit across active/inactive
+    /// NaN triangles) and whether it is opaque.
     /// </summary>
-    readonly record struct Piece(GpuObjectPart Group, int Level, int Vertices, int Triangles, uint Flags, bool Opaque);
+    readonly record struct Piece(GpuObjectPart Group, int Level, int Vertices, int Triangles, uint Flags, uint Regions, bool Opaque);
 
     /// <summary>
     /// A character's structure and the skinned vertices it is built over.
@@ -641,7 +642,8 @@ sealed unsafe class TracedCharacters : IDisposable
         foreach (var part in c.Parts)
         {
             int n = part.Group.Count[part.Level] / 3;
-            _pieces.Add(new Piece(part.Group, part.Level, VertexCount(part.Group), n, part.Flags, part.AlphaCut <= 0));
+            _pieces.Add(new Piece(part.Group, part.Level, VertexCount(part.Group), n, part.Flags, BitConverter.SingleToUInt32Bits(part.Model.M44),
+                part.AlphaCut <= 0));
             count += n;
         }
 
@@ -721,7 +723,6 @@ sealed unsafe class TracedCharacters : IDisposable
             var part = c.Parts[i];
             ref readonly var last = ref entry.Skinned[i];
             if (part.Flags != last.Flags || part.MorphBase != last.Morphs) return true;
-            if (BitConverter.SingleToUInt32Bits(part.Model.M44) != BitConverter.SingleToUInt32Bits(last.Model.M44)) return true;   // hidden regions
 
             Matrix4x4 a = part.Model, b = last.Model;
             if (Vector3.DistanceSquared(a.Translation, b.Translation) > PlacedShift * PlacedShift) return true;
