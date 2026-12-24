@@ -12269,3 +12269,12 @@ msgstr "{1} doppelte Gebäude gelöscht."
 
 msgid "Fixed {1} building states."
 msgstr "{1} Gebäudezustände repariert."
+
+msgid "Extra starting towns"
+msgstr "Weitere Startorte"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "Stadtnamen oder IDs durch Kommas trennen. Leer lassen, um nur den ursprünglichen Startort anzubieten."
+
+msgid "Start in {1}  >"
+msgstr "Start in {1}  >"

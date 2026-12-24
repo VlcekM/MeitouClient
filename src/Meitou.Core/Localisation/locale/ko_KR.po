@@ -12265,3 +12265,12 @@ msgstr "중복된 건물 {1}개를 삭제했습니다."
 
 msgid "Fixed {1} building states."
 msgstr "건물 상태 {1}개를 고쳤습니다."
+
+msgid "Extra starting towns"
+msgstr "추가 시작 도시"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "도시 이름이나 ID를 쉼표로 구분하세요. 비워 두면 기존 시작 지점만 사용합니다."
+
+msgid "Start in {1}  >"
+msgstr "{1}에서 시작  >"

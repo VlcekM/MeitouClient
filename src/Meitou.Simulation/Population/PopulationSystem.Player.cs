@@ -183,7 +183,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The towns of the biome group the start place is in are known to <paramref name="faction"/>.
     /// </summary>
-    void DiscoverBiomeTowns(World world, Vector2 centre, PlayerFaction faction)
+    internal void DiscoverBiomeTowns(World world, Vector2 centre, PlayerFaction faction)
     {
         if (_data.BiomeGroupAt(centre) is not { } group) return;
 

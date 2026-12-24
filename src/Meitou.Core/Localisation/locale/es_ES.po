@@ -12269,3 +12269,12 @@ msgstr "Edificios duplicados eliminados: {1}."
 
 msgid "Fixed {1} building states."
 msgstr "Estados de edificios corregidos: {1}."
+
+msgid "Extra starting towns"
+msgstr "Ciudades iniciales adicionales"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "Separa los nombres o identificadores de las ciudades con comas. Deja el campo vacío para usar solo el inicio original."
+
+msgid "Start in {1}  >"
+msgstr "Empezar en {1}  >"

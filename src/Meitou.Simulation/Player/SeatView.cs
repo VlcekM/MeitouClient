@@ -113,6 +113,11 @@ public sealed record SeatView
     public IReadOnlyList<CharacterId> CreationMembers { get; init; } = [];
 
     /// <summary>
+    /// Starting towns offered to this creator, the normal start first. Empty when there is no choice.
+    /// </summary>
+    public IReadOnlyList<string> SpawnTowns { get; init; } = [];
+
+    /// <summary>
     /// Whether no living character of the faction is left anywhere (<see cref="PlayerFaction.NobodyLeft"/>): a clans server's player is then
     /// offered a new clan, whatever its snapshot holds.
     /// </summary>
@@ -253,6 +258,7 @@ public sealed record SeatView
             Money = faction.Money,
             InCreation = faction.InCreation,
             Starter = seat.Starter,
+            SpawnTowns = seat.SpawnTowns?.Names ?? [],
             CreationMembers = seat.CreationMembers ?? (IReadOnlyList<CharacterId>)[],
             NobodyLeft = faction.NobodyLeft,
             CreationRaces = faction.CreationRaces,

@@ -242,6 +242,12 @@ internal sealed class MeitouCharacterEditor
         float gap = 6f * s;
         float bottomReserved = confirmH + 8f * s + toolsH + (showShapesToggle && !isAnimal ? toolsH + gap : 0f) + 10f * s + pad;
         float bottomY = winR.Y + winR.Height - bottomReserved;
+        if (panel.SpawnCaption is { } spawn)
+        {
+            bottomY -= toolsH + gap;
+            var town = new UiRect(x, bottomY + 10f * s, innerW, toolsH);
+            if (canvas.ForgedButton(KitMotion.Id(0x7E15u), town, spawn, fontSize: 12f)) panel.NextSpawnTown();
+        }
 
         if (!isAnimal && draft is not null && panel.EditorData is { } data)
         {

@@ -58,7 +58,13 @@ public sealed record EditCharacter(CharacterId Character, FcsRecord? Appearance,
 /// <summary>
 /// Ends the new game's character creation: the start's characters cannot be remade any more.
 /// </summary>
-public sealed record FinishCreation : SimCommand;
+public sealed record FinishCreation : SimCommand
+{
+    /// <summary>
+    /// Index in the server's offer for this seat. Zero keeps the original start.
+    /// </summary>
+    public int SpawnTown { get; init; }
+}
 
 /// <summary>
 /// The in-play editor (a surgeon, a recruit's edit, bought animals: the original's mode 1) opened on these characters: their hair grows back.

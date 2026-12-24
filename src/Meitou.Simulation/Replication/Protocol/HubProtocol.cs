@@ -848,8 +848,9 @@ public static class HubProtocol
     /// Version 106 adds hidden body regions: <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenRegions"/> on appearances and
     /// <see cref="CharacterSnapshot.HiddenRegions"/> and <see cref="CharacterSnapshot.ShownRegions"/>, the code mods' live layers.
     /// Version 107 adds the level editor's Reset Population (<see cref="DebugResetPopulation"/>).
+    /// Version 108 adds starting towns to the seat view and the chosen index to FinishCreation.
     /// </summary>
-    public const int Version = 107;
+    public const int Version = 108;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

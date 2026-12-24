@@ -99,6 +99,11 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`,
 `adminPassword`, `rconPassword` and `hostToken` (strings) are file-only (no command-line flags, so they are not logged or exposed in process
 arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_RCON_PASSWORD` and `MEITOU_HOST_TOKEN` override them when set and non-empty. `worldSetting` (also `worldSettings`, object of
 `key: number|bool` pairs) sets per-world difficulty options for `--new-game` (command-line `--world-setting` entries override matching keys).
+`"spawnTowns": "Heft,Shark"` offers The Hub, Heft and Shark on a standard Wanderer server. Omit it for The Hub alone.
+The comma-separated list adds to the game start's town. Use names or TOWN record IDs. Missing, ambiguous and duplicate
+placements are skipped. Forced positions and starts without a town stay unchanged. In either multiplayer mode, cycle
+the town in character creation before confirming the squad. Reconnecting to an existing squad keeps its position.
+
 New clans inherit the starting faction?s bandit looting setting. Saved clans keep their own value.
 
 ```json

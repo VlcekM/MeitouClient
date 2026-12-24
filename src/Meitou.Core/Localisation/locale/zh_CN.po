@@ -13075,3 +13075,12 @@ msgstr "已删除 {1} 个重复建筑。"
 
 msgid "Fixed {1} building states."
 msgstr "已修复 {1} 个建筑状态。"
+
+msgid "Extra starting towns"
+msgstr "额外的起始城镇"
+
+msgid "Separate town names or IDs with commas. Leave blank for the original start only."
+msgstr "用英文逗号分隔城镇名称或 ID。留空则只使用原来的起点。"
+
+msgid "Start in {1}  >"
+msgstr "从{1}开始  >"

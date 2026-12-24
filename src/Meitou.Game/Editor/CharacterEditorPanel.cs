@@ -31,6 +31,12 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// A surgeon's dialogue took the money already (<see cref="EditCharacter.Paid"/>).
         /// </summary>
         public bool Paid { get; } = paid;
+
+        /// <summary>
+        /// The starting town selected for the whole squad.
+        /// </summary>
+        public int SpawnTown;
+
         /// <summary>
         /// The debug menu's Edit characters window opened it: the edits apply to any character (<see cref="EditCharacter.AnyCharacter"/>).
         /// </summary>
@@ -305,6 +311,36 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
     #endregion
 
+    #region Starting town
+
+    /// <summary>
+    /// The same cycling button in both editors, only for a server offering multiple starting towns.
+    /// </summary>
+    internal string? SpawnCaption
+    {
+        get
+        {
+            if (Editor is not { Kind: EditKind.Creation } session) return null;
+
+            var towns = player.Viewer.SpawnTowns;
+            if (towns.Count < 2 || session.SpawnTown >= towns.Count) return null;
+
+            return Loc.Tr("Start in {1}  >", towns[session.SpawnTown]);
+        }
+    }
+
+    /// <summary>
+    /// Advances the squad's selection, wrapping to its original start.
+    /// </summary>
+    internal void NextSpawnTown()
+    {
+        if (Editor is not { } session || player.Viewer.SpawnTowns.Count < 2) return;
+
+        session.SpawnTown = (session.SpawnTown + 1) % player.Viewer.SpawnTowns.Count;
+    }
+
+    #endregion
+
     #region Editor scene
 
     /// <summary>
@@ -478,6 +514,12 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal void EditorAction(MyGuiEvent e)
     {
+        if (e.Widget == "SpawnTown")
+        {
+            NextSpawnTown();
+            return;
+        }
+
         if (Editor is { } open && open.Animals.Contains(open.Current))
         {
             AnimalEditorAction(open, e);
@@ -717,7 +759,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             if (singleStarter || name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
         }
 
-        if (s.Kind == EditKind.Creation && !singleStarter) player.Say(new FinishCreation { Tick = tick });
+        if (s.Kind != EditKind.Creation || singleStarter) return;
+
+        player.Say(new FinishCreation { Tick = tick, SpawnTown = s.SpawnTown });
+        if (s.SpawnTown > 0) player.Follow = player.Viewer.Starter;
     }
 
     /// <summary>
@@ -814,7 +859,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             }
             return w with { Children = [.. w.Children.Select(Add)] };
         }
-        return layout with { Roots = [.. layout.Roots.Select(Add)] };
+
+        var empty = new Dictionary<string, string>();
+        var spawn = new MyGuiWidget("Button", "SpawnTown", "Kenshi_Button1", "", "", new(.37f, .02f, .26f, .05f), true, empty, empty, []);
+        return layout with { Roots = [.. layout.Roots.Select(Add), spawn] };
     }
 
     /// <summary>
@@ -846,6 +894,14 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal void BindEditor(UiBindings b)
     {
+        if (SpawnCaption is { } caption)
+        {
+            b.Disabled.Remove("SpawnTown");
+            b.Actions["SpawnTown"] = "SpawnTown";
+            b.Text["SpawnTown"] = caption;
+        }
+        else b.Hidden.Add("SpawnTown");
+
         if (Editor is { } open && open.Animals.Contains(open.Current))
         {
             BindAnimalEditor(b, open);

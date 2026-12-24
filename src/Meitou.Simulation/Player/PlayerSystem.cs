@@ -410,36 +410,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case Scripting.ScriptCommand script:
                 Scripting.ScriptCommandRules.Apply(world, data, script);
                 break;
-            case Editing.FinishCreation:
-                if (seat.Id == 0 || (seat.OwnsFactionCreation && !seat.Starter.IsNone && faction.InCreation))
-                {
-                    if (faction.InCreation)
-                    {
-                        if (faction.InitialCreationMembers is { Length: > 0 } initial)
-                            Editing.CharacterEditing.EndCreation(world, _assembly, initial);
-                        else
-                            Editing.CharacterEditing.EndCreation(world, _assembly);
-                    }
-
-                    faction.InCreation = false;
-                    faction.InitialCreationMembers = null;
-                    foreach (var s in world.Players.Seats)
-                    {
-                        if (s.Faction == faction && s.OwnsFactionCreation)
-                        {
-                            s.OwnsFactionCreation = false;
-                            s.Starter = CharacterId.None;
-                            s.CreationMembers = null;
-                        }
-                    }
-                }
-                else if (seat.CreationMembers is { Length: > 0 } members)
-                {
-                    Editing.CharacterEditing.EndCreation(world, _assembly, members);
-                    seat.Starter = CharacterId.None;
-                    seat.CreationMembers = null;
-                    if (faction.InCreation) Population.SessionCommands.EnsureCoopCreator(world);
-                }
+            case Editing.FinishCreation finish:
+                FinishCreation(world, seat, finish.SpawnTown);
                 break;
             case Editing.InPlayEditorOpened opened:
                 Editing.CharacterEditing.GrowHair(world, _assembly, opened);
@@ -469,6 +441,56 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                         _assembly?.RefreshLook(target);
                 }
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Applies a starting town while the server still owns the creation roster, then consumes this seat's offer.
+    /// </summary>
+    void FinishCreation(World world, PlayerSeat seat, int town)
+    {
+        var faction = seat.Faction;
+        if (!seat.Starter.IsNone && seat.CreationMembers is { Length: > 0 } starters)
+            seat.SpawnTowns?.Place(world, seat, starters, town);
+
+        if (seat.Id == 0 || seat.OwnsFactionCreation && !seat.Starter.IsNone && faction.InCreation)
+        {
+            FinishInitialCreation(world, faction);
+            return;
+        }
+
+        if (seat.CreationMembers is not { Length: > 0 } members) return;
+
+        Editing.CharacterEditing.EndCreation(world, _assembly, members);
+        seat.Starter = CharacterId.None;
+        seat.CreationMembers = null;
+
+        if (faction.InCreation) Population.SessionCommands.EnsureCoopCreator(world);
+    }
+
+    /// <summary>
+    /// Ends the initial faction editor without closing a cooperative joiner's independent squad editor.
+    /// </summary>
+    void FinishInitialCreation(World world, PlayerFaction faction)
+    {
+        if (faction.InCreation)
+        {
+            if (faction.InitialCreationMembers is { Length: > 0 } initial)
+                Editing.CharacterEditing.EndCreation(world, _assembly, initial);
+            else
+                Editing.CharacterEditing.EndCreation(world, _assembly);
+        }
+
+        faction.InCreation = false;
+        faction.InitialCreationMembers = null;
+
+        foreach (var creator in world.Players.Seats)
+        {
+            if (creator.Faction != faction || !creator.OwnsFactionCreation) continue;
+
+            creator.OwnsFactionCreation = false;
+            creator.Starter = CharacterId.None;
+            creator.CreationMembers = null;
         }
     }
 

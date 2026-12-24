@@ -209,6 +209,11 @@ sealed class GameOptions
     public bool NoBossAssassination { get; set; }
 
     /// <summary>
+    /// Additional starting towns offered at character creation, by comma-separated name or record id.
+    /// </summary>
+    public string? SpawnTowns { get; set; }
+
+    /// <summary>
     /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
@@ -828,6 +833,7 @@ sealed class GameOptions
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
+          --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
@@ -1269,6 +1275,9 @@ sealed class GameOptions
             case "--blueprint-recovery":
                 g.BlueprintRecovery = ParseBlueprintRecovery(Next());
                 break;
+            case "--spawn-towns":
+                g.SpawnTowns = Next();
+                break;
             case "--no-landlords":
                 g.NoLandlords = true;
                 break;
@@ -1612,6 +1621,7 @@ sealed class GameOptions
             PlayerQuicksaves = PlayerQuicksaves,
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
+            SpawnTowns = SpawnTowns,
             NoLandlords = NoLandlords,
             NoRoadBuilding = NoRoadBuilding,
             MaxHousesPerTown = MaxHousesPerTown,

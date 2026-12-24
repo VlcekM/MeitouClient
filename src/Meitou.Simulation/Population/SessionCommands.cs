@@ -125,11 +125,7 @@ static class SessionCommands
 
         var squads = population.StartCoopJoiner(world, start, faction, seat);
         CharacterId[] members = [.. squads.SelectMany(s => s.Members)];
-        if (seat.PlayerId is not null && members.Length > 0)
-        {
-            seat.Starter = members[0];
-            seat.CreationMembers = members;
-        }
+        if (seat.PlayerId is not null && members.Length > 0) BeginCreation(world, seat, members, start);
     }
 
     /// <summary>
@@ -170,8 +166,7 @@ static class SessionCommands
         if (members.Length > 0)
         {
             present.OwnsFactionCreation = true;
-            present.Starter = members[0];
-            present.CreationMembers = members;
+            BeginCreation(world, present, members);
         }
     }
 
@@ -274,11 +269,22 @@ static class SessionCommands
     {
         population.StartClan(world, start, seat.Faction, seat);
         CharacterId[] members = [.. SquadManagement.PlayerSquads(world, seat.Faction).SelectMany(s => s.Members)];
-        if (seat.PlayerId is not null && members.Length > 0)
-        {
-            seat.Starter = members[0];
-            seat.CreationMembers = members;
-        }
+        if (seat.PlayerId is not null && members.Length > 0) BeginCreation(world, seat, members, start);
+    }
+
+    /// <summary>
+    /// Opens one editor for the seat's entire start, with the same town offer through confirmation.
+    /// </summary>
+    static void BeginCreation(World world, PlayerSeat seat, CharacterId[] members, NewGameStart? start = null)
+    {
+        seat.Starter = members[0];
+        seat.CreationMembers = members;
+
+        if (world.Settings.Server?.SpawnTowns is not { Length: > 0 } list) return;
+        if (world.SystemOf<PopulationSystem>() is not { } population) return;
+
+        start ??= GameStart(population.Data, world.Players);
+        if (start is not null) seat.SpawnTowns = SpawnTowns.Offer(population.Data, world.Seed, start, list);
     }
 
     /// <summary>

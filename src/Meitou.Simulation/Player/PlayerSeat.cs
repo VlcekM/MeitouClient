@@ -32,7 +32,20 @@ public sealed class PlayerSeat
     /// cooperative player's own spawned squad(s)); null otherwise. Immutable array so <see cref="Publishing.SeatViewCache"/> reuses the same
     /// reference across publishes. Consumed on <see cref="Editing.FinishCreation"/> and never restored from a save.
     /// </summary>
-    internal CharacterId[]? CreationMembers { get; set; }
+    internal CharacterId[]? CreationMembers
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value is null) SpawnTowns = null;
+        }
+    }
+
+    /// <summary>
+    /// The fixed offer for this creation, cleared with the starting squad.
+    /// </summary>
+    internal SpawnTowns? SpawnTowns { get; set; }
 
     /// <summary>
     /// True when this remote seat holds the initial starting squad's creation on a new cooperative server (<see cref="PlayerFaction.InCreation"/>).
