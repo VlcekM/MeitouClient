@@ -12847,3 +12847,12 @@ msgstr "让乘客上车"
 
 msgid "Unload passenger"
 msgstr "让乘客下车"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "你可以在“设置 > 额外内容”中关闭圣诞特效。"
+
+msgid "Enable snow + overcast"
+msgstr "开启降雪和阴天"
+
+msgid "Disable all"
+msgstr "全部关闭"

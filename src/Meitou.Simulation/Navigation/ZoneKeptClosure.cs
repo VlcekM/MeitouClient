@@ -7,9 +7,9 @@ namespace Meitou.Simulation.Navigation;
 /// The live kept sets of the loaded zones. Each cached mesh is pruned by its own seeds only (so it does not depend on what else was loaded); when
 /// the loaded set changes, every zone's kept set is resolved again: its own, the regions a walker stands on
 /// (<see cref="NavMeshService.KeepAt"/>), the regions reaching its border at ground level toward a side whose neighbour is not loaded
-/// (<see cref="SeedPruner.ExtendBorder"/>), and what the loaded neighbours' kept border edges reach (<see cref="SeedPruner.ExtendAcross"/>), until
-/// nothing grows. The result is the same in any load order (docs/game/pathfinding.md, "Zone borders"; the original's generator takes the midpoints of already built neighbours' border
-/// edges as seeds, order dependent, but ships prebuilt tiles).
+/// (<see cref="SeedPruner.ExtendBorder"/>), and what the loaded neighbours' kept border edges are linked to (<see cref="GrowAcross"/>), until
+/// nothing grows. The result is the same in any load order (docs/game/pathfinding.md, "Zone borders"; the original's generator takes the midpoints of
+/// already built neighbours' border edges as seeds, order dependent, but ships prebuilt tiles).
 /// </summary>
 internal static class ZoneKeptClosure
 {
@@ -46,7 +46,7 @@ internal static class ZoneKeptClosure
                 foreach (var (dx, dz) in Sides)
                 {
                     var b = new ZoneCoordinate(a.X + dx, a.Y + dz);
-                    if (full.TryGetValue(b, out var mb)) grew |= GrowAcross(ma, keep[a], mb, keep[b], dx, dz, s);
+                    if (full.TryGetValue(b, out var mb)) grew |= GrowAcross(ma, keep[a], mb, keep[b], dx, dz);
                 }
             }
         }
@@ -80,12 +80,29 @@ internal static class ZoneKeptClosure
     }
 
     /// <summary>
-    /// What the kept border edges of <paramref name="from"/> on its side toward (<paramref name="dx"/>, <paramref name="dz"/>) reach in the
-    /// neighbour <paramref name="to"/> is kept there too: true when <paramref name="keepTo"/> grew.
+    /// What the kept border edges of <paramref name="from"/> on its side toward (<paramref name="dx"/>, <paramref name="dz"/>) are linked to in the
+    /// neighbour <paramref name="to"/> (<see cref="NavWorld.EdgesMeet"/>) is kept there too, with what that reaches: true when
+    /// <paramref name="keepTo"/> grew. Only what a link joins: a polygon claimed from near the border line, across a wall from it, was kept joined to
+    /// nothing and a walker on it got no path (#3437: a stone processor's floor 2 units past the line, claimed by a point of the next zone's edge
+    /// beyond its wall).
     /// </summary>
-    public static bool GrowAcross(
-        ZoneNavMesh from, bool[] keepFrom, ZoneNavMesh to, bool[] keepTo, int dx, int dz, NavBuildSettings s) =>
-        SeedPruner.ExtendAcross(to, keepTo, BorderSeeds(from, keepFrom, dx, dz, s.SeedDistance), s);
+    public static bool GrowAcross(ZoneNavMesh from, bool[] keepFrom, ZoneNavMesh to, bool[] keepTo, int dx, int dz)
+    {
+        var sources = from.BorderEdges(dx, dz, skipLinked: false, keepFrom);
+        if (sources.Count == 0) return false;
+
+        bool alongX = dz != 0; // the shared border line runs along X when the zones are stacked in Z
+        var reached = new Queue<int>();
+        foreach (var edge in to.BorderEdges(-dx, -dz, skipLinked: false, all: true))
+        {
+            if (keepTo[edge.Polygon] || !sources.Exists(source => NavWorld.EdgesMeet(from, source, to, edge, alongX))) continue;
+
+            keepTo[edge.Polygon] = true;
+            reached.Enqueue(edge.Polygon);
+        }
+
+        return SeedPruner.SpreadKept(to, keepTo, reached);
+    }
 
     /// <summary>
     /// The four sides of a zone as (dx, dz): -X, +X, -Z, +Z.
@@ -122,32 +139,5 @@ internal static class ZoneKeptClosure
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The middle of each kept edge of <paramref name="mesh"/> on its border facing (dx, dz) and two points <paramref name="reach"/> (the claim's
-    /// <see cref="NavBuildSettings.SeedDistance"/>) in from its ends (all three at the middle on an edge under twice that), so on an edge of 2 x
-    /// reach or more an end point no longer claims past its own edge's end: one a unit in claimed the floor behind the Ancient Lab's base wall in
-    /// Heft, 2.7 past the end of the ramp's edge on the 46.16/47.16 border, which the original's tile lacks, and a guard pushed there could leave
-    /// it no more (#1971).
-    /// </summary>
-    static List<Vector3> BorderSeeds(ZoneNavMesh mesh, bool[] keep, int dx, int dz, float reach)
-    {
-        var seeds = new List<Vector3>();
-        foreach (var (p, k) in mesh.BorderEdges(dx, dz, skipLinked: true, keep))
-        {
-            var poly = mesh.Polygons[p];
-            var va = mesh.Vertices[poly[k]];
-            var vb = mesh.Vertices[poly[(k + 1) % poly.Length]];
-            float length = Vector3.Distance(va, vb);
-            if (length < 1e-3f) continue;
-
-            float t = Math.Min(0.5f, reach / length);
-            seeds.Add(Vector3.Lerp(va, vb, t));
-            seeds.Add(Vector3.Lerp(va, vb, 0.5f));
-            seeds.Add(Vector3.Lerp(va, vb, 1 - t));
-        }
-
-        return seeds;
     }
 }

@@ -12041,3 +12041,12 @@ msgstr "Subir al pasajero"
 
 msgid "Unload passenger"
 msgstr "Bajar al pasajero"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "Puedes desactivar los efectos navideños en Ajustes > Extras."
+
+msgid "Enable snow + overcast"
+msgstr "Activar nieve y cielo cubierto"
+
+msgid "Disable all"
+msgstr "Desactivar todo"

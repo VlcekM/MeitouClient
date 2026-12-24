@@ -12045,3 +12045,12 @@ msgstr "Посадить пассажира"
 
 msgid "Unload passenger"
 msgstr "Высадить пассажира"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "Эффекты Рождества можно отключить в меню «Настройки» > «Дополнения»."
+
+msgid "Enable snow + overcast"
+msgstr "Включить снег и облачность"
+
+msgid "Disable all"
+msgstr "Отключить всё"

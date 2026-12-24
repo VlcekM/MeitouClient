@@ -352,7 +352,7 @@ public static class SquadManagement
     /// <summary>
     /// The original fallback for a platoon made without a template.
     /// </summary>
-    static GameRecord? BlankSquad(GameDatabase? db) => db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
+    internal static GameRecord? BlankSquad(GameDatabase? db) => db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
 
     /// <summary>
     /// Keeps every seat's active squad one of its faction's (<see cref="KeepActive(World, PlayerSeat)"/>).

@@ -350,13 +350,14 @@ sealed class AgentInterior(GameHost host)
                     : 0;
 
     /// <summary>
-    /// <c>lamps list [radius]</c>: prints each lamp reaching the camera's target with its place relative to it and its settings.
+    /// <c>lamps list [radius]</c>: prints the lamps' counts (<see cref="WorldLamps.Describe"/>), then each lamp reaching the camera's target with its
+    /// place relative to it and its settings.
     /// </summary>
     void LampsList(WorldLamps lamps, IReadOnlyList<string> args, DevConsole con)
     {
         float radius = args.Count > 1 ? float.Parse(args[1], CultureInfo.InvariantCulture) : 0;
         var at = host.Camera.Target;
-        var listed = new StringBuilder();
+        var listed = new StringBuilder(lamps.Describe());
         foreach (var (i, l) in lamps.Around(at, radius))
         {
             var d = l.Position - at;

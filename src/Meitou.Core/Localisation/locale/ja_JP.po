@@ -12037,3 +12037,12 @@ msgstr "乗客を乗せる"
 
 msgid "Unload passenger"
 msgstr "乗客を降ろす"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "クリスマスの演出は「設定」>「おまけ」でオフにできます。"
+
+msgid "Enable snow + overcast"
+msgstr "雪と曇り空をオンにする"
+
+msgid "Disable all"
+msgstr "すべてオフにする"

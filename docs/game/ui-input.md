@@ -883,8 +883,11 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
 owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
-- Extras remembers each switch independently. Snow everywhere and Overcast skies default off. They affect
-  outdoor views across regions without changing simulation weather or hazards. Snow follows game time.
+- **Observed** in `ChristmasNotice` and `UserConfig`. The first in-game Christmas banner offers OK to keep current settings,
+  Enable snow + overcast or Disable all. Answering saves the choice locally. Settings > Extras remembers each switch
+  independently. Snow everywhere and Overcast skies default off. They affect outdoor views across regions without
+  changing simulation weather or hazards. Snow follows game time.
+- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera.
 - Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
   The pilot defaults to both garments and the spine-relative
   [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
@@ -892,7 +895,7 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   Admins select characters they control and right-click the hull for Embark or Disembark. The original-width bench
   seats two side by side. A solo pilot sits in the middle. The top panel also disembarks selected riders.
   An independently boarded passenger takes over if the pilot leaves. With no pilot the sleigh parks for reboarding.
-  Riders use the [chair animation](ai-tasks.md).
+  Riders use the [chair animation](ai-tasks.md). Both local and multiplayer animations ignore sleigh speed.
 - **Observed** in `SleighFlight`. Select a carrier and right-click the sleigh for Load passenger. The passenger
   seat accepts a carried living humanoid, including an unconscious NPC or another player's character. The pilot
   seat stays reserved. A transferred passenger never takes over. Right-click for Unload passenger without needing
@@ -902,12 +905,13 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   Ho ho ho! plays a random Santa call. Bells and twin trails accompany travel. Airborne saves resume on the ground.
 - **Observed** in `SleighSounds`. Bells and calls fade from a quarter of their range to a cutoff at twice the server's
   Local chat radius (4,500 world units by default), measured horizontally from the audio listener.
-- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
-  walkable surface, sampling ahead at each of three rows of two Garru. The team and reins pitch with the
+- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers). In flight it checks
+  terrain and walkable surfaces under the runners and both columns of Garru, looking up to half a second ahead.
+  The climb accelerates as time to clear a rise shrinks. The team and reins pitch with the
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
   travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Players can dress humanoids in squads they control.
-  Sleigh commands require admin access. Rides and outfit choices clear with the world.
+  Sleigh commands require admin access. Rides end with the session. [Wardrobe choices](../formats/save.md#player-platoons-meitou-mapping) persist.
 - **Verified** against the base ATTACHMENT records and Ogre mesh bounds. The Santa beard uses `ark_beard09`
   (`59450-Ark Haircuts.mod`, 3.93 units tall). The shared mesh gets a separate white tint regardless of race or sex.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.

@@ -1343,9 +1343,20 @@ sealed class UserConfig
     public int DisabledChristmasEffects { get; set; } = DefaultDisabledChristmasEffects;
 
     /// <summary>
+    /// Whether this installation has answered the Christmas notice in a world.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ChristmasNoticeDismissed { get; set; }
+
+    /// <summary>
     /// Snowfall and overcast skies start off.
     /// </summary>
-    internal const int DefaultDisabledChristmasEffects = Simulation.ChristmasState.Snow | Simulation.ChristmasState.Cloudy;
+    internal const int DefaultDisabledChristmasEffects = ChristmasWeather;
+
+    /// <summary>
+    /// Weather switches grouped by the Christmas notice.
+    /// </summary>
+    internal const int ChristmasWeather = Simulation.ChristmasState.Snow | Simulation.ChristmasState.Cloudy;
 
     /// <summary>
     /// Local time from midnight on 23 December up to, but excluding, New Year's Day.
