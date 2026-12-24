@@ -2946,8 +2946,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                     if (world.StepTicks(i) > 1 && s.Dt > 0 && s.Desired * s.Dt > dist) s.Desired = dist / s.Dt;
                 }
 
-                // One blocked there that must come right up to its corner brakes into it, or it steps past and back.
-                if (cold.BlockedRepaths > 0 && dist <= ArriveRadius && WallAhead(walk, p.Position, cold.Path[n.PathCursor + 1]))
+                // One blocked there, or come past it, that must come right up to its corner brakes into it, or it steps past and back.
+                if ((cold.BlockedRepaths > 0 || BeyondCorner(LegStart(n, cold), waypoint, to)) && dist <= ArriveRadius
+                    && WallAhead(walk, p.Position, cold.Path[n.PathCursor + 1]))
                     s.Desired = MathF.Min(s.Desired, StopSpeed(dist, PathAcceleration(cold), s.Dt));
             }
 
@@ -2971,7 +2972,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// Whether a walker has passed the corner it heads for (a path point but the last), <paramref name="dist"/> away along
     /// <paramref name="to"/>: <paramref name="near"/> it and touching it or able to cut to the next point (<see cref="Cuts"/>), carried past it
-    /// (<see cref="CarriedPast"/>), with the next point at its feet (<see cref="AtFeet"/>), or past it on open ground (<see cref="PastOnGround"/>).
+    /// (<see cref="CarriedPast"/>), with the next point at its feet (<see cref="AtFeet"/>), past it on open ground (<see cref="PastOnGround"/>), or
+    /// beside a short leg it need not walk (<see cref="ShortLegPassed"/>).
     /// </summary>
     static bool CornerPassed(IWalkability walk, in CharacterHot p, in CharacterHot n, CharacterCold cold, Vector2 to, float dist, bool near,
         bool climbs, float pass, float dt)
@@ -2984,7 +2986,35 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         return near && (touches || Cuts(walk, p.Position, next, climbs, pass))
             || CarriedPast(walk, p, to, dist, next, climbs, pass)
             || AtFeet(p.Position, next)
-            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, PathAcceleration(cold)));
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist, OvershootReach(n.MaxSpeed, PathAcceleration(cold)))
+            || near && ShortLegPassed(walk, p.Position, cold, n.PathCursor, pass);
+    }
+
+    /// <summary>
+    /// Whether a walker lies beyond <paramref name="corner"/> along the leg to it from <paramref name="before"/>, <paramref name="to"/> being the way
+    /// back to the corner.
+    /// </summary>
+    static bool BeyondCorner(Vector3 before, Vector3 corner, Vector2 to) => (corner.X - before.X) * to.X + (corner.Z - before.Z) * to.Y < 0;
+
+    /// <summary>
+    /// Whether a walker near the corner <paramref name="cursor"/> may leave out the short leg after it: the next point is within
+    /// <paramref name="pass"/> on the walker's own floor too, and the walker can cut straight to the point after that one (<see cref="Cuts"/>),
+    /// on the same floor as well: the foot of a stair or ramp is walked to, as a climb's corner is passed only close by.
+    /// Engine choice: the original's agent passes every portal whose line it has crossed (<c>FUN_140144330</c>, <b>Verified</b>,
+    /// docs/game/pathfinding.md), and Meitou's path keeps no portals. Without it a runner in an L-House's doorway, whose path
+    /// turned square along the door's side for 5 units, ran past the corner with the wall's end between it and the next point, turned back and
+    /// passed the corner again, eight times over (#3663).
+    /// </summary>
+    static bool ShortLegPassed(IWalkability walk, Vector3 at, CharacterCold cold, int cursor, float pass)
+    {
+        if (cursor + 2 >= cold.Path.Length) return false;
+
+        var next = cold.Path[cursor + 1];
+        var way = new Vector2(next.X - at.X, next.Z - at.Z);
+        if (way.LengthSquared() > pass * pass || MathF.Abs(next.Y - at.Y) > CorridorSlack) return false;
+
+        var after = cold.Path[cursor + 2];
+        return MathF.Abs(after.Y - at.Y) <= CorridorSlack && Cuts(walk, at, after, false, pass);
     }
 
     /// <summary>
