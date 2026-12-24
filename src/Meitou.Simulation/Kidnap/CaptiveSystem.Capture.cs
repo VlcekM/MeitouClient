@@ -6,6 +6,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Perception;
@@ -475,22 +476,25 @@ public sealed partial class CaptiveSystem
     public void MatchShave(CharacterCold cc) => _assembly.MatchShave(cc);
 
     /// <summary>
-    /// <c>Task_StripWeapons</c> once its 0.8 s are up: the items of the target's <c>hip</c> and <c>back</c> sections go to the stripper's inventory
-    /// (the ground when it is full; engine choice). After each item moved the original sets the stripper's squad's short-term tag 6 on the target
-    /// (<c>FUN_14034e7b0</c> calling <c>FUN_1406744a0</c>, <b>Verified</b>): <see cref="Dialogue.MemoryTag.Looted"/>, which the NPC looting finder
-    /// skips.
+    /// <c>Task_StripWeapons</c> once its 0.8 s are up (<c>FUN_14034e7b0</c>, <b>Verified</b>): each item of the target's <c>hip</c> and <c>back</c>
+    /// sections that has no owner yet becomes stolen from the target (<c>Item::notifyTheftFrom</c>, slot 106), so a stripper whose package lists 184
+    /// Ditching loot takes it to a storage (#3578), and goes to the stripper (<see cref="HandOver"/>; what it cannot take falls beside the target it
+    /// kneels at). Each item moved also sets the stripper's squad's short-term tag 6 on the target (<c>FUN_1406744a0</c>):
+    /// <see cref="Dialogue.MemoryTag.Looted"/>, which the NPC looting finder skips.
     /// </summary>
     public void StripWeapons(World world, int c, CharacterCold wc, CharacterCold cc)
     {
         if (cc.Inventory is not { } inv) return;
         var at = world.Characters.Next[c].Position;
+        var from = StolenMark.Of(cc, world.Characters.IdOf(c));
         bool moved = false;
         foreach (var item in inv.Items.ToList())
         {
             if (item.LockedOn || !IsWeaponSection(item.Section)) continue;
             inv.Items.Remove(item);
             item.Section = "main";
-            if (wc.Inventory is not { } into || !into.Add(item)) world.GroundItems.Drop(item, at, 0);
+            if (item.Mark == StolenMark.None) item.Mark = from;
+            HandOver(world, at, item, wc);
             moved = true;
         }
 
@@ -499,6 +503,7 @@ public sealed partial class CaptiveSystem
 
         cc.DrawnWeapon = WeaponKinds.None;
         _assembly.RefreshEquipment(cc);
+        if (moved) _assembly.RefreshEquipment(wc);
     }
 
     /// <summary>

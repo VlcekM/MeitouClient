@@ -495,7 +495,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether <paramref name="i"/> is a loose stack of a character's main grid or backpack: not locked on and no container.
     /// </summary>
-    static bool IsLoose(ItemInstance i) => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null;
+    internal static bool IsLoose(ItemInstance i) => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null;
 
     /// <summary>
     /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).

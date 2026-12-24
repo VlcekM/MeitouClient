@@ -212,6 +212,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     #region State and wiring
 
     /// <summary>
+    /// Makes a member's fighter and look again when loot it wore goes into a store (<see cref="StashHere"/>).
+    /// </summary>
+    readonly CharacterAssembly _assembly = new(data);
+
+    /// <summary>
     /// The errands under way, in the order they were taken up.
     /// </summary>
     readonly List<TownDuty> _duties = [];
@@ -1527,31 +1532,23 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     bool Accepts(Fixture f, ItemInstance item)
     {
         var facts = StorageOf(f);
-        if (!Loose(facts, f, item)) return false;
-
-        return item.Type == facts.Type && (facts.Limit.Length == 0 || Array.IndexOf(facts.Limit, item.Record) >= 0);
+        return facts.Storage && f.Contents is not null && ProductionSystem.IsLoose(item) && facts.Lists(item);
     }
-
-    /// <summary>
-    /// Whether <paramref name="item"/> is one the fixture may take at all: it is a store with an inventory and the item lies loose in a carrier's
-    /// grid, neither locked on nor a bag.
-    /// </summary>
-    static bool Loose(StorageFacts facts, Fixture f, ItemInstance item) =>
-        facts.Storage && f.Contents is not null && item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null;
 
     /// <summary>
     /// Whether 184 Ditching loot's finder puts <paramref name="item"/> in the container (<c>FUN_14059b040</c> asks each candidate's slot
     /// <c>0x4a0</c>, <b>Verified</b>): a function 2 store is a <c>StorageBuilding</c> (<see cref="Takes"/>); a function 13 one is a plain
     /// <c>UseableStuff</c> (<c>FUN_140296ee0</c>), whose inventory takes any item it has room for as the player's hand does
-    /// (<see cref="Data.Gameplay.Construction.MachineData.InventoryTakes"/>), so a Secure Wooden Chest (ITEM) takes armour (#1713).
+    /// (<see cref="Data.Gameplay.Construction.MachineData.InventoryTakes"/>), so a Secure Wooden Chest (ITEM) takes armour (#1713). What of the
+    /// worn gear goes in: <see cref="ProductionSystem.MovesLoot"/>.
     /// </summary>
     bool TakesLoot(Fixture f, ItemInstance item)
     {
         var facts = StorageOf(f);
-        if (!facts.General) return Takes(f, item);
-        if (!Loose(facts, f, item) || !Data.Gameplay.Construction.MachineData.InventoryTakes(facts.Type, item.Type)) return false;
+        if (!facts.Storage || f.Contents is not { } store || !ProductionSystem.MovesLoot(item, facts.General, facts.Type)) return false;
 
-        return f.Contents!.HasRoomIn("main", item);
+        return (facts.General ? Data.Gameplay.Construction.MachineData.InventoryTakes(facts.Type, item.Type) : facts.Lists(item))
+            && store.HasRoomIn("main", item);
     }
 
     /// <summary>
@@ -1990,19 +1987,25 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// The errand's member at its store puts the items in, whole stacks while there is room: for a ditch (<paramref name="ditch"/>) what the
     /// ditch's collection lists, else its loot. What goes into a building shop's stock container is for sale: the shop's stock is what the home's
-    /// containers hold (docs/game/economy.md "Building shops"), and the ditch finder takes a shop's storages as any other.
+    /// containers hold (docs/game/economy.md "Building shops"), and the ditch finder takes a shop's storages as any other. Loot it wore
+    /// comes off, only once the store has room for it.
     /// </summary>
     void StashHere(World world, bool ditch, CharacterCold gc, Inventory inv, Production.Machine? machine, Fixture? box, Inventory store, Vector3 at)
     {
         var carried = ditch ? Production.ProductionSystem.Ditchable(world, gc, inv) : LootOf(world, gc);
+        bool undressed = false;
         foreach (var item in carried.Where(i => PutsIn(machine, box, i, loot: !ditch)).ToList())
         {
+            if (!PutsIn(machine, box, item, loot: !ditch)) continue;   // the items before it took the room
+
+            undressed |= !ProductionSystem.IsLoose(item);
             inv.Remove(item);
             if (store.Add(item)) continue;
             if (!inv.Add(item)) world.GroundItems.Drop(item, at, 0);
             break;
         }
 
+        if (undressed) _assembly.RefreshEquipment(gc);
         if (machine is not null) world.Machines.Touch();
     }
 
@@ -2610,4 +2613,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 /// A container record's storage facts: whether it is a store (function 2 BF_RESOURCE_STORAGE or 13 BF_GENERAL_STORAGE), whether it is 13 (a plain
 /// <c>UseableStuff</c>, not a <c>StorageBuilding</c>), its <c>itemtype limit</c> and its <c>limit inventory</c> list.
 /// </summary>
-readonly record struct StorageFacts(bool Storage, bool General, Data.Fcs.FcsRecordType Type, string[] Limit);
+readonly record struct StorageFacts(bool Storage, bool General, Data.Fcs.FcsRecordType Type, string[] Limit)
+{
+    /// <summary>
+    /// Whether <paramref name="item"/> is of the store's type and, when the store has a list, on it.
+    /// </summary>
+    public bool Lists(ItemInstance item) => item.Type == Type && (Limit.Length == 0 || Array.IndexOf(Limit, item.Record) >= 0);
+}
