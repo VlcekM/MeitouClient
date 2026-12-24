@@ -89,7 +89,7 @@ sealed class GameMods(GameHost host)
     /// </summary>
     long _tracersFor = -1;
     /// <summary>
-    /// The epoch of the world and the <see cref="Simulation.WorldSnapshot.BuildingsRevision"/> the building event feed last diffed; a new world
+    /// The epoch of the world and the <see cref="Simulation.WorldSnapshot.VisibleBuildingsRevision"/> the building event feed last diffed; a new world
     /// seeds it again.
     /// </summary>
     (long Epoch, long Built) _buildingEventsAt = (-1, -1);
@@ -578,7 +578,7 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
-    /// Once a frame: diffs <see cref="Simulation.WorldSnapshot.Buildings"/> when <c>BuildingsRevision</c> changes and notifies
+    /// Once a frame: diffs <see cref="Simulation.WorldSnapshot.Buildings"/> when the visible revision changes and notifies
     /// <see cref="ModContext.AddBuildingEventFeed"/> subscribers (docs/modding.md "Building event feed").
     /// </summary>
     void UpdateModBuildingEvents()
@@ -586,7 +586,7 @@ sealed class GameMods(GameHost host)
         if (Mods is not { BuildingEvents.Any: true } mods || host.Session is not { } session) return;
 
         var snapshot = session.CurrentSnapshot;
-        var at = (Epoch: session.Epoch, Built: snapshot.BuildingsRevision);
+        var at = (Epoch: session.Epoch, Built: snapshot.VisibleBuildingsRevision);
         if (at.Epoch != _buildingEventsAt.Epoch)
         {
             mods.BuildingEvents.Reset();
@@ -595,7 +595,7 @@ sealed class GameMods(GameHost host)
         if (at.Built == _buildingEventsAt.Built) return;
 
         _buildingEventsAt = at;
-        mods.BuildingEvents.Advance(snapshot.Buildings);
+        mods.BuildingEvents.Advance(snapshot.Buildings, snapshot.BuildingView);
     }
 
     /// <summary>

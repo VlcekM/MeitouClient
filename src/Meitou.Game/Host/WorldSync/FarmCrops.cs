@@ -104,7 +104,7 @@ sealed class FarmCrops(GameHost host)
     internal void UpdateFarms(WorldSnapshot snapshot)
     {
         if (host.ActiveObjects is not { } objects || host.Scene.Database is not { } db) return;
-        var version = (snapshot.MachinesVersion, snapshot.BuildingsRevision);
+        var version = (snapshot.MachinesVersion, snapshot.VisibleBuildingsRevision);
         if (version == _farmsVersion) return;
         _farmsVersion = version;
         _seen.Clear();
@@ -112,11 +112,11 @@ sealed class FarmCrops(GameHost host)
         {
             if (machine.Farm is not { } view) continue;
 
-            // A farm whose place or layout is not ready on the host yet (its shown building, the towns' lists) is tried again next frame: the
-            // machines' version stays put while nothing they show changes.
             if (PlaceOf(machine.Site) is not { } site)
             {
-                _farmsVersion = (-1, -1);
+                // A friendly machine can stay replicated outside building coverage. Its site's return invalidates the visible revision.
+                if (snapshot.BuildingView is null || ProductionSystem.IsTownWork(machine.Site)) _farmsVersion = (-1, -1);
+
                 continue;
             }
 

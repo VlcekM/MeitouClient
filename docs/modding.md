@@ -425,10 +425,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   reused: copy what you keep. A throw is logged with the mod id and that feed gets no more. Without a feed the host does not compare
   snapshots. Engine API, not in the original; **Observed** by a scratch program over hand-made snapshot lists.
 - <a id="building-event-feed"></a>**Building event feed:** `AddBuildingEventFeed(view)` on `ModContext`: once a frame on the host's thread, when
-  the shown snapshot's `BuildingsRevision` changed, `view` gets the changes of `WorldSnapshot.Buildings` since the last look
+  the visible building revision changes, `view` gets the changes of `WorldSnapshot.Buildings` since the last look
   (`BuildingLifecycleEvent`: id, record, name, position, `BuildingLifecycleEventKind`): `Placed` for a new id, then for a known one
   `Destroyed`, `Repaired` (no longer destroyed: a builder's first touch makes it a ruin to rebuild) or `Completed`, the first that applies,
   in the snapshot's order, then `Removed` for each id gone.
+  On multiplayer clients the feed covers [streamed sites](replication.md#zone-chunks-and-overlays). Entering or leaving coverage is silent
+  (**Observed** in `ModBuildingEvents`).
   Nests and the level's town buildings are not in that list and are not told. A new world (load, new game) is taken as it is, telling nothing.
   Subscribers run in load order; the list is reused, so copy what you keep; a throw is logged with the mod id and that feed gets no more.
   Read from the published snapshot, never by the simulation. Engine API, not in the original. **Verified** by `ModEnvironmentAndBuildingTests`

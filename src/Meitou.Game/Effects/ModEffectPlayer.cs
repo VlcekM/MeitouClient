@@ -127,7 +127,7 @@ sealed class ModEffectPlayer(GameHost host) : IModEffectSink, IEffectFrameSource
     {
         if (host.Session?.CurrentSnapshot is not { } snapshot) return null;
 
-        var at = (Epoch: host.Session.Epoch, Built: snapshot.BuildingsRevision, Nests: snapshot.NestBuildings);
+        var at = (Epoch: host.Session.Epoch, Built: snapshot.VisibleBuildingsRevision, Nests: snapshot.NestBuildings);
         if (at.Epoch != _buildingsAt.Epoch || at.Built != _buildingsAt.Built || !ReferenceEquals(at.Nests, _buildingsAt.Nests))
             Gather(snapshot, at);
 

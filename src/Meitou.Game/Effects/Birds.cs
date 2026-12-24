@@ -269,9 +269,9 @@ sealed class Birds(GameHost host)
     /// </summary>
     bool UpdateBuildingAttractors(Data.GameDatabase db, WorldSnapshot snapshot)
     {
-        if (snapshot.BuildingsRevision == _buildingsRevision) return false;
+        if (snapshot.VisibleBuildingsRevision == _buildingsRevision) return false;
 
-        _buildingsRevision = snapshot.BuildingsRevision;
+        _buildingsRevision = snapshot.VisibleBuildingsRevision;
         _buildingAttractors.Clear();
         foreach (var building in snapshot.Buildings)
         {

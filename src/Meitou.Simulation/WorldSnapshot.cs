@@ -1567,7 +1567,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public long InventoriesClosed { get; init; }
     /// <summary>
-    /// Player-built buildings and construction sites, in creation order (docs/simulation.md "Buildings").
+    /// Player buildings and sites, in creation order on the server and by visible zone on a replica (docs/simulation.md "Buildings").
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Construction.BuildingSnapshot> Buildings { get; init; } = [];
@@ -1577,8 +1577,22 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Carriers.CarrierFloor> CarrierFloors { get; init; } = [];
     /// <summary>
-    /// Bumped when a building is added, completed, destroyed or removed (not on progress): the host diffs <see cref="Buildings"/> by id when it
-    /// changes.
+    /// Building streams in range on a replica, including empty zones. Null for a full world.
+    /// </summary>
+    internal IReadOnlySet<int>? BuildingView { get; set; }
+
+    /// <summary>
+    /// The revision for host caches. A replica can gain or lose sites without the world's structural revision changing.
+    /// </summary>
+    internal long VisibleBuildingsRevision => BuildingView is null ? BuildingsRevision : ReplicaBuildingsRevision;
+
+    /// <summary>
+    /// The replica's local structural revision, assigned before publishing the snapshot.
+    /// </summary>
+    internal long ReplicaBuildingsRevision { get; set; }
+
+    /// <summary>
+    /// Bumped when a building is added, completed, destroyed or removed (not on progress), world-wide.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public long BuildingsRevision { get; init; }

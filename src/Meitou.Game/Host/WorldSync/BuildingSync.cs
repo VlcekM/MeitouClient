@@ -15,7 +15,7 @@ namespace Meitou.Game.Host.WorldSync;
 
 /// <summary>
 /// The host's side of player construction (docs/simulation.md "Buildings", "Host seam: snapshot diff"): the snapshot's <see
-/// cref="WorldSnapshot.Buildings"/> are diffed by id whenever <see cref="WorldSnapshot.BuildingsRevision"/> changes. A new site goes into the
+/// cref="WorldSnapshot.Buildings"/> are diffed by id whenever <see cref="WorldSnapshot.VisibleBuildingsRevision"/> changes. A new site goes into the
 /// renderer's runtime placements and, when it qualifies, the navmesh overlay; a removed one leaves both; a completed one enters the navmesh and
 /// lights its lamps. The scaffold of a site that is not finished is read from <c>Progress / Target</c> every frame. The loaded nests' buildings (<see
 /// cref="WorldSnapshot.NestBuildings"/>) go through the same diff as complete sites.
@@ -109,10 +109,10 @@ sealed class BuildingSync(GameHost host)
         host.TownChanges.UpdateRuins(snapshot);
         host.TownChanges.UpdateEmptiedHouses(snapshot);
         UpdateFoliageTowns(snapshot);
-        if (snapshot.BuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
+        if (snapshot.VisibleBuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
         {
             DiffBuildings(snapshot);
-            _buildingsRevision = snapshot.BuildingsRevision;
+            _buildingsRevision = snapshot.VisibleBuildingsRevision;
             _nestBuildings = snapshot.NestBuildings;
         }
 

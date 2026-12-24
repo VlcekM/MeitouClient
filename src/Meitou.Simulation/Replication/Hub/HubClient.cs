@@ -211,6 +211,11 @@ sealed class HubClient(IConnection connection)
     public HashSet<int> Zones { get; } = [];
 
     /// <summary>
+    /// Building streams in range at the last send, including those without a baseline because they were empty.
+    /// </summary>
+    public HashSet<int> BuildingView { get; } = [];
+
+    /// <summary>
     /// Whether the zones in <see cref="Zones"/> are to be sent whole again in the next frame (fan-out thread).
     /// </summary>
     public bool ZonesStale { get; set; }
@@ -287,6 +292,7 @@ sealed class HubClient(IConnection connection)
         Base = null;
         HeldEvents.Clear();
         Zones.Clear();
+        BuildingView.Clear();
         ForgetStreams();
         ZonesStale = false;
     }

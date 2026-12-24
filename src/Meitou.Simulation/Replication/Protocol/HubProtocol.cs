@@ -860,8 +860,9 @@ public static class HubProtocol
     /// Version 113 adds <see cref="WorldSnapshot.FactionProperties"/> for remote plot and rental management.
     /// Version 114 adds the level editor's Town Placement (<see cref="DebugPutTown"/>, <see cref="DebugRemoveTown"/>) and numbers
     /// <see cref="DebugResetPopulation"/> apart from <see cref="Items.SetHeadgearHair"/>.
+    /// Version 115 streams player buildings separately from the global snapshot and sends each seat its building coverage.
     /// </summary>
-    public const int Version = 114;
+    public const int Version = 115;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

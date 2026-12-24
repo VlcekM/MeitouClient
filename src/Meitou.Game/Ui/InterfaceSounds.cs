@@ -271,7 +271,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     /// </summary>
     void SoundFinishedBuildings(WorldSnapshot snapshot)
     {
-        if (snapshot.BuildingsRevision != _soundBuildingsRevision) NotifyFinishedBuildings(snapshot);
+        if (snapshot.VisibleBuildingsRevision != _soundBuildingsRevision) NotifyFinishedBuildings(snapshot);
     }
 
     /// <summary>
@@ -280,7 +280,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     void NotifyFinishedBuildings(WorldSnapshot snapshot)
     {
         bool baseline = _soundBuildingsRevision < 0;
-        _soundBuildingsRevision = snapshot.BuildingsRevision;
+        _soundBuildingsRevision = snapshot.VisibleBuildingsRevision;
         int faction = snapshot.Viewer.Faction;
         bool finished = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);

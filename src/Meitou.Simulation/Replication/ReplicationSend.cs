@@ -137,8 +137,7 @@ public sealed class ReplicationSend
     }
 
     /// <summary>
-    /// The keys of the zones with public characters in this send, and of those that had some in the send before and none now (their delta says the
-    /// characters left: ship it once, the zone is not in the next send's list).
+    /// The keys of streams with characters or spatial members, including separate building streams, and those sending their last removals.
     /// </summary>
     public IReadOnlyCollection<int> Zones { get; }
 
