@@ -123,9 +123,13 @@ public sealed partial class World
     /// </summary>
     readonly Population.MapPlacePopulations _mapPlacePopulations = new();
     /// <summary>
-    /// <see cref="_mapPlacePopulations"/> as a server publishes it.
+    /// <see cref="_mapPlacePopulations"/> as a server publishes it: a count over every town and camp, for the map's tooltips.
     /// </summary>
-    readonly SlowView<IReadOnlyList<Population.MapPlacePopulation>> _slowMapPlaces = new(phase: 0);
+    readonly SlowView<IReadOnlyList<Population.MapPlacePopulation>> _slowMapPlaces = new(phase: 0, every: 30);
+    /// <summary>
+    /// The benches' smiths (<see cref="Production.ProductionSystem.SmithsView"/>) as a server publishes them.
+    /// </summary>
+    readonly SlowView<IReadOnlyDictionary<string, Production.CraftSmithView>> _slowSmiths = new(phase: 1);
     /// <summary>
     /// <see cref="ShopListings"/> as a server publishes them.
     /// </summary>
@@ -134,6 +138,10 @@ public sealed partial class World
     /// <see cref="ShopSignList"/> as a server publishes it.
     /// </summary>
     readonly SlowView<IReadOnlyList<Trading.ShopSignPlacement>> _slowShopSigns = new(phase: 4);
+    /// <summary>
+    /// <see cref="Locks.FixtureRegistry.ContainerSpots"/> as a server publishes them: every container's lock is looked at for it.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Locks.ContainerSpot>> _slowContainers = new(phase: 3, every: 4);
 
     /// <summary>
     /// The containers a take by the player's faction would steal from (<see cref="WorldSnapshot.TheftContainers"/>), kept between publishes.
@@ -550,7 +558,7 @@ public sealed partial class World
             GroundItems = GroundItems.Published(),
             GroundItemsRevision = GroundItems.Revision,
             Doors = Fixtures.PublishedDoors(),
-            Containers = Fixtures.ContainerSpots,
+            Containers = _slowContainers.Of(this, () => Fixtures.ContainerSpots),
             TheftContainers = _theftContainers.Of(this),
             Beds = Fixtures.BedSpots,
             Dummies = Fixtures.TrainingSpots,
@@ -562,7 +570,7 @@ public sealed partial class World
             WorkSites = _production?.WorkSitesView(this) ?? [],
             MapSquads = _mapSquads.Published(this),
             MapPlacePopulations = _slowMapPlaces.Of(this, () => _mapPlacePopulations.Published(this)),
-            Smiths = _production?.SmithsView(this) ?? Snapshot.Smiths,
+            Smiths = _slowSmiths.Of(this, () => _production?.SmithsView(this) ?? Snapshot.Smiths),
         };
     }
 
@@ -1806,6 +1814,16 @@ public sealed partial class World
         var v = Viewed(i, f);
         return FactionValuesOf(source, source.NeutralTrader, i, in v, in f, faction);
     }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> can be one <see cref="IsDownedNpc"/> is true for, by the slots' columns alone: out, in a
+    /// bed or resting.
+    /// </summary>
+    internal bool MayBeDowned(int slot) =>
+        slot < Characters.HighWater
+        && ((Characters.ColumnOf(ColdColumn.Posture)[slot] & (byte)PostureBits.Unconscious) != 0
+            || Characters.ColumnOf(ColdColumn.Held)[slot] == (byte)Locks.HeldState.Bed
+            || Characters.NextTaskColumn[slot] == (byte)CharacterTask.Rest);
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> is an NPC asleep or unconscious: the ones <see cref="CharacterSnapshot.InPlayerBuilding"/>

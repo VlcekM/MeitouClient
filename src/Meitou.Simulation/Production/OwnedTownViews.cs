@@ -23,6 +23,11 @@ sealed class OwnedTownViews
     readonly Dictionary<int, (long Tick, TownPower Power)> _unframed = [];
 
     /// <summary>
+    /// The ticks a server keeps an unframed total: a town's buildings are walked for each, and only wear and daylight move it.
+    /// </summary>
+    const int ServerUnframedTicks = 16;
+
+    /// <summary>
     /// The list last handed out; never changed once published (the interface reads it on its own thread).
     /// </summary>
     OutpostSnapshot[] _published = [];
@@ -95,16 +100,24 @@ sealed class OwnedTownViews
     }
 
     /// <summary>
-    /// The unframed totals of site <paramref name="index"/>, made by <paramref name="unframed"/> once a tick.
+    /// The unframed totals of site <paramref name="index"/>, made by <paramref name="unframed"/> once a tick, on a server once in
+    /// <see cref="ServerUnframedTicks"/>, each site on a tick of its own.
     /// </summary>
     TownPower UnframedPower(World world, int index, Func<int, TownPower> unframed)
     {
-        if (_unframed.TryGetValue(index, out var kept) && kept.Tick == world.Tick) return kept.Power;
+        if (_unframed.TryGetValue(index, out var kept) && (kept.Tick == world.Tick || KeepsUnframed(world, index, kept.Tick))) return kept.Power;
 
         var power = unframed(index);
         _unframed[index] = (world.Tick, power);
         return power;
     }
+
+    /// <summary>
+    /// Whether a server still shows the unframed totals site <paramref name="index"/> had at <paramref name="tick"/>.
+    /// </summary>
+    static bool KeepsUnframed(World world, int index, long tick) =>
+        world.Settings.Server is not null && !world.RepeatedPublish && tick <= world.Tick
+        && (tick + index) / ServerUnframedTicks == (world.Tick + index) / ServerUnframedTicks;
 
     /// <summary>
     /// <see cref="_published"/> while it holds exactly <paramref name="fresh"/>, else a new published copy of it.

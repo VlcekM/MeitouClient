@@ -1336,11 +1336,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void DropSpots(Fixture f)
     {
-        if (f.Contents is not null)
-        {
-            _containerSpots = null;
-            _containersByCell = null;
-        }
+        if (f.Contents is not null) DropContainerSpots();
         if (f.Kind == FixtureKind.Door)
         {
             _doorPicks = null;
@@ -1791,8 +1787,7 @@ public sealed partial class FixtureRegistry
         IdsRevision++;
         DropOwnedLists();
         _containerList = null;
-        _containersByCell = null;
-        _containerSpots = null;
+        DropContainerSpots();
         _doorPicks = null;
         _doorsByCell = null;
         _doorsByBuilding = null;
@@ -1814,7 +1809,17 @@ public sealed partial class FixtureRegistry
     void DropCageSpots()
     {
         _publishedCages = null;
-        if (!_cagesByArea.IsEmpty) _cagesByArea.Clear();
+        _cagesByArea.Clear();
+    }
+
+    /// <summary>
+    /// A moved, added or removed container changes the published spots, the cells and the search areas it belongs to.
+    /// </summary>
+    void DropContainerSpots()
+    {
+        _containerSpots = null;
+        _containersByCell = null;
+        _containersByArea.Clear();
     }
 
     /// <summary>

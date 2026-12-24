@@ -147,9 +147,13 @@ internal sealed class ShopSigns
     /// </summary>
     static List<Shop> Shops(World world, PopulationData data)
     {
-        var signs = new Dictionary<string, string>(StringComparer.Ordinal);
+        var counters = PlayerShops.CounterSites(world);
+        if (counters.Count == 0) return [];
+
+        var signs = new Dictionary<string, string>(counters.Count, StringComparer.Ordinal);
         foreach (var site in world.Buildings.All)
         {
+            if (!counters.Contains(site)) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is null) continue;
 
             string building = PlayerShops.BuildingOf(world, site);

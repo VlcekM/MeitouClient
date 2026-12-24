@@ -57,6 +57,16 @@ internal sealed class FactionViewCache(World world)
     readonly Dictionary<PlayerFaction, int> _members = [];
 
     /// <summary>
+    /// The ticks a server keeps <see cref="_counts"/> and <see cref="_members"/> for: the head counts of a list, taken from every clan's squads.
+    /// </summary>
+    const int ServerCountTicks = 6;
+
+    /// <summary>
+    /// The tick <see cref="_counts"/> and <see cref="_members"/> were last taken at; -1 before.
+    /// </summary>
+    long _countedAt = -1;
+
+    /// <summary>
     /// How often the human factions, treaties, coalitions, or wars changed (<see cref="WorldSnapshot.FactionsRevision"/>).
     /// </summary>
     public long FactionsRevision { get; private set; }
@@ -68,8 +78,13 @@ internal sealed class FactionViewCache(World world)
     {
         var relations = population?.Relations;
         var roster = world.Players;
-        CountHeadsAndSquads(roster);
-        roster.CountHumanMembers(_members);
+        if (!KeepsCounts())
+        {
+            _countedAt = world.Tick;
+            CountHeadsAndSquads(roster);
+            roster.CountHumanMembers(_members);
+        }
+
         bool coalSame = _coalitionVersion == roster.Coalitions.Version;
         bool warSame = _warVersion == roster.Wars.Version;
         if (HumansMatch(roster, relations) && TreatiesMatch(relations) && coalSame && warSame) return _humans;
@@ -91,6 +106,13 @@ internal sealed class FactionViewCache(World world)
         FactionsRevision++;
         return _humans;
     }
+
+    /// <summary>
+    /// Whether the counts of an earlier publish still serve this one: on a server for <see cref="ServerCountTicks"/>, but not when a tick is
+    /// published again (<see cref="World.RepeatedPublish"/>).
+    /// </summary>
+    bool KeepsCounts() =>
+        world.Settings.Server is not null && !world.RepeatedPublish && _countedAt >= 0 && world.Tick - _countedAt < ServerCountTicks;
 
     /// <summary>
     /// Fills <see cref="_counts"/> with each human faction's capped living heads and count of led squads in use in one pass over player squads.

@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Production;
@@ -42,7 +43,7 @@ internal static class FillSources
     /// <summary>
     /// For each input of <paramref name="target"/>'s <see cref="Machine.FillOrder"/>, the first source of its item (the first input with one
     /// decides): a loose item (<see cref="LooseSource.Nearest"/>), else the nearest storage holding it, else the nearest producer; null when no
-    /// input has one. The buildings are those of the character's town (<see cref="Locks.FixtureRegistry.RegisteredTownCandidates"/>) of the query
+    /// input has one. The buildings are those of the character's town (<see cref="Locks.FixtureRegistry.RegisteredArea"/>) of the query
     /// mask's functions (<see cref="InMask"/>), within <see cref="ConstructionSystem.SourceRangeSquared"/> of <paramref name="at"/> (3D, inclusive).
     /// Engine choices: the exact record (the original lets any record of the same type stand in for a non-ITEM one); the producers are the work
     /// town's workplaces.
@@ -50,7 +51,7 @@ internal static class FillSources
     public static FillSource? Find(World world, PopulationData? data, Machine target, CharacterCold cold, Vector3 at,
         IEnumerable<TownBuilding> workplaces)
     {
-        var inTown = data is not null ? world.Fixtures.RegisteredTownCandidates(world, data, cold, at) : null;
+        FixtureRegistry.TownArea inTown = data is null ? default : world.Fixtures.RegisteredArea(world, data, cold, at);
         foreach (var input in target.FillOrder)
         {
             string record = input.Item;
@@ -86,30 +87,30 @@ internal static class FillSources
     /// (<see cref="Items.IStorageFilter"/>): a container fixture, then a complete player storage machine; null with none. Of those, the one of the
     /// highest take priority (<see cref="Items.IStoragePriority"/>, engine API), the nearest among equals.
     /// </summary>
-    static FillSource? Storage(World world, CharacterCold cold, Vector3 at, string record, Func<Vector3, bool>? inTown)
+    static FillSource? Storage(World world, CharacterCold cold, Vector3 at, string record,
+        in FixtureRegistry.TownArea inTown)
     {
         FillSource? best = null;
         float bestD = float.MaxValue;
         var bestRank = Items.StoragePriority.Forbidden;
-        foreach (var f in world.Fixtures.Containers)
+        foreach (var f in world.Fixtures.ContainersIn(inTown))
         {
             if (!IsStorage(f.Function) || f.Contents is not { } box || !ProductionSystem.StorageHolds(box, record)) continue;
 
             float d = Vector3.DistanceSquared(f.Position, at);
-            if (!Worth(world, d, bestD, bestRank) || inTown is not null && !inTown(f.Position) || !world.Fixtures.CanUse(world, cold, f)) continue;
+            if (!Worth(world, d, bestD, bestRank) || !world.Fixtures.CanUse(world, cold, f)) continue;
             if (Outranks(world.StorageRank(cold, f.Id, Items.StorageUse.Take, record), d, bestRank, bestD) is not { } rank) continue;
 
             (best, bestD, bestRank) = (new FillSource(FillSourceKind.Storage, f.Position, record, f.Id), d, rank);
         }
 
-        foreach (var m in world.Machines.Stores)
+        foreach (var m in world.Machines.StoresIn(inTown))
         {
             if (!m.Data.IsStorageBuilding || m.Storage is not { } st || !ProductionSystem.StorageHolds(st, record)) continue;
             if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
 
             float d = Vector3.DistanceSquared(site.Position, at);
-            if (!Worth(world, d, bestD, bestRank) || inTown is not null && !inTown(site.Position)) continue;
-            if (!world.Fixtures.CanUse(world, cold, site)) continue;
+            if (!Worth(world, d, bestD, bestRank) || !world.Fixtures.CanUse(world, cold, site)) continue;
             if (Outranks(world.StorageRank(cold, m.Site, Items.StorageUse.Take, record), d, bestRank, bestD) is not { } rank) continue;
 
             (best, bestD, bestRank) = (new FillSource(FillSourceKind.Storage, site.Position, record, m.Site), d, rank);

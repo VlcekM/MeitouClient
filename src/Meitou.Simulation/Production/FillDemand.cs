@@ -51,13 +51,13 @@ internal static class FillDemand
     public static int Count(World world, PopulationData? data, CharacterCold cold, Vector3 at, ItemInstance unit, string sourceId,
         string sourceRecord)
     {
-        var inTown = data is not null ? world.Fixtures.TownCandidates(world, data, cold, at) : null;
+        FixtureRegistry.TownArea inTown = data is null ? default : world.Fixtures.GatherArea(world, data, cold, at);
         if (StorageTakes(world, cold, unit, sourceId, sourceRecord, inTown)) return ElsewhereCount;
 
         int count = ForSelf(cold, unit);
-        foreach (var m in world.Machines.PutTargets)
+        foreach (var m in world.Machines.PutTargetsIn(inTown))
         {
-            if (m.Data.IsStorage || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
+            if (m.Data.IsStorage || !Candidate(world, m, sourceId, sourceRecord)) continue;
             if (InputWants(m, unit.Record) is not { } room) return ElsewhereCount;
 
             count += room;
@@ -80,23 +80,20 @@ internal static class FillDemand
     /// function 2 stores: the count's vfunc <c>0x2f8</c> cast drops a function 13 one (<see cref="Kidnap.TownDutySystem.Takes"/>).
     /// </summary>
     static bool StorageTakes(World world, CharacterCold cold, ItemInstance unit, string sourceId, string sourceRecord,
-        Func<Vector3, bool>? inTown)
+        in FixtureRegistry.TownArea inTown)
     {
         if (world.SystemOf<Kidnap.TownDutySystem>() is { } duties)
         {
-            foreach (var f in world.Fixtures.Containers)
+            foreach (var f in world.Fixtures.ContainersIn(inTown))
             {
-                // The place first: it rules out nearly every container of a world with many bases.
-                if (!FillSources.InMask(f.Function) || inTown is not null && !inTown(f.Position)) continue;
-                if (f.Id == sourceId || f.RecordId == sourceRecord || !duties.Takes(f, unit) || !world.Fixtures.CanUse(world, cold, f)) continue;
-
-                return true;
+                if (!FillSources.InMask(f.Function) || f.Id == sourceId || f.RecordId == sourceRecord) continue;
+                if (duties.Takes(f, unit) && world.Fixtures.CanUse(world, cold, f)) return true;
             }
         }
 
-        foreach (var m in world.Machines.Stores)
+        foreach (var m in world.Machines.StoresIn(inTown))
         {
-            if (!m.Data.IsStorageBuilding || m.Storage is null || !Candidate(world, m, sourceId, sourceRecord, inTown)) continue;
+            if (!m.Data.IsStorageBuilding || m.Storage is null || !Candidate(world, m, sourceId, sourceRecord)) continue;
             if (!ProductionSystem.Stores(m, unit) || world.Buildings.Find(m.Site) is not { } site) continue;
             if (world.Fixtures.CanUse(world, cold, site)) return true;
         }
@@ -105,14 +102,12 @@ internal static class FillDemand
     }
 
     /// <summary>
-    /// A machine of the mask in the town, complete (slot <c>0x228</c>, the complete byte <c>+0x160</c>; a town machine has no site and stands
-    /// complete), other than the source and of another record.
+    /// A machine of the mask, complete (slot <c>0x228</c>, the complete byte <c>+0x160</c>; a town machine has no site and stands complete), other
+    /// than the source and of another record.
     /// </summary>
-    static bool Candidate(World world, Machine m, string sourceId, string sourceRecord, Func<Vector3, bool>? inTown)
+    static bool Candidate(World world, Machine m, string sourceId, string sourceRecord)
     {
-        // The place before the lookup by id: it rules out nearly every machine of a world with many bases.
-        if (!FillSources.InMask(m.Data.Function) || inTown is not null && !inTown(m.Position)) return false;
-        if (m.Site == sourceId || m.Data.Id == sourceRecord) return false;
+        if (!FillSources.InMask(m.Data.Function) || m.Site == sourceId || m.Data.Id == sourceRecord) return false;
 
         return world.Buildings.Find(m.Site) is not { Complete: false };
     }

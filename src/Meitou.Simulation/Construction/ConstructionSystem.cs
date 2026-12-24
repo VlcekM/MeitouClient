@@ -522,8 +522,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         if (!IsWall(site)) return;
         site.WallParent = null;
-        foreach (var c in reg.All)
-            if (c.WallParent == site.Id) c.WallParent = null;
+        foreach (var c in reg.PiecesOf(site.Id)) c.WallParent = null;
         AttachWalls(reg, Data, reg.All.ToList());
     }
 
@@ -990,7 +989,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         if (IsWallBuilding(site))
         {
-            foreach (var piece in world.Buildings.All.Where(c => c.WallParent == site.Id).ToList())
+            foreach (var piece in world.Buildings.PiecesOf(site.Id))
             {
                 if (UpgradeTarget(world, piece) is { } pieceTarget) Swap(world, piece, pieceTarget, UpgradeProgressCap, upgrade: true);
             }
@@ -1640,7 +1639,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         var reg = world.Buildings;
         if (IsWall(site))
-            foreach (var child in reg.All.Where(s => s.WallParent == site.Id).ToList()) reg.Remove(child);
+        {
+            foreach (var child in reg.PiecesOf(site.Id)) reg.Remove(child);
+        }
+
         reg.Remove(site);
         if (!site.TownBuilt) TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, site), site.Owner, this);
         _sweep = true;
@@ -1742,9 +1744,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         if (!IsWall(parent)) return;
         var reg = world.Buildings;
-        foreach (var c in reg.All)
+        foreach (var c in reg.PiecesOf(parent.Id))
         {
-            if (c.WallParent != parent.Id) continue;
             c.Progress = Share(parent, c);
             if (c.Complete == parent.Complete) continue;
             c.Complete = parent.Complete;
@@ -2364,14 +2365,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.Destroyed = false;
         if (site.LevelPlacement is not null) world.Fixtures.RestoreTownShell(world, site);
         SyncChildren(world, site);
-        foreach (var c in world.Buildings.All)
+        foreach (var c in world.Buildings.PiecesOf(site.Id))
         {
-            if (c.WallParent == site.Id && c.Destroyed)
-            {
-                c.Destroyed = c.Ruined = false;
-                c.Complete = site.Complete;
-                c.Progress = Share(site, c);
-            }
+            if (!c.Destroyed) continue;
+
+            c.Destroyed = c.Ruined = false;
+            c.Complete = site.Complete;
+            c.Progress = Share(site, c);
         }
     }
 
@@ -3075,8 +3075,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, world.FrameSeconds(dt));
         if (site.Progress > 0) return;
         Refund(world, site);
-        foreach (var c in world.Buildings.All)
-            if (c.WallParent == site.Id) Refund(world, c);   // nothing unless a save from before the link gave it materials
+        foreach (var c in world.Buildings.PiecesOf(site.Id)) Refund(world, c);   // nothing unless a save from before the link gave it materials
         world.EmitSound(SoundKind.DismantleDone, slot, world.Characters.Next[slot].Position);
         DestroyMountedTurrets(world, site);
         Remove(world, site);
@@ -3182,8 +3181,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.Dismantling = true;
         SetBroken(world, site, true);
         Refund(world, site);
-        foreach (var c in reg.All)
-            if (c.WallParent == site.Id) Refund(world, c);
+        foreach (var c in reg.PiecesOf(site.Id)) Refund(world, c);
         Remove(world, site);
         reg.Touch();
     }

@@ -123,6 +123,16 @@ public sealed class PathService : IDisposable
     bool _closed;
 
     /// <summary>
+    /// The requests held back since <see cref="BeginBatch"/>, in the order asked.
+    /// </summary>
+    readonly List<(PathRequest Request, int Owner, int Lane)> _batch = [];
+
+    /// <summary>
+    /// Whether requests wait for <see cref="EndBatch"/>.
+    /// </summary>
+    bool _batching;
+
+    /// <summary>
     /// The path threads of an asynchronous service that take any request, short ones first (engine choice: a quarter of the cores, 2 to 4; the
     /// simulation's own workers take half); one more takes only short ones. Routes across the world kept every thread 5-7 s while a squad walked,
     /// and its followers, out of steering range of their slots, stood until their short paths came (<b>Observed</b>, #2052).
@@ -293,6 +303,12 @@ public sealed class PathService : IDisposable
         var flat = new Vector2(request.To.X - request.From.X, request.To.Z - request.From.Z);
         int lane = flat.LengthSquared() <= NearDistance * NearDistance ? PathQueue.NearLane : PathQueue.FarLane;
 
+        if (_batching)
+        {
+            _batch.Add((request, owner, lane));
+            return;
+        }
+
         lock (_gate)
         {
             if (!_started && !_closed) Start(null);
@@ -300,6 +316,31 @@ public sealed class PathService : IDisposable
             _queue.Add(request, owner, lane);
             Monitor.PulseAll(_gate);
         }
+    }
+
+    /// <summary>
+    /// Holds the requests that follow back until <see cref="EndBatch"/>, for a serial pass that asks for many: each one queued by itself wakes every
+    /// path thread, and the pass then waits for the gate they hold.
+    /// </summary>
+    internal void BeginBatch() => _batching = !IsSynchronous;
+
+    /// <summary>
+    /// Queues the requests since <see cref="BeginBatch"/> in their order and wakes the path threads once.
+    /// </summary>
+    internal void EndBatch()
+    {
+        _batching = false;
+        if (_batch.Count == 0) return;
+
+        lock (_gate)
+        {
+            if (!_started && !_closed) Start(null);
+
+            foreach (var (request, owner, lane) in _batch) _queue.Add(request, owner, lane);
+            Monitor.PulseAll(_gate);
+        }
+
+        _batch.Clear();
     }
 
     /// <summary>

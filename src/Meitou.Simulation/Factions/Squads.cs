@@ -539,6 +539,35 @@ public sealed class SquadRegistry
     internal Squad[] Values => Dense();
 
     /// <summary>
+    /// The ids of <see cref="_idsOf"/>'s squads in its order, side by side: a pass that only wants some squads need not touch the others.
+    /// </summary>
+    int[] _ids = [];
+
+    /// <summary>
+    /// The list <see cref="_ids"/> was made of.
+    /// </summary>
+    Squad[]? _idsOf;
+
+    /// <summary>
+    /// Fills <paramref name="into"/> with the squads whose turn of <paramref name="turns"/> is <paramref name="turn"/>, in id order (serial).
+    /// </summary>
+    internal void OnTurn(int turns, int turn, List<Squad> into)
+    {
+        into.Clear();
+        var all = Dense();
+        if (turns <= 1)
+        {
+            into.AddRange(all);
+            return;
+        }
+
+        if (!ReferenceEquals(_idsOf, all)) (_ids, _idsOf) = (Array.ConvertAll(all, static s => s.Id), all);
+
+        for (int i = 0; i < _ids.Length; i++)
+            if ((_ids[i] & int.MaxValue) % turns == turn) into.Add(all[i]);
+    }
+
+    /// <summary>
     /// The squads of each faction in id order, made on first use after a change; null: to be made.
     /// </summary>
     Dictionary<int, Squad[]>? _byFaction;

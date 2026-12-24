@@ -503,7 +503,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        return _workSites.Of(_workSites.GatherJobSiteIds(world), id => WorkSiteOf(world, id));
+        return _workSites.Of(world, _workSites.GatherJobSiteIds(world), id => WorkSiteOf(world, id));
     }
 
     /// <summary>

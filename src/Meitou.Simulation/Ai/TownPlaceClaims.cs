@@ -179,6 +179,11 @@ sealed class TownPlaceClaims(PopulationData data)
     readonly Dictionary<TownBuilding, HashSet<int>> _townPostTaken = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// The squads <see cref="RevalidateSeats(World, int, int)"/> checks this time. A scratch list.
+    /// </summary>
+    readonly List<Squad> _turnSquads = [];
+
+    /// <summary>
     /// The positions of the town training dummies a character trains on by an order or job (<see cref="CharacterTask.Operate"/>) in the current
     /// cadence pass: no member claims them (#996); derived, not hashed.
     /// </summary>
@@ -1796,9 +1801,10 @@ sealed class TownPlaceClaims(PopulationData data)
     /// </summary>
     internal void RevalidateSeats(World world, int turns, int turn)
     {
-        foreach (var squad in world.Squads.All)
+        world.Squads.OnTurn(turns, turn, _turnSquads);
+        foreach (var squad in _turnSquads)
         {
-            if ((squad.Id & int.MaxValue) % turns != turn || squad.Ai is not { } board) continue;
+            if (squad.Ai is not { } board) continue;
 
             if (board.SitClaims.Count > 0) RevalidateSits(world, squad, board);
             if (board.SeatClaims.Count > 0) RevalidateBarSeats(world, squad, board);

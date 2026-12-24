@@ -397,9 +397,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         int turns = world.Settings.Server is null ? 1 : ServerSquadTurns;
         int turn = (int)(world.Tick % turns);
-        foreach (var squad in world.Squads.All)
+        world.Squads.OnTurn(turns, turn, _turnSquads);
+        foreach (var squad in _turnSquads)
         {
-            if ((squad.Id & int.MaxValue) % turns != turn) continue;
             if (squad.Requests is { Count: > 0 } requests) requests.Lapse(world.Tick);
             RelaxWithLeader.Stamp(world, squad);
         }
@@ -407,10 +407,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         _followMe.Stamp(world);
 
         long squadVersion = world.Characters.SquadVersion;
-        foreach (var squad in world.Squads.All)
+        foreach (var squad in _turnSquads)
         {
-            if ((squad.Id & int.MaxValue) % turns != turn) continue;
-
             bool isPlayers = IsPlayers(world, squad);
             var stamp = (squadVersion, squad.Members.Count, squad.Ai is not null, isPlayers);
             if (squad.MindAttachStamp == stamp) continue;
@@ -425,6 +423,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The ticks over which a server's schedule looks at every squad once (its board, minds and held seats): each squad on its own tick.
     /// </summary>
     const int ServerSquadTurns = 4;
+
+    /// <summary>
+    /// The squads whose turn this tick is (<see cref="SquadRegistry.OnTurn"/>). A scratch list.
+    /// </summary>
+    readonly List<Squad> _turnSquads = [];
 
     /// <summary>
     /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them; on a server a squad's on one

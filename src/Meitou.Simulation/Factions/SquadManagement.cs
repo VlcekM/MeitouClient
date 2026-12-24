@@ -207,10 +207,12 @@ public static class SquadManagement
     /// </summary>
     public static int FactionHeads(World world, PlayerFaction faction)
     {
-        var table = world.Characters;
         int heads = 0;
-        for (int i = 0; i < table.Next.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
+        {
             if (HeadOf(world, i, out _) == faction) heads++;
+        }
+
         return heads;
     }
 
@@ -239,9 +241,8 @@ public static class SquadManagement
     /// </summary>
     public static int CappedHeads(World world, PlayerFaction faction)
     {
-        var table = world.Characters;
         int heads = 0;
-        for (int i = 0; i < table.Next.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (HeadOf(world, i, out var cold) != faction) continue;
 

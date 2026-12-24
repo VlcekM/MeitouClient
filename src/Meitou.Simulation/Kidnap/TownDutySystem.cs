@@ -1290,7 +1290,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A player-faction character's 243 also takes the player's storages in a placed town, standing in a house the player owns there (#762).
         if (town.PlayerTown > 0 || town.IsNone || owner >= 0)
         {
-            foreach (var m in world.Machines.All)
+            foreach (var m in world.Machines.Stores)
             {
                 if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
                 if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;

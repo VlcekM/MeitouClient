@@ -162,7 +162,13 @@ Each squad's board, new minds and held seats are looked at every fourth tick (`A
 A worker standing at its machine is taken to be there for 16 ticks (`ServerAtSiteTicks`). The walk over every building for the plots held in others' outposts
 takes 15 publishes (`PlotOutposts`). Sleepers are put back on their bed every fourth tick (`ServerBedTurns`), and who has to leave a shut building is
 looked at over the 30 ticks of a round (`LeaveSweep`). A selected character's stat lines and tooltips are made again every 10 ticks, its blood and food each publish (`World.HudOf`).
-A tick published again, after a command in a paused game, remakes both (`World.RepeatedPublish`).
+The views that list or count over the whole world are made again every 4 to 30 ticks (`SlowView`: containers, smiths, shops, shop signs, map figures;
+`FactionViewCache`, `WorkSiteViews`, `OwnedTownViews`), and one outpost in 15 has its level counted at each publish (`OutpostViews`).
+A tick published again, after a command in a paused game, remakes all of these (`World.RepeatedPublish`).
+
+**Lookups that do not grow with the world** (both modes, same answers). A finder that only takes what stands in its character's town walks that town's
+containers, cages, stores and machines (`TownAreaIndex`, emptied when one is added, removed or moved). A wall's pieces are indexed by wall
+(`BuildingRegistry.PiecesOf`), and a tick's path requests go to the path threads together (`PathService.BeginBatch`).
 
 **Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
 First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.

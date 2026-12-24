@@ -873,6 +873,16 @@ public sealed class MachineRegistry
     long _publishedZonesAt = -1;
 
     /// <summary>
+    /// The <see cref="Stores"/> by gatherer's search area.
+    /// </summary>
+    readonly Locks.TownAreaIndex<Machine> _storesByArea = new(static m => m.Position);
+
+    /// <summary>
+    /// The <see cref="PutTargets"/> by gatherer's search area.
+    /// </summary>
+    readonly Locks.TownAreaIndex<Machine> _putTargetsByArea = new(static m => m.Position);
+
+    /// <summary>
     /// The number of machines.
     /// </summary>
     public int Count => _all.Count;
@@ -892,6 +902,14 @@ public sealed class MachineRegistry
     /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made.
     /// </summary>
     internal IReadOnlyList<Machine> PutTargets => _putTargets;
+    /// <summary>
+    /// The <see cref="Stores"/> in <paramref name="area"/>, in their order.
+    /// </summary>
+    internal IReadOnlyList<Machine> StoresIn(in Locks.FixtureRegistry.TownArea area) => _storesByArea.In(area, _stores);
+    /// <summary>
+    /// The <see cref="PutTargets"/> in <paramref name="area"/>, in their order.
+    /// </summary>
+    internal IReadOnlyList<Machine> PutTargetsIn(in Locks.FixtureRegistry.TownArea area) => _putTargetsByArea.In(area, _putTargets);
     /// <summary>
     /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made.
     /// </summary>
@@ -959,7 +977,29 @@ public sealed class MachineRegistry
     /// <summary>
     /// Counts a machine's move.
     /// </summary>
-    internal void NoteMove() => Moves++;
+    internal void NoteMove()
+    {
+        Moves++;
+        DropAreas();
+    }
+
+    /// <summary>
+    /// Notes a machine added, replaced or removed, once the lists by kind have it.
+    /// </summary>
+    void NoteSetChange()
+    {
+        Revision++;
+        DropAreas();
+    }
+
+    /// <summary>
+    /// Forgets which machines stand in which search area.
+    /// </summary>
+    void DropAreas()
+    {
+        _storesByArea.Clear();
+        _putTargetsByArea.Clear();
+    }
 
     /// <summary>
     /// Notes a change the host shows: bumps <see cref="Version"/>. The machines' views need no touch (each publish compares them value by value);
@@ -1011,7 +1051,7 @@ public sealed class MachineRegistry
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         AddToKinds(machine);
-        Revision++;
+        NoteSetChange();
         RecountPriorities();
         Touch();
     }
@@ -1035,8 +1075,8 @@ public sealed class MachineRegistry
             _all[at] = machine;
         }
         _bySite[machine.Site] = machine;
-        Revision++;
         CollectKinds();
+        NoteSetChange();
         RecountPriorities();
         Touch();
     }
@@ -1059,8 +1099,8 @@ public sealed class MachineRegistry
             _all.Remove(m);
             for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
         }
-        Revision++;
         CollectKinds();
+        NoteSetChange();
         RecountPriorities();
         Touch();
         return true;
@@ -1075,7 +1115,7 @@ public sealed class MachineRegistry
         _all.Clear();
         ClearKinds();
         _bySite.Clear();
-        Revision++;
+        NoteSetChange();
         AnyStoragePriority = false;
         Touch();
     }
