@@ -68,6 +68,9 @@ robes in slot 14 (845 ARMOUR records, 632 with a mesh), so a worn belt-slot ARMO
 or mask showed). A worn ITEM in `belt` (lanterns) shows its lantern: the light and the meshes of its physics attachment (`Loadout.Carried`,
 [lights](formats/lights.md#carried-lanterns)).
 A code mod's equipment slot ([modding](modding.md#registration-surface)) is drawn the same way: its ARMOUR as clothing, its ITEM as carried.
+RACE `natural armour` (fcs.def "added on top of anything they are wearing") is not drawn: `kenshi_x64.exe` (1.0.65, 1.0.68) does not hold the name
+(**Verified**, string search), while it looks the race's other lists up by names it holds (`combat anatomy`, `limb replacement`, `severed limbs`).
+No base race fills the list; some mods' races do (#3613).
 
 **Verified** against the merged Skeleton Arm records (`95747-Newwworld.mod`, `95748-Newwworld.mod`) and their Ogre vertex weights.
 `ROBOT-ARM_LEFT_Male.mesh` and `ROBOT-ARM_RIGHT_Male.mesh` use the upper arm, forearm and hand on `male_skeleton.skeleton`.

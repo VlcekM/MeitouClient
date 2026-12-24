@@ -665,7 +665,7 @@ public sealed class CharacterAppearance
         if (ModLooks.HasExtras && body is not null) AddExtras(result, body, race, female);
 
         var (items, materials, colours) = CollectItems(db, options, character, loadout, random);
-        AddEquipped(db, result, options, race, items);
+        AddEquipped(db, result, options, items);
         var worn = WornArmour(items);
         if (options.HideHat) worn.RemoveAll(IsHat);
         bool headless = ApplyDecapitation(result, loadout, worn);
@@ -917,9 +917,10 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// Adds the --equip items (one that does not exist is a note) and the race's natural armour to <paramref name="items"/>.
+    /// Adds the --equip items (one that does not exist is a note) to <paramref name="items"/>. The race's <c>natural armour</c> list adds none:
+    /// the original never reads it (docs/characters.md).
     /// </summary>
-    static void AddEquipped(GameDatabase db, CharacterAppearance result, CharacterOptions options, GameRecord race, List<GameRecord> items)
+    static void AddEquipped(GameDatabase db, CharacterAppearance result, CharacterOptions options, List<GameRecord> items)
     {
         foreach (var name in options.Equip)
         {
@@ -928,9 +929,6 @@ public sealed class CharacterAppearance
             if (item is null) result.Notes.Add($"--equip '{name}': no such item");
             else items.Add(item);
         }
-
-        foreach (var natural in race.GetReferences("natural armour").Select(r => db.Find(r.TargetStringId)))
-            if (natural is not null) items.Add(natural);
     }
 
     /// <summary>
