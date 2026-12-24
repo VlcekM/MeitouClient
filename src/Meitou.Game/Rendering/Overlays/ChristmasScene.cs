@@ -120,7 +120,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     }
 
     /// <summary>
-    /// The Ashlands tree occupies the road fight's screen position. Other scenes keep the small display beside the wanderer.
+    /// The Ashlands display sits in the clearing beyond the ridge. Other scenes keep the small display beside the wanderer.
     /// </summary>
     void DecorateTitle(WorldCamera camera, int parts)
     {
@@ -166,8 +166,8 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         SnowFigure(21, 11, 0, 1);
         if (!group) return;
 
-        SnowFigure(-24, 6, .35f, 1.15f);
-        SnowFigure(-12, 17, -.22f, .8f);
+        SnowFigure(-17, 12, .35f, 1.05f);
+        SnowFigure(-4, 23, -.22f, .8f);
     }
 
     /// <summary>

@@ -72,7 +72,22 @@ sealed class ChristmasMaterial : IDisposable
             vec3 w = vWeight * vWeight;
             w /= max(dot(w, vec3(1.0)), 0.0001);
             vec3 p = vLocal * (uPaint.a == 3.0 ? 0.42 : 0.114);
+            if (uPaint.a < 0.0) p = vLocal * 0.32;
             vec4 mask = texture(uMasks, p.zy) * w.x + texture(uMasks, p.xz) * w.y + texture(uMasks, p.xy) * w.z;
+            // Packed snow keeps blue shadows and small highlights in the grain, without the workshop's ochre weathering.
+            if (uPaint.a < 0.0)
+            {
+                float light = smoothstep(0.35, 1.05, vLight.x);
+                vec3 ice = mix(vec3(0.56, 0.68, 0.84), vec3(0.98, 1.0, 1.0), light);
+                vec3 crystal = fract(floor(vLocal * 6.0) * vec3(0.1031, 0.1030, 0.0973));
+                crystal += dot(crystal, crystal.yzx + 33.33);
+                float fleck = fract((crystal.x + crystal.y) * crystal.z);
+                float grain = (mask.r - 0.5) * 0.39 + (fleck - 0.5) * 0.105;
+                float sparkle = smoothstep(0.94, 1.0, fleck) * (0.08 + 0.16 * vLight.y);
+                fragColour = vec4(ice + grain + sparkle, 1.0);
+                return;
+            }
+
             vec3 base = uPaint.rgb;
             float dust = mask.r - 0.5;
             vec3 worn = mix(base, vec3(0.64, 0.51, 0.34), 0.16);

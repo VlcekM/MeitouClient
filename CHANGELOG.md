@@ -10,7 +10,8 @@ than inline `Category:` prefixes.
 ### Christmas
 
 - From December 23 through 31, visit the tree at The Hub, meet the snowmen and drop items to wrap them as presents.
-- The main menu moves to the Ashlands for Christmas. Extras lets you toggle the scene, festive lights, decorations, snow and overcast skies.
+- The Christmas menu pits 20 Santa-clad Tech Hunters against 100 Thralls in the Ashlands.
+- Extras lets you toggle the Christmas menu, festive lights, decorations, snow and overcast skies.
 - Open Christmas next to the inventory pin to mix and match Kenshmas outfits, hats, a white beard and a Santa belly without changing gear.
 - Admins can fly a two-seat sleigh pulled by six Garru at up to 500 km/h, queue stops, hover and land on slopes. Listen for bells and Santa calls.
 - Admins can park or hand over the sleigh, or load a carried passenger, including an unconscious NPC or another player.

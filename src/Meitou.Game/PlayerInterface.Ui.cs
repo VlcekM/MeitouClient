@@ -142,8 +142,14 @@ sealed partial class PlayerInterface
     /// The interface is drawn and takes input (F7 and the cinema's clean picture hide it).
     /// </summary>
     public bool UiVisible { get; set; } = true;
-    /// <summary>The title screen is Meitou's (its menu over the staged world) rather than the original's picture; a switch of its own, not <see cref="UiMode"/>.</summary>
-    public bool MeitouMainMenu { get; set; } = true;
+    /// <summary>
+    /// The seasonal scene temporarily overrides the regular main menu style, independently of <see cref="UiMode"/>.
+    /// </summary>
+    public bool MeitouMainMenu
+    {
+        get => field || Title.TitleSpots.ChristmasMenu(Session.ChristmasMask?.Invoke() ?? 0);
+        set;
+    } = true;
 
     /// <summary>
     /// The share of the screen under fully opaque controls in the last drawn UI frame (<see cref="UiPainter.OpaqueCoverage"/>); 0 without a painter.
