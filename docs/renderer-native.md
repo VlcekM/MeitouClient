@@ -27,10 +27,15 @@ caches' decode, `ImpostorTextures.MakeOffThread`), so new memory costs no frame;
 (rounded to 64 KB, blocks of about 16 MB, filled fullest first, given back once empty), so a freed slot fits the next texture of its size.
 Texture sizes cluster (2026-11-01 town: 541 world textures in 15 sizes, 216 atlas maps in 8). **Observed** (VRAM dump, 2026-11-01, ~40 min
 of play): with variable-size carving in shared 64 MB blocks, 1286 MB was free but scattered over 64 blocks that long-lived images pinned.
-On an integrated GPU with a device-local budget of 512 MB or less and a separate system heap, textures that are only sampled and copied (not
-streamed) and device-local buffers of 1 MB or more prefer that heap's host-only memory types, while its usage plus the request
-(at least a block) stays within half its driver budget. Regular blocks are then 8 MB and streamed slot blocks 2 MB; attachments and streamed
-textures stay local, and resizable BAR is not used for uploads. **Observed** in #1805's save on Low, on an RTX 4090 Laptop with
+On an integrated GPU with a device-local budget of 512 MB or less and a separate system heap, textures that are only sampled and copied (streamed
+ones too) and device-local buffers of 1 MB or more prefer that heap's host-only memory types, while its usage plus the request
+(at least a block) stays within half its driver budget. Attachments and the rest stay local while a block held there or the heap has room for them (a tenth of its budget
+is left to the driver and to images that accept nothing else) and go to the system heap after that, or when the driver refuses them. Both heaps are the same RAM there, so `VulkanDevice.VideoMemory` (the VRAM guard)
+counts the local heap plus that half of the system heap, and the sizes chosen from the budget are told 4 GB of it at most
+(`GpuContext.VideoMemoryBudget`: the least size of each, as the chip is a slow one); `LocalMemory` is the local heap alone. log.txt has a `gpu` line with
+both. Regular blocks are then 8 MB and streamed slot blocks 2 MB, and resizable BAR is not used for uploads. (#3261: with the streamed textures local
+and only the local heap counted, a 455 MB budget stood at 92 to 147 % for whole sessions, so the guard let no building or clothing near the camera load.)
+**Observed** in #1805's save on Low, on an RTX 4090 Laptop with
 `MEITOU_FORCE_INTEGRATED=1` and `MEITOU_VRAM_BUDGET_MB` giving a 455 MB effective budget: the character editor used 433 MB locally with
 13 character textures, versus 889 MB and zero before.
 PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). Before it makes one it writes a `pipeline` line to
