@@ -64,7 +64,7 @@ internal sealed class MeitouChatHistory
 
         // The unread marks are the chat panel's own view's; the history's tabs keep none.
         bool clicked = MeitouChatPanel.DrawChannelTabs(canvas, chat, _viewTopic, tabBar, s, interactive: true, registerHitArea: false,
-            ChannelTabIdBase, pings: null, out var picked, out _, out _);
+            ChannelTabIdBase, pings: null, out var picked, out _, out _, out _);
         if (clicked) _viewTopic = picked;
 
         var matches = Matching(chat.Log.Lines, _viewTopic, chat.AllFilter(), query);

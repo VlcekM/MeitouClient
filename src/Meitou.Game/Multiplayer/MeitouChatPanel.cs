@@ -164,10 +164,11 @@ internal sealed class MeitouChatPanel
         var (tabsOnly, plusR) = SplitChannelsButton(tabsArea, s);
         _lastPlusRect = plusR;
         bool clicked = DrawChannelTabs(canvas, chat, chat.ViewTopic, tabsOnly, s, interactive: barInteractive, registerHitArea: !fill,
-            ChannelTabIdBase, chat.Pings, out var picked, out int overflow, out bool hiddenUnread);
+            ChannelTabIdBase, chat.Pings, out var picked, out int overflow, out bool hiddenUnread, out bool hiddenUnreadMsg);
         if (clicked) chat.SetViewTopic(picked);
 
-        DrawChannelsButton(canvas, chat, plusR, overflow, hiddenUnread, s, interactive: barInteractive);
+        float plusFlash = hiddenUnreadMsg && !chat.ChannelsPopupOpen ? chat.Pings.UnreadPulse() : 0f;
+        DrawChannelsButton(canvas, chat, plusR, overflow, hiddenUnread, plusFlash, s, interactive: barInteractive);
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, normalRowH, shoutRowH, view.Height) : 0f;
@@ -230,7 +231,12 @@ internal sealed class MeitouChatPanel
         return (tabsR, btnR);
     }
 
-    static void DrawChannelsButton(KitCanvas canvas, ChatBox chat, UiRect r, int overflow, bool hiddenUnread, float s, bool interactive)
+    /// <summary>
+    /// Draws the overflow/channels toggle button (<c>+</c> or <c>+N</c>), flashing when an overflowed tab has unread messages and showing a dot for
+    /// overflowed pings.
+    /// </summary>
+    static void DrawChannelsButton(KitCanvas canvas, ChatBox chat, UiRect r, int overflow, bool hiddenUnread, float flash, float s,
+        bool interactive)
     {
         if (r.Width <= 0f) return;
 
@@ -251,9 +257,12 @@ internal sealed class MeitouChatPanel
                 ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.20f) with { W = 0.85f }
                 : tokens.WellFill with { W = 0.65f };
         var rim = active || hovered ? tokens.BrassLight with { W = 0.80f } : tokens.PlateRim with { W = 0.50f };
+        var ink = active || hovered ? tokens.PaperLight : tokens.GreyedBright;
+        if (!active && flash > 0f) (fill, rim, ink) = ApplyUnreadFlash(fill, rim, ink, tokens, flash);
+
         canvas.Renderer.Rect(r, fill, 3f * s, rim);
         string label = overflow > 0 ? $"+{overflow}" : "+";
-        canvas.DrawCenteredText(label, r, TabFontSize * s, active || hovered ? tokens.PaperLight : tokens.GreyedBright);
+        canvas.DrawCenteredText(label, r, TabFontSize * s, ink);
         if (hiddenUnread) DrawUnread(canvas, r, s);
     }
 
@@ -336,14 +345,16 @@ internal sealed class MeitouChatPanel
 
     /// <summary>
     /// Draws the compact row of visible channel filter buttons (<c>All</c>, built-in channels, and joined custom channels) inside
-    /// <paramref name="bar"/>, keeping <c>All</c> and <paramref name="active"/> visible and reporting overflow and hidden unread pings.
+    /// <paramref name="bar"/>, keeping <c>All</c> and <paramref name="active"/> visible and reporting overflow and hidden unread pings/messages.
     /// </summary>
     internal static bool DrawChannelTabs(KitCanvas canvas, ChatBox chat, ChatTopic? active, UiRect bar, float s, bool interactive,
-        bool registerHitArea, uint idBase, ChatPings? pings, out ChatTopic? clicked, out int overflowCount, out bool hiddenUnread)
+        bool registerHitArea, uint idBase, ChatPings? pings, out ChatTopic? clicked, out int overflowCount, out bool hiddenUnread,
+        out bool hiddenUnreadMessage)
     {
         clicked = active;
         overflowCount = 0;
         hiddenUnread = false;
+        hiddenUnreadMessage = false;
         if (bar.Width <= 0f || bar.Height <= 0f) return false;
 
         var renderer = canvas.Renderer;
@@ -367,7 +378,11 @@ internal sealed class MeitouChatPanel
         overflowCount = TabsScratch.Count - VisibleIdxScratch.Count;
         ShownScratch.Clear();
         for (int i = 0; i < VisibleIdxScratch.Count; i++) ShownScratch.Add(TabsScratch[VisibleIdxScratch[i]]);
-        hiddenUnread = pings?.HasUnreadOutside(CollectionsMarshal.AsSpan(ShownScratch)) == true;
+
+        var shownSpan = CollectionsMarshal.AsSpan(ShownScratch);
+        hiddenUnread = pings?.HasUnreadOutside(shownSpan) == true;
+        hiddenUnreadMessage = pings?.HasUnreadMessageOutside(shownSpan) == true;
+        float pulse = pings?.UnreadPulse() ?? 0f;
 
         float totalW = gap * (VisibleIdxScratch.Count - 1);
         for (int i = 0; i < VisibleIdxScratch.Count; i++) totalW += WidthsScratch[VisibleIdxScratch[i]];
@@ -402,7 +417,8 @@ internal sealed class MeitouChatPanel
                 }
             }
 
-            DrawChannelTab(canvas, r, LabelsScratch[idx], tab, isSelected, hovered, tabPx, s, tokens);
+            float flash = !isSelected && pings?.UnreadMessage(tab) == true ? pulse : 0f;
+            DrawChannelTab(canvas, r, LabelsScratch[idx], tab, isSelected, hovered, flash, tabPx, s, tokens);
             if (pings?.Unread(tab) == true) DrawUnread(canvas, r, s);
         }
 
@@ -562,10 +578,11 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// Draws one compact channel button with channel-tinted active styling (fill, border rim and text brightness).
+    /// Draws one compact channel button with channel-tinted active styling (fill, border rim and text brightness) and a smooth pulsing highlight
+    /// when <paramref name="flash"/> is greater than zero.
     /// </summary>
-    static void DrawChannelTab(KitCanvas canvas, UiRect r, string label, ChatTopic? topic, bool active, bool hovered, float px, float s,
-        UiTokens tokens)
+    static void DrawChannelTab(KitCanvas canvas, UiRect r, string label, ChatTopic? topic, bool active, bool hovered, float flash, float px,
+        float s, UiTokens tokens)
     {
         var accent = topic is { } t ? ChatRows.Ink(ChatInk.Tag(t)) : tokens.PaperLight;
         var activeRim = topic is { } ? accent : tokens.BrassLight;
@@ -584,10 +601,22 @@ internal sealed class MeitouChatPanel
             : hovered
                 ? tokens.PaperLight
                 : topic is { } ? Vector4.Lerp(tokens.GreyedBright, accent, 0.45f) : tokens.GreyedBright;
+        if (!active && flash > 0f) (fill, rim, ink) = ApplyUnreadFlash(fill, rim, ink, tokens, flash);
 
         canvas.Renderer.Rect(r, fill, 3f * s, rim);
         string text = canvas.Renderer.FitText(label, MathF.Max(8f, r.Width - 6f * s), px);
         canvas.DrawCenteredText(text, r, px, ink);
+    }
+
+    /// <summary>
+    /// Blends a tab or button's fill, border rim and text colour toward the chat's warm mention highlight according to <paramref name="flash"/>.
+    /// </summary>
+    static (Vector4 Fill, Vector4 Rim, Vector4 Ink) ApplyUnreadFlash(Vector4 fill, Vector4 rim, Vector4 ink, UiTokens tokens, float flash)
+    {
+        var pulse = ChatRows.Ink(ChatInk.Mention);
+        var targetFill = Vector4.Lerp(tokens.Plate, pulse, 0.50f) with { W = 0.94f };
+        return (Vector4.Lerp(fill, targetFill, flash), Vector4.Lerp(rim, pulse with { W = 0.95f }, flash),
+            Vector4.Lerp(ink, tokens.PaperLight, flash));
     }
 
     /// <summary>

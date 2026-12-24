@@ -63,7 +63,8 @@ sealed class ChatBox(PlayerInterface player)
     public ChatLog Log { get; } = new(text => player.MessageRoller.QueueNotice(text, false, null, announcement: true));
 
     /// <summary>
-    /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player.
+    /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player, plus tab flashing when
+    /// an unopened tab receives a message.
     /// </summary>
     public ChatPings Pings { get; } = new();
 
@@ -259,6 +260,8 @@ sealed class ChatBox(PlayerInterface player)
             if (notice is not null) ApplyChannelNotice(connection, notice);
         }
 
+        if (!IsTopicAvailable(ChatTopic.Faction)) Pings.Forget(ChatTopic.Faction);
+        if (!IsTopicAvailable(ChatTopic.Coalition)) Pings.Forget(ChatTopic.Coalition);
         if (!IsTopicAvailable(Topic)) Topic = DefaultSendTopic();
         if (ViewTopic is { } view && !IsTopicAvailable(view)) SetViewTopic(null);
 

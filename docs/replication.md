@@ -1806,7 +1806,9 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   bold and underlined, and plays `Notifications`/`Thing_Complete` once per frame and flashes the chat for 1.5 s (Meitou: the plate warms toward paper
   in three pulses; Faithful: the panel is tinted gold). A ping in a channel the panel's view hides marks that channel's tab unread (Meitou: a gold
   dot in its corner; Faithful: the caption gold and starred) until that tab or All is picked or the game leaves the server; the history window's tabs
-  keep no mark. The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
+  keep no mark. Any incoming message from another sender (or the server) on an unopened tab pulses that tab (and the `+` overflow button when
+  hidden) warm gold in real time (continuing while paused, without sound or panel flash) until that tab or All is opened, the channel is left, or
+  the game disconnects; `All` never flashes. The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
 - **Custom chat channels and Global opt-out** (protocol 103): admins and (when `--player-chat-channels` / `playerChatChannels` is on) players
   create persistent channels stored in `multiplayer/channels.json` (`ChatChannelsFile`, `HubChatChannels`). The file is loaded once at startup and
