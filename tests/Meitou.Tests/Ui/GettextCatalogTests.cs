@@ -72,4 +72,22 @@ public class GettextCatalogTests
             }
         }
     }
+
+    // Ukrainian is a built-in catalogue Kenshi has no folder for, with the three plural forms of its own rule.
+    [Theory]
+    [InlineData(1, "1 мод")]
+    [InlineData(3, "3 моди")]
+    [InlineData(5, "5 модів")]
+    [InlineData(11, "11 модів")]
+    [InlineData(21, "21 мод")]
+    [InlineData(22, "22 моди")]
+    public void Ukrainian_catalog_is_embedded_with_its_plural_rule(long n, string expected)
+    {
+        Assert.Contains("uk_UA", MeitouTranslations.EmbeddedCodes);
+
+        var catalog = MeitouTranslations.Load("uk_UA", (string?)null);
+        string? form = catalog.FindPlural("{1} mod", n);
+
+        Assert.Equal(expected, form?.Replace("{1}", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
 }

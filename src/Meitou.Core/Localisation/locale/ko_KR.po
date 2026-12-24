@@ -1890,6 +1890,9 @@ msgstr "종류"
 msgid "Korean"
 msgstr "한국어"
 
+msgid "Ukrainian"
+msgstr "우크라이나어"
+
 msgid "LIMBS"
 msgstr "팔다리"
 

@@ -2065,6 +2065,9 @@ msgstr "Japonês"
 msgid "Korean"
 msgstr "Coreano"
 
+msgid "Ukrainian"
+msgstr "Ucraniano"
+
 msgid "No news yet."
 msgstr "Nenhuma novidade ainda."
 

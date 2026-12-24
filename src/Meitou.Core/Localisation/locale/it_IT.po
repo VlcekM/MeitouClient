@@ -1890,6 +1890,9 @@ msgstr "Tipo"
 msgid "Korean"
 msgstr "Coreano"
 
+msgid "Ukrainian"
+msgstr "Ucraino"
+
 msgid "LIMBS"
 msgstr "ARTI"
 
