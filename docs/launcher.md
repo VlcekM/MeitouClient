@@ -274,9 +274,9 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
 - A section's `groups` (null in older schemas: flat rows) are the menu's features (`FeatureGrouping.FeatureGroups`): one row headed by
   a setting (`header`) or a `title` and `description`, with an arrow folding its `members` under it (closed until opened; open ones stay
   open while the launcher runs), named without the feature's name they repeat, as in the game. The Display section has two: the upscaler (render scale and its custom value, sharpness, DLSS preset, FSR version) and HDR output (white and peak brightness).
-- The page is laid out as the game's Graphics page: the bar (Look and Presets left, Quality and Detect right; the look's status and buttons under
-  them while Presets is on or the look has changes), underlined tabs, a card per setting (warmer for a feature, its members inside), Collapse all
-  and Expand all in the header.
+- The page pins the compact Look/Quality/Search bar and underlined section tabs (with brass dots on tabs holding unsaved look changes) above
+  a recessed scrollable well of rounded setting cards (warmer for foldable features, with colour-coded performance impact pills). Searching
+  filters across every tab and auto-expands matching feature groups. Collapse all, Expand all and two-click Reset graphics sit in the header.
 - The look's list and buttons: the look (Faithful, `looks.presets`, then the player's files, then the enabled
   mods' `presets/*.json`, marked with the mod's name and not saved over or deleted; a Faithful preset marked so, choosing it turns
   Faithful on), the changes from it

@@ -12767,3 +12767,8 @@ msgstr "Casa cittadina"
 
 msgid "PLOTS"
 msgstr "PROPRIETÀ"
+msgid "Search settings across every Graphics tab"
+msgstr "Cerca impostazioni in tutte le schede Grafica"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Visualizzazione di {1} impostazioni corrispondenti in tutte le schede"

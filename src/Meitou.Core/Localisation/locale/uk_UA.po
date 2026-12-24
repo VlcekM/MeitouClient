@@ -12760,3 +12760,8 @@ msgstr "Міський будинок"
 
 msgid "PLOTS"
 msgstr "ВОЛОДІННЯ"
+msgid "Search settings across every Graphics tab"
+msgstr "Пошук налаштувань по всіх вкладках графіки"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Показано відповідних налаштувань по всіх вкладках: {1}"

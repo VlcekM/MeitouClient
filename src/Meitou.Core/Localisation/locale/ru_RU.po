@@ -12771,3 +12771,8 @@ msgstr "Городской дом"
 
 msgid "PLOTS"
 msgstr "ВЛАДЕНИЯ"
+msgid "Search settings across every Graphics tab"
+msgstr "Поиск настроек по всем вкладкам графики"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Показано подходящих настроек по всем вкладкам: {1}"

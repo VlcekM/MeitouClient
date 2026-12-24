@@ -13183,3 +13183,8 @@ msgstr "Casa na cidade"
 
 msgid "PLOTS"
 msgstr "LOTES"
+msgid "Search settings across every Graphics tab"
+msgstr "Pesquisar configurações em todas as abas de Gráficos"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Exibindo {1} configurações correspondentes em todas as abas"

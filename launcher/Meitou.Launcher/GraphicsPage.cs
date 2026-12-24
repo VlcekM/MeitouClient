@@ -57,6 +57,36 @@ public sealed partial class MainWindow
     string _graphicsTab = "";
 
     /// <summary>
+    /// Current search query in the Graphics page's pinned search box.
+    /// </summary>
+    string _graphicsSearch = "";
+
+    /// <summary>
+    /// Active schema rendered on the Graphics page, used when switching tabs or filtering without rebuilding the pinned top deck.
+    /// </summary>
+    SettingsSchema? _graphicsSchema;
+
+    /// <summary>
+    /// Pinned tab strip border, hidden while searching across all tabs.
+    /// </summary>
+    Border? _graphicsTabsBar;
+
+    /// <summary>
+    /// Compact banner shown in place of the tab strip while searching across all tabs.
+    /// </summary>
+    Border? _graphicsSearchBar;
+
+    /// <summary>
+    /// Result count label inside <see cref="_graphicsSearchBar"/>.
+    /// </summary>
+    TextBlock? _graphicsSearchStatus;
+
+    /// <summary>
+    /// Updates every section tab's modified-dot indicator whenever a setting changes.
+    /// </summary>
+    readonly List<Action> _tabMarks = [];
+
+    /// <summary>
     /// Every setting the schema describes, by key (the look row counts and saves through them).
     /// </summary>
     Dictionary<string, SettingDescription> _settingByKey = [];
@@ -110,27 +140,66 @@ public sealed partial class MainWindow
     {
         if (_graphicsSave?.IsEnabled == true) SaveGame();
         _game = GameSettings.Load();
+        GraphicsTopHost.Children.Clear();
         GraphicsPanel.Children.Clear();
-        GraphicsFooter.Child = null;
-        GraphicsFooter.IsVisible = false;
+        _tabMarks.Clear();
+        _graphicsSchema = null;
+        _graphicsTabsBar = null;
+        _graphicsSearchBar = null;
+        _graphicsSearchStatus = null;
         GraphicsCollapse.IsVisible = GraphicsExpand.IsVisible = false;
+        ResetGraphicsButtonState(visible: false, enabled: false);
         ShowSettingsFile();
+
         var (schema, missing) = PlaySchema();
         if (schema is null)
         {
-            GraphicsPanel.Children.Add(new TextBlock { Classes = { "desc" }, Text = missing });
+            GraphicsPanel.Children.Add(new TextBlock
+            {
+                Classes = { "empty" }, Text = missing, Margin = new(16, 48),
+            });
+            LauncherText.TranslateTree(GraphicsTopHost, _originalUiText);
             LauncherText.TranslateTree(GraphicsPanel, _originalUiText);
             return;
         }
+
+        _graphicsSchema = schema;
         _schemaVersion = schema.SettingsVersion;
         _graphicsRenderer = GraphicsRenderer(schema);
         string? locked = Locked(schema);
         ShowGraphicsNotes(locked);
-        var rows = GraphicsRows(schema, locked);
-        ShowGraphicsFooter(locked, OlderLayout(schema));
-        GraphicsPanel.Children.Add(rows);
+        BuildGraphicsDeck(schema, locked);
+        ResetGraphicsButtonState(visible: true, enabled: locked is null || OlderLayout(schema));
+        LauncherText.TranslateTree(GraphicsTopHost, _originalUiText);
         LauncherText.TranslateTree(GraphicsPanel, _originalUiText);
-        LauncherText.TranslateTree(GraphicsFooter, _originalUiText);
+    }
+
+    /// <summary>
+    /// Resets the header Reset graphics button's two-click state and visibility.
+    /// </summary>
+    void ResetGraphicsButtonState(bool visible, bool enabled)
+    {
+        GraphicsResetButton.Tag = null;
+        GraphicsResetButton.Content = Tr("Reset graphics");
+        GraphicsResetButton.IsVisible = visible;
+        GraphicsResetButton.IsEnabled = enabled;
+    }
+
+    /// <summary>
+    /// Header Reset graphics button: two clicks reset every graphics setting back to defaults.
+    /// </summary>
+    void OnResetGraphics(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (GraphicsResetButton.Tag is null)
+        {
+            GraphicsResetButton.Tag = true;
+            GraphicsResetButton.Content = Tr("Click again");
+            return;
+        }
+
+        _game.ResetGraphics(_presets?.Key, _looks?.FaithfulKey, _looks?.PresetKey);
+        SaveGame();
+        ShowGraphics();
     }
 
     /// <summary>
@@ -156,11 +225,16 @@ public sealed partial class MainWindow
         ToolTip.SetTip(GraphicsFileText, GameSettings.FilePath);
         if (!found)
         {
-            GraphicsPanel.Children.Add(new TextBlock
+            GraphicsTopHost.Children.Add(new Border
             {
-                Classes = { "desc" }, Margin = new(0, 0, 0, 8),
-                Text = $"No {GameSettings.FileName} in {LauncherConfig.DataDirectory} yet: the game writes it when it first saves its settings "
-                    + "(started with Play), and a change here creates it. Until then the game uses its defaults.",
+                Classes = { "warm-well" },
+                Padding = new(10, 6),
+                Child = new TextBlock
+                {
+                    Classes = { "desc" },
+                    Text = $"No {GameSettings.FileName} in {LauncherConfig.DataDirectory} yet: the game writes it when it first saves its settings "
+                        + "(started with Play), and a change here creates it. Until then the game uses its defaults.",
+                },
             });
         }
     }
@@ -178,57 +252,225 @@ public sealed partial class MainWindow
             notes.Add("The launch arguments have --low-end: the game ignores the graphics sliders while it is set.");
         if (SplitArguments(_config.LaunchArguments).Contains("--benchmark-baseline"))
             notes.Add("The launch arguments have --benchmark-baseline: the game ignores the graphics sliders while it is set.");
+        if (notes.Count == 0) return;
+
+        var stack = new StackPanel { Spacing = 3 };
         foreach (var note in notes)
         {
-            var warning = new TextBlock
+            stack.Children.Add(new TextBlock
             {
-                Classes = { "warn" }, Text = note, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new(0, 0, 0, 6),
-            };
-            GraphicsPanel.Children.Add(warning);
+                Classes = { "warn" }, Text = note, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            });
         }
+
+        GraphicsTopHost.Children.Add(new Border
+        {
+            Classes = { "warm-well" },
+            BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#66c4a062")),
+            Padding = new(10, 6),
+            Child = stack,
+        });
     }
 
     /// <summary>
-    /// The settings' rows (off while <paramref name="locked"/>): the look, the preset, then the sections' tabs and the chosen one's settings.
+    /// Builds the pinned Look/Quality/Search deck and section tabs in <c>GraphicsTopHost</c>, then fills <c>GraphicsPanel</c> inside the
+    /// recessed scroll well.
     /// </summary>
-    StackPanel GraphicsRows(SettingsSchema schema, string? locked)
+    void BuildGraphicsDeck(SettingsSchema schema, string? locked)
     {
-        var rows = new StackPanel { IsEnabled = locked is null };
+        bool unlocked = locked is null;
+        GraphicsPanel.IsEnabled = unlocked;
         _presets = schema.Presets is { Names.Count: > 0, Key.Length: > 0 } p ? p : null;
         _presetBox = null;
         ReadSettings(schema);
-        if (_looks is not null || _presets is not null) rows.Children.Add(LookBar());
-        AddSectionTabs(rows, schema);
-        return rows;
+
+        var bar = LookBar(unlocked);
+        GraphicsTopHost.Children.Add(bar);
+        AddPinnedSectionTabs(schema);
+        RefreshGraphicsContent();
     }
 
     /// <summary>
-    /// One tab per section (the game's pages), underlined as the game's Graphics tabs; the chosen one stays while the page is shown again.
+    /// Pinned underlined section tabs with modified-look indicator dots, plus a compact search-results bar swapped in while searching.
     /// </summary>
-    void AddSectionTabs(StackPanel rows, SettingsSchema schema)
+    void AddPinnedSectionTabs(SettingsSchema schema)
     {
         var sections = schema.Sections.Where(section => section.Settings.Any(Shown)).ToList();
         if (sections.Count == 0) return;
 
+        var active = sections.FirstOrDefault(x => x.Name == _graphicsTab) ?? sections[0];
+        _graphicsTab = active.Name;
+
         var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
-        var content = new StackPanel { Spacing = 4 };
-        var section = sections.FirstOrDefault(x => x.Name == _graphicsTab) ?? sections[0];
         foreach (var each in sections)
         {
-            var tab = new ToggleButton { Classes = { "underline-tab" }, Content = ShortName(each.Name), IsChecked = each == section };
+            var dot = new Border
+            {
+                Width = 6,
+                Height = 6,
+                CornerRadius = new(3),
+                Background = MarkdownView.Brush("BrassLight"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new(5, 1, 0, 0),
+                IsVisible = false,
+            };
+            void UpdateDot() => dot.IsVisible = each.Settings.Any(s => Shown(s) && Changed(s));
+            _tabMarks.Add(UpdateDot);
+            UpdateDot();
+
+            var labelStack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { new TextBlock { Text = Tr(ShortName(each.Name)), VerticalAlignment = VerticalAlignment.Center }, dot },
+            };
+            var tab = new ToggleButton { Classes = { "underline-tab" }, Content = labelStack, IsChecked = each == active };
             tab.Click += (_, _) =>
             {
                 _graphicsTab = each.Name;
                 foreach (var other in tabs.Children.OfType<ToggleButton>()) other.IsChecked = other == tab;
-                FillSection(content, each);
+                RefreshGraphicsContent();
             };
             tabs.Children.Add(tab);
         }
 
-        rows.Children.Add(new Border { Classes = { "tab-rule" }, Margin = new(0, 6, 0, 6), Child = tabs });
-        rows.Children.Add(content);
-        FillSection(content, section);
+        _graphicsTabsBar = new Border { Classes = { "tab-rule" }, Child = tabs };
+        GraphicsTopHost.Children.Add(_graphicsTabsBar);
+
+        _graphicsSearchStatus = new TextBlock { Classes = { "desc" }, VerticalAlignment = VerticalAlignment.Center };
+        var clearLink = new Button { Classes = { "link" }, Content = Tr("Clear"), VerticalAlignment = VerticalAlignment.Center };
+        clearLink.Click += (_, _) =>
+        {
+            _graphicsSearch = "";
+            ShowGraphics();
+        };
+        DockPanel.SetDock(clearLink, Dock.Right);
+        var searchDock = new DockPanel { Children = { clearLink, _graphicsSearchStatus } };
+        _graphicsSearchBar = new Border
+        {
+            Classes = { "tab-rule" },
+            Padding = new(4, 2, 4, 6),
+            IsVisible = false,
+            Child = searchDock,
+        };
+        GraphicsTopHost.Children.Add(_graphicsSearchBar);
     }
+
+    /// <summary>
+    /// Renders either the active section tab or global search results into <c>GraphicsPanel</c> and resets scroll to top.
+    /// </summary>
+    void RefreshGraphicsContent()
+    {
+        if (_graphicsSchema is not { } schema) return;
+
+        string query = _graphicsSearch.Trim();
+        bool searching = query.Length > 0;
+        if (_graphicsTabsBar is not null) _graphicsTabsBar.IsVisible = !searching;
+        if (_graphicsSearchBar is not null) _graphicsSearchBar.IsVisible = searching;
+
+        if (searching) FillSearchResults(GraphicsPanel, schema, query);
+        else
+        {
+            var sections = schema.Sections.Where(section => section.Settings.Any(Shown)).ToList();
+            var active = sections.FirstOrDefault(x => x.Name == _graphicsTab) ?? sections.FirstOrDefault();
+            if (active is not null) FillSection(GraphicsPanel, active);
+        }
+
+        GraphicsScroll.Offset = default;
+    }
+
+    /// <summary>
+    /// Searches all shown settings across every section and renders matching cards grouped under compact section headers.
+    /// </summary>
+    void FillSearchResults(StackPanel content, SettingsSchema schema, string query)
+    {
+        content.Children.Clear();
+        _rowMarks.Clear();
+        _rowShows.Clear();
+        _featureMembers.Clear();
+        _folds.Clear();
+
+        int matchedCount = 0;
+        foreach (var section in schema.Sections)
+        {
+            var visible = section.Settings.Where(Shown).ToList();
+            if (visible.Count == 0) continue;
+
+            var groups = section.Groups ?? [];
+            bool sectionMatches = MatchesQuery(section.Name, query);
+            var matchedCards = new List<Control>();
+            var doneGroups = new HashSet<SettingsGroup>();
+
+            foreach (var g in groups.Where(g => g.Header is not null))
+            {
+                var candidates = g.Members.Select(key => visible.FirstOrDefault(x => x.Key == key));
+                _featureMembers[g.Header!] = [.. candidates.OfType<SettingDescription>()];
+            }
+
+            foreach (var s in visible)
+            {
+                var group = groups.FirstOrDefault(g => g.Header == s.Key || g.Members.Contains(s.Key));
+                if (group is null)
+                {
+                    if (!sectionMatches && !MatchesSetting(s, query)) continue;
+                    matchedCards.Add(Card(new DockPanel { Children = { Gutter(null), SettingRow(s) } }, feature: false));
+                    matchedCount++;
+                }
+                else if (doneGroups.Add(group))
+                {
+                    var header = visible.FirstOrDefault(x => x.Key == group.Header);
+                    var members = group.Members.Select(key => visible.FirstOrDefault(x => x.Key == key)).OfType<SettingDescription>().ToList();
+                    bool groupHit = sectionMatches
+                        || MatchesQuery(group.Title, query)
+                        || MatchesQuery(group.Description, query)
+                        || header is not null && MatchesSetting(header, query)
+                        || members.Any(m => MatchesSetting(m, query));
+                    if (!groupHit) continue;
+
+                    matchedCards.Add(GroupRows(group, section, forceOpen: true));
+                    matchedCount += (header is not null ? 1 : 0) + members.Count;
+                }
+            }
+
+            if (matchedCards.Count == 0) continue;
+
+            content.Children.Add(Section(section.Name));
+            foreach (var card in matchedCards) content.Children.Add(card);
+        }
+
+        if (_graphicsSearchStatus is not null)
+        {
+            _graphicsSearchStatus.Text = matchedCount == 0
+                ? Tr("No setting matches the search.")
+                : Tr("Showing {1} matching settings across all tabs", matchedCount);
+        }
+
+        if (matchedCount == 0)
+        {
+            content.Children.Add(new TextBlock
+            {
+                Classes = { "empty" },
+                Text = Tr("No setting matches the search."),
+                Margin = new(16, 48),
+            });
+        }
+
+        GraphicsCollapse.IsVisible = GraphicsExpand.IsVisible = _folds.Count > 0;
+        LauncherText.TranslateTree(content, _originalUiText);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="s"/> matches <paramref name="query"/> in its English or translated name or description.
+    /// </summary>
+    static bool MatchesSetting(SettingDescription s, string query) =>
+        MatchesQuery(s.Name, query) || MatchesQuery(s.Description, query);
+
+    /// <summary>
+    /// Case-insensitive match against <paramref name="text"/> or its translation.
+    /// </summary>
+    static bool MatchesQuery(string text, string query) =>
+        text.Length > 0
+        && (text.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || Tr(text).Contains(query, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// A section's name on its tab, as the game shortens it: "Water &amp; reflections" is "Water".
@@ -242,34 +484,6 @@ public sealed partial class MainWindow
     {
         _settingByKey = schema.Sections.SelectMany(x => x.Settings).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First());
         _looks = schema.Looks is { Presets.Count: > 0, FaithfulKey.Length: > 0, PresetKey.Length: > 0 } l ? l : null;
-    }
-
-    /// <summary>
-    /// The footer: Reset graphics, every graphics setting back to the game's defaults (off while <paramref name="locked"/>, except when locked
-    /// only for an older layout so a player stuck behind a startup crash can still reset graphics to defaults).
-    /// </summary>
-    void ShowGraphicsFooter(string? locked, bool olderLayout)
-    {
-        var reset = new Button { Content = "Reset", HorizontalAlignment = HorizontalAlignment.Stretch };
-        reset.Click += (_, _) =>
-        {
-            // Two clicks: the sliders tuned in the game's Tab panel are not undone by a stray one.
-            if (reset.Tag is null)
-            {
-                reset.Tag = true;
-                reset.Content = Tr("Click again");
-                return;
-            }
-            _game.ResetGraphics(_presets?.Key, _looks?.FaithfulKey, _looks?.PresetKey);
-            SaveGame();
-            ShowGraphics();
-        };
-        var footer = Row("Reset graphics", "Every graphics setting back to the game's defaults, also those only in the game's Tab panel.",
-            reset, 150);
-        footer.BorderThickness = new(0);
-        GraphicsFooter.Child = footer;
-        GraphicsFooter.IsEnabled = locked is null || olderLayout;
-        GraphicsFooter.IsVisible = true;
     }
 
     /// <summary>
@@ -407,7 +621,7 @@ public sealed partial class MainWindow
     /// A feature, as the game's menu shows it: one row (its switch, or its title) with a fold arrow, and its settings in a band under it while open,
     /// named without the feature's name they repeat ("Light shafts strength" is "Strength"). The arrow or the name opens it.
     /// </summary>
-    Border GroupRows(SettingsGroup group, SettingsSection section)
+    Border GroupRows(SettingsGroup group, SettingsSection section, bool forceOpen = false)
     {
         var header = section.Settings.FirstOrDefault(x => x.Key == group.Header && Shown(x));
         string name = header?.Name ?? group.Title;
@@ -416,7 +630,7 @@ public sealed partial class MainWindow
         var headerRow = header is not null ? SettingRow(header) : Frame(group.Title, group.Description, members, new Panel());
         if (members.Count == 0) return Card(new DockPanel { Children = { Gutter(null), headerRow } }, feature: false);
 
-        bool open = _openGroups.Contains(group.Title);
+        bool open = forceOpen || _openGroups.Contains(group.Title);
         var chevron = Chevron(open);
         var under = new Border { Classes = { "features" }, IsVisible = open };
         var rows = new StackPanel();
@@ -481,7 +695,7 @@ public sealed partial class MainWindow
     /// <summary>
     /// A section heading in capitals.
     /// </summary>
-    TextBlock Section(string text) => new() { Classes = { "caps" }, Text = Tr(text).ToUpperInvariant(), Margin = new(0, 14, 0, 2) };
+    TextBlock Section(string text) => new() { Classes = { "caps" }, Text = Tr(text).ToUpperInvariant(), Margin = new(2, 8, 0, 2) };
 
     /// <summary>
     /// A row: the name and description on the left, the control in a column <paramref name="width"/> pixels wide on the right.
@@ -526,39 +740,87 @@ public sealed partial class MainWindow
     bool _managingLooks;
 
     /// <summary>
-    /// The bar over the tabs, as the game's (docs/native-ui.md "Settings"): the look with Presets on the left, the quality preset on the right;
-    /// under them the look's changes and buttons while Presets is on or the look has changes, and the last detection's line.
+    /// Pinned compact bar over the tabs: Look + Presets on the left, Quality + Detect + Search settings on the right; a slim presets sub-row
+    /// appears underneath only when Presets is toggled or the active look has unsaved changes.
     /// </summary>
-    Border LookBar()
+    Border LookBar(bool unlocked)
     {
-        var main = new DockPanel();
-        var panel = new StackPanel { Children = { main } };
+        var rightCluster = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         if (_presets is not null)
         {
             var quality = QualityPicker(_presets);
-            DockPanel.SetDock(quality, Dock.Right);
-            main.Children.Add(quality);
+            quality.IsEnabled = unlocked;
+            rightCluster.Children.Add(quality);
+            rightCluster.Children.Add(new Border { Classes = { "vrule" }, Height = 18, Margin = new(3, 0) });
         }
 
-        if (_looks is not null) AddLook(main, panel, _looks);
-        else main.Children.Add(new Panel());
-        if (_detected is { } line) panel.Children.Add(new TextBlock { Classes = { "desc" }, Text = line, Margin = new(0, 5, 0, 0) });
+        rightCluster.Children.Add(GraphicsSearchBox());
+        DockPanel.SetDock(rightCluster, Dock.Right);
 
-        return new Border { Classes = { "warm-well" }, Padding = new(12, 7), Child = panel };
+        var main = new DockPanel();
+        main.Children.Add(rightCluster);
+
+        var panel = new StackPanel { Children = { main } };
+        if (_looks is not null) AddLook(main, panel, _looks, unlocked);
+        else main.Children.Add(new Panel());
+
+        if (_detected is { } line)
+            panel.Children.Add(new TextBlock { Classes = { "desc" }, Text = line, Margin = new(0, 5, 0, 0) });
+
+        return new Border { Classes = { "warm-well" }, Padding = new(10, 7), Child = panel };
     }
 
     /// <summary>
-    /// The look: every look in one list, Presets, and the row under them. The presets are the game's files (<see cref="LookPresetFile"/>);
-    /// choosing a look writes its values, which the game reads as that look with no change.
+    /// Compact search box that filters settings across all Graphics tabs in real time; Escape clears it.
     /// </summary>
-    void AddLook(DockPanel main, StackPanel panel, SettingsLooks l)
+    TextBox GraphicsSearchBox()
+    {
+        var box = new TextBox
+        {
+            Width = 188,
+            MinHeight = 28,
+            Padding = new(9, 4),
+            Text = _graphicsSearch,
+            PlaceholderText = Tr("Search settings"),
+        };
+        ToolTip.SetTip(box, Tr("Search settings across every Graphics tab"));
+        box.TextChanged += (_, _) =>
+        {
+            _graphicsSearch = box.Text ?? "";
+            RefreshGraphicsContent();
+        };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || string.IsNullOrEmpty(box.Text)) return;
+            box.Text = "";
+            e.Handled = true;
+        };
+        return box;
+    }
+
+    /// <summary>
+    /// The look: every look in one list, Presets, and the compact action sub-row underneath when open or changed.
+    /// </summary>
+    void AddLook(DockPanel main, StackPanel panel, SettingsLooks l, bool unlocked)
     {
         var all = AllLooks(l);
         var active = ActiveLook(l);
         int changes = l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Changed(s));
         string folder = Path.Combine(LauncherConfig.DataDirectory, l.Folder);
 
-        var manage = new ToggleButton { Content = Tr("Presets"), IsChecked = _managingLooks };
+        var manage = new ToggleButton
+        {
+            Content = Tr("Presets"),
+            IsChecked = _managingLooks,
+            MinHeight = 28,
+            Padding = new(10, 4),
+        };
+        if (changes > 0) manage.BorderBrush = MarkdownView.Brush("BrassLight");
         manage.Click += (_, _) =>
         {
             _managingLooks = !_managingLooks;
@@ -566,11 +828,15 @@ public sealed partial class MainWindow
         };
         var label = BarLabel(l.Name);
         ToolTip.SetTip(label, Tr(l.Description));
-        main.Children.Add(PickerRow(label, LookPicker(l, all, active), manage));
+        var lookRow = PickerRow(label, LookPicker(l, all, active), manage);
+        lookRow.IsEnabled = unlocked;
+        lookRow.Margin = new(0, 0, 10, 0);
+        main.Children.Add(lookRow);
 
         if (_managingLooks || changes > 0)
         {
-            var controls = new WrapPanel { Margin = new(0, 7, 0, 0), ItemSpacing = 6, LineSpacing = 6 };
+            panel.Children.Add(new Border { Classes = { "rule-soft" }, Margin = new(0, 6, 0, 6) });
+            var controls = new WrapPanel { ItemSpacing = 5, LineSpacing = 5, IsEnabled = unlocked };
             controls.Children.Add(LookStatus(changes, active));
             AddLookActions(controls, new LookRowState(l, all, active, changes, folder));
             panel.Children.Add(controls);
@@ -584,7 +850,7 @@ public sealed partial class MainWindow
     /// </summary>
     static Grid PickerRow(TextBlock label, ComboBox box, Control button)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 6 };
         row.ColumnDefinitions[1].MaxWidth = box.MaxWidth;
         Grid.SetColumn(box, 1);
         Grid.SetColumn(button, 2);
@@ -596,7 +862,7 @@ public sealed partial class MainWindow
     /// A label of the bar.
     /// </summary>
     static TextBlock BarLabel(string text) =>
-        new() { Classes = { "name" }, Text = Tr(text), VerticalAlignment = VerticalAlignment.Center, Background = Avalonia.Media.Brushes.Transparent };
+        new() { Classes = { "desc" }, Text = Tr(text), FontSize = 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = MarkdownView.Brush("PaperLight"), VerticalAlignment = VerticalAlignment.Center, Background = Avalonia.Media.Brushes.Transparent };
 
     /// <summary>
     /// Every look: Faithful and Meitou built in, an older game's examples, the player's own and the enabled mods' (a Faithful preset marked so);
@@ -605,7 +871,15 @@ public sealed partial class MainWindow
     ComboBox LookPicker(SettingsLooks l, List<LookChoice> all, LookChoice active)
     {
         var names = all.Select(PickerName).ToList();
-        var box = new ComboBox { MaxWidth = 180, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = names, SelectedIndex = all.IndexOf(active) };
+        var box = new ComboBox
+        {
+            MinWidth = 140,
+            MaxWidth = 185,
+            MinHeight = 28,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = names,
+            SelectedIndex = all.IndexOf(active),
+        };
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedIndex >= 0 && all[box.SelectedIndex] != active)
@@ -654,7 +928,7 @@ public sealed partial class MainWindow
         var (l, all, active, changes, folder) = look;
         Button Action(string text, Action run)
         {
-            var button = new Button { Content = Tr(text) };
+            var button = new Button { Content = Tr(text), MinHeight = 26, Padding = new(10, 3) };
             button.Click += (_, _) => run();
             controls.Children.Add(button);
             return button;
@@ -997,7 +1271,7 @@ public sealed partial class MainWindow
     StackPanel QualityPicker(SettingsPresets p)
     {
         var names = p.Names.Select(name => Tr(name)).ToList();
-        var box = new ComboBox { Width = 130, ItemsSource = names, SelectedIndex = p.Names.IndexOf(CurrentPreset(p)) };
+        var box = new ComboBox { Width = 122, MinHeight = 28, ItemsSource = names, SelectedIndex = p.Names.IndexOf(CurrentPreset(p)) };
         box.SelectionChanged += (_, _) =>
         {
             if (box.Tag is not null || box.SelectedIndex < 0) return;
@@ -1009,14 +1283,18 @@ public sealed partial class MainWindow
 
         var detect = new Button
         {
-            Content = _detecting ? "Detecting" : "Detect", IsEnabled = !_detecting, IsVisible = p.Detect is { Length: > 0 },
+            Content = _detecting ? "Detecting" : "Detect",
+            IsEnabled = !_detecting,
+            IsVisible = p.Detect is { Length: > 0 },
+            MinHeight = 28,
+            Padding = new(10, 4),
         };
         ToolTip.SetTip(detect, "Choose the preset for this computer's graphics card, memory and processor.");
         detect.Click += async (_, _) => await DetectPresetAsync();
 
         var label = BarLabel("Quality");
         ToolTip.SetTip(label, Tr(p.Description));
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(12, 0, 0, 0), Children = { label, box, detect } };
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { label, box, detect } };
     }
 
     /// <summary>
@@ -1243,11 +1521,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// After a value changed: every row of the tab marked again (a feature header stands for its settings too).
+    /// After a value changed: every row of the tab and every section tab's modified dot marked again.
     /// </summary>
     void RefreshMarks()
     {
         foreach (var mark in _rowMarks) mark();
+        foreach (var tabMark in _tabMarks) tabMark();
     }
 
     /// <summary>
@@ -1302,19 +1581,38 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A setting's performance impact, as the game shows it (High in brass), in its own column at the row's top; null when not ranked.
+    /// A setting's performance impact as a compact color-coded pill (High in terracotta-red, Medium in amber-brass, Low in sage green, None in
+    /// muted slate); null when not ranked.
     /// </summary>
-    static TextBlock? ImpactText(string? impact)
+    static Border? ImpactText(string? impact)
     {
         if (impact is not { Length: > 0 }) return null;
-        var text = new TextBlock
+
+        (string fg, string bg, string rim) = impact switch
         {
-            Classes = { "desc" }, Text = Tr(impact), Margin = new(12, 1, 12, 0), VerticalAlignment = VerticalAlignment.Top,
+            _ when impact.StartsWith("High", StringComparison.Ordinal) => ("#e58874", "#33c8523d", "#99c8523d"),
+            _ when impact.StartsWith("Medium", StringComparison.Ordinal) => ("#d4b172", "#29c4a062", "#80c4a062"),
+            _ when impact.StartsWith("Low", StringComparison.Ordinal) => ("#a8b774", "#24a8b774", "#66a8b774"),
+            _ => ("#968d7d", "#1fafa68b", "#40afa68b"),
         };
-        if (impact.StartsWith("High", StringComparison.Ordinal)
-                && Avalonia.Application.Current?.FindResource("BrassLight") is Avalonia.Media.IBrush brass)
-            text.Foreground = brass;
-        return text;
+
+        return new Border
+        {
+            Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(bg)),
+            BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(rim)),
+            BorderThickness = new(1),
+            CornerRadius = new(3),
+            Padding = new(6, 2),
+            Margin = new(10, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = Tr(impact),
+                FontSize = 11,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(fg)),
+            },
+        };
     }
 
     /// <summary>
@@ -1332,7 +1630,7 @@ public sealed partial class MainWindow
     /// </summary>
     Border DropDownRow(SettingDescription s, IReadOnlyList<string> options, float first, Action<float> write)
     {
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, ItemsSource = options.Select(text => Tr(text)).ToList() };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 28, ItemsSource = options.Select(text => Tr(text)).ToList() };
         bool loading = false;
         void Show()
         {
@@ -1432,7 +1730,7 @@ public sealed partial class MainWindow
     {
         var modes = s.Modes!;
         List<string> Names() => [.. modes.Select(m => Tr(m.NameFor(ValueOf))), Tr("Custom")];
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, ItemsSource = Names() };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 28, ItemsSource = Names() };
         var custom = SliderRow(s with { Name = "Custom value", Description = "", Impact = null });
         custom.Margin = new(GutterWidth, 0, 0, 0);
         bool loading = false, customChosen = false;
@@ -1482,7 +1780,7 @@ public sealed partial class MainWindow
         {
             Minimum = scale.Log ? MathF.Log(s.Min) : s.Min, Maximum = scale.Log ? MathF.Log(s.Max) : s.Max, Margin = new(0, 0, 10, 0),
         };
-        var text = new TextBox { Width = 86, VerticalAlignment = VerticalAlignment.Center, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
+        var text = new TextBox { Width = 84, MinHeight = 28, Padding = new(8, 3), VerticalAlignment = VerticalAlignment.Center, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
         bool loading = false;
         void Show()
         {

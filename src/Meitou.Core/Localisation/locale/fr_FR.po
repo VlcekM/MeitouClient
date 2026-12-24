@@ -12767,3 +12767,8 @@ msgstr "Maison en ville"
 
 msgid "PLOTS"
 msgstr "PARCELLES"
+msgid "Search settings across every Graphics tab"
+msgstr "Rechercher des paramètres dans tous les onglets Graphismes"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "{1} paramètres correspondants affichés dans tous les onglets"

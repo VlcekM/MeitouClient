@@ -13573,3 +13573,8 @@ msgstr "城镇房屋"
 
 msgid "PLOTS"
 msgstr "房产"
+msgid "Search settings across every Graphics tab"
+msgstr "在所有图形标签页中搜索设置"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "已显示所有标签页中匹配的 {1} 项设置"

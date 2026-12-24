@@ -12767,3 +12767,8 @@ msgstr "Stadthaus"
 
 msgid "PLOTS"
 msgstr "GRUNDSTÜCKE"
+msgid "Search settings across every Graphics tab"
+msgstr "Einstellungen über alle Grafik-Reiter durchsuchen"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "{1} passende Einstellungen über alle Reiter angezeigt"

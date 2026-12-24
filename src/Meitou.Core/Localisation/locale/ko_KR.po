@@ -12763,3 +12763,8 @@ msgstr "마을 주택"
 
 msgid "PLOTS"
 msgstr "부동산"
+msgid "Search settings across every Graphics tab"
+msgstr "모든 그래픽 탭에서 설정 검색"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "모든 탭에서 일치하는 설정 {1}개 표시 중"

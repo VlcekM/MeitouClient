@@ -12767,3 +12767,8 @@ msgstr "Casa urbana"
 
 msgid "PLOTS"
 msgstr "PARCELAS"
+msgid "Search settings across every Graphics tab"
+msgstr "Buscar ajustes en todas las pestañas de Gráficos"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Mostrando {1} ajustes coincidentes en todas las pestañas"

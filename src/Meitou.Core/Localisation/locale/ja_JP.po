@@ -12763,3 +12763,8 @@ msgstr "町の家"
 
 msgid "PLOTS"
 msgstr "物件"
+msgid "Search settings across every Graphics tab"
+msgstr "すべてのグラフィックタブから設定を検索"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "すべてのタブで一致した {1}件の設定を表示中"

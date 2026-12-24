@@ -566,25 +566,26 @@
                 </Grid>
               </DockPanel>
 
-              <!-- Graphics: the game's display settings and main sliders (GraphicsPage.cs), rows built in code -->
+              <!-- Graphics: the game's display settings and main sliders (GraphicsPage.cs), pinned deck + recessed scrollable well -->
               <DockPanel x:Name="GraphicsPage" IsVisible="False">
-                <Border x:Name="GraphicsFooter" DockPanel.Dock="Bottom" Classes="warm-well"
-                        Margin="0,10,0,0" Padding="14,6" IsVisible="False" />
-                <DockPanel>
-                  <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,12">
-                    <DockPanel>
-                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                        <TextBlock x:Name="GraphicsFileText" Classes="aside" />
-                        <Button x:Name="GraphicsCollapse" Classes="aside" Content="Collapse all" IsVisible="False" Click="OnCollapseGraphics" />
-                        <Button x:Name="GraphicsExpand" Classes="aside" Content="Expand all" IsVisible="False" Click="OnExpandGraphics" />
-                      </StackPanel>
-                      <TextBlock Text="Graphics" />
-                    </DockPanel>
-                  </Border>
-                  <ScrollViewer Classes="page">
-                    <StackPanel x:Name="GraphicsPanel" Margin="0,0,12,4" />
+                <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,8">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <TextBlock x:Name="GraphicsFileText" Classes="aside" Margin="0,0,4,0" />
+                      <Button x:Name="GraphicsCollapse" Classes="aside" Content="Collapse all" IsVisible="False" Click="OnCollapseGraphics" />
+                      <Button x:Name="GraphicsExpand" Classes="aside" Content="Expand all" IsVisible="False" Click="OnExpandGraphics" />
+                      <Button x:Name="GraphicsResetButton" Classes="aside danger" Content="Reset graphics" IsVisible="False" Click="OnResetGraphics"
+                              ToolTip.Tip="Every graphics setting back to the game's defaults, also those only in the game's Tab panel." />
+                    </StackPanel>
+                    <TextBlock Text="Graphics" />
+                  </DockPanel>
+                </Border>
+                <StackPanel x:Name="GraphicsTopHost" DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8" />
+                <Border x:Name="GraphicsWell" Classes="well">
+                  <ScrollViewer x:Name="GraphicsScroll" Classes="page">
+                    <StackPanel x:Name="GraphicsPanel" Spacing="4" Margin="8,8,14,10" />
                   </ScrollViewer>
-                </DockPanel>
+                </Border>
               </DockPanel>
 
               <!-- Benchmark: builds, benchmarks and tiers to run, and the sessions to submit (Benchmarks/BenchmarkPage.cs) -->
