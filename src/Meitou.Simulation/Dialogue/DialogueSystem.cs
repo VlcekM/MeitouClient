@@ -838,7 +838,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (picked is not { } p)
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: nothing to say (from {from})");
-            if (!quiet) world.PostAbout(Cold(world, player), $"{world.ShownName(nc, ShownPlace.Notice)} has nothing to say.");
+            if (!quiet) world.PostAbout(Cold(world, player), NothingToSay(world, nc));
             return;
         }
 
@@ -1041,15 +1041,20 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var roots = set.For(DialogueEvents.PlayerTalkToMe);
         var picked = TrialPick(world, npc, talker, roots);
 
-        return picked is { } p ? LeadsToTrade(p.Line, []) : world.Characters.Cold(slot) is { IsPlayer: true };
+        return picked is { } p ? LeadsToTrade(p.Line) : world.Characters.Cold(slot) is { IsPlayer: true };
     }
 
     /// <summary>
-    /// Whether <paramref name="node"/> or a line under it has the Trade effect (conditions of the lines below not checked, as
-    /// <see cref="DialogueSet.Trades"/>).
+    /// Whether <paramref name="node"/> or a line under it has the Trade effect (<see cref="LeadsTo"/>).
     /// </summary>
-    static bool LeadsToTrade(DialogueNode node, HashSet<DialogueNode> seen) =>
-        seen.Add(node) && (node.Effects.Any(e => e.Action == DialogueActions.Trade) || node.Children.Any(n => LeadsToTrade(n, seen)));
+    static bool LeadsToTrade(DialogueNode node) => LeadsTo(node, static n => n.Effects.Any(e => e.Action == DialogueActions.Trade), []);
+
+    /// <summary>
+    /// The one way to ask whether <paramref name="node"/> or any line under it passes <paramref name="test"/> (conditions of the lines below not
+    /// checked, as <see cref="DialogueSet.Trades"/>); never walk <see cref="DialogueNode.Children"/> by hand, whose lines can lead back up.
+    /// </summary>
+    static bool LeadsTo(DialogueNode node, Func<DialogueNode, bool> test, HashSet<DialogueNode> seen) =>
+        seen.Add(node) && (test(node) || node.Children.Any(n => LeadsTo(n, test, seen)));
 
     /// <summary>
     /// Whether <paramref name="t"/> is a speaker on the NPC's side (itself, an interjector or its whole squad).
@@ -1136,6 +1141,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             return;
         }
         var (reply, text, chosen) = c.Choices[index];
+        if (reply is not null && !StillOffered(world, c, reply)) return;
+
         bool leave = reply is null && text == LeaveChoice;
         if (world.DialogueChoiceObservers.Picked(world, c.Player, c.Npc, reply?.Record.StringId ?? "", text, index, leave))
         {

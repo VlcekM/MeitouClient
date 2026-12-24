@@ -1466,6 +1466,10 @@ into the human faction of its customer (`PlayerFaction.Money`). Shared traders a
 its live `Shop.Window` (opening another seat keeps the live grid and its buy-back receipts, an item lifted onto a seat's cursor leaves the shared grid until
 bought or returned, and the view drops only once no seat shows the shop or holds its stock); several seats may also talk to a trader NPC at once, while a
 non-trader NPC in one seat's conversation window stays busy for the others, whose conversation does not open and whose talker waits at it until it ends.
+A talker who waits at an NPC another player recruits meanwhile is told it has nothing to say (`PlayerTalks.StepOne`). In multiplayer a reply that takes money or
+leads to a recruit or a hire is checked once more when it is chosen (`DialogueSystem.StillOffered`; engine choice, the original's game is paused while its player reads): the NPC
+can still be talked to, is no player character, works under no contract for another human faction nor already under the one the reply pays for, its IS_RECRUITABLE and HAS_AI_CONTRACT conditions and the reply's PLAYERMONEY
+hold. Otherwise the conversation ends with a notice and nothing is paid (#3654).
 Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0 is hashed as before (other seats' open conversations after it). **Observed** in
 `TradeSystem` and `DialogueSystem`.
 

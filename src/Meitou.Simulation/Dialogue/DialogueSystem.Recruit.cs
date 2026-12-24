@@ -1,5 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Ai;
+using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
@@ -9,7 +11,8 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Dialogue;
 
 /// <summary>
-/// The dialogue system's recruiting: joining the player's squad, leaving one, and slaves given.
+/// The dialogue system's recruiting: joining the player's squad, leaving one, slaves given, and in multiplayer whether what a reply pays for can
+/// still be had when it is chosen.
 /// </summary>
 public sealed partial class DialogueSystem
 {
@@ -30,7 +33,7 @@ public sealed partial class DialogueSystem
             return true;
         }
         var faction = world.Players.OfOrFirst(tc);
-        if (SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, _data.Bodies.MaxFactionSize))
+        if (FactionIsFull(world, faction))
         {
             world.Post(faction, "It looks like your squad is a little full.");
             c.Ended = true;
@@ -238,4 +241,97 @@ public sealed partial class DialogueSystem
     {
         if (world.Squads.Find(mc.SquadId) is { } squad) Kidnap.CaptiveSystem.GiveSlaves(world, squad, tc);
     }
+
+    /// <summary>
+    /// Whether <paramref name="reply"/> of <paramref name="c"/> may still be chosen; otherwise the conversation ends, the talker's players are told
+    /// why and nothing is paid (#3654). The original checks a reply only when it offers it (<see cref="Offer"/>): the game stands still while its one
+    /// player reads. In multiplayer the game runs on, so the NPC can have been recruited or hired by another player or struck down, or the faction
+    /// can have spent its money or filled up since. <b>Engine choice</b>: in multiplayer a reply that takes money or leads to a recruit or
+    /// a hire has these checked again. In a single player's game nothing is checked here.
+    /// </summary>
+    bool StillOffered(World world, Conversation c, DialogueNode reply)
+    {
+        if (!world.IsMultiplayer) return true;
+
+        bool hire = LeadsToHire(reply);
+        if (!hire && !reply.TakesMoney) return true;
+        if (!world.Characters.TryResolveNext(c.Npc, out int n) || world.Characters.Cold(n) is not { } npc) return true;
+
+        var side = PlayerSide(world, c);
+        string? refusal = null;
+        if (!Talkable(world.Characters, n)) refusal = NothingToSay(world, npc);
+        else if (hire && (Taken(world, npc, side, reply) || !StillHires(world, c, reply, npc)
+            || c.Root is { } root && !StillHires(world, c, root, npc)))
+        {
+            refusal = !npc.IsPlayer && FactionIsFull(world, side)
+                ? "It looks like your squad is a little full."
+                : NothingToSay(world, npc);
+        }
+        else if (!StillHolds(world, c, reply, npc, DialogueConditions.PlayerMoney)) refusal = Loc.Tr("You can't afford that.");
+
+        if (refusal is null) return true;
+
+        world.PostAbout(Cold(world, c.Player), refusal);
+        world.DialogueLines.Line(world, "reply", $"{EventLog.Who(world, c.Player)} to {EventLog.Who(world, c.Npc)}: no longer to be had "
+            + $"(line {DialogueLog.Node(reply)})");
+        c.Ended = true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="npc"/> is a player character by now, or works under a contract for a human faction: one other than
+    /// <paramref name="side"/>, or this one when <paramref name="reply"/> pays for the very contract already running, which starting it again would
+    /// not lengthen (<see cref="Blackboard.StartContract(AiPackage, double, double, IPackageRules?, CharacterId?, bool, bool)"/>).
+    /// </summary>
+    static bool Taken(World world, CharacterCold npc, PlayerFaction side, DialogueNode reply)
+    {
+        if (npc.IsPlayer) return true;
+        if (PlayerRoster.ContractEmployer(world, npc) is not { IsPlayer: true } hirer) return false;
+        if (hirer.Faction != side.Index) return true;
+
+        string? running = world.Squads.Find(npc.SquadId)?.Ai?.Contract?.Id;
+        return reply.TakesMoney && LeadsTo(reply, n => n.AiContract is { } contract && contract.Package == running, []);
+    }
+
+    /// <summary>
+    /// Whether the conditions of <paramref name="node"/> on hiring the NPC still hold (<see cref="StillHolds"/>).
+    /// </summary>
+    bool StillHires(World world, Conversation c, DialogueNode node, CharacterCold npc) =>
+        StillHolds(world, c, node, npc, DialogueConditions.IsRecruitable, DialogueConditions.HasAiContract);
+
+    /// <summary>
+    /// Whether the conditions of <paramref name="node"/> with one of <paramref name="codes"/> hold, the NPC of <paramref name="c"/> as the speaker.
+    /// </summary>
+    bool StillHolds(World world, Conversation c, DialogueNode node, CharacterCold npc, params ReadOnlySpan<int> codes)
+    {
+        foreach (var condition in node.Conditions)
+        {
+            if (codes.Contains(condition.Condition) && !Condition(world, c, condition, c.Npc, npc, c.Player)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="reply"/> or a line under it makes the NPC join the player or starts an AI contract (<see cref="LeadsTo"/>).
+    /// </summary>
+    static bool LeadsToHire(DialogueNode reply) => LeadsTo(reply, static n => n.AiContract is not null
+        || n.Effects.Any(e => e.Action is DialogueActions.JoinSquadWithEdit or DialogueActions.JoinSquadFast), []);
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> holds as many characters as it may (<see cref="SquadManagement.HeadCap"/>).
+    /// </summary>
+    bool FactionIsFull(World world, PlayerFaction faction) =>
+        SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, _data.Bodies.MaxFactionSize);
+
+    /// <summary>
+    /// The notice of a talk that opens no conversation with <paramref name="npc"/>.
+    /// </summary>
+    static string NothingToSay(World world, CharacterCold npc) => $"{world.ShownName(npc, ShownPlace.Notice)} has nothing to say.";
+
+    /// <summary>
+    /// The end of the talk of <paramref name="talker"/>, who waited while <paramref name="npc"/> was in another player's window and finds it a player
+    /// character by now (<see cref="PlayerTalks"/>).
+    /// </summary>
+    internal static void TellJoined(World world, CharacterCold talker, CharacterCold npc) => world.PostAbout(talker, NothingToSay(world, npc));
 }
