@@ -22,7 +22,7 @@ scene-layer integration needs depth-aware fallback at discontinuities.
 **Quality** (`Light shafts quality`, High by default): Ultra uses 192 cells across, 80 depth slices and 3 shadow samples per cell
 (about 2.7 times High's samples in the injection); High 160 x 64 x 2; Medium 128 x 48 x 2; Low 96 x 32 x 1. The apply pass stays
 at the render size; the setting changes the froxel grid and sample count, not the effect's
-strength. The Low quality preset turns the shafts off (the `Light shafts` switch) rather than
+strength. The Potato and Low quality presets turn the shafts off (the `Light shafts` switch) rather than
 relying on the low tier. `--ab shafts-half` is a separate experiment for the merged apply pass,
 not a quality tier.
 

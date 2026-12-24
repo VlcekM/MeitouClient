@@ -33,9 +33,9 @@ anisotropy are separate controls. --weather auto schedules from day/time/seed; a
 Meitou defaults: object distance20000 (Faithful12000), landmarks7.5x object range (Faithful0),
 terrain material distance30000, error16 rendered pixels (Faithful10), haze250000/far450000.
 Water reflection0..4 determines included classes. Texture quality0..4 skips mips; default0.
---low-end: objects/landmarks5000, quarter LOD distance, short foliage/10%grass/particles,
-quarter particles, no reflection/shadows/AO/AA, flat water, scale0.83, anisotropy1, textureLow3,
-material distance15000, simple terrain shading, VSync off. It is a tunable preset, not an automatic hardware guarantee.
+--low-end: objects/landmarks4000, quarter LOD distance, terrain error28, short foliage/10%grass/particles,
+quarter particles, no reflection/shadows/AO/AA, flat water, scale0.75, anisotropy1, textureLow3,
+material distance10000, simple terrain shading, VSync off. It is a tunable preset, not an automatic hardware guarantee.
 --benchmark-baseline: a 1920x1080 window, no GI, ground parallax or tessellation, no upscaler, SMAA at scale 1, texture quality 1; the game adds the Medium tier
 (QualityTiers.ApplyBenchmarkBaseline). In the game a --low-end or --benchmark-baseline run neither applies nor overwrites the sliders and switches saved in `meitou.user.json`.
 

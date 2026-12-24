@@ -17,7 +17,7 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     /// <summary>
     /// The quality tiers a session may be of (the game's <c>QualityTiers</c>).
     /// </summary>
-    static readonly string[] Tiers = ["low", "medium", "high", "ultra", "extreme"];
+    static readonly string[] Tiers = ["potato", "low", "medium", "high", "ultra", "extreme"];
 
     /// <summary>
     /// The platforms a session may run on: the Linux build, the Windows build under Proton, Windows, macOS.

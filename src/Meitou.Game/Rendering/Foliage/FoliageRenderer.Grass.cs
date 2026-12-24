@@ -127,7 +127,7 @@ public sealed unsafe partial class FoliageRenderer
     {
         if (_grass.Store.SlotHigh == 0 || frustum.Length > 8) return false;
         if (BuildGrassRows(false, options, coverage) == 0) return false;
-        var gp = _grass.GpuProgram!;
+        var gp = _grass.ColourProgram;
         var p = gp.P;
 
         // Prepare (wave 4, docs/renderer-native.md 6.2): the pass state, the cull (into PreFrame), the sets and the draw, into a job.

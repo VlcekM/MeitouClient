@@ -954,8 +954,8 @@ msgstr "Entfernung, ab der Vegetation zu Billboard-Bildern wechselt."
 msgid "Distances"
 msgstr "Entfernungen"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Entfernungen, Schatten, Details und Meitous Effekte zusammen, nach Grafikkartenklasse. Niedrig entspricht --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Entfernungen, Schatten, Details und Meitous Effekte zusammen, nach Grafikkartenklasse. Kartoffel entspricht --low-end."
 
 msgid "Distant towns"
 msgstr "Entfernte Städte"
@@ -1085,6 +1085,9 @@ msgstr "Belichtung"
 
 msgid "Extreme"
 msgstr "Extrem"
+
+msgid "Potato"
+msgstr "Kartoffel"
 
 msgid "Eye catchlights"
 msgstr "Glanzlichter in den Augen"
@@ -2064,8 +2067,8 @@ msgstr "In die Kamera schauen"
 msgid "Loot into backpack"
 msgstr "Beute in den Rucksack"
 
-msgid "Low holds off: {1}."
-msgstr "Niedrig lässt aus: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} lässt von Meitou aus: {2}."
 
 msgid "Low impact"
 msgstr "Geringe Auswirkung"
@@ -2073,8 +2076,8 @@ msgstr "Geringe Auswirkung"
 msgid "Low power"
 msgstr "Wenig Strom"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Niedrige Qualität angewendet: {1} aus, bis du sie anbehältst."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Qualität {1} angewendet: Von Meitou {2} aus, bis du sie anbehältst."
 
 msgid "Lower is cheaper and softer."
 msgstr "Niedriger ist günstiger und weicher."
@@ -2517,8 +2520,8 @@ msgstr "Objekte"
 msgid "Off (flat ambient)"
 msgstr "Aus (flaches Umgebungslicht)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Bei niedriger Qualität aus. Wähle Meitou, um es bei Niedrig anzubehalten."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Bei Kartoffel und Niedrig aus. Wähle Meitou, um es dort anzubehalten."
 
 msgid "Offline: saved posts"
 msgstr "Offline: gespeicherte Beiträge"
@@ -5262,6 +5265,12 @@ msgstr "Einfache Bodenschattierung"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Schnellerer Boden für schwache Grafik: ein Biom und zwei Texturschichten pro Pixel, keine Relief-Details. Übergänge zwischen Biomen zeigen härtere Kanten."
 
+msgid "Simple shadow filter"
+msgstr "Einfacher Schattenfilter"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Schnellere Schatten für schwache Grafik: 4 statt 12 Abtastungen pro Pixel. Kanten sind glatt statt körnig."
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "Zielversionen werden geladen..."
@@ -6001,8 +6010,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Fenstermodus 1920×1080, Vulkan, VSync & Bildratenlimit aus, HDR aus"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Gewählte Qualitätsstufe (Meitou-Look), TAA bei 100 % Skalierung (Niedrig: kein AA bei 83 %), kein Upscaler"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Gewählte Qualitätsstufe (Meitou-Look), TAA bei 100 % Skalierung (Niedrig: FXAA, Kartoffel: kein AA bei 75 %), kein Upscaler"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"

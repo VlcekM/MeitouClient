@@ -195,9 +195,10 @@ static class Program
             return BenchmarkSpec.UnknownScenarioExit;
         }
 
-        bool low = tier == QualityTiers.LowPreset;
         bool windowed = game.Renderer != BenchmarkSpec.Metal;
-        world.ApplyBenchmarkTier(low, QualityTiers.NeedsRayQueries(tier), BenchmarkSpec.TextureQuality(tier), windowed);
+        int textures = BenchmarkSpec.TableLevel(WorldFrame.TextureQualitySlider, tier);
+        int ground = BenchmarkSpec.TableLevel(WorldFrame.TerrainTextureQualitySlider, tier);
+        world.ApplyBenchmarkTier(QualityTiers.NeedsRayQueries(tier), textures, ground, LowTierSliders.RenderScaleOf(tier), windowed);
         return scenario.Save is null ? null : SaveDigest.Check(game.Load!, scenario);
     }
 

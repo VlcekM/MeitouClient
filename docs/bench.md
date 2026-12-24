@@ -279,11 +279,11 @@ render thread about half (cause not established).
 `MeitouClient --benchmark <tier> --benchmark-out <dir> [--benchmark-scenario <id>] [--load <save>]` (`src/Meitou.Game/DevTools/Benchmark/`)
 is the launcher's benchmark: the play bench machinery with a fixed workload, comparable across machines and builds.
 
-- Tiers `low`..`extreme` (`QualityTiers`), applied from a default `UserConfig` with tutorials off: `meitou.user.json` and the look presets
+- Tiers `potato`..`extreme` (`QualityTiers`), applied from a default `UserConfig` with tutorials off: `meitou.user.json` and the look presets
   are neither read nor written, no autosave. No mods: the base data and core mods only, no code mods, whatever `data/mods.cfg`, `--mods-cfg` or
   `MEITOU_MODS_CFG` list (`ModList.NoMods`). The install's `settings.cfg` defaults (language, edge scroll, markers, camera) still apply. Before the device: a 1920x1080 window, the tier's texture quality, no GI and no ray queries unless the tier
-  turns the indirect light or a traced switch on (Ultra, Extreme; `QualityTiers.NeedsRayQueries`), anti-aliasing Low's own (none at 0.83) or TAA at render scale 1. After the settings panel exists:
-  the Meitou look, the tier, its traced switches, an upscaler (FSR, DLSS) turned TAA and render scale 1 (not Low). Frame limit, vsync and
+  turns the indirect light or a traced switch on (Ultra, Extreme; `QualityTiers.NeedsRayQueries`), anti-aliasing Potato's and Low's own (none at 0.75, FXAA at 1) or TAA at render scale 1. After the settings panel exists:
+  the Meitou look, the tier, its traced switches, an upscaler (FSR, DLSS) turned TAA and render scale 1 (not Potato and Low). Frame limit, vsync and
   HDR off, default `--scene-npc`, `MEITOU_BENCH_ONLY` ignored. Later options do not override these. Vulkan by default; the Metal run is below.
 - Metal (`--renderer metal`, macOS builds: `BenchmarkSpec.Renderers`, `MetalBenchmark`): the game runs in a **full-screen Space**, not a
   window: a window gets drawables at the display's refresh rate whatever vsync says (**Observed**, 2026-11-25, Apple M6, macOS 27.2,

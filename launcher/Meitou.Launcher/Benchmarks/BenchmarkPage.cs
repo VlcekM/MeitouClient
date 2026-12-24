@@ -195,7 +195,7 @@ public sealed class BenchmarkPage : UserControl, IBenchmarkView
             metal ? Tr("• Full screen at 1920×1080 render resolution, Metal, VSync & frame limit off, HDR off")
                 : Tr("• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"),
             metal ? Tr("• Chosen quality tier (Meitou look), no upscaler or anti-aliasing")
-                : Tr("• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"),
+                : Tr("• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"),
             // A Mac before the M3 cannot run Ultra and Extreme (no hardware ray tracing); the page marks those tiers itself.
             Tr("• Ray tracing only on Ultra and Extreme"),
             Tr("• Your saved graphics settings and mods are ignored and never modified"),

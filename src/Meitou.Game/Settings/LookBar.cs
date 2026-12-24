@@ -117,7 +117,7 @@ sealed class LookBar(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Optional second row revealed when <c>Presets</c> is toggled open, unsaved look changes exist, or Low holds features off.
+    /// Optional second row revealed when <c>Presets</c> is toggled open, unsaved look changes exist, or the tier holds features off.
     /// </summary>
     void DrawSubRow(int changes, string cut)
     {
@@ -133,7 +133,7 @@ sealed class LookBar(SettingsMenu menu)
         }
         else if (cut.Length > 0)
         {
-            menu.Canvas.Text(Loc.Tr("Low holds off: {1}.", cut), menu.Canvas.C(pad, subY, Math.Max(80, ShareLeft - pad - Gap), 20), 12.5f,
+            menu.Canvas.Text(Loc.Tr("{1} holds off Meitou's: {2}.", Loc.Tr(QualityTiers.PresetNames[menu.Tiers.Tier]), cut), menu.Canvas.C(pad, subY, Math.Max(80, ShareLeft - pad - Gap), 20), 12.5f,
                 SettingsCanvas.Brass, translate: false);
         }
         else

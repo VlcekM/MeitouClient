@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -1552,8 +1552,8 @@ sealed class UserConfig
     /// </summary>
     public Dictionary<string, float> Graphics { get; set; } = [];
     /// <summary>
-    /// The Graphics quality preset (Low, Medium, High, Ultra, Custom): the game saves the one its settings sit at; one the launcher chose is applied
-    /// at start unless the settings already sit at it (<c>SettingsMenu.ApplySavedPreset</c>). Null: nothing saved yet.
+    /// The Graphics quality preset (Potato, Low, Medium, High, Ultra, Extreme, Custom): the game saves the one its settings
+    /// sit at; one the launcher chose is applied at start unless the settings already sit at it (<c>SettingsMenu.ApplySavedPreset</c>). Null: nothing saved yet.
     /// </summary>
     public string? GraphicsPreset { get; set; }
     /// <summary>
@@ -1567,7 +1567,7 @@ sealed class UserConfig
     /// </summary>
     public bool? FaithfulLook { get; set; }
     /// <summary>
-    /// The costly look switches kept on at Low quality (their labels); at Low the others are held off.
+    /// The costly look switches kept on at Potato and Low quality (their labels); there the others are held off.
     /// </summary>
     public List<string> KeepAtLow { get; set; } = [];
     /// <summary>
@@ -1958,6 +1958,15 @@ sealed class UserConfig
         // Every old file wrote the scene choice, even when untouched. Take the new default once.
         if (from < 12) json.Remove("mainMenuSceneFromSave");
         if (from < 13) MigrateAttackSlots(json);
+        if (from < 14) MigrateLowPreset(json);
+    }
+
+    /// <summary>
+    /// Layout 14 makes Potato the lightest quality preset and Low a heavier one above it: a saved Low, the lightest until then, becomes Potato.
+    /// </summary>
+    static void MigrateLowPreset(JsonObject json)
+    {
+        if (json["graphicsPreset"] is JsonValue value && value.TryGetValue(out string? preset) && preset == "Low") json["graphicsPreset"] = "Potato";
     }
 
     /// <summary>

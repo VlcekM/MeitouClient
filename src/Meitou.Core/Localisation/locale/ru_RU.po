@@ -954,8 +954,8 @@ msgstr "Расстояние, на котором растительность �
 msgid "Distances"
 msgstr "Расстояния"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Расстояния, тени, детализация и эффекты Meitou вместе, по классу видеокарты. «Низкие» — то же, что --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Расстояния, тени, детализация и эффекты Meitou вместе, по классу видеокарты. «Ведро» — то же, что --low-end."
 
 msgid "Distant towns"
 msgstr "Далёкие города"
@@ -1085,6 +1085,9 @@ msgstr "Экспозиция"
 
 msgid "Extreme"
 msgstr "Экстремальные"
+
+msgid "Potato"
+msgstr "Ведро"
 
 msgid "Eye catchlights"
 msgstr "Блики в глазах"
@@ -2064,8 +2067,8 @@ msgstr "Смотреть в камеру"
 msgid "Loot into backpack"
 msgstr "Добыча в рюкзак"
 
-msgid "Low holds off: {1}."
-msgstr "«Низкие» не трогают: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "«{1}» не включает эффекты Meitou: {2}."
 
 msgid "Low impact"
 msgstr "Слабая нагрузка"
@@ -2073,8 +2076,8 @@ msgstr "Слабая нагрузка"
 msgid "Low power"
 msgstr "Мало энергии"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Применено низкое качество: {1} выключено, пока вы их не включите."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Применено качество «{1}»: {2} от Meitou выключено, пока вы их не включите."
 
 msgid "Lower is cheaper and softer."
 msgstr "Меньше — дешевле и мягче."
@@ -2517,8 +2520,8 @@ msgstr "Объекты"
 msgid "Off (flat ambient)"
 msgstr "Выкл (плоский окружающий свет)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Выключено при низком качестве. Выберите Meitou, чтобы оставить включённым."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Выключено при качестве «Ведро» и «Низкий». Выберите Meitou, чтобы оставить включённым."
 
 msgid "Offline: saved posts"
 msgstr "Офлайн: сохранённые записи"
@@ -5264,6 +5267,12 @@ msgstr "Упрощённое затенение земли"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Более быстрая земля для слабой графики: один биом и два слоя текстур на пиксель, без рельефных деталей. Переходы между биомами выглядят резче."
 
+msgid "Simple shadow filter"
+msgstr "Упрощённый фильтр теней"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Более быстрые тени для слабой графики: 4 выборки на пиксель вместо 12. Края гладкие, а не зернистые."
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "Загрузка целевых сборок..."
@@ -6003,8 +6012,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Оконный режим 1920×1080, Vulkan, без VSync и лимита FPS, без HDR"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Выбранный уровень качества (стиль Meitou), TAA при масштабе 100% (Низкий: без сглаживания при 83%), без апскейлера"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Выбранный уровень качества (стиль Meitou), TAA при масштабе 100% (Низкий: FXAA, Ведро: без сглаживания при 75%), без апскейлера"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"

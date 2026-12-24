@@ -490,24 +490,25 @@ sealed class LookPresets(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Whether Low quality holds this look switch off: one of <see cref="QualityTiers.LowOffSwitches"/> the preset has on, at Low, not kept on.
+    /// Whether the quality tier holds this look switch off: one of <see cref="QualityTiers.LowOffSwitches"/> the preset has on, at Potato or Low, not
+    /// kept on.
     /// </summary>
     bool CutAtLow(string label) =>
         QualityTiers.LowOffSwitches.Contains(label) && !menu.Config.KeepAtLow.Contains(label) && !FaithfulLook && PresetHas(label)
-        && menu.Tiers.Tier == QualityTiers.LowPreset;
+        && QualityTiers.HoldsLookOff(menu.Tiers.Tier);
 
     /// <summary>
-    /// The switches Low holds off now.
+    /// The switches Potato or Low holds off now.
     /// </summary>
     internal IEnumerable<string> LowCut() => QualityTiers.LowOffSwitches.Where(CutAtLow);
 
     /// <summary>
-    /// The switches Low holds off, translated, as one list for a hint or notice.
+    /// The switches Potato or Low holds off, translated, as one list for a hint or notice.
     /// </summary>
     internal string LowCutList() => string.Join(", ", LowCut().Select(s => Loc.Tr(s)));
 
     /// <summary>
-    /// The <see cref="QualityTiers.LowOffSwitches"/> as the preset and the tier say: off where Low cuts them, else the preset's.
+    /// The <see cref="QualityTiers.LowOffSwitches"/> as the preset and the tier say: off where Potato or Low cuts them, else the preset's.
     /// </summary>
     internal void ApplyLowCut()
     {
@@ -536,7 +537,7 @@ sealed class LookPresets(SettingsMenu menu)
         UnderSwitch(slider.Label) ? meitou : slider.Faithful ?? LabelGameValue(slider.Label) ?? meitou;
 
     /// <summary>
-    /// The look settings that differ from the game's (plain Faithful) or the active preset's (by key); a switch Low holds off is not a change.
+    /// The look settings that differ from the game's (plain Faithful) or the active preset's (by key); a switch the tier holds off is not a change.
     /// Under a preset the mods' look settings count too (<see cref="LookModSettings"/>); plain Faithful leaves them alone.
     /// </summary>
     internal HashSet<string> LookChanges()
@@ -570,7 +571,7 @@ sealed class LookPresets(SettingsMenu menu)
 
     /// <summary>
     /// Applies <paramref name="look"/> and saves it as the choice: its look first when that is not the one on (<see cref="SwitchLook"/>), then its
-    /// switches (one Low holds off stays off), sliders and the mods' look settings.
+    /// switches (one the tier holds off stays off), sliders and the mods' look settings.
     /// </summary>
     internal void ApplyLook(LookPreset look)
     {
@@ -627,7 +628,7 @@ sealed class LookPresets(SettingsMenu menu)
     }
 
     /// <summary>
-    /// One look setting back to the game's value (plain Faithful) or the active preset's (a switch Low holds off stays off).
+    /// One look setting back to the game's value (plain Faithful) or the active preset's (a switch the tier holds off stays off).
     /// </summary>
     void ResetLook(string key)
     {
@@ -689,11 +690,12 @@ sealed class LookPresets(SettingsMenu menu)
     /// </summary>
     void SetLookSide(LookPreset look, int tier)
     {
-        // Saved first: the switches Low holds off follow the look.
+        // Saved first: the switches the tier holds off follow the look.
         menu.Config.FaithfulLook = look.Faithful;
         if (look.Faithful)
         {
             SetFaithfulSwitchesAndSliders();
+            if (tier < QualityTiers.CustomPreset) menu.Tiers.ApplyFaithfulSwitches(tier);
             SetLookValues(look);
             return;
         }
@@ -784,7 +786,7 @@ sealed class LookPresets(SettingsMenu menu)
         var set = new Dictionary<string, float>();
         foreach (var (key, toggle, meitou) in LookToggles())
         {
-            bool on = toggle.Get() || CutAtLow(toggle.Label);   // a switch Low holds off keeps the preset's side
+            bool on = toggle.Get() || CutAtLow(toggle.Label);   // a switch the tier holds off keeps the preset's side
             if (on != meitou || faithful && on) set[key] = on ? 1 : 0;
         }
 
@@ -910,7 +912,7 @@ sealed class LookPresets(SettingsMenu menu)
 
     /// <summary>
     /// A Graphics row, with its performance impact. A look row is marked when it differs from the game's (Faithful) or the active preset's value; a
-    /// costly look switch Low holds off says so, and turning it on keeps it on at Low.
+    /// costly look switch the tier holds off says so, and turning it on keeps it on at Potato and Low.
     /// </summary>
     internal SettingsMenu.Entry LookRow(SettingsMenu.Entry entry, string key, string label, bool toggle, HashSet<string> changes)
     {
@@ -922,7 +924,7 @@ sealed class LookPresets(SettingsMenu menu)
             return entry with
             {
                 Warn = true,
-                Hint = "Off at Low quality. Choose Meitou to keep it on at Low.",
+                Hint = "Off at Potato and Low quality. Choose Meitou to keep it on there.",
                 Toggle = cut with
                 {
                     Set = v =>

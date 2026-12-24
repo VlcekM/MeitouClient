@@ -78,7 +78,7 @@ reason in the row's hint. A software renderer is still used when nothing else is
 log.txt names the device in use (`vulkan    <name>, driver <its name and info> (<version>), Vulkan <API version>`), lists
 every device (`gpu       1: <name>, <kind>, <GB> (in use | skipped: <why>)`), why an asked-for card is not in use, and a
 `warning` line on a software renderer; the game then shows the player a notice after every load and new game (`SoftwareRendererNotice`), and the
-launcher's preset detection names it and recommends Low. When no device is usable or there is none (`NoUsableGpuException`), the game exits
+launcher's preset detection names it and recommends Potato. When no device is usable or there is none (`NoUsableGpuException`), the game exits
 with code 1 instead of crashing: log.txt's `error` line names the requirement with the same `gpu` lines, and a run with the splash tells the
 player in a message box to update the graphics driver. Metal (macOS) has one GPU and no such choice.
 The driver's version is `driverVersion` unpacked the vendor's way (`PackedVersion.Driver`): NVIDIA 10, 8, 8 and 6 bits, Intel on Windows 18 and

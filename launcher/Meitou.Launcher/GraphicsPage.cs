@@ -1039,12 +1039,32 @@ public sealed partial class MainWindow
 
         bool faithful = _looks is { } l && IsFaithful(l);
         foreach (var (key, value) in faithful ? preset.Faithful : preset.Meitou) _game.SetGraphics(key, value);
+        ReturnSliders(p, preset, before, faithful);
+
+        // After the sliders are back: High's render scale goes by the anti-aliasing.
         foreach (var follow in preset.When.Where(w => w.When.Holds(ValueOf))) _game.SetGraphics(follow.Key, follow.Value);
         if (!faithful) ReturnSwitches(p, preset, before);
     }
 
     /// <summary>
-    /// The switches only another preset sets (Low holds effects off) back on: a look's as the look has it, any other when
+    /// The sliders only preset <paramref name="before"/> sets (Potato's render scale, say) back to their start value, as the game gives them back;
+    /// one moved since is kept.
+    /// </summary>
+    void ReturnSliders(SettingsPresets p, SettingsPreset preset, string before, bool faithful)
+    {
+        if (p.Values.FirstOrDefault(v => v.Name == before) is not { } left || left == preset) return;
+
+        var now = faithful ? preset.Faithful : preset.Meitou;
+        foreach (var (key, held) in faithful ? left.Faithful : left.Meitou)
+        {
+            if (now.ContainsKey(key) || preset.When.Any(w => w.Key == key)) continue;
+            if (!_settingByKey.TryGetValue(key, out var s) || s.Kind == SettingKind.Toggle) continue;
+            if (ValueOf(key) is { } value && MathF.Abs(value - held) <= s.Step / 2) _game.SetGraphics(key, s.Shown);
+        }
+    }
+
+    /// <summary>
+    /// The switches only another preset sets (Potato and Low hold effects off) back on: a look's as the look has it, any other when
     /// <paramref name="before"/> is the preset that turned it off.
     /// </summary>
     void ReturnSwitches(SettingsPresets p, SettingsPreset preset, string before)
@@ -1205,7 +1225,8 @@ public sealed partial class MainWindow
         MathF.Abs(CurrentValue(s) - value) > (s.Kind == SettingKind.Toggle ? 0.5f : MathF.Max(s.Step, 1e-4f) / 2);
 
     /// <summary>
-    /// Whether the quality preset set the look's switch where it is (Low holds the costly ones off), as the game leaves it out of the look's changes.
+    /// Whether the quality preset set the look's switch where it is (Potato and Low hold the costly ones off), as the game leaves it out of the look's
+    /// changes.
     /// </summary>
     bool HeldByPreset(SettingDescription s) =>
         _presets is { } p && _looks is { } l && !IsFaithful(l)

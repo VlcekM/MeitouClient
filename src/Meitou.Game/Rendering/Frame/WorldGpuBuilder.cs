@@ -433,6 +433,9 @@ static class WorldGpuBuilder
             o.ImpostorBudgetMb ?? f.ImpostorBudgetMb);
         if (o.LargeImpostorDistance is { } largeImpostor) f.LargeImpostorDistance = largeImpostor;
         if (o.GrassDensity is { } grassDensity) f.GrassDensitySetting = grassDensity;
+        if (o.FoliageRange is { } foliageRange) f.RangeSetting = foliageRange;
+        if (o.GrassRange is { } grassRange) f.GrassRangeSetting = grassRange;
+        if (o.FoliageLodScale is { } lodScale) f.LodTolerance = Foliage.FoliageRenderer.DefaultLodTolerance / lodScale;
         Console.WriteLine($"foliage   catalog and shaders ready ({f.LoadMs:0} ms)");
     }
 

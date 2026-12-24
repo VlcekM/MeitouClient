@@ -136,6 +136,12 @@ public sealed unsafe partial class ShadowPass
     }
 
     /// <summary>
+    /// The Faithful receiver takes four bilinear taps instead of the game's twelve jittered ones (docs/render-shadows.md "Simple filter"): cheaper,
+    /// smoother edges. Without effect on the Meitou receiver.
+    /// </summary>
+    public bool SimpleFilter { get; set; }
+
+    /// <summary>
     /// The tier behind <see cref="FilterQuality"/> (0 to 2).
     /// </summary>
     int _filterQuality = 2;
