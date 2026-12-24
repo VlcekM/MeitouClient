@@ -571,8 +571,12 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         }
         // A carried or imprisoned suspect is not looked at (the game's witness function): a prisoner's crime runs out and its bounty shows.
         if (!c.CarriedBy.IsNone || c.IsImprisoned) return;
+
         if (!c.IsPlayer)
         {
+            if (c.Bounties is { } bounties && world.IsMultiplayer && c.Medical is not { Unconscious: true } && !world.Players.Includes(c))
+                bounties.ReopenClaims();
+
             if (c.Pending is not null) Witnesses(world, s, c, false, false, seconds, every);
             return;
         }

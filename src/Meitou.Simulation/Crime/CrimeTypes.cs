@@ -162,8 +162,8 @@ public sealed class BountyEntry
     /// </summary>
     public int Crimes { get; set; }
     /// <summary>
-    /// The player turned the character in for it already (the claim of economy.md 11.4, <see cref="ArrestSystem.Claim"/>): it never pays twice.
-    /// Nothing else reads it: the character stays wanted for it (<see cref="CrimeSystem.IsWantedBy"/>).
+    /// Already paid for this capture (economy.md 11.4, <see cref="ArrestSystem.Claim"/>). The character stays wanted
+    /// (<see cref="CrimeSystem.IsWantedBy"/>). Multiplayer can clear the mark through <see cref="BountyLedger.ReopenClaims"/>.
     /// </summary>
     public bool Claimed { get; set; }
     /// <summary>
@@ -275,6 +275,14 @@ public sealed class BountyLedger
     /// Drops <paramref name="entry"/>; false when it was not in the ledger.
     /// </summary>
     public bool Remove(BountyEntry entry) => _entries.Remove(entry);
+
+    /// <summary>
+    /// An awake, free NPC in multiplayer can be captured again. Keep every faction's amount, crimes and expiry unchanged.
+    /// </summary>
+    internal void ReopenClaims()
+    {
+        foreach (var entry in _entries) entry.Claimed = false;
+    }
 
     /// <summary>
     /// Adds the entries (faction, amount, crimes, claimed, raise tick) in faction order to the world hash.
