@@ -144,6 +144,11 @@ public sealed record LimbReplacement
     public bool IsLeg => LimbSlot is 2 or 3;
 
     /// <summary>
+    /// True for the two arm slots (limb slots 0 and 1).
+    /// </summary>
+    public bool IsArm => LimbSlot is 0 or 1;
+
+    /// <summary>
     /// The inventory section of a fitted prosthetic in limb slot 0 to 3 (the save's <c>section</c>; strings of <c>FUN_1400d04d0</c>).
     /// </summary>
     public static string SlotOf(int limbSlot) => limbSlot switch
@@ -186,16 +191,17 @@ public sealed record LimbReplacement
     public float Multiplier(StatsEnumerated stat, float t)
     {
         int level = (int)MathF.Round(t * 100);
-        bool arm = LimbSlot is 0 or 1;
 
         return stat switch
         {
-            StatsEnumerated.Strength when arm => GradeCurve(level, StrengthLow, StrengthHigh),
-            StatsEnumerated.Dexterity when arm => GradeCurve(level, DexterityLow, DexterityHigh),
-            StatsEnumerated.Thieving or StatsEnumerated.Lockpicking when arm => GradeCurve(level, ThieveryLow, ThieveryHigh),
-            StatsEnumerated.Crossbows when arm => GradeCurve(level, RangedLow, RangedHigh),
+            StatsEnumerated.Strength when IsArm => GradeCurve(level, StrengthLow, StrengthHigh),
+            StatsEnumerated.Dexterity when IsArm => GradeCurve(level, DexterityLow, DexterityHigh),
+            StatsEnumerated.Thieving or StatsEnumerated.Lockpicking when IsArm => GradeCurve(level, ThieveryLow, ThieveryHigh),
+            StatsEnumerated.Crossbows when IsArm => GradeCurve(level, RangedLow, RangedHigh),
+
             StatsEnumerated.Athletics when IsLeg => GradeCurve(level, AthleticsLow, AthleticsHigh),
             StatsEnumerated.Stealth when IsLeg => GradeCurve(level, StealthLow, StealthHigh),
+
             StatsEnumerated.Swimming => Lerp(SwimmingLow, SwimmingHigh, t),
             _ => 1,
         };
