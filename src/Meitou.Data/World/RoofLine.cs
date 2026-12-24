@@ -4,9 +4,8 @@ using Meitou.Data.Fcs;
 namespace Meitou.Data.World;
 
 /// <summary>
-/// Where strings of lights hang round a building: along the rim of its drawn roof next to each edge of its interior's footprint. The footprint's own
-/// height range is the room's: under a dome, a tower or a roof with levels its top is far over the roof at the walls (engine choice; the original
-/// has no such decoration).
+/// Christmas lights follow the outside of the drawn roof. The interior's convex hull bounds the search but bridges recessed walls
+/// and can extend well above a tower's parapet.
 /// </summary>
 public sealed class RoofLine
 {
@@ -41,12 +40,12 @@ public sealed class RoofLine
     const float Cell = 2;
 
     /// <summary>
-    /// How far from the footprint a rim is looked for, outward or inward, world units.
+    /// Padding around the footprint for overhanging roofs, world units.
     /// </summary>
     const float Reach = 60;
 
     /// <summary>
-    /// The drop from one cell to the next that ends a roof, world units.
+    /// The drop below the hooks needed for string clearance, world units.
     /// </summary>
     const float RimDrop = 5;
 
@@ -61,7 +60,7 @@ public sealed class RoofLine
     const float LongestString = 40, ShortestString = 8;
 
     /// <summary>
-    /// The most strings along one footprint edge.
+    /// The most strings along one straight run.
     /// </summary>
     const int MostStrings = 8;
 
@@ -91,7 +90,7 @@ public sealed class RoofLine
         foreach (var p in WorldObjectLayout.Building(db, building, placementId, position, rotation))
             if (p.Owner == building) line.Add(meshes.RenderTriangles(p.MeshPath), p.Transform);
 
-        line.Hang(footprint);
+        line.Hang();
         return line;
     }
 
@@ -159,22 +158,51 @@ public sealed class RoofLine
     }
 
     /// <summary>
-    /// Hangs the strings along each edge of <paramref name="footprint"/> (counter-clockwise), neighbours sharing their end points.
+    /// Trace the roof above the sloping walls. The median discounts narrow ledges and rooftop details.
     /// </summary>
-    void Hang(Vector2[] footprint)
+    void Hang()
+    {
+        var heights = _tops
+            .Where(y => y >= _lowest)
+            .ToArray();
+        if (heights.Length == 0) return;
+
+        Array.Sort(heights);
+        float deck = heights[heights.Length / 2] - Cell / 2;
+        var outline = RoofOutline.Trace(_tops, _grid.Columns, deck);
+        if (outline.Count < 3) return;
+
+        var points = Hooks(outline);
+        Connect(points);
+    }
+
+    /// <summary>
+    /// Space hooks along straight runs, sharing one hook at each change of direction. Outline coordinates are in cells.
+    /// </summary>
+    List<Hook?> Hooks(List<Vector2> outline)
     {
         var points = new List<Hook?>();
-        for (int i = 0; i < footprint.Length; i++)
+        for (int i = 0; i < outline.Count; i++)
         {
-            var a = footprint[i];
-            var b = footprint[(i + 1) % footprint.Length];
-            float length = Vector2.Distance(a, b);
+            var previous = outline[(i + outline.Count - 1) % outline.Count];
+            var a = outline[i];
+            var b = outline[(i + 1) % outline.Count];
             var outward = Outward(a, b);
-            points.Add(Rim(a, Vector2.Normalize(Outward(footprint[(i + footprint.Length - 1) % footprint.Length], a) + outward)));
+            points.Add(Rim(_grid.Min + a * Cell, Vector2.Normalize(Outward(previous, a) + outward)));
+
+            float length = Vector2.Distance(a, b) * Cell;
             int count = Math.Clamp((int)MathF.Round(length / LongestString), 1, MostStrings);
-            for (int j = 1; j < count; j++) points.Add(Rim(Vector2.Lerp(a, b, j / (float)count), outward));
+            for (int j = 1; j < count; j++) points.Add(Rim(_grid.Min + Vector2.Lerp(a, b, j / (float)count) * Cell, outward));
         }
 
+        return points;
+    }
+
+    /// <summary>
+    /// Move shared hooks out for clearance before hanging either neighbouring string.
+    /// </summary>
+    void Connect(List<Hook?> points)
+    {
         // On a round roof a straight string between two points of the rim runs through it: its ends stand out until it clears the roof.
         for (int i = 0; i < points.Count; i++)
         {
@@ -242,7 +270,7 @@ public sealed class RoofLine
     }
 
     /// <summary>
-    /// The outward normal of the footprint's edge from <paramref name="a"/> to <paramref name="b"/>.
+    /// The outward normal of the roof's edge from <paramref name="a"/> to <paramref name="b"/>.
     /// </summary>
     static Vector2 Outward(Vector2 a, Vector2 b) => Vector2.Normalize(new Vector2(b.Y - a.Y, a.X - b.X));
 
@@ -256,32 +284,19 @@ public sealed class RoofLine
     }
 
     /// <summary>
-    /// The roof's rim beside <paramref name="at"/>: from the roof there (or the first inward of it) out along <paramref name="outward"/> while the
-    /// roof goes on without a drop. Null when no roof is near.
+    /// Pick the crest of the parapet just inside the outline, allowing for the straightened edge and the width of the wall cap.
     /// </summary>
     Hook? Rim(Vector2 at, Vector2 outward)
     {
-        float along = 0;
-        float height;
-        while (true)
+        float height = float.NegativeInfinity;
+        for (int i = -2; i <= 8; i++)
         {
-            if (Top(at + outward * along) is { } roof)
-            {
-                height = roof;
-                break;
-            }
-
-            along -= Cell;
-            if (along < -Reach) return null;
+            if (Top(at - outward * (i * Cell)) is { } y) height = MathF.Max(height, y);
         }
 
-        while (along < Reach && Top(at + outward * (along + Cell)) is { } next && next > height - RimDrop)
-        {
-            height = next;
-            along += Cell;
-        }
+        if (!float.IsFinite(height)) return null;
 
-        var rim = at + outward * (along + Clear);
+        var rim = at + outward * Clear;
         return new Hook(new Vector3(rim.X, height + Clear, rim.Y), outward);
     }
 }

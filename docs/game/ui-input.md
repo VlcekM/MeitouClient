@@ -887,8 +887,10 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   Enable snow + overcast or Disable all. Answering saves the choice locally. Settings > Extras remembers each switch
   independently. Snow everywhere and Overcast skies default off. They affect outdoor views across regions without
   changing simulation weather or hazards. Snow follows game time.
-- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera. They hang along the rim of
-  the drawn roof beside the interior's footprint (`RoofLine`), and a ruin has none.
+- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera. Ruins have none.
+  **Observed** in `RoofLine` and `RoofOutline`. Lights trace the largest outer roof contour, including recessed walls.
+  **Verified** by inspecting string endpoints on the base-game Watchtower, Y-House, L-House and Storm House meshes
+  at eight rotations each. The runs close around the parapet without gaps.
 - Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
   The panel opens right of, left of, below or above the inventory, where it covers no other window, else where it covers least.
   The pilot defaults to both garments and the spine-relative
