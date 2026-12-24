@@ -260,6 +260,12 @@ internal sealed unsafe class GiScene : IDisposable
     const int TerrainBuildBudget = 4;
 
     /// <summary>
+    /// Shared per-frame GPU BLAS build cost budget (weighted triangle-equivalents across terrain, objects, foliage, grass, and characters)
+    /// keeping <c>gpu_gi_scene</c> within 4.5 ms.
+    /// </summary>
+    const int FrameBlasCostBudget = 130_000;
+
+    /// <summary>
     /// The most instances that may differ from the top level's last build for it to be refitted over them rather than built again: a walking
     /// character or a turning object changes its own, a new set of instances shifts the list and changes most.
     /// </summary>
@@ -533,9 +539,14 @@ internal sealed unsafe class GiScene : IDisposable
     public int BuiltThisFrame { get; private set; }
 
     /// <summary>
-    /// Terrain tiles built in the current update, used to share the per-frame BLAS build budget with grass.
+    /// Remaining weighted BLAS build cost for the current frame, prior frame's character BLAS cost, and whether any BLAS built this frame.
     /// </summary>
-    int _terrainBuiltThisFrame;
+    int _blasCostRemaining, _lastCharacterBlasCost;
+
+    /// <summary>
+    /// See <see cref="_blasCostRemaining"/>.
+    /// </summary>
+    bool _blasBuiltAny;
 
     /// <summary>
     /// The bytes of the object and foliage structures held.
@@ -863,7 +874,9 @@ internal sealed unsafe class GiScene : IDisposable
         _movingNames.Clear();
         _movingSpheres.Clear();
         BuiltThisFrame = 0;
-        _terrainBuiltThisFrame = 0;
+        _blasBuiltAny = false;
+        _blasCostRemaining = _frame <= 2 ? int.MaxValue / 4
+            : Math.Max(TerrainTiles.TileBuildCost, FrameBlasCostBudget - _lastCharacterBlasCost);
         _seg = null;
         _nextStep = null;
         _markedStep = null;
@@ -876,7 +889,8 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddTerrain(Vector3 eye, HeightSnapshot heights, bool commit)
     {
-        int budget = TerrainBuildBudget;
+        int tileCap = _frame <= 2 ? TerrainBuildBudget : Math.Min(2, Math.Max(1, _blasCostRemaining / TerrainTiles.TileBuildCost));
+        int budget = tileCap;
         foreach (var grid in _terrain)
         {
             if (SkipWorld) break;
@@ -894,7 +908,12 @@ internal sealed unsafe class GiScene : IDisposable
                 _records.Add(tile.Record);
             }
         }
-        _terrainBuiltThisFrame = TerrainBuildBudget - budget;
+        int built = tileCap - budget;
+        if (built > 0)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - built * TerrainTiles.TileBuildCost);
+        }
     }
 
     /// <summary>
@@ -1288,8 +1307,16 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         _grass ??= new TracedGrass(_ctx, _scratch);
-        int grassBudget = _frame <= 2 ? TracedGrass.MaxBuilds : Math.Max(4, TracedGrass.MaxBuilds - BuiltThisFrame * 3 - _terrainBuiltThisFrame * 4);
-        _grass.Update(Open, foliage, eye, _frame, InteriorCuts, GrassReach, grassBudget);
+        int grassCostBudget = _frame <= 2 ? TracedGrass.MaxBuildTriangles : _blasCostRemaining;
+        int grassCountBudget = _frame <= 2 ? TracedGrass.MaxBuilds
+            : Math.Clamp(_blasCostRemaining / 6000 + (!_blasBuiltAny ? 1 : 0), 0, TracedGrass.MaxBuilds);
+        int spent = _grass.Update(Open, foliage, eye, _frame, InteriorCuts, GrassReach, grassCountBudget, grassCostBudget,
+            allowUrgentOne: !_blasBuiltAny);
+        if (spent > 0)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - spent);
+        }
         _grass.Emit(_instances, _records, Origin, MaxInstances, MaxRecords);
     }
 
@@ -1302,12 +1329,17 @@ internal sealed unsafe class GiScene : IDisposable
         if (!HasCharacters || characters is null)
         {
             _people?.Release();
+            _lastCharacterBlasCost = 0;
             return;
         }
 
         _people ??= new TracedCharacters(_ctx, _scratch);
         _people.Stamp(Open(), 0);
         _people.Update(Open, characters, eye, _frame, Range, CasterAngle);
+        double skinMs = _people.GpuMs.Skin;
+        _lastCharacterBlasCost = skinMs > 0
+            ? Math.Clamp((int)(skinMs * 65_000), 0, FrameBlasCostBudget / 2)
+            : Math.Min(_people.Shown * 1_500, 45_000);
         _people.Emit(_instances, _records, Origin, MaxInstances, MaxRecords);
     }
 
@@ -1586,20 +1618,31 @@ internal sealed unsafe class GiScene : IDisposable
         var geometries = new List<TriangleGeometry>();
         var recs = new List<GeometryRecord>();
         var partOf = new List<int>();
+        int triangles = 0;
         for (int p = 0; p < source.Parts.Count; p++)
         {
             var part = source.Parts[p];
             if (part.Count.Length <= sourceLevel) continue;
             int count = part.Count[sourceLevel];
             if (count < 3) continue;
+            int partTris = count / 3;
+            triangles += partTris;
             ulong vertices = _ctx.Device.Address(part.Vertices.Handle),
                 indices = _ctx.Device.Address(part.Indices.Handle) + (ulong)part.Offset[sourceLevel] * 4;
             geometries.Add(new TriangleGeometry(vertices, (uint)part.Stride, (uint)(part.Vertices.Size / (ulong)part.Stride), indices,
-                (uint)(count / 3)));
+                (uint)partTris));
             recs.Add(new GeometryRecord { Vertices = vertices, Indices = indices, Stride = (uint)part.Stride, Kind = GeometryRecord.Object });
             partOf.Add(p);
         }
-        return Build(gpu, sources, geometries, recs, partOf, "gi object", isFoliage: false);
+        int cost = triangles + geometries.Count * 1_500;
+        if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining) return null;
+        var built = Build(gpu, sources, geometries, recs, partOf, "gi object", isFoliage: false);
+        if (built is not null)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - cost);
+        }
+        return built;
     }
 
     /// <summary>
@@ -1612,16 +1655,19 @@ internal sealed unsafe class GiScene : IDisposable
         var geometries = new List<TriangleGeometry>();
         var recs = new List<GeometryRecord>();
         var partOf = new List<int>();
+        int triangles = 0;
         for (int p = 0; p < mesh.Parts.Length; p++)
         {
             var part = mesh.Parts[p];
             if (part.IndexCount < 3) continue;
+            int partTris = part.IndexCount / 3;
+            triangles += partTris;
             ulong vertices = _ctx.Device.Address(part.Vertices.Handle);
             ulong indices = _ctx.Device.Address(part.Indices.Handle) + (ulong)part.FirstIndex * 4;
 
             // Cut-out parts (leaves) are not opaque: the trace tests their alpha at each candidate hit.
             geometries.Add(new TriangleGeometry(vertices, GpuVertex.ObjectSize, (uint)(part.Vertices.Size / GpuVertex.ObjectSize), indices,
-                (uint)(part.IndexCount / 3), part.AlphaThreshold <= 0));
+                (uint)partTris, part.AlphaThreshold <= 0));
             recs.Add(new GeometryRecord
             {
                 Vertices = vertices,
@@ -1632,7 +1678,15 @@ internal sealed unsafe class GiScene : IDisposable
             });
             partOf.Add(p);
         }
-        return Build(mesh.Key, [mesh.Key], geometries, recs, partOf, "gi foliage", isFoliage: true);
+        int cost = triangles + geometries.Count * 1_500;
+        if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining) return null;
+        var built = Build(mesh.Key, [mesh.Key], geometries, recs, partOf, "gi foliage", isFoliage: true);
+        if (built is not null)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - cost);
+        }
+        return built;
     }
 
     #endregion
