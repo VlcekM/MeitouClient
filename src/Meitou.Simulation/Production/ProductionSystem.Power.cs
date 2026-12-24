@@ -56,6 +56,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     NpcOutputTable _npcOutputTable = new([], []);
     /// <summary>
+    /// The ticks a server keeps a town's output (<see cref="NpcOutputNow"/>), which only its generators' wind and wear move.
+    /// </summary>
+    const uint ServerOutputTicks = 16;
+    /// <summary>
     /// Per town, the grid's totals after the last tick (the town panel's power and battery bars, <see cref="TownPower"/>). Not saved.
     /// </summary>
     readonly Dictionary<int, TownPower> _townPower = [];
@@ -411,19 +415,54 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The power step: every machine's indoor, active, wind and rain state, each town's grid sharing its power (<see cref="ShareOneTown"/>), the
-    /// generators' fuel burnt, then each machine's health, research multiplier and efficiency.
+    /// generators' fuel burnt, then each machine's health, research multiplier and efficiency. A server works the machines' states and grids out
+    /// anew once in <see cref="ServerMachineTicks"/> ticks; the grids share their power and burn their fuel on every one.
     /// </summary>
     void PowerTick(World world, float dt)
+    {
+        bool states = world.Settings.Server is null || world.Beat(ServerMachineTicks, TickPhases.ServerPowerStates);
+        if (states) FormGrids(world);
+
+        CountOccupants(world);
+        ShareOneTown(world, dt);
+        BurnGenerators(world, dt);
+        if (states) PowerStatePass(world);
+    }
+
+    /// <summary>
+    /// Forms the grids anew from the machines there are (<see cref="JoinGrids"/>).
+    /// </summary>
+    void FormGrids(World world)
     {
         foreach (var list in _grids.Values) list.Clear();
         int layout = TownLayout(world);
         if (layout != _townLayout) _powerTowns.Clear();   // every entry is stale now, and the removed sites' are gone with them
         _townLayout = layout;
         JoinGrids(world);
+    }
 
-        ShareOneTown(world, dt);
-        BurnGenerators(world, dt);
-        PowerStatePass(world);
+    /// <summary>
+    /// The operators of each machine that counts the characters in it (<see cref="MachineRegistry.Occupied"/>), but a suspended base's.
+    /// </summary>
+    void CountOccupants(World world)
+    {
+        foreach (var m in world.Machines.Occupied)
+        {
+            if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
+
+            if (m.Data.Function == TownBuildings.SkeletonBedFunction)
+            {
+                CountOperators(m, Users(world, m));   // the set Workers counts (FUN_1403075b0)
+                continue;
+            }
+
+            if (world.Fixtures.Find(m.Place) is not { Rack: true } rack) continue;
+
+            // TortureBuilding (FUN_14029af90) stores its busy flag in the "has operators" byte (+0x3a9) while its occupant is in users, so
+            // ProductionBuilding::getOutputBasedRotationSpeedMult turns ROTATION_OUTPUT parts (peeler blades) only while stripping or stretching.
+            m.Active = rack.RackBusy;
+            CountOperators(m, rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0);
+        }
     }
 
     /// <summary>
@@ -445,6 +484,9 @@ public sealed partial class ProductionSystem
             var e = _powerPass[i];
             if (e.Machine.Data.IsBattery && e.Site is not null && (!e.Site.Complete || IsTownWork(e.Machine.Site)))
                 PowerTown(world, e.Site);
+
+            // Its town's output too: the workers would wait for one another at the gate of NpcOutputNow.
+            if (e.PowerMode != 0 && TownSiteOf(e.Machine) is { } index) _ = NpcOutputNow(world, index);
         }
 
         _powerStateWorld = world;
@@ -658,15 +700,6 @@ public sealed partial class ProductionSystem
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         SetCover(world, m, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
-        if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Place) is { Rack: true } rack)
-        {
-            // TortureBuilding (FUN_14029af90) stores its busy flag in the "has operators" byte (+0x3a9) while its occupant is in users, so
-            // ProductionBuilding::getOutputBasedRotationSpeedMult turns ROTATION_OUTPUT parts (peeler blades) only while stripping or stretching.
-            m.Active = rack.RackBusy;
-            m.Operators = rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0;
-        }
-        else if (m.Data.Function == TownBuildings.SkeletonBedFunction) m.Operators = Users(world, m);   // the set Workers counts (FUN_1403075b0)
-
         if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m, resolved), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)
             m.Rain = !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
@@ -1506,14 +1539,15 @@ public sealed partial class ProductionSystem
     float RatedOfSite(World world, Machine m) => Rated(world, m, Site(world, m));
 
     /// <summary>
-    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTable"/>). Reads lock-free once
-    /// populated for the tick.
+    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick, on a server once in <see cref="ServerOutputTicks"/>
+    /// (<see cref="_npcOutputTable"/>). Reads lock-free once populated.
     /// </summary>
     float NpcOutputNow(World world, int index)
     {
         var table = Volatile.Read(ref _npcOutputTable);
         long tick = world.Tick;
-        if ((uint)index < (uint)table.Ticks.Length && Volatile.Read(ref table.Ticks[index]) == tick)
+        ulong lasts = world.Settings.Server is null ? 1u : ServerOutputTicks;
+        if ((uint)index < (uint)table.Ticks.Length && (ulong)(tick - Volatile.Read(ref table.Ticks[index])) < lasts)
             return Volatile.Read(ref table.Values[index]);
 
         lock (_npcOutputsGate)
@@ -1535,7 +1569,7 @@ public sealed partial class ProductionSystem
                 table = new NpcOutputTable(nextTicks, nextValues);
                 Volatile.Write(ref _npcOutputTable, table);
             }
-            else if (table.Ticks[index] == tick)
+            else if ((ulong)(tick - table.Ticks[index]) < lasts)
             {
                 return table.Values[index];
             }

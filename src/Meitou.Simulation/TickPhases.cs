@@ -105,4 +105,9 @@ static class TickPhases
     /// The rest of a server's population check (every 15): the separated squads, the campaigns, the item slots and the ground items' unload.
     /// </summary>
     public const int ServerPopulationRest = 14;
+
+    /// <summary>
+    /// A server's pass over every machine's power state (every 4).
+    /// </summary>
+    public const int ServerPowerStates = 3;
 }

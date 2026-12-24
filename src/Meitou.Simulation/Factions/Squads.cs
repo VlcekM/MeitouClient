@@ -726,7 +726,7 @@ public sealed class SquadRegistry
     /// <summary>
     /// Whether the character in <paramref name="slot"/> is dead (a corpse still in the table).
     /// </summary>
-    static bool IsDead(CharacterTable table, int slot) => table.Cold(slot)?.Medical?.Dead == true;
+    static bool IsDead(CharacterTable table, int slot) => (table.ColumnOf(ColdColumn.Posture)[slot] & (byte)PostureBits.Dead) != 0;
 
     /// <summary>
     /// Whether a character is an animal: its fighter or its look says so.

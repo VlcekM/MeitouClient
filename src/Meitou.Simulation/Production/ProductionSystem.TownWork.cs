@@ -724,13 +724,13 @@ public sealed partial class ProductionSystem
 
         if (m.Data.IsTraining)
         {
-            m.Operators++;
+            CountOperators(m, m.Operators + 1);
             cold.Operating = true;
             TrainingXp(world, cold, m.Data, dt);
             return true;
         }
 
-        m.Operators++;
+        CountOperators(m, m.Operators + 1);
         cold.Operating = WorkStep(world, slot, cold, m, dt, _researchWork);
         if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
         return true;

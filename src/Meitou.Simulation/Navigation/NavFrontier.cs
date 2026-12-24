@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
@@ -85,38 +86,61 @@ public static class NavFrontier
     /// border line whose neighbour is not loaded. False on ground closed inside the loaded zones, which no way leaves: a pocket among rock arches
     /// (the original's tiles have them too) or a roof. <paramref name="known"/> holds the answer for every polygon walked
     /// (by <see cref="NavRef.Key"/>, valid for <paramref name="w"/> only), so a search asking about many polygons walks each piece of ground once;
-    /// the walk stops at the first open edge.
+    /// the walk goes towards the nearest zone that is not loaded first and stops at the first open edge.
     /// </summary>
     internal static bool LeadsOut(NavWorld w, NavRef start, Dictionary<long, bool> known)
     {
         if (known.TryGetValue(start.Key, out bool answer)) return answer;
 
-        var walked = new List<NavRef> { start };
+        var ahead = new PriorityQueue<NavRef, float>();
+        ahead.Enqueue(start, 0);
         var seen = new HashSet<long> { start.Key };
+        var goal = NearestOpenZone(w, w.Mesh(start.Zone));
         bool leads = false;
-        for (int i = 0; i < walked.Count && !leads; i++)
+        while (!leads && ahead.TryDequeue(out var at, out _))
         {
-            var at = walked[i];
             var mesh = w.Mesh(at.Zone);
             leads = (known.TryGetValue(at.Key, out bool was) && was) || OpensOut(w, mesh, at.Polygon);
             var edges = mesh.EdgesOf(at.Polygon);
-            while (edges.Next(out _, out int q)) Walk(walked, seen, mesh, new NavRef(at.Zone, q));
+            while (edges.Next(out _, out int q)) Walk(ahead, seen, goal, mesh, new NavRef(at.Zone, q));
 
             foreach (var link in w.LinksOf(at))
-                Walk(walked, seen, w.Mesh(link.To.Zone), link.To);
+                Walk(ahead, seen, goal, w.Mesh(link.To.Zone), link.To);
         }
 
-        foreach (var at in walked) known[at.Key] = leads;
+        foreach (long at in seen) known[at] = leads;
         return leads;
     }
 
     /// <summary>
-    /// Queues <paramref name="to"/> for <see cref="LeadsOut"/> when it is kept, walkable (no <see cref="NavArea.Null"/> ground: paths never cross
-    /// it) and not yet seen.
+    /// The centre of a zone that is not loaded, of those nearest to the zone of <paramref name="from"/> (in whole zones).
     /// </summary>
-    static void Walk(List<NavRef> walked, HashSet<long> seen, ZoneNavMesh mesh, NavRef to)
+    static Vector2 NearestOpenZone(NavWorld w, ZoneNavMesh from)
     {
-        if (mesh.Kept[to.Polygon] && NavArea.IsWalkable(mesh.Areas[to.Polygon]) && seen.Add(to.Key)) walked.Add(to);
+        for (int ring = 1; ; ring++)
+        {
+            for (int dz = -ring; dz <= ring; dz++)
+            {
+                int step = Math.Abs(dz) == ring ? 1 : 2 * ring;
+                for (int dx = -ring; dx <= ring; dx += step)
+                {
+                    var zone = new ZoneCoordinate(from.ZoneX + dx, from.ZoneZ + dz);
+                    if (!w.Contains(zone)) return (from.BoundsMin + from.BoundsMax) / 2 + new Vector2(dx, dz) * (from.BoundsMax - from.BoundsMin);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Queues <paramref name="to"/> for <see cref="LeadsOut"/>, the nearest to <paramref name="goal"/> first, when it is kept, walkable (no
+    /// <see cref="NavArea.Null"/> ground: paths never cross it) and not yet seen.
+    /// </summary>
+    static void Walk(PriorityQueue<NavRef, float> ahead, HashSet<long> seen, Vector2 goal, ZoneNavMesh mesh, NavRef to)
+    {
+        if (!mesh.Kept[to.Polygon] || !NavArea.IsWalkable(mesh.Areas[to.Polygon]) || !seen.Add(to.Key)) return;
+
+        var centre = mesh.Centre(to.Polygon);
+        ahead.Enqueue(to, Vector2.DistanceSquared(new Vector2(centre.X, centre.Z), goal));
     }
 
     /// <summary>

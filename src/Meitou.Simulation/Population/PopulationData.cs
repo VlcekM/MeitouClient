@@ -1032,6 +1032,11 @@ public sealed class PopulationData
     readonly ConcurrentDictionary<string, int> _housedFaction = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Whether a BUILDING record is a house a faction may hold as a plot, by record id (<see cref="Construction.PropertyScope"/>).
+    /// </summary>
+    internal ConcurrentDictionary<string, bool> PlotHouses { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The turret buildings of each site, cached by <see cref="Turrets"/> (locked: the AI asks from worker threads).
     /// </summary>
     Dictionary<int, IReadOnlyList<TownBuilding>> _turrets = [];

@@ -584,7 +584,7 @@ public sealed partial class ProductionSystem
 
         HoldForTraining(cold, m.Data.Stat);
         cold.UseSkill((Meitou.Data.Gameplay.Bodies.StatsEnumerated)m.Data.Stat, world.Tick);
-        m.Operators++;
+        CountOperators(m, m.Operators + 1);
         cold.Operating = true;
         TrainingXp(world, cold, m.Data, dt);
     }
@@ -956,7 +956,7 @@ public sealed partial class ProductionSystem
         }
 
         n.Velocity = default;
-        m.Operators++;
+        CountOperators(m, m.Operators + 1);
         cold.Operating = true;
     }
 

@@ -812,6 +812,11 @@ public sealed class MachineRegistry
     readonly List<Machine> _generators = [];
 
     /// <summary>
+    /// Cages and skeleton beds, whose operators are the characters in them, in registry order.
+    /// </summary>
+    readonly List<Machine> _occupied = [];
+
+    /// <summary>
     /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
     /// </summary>
     readonly List<Machine> _craftStations = [];
@@ -829,6 +834,18 @@ public sealed class MachineRegistry
     /// The views of this publish before they are compared with <see cref="_published"/>, reused (<see cref="MakeViews"/>).
     /// </summary>
     MachineSnapshot?[] _views = [];
+    /// <summary>
+    /// The publishes a server takes to look at every idle machine again (<see cref="LooksAgain"/>).
+    /// </summary>
+    const int ServerViewTurns = 4;
+    /// <summary>
+    /// The turns the machines' views are looked at in: 1, all at every publish, but on a server.
+    /// </summary>
+    int _viewTurns = 1;
+    /// <summary>
+    /// The turn of this publish, below <see cref="_viewTurns"/>.
+    /// </summary>
+    int _viewTurn;
 
     /// <summary>
     /// The machines one worker job makes the views of (<see cref="MakeViews"/>).
@@ -898,6 +915,11 @@ public sealed class MachineRegistry
     /// Power generators, in registry order.
     /// </summary>
     internal IReadOnlyList<Machine> Generators => _generators;
+
+    /// <summary>
+    /// Cages and skeleton beds, whose operators are the characters in them, in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> Occupied => _occupied;
 
     /// <summary>
     /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
@@ -1080,6 +1102,7 @@ public sealed class MachineRegistry
         _researchBenches.Clear();
         _steppable.Clear();
         _generators.Clear();
+        _occupied.Clear();
         _craftStations.Clear();
     }
 
@@ -1096,6 +1119,7 @@ public sealed class MachineRegistry
         if (m.Data.IsResearch) _researchBenches.Add(m);
         if (m.Farm is not null || m.Data.IsProducer || (m.Data.IsFurnace && m.Storage is not null)) _steppable.Add(m);
         if (m.Data.IsGenerator) _generators.Add(m);
+        if (m.Data.Function is Meitou.Data.World.TownBuildings.CageFunction or Meitou.Data.World.TownBuildings.SkeletonBedFunction) _occupied.Add(m);
         if (m.Craft is not null) _craftStations.Add(m);
     }
 
@@ -1132,10 +1156,13 @@ public sealed class MachineRegistry
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed
     /// (<see cref="MachineViewCache"/>), and the list and <see cref="Version"/> only when a view or the set of machines changed. Only the machines
     /// of <paramref name="shown"/> (sites) get their storage's items, stolen marked for their owner by <paramref name="holders"/> (null: no marks).
+    /// A server looks at an idle machine only at one publish in <see cref="ServerViewTurns"/>.
     /// </summary>
     internal IReadOnlyList<MachineSnapshot> Published(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
         MachineSnapshot[]? fresh = null;
+        _viewTurns = world.Settings.Server is null ? 1 : ServerViewTurns;
+        _viewTurn = (_viewTurn + 1) % _viewTurns;
         MakeViews(world, items, shown, holders);
 
         for (int i = 0; i < _all.Count; i++)
@@ -1156,6 +1183,12 @@ public sealed class MachineRegistry
         var freshZones = new int[_all.Count];
         for (int i = 0; i < _all.Count; i++)
         {
+            if (i < prevCount && i % _viewTurns != _viewTurn && ReferenceEquals(fresh[i], _published[i]))
+            {
+                freshZones[i] = _publishedZones[i];
+                continue;
+            }
+
             int z = Replication.ZoneKeys.KeyAt(_all[i].Position.X, _all[i].Position.Z);
             freshZones[i] = z;
             if (i >= prevCount)
@@ -1196,9 +1229,21 @@ public sealed class MachineRegistry
         world.ParallelFor((count + ViewBlock - 1) / ViewBlock, parallelFrom: 2, job =>
         {
             int end = Math.Min((job + 1) * ViewBlock, count);
-            for (int i = job * ViewBlock; i < end; i++) _views[i] = _all[i].View.ViewOf(world, _all[i], items, shown: false);
+            for (int i = job * ViewBlock; i < end; i++)
+            {
+                var m = _all[i];
+                _views[i] = LooksAgain(m, i) ? m.View.ViewOf(world, m, items, shown: false) : m.View.Last;
+            }
         });
     }
+
+    /// <summary>
+    /// Whether this publish looks at whether machine <paramref name="m"/>, number <paramref name="index"/>, changed: on its turn, while somebody works
+    /// it, and before its first view. The others keep their last view meanwhile (a machine whose window is open has a view of its own,
+    /// <see cref="World.ShownMachines"/>).
+    /// </summary>
+    bool LooksAgain(Machine m, int index) =>
+        index % _viewTurns == _viewTurn || m.Operators > 0 || m.LastOperators > 0 || m.View.Last is null;
 
     /// <summary>
     /// A new view list for every machine, its first <paramref name="kept"/> views the published ones.

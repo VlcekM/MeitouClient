@@ -155,6 +155,10 @@ The captive search consumes the commitment-end signal once, even when the next d
 If overload returns before three consecutive seconds within budget, the next attempt needs three seconds below 80% of the reduced cost
 at the last attempt. A stable return or a new world resets the threshold.
 
+**Work spread over ticks** (engine choice, server only). Each machine steps every fourth tick with the time of four, a quarter of them a tick
+(`ProductionSystem.ServerMachineTicks`), and the grids, their towns' output and the power states are worked out every four and sixteen ticks. Who sits
+at a machine or in a cage is still counted every tick. An idle machine's published view is compared every fourth publish (`MachineRegistry.ServerViewTurns`).
+
 **Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
 First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
 The admin counts use the same dormant marks and periods as the tick schedule.
@@ -622,7 +626,8 @@ Worker partitions (engine choice): up to `Threads x PartitionsPerThread` (8), ea
 Ranges of equal width were uneven (a busy town's characters sit in neighbouring slots, a far region's skip their turn): **Observed** on a server with 28 to 32
 players, 20 equal ranges, the slowest range took 1.5 of the 2.0 ms the parallel phases ran. The effects are sorted before the commit, so the cut changes no result. The caller runs partitions
 alongside `threads - 1` above-normal helpers that spin briefly between phases (50 us; up to 1 ms from the first think to the last act, `WorkerPool.BeginBurst`,
-so a phase does not start by waking the helpers the one before left idle), then park, each on its own signal: a job wakes only the helpers it has numbers for, and
+so a phase does not start by waking the helpers the one before left idle; on a server with five threads or more one helper spins
+up to 1 ms between jobs all tick and wakes the others, `WorkerPool.Warm`), then park, each on its own signal: a job wakes only the helpers it has numbers for, and
 they wake side by side, not one after another through a shared lock. One thread means caller execution. Navmesh and foliage
 build loops run on their own normal-priority threads (`NavBuildScheduler`, below the above-normal helpers) besides the calling thread, not the normal-priority thread pool.
 Async path and population results enter at tick boundaries and a navmesh zone goes live when its build ends, also in the middle of a tick; arrival

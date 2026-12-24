@@ -4878,9 +4878,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.Ai is not { } board || squad.Autonomous) return;   // an autonomous squad's members keep player-faction minds (PlayerSideMinds)
 
         var table = world.Characters;
+        var minds = table.ColumnOf(ColdColumn.Mind);
         for (int k = 0; k < squad.Members.Count; k++)
         {
-            if (!table.TryResolveNext(squad.Members[k], out int s) || !table.Next[s].Alive || table.Cold(s) is not { Ai: null }) continue;
+            if (!table.TryResolveNext(squad.Members[k], out int s) || minds[s] != 0 || !table.Next[s].Alive || table.Cold(s) is null) continue;
 
             GiveMind(world, squad, board, k, s);
         }
@@ -5618,10 +5619,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var stamp = (table.SquadVersion, world.Players.Version, squad.Faction, squad.Members.Count);
         if (squad.IsPlayersStamp == stamp) return squad.IsPlayersCache;
 
+        var players = table.ColumnOf(ColdColumn.Player);
         bool found = false;
         foreach (var m in squad.Members)
         {
-            if (table.TryResolveNext(m, out int s) && table.Cold(s)!.IsPlayer)
+            if (table.TryResolveNext(m, out int s) && players[s] != 0)
             {
                 found = true;
                 break;

@@ -179,15 +179,13 @@ public static class SquadManagement
     internal static int SquadsInUse(World world, PlayerFaction faction) => LedSquads(world, faction).Count(static s => s.InUse);
 
     /// <summary>
-    /// <see cref="LedSquads(World, PlayerFaction)"/> of every human faction, by faction index, from one pass over the squads (<see cref="SortOut"/>).
+    /// <see cref="LedSquads(World, PlayerFaction)"/> of the factions of <paramref name="seats"/>, by faction index, from one pass over the squads
+    /// (<see cref="SortOut"/>).
     /// </summary>
-    static Dictionary<int, List<Squad>> LedSquadsByFaction(World world)
+    static Dictionary<int, List<Squad>> LedSquadsOf(World world, List<(PlayerSeat Seat, bool Controlled)> seats)
     {
         var lists = new Dictionary<int, List<Squad>>();
-        foreach (var faction in world.Players.Factions)
-        {
-            if (faction.Exists) lists.TryAdd(faction.Index, []);
-        }
+        foreach (var (seat, _) in seats) lists.TryAdd(seat.Faction.Index, []);
 
         SortOut(world, lists);
         foreach (var list in lists.Values) DropIndependent(list);
@@ -359,16 +357,17 @@ public static class SquadManagement
     /// </summary>
     internal static void KeepActive(World world)
     {
-        // The factions' led squads are sorted out once, by the first seat that needs them, for every seat after it: picking a seat's active squad
-        // changes no squad.
-        Dictionary<int, List<Squad>>? led = null;
+        List<(PlayerSeat Seat, bool Controlled)>? needy = null;
         foreach (var seat in world.Players.Seats)
         {
-            if (!NeedsActive(world, seat, out bool controlled)) continue;
-
-            led ??= LedSquadsByFaction(world);
-            PickActive(world, seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
+            if (NeedsActive(world, seat, out bool controlled)) (needy ??= []).Add((seat, controlled));
         }
+
+        if (needy is null) return;
+
+        // The led squads of those seats' factions are sorted out once: picking a seat's active squad changes no squad.
+        var led = LedSquadsOf(world, needy);
+        foreach (var (seat, controlled) in needy) PickActive(world, seat, led[seat.Faction.Index], controlled);
     }
 
     /// <summary>
@@ -832,19 +831,25 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// The indexes of the human factions whose own squads (<see cref="Mine"/>) hold a member to bury (<see cref="ToBury"/>), from one pass over the
-    /// squads; null for none, as on most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction,
-    /// and one faction's burial makes nobody in another's squads one to bury (it only moves its own dead into its squad of the dead).
+    /// The indexes of the human factions whose own squads (<see cref="Mine"/>) hold a member to bury (<see cref="ToBury"/>); null for none, as on
+    /// most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction, and one faction's burial
+    /// makes nobody in another's squads one to bury (it only moves its own dead into its squad of the dead).
     /// </summary>
     static HashSet<int>? FactionsWithDead(World world)
     {
         HashSet<int>? marked = null;
         var table = world.Characters;
-        foreach (var squad in world.Squads.All)
+        foreach (var faction in world.Players.Factions)
         {
-            if (!OwnKind(squad) || marked?.Contains(squad.Faction) == true || world.Players.Of(squad.Faction) is null) continue;
+            if (!faction.Exists) continue;
 
-            if (HoldsDead(table, squad)) (marked ??= []).Add(squad.Faction);
+            foreach (var squad in world.Squads.OfFaction(faction.Index))
+            {
+                if (!OwnKind(squad) || !HoldsDead(table, squad)) continue;
+
+                (marked ??= []).Add(faction.Index);
+                break;
+            }
         }
 
         return marked;

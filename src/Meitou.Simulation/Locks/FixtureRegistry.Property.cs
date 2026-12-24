@@ -91,6 +91,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     volatile Dictionary<int, OwnedKeys>? _ownedProperties;
     /// <summary>
+    /// The last <see cref="_ownedProperties"/> made: a faction whose properties are the same keeps its lists, so what was built from them stays.
+    /// </summary>
+    Dictionary<int, OwnedKeys> _ownedBefore = [];
+    /// <summary>
     /// Held while <see cref="_ownedProperties"/> is made, so workers asking at once make it once.
     /// </summary>
     readonly Lock _ownedPropertiesLock = new();
@@ -461,10 +465,22 @@ public sealed partial class FixtureRegistry
         {
             if (_ownedProperties is { } made) return made;
 
-            return _ownedProperties = _properties
+            _ownedBefore = _properties
                 .GroupBy(p => p.Value.Owner, p => p.Key)
-                .ToDictionary(g => g.Key, g => new OwnedKeys([.. g], g.ToHashSet(StringComparer.Ordinal)));
+                .ToDictionary(g => g.Key, g => KeptOrNew(g.Key, [.. g]));
+
+            return _ownedProperties = _ownedBefore;
         }
+    }
+
+    /// <summary>
+    /// The lists of <paramref name="faction"/>, which owns <paramref name="keys"/>: the ones it had while the keys are the same.
+    /// </summary>
+    OwnedKeys KeptOrNew(int faction, string[] keys)
+    {
+        if (_ownedBefore.TryGetValue(faction, out var before) && before.Keys.AsSpan().SequenceEqual(keys)) return before;
+
+        return new OwnedKeys(keys, keys.ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>
