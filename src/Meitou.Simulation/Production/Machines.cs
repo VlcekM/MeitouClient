@@ -783,6 +783,10 @@ public sealed class MachineRegistry
     /// </summary>
     readonly List<Machine> _stores = [];
     /// <summary>
+    /// The machines of <see cref="Inventories"/>. Made again at each change of the set.
+    /// </summary>
+    readonly List<Machine> _inventories = [];
+    /// <summary>
     /// The machines of <see cref="Counters"/>.
     /// </summary>
     readonly List<Machine> _counters = [];
@@ -898,6 +902,10 @@ public sealed class MachineRegistry
     /// The machines that are storages (<see cref="Machine.IsStore"/>), in the order they were made.
     /// </summary>
     internal IReadOnlyList<Machine> Stores => _stores;
+    /// <summary>
+    /// The machines with an inventory of their own (<see cref="Machine.Storage"/>), storages or not, in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Inventories => _inventories;
     /// <summary>
     /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made.
     /// </summary>
@@ -1136,6 +1144,7 @@ public sealed class MachineRegistry
     {
         _seats.Clear();
         _stores.Clear();
+        _inventories.Clear();
         _counters.Clear();
         _putTargets.Clear();
         _suppliers.Clear();
@@ -1153,6 +1162,7 @@ public sealed class MachineRegistry
     {
         if (m.Data.IsSeat) _seats.Add(m);
         if (m.IsStore) _stores.Add(m);
+        if (m.Storage is not null) _inventories.Add(m);
         if (m.Data.Function == Meitou.Data.World.TownBuildings.ShopFunction) _counters.Add(m);
         if (m.IsPutTarget) _putTargets.Add(m);
         if (m.IsSupplier) _suppliers.Add(m);
