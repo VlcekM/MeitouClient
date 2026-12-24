@@ -77,12 +77,14 @@ public static class SaveNavSeed
 
         foreach (var town in reg.Towns)
         {
+            if (reg.IsTownHibernated(town.Number)) continue;
             towns.Add(new FoliageTown(new Vector2(town.Position.X, town.Position.Z), outpostRange, Owned: true));
             if (town.SaveTemplate is not null && town.SaveInstance is { Length: > 0 } instance) townInstances.Add(instance);
         }
 
         foreach (var site in reg.All)
         {
+            if (site.Hibernated) continue;
             var build = BuildDataOf(data.Db, site.Record, buildCache);
             if (build is null || build.PathMode == 0 || !site.Complete && build.BuildThreshold != 0) continue;
 

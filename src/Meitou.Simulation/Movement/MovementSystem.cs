@@ -662,12 +662,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         foreach (var id in who)
         {
             if (!table.TryResolveNext(id, out int found)) continue;
+            if (world.Christmas.Aboard(id))
+            {
+                if (world.Christmas.Rider == id) world.Sleigh.Direct(id, order.Seat, TargetOf(order, id), order.Queued);
+                continue;
+            }
+
             if (WaitsInCage(world, found, TargetOf(order, id), order.Queued) is not null) continue;
 
             slots.Add(found);
             own.Add(order.Points is { } given && given.TryGetValue(id, out var mine) ? mine : null);
             facings.Add(FacingOf(order, id));
         }
+
+        if (slots.Count == 0) return;
 
         var points = MovePoints(world, slots, order.Target, own);
         if (!order.Queued) PrepareFloors(world, points);

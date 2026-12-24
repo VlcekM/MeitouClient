@@ -696,6 +696,7 @@ sealed class FrontendScreens(PlayerInterface player)
                 }
 
                 break;
+            case "ExtrasButton":
             case "OptionsButton": player.RaiseScreenAction(e); break;
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
@@ -716,7 +717,10 @@ sealed class FrontendScreens(PlayerInterface player)
             case "ExitGameButton":
                 player.Confirm("EXIT", player.HostsServer
                         ? "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
-                        : player.Viewer.Exists
+                        : player.Viewer.CharactersStayOnLeave
+                        ? "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. "
+                            + "Return to the main menu or quit anyway?"
+                        : player.Viewer.Exists && player.Viewer.SeatId == 0
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",
@@ -1015,7 +1019,7 @@ sealed class FrontendScreens(PlayerInterface player)
             return;
         }
 
-        Enable(b, "ExitButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
+        Enable(b, "ExitButton", "ExtrasButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
         if (player.MeitouMainMenu)
         {
             // Import game is merged into the reworked Meitou Load Game dialog.

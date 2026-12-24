@@ -116,7 +116,7 @@ sealed class OutpostSeats(PopulationData data)
         foreach (var other in world.Buildings.All)
         {
             bool together = other.Parent == site.Parent && (site.Parent is not null || other.Town == site.Town);
-            if (!other.Complete || other.Destroyed || !together) continue;
+            if (!other.Complete || other.Destroyed || other.Hibernated || !together) continue;
             if (data.Db.Find(other.Record) is not { } record) continue;
 
             if (TownBuildings.FunctionOf(data.Db, record, _functions)?.GetInt("function")

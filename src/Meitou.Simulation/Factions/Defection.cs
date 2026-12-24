@@ -154,7 +154,7 @@ public static class Defection
 
         int old = squad.Faction;
 
-        squad.SetFaction(faction);
+        world.Squads.SetFaction(squad, faction);
         platoon?.SetFaction(faction);
         squad.Shop?.SetTerms(squad.Shop.Terms with { Faction = faction });
         foreach (var member in squad.Members) Turn(world, data, member, old, faction);

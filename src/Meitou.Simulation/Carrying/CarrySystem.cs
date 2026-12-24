@@ -1255,14 +1255,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// Last <see cref="CharacterTable.Spawns"/> seen when <see cref="RestoreSavedLinks"/> found no open saved carry links.
+    /// The <see cref="CharacterTable.Spawns"/> and <see cref="OfflineProtection.Changes"/> at the last <see cref="RestoreSavedLinks"/>: a link opens
+    /// and its partner arrives only with a spawn or with a player who comes back.
     /// </summary>
-    long _savedLinksCheckedSpawns = -1;
+    (long Spawns, long Offline) _savedLinksChecked = (-1, -1);
 
     /// <summary>
-    /// Whether any saved carry links remain unresolved since the last spawn.
+    /// The characters whose saved carry link waited for its partner at the last <see cref="RestoreSavedLinks"/>, with their slots.
     /// </summary>
-    bool _savedLinksOpen = true;
+    readonly List<(int Slot, CharacterCold Cold)> _waitingLinks = [];
 
     /// <summary>
     /// The carries a save held (see <see cref="RestoreLinks"/>), linked from either side with the roles the side's <c>carrying</c> bool names (the
@@ -1274,21 +1275,21 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void RestoreSavedLinks(World world)
     {
         var table = world.Characters;
-        if (!_savedLinksOpen && _savedLinksCheckedSpawns == table.Spawns) return;
+        var arrivals = (table.Spawns, world.Offline.Changes);
+        if (_savedLinksChecked == arrivals)
+        {
+            DropCarriedLinks(table);
+            return;
+        }
 
         var next = table.Next;
         Dictionary<(int C, int I), int>? bySave = null;
-        bool anyOpen = false;
+        _waitingLinks.Clear();
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!next[i].Alive || table.Cold(i) is not { Save: { CarryPartner.IsNull: false } link } cold) continue;
 
-            // A body already carried again (its carrier's side linked it) is done.
-            if (!link.CarryIsCarrier && !cold.CarriedBy.IsNone)
-            {
-                link.CarryPartner = Meitou.Data.Save.Hand.Null;
-                continue;
-            }
+            if (DropIfCarried(cold)) continue;
 
             if (bySave is null)
             {
@@ -1300,7 +1301,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var hand = link.CarryPartner;
             if (!bySave.TryGetValue((hand.C, hand.I), out int b) || b == i)
             {
-                anyOpen = true;
+                _waitingLinks.Add((i, cold));
                 continue;
             }
 
@@ -1318,8 +1319,29 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             Relink(world, carrier, body);
         }
 
-        _savedLinksOpen = anyOpen;
-        _savedLinksCheckedSpawns = table.Spawns;
+        _savedLinksChecked = arrivals;
+    }
+
+    /// <summary>
+    /// The look between arrivals, when no waiting partner can have arrived: only the bodies carried meanwhile lose their link.
+    /// </summary>
+    void DropCarriedLinks(CharacterTable table)
+    {
+        foreach (var (slot, cold) in _waitingLinks)
+        {
+            if (table.Next[slot].Alive && table.Cold(slot) == cold && cold.Save is { CarryPartner.IsNull: false }) DropIfCarried(cold);
+        }
+    }
+
+    /// <summary>
+    /// Drops the saved link of a body already carried again (its carrier's side linked it): it is done. Whether it was.
+    /// </summary>
+    static bool DropIfCarried(CharacterCold cold)
+    {
+        if (cold.Save is not { CarryIsCarrier: false } link || cold.CarriedBy.IsNone) return false;
+
+        link.CarryPartner = Meitou.Data.Save.Hand.Null;
+        return true;
     }
 
     /// <summary>

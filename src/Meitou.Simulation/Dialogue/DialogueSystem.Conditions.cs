@@ -555,8 +555,7 @@ public sealed partial class DialogueSystem
         if (TownAt(at) is >= 0 and var town) return Locks.LockSystem.TownLockedUp(world, _data.Sites[town]);
         if (PlayerTownAt(world, at) is not { } outpost) return false;
 
-        var buildings = world.Buildings.All.Where(s => s.Town == outpost.Number).Select(s => s.Id);
-        return Locks.LockSystem.GatesLockedUp(world, buildings);
+        return Locks.LockSystem.PlayerTownLockedUp(world, outpost.Number);
     }
 
     /// <summary>

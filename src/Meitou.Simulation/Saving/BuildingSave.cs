@@ -45,6 +45,16 @@ public static class BuildingSave
     /// </summary>
     public const string ShopSignKey = "meitou shop sign";
 
+    /// <summary>
+    /// A hibernated building (<see cref="BuildSite.Hibernated"/>), written only when hibernated so normal saves add no keys.
+    /// </summary>
+    public const string HibernatedKey = "meitou hibernated";
+
+    /// <summary>
+    /// Exact saved Y coordinate of a hibernated building (<see cref="BuildSite.Hibernated"/>), written only when hibernated.
+    /// </summary>
+    public const string HibernatedYKey = "meitou hibernated y";
+
     #region Shared
 
     /// <summary>
@@ -255,7 +265,10 @@ public static class BuildingSave
         float target = data.Target;
         bool complete = state.Bools.GetValueOrDefault("is complete", true);   // absent means complete
         bool townBuilt = state.Bools.GetValueOrDefault(TownBuiltKey);
-        float y = state.Floats.TryGetValue("world Y pos", out float absolute) ? absolute : position.Y;
+        bool hibernated = state.Bools.GetValueOrDefault(HibernatedKey);
+        float y = hibernated && state.Floats.TryGetValue(HibernatedYKey, out float hibY)
+            ? hibY
+            : state.Floats.TryGetValue("world Y pos", out float absolute) ? absolute : position.Y;
         return new BuildSite
         {
             Id = id,
@@ -269,6 +282,7 @@ public static class BuildingSave
             Outside = links.Parent is not null
                 && (state.Ints.TryGetValue("flags", out int flags) ? (flags & 1) != 0 : state.Bools.GetValueOrDefault("is outside")),
             MountedOn = links.MountedOn,
+            Hibernated = hibernated,
             Town = townBuilt ? 0 : links.Town,
             ForeignTown = townBuilt ? Hand.NoTown : links.ForeignTown,
             InNoTown = townBuilt || links.InNoTown,
@@ -1004,6 +1018,16 @@ public static class BuildingSave
         else state.Ints.Remove("meitou trade access");
         if (site.ShopSign is { } sign) state.Strings[ShopSignKey] = sign;
         else state.Strings.Remove(ShopSignKey);
+        if (site.Hibernated)
+        {
+            state.Bools[HibernatedKey] = true;
+            state.Floats[HibernatedYKey] = site.Position.Y;
+        }
+        else
+        {
+            state.Bools.Remove(HibernatedKey);
+            state.Floats.Remove(HibernatedYKey);
+        }
         if (site.TownBuilt)
         {
             state.Bools[TownBuiltKey] = true;

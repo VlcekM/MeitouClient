@@ -49,6 +49,19 @@ sealed class OwnedTownViews
     }
 
     /// <summary>
+    /// Makes the totals <see cref="Of"/> asks <paramref name="unframed"/> for this tick, so that a call of it on a worker only reads them:
+    /// <paramref name="unframed"/> writes caches every faction shares (the save's layout objects, the rotors, the town-less buildings' grids).
+    /// </summary>
+    public void Prepare(World world, PopulationData data, IReadOnlySet<string> owned, Dictionary<int, TownPower> framed,
+        Func<int, TownPower> unframed)
+    {
+        foreach (var site in SitesOf(data, owned))
+        {
+            if (!framed.ContainsKey(-(site.Index + 1))) _ = UnframedPower(world, site.Index, unframed);
+        }
+    }
+
+    /// <summary>
     /// The sites with a radius holding a building of <paramref name="owned"/>, found again when the data or the set changed.
     /// </summary>
     List<TownSite> SitesOf(PopulationData data, IReadOnlySet<string> owned)

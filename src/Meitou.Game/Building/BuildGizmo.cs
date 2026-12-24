@@ -17,7 +17,7 @@ internal enum GizmoAxis
     None,
 
     /// <summary>
-    /// World +X axis (red).
+    /// Grid +X axis (red).
     /// </summary>
     X,
 
@@ -27,7 +27,7 @@ internal enum GizmoAxis
     Y,
 
     /// <summary>
-    /// World +Z axis (blue).
+    /// Grid +Z axis (blue).
     /// </summary>
     Z,
 
@@ -105,9 +105,14 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public bool PrecisionToggled { get; set; }
 
     /// <summary>
-    /// Whether the user toggled Grid Snap and the world building grid overlay on via the Actions plate option.
+    /// Grid Snap choice on the Actions plate.
     /// </summary>
-    public bool GridSnapToggled { get; set; }
+    public GridMode Grid { get; set; }
+
+    /// <summary>
+    /// Starting frame, independent of the floor currently under the moving preview.
+    /// </summary>
+    BuildGrid _dragGrid = BuildGrid.World;
 
     /// <summary>
     /// Index of the selected queued ghost in <see cref="BuildMode.BuildQueue"/>, or -1 when none is selected.
@@ -274,7 +279,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <summary>
     /// Whether world grid snapping and the building grid overlay are enabled.
     /// </summary>
-    public bool IsGridSnap => GridSnapToggled;
+    public bool IsGridSnap => Grid != GridMode.Off;
 
     /// <summary>
     /// Active grid cell size in world units (10 units = 1 m) matched to camera distance from <paramref name="anchor"/> and
@@ -282,7 +287,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// </summary>
     public float GridStepFor(Vector3 anchor, bool precision)
     {
-        float dist = Vector3.Distance(player.Eye, anchor);
+        float dist = Vector3.Distance(player.Eye, Dragging ? _dragOriginPos : anchor);
         float baseStep = dist < 75f ? 1f : dist < 220f ? 5f : DefaultGridUnits;
         return precision ? baseStep * 0.1f : baseStep;
     }
@@ -300,14 +305,20 @@ internal sealed class BuildGizmo(PlayerInterface player)
     };
 
     /// <summary>
-    /// Snaps <paramref name="value"/> to the grid increment <paramref name="step"/>.
+    /// Reference for a cursor ghost on the picked floor.
     /// </summary>
-    public static float SnapAxis(float value, float step) => MathF.Round(value / step) * step;
+    public BuildGrid GridFor(GhostFloor? on) => Grid == GridMode.Local && on is not null ? on.Grid : BuildGrid.World;
 
     /// <summary>
-    /// Snaps <paramref name="position"/> horizontally (X and Z) onto the grid increment <paramref name="step"/>, preserving Y.
+    /// Resolve the saved parent for both queued and placed targets before the drag begins.
     /// </summary>
-    public static Vector3 SnapHorizontal(Vector3 position, float step) => new(SnapAxis(position.X, step), position.Y, SnapAxis(position.Z, step));
+    public BuildGrid TargetGrid(BuildMode build, string? parent, Vector3 position, int floor)
+    {
+        if (Dragging) return _dragGrid;
+        if (Grid != GridMode.Local || parent is null || parent == SelectedSiteId) return BuildGrid.World;
+
+        return GridFor(build.Services?.Placement.ParentFloor(parent, position, floor));
+    }
 
     /// <summary>
     /// Snaps an angle in radians to multiples of <paramref name="stepDegrees"/> degrees.
@@ -546,6 +557,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         if (SelectedSiteId is { } siteId) _siteMoveOrigins.TryAdd(siteId, info.Position);
 
+        _dragGrid = TargetGrid(build, info.Parent, info.Position, info.Floor);
         ActiveAxis = axis;
         _dragOriginPos = info.Position;
         _dragOriginRot = info.Rotation;
@@ -700,7 +712,6 @@ internal sealed class BuildGizmo(PlayerInterface player)
             var deltaVec = (planeHit - _dragStartPlaneHit) with { Y = 0f };
             if (precision) deltaVec *= PrecisionScale;
             next = new Vector3(_dragOriginPos.X + deltaVec.X, _dragOriginPos.Y, _dragOriginPos.Z + deltaVec.Z);
-            if (gridSnap) next = SnapHorizontal(next, GridStepFor(_dragOriginPos, precision));
         }
         else
         {
@@ -710,18 +721,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
             if (precision) delta *= PrecisionScale;
 
             next = _dragOriginPos + axisDir * delta;
-            if (gridSnap)
-            {
-                float step = GridStepFor(_dragOriginPos, precision);
-                next = ActiveAxis switch
-                {
-                    GizmoAxis.X => next with { X = SnapAxis(next.X, step) },
-                    GizmoAxis.Y => next with { Y = SnapAxis(next.Y, step) },
-                    GizmoAxis.Z => next with { Z = SnapAxis(next.Z, step) },
-                    _ => next,
-                };
-            }
         }
+
+        if (gridSnap) next = _dragGrid.Snap(next, GridStepFor(_dragOriginPos, precision), ActiveAxis);
 
         MoveLimitReached = false;
         if (player.BuildMovesLimited && !player.LevelEditorPanel.LevelBuild
@@ -1152,7 +1154,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <see cref="IsMovableFurniture"/> and <see cref="Editor.LevelTransformWindow"/>.
     /// </summary>
     internal static bool CanRelocateSite(BuildingSnapshot site, int viewerFaction) =>
-        site.LevelPlacement is null && !site.Destroyed && !site.Stowed && site.Carrier is null && site.Owner == viewerFaction;
+        site.LevelPlacement is null && !site.Destroyed && !site.Hibernated && !site.Stowed && site.Carrier is null && site.Owner == viewerFaction;
 
     /// <summary>
     /// Whether <paramref name="site"/> can be selected and moved with the gizmo: in normal build mode, only already-placed player furniture; in
@@ -1202,11 +1204,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <summary>
     /// Unit direction vector for <paramref name="axis"/>.
     /// </summary>
-    public static Vector3 AxisVector(GizmoAxis axis) => axis switch
+    Vector3 AxisVector(GizmoAxis axis) => axis switch
     {
-        GizmoAxis.X => Vector3.UnitX,
+        GizmoAxis.X => _dragGrid.X,
         GizmoAxis.Y => Vector3.UnitY,
-        GizmoAxis.Z => Vector3.UnitZ,
+        GizmoAxis.Z => _dragGrid.Z,
         _ => Vector3.Zero,
     };
 

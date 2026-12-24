@@ -48,14 +48,12 @@ static class ItemCensus
     }
 
     /// <summary>
-    /// What the members, living and dead, of the platoons stored out of the world carry.
+    /// What the members, living and dead, of the squads stored out of the world carry: each platoon's, and those an unloaded wild site keeps.
     /// </summary>
     static void InStoredSquads(World world, Action<ItemInstance, object> item)
     {
-        foreach (var p in world.Platoons.All)
+        foreach (var stored in Population.PopulationSystem.EveryStored(world))
         {
-            if (p.Stored is not { } stored) continue;
-
             foreach (var m in stored.Members) In(m.Cold.Inventory, m.Cold, item);
             foreach (var m in stored.Dead) In(m.Cold.Inventory, m.Cold, item);
         }

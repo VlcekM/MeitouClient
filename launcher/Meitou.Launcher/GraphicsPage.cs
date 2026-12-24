@@ -27,6 +27,11 @@ public sealed partial class MainWindow
     const double GutterWidth = 22;
 
     /// <summary>
+    /// The width of a row's control column, and of a drop-down in it, in pixels.
+    /// </summary>
+    const double ControlWidth = 290, DropDownWidth = 200;
+
+    /// <summary>
     /// The game's settings file as last loaded (<see cref="ShowGraphics"/> loads it again).
     /// </summary>
     GameSettings _game = GameSettings.Load();
@@ -67,6 +72,11 @@ public sealed partial class MainWindow
     readonly List<Action> _rowMarks = [], _rowShows = [];
 
     /// <summary>
+    /// The shown tab's features: each opens (true) or shuts one.
+    /// </summary>
+    readonly List<Action<bool>> _folds = [];
+
+    /// <summary>
     /// A feature header's key to the settings folded under it: its row is marked, and resets, for them too.
     /// </summary>
     readonly Dictionary<string, List<SettingDescription>> _featureMembers = [];
@@ -103,6 +113,7 @@ public sealed partial class MainWindow
         GraphicsPanel.Children.Clear();
         GraphicsFooter.Child = null;
         GraphicsFooter.IsVisible = false;
+        GraphicsCollapse.IsVisible = GraphicsExpand.IsVisible = false;
         ShowSettingsFile();
         var (schema, missing) = PlaySchema();
         if (schema is null)
@@ -185,46 +196,52 @@ public sealed partial class MainWindow
         var rows = new StackPanel { IsEnabled = locked is null };
         _presets = schema.Presets is { Names.Count: > 0, Key.Length: > 0 } p ? p : null;
         _presetBox = null;
-        _looks = schema.Looks is { Presets.Count: > 0, FaithfulKey.Length: > 0, PresetKey.Length: > 0 } l ? l : null;
-        _settingByKey = schema.Sections.SelectMany(x => x.Settings).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First());
-        if (_looks is not null || _presets is not null)
-        {
-            var topStack = new StackPanel();
-            if (_looks is not null) topStack.Children.Add(LookRow(_looks));
-            if (_presets is not null) topStack.Children.Add(PresetRow(_presets));
-            if (topStack.Children[^1] is Border lastTop) lastTop.Classes.Add("last");
-            rows.Children.Add(new Border { Classes = { "warm-well" }, Padding = new(14, 4), Margin = new(0, 0, 0, 10), Child = topStack });
-        }
+        ReadSettings(schema);
+        if (_looks is not null || _presets is not null) rows.Children.Add(LookBar());
         AddSectionTabs(rows, schema);
         return rows;
     }
 
     /// <summary>
-    /// One tab per section (the game's pages); the chosen one stays while the page is shown again.
+    /// One tab per section (the game's pages), underlined as the game's Graphics tabs; the chosen one stays while the page is shown again.
     /// </summary>
     void AddSectionTabs(StackPanel rows, SettingsSchema schema)
     {
         var sections = schema.Sections.Where(section => section.Settings.Any(Shown)).ToList();
-        if (sections.Count > 0)
+        if (sections.Count == 0) return;
+
+        var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var content = new StackPanel { Spacing = 4 };
+        var section = sections.FirstOrDefault(x => x.Name == _graphicsTab) ?? sections[0];
+        foreach (var each in sections)
         {
-            var tabs = new WrapPanel { ItemSpacing = 3, LineSpacing = 3 };
-            var content = new StackPanel();
-            var section = sections.FirstOrDefault(x => x.Name == _graphicsTab) ?? sections[0];
-            foreach (var each in sections)
+            var tab = new ToggleButton { Classes = { "underline-tab" }, Content = ShortName(each.Name), IsChecked = each == section };
+            tab.Click += (_, _) =>
             {
-                var tab = new ToggleButton { Classes = { "tab" }, Content = each.Name, IsChecked = each == section };
-                tab.Click += (_, _) =>
-                {
-                    _graphicsTab = each.Name;
-                    foreach (var other in tabs.Children.OfType<ToggleButton>()) other.IsChecked = other == tab;
-                    FillSection(content, each);
-                };
-                tabs.Children.Add(tab);
-            }
-            rows.Children.Add(new Border { Classes = { "tab-track" }, Margin = new(0, 2, 0, 10), Child = tabs });
-            rows.Children.Add(new Border { Classes = { "warm-well" }, Padding = new(10, 4, 14, 6), Child = content });
-            FillSection(content, section);
+                _graphicsTab = each.Name;
+                foreach (var other in tabs.Children.OfType<ToggleButton>()) other.IsChecked = other == tab;
+                FillSection(content, each);
+            };
+            tabs.Children.Add(tab);
         }
+
+        rows.Children.Add(new Border { Classes = { "tab-rule" }, Margin = new(0, 6, 0, 6), Child = tabs });
+        rows.Children.Add(content);
+        FillSection(content, section);
+    }
+
+    /// <summary>
+    /// A section's name on its tab, as the game shortens it: "Water &amp; reflections" is "Water".
+    /// </summary>
+    static string ShortName(string name) => name.Split(" & ")[0];
+
+    /// <summary>
+    /// The settings and the looks <paramref name="schema"/> describes, which the presets and the looks write through.
+    /// </summary>
+    void ReadSettings(SettingsSchema schema)
+    {
+        _settingByKey = schema.Sections.SelectMany(x => x.Settings).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First());
+        _looks = schema.Looks is { Presets.Count: > 0, FaithfulKey.Length: > 0, PresetKey.Length: > 0 } l ? l : null;
     }
 
     /// <summary>
@@ -288,6 +305,7 @@ public sealed partial class MainWindow
         _rowMarks.Clear();
         _rowShows.Clear();
         _featureMembers.Clear();
+        _folds.Clear();
         var groups = section.Groups ?? [];
         foreach (var g in groups.Where(g => g.Header is not null))
         {
@@ -301,10 +319,40 @@ public sealed partial class MainWindow
             // A feature shows where its first setting is: its header, then its members folded under it. Every row of every tab keeps the arrow's
             // gutter, so the names line up from tab to tab.
             if (groups.FirstOrDefault(g => g.Header == s.Key || g.Members.Contains(s.Key)) is not { } group)
-                content.Children.Add(new DockPanel { Children = { Gutter(null), SettingRow(s) } });
+                content.Children.Add(Card(new DockPanel { Children = { Gutter(null), SettingRow(s) } }, feature: false));
             else if (done.Add(group)) content.Children.Add(GroupRows(group, section));
         }
+        GraphicsCollapse.IsVisible = GraphicsExpand.IsVisible = _folds.Count > 0;
         LauncherText.TranslateTree(content, _originalUiText);
+    }
+
+    /// <summary>
+    /// Collapse all, clicked.
+    /// </summary>
+    void OnCollapseGraphics(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => FoldAll(false);
+
+    /// <summary>
+    /// Expand all, clicked.
+    /// </summary>
+    void OnExpandGraphics(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => FoldAll(true);
+
+    /// <summary>
+    /// Opens or shuts every feature of the shown tab (Collapse all, Expand all).
+    /// </summary>
+    void FoldAll(bool open)
+    {
+        foreach (var fold in _folds) fold(open);
+    }
+
+    /// <summary>
+    /// A row's card, warmer for a <paramref name="feature"/> that folds settings; shown only while its row is.
+    /// </summary>
+    static Border Card(DockPanel row, bool feature)
+    {
+        var card = new Border { Classes = { "setting-card" }, Child = row };
+        card.Classes.Set("feature", feature);
+        if (row.Children[^1] is Border setting) card[!IsVisibleProperty] = setting[!IsVisibleProperty];
+        return card;
     }
 
     /// <summary>
@@ -359,33 +407,30 @@ public sealed partial class MainWindow
     /// A feature, as the game's menu shows it: one row (its switch, or its title) with a fold arrow, and its settings in a band under it while open,
     /// named without the feature's name they repeat ("Light shafts strength" is "Strength"). The arrow or the name opens it.
     /// </summary>
-    StackPanel GroupRows(SettingsGroup group, SettingsSection section)
+    Border GroupRows(SettingsGroup group, SettingsSection section)
     {
         var header = section.Settings.FirstOrDefault(x => x.Key == group.Header && Shown(x));
         string name = header?.Name ?? group.Title;
         var members = group.Members.Select(key => section.Settings.FirstOrDefault(x => x.Key == key)).OfType<SettingDescription>().Where(Shown)
             .Select(m => m with { Name = WithinGroup(m.Name, name) }).ToList();
-        var headerRow = header is not null ? SettingRow(header) : Frame(group.Title, group.Description, members, new Panel(), 150);
-        var panel = new StackPanel();
-        if (members.Count == 0)
-        {
-            panel.Children.Add(new DockPanel { Children = { Gutter(null), headerRow } });
-            return panel;
-        }
+        var headerRow = header is not null ? SettingRow(header) : Frame(group.Title, group.Description, members, new Panel());
+        if (members.Count == 0) return Card(new DockPanel { Children = { Gutter(null), headerRow } }, feature: false);
+
         bool open = _openGroups.Contains(group.Title);
         var chevron = Chevron(open);
-        var under = new Border { Classes = { "features" }, IsVisible = open, Margin = new(GutterWidth, 0, 0, 0) };
+        var under = new Border { Classes = { "features" }, IsVisible = open };
         var rows = new StackPanel();
         rows.Children.AddRange(members.Select(SettingRow));
         under.Child = rows;
-        void Fold()
+        void Fold(bool nowOpen)
         {
-            bool nowOpen = !under.IsVisible;
             under.IsVisible = nowOpen;
             chevron.RenderTransform = new Avalonia.Media.RotateTransform(nowOpen ? 90 : 0);
             if (nowOpen) _openGroups.Add(group.Title);
             else _openGroups.Remove(group.Title);
         }
+
+        _folds.Add(Fold);
         var gutter = Gutter(chevron);
 
         // The row's name and description (left of its control) open it too.
@@ -403,14 +448,13 @@ public sealed partial class MainWindow
             {
                 if (e.GetCurrentPoint(target).Properties.IsLeftButtonPressed)
                 {
-                    Fold();
+                    Fold(!under.IsVisible);
                     e.Handled = true;
                 }
             };
         }
-        panel.Children.Add(new DockPanel { Children = { gutter, headerRow } });
-        panel.Children.Add(under);
-        return panel;
+        DockPanel.SetDock(under, Dock.Bottom);
+        return Card(new DockPanel { Children = { under, gutter, headerRow } }, feature: true);
     }
 
     /// <summary>
@@ -477,54 +521,82 @@ public sealed partial class MainWindow
     readonly record struct LookRowState(SettingsLooks Looks, List<LookChoice> All, LookChoice Active, int Changes, string Folder);
 
     /// <summary>
-    /// The look, as the game's settings menu shows it (docs/native-ui.md "Settings"): Faithful | Meitou, the look (either side's, built in or a
-    /// preset), its changes from the look (Revert; Save for the player's own), Save as, Share (a code on the clipboard), Paste, Delete. The presets
-    /// are the game's files (<see cref="LookPresetFile"/>); choosing a look writes its values, which the game reads as that look with no change.
+    /// The look's buttons are shown (Presets), kept while the page is shown again.
     /// </summary>
-    Border LookRow(SettingsLooks l)
+    bool _managingLooks;
+
+    /// <summary>
+    /// The bar over the tabs, as the game's (docs/native-ui.md "Settings"): the look with Presets on the left, the quality preset on the right;
+    /// under them the look's changes and buttons while Presets is on or the look has changes, and the last detection's line.
+    /// </summary>
+    Border LookBar()
+    {
+        var main = new DockPanel();
+        var panel = new StackPanel { Children = { main } };
+        if (_presets is not null)
+        {
+            var quality = QualityPicker(_presets);
+            DockPanel.SetDock(quality, Dock.Right);
+            main.Children.Add(quality);
+        }
+
+        if (_looks is not null) AddLook(main, panel, _looks);
+        else main.Children.Add(new Panel());
+        if (_detected is { } line) panel.Children.Add(new TextBlock { Classes = { "desc" }, Text = line, Margin = new(0, 5, 0, 0) });
+
+        return new Border { Classes = { "warm-well" }, Padding = new(12, 7), Child = panel };
+    }
+
+    /// <summary>
+    /// The look: every look in one list, Presets, and the row under them. The presets are the game's files (<see cref="LookPresetFile"/>);
+    /// choosing a look writes its values, which the game reads as that look with no change.
+    /// </summary>
+    void AddLook(DockPanel main, StackPanel panel, SettingsLooks l)
     {
         var all = AllLooks(l);
         var active = ActiveLook(l);
         int changes = l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Changed(s));
         string folder = Path.Combine(LauncherConfig.DataDirectory, l.Folder);
 
-        var controls = new WrapPanel { Margin = new(0, 6, 0, 0), ItemSpacing = 6, LineSpacing = 6 };
-        AddLookSides(controls, l, all, active);
-        controls.Children.Add(LookPicker(l, all, active));
-        controls.Children.Add(LookStatus(changes, active));
-        AddLookActions(controls, new LookRowState(l, all, active, changes, folder));
-        var panel = new StackPanel
+        var manage = new ToggleButton { Content = Tr("Presets"), IsChecked = _managingLooks };
+        manage.Click += (_, _) =>
         {
-            Children =
-            {
-                new TextBlock { Classes = { "name" }, Text = Tr(l.Name) },
-                new TextBlock { Classes = { "desc" }, Text = Tr(l.Description) },
-                controls,
-            },
+            _managingLooks = !_managingLooks;
+            ShowGraphics();
         };
+        var label = BarLabel(l.Name);
+        ToolTip.SetTip(label, Tr(l.Description));
+        main.Children.Add(PickerRow(label, LookPicker(l, all, active), manage));
+
+        if (_managingLooks || changes > 0)
+        {
+            var controls = new WrapPanel { Margin = new(0, 7, 0, 0), ItemSpacing = 6, LineSpacing = 6 };
+            controls.Children.Add(LookStatus(changes, active));
+            AddLookActions(controls, new LookRowState(l, all, active, changes, folder));
+            panel.Children.Add(controls);
+        }
+
         if (_namingLook is { } naming) AddLookNaming(panel, l, naming, folder);
-        return new Border { Classes = { "row" }, Child = panel };
     }
 
     /// <summary>
-    /// Faithful | Meitou, the active side lit: Faithful is the game as it ships, Meitou goes back to the saved Meitou preset.
+    /// A label, its list and a button side by side; the list narrows where the window has no room for its whole width.
     /// </summary>
-    void AddLookSides(WrapPanel controls, SettingsLooks l, List<LookChoice> all, LookChoice active)
+    static Grid PickerRow(TextBlock label, ComboBox box, Control button)
     {
-        var track = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
-        foreach (var (text, side) in new[] { ("Faithful", true), ("Meitou", false) })
-        {
-            var button = new ToggleButton
-            {
-                Classes = { "half" }, Content = Tr(text), IsChecked = active.Faithful == side, MinWidth = 88,
-                CornerRadius = side ? new(4, 0, 0, 4) : new(0, 4, 4, 0),
-            };
-            if (side) button.Classes.Add("faithful");
-            button.Click += (_, _) => ApplyLook(l, side ? BuiltInLook(all, true) : SavedLook(l, all, false));
-            track.Children.Add(button);
-        }
-        controls.Children.Add(new Border { Classes = { "tab-track" }, VerticalAlignment = VerticalAlignment.Center, Child = track });
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+        row.ColumnDefinitions[1].MaxWidth = box.MaxWidth;
+        Grid.SetColumn(box, 1);
+        Grid.SetColumn(button, 2);
+        row.Children.AddRange([label, box, button]);
+        return row;
     }
+
+    /// <summary>
+    /// A label of the bar.
+    /// </summary>
+    static TextBlock BarLabel(string text) =>
+        new() { Classes = { "name" }, Text = Tr(text), VerticalAlignment = VerticalAlignment.Center, Background = Avalonia.Media.Brushes.Transparent };
 
     /// <summary>
     /// Every look: Faithful and Meitou built in, an older game's examples, the player's own and the enabled mods' (a Faithful preset marked so);
@@ -533,7 +605,7 @@ public sealed partial class MainWindow
     ComboBox LookPicker(SettingsLooks l, List<LookChoice> all, LookChoice active)
     {
         var names = all.Select(PickerName).ToList();
-        var box = new ComboBox { MinWidth = 220, ItemsSource = names, SelectedIndex = all.IndexOf(active) };
+        var box = new ComboBox { MaxWidth = 180, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = names, SelectedIndex = all.IndexOf(active) };
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedIndex >= 0 && all[box.SelectedIndex] != active)
@@ -738,6 +810,9 @@ public sealed partial class MainWindow
         if (!IsPlainFaithful(look)) LookChoices.ApplyMods(_game, before, look);
         foreach (var (key, value) in LookValues(l, look)) _game.SetGraphics(key, value);
         if (look.Faithful) CapChoices(l, look.Look.Values);
+
+        // The tier stays: its values start from the look's side, as the game sets them again (LookPresets.SwitchLook).
+        if (_presets is { } p && CurrentPreset(p) is var tier) WritePreset(p, tier, tier);
         SaveGame();
         Dispatcher.UIThread.Post(ShowGraphics);
     }
@@ -800,7 +875,8 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// The look values a preset saved now holds: those that differ from Meitou's and, on Faithful, from the game's with the technique choices
-    /// above Faithful's caps (which the launcher writes over the switches they stand for), as the game saves them.
+    /// above Faithful's caps (which the launcher writes over the switches they stand for), as the game saves them; not the switches the quality
+    /// preset holds off.
     /// </summary>
     Dictionary<string, float> CurrentValues(SettingsLooks l, bool faithful)
     {
@@ -808,6 +884,7 @@ public sealed partial class MainWindow
         foreach (var key in l.Keys)
         {
             if (!_settingByKey.TryGetValue(key, out var s) || !l.Meitou.TryGetValue(key, out float meitou)) continue;
+            if (HeldByPreset(s)) continue;
 
             float value = CurrentValue(s);
             bool toggle = s.Kind == SettingKind.Toggle;
@@ -909,38 +986,84 @@ public sealed partial class MainWindow
     bool _detecting;
 
     /// <summary>
-    /// The quality preset: the one the game saved its settings at, or one chosen here, which the game applies when it next starts.
+    /// The preset the settings are at: the one the game saved or one chosen here, Custom with graphics saved but no preset, else the default.
     /// </summary>
-    Border PresetRow(SettingsPresets p)
+    string CurrentPreset(SettingsPresets p) =>
+        _game.GetString(p.Key) is { } saved && p.Names.Contains(saved) ? saved : _game.HasGraphics ? p.Custom : p.Default;
+
+    /// <summary>
+    /// The quality preset's list and Detect; choosing one writes its values, so the rows under it show them at once.
+    /// </summary>
+    StackPanel QualityPicker(SettingsPresets p)
     {
-        string current = _game.GetString(p.Key) is { } saved && p.Names.Contains(saved) ? saved : _game.HasGraphics ? p.Custom : p.Default;
         var names = p.Names.Select(name => Tr(name)).ToList();
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = names, SelectedIndex = p.Names.IndexOf(current) };
+        var box = new ComboBox { Width = 130, ItemsSource = names, SelectedIndex = p.Names.IndexOf(CurrentPreset(p)) };
         box.SelectionChanged += (_, _) =>
         {
             if (box.Tag is not null || box.SelectedIndex < 0) return;
-            _game.Set(p.Key, p.Names[box.SelectedIndex]);
+            ChoosePreset(p, p.Names[box.SelectedIndex]);
             SaveGame();
+            Dispatcher.UIThread.Post(ShowGraphics);
         };
         _presetBox = box;
+
         var detect = new Button
         {
-            Content = _detecting ? "Detecting" : "Detect", Margin = new(6, 0, 0, 0), IsEnabled = !_detecting, IsVisible = p.Detect is { Length: > 0 },
+            Content = _detecting ? "Detecting" : "Detect", IsEnabled = !_detecting, IsVisible = p.Detect is { Length: > 0 },
         };
         ToolTip.SetTip(detect, "Choose the preset for this computer's graphics card, memory and processor.");
         detect.Click += async (_, _) => await DetectPresetAsync();
-        var dock = new DockPanel();
-        DockPanel.SetDock(detect, Dock.Right);
-        dock.Children.Add(detect);
-        dock.Children.Add(box);
 
-        // The Detect line under the description: a text the walk cannot look up whole once it is appended, so the description is translated first.
-        string description = _detected is { } line ? Tr(p.Description) + "\n" + line : p.Description;
-        return Row(p.Name, description, dock, 330);
+        var label = BarLabel("Quality");
+        ToolTip.SetTip(label, Tr(p.Description));
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(12, 0, 0, 0), Children = { label, box, detect } };
     }
 
     /// <summary>
-    /// Runs the game's hardware probe (<see cref="SettingsPresets.Detect"/>) and saves the preset it picks; false when it could not (no version that
+    /// Makes <paramref name="name"/> the preset and writes its values.
+    /// </summary>
+    void ChoosePreset(SettingsPresets p, string name)
+    {
+        string before = CurrentPreset(p);
+        _game.Set(p.Key, name);
+        WritePreset(p, name, before);
+    }
+
+    /// <summary>
+    /// Writes the values preset <paramref name="name"/> has under the look on, over preset <paramref name="before"/>'s; nothing for Custom or an
+    /// older release's schema, whose game applies the preset at its next start.
+    /// </summary>
+    void WritePreset(SettingsPresets p, string name, string before)
+    {
+        if (p.Values.FirstOrDefault(v => v.Name == name) is not { } preset) return;
+
+        bool faithful = _looks is { } l && IsFaithful(l);
+        foreach (var (key, value) in faithful ? preset.Faithful : preset.Meitou) _game.SetGraphics(key, value);
+        foreach (var follow in preset.When.Where(w => w.When.Holds(ValueOf))) _game.SetGraphics(follow.Key, follow.Value);
+        if (!faithful) ReturnSwitches(p, preset, before);
+    }
+
+    /// <summary>
+    /// The switches only another preset sets (Low holds effects off) back on: a look's as the look has it, any other when
+    /// <paramref name="before"/> is the preset that turned it off.
+    /// </summary>
+    void ReturnSwitches(SettingsPresets p, SettingsPreset preset, string before)
+    {
+        foreach (var other in p.Values)
+        {
+            foreach (var key in other.Meitou.Keys.Where(key => !preset.Meitou.ContainsKey(key)))
+            {
+                if (!_settingByKey.TryGetValue(key, out var s) || s.Kind != SettingKind.Toggle) continue;
+
+                if (_looks?.Keys.Contains(key) == true) _game.SetGraphics(key, LookValue(key));
+                else if (other.Name == before) _game.SetGraphics(key, s.Shown);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the game's hardware probe (<see cref="SettingsPresets.Detect"/>) and saves the preset it picks, with DLSS frame generation on where the
+    /// card runs it (<see cref="TurnOnFrameGeneration"/>); false when it could not (no version that
     /// detects, the settings locked or the game running, a failed probe), with the reason in <see cref="_detected"/>.
     /// </summary>
     async Task<bool> DetectPresetAsync()
@@ -965,13 +1088,15 @@ public sealed partial class MainWindow
         try
         {
             await RunProbeAsync(exe, flag, file);
-            var (preset, summary) = await GameProbe.ReadPresetAsync(file);
+            var (preset, summary, frameGeneration) = await GameProbe.ReadPresetAsync(file);
             if (preset is null || !p.Names.Contains(preset))
                 throw new InvalidDataException("the game reported no preset");
             // Read again: the file may have changed while the probe ran.
             _game = GameSettings.Load();
             _schemaVersion = schema.SettingsVersion;
-            _game.Set(p.Key, preset);
+            ReadSettings(schema);
+            ChoosePreset(p, preset);
+            if (frameGeneration) TurnOnFrameGeneration();
             SaveGame();
             _detected = Tr("Detected: {1}", summary);
             Status(_detected);
@@ -997,6 +1122,18 @@ public sealed partial class MainWindow
             if (GraphicsPage.IsVisible) ShowGraphics();
         }
         return done;
+    }
+
+    /// <summary>
+    /// Turns DLSS frame generation on, unless frame generation was ever saved: on or off, that choice is kept.
+    /// </summary>
+    void TurnOnFrameGeneration()
+    {
+        const string key = "frameGeneration";
+        if (_game.GetBool(key) is not null) return;
+
+        _game.Set(key, true);
+        _game.Set("frameGenerationVendor", 1f);   // DLSS (the game's FrameGenerationVendor)
     }
 
     /// <summary>
@@ -1055,10 +1192,25 @@ public sealed partial class MainWindow
         ?? (s.Graphics ? s.Shown : s.Default ?? s.Shown);
 
     /// <summary>
-    /// Whether a look setting differs from the look's value; a quality or display setting is never marked (the Quality row reads Custom).
+    /// Whether a look setting differs from the look's value; a quality or display setting is never marked (the Quality list reads Custom), nor one
+    /// the quality preset holds off (<see cref="HeldByPreset"/>).
     /// </summary>
     bool Changed(SettingDescription s) => s.Graphics && _looks?.Keys.Contains(s.Key) == true && LookValue(s.Key) is { } look
-        && MathF.Abs(CurrentValue(s) - look) > (s.Kind == SettingKind.Toggle ? 0.5f : MathF.Max(s.Step, 1e-4f) / 2);
+        && Differs(s, look) && !HeldByPreset(s);
+
+    /// <summary>
+    /// Whether the setting's value is another than <paramref name="value"/>, by more than its control can show.
+    /// </summary>
+    bool Differs(SettingDescription s, float value) =>
+        MathF.Abs(CurrentValue(s) - value) > (s.Kind == SettingKind.Toggle ? 0.5f : MathF.Max(s.Step, 1e-4f) / 2);
+
+    /// <summary>
+    /// Whether the quality preset set the look's switch where it is (Low holds the costly ones off), as the game leaves it out of the look's changes.
+    /// </summary>
+    bool HeldByPreset(SettingDescription s) =>
+        _presets is { } p && _looks is { } l && !IsFaithful(l)
+        && p.Values.FirstOrDefault(v => v.Name == CurrentPreset(p)) is { } preset
+        && preset.Meitou.TryGetValue(s.Key, out float held) && !Differs(s, held);
 
     /// <summary>
     /// Puts a look setting back to the look's value.
@@ -1081,7 +1233,7 @@ public sealed partial class MainWindow
     /// A row, the same for every control: its name, and while one of <paramref name="settings"/> (a look setting) differs from the look
     /// (<see cref="Changed"/>) the name in brass with a Reset link beside it that puts them all back, as in the game's menu.
     /// </summary>
-    Border Frame(string text, string description, IReadOnlyList<SettingDescription> settings, Control control, int width, string? impact = null)
+    Border Frame(string text, string description, IReadOnlyList<SettingDescription> settings, Control control, string? impact = null)
     {
         var name = new TextBlock { Classes = { "name" }, Text = text };
         var reset = new TextBlock
@@ -1105,7 +1257,7 @@ public sealed partial class MainWindow
             RefreshMarks();
             e.Handled = true;
         };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"*,Auto,{width}") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"*,Auto,{ControlWidth}") };
         grid.Children.Add(new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
@@ -1129,14 +1281,14 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A setting's performance impact, as the game shows it (High in brass), in its own column centred on the row; null when not ranked.
+    /// A setting's performance impact, as the game shows it (High in brass), in its own column at the row's top; null when not ranked.
     /// </summary>
     static TextBlock? ImpactText(string? impact)
     {
         if (impact is not { Length: > 0 }) return null;
         var text = new TextBlock
         {
-            Classes = { "desc" }, Text = Tr(impact), Margin = new(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center,
+            Classes = { "desc" }, Text = Tr(impact), Margin = new(12, 1, 12, 0), VerticalAlignment = VerticalAlignment.Top,
         };
         if (impact.StartsWith("High", StringComparison.Ordinal)
                 && Avalonia.Application.Current?.FindResource("BrassLight") is Avalonia.Media.IBrush brass)
@@ -1148,10 +1300,10 @@ public sealed partial class MainWindow
     /// A setting's row (<see cref="Frame"/>); a feature's header stands for the settings under it too. <paramref name="show"/> puts the control back
     /// after a Reset.
     /// </summary>
-    Border SettingFrame(SettingDescription s, Control control, int width, Action show)
+    Border SettingFrame(SettingDescription s, Control control, Action show)
     {
         _rowShows.Add(show);
-        return Frame(s.Name, s.Description, [s, .. _featureMembers.GetValueOrDefault(s.Key) ?? []], control, width, s.Impact);
+        return Frame(s.Name, s.Description, [s, .. _featureMembers.GetValueOrDefault(s.Key) ?? []], control, s.Impact);
     }
 
     /// <summary>
@@ -1159,7 +1311,7 @@ public sealed partial class MainWindow
     /// </summary>
     Border DropDownRow(SettingDescription s, IReadOnlyList<string> options, float first, Action<float> write)
     {
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = options.Select(text => Tr(text)).ToList() };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, ItemsSource = options.Select(text => Tr(text)).ToList() };
         bool loading = false;
         void Show()
         {
@@ -1168,7 +1320,7 @@ public sealed partial class MainWindow
             loading = false;
         }
         Show();
-        var row = SettingFrame(s, box, 260, Show);
+        var row = SettingFrame(s, box, Show);
         box.SelectionChanged += (_, _) =>
         {
             if (loading || box.SelectedIndex < 0) return;
@@ -1192,8 +1344,8 @@ public sealed partial class MainWindow
         string left = !effect ? off : offSide ? "Faithful (off)" : "Faithful", right = !effect ? on : offSide ? "Meitou (on)" : "Meitou";
         var halves = new[]
         {
-            new ToggleButton { Content = Tr(left), CornerRadius = new(4, 0, 0, 4), Classes = { "half", "faithful" } },
-            new ToggleButton { Content = Tr(right), CornerRadius = new(0, 4, 4, 0), Classes = { "half" } },
+            new ToggleButton { Content = Tr(left), Classes = { "half" } },
+            new ToggleButton { Content = Tr(right), Classes = { "half" } },
         };
         foreach (var half in halves) half.MinWidth = effect && offSide ? 120 : 90;
         if (effect)
@@ -1226,9 +1378,10 @@ public sealed partial class MainWindow
         }
         var pair = new StackPanel
         {
-            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { halves[0], halves[1] },
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4,
+            Children = { halves[0], halves[1] },
         };
-        return SettingFrame(s, pair, 260, Show);
+        return SettingFrame(s, pair, Show);
     }
 
     /// <summary>
@@ -1258,7 +1411,7 @@ public sealed partial class MainWindow
     {
         var modes = s.Modes!;
         List<string> Names() => [.. modes.Select(m => Tr(m.NameFor(ValueOf))), Tr("Custom")];
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Names() };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, ItemsSource = Names() };
         var custom = SliderRow(s with { Name = "Custom value", Description = "", Impact = null });
         custom.Margin = new(GutterWidth, 0, 0, 0);
         bool loading = false, customChosen = false;
@@ -1273,7 +1426,7 @@ public sealed partial class MainWindow
         }
         Show();
         _rowMarks.Add(Show);   // the names again after any change (render scale's 100 % follows the anti-aliasing)
-        var row = SettingFrame(s, box, 260, Show);
+        var row = SettingFrame(s, box, Show);
         box.SelectionChanged += (_, _) =>
         {
             if (loading || box.SelectedIndex < 0) return;
@@ -1308,7 +1461,7 @@ public sealed partial class MainWindow
         {
             Minimum = scale.Log ? MathF.Log(s.Min) : s.Min, Maximum = scale.Log ? MathF.Log(s.Max) : s.Max, Margin = new(0, 0, 10, 0),
         };
-        var text = new TextBox { Width = 120, VerticalAlignment = VerticalAlignment.Center, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
+        var text = new TextBox { Width = 86, VerticalAlignment = VerticalAlignment.Center, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
         bool loading = false;
         void Show()
         {
@@ -1323,7 +1476,7 @@ public sealed partial class MainWindow
         DockPanel.SetDock(text, Dock.Right);
         dock.Children.Add(text);
         dock.Children.Add(slider);
-        var row = SettingFrame(s, dock, 380, Show);
+        var row = SettingFrame(s, dock, Show);
         void Write(float v)
         {
             if (s.Graphics) _game.SetGraphics(s.Key, v);

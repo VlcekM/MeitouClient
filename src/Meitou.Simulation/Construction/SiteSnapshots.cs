@@ -18,7 +18,7 @@ internal sealed class SiteSnapshots
         float Target, bool Complete, bool Paused, bool Dismantling, string? WallParent, bool Public, bool Outside, int Town, string? TownName,
         string? TownRecord, BuildingPlacement? LevelPlacement, bool Destroyed, string Name, string? CustomName, bool TownBuilt, bool PublicUse,
         Data.Gameplay.AccessTier EntryAccess, Data.Gameplay.AccessTier UseAccess, Data.Gameplay.AccessTier TradeAccess,
-        Carriers.CarrierId? Carrier, Vector3 CarriedAt, Quaternion CarriedTurn, bool Stowed);
+        Carriers.CarrierId? Carrier, Vector3 CarriedAt, Quaternion CarriedTurn, bool Stowed, bool Hibernated);
 
     /// <summary>
     /// The list last handed out.
@@ -38,42 +38,68 @@ internal sealed class SiteSnapshots
     /// <summary>
     /// The snapshots of the sites this look, in their order, before they become a list (never handed out).
     /// </summary>
-    BuildingSnapshot[] _scratch = [];
+    BuildingSnapshot?[] _scratch = [];
+
+    /// <summary>
+    /// The sites one worker job compares (<see cref="FindKept"/>).
+    /// </summary>
+    const int Block = 256;
 
     /// <summary>
     /// The snapshots of every site of <paramref name="registry"/>: the last list while its version did not move or no site shows anything else.
     /// </summary>
-    internal IReadOnlyList<BuildingSnapshot> Of(BuildingRegistry registry)
+    internal IReadOnlyList<BuildingSnapshot> Of(World world, BuildingRegistry registry)
     {
         if (_version == registry.Version) return _list;
 
         _version = registry.Version;
         var sites = registry.All;
-        if (_scratch.Length < sites.Count) _scratch = new BuildingSnapshot[sites.Count];
+        if (_scratch.Length < sites.Count) _scratch = new BuildingSnapshot?[sites.Count];
 
+        FindKept(world, registry, sites);
         bool same = sites.Count == _list.Count;
         for (int i = 0; i < sites.Count; i++)
         {
-            _scratch[i] = SnapshotOf(registry, sites[i]);
+            _scratch[i] ??= Remade(registry, sites[i]);
             same = same && ReferenceEquals(_scratch[i], _list[i]);
         }
 
         if (_kept.Count > sites.Count) DropGone(registry);
-        if (!same) _list = _scratch.AsSpan(0, sites.Count).ToArray();
+        if (!same) _list = _scratch.AsSpan(0, sites.Count).ToArray()!;
         Array.Clear(_scratch);
 
         return _list;
     }
 
     /// <summary>
-    /// The snapshot of <paramref name="site"/>: its last one while it shows the same, else a new one, kept for the next look.
+    /// Puts into <see cref="_scratch"/> the last snapshot of each site that still shows the same (null: it has to be made again), on the workers:
+    /// each job reads the sites and <see cref="_kept"/> and writes its own places alone.
     /// </summary>
-    BuildingSnapshot SnapshotOf(BuildingRegistry registry, BuildSite site)
+    void FindKept(World world, BuildingRegistry registry, IReadOnlyList<BuildSite> sites)
+    {
+        world.ParallelFor((sites.Count + Block - 1) / Block, parallelFrom: 2, job =>
+        {
+            int end = Math.Min((job + 1) * Block, sites.Count);
+            for (int i = job * Block; i < end; i++) _scratch[i] = KeptOf(registry, sites[i]);
+        });
+    }
+
+    /// <summary>
+    /// The last snapshot of <paramref name="site"/> while it shows the same; else null.
+    /// </summary>
+    BuildingSnapshot? KeptOf(BuildingRegistry registry, BuildSite site)
+    {
+        if (!_kept.TryGetValue(site, out var last) || last.Shown != ShownOf(registry, site)) return null;
+
+        return SameMaterials(last.Snapshot.Materials, site.Materials) ? last.Snapshot : null;
+    }
+
+    /// <summary>
+    /// A new snapshot of <paramref name="site"/>, kept for the next look.
+    /// </summary>
+    BuildingSnapshot Remade(BuildingRegistry registry, BuildSite site)
     {
         var shown = ShownOf(registry, site);
-        bool kept = _kept.TryGetValue(site, out var last) && last.Shown == shown && SameMaterials(last.Snapshot.Materials, site.Materials);
-        if (kept) return last.Snapshot;
-
         var snapshot = Make(site.Id, shown, [.. site.Materials.Select(ViewOf)]);
         _kept[site] = (shown, snapshot);
 
@@ -91,7 +117,7 @@ internal sealed class SiteSnapshots
         return new Shown(s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, s.Complete, s.Paused, s.Dismantling,
             s.WallParent, s.Public, s.Outside, root.Town, registry.TownNameOf(root), root.LevelTown?.Id, s.LevelPlacement, s.Destroyed, s.Name,
             s.CustomName, s.TownBuilt, s.PublicUse, s.EntryAccess, s.UseAccess, s.TradeAccess, carried?.Carrier, carried?.Local ?? default,
-            carried?.Turn ?? Quaternion.Identity, s.Stowed);
+            carried?.Turn ?? Quaternion.Identity, s.Stowed, s.Hibernated);
     }
 
     /// <summary>
@@ -120,6 +146,7 @@ internal sealed class SiteSnapshots
             CarriedAt = s.CarriedAt,
             CarriedTurn = s.CarriedTurn,
             Stowed = s.Stowed,
+            Hibernated = s.Hibernated,
         };
 
     /// <summary>

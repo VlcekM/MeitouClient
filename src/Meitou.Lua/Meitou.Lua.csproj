@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Clean-room KenshiLua compatibility host on MoonSharp (Lua 5.2 + Lua 5.1 shims).
-       Runs enabled <Mod>/scripts/init/*.lua mods inside isolated instruction-budgeted sandboxes;
+       Runs enabled <Mod>/scripts/init/*.lua mods inside instruction-budgeted sandboxes that share only _G;
        stays completely idle when no enabled mod contains Lua scripts. -->
 
   <PropertyGroup>

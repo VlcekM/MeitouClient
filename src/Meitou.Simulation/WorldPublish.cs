@@ -487,6 +487,9 @@ public sealed partial class World
             TerrainPatchesRevision = GroundViews.TerrainPatchesRevision,
             MapPatches = GroundViews.MapPatches(),
             MapPatchesRevision = GroundViews.MapPatchesRevision,
+            MapOrigin = GroundViews.MapOrigin,
+            MapOriginShiftSeq = GroundViews.MapOriginShiftSeq,
+            MapOriginCameraOffset = GroundViews.MapOriginCameraOffset,
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
@@ -514,7 +517,7 @@ public sealed partial class World
             ModExtras = ModExtrasOf(extras),
             CameraCut = _dialogues?.PublishCut(),
             Speech = PublishSpeech(),
-            Buildings = Buildings.Published(),
+            Buildings = Buildings.Published(this),
             CarrierFloors = CarrierSpaces.Floors,
             BuildingsRevision = Buildings.Revision,
             NestBuildings = NestBuildings.Published(),
@@ -568,6 +571,7 @@ public sealed partial class World
     {
         var population = SystemOf<PopulationSystem>()?.Data;
         var (standings, standingsRevision) = FactionViews.StandingsOf(faction, population?.Relations);
+        var craftStations = _production?.CraftStationsView(this, faction) ?? [];
 
         return new WorldSnapshot(Tick, [])
         {
@@ -582,8 +586,8 @@ public sealed partial class World
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
-            CraftStations = _production?.CraftStationsView(this, faction) ?? [],
-            Crafts = _production?.CraftsView(this, faction) ?? Snapshot.Crafts,
+            CraftStations = craftStations,
+            Crafts = _production?.CraftsView(this, faction, craftStations) ?? Snapshot.Crafts,
             Standings = standings,
             StandingsRevision = standingsRevision,
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
@@ -654,14 +658,11 @@ public sealed partial class World
 
         if (playerSlotsByFaction is not null)
         {
-            foreach (var (otherFaction, slots) in playerSlotsByFaction)
+            foreach (int otherFaction in relations.TacticalAlliesOf(faction.Index))
             {
-                if (otherFaction == faction.Index) continue;
+                if (!playerSlotsByFaction.TryGetValue(otherFaction, out var slots)) continue;
 
                 bool isCoal = relations.IsCoalitionMate(faction.Index, otherFaction);
-                bool isAlly = isCoal || relations.Treaty(faction.Index, otherFaction) == Meitou.Data.Gameplay.FactionTreaty.Allied;
-                if (!isAlly) continue;
-
                 for (int k = 0; k < slots.Count; k++)
                 {
                     int s = slots[k];
@@ -784,7 +785,30 @@ public sealed partial class World
     {
         _storageHolders ??= new(this);
         _ = ArrivalResultOf();
+        (_seatGrid ??= new SpatialGrid(SeatGridCell)).BuildPrevious(Characters);
+        SeatGrid = _seatGrid;
     }
+
+    /// <summary>
+    /// Ends the batch of <see cref="PrepareSeatViewBatch"/>: the world may change again.
+    /// </summary>
+    internal void EndSeatViewBatch() => SeatGrid = null;
+
+    /// <summary>
+    /// The edge of a cell of <see cref="SeatGrid"/>: a quarter of the circle a seat's talkable characters are looked for in.
+    /// </summary>
+    const float SeatGridCell = 500;
+
+    /// <summary>
+    /// The grid <see cref="SeatGrid"/> gives out, kept for its arrays.
+    /// </summary>
+    SpatialGrid? _seatGrid;
+
+    /// <summary>
+    /// The living characters of the last tick by place while a batch of seats' views is made (null outside one): so a seat looks at those around it
+    /// and not at every character of the world.
+    /// </summary>
+    internal SpatialGrid? SeatGrid { get; private set; }
 
     /// <summary>
     /// Pre-warms shared batch caches, owned-property sets and per-faction ordinal slots before parallel <see cref="CachedFactionViewsOf"/> calls run
@@ -803,7 +827,7 @@ public sealed partial class World
         if (maxOrdinal < 0) return;
 
         var population = SystemOf<PopulationSystem>()?.Data;
-        _production?.PrepareFactionViewBatch(this, maxOrdinal);
+        _production?.PrepareFactionViewBatch(this, factions, maxOrdinal);
         MarketViews.PrepareBatch(this, population);
     }
 
@@ -903,10 +927,11 @@ public sealed partial class World
         {
             for (int i = 0; i < members.Length; i++)
             {
-                if (!Characters.TryResolveNext(members[i], out int slot) || Characters.Cold(slot)?.JoinedWith is not { } key) continue;
+                if (!Characters.TryResolveNext(members[i], out int slot) || Characters.Cold(slot) is not { } cold) continue;
+                if (Factions.Clans.ClaimOf(faction, cold) is not { } key) continue;
 
                 joined ??= new int[members.Length];
-                joined[i] = Players.Seats.FirstOrDefault(s => s.Faction == faction && s.MemberKey == key)?.Id ?? -1;
+                joined[i] = Players.Seats.FirstOrDefault(s => s.Id > 0 && s.Faction == faction && s.MemberKey == key)?.Id ?? -1;
             }
         }
 
@@ -1764,7 +1789,7 @@ public sealed partial class World
     static readonly string[] MainGrid = ["main"];
 
     /// <summary>
-    /// Display-only world root pose for a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
+    /// Display-only world root pose for a sleigh pilot or a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
     /// null otherwise. Fast-paths out with one null check when unused.
     /// </summary>
     Carriers.ModClipPose? DrawnModPose(CharacterCold? cold)

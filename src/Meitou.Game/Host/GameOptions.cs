@@ -114,7 +114,7 @@ sealed class GameOptions
     public int BossAttackSlots { get; set; } = Simulation.ServerScaling.Default.BossAttackSlots;
 
     /// <summary>
-    /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
+    /// A unique character dead, imprisoned or unconscious for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
     /// </summary>
     public float BossRespawn { get; set; }
@@ -802,7 +802,7 @@ sealed class GameOptions
           --daily-restock            with --server: traders restock at midnight each game day (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
-          --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)

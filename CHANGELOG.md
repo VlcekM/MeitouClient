@@ -5,6 +5,63 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.47.0
+
+### Christmas
+
+- From December 23 through 31, visit the tree at The Hub, meet the snowmen and drop items to wrap them as presents.
+- The Christmas menu pits 20 Santa-clad Tech Hunters against 100 Thralls in the Ashlands.
+- Extras lets you toggle the Christmas menu, festive lights, decorations, snow and overcast skies.
+- Open Christmas next to the inventory pin to mix and match Kenshmas outfits, hats, a white beard and a Santa belly without changing gear.
+- Admins can fly a two-seat sleigh pulled by six Garru at up to 500 km/h, queue stops, hover and land on slopes. Listen for bells and Santa calls.
+- Admins can park or hand over the sleigh, or load a carried passenger, including an unconscious NPC or another player.
+
+### Multiplayer and dedicated servers
+
+- Clients and servers must both update for multiplayer protocol 102.
+- Reduced server work in crowded towns and worlds with many bases. Servers can catch up after a long tick (#3499).
+- Smoothed NPC movement, first steps and teleports, and restored full-speed ragdolls on busy servers (#3499).
+- Offline characters unload on server startup and disconnect. A warning tells you when characters must stay in the world, including during combat.
+- Fixed lost characters and empty squad buildup when players join, split or leave factions (#3455, #3557).
+- Fixed saved carry links for returning players and stopped two players from claiming the same loose item (#3499).
+- Joining on a translated install now finds The Hub when a fallback spawn is needed.
+- Hibernating machines stay paused even with offline protection off.
+- Bought and rebuilt town houses stand immediately after loading for every player faction (#3409, #3411).
+- Player shop counters keep prices, buy orders and the Trade switch across saves (#3459).
+- Empty shops survive saves and can respawn vendors.
+- Boss respawn now covers prolonged unconsciousness and returns captives to loaded hometowns.
+
+### Gameplay and controls
+
+- Grid Snap in the Meitou HUD can align to the building underneath the object you're placing (#3497).
+- Haulers stop putting back supplies they just fetched for a lower-priority machine job (#3428).
+- Characters asleep when a save loads can get up for work, and hungry residents beyond the outpost radius can find food stores (#3438, #3468).
+- Right-clicking another faction's open cage now puts the animal you're carrying inside (#3408, #3465, #3466, #3467).
+- Guards stop repeatedly lifting stranded bodies and avoid starting an eviction when every gate is shut (#3443, #3457).
+- Slaves stay with their masters across squad unloading, including chains of ownership and squads with multiple masters.
+- Retained wild squads keep their dead and count toward item totals and vendor cleanup.
+- Fixed the camera jump at the start of a middle-mouse turn (#3463).
+
+### Interface and graphics
+
+- Item comparisons skip worn gear and armour without a matching slot, and use the precision shown in the tooltip (#3544).
+- Meitou buttons keep their background with mods that repaint Kenshi_UI.png (#3470).
+- The launcher previews preset values. Quality tiers now start just above Low, and Medium disables ground parallax (#3491, #3492).
+- Hardware detection picks presets by Radeon model and enables DLSS frame generation by default on RTX 40 series and newer cards on Windows.
+- Fixed FSR noise on Radeon APUs and added an FSR 4 model selector that also works on Linux (#3436).
+- The Steam overlay now works on Linux when starting the game from the launcher (#3542).
+- Reduced stutters from terrain shadows, portraits, character rendering, texture streaming and town loading (#3318).
+- Reduced CPU and GPU load in crowds and large battles, including blood pools, wall splashes and footprints.
+- Sped up ambient occlusion and reduced Ultra's indirect lighting cost at lower frame rates.
+
+### Modding
+
+- Code mod API 10 adds self-sizing, frameless Meitou HUD docks with image support and fixes mod panel layout (#3421).
+- Added hooks for virtual zone origins, cleared zones, building hibernation and world shifts (#3475).
+- Mods can prevent wild squad removal and find characters in saved platoons (#3506).
+- UI mods can choose whose presence reveals a building's interior with `AddInteriorOpenerFilter` (#3505).
+- Lua mods now share one `_G` and start in load order, matching KenshiLua (#3394).
+
 ## v0.46.2
 
 ### Multiplayer and dedicated servers

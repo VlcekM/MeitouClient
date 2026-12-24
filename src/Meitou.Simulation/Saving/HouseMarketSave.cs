@@ -9,12 +9,13 @@ namespace Meitou.Simulation.Saving;
 /// Captures and restores <see cref="World.HouseMarket"/> listings in <see cref="SaveGame.HouseListings"/>, and the eminent domain deeds and
 /// pending reclaims (<see cref="Player.PlayerRoster.Reclaims"/>) in <see cref="SaveGame.HouseDeeds"/> and <see cref="SaveGame.HouseReclaims"/>, and
 /// which outpost each house held by another faction than the outpost's owner belongs to (<see cref="SaveGame.HousePlots"/>), and the houses rented
-/// out (<see cref="Player.PlayerRoster.Leases"/>, <see cref="SaveGame.HouseLeases"/>).
+/// out (<see cref="Player.PlayerRoster.Leases"/>, <see cref="SaveGame.HouseLeases"/>), and the player shop counters' prices and buy orders
+/// (<see cref="Player.PlayerRoster.Exchange"/>, <see cref="SaveGame.ShopCounters"/>).
 /// </summary>
 public static class HouseMarketSave
 {
     /// <summary>
-    /// Copies the world's open house-market listings into <paramref name="game"/>.
+    /// Copies the world's open house-market listings, deeds, reclaims, leases and shop counters into <paramref name="game"/>.
     /// </summary>
     public static void Capture(World world, PopulationData data, SaveGame game)
     {
@@ -42,10 +43,13 @@ public static class HouseMarketSave
         game.InnLinks.AddRange(innLinks);
         game.InnLeases.Clear();
         game.InnLeases.AddRange(innLeases);
+        game.ShopCounters.Clear();
+        game.ShopCounters.AddRange(world.Players.Exchange.Snapshot(world, data));
     }
 
     /// <summary>
-    /// Restores the saved house-market listings, deeds, pending reclaims and leases from <paramref name="game"/> into <paramref name="world"/>.
+    /// Restores the saved house-market listings, deeds, pending reclaims, leases and shop counters from <paramref name="game"/> into
+    /// <paramref name="world"/>.
     /// </summary>
     public static void Load(World world, PopulationData data, SaveGame game)
     {
@@ -57,6 +61,7 @@ public static class HouseMarketSave
         world.Players.Reclaims.Restore(data, game.HouseDeeds, game.HouseReclaims);
         world.Players.Leases.Restore(data, game.HouseLeases);
         world.Players.InnRentals.Restore(data, game.InnRates, game.InnLinks, game.InnLeases);
+        world.Players.Exchange.Restore(world, data, game.ShopCounters);
         if (game.HouseListings.Count == 0) return;
 
         world.HouseMarket.Restore(world, data, game.HouseListings);

@@ -163,6 +163,7 @@ public static class SaveImport
             imported.InnRates.AddRange(game.InnRates);
             imported.InnLinks.AddRange(game.InnLinks);
             imported.InnLeases.AddRange(game.InnLeases);
+            imported.ShopCounters.AddRange(game.ShopCounters);
         }
 
         foreach (var p in imported.Platoons) p.File = game.Platoons.First(q => ReferenceEquals(q.Record, p.Record)).File;

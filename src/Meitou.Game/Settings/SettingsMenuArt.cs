@@ -1,4 +1,5 @@
 using Meitou.Data.Textures;
+using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui;
 
@@ -42,9 +43,10 @@ sealed class SettingsMenuArt
         if (!meitou || textures.HasTexture(SurfacePrefix + "button")) return;
 
         var atlas = uiAtlas() ?? throw new FileNotFoundException("Kenshi_UI.png not found or unreadable.");
-        textures.SetImage(SurfacePrefix + "button", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.76f, cornerRadius: 0), srgb: false);
-        textures.SetImage(SurfacePrefix + "button-hover", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.92f, cornerRadius: 0), srgb: false);
-        textures.SetImage(SurfacePrefix + "button-selected", MenuArt.Plate(atlas, new(741, 766, 118, 45), 160, 40, 1, 0.88f, cornerRadius: 0), srgb: false);
+        UiRect raised = MenuArt.ButtonSkin(atlas, pushed: false), pushed = MenuArt.ButtonSkin(atlas, pushed: true);
+        textures.SetImage(SurfacePrefix + "button", MenuArt.Plate(atlas, raised, 160, 40, 1, 0.76f, cornerRadius: 0), srgb: false);
+        textures.SetImage(SurfacePrefix + "button-hover", MenuArt.Plate(atlas, raised, 160, 40, 1, 0.92f, cornerRadius: 0), srgb: false);
+        textures.SetImage(SurfacePrefix + "button-selected", MenuArt.Plate(atlas, pushed, 160, 40, 1, 0.88f, cornerRadius: 0), srgb: false);
         textures.SetImage(SurfacePrefix + "paper", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1, cornerRadius: 4), srgb: false);
         textures.SetImage(SurfacePrefix + "paper-hover", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1.1f, cornerRadius: 4), srgb: false);
 
@@ -60,13 +62,6 @@ sealed class SettingsMenuArt
     /// </summary>
     public void EnsureLuckyrenImage(UiTextureStore textures)
     {
-        if (textures.HasTexture(LuckyrenImage)) return;
-
-        using var stream = typeof(SettingsMenuArt).Assembly.GetManifestResourceStream("luckyren-mode.png");
-        if (stream is null) return;
-
-        using var bytes = new MemoryStream();
-        stream.CopyTo(bytes);
-        textures.SetImage(LuckyrenImage, TextureLoader.LoadImage(bytes.ToArray()));
+        textures.EnsureEmbeddedImage(LuckyrenImage, "luckyren-mode.png");
     }
 }

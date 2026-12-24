@@ -25,7 +25,7 @@ static class WorldGpuBuilder
     /// The water reflection's range, a multiple of the haze distance (the game's own <c>reflection range</c> is 0.6; the viewer reflects further; the
     /// Tab slider moves it).
     /// </summary>
-    const float ReflectionRange = 3;
+    internal const float ReflectionRange = 3;
 
     /// <summary>
     /// The renderer for <paramref name="scene"/>. <paramref name="step"/> is called before each of its steps (terrain, biomes, sky, water, objects,

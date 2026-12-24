@@ -555,11 +555,12 @@ times a factor, and a nest marker never holds anyone (`FUN_140926d50`). In order
    is null (`TownBase`, `Nest`) into the second list (`+0x88` / `+0x90`) and a `Town` (player towns too) into the first (`+0x58` / `+0x60`), the
    one steps 1 and 2 search. A nest's radius is a flat 625 (`Nest` vfunc `0x2a0`, `FUN_140926e90`, `DAT_141733c14`), a nest marker's 0. A wiped-out
    nest stays in the list (`FUN_14092f010` only posts the message and stamps the hour). **Verified**, decompile;
-5. the town of the building the character stands in (Character vfunc `0x1d8`).
+5. the town of the building the character is in (Character vfunc `0x1d8`, `FUN_140792910`, `FUN_1400f6c20`: its root building's town handle, else the nearest town to
+   the building, however far; **Verified**, decompile). So a character in an outpost's house past the outpost's radius is in the outpost.
 
 **Observed** (Rebirth hold, radius 2 875): slaves working 2 350-2 590 from the centre and 3 600-3 950 from their
 owners stayed slaves all hour; one that walked past about 4 100 escaped. Meitou: `CharacterCold.StatusTown`, `AiSystem.StatusTownAt`, kept up by `ArrestSystem` on the
-spotting cadence; step 5 is not modelled, step 1 reads the placed towns of the player's faction, steps 2 and 3 (`TownExit.NearGate`) read the placed towns and then the player
+spotting cadence; step 5 (`AiSystem.BuildingTownAt`) reads the room holding the character's position, step 1 reads the placed towns of the player's faction, steps 2 and 3 (`TownExit.NearGate`) read the placed towns and then the player
 towns, step 4 the nests whose centre is decided (`PopulationSystem.PlacedNests`: a nest gets its centre when it first loads, engine choice) as
 `CampaignTown.Nest` with `AiSystem.NestTownRadius`. A nest status town is its faction's home town (state 95, `AiSystem.AtFactionTown`) and a
 bandit nest's own faction answers event 45 there (`SightCrimes`); it is no town for DC 31 and nobody shops in it.

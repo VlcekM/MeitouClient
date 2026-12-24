@@ -1419,6 +1419,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hoverOutline = new HoverOutlineRenderer(_ctx);
         _moveMarker = MarkerRenderer.Create(_ctx, host.Assets.Find);
         hud.Markers = _moveMarker;
+        if (_moveMarker is { } markers) markers.Christmas = new ChristmasScene(host, markers.Models);
         _navOverlay = new NavmeshOverlayRenderer(_ctx);
         host.DebugOverlays.NavOverlayRenderer = _navOverlay;
         // The shared frame draw owns the overlays after the post chain now.
@@ -1462,7 +1463,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.ScreenAction += e =>
         {
             var rest = host.Input.TakeScreenAction(e);
-            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.Visible = true;
+            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.OpenFromMenu(e.Widget);
             else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
         };
 

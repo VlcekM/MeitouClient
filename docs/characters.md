@@ -69,6 +69,11 @@ or mask showed). A worn ITEM in `belt` (lanterns) shows its lantern: the light a
 [lights](formats/lights.md#carried-lanterns)).
 A code mod's equipment slot ([modding](modding.md#registration-surface)) is drawn the same way: its ARMOUR as clothing, its ITEM as carried.
 
+**Verified** against the merged Skeleton Arm records (`95747-Newwworld.mod`, `95748-Newwworld.mod`) and their Ogre vertex weights.
+`ROBOT-ARM_LEFT_Male.mesh` and `ROBOT-ARM_RIGHT_Male.mesh` use the upper arm, forearm and hand on `male_skeleton.skeleton`.
+Their ROBOT-LIMBS material uses `Skeleton_MarkII_Limb-Replacer_DIF_HI.dds`. The [Christmas snowman](game/ui-input.md#christmas-special)
+poses these meshes once for both the title and the Hub. Its workshop arms remain the fallback.
+
 **Verified** (decompilation, `AppearanceBase::setupItemMaterial` `FUN_140536210`): an attached item without a material record whose type is
 LIMB_REPLACEMENT (111) gets the appearance's body material (its textures, skin tone and stat-driven normal blend). The races' stumps
 (`Human Left Arm Stump` and the others in `Newwworld.mod`, mesh material `default`, no texture fields) are drawn so; prosthetics have a

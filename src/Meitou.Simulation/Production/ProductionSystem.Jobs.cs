@@ -468,6 +468,16 @@ public sealed partial class ProductionSystem
     readonly MachineNeighborhood _sourcesInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
 
     /// <summary>
+    /// The storages (<see cref="MachineRegistry.Stores"/>) within the item finder's range, as <see cref="_sourcesInReach"/>.
+    /// </summary>
+    readonly MachineNeighborhood _storesInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
+
+    /// <summary>
+    /// The put targets (<see cref="MachineRegistry.PutTargets"/>) within the storage finder's range, as <see cref="_sourcesInReach"/>.
+    /// </summary>
+    readonly MachineNeighborhood _putTargetsInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
+
+    /// <summary>
     /// How far (X/Z) from where it idles a character sits down on a chair (engine choice: the original's sitter looks in its home town only).
     /// </summary>
     public const float SeatRange = 600;
@@ -813,10 +823,11 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="BestTarget"/> over the player's storages (<see cref="MachineRegistry.Stores"/>).
+    /// <see cref="BestTarget"/> over the player's storages (<see cref="MachineRegistry.Stores"/>) near <paramref name="at"/>;
+    /// <paramref name="rank"/> forbids one out of the item finder's range (<see cref="InSourceRange"/>).
     /// </summary>
     string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null) =>
-        BestTarget(world, by, at, world.Machines.Stores, rank, overrideReach);
+        BestTarget(world, by, at, _storesInReach.Near(world, SiteStamp(world), world.Machines.Stores, at), rank, overrideReach);
 
     /// <summary>
     /// <see cref="NearestSite"/> for a storage or put-target search over <paramref name="targets"/>: the player's complete building that
@@ -860,7 +871,7 @@ public sealed partial class ProductionSystem
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestTarget(world, cold, at, world.Machines.PutTargets, Ditches);
+        return BestTarget(world, cold, at, _putTargetsInReach.Near(world, SiteStamp(world), world.Machines.PutTargets, at), Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
             InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, carried, m)
@@ -1140,7 +1151,7 @@ public sealed partial class ProductionSystem
     /// Whether a carried item can go to <paramref name="store"/>. Keep the first item blocked by space on the same walk, for the case where
     /// there is nothing to fetch either.
     /// </summary>
-    static bool CarriesFor(World world, int slot, Machine store, Inventory inv, out ItemInstance? full)
+    bool CarriesFor(World world, int slot, Machine store, Inventory inv, out ItemInstance? full)
     {
         full = null;
         if (store.Storage is not { } grid) return false;
@@ -1151,7 +1162,7 @@ public sealed partial class ProductionSystem
 
             bool fits = Fits(grid, item);
             if (!fits && full is not null) continue;
-            if (!HaulWants(world, store, item) || ForBuilding(world, slot, item)) continue;
+            if (!HaulWants(world, store, item) || ForBuilding(world, slot, item) || ForMachine(world, slot, item)) continue;
             if (fits) return true;
 
             full = item;
@@ -1166,6 +1177,20 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool ForBuilding(World world, int slot, Items.ItemInstance item) =>
         world.KeepMaterialsFix && ConstructionSystem.BuildsWith(world, slot, item.Record);
+
+    /// <summary>
+    /// A carried item the operator puts into the machine it works, an input with room for it (<see cref="PutCarried"/>): a "Hauling to" job does not
+    /// count it, so a job above the machine's does not put back what Auto haul has just fetched for the machine, trip after trip (#3428). Engine
+    /// choice, as the fetch is: the original's operate job fetches nothing. Not for a "Hauling to" hauler that fills a machine, a job of the
+    /// original's.
+    /// </summary>
+    bool ForMachine(World world, int slot, Items.ItemInstance item)
+    {
+        if (!Settings.AutoHaul || world.Characters.Next[slot].Task != (byte)CharacterTask.Operate) return false;
+        if (world.Characters.Cold(slot) is not { OperateSite: { } id } cold || HaulsTo(cold)) return false;
+
+        return world.Machines.Find(id) is { } machine && InputRoom(machine, item.Record) > 0;
+    }
 
     /// <summary>
     /// The character is on its way to the loose item it took for this storage (<see cref="CharacterCold.HaulItem"/>) and the item still lies there:
@@ -1599,7 +1624,8 @@ public sealed partial class ProductionSystem
         if (job.Type is TaskType.OperateMachinery or TaskType.ManATurretPlayerJob or TaskType.UseTrainingDummy or TaskType.OperateAutomaticMachinery
             || !(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null)
         {
-            if (cold.OperateSite != site.Id) TaskStart.Start(world, slot, request with { Task = CharacterTask.Operate });
+            bool there = cold.OperateSite == site.Id && table.Next[slot].Task == (byte)CharacterTask.Operate;
+            if (!there) TaskStart.Start(world, slot, request with { Task = CharacterTask.Operate });
             else if (cold.Running is { } running && running.Runs(CharacterTask.Operate))
                 cold.Running = running with { Source = TaskSource.Job, Row = job.Type, Job = k, Implicit = false, Resume = CharacterTask.Idle };
         }

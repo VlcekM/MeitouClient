@@ -14,11 +14,10 @@ internal readonly record struct UniquePost(string Record, SquadRole Role);
 
 /// <summary>
 /// The server's boss respawn (<c>--boss-respawn</c>, <see cref="World.BossRespawnHours"/>; Meitou, not in the original, where a dead unique never
-/// comes back; docs/simulation.md "Boss respawn"): a unique character that has not been alive (dead or imprisoned, <see cref="UniqueEntry.Away"/>,
-/// the campaigns' test of a special leader) for that many game hours is made again.
+/// comes back; docs/simulation.md "Boss respawn"): a unique character dead, imprisoned or unconscious for that many game hours is made again.
 /// <list type="bullet">
 /// <item>Its clock is its entry's (<see cref="UniqueEntry.AwaySince"/>, saved): it starts at the population look that first finds it away and
-/// ends when it is alive again. Never timed while imprisoned: a unique that belongs to a human player (<see cref="UniqueEntry.PlayersOwn"/>) and
+/// ends when free and awake. Never timed while alive: a unique that belongs to a human player (<see cref="UniqueEntry.PlayersOwn"/>) and
 /// the data's own prisoners (<see cref="UniqueCharacters.IsSeededPrisoner"/>); once dead, both are timed too. Never timed at all: a unique whose
 /// replacement is itself (it is copied already).</item>
 /// <item>Once due, with a town's own squad of a template that names it in the world (<see cref="HomeInWorld"/>), it is made there as a resident
@@ -28,7 +27,7 @@ internal readonly record struct UniquePost(string Record, SquadRole Role);
 /// <see cref="BeforeRegenerate"/>). With no squad left, a started non-player town whose current resident or bar templates name it gets a fresh
 /// squad for it once loaded (<see cref="TownHome"/>); with none left (roaming and campaign squads, unvisited or taken-over towns) its entry is
 /// erased, so the next squad made from a template naming it makes it.</item>
-/// <item>The old body, dead or held, in the world or out of it, is a unique no more (<see cref="CharacterCold.FormerUnique"/>): it stays where
+/// <item>The old body, dead, held or unconscious, in the world or out of it, is a unique no more (<see cref="CharacterCold.FormerUnique"/>): it stays where
 /// it is and the unique table does not follow it.</item>
 /// <item>While one of its uniques is away and timed, or dead among it since the last look, a wiped town squad is kept to be made afresh as a
 /// <c>regenerates</c> one is (<see cref="Awaits"/>, <see cref="LostUnique"/>), so the unique has a squad to come back to.</item>
@@ -89,31 +88,33 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Whether a unique is away and timed, keeping its clock: an alive one's ends; a living human player's character in prison is never timed (its
-    /// clock starts only if it dies); a seeded prisoner is never timed while imprisoned, only once dead.
+    /// Time death, imprisonment and continuous unconsciousness without changing the state campaigns read. An unloaded unconscious
+    /// character keeps its clock until the next live check, after offscreen healing.
     /// </summary>
     bool Away(World world, string recordId, UniqueEntry e)
     {
-        if (!e.Away)
+        if (e.State != UniqueState.Dead)
         {
-            e.AwaySince = -1;
-            e.PlayersOwn = false;
-            if (LivePlayerOwned(world, e) == true && Returns(recordId)) _heldByPlayer.Add(recordId);
-            return false;
-        }
-
-        if (e.State == UniqueState.Imprisoned)
-        {
-            bool own = LivePlayerOwned(world, e) ?? e.PlayersOwn;
-            e.PlayersOwn = own;
-            if (own)
+            var body = LiveBody(world, e);
+            if (!e.Away && body is null)
             {
-                e.AwaySince = -1;
-                if (Returns(recordId)) _heldByPlayer.Add(recordId);
+                if (e.AwaySince >= 0) _awaited.Add(recordId);
+
                 return false;
             }
 
-            if (world.Uniques.IsSeededPrisoner(recordId)) return false;
+            bool own = body is null
+                ? e.PlayersOwn
+                : body.IsPlayer || body.Faction >= 0 && data.IsPlayerFaction(world, body.Faction);
+
+            e.PlayersOwn = e.Away && own;
+            if (own || world.Uniques.IsSeededPrisoner(recordId) || !e.Away && body?.Medical?.Unconscious != true)
+            {
+                e.AwaySince = -1;
+                if (own && Returns(recordId)) _heldByPlayer.Add(recordId);
+
+                return false;
+            }
         }
         else
         {
@@ -122,19 +123,15 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
 
         if (!Returns(recordId)) return false;
         if (e.AwaySince < 0) e.AwaySince = world.GameHours;
+
         return true;
     }
 
     /// <summary>
-    /// Whether the unique's live body in the world belongs to a human player's faction; null when the unique has no body in the world.
+    /// The unique's current body, absent while its squad is stored.
     /// </summary>
-    bool? LivePlayerOwned(World world, UniqueEntry e)
-    {
-        if (e.Handle.IsNone || !world.Characters.TryResolveNext(e.Handle, out int slot) || world.Characters.Cold(slot) is not { } body)
-            return null;
-
-        return body.IsPlayer || body.Faction >= 0 && data.IsPlayerFaction(world, body.Faction);
-    }
+    static CharacterCold? LiveBody(World world, UniqueEntry e) =>
+        !e.Handle.IsNone && world.Characters.TryResolveNext(e.Handle, out int slot) ? world.Characters.Cold(slot) : null;
 
     /// <summary>
     /// <see cref="ReturnsRecord"/> of a record id, cached.
@@ -257,14 +254,14 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Whether a squad template has a post (<see cref="PostsIn"/>) for a returning unique that is away (dead or imprisoned) or free to be made (no
+    /// Whether a squad template has a post (<see cref="PostsIn"/>) for a returning unique that is away, timed unconscious or free to be made (no
     /// entry): its town squad saved with no one in it is that unique's home, kept by the boss respawn, so a load makes it a stand-in to be made
-    /// afresh (<see cref="Saving.SaveLoader"/>). A unique alive elsewhere does not keep it.
+    /// afresh (<see cref="Saving.SaveLoader"/>). An awake, free unique elsewhere does not keep it.
     /// </summary>
     internal static bool NamesMissingBoss(GameDatabase db, UniqueCharacters uniques, string templateId)
     {
         foreach (var post in PostsIn(db, templateId))
-            if (uniques.Find(post.Record) is not { Away: false }) return true;
+            if (uniques.Find(post.Record) is not { Away: false, AwaySince: < 0 }) return true;
 
         return false;
     }
@@ -379,7 +376,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         if (HomeInWorld(world, recordId) is { } home)
         {
             // A home with no one alive is kept to be made afresh (Awaits): the unique comes back with it (BeforeRegenerate), not alone.
-            if (home.Wiped) return;
+            if (!home.Ready) return;
 
             MakeAt(world, recordId, home.Squad, home.Role);
             _holdingKnown = false;
@@ -417,7 +414,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         world.Uniques.TryClaim(recordId);
         _due.Remove(recordId);
 
-        var id = population.SpawnResident(world, squad, recordId, role);
+        var id = population.SpawnResident(world, squad, recordId, role, atHome: true);
         if (role == SquadRole.Leader) squad.Leader = id;
         ResetLoot(world, squad.Town, squad.HomeBuilding);
     }
@@ -532,22 +529,21 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// The first squad in the world that is a home of the unique, a town's own NPC squad (<see cref="IsHome"/>) of a template that names it, with
-    /// someone alive in it, else the first such squad with no one alive (<see cref="PopulationSystem.AllDead"/>, Wiped), with the role it has
-    /// there; null: none.
+    /// Prefer a living home squad in a loaded town. A captive can keep a squad active far from its unloaded home. That squad still reserves
+    /// the post, as does a wiped squad awaiting regeneration.
     /// </summary>
-    (Squad Squad, SquadRole Role, bool Wiped)? HomeInWorld(World world, string recordId)
+    (Squad Squad, SquadRole Role, bool Ready)? HomeInWorld(World world, string recordId)
     {
-        (Squad Squad, SquadRole Role, bool Wiped)? wiped = null;
+        (Squad Squad, SquadRole Role, bool Ready)? waiting = null;
         foreach (var squad in world.Squads.All)
         {
             if (!IsHome(world, squad) || RoleIn(squad.TemplateId, recordId) is not { } role) continue;
-            if (!PopulationSystem.AllDead(world, squad)) return (squad, role, false);
+            if (population.TownLoaded(squad.Town) && !PopulationSystem.AllDead(world, squad)) return (squad, role, true);
 
-            wiped ??= (squad, role, true);
+            waiting ??= (squad, role, false);
         }
 
-        return wiped;
+        return waiting;
     }
 
     /// <summary>

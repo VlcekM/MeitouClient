@@ -57,6 +57,11 @@ public sealed record QueuedGhost(
 public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor, string? Level = null, bool Owned = false)
 {
     /// <summary>
+    /// Horizontal reference of the supporting building for local snapping.
+    /// </summary>
+    internal BuildGrid Grid { get; init; } = BuildGrid.World;
+
+    /// <summary>
     /// A level building that is a ruin now.
     /// </summary>
     public bool Destroyed { get; init; }

@@ -341,15 +341,25 @@ public sealed class TerrainStreamer : IDisposable
     void Update(Vector3 eye, double budgetMs)
     {
         _standbys.Trim();
-        FollowPatches();
+        bool originShifted = FollowPatches();
         ApplyFinishedJob();
         ApplyFinishedRefresh();
-        RequestWindow(eye);
+        if (originShifted && _changed.Count > 0 && _job is null && _refresh is null && !_swapping && !_standbys.Uploading)
+        {
+            _originPending = false;
+            RunRefreshSync(eye);
+        }
+        else
+        {
+            if (originShifted && _changed.Count == 0 && _job is null && _refresh is null && !_swapping && !_standbys.Uploading)
+                _originPending = false;
+            RequestWindow(eye);
+        }
         if (_textures is not null)
             (_textures.GroundUnderEye, _textures.EyeForward, _textures.Guard, _textures.Areas) = (GroundUnderEye, EyeForward, Guard, Areas);
 
         _textures?.Update(eye, MaterialDistance, _uploads, Ahead, Kept);
-        _uploads.Run(budgetMs);
+        _uploads.Run(originShifted ? 1e9 : budgetMs);
     }
 
     /// <summary>
@@ -484,17 +494,70 @@ public sealed class TerrainStreamer : IDisposable
         TerrainHeightBounds.Patch? FineBounds);
 
     /// <summary>
-    /// Notes where the terrain patches in force changed since the drawn heights were read (<see cref="TerrainPatches.ChangedSince"/>), to be read
-    /// again; a standby being read meanwhile is not kept.
+    /// Last virtual zone origin seen from <see cref="TerrainEditLayer.Maps"/> (0, 0 in normal play), and whether a sync refresh is still pending.
     /// </summary>
-    void FollowPatches()
+    (int X, int Z) _originSeen;
+    bool _originPending;
+
+    /// <summary>
+    /// Notes where the terrain patches in force changed since the drawn heights were read (<see cref="TerrainPatches.ChangedSince"/>), to be read
+    /// again; a standby being read meanwhile is not kept. Returns true while an origin-shift sync refresh is pending.
+    /// </summary>
+    bool FollowPatches()
     {
+        var maps = _map.Edits?.Maps;
+        if (maps is not null && (maps.OriginZoneX, maps.OriginZoneZ) != _originSeen)
+        {
+            _originSeen = (maps.OriginZoneX, maps.OriginZoneZ);
+            _originPending = true;
+        }
+
         var current = _map.Edits?.Current ?? TerrainPatches.Empty;
-        if (ReferenceEquals(current, _patchesSeen)) return;
+        if (ReferenceEquals(current, _patchesSeen)) return _originPending;
 
         _changed.AddRange(current.ChangedSince(_patchesSeen));
         _patchesSeen = current;
         if (_job is not null && _jobStandby) _jobStale = true;
+        return _originPending;
+    }
+
+    /// <summary>
+    /// Synchronously refreshes changed height rectangles and queues the fine window upload on the wrap frame so heights stay in lockstep with an
+    /// origin shift.
+    /// </summary>
+    void RunRefreshSync(Vector3 eye)
+    {
+        var rectangles = _changed.ToArray();
+        _changed.Clear();
+        _standbys.DropAll();
+
+        bool moveWindow = NeedsWindow(_terrain.Fine, eye, out int column0, out int row0);
+        var fine = _terrain.Fine;
+        var drawn = !moveWindow && rectangles.Any(r => Touches(fine, r)) ? fine : null;
+        var refresh = ReadRefresh(rectangles, drawn);
+        _terrain.PatchCoarse(refresh.Areas, refresh.AreaBounds);
+
+        HeightWindow? window = refresh.Fine;
+        TerrainHeightBounds.Patch? bounds = refresh.FineBounds;
+        if (moveWindow)
+        {
+            window = _map.ReadWindow(column0, row0, _cells + 1, _cells + 1, _step);
+            bounds = _terrain.MeasureBounds(window);
+        }
+
+        if (window is null)
+        {
+            _terrain.GroundChanged(refresh.Rectangles);
+            return;
+        }
+
+        _swapping = true;
+        _terrain.BeginFineUpload(window, bounds!, _uploads, () =>
+        {
+            _swapping = false;
+            HeightWindows++;
+            _terrain.GroundChanged(refresh.Rectangles);
+        });
     }
 
     /// <summary>

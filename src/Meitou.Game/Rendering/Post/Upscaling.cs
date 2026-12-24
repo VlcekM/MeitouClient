@@ -52,6 +52,34 @@ public enum FsrVersion
 }
 
 /// <summary>
+/// Which of FSR 4.1.2's networks the library runs when <see cref="FsrVersion.Fsr4"/> runs: the library's own choice, or one forced through the
+/// fsr4up-vk library's <c>FSR4UP_INT8</c> environment variable (AMD's DLL picks its network itself; docs/render-post.md "FSR 4").
+/// </summary>
+public enum Fsr4Variant
+{
+    /// <summary>
+    /// The library's choice: FP8 where the device runs it, else the INT8 network its device check picks.
+    /// </summary>
+    Auto,
+    /// <summary>
+    /// The FP8 network only (RDNA 4, RX 9000): <c>FSR4UP_INT8=0</c>, so a device without FP8 gets no FSR 4.
+    /// </summary>
+    Fp8,
+    /// <summary>
+    /// The INT8 <c>FSR4-i8</c> network (RDNA 3, RX 7000, Strix Halo): <c>FSR4UP_INT8=i8</c>.
+    /// </summary>
+    Int8,
+    /// <summary>
+    /// The INT8 <c>FSR4-i8-2</c> network (RDNA 2, RX 6000): <c>FSR4UP_INT8=navi2</c>.
+    /// </summary>
+    Int8Navi2,
+    /// <summary>
+    /// The INT8 <c>FSR4L-i8</c> network, FSR 4 Lite (Steam Deck's Van Gogh, Strix Point): <c>FSR4UP_INT8=lite</c>.
+    /// </summary>
+    Lite
+}
+
+/// <summary>
 /// The Frame generation setting: off, AMD's FSR 3 frame-interpolation swapchain, or NVIDIA's DLSS frame generation through Streamline
 /// (docs/render-post.md).
 /// </summary>
@@ -113,6 +141,10 @@ public sealed class UpscaleOptions
     /// </summary>
     public FsrVersion FsrVersion = FsrVersion.Fsr31;
     /// <summary>
+    /// Which of FSR 4.1.2's networks runs when FSR 4 runs (<see cref="Post.Fsr4Variant"/>); the library's choice until the player forces one.
+    /// </summary>
+    public Fsr4Variant Fsr4Variant = Fsr4Variant.Auto;
+    /// <summary>
     /// FXAA or SMAA is the anti-aliasing setting's choice: no upscaler, and the render scale (shown only with an upscaler or none) is not applied.
     /// </summary>
     public bool Spatial;
@@ -128,6 +160,13 @@ public sealed class UpscaleOptions
     /// </summary>
     public static readonly (string Name, FsrVersion Version)[] FsrVersions = [("Auto", FsrVersion.Auto), ("FSR 4", FsrVersion.Fsr4),
         ("FSR 3.1", FsrVersion.Fsr31)];
+
+    /// <summary>
+    /// The FSR 4 networks the settings offer, in the row's order (the saved value is the index): the library's choice or one forced through
+    /// <c>FSR4UP_INT8</c>, named by the GPU family each network's device check accepts.
+    /// </summary>
+    public static readonly (string Name, Fsr4Variant Variant)[] Fsr4Variants = [("Auto", Fsr4Variant.Auto), ("FP8 (RX 9000)", Fsr4Variant.Fp8),
+        ("INT8 (RX 7000)", Fsr4Variant.Int8), ("INT8 (RX 6000)", Fsr4Variant.Int8Navi2), ("Lite", Fsr4Variant.Lite)];
 
     /// <summary>
     /// The quality modes' scales, FSR's and DLSS's shared ratios (1.5, 1.7, 2, 3 per axis).
@@ -172,13 +211,13 @@ public sealed class UpscaleOptions
     }
 
     /// <summary>
-    /// Copies the kind, the preferred kind, the scale, the sharpness, the DLSS preset, the FSR version and <see cref="Spatial"/> from
-    /// <paramref name="other"/>.
+    /// Copies the kind, the preferred kind, the scale, the sharpness, the DLSS preset, the FSR version, the FSR 4 variant and
+    /// <see cref="Spatial"/> from <paramref name="other"/>.
     /// </summary>
     public void CopyFrom(UpscaleOptions other)
     {
         (Kind, Preferred, Scale, Sharpness, DlssPreset) = (other.Kind, other.Preferred, other.Scale, other.Sharpness, other.DlssPreset);
-        (FsrVersion, Spatial) = (other.FsrVersion, other.Spatial);
+        (FsrVersion, Fsr4Variant, Spatial) = (other.FsrVersion, other.Fsr4Variant, other.Spatial);
     }
 
     /// <summary>
@@ -269,6 +308,10 @@ public sealed record UpscaleInputs
     /// Which FSR runs (<see cref="UpscaleOptions.FsrVersion"/>).
     /// </summary>
     public FsrVersion FsrVersion;
+    /// <summary>
+    /// Which of FSR 4.1.2's networks runs when FSR 4 runs (<see cref="UpscaleOptions.Fsr4Variant"/>).
+    /// </summary>
+    public Fsr4Variant Fsr4Variant;
     /// <summary>
     /// The render and display sizes.
     /// </summary>

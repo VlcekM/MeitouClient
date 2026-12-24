@@ -266,6 +266,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// non-trader NPC is in the window of one seat at a time (<see cref="Start"/>).
     /// </summary>
     readonly SortedDictionary<int, Conversation> _opens = [];
+
+    /// <summary>
+    /// The conversations of <see cref="_opens"/> in its order, made again when it changes (<see cref="OpensChanged"/>): the sight pass asks for one
+    /// of them per looker, and a walk of the sorted map allocates.
+    /// </summary>
+    Conversation[] _openList = [];
+
     /// <summary>
     /// The view of seat 0's open conversation published with the snapshot.
     /// </summary>
@@ -666,12 +673,29 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// <summary>
     /// The open conversation whose NPC is <paramref name="who"/>, in any seat's window, or null.
     /// </summary>
-    Conversation? OpenWithNpc(CharacterId who) => _opens.Values.FirstOrDefault(o => o.Npc == who);
+    Conversation? OpenWithNpc(CharacterId who)
+    {
+        foreach (var o in _openList)
+            if (o.Npc == who) return o;
+
+        return null;
+    }
 
     /// <summary>
     /// Whether <paramref name="who"/> is either side of an open player conversation, in any seat's window.
     /// </summary>
-    bool InOpenTalk(CharacterId who) => _opens.Values.Any(o => o.Npc == who || o.Player == who);
+    bool InOpenTalk(CharacterId who)
+    {
+        foreach (var o in _openList)
+            if (o.Npc == who || o.Player == who) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Makes <see cref="_openList"/> again; after every change of <see cref="_opens"/>.
+    /// </summary>
+    void OpensChanged() => _openList = [.. _opens.Values];
 
     /// <summary>
     /// Whether <paramref name="c"/> is a seat's open conversation (not a bubble, nor one already ended).
@@ -813,6 +837,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         _starters.Started(npc, player);
         world.DialogueLines.Line(world, "talk", $"{pair}: conversation opens with {DialogueLog.Node(p.Root ?? p.Line)} (from {from})");
         _opens[owner] = c;
+        OpensChanged();
         _talkVersion++;
         FaceOnce(world, n, player);
         c.Root = p.Root;
@@ -1158,6 +1183,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         if (!IsOpen(c)) return;
         _opens.Remove(c.Seat);
+        OpensChanged();
         _talkVersion++;
         _starters.Ended(c.Npc);
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");

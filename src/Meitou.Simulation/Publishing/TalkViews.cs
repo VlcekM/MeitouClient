@@ -199,17 +199,11 @@ internal sealed class TalkViews
         TalkCache cache, int version, long money, List<TalkFact> facts, bool checkDuplicates)
     {
         var table = world.Characters;
-        var state = table.Previous;
         float reach = radius * radius;
         long tick = world.Tick;
 
-        // DrawnPositionOf adjusts only height. Reject distant slots before touching the NPC's cold state or sampling the water bed.
-        for (int slot = 0; slot < table.HighWater; slot++)
+        foreach (int slot in LivingAround(world, centre, radius))
         {
-            if (!state[slot].Alive) continue;
-
-            var at = state[slot].Position;
-            if (MathF.Abs(at.X - centre.X) > radius || MathF.Abs(at.Z - centre.Z) > radius) continue;
             if (table.Cold(slot) is not { IsPlayer: false } cold) continue;
             if (cold.Medical is { Incapacitated: true } || Carrying.CarrySystem.Asleep(table, slot)) continue;
 
@@ -229,6 +223,46 @@ internal sealed class TalkViews
 
             if (canTalk) facts.Add(new TalkFact(id, true, lead.CanBeCustomer, false));
         }
+    }
+
+    /// <summary>
+    /// This thread's list behind <see cref="LivingAround"/>.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_around;
+
+    /// <summary>
+    /// The slots of the living characters of the last tick in the square of <paramref name="radius"/> round <paramref name="centre"/>, ascending: a
+    /// quick look before the NPC's cold state is touched or the water bed sampled (<see cref="World.DrawnPositionOf"/> adjusts only the height).
+    /// Holds until the thread's next call.
+    /// </summary>
+    static List<int> LivingAround(World world, Vector3 centre, float radius)
+    {
+        var around = s_around ??= [];
+        around.Clear();
+        if (world.SeatGrid is { } grid)
+        {
+            grid.Query(centre.X, centre.Z, radius, ref around, static (int slot, ref List<int> into) => into.Add(slot));
+            around.Sort();
+        }
+        else
+        {
+            for (int slot = 0; slot < world.Characters.HighWater; slot++) around.Add(slot);
+        }
+
+        var state = world.Characters.Previous;
+        int kept = 0;
+        for (int i = 0; i < around.Count; i++)
+        {
+            int slot = around[i];
+            if (!state[slot].Alive) continue;
+
+            var at = state[slot].Position;
+            if (MathF.Abs(at.X - centre.X) <= radius && MathF.Abs(at.Z - centre.Z) <= radius) around[kept++] = slot;
+        }
+
+        around.RemoveRange(kept, around.Count - kept);
+        return around;
     }
 
     /// <summary>

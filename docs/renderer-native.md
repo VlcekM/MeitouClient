@@ -89,7 +89,8 @@ tracks the hazards). The renderers that know nothing of each other's resources o
 against everything (`cmd.Order()`); the ones that do declare their uses (`Sync.PassUse`/`ResourceStates`
 track whole-resource identity, not independent subresource histories: read/read no barrier, write→access
 requires visibility, read→write execution ordering; `GpuPass` applies the merged dependencies and the
-label immediately, no pass reordering). Repeated upload writes require transfer ordering;
+label immediately, no pass reordering). `Uploader` tracks touched buffer and texture subresources per frame wave and inserts a transfer barrier
+only on repeated writes to the same target or before image-to-image copies (`CopyTextureLayers` / `CopyTextureMips`) on the upload buffer;
 draw-buffer blits/mips/readback follow command order.
 
 A texture made while a frame is open gets its move from UNDEFINED to GENERAL on the frame's pre-frame buffer, submitted after any immediate

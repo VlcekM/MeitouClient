@@ -117,22 +117,22 @@ internal sealed partial class CharacterRenderer
     void GlowOf(ref Live l) => l.Glow = Glows.Count > 0 ? Glows.GetValueOrDefault(l.Key) : null;
 
     /// <summary>
-    /// A part's glow (<see cref="CharacterGlow.For"/>) in the high byte (bits 16-23) of the w of the matrix's four rows, whose low 16 bits keep the
-    /// blood (<see cref="CharacterShaders.Glow"/>).
+    /// Puts a part's glow (<see cref="CharacterGlow.For"/>) in the high byte (bits 16-23) of the w of its draw row's matrix, whose low 16 bits keep
+    /// the blood, and the flag for it (<see cref="CharacterShaders.Glow"/>).
     /// </summary>
-    static Matrix4x4 GlowModel(AssetPart part, in Live l, Matrix4x4 model, ref uint flags)
+    static void PutGlow(AssetPart part, in Live l, ref CharInstance row)
     {
-        if (l.Glow is not { } glow) return model;
+        if (l.Glow is not { } glow) return;
 
         uint packed = glow.For(HeldBlade(part), part.IsBody ? null : part.Slot);
-        if (packed == 0) return model;
+        if (packed == 0) return;
 
-        flags |= CharacterShaders.Glow;
+        row.Flags |= CharacterShaders.Glow;
+        ref var model = ref row.Model;
         model.M14 = WithHigh(model.M14, packed >> 24);
         model.M24 = WithHigh(model.M24, (packed >> 16) & 255);
         model.M34 = WithHigh(model.M34, (packed >> 8) & 255);
         model.M44 = WithHigh(model.M44, packed & 255);
-        return model;
     }
 
     /// <summary>
@@ -144,7 +144,8 @@ internal sealed partial class CharacterRenderer
     /// A melee weapon's blade as held (the gear blood's mapping): not worn, sheathed or ranged.
     /// </summary>
     static bool HeldBlade(AssetPart part) =>
-        !part.Shared && part.Material.GearBlood && part.Shown is not (WeaponShown.Sheathed or WeaponShown.BackSheathed or WeaponShown.RangedSheathed);
+        !part.Shared && part.Material.GearBlood
+        && part.Showing.Weapon is not (WeaponShown.Sheathed or WeaponShown.BackSheathed or WeaponShown.RangedSheathed);
 
     /// <summary>
     /// Where the held blade <paramref name="index"/> of the character <paramref name="key"/> was last drawn (<see cref="BladeSpan.Frame"/>): its
@@ -178,7 +179,7 @@ internal sealed partial class CharacterRenderer
     {
         if (!HeldBlade(part) || part.PickBoxes.Length == 0 || part.AttachIndex < 0 || part.AttachIndex >= s.Attach.Length) return false;
 
-        return part.ShowsWith(s.WeaponDrawn, s.RangedDrawn, back: s.BackDrawn, weaponsHidden: s.WeaponsHidden);
+        return part.Showing.With(s.WeaponDrawn, s.RangedDrawn, back: s.BackDrawn, weaponsHidden: s.WeaponsHidden);
     }
 }
 

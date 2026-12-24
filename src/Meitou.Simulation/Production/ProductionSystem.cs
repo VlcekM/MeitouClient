@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
@@ -1131,6 +1132,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
     {
+        if (site.Hibernated) return false;
         // Stowed in a carrier's closed space (Meitou, docs/modding.md "Carriers"): only a turret and a seat are used, from within their use
         // range of where they stand now and on the deck's floor (a floor's height limit: with the open ground's, a gunner standing on the
         // ground under the deck manned it); the other machines wait for the deck to open.
@@ -1197,7 +1199,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     internal bool AtInventory(World world, in CharacterHot n, string siteId)
     {
-        if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { } site) return false;
+        if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { Hibernated: false } site) return false;
 
         return site.Stowed ? InTradingReach(site, n.Position) : AtSite(world, n, site, m);
     }
@@ -1207,7 +1209,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// when there is no such machine.
     /// </summary>
     internal BuildSite? MachineSite(World world, string siteId) =>
-        world.Machines.Find(siteId) is not null && Site(world, siteId) is { Complete: true } site ? site : null;
+        world.Machines.Find(siteId) is not null && Site(world, siteId) is { Complete: true, Hibernated: false } site ? site : null;
 
     /// <summary>
     /// Where a character at <paramref name="from"/> walks to reach machine <paramref name="siteId"/>, as its operators do (<see cref="GoalOf"/>); null
@@ -1585,6 +1587,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         float bestD2 = float.MaxValue;
         foreach (var t in world.Buildings.Towns)
         {
+            if (world.Buildings.IsTownHibernated(t.Number)) continue;
             var centre = new Vector2(t.Position.X, t.Position.Z);
             float d2 = Vector2.DistanceSquared(centre, at);
             if (t.Owner != cold.Faction || d2 > t.Radius * t.Radius || d2 >= bestD2) continue;
@@ -2201,7 +2204,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Whether a machine updates: always with <see cref="UnloadedProduction"/>, else only in an active zone (Verified, ZoneManager updates the
     /// buildings of its active zones only).
     /// </summary>
-    bool Live(World world, Machine m) => !world.Offline.FrozenSite(world, m.Site) && (UnloadedProduction || InActiveZone(world, m));
+    bool Live(World world, Machine m) => !world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m)) && (UnloadedProduction || InActiveZone(world, m));
 
     /// <summary>
     /// Whether a machine stands in an active zone (every zone counts as active when the world tracks none).
@@ -2539,7 +2542,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The research facts of each record, by record id (null: not research); derived from the data.
     /// </summary>
-    readonly Dictionary<string, ResearchData?> _researchData = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, ResearchData?> _researchData = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Every research record's facts (built on first use).
@@ -2593,13 +2596,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The research facts of the record <paramref name="id"/> (null: not research), cached.
     /// </summary>
-    ResearchData? Research(string id)
-    {
-        if (!_researchData.TryGetValue(id, out var data))
-            _researchData[id] = data = _db.Find(id) is { Type: FcsRecordType.Research } r ? ResearchData.From(r) : null;
-
-        return data;
-    }
+    ResearchData? Research(string id) =>
+        _researchData.GetOrAdd(id, static (id, db) => db.Find(id) is { Type: FcsRecordType.Research } r ? ResearchData.From(r) : null, _db);
 
     /// <summary>
     /// Applies a research queue drop between two entries still in the queue.
@@ -2933,7 +2931,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Pre-warms shared batch caches and pre-sizes per-faction view caches up to <paramref name="maxOrdinal"/> on the tick thread so parallel
     /// <see cref="World.CachedFactionViewsOf"/> workers touch only their own faction ordinal slot.
     /// </summary>
-    internal void PrepareFactionViewBatch(World world, int maxOrdinal)
+    internal void PrepareFactionViewBatch(World world, IReadOnlyList<PlayerFaction> factions, int maxOrdinal)
     {
         EnsureResearchBatch(world);
         CraftStations.PrepareBatch(world, maxOrdinal);
@@ -2942,22 +2940,31 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         while (_heldOutposts.Count <= maxOrdinal) _heldOutposts.Add(new HeldOutpostViews());
         while (_ownedTowns.Count <= maxOrdinal) _ownedTowns.Add(new OwnedTownViews());
 
-        bool anyNeedsOutposts = false;
+        PrepareOutposts(world, maxOrdinal);
+        for (int i = 0; i < factions.Count; i++) PrepareUnframedPower(world, factions[i]);
+    }
+
+    /// <summary>
+    /// Makes the shared outpost list (<see cref="OutpostView"/>) when a faction up to <paramref name="maxOrdinal"/> holds a house in another's
+    /// outpost or looks for one now, and the plots' outposts for the looks that are due.
+    /// </summary>
+    void PrepareOutposts(World world, int maxOrdinal)
+    {
+        bool look = false;
+        bool held = false;
         for (int i = 0; i <= maxOrdinal; i++)
         {
-            if (_heldOutposts[i].NeedsLook(world))
-            {
-                anyNeedsOutposts = true;
-                break;
-            }
+            look |= _heldOutposts[i].NeedsLook(world);
+            held |= _heldOutposts[i].HoldsAny;
         }
 
-        if (anyNeedsOutposts && !world.ViewBatch.Holds(_plotOutpostsBatch))
+        if (look && !world.ViewBatch.Holds(_plotOutpostsBatch))
         {
             _plotOutpostsBatch = world.ViewBatch.Current;
             TownLookup.CollectPlotOutposts(world, _plotOutposts);
-            _ = OutpostView(world);
         }
+
+        if (look || held) _ = OutpostView(world);
     }
 
     /// <summary>

@@ -119,10 +119,10 @@ rows above its tabs:
   among traced grass come with the traced grass shadows. The far cascades past the traced sun are off at every tier. High sets render scale Quality 0.67
   (`UpscaleOptions.DefaultScale`; 1 without TAA, FSR or DLSS), not counted when reading the tier; Medium, Ultra and Extreme leave
   the scale; distances that follow a switch's side (Draw distances, Shadows) are multiples of that side's mark, so a tier reads
-  the same in either look. Low is `--low-end` (`WorldOptions.LowEnd*`): also shadows and relief off, quarter-size particles, no
-  anti-aliasing at 0.83 render scale. Low holds the costly look switches off (AO, light shafts, water, Meitou shadows, parallax,
-  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back (parallax and
-  displacement, quality switches outside the look, as Low turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
+  the same in either look. The ground parallax is on from High ([cost](render-terrain.md#ground-relief)). Low is `--low-end` (`WorldOptions.LowEnd*`): also shadows and relief off, quarter-size particles, no
+  anti-aliasing at 0.83 render scale. Low holds the costly look switches off (AO, light shafts, water, Meitou shadows,
+  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back (displacement,
+  a quality switch outside the look, as Low turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
   switches changed with the build) is applied at start, and `High` is applied when neither a preset nor any graphics setting
   is saved yet (a fresh or reset config, matching the launcher's default). The menu, the launcher's preset row and the launcher benchmark apply the same tables,

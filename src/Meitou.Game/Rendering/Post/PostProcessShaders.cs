@@ -155,7 +155,8 @@ static class PostProcessShaders
         in vec2 vUv;
         out vec4 fragColour;
         uniform sampler2D uDepth;
-        uniform sampler2D uMask;            // the scene colour at the render size, whose alpha is 1 on characters (unbound with uCharacterOccluder 1)
+        uniform sampler2D uOccluders;       // the taps' own depth at half size (SsaoOccluders): the view depth, negative on a character's pixel
+        uniform vec2 uOccluderSize;         // its size
         uniform float uCharacterOccluder;   // how much a character counts as an occluder of what is round it (1: as anything else)
         uniform vec2 uTan;      // tan(fov/2) * aspect, tan(fov/2)
         uniform vec2 uNearFar;  // of the scene depth
@@ -198,7 +199,16 @@ static class PostProcessShaders
             vec2 uv = (vec2(t) + 0.5) / uSize;
             return vec3((uv * 2.0 - 1.0) * uTan * z, -z);
         }
-        vec3 viewPos(vec2 uv) { return viewPosAt(ivec2(floor(uv * uSize))); }
+
+        // An occluder at uv, from the half-size map: its place is that of the depth texel the map kept.
+        vec3 occluderAt(vec2 uv, out bool character)
+        {
+            vec2 t = clamp(floor(uv * uOccluderSize), vec2(0.0), uOccluderSize - 1.0);
+            float kept = texelFetch(uOccluders, ivec2(t), 0).r, z = abs(kept);
+            vec2 at = (floor((t + 0.5) * uSize / uOccluderSize) + 0.5) / uSize;
+            character = kept < 0.0;
+            return vec3((at * 2.0 - 1.0) * uTan * z, -z);
+        }
 
         // Contact shadows (docs/render-post.md "Contact shadows"): how much of the sun the depth hides from a point, 0 none to 1. The ray to the sun is walked on
         // the screen a pixel at a time (two when it is longer than the steps; past twice the steps it is cut short), its depth exact at each pixel (1 / depth is
@@ -287,11 +297,12 @@ static class PostProcessShaders
                 float t = (float(i) + 0.5) / float(N);
                 float a = spin + float(i) * 2.399963;
                 vec2 uv = vUv + vec2(cos(a), sin(a)) * radiusUv * t;
-                vec3 v = viewPos(uv) - p;
+                bool character;
+                vec3 v = occluderAt(uv, character) - p;
                 float len = length(v);
                 float vn = dot(v, n) - bias;
                 float range = 1.0 - smoothstep(radius, 2.0 * radius, len);
-                float occluder = uCharacterOccluder < 1.0 ? mix(1.0, uCharacterOccluder, textureLod(uMask, uv, 0.0).r) : 1.0;
+                float occluder = character ? uCharacterOccluder : 1.0;
                 sum += max(vn, 0.0) / (len * len + 0.05 * radius * radius) * radius * range * occluder;
             }
             float ao = 1.0 - clamp(uStrength * sum / float(N), 0.0, 1.0);
@@ -1187,16 +1198,26 @@ static class PostProcessShaders
         """;
 
     /// <summary>
-    /// The characters' mask at the occlusion's half size (<see cref="Ssao"/>'s <c>uMask</c>): the scene colour's alpha, which only the characters
-    /// write, read once per pixel into R8. The occlusion's twelve taps read the scene colour itself before, at scattered places: 0.2 ms of L2 traffic
-    /// at 2560 x 1440 (docs/render-post.md).
+    /// The SSAO's occluders at its half size: per pixel one texel of the scene depth as view depth, negative where the scene colour's alpha marks a
+    /// character. The taps read this alone: 2 bytes each in a quarter of the texels, where they read the full-size depth at scattered places and the
+    /// characters' mask beside it. A half float's step is a 2000th of the depth, far under the least height an occluder must rise.
     /// </summary>
-    public const string SsaoMask = """
+    public const string SsaoOccluders = """
         #version 330 core
         in vec2 vUv;
         out vec4 fragColour;
-        uniform sampler2D uScene;
-        void main() { fragColour = vec4(textureLod(uScene, vUv, 0.0).a, 0.0, 0.0, 1.0); }
+        uniform sampler2D uDepth, uScene;   // uScene: unbound with uCharacters 0
+        uniform vec2 uNearFar, uSize;       // the scene depth's planes and size
+        uniform float uCharacters;          // 1: a character was drawn
+        """ + DepthConvention.Glsl + """
+
+        void main()
+        {
+            ivec2 t = ivec2(floor(vUv * uSize));
+            float z = min(depthViewZ(texelFetch(uDepth, t, 0).r, uNearFar), 65000.0);
+            bool character = uCharacters > 0.5 && texelFetch(uScene, t, 0).a > 0.5;
+            fragColour = vec4(character ? -z : z, 0.0, 0.0, 1.0);
+        }
         """;
 
     /// <summary>

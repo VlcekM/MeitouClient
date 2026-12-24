@@ -197,7 +197,7 @@ sealed class TownPlaceClaims(PopulationData data)
     /// <summary>
     /// The seats the members held before this pass (<see cref="ClaimSeats"/>), by slot; scratch.
     /// </summary>
-    readonly Dictionary<int, HomeSpot> _kept = [];
+    Dictionary<int, HomeSpot> _kept = [];
 
     /// <summary>
     /// The sitting-around pieces the members held before this pass (<see cref="ClaimSitting"/>), by slot; scratch.
@@ -247,8 +247,7 @@ sealed class TownPlaceClaims(PopulationData data)
     public void ClaimSeats(World world, Blackboard board, Squad squad)
     {
         _kept.Clear();
-        foreach (var (slot, spot) in board.SeatClaims) _kept[slot] = spot;
-        board.SeatClaims.Clear();
+        (_kept, board.SeatClaims) = (board.SeatClaims, _kept);
         board.StaySeatClaims.Clear();
         board.SeatClaimBuildings.Clear();
         board.UnpoweredSeats.Clear();

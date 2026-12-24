@@ -47,11 +47,11 @@ sealed class GroundItemPicks(PlayerInterface player)
         new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// How far (X/Z) a ground item's shape reaches from its position, by record and whether it fell (what chooses its shape:
+    /// How far (X/Z) a ground item's shape reaches from its position, by record, gift wrapping and whether it fell (what chooses its shape:
     /// GroundItemSync.GroundShape), from the first such item whose shape was read: the cull before the shape. The shape is drawn at the item's X/Z
     /// (only its height is placed), so a ray that passes farther in X/Z cannot meet it.
     /// </summary>
-    readonly Dictionary<(string Record, bool Fell), float> _shapeReach = [];
+    readonly Dictionary<(string Record, bool Fell, bool Gift), float> _shapeReach = [];
 
     /// <summary>
     /// The ground item whose label is under the pixel, else the nearest the ray meets on its collision (<see cref="GroundItemShape"/>), as the
@@ -74,7 +74,8 @@ sealed class GroundItemPicks(PlayerInterface player)
         float bestT = limit;
         foreach (var g in player.Session.CurrentSnapshot.GroundItems)
         {
-            var reachKey = (g.Record, g.Fall is not null);
+            bool gift = Rendering.Overlays.ChristmasScene.Wrapped(g, player.Session);
+            var reachKey = (g.Record, g.Fall is not null, gift);
             if (_shapeReach.TryGetValue(reachKey, out float reach) && !WorldPicking.RayPassesXz(ray, g.Position, reach, limit)) continue;
             if (GroundItemHidden?.Invoke(g.Id) == true) continue;
             if (shapeOf(g) is not { } shape) continue;

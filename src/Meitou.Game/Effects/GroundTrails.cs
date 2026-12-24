@@ -92,9 +92,9 @@ sealed class GroundTrails(GameHost host)
     const int ChunkWalkers = 16, JobWalkers = 48;
 
     /// <summary>
-    /// A mark a character makes this frame: where it is pressed, its shape, and, for a human's footfall, the limb and its bone (-1: none).
+    /// A mark a character makes this frame: where it is pressed, its shape, and, for a human's footfall, the limb.
     /// </summary>
-    readonly record struct Mark(Vector3 At, TrailStamp Stamp, int Bone = -1, Limb Limb = default);
+    readonly record struct Mark(Vector3 At, TrailStamp Stamp, Limb Limb = default);
 
     /// <summary>
     /// A character near the camera's target, its posed capsules' contacts with the ground this frame and the marks they make.
@@ -120,16 +120,6 @@ sealed class GroundTrails(GameHost host)
         /// Whether it stands or walks (an animal too): no part of it ploughs.
         /// </summary>
         public bool Upright;
-
-        /// <summary>
-        /// Its posed capsules, filled by the character renderer; empty when it was not drawn.
-        /// </summary>
-        public readonly List<BodyCapsule> Capsules = [];
-
-        /// <summary>
-        /// The ground contact of each of <see cref="Capsules"/>, by index; grown when a body has more capsules.
-        /// </summary>
-        public ContactPatch[] Patches = [];
 
         /// <summary>
         /// Its last frame.
@@ -209,6 +199,7 @@ sealed class GroundTrails(GameHost host)
         bool prints = host.BloodDecals.WantsFootfalls;
         if ((!marks && !prints) || host.Scene.Database is not { } db)
         {
+            host.Gpu.Characters?.ContactsRound = null;
             _walkers.Clear();
             return;
         }
@@ -249,6 +240,8 @@ sealed class GroundTrails(GameHost host)
     void MarkNearCharacters(TerrainTrailRenderer? trails, GroundSurfaces ground, bool marks)
     {
         GatherWalkers(marks);
+        if (host.Gpu.Characters is { } characters)
+            characters.ContactsRound = marks && _nearCount > 0 ? new Vector4(host.Camera.Target, TerrainTrailRenderer.Reach) : null;
         if (_nearCount == 0) return;
 
         _heights = host.Gpu.Terrain.Snapshot();
@@ -263,8 +256,9 @@ sealed class GroundTrails(GameHost host)
     void ReadWalker(int index)
     {
         var near = _near[index];
-        ReadContacts(near);
-        WalkTrail(near);
+        var capsules = host.Gpu.Characters is { } characters ? characters.ContactCapsules(near.Key) : default;
+        var patches = ReadContacts(near, capsules);
+        WalkTrail(near, capsules, patches);
     }
 
     /// <summary>
@@ -275,7 +269,7 @@ sealed class GroundTrails(GameHost host)
         foreach (ref readonly var mark in CollectionsMarshal.AsSpan(near.Marks))
         {
             Press(trails, ground, mark.At, mark.Stamp);
-            if (mark.Bone >= 0) RaiseFootfall(near.Character, near.Key, mark.Limb, mark.Bone);
+            if (mark.Limb.Right is { } right) RaiseFootfall(near.Character, mark.Limb, right);
         }
     }
 
@@ -310,7 +304,7 @@ sealed class GroundTrails(GameHost host)
     /// <summary>
     /// One character's frame: its posed body against the ground, or, with no pose, a crawler's furrow (a foot's print needs the body that makes it).
     /// </summary>
-    void WalkTrail(NearWalker near)
+    void WalkTrail(NearWalker near, ReadOnlySpan<BodyCapsule> capsules, ReadOnlySpan<ContactPatch> patches)
     {
         var (c, body, w) = (near.Character, near.Body, near.Last);
         bool continues = w.Frame == _trailFrame - 1;
@@ -319,9 +313,8 @@ sealed class GroundTrails(GameHost host)
         float stepped = moved.Length();
         bool animal = c.Appearance!.Animal is not null;
 
-        var heading = stepped > 1e-4f && continues ? moved / stepped : Vector2.Zero;
         float speed = continues && _trailDt > 0 ? stepped / _trailDt : 0;
-        if (BodyContact(near, w, heading, animal, speed, continues)) return;
+        if (BodyContact(near, w, capsules, patches, animal, speed, continues)) return;
         if (!continues || stepped < 1e-4f) return;
 
         var along = moved / stepped;
@@ -345,7 +338,7 @@ sealed class GroundTrails(GameHost host)
     /// </summary>
     void Press(TerrainTrailRenderer? trails, GroundSurfaces ground, Vector3 at, in TrailStamp stamp)
     {
-        if (trails is null) return;
+        if (trails is null || (stamp.Kind == TrailKind.Imprint && trails.ImprintsFull)) return;
 
         float height = host.Gpu.Terrain.HeightAt(stamp.Centre.X, stamp.Centre.Y);
         if (at.Y - height > MarkAboveGround || height < WorldWater.Height || host.Session.InsideCutRoom(at))
@@ -515,47 +508,57 @@ sealed class GroundTrails(GameHost host)
         /// The direction that contact's bone points in (heel to toe for a foot); zero for none.
         /// </summary>
         public Vector3 Forward;
+
+        /// <summary>
+        /// Which foot it is (<see cref="BodyCapsule.Right"/>).
+        /// </summary>
+        public bool? Right;
     }
 
     /// <summary>
-    /// Reads a character's posed capsules and where they meet the ground (<see cref="ReadWalker"/>).
+    /// The job thread's contacts of the character it reads (<see cref="ReadContacts"/>), grown when a body has more capsules.
     /// </summary>
-    void ReadContacts(NearWalker near)
+    [ThreadStatic]
+    static ContactPatch[]? s_patches;
+
+    /// <summary>
+    /// Where a character's posed <paramref name="capsules"/> meet the ground, by index (<see cref="ReadWalker"/>): valid until this thread reads
+    /// another one.
+    /// </summary>
+    ReadOnlySpan<ContactPatch> ReadContacts(NearWalker near, ReadOnlySpan<BodyCapsule> capsules)
     {
-        var capsules = near.Capsules;
-        capsules.Clear();
-        host.Gpu.Characters?.ContactCapsules(near.Key, capsules);
-        int count = capsules.Count;
-        if (count == 0) return;
+        if (s_patches is null || s_patches.Length < capsules.Length) s_patches = new ContactPatch[Math.Max(capsules.Length, 32)];
 
-        if (near.Patches.Length < count) near.Patches = new ContactPatch[count];
+        var patches = s_patches.AsSpan(0, capsules.Length);
         float rootGround = _heights.HeightAt(near.Body.X, near.Body.Z);
-        for (int i = 0; i < count; i++) near.Patches[i] = Contacting(capsules[i], rootGround);
+        for (int i = 0; i < capsules.Length; i++) patches[i] = Contacting(in capsules[i], rootGround);
+        if (near.Upright) Unshadowed(patches);
 
-        if (near.Upright) Unshadowed(near.Patches.AsSpan(0, count));
+        return patches;
     }
 
     /// <summary>
     /// Marks from real body contact: each frame the posed body of a character is read as capsules, and where one plants on or slides over the soft
     /// ground it presses or ploughs a mark shaped by its contact: a planted foot, paw or hoof prints the shape of its own posed mesh
     /// (<see cref="CharacterRenderer.RenderImprints"/>), a body part of a lying body a stadium.
-    /// A character's frame: its capsules' contacts (<see cref="ReadContacts(NearWalker)"/>). False when it has no pose (it was not drawn), then its
+    /// A character's frame: its capsules' contacts (<see cref="ReadContacts"/>). False when it has no pose (it was not drawn), then its
     /// path's prints stand in.
     /// <paramref name="speed"/> is the body's own ground speed (units/s); upright bodies (standing, walking, animals) press where a
     /// foot or paw plants and never plough.
     /// </summary>
-    bool BodyContact(NearWalker near, Walker w, Vector2 heading, bool animal, float speed, bool continues)
+    bool BodyContact(NearWalker near, Walker w, ReadOnlySpan<BodyCapsule> capsules, ReadOnlySpan<ContactPatch> patches, bool animal, float speed,
+        bool continues)
     {
-        int count = near.Capsules.Count;
+        int count = capsules.Length;
         if (count == 0) return false;
 
         bool upright = near.Upright;
         if (w.Contacts is null || w.Contacts.Length != count) w.Contacts = new Contact[count];
         bool known = continues && speed * _trailDt < Placed;
-        if (upright) ResetLimbs(w, near.Capsules);
+        if (upright) ResetLimbs(w, capsules);
 
         for (int i = 0; i < count; i++)
-            Touch(near, w, i, animal, speed, known);
+            Touch(near, ref w.Contacts[i], in capsules[i], in patches[i], animal, speed, known);
         if (upright) Footfalls(near, w, animal);
         return true;
     }
@@ -563,11 +566,11 @@ sealed class GroundTrails(GameHost host)
     /// <summary>
     /// Sizes an upright body's limbs to its highest capsule limb and marks every limb as neither down nor seen for the new frame.
     /// </summary>
-    static void ResetLimbs(Walker w, List<BodyCapsule> capsules)
+    static void ResetLimbs(Walker w, ReadOnlySpan<BodyCapsule> capsules)
     {
-        int bones = 0;
-        foreach (var c in capsules) bones = Math.Max(bones, c.Limb + 1);
-        if (w.Limbs is null || w.Limbs.Length != bones) w.Limbs = new Limb[bones];
+        int limbs = 0;
+        foreach (ref readonly var c in capsules) limbs = Math.Max(limbs, c.Limb + 1);
+        if (w.Limbs is null || w.Limbs.Length != limbs) w.Limbs = new Limb[limbs];
         foreach (ref var l in w.Limbs.AsSpan()) l.Down = false;
     }
 
@@ -613,18 +616,16 @@ sealed class GroundTrails(GameHost host)
     /// One capsule: how fast it moves over the ground (swinging, sliding or planted); a part planting prints once (never again until it has lifted or
     /// slid), a lying body's part sliding ploughs.
     /// </summary>
-    void Touch(NearWalker near, Walker w, int index, bool animal, float bodySpeed, bool known)
+    void Touch(NearWalker near, ref Contact st, in BodyCapsule cap, in ContactPatch patch, bool animal, float bodySpeed, bool known)
     {
-        var cap = near.Capsules[index];
-        ref readonly var patch = ref near.Patches[index];
         bool upright = near.Upright;
-        ref var st = ref w.Contacts![index];
         var middle = new Vector2(cap.A.X + cap.B.X, cap.A.Z + cap.B.Z) / 2;
-        float speed = known && _trailDt > 0 ? Vector2.Distance(middle, st.Middle) / _trailDt : 0;
+        var from = st.Middle;
         st.Middle = middle;
+        bool contact = cap.Radius > 0 && patch.Valid;
+        float speed = contact && known && _trailDt > 0 ? Vector2.Distance(middle, from) / _trailDt : 0;
         bool swinging = speed > bodySpeed * SwingShare + SwingSlack, sliding = speed > bodySpeed * SlideShare + SlideSlack;
-
-        if (cap.Radius <= 0 || swinging || !patch.Valid)
+        if (!contact || swinging)
         {
             st.Touched = false;
             Lifted(ref st);
@@ -656,9 +657,9 @@ sealed class GroundTrails(GameHost host)
         if (upright)
         {
             // The limb's longest contact stands for it (a foot's sole, not a toe).
-            ref var limb = ref w.Limbs![cap.Limb];
+            ref var limb = ref near.Last.Limbs![cap.Limb];
             if (!limb.Down || patch.Length > limb.Patch.Length)
-                (limb.Patch, limb.Depth, limb.At, limb.Forward) = (patch, depth, at, cap.Forward);
+                (limb.Patch, limb.Depth, limb.At, limb.Forward, limb.Right) = (patch, depth, at, cap.Forward, cap.Right);
             limb.Down = true;
             return;
         }
@@ -676,19 +677,18 @@ sealed class GroundTrails(GameHost host)
     {
         float dt = _trailDt * (float)host.Session.Simulation.Speed;
         var limbs = w.Limbs!.AsSpan();
-        for (int bone = 0; bone < limbs.Length; bone++)
+        foreach (ref var l in limbs)
         {
-            ref var l = ref limbs[bone];
             if (l.Down)
             {
                 l.Air = 0;
                 if (l.Printed) continue;
                 l.Planted += dt;
-                if (l.Planted >= SettleTime || l.Patch.Whole) Print(near, w, ref l, bone, animal);
+                if (l.Planted >= SettleTime || l.Patch.Whole) Print(near, w, ref l, animal);
                 continue;
             }
 
-            if (l.Planted > 0 && !l.Printed) Print(near, w, ref l, bone, animal);
+            if (l.Planted > 0 && !l.Printed) Print(near, w, ref l, animal);
             l.Air += dt;
             if (l.Air >= LiftTime) (l.Printed, l.Planted) = (false, 0);
         }
@@ -698,22 +698,20 @@ sealed class GroundTrails(GameHost host)
     /// Prints a limb's footfall: marks it printed and, unless one of the body's last prints already covers it, presses the mesh-shaped print and
     /// raises the footfall for the blood prints (<see cref="Footfall"/>).
     /// </summary>
-    void Print(NearWalker near, Walker w, ref Limb limb, int bone, bool animal)
+    void Print(NearWalker near, Walker w, ref Limb limb, bool animal)
     {
         limb.Printed = true;
         var print = PrintOf(limb.Patch, limb.Depth, near.Key);
         if (!Remember(w, print, !animal)) return;
 
-        near.Marks.Add(new Mark(limb.At, print, animal ? -1 : bone, limb));
+        near.Marks.Add(new Mark(limb.At, print, animal ? default : limb));
     }
 
     /// <summary>
-    /// Hands a human footfall to the blood prints: which foot (from the limb's bone), where its sole lies and which way its toes point.
+    /// Hands a human footfall to the blood prints: which foot, where its sole lies and which way its toes point.
     /// </summary>
-    void RaiseFootfall(CharacterSnapshot c, long key, in Limb limb, int bone)
+    void RaiseFootfall(CharacterSnapshot c, in Limb limb, bool right)
     {
-        if (host.Gpu.Characters?.LimbSide(key, bone) is not { } right) return;
-
         var along = new Vector2(limb.Forward.X, limb.Forward.Z);
         along = along.LengthSquared() > 1e-4f ? Vector2.Normalize(along) : limb.Patch.Along;
         var at = new Vector3(limb.Patch.At.X, limb.At.Y, limb.Patch.At.Y);

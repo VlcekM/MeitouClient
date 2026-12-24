@@ -315,7 +315,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `ContainerSections` | Seat | `ContainerSections.Published(world, seat)`: the sections of the containers the seat shows | neutral empty |
 | `Research` | Faction | `ProductionSystem.ResearchView(world, faction)` | the cost counts use the benches near the camera focus the simulation keeps (seat 0's on a server too) |
 | `CraftStations` | Faction | crafting machines of the faction, its allies and [public use](simulation.md#public-use) sites |  |
-| `Crafts` | Faction | bench options unlocked by the faction's research |  |
+| `Crafts` | Faction | options of the stations in `CraftStations`, unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
 | `Epoch` | Public | `World.Epoch`: a counter of the worlds the process made | another value after a new game or a load |
 | `Clock` | Public | `ClockView`: the world's `GameHours` and tick length with the host's `ClockMode` (speed, last speed, requested pause, loading hold, speed buttons, sunrise, sunset, days a year, and `TickMs`: the host's smoothed world tick time, rounded to 0.5 ms, which F11 shows first); `ToGameClock()` and `ToSimulationClock()` make a replica session's clocks | `World.ClockMode` is an input like `GameHours` (not hashed or saved) that `WorldSession` sets with each tick and each paused step (the paused step publishes again when it changes). Made each publish; a world with no host clock shows 1x running |
@@ -340,7 +340,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `NavShapes` | Public | `World.NavShapes`: the mods' navmesh shapes (`ModNavigationHost`, set by the host with the mod registry) | empty without mods that place shapes |
 | `NavShapesRevision` | Public | `INavShapeSource.Revision` |  |
 | `ModExtras` | Public | `Extras` as bytes through the codecs the mods registered (`ModSnapshotExtras.Encode`, docs/modding.md "Networked snapshot extras") | made by a server's world only (`WorldSettings.Server`); empty in a single player's |
-| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`), `PropertyOffers` (the property offers the seat's faction made or was made, `PropertyOffer`, docs/simulation.md "Property transfer"), `Invites` (the clan invitations the seat gave or holds, `ClanInvite`), `PeaceOffers` and `CarryOffers` (pick-up offers involving the faction, `CarryOffer`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
+| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`), `CharactersStayOnLeave` (protocol 96: whether disconnecting now leaves any character in the world), `PropertyOffers` (the property offers the seat's faction made or was made, `PropertyOffer`, docs/simulation.md "Property transfer"), `Invites` (the clan invitations the seat gave or holds, `ClanInvite`), `PeaceOffers` and `CarryOffers` (pick-up offers involving the faction, `CarryOffer`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
 | `ArrivalResult` | Seat | `DialogueSystem.ArrivalResult`: the serial of the arrival banter's last try and whether the host forgets the group | the system keeps one result for the world; neutral null (`ArrivalForget(serial)` answers as `World.ArrivalForget`) |
 | `Prospected` | Seat | `World.ProspectedOf` of the viewer's seat: the last prospecting that seat ordered | neutral null |
 | `PointedVerbs` | Seat | `World.VerbFactsOf(selection's last member by slot, pointed NPC)`, asked once in `ViewerFactsOf` | neutral null; `VerbFactsOf(target)` answers for the pointed character only |
@@ -959,7 +959,7 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 92
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 97
 (version 4's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
@@ -997,7 +997,10 @@ departed characters that will also return.
 Version 88 adds `BaseBulgeCount` and `HideableBulges` to character appearances so the editor can hide selected simulation layers.
 Version 91 sends [block sounds and sparks](#derived-effects-replica) to replicas.
 Version 92 adds `CharacterSnapshot.TradesWithoutTalk`.
+Version 93 adds `ServerMessage.ServerRules` and `ClientMessage.RulesAccepted`.
 Version 94 adds per-outpost ally build access (`OutpostSnapshot.AllyBuildAccess`, `BuildingSnapshot.Town`, `SetTownAllyBuildAccess` 286).
+Version 97 adds `SetMapOrigin` (command 289), `WorldSnapshot` map origin fields (`MapOrigin`, `MapOriginShiftSeq`, `MapOriginCameraOffset`),
+`BuildingSnapshot.Hibernated`, and `MapKind.Clear` replication for streaming and floating-origin mods.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1186,7 +1189,7 @@ Code: `Meitou.Simulation.Replication.ReplicaRagdolls` (`ReplicaSession.Ragdolls`
 - **The runner**: `ReplicaRagdolls.Take(current, previous, eye)` is called by the session's frame pipeline (`ReplicaSession.WithRagdolls`: the pair shown is the
   last shown frame and the newest with bones set on copies of the characters whose ragdoll runs; the snapshots themselves are never changed). It keeps a
   small shadow `World` (no systems but one `RagdollSystem`, the replica's ground and building collision, the replica's rigs and advanced-ragdoll option) with a shadow
-  character for each one that wants parts or still blends out of a ragdoll, and runs it the ticks the server made since the last frame (at most 12 times the game speed: 0.4 s). A shadow
+  character for each one that wants parts or still blends out of a ragdoll, and runs it the game time the server made since the last frame, in ticks of 1/30 s whatever the server's tick length (at most 12 times the game speed: 0.4 s). A shadow
   gets the frame's parts, position, drawn yaw, held animation layers, carried-by and `Carry` attach, animal scale, death (the tone) and swimming from the character's
   snapshot (`CharacterCold.Remote`): the limbs' dangle and a carried body's swing run here with the same rules as a single player's.
 - **A knockdown seen** starts the articulated ragdoll from where and in the animation the character stood in the frame before, with the blow's speed and bone (a
@@ -1379,9 +1382,13 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   **Observed** on a mid-game SharedCoop save in the South Wetlands, 22 characters given 20 alternating moves about a second apart.
   A Release server and replica ran without a GPU. Timing validation then ordinary search on the same worker for each proposal with Linux thread CPU time
   gave 11.72 ms for validation plus the 11 fallbacks and 15.30 ms for 341 fresh searches. This excludes unproposed requests, networking and client work.
-- **NPC movement** (`NpcMotion`). After repeated positions, a replica spreads the next movement over the observed gap of up to
-  15 logical ticks (covering visible, idle-town and middle busy tiers, plus single dropped frames). This affects the visual offset only. It never extrapolates beyond the server position. Forward frame gaps keep active tracks; players, combatants, carried or downed
-  characters, special poses and jumps over 100 units bypass smoothing. A pause, backwards jump or world change clears the history.
+- **NPC movement** (`NpcMotion`). A [busy server](simulation.md#server-scaling) steps an NPC every few ticks and sends do not line up with the steps, so the
+  positions stand still and leap by turns. The drawn position follows them at the mean speed of the last steps, about half a step behind and never past the
+  server's position, and `ReplicaAnimations` takes the walking speed from the drawn movement. Players, downed or carried characters and special poses are shown
+  where the server has them; an NPC that starts fighting catches up within a few ticks. A step over 20 ticks after the last starts a new walk, its
+  first step drawn at a run at most; one over 150 units is a teleport; a pause, a backwards jump or a world change clears the history.
+  **Observed** (both classes fed an NPC walking at 60 units/s, stepped every 3 to 15 ticks, sends 2 or 3 ticks apart): drawn speed 60 with a standard
+  deviation of 3 to 4, against 26 to 84 when each step was spread over the gap before it.
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 16 frames (`ReplicaConnection.Recent`) and slews the shown tick towards `Delay` behind the newest (bounded playback adjustment of `-20%` to `+25%`, snapping past 0.5 s) instead of freezing or jumping when the buffer depth changes. The timeline holds an
   anchor at the fastest arrivals, following earlier frames at once and later ones by 5% of their lateness. The shown tick never goes backwards or past the newest tick.
   `ReplicaRate` fits arrival time against tick number over at least one second and four intervals. Correcting anchor drift leaves that measurement intact.
@@ -1590,7 +1597,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   ([daily restock](simulation.md#daily-restock-meitou-only)); server only: clients get the time left in the trade view (protocol 30).
 - `perPlayerVendorCats` (`--per-player-vendor-cats`) gives each player faction its own share of a trader's purse; off, all share one, as in the game
   ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)); server only: the trade view carries the seat's amount.
-- `bossRespawn` (`--boss-respawn <hours>`, 0-2400, default 0 = never) makes a unique character again once it has been dead or imprisoned that
+- `bossRespawn` (`--boss-respawn <hours>`, 0-2400, default 0 = never) makes a unique character again once it has been dead, imprisoned or unconscious that
   many game hours ([boss respawn](simulation.md#boss-respawn-meitou-only)); server only, not in `WorldRules`: clients see the new character.
 - `bossLeash` (`--boss-leash <metres>`, 0-500, default 500) limits [boss and guard pursuit](simulation.md#boss-pursuit-meitou-only).
   The server alone decides pursuit and replicates the resulting movement.

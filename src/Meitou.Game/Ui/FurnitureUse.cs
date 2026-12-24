@@ -167,8 +167,8 @@ sealed class FurnitureUse(PlayerInterface player)
     #region Cages
 
     // Cages under the pointer (docs/game/ui-input.md "Context menu verbs", the cage rows; the cages are published as WorldSnapshot.Cages): a quick
-    // right click on an empty cage picks a locked one's lock, puts the carried captive in a free one (108) or gets the character in (107) (with Shift
-    // held; else the cage's menu opens on the press). Engine choice: the "Cage" title.
+    // right click on an empty cage puts the carried one in (108), else picks a locked one's lock or gets the character in (107) (with Shift held or
+    // where the cage's menu has no row; else that menu opens on the press). Engine choice: the "Cage" title.
     /// <summary>
     /// The cage under the pixel with the ray distance, when not hidden behind a wall: the nearest the ray meets on its record's collision, as a
     /// container is picked (<see cref="PickContainerAt"/>); one without collision, or above the shown floor of the building the player is in, cannot
@@ -217,7 +217,8 @@ sealed class FurnitureUse(PlayerInterface player)
     /// (285), Use Strength (286); unlocked, Put in (108) when a selected character carries someone, else Get in (107), or Set Free (110) when
     /// occupied. The player's own: Unlock (78) or Lock (77) by its lock, then Put in when empty and a selected character carries someone, Set Free
     /// when occupied (the release unlocks it). A carried animal gets no Put in, and its carrier no Get in (<see cref="CageCarriers"/>); on the
-    /// player's own empty cage its carrier's Lock or Unlock puts it in (<see cref="Simulation.Locks.DoorLockOrder"/>).
+    /// player's own empty cage its carrier's Lock or Unlock puts it in (<see cref="Simulation.Locks.DoorLockOrder"/>), on another faction's open one
+    /// the click itself (<see cref="CageClick"/>).
     /// </summary>
     /// <param name="clicked">The verbs give the orders of a quick right click (<see cref="Simulation.Player.OrderCommand.Clicked"/>).</param>
     internal List<(string Caption, Action Give)> CageVerbs(CageSpot cage, bool clicked = false)
@@ -258,14 +259,7 @@ sealed class FurnitureUse(PlayerInterface player)
         }
 
         var carriers = CageCarriers();
-        if (carriers.Length > 0)
-        {
-            verbs.Add(("Put in",
-                () => player.Say(new Simulation.Crime.PutInCageOrder(carriers)
-                {
-                    Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked,
-                })));
-        }
+        if (carriers.Length > 0) verbs.Add(("Put in", () => PutIn(cage, carriers, clicked)));
     }
 
     /// <summary>
@@ -295,13 +289,7 @@ sealed class FurnitureUse(PlayerInterface player)
 
         var carriers = CageCarriers();
         if (carriers.Length > 0)
-        {
-            verbs.Add(("Put in",
-                () => player.Say(new Simulation.Crime.PutInCageOrder(carriers)
-                {
-                    Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked,
-                })));
-        }
+            verbs.Add(("Put in", () => PutIn(cage, carriers, clicked)));
         else if (Carriers().Length == 0)
         {
             verbs.Add(("Get in", () => player.Say(new GetInCageOrder([], cage.Id) { Tick = player.Session.CommandTick, Clicked = clicked })));
@@ -320,8 +308,10 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// A right press on a cage (true, with a selection): its menu opens at once, whoever owns it and whether it is occupied, unless Shift is held
-    /// (<c>FUN_140800250</c>, <b>Verified</b>); with Shift, released quickly, the first of the cage's verbs while it is empty, held, its menu. An
-    /// occupied cage with occupant selection is pointed at as its occupant instead (<see cref="WorldPicking.PickWhereAt"/>).
+    /// (<c>FUN_140800250</c>, <b>Verified</b>); with Shift, released quickly, its quick order (<see cref="QuickCageOrder"/>), held, its menu. A cage
+    /// whose menu has no row (another faction's open one, for a character carrying an animal) opens none and takes the quick order, and the click
+    /// is the cage's even when that is none: it never walks to the ground behind it (<c>FUN_1407fc6e0</c>, <b>Verified</b>; #3408). An occupied cage
+    /// with occupant selection is pointed at as its occupant instead (<see cref="WorldPicking.PickWhereAt"/>).
     /// </summary>
     internal bool CageClick(Vector2 p)
     {
@@ -333,11 +323,29 @@ sealed class FurnitureUse(PlayerInterface player)
             return true;
         }
 
-        // The quick order is the cage's use (108 / 107 / 76), never the own cage's Lock or Unlock.
-        var clickedVerbs = CageVerbs(cage, clicked: true);
-        Action? quick = cage.Occupant.IsNone ? clickedVerbs.FirstOrDefault(v => v.Caption is not ("Lock" or "Unlock")).Give : null;
-        return player.ContextMenuWindow.ContextPressOn(p, at => CageMenu(cage, at), quick);
+        var quick = QuickCageOrder(cage);
+        if (!player.ContextMenuWindow.ContextPressOn(p, at => CageMenu(cage, at), quick)) quick?.Invoke();
+        return true;
     }
+
+    /// <summary>
+    /// The quick order of an empty cage, whoever owns it: Put in (108) while a selected character carries someone, an animal too and into a locked
+    /// cage too (<c>FUN_1407fc6e0</c> tests neither, and <c>FUN_1407f9e20</c> turns a carrier's order on a cage into 108, <b>Verified</b>), else the
+    /// first of the cage's verbs that is not the own cage's Lock or Unlock. Null for an occupied cage.
+    /// </summary>
+    Action? QuickCageOrder(CageSpot cage)
+    {
+        if (!cage.Occupant.IsNone) return null;
+        if (Carriers() is { Length: > 0 } carriers) return () => PutIn(cage, carriers, clicked: true);
+
+        return CageVerbs(cage, clicked: true).FirstOrDefault(v => v.Caption is not ("Lock" or "Unlock")).Give;
+    }
+
+    /// <summary>
+    /// <paramref name="carriers"/> put the ones they carry in <paramref name="cage"/>.
+    /// </summary>
+    void PutIn(CageSpot cage, CharacterId[] carriers, bool clicked) =>
+        player.Say(new Simulation.Crime.PutInCageOrder(carriers) { Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The cage's menu: its verbs, and for one the player built its site's (Repair 95, Dismantle 96, sorted in by order number as the original's

@@ -76,7 +76,8 @@ public static class FoliageGrassField
         // Where the patch's density is 0 throughout the page every candidate is dropped (it keeps a blade only for a random number below the
         // density), so none is drawn: most pages of a zone's patches, and most of a town's loading-screen grass time.
         if (!AnyDensity(patch, x0, z0, size)) return null;
-        uint seed = FoliageNoise.Hash((int)MathF.Floor(x0), (int)MathF.Floor(z0)) ^ (uint)FoliageRandom.LeadingInteger(grass.StringId) * 2654435761u
+        uint seed = FoliageNoise.Hash((int)MathF.Floor(x0 + patch.OriginX), (int)MathF.Floor(z0 + patch.OriginZ))
+            ^ (uint)FoliageRandom.LeadingInteger(grass.StringId) * 2654435761u
             ^ (uint)patch.Channel;
         var rng = s_random ??= new FoliageRandom(seed);
         rng.Seed(seed);

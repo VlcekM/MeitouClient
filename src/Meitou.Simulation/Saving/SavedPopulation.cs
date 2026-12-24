@@ -771,7 +771,7 @@ internal static class SavedCharacters
         context.ApplyClanSlave(sc, cold);
 
         if (cold.IsPlayer && context.JoinedWith?.GetValueOrDefault(sc.Handle) is { } member
-            && world.Players.FactionOfPlayer(member)?.Index == cold.Faction)
+            && Factions.ClanMembership.FactionOfSavedMember(world, member)?.Index == cold.Faction)
         {
             cold.JoinedWith = member;
         }

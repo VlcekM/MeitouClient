@@ -1321,6 +1321,9 @@ public static partial class SaveCapture
         Dictionary<string, RaceData?> races, SavePlatoon platoon, SaveCharacter? sc, CharacterCold cold, Vector3 position, float yaw, CharacterId id,
         string ownerFactionId, bool isLeader, bool orders, int? portraitSerial = null, int? handleSerial = null)
     {
+        // The seasonal mount belongs to the session. A save must resume on walkable ground.
+        if (world.Christmas.Aboard(id)) position = world.Sleigh.LandingPoint(world, position);
+
         var hot = (Position: position, Yaw: yaw);
         bool isNew = sc is null;
         if (sc is null)
@@ -2353,7 +2356,8 @@ public static partial class SaveCapture
                 // No one alive left: a declared-dead one is dropped, as the original's saver drops an unloaded dead platoon; another (a
                 // regenerating one) is written as usual with its dead, and a made never-made one keeps its record.
                 var into = Into(p);
-                if (stored.Members.Count == 0 && (p.Dead || into is null && stored.Dead.Count == 0))
+                bool keepsEmpty = !p.Dead && p.Regenerate && _world.VendorRespawn && stored.Shop is { VendorAway: true };
+                if (stored.Members.Count == 0 && (p.Dead || into is null && stored.Dead.Count == 0 && !keepsEmpty))
                 {
                     if (into is not null) _builder.RemovePlatoon(into);
                     continue;

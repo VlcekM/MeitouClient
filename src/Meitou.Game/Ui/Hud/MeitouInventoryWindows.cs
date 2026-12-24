@@ -94,7 +94,9 @@ internal sealed class MeitouInventoryWindows
         // Vanilla-inspired double metallic inner bevel around the window body.
         var innerFrameR = new UiRect(winR.X + 2f, winR.Y + 2f, MathF.Max(4f, winR.Width - 4f), MathF.Max(4f, winR.Height - 4f));
         canvas.Renderer.Rect(innerFrameR, Vector4.Zero, 3f * s, canvas.Tokens.PlateRim with { W = 0.28f }, 1f);
-        DrawParchmentHeader(canvas, win, captionCtrl, headR, controls, ptr, s);
+        canvas.PaperCard(headR, 3f, dropShadow: false);
+        float titleEnd = player.Wardrobe.DrawNative(player, canvas, screenId, winR, controls);
+        DrawParchmentHeader(canvas, win, captionCtrl, headR, controls, ptr, s, titleEnd);
         canvas.Rule(winR.X + inset, headR.Y + headR.Height + 2f * s, MathF.Max(10f, winR.Width - inset * 2f), soft: false);
 
         // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
@@ -230,11 +232,10 @@ internal sealed class MeitouInventoryWindows
     /// Draws the worn-parchment window caption strip with dark ink title and forged Close / Pin caption buttons at their exact layout rects.
     /// </summary>
     static void DrawParchmentHeader(KitCanvas canvas, UiControl win, UiControl? captionCtrl, UiRect headR, IReadOnlyList<UiControl> controls,
-        Vector2 ptr, float s)
+        Vector2 ptr, float s, float titleEnd)
     {
-        canvas.PaperCard(headR, 3f, dropShadow: false);
 
-        float rightLimit = headR.X + headR.Width - 8f * s;
+        float rightLimit = Math.Min(titleEnd, headR.X + headR.Width - 8f * s);
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];

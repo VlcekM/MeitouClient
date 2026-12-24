@@ -119,6 +119,14 @@ sealed class FeatureFloors(WorldObjects objects)
     }
 
     /// <summary>
+    /// Drops cached feature floor listings for <paramref name="zones"/> when <c>MapKind.Clear</c> changes.
+    /// </summary>
+    internal void Invalidate(IEnumerable<ZoneCoordinate> zones)
+    {
+        foreach (var zone in zones) _zones.Remove(zone);
+    }
+
+    /// <summary>
     /// A zone's features, listing them on a worker on the first ask (none until that is done).
     /// </summary>
     FeatureFloor[] Listed(ZoneCoordinate zone)

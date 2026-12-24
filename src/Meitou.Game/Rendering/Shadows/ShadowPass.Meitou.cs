@@ -872,8 +872,9 @@ public sealed unsafe partial class ShadowPass
             float cosElevation = Math.Max(horizontal, 0.05f);
             Put(ms, p + 4, new Vector4(-half, -half, 1 / map.Spacing, terrain ? 1 : 0));
 
-            // The penumbra's height across: occluder distance × the sun's angular radius over the cosine of its height.
-            Put(ms, p + 8, new Vector4(map.Size, 20, 6, sunTan / cosElevation));
+            // The penumbra's height across: occluder distance (stored scaled by TerrainShadowMap.DistanceScale) × the sun's angular radius over the
+            // cosine of its height.
+            Put(ms, p + 8, new Vector4(map.Size, 20, 6, sunTan / (cosElevation * TerrainShadowMap.DistanceScale)));
         }
 
         UpdateReflectionTerrainBlocks(terrain, ms);

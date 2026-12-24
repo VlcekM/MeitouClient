@@ -40,7 +40,22 @@ sealed class TitleScreen(GameHost host)
     TitleComposition? _titleComposition;
 
     /// <summary>
-    /// The road fight under the title; null when unavailable.
+    /// Seasonal setting at the last title frame. A change reselects the view without overriding manual scene picks each frame.
+    /// </summary>
+    bool? _christmasMenu;
+
+    /// <summary>
+    /// Ground anchor for decorations on the title stage.
+    /// </summary>
+    internal Vector3? ChristmasAnchor => _titleComposition?.Wanderer;
+
+    /// <summary>
+    /// The Ashlands clearing when the seasonal scene is enabled.
+    /// </summary>
+    internal Vector3? ChristmasTreeSite => _titleComposition?.ChristmasClearing;
+
+    /// <summary>
+    /// The road fight or the seasonal Ashlands battle, null for a quiet scene.
     /// </summary>
     internal TitleBattle? TitleBattle;
 
@@ -143,9 +158,7 @@ sealed class TitleScreen(GameHost host)
     {
         RememberPlace(saveNow: true);
 
-        TitleComposition.Spot = host.Config.MainMenuSceneFromSave && host.Config.LastTitleRegion is { } region
-            ? TitleSpots.RegionCode(region)
-            : TitleComposition.OkransPride;
+        TitleComposition.Spot = TitleSpots.PreferredCode(host.Config, host.Install, host.GameOptions.TitlePreview);
     }
 
     /// <summary>
@@ -185,20 +198,26 @@ sealed class TitleScreen(GameHost host)
     /// </summary>
     void EnsureTitleScene()
     {
+        bool seasonal = TitleSpots.ChristmasMenu(host.Config.ChristmasMask);
+        if (_christmasMenu is { } previous && seasonal != previous)
+            ResetSpot(TitleSpots.PreferredCode(host.Config, host.Install, host.GameOptions.TitlePreview));
+
+        _christmasMenu = seasonal;
         if (_titleComposition is not null || host.Scene.Database is not { } db) return;
         if (!_savedCharacterLoaded) LoadWanderer(db);
 
         var spot = ActiveSpot;
         _titleActors = TitleActors.Create(spot, db, host.Scene.Objects, host.PopData, host.AnimationLibrary, host.AnimationLengths, host.Scene.GroundAt);
         _spotWeather = ResolveSpotWeather(spot, db);
-        _titleComposition = new(host.Install, db, host.Scene.GroundAt, host.Sandbox.SandboxRecord(db), _savedAppearance, host.Scene.Objects)
+        var character = host.Sandbox.SandboxRecord(db);
+        _titleComposition = new(host.Install, db, host.Scene.GroundAt, character, _savedAppearance, host.Scene.Objects, seasonal)
         {
             SavedBuild = _savedBuild,
             FlightClips = host.AnimationLibrary is { } clips && host.AnimationLengths is { } clipLengths
                 ? WandererClips(clips, clipLengths)
                 : FlightClips.None,
         };
-        if (TitleComposition.IsDefaultSpot && host.PopData is { } data && host.AnimationLengths is { } lengths
+        if ((TitleComposition.IsDefaultSpot || ChristmasTreeSite.HasValue) && host.PopData is { } data && host.AnimationLengths is { } lengths
             && host.AnimationLibrary is { } library)
         {
             StageBattle(data, lengths, library);
@@ -366,17 +385,17 @@ sealed class TitleScreen(GameHost host)
     }
 
     /// <summary>
-    /// Stages the road fight on the composition's centres: the twister easter egg on (not for a screenshot), and, when it rolls, the Beak Thing's
-    /// ambush (<see cref="TitleAmbush"/>) with the walk it takes at the wanderer as long as his stagger.
+    /// Stage the Ashlands swarm or the road fight. Only the road fight rolls the tornado and Beak Thing ambush.
     /// </summary>
     void StageBattle(Simulation.Population.PopulationData data, Data.Gameplay.AnimationLengths lengths, Data.Gameplay.AnimationLibrary library)
     {
         var composition = _titleComposition!;
         bool screenshot = host.WorldOptions.Screenshot is not null;
-        var ambush = TitleAmbush.Rolls(screenshot) ? composition.Stage(TitleBattle.DisplayScale) : (TitleStage?)null;
+        bool seasonal = ChristmasTreeSite.HasValue;
+        var ambush = !seasonal && TitleAmbush.Rolls(screenshot) ? composition.Stage(TitleBattle.DisplayScale) : (TitleStage?)null;
 
-        TitleBattle = TitleBattle.Create(data, host.Scene.GroundAt, composition.Fights, lengths, library, ambush, host.CharacterRigs);
-        if (TitleBattle is not null) TitleBattle.Tornado.Enabled = !screenshot;
+        TitleBattle = TitleBattle.Create(data, host.Scene.GroundAt, composition.Fights, lengths, library, ambush, host.CharacterRigs, seasonal);
+        if (TitleBattle is not null) TitleBattle.Tornado.Enabled = !screenshot && !seasonal;
         if (TitleBattle?.Ambush is { } beak) beak.WalkSeconds = composition.StaggerSeconds;
     }
 
@@ -406,7 +425,7 @@ sealed class TitleScreen(GameHost host)
     void FillTitleCharacters(CharacterDrawList list)
     {
         _titleComposition?.Fill(list, TitleBattle?.Ambush?.ChaseSeconds);
-        TitleBattle?.Fill(list);
+        TitleBattle?.Fill(list, host.Config.ChristmasMask);
         _titleActors?.Fill(list, host.RealTime.Elapsed.TotalSeconds);
         host.CustomStartPreview.AddInstances(list, host.Camera.Eye);
     }
@@ -667,6 +686,15 @@ sealed class TitleScreen(GameHost host)
         if (string.Equals(TitleComposition.Spot, code, StringComparison.Ordinal) && _titleComposition is not null) return;
         if (WorldCameraCode.Decode(code) is null) return;
 
+        ResetSpot(code);
+        if (TitleVisible) ApplyTitleCamera();
+    }
+
+    /// <summary>
+    /// Release the previous scene's actors and staging before the new camera is applied.
+    /// </summary>
+    void ResetSpot(string code)
+    {
         TitleComposition.Spot = code;
         TitleBattle?.Dispose();
         TitleBattle = null;
@@ -674,7 +702,6 @@ sealed class TitleScreen(GameHost host)
         _spotWeather = null;
         _titleAppearances = [];
         _titleComposition = null;
-        if (TitleVisible) ApplyTitleCamera();
     }
 
     /// <summary>

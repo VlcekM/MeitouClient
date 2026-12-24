@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Economy;
+using Meitou.Data.Save;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
@@ -264,15 +266,40 @@ internal sealed class Exchange
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
 
-        string shownName = record.Name.Length > 0 ? record.Name : command.ItemRecord;
         if (command.BuyOrder)
-            counter.SetOrder(command.ItemRecord, record.Type, command.Price, command.Count, shownName, command.QualityGrade, command.ExactQuality);
+            counter.SetOrder(record, command.Price, command.Count, command.QualityGrade, command.ExactQuality);
         else
             counter.SetPrice(command.ItemRecord, command.Price);
 
         ShopVersion++;
         if (_open.TryGetValue(seat, out var panel) && panel.View.Shop && panel.View.Site == command.Site) Shop(world, seat, command.Site);
         RefreshLeaders(world, seat, command.Site);
+    }
+
+    /// <summary>
+    /// The counters that are open or have a price or a buy order, for the save, in ordinal site order. One that is gone, or whose building changed
+    /// hands since, is left out: its terms no longer apply.
+    /// </summary>
+    internal IEnumerable<SavedShopCounter> Snapshot(World world, PopulationData data) => _shops
+        .Where(s => !s.Value.IsBlank && s.Key.Owner == s.Value.Owner.Index && world.Buildings.Find(s.Key.Id) == s.Key)
+        .OrderBy(static s => s.Key.Id, StringComparer.Ordinal)
+        .Select(s => s.Value.Save(s.Key.Id, data.FactionRecord(s.Value.Owner.Index).Id));
+
+    /// <summary>
+    /// Restores the saved counters, once the factions and buildings are loaded. A counter whose site the world lacks or another faction owns is
+    /// dropped, and so are the terms of an item the game's data lacks.
+    /// </summary>
+    internal void Restore(World world, PopulationData data, IEnumerable<SavedShopCounter> counters)
+    {
+        _shops.Clear();
+        foreach (var saved in counters)
+        {
+            int index = data.FactionIndex(saved.OwnerId);
+            if (index < 0 || world.Buildings.Find(saved.Site) is not { } site || site.Owner != index) continue;
+            if (world.Players.Factions.FirstOrDefault(f => f.Index == index) is { } owner) _shops[site] = Counter.Load(owner, data, saved);
+        }
+
+        ShopVersion++;
     }
 
     /// <summary>
@@ -1410,6 +1437,45 @@ sealed class Counter(PlayerFaction owner)
         var key = new BuyOrderKey(record, grade, exact);
         if (price <= 0 || count <= 0) _orders.Remove(key);
         else _orders[key] = new(price, count, name, type);
+    }
+
+    /// <summary>
+    /// Sets or clears a buy order for the item <paramref name="record"/>, shown under the record's name.
+    /// </summary>
+    internal void SetOrder(GameRecord record, int price, int count, sbyte qualityGrade, bool exactQuality) =>
+        SetOrder(record.StringId, record.Type, price, count, record.Name.Length > 0 ? record.Name : record.StringId, qualityGrade, exactQuality);
+
+    /// <summary>
+    /// Whether the counter is closed with no price and no buy order: nothing to save.
+    /// </summary>
+    internal bool IsBlank => !Enabled && _prices.Count == 0 && _orders.Count == 0;
+
+    /// <summary>
+    /// The counter's terms for the save, as the counter <paramref name="site"/> of the faction <paramref name="ownerId"/>; a filled buy order is
+    /// left out.
+    /// </summary>
+    internal SavedShopCounter Save(string site, string ownerId) => new(site, ownerId, Enabled,
+        [.. _prices.Select(static p => new SavedShopPrice(p.Key, p.Value))],
+        [.. _orders.Where(static o => o.Value.Count > 0)
+            .Select(static o => new SavedShopOrder(o.Key.Record, o.Value.Price, o.Value.Count, o.Key.QualityGrade, o.Key.ExactQuality))]);
+
+    /// <summary>
+    /// The counter of <paramref name="faction"/> with the terms <paramref name="saved"/> holds, less those of items the data lacks.
+    /// </summary>
+    internal static Counter Load(PlayerFaction faction, PopulationData data, SavedShopCounter saved)
+    {
+        var counter = new Counter(faction) { Enabled = saved.Open };
+        foreach (var price in saved.Prices)
+        {
+            if (data.Db.Find(price.Item) is not null) counter.SetPrice(price.Item, price.Price);
+        }
+
+        foreach (var order in saved.Orders)
+        {
+            if (data.Db.Find(order.Item) is { } record) counter.SetOrder(record, order.Price, order.Count, order.Grade, order.Exact);
+        }
+
+        return counter;
     }
 
     /// <summary>

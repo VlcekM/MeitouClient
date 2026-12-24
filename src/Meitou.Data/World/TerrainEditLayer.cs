@@ -58,10 +58,13 @@ public sealed class TerrainEditLayer
         ArgumentNullException.ThrowIfNull(maps);
         var current = _maps;
         var next = current;
-        foreach (var kind in (MapKind[])[MapKind.Paint, MapKind.Biome, MapKind.Area])
+        foreach (var kind in (MapKind[])[MapKind.Paint, MapKind.Biome, MapKind.Area, MapKind.Clear])
         {
             if (!Same(current[kind], maps[kind])) next = next.With(maps[kind]);
         }
+
+        if (current.OriginZoneX != maps.OriginZoneX || current.OriginZoneZ != maps.OriginZoneZ)
+            next = next.WithOrigin(maps.OriginZoneX, maps.OriginZoneZ);
 
         if (!ReferenceEquals(next, current)) _maps = next;
     }

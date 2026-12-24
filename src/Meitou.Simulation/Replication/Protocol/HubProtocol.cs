@@ -691,8 +691,17 @@ public static class HubProtocol
     /// Version 93 adds server join rules (<see cref="ServerMessage.ServerRules"/>, <see cref="ClientMessage.RulesAccepted"/>).
     /// Version 94 adds per-outpost ally build access (<see cref="Production.OutpostSnapshot.AllyBuildAccess"/>,
     /// <see cref="Construction.BuildingSnapshot.Town"/>, <see cref="Construction.SetTownAllyBuildAccess"/>).
+    /// Version 95 adds Christmas rules and commands.
+    /// Version 96 adds <see cref="Player.SeatView.CharactersStayOnLeave"/> for the disconnect warning when characters cannot leave the world yet.
+    /// Version 97 adds <see cref="Meitou.Data.World.MapKind.Clear"/> patches, virtual zone origin / atomic camera shift fields on
+    /// <see cref="WorldSnapshot"/>, and <see cref="Construction.BuildingSnapshot.Hibernated"/>.
+    /// Version 98 adds sleigh controls and Santa calls to the Christmas state and debug command.
+    /// Version 99 adds individual holiday costumes.
+    /// Version 100 publishes the Local chat radius with the world rules.
+    /// Version 101 adds sleigh passengers and the parked deck pose.
+    /// Version 102 identifies the carried passenger in sleigh transfers.
     /// </summary>
-    public const int Version = 94;
+    public const int Version = 102;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

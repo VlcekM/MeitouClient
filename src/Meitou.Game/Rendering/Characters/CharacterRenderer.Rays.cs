@@ -146,16 +146,19 @@ internal sealed partial class CharacterRenderer
         // The parts are placed relative to the update's eye; relative to the anchor here, so the character's structure keeps its precision and its
         // shape while it walks.
         var shift = _partOrigin - c.Anchor;
-        var parts = l.Asset.Parts;
+        var rows = l.Asset.Rows;
         float radius = l.Radius;
-        for (int p = 0; p < parts.Count; p++)
+        for (int p = 0; p < rows.Length; p++)
         {
+            ref readonly var part = ref rows[p];
             ref readonly var f = ref _partFrames[l.PartBase + p];
             if (!f.Shows) continue;
-            AddRayPart(in l, parts[p], in f, shift, c);
-            if (parts[p].Shared) continue;
-            var at = Vector3.Transform(parts[p].Mesh.Centre, f.Model) + _partOrigin;
-            radius = MathF.Max(radius, Vector3.Distance(at, l.Centre) + parts[p].Mesh.Radius * f.Scale);
+
+            AddRayPart(in l, in part, in f, shift, c);
+            if (part.Shared) continue;
+
+            var at = Vector3.Transform(part.Mesh.Centre, f.Instance.Model) + _partOrigin;
+            radius = MathF.Max(radius, Vector3.Distance(at, l.Centre) + part.Mesh.Radius * f.Scale);
         }
 
         c.Radius = radius * 1.1f;
@@ -164,7 +167,7 @@ internal sealed partial class CharacterRenderer
     /// <summary>
     /// Adds the mesh groups of <paramref name="part"/> at the level the colour pass draws, unless its cut-out has not streamed in yet.
     /// </summary>
-    void AddRayPart(in Live l, AssetPart part, in PartFrame f, Vector3 shift, RayCharacter c)
+    void AddRayPart(in Live l, in PartRow part, in PartFrame f, Vector3 shift, RayCharacter c)
     {
         ref readonly var record = ref part.Material.Record;
         if ((record.Flags & CharacterShaders.AlphaPending) != 0) return;   // not drawn until its cut-out streams in
@@ -176,20 +179,22 @@ internal sealed partial class CharacterRenderer
         uint diffuse = (record.Flags & CharacterShaders.HasDiffuse) != 0 ? record.Tex[CharacterShaders.SlotDiffuse] : 0;
         uint head = (record.Flags & CharacterShaders.HasHead) != 0 ? record.Tex[CharacterShaders.SlotHeadDiffuse] : 0;
         uint tint = RayTint(in record, hair);
-        var model = f.Model;
+
+        // The matrix alone: its w holds the blood and glow of the draw row once a view was gathered.
+        var model = f.Instance.Model;
+        (model.M14, model.M24, model.M34, model.M44) = (0, 0, 0, 1);
         model.Translation += shift;
 
         // The drawn level (the colour pass's rule): a surface's ray leaves the same triangles it drew, so its own body shadows it only where it
         // really does.
-        int level = !GeneratedLod ? FileLevel(part, f.Lod) : GeneratedLevel(part, f.Lod * LodBias * LensLod, depth: false);
-        uint flags = HiddenFlags(part, l.Asset);
+        int level = !GeneratedLod ? FileLevel(in part, f.Lod) : GeneratedLevel(in part, f.Lod * LodBias * LensLod, depth: false);
         var groups = part.Mesh.Parts;
         for (int g = 0; g < groups.Count; g++)
         {
             if (GroupLevel(groups[g], level) is int lv && groups[g].Count[lv] >= 3)
             {
-                uint morphs = MorphBaseOf(l.Asset, part, g);
-                c.Parts.Add(new RayPart(groups[g], lv, model, flags, morphs, map, cut, channel, diffuse, head, tint));
+                uint morphs = MorphBaseOf(l.Asset, in part, g);
+                c.Parts.Add(new RayPart(groups[g], lv, model, part.Hidden, morphs, map, cut, channel, diffuse, head, tint));
             }
         }
     }

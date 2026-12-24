@@ -211,6 +211,11 @@ sealed class PhotoPoses(GameHost host)
     Posed? Current => Selected is { } id ? _posed.GetValueOrDefault(id) : null;
 
     /// <summary>
+    /// Whether anything of how character <paramref name="id"/> is drawn was changed for it.
+    /// </summary>
+    public bool Changes(CharacterId id) => _posed.ContainsKey(id);
+
+    /// <summary>
     /// Whether character <paramref name="id"/> is drawn in a chosen pose.
     /// </summary>
     public bool HasPose(CharacterId id) => _posed.TryGetValue(id, out var p) && p.Pose is not null;

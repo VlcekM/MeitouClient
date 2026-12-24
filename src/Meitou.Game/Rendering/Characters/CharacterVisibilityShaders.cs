@@ -93,7 +93,7 @@ static partial class CharacterVisibilityShaders
     internal static string ResolveFragment(LightingMode lighting)
     {
         var varyings = new List<Varying>();
-        string vertex = VertexCode(varyings);
+        string vertex = VertexCode(varyings, motion: false);
         string body = CharacterShaders.FragmentBody(false);
         body = InRegex().Replace(body, "$1$2");
         body = Require(body, "dFdx(vBind)", "vBindDx");
@@ -105,8 +105,7 @@ static partial class CharacterVisibilityShaders
         string functions = body[..mainAt], main = body[mainAt..];
         string lightingCode = ResolveLighting(CharacterSurface.Lighting());
 
-        string text = "#version 450\n#define CHAR_WORLD_ONLY\n#extension GL_EXT_buffer_reference : require\n#extension GL_EXT_buffer_reference_uvec2 : require\n"
-            + "#extension GL_EXT_scalar_block_layout : require\n" + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
+        string text = "#version 450\n#define CHAR_WORLD_ONLY\n" + ByAddress + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
             + Globals(varyings) + CharacterSurface.Prototypes + lightingCode + CharacterShaders.Structs + CharacterShaders.Lookup + ResolveLookup
             + ResolveMacros + functions
             + "#define PROBING false\n" + main.Replace("void main()", "void vbShade()", StringComparison.Ordinal)
@@ -114,15 +113,26 @@ static partial class CharacterVisibilityShaders
         string reset = ResetGlobals(CharacterSurface.Prototypes + lightingCode + functions);
         text = text.Replace("gl_FragCoord", "vbFragCoord", StringComparison.Ordinal);
 
-        return LeanLighting.Define(text + vertex + Corners(varyings) + reset + ResolveMain.Replace("//SURFACE_FETCH", SurfaceFetch(), StringComparison.Ordinal),
-            lighting);
+        string fetch = Fetch(previous: CharacterSurfaceHooks.Installed.Count > 0);
+        return LeanLighting.Define(text + vertex + Corners(varyings) + reset + fetch + ResolveMain, lighting);
     }
 
     /// <summary>
-    /// With a code mod's surface hook installed the vertex program also reads last frame's matrix rows, whose w carry the mod's value: fetched
-    /// from the row's words 5 to 8; nothing without a hook.
+    /// The extensions that read the meshes by device address.
     /// </summary>
-    static string SurfaceFetch() => CharacterSurfaceHooks.Installed.Count == 0 ? "" : """
+    const string ByAddress = "#extension GL_EXT_buffer_reference : require\n#extension GL_EXT_buffer_reference_uvec2 : require\n"
+        + "#extension GL_EXT_scalar_block_layout : require\n";
+
+    /// <summary>
+    /// <see cref="FetchCorner"/>, with <paramref name="previous"/> also last frame's matrix rows (the row's words 5 to 8): the motion's, and the
+    /// resolve's with a code mod's surface hook installed, whose value their w carry.
+    /// </summary>
+    static string Fetch(bool previous) => FetchCorner.Replace("//PREVIOUS_FETCH", previous ? PreviousFetch : "", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The fetch of last frame's matrix rows (<see cref="Fetch"/>).
+    /// </summary>
+    const string PreviousFetch = """
         aPrev0 = uintBitsToFloat(visibleRows.words[base + 5u]);
             aPrev1 = uintBitsToFloat(visibleRows.words[base + 6u]);
             aPrev2 = uintBitsToFloat(visibleRows.words[base + 7u]);
@@ -136,11 +146,12 @@ static partial class CharacterVisibilityShaders
 
     /// <summary>
     /// The vertex program as functions of the resolve: its inputs and outputs plain globals (the outputs are the colour pass's inputs, declared by its
-    /// text), <c>main</c> as <c>vbVertex</c> writing <c>vbPosition</c>. Fills <paramref name="varyings"/> with the outputs.
+    /// text), <c>main</c> as <c>vbVertex</c> writing <c>vbPosition</c>. Fills <paramref name="varyings"/> with the outputs;
+    /// <paramref name="motion"/>: the motion pass's vertex program (<see cref="CharacterShaders.MotionVertex"/>).
     /// </summary>
-    static string VertexCode(List<Varying> varyings)
+    static string VertexCode(List<Varying> varyings, bool motion)
     {
-        string body = CharacterShaders.VertexBody(false, false, "vbVertexIndex");
+        string body = CharacterShaders.VertexBody(motion, false, "vbVertexIndex");
         foreach (Match m in OutRegex().Matches(body))
             varyings.Add(new Varying(m.Groups[1].Success, m.Groups[2].Value, m.Groups[3].Value));
         if (varyings.Count == 0) throw new InvalidOperationException("CharacterVisibilityShaders: the vertex program has no outputs");
@@ -330,11 +341,10 @@ static partial class CharacterVisibilityShaders
         """;
 
     /// <summary>
-    /// The resolve's entry: the pixel's id (none: discarded), its corners fetched by address and run through the vertex program, the outputs
-    /// interpolated, the derivatives the colour pass would take, the probes where a blood film needs its neighbours, then the colour pass's
-    /// <c>main</c>. The fragment position and the quad are the shading rate's (a coarse fragment's centre, its neighbours a fragment away).
+    /// A pixel's triangle: its corners as the vertex program's inputs, fetched by address (<c>vbFetch</c>), and the pixel's place in it from the
+    /// corners' clip positions (<c>vbEdges</c>, <c>vbWeights</c>).
     /// </summary>
-    static readonly string ResolveMain = $$"""
+    static readonly string FetchCorner = $$"""
         layout(std430, set = 0, binding = {{RowsBinding}}) readonly buffer VisibleRows { uvec4 words[]; } visibleRows;
         layout(std430, set = 0, binding = {{MeshesBinding}}) readonly buffer VisibleMeshes { uvec4 meshes[]; } visibleMeshes;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer VisFloat2 { vec2 v; };
@@ -369,9 +379,22 @@ static partial class CharacterVisibilityShaders
             aInstance2 = uintBitsToFloat(visibleRows.words[base + 2u]);
             aInstance3 = uintBitsToFloat(visibleRows.words[base + 3u]);
             aInstanceData = visibleRows.words[base + 4u];
-            //SURFACE_FETCH
+            //PREVIOUS_FETCH
         }
 
+        // Analytical homogeneous perspective-correct barycentrics (Olano & Greer: no division by p.w, so near-plane clipped triangles with p.w <= 0 stay
+        // exact; viewport is not flipped, GlConventions.VkViewport): the corners' offsets to the pixel as edge functions, and their sum taken off.
+        vec3 vbEdges(vec2 d0, vec2 d1, vec2 d2) { return vec3(d1.x * d2.y - d1.y * d2.x, d2.x * d0.y - d2.y * d0.x, d0.x * d1.y - d0.y * d1.x); }
+        vec3 vbWeights(vec3 e, float sum, float invSum) { return abs(sum) > 1e-12 ? e * invSum : vec3(1.0, 0.0, 0.0); }
+
+        """;
+
+    /// <summary>
+    /// The resolve's entry: the pixel's id (none: discarded), its corners fetched by address and run through the vertex program, the outputs
+    /// interpolated, the derivatives the colour pass would take, the probes where a blood film needs its neighbours, then the colour pass's
+    /// <c>main</c>. The fragment position and the quad are the shading rate's (a coarse fragment's centre, its neighbours a fragment away).
+    /// </summary>
+    static readonly string ResolveMain = $$"""
         // The skin's chord (CharacterSurface skinSunExtra) at a neighbour of the quad: its thickness, curvature and smooth normal there.
         float vbChord(float sx, float sy, vec3 l)
         {
@@ -427,17 +450,16 @@ static partial class CharacterVisibilityShaders
             vec4 p2 = vbPosition;
             vbKeep2();
 
-            // Analytical homogeneous perspective-correct barycentrics and exact screen-space derivatives (Olano & Greer: no division by p.w, so
-            // near-plane clipped triangles with p.w <= 0 stay exact; viewport is not flipped, GlConventions.VkViewport).
+            // The barycentrics and their exact screen-space derivatives.
             vec2 invSize = 1.0 / vec2(textureSize(utextures2D[pc.visIds], 0));
             vec2 q = vbFragCoord.xy * invSize * 2.0 - 1.0;
             vec2 d0 = p0.xy - q * p0.w, d1 = p1.xy - q * p1.w, d2 = p2.xy - q * p2.w;
-            vec3 e = vec3(d1.x * d2.y - d1.y * d2.x, d2.x * d0.y - d2.y * d0.x, d0.x * d1.y - d0.y * d1.x);
+            vec3 e = vbEdges(d0, d1, d2);
             vec3 ex = vec3(p2.w * d1.y - p1.w * d2.y, p0.w * d2.y - p2.w * d0.y, p1.w * d0.y - p0.w * d1.y);
             vec3 ey = vec3(p1.w * d2.x - p2.w * d1.x, p2.w * d0.x - p0.w * d2.x, p0.w * d1.x - p1.w * d0.x);
             float sum = e.x + e.y + e.z;
             float invSum = abs(sum) > 1e-12 ? 1.0 / sum : 0.0;
-            vec3 b = abs(sum) > 1e-12 ? e * invSum : vec3(1.0, 0.0, 0.0);
+            vec3 b = vbWeights(e, sum, invSum);
             vec2 scale = 2.0 * vec2(size) * invSize;
             vec3 dx = (ex - b * (ex.x + ex.y + ex.z)) * (invSum * scale.x);
             vec3 dy = (ey - b * (ey.x + ey.y + ey.z)) * (invSum * scale.y);
@@ -465,6 +487,58 @@ static partial class CharacterVisibilityShaders
             }
 
             vbShade();
+        }
+
+        """;
+
+    #endregion
+
+    #region Motion
+
+    /// <summary>
+    /// The motion of the pixels the id pass kept, in place of drawing the characters again (<see cref="CharacterShaders.MotionFragment"/>, which it
+    /// writes the same as): each pixel's triangle through the motion pass's vertex program, last frame's position interpolated at the pixel.
+    /// </summary>
+    public static string MotionFragment()
+    {
+        var varyings = new List<Varying>();
+        string vertex = VertexCode(varyings, motion: true);
+        var outputs = new StringBuilder();
+        foreach (var v in varyings) outputs.Append(CultureInvariant($"{v.Type} {v.Name};\n"));
+
+        return "#version 450\n" + ByAddress + NativeShaders.Prelude(PushMembers) + "layout(location = 0) out vec4 fragColour;\n"
+            + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + outputs + vertex + Fetch(previous: true) + MotionMain;
+    }
+
+    /// <summary>
+    /// The motion's entry: nothing where the pixel shows no character, or something drawn over it since the id pass.
+    /// </summary>
+    static readonly string MotionMain = $$"""
+        void main()
+        {
+            ivec2 px = ivec2(gl_FragCoord.xy);
+            uvec2 id = texelFetch(utextures2D[pc.visIds], px, 0).xy;
+            if (id.x == 0u) { discard; return; }
+            uint row = id.x - 1u, prim = id.y & {{(1u << RateShift) - 1}}u;
+
+            vbFetch(row, prim, 0u);
+            vbVertex();
+            vec4 p0 = vbPosition, was0 = vPrevious;
+            vbFetch(row, prim, 1u);
+            vbVertex();
+            vec4 p1 = vbPosition, was1 = vPrevious;
+            vbFetch(row, prim, 2u);
+            vbVertex();
+            vec4 p2 = vbPosition, was2 = vPrevious;
+
+            vec2 q = gl_FragCoord.xy / vec2(textureSize(utextures2D[pc.visIds], 0)) * 2.0 - 1.0;
+            vec3 e = vbEdges(p0.xy - q * p0.w, p1.xy - q * p1.w, p2.xy - q * p2.w);
+            float sum = e.x + e.y + e.z;
+            vec3 b = vbWeights(e, sum, 1.0 / sum);
+
+            float stored = texelFetch(textures2D[nonuniformEXT(pc.depthIndex)], px, 0).r;
+            if (!motionShown(stored, dot(b, vec3(p0.w, p1.w, p2.w)), view.nearPlanes)) { discard; return; }
+            fragColour = vec4(motionUv(q - view.jitterNdc, b.x * was0 + b.y * was1 + b.z * was2, vec2(0.0)), 0.0, 0.0);
         }
 
         """;

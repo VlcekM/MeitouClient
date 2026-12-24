@@ -6,30 +6,28 @@ using Meitou.Simulation.Combat;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Population;
 
 /// <summary>
 /// Takes the characters of players who are not there out of a server's world, and puts them back when one of them returns (docs/simulation.md
-/// "Logging off", <b>Engine</b>). A living character of a human faction whose squad no present player commands
-/// (<see cref="ClanMembership.Attended"/>) leaves once it may: it is not carried, held in a cage or fighting, nobody outside its faction fights it,
-/// no awake character that regards it as an enemy aims a task at it or stands within <see cref="DangerRadius"/>, and its squad has been without a
-/// player for <see cref="ServerScaling.LogoutSeconds"/> (no wait in a town or a base of its own faction). One that left is
-/// <see cref="CharacterCold.Departed"/>: suspended every tick (<see cref="OfflineProtection"/>), so nothing reaches, targets or ages it, and left
-/// out of what is published. One that may not leave stays in the world as it is, its hunger alone stopped (<see cref="Unattended"/>). Looked at in
-/// the population's check; nothing of it is saved, so after a load everyone is in the world and leaves again by the same rules.
+/// "Logging off", <b>Engine</b>). On server load (<see cref="DepartOnLoad"/>), every unattended living character that is not carried or imprisoned
+/// leaves before tick 1 so offline players' squads are never exposed after a restart or crash. On disconnect (<see cref="DepartImmediate"/>) and on
+/// the population's check (<see cref="Step"/>), an unattended character leaves immediately once it may: it is not carried, held in a cage or fighting,
+/// its combat logout timer (<see cref="ServerScaling.LogoutSeconds"/>) has expired, nobody outside its faction fights it, and no awake character that
+/// regards it as an enemy aims a task at it or stands within <see cref="DangerRadius"/>. One that left is <see cref="CharacterCold.Departed"/>:
+/// suspended every tick (<see cref="OfflineProtection"/>), so nothing reaches, targets or ages it, and left out of what is published. One that may
+/// not leave stays in the world as it is, its hunger alone stopped (<see cref="Unattended"/>).
 /// </summary>
 sealed class OfflineDepartures
 {
+    #region State
+
     /// <summary>
     /// How near an awake character that regards one as an enemy keeps it in the world: the outdoor sight range.
     /// </summary>
     public const float DangerRadius = AggroSystem.OutdoorSight;
-
-    /// <summary>
-    /// The tick each squad (by id; -1: the characters of no squad) was first seen without a present player.
-    /// </summary>
-    readonly Dictionary<int, long> _since = [];
 
     /// <summary>
     /// The characters out of the world.
@@ -45,6 +43,11 @@ sealed class OfflineDepartures
     /// The slots among <see cref="_waiting"/> that someone threatens at this look.
     /// </summary>
     readonly HashSet<int> _threatened = [];
+
+    /// <summary>
+    /// The slots collected to depart at the current look.
+    /// </summary>
+    readonly List<int> _ready = [];
 
     /// <summary>
     /// Whether a present player commands each squad asked about at this look, by squad id.
@@ -67,27 +70,79 @@ sealed class OfflineDepartures
     /// </summary>
     public bool Unattended(CharacterCold cold) => cold.SquadId >= 0 && Volatile.Read(ref _unattended).Contains(cold.SquadId);
 
+    #endregion
+
+    #region Entry points
+
+    /// <summary>
+    /// Unloads every unattended living human character at server load (before tick 1), regardless of combat state or nearby enemies, while leaving
+    /// carried and imprisoned characters in place.
+    /// </summary>
+    internal void DepartOnLoad(World world)
+    {
+        var table = world.Characters;
+        var prev = table.Previous;
+        var unattended = new HashSet<int>();
+        _attended.Clear();
+
+        // Two passes: if an offline player is carrying another offline player, letting go in pass 1 lets the carried player depart in pass 2.
+        bool dropped;
+        do
+        {
+            dropped = false;
+            for (int i = 0; i < prev.Length; i++)
+            {
+                if (!prev[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0, Departed: false } cold) continue;
+                if (IsAttended(world, cold)) continue;
+
+                unattended.Add(cold.SquadId);
+                if (!cold.CarriedBy.IsNone || cold.IsImprisoned) continue;
+
+                var carried = cold.Carrying;
+                bool hadPlayerLoad = !carried.IsNone && Kept(table, carried) is { IsPlayer: true };
+                Leave(world, i, cold);
+                if (!cold.Departed) continue;
+
+                table.SyncPrevious(i);
+                if (hadPlayerLoad && !carried.IsNone)
+                {
+                    table.SyncPrevious(carried.Slot);
+                    dropped = true;
+                }
+            }
+        }
+        while (dropped);
+
+        Volatile.Write(ref _unattended, unattended);
+    }
+
     /// <summary>
     /// One look, in the population's check: the departed whose player is back return, then each character without one leaves when it may.
     /// </summary>
     public void Step(World world, PopulationData data, ServerScaling server)
     {
         Return(world);
-        FindWaiting(world);
-        if (_waiting.Count == 0) return;
+        CollectReady(world, data, server);
+        ApplyReady(world);
+    }
 
-        FindThreatened(world, data);
-        foreach (int slot in _waiting)
-        {
-            var cold = world.Characters.Cold(slot)!;
-            if (!_threatened.Contains(slot) && Waited(world, data, server, slot, cold)) Leave(world, slot, cold);
-        }
+    /// <summary>
+    /// Immediately departs unattended characters that may leave right now (between ticks, e.g. on client disconnect). Returns true when any
+    /// character departed (the caller's operator step republishes the snapshot).
+    /// </summary>
+    internal bool DepartImmediate(World world, PopulationData data, ServerScaling server)
+    {
+        CollectReady(world, data, server);
+        if (_ready.Count == 0) return false;
+
+        world.RunOperatorStep(() => ApplyReady(world));
+        return true;
     }
 
     /// <summary>
     /// Members missing from the picker who will nevertheless return with the player on leaving a clan.
     /// </summary>
-    internal int JoinedCount(CharacterTable table, Player.PlayerSeat seat)
+    internal int JoinedCount(CharacterTable table, PlayerSeat seat)
     {
         int count = 0;
         foreach (var id in _gone)
@@ -130,8 +185,97 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// Lists the living human characters in the world whose squad no present player commands: their squads in <see cref="_unattended"/>, timed in
-    /// <see cref="_since"/>, and those that may leave (<see cref="MayLeave"/>) in <see cref="_waiting"/>.
+    /// Whether any living, non-departed character of <paramref name="seat"/>'s faction would stay in the world if <paramref name="seat"/>
+    /// disconnected right now: disconnecting would leave its squad unattended, and the character is in combat, on the combat logout timer,
+    /// threatened by an enemy, carried or imprisoned. Thread-safe for concurrent seat capture.
+    /// </summary>
+    internal bool WillStayOnLeave(World world, PopulationData data, ServerScaling server, PlayerSeat seat)
+    {
+        if (!seat.Faction.Exists || seat.Id <= 0 || seat.Away) return false;
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        var aggro = world.SystemOf<AggroSystem>();
+        foreach (int slot in table.Slots(ColdColumn.Player))
+        {
+            if (!prev[slot].Alive || table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0, Departed: false } cold) continue;
+            if (!seat.Faction.Includes(cold)) continue;
+            if (!ClanMembership.Commands(world, seat, cold.SquadId)) continue;
+            if (ClanMembership.Attended(world, cold, excluding: seat)) continue;
+
+            if (!MayLeave(cold) || InCombatTimer(world, server, cold)) return true;
+            if (aggro?.SensesOf(slot) is { ThreatToMe: > 0 } or { Enemies: > 0, NearestEnemy: <= DangerRadius }) return true;
+            if (cold.Medical is { Incapacitated: true } && HasNearbyEnemy(world, data, slot, cold)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the character's own state lets it leave: not carried, not held in a cage or a restraint, not in a fight.
+    /// </summary>
+    internal static bool MayLeave(CharacterCold cold) => cold.CarriedBy.IsNone && !cold.IsImprisoned && !cold.InCombat;
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is still inside the combat logout timer (<see cref="ServerScaling.LogoutSeconds"/>).
+    /// </summary>
+    internal static bool InCombatTimer(World world, ServerScaling server, CharacterCold cold)
+    {
+        if (server.LogoutSeconds <= 0) return false;
+        if (cold.InCombat) return true;
+        if (cold.CombatEndedTick == long.MinValue) return false;
+
+        return (world.Tick - cold.CombatEndedTick) * world.TickSeconds < server.LogoutSeconds;
+    }
+
+    /// <summary>
+    /// The player character carrying this NPC. Both handles must still resolve to each other. A player never leaves with another player.
+    /// </summary>
+    internal static CharacterCold? CarrierOf(CharacterTable table, CharacterCold body)
+    {
+        if (body.IsPlayer || body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
+
+        return Kept(table, carrier.Carrying) == body ? carrier : null;
+    }
+
+    #endregion
+
+    #region Departure checks
+
+    /// <summary>
+    /// Scans unattended living human characters, refreshes combat timers for active threats, and fills <see cref="_ready"/> with the slots that can
+    /// depart right now. Reads only <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    void CollectReady(World world, PopulationData data, ServerScaling server)
+    {
+        _ready.Clear();
+        FindWaiting(world);
+        if (_waiting.Count == 0) return;
+
+        FindThreatened(world, data);
+        foreach (int slot in _waiting)
+        {
+            var cold = world.Characters.Cold(slot)!;
+            if (!_threatened.Contains(slot) && !InCombatTimer(world, server, cold)) _ready.Add(slot);
+        }
+    }
+
+    /// <summary>
+    /// Applies departure to every slot collected in <see cref="_ready"/>. Requires <see cref="CharacterTable.Next"/> to be live.
+    /// </summary>
+    void ApplyReady(World world)
+    {
+        foreach (int slot in _ready)
+        {
+            if (world.Characters.Cold(slot) is { Departed: false } cold) Leave(world, slot, cold);
+        }
+
+        _ready.Clear();
+    }
+
+    /// <summary>
+    /// Lists the living human characters in the world whose squad no present player commands: their squads in <see cref="_unattended"/> and those
+    /// that may leave (<see cref="MayLeave"/>) in <see cref="_waiting"/>.
     /// </summary>
     void FindWaiting(World world)
     {
@@ -142,14 +286,12 @@ sealed class OfflineDepartures
         _attended.Clear();
         for (int i = 0; i < prev.Length; i++)
         {
-            if (!prev[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } cold || IsAttended(world, cold)) continue;
+            if (!prev[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0, Departed: false } cold || IsAttended(world, cold)) continue;
 
             unattended.Add(cold.SquadId);
-            _since.TryAdd(cold.SquadId, world.Tick);
             if (MayLeave(cold)) _waiting.Add(i);
         }
 
-        Forget(unattended);
         Volatile.Write(ref _unattended, unattended);
     }
 
@@ -165,30 +307,10 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// Whether the character's own state lets it leave: not carried, not held in a cage or a restraint, not in a fight.
-    /// </summary>
-    internal static bool MayLeave(CharacterCold cold) => cold.CarriedBy.IsNone && !cold.IsImprisoned && !cold.InCombat;
-
-    /// <summary>
-    /// Drops the times of the squads no longer in <paramref name="unattended"/>: a player commands them again, or they are gone.
-    /// </summary>
-    void Forget(HashSet<int> unattended)
-    {
-        List<int>? stale = null;
-        foreach (int squad in _since.Keys)
-        {
-            if (!unattended.Contains(squad)) (stale ??= []).Add(squad);
-        }
-
-        if (stale is null) return;
-
-        foreach (int squad in stale) _since.Remove(squad);
-    }
-
-    /// <summary>
     /// Fills <see cref="_threatened"/>: the waiting characters an awake character of another faction fights (<see cref="CombatSystem.TargetOf"/>),
     /// or regards as an enemy while it aims its task at them or stands within <see cref="DangerRadius"/>. A character that itself has no present
-    /// player threatens only whom it fights: two logged-off clans beside each other do not keep each other in the world.
+    /// player threatens only whom it fights: two logged-off clans beside each other do not keep each other in the world. An active fighter or hostile
+    /// task target refreshes <see cref="CharacterCold.CombatEndedTick"/> so the combat logout timer runs after the threat breaks off.
     /// </summary>
     void FindThreatened(World world, PopulationData data)
     {
@@ -212,42 +334,109 @@ sealed class OfflineDepartures
             foreach (int slot in _waiting)
             {
                 var cold = table.Cold(slot)!;
-                if (cold.Faction == other.Faction || _threatened.Contains(slot)) continue;
+                if (cold.Faction == other.Faction) continue;
+
+                bool directFight = slot == fights;
+                bool hostileAim = !away && slot == aims && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true);
+                if (directFight || hostileAim)
+                {
+                    cold.CombatEndedTick = world.Tick;
+                    _threatened.Add(slot);
+                    continue;
+                }
+
+                if (_threatened.Contains(slot)) continue;
 
                 bool near = Vector3.DistanceSquared(prev[x].Position, prev[slot].Position) <= DangerRadius * DangerRadius;
-                bool hostile = !away && (slot == aims || near) && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true);
-                if (slot == fights || hostile) _threatened.Add(slot);
+                if (!away && near && CharacterFacts.RegardsEnemy(world, memory, data.Relations, x, other, slot, cold, true))
+                    _threatened.Add(slot);
             }
         }
     }
 
     /// <summary>
-    /// Whether the squad of the character in <paramref name="slot"/> has been without a player long enough: at once in a town or a base of its own
-    /// faction (<see cref="Sheltered"/>), else <see cref="ServerScaling.LogoutSeconds"/> of game time.
+    /// Spatial-grid enemy check for an incapacitated character whose own senses have faded: true when any awake enemy stands within
+    /// <see cref="DangerRadius"/> or fights it.
     /// </summary>
-    bool Waited(World world, PopulationData data, ServerScaling server, int slot, CharacterCold cold)
+    bool HasNearbyEnemy(World world, PopulationData data, int slot, CharacterCold cold)
     {
-        float wait = Sheltered(world, data, cold.Faction, world.Characters.Previous[slot].Position) ? 0 : server.LogoutSeconds;
-
-        return (world.Tick - _since[cold.SquadId]) * world.TickSeconds >= wait;
+        var table = world.Characters;
+        var prev = table.Previous;
+        var pos = prev[slot].Position;
+        var state = new NearbyEnemyState(this, world, data, slot, cold, world.SystemOf<CombatSystem>(), world.SystemOf<DialogueSystem>()?.Memory);
+        world.Grid.QueryWithin(pos.X, pos.Z, DangerRadius, ref state, CheckNearbyEnemy);
+        return state.Found;
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is inside a placed town's radius (<see cref="PopulationData.TownAt"/>) or that of an outpost
-    /// <paramref name="faction"/> owns.
+    /// Visitor callback for <see cref="HasNearbyEnemy"/>.
     /// </summary>
-    static bool Sheltered(World world, PopulationData data, int faction, Vector3 at)
+    static void CheckNearbyEnemy(int otherSlot, ref NearbyEnemyState state)
     {
-        if (data.TownAt(at) >= 0) return true;
+        if (state.Found || otherSlot == state.Slot) return;
 
-        var flat = new Vector2(at.X, at.Z);
-        foreach (var town in world.Buildings.Towns)
+        var table = state.World.Characters;
+        var prev = table.Previous;
+        if (!prev[otherSlot].Alive || table.Cold(otherSlot) is not { Medical: not { Incapacitated: true } } other) return;
+        if (other.Faction == state.Cold.Faction) return;
+
+        int fights = state.Combat?.TargetOf(otherSlot, prev[otherSlot].Generation).Slot ?? -1;
+        if (fights == state.Slot)
         {
-            if (town.Owner != faction) continue;
-            if (Vector2.DistanceSquared(flat, new(town.Position.X, town.Position.Z)) <= town.Radius * town.Radius) return true;
+            state.Found = true;
+            return;
         }
 
-        return false;
+        if (other.IsPlayer && state.Departures.Unattended(other)) return;
+        if (CharacterFacts.RegardsEnemy(state.World, state.Memory, state.Data.Relations, otherSlot, other, state.Slot, state.Cold, true))
+            state.Found = true;
+    }
+
+    /// <summary>
+    /// Stack state for <see cref="CheckNearbyEnemy"/>.
+    /// </summary>
+    struct NearbyEnemyState(OfflineDepartures departures, World world, PopulationData data, int slot, CharacterCold cold, CombatSystem? combat,
+        SquadMemory? memory)
+    {
+        /// <summary>
+        /// Owning departures tracker for unattended checks.
+        /// </summary>
+        public readonly OfflineDepartures Departures = departures;
+
+        /// <summary>
+        /// World being queried.
+        /// </summary>
+        public readonly World World = world;
+
+        /// <summary>
+        /// Population data providing faction relations.
+        /// </summary>
+        public readonly PopulationData Data = data;
+
+        /// <summary>
+        /// Target character slot.
+        /// </summary>
+        public readonly int Slot = slot;
+
+        /// <summary>
+        /// Target character cold data.
+        /// </summary>
+        public readonly CharacterCold Cold = cold;
+
+        /// <summary>
+        /// Combat system for active fight target lookup.
+        /// </summary>
+        public readonly CombatSystem? Combat = combat;
+
+        /// <summary>
+        /// Squad memory for enemy checks.
+        /// </summary>
+        public readonly SquadMemory? Memory = memory;
+
+        /// <summary>
+        /// Whether any threatening enemy was found.
+        /// </summary>
+        public bool Found;
     }
 
     /// <summary>
@@ -255,16 +444,6 @@ sealed class OfflineDepartures
     /// </summary>
     static CharacterCold? Kept(CharacterTable table, CharacterId id) =>
         table.TryResolveKept(id, out _) || table.IsAlive(id) ? table.Cold(id.Slot) : null;
-
-    /// <summary>
-    /// The player character carrying this NPC. Both handles must still resolve to each other. A player never leaves with another player.
-    /// </summary>
-    internal static CharacterCold? CarrierOf(CharacterTable table, CharacterCold body)
-    {
-        if (body.IsPlayer || body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
-
-        return Kept(table, carrier.Carrying) == body ? carrier : null;
-    }
 
     /// <summary>
     /// An NPC leaves on the player's shoulder. Register it first so the reverse return pass checks its carrier before the NPC.
@@ -295,4 +474,6 @@ sealed class OfflineDepartures
         _gone.Add(id);
         foreach (var seat in world.Players.Seats) seat.Selection.Remove(id);
     }
+
+    #endregion
 }

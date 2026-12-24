@@ -876,6 +876,9 @@ msgstr "DLSS プリセット"
 msgid "FSR version"
 msgstr "FSR のバージョン"
 
+msgid "FSR 4 variant"
+msgstr "FSR 4 のバリアント"
+
 msgid "Damage floaters"
 msgstr "ダメージ表示"
 
@@ -2781,6 +2784,9 @@ msgstr "枷をはめる"
 msgid "QUIT"
 msgstr "ゲーム終了"
 
+msgid "Quality"
+msgstr "品質"
+
 msgid "Quality preset"
 msgstr "品質プリセット"
 
@@ -3497,6 +3503,9 @@ msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選�
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。"
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "使う FSR 4.1.2 ネットワーク。自動では、選択をライブラリに任せます。ネットワークを強制指定できるのは、Linux の fsr4up-vk ライブラリのみです。"
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "プレイ中に右上に表示されるフィードバックボタン。オフでも、タイトル画面と Esc メニューには表示されます。"
@@ -7548,6 +7557,9 @@ msgstr "{1}の勢力"
 msgid "Not every character could join {1}."
 msgstr "一部のキャラクターは{1}に加われませんでした。"
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1}には、あなたの全キャラクターを受け入れる空きがありません。参加するには、先に相手派閥のキャラクターか部隊を減らす必要があります。"
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "同じ勢力の他のプレイヤーが選択しているキャラクターは残ります。"
 
@@ -11133,8 +11145,8 @@ msgstr "ボス1体に同時に近接攻撃を仕掛けられる最大人数。"
 msgid "Boss respawn"
 msgstr "ボスの復活"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "ユニークキャラクターが死亡、投獄、気絶のいずれかの状態になってからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
 
 msgid "Boss pursuit radius"
 msgstr "ボスの追跡範囲"
@@ -11905,3 +11917,123 @@ msgstr "同盟勢力がこの拠点内で建築できるかを設定します（
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "同意するまで、あなたのキャラクターは凍結され安全な状態に保たれます。"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "キャラクターが戦闘中、敵の近く、または捕らわれているため、今離れるとワールドに残ります。それでもメインメニューに戻るか終了しますか？"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "キャラクターが戦闘中、敵の近く、または捕らわれているため、今離れるとワールドに残ります。それでも離れますか？"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "キャラクターが戦闘中、敵の近く、または捕らわれているため、今終了するとワールドに残ります。それでも終了しますか？"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "プレイ中のゲームを離れて {1} に参加しますか？キャラクターが戦闘中、敵の近く、または捕らわれているため、今離れるとワールドに残ります。"
+
+msgid "Leave the game in play to join {1}?"
+msgstr "プレイ中のゲームを離れて {1} に参加しますか？"
+
+msgid "Land"
+msgstr "着陸"
+
+msgid "Ho ho ho!"
+msgstr "ホッホッホ！"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "おまけ"
+
+msgid "Disable Christmas"
+msgstr "クリスマスを無効にする"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "12月23日から31日までのクリスマス演出を非表示にします。"
+
+msgid "Christmas"
+msgstr "クリスマス"
+
+msgid "Spawn sleigh"
+msgstr "そりを呼ぶ"
+
+msgid "Despawn sleigh"
+msgstr "そりを消す"
+
+msgid "Select a conscious player character first."
+msgstr "意識のあるプレイヤーキャラクターを選択してください。"
+
+msgid "Belly"
+msgstr "お腹"
+
+msgid "Hat"
+msgstr "帽子"
+
+msgid "Beard"
+msgstr "ひげ"
+
+msgid "EXTRAS"
+msgstr "おまけ"
+
+msgid "Santa gi"
+msgstr "サンタの道着"
+
+msgid "Santa trousers"
+msgstr "サンタのズボン"
+
+msgid "Snow everywhere"
+msgstr "全域で降雪"
+
+msgid "Overcast skies"
+msgstr "曇り空"
+
+msgid "Christmas tree"
+msgstr "クリスマスツリー"
+
+msgid "Snowman"
+msgstr "雪だるま"
+
+msgid "Christmas lights"
+msgstr "クリスマスの電飾"
+
+msgid "Ashlands Christmas menu"
+msgstr "アッシュランドのクリスマスメニュー"
+
+msgid "Menu and HUD lights"
+msgstr "メニューとHUDの電飾"
+
+msgid "Wrap dropped items"
+msgstr "落としたアイテムを包装"
+
+msgid "Santa hats"
+msgstr "サンタ帽"
+
+msgid "White beards"
+msgstr "白ひげ"
+
+msgid "Santa's sleigh"
+msgstr "サンタのそり"
+
+msgid "Sleigh trails"
+msgstr "そりの光跡"
+
+msgid "Sleigh bells"
+msgstr "そりの鈴"
+
+msgid "Garru team"
+msgstr "ガルのそり引き"
+
+msgid "Embark"
+msgstr "乗る"
+
+msgid "Disembark"
+msgstr "降りる"
+
+msgid "Load passenger"
+msgstr "乗客を乗せる"
+
+msgid "Unload passenger"
+msgstr "乗客を降ろす"

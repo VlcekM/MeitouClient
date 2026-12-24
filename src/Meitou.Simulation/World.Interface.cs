@@ -225,7 +225,8 @@ public sealed partial class World
     static bool IsInterfaceCommand(SimCommand c) =>
         c is OrderCommand or StopCommand or UnstuckCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
-            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionColourCommand or SeenDiscoveriesCommand
+            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionColourCommand or ChristmasCostume
+            or SeenDiscoveriesCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob or Production.SetJobHaulReach
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
@@ -245,7 +246,7 @@ public sealed partial class World
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
             or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
-            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch
+            or Ground.SetTerrainPatch or Ground.RemoveTerrainPatch or Ground.SetMapPatch or Ground.RemoveMapPatch or Ground.SetMapOrigin
             or Scripting.ScriptCommand;
 
     /// <summary>
@@ -384,6 +385,15 @@ public sealed partial class World
         PublishPaused();
         return true;
     }
+
+    /// <summary>
+    /// Immediately departs unattended characters that may leave right now (<see cref="Population.OfflineDepartures.DepartImmediate"/>),
+    /// republishing the snapshot when any left so other clients stop seeing them at once.
+    /// </summary>
+    internal bool DepartOffline() =>
+        Settings.Server is { } server
+        && SystemOf<Population.PopulationSystem>() is { } pop
+        && Departures.DepartImmediate(this, pop.Data, server);
 
     /// <summary>
     /// Notes that a remote seat's published interest (shown machines, pointer, highlight, or selected grids) changed, so a paused server republishes.

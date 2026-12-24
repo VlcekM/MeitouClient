@@ -203,12 +203,11 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     uint _frame;
 
     /// <summary>
-    /// Seconds a cell takes to trace its whole ring. A subset a
-    /// frame makes the ring 0.53 s long at 30 frames a second and 0.1 s at 165; the rays of a still scene give the same light again, so past this
-    /// length the cells take turns (<see cref="_stride"/>): **Observed** 1.1 ms of the pass's 1.56 are the trace's rays in a town at 73 frames a
-    /// second.
+    /// Seconds a cell takes to trace its whole ring. A subset a frame makes the ring 0.53 s long at 30 frames a second and 0.1 s at 165; the rays of
+    /// a still scene give the same light again, so past this length the cells take turns (<see cref="_stride"/>). The trace is most of the pass
+    /// (docs/render-gi.md).
     /// </summary>
-    const float RingSeconds = 0.5f;
+    const float RingSeconds = 1.0f;
 
     /// <summary>
     /// The frames between a cell's traces (1 to 4), from <see cref="RingSeconds"/> and the smoothed time between runs.

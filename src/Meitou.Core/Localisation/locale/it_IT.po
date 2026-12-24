@@ -876,6 +876,9 @@ msgstr "Preset DLSS"
 msgid "FSR version"
 msgstr "Versione FSR"
 
+msgid "FSR 4 variant"
+msgstr "Variante FSR 4"
+
 msgid "Damage floaters"
 msgstr "Danni fluttuanti"
 
@@ -2781,6 +2784,9 @@ msgstr "Metti le catene"
 msgid "QUIT"
 msgstr "ESCI DAL GIOCO"
 
+msgid "Quality"
+msgstr "Qualità"
+
 msgid "Quality preset"
 msgstr "Preset di qualità"
 
@@ -3497,6 +3503,9 @@ msgstr "Il modello DLSS. Predefinito sceglie in base alla scala di rendering; L 
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "Quale FSR viene usato. Auto sceglie FSR 4 sulle schede video AMD che lo eseguono, altrimenti FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Quale rete FSR 4.1.2 viene usata. Auto lascia la scelta alla libreria; forzare una rete funziona solo con la libreria fsr4up-vk su Linux."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Il pulsante FEEDBACK in alto a destra durante il gioco. Disattivato, resta visibile nella schermata del titolo e nel menu Esc."
@@ -7551,6 +7560,9 @@ msgstr "Fazione di {1}"
 msgid "Not every character could join {1}."
 msgstr "Non tutti i personaggi hanno potuto unirsi a {1}."
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1} non ha posto per tutti i tuoi personaggi. Deve avere meno personaggi o squadre prima che tu possa unirti."
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "I personaggi selezionati da un altro giocatore della tua fazione restano indietro."
 
@@ -11137,8 +11149,8 @@ msgstr "Numero massimo di combattenti che possono attaccare un boss contemporane
 msgid "Boss respawn"
 msgstr "Ricomparsa dei boss"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Un personaggio unico morto o imprigionato da queste ore di gioco viene ricreato (0: mai)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Un personaggio unico morto, imprigionato o privo di sensi da queste ore di gioco viene ricreato (0: mai)."
 
 msgid "Boss pursuit radius"
 msgstr "Raggio di inseguimento dei boss"
@@ -11909,3 +11921,123 @@ msgstr "Controlla se gli alleati possono costruire dentro questo avamposto (le s
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "I tuoi personaggi restano congelati e al sicuro finché non accetti."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se esci ora. Tornare al menu principale o uscire comunque?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se te ne vai ora. Uscire comunque?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se esci ora. Uscire comunque?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Lasciare la partita in corso per unirti a {1}? I tuoi personaggi sono in combattimento, vicino a nemici o prigionieri e resteranno nel mondo se esci ora."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Lasciare la partita in corso per unirti a {1}?"
+
+msgid "Land"
+msgstr "Atterra"
+
+msgid "Ho ho ho!"
+msgstr "Oh oh oh!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "Extra"
+
+msgid "Disable Christmas"
+msgstr "Disattiva Natale"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Nascondi gli effetti natalizi dal 23 al 31 dicembre."
+
+msgid "Christmas"
+msgstr "Natale"
+
+msgid "Spawn sleigh"
+msgstr "Chiama slitta"
+
+msgid "Despawn sleigh"
+msgstr "Rimuovi slitta"
+
+msgid "Select a conscious player character first."
+msgstr "Seleziona un personaggio giocante cosciente."
+
+msgid "Belly"
+msgstr "Pancia"
+
+msgid "Hat"
+msgstr "Cappello"
+
+msgid "Beard"
+msgstr "Barba"
+
+msgid "EXTRAS"
+msgstr "EXTRA"
+
+msgid "Santa gi"
+msgstr "Gi di Babbo Natale"
+
+msgid "Santa trousers"
+msgstr "Pantaloni di Natale"
+
+msgid "Snow everywhere"
+msgstr "Neve ovunque"
+
+msgid "Overcast skies"
+msgstr "Cielo coperto"
+
+msgid "Christmas tree"
+msgstr "Albero di Natale"
+
+msgid "Snowman"
+msgstr "Pupazzo di neve"
+
+msgid "Christmas lights"
+msgstr "Luci di Natale"
+
+msgid "Ashlands Christmas menu"
+msgstr "Menu natalizio nelle Terre delle Ceneri"
+
+msgid "Menu and HUD lights"
+msgstr "Luci del menu e dell’HUD"
+
+msgid "Wrap dropped items"
+msgstr "Incartare gli oggetti a terra"
+
+msgid "Santa hats"
+msgstr "Cappelli di Babbo Natale"
+
+msgid "White beards"
+msgstr "Barbe bianche"
+
+msgid "Santa's sleigh"
+msgstr "Slitta di Babbo Natale"
+
+msgid "Sleigh trails"
+msgstr "Scie della slitta"
+
+msgid "Sleigh bells"
+msgstr "Campanelli della slitta"
+
+msgid "Garru team"
+msgstr "Tiro di garru"
+
+msgid "Embark"
+msgstr "Sali"
+
+msgid "Disembark"
+msgstr "Scendi"
+
+msgid "Load passenger"
+msgstr "Fai salire il passeggero"
+
+msgid "Unload passenger"
+msgstr "Fai scendere il passeggero"

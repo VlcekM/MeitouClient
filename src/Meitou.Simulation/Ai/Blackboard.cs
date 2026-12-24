@@ -431,7 +431,7 @@ public sealed class Blackboard
     /// The seat of the bar (<see cref="Home"/> under a bar package) each relaxing member's slot claimed, as the last serial step found it (derived,
     /// not hashed).
     /// </summary>
-    public Dictionary<int, HomeSpot> SeatClaims { get; } = [];
+    public Dictionary<int, HomeSpot> SeatClaims { get; internal set; } = [];
 
     /// <summary>
     /// The building of each home or bar seat claim, for exact seat identity and live eligibility checks.

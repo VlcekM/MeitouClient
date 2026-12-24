@@ -252,6 +252,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             Sunset = (float)clock.Sunset,
             FarTickPeriod = FarTickPeriod,
             Server = server,
+            ChatLocalRadius = host.GameOptions.ChatLocalRadius,
+            ChristmasParts = host.Config.ChristmasMask,
+            ChristmasSchedule = () => host.Config.ChristmasMask,
         };
         host.Duel.WorldSettings = settings;
 
@@ -303,6 +306,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
 
         float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
         host.Session.NearReach = () => NearReach(rendererlessRange);
+        host.Session.ChristmasMask = () => host.Config.ChristmasMask;
         host.SyncGearDyeMode();
     }
 
@@ -502,6 +506,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     void CreatePlayerOverlays(GpuContext context)
     {
         host.Player.Markers = host.Gpu.Markers ??= MarkerRenderer.Create(context, host.Assets.Find);
+        if (host.Player.Markers is { } markers) markers.Christmas = new ChristmasScene(host, markers.Models);
         host.BloodDecals.SetUpBlood(context);
         host.Trails.SetUpTrails(context);
         host.Gpu.HoverOutline ??= new HoverOutlineRenderer(context);

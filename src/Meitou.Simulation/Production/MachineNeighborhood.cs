@@ -13,7 +13,7 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
     volatile Layout? _layout;
 
     /// <summary>
-    /// A cell with no entries stays empty until a site or machine changes. Fall back to the full list while sites are unresolved.
+    /// A cell with no entries stays empty until a site or machine changes. A machine whose place is not known yet is a candidate everywhere.
     /// </summary>
     public IReadOnlyList<Machine> Near(World world, long sites, IReadOnlyList<Machine> machines, Vector3 at)
     {
@@ -23,50 +23,63 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
         var layout = _layout;
         if (layout is null || layout.Version != version)
         {
-            layout = new Layout(version, Build(world, machines, sites));
+            layout = Build(version, machines);
             _layout = layout;
         }
 
-        if (layout.Cells is null) return machines;
-
-        return layout.Cells.TryGetValue(Cell(at), out var local) ? local : [];
+        return layout.Cells.TryGetValue(Cell(at), out var local) ? local : layout.Unplaced;
     }
 
     /// <summary>
-    /// Insert each machine into all nine cells whose searches might reach it. Never resolve a rock as a side effect of building the index.
+    /// Insert each machine into all nine cells whose searches might reach it, one of unknown place into every cell, in the list's order.
     /// </summary>
-    Dictionary<(int, int), List<Machine>>? Build(World world, IReadOnlyList<Machine> machines, long sites)
+    Layout Build((World World, long Sites, long, int) version, IReadOnlyList<Machine> machines)
     {
+        var places = new (int X, int Z)?[machines.Count];
         var cells = new Dictionary<(int, int), List<Machine>>();
-        foreach (var machine in machines)
+        for (int k = 0; k < places.Length; k++)
         {
-            Vector3 position;
-            if (registeredOnly)
-            {
-                if (world.Buildings.Find(machine.Site) is not { } site) continue;
+            if (PlaceOf(version.World, version.Sites, machines[k]) is not { } position) continue;
 
-                position = site.Position;
+            places[k] = Cell(position);
+            foreach (var key in Around(places[k]!.Value)) cells.TryAdd(key, []);
+        }
+
+        var unplaced = new List<Machine>();
+        for (int k = 0; k < places.Length; k++)
+        {
+            if (places[k] is { } cell)
+            {
+                foreach (var key in Around(cell)) cells[key].Add(machines[k]);
             }
-            else
+            else if (!registeredOnly)
             {
-                if (machine.Resolved is not { } known || known.Stamp != sites) return null;
-
-                position = known.Site.Position;
-            }
-
-            var (x, z) = Cell(position);
-            for (int i = x - 1; i <= x + 1; i++)
-            {
-                for (int j = z - 1; j <= z + 1; j++)
-                {
-                    if (!cells.TryGetValue((i, j), out var local)) cells[(i, j)] = local = [];
-
-                    local.Add(machine);
-                }
+                unplaced.Add(machines[k]);
+                foreach (var local in cells.Values) local.Add(machines[k]);
             }
         }
 
-        return cells;
+        return new Layout(version, cells, unplaced);
+    }
+
+    /// <summary>
+    /// Where <paramref name="machine"/>'s site stands; null when only a lookup beyond the registry could tell. Never resolve a rock as a side effect
+    /// of building the index.
+    /// </summary>
+    Vector3? PlaceOf(World world, long sites, Machine machine)
+    {
+        if (!registeredOnly && machine.Resolved is { } known && known.Stamp == sites) return known.Site.Position;
+
+        return world.Buildings.Find(machine.Site)?.Position;
+    }
+
+    /// <summary>
+    /// The nine cells a machine in <paramref name="cell"/> is listed in.
+    /// </summary>
+    static IEnumerable<(int, int)> Around((int X, int Z) cell)
+    {
+        for (int i = cell.X - 1; i <= cell.X + 1; i++)
+            for (int j = cell.Z - 1; j <= cell.Z + 1; j++) yield return (i, j);
     }
 
     /// <summary>
@@ -75,7 +88,7 @@ sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
     (int, int) Cell(Vector3 at) => ((int)Math.Floor(at.X / (double)radius), (int)Math.Floor(at.Z / (double)radius));
 
     /// <summary>
-    /// Immutable after publication, including the lists.
+    /// Immutable after publication, including the lists. <c>Unplaced</c> is what a cell not listed holds: the machines of unknown place.
     /// </summary>
-    sealed record Layout((World, long, long, int) Version, Dictionary<(int, int), List<Machine>>? Cells);
+    sealed record Layout((World World, long Sites, long, int) Version, Dictionary<(int, int), List<Machine>> Cells, List<Machine> Unplaced);
 }

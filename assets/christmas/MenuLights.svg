@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1518" height="444" viewBox="0 0 506 148">
+  <!-- Render at intrinsic size with resvg. Panel origins are (28,24) and (28,98). Lift the HUD strand clear of the clock. -->
+  <defs>
+    <linearGradient id="brass">
+      <stop stop-color="#221912"/><stop offset=".35" stop-color="#cfad68"/>
+      <stop offset=".7" stop-color="#785732"/><stop offset="1" stop-color="#201710"/>
+    </linearGradient>
+    <g id="socket" stroke="#181710" stroke-width=".6">
+      <rect x="-2.7" y="-1.7" width="5.4" height="4.8" rx="1" fill="#284239"/>
+      <rect x="-3.2" y="1" width="6.4" height="2.3" rx=".7" fill="url(#brass)"/>
+    </g>
+    <g id="glass">
+      <path d="M-2 2 Q-5 6 0 12 Q5 6 2 2Z" fill="currentColor" stroke="currentColor" stroke-width="1.3"/>
+      <ellipse cy="6.4" rx="2.2" ry="3.6" fill="#fff9cd" opacity=".8"/>
+      <ellipse cx="-.7" cy="5.8" rx="1" ry="2" fill="white"/>
+      <use xlink:href="#socket"/>
+    </g>
+    <radialGradient id="redGlow">
+      <stop stop-color="#ff3024" stop-opacity=".96"/><stop offset=".35" stop-color="#ff3024" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ff3024" stop-opacity="0"/>
+    </radialGradient>
+    <g id="red">
+      <circle cy="6" r="15" fill="url(#redGlow)"/>
+      <use xlink:href="#glass" color="#ff3024"/>
+    </g>
+    <radialGradient id="goldGlow">
+      <stop stop-color="#ffb72e" stop-opacity=".96"/><stop offset=".35" stop-color="#ffb72e" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ffb72e" stop-opacity="0"/>
+    </radialGradient>
+    <g id="gold">
+      <circle cy="6" r="15" fill="url(#goldGlow)"/>
+      <use xlink:href="#glass" color="#ffb72e"/>
+    </g>
+    <radialGradient id="iceGlow">
+      <stop stop-color="#479cff" stop-opacity=".96"/><stop offset=".35" stop-color="#479cff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#479cff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="ice">
+      <circle cy="6" r="15" fill="url(#iceGlow)"/>
+      <use xlink:href="#glass" color="#479cff"/>
+    </g>
+    <radialGradient id="greenGlow">
+      <stop stop-color="#14e88b" stop-opacity=".96"/><stop offset=".35" stop-color="#14e88b" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#14e88b" stop-opacity="0"/>
+    </radialGradient>
+    <g id="green">
+      <circle cy="6" r="15" fill="url(#greenGlow)"/>
+      <use xlink:href="#glass" color="#14e88b"/>
+    </g>
+    <radialGradient id="roseGlow">
+      <stop stop-color="#ff5891" stop-opacity=".96"/><stop offset=".35" stop-color="#ff5891" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ff5891" stop-opacity="0"/>
+    </radialGradient>
+    <g id="rose">
+      <circle cy="6" r="15" fill="url(#roseGlow)"/>
+      <use xlink:href="#glass" color="#ff5891"/>
+    </g>
+    <path id="cord" d="M0 -5 Q37.5 9 75 -5 Q112.5 6 150 -5" fill="none"/>
+    <g id="strand">
+      <use xlink:href="#cord" stroke="#100f09" stroke-width="2.4"/>
+      <use xlink:href="#cord" stroke="#4b6044" stroke-width="1" y="-.4"/>
+      <use xlink:href="#cord" stroke="#c3a46a" stroke-width=".65" stroke-dasharray="2 6" y="-.6"/>
+      <use xlink:href="#red" transform="translate(12 -1.2) rotate(-23)"/>
+      <use xlink:href="#gold" transform="translate(37 2) rotate(12)"/>
+      <use xlink:href="#green" transform="translate(62 -1) rotate(-9)"/>
+      <use xlink:href="#ice" transform="translate(88 -1.8) rotate(22)"/>
+      <use xlink:href="#rose" transform="translate(113 .5) rotate(-16)"/>
+      <use xlink:href="#gold" transform="translate(138 -2) rotate(9)"/>
+    </g>
+    <g id="corner">
+      <path d="M0 -5 C-14 -5 -1 11 -6 22" fill="none" stroke="#17180f" stroke-width="2.4"/>
+      <path d="M0 -5 C-14 -5 -1 11 -6 22" fill="none" stroke="#64704a" stroke-width=".9"/>
+      <use xlink:href="#green" transform="translate(-5 4) rotate(44)"/>
+      <use xlink:href="#gold" transform="translate(-6 22) rotate(16)"/>
+    </g>
+    <g id="pair">
+      <use xlink:href="#corner"/>
+      <use xlink:href="#strand"/>
+      <use xlink:href="#strand" x="150"/>
+    </g>
+  </defs>
+  <g transform="translate(28 22)">
+    <use xlink:href="#pair"/>
+    <use xlink:href="#corner" transform="translate(300 0) scale(-1 1)"/>
+  </g>
+  <g transform="translate(28 91)">
+    <use xlink:href="#pair"/>
+    <use xlink:href="#strand" x="300"/>
+    <use xlink:href="#corner" transform="translate(450 0) scale(-1 1)"/>
+  </g>
+</svg>

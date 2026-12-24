@@ -876,6 +876,9 @@ msgstr "DLSS 프리셋"
 msgid "FSR version"
 msgstr "FSR 버전"
 
+msgid "FSR 4 variant"
+msgstr "FSR 4 변형"
+
 msgid "Damage floaters"
 msgstr "피해 숫자 표시"
 
@@ -2781,6 +2784,9 @@ msgstr "족쇄 채우기"
 msgid "QUIT"
 msgstr "게임 종료"
 
+msgid "Quality"
+msgstr "품질"
+
 msgid "Quality preset"
 msgstr "품질 프리셋"
 
@@ -3497,6 +3503,9 @@ msgstr "DLSS 모델. 기본값은 렌더링 배율에 따라 고릅니다. L과 
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "사용할 FSR 4.1.2 네트워크입니다. 자동은 선택을 라이브러리에 맡깁니다. 네트워크를 강제로 지정할 수 있는 것은 Linux의 fsr4up-vk 라이브러리뿐입니다."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "플레이 중 오른쪽 위의 피드백 버튼. 꺼도 타이틀 화면과 Esc 메뉴에는 표시됩니다."
@@ -7548,6 +7557,9 @@ msgstr "{1}의 세력"
 msgid "Not every character could join {1}."
 msgstr "일부 캐릭터는 {1}에 가입하지 못했습니다."
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1}에 당신의 캐릭터를 모두 받을 자리가 없습니다. 참가하려면 먼저 그 세력의 캐릭터나 분대 수를 줄여야 합니다."
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "같은 세력의 다른 플레이어가 선택한 캐릭터는 남습니다."
 
@@ -11133,8 +11145,8 @@ msgstr "우두머리 한 명을 동시에 근접 공격할 수 있는 최대 인
 msgid "Boss respawn"
 msgstr "보스 재등장"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "고유 캐릭터가 죽거나 갇힌 채 이만큼의 게임 시간이 지나면 다시 만들어집니다(0: 안 함)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "고유 캐릭터가 죽거나 갇히거나 의식을 잃은 채 이만큼의 게임 시간이 지나면 다시 만들어집니다(0: 안 함)."
 
 msgid "Boss pursuit radius"
 msgstr "우두머리 추격 반경"
@@ -11905,3 +11917,123 @@ msgstr "동맹 세력이 이 거점 안에서 건설할 수 있는지 설정합�
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "동의하기 전까지 캐릭터는 동결되어 안전하게 보호됩니다."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 나가면 월드에 남게 됩니다. 그래도 메인 메뉴로 돌아가거나 종료하시겠습니까?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 나가면 월드에 남게 됩니다. 그래도 나가시겠습니까?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 종료하면 월드에 남게 됩니다. 그래도 종료하시겠습니까?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "진행 중인 게임을 나가고 {1}에 참가하시겠습니까? 캐릭터가 전투 중이거나 적 근처에 있거나 붙잡혀 있어 지금 나가면 월드에 남게 됩니다."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "진행 중인 게임을 나가고 {1}에 참가하시겠습니까?"
+
+msgid "Land"
+msgstr "착륙"
+
+msgid "Ho ho ho!"
+msgstr "호호호!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "추가 기능"
+
+msgid "Disable Christmas"
+msgstr "크리스마스 비활성화"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "12월 23일부터 31일까지 크리스마스 효과를 숨깁니다."
+
+msgid "Christmas"
+msgstr "크리스마스"
+
+msgid "Spawn sleigh"
+msgstr "썰매 소환"
+
+msgid "Despawn sleigh"
+msgstr "썰매 제거"
+
+msgid "Select a conscious player character first."
+msgstr "먼저 의식이 있는 플레이어 캐릭터를 선택하세요."
+
+msgid "Belly"
+msgstr "배"
+
+msgid "Hat"
+msgstr "모자"
+
+msgid "Beard"
+msgstr "수염"
+
+msgid "EXTRAS"
+msgstr "추가 기능"
+
+msgid "Santa gi"
+msgstr "산타 도복"
+
+msgid "Santa trousers"
+msgstr "산타 바지"
+
+msgid "Snow everywhere"
+msgstr "전 지역에 눈"
+
+msgid "Overcast skies"
+msgstr "흐린 하늘"
+
+msgid "Christmas tree"
+msgstr "크리스마스트리"
+
+msgid "Snowman"
+msgstr "눈사람"
+
+msgid "Christmas lights"
+msgstr "크리스마스 조명"
+
+msgid "Ashlands Christmas menu"
+msgstr "잿빛 땅 크리스마스 메뉴"
+
+msgid "Menu and HUD lights"
+msgstr "메뉴 및 HUD 장식 조명"
+
+msgid "Wrap dropped items"
+msgstr "바닥에 놓은 물건 포장"
+
+msgid "Santa hats"
+msgstr "산타 모자"
+
+msgid "White beards"
+msgstr "흰 수염"
+
+msgid "Santa's sleigh"
+msgstr "산타의 썰매"
+
+msgid "Sleigh trails"
+msgstr "썰매 잔상"
+
+msgid "Sleigh bells"
+msgstr "썰매 방울 소리"
+
+msgid "Garru team"
+msgstr "가루 썰매 팀"
+
+msgid "Embark"
+msgstr "탑승"
+
+msgid "Disembark"
+msgstr "하차"
+
+msgid "Load passenger"
+msgstr "승객 태우기"
+
+msgid "Unload passenger"
+msgstr "승객 내리기"

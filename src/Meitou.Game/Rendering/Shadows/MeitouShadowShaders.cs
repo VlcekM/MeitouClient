@@ -326,7 +326,7 @@ static class MeitouShadowShaders
             bool outside = any(lessThan(there, vec2(0.5))) || any(greaterThan(there, vec2(uSize - 0.5)));
             if (uFirst == 1)
             {
-                float h = outside ? -1e6 : texture(uSource, there / uSize).r * 9800.0 - uDrop;
+                float h = outside ? -60000.0 : max(texture(uSource, there / uSize).r * 9800.0 - uDrop, -60000.0);
                 fragColour = vec4(h, uDistance, 0.0, 1.0);
                 return;
             }

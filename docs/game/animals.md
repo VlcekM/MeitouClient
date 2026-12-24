@@ -44,6 +44,8 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
   `CharacterGenerator.ChooseAnimalRace` rolls an animal's race per spawn seed (ignoring squad-template `race override`), `CharacterAppearance.AnimalRaceId`
   gives the default race when no seed is present, `GeneratedAppearances` shares one look per animal record, rolled race and worn bag, and
   `SaveCapture` / `SavedCharacters` save and restore the chosen race. A failed look is logged once (`warning   no appearance for ...`).
+- **Observed** with `meitou-tools record Garru` and the Vulkan sleigh. Animal `42201-rebirth.mod` uses race
+  `3998-gamedata.base` and `data/animal/meshes/pack_beast.mesh`. The rig plays `idle1` and `run` directly.
 - The `race` is an ordinary RACE record (Beak Thing, Bonedog, Garru, Bull, Goat, Leviathan, Spider, Crab...), with
   the anatomy, blood, speeds and footprint of [character-stats.md "Races"](character-stats.md#races); the
   animals' forelegs are ARM parts ([character-stats.md](character-stats.md)).

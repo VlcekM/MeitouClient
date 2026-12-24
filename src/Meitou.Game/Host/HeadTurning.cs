@@ -49,6 +49,11 @@ sealed class HeadTurning
     Head[] _heads = [];
 
     /// <summary>
+    /// Makes room for <paramref name="slots"/> character slots.
+    /// </summary>
+    internal void Reserve(int slots) => WorldSync.CharacterPoseBlending.Grow(ref _heads, slots);
+
+    /// <summary>
     /// The head layer of character <paramref name="c"/> drawn at <paramref name="position"/> facing <paramref name="yaw"/>, at simulation clock
     /// <paramref name="clock"/> (seconds); null when it has none. <paramref name="blendRate"/> is the CONSTANTS <c>animation blend rate</c>.
     /// </summary>
@@ -58,7 +63,7 @@ sealed class HeadTurning
     public CharacterPose? Pose(CharacterSnapshot c, Vector3? lookAt, Vector3 position, float yaw, double clock, float blendRate, bool released)
     {
         int slot = c.Id.Slot;
-        if (slot >= _heads.Length) Array.Resize(ref _heads, Math.Max(slot + 1, _heads.Length * 2));
+        Reserve(slot + 1);
         ref var h = ref _heads[slot];
         if (h.Id != c.Id) h = new Head { Id = c.Id, Clock = clock };
 

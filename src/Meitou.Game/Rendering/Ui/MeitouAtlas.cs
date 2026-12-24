@@ -127,12 +127,12 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion PaperDeckled { get; }
 
     /// <summary>
-    /// Raised forged button skin (<c>Button1Skin</c> normal, <c>612, 766, 118, 45</c>).
+    /// Raised forged button skin (<c>Button1Skin</c> normal, <see cref="MenuArt.ButtonSkin"/>).
     /// </summary>
     public AtlasRegion ButtonRaised { get; }
 
     /// <summary>
-    /// Sunken forged button skin (<c>Button1Skin</c> pushed, <c>741, 766, 118, 45</c>).
+    /// Sunken forged button skin (<c>Button1Skin</c> pushed, <see cref="MenuArt.ButtonSkin"/>).
     /// </summary>
     public AtlasRegion ButtonPressed { get; }
 
@@ -364,8 +364,8 @@ internal sealed class MeitouAtlas : IDisposable
         Rust = Region(w, h, 1620, 136, 200, 510);
         PaperInner = Region(w, h, 351, 456, 166, 83);
         PaperDeckled = Region(w, h, 344, 449, 180, 96);
-        ButtonRaised = Region(w, h, 612, 766, 118, 45);
-        ButtonPressed = Region(w, h, 741, 766, 118, 45);
+        ButtonRaised = Region(w, h, MenuArt.ButtonSkin(image, pushed: false));
+        ButtonPressed = Region(w, h, MenuArt.ButtonSkin(image, pushed: true));
         InventorySlot = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "normal", default);
         InventorySlotDisabled = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "disabled", default);
         BiomeLine = SkinBoundsRegion(resources, w, h, "Kenshi_WhiteLine2", "normal", new(429, 300, 291, 8));
@@ -491,6 +491,11 @@ internal sealed class MeitouAtlas : IDisposable
         if (atlasW <= 0 || atlasH <= 0 || w <= 0 || h <= 0) return default;
         return new AtlasRegion(new Vector4(x / atlasW, y / atlasH, w / atlasW, h / atlasH), w, h);
     }
+
+    /// <summary>
+    /// The region of the pixel rectangle <paramref name="r"/> in an atlas of <paramref name="atlasW"/> by <paramref name="atlasH"/>.
+    /// </summary>
+    static AtlasRegion Region(float atlasW, float atlasH, UiRect r) => Region(atlasW, atlasH, r.X, r.Y, r.Width, r.Height);
 
     /// <summary>
     /// Fills <see cref="SpeedButtons"/> from the <c>Kenshi_TimeSpeedButton*Skin</c> skins. A skin without a selected state shows the current speed

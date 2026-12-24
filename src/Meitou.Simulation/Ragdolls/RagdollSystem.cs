@@ -660,7 +660,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     static RagdollPart Wanted(CharacterCold cold)
     {
         var body = WantedBody(cold);
-        if (body != RagdollPart.None || cold.Remote is not null || cold.InSomething != Locks.HeldState.None) return body;
+        if (body != RagdollPart.None || cold.Remote is not null || cold.ModHold is { Seated: true }) return body;
+        if (cold.InSomething != Locks.HeldState.None) return body;
 
         // A human's collapsed limbs, not a robotic one (animals have none).
         if (cold.Fighter is { IsAnimal: true } || cold.Medical is not { } medical || cold.Race is not { } race) return RagdollPart.None;
@@ -686,7 +687,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         if (cold.Remote is { } remote) return remote.Parts;
 
         // In a bed or a cage: no ragdoll ("on" requests are refused in furniture, and using it releases all).
-        if (cold.InSomething != Locks.HeldState.None) return RagdollPart.None;
+        if (cold.InSomething != Locks.HeldState.None || cold.ModHold is { Seated: true }) return RagdollPart.None;
 
         bool carried = !cold.CarriedBy.IsNone;
         if (cold.Medical is { Incapacitated: true }) return carried ? RagdollPart.CarryMode : RagdollPart.Whole;
@@ -798,7 +799,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // 2. The step.
         Step(world, dt, stepDt);
         world.Profile.Part("rag step");
-        _proxies?.Step(world, env, dt, stepDt, _obstacles);
+        _proxies?.Step(world, env, dt, _obstacles);
         if (_proxies is not null) world.Profile.Part("rag proxy");
 
         // 3. Poses back, the whole body's position, freezing, publishing.

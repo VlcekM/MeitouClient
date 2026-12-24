@@ -151,6 +151,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool AtWork(World world, int slot, in CharacterHot n, CharacterCold cold, BuildSite site, Machine m, in WorkSpot spot)
     {
+        if (site.Hibernated) return false;
         if (site.Stowed)
         {
             return IsSeat(m) && SiteReach.Within(n, Gap(n.Position, spot.At), m.Data.UseRange)

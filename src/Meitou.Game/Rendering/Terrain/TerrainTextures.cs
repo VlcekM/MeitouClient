@@ -2152,13 +2152,23 @@ public sealed unsafe class TerrainTextures : IDisposable
         }
         if (_biomeJob is not null) return;
 
-        var patches = TerrainEditLayer.Shared.Maps.Biome;
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool originShifted = (maps.OriginZoneX, maps.OriginZoneZ) != _biomeOriginSeen;
+        if (originShifted) _biomeOriginSeen = (maps.OriginZoneX, maps.OriginZoneZ);
+
+        var patches = maps.Biome;
         if (ReferenceEquals(patches, _biomesSeen)) return;
 
         var before = _land;
         _biomesSeen = patches;
-        _biomeJob = BackgroundWork.Run(() => PrepareBiomeUpdate(patches, before));
+        if (originShifted) ApplyBiomeResult(PrepareBiomeUpdate(patches, before));
+        else _biomeJob = BackgroundWork.Run(() => PrepareBiomeUpdate(patches, before));
     }
+
+    /// <summary>
+    /// Last virtual zone origin seen by biome and paint updates (0, 0 in normal play).
+    /// </summary>
+    (int X, int Z) _biomeOriginSeen, _paintOriginSeen;
 
     /// <summary>
     /// Uploads the finished <paramref name="job"/>'s changed blend and ground cells on the render thread and invalidates the cell table and
@@ -2176,6 +2186,14 @@ public sealed unsafe class TerrainTextures : IDisposable
             Console.WriteLine($"warning   biome patches: {e.InnerException?.Message ?? e.Message}");
             return;
         }
+        ApplyBiomeResult(result);
+    }
+
+    /// <summary>
+    /// Applies a prepared <see cref="BiomeUpdate"/> immediately on the render thread.
+    /// </summary>
+    void ApplyBiomeResult(BiomeUpdate result)
+    {
 
         LogBiomeWarnings(result.Land);
         if (result.Cells.Count > 0 && _blendTexture is not null && _blendTexture.Texture.Desc.Width == BiomeFiles.Grid
@@ -3535,13 +3553,26 @@ public sealed unsafe class TerrainTextures : IDisposable
             else BeginMapUpload(result, uploads, _mapTarget);
         }
         if (_mapJob is not null || _mapUploading) return;
-        if (MapState == 2 && FollowPaint()) return;
 
         var (px, pz) = _mapWindows.DesiredOrigin(eye.X, eye.Z);
         // In 64 bits: the unset origin is int.MinValue, and 0 - int.MinValue wraps back to it in 32 (Math.Abs then throws).
         static bool Near(int ax, int az, int bx, int bz, int reach) => Math.Abs((long)ax - bx) <= reach && Math.Abs((long)az - bz) <= reach;
         int recentre = _mapWindows.RecentreOverlayPixels;
         bool far = !Near(px, pz, _validPx, _validPz, recentre);
+
+        var mapsNow = TerrainEditLayer.Shared.Maps;
+        if (MapState == 2 && far && (mapsNow.OriginZoneX, mapsNow.OriginZoneZ) != _paintOriginSeen)
+        {
+            _paintOriginSeen = (mapsNow.OriginZoneX, mapsNow.OriginZoneZ);
+            _paintSeen = mapsNow.Paint;
+            foreach (var standby in _mapStandbys) standby.Valid = false;
+            _mapTarget = null;
+            var result = _mapWindows.Compose(px, pz, null, _paintSeen);
+            BeginMapUpload(result, uploads, null);
+            return;
+        }
+
+        if (MapState == 2 && FollowPaint(uploads)) return;
         if (MapState == 2 && far && _mapStandbys.Find(s => s.Valid && Near(px, pz, s.Px, s.Pz, recentre)) is { } ready)
         {
             // The eye jumped to a kept character: its standby is drawn at once (a move within the recentre distance follows as usual).
@@ -3568,9 +3599,13 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// window's pixels a change reaches are cut again on a worker and uploaded, and the changed world rectangles go to <see cref="TakePainted"/>
     /// once they are drawn. Whether a repaint started.
     /// </summary>
-    bool FollowPaint()
+    bool FollowPaint(UploadQueue uploads)
     {
-        var paint = TerrainEditLayer.Shared.Maps.Paint;
+        var maps = TerrainEditLayer.Shared.Maps;
+        bool originShifted = (maps.OriginZoneX, maps.OriginZoneZ) != _paintOriginSeen;
+        if (originShifted) _paintOriginSeen = (maps.OriginZoneX, maps.OriginZoneZ);
+
+        var paint = maps.Paint;
         if (ReferenceEquals(paint, _paintSeen) || _mapWindows is not { } windows) return false;
 
         var changed = paint.ChangedSince(_paintSeen);
@@ -3586,6 +3621,12 @@ public sealed unsafe class TerrainTextures : IDisposable
 
         int px = _validPx, pz = _validPz;
         _mapTarget = null;
+        if (originShifted)
+        {
+            var result = windows.Repaint(px, pz, changed, paint) with { Painted = world };
+            BeginMapUpload(result, uploads, null);
+            return true;
+        }
         _mapJob = BackgroundWork.Run(() => windows.Repaint(px, pz, changed, paint) with { Painted = world });
         return true;
     }

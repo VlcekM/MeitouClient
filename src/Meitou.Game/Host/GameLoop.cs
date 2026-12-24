@@ -202,6 +202,12 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     Vector2? _orbitAnchor;
     /// <summary>
+    /// The orbit locked the pointer in the poll under way: the moves of that poll do not count. On Windows the lock puts the pointer in the middle
+    /// of the window, and a move message queued before still holds the old position, which GLFW measures from the middle: the camera jumped by the
+    /// distance between the two (#3463).
+    /// </summary>
+    bool _orbitLocking;
+    /// <summary>
     /// The window's cursor mode as last set.
     /// </summary>
     Silk.NET.Input.CursorMode _windowCursor = Silk.NET.Input.CursorMode.Normal;
@@ -917,7 +923,7 @@ sealed class GameLoop(GameHost host)
     void OnScreenAction(MyGuiEvent e)
     {
         var rest = host.Input.TakeScreenAction(e);
-        if (rest == HostInput.ScreenActionRest.Options && _panel is not null) _panel.Visible = true;
+        if (rest == HostInput.ScreenActionRest.Options && _panel is not null) _panel.OpenFromMenu(e.Widget);
         else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
     }
 
@@ -1595,7 +1601,7 @@ sealed class GameLoop(GameHost host)
         if (_orbitAnchor is not null)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
-            if (_lastMouse is { } prev && !host.Transitions.Covered && !host.Player.UiCapturesPointer && !host.Player.ModalOpen)
+            if (_lastMouse is { } prev && !_orbitLocking && !host.Transitions.Covered && !host.Player.UiCapturesPointer && !host.Player.ModalOpen)
                 host.Input.AddMouseDelta(p.X - prev.X, p.Y - prev.Y);
             _lastMouse = p;
             return;
@@ -1635,6 +1641,7 @@ sealed class GameLoop(GameHost host)
             // Locked here, not with the cursor mode at the end of the frame: until then the pointer moves on, and GLFW counts that movement
             // twice (X11) or drops it (Wayland) when the lock starts. Movement is then measured from where GLFW's virtual position starts.
             _orbitAnchor = _lastMouse;
+            _orbitLocking = true;
             host.Session.Input.SetMousePosition(_lastMouse!.Value.X, _lastMouse.Value.Y);
             _cursorBeforeOrbit = _windowCursor;
             _itemLabelGrab?.Update(false);
@@ -1668,6 +1675,7 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.BenchLap(PlayBench.BenchTail);
         _display.BeginLatencyFrame();   // DLSS frame generation's Reflex: before the input is read
         _window?.DoEvents();
+        _orbitLocking = false;
         if (_window?.IsClosing == true) return false;
         ApplyModeOnFocus();
         if (host.RunStopping())

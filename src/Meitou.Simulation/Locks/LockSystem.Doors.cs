@@ -486,6 +486,11 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
+    /// Door state saved while a standing building is hibernated off-map, restored on wake.
+    /// </summary>
+    readonly Dictionary<string, Fixture[]> _hibernatedDoors = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The player's finished buildings have their doors registered; a building no longer finished (dismantled, ruined) loses them, except a machine
     /// being dismantled (its broken flag, docs/game/buildings-production.md "Broken machines"), which the original keeps standing: a cage or safe of
     /// it stays, its lock counting as broken.
@@ -508,22 +513,33 @@ public sealed partial class LockSystem
                 var site = reg.Find(b);
                 // A building a carrier carries has none meanwhile, and gets them again where it stands once it is let go. One without doors
                 // that is stowed keeps them (a bed is still lain in on a closed floor; the carrier's mod moves them, RelocateBuilding).
-                bool kept = site is { Stowed: false, Carried: null } || site is { Stowed: true } && fixtures.Doorless(data, site);
+                bool kept = site is { Hibernated: false, Stowed: false, Carried: null }
+                    || site is { Hibernated: false, Stowed: true } && fixtures.Doorless(data, site);
                 if (kept && site is { Destroyed: false } && Standing(site) && first.HostRecordId == site.Record) continue;
                 if (site is { Destroyed: false, Upgrading: true } or { Destroyed: false, Complete: true })
-                    carried[b] = [.. list];
+                {
+                    if (site.Hibernated) _hibernatedDoors[b] = [.. list];
+                    else carried[b] = [.. list];
+                }
 
                 fixtures.Unregister(world, b);
             }
         }
 
+        if (_hibernatedDoors.Count > 0)
+        {
+            foreach (var id in _hibernatedDoors.Keys.ToArray())
+                if (reg.Find(id) is not { Destroyed: false }) _hibernatedDoors.Remove(id);
+        }
+
         if (reg.Count == 0 || data is null) return;
         foreach (var site in reg.All)
         {
-            if (Standing(site) && !site.Destroyed && (!site.Stowed || fixtures.Doorless(data, site)))
+            if (Standing(site) && !site.Destroyed && !site.Hibernated && (!site.Stowed || fixtures.Doorless(data, site)))
             {
                 fixtures.RegisterPlayerBuilding(world, data, site);
                 if (carried.Remove(site.Id, out var old)) fixtures.CarryDoors(site.Id, old);
+                else if (_hibernatedDoors.Remove(site.Id, out var hibOld)) fixtures.CarryDoors(site.Id, hibOld);
             }
         }
     }

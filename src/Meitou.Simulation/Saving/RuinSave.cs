@@ -70,12 +70,11 @@ public static class RuinSave
     }
 
     /// <summary>
-    /// The handles (container, slot) of the town buildings that are ruins in the world and in the save, the player's left out (the buildings they
-    /// placed inside one are theirs).
+    /// The handles (container, slot) of the town buildings that are ruins in the world and in the save, a human faction's left out (the buildings
+    /// it placed inside one are its own).
     /// </summary>
     static HashSet<(int C, int I)> Ruins(World world, PopulationData data, IReadOnlyDictionary<string, FcsRecord> states)
     {
-        int player = data.PlayerFactionOf(world);
         var ruins = new HashSet<(int C, int I)>();
         foreach (var site in data.Sites)
         {
@@ -85,7 +84,7 @@ public static class RuinSave
                 if (states.GetValueOrDefault(b.Key) is not { } state || !state.Bools.GetValueOrDefault("destroyed")) continue;
                 if (!world.Fixtures.IsDestroyed(b) || Hand.Read(state, "handle") is not { IsNull: false } hand) continue;
 
-                players ??= world.Fixtures.PlayerOwnedIn(data, site.Index, player);
+                players ??= data.PlayerOwnedIn(world, site.Index);
                 if (!players.Contains(b.Key)) ruins.Add((hand.C, hand.I));
             }
         }

@@ -654,6 +654,7 @@ static partial class WorldFrame
             weather.Apply(gpu.Sky);
             SkyStep("weather apply", ref skyStep);
         }
+        gpu.Sky.ChristmasOvercast = ((gpu.Markers?.Christmas?.LocalEffects ?? 0) & Simulation.ChristmasState.Cloudy) != 0;
         gpu.Surfaces?.Apply(gpu.WeatherState);
         SkyStep("surfaces", ref skyStep);
     }
@@ -925,6 +926,7 @@ static partial class WorldFrame
         {
             var frustum = WorldCamera.FrustumPlanes(f.Camera.View * f.Camera.Projection(aspect, f.Camera.ClipNear, f.Camera.ViewDistance));
             decals.UnderPressure = gpu.Guard?.Pressure == true;
+            decals.Objects = gpu.Objects;
             decals.Record(decalStore, f.Eye, f.Camera.Target, frustum, gpu.Terrain.Bounds);
         }
 
@@ -990,10 +992,14 @@ static partial class WorldFrame
         if (gpu.Probes is not null) gpu.Probes.InReflection = false;
         if (gpu.ProbeGi is not null) gpu.ProbeGi.InReflection = false;
 
-        // What the reflection's rect learnt for the water pass: the nearest water in view, or NaN when no pass ran to find out.
+        // What the reflection's rect learnt for the water pass: the nearest water in view (also estimated cheaply when reflections are off so
+        // inland views on Low skip unnecessary scene depth copies).
         if (gpu.Water is { } gated)
         {
-            gated.NearestWater = reflecting ? gpu.Reflection!.NearestWater : float.NaN;
+            gated.NearestWater = reflecting ? gpu.Reflection!.NearestWater
+                : render.Water && render.SurfaceHiddenOutside is null && !IsUnderwater(in f) && gpu.Reflection is { } probe
+                    ? probe.EstimateNearestWater(f.Camera, f.RenderWidth, f.RenderHeight, gpu.Terrain)
+                    : float.NaN;
             gated.ReflectionWarm = reflecting && gpu.Reflection!.Warm;
         }
         gpu.Water?.PrepareFrame();
@@ -1183,7 +1189,7 @@ static partial class WorldFrame
 
         // Prints need only the terrain depth. Blood on walls and objects also needs the static scene's depth.
         bool surfaceBlood = gpu.Decals is { Surfaces: true, SurfaceCount: > 0 } bloodDecals
-            && gpu.DecalStore is not null && bloodDecals.SurfacesNear(f.Eye);
+            && gpu.DecalStore is not null && bloodDecals.SurfacesNear(f.Eye, s.Frustum);
         bool projectedBlood = surfaceBlood || gpu.Decals?.FootprintsNear(f.Eye, s.Frustum) == true;
 
         bool traced = MarkTracedSun(ref f);
@@ -1812,7 +1818,7 @@ static partial class WorldFrame
         if (texFb.ActiveThisFrame)
         {
             var cmd = f.Post.Context.BeginNative("texture feedback copy");
-            cmd.Order();
+            cmd.Barrier([new GpuDependency(Access.StorageWrite, Access.TransferSrc)]);
             texFb.RecordCopy(cmd);
             f.Post.Context.EndNative(cmd);
         }
@@ -1905,6 +1911,7 @@ static partial class WorldFrame
             (camera.ClipNear, camera.ViewDistance, camera.Projection(aspect, camera.ClipNear, camera.ViewDistance));
 
         // The movement marker and stealth arrows, in their materials' colours, like the game's debug_marker.
+        gpu.Markers?.Christmas?.Prepare(camera, f.Render.SurfaceHiddenOutside is null && !IsUnderwater(in f));
         if (gpu.Markers is { Active: true } marker && !gpu.MarkersHidden && f.ParticleNear > 0 && post.Target is { } picture)
         {
             marker.Record(picture, width, height, post.SceneDepth, post.RenderWidth, post.RenderHeight,

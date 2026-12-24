@@ -75,7 +75,7 @@ Only the custom start's character preview is drawn then, alone on its stage (`Wo
 The Meitou title waits for terrain, scenery, character assets and used textures (including deferred loads), then
 one full second of <40ms frames (max5s of ready content for frame pacing, so slow GPUs reach the menu). Its menu artwork/fonts/pipelines warm under the opaque cover too;
 streaming uploads retire and a compacting GC completes before that final smooth run.
-**GC:** the stock runtime (server GC, four heaps, gen0 budget at most 16 MB: `System.GC.Gen0MaxBudget`, GC threads not pinned: `System.GC.NoAffinitize`) in builds and release zips alike; the startup `gc` line names the collector (`GcName`). Dedicated servers (`--server`) finish loading in `GCLatencyMode.Interactive` rather than `SustainedLowLatency` so background Gen2 collections run before heap pressure forces blocking Gen2 stalls, and `server/Dockerfile` sets `DOTNET_GCHeapCount=8` and `DOTNET_GCNoAffinitize=1`.
+**GC:** the stock runtime (server GC, four heaps, gen0 budget at most 16 MB: `System.GC.Gen0MaxBudget`, GC threads not pinned: `System.GC.NoAffinitize`) in builds and release zips alike; the startup `gc` line names the collector (`GcName`). Dedicated servers (`--server`) finish loading in `GCLatencyMode.Interactive` rather than `SustainedLowLatency` so background Gen2 collections run before heap pressure forces blocking Gen2 stalls, and `server/Dockerfile` sets `DOTNET_GCHeapCount=8`, `DOTNET_GCNoAffinitize=1` and `DOTNET_GCHighMemPercent=0x61` (97).
 **Observed** (2026-10-24, play benchmark, 5 min, ~160 MB/s allocated, RTX 4090): the default budget let ~1 GB build up between collections, 27 gen0/gen1 collections paused
 20-190 ms (median ~26); at 16 MB, 330 collections paused 2.5 ms median and 31 ms at most, total pause about the same. 64 MB: max 122 ms; workstation concurrent GC: max 25 ms
 but 3.6 s of pauses in all; DATAS (`DynamicAdaptationMode=1`): max 66 ms. `System.GC.Gen0MaxBudget` is read from runtimeconfig (**Verified**: collection counts with
@@ -93,6 +93,9 @@ counted; play benchmark from an empty navmesh cache with DotRecast's own tile he
 and 0 of 10. The heap count and `ConserveMemory` stay as they are: **Observed** (same benchmark, pooled heightfields, one run each) 8 heaps halve
 the gen0 collections (330 for 699) for 2.2 s of pauses against 2.9 s, with longer single ones (gen0 21 ms for 14, gen1 52 for 42) and frame times
 within the runs' spread; `ConserveMemory` 5 changed nothing (2.9 s of pauses, no blocking gen2 either way).
+**Server near its memory limit** (**Observed**, a dedicated server with 300 bots, 11 GB `GCHeapHardLimit`, 6 heaps, one run each, collector events): once the
+collector's memory pressure reads 90 (a heap of 8 GB), gen2s turn blocking and compacting: 0.5 to 1.2 s of stopped world each, twice within 36 s. With
+`GCHighMemPercent` 97 it stayed at 88 with background gen2s alone over the same two minutes; `SustainedLowLatency` at 90 still had a blocking one.
 **Thread priorities and GC:** no game thread runs below normal (the streaming, navmesh build, JIT warm-up and particle warm-up threads are normal;
 the render, render job, tick, simulation, particle and audio threads above normal). A collection first stops every thread running managed code
 (GC events `SuspendEEStart` to `SuspendEEStop`), and a below-normal thread that a busy CPU does not schedule holds that stop, every thread frozen
@@ -176,6 +179,18 @@ round any other. Booting to the title starts the world there.
 first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride adds a road fight and watchtower.
 Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
 the usual screen point, with the patrons behind and no outdoor ridge.
+
+**Observed** in `TitleSpots`, `PlayerInterface.MeitouMainMenu` and `TitleScreen`. Ashlands Christmas menu defaults on during the
+Christmas event and overrides both main menu style and location at startup, on return and when switched on. Turning it off
+restores the regular preferences. The tree, three snowmen and Thrall caps respect their individual switches.
+
+**Observed** in `TitleComposition` and `KenshmasOutfits`. The Ashlands Christmas scene puts a Santa hat on the wanderer and
+Santa jackets and white beards on the hunters. These costumes leave saved gear alone.
+
+**Verified** in a Vulkan title preview and its renderer counts (121 characters including the wanderer). `AshlandsSwarm` stages
+20 groups of five Thralls attacking one randomly equipped Tech Hunter each in the title's separate combat world, with five attack
+slots. Caps attach to the Thralls' necks. The snowmen's Fleece uses cool shadows and fine grain in `ChristmasMaterial`.
+Metal shares the staging and shader (runtime untested).
 
 Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) uses
 `LastTitleRegion` on return to the menu and at startup. Leaving singleplayer or multiplayer records the region of the

@@ -1202,8 +1202,7 @@ public sealed class AnimationSystem(
         // Carrying picks the "carrying left" clips and a carried body the "being carried" ones (the ANIMATION booleans, docs/animation.md).
         bool carried = !cold.CarriedBy.IsNone;
         var stance = StanceOf(cold) with { Combat = cold.InCombat && !approaching };
-        bool down = cold.Medical is { Incapacitated: true };
-        bool crawling = !carried && cold.Medical is { Prone: true };
+        var (down, crawling) = GroundPosture(cold, carried);
         bool inBed = cold.InSomething == Locks.HeldState.Bed, inCage = cold.InSomething == Locks.HeldState.Imprisoned;
 
         // One held in a bed, a cage or on a pole is posed by the fixture's clip, not by a ragdoll: the fixture refuses the whole-body ragdoll
@@ -1606,6 +1605,14 @@ public sealed class AnimationSystem(
     static void ApplyRemoteHeld(CharacterAnimation a, AnimationIntent remote) =>
         (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (remote.HeldClip, remote.HeldRate,
             remote.Has(AnimationIntentFlags.HeldFlat), remote.HeldTime);
+
+    /// <summary>
+    /// A supported passenger plays the seat clip on both the full and proxy animation paths.
+    /// </summary>
+    static (bool Down, bool Crawling) GroundPosture(CharacterCold cold, bool carried) =>
+        cold.ModHold is { Seated: true }
+            ? (false, false)
+            : (cold.Medical is { Incapacitated: true }, !carried && cold.Medical is { Prone: true });
 
     /// <summary>
     /// The clip index of the character's current <see cref="Carriers.ModClip"/> (-1: none, not current, or not in the animation library).
@@ -2615,8 +2622,7 @@ public sealed class AnimationSystem(
         if (a.Rate == 0) a.Rate = cold.Appearance is { } look ? 2 - CharacterShape.MovementScaleOf(look) : 1;
 
         bool carried = !cold.CarriedBy.IsNone;
-        bool down = cold.Medical is { Incapacitated: true };
-        bool crawling = !carried && cold.Medical is { Prone: true };
+        var (down, crawling) = GroundPosture(cold, carried);
         bool inBed = cold.InSomething == Locks.HeldState.Bed, inCage = cold.InSomething == Locks.HeldState.Imprisoned;
         bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, task);
         bool swims = cold.Race?.Swims ?? false;
@@ -2971,7 +2977,7 @@ public sealed class AnimationSystem(
         if (cold.Medical is not { } body) return 0;
 
         byte state = 0;
-        if (body.Prone) state |= AnimationIntent.LegProne;
+        if (body.Prone && cold.ModHold is not { Seated: true }) state |= AnimationIntent.LegProne;
         if (body.Crawling) state |= AnimationIntent.LegCrawling;
         if (body.StayingLow) state |= AnimationIntent.LegStayingLow;
 

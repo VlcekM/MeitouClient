@@ -107,7 +107,7 @@ public sealed record ServerScaling
     public int BossAttackSlots { get; init; } = 1;
 
     /// <summary>
-    /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
+    /// A unique character dead, imprisoned or unconscious for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
     /// docs/simulation.md "Boss respawn"); 0, the default: never, as in the game. From 0 to <see cref="MaxBossRespawnHours"/>.
     /// </summary>
     public float BossRespawnHours { get; init; }
@@ -587,8 +587,8 @@ public sealed record ServerScaling
     public float OfflineSleepSeconds { get; init; } = 300;
 
     /// <summary>
-    /// How long, in game seconds, a character outside every town and its own faction's bases waits before it leaves the world once no player who
-    /// commands its squad is there (<see cref="Population.OfflineDepartures"/>); in a town or a base of its own it leaves at the next look.
+    /// How long, in game seconds, a character stays in the world after combat ends before leaving when no player who commands its squad is
+    /// connected (<see cref="Population.OfflineDepartures"/>); characters out of combat and not threatened leave at once.
     /// </summary>
     public float LogoutSeconds { get; init; } = 60;
 

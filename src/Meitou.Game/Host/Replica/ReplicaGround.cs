@@ -41,7 +41,7 @@ sealed class ReplicaGround
         if (snapshot.MapPatchesRevision != _mapRevision)
         {
             _mapRevision = snapshot.MapPatchesRevision;
-            TerrainEditLayer.Shared.PublishMaps(MapsOf(snapshot.MapPatches));
+            TerrainEditLayer.Shared.PublishMaps(MapsOf(snapshot.MapPatches).WithOrigin(snapshot.MapOrigin.X, snapshot.MapOrigin.Z));
         }
     }
 

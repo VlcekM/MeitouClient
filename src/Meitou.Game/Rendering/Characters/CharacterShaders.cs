@@ -442,9 +442,10 @@ static class CharacterShaders
     /// The main view's depth prepass (docs/character-renderer.md "Depth prepass"; <see cref="Vertex"/>'s outputs): the depth of what <see cref="Fragment"/>
     /// keeps, its discards mirrored (hidden parts, a cut-out still streaming in, the hair's alpha, a worn item's clip, glass by the see-through mode),
     /// nothing shaded. The rasterizer's depth, not one written here: the colour pass after it tests the rasterizer's, and a written
-    /// <c>gl_FragCoord.z</c> differed from it by a rounding step on a near-clipped triangle (**Observed**, Metal).
+    /// <c>gl_FragCoord.z</c> differed from it by a rounding step on a near-clipped triangle (**Observed**, Metal). <paramref name="maskAlpha"/>: write
+    /// alpha 1 instead of 0 (for normal hover-outline masks, which only read coverage and depth).
     /// </summary>
-    public static string PrepassFragment() => "#version 450\n" + NativeShaders.Prelude(PushMembers) + Structs + Lookup + $$"""
+    public static string PrepassFragment(bool maskAlpha = false) => "#version 450\n" + NativeShaders.Prelude(PushMembers) + Structs + Lookup + $$"""
         in vec2 vUv;
         flat in uint vMaterial;
         in float vHidden;
@@ -465,7 +466,7 @@ static class CharacterShaders
                 if (glass && (pc.seeThrough == 1u || (pc.seeThrough == 0u && opacityDither() >= tex(m.tex[{{SlotOpacity}}], vUv).r))) cut = true;
             }
             if (cut) discard;
-            fragColour = vec4(0.0);
+            fragColour = vec4(0.0, 0.0, 0.0, {{(maskAlpha ? "1.0" : "0.0")}});
         }
         """;
 
@@ -544,17 +545,11 @@ static class CharacterShaders
         {
             if (idx < 4096u && texFeedback.need[idx] < req) atomicMax(texFeedback.need[idx], req);
         }
-        void recordCharFeedback(CharMaterial m, vec2 dx, vec2 dy)
+        void recordCharFeedback(CharMaterial m, float fbUvLod)
         {
             if (frame.texFeedbackSeed <= 0.5) return;
             int fbSeed = int(frame.texFeedbackSeed) - 1;
             if ((((int(gl_FragCoord.x) + (fbSeed & 15)) | (int(gl_FragCoord.y) + (fbSeed >> 4))) & 15) != 0) return;
-            float fbA = length(dx);
-            float fbB = length(dy);
-            float fbHi = max(fbA, fbB);
-            float fbLo = max(min(fbA, fbB), 1e-8);
-            float fbAniso = min(ceil(fbHi / fbLo), 8.0);
-            float fbUvLod = log2(max(fbHi / fbAniso, 1e-8));
             if (m.shading == 2u) fbUvLod += m.hairColour.w;
             uint fbReq = uint(clamp(ceil((1.0 - fbUvLod) * 15.0), 1.0, 255.0));
             uint f = m.flags;
@@ -631,8 +626,14 @@ static class CharacterShaders
             vec3 geometric = normalize(vNormal);
             float curvature = vCurvature;
             #ifdef TEXTURE_FEEDBACK
-            vec2 fbUvDx = DFDX(vUv, vUvDx);
-            vec2 fbUvDy = DFDY(vUv, vUvDy);
+            float fbUvLod = 0.0;
+            {
+                vec2 fbDx = DFDX(vUv, vUvDx);
+                vec2 fbDy = DFDY(vUv, vUvDy);
+                float fbA = length(fbDx), fbB = length(fbDy);
+                float fbHi = max(fbA, fbB), fbLo = max(min(fbA, fbB), 1e-8);
+                fbUvLod = log2(max(fbHi / min(ceil(fbHi / fbLo), 8.0), 1e-8));
+            }
             #endif
             if (vHidden > 0.0) DISCARD;
             if (pc.depthIndex != 0u) { fragColour = vec4(pc.flatColour, 1.0); return; }
@@ -874,6 +875,9 @@ static class CharacterShaders
             if (!overlay) surfaceAlpha = 1.0;   // only an overlay is blended
             else if (surfaceAlpha <= 0.002) DISCARD;
             if (cut) DISCARD;
+            #ifdef TEXTURE_FEEDBACK
+            recordCharFeedback(m, fbUvLod);
+            #endif
             if (view.fogDistance == -5.0) { fragColour = vec4(0.0); return; }   // a studio depth draw (CharacterRenderer.Studio): the cut-outs only
             // The game writes character albedo darkened: 0.7 for bodies, heads and hair (character.hlsl DARKEN), 0.8 for worn items (skin.hlsl); not its icons (rtticons.hlsl,
             // a fog distance of -1).
@@ -942,9 +946,6 @@ static class CharacterShaders
                 }
             }
             PROBE_END
-            #ifdef TEXTURE_FEEDBACK
-            recordCharFeedback(m, fbUvDx, fbUvDy);
-            #endif
             {{ShowMetalCode}}
             // A mod's tint (docs/modding.md "Glow"): the albedo blended towards its colour before it is lit, with the blade mask only over the blade.
             if (abs(vGlow.a) >= 100.0)
@@ -1144,7 +1145,7 @@ static class CharacterShaders
         flat in uint vMaterial;
         in float vHidden;
         layout(location = 0) out vec4 fragColour;
-        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + """
         void main()
         {
             if (vHidden > 0.0) discard;
@@ -1156,9 +1157,7 @@ static class CharacterShaders
             else if (m.shading == 0u && (f & 512u) != 0u) { if (tex(m.tex[1], vUv).a < 0.6) discard; }
             // A see-through item writes no depth where it is blended, so the stored depth is what lies behind it, which the test below rejects.
             float stored = texelFetch(textures2D[nonuniformEXT(pc.depthIndex)], ivec2(gl_FragCoord.xy), 0).r;
-            if (depthIsSky(stored)) discard;
-            float zs = depthViewZ(stored, view.nearPlanes), zf = depthViewZ(gl_FragCoord.z, view.nearPlanes);
-            if (abs(zs - zf) > 0.002 * zs + 0.05) discard;
+            if (!motionShown(stored, depthViewZ(gl_FragCoord.z, view.nearPlanes), view.nearPlanes)) discard;
             vec2 now = vNow.xy / vNow.w - view.jitterNdc;
             fragColour = vec4(motionUv(now, vPrevious, vec2(0.0)), 0.0, 0.0);
         }

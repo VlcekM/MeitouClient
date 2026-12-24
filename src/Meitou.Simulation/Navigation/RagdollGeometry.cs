@@ -113,6 +113,17 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// The buildings placed at run time, whose changes gather the zones they touch again; null: none.
     /// </summary>
     readonly NavRuntimeBuildings? _runtime;
+
+    /// <summary>
+    /// Guards <see cref="_clearSeen"/> and queueing of clear-triggered re-gathers so concurrent readers never observe an updated snapshot before
+    /// re-gathers are queued.
+    /// </summary>
+    readonly object _clearGate = new();
+
+    /// <summary>
+    /// The <see cref="MapKind.Clear"/> patches last seen when gathering cached cells.
+    /// </summary>
+    MapPatches _clearSeen = MapPatches.Empty(MapKind.Clear);
     /// <summary>
     /// The counter behind <see cref="Generation"/>, bumped each time a run-time building change's triangles are in.
     /// </summary>
@@ -126,6 +137,18 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// gathered. Without it every collision ask counted the dictionary under all its locks.
     /// </summary>
     int _evictDue = 1;
+
+    /// <summary>
+    /// How long <see cref="EvictSoon"/> waits, in ms. A look goes through every zone, and while players spread out a zone starts or finishes
+    /// gathering several times a tick.
+    /// </summary>
+    const int EvictDelayMs = 500;
+
+    /// <summary>
+    /// 1 while a wait of <see cref="EvictSoon"/> runs.
+    /// </summary>
+    int _evictQueued;
+
     /// <summary>
     /// Set by <see cref="Dispose"/> under <see cref="_gatherLock"/>: a gather again still queued then does nothing.
     /// </summary>
@@ -388,6 +411,30 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
+    /// Re-gathers cached building, roof and feature cells whose 3 x 3 ring touches a changed <see cref="MapKind.Clear"/> patch.
+    /// </summary>
+    void RefreshClear()
+    {
+        if (_runtime is null) return;
+        var clear = _runtime.Terrain.Maps.Clear;
+        if (ReferenceEquals(clear, Volatile.Read(ref _clearSeen))) return;
+
+        lock (_clearGate)
+        {
+            if (Volatile.Read(ref _disposed) || ReferenceEquals(clear, _clearSeen)) return;
+            var zones = new HashSet<ZoneCoordinate>();
+            NavSystem.AddClearZones(zones, clear, _clearSeen);
+            foreach (var zone in zones)
+            {
+                Regather((zone, Kind.Buildings));
+                Regather((zone, Kind.Roofs));
+                Regather((zone, Kind.Features));
+            }
+            Volatile.Write(ref _clearSeen, clear);
+        }
+    }
+
+    /// <summary>
     /// Hands the visitor the gathered triangles of the cells between the corners, from every zone within <see cref="Reach"/> of them, starting a
     /// gather for a zone not asked for yet; false while one of those zones is still being gathered. With <paramref name="cullHeight"/> a cell
     /// whose triangles lie wholly above or below the corners is skipped: only for a real 3D box, since other callers (the static physics
@@ -396,6 +443,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor, bool cullHeight = false)
         where TVisitor : struct, ITriangleColumnsVisitor
     {
+        RefreshClear();
         bool ready = true;
         int cx0 = ZoneCells.Cell(min.X);
         int cx1 = ZoneCells.Cell(max.X - 1e-3f);
@@ -446,6 +494,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     public bool ZoneRead(ZoneCoordinate zone)
     {
+        RefreshClear();
         bool read = true;
         foreach (var kind in ReadKinds) read &= Ask(zone, kind).IsCompleted;
 
@@ -476,7 +525,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     public void HoldZones(IReadOnlyCollection<ZoneCoordinate> zones)
     {
         _held = [.. zones];
-        Volatile.Write(ref _evictDue, 1);
+        EvictSoon();
     }
 
     /// <summary>
@@ -509,7 +558,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     ZoneEntry Start((ZoneCoordinate Zone, Kind Kind) key)
     {
-        Volatile.Write(ref _evictDue, 1);
+        EvictSoon();
         long now = Interlocked.Increment(ref _clock);
         var task = Synchronous ? Task.FromResult(Gather(key.Zone, key.Kind)) : Task.Run(() => Gather(key.Zone, key.Kind));
         return new ZoneEntry(task, now);
@@ -542,11 +591,32 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
+    /// Has <see cref="Evict"/> look again: at once when <see cref="Synchronous"/> (what it holds must not depend on the clock), else once
+    /// <see cref="EvictDelayMs"/> from now however often it is asked meanwhile.
+    /// </summary>
+    void EvictSoon()
+    {
+        if (Synchronous)
+        {
+            Volatile.Write(ref _evictDue, 1);
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _evictQueued, 1) != 0) return;
+
+        _ = Task.Delay(EvictDelayMs).ContinueWith(_ =>
+        {
+            Volatile.Write(ref _evictQueued, 0);
+            Volatile.Write(ref _evictDue, 1);
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>
     /// Drops the least recently asked for gathered zones past <see cref="MaxZones"/> (only finished ones, never a requested or loaded one).
     /// </summary>
     void Evict()
     {
-        if (Interlocked.Exchange(ref _evictDue, 0) == 0) return;
+        if (Volatile.Read(ref _evictDue) == 0 || Interlocked.Exchange(ref _evictDue, 0) == 0) return;
 
         // Its own method: the lambdas' closure over the held zones is made at method entry, which here was every collision ask.
         EvictSpare(_held);
@@ -570,8 +640,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
             }
         }
 
-        // A zone still being gathered could not go: look again on the next ask.
-        if (spare > 0) Volatile.Write(ref _evictDue, 1);
+        // A zone still being gathered could not go.
+        if (spare > 0) EvictSoon();
     }
 
     /// <summary>

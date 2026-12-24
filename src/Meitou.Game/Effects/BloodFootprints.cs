@@ -80,6 +80,11 @@ sealed class BloodFootprints(GameHost host)
     double _now;
 
     /// <summary>
+    /// The last cell found to hold decals, and the store's version then: a squad's feet are mostly in one.
+    /// </summary>
+    (uint Key, int Version) _bloodyCell;
+
+    /// <summary>
     /// Clears the feet's residual blood when the game loads another world.
     /// </summary>
     public void Clear()
@@ -127,9 +132,8 @@ sealed class BloodFootprints(GameHost host)
         double now = _now = _tick * host.Session.Simulation.TickSeconds;
         foreach (var actor in snapshot.Characters)
         {
-            if (!Walks(actor, out _)) continue;
             var here = Xz(actor.Position);
-            if (Vector2.DistanceSquared(focus, here) > Range * Range) continue;
+            if (Vector2.DistanceSquared(focus, here) > Range * Range || !Walks(actor, out _)) continue;
 
             bool inDecalCell = HasNearbyDecals(store, here);
             if (!_trails.TryGetValue(actor.Id, out var trail))
@@ -193,11 +197,16 @@ sealed class BloodFootprints(GameHost host)
     /// <summary>
     /// The body or either foot can touch a cell's decals when it straddles the edge.
     /// </summary>
-    static bool HasNearbyDecals(TerrainDecalStore store, Vector2 body)
+    bool HasNearbyDecals(TerrainDecalStore store, Vector2 body)
     {
         const float reach = 1;
         uint key = TerrainDecalCells.Key(body.X, body.Y);
-        if (!store.In(key).IsEmpty) return true;
+        if (key == _bloodyCell.Key && store.Version == _bloodyCell.Version) return true;
+        if (!store.In(key).IsEmpty)
+        {
+            _bloodyCell = (key, store.Version);
+            return true;
+        }
 
         var (x, z) = TerrainDecalCells.Origin(key);
         float side = TerrainDecalCells.Size;

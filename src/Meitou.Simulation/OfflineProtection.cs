@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation;
@@ -36,6 +37,11 @@ sealed class OfflineProtection
     readonly List<int> _slots = [];
 
     /// <summary>
+    /// The slots suspended in the tick before (<see cref="Changes"/>).
+    /// </summary>
+    readonly List<int> _before = [];
+
+    /// <summary>
     /// Whether to suspend offline characters and bases.
     /// </summary>
     bool _freeze;
@@ -56,6 +62,12 @@ sealed class OfflineProtection
     public int Suspended { get; private set; }
 
     /// <summary>
+    /// How many times other characters were suspended than in the tick before: a pass waiting for a character to be in the world runs again when this
+    /// has changed, as at a spawn (<see cref="CharacterTable.Spawns"/>).
+    /// </summary>
+    internal long Changes { get; private set; }
+
+    /// <summary>
     /// Whether the owner and its property are suspended.
     /// </summary>
     public bool Frozen(int owner) => _freeze && _offline.Contains(owner);
@@ -74,14 +86,22 @@ sealed class OfflineProtection
     public static bool Held(Player.PlayerSeat seat) => seat.Id > 0 && !seat.Starter.IsNone;
 
     /// <summary>
-    /// Whether a machine belongs to a suspended base (an inn-rented bed or chest follows its tenant's online presence instead of its landlord's).
+    /// Whether a machine stands in a hibernated building or belongs to a suspended base (an inn-rented bed or chest follows its tenant's
+    /// online presence instead of its landlord's).
     /// </summary>
-    public bool FrozenSite(World world, string id)
+    public bool FrozenSite(World world, string id) =>
+        (_freeze || world.Buildings.HasHibernated) && FrozenSite(world, id, world.Buildings.Find(id));
+
+    /// <summary>
+    /// <see cref="FrozenSite(World, string)"/> with the registry's site of <paramref name="id"/> already looked up (null: the registry has none).
+    /// </summary>
+    internal bool FrozenSite(World world, string id, Construction.BuildSite? registered)
     {
+        if (registered is { Hibernated: true }) return true;
         if (!_freeze) return false;
         if (world.Players.InnRentals.TenantOfSite(id) is >= 0 and var tenant) return Frozen(tenant);
 
-        return world.Buildings.Find(id) is { } site && Frozen(site.Owner);
+        return registered is not null && Frozen(registered.Owner);
     }
 
     /// <summary>
@@ -112,6 +132,19 @@ sealed class OfflineProtection
             Suspend(world.Characters, world.TickSeconds);
 
         Suspended = _slots.Count;
+        CountChange();
+    }
+
+    /// <summary>
+    /// Counts this tick into <see cref="Changes"/> when it suspends other slots than the last one.
+    /// </summary>
+    void CountChange()
+    {
+        if (CollectionsMarshal.AsSpan(_slots).SequenceEqual(CollectionsMarshal.AsSpan(_before))) return;
+
+        Changes++;
+        _before.Clear();
+        _before.AddRange(_slots);
     }
 
     /// <summary>

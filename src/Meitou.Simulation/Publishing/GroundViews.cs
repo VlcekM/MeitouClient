@@ -108,7 +108,7 @@ internal sealed class GroundViews(World world)
     public long TerrainPatchesRevision => world.Terrain.Revision;
 
     /// <summary>
-    /// The map patches in force, paint then biome then area, each in its own order; made again when the maps change.
+    /// The map patches in force, paint then biome then area then clear, each in its own order; made again when the maps change.
     /// </summary>
     public IReadOnlyList<MapPatch> MapPatches()
     {
@@ -116,8 +116,23 @@ internal sealed class GroundViews(World world)
 
         var maps = world.Maps.Patches;
         _mapsRevision = world.Maps.Revision;
-        return _maps = [.. maps.Paint.All, .. maps.Biome.All, .. maps.Area.All];
+        return _maps = [.. maps.Paint.All, .. maps.Biome.All, .. maps.Area.All, .. maps.Clear.All];
     }
+
+    /// <summary>
+    /// The virtual zone origin offset in force (<see cref="WorldSnapshot.MapOrigin"/>).
+    /// </summary>
+    public (int X, int Z) MapOrigin => (world.Maps.Patches.OriginZoneX, world.Maps.Patches.OriginZoneZ);
+
+    /// <summary>
+    /// Monotonic camera-shift counter (<see cref="WorldSnapshot.MapOriginShiftSeq"/>).
+    /// </summary>
+    public long MapOriginShiftSeq => world.Maps.OriginShiftSeq;
+
+    /// <summary>
+    /// Cumulative camera shift offset (<see cref="WorldSnapshot.MapOriginCameraOffset"/>).
+    /// </summary>
+    public (double X, double Z) MapOriginCameraOffset => world.Maps.OriginCameraOffset;
 
     /// <summary>
     /// How often the map patches changed (<see cref="WorldSnapshot.MapPatchesRevision"/>).

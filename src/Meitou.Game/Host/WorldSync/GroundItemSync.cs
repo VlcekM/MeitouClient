@@ -55,7 +55,7 @@ sealed class GroundItemSync(GameHost host)
     /// <summary>
     /// A ground item's runtime placement key: the renderer's ground prefix and its id.
     /// </summary>
-    static string GroundId(int id) =>
+    internal static string GroundId(int id) =>
         Rendering.Objects.WorldObjectRenderer.GroundKeyPrefix + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -466,6 +466,11 @@ sealed class GroundItemSync(GameHost host)
     #region Picking
 
     /// <summary>
+    /// The wrapped box including its lid and bow.
+    /// </summary>
+    static readonly IReadOnlyList<(Vector3[] Vertices, int[] Indices)> GiftBox = Box(new(-1.7f, 0, -1.7f), new(1.7f, 3.4f, 1.7f));
+
+    /// <summary>
     /// Each record's collision mesh for <see cref="GroundShape"/>, by record and whether its physics file is used; read once.
     /// </summary>
     readonly Dictionary<(string Record, bool File), IReadOnlyList<(Vector3[] Vertices, int[] Indices)>> _groundShapes = [];
@@ -493,6 +498,9 @@ sealed class GroundItemSync(GameHost host)
     /// </summary>
     internal (IReadOnlyList<(Vector3[] Vertices, int[] Indices)> Mesh, Vector3 At, Quaternion Rotation)? GroundShape(GroundItemSnapshot g)
     {
+        if (Rendering.Overlays.ChristmasScene.Wrapped(g, host.Session))
+            return (GiftBox, g.Position, Rendering.Overlays.ChristmasScene.GiftRotation(g.Id));
+
         if (!_groundPoses.TryGetValue(g.Id, out var pose) || GroundCollisionOf(g.Record) is not { } collision) return null;
         bool file = collision.Xml is not null && (collision.Weapon || g.Fall is not null);
         if (!_groundShapes.TryGetValue((g.Record, file), out var mesh))

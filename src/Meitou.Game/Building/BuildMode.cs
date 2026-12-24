@@ -227,6 +227,12 @@ sealed class BuildMode(PlayerInterface player)
     /// How far the ghost may still sink and rise at its last place (PlacementCheck.Margins, after the nudge); the height keys stop at them.
     /// </summary>
     PlacementCheck.VerticalMargins _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
+
+    /// <summary>
+    /// Step before rounding the ghost, which can move it across a camera distance threshold.
+    /// </summary>
+    internal float GhostGridStep { get; private set; }
+
     /// <summary>
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
@@ -1052,8 +1058,8 @@ sealed class BuildMode(PlayerInterface player)
         var position = new Vector3(origin.X, y + _ghostLift, origin.Z);
         if (player.NativeMeitouHud && Gizmo.IsGridSnap)
         {
-            float step = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
-            position = BuildGizmo.SnapHorizontal(position, step);
+            GhostGridStep = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
+            position = Gizmo.GridFor(on).Snap(position, GhostGridStep);
             if (on is null && surface is null && !building.CeilingPlacement)
                 position = position with { Y = host.Placement.Ground(position.X, position.Z) + _ghostLift };
         }
@@ -1521,7 +1527,7 @@ sealed class BuildMode(PlayerInterface player)
             : [];
         return Building.WallLine.Links(
             BuildQueue.Select(q => (q.Building, q.Position, q.Rotation))
-                .Concat(sites.Where(s => !s.Stowed)
+                .Concat(sites.Where(s => !s.Hibernated && !s.Stowed)
                     .Select(s => (Data: BuildData(s.Record), s.Position, s.Rotation))
                     .Where(w => w.Data is not null)
                     .Select(w => (w.Data!, w.Position, w.Rotation)))

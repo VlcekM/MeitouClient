@@ -84,9 +84,37 @@ public sealed record SavedInnLink(string Chest, string Bed);
 public sealed record SavedInnLease(string Site, string Name, string LandlordId, string TenantId, long Rent, double Due, bool Warned, double EndsAt);
 
 /// <summary>
+/// What a player shop counter sells and buys (<see cref="SaveGame.ShopCounters"/>).
+/// </summary>
+/// <param name="Site">The counter's site id.</param>
+/// <param name="OwnerId">The string id of the faction that runs it.</param>
+/// <param name="Open">Whether its Trade switch is on.</param>
+/// <param name="Prices">The unit sale prices, in the order they were set.</param>
+/// <param name="Orders">The buy orders, in the order they were made.</param>
+public sealed record SavedShopCounter(string Site, string OwnerId, bool Open, IReadOnlyList<SavedShopPrice> Prices,
+    IReadOnlyList<SavedShopOrder> Orders);
+
+/// <summary>
+/// A unit sale price of a <see cref="SavedShopCounter"/>.
+/// </summary>
+/// <param name="Item">The item's record id.</param>
+/// <param name="Price">The price of one in cats.</param>
+public sealed record SavedShopPrice(string Item, int Price);
+
+/// <summary>
+/// A buy order of a <see cref="SavedShopCounter"/>.
+/// </summary>
+/// <param name="Item">The item's record id.</param>
+/// <param name="Price">The price paid for one in cats.</param>
+/// <param name="Count">How many are still wanted.</param>
+/// <param name="Grade">The quality grade asked for (0 to 5); -1 for any.</param>
+/// <param name="Exact">Whether only that grade counts, not a better one.</param>
+public sealed record SavedShopOrder(string Item, int Price, int Count, sbyte Grade, bool Exact);
+
+/// <summary>
 /// Meitou's house-market sidecar (<see cref="SaveGame.HouseMarketName"/>, docs/formats/save.md "House market"): UTF-8 JSON
-/// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...], "leases": [...] }</c>, all but the listings left out
-/// while empty. A malformed file loads as none, with a console warning.
+/// <c>{ "format": 1, "listings": [...], "deeds": [...], "reclaims": [...], "plots": [...], "leases": [...], "counters": [...] }</c>, all but the
+/// listings left out while empty. A malformed file loads as none, with a console warning.
 /// </summary>
 static class HouseMarketFile
 {
@@ -169,6 +197,11 @@ static class HouseMarketFile
         foreach (var item in Items(root, "innLeases"))
         {
             if (ReadInnLease(item) is { } lease) game.InnLeases.Add(lease);
+        }
+
+        foreach (var item in Items(root, "counters"))
+        {
+            if (ReadCounter(item) is { } counter) game.ShopCounters.Add(counter);
         }
     }
 
@@ -286,6 +319,38 @@ static class HouseMarketFile
     }
 
     /// <summary>
+    /// One shop counter with its prices and buy orders, those incomplete or not positive left out; null for an incomplete counter.
+    /// </summary>
+    static SavedShopCounter? ReadCounter(JsonElement item)
+    {
+        if (Text(item, "site") is not { Length: > 0 } site || Text(item, "owner") is not { Length: > 0 } owner) return null;
+
+        var prices = new List<SavedShopPrice>();
+        foreach (var entry in Items(item, "prices"))
+        {
+            if (Text(entry, "item") is { Length: > 0 } record && Positive(entry, "price") is { } price) prices.Add(new(record, price));
+        }
+
+        var orders = new List<SavedShopOrder>();
+        foreach (var entry in Items(item, "orders"))
+        {
+            if (Text(entry, "item") is not { Length: > 0 } record || Positive(entry, "price") is not { } price
+                || Positive(entry, "count") is not { } count)
+                continue;
+
+            sbyte grade = Number(entry, "grade") is { } asked ? asked.GetSByte() : (sbyte)-1;
+            orders.Add(new(record, price, count, grade, Flag(entry, "exact")));
+        }
+
+        return new SavedShopCounter(site, owner, Flag(item, "open"), prices, orders);
+    }
+
+    /// <summary>
+    /// The number member <paramref name="name"/> as an int above 0; null when missing, no number or not positive.
+    /// </summary>
+    static int? Positive(JsonElement item, string name) => Number(item, name) is { } e && e.GetInt32() is > 0 and var value ? value : null;
+
+    /// <summary>
     /// Whether the member <paramref name="name"/> is true; false when missing.
     /// </summary>
     static bool Flag(JsonElement item, string name) => item.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.True;
@@ -311,7 +376,8 @@ static class HouseMarketFile
     /// </summary>
     public static bool IsEmpty(SaveGame game) =>
         game.HouseListings.Count == 0 && game.HouseDeeds.Count == 0 && game.HouseReclaims.Count == 0 && game.HousePlots.Count == 0
-        && game.HouseLeases.Count == 0 && game.InnRates.Count == 0 && game.InnLinks.Count == 0 && game.InnLeases.Count == 0;
+        && game.HouseLeases.Count == 0 && game.InnRates.Count == 0 && game.InnLinks.Count == 0 && game.InnLeases.Count == 0
+        && game.ShopCounters.Count == 0;
 
     /// <summary>
     /// The sidecar's bytes for <paramref name="game"/>.
@@ -331,6 +397,7 @@ static class HouseMarketFile
             if (game.InnRates.Count > 0) WriteInnRates(w, game.InnRates);
             if (game.InnLinks.Count > 0) WriteInnLinks(w, game.InnLinks);
             if (game.InnLeases.Count > 0) WriteInnLeases(w, game.InnLeases);
+            if (game.ShopCounters.Count > 0) WriteCounters(w, game.ShopCounters);
             w.WriteEndObject();
         }
 
@@ -490,6 +557,63 @@ static class HouseMarketFile
             w.WriteNumber("due", lease.Due);
             if (lease.Warned) w.WriteBoolean("warned", true);
             if (lease.EndsAt >= 0) w.WriteNumber("endsAt", lease.EndsAt);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The player shop counters array.
+    /// </summary>
+    static void WriteCounters(Utf8JsonWriter w, List<SavedShopCounter> counters)
+    {
+        w.WriteStartArray("counters");
+        foreach (var counter in counters)
+        {
+            w.WriteStartObject();
+            w.WriteString("site", counter.Site);
+            w.WriteString("owner", counter.OwnerId);
+            if (counter.Open) w.WriteBoolean("open", true);
+            if (counter.Prices.Count > 0) WritePrices(w, counter.Prices);
+            if (counter.Orders.Count > 0) WriteOrders(w, counter.Orders);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A counter's sale prices.
+    /// </summary>
+    static void WritePrices(Utf8JsonWriter w, IReadOnlyList<SavedShopPrice> prices)
+    {
+        w.WriteStartArray("prices");
+        foreach (var price in prices)
+        {
+            w.WriteStartObject();
+            w.WriteString("item", price.Item);
+            w.WriteNumber("price", price.Price);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A counter's buy orders.
+    /// </summary>
+    static void WriteOrders(Utf8JsonWriter w, IReadOnlyList<SavedShopOrder> orders)
+    {
+        w.WriteStartArray("orders");
+        foreach (var order in orders)
+        {
+            w.WriteStartObject();
+            w.WriteString("item", order.Item);
+            w.WriteNumber("price", order.Price);
+            w.WriteNumber("count", order.Count);
+            if (order.Grade >= 0) w.WriteNumber("grade", order.Grade);
+            if (order.Exact) w.WriteBoolean("exact", true);
             w.WriteEndObject();
         }
 

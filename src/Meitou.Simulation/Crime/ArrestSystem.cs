@@ -52,7 +52,8 @@ public sealed record ArrestSettings
     public float CageSearchRange { get; init; } = AggroSystem.OutdoorSight;
     /// <summary>
     /// Fixes option (Meitou, on by default): an arrest order does not lift its downed target while no cage is free for it or while another
-    /// character of the guard's faction carries it (<see cref="ArrestSystem.LiftHeld"/>, #339). Off: it lifts either way, as the game does.
+    /// character of the guard's faction carries it (<see cref="ArrestSystem.LiftHeld"/>, #339), and no goal lifts a body the character has no goal
+    /// to take anywhere (<see cref="Kidnap.TownGoals.NowhereToTake"/>, #3443). Off: it lifts either way, as the game does.
     /// </summary>
     public bool LiftFix { get; init; } = true;
     /// <summary>

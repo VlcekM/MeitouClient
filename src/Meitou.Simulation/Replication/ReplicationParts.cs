@@ -202,11 +202,11 @@ public sealed class ReplicationParts
     #region Faction parts
 
     /// <summary>
-    /// Whether each owner faction is friendly to the faction <see cref="FriendlyMachines"/> picks for: one per thread, as the factions are finished
+    /// The owner factions friendly to the faction <see cref="FriendlyMachines"/> picks for: one per thread, as the factions are finished
     /// on the workers, emptied at each call.
     /// </summary>
     [ThreadStatic]
-    static Dictionary<int, bool>? s_friendlyOwners;
+    static HashSet<int>? s_friendlyOwners;
 
     /// <summary>
     /// Reusable tutorial scratch lists per worker thread for <see cref="FinishFaction"/> so faction captures do not allocate per faction.
@@ -631,19 +631,17 @@ public sealed class ReplicationParts
         var machines = PublicMachines;
         var useAccess = _machineUseAccess;
         var relations = _world.Players.Relations;
-        var known = s_friendlyOwners ??= [];
-        known.Clear();
+        var friendly = s_friendlyOwners ??= [];
+        friendly.Clear();
         var indices = s_friendlyIndices ??= [];
         indices.Clear();
 
         foreach (var (owner, list) in byOwner)
         {
-            bool yes = production.IsFriendlyOwner(_world, faction, owner);
-            known[owner] = yes;
-            if (yes)
-            {
-                for (int k = 0; k < list.Length; k++) indices.Add(list[k]);
-            }
+            if (!production.IsFriendlyOwner(_world, faction, owner)) continue;
+
+            friendly.Add(owner);
+            indices.AddRange(list);
         }
 
         if (_nonPrivateMachines is { Length: > 0 } nonPrivate)
@@ -652,7 +650,7 @@ public sealed class ReplicationParts
             {
                 int i = nonPrivate[k];
                 int owner = owners[i];
-                if (known.TryGetValue(owner, out bool already) && already) continue;
+                if (friendly.Contains(owner)) continue;
 
                 bool allowed = relations is not null
                     ? relations.AllowsAccess(useAccess[i], faction.Index, owner)
@@ -776,9 +774,16 @@ public sealed class ReplicationParts
         var wanted = seats.Where(s => !_seats.ContainsKey(s.Id)).DistinctBy(static s => s.Id).ToArray();
         if (wanted.Length == 0) return;
 
-        _world.PrepareSeatViewBatch();
         var pending = new PendingSeat[wanted.Length];
-        _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
+        _world.PrepareSeatViewBatch();
+        try
+        {
+            _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
+        }
+        finally
+        {
+            _world.EndSeatViewBatch();
+        }
 
         FillSingled(pending);
 

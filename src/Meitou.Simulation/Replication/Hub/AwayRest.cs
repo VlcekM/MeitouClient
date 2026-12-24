@@ -40,7 +40,8 @@ static class AwayRest
         var members = new List<CharacterId>();
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } c || !seat.Faction.Includes(c)) continue;
+            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0, Departed: false } c || !seat.Faction.Includes(c))
+                continue;
             if (world.Squads.IsIndependent(c.SquadId)) continue;
 
             var id = new CharacterId(i, table.Next[i].Generation);

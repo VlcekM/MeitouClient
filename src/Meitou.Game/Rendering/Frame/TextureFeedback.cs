@@ -26,10 +26,10 @@ sealed class TextureFeedback : IDisposable
     const long WindowMs = 2000;
 
     /// <summary>
-    /// Minimum wall-clock interval in milliseconds between feedback-recording frames after initial coverage completes (~16 Hz, keeping plain
-    /// zero-overhead object shaders active on the remaining frames).
+    /// Minimum wall-clock interval in milliseconds between feedback-recording frames after initial coverage completes (4 Hz: still provides 8 samples
+    /// per 2 s sliding peak window while avoiding alternating-frame SSBO atomic spikes on low-end GPUs).
     /// </summary>
-    const long SampleIntervalMs = 60;
+    const long SampleIntervalMs = 250;
 
     /// <summary>
     /// The storage buffer bound at set 2, binding 0, and its readback ring.

@@ -542,6 +542,11 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
         string text = host.Player.HostsServer
             ? Loc.Tr("Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected.", request.Display)
+            : host.Player.Viewer.CharactersStayOnLeave
+            ? Loc.Tr("Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world "
+                + "if you leave now.", request.Display)
+            : host.Player.Viewer.SeatId > 0
+            ? Loc.Tr("Leave the game in play to join {1}?", request.Display)
             : Loc.Tr("Leave the game in play to join {1}? Unsaved progress will be lost.", request.Display);
         host.Player.Confirm("Join a friend's game", text, () => LeaveFor(request), "Join");
     }

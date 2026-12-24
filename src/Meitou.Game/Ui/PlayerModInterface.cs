@@ -85,9 +85,20 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
     public bool ChooseBuild(string building) => player.Build.ModChoose(building);
 
     /// <summary>
+    /// The native HUD while it is the style in use.
+    /// </summary>
+    Hud.HudComposer? NativeHud => player.NativeMeitouHud ? player.HudComposer : null;
+
+    /// <inheritdoc/>
+    public bool MeitouUiActive => NativeHud is not null;
+
+    /// <inheritdoc/>
+    public bool IsHudDockShown(string dock) => NativeHud is { } hud && hud.ModHost.IsDockShown(dock, hud.Layout);
+
+    /// <summary>
     /// Opens a mod's window.
     /// </summary>
-    public bool OpenWindow(string screen) => (player.HudComposer?.ModHost.OpenPanel(screen) ?? false) || player.ModWindows.Open(screen);
+    public bool OpenWindow(string screen) => (NativeHud?.ModHost.OpenPanel(screen) ?? false) || player.ModWindows.Open(screen);
 
     /// <summary>
     /// Sends the selection to open a container.
@@ -115,7 +126,7 @@ sealed class PlayerModInterface(PlayerInterface player) : IModInterfaceHost
     /// <summary>
     /// Whether a mod's window shows.
     /// </summary>
-    public bool IsWindowOpen(string screen) => (player.HudComposer?.ModHost.IsPanelOpen(screen) ?? false) || player.ModWindows.IsOpen(screen);
+    public bool IsWindowOpen(string screen) => (NativeHud?.ModHost.IsPanelOpen(screen) ?? false) || player.ModWindows.IsOpen(screen);
 
     /// <inheritdoc/>
     public Simulation.Session.SimulationClock Clock => player.Session.Simulation;

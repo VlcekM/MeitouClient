@@ -46,7 +46,7 @@ static class TownRefit
     /// The human factions' outposts a reassessment refits and merges: all but the twins.
     /// </summary>
     static IEnumerable<PlayerTown> Refittable(World world) =>
-        world.Buildings.Towns.Where(t => world.Players.IsPlayed(t.Owner) && !t.Twin);
+        world.Buildings.Towns.Where(t => world.Players.IsPlayed(t.Owner) && !t.Twin && !world.Buildings.IsTownHibernated(t.Number));
 
     /// <summary>
     /// Shrinks any refittable outpost whose saved <see cref="PlayerTown.Override"/> exceeds the radius of its current members (without moving its

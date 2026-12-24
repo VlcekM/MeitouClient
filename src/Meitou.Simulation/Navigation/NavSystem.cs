@@ -460,9 +460,28 @@ public sealed class NavSystem : IDisposable
         lock (_terrainGate)
             (seen, mapsSeen) = (_terrainSeen, _mapsSeen);
         if (!ReferenceEquals(seen, terrain)) zones.UnionWith(ZonesUnder(terrain.ChangedSince(seen)));
-        if (!ReferenceEquals(mapsSeen, maps)) zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+        if (!ReferenceEquals(mapsSeen, maps))
+        {
+            zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+            AddClearZones(zones, maps.Clear, mapsSeen.Clear);
+        }
 
         return zones;
+    }
+
+    /// <summary>
+    /// Adds every zone whose 3 x 3 neighbour ring touches a rectangle where <paramref name="now"/> differs from <paramref name="seen"/>.
+    /// </summary>
+    internal static void AddClearZones(HashSet<ZoneCoordinate> zones, MapPatches now, MapPatches seen)
+    {
+        if (ReferenceEquals(now, seen)) return;
+        foreach (var r in now.ChangedSince(seen))
+        {
+            int x0 = Math.Max(0, r.Column0 - 1), x1 = Math.Min(WorldLayout.ZoneCount - 1, r.Column1);
+            int z0 = Math.Max(0, r.Row0 - 1), z1 = Math.Min(WorldLayout.ZoneCount - 1, r.Row1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++) zones.Add(new ZoneCoordinate(x, z));
+        }
     }
 
     /// <summary>
@@ -520,6 +539,11 @@ public sealed class NavSystem : IDisposable
 
         zones.UnionWith(ZonesUnder(current.ChangedSince(seen)));
         zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+        if (!ReferenceEquals(maps.Clear, mapsSeen.Clear))
+        {
+            AddClearZones(zones, maps.Clear, mapsSeen.Clear);
+            UpdatePlayerRoute();
+        }
         return true;
     }
 

@@ -876,6 +876,9 @@ msgstr "Пресет DLSS"
 msgid "FSR version"
 msgstr "Версия FSR"
 
+msgid "FSR 4 variant"
+msgstr "Вариант FSR 4"
+
 msgid "Damage floaters"
 msgstr "Всплывающие цифры урона"
 
@@ -2781,6 +2784,9 @@ msgstr "Надеть кандалы"
 msgid "QUIT"
 msgstr "ВЫХОД"
 
+msgid "Quality"
+msgstr "Качество"
+
 msgid "Quality preset"
 msgstr "Пресет качества"
 
@@ -3497,6 +3503,9 @@ msgstr "Модель DLSS. «По умолчанию» выбирает по м�
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "Какой FSR используется. «Авто» выбирает FSR 4 на видеокартах AMD, которые его поддерживают, иначе FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Какая нейросеть FSR 4.1.2 используется. «Авто» оставляет выбор за библиотекой; выбор конкретной сети работает только с библиотекой fsr4up-vk на Linux."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Кнопка ОТЗЫВ справа вверху во время игры. Если выключить, она всё равно показывается на титульном экране и в меню Esc."
@@ -7554,6 +7563,9 @@ msgstr "Фракция {1}"
 msgid "Not every character could join {1}."
 msgstr "Не все персонажи смогли вступить в {1}."
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "Во фракции {1} нет места для всех ваших персонажей. Чтобы вы могли вступить, в ней должно стать меньше персонажей или отрядов."
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "Персонажи, выбранные другим игроком вашей фракции, остаются."
 
@@ -11141,8 +11153,8 @@ msgstr "Сколько бойцов могут одновременно атак
 msgid "Boss respawn"
 msgstr "Возрождение боссов"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Уникальный персонаж, мёртвый или пленённый столько игровых часов, создаётся заново (0: никогда)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Уникальный персонаж, мёртвый, пленённый или без сознания столько игровых часов, создаётся заново (0: никогда)."
 
 msgid "Boss pursuit radius"
 msgstr "Радиус преследования боссами"
@@ -11913,3 +11925,123 @@ msgstr "Определяет, могут ли союзники строить в
 
 msgid "Your characters are frozen and safe until you accept."
 msgstr "Ваши персонажи заморожены и в безопасности, пока вы не примете правила."
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Return to the main menu or quit anyway?"
+msgstr "Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы уйдёте сейчас. Всё равно вернуться в главное меню или выйти?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you leave now. Leave anyway?"
+msgstr "Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы уйдёте сейчас. Всё равно уйти?"
+
+msgid "Your characters are in combat, near enemies or held captive and will stay in the world if you exit now. Exit anyway?"
+msgstr "Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы выйдете сейчас. Всё равно выйти?"
+
+msgid "Leave the game in play to join {1}? Your characters are in combat, near enemies or held captive and will stay in the world if you leave now."
+msgstr "Покинуть текущую игру и присоединиться к {1}? Ваши персонажи в бою, рядом с врагами или в плену и останутся в мире, если вы уйдёте сейчас."
+
+msgid "Leave the game in play to join {1}?"
+msgstr "Покинуть текущую игру и присоединиться к {1}?"
+
+msgid "Land"
+msgstr "Посадка"
+
+msgid "Ho ho ho!"
+msgstr "Хо-хо-хо!"
+
+msgid "{1} km/h"
+msgstr "{1} км/ч"
+
+msgid "{1} m"
+msgstr "{1} м"
+
+msgid "Extras"
+msgstr "Дополнения"
+
+msgid "Disable Christmas"
+msgstr "Отключить Рождество"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Скрыть рождественские эффекты с 23 по 31 декабря."
+
+msgid "Christmas"
+msgstr "Рождество"
+
+msgid "Spawn sleigh"
+msgstr "Вызвать сани"
+
+msgid "Despawn sleigh"
+msgstr "Убрать сани"
+
+msgid "Select a conscious player character first."
+msgstr "Сначала выберите персонажа игрока в сознании."
+
+msgid "Belly"
+msgstr "Живот"
+
+msgid "Hat"
+msgstr "Шапка"
+
+msgid "Beard"
+msgstr "Борода"
+
+msgid "EXTRAS"
+msgstr "ДОПОЛНЕНИЯ"
+
+msgid "Santa gi"
+msgstr "Куртка Санты"
+
+msgid "Santa trousers"
+msgstr "Штаны Санты"
+
+msgid "Snow everywhere"
+msgstr "Снег по всей карте"
+
+msgid "Overcast skies"
+msgstr "Пасмурное небо"
+
+msgid "Christmas tree"
+msgstr "Новогодняя ёлка"
+
+msgid "Snowman"
+msgstr "Снеговик"
+
+msgid "Christmas lights"
+msgstr "Гирлянды"
+
+msgid "Ashlands Christmas menu"
+msgstr "Рождественское меню в Пепельных землях"
+
+msgid "Menu and HUD lights"
+msgstr "Гирлянды в меню и интерфейсе"
+
+msgid "Wrap dropped items"
+msgstr "Упаковывать предметы на земле"
+
+msgid "Santa hats"
+msgstr "Шапки Санты"
+
+msgid "White beards"
+msgstr "Белые бороды"
+
+msgid "Santa's sleigh"
+msgstr "Сани Санты"
+
+msgid "Sleigh trails"
+msgstr "Следы саней"
+
+msgid "Sleigh bells"
+msgstr "Бубенцы саней"
+
+msgid "Garru team"
+msgstr "Упряжка гарру"
+
+msgid "Embark"
+msgstr "Сесть"
+
+msgid "Disembark"
+msgstr "Выйти"
+
+msgid "Load passenger"
+msgstr "Посадить пассажира"
+
+msgid "Unload passenger"
+msgstr "Высадить пассажира"

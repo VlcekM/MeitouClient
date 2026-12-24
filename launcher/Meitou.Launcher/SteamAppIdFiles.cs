@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meitou.Content;
+using Meitou.Steam;
 
 namespace Meitou.Launcher;
 
@@ -61,8 +62,19 @@ static class SteamAppIdFiles
             }
             start.Environment["SteamAppId"] = KenshiAppId;
             start.Environment["SteamGameId"] = KenshiAppId;
+            if (OperatingSystem.IsLinux()) PreloadOverlay(start);
         }
         return written;
+    }
+
+    /// <summary>
+    /// Linux: adds the Steam overlay's renderer to the game's preloaded libraries, as Steam does for a game it starts itself.
+    /// </summary>
+    static void PreloadOverlay(ProcessStartInfo start)
+    {
+        start.Environment.TryGetValue(SteamOverlay.PreloadVariable, out string? inherited);
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (SteamOverlay.AddRenderer(inherited, home) is { } preload) start.Environment[SteamOverlay.PreloadVariable] = preload;
     }
 
     /// <summary>

@@ -3498,6 +3498,7 @@ public sealed partial class MainWindow : Window
 #if DEBUG
             DebugGame.ForwardOutput(game);
 #endif
+            if (GraphicsPage.IsVisible) ShowGraphics();   // the note that the game saves over changes made here
             WatchExit(game, version, Path.Combine(Path.GetDirectoryName(exe)!, "log.txt"), steamAppIdFiles);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
@@ -3523,6 +3524,9 @@ public sealed partial class MainWindow : Window
                 if (code != 0)
                     Status(Tr("Meitou {1} stopped with an error (exit code {2}); its log is {3}", version, code, log));
                 _ = RefreshContinueAsync();
+
+                // The game saved its settings as it closed: the page shows them, and a change made here must not write the older ones back (#3491).
+                if (GraphicsPage.IsVisible) ShowGraphics();
             });
         };
     }

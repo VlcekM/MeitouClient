@@ -184,6 +184,54 @@ public sealed class SettingsPresets
     /// <see cref="Names"/> and whose <c>summary</c> is a line to show. Null in an older schema (no detection).
     /// </summary>
     public string? Detect { get; set; }
+    /// <summary>
+    /// What each preset but <see cref="Custom"/> sets, so a launcher shows and writes its values when it is chosen; empty in an older schema (the
+    /// game alone applies the preset, at its next start).
+    /// </summary>
+    public List<SettingsPreset> Values { get; set; } = [];
+}
+
+/// <summary>
+/// One quality preset's <c>graphics</c> values. The game applies the preset itself at start where the file does not sit at it, so what depends on the
+/// device (ray tracing) is its to correct.
+/// </summary>
+public sealed class SettingsPreset
+{
+    /// <summary>
+    /// The preset's name (<see cref="SettingsPresets.Names"/>).
+    /// </summary>
+    public string Name { get; set; } = "";
+    /// <summary>
+    /// The values under the Meitou look, by key.
+    /// </summary>
+    public Dictionary<string, float> Meitou { get; set; } = [];
+    /// <summary>
+    /// The values under the Faithful look, by key: its sliders only, the look keeps the switches.
+    /// </summary>
+    public Dictionary<string, float> Faithful { get; set; } = [];
+    /// <summary>
+    /// The values that follow another setting, read once the others are written.
+    /// </summary>
+    public List<SettingsPresetValue> When { get; set; } = [];
+}
+
+/// <summary>
+/// A preset's value of <see cref="Key"/> while <see cref="When"/> holds.
+/// </summary>
+public sealed class SettingsPresetValue
+{
+    /// <summary>
+    /// The condition.
+    /// </summary>
+    public SettingCondition When { get; set; } = new();
+    /// <summary>
+    /// The <c>graphics</c> key set.
+    /// </summary>
+    public string Key { get; set; } = "";
+    /// <summary>
+    /// The value it takes.
+    /// </summary>
+    public float Value { get; set; }
 }
 
 /// <summary>

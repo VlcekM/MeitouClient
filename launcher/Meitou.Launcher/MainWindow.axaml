@@ -509,7 +509,11 @@
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Classes="header" Margin="0,0,0,12">
                     <DockPanel>
-                      <TextBlock x:Name="GraphicsFileText" DockPanel.Dock="Right" Classes="aside" />
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="GraphicsFileText" Classes="aside" />
+                        <Button x:Name="GraphicsCollapse" Classes="aside" Content="Collapse all" IsVisible="False" Click="OnCollapseGraphics" />
+                        <Button x:Name="GraphicsExpand" Classes="aside" Content="Expand all" IsVisible="False" Click="OnExpandGraphics" />
+                      </StackPanel>
                       <TextBlock Text="Graphics" />
                     </DockPanel>
                   </Border>

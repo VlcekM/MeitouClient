@@ -403,6 +403,8 @@ Ingredients
 Injuries
 Injuries:
 Input
+INT8 (RX 6000)
+INT8 (RX 7000)
 Invalid item!
 Inventory
 Invert mouse X
@@ -438,6 +440,7 @@ Level {1,num}
 Lightweight
 Limb trauma
 Limbs disabled:
+Lite
 Load
 Load game
 Loaded
@@ -1168,6 +1171,8 @@ Surfaces
 Swamp Turtle FIX
 Tab
 Tab / H
+Tech Hunter
+Tech Hunters
 The Black Desert
 The Crags
 The Crater
@@ -1183,6 +1188,8 @@ The Pits East
 The Shrieking Forest
 The Swamp
 The Unwanted Zone
+Thrall
+Thrall Masters
 Title
 Title dust
 Tooltip

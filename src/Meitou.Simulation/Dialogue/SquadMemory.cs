@@ -390,9 +390,9 @@ public sealed class SquadMemory
     {
         if (squad < 0 || faction < 0 || !_tempEnemySquads.Contains(squad)) return false;
 
-        foreach (var q in world.Squads.Values)
+        foreach (var q in world.Squads.OfFaction(faction))
         {
-            if (q.Faction != faction || q.Dead) continue;
+            if (q.Dead) continue;
             foreach (var member in q.Members)
                 if (_index.TryGetValue((squad, member), out var e) && (e.Short >> MemoryTag.TempEnemy & 1) != 0) return true;
         }

@@ -1331,6 +1331,29 @@ sealed class UserConfig
     /// by default, not part of the all Faithful / all Meitou switches; docs/game/luckyren.md).
     /// </summary>
     public bool LuckyrenMode { get; set; }
+
+    /// <summary>
+    /// Opt out of the annual Christmas special, including the main menu.
+    /// </summary>
+    public bool DisableChristmas { get; set; }
+
+    /// <summary>
+    /// Individually disabled decorations and effects. Map-wide weather is opt-in.
+    /// </summary>
+    public int DisabledChristmasEffects { get; set; } = DefaultDisabledChristmasEffects;
+
+    /// <summary>
+    /// Snowfall and overcast skies start off.
+    /// </summary>
+    internal const int DefaultDisabledChristmasEffects = Simulation.ChristmasState.Snow | Simulation.ChristmasState.Cloudy;
+
+    /// <summary>
+    /// Local time from midnight on 23 December up to, but excluding, New Year's Day.
+    /// </summary>
+    internal int ChristmasMask => !DisableChristmas && DateTime.Now is { Month: 12, Day: >= 23 }
+        ? Simulation.ChristmasState.Part("all") & ~DisabledChristmasEffects
+        : 0;
+
     /// <summary>
     /// Classic arcade big-head mode: enlarges every character's head (humans, custom races and animals) around the neck-head joint
     /// (Advanced settings; an easter egg, off by default; <see cref="Rendering.Characters.BigHeadMode"/>).

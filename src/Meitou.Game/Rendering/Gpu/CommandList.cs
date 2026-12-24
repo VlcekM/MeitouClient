@@ -658,6 +658,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public void CopyBuffer(GpuBuffer src, GpuBuffer dst, in GpuBufferCopy region)
     {
+        _ctx.Uploads.Flush(Handle);
         var copy = new BufferCopy(region.SourceOffset, region.DestinationOffset, region.Size);
         _vk.CmdCopyBuffer(Handle, _device.BufferAt(src.Index), _device.BufferAt(dst.Index), 1, &copy);
     }
@@ -677,6 +678,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     public unsafe void CopyTextureToBuffer(GpuTexture src, int level, int layer, in PixelRect region, GpuBuffer dst, ulong offset)
     {
+        _ctx.Uploads.Flush(Handle);
         var copy = new BufferImageCopy
         {
             BufferOffset = offset,
@@ -690,6 +692,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public unsafe void CopyTextureRegion(GpuTexture src, int srcLayer, GpuTexture dst, int dstLayer, in PixelRect region)
     {
+        _ctx.Uploads.Flush(Handle);
         var copy = new ImageCopy
         {
             SrcSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(src.Desc), 0, (uint)srcLayer, 1),
@@ -722,6 +725,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     {
         if (layerCount <= 0) return;
 
+        _ctx.Uploads.Flush(Handle);
         int levels = Math.Min(src.Desc.Levels, dst.Desc.Levels);
         var aspect = GlConventions.VkAspect(src.Desc);
         var regions = stackalloc ImageCopy[levels];
@@ -742,6 +746,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public unsafe void CopyTextureMips(GpuTexture src, int srcBaseLevel, GpuTexture dst, int dstBaseLevel, int levelCount)
     {
+        _ctx.Uploads.Flush(Handle);
         var aspect = GlConventions.VkAspect(src.Desc);
         var regions = stackalloc ImageCopy[levelCount];
         for (int i = 0; i < levelCount; i++)
@@ -844,6 +849,7 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// </summary>
     public void BlitLevel(GpuTexture texture, int srcLevel, int dstLevel, TextureMinFilter filter)
     {
+        _ctx.Uploads.Flush(Handle);
         var d = texture.Desc;
         uint layers = (uint)(d.Kind == TextureKind.Cube ? 6 * Math.Max(d.Layers, 1) : d.Layers);
         var blit = new ImageBlit

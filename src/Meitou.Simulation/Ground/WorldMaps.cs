@@ -17,6 +17,13 @@ public sealed record SetMapPatch(MapPatch Patch) : SimCommand;
 public sealed record RemoveMapPatch(MapKind Kind, string Id) : SimCommand;
 
 /// <summary>
+/// Sets the virtual zone origin offset (whole zones, default 0, 0) carried on <see cref="GroundMaps"/> so procedural foliage seeds and world-space
+/// shader noise stay continuous across toroidal wraps. Optional <see cref="CameraShiftX"/> and <see cref="CameraShiftZ"/> shift the local or remote
+/// camera atomically on the same frame the wrap snapshot publishes. Applied as <see cref="SetTerrainPatch"/> is.
+/// </summary>
+public sealed record SetMapOrigin(int ZoneX, int ZoneZ, float CameraShiftX = 0f, float CameraShiftZ = 0f) : SimCommand;
+
+/// <summary>
 /// The world's map patches (docs/game/map-patches.md; Meitou's): ground paint, biomes and areas that stand in for the world's maps, set by
 /// <see cref="SetMapPatch"/> and <see cref="RemoveMapPatch"/> in the serial inputs, hashed, and kept with the save (<see cref="SaveMapPatches"/>).
 /// The world in play publishes them to the layer the maps' readers follow (<see cref="PublishTo"/>, <see cref="TerrainEditLayer.Maps"/>).
@@ -42,9 +49,20 @@ public sealed class WorldMaps
     } = GroundMaps.Empty;
 
     /// <summary>
-    /// How often <see cref="Patches"/> was replaced (a patch set or removed, a save loaded): the snapshot's revision of the patches.
+    /// How often <see cref="Patches"/> was replaced (a patch set or removed, an origin or camera shift applied, a save loaded): the snapshot's
+    /// revision of the patches.
     /// </summary>
     public long Revision { get; private set; }
+
+    /// <summary>
+    /// Monotonic counter incremented whenever <see cref="SetMapOrigin"/> includes a nonzero camera shift.
+    /// </summary>
+    public long OriginShiftSeq { get; private set; }
+
+    /// <summary>
+    /// Cumulative camera offset applied by <see cref="SetMapOrigin"/> commands (reset on load).
+    /// </summary>
+    public (double X, double Z) OriginCameraOffset { get; private set; }
 
     /// <summary>
     /// The layer the patches are published to, or null while the world is not the one in play.
@@ -79,16 +97,32 @@ public sealed class WorldMaps
     internal void Take(IReadOnlyList<SimCommand> commands)
     {
         var maps = Patches;
+        bool cameraShifted = false;
         foreach (var command in commands)
         {
             if (command is SetMapPatch set) maps = Set(maps, set.Patch);
             else if (command is RemoveMapPatch remove) maps = Remove(maps, remove.Kind, remove.Id);
+            else if (command is SetMapOrigin origin)
+            {
+                maps = maps.WithOrigin(origin.ZoneX, origin.ZoneZ);
+                if (float.IsFinite(origin.CameraShiftX) && float.IsFinite(origin.CameraShiftZ)
+                    && (origin.CameraShiftX != 0f || origin.CameraShiftZ != 0f))
+                {
+                    OriginShiftSeq++;
+                    OriginCameraOffset = (OriginCameraOffset.X + origin.CameraShiftX, OriginCameraOffset.Z + origin.CameraShiftZ);
+                    cameraShifted = true;
+                }
+            }
         }
 
         if (!ReferenceEquals(maps, Patches))
         {
             Patches = maps;
             Layer?.PublishMaps(maps);
+        }
+        else if (cameraShifted)
+        {
+            Revision++;
         }
 
         Biomes?.Use(Patches.Area);
@@ -116,7 +150,8 @@ public sealed class WorldMaps
     }
 
     /// <summary>
-    /// Adds the patches to the state hash: each map's count and contents in order.
+    /// Adds the patches to the state hash: each map's count and contents in order, plus clear patches and nonzero origin only when used so unmodded
+    /// hashes stay unchanged.
     /// </summary>
     internal void Hash(ref StateHasher hasher)
     {
@@ -124,6 +159,18 @@ public sealed class WorldMaps
         {
             hasher.Add(Patches[kind].Count);
             hasher.Add(Patches[kind].Hash);
+        }
+
+        if (!Patches.Clear.IsEmpty)
+        {
+            hasher.Add(Patches.Clear.Count);
+            hasher.Add(Patches.Clear.Hash);
+        }
+
+        if (Patches.HasOrigin)
+        {
+            hasher.Add(Patches.OriginZoneX);
+            hasher.Add(Patches.OriginZoneZ);
         }
     }
 
@@ -138,6 +185,8 @@ public sealed class WorldMaps
     public bool Load(byte[]? file)
     {
         var read = SaveMapPatches.Read(file);
+        OriginShiftSeq = 0;
+        OriginCameraOffset = (0, 0);
         Patches = read ?? GroundMaps.Empty;
         Layer?.PublishMaps(Patches);
         Biomes?.Use(Patches.Area);

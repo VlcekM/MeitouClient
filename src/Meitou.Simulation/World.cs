@@ -78,6 +78,22 @@ public interface IStateHashed
 public sealed record WorldSettings
 {
     /// <summary>
+    /// Initial decoration mask for a new session.
+    /// </summary>
+    public int ChristmasParts { get; init; }
+
+    /// <summary>
+    /// Horizontal Local chat reach published to listeners even when voice chat is disabled.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
+    /// Optional host calendar, read on the input thread so a running session crosses both midnight boundaries.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<int>? ChristmasSchedule { get; init; }
+
+    /// <summary>
     /// The world seed; with the entity and the purpose it keys every random roll.
     /// </summary>
     public ulong Seed { get; init; }
@@ -155,6 +171,16 @@ public readonly record struct SaidLine(string Owner, string Text, bool Player)
 /// </summary>
 public sealed partial class World : IDisposable
 {
+    /// <summary>
+    /// The current session's seasonal decorations and mounted rider.
+    /// </summary>
+    internal ChristmasState Christmas { get; set; } = new();
+
+    /// <summary>
+    /// The admin sleigh's server-side flight plan.
+    /// </summary>
+    internal Movement.SleighFlight Sleigh { get; } = new();
+
     /// <summary>
     /// The systems in tick order.
     /// </summary>
@@ -252,6 +278,7 @@ public sealed partial class World : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(walkability);
         Settings = settings;
+        Christmas = new ChristmasState { Parts = settings.ChristmasParts };
         SetTickSeconds(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
@@ -765,8 +792,8 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;
     /// <summary>
-    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead or
-    /// imprisoned for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
+    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead, imprisoned or
+    /// unconscious for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
     /// </summary>
     public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
     /// <summary>
@@ -1976,6 +2003,12 @@ public sealed partial class World : IDisposable
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Inputs;
+        if (Settings.ChristmasSchedule?.Invoke() is { } parts && Christmas.Parts != parts)
+        {
+            if ((parts & ChristmasState.Sleigh) == 0) Sleigh.Land(this);
+            Christmas = Christmas with { Parts = parts };
+        }
+
         var due = TakeDue();
         TakeTerrain(due);
         prof?.Lap(TickProfile.Inputs);
@@ -1989,6 +2022,8 @@ public sealed partial class World : IDisposable
 
             prof?.Lap(TickProfile.Inputs, k);
         }
+
+        if (Christmas.Rider.HasValue || Christmas.Passengers.Count > 0) Sleigh.Advance(this);
     }
 
     /// <summary>

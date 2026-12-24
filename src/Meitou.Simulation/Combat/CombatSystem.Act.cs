@@ -267,7 +267,7 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Each character's fight as its body step left it, or as it stands when it takes no step this tick (<see cref="BeforeAct"/>): what
     /// <see cref="Act"/> reads of another character's fight, which that one's own Act may end meanwhile
-    /// (<see cref="EndFight(CharacterTable, int, ref CombatSlot)"/>). False for an empty slot. Derived each tick, not hashed.
+    /// (<see cref="EndFight(CharacterTable, int, ref CombatSlot, long)"/>). False for an empty slot. Derived each tick, not hashed.
     /// </summary>
     bool[] _inFight = [];
 
@@ -367,7 +367,7 @@ public sealed partial class CombatSystem
             s.TargetSlot = -1;
             s.Engaged = false;
             s.Picked = false;
-            if (cold.InCombat) EndFight(table, i, ref s);
+            if (cold.InCombat) EndFight(table, i, ref s, world.Tick);
             return;
         }
         if (CharacterFacts.GettingUp(cold, now))
@@ -610,7 +610,7 @@ public sealed partial class CombatSystem
         s.TargetSlot = -1;
         s.Engaged = false;
         s.Picked = false;
-        EndFight(table, i, ref s);
+        EndFight(table, i, ref s, world.Tick);
         return true;
     }
 
@@ -659,7 +659,7 @@ public sealed partial class CombatSystem
                 fighting = false;
                 s.TargetSlot = -1;
                 s.Picked = false;
-                if (task || NothingLeft(world, i, in s)) EndFight(table, i, ref s);
+                if (task || NothingLeft(world, i, in s)) EndFight(table, i, ref s, world.Tick);
             }
         }
 
@@ -679,7 +679,7 @@ public sealed partial class CombatSystem
                 // (state 9).
                 fighting = false;
                 s.TargetSlot = -1;
-                if (NothingLeft(world, i, in s)) EndFight(table, i, ref s);
+                if (NothingLeft(world, i, in s)) EndFight(table, i, ref s, world.Tick);
             }
         }
 
@@ -694,7 +694,7 @@ public sealed partial class CombatSystem
                 next[i].TaskTime = 0;
                 fighting = true;
             }
-            else if (NothingLeft(world, i, in s)) EndFight(table, i, ref s);
+            else if (NothingLeft(world, i, in s)) EndFight(table, i, ref s, world.Tick);
         }
 
         return fighting;

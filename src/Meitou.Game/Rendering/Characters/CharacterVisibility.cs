@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
@@ -148,7 +149,8 @@ sealed unsafe class CharacterVisibility : IDisposable
         var use = TextureUse.Sampled | TextureUse.ColourTarget;
         _idTarget = batch.Create(new TextureDesc(InternalFormat.Rg32Ui, width, height, Use: use, Name: "characters visibility ids")
         {
-            Transient = TransientLifetime.Single(TransientPhase.Characters),
+            // The post chain's motion pass reads it last (DrawMotion).
+            Transient = new TransientLifetime(TransientPhase.Characters, TransientPhase.PostUpscale),
         });
         _idIndex = _gpu.Bindless.Register(BindlessKind.UintTexture2D, Sampled(_idTarget));
     }
@@ -181,6 +183,7 @@ sealed unsafe class CharacterVisibility : IDisposable
         _ids?.Dispose();
         _ratedIds?.Dispose();
         foreach (var resolve in _resolves.Values) _gpu.Shaders.Dispose(resolve);
+        if (_motion is { } motion) _gpu.Shaders.Dispose(motion);
         _frame.Dispose();
     }
 
@@ -189,7 +192,7 @@ sealed unsafe class CharacterVisibility : IDisposable
     #region Resolve
 
     /// <summary>
-    /// The resolve's push block: the colour pass's, then the targets' bindless indices.
+    /// The push block of the programs that read the ids: the colour pass's, then the target's bindless index.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     struct ResolvePush
@@ -241,6 +244,7 @@ sealed unsafe class CharacterVisibility : IDisposable
         _view = view;
         _push = new ResolvePush { Colour = push, Ids = _idIndex };
         _pending = count > 0;
+        _keptFrame = _gpu.Frame.Number;
     }
 
     /// <summary>
@@ -290,18 +294,117 @@ sealed unsafe class CharacterVisibility : IDisposable
         var cmd = _gpu.BeginNative("characters resolve");
         cmd.Order();   // the id pass wrote the targets
         cmd.BeginRendering(targets.Rendering);
-        state.Record(cmd, targets);
-        cmd.BindPipeline(pipeline);
-        NativeFrame.Record(cmd, resolve, in binding);
         if (_feedback is not null) cmd.BindSets(resolve, 2, [_feedback.Set], []);
-        var push = _push;
-        cmd.PushConstants(resolve, GpuStage.Vertex | GpuStage.Fragment, in push);
-        cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));
-        cmd.SetScissor(new PixelRect(0, 0, (uint)targets.Width, (uint)targets.Height));
-        cmd.Draw(3, 1);
+        Cover(cmd, targets, state, resolve, pipeline, in binding, in _push);
         cmd.EndRendering();
         cmd.Order();
         _gpu.EndNative(cmd);
+    }
+
+    /// <summary>
+    /// One triangle over the whole of <paramref name="targets"/> with a program that reads the ids.
+    /// </summary>
+    static void Cover(IGpuCommandList cmd, PassTargets targets, DrawState state, GpuProgram program, GpuPipeline pipeline, in FrameBinding frame,
+        in ResolvePush push)
+    {
+        state.Record(cmd, targets);
+        cmd.BindPipeline(pipeline);
+        NativeFrame.Record(cmd, program, in frame);
+        cmd.PushConstants(program, GpuStage.Vertex | GpuStage.Fragment, in push);
+        cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));
+        cmd.SetScissor(new PixelRect(0, 0, (uint)targets.Width, (uint)targets.Height));
+        cmd.Draw(3, 1);
+    }
+
+    #endregion
+
+    #region Motion
+
+    /// <summary>
+    /// The motion's program (<see cref="CharacterVisibilityShaders.MotionFragment"/>), made when first drawn.
+    /// </summary>
+    GpuProgram? _motion;
+
+    /// <summary>
+    /// The frame whose ids the target holds (-1: none yet).
+    /// </summary>
+    long _keptFrame = -1;
+
+    /// <summary>
+    /// The motion's jobs, each returned after recording.
+    /// </summary>
+    readonly JobPool<MotionJob> _motionJobs = new();
+
+    /// <summary>
+    /// Whether the ids are this frame's main view from <paramref name="eye"/>, so its motion can be read from them.
+    /// </summary>
+    public bool Holds(Vector3 eye) => _keptFrame == _gpu.Frame.Number && _view.Eye == eye;
+
+    /// <summary>
+    /// The motion of the characters the ids show, into the open pass over the motion target, in place of drawing them again: <paramref name="view"/>
+    /// is the motion view for positions relative to its eye, <paramref name="depth"/> the scene depth's bindless index. The rows carry last frame's
+    /// matrices (<c>CharacterRenderer.WithPrevious</c>).
+    /// </summary>
+    public void DrawMotion(in ViewConstants view, uint depth)
+    {
+        var program = _motion ??= _frame.Program(CharacterVisibilityShaders.ResolveVertex(), CharacterVisibilityShaders.MotionFragment(),
+            "characters motion ids");
+        var targets = _gpu.CurrentTargets();
+        var state = _gpu.CurrentState() with { Cull = CullMode.None };
+        var desc = state.Pipeline(program, new VertexLayout(), PrimitiveType.Triangles, targets.Formats, program.Name);
+
+        var job = _motionJobs.Rent();
+        (job.Owner, job.Targets, job.State, job.Program, job.Pipeline) = (this, targets, state, program, _gpu.Pipelines.Get(desc));
+        job.Frame = _frame.Prepare(in view, _storage);
+        job.Push = _push with { Colour = _push.Colour with { DepthIndex = depth } };
+        _gpu.Record("characters motion", job);
+    }
+
+    /// <summary>
+    /// The motion's one draw, as prepared by <see cref="DrawMotion"/>.
+    /// </summary>
+    sealed class MotionJob : RecordJob
+    {
+        /// <summary>
+        /// The visibility buffer whose pool the job returns to.
+        /// </summary>
+        public CharacterVisibility Owner = null!;
+
+        /// <summary>
+        /// The motion target.
+        /// </summary>
+        public PassTargets Targets = null!;
+
+        /// <summary>
+        /// The motion pass's state (red and green written, no depth).
+        /// </summary>
+        public DrawState State = null!;
+
+        /// <summary>
+        /// The motion's program.
+        /// </summary>
+        public GpuProgram Program;
+
+        /// <summary>
+        /// The program's pipeline for the pass.
+        /// </summary>
+        public GpuPipeline Pipeline;
+
+        /// <summary>
+        /// The frame's sets: the motion view and the id pass's storage buffers.
+        /// </summary>
+        public FrameBinding Frame;
+
+        /// <summary>
+        /// The id pass's push block with the scene depth's index.
+        /// </summary>
+        public ResolvePush Push;
+
+        /// <inheritdoc/>
+        public override void Record(IGpuCommandList cmd) => Cover(cmd, Targets, State, Program, Pipeline, in Frame, in Push);
+
+        /// <inheritdoc/>
+        public override void Release() => Owner._motionJobs.Return(this);
     }
 
     #endregion
