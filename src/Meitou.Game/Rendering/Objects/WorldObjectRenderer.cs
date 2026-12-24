@@ -1926,6 +1926,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     internal bool CutsItsGround(InteriorVolume v) => v.MaskMeshes.Count > 0 && !(KeepHeldGround && v.MaskHoldsGround);
 
     /// <summary>
+    /// The room round a lamp at <paramref name="p"/> (<paramref name="known"/>, the room it belongs to, else the one it stands in) whose mask cuts
+    /// rocks, plants and ground out of the picture: they must not shadow the lamp there (docs/render-lights.md "Lamp tiles"). Null for none.
+    /// </summary>
+    internal InteriorVolume? CutRoomAt(Vector3 p, InteriorVolume? known) =>
+        (known ?? InteriorAt(p)) is { } room && CutsItsGround(room) ? room : null;
+
+    /// <summary>
     /// Whether building <paramref name="placementId"/> is still fading in (<see cref="AppearWeight"/>): its mask does not cut the ground yet, which
     /// would show as a hole through its half-drawn floor.
     /// </summary>

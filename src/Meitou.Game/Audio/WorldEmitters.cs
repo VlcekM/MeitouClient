@@ -141,6 +141,21 @@ public sealed class WorldEmitters(WwisePlayer player)
     }
 
     /// <summary>
+    /// Removes the emitters of the furniture a town house's layouts place (their keys are <paramref name="house"/>, "/" and the object's), and with
+    /// <paramref name="own"/> the building's too.
+    /// </summary>
+    public void RemoveHouse(string house, bool own)
+    {
+        foreach (string key in _emitters.Keys.Where(key => own && key == house || IsFurnitureOf(key, house)).ToArray()) Remove(key);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> is that of an object the layouts of <paramref name="house"/> place.
+    /// </summary>
+    public static bool IsFurnitureOf(string key, string house) =>
+        key.Length > house.Length && key[house.Length] == '/' && key.StartsWith(house, StringComparison.Ordinal);
+
+    /// <summary>
     /// Whether an emitter with this key exists.
     /// </summary>
     public bool Contains(string key) => _emitters.ContainsKey(key);

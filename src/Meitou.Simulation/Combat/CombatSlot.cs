@@ -141,6 +141,12 @@ public struct CombatSlot
     public int YieldTo, YieldUntil;
 
     /// <summary>
+    /// The tick it decides again after its target answered its ask with "defend" (state 3 with the defence plan, <c>FUN_14060d0b0</c>): until then it
+    /// asks nobody and keeps the attack slot it holds (<see cref="CombatTuning.YieldSeconds"/>).
+    /// </summary>
+    public int AskTick;
+
+    /// <summary>
     /// The tick before which it starts no defence (a failed defence roll, 1.2 s; docs/game/combat.md "Pacing").
     /// </summary>
     public int DefendReadyTick;
@@ -169,8 +175,8 @@ public struct CombatSlot
     public int ListEpoch, JoinedEpoch;
 
     /// <summary>
-    /// In state 5 (<c>CircleStateAI</c>): engaged, its last ask failed while nothing was coming at it; its asks then need 1.2 x the body room
-    /// (<see cref="CombatSystem.BodyRoom"/>, docs/game/combat.md "Attack slots and circling").
+    /// In state 5 (<c>CircleStateAI</c>): engaged, its last ask failed while nothing was coming at it; its asks then only take it back to deciding,
+    /// with a free slot and 1.2 x the body room (<see cref="CombatSystem.BodyRoom"/>, docs/game/combat.md "Attack slots and circling").
     /// </summary>
     public bool CircleState;
 
@@ -346,6 +352,7 @@ public struct CombatSlot
         h.Add((int)LastOutcome);
         h.Add(YieldTo);
         h.Add(YieldUntil);
+        if (AskTick > 0) h.Add(AskTick);   // only once told to defend, so worlds without fights hash as before
         h.Add(DefendReadyTick);
         h.Add(Reach);
         h.Add(LastTech);

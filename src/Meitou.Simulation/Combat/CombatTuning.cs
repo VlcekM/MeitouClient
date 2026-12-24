@@ -58,8 +58,8 @@ public static class CombatTuning
     public const float AbortOwnProgress = 0.5f, AbortIncomingProgress = 0.5f;
 
     /// <summary>
-    /// Seconds a fighter that lost the initiative roll leaves its opponent free to swing at it (<b>Verified</b>, FUN_14060c8b0: the loser waits its
-    /// deadTimer, at most 0.5 s, and decides again; the winner turns on it at once).
+    /// Seconds until a fighter told to defend decides again (<b>Verified</b>: <c>FUN_14060c8b0</c> sets +0x148 to it at each decision, and
+    /// <c>FUN_14060d0b0</c> counts it down while no defence starts). A blow that lands cuts it to <see cref="InterruptPause"/>.
     /// </summary>
     public const float YieldSeconds = 0.5f;
 

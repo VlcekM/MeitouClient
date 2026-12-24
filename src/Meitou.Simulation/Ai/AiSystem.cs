@@ -1722,8 +1722,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Where a town goal goes (docs/game/ai-tasks.md "Town goals"): wandering in town, a random general node of a random public building of the town
     /// in the walker's zone (<b>Verified</b>, <c>FUN_1409fc6c0</c>, <c>FUN_140999a60</c>: one without such a node gives no target), in an outpost
     /// the squad has as its town a public building there itself (<see cref="TownPlaceIndex.Of(CampaignTown)"/>); shopping, a
-    /// random shop of the town that sells what its list wants, else a random public building (<see cref="ShopFor"/>): a shop at a general node in it,
-    /// else at it, any other building at its origin; the wanderer, the nearest town that is no nest marker. Null when there is none.
+    /// random shop of the town that sells what its list wants, else a random public building (<see cref="ShopFor"/>), at a shop counter in it
+    /// (<see cref="ShopVisit"/>); the wanderer, the nearest town that is no nest marker. Null when there is none.
     /// </summary>
     Vector3? TargetFor(World world, CharacterId self, AiBehaviour behaviour, CampaignTown town, AiMind mind)
     {
@@ -1741,7 +1741,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                     return b is null ? null : RandomNode(b, IsGeneralNode, roll);
                 }
             case AiBehaviour.Shop:
-                return ShopTarget(world, self, town.Site, mind, roll);
+                return ShopVisit(world, self, town.Site, mind)?.At;
             case AiBehaviour.ToTown:
                 {
                     var at = Flat(world.Characters.Previous[self.Slot].Position);
@@ -1761,34 +1761,6 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Where goal 118 goes: the shop it picks (<see cref="ShopFor"/>) in the shopper's town (<see cref="ShopTown"/>), at a general node in it; null
-    /// when it picks none.
-    /// </summary>
-    Vector3? ShopTarget(World world, CharacterId self, int town, AiMind mind, ulong roll)
-    {
-        var (places, _, random) = ShopTown(world, self.Slot, town);
-        if (ShopFor(places, mind, roll, random) is not { } b) return null;
-
-        // A building without a counter is the target itself, its origin on any floor (FUN_1409997f0); the walk ends within WorkReach of it. So is
-        // a building the player built (an outpost's shop), which has no nodes.
-        if (ShopFactor(places, b) < 1 || b.RuntimeKey is not null) return new Vector3(b.Position.X, float.NaN, b.Position.Z);
-
-        // A general node; in a shop without one a guard post, else any other node (engine choice: where the original's Task_Shopping stands is not
-        // decoded).
-        foreach (var accept in (ReadOnlySpan<Func<HomeSpot, bool>>)[IsGeneralNode, s => s.Kind == HomeSpotKind.Guard, s => s.IsNode])
-        {
-            int nodes = 0;
-            foreach (var s in b.Spots) if (accept(s)) nodes++;
-            if (nodes == 0) continue;
-            int pick = Rng.Int(Rng.Mix(roll), nodes);
-            foreach (var s in b.Spots)
-                if (accept(s) && pick-- == 0) return s.Position;
-        }
-
-        return b.Position;
     }
 
     /// <summary>
@@ -1877,17 +1849,6 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The factor of the pick: 1 for a shop (Meitou's <see cref="TownPlaces.Shops"/>: trading residents or the layout's shop flag, standing for
-    /// BF_SHOP furniture, <b>Observed</b>), else <see cref="ShopNoCounterFactor"/>. It multiplies the goal's desire.
-    /// </summary>
-    static float ShopFactor(TownPlaces places, TownBuilding building)
-    {
-        foreach (var shop in places.Shops)
-            if (ReferenceEquals(shop, building)) return 1;
-        return ShopNoCounterFactor;
-    }
-
-    /// <summary>
     /// Goal 118's desire (<c>FUN_140999620</c>): 0 once nothing is left on the list today in the shopper's town (<see cref="ShopTown"/>), else the
     /// factor of the shop it would go to (<see cref="ShopFactor"/>; 0 with none).
     /// </summary>
@@ -1896,7 +1857,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var (places, key, random) = ShopTown(world, self.Slot, town);
         if (!mind.Shopping.Pending(ShoppingList.DayOf(world.GameHours), world.Hour, key)) return 0;
 
-        return ShopFor(places, mind, TargetRoll(world, self, AiBehaviour.Shop), random) is { } picked ? ShopFactor(places, picked) : 0;
+        return ShopFor(places, mind, TargetRoll(world, self, AiBehaviour.Shop), random) is { } picked ? ShopFactor(world, places, picked) : 0;
     }
 
     /// <summary>
@@ -3059,9 +3020,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 ActAtSpot(world, slot, mind, board, type, behaviour);
                 break;
             case AiBehaviour.TownNode:
-            case AiBehaviour.Shop:
             case AiBehaviour.ToTown:
                 ActInTown(world, slot, mind, board, behaviour);
+                break;
+            case AiBehaviour.Shop:
+                ActShop(world, slot, mind, board);
                 break;
             case AiBehaviour.PatrolTown:
                 Patrol(world, slot, mind, board);
@@ -3413,18 +3376,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The town goals' walk to their target (a node, a shop, the town): the target is found once per goal, and at a shop its buying starts.
+    /// The town goals' walk to their target (a node, an outpost's building, the town): the target is found once per goal.
     /// </summary>
     void ActInTown(World world, int slot, AiMind mind, Blackboard board, AiBehaviour behaviour)
     {
         var table = world.Characters;
-
-        // A shop picked is remembered, so the arrival knows what it sells (the same pick as the target's: the roll is this tick's).
-        if (mind.Target is null && behaviour == AiBehaviour.Shop)
-        {
-            var (places, _, random) = ShopTown(world, slot, board.Town);
-            mind.ShopAt = ShopFor(places, mind, TargetRoll(world, table.IdOf(slot), behaviour), random);
-        }
 
         // An outpost's building no longer offered since the walker drew it (locked, private, gone): drawn again (engine choice; the squad keeps
         // to the player's locks).
@@ -3435,21 +3391,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             ?? (behaviour == AiBehaviour.TownNode ? OccupiedSpot(world, board, table.IdOf(slot)) : null);
 
         if (mind.Target is not { } goTo) Become(world, slot, CharacterTask.Idle);
-        // a building without a counter: near its origin, on any floor
+        // a building the player built: near its origin, on any floor
         else if (GoToSpot(world, slot, mind, Flat(goTo), GiveUp.Target, SpeedMode.Walk,
             float.IsNaN(goTo.Y) ? WorkReach : 0, behaviour == AiBehaviour.ToTown || float.IsNaN(goTo.Y) ? null : goTo.Y))
         {
             Become(world, slot, CharacterTask.Idle);
-
-            // At the shop (Task_Shopping 119 starts): the first unit is bought a second on, then one a second (BuyForShoppers).
-            if (behaviour == AiBehaviour.Shop && mind.ShopAt is not null && mind.NextBuyTick == 0)
-            {
-                mind.NextBuyTick = world.Tick + BuyTicks(world);
-                PostSlot(_shopMailbox, slot);
-                Interlocked.Exchange(ref _shopping, 1);
-            }
         }
-        else if (behaviour == AiBehaviour.Shop) mind.NextBuyTick = 0;   // walking again: the task is not running
     }
 
     /// <summary>

@@ -930,6 +930,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         bool kept = cold.InCombat && (!s.Picked && !picked || s.Picked && picked && s.TaskSlot == t && s.TaskGeneration == target.Generation);
         StartSlot(world, cold, ref s, t, target.Generation, picked, now);
         if (!kept) _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), CharacterId.None);   // the start empties its slots (FUN_1406659b0 mode 0)
+        if (!kept) (cold.Steer ??= new SteerState()).Begin(cold);
         if (between) _read[a] = s;
         _indexedTick = -1;
 
@@ -960,12 +961,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.ReactTech = -1;
             s.Engaged = false;
             s.Approaching = false;
+            s.AskTick = 0;
             s.LastTech = -1;
             s.PauseUntil = Math.Max(s.PauseUntil, now + dead);
             s.ReadyTick = Math.Max(s.ReadyTick, s.PauseUntil);
         }
         else if (!cold.InCombat)
         {
+            s.AskTick = 0;
             if (s.DeadTicks > 0)
             {
                 s.PauseUntil = Math.Max(s.PauseUntil, now + s.DeadTicks);
@@ -1067,6 +1070,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.ReactTech = -1;
             s.Engaged = false;
             s.Approaching = false;
+            s.AskTick = 0;
             s.Picked = false;
             s.DeadTicks = dead;
         }

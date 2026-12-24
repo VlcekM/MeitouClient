@@ -186,9 +186,9 @@ just cleared, picks a new target at once. The drop comes before 0.98 arms +0x144
 combo still resolves against the zone (the swing update runs on in state 0). Base martial-arts tails after the last blow (frames): Double strike 31→40 of 57, Double punch 23→33 of 52, kicklow 22→35 of 40,
 shotei 18→36 of 45, badpunch 24→38 of 45, mega kick 32→54 of 63, jump knee 40→75 of 80; a row with marker 0 drops at once. Meitou: `CombatSystem.FinishingSwing` (before, the
 swing was cut on the killing blow's tick and the next one started at once). Before swinging, an attacker in reach asks its target
-(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending against someone else (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`), or with another incoming attack already queued (`+0x240 != 0`) while free of its own swing or fighting the asker →
+(`FUN_14060c670` → `FUN_140666a30`): target swinging at it → the attacker blocks; target stumbling, actively defending against someone else (state 1, `+0x144` clear: `FUN_140609290` never sets `+0x144`) or told to (state 3 with plan 1), or with another incoming attack already queued (`+0x240 != 0`) while free of its own swing or fighting the asker →
 attack with no initiative roll; otherwise an initiative roll on both attack skills (`FUN_140665370`, the skill roll above). If the asker wins,
-the target blocks. If the target wins while swinging at someone else, the asker gets state 5 (circle, re-asking next tick with no lockout); if the target is free and targets the asker, the asker gets state 1 (which drops to a 0.2 s wait in `FUN_140609c70` when no swing is incoming yet); with no free slot it is refused too, and waits
+the target blocks. If the target wins while swinging at someone else, the asker gets state 5 (circle, re-asking next tick with no lockout); if the target is free and targets the asker, the asker is told to defend (plan 1): it stays in state 3 until a defence starts or its 0.5 s wait runs out, and only then asks again (`FUN_14060d0b0`, below); with no free slot it is refused too, and waits
 (see [Attack slots and circling](#attack-slots-and-circling)). `max simultaneous hits` caps one blow's targets ([attack zone](#attack-zone));
 `power N` multiplies hit N's packet; `limb N` picks the punch/kick sound.
 
@@ -205,7 +205,9 @@ when the front/rear test `FUN_140435600` (the attacker's current position agains
 defender that turns between the pick and the blow is judged on the new side (Meitou matches: `Apply` reads `HitOutcomes.Facing`/`Behind` again); the defence update re-picks (`FUN_140609290`) when the most advanced incoming swing changes, its blow index changes or the 1 s timer
 (+0x274) runs out, only for a non-dodge technique whose direction differs from the new blow's; a failed new start ends the defence (state 4, no defence for 1.2 s). Dodges are never re-picked. There is no
 limit on blocks other than this: a fighter blocks one blow at a time, its swing or wait excluding it. Meitou: `CombatSystem.SwingProgress` (before this the clip's own progress was used, so
-a swing was never cut short for a blow before its impact: a skilled fighter alone against four blocked 17 % of the blows at it in a sandbox battle, 34 % with it), `Reconsider`.
+a swing was never cut short for a blow before its impact: a skilled fighter alone against four blocked 17 % of the blows at it in a sandbox battle, 34 % with it), `Reconsider`. The swing's update stores its progress and, past the blow, resolves the
+blow in the same call (`FUN_14060d6a0` → `FUN_14060ce30` → `FUN_14060a590`, **Verified**), so a defence never turns to the next swing before the blow it met is resolved; Meitou's strikes apply after
+every fighter's step, so `Reconsider` changes nothing on a tick a blow lands.
 **Verified** (defence start and hold; `FUN_140609290`, `FUN_140609c70`, `FUN_140665e00`, `FUN_140887970`, `FUN_1405b7600`/`7800`). The incoming pick takes the largest v with `<=`, so on a tie the
 later one in the +0x220 list wins and stays picked (no flip-flop). The pick takes only 0 < v < 1 (a blow landing now starts nothing). A defence starts only once that v is 0.1 or more
 and the defender is in that attacker's attack zone list (`FUN_140608460` over +0x1e0, the list `FUN_1406087a0` builds at the attack start `FUN_1402b4570` and at each blow's impact
@@ -236,7 +238,7 @@ so a defender sees the list an attacker built last tick (the original reads it i
 **Verified** (decompile of `FUN_140666a30`, `FUN_140665650`): a target answering a request is asked by anyone, not only its own target. It
 turns to attack the asker (`FUN_140665650` sets its opponent +0x290/+0x298 to the asker) only on the path taken without a current opponent, in
 the wait after its swing (+0x144), or in a state other than attacking (0) or defending (1); while it swings at or defends against its opponent
-the asker gets the plain answer (defending: the asker may swing; attacking: the initiative roll, a lost one refuses the asker) and the target
+the asker gets the plain answer (defending, or told to: the asker may swing; attacking: the initiative roll, a lost one refuses the asker) and the target
 keeps its opponent. One whose fight task does not run (+0x130) is not turned at all. So a fighter in a crowd finishes its combo on the one it started
 it on. Meitou: `CombatSystem.TurnOnYielder` (without the +0x130 test a body lifted out of its fight swung at its carrier, #3588; before, a
 fighter mobbed by a squad switched target between the blows of a combo, 46 times in 30 s on the save of #1248, and the later blows went to
@@ -252,6 +254,10 @@ ends with the 0.2 s `+0x144` wait (Pacing above).
 **Verified** (decompile; the waits are `deadTimer` +0x148): there is no wait before the first swing (`startupState`, state 3, enters the
 planned state at once). Deciding sets the wait to 0.5 s before it asks; the impact check overwrites it by outcome, so a swing that finds
 nobody in its [attack zone](#attack-zone) waits 0.5 s, and the loser of the initiative roll (plan 1) decides again after at most 0.5 s.
+So does an asker told to defend against its target's swing, and one whose ask fails outright (`FUN_14060c670` returns 0: not let in by its
+target, no body room, out of asking range) with a blow coming at it (`FUN_14060c8b0`); one that finds no free slot goes on circling. While it waits, a blow that lands without a stumble clip sets the wait to 0.2 s
+(`FUN_140665490`), an animal meeting a swing decides again at once (`FUN_140609290`, `FUN_14060a190`), and winning its
+opponent's ask starts its attack. Meitou: `CombatSlot.AskTick`, `CombatTuning.YieldSeconds`.
 
 ### Attack zone
 
@@ -477,15 +483,15 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   with no place, slot, room or range test. Meitou: `CombatSlot.Approaching`, `CombatSystem.StartAttack` / `Asks` / `LosesApproach`, `CombatTuning.InAskRange`; the original's one update order is replaced by the
   last tick's state, so the loser of an approach sees it a tick later (`WonAskTick`).
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
-  (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
-  tick. Once the ask passes and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
+  (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus the [margin](#fight-steering), 1.5rk after the first fight; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
+  tick. An ask is no leave to swing: once it was answered, whatever the answer, and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
   re-deciding on a new one) and, with a free slot, re-decides (**Verified**, `CircleStateAI` `FUN_1402b3180`). It takes the slot (`addToSlotH`
   `FUN_140666310`) whatever the target is doing, so a fighter circling in waits for a slot even at a target that is not fighting (**Observed**,
   decompile). One deciding in reach is answered by `FUN_140666a30`, whose first test lets it swing with no slot at a target out of a melee
   fight (+0x130 is set only by a melee fight's `initCombatMode`; the crossbow's shooting task never sets it).
   The attack start (`FUN_1402b4570`) passes `(m, FUN_14060cd20)` with `powerThrough` on when no technique is in reach.
 - **State 6** (`WaitingStateAI`, `FUN_1402b3760` / `FUN_1402b3800`): not engaged. Keep the body gap in
-  [n/4 + 15, 3n + 25], each end minus 1.5rk. n = engaged count + last frame's refusals. Its side speed s goes to
+  [n/4 + 15, 3n + 25], each end minus the [margin](#fight-steering). n = engaged count + last frame's refusals. Its side speed s goes to
   steering +0x114, which nothing reads ([steering](#fight-steering)). Try to join each tick; re-decide once engaged or attacked.
 - **Side-step speed** (unused): drawn on entry as s = 50u − 25. If |s| is below the steering's least speed c (+0x108,
   `FUN_1402ae6d0`), s becomes ±12. c = 30 + 3b + 12u′ with b = 3 + 3u″. For a humanoid, c′ = 3(1 − e)c + 1 and
@@ -505,9 +511,13 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within the asking range,
   engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
   never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+- **Circling in** (`CombatSystem.CirclesIn`, `CombatSlot.CircleState`): a circling fighter's ask only takes it back to deciding, where it asks again on the next tick, so it
+  has to win the contest there to swing. The first answer still tells on the target (`FUN_140666a30` writes the target's plan): one that loses the contest defends
+  (`CombatSystem.AskedAndLost`), one that wins it has the turn, unless it is in the wait after its swing. **Observed** (the original's fighters read tick by tick, one fighter with
+  attack 54 against five skimmers with 20 to 36, three fights): the skimmers threw 16 to 24 swings per 1000 ticks together, the fighter 18 to 19.
 - **Target out of a melee fight** (`CombatSystem.InMeleeFight`: no fight task, or shooting): a fighter that walked in (a failed ask, out of
-  reach included, leaves it circling in, `CombatSlot.CircleState`) still needs a free slot for its first swing, as in the original. Once in reach
-  and deciding again after a swing, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
+  reach included, leaves it circling in, `CombatSlot.CircleState`) still needs a free slot to come in, as in the original. Once in reach
+  and deciding, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
   answer gives only after this test), so up to five (the engaged list) hit a worker, an idle character or a shooter together; such a swing holds
   no slot (`CombatSlot.SlotFree`). Before, every swing waited for a slot, one at a time in the Faithful setting.
 - **Ask while defending** (`CombatSystem.Open`, `ReactionEnds`): only a defence still active this tick grants a free attack, and only to another than the
@@ -617,7 +627,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   CombatClass +0x130 on, state 4, attack start position, the technique cleared; the focused task also stores the target as CombatClassAI
   +0x2c8 and (with its +0x98 flag) marks the broadcast as aggressor (+0x114). **Verified** (`FUN_14032ebd0` builds the task through `FUN_14033c160` with flag 0 for row 5 and 1 for row 61; `FUN_14033c250` start runs the Assault booking `FUN_140334070` only with the flag; rows 4, 13, 16 and 227 build `Task_MeleeAttack`, whose flag is 0): only Attack Unprovoked (61) books an Assault and sets +0x114; Attack Target (5) and every AI fight do not. Row 61's intended aggression is 1, row 5's 0. The booking runs again on every update of the task (`FUN_14033c250` calls `FUN_140334070` each time; the victim's byte +0x114, the bounty, class 8, +0xdc and combat-mode gates apply each time), so the pending crime's timer is refreshed while the victim stays passive. Meitou: `AttackOrder.Unprovoked`, `CombatSystem.Assaulted` at the start and `CombatSystem.RepeatAssaults` each tick. Task end → `Character::endCombatMode` → mode 2: +0x130 off,
   the target released, state 4, `+0x144 = 1`, dead timer `+0x148` kept when > 0 else `calculateDeadTime(2)` = 0.2 s, Manager 1's active combat clip moved to the fading list (`endCombatAnimation` `FUN_1405b3c60`, both attacks and dodges), the animation combat flag off, movement mode MOVE_NORMAL (`CharMovement::setMovementMode`), root-motion lock cleared, engaged and
-  threat counts zeroed, focus cleared (`FUN_1406659b0`, **Verified**). Mode 0 (`initCombatMode`) sets `+0x144 = 1` and keeps `+0x148 > 0` (zeroing negatives), and `CombatClass::go` does not tick while out of combat, so cancelling a swing or dodge with Move, Stop (`R`) or a target switch skips the clip's tail and root-motion lock while still waiting out `+0x148` (0.6 s hit, 0.5 s unlanded/missed, 0.3 s blocked, 0.2 s dodged or defence) in state 6 upon re-engaging; `CharBody::setCurrentAction` (`FUN_1405c6ec0` -> `FUN_140506b10`, **Verified**) leaves an identical running task and target untouched (`CombatSlot.DeadTicks`, `CombatSystem.Disengage`, `StartSlot`). `getTimeSinceLastCombatModeInHours` reads +0x138, stamped at start.
+  threat counts zeroed, focus cleared (`FUN_1406659b0`, **Verified**). Mode 0 (`initCombatMode`) sets `+0x144 = 1` and keeps `+0x148 > 0` (zeroing negatives; the rest of a wait to ask again is the same timer, so it carries over as a pause), and `CombatClass::go` does not tick while out of combat, so cancelling a swing or dodge with Move, Stop (`R`) or a target switch skips the clip's tail and root-motion lock while still waiting out `+0x148` (0.6 s hit, 0.5 s unlanded/missed, 0.3 s blocked, 0.2 s dodged or defence) in state 6 upon re-engaging; `CharBody::setCurrentAction` (`FUN_1405c6ec0` -> `FUN_140506b10`, **Verified**) leaves an identical running task and target untouched (`CombatSlot.DeadTicks`, `CombatSystem.Disengage`, `StartSlot`). `getTimeSinceLastCombatModeInHours` reads +0x138, stamped at start.
 - **Weapon away.** The fight's end sheathes nothing. Idleness (14), first aid, splinting, repair, lockpicking and patrols need
   `!hasWeaponEquipped`, so the planner puts 7 Sheathing weapon before them: a character stays armed while urgent goals run and sheathes when it
   drops to Idleness or is ordered to such a job. `Task_OperateMachine`'s start puts it away (vfunc 0x2d0, `FUN_14035b430`); a training dummy's start draws or sheathes
@@ -715,13 +725,17 @@ Each frame it builds a velocity from forces, not a path:
 
 - **Band** (`combatMovementOffensive` `FUN_1402ae320`, via `CharMovement` `FUN_1402ae900`): each fight state gives a target, near n, far f, a
   "circling speed", `powerThrough` and a speed limit. min = clamp(n − m, 1, f′), max = max(f′, min + 5) with f′ = clamp(f − m, 0, 9999), m =
-  +0x110 = CombatClass +0x278 = 1.5 × the raw footprint × the size k (**Verified**: `FUN_14060ce30` rewrites it every tick from `myRadiusX` × the double at `0x1416b3be0` = 1.5, then × Character vfunc 0x390; `FUN_1402ae6d0` copies it; the 1.4 written here before was wrong). Calls (**Verified** constants/decompile): attack start (`FUN_1402b4570`: n = m, f = `FUN_14060cd20` = `+0x150 + m − L/4`, `powerThrough` on);
+  +0x110, the mover's own copy of CombatClass +0x278, taken once as the fight starts (`FUN_1402ae6d0`, its only caller `initCombatMode` `FUN_1406659b0` mode 0, **Verified**). +0x278 is
+  1.4 × the raw footprint from the constructor (`FUN_14060a9e0`, literal `0x14169bb48`, no size) and 1.5 × the raw footprint × the size k from the first fight tick on (`FUN_14060ce30`:
+  `myRadiusX` × the double at `0x1416b3be0`, then × Character vfunc 0x390). So m is 1.4 r in a character's first fight and 1.5 r k in every later one, while the m that `FUN_14060cd20` and
+  `FUN_1402b4af0` add to their ends is always the live 1.5 r k: a Skimmer (r 22) of size 0.66 keeps 9 units nearer to its target in its first fight. **Observed** (one fighter
+  against five of them, read tick by tick, two fights): they stand 18 to 28 from it, centre to centre, so one sweeping blow often hits two or three. Meitou: `SteerState.Margin`, `SteerState.Begin`. Calls (**Verified** constants/decompile): attack start (`FUN_1402b4570`: n = m, f = `FUN_14060cd20` = `+0x150 + m − L/4`, `powerThrough` on);
   state 5 (`FUN_1402b3180`: n = m, f = `FUN_14060cd20` (+ 12 while running when unfocused), `powerThrough` off unless focused);
   state 5 escorting (+0x178 → +0x20 set: n = `FUN_14060cd20` (+ 12 while running), f = 50); state 6 (n = N/4 + 15, f = 3N + 25, the drawn side speed); the walk
   of `AttackState.Enter` when no technique is in reach (slot 1 `1402b4af0` → `FUN_1402b4570`: n = 0.5m, f = 0.5 × `FUN_14060cd20`, `powerThrough` on; **a swing itself has no band**, see
   [Facing and movement in a swing](#facing-and-movement-in-a-swing)); defending plain block (slot 12 `FUN_14060a190`, skipped when `is dodge` is set: n = r + 7.5, f = r + 19, kept to the followed attacker +0x1a8 with limit 16, or to a designated
   target +0x2c8 with `powerThrough` and limit 18); the defaults are 10, 20, limit 200. The **circling speed +0x114 is written but never read** (no read of +0x114 or
-  CharMovement +0x22c anywhere): state 6 does not orbit. Note `FUN_14060cd20` adds `+m` so subtracting `m` in `FUN_1402ae320` yields `f′ = +0x150 − L/4` (`CombatTuning.StandGap`); passing `StandGap` directly to `Band` without `+m` subtracted `m` twice and collapsed large creatures' bands to `[1, 6]`.
+  CharMovement +0x22c anywhere): state 6 does not orbit. Note `FUN_14060cd20` adds `+m` so subtracting `m` in `FUN_1402ae320` yields (from the second fight on) `f′ = +0x150 − L/4` (`CombatTuning.StandGap`); passing `StandGap` directly to `Band` without `+m` subtracted `m` twice and collapsed large creatures' bands to `[1, 6]`.
 - **Seek** along the facing (the unit vector to the target, or the lead point while chasing): with d = centre distance and R = own radius
   `+0xe0` + target radius (`getRadius`, footprint × size), m(X) = (d / (R + X) − 1) × 100; outside max the seek is m(max) × 2 × speed mult
   (walk in), inside it min(m(min), 0) (back off only inside min; not while chasing). A forced point (+0x50) adds 750 × the unit vector to it.

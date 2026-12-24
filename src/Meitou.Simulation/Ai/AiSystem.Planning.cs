@@ -643,7 +643,8 @@ public sealed partial class AiSystem
 
         /// <summary>
         /// Whether the bound character is at a target: none counts as there, as does a walk there that ended on its own; a work target by its work
-        /// range, a pretended piece by its reach (<see cref="AtPretendedSeat"/>), else within the target kind's slack and on the target's floor.
+        /// range, a pretended piece by its reach (<see cref="AtPretendedSeat"/>), a shopper's counter by its use range
+        /// (<see cref="Kidnap.TownDutySystem.AtStore"/>), else within the target kind's slack and on the target's floor.
         /// </summary>
         bool At(in PlanTarget t)
         {
@@ -653,6 +654,8 @@ public sealed partial class AiSystem
             if (mind is not null && mind.ArrivedThere(Flat(t.Position), p)) return true;   // its walk there ended on its own (isAtLocation)
             if (t.Kind == Targets.Work) return AtWorkTarget(t.Position, mind?.WorkRange ?? WorkReach);
             if (t.Kind == Targets.Seat && PretendedSeat(t.Position) is { } piece) return AtPretendedSeat(piece);
+            if (mind is { Behaviour: AiBehaviour.Shop, ShopCounter: { } counter } && mind.Target == t.Position)
+                return Kidnap.TownDutySystem.AtStore(_world, in Me, counter);
 
             float slack = t.Kind switch
             {
