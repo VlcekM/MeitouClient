@@ -315,7 +315,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
         var world = inst.Transform;
         world.Translation -= Origin;
         uint first = (uint)_records.Count;
-        uint interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u);
+        bool hidden = objects.RayHidden(inst);
+        uint interior = (objects.RayInterior(inst) ? 1u : 0u) | (hidden ? 2u : 0u);
         uint emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
         bool cut = false;
 
@@ -330,8 +331,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
             _records.Add(record);
         }
 
-        // A part its material cuts makes the instance report candidates, whose records hold the map for the sun and the GI's rays.
-        Add(entry, world, TracedSunShaders.Objects, cut ? NoCulling | NotOpaque : NoCulling, first);
+        // Cut-out and floor-view-hidden instances report candidates so sun and lamp queries can test or skip them without forcing every visible caster non-opaque.
+        Add(entry, world, TracedSunShaders.Objects, cut || hidden ? NoCulling | NotOpaque : NoCulling, first);
         if (Casters) NoteStill(entry, (int)first, inst.Centre, inst.Radius);
     }
 
