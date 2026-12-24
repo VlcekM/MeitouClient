@@ -1702,6 +1702,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         f.Scale = inst.Scale > 0 ? inst.Scale : 1;
         f.Centre = inst.Position + new Vector3(0, asset.Height * 0.5f * f.Scale, 0);
         f.Radius = asset.Radius * f.Scale;
+        if (inst.Bones is { } bones) AroundRagdoll(in inst, asset, bones, ref f);
 
         // FUN_1405c9f60: the position's distance, skipped for a gigantic race.
         float distance = Vector3.Distance(eye, f.Centre);
@@ -1710,9 +1711,23 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         f.Portrait = _portraitKeys.Contains(inst.Key);
         if (f.Far && !f.Portrait) return;
 
-        f.Pixels = 2 * f.Radius * _viewPixelsPerRadian / MathF.Max(1, distance);
+        f.Pixels = 2 * asset.Radius * f.Scale * _viewPixelsPerRadian / MathF.Max(1, distance);
         f.State = _states.GetValueOrDefault(inst.Key);
         f.OffScreen = f.State is not { Frozen: true } && !f.Portrait && !Shown(f.Centre, f.Radius);
+    }
+
+    /// <summary>
+    /// Moves the sphere of a whole ragdoll to where its body lies. On a client that can be far from the character's place, which is the server's
+    /// (docs/replication.md "Ragdolls on a replica"): the click test missed a corpse lying beside the sphere (#3657). The sphere is about the root
+    /// bone then, so it grows by how far that bone is from its middle. Limbs that hang by themselves leave the root to the animation, and it stays.
+    /// </summary>
+    static void AroundRagdoll(in CharacterInstance inst, CharacterAsset asset, BonePose bones, ref Found f)
+    {
+        if (asset.Rig.Handle("Bip01") is not int root || root >= bones.Set.Length || !bones.Set[root]) return;
+
+        var body = Vector3.Transform(bones.Position[root], WorldOf(in inst, asset, f.Scale));
+        f.Centre = Vector3.Lerp(f.Centre, body, Math.Clamp(bones.Weight, 0, 1));
+        f.Radius += MathF.Abs(asset.Rig.BindPosition[root].Y - asset.Height * 0.5f) * f.Scale;
     }
 
     /// <summary>
@@ -1919,8 +1934,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var (asset, state, far) = (f.Asset!, f.State!, f.Far);
         (state.Seen, state.Live) = (_updateStamp, n);
         l.State = state;
-        var room = !far ? InteriorObjects?.InteriorAt(l.Centre, ref state.Interior) : null;
-        bool interior = room is not null && CoveredIn(room, l.Centre, state);
+        var upright = inst.Position + new Vector3(0, asset.Height * 0.5f * f.Scale, 0);   // a room's volume may begin above a lying body
+        var room = !far ? InteriorObjects?.InteriorAt(upright, ref state.Interior) : null;
+        bool interior = room is not null && CoveredIn(room, upright, state);
         (l.Interior, l.InCutRoom) = (interior, room is not null && InteriorObjects!.CutsItsGround(room));
         l.ClosedInterior = interior && InteriorObjects is { AllFloors: false } io && !io.InteriorView.ContainsKey(room!.PlacementId);
 
