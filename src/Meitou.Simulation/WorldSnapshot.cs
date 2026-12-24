@@ -1717,6 +1717,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlySet<string> OwnedTownBuildings { get; init; } = EmptySet;
     /// <summary>
+    /// All outposts, town houses, outpost plots, house leases, and inn rentals involving the viewer's faction for remote plot management
+    /// (<see cref="Construction.FactionProperties"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Construction.FactionPropertyEntry> FactionProperties { get; init; } = [];
+    /// <summary>
     /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
     /// player's faction.
     /// </summary>
@@ -2115,6 +2121,7 @@ public sealed record WorldSnapshot(
             CappedHeads = faction.CappedHeads,
             UnlockedBuildings = faction.UnlockedBuildings,
             OwnedTownBuildings = faction.OwnedTownBuildings,
+            FactionProperties = faction.FactionProperties,
             Research = faction.Research,
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,

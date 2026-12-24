@@ -12603,3 +12603,171 @@ msgstr "Продавать {1} ({2}) по c.{3} за штуку со склад�
 
 msgid "{1} prices"
 msgstr "{1} цен"
+
+msgid "{1,num} ending"
+msgstr "{1,num} истекает"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} просрочено"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/день"
+
+msgid "Access"
+msgstr "Доступ"
+
+msgid "Auto-renews daily"
+msgstr "Автопродление каждый день"
+
+msgid "Bed + Chests"
+msgstr "Кровать + Сундуки"
+
+msgid "Billing"
+msgstr "Оплата"
+
+msgid "Building type"
+msgstr "Тип здания"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "Купите дом в городе, постройте аванпост или арендуйте жилье во вкладке Рынок или в таверне, чтобы управлять им здесь."
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/день"
+
+msgid "Complete"
+msgstr "Завершено"
+
+msgid "Coordinates"
+msgstr "Координаты"
+
+msgid "Daily rent"
+msgstr "Аренда в день"
+
+msgid "Due in"
+msgstr "Срок через"
+
+msgid "End renting"
+msgstr "Завершить аренду"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "Завершить аренду {1}? Дом сразу вернется владельцу вместе со всем содержимым. Уже уплаченная аренда не возвращается."
+
+msgid "Ending"
+msgstr "Истекает"
+
+msgid "Ending in"
+msgstr "Завершится через"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "Завершится через {1,num} ч по вашему уведомлению."
+
+msgid "Enter a new name for this outpost."
+msgstr "Введите новое название для этого аванпоста."
+
+msgid "Furniture"
+msgstr "Мебель"
+
+msgid "Income / day"
+msgstr "Доход / день"
+
+msgid "Inn"
+msgstr "Таверна"
+
+msgid "Inn bed"
+msgstr "Кровать в таверне"
+
+msgid "Inn unit"
+msgstr "Комната в таверне"
+
+msgid "Lease"
+msgstr "Договор аренды"
+
+msgid "Linked chests"
+msgstr "Связанные сундуки"
+
+msgid "Listed"
+msgstr "На рынке"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "Управляйте своими и арендованными владениями из любой точки мира."
+
+msgid "Market listing"
+msgstr "На рынке"
+
+msgid "Next rent due"
+msgstr "Следующая оплата"
+
+msgid "No matching properties"
+msgstr "Подходящие владения не найдены"
+
+msgid "No properties match your filter."
+msgstr "Нет владений, соответствующих фильтру."
+
+msgid "No properties yet"
+msgstr "Владений пока нет"
+
+msgid "Outpost name"
+msgstr "Название аванпоста"
+
+msgid "Outpost plot"
+msgstr "Участок в аванпосте"
+
+msgid "Overdue"
+msgstr "Просрочено"
+
+msgid "Overdue (grace period)"
+msgstr "Просрочено (отсрочка)"
+
+msgid "Plot"
+msgstr "Участок"
+
+msgid "Plots"
+msgstr "Владения"
+
+msgid "Properties"
+msgstr "Владения"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "Изъятие через {1,num} ч"
+
+msgid "Reclaiming"
+msgstr "Изъятие"
+
+msgid "Rename outpost"
+msgstr "Переименовать аванпост"
+
+msgid "Rent / day"
+msgstr "Аренда / день"
+
+msgid "Rent per day"
+msgstr "Аренда в день"
+
+msgid "Rented from"
+msgstr "Арендовано у"
+
+msgid "Rented out"
+msgstr "Сдано"
+
+msgid "Rented to"
+msgstr "Сдано"
+
+msgid "Ruined"
+msgstr "Разрушено"
+
+msgid "Search property, town, or faction..."
+msgstr "Поиск владения, города или фракции..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "Выберите владение, чтобы просмотреть детали и управлять им удаленно."
+
+msgid "Storage chest"
+msgstr "Сундук хранилища"
+
+msgid "Sub-buildings"
+msgstr "Постройки"
+
+msgid "Town house"
+msgstr "Городской дом"
+
+msgid "PLOTS"
+msgstr "ВЛАДЕНИЯ"

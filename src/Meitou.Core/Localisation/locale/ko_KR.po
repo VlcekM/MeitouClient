@@ -12595,3 +12595,171 @@ msgstr "이 카운터 보관함에서 {1} ({2})을(를) 개당 c.{3}에 판매�
 
 msgid "{1} prices"
 msgstr "가격 {1}개"
+
+msgid "{1,num} ending"
+msgstr "{1,num}건 종료 예정"
+
+msgid "{1,num} overdue"
+msgstr "{1,num}건 연체"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/일"
+
+msgid "Access"
+msgstr "접근 권한"
+
+msgid "Auto-renews daily"
+msgstr "매일 자동 갱신"
+
+msgid "Bed + Chests"
+msgstr "침대 + 상자"
+
+msgid "Billing"
+msgstr "결제 방식"
+
+msgid "Building type"
+msgstr "건물 유형"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "마을 집을 구매하거나 전초기지를 짓거나, 시장 탭 또는 여관에서 건물을 임대하면 이곳에서 관리할 수 있습니다."
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/일"
+
+msgid "Complete"
+msgstr "완공됨"
+
+msgid "Coordinates"
+msgstr "좌표"
+
+msgid "Daily rent"
+msgstr "일일 임대료"
+
+msgid "Due in"
+msgstr "다음 납부"
+
+msgid "End renting"
+msgstr "임대 종료"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "{1} 임대를 종료하시겠습니까? 내부의 모든 물건과 함께 즉시 집주인에게 반환됩니다. 이미 낸 임대료는 환불되지 않습니다."
+
+msgid "Ending"
+msgstr "종료 중"
+
+msgid "Ending in"
+msgstr "종료까지"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "통보에 따라 {1,num}시간 후 종료됩니다."
+
+msgid "Enter a new name for this outpost."
+msgstr "이 전초기지의 새 이름을 입력하세요."
+
+msgid "Furniture"
+msgstr "가구"
+
+msgid "Income / day"
+msgstr "수입 / 일"
+
+msgid "Inn"
+msgstr "여관"
+
+msgid "Inn bed"
+msgstr "여관 침대"
+
+msgid "Inn unit"
+msgstr "여관 객실"
+
+msgid "Lease"
+msgstr "임대 계약"
+
+msgid "Linked chests"
+msgstr "연결된 상자"
+
+msgid "Listed"
+msgstr "등록됨"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "어디서든 소유하거나 임대 중인 부동산을 관리하세요."
+
+msgid "Market listing"
+msgstr "시장 등록"
+
+msgid "Next rent due"
+msgstr "다음 임대료"
+
+msgid "No matching properties"
+msgstr "일치하는 부동산이 없습니다"
+
+msgid "No properties match your filter."
+msgstr "필터와 일치하는 부동산이 없습니다."
+
+msgid "No properties yet"
+msgstr "보유한 부동산이 없습니다"
+
+msgid "Outpost name"
+msgstr "전초기지 이름"
+
+msgid "Outpost plot"
+msgstr "전초기지 부지"
+
+msgid "Overdue"
+msgstr "연체됨"
+
+msgid "Overdue (grace period)"
+msgstr "연체됨 (유예 기간)"
+
+msgid "Plot"
+msgstr "부지"
+
+msgid "Plots"
+msgstr "부동산"
+
+msgid "Properties"
+msgstr "부동산 목록"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "{1,num}시간 후 회수"
+
+msgid "Reclaiming"
+msgstr "회수 중"
+
+msgid "Rename outpost"
+msgstr "전초기지 이름 변경"
+
+msgid "Rent / day"
+msgstr "임대료 / 일"
+
+msgid "Rent per day"
+msgstr "일당 임대료"
+
+msgid "Rented from"
+msgstr "임대인"
+
+msgid "Rented out"
+msgstr "임대 중"
+
+msgid "Rented to"
+msgstr "임차인"
+
+msgid "Ruined"
+msgstr "폐허"
+
+msgid "Search property, town, or faction..."
+msgstr "부동산, 마을 또는 세력 검색..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "부동산을 선택해 세부 정보를 확인하고 원격으로 관리하세요."
+
+msgid "Storage chest"
+msgstr "보관 상자"
+
+msgid "Sub-buildings"
+msgstr "건물 수"
+
+msgid "Town house"
+msgstr "마을 주택"
+
+msgid "PLOTS"
+msgstr "부동산"

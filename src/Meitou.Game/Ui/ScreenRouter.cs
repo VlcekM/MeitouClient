@@ -387,6 +387,7 @@ sealed class ScreenRouter(PlayerInterface player)
         player.FactionWindow.BindFactionTab(b);
         player.FactionWindow.ClanTab.Bind(b);
         player.FactionWindow.MarketTab.Bind(b);
+        player.FactionWindow.PlotsTab.Bind(b);
         if (shown >= 0 && shown < tabs.Length && tabs[shown].Name == "MessagesTab") player.DialogueLog.Bind(b);
         player.SquadWindows.BindSquadsTab(b);
         player.Production.BindResearchTab(b);
@@ -460,6 +461,7 @@ sealed class ScreenRouter(PlayerInterface player)
             player.FactionWindow.AddFactionContent(controls);
             player.FactionWindow.ClanTab.AddContent(controls);
             player.FactionWindow.MarketTab.AddContent(controls);
+            player.FactionWindow.PlotsTab.AddContent(controls);
         }
 
         if (id == "trader")

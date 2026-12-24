@@ -12592,3 +12592,171 @@ msgstr "Продавати {1} ({2}) по c.{3} за штуку зі склад�
 
 msgid "{1} prices"
 msgstr "{1} цін"
+
+msgid "{1,num} ending"
+msgstr "{1,num} закінчується"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} прострочено"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/день"
+
+msgid "Access"
+msgstr "Доступ"
+
+msgid "Auto-renews daily"
+msgstr "Автопродовження щодня"
+
+msgid "Bed + Chests"
+msgstr "Ліжко + Скрині"
+
+msgid "Billing"
+msgstr "Оплата"
+
+msgid "Building type"
+msgstr "Тип будівлі"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "Купіть будинок у місті, збудуйте аванпост або орендуйте нерухомість у вкладці Ринок чи в корчмі, щоб керувати нею тут."
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/день"
+
+msgid "Complete"
+msgstr "Завершено"
+
+msgid "Coordinates"
+msgstr "Координати"
+
+msgid "Daily rent"
+msgstr "Оренда на день"
+
+msgid "Due in"
+msgstr "Термін через"
+
+msgid "End renting"
+msgstr "Завершити оренду"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "Завершити оренду {1}? Будівля одразу повернеться власнику разом з усім вмістом. Сплачена оренда не повертається."
+
+msgid "Ending"
+msgstr "Закінчується"
+
+msgid "Ending in"
+msgstr "Закінчиться через"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "Закінчиться через {1,num} год за вашим повідомленням."
+
+msgid "Enter a new name for this outpost."
+msgstr "Введіть нову назву для цього аванпосту."
+
+msgid "Furniture"
+msgstr "Меблі"
+
+msgid "Income / day"
+msgstr "Дохід / день"
+
+msgid "Inn"
+msgstr "Корчма"
+
+msgid "Inn bed"
+msgstr "Ліжко в корчмі"
+
+msgid "Inn unit"
+msgstr "Кімната в корчмі"
+
+msgid "Lease"
+msgstr "Договір оренди"
+
+msgid "Linked chests"
+msgstr "Пов'язані скрині"
+
+msgid "Listed"
+msgstr "На ринку"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "Керуйте власними та орендованими володіннями звідки завгодно."
+
+msgid "Market listing"
+msgstr "На ринку"
+
+msgid "Next rent due"
+msgstr "Наступна оплата"
+
+msgid "No matching properties"
+msgstr "Відповідних володінь не знайдено"
+
+msgid "No properties match your filter."
+msgstr "Немає володінь, що відповідають фільтру."
+
+msgid "No properties yet"
+msgstr "Володінь ще немає"
+
+msgid "Outpost name"
+msgstr "Назва аванпосту"
+
+msgid "Outpost plot"
+msgstr "Ділянка в аванпості"
+
+msgid "Overdue"
+msgstr "Прострочено"
+
+msgid "Overdue (grace period)"
+msgstr "Прострочено (пільговий період)"
+
+msgid "Plot"
+msgstr "Ділянка"
+
+msgid "Plots"
+msgstr "Володіння"
+
+msgid "Properties"
+msgstr "Володіння"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "Вилучення через {1,num} год"
+
+msgid "Reclaiming"
+msgstr "Вилучення"
+
+msgid "Rename outpost"
+msgstr "Перейменувати аванпост"
+
+msgid "Rent / day"
+msgstr "Оренда / день"
+
+msgid "Rent per day"
+msgstr "Оренда на день"
+
+msgid "Rented from"
+msgstr "Орендовано в"
+
+msgid "Rented out"
+msgstr "Здано"
+
+msgid "Rented to"
+msgstr "Здано"
+
+msgid "Ruined"
+msgstr "Зруйновано"
+
+msgid "Search property, town, or faction..."
+msgstr "Пошук володіння, міста або фракції..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "Виберіть володіння, щоб переглянути деталі та керувати ним віддалено."
+
+msgid "Storage chest"
+msgstr "Скриня сховища"
+
+msgid "Sub-buildings"
+msgstr "Будівлі"
+
+msgid "Town house"
+msgstr "Міський будинок"
+
+msgid "PLOTS"
+msgstr "ВОЛОДІННЯ"

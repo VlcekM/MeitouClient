@@ -269,7 +269,7 @@ internal sealed class PropertyScope
     /// Whether the BUILDING record <paramref name="record"/> is a house (<see cref="FixtureRegistry.IsHouse"/>), neither a wall piece nor a gate;
     /// true without game data.
     /// </summary>
-    static bool IsHouseRecord(World world, string record)
+    internal static bool IsHouseRecord(World world, string record)
     {
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
 

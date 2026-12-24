@@ -196,6 +196,11 @@ sealed class FactionWindow(PlayerInterface player)
     internal MarketTab MarketTab { get; } = new(player);
 
     /// <summary>
+    /// The faithful overview's Plots tab for remote property and rental management.
+    /// </summary>
+    internal PlotsTab PlotsTab { get; } = new(player);
+
+    /// <summary>
     /// The relations list: a line per faction, by name (or as the mods arrange it), on the scroll view's client; a player faction with war and
     /// peace (<see cref="DiplomacySection.Shown"/>) is a button that selects it.
     /// </summary>
@@ -446,7 +451,7 @@ sealed class FactionWindow(PlayerInterface player)
     internal void FactionAction(MyGuiEvent e)
     {
         if (e.Widget == FactionNameBox && e.Action == "text") _factionDraft = e.Text;
-        else if (!Select(e) && !Diplomacy.Press(e.Action) && !MarketTab.Action(e)) Clans.Action(e);
+        else if (!Select(e) && !Diplomacy.Press(e.Action) && !MarketTab.Action(e) && !PlotsTab.Action(e)) Clans.Action(e);
     }
 
     /// <summary>

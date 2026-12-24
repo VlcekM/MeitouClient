@@ -13405,3 +13405,171 @@ msgstr "从该柜台库存中以每件 c.{3} 出售 {1} ({2})。"
 
 msgid "{1} prices"
 msgstr "{1} 个价格"
+
+msgid "{1,num} ending"
+msgstr "{1,num} 处即将到期"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} 处逾期"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/天"
+
+msgid "Access"
+msgstr "访问权限"
+
+msgid "Auto-renews daily"
+msgstr "每日自动续租"
+
+msgid "Bed + Chests"
+msgstr "床铺 + 箱子"
+
+msgid "Billing"
+msgstr "计费方式"
+
+msgid "Building type"
+msgstr "建筑类型"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "购买城镇房屋、建造前哨站，或在市场标签页或旅店租赁房产后，即可在此管理。"
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/天"
+
+msgid "Complete"
+msgstr "已完工"
+
+msgid "Coordinates"
+msgstr "坐标"
+
+msgid "Daily rent"
+msgstr "日租金"
+
+msgid "Due in"
+msgstr "距下次扣租"
+
+msgid "End renting"
+msgstr "退租"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "确定要退租 {1} 吗？房屋将连同内部所有物品立即归还房东。已支付的租金不予退还。"
+
+msgid "Ending"
+msgstr "即将到期"
+
+msgid "Ending in"
+msgstr "剩余时间"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "根据你的通知，将于 {1,num} 小时后结束。"
+
+msgid "Enter a new name for this outpost."
+msgstr "输入此前哨站的新名称。"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Income / day"
+msgstr "收入 / 天"
+
+msgid "Inn"
+msgstr "旅店"
+
+msgid "Inn bed"
+msgstr "旅店床铺"
+
+msgid "Inn unit"
+msgstr "旅店房间"
+
+msgid "Lease"
+msgstr "租约"
+
+msgid "Linked chests"
+msgstr "关联箱子"
+
+msgid "Listed"
+msgstr "已挂牌"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "随时随地管理你拥有和租赁的房产。"
+
+msgid "Market listing"
+msgstr "市场挂牌"
+
+msgid "Next rent due"
+msgstr "下次交租"
+
+msgid "No matching properties"
+msgstr "没有匹配的房产"
+
+msgid "No properties match your filter."
+msgstr "没有符合筛选条件的房产。"
+
+msgid "No properties yet"
+msgstr "暂无房产"
+
+msgid "Outpost name"
+msgstr "前哨站名称"
+
+msgid "Outpost plot"
+msgstr "前哨站地块"
+
+msgid "Overdue"
+msgstr "已逾期"
+
+msgid "Overdue (grace period)"
+msgstr "已逾期（宽限期）"
+
+msgid "Plot"
+msgstr "地块"
+
+msgid "Plots"
+msgstr "房产"
+
+msgid "Properties"
+msgstr "房产列表"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "{1,num} 小时后收回"
+
+msgid "Reclaiming"
+msgstr "收回中"
+
+msgid "Rename outpost"
+msgstr "重命名前哨站"
+
+msgid "Rent / day"
+msgstr "租金 / 天"
+
+msgid "Rent per day"
+msgstr "每天租金"
+
+msgid "Rented from"
+msgstr "房东"
+
+msgid "Rented out"
+msgstr "已出租"
+
+msgid "Rented to"
+msgstr "租客"
+
+msgid "Ruined"
+msgstr "已毁坏"
+
+msgid "Search property, town, or faction..."
+msgstr "搜索房产、城镇或派系..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "选择一个房产以查看详情并进行远程管理。"
+
+msgid "Storage chest"
+msgstr "储物箱"
+
+msgid "Sub-buildings"
+msgstr "建筑数量"
+
+msgid "Town house"
+msgstr "城镇房屋"
+
+msgid "PLOTS"
+msgstr "房产"

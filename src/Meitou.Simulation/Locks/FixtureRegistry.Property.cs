@@ -214,6 +214,25 @@ public sealed partial class FixtureRegistry
     internal TownBuilding? PropertyBuilding(string building) => _properties.TryGetValue(building, out var p) ? p.Building : null;
 
     /// <summary>
+    /// Looks up a registered town property's building metadata, town site index, and destroyed state.
+    /// </summary>
+    internal bool TryGetPropertyInfo(string building, out TownBuilding townBuilding, out int siteIndex, out bool destroyed)
+    {
+        if (_properties.TryGetValue(building, out var p))
+        {
+            townBuilding = p.Building;
+            siteIndex = p.Site;
+            destroyed = IsDestroyed(p.Building);
+            return true;
+        }
+
+        townBuilding = default!;
+        siteIndex = -1;
+        destroyed = false;
+        return false;
+    }
+
+    /// <summary>
     /// The rebuild site of property <paramref name="building"/>; null for none.
     /// </summary>
     internal BuildSite? PropertySite(string building) => _properties.TryGetValue(building, out var p) ? p.Construction : null;

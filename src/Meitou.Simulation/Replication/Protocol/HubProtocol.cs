@@ -857,8 +857,9 @@ public static class HubProtocol
     /// <see cref="Items.SetHeadgearHair"/>).
     /// Version 112 adds player shop townsfolk toggle and per-quality sale price removal (<see cref="Trading.ExchangeRowKind.ShopTownsfolkToggle"/>,
     /// <see cref="Trading.ExchangeRowKind.ShopRemovePrice"/>, <see cref="Trading.ExchangeView.SellToTownsfolk"/>).
+    /// Version 113 adds <see cref="WorldSnapshot.FactionProperties"/> for remote plot and rental management.
     /// </summary>
-    public const int Version = 112;
+    public const int Version = 113;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

@@ -285,6 +285,27 @@ public sealed class HouseLeases
     {
         if (building is null || !_leases.TryGetValue(building, out var lease) || viewer != lease.Landlord && viewer != lease.Tenant) return null;
 
+        return MakeView(world, building, lease);
+    }
+
+    /// <summary>
+    /// Collects views for every active lease where <paramref name="faction"/> is the landlord or the tenant.
+    /// </summary>
+    internal void CollectViewsOf(World world, int faction, List<HouseLeaseView> into)
+    {
+        if (faction < 0 || _leases.Count == 0) return;
+
+        foreach (var (building, lease) in _leases)
+        {
+            if (lease.Landlord == faction || lease.Tenant == faction) into.Add(MakeView(world, building, lease));
+        }
+    }
+
+    /// <summary>
+    /// Builds the wire-visible view of <paramref name="building"/>'s <paramref name="lease"/>.
+    /// </summary>
+    static HouseLeaseView MakeView(World world, string building, Lease lease)
+    {
         double endsIn = lease.EndsAt >= 0 ? Math.Max(0, lease.EndsAt - world.GameHours) : -1;
         return new HouseLeaseView(building, lease.Name, lease.Landlord, lease.Tenant, lease.Rent, lease.Due - world.GameHours, endsIn,
             world.ReclaimNoticeHours);

@@ -12599,3 +12599,171 @@ msgstr "{1} ({2}) für je c.{3} aus dem Lager dieses Tresens verkaufen."
 
 msgid "{1} prices"
 msgstr "{1} Preise"
+
+msgid "{1,num} ending"
+msgstr "{1,num} laufen aus"
+
+msgid "{1,num} overdue"
+msgstr "{1,num} überfällig"
+
+msgid "+c.{1,num}/d"
+msgstr "+c.{1,num}/Tag"
+
+msgid "Access"
+msgstr "Zugang"
+
+msgid "Auto-renews daily"
+msgstr "Verlängert sich täglich"
+
+msgid "Bed + Chests"
+msgstr "Bett + Truhen"
+
+msgid "Billing"
+msgstr "Abrechnung"
+
+msgid "Building type"
+msgstr "Gebäudetyp"
+
+msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
+msgstr "Kaufe ein Stadthaus, baue einen Außenposten oder miete ein Grundstück im Markt-Tab oder in einem Gasthaus, um es hier zu verwalten."
+
+msgid "c.{1,num}/d"
+msgstr "c.{1,num}/Tag"
+
+msgid "Complete"
+msgstr "Fertiggestellt"
+
+msgid "Coordinates"
+msgstr "Koordinaten"
+
+msgid "Daily rent"
+msgstr "Tagesmiete"
+
+msgid "Due in"
+msgstr "Fällig in"
+
+msgid "End renting"
+msgstr "Miete beenden"
+
+msgid "End renting {1}? It returns to its landlord immediately with everything inside. Rent already paid is not refunded."
+msgstr "Miete von {1} beenden? Es geht sofort mit allem darin an den Vermieter zurück. Bereits bezahlte Miete wird nicht erstattet."
+
+msgid "Ending"
+msgstr "Läuft aus"
+
+msgid "Ending in"
+msgstr "Endet in"
+
+msgid "Ending in {1,num} h on your notice."
+msgstr "Endet auf deine Kündigung in {1,num} Std."
+
+msgid "Enter a new name for this outpost."
+msgstr "Gib einen neuen Namen für diesen Außenposten ein."
+
+msgid "Furniture"
+msgstr "Möbel"
+
+msgid "Income / day"
+msgstr "Einnahmen / Tag"
+
+msgid "Inn"
+msgstr "Gasthaus"
+
+msgid "Inn bed"
+msgstr "Gasthausbett"
+
+msgid "Inn unit"
+msgstr "Gasthauseinheit"
+
+msgid "Lease"
+msgstr "Mietvertrag"
+
+msgid "Linked chests"
+msgstr "Verbundene Truhen"
+
+msgid "Listed"
+msgstr "Inseriert"
+
+msgid "Manage your owned and rented properties from anywhere."
+msgstr "Verwalte deine eigenen und gemieteten Grundstücke von überall aus."
+
+msgid "Market listing"
+msgstr "Markteintrag"
+
+msgid "Next rent due"
+msgstr "Nächste Miete"
+
+msgid "No matching properties"
+msgstr "Keine passenden Grundstücke"
+
+msgid "No properties match your filter."
+msgstr "Keine Grundstücke entsprechen deinem Filter."
+
+msgid "No properties yet"
+msgstr "Noch keine Grundstücke"
+
+msgid "Outpost name"
+msgstr "Außenpostenname"
+
+msgid "Outpost plot"
+msgstr "Außenposten-Parzelle"
+
+msgid "Overdue"
+msgstr "Überfällig"
+
+msgid "Overdue (grace period)"
+msgstr "Überfällig (Schonfrist)"
+
+msgid "Plot"
+msgstr "Parzelle"
+
+msgid "Plots"
+msgstr "Grundstücke"
+
+msgid "Properties"
+msgstr "Grundstücke"
+
+msgid "Reclaimed in {1,num} h"
+msgstr "Rückforderung in {1,num} Std."
+
+msgid "Reclaiming"
+msgstr "Rückforderung"
+
+msgid "Rename outpost"
+msgstr "Außenposten umbenennen"
+
+msgid "Rent / day"
+msgstr "Miete / Tag"
+
+msgid "Rent per day"
+msgstr "Miete pro Tag"
+
+msgid "Rented from"
+msgstr "Gemietet von"
+
+msgid "Rented out"
+msgstr "Vermietet"
+
+msgid "Rented to"
+msgstr "Vermietet an"
+
+msgid "Ruined"
+msgstr "Zerstört"
+
+msgid "Search property, town, or faction..."
+msgstr "Grundstück, Stadt oder Fraktion suchen..."
+
+msgid "Select a property to view details and manage it remotely."
+msgstr "Wähle ein Grundstück aus, um Details zu sehen und es aus der Ferne zu verwalten."
+
+msgid "Storage chest"
+msgstr "Lagertruhe"
+
+msgid "Sub-buildings"
+msgstr "Gebäude"
+
+msgid "Town house"
+msgstr "Stadthaus"
+
+msgid "PLOTS"
+msgstr "GRUNDSTÜCKE"
