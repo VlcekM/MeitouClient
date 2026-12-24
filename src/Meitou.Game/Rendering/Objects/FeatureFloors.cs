@@ -21,9 +21,14 @@ sealed class FeatureFloor
     public required float Reach { get; init; }
 
     /// <summary>
-    /// Makes the surfaces (run on a worker on the first <see cref="Request"/>).
+    /// Collision mesh for the placed feature.
     /// </summary>
-    public required Func<FloorSurfaces> Make { get; init; }
+    public required CollisionMesh Mesh { get; init; }
+
+    /// <summary>
+    /// World placement transform for <see cref="Mesh"/>.
+    /// </summary>
+    public required Matrix4x4 Node { get; init; }
 
     /// <summary>
     /// The job making the surfaces (null: not asked for yet).
@@ -38,7 +43,7 @@ sealed class FeatureFloor
     /// <summary>
     /// Starts making the surfaces on a worker, once.
     /// </summary>
-    public void Request() => _job ??= BackgroundWork.Run(Make);
+    public void Request() => _job ??= BackgroundWork.Run(() => FloorSurfaces.ForFeature(Mesh, Node));
 }
 
 /// <summary>

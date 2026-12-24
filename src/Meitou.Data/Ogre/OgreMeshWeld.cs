@@ -661,12 +661,13 @@ public static class OgreMeshWeld
             for (int s = 0; s < sources.Count; s++)
             {
                 var (source, buffer) = sources[s];
-                var packed = new byte[count * buffer.VertexSize];
+                var packed = _mesh.RentVertexBuffer(count * buffer.VertexSize);
                 for (int g = 0; g < count; g++)
                     buffer.Data.AsSpan(first[g] * buffer.VertexSize, buffer.VertexSize).CopyTo(packed.AsSpan(g * buffer.VertexSize));
                 if (_tangent?.Source == source) Write(packed, buffer.VertexSize, _tangent, tangents);
                 if (_binormal?.Source == source) Write(packed, buffer.VertexSize, _binormal, binormals);
                 _data.Buffers[source] = new OgreVertexBuffer(buffer.VertexSize, packed);
+                _mesh.ReturnVertexBuffer(buffer.Data);
             }
             _data.VertexCount = (uint)count;
         }
