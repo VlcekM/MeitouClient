@@ -1049,7 +1049,7 @@ public sealed partial class PopulationSystem
         if (p.Stored is { } stored)
         {
             stored.Shop = squad.Shop;
-            stored.Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi;
+            stored.Ai = Saving.AiSave.OfSquad(squad);
             stored.Memory = Memory?.Take(squad.Id);
             stored.HomeFilled = squad.HomeFilled;
             stored.Package = p.Package = squad.Ai?.Current?.Id ?? stored.Package;

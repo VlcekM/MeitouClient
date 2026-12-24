@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using Meitou.Simulation.Player;
@@ -9,30 +8,15 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <summary>
 /// The admin login (docs/replication.md "Host and join"), on the tick thread: a connection whose password equals the server's admin password becomes an
 /// admin's (<see cref="HubClient.IsAdmin"/>), which may send the debug commands. Wrong passwords are counted by the connection's address, not by the
-/// connection or the player id (both of which a client picks again freely): <see cref="MaxFailures"/> of them lock the address out for
-/// <see cref="LockFor"/>.
+/// connection or the player id (both of which a client picks again freely): too many lock the address out
+/// (<see cref="LoginLockout"/>).
 /// </summary>
 sealed class HubAdmins(HubSettings settings, HubReplies replies)
 {
     /// <summary>
-    /// How many wrong passwords from one address lock it out.
+    /// The wrong passwords so far, by address.
     /// </summary>
-    const int MaxFailures = 5;
-
-    /// <summary>
-    /// How long a locked-out address is refused.
-    /// </summary>
-    static readonly TimeSpan LockFor = TimeSpan.FromMinutes(5);
-
-    /// <summary>
-    /// How many addresses with wrong passwords are kept before the ones no longer locked out are forgotten.
-    /// </summary>
-    const int PruneAbove = 1024;
-
-    /// <summary>
-    /// The wrong passwords so far by address, and the clock until which the address is locked out (0: not locked).
-    /// </summary>
-    readonly Dictionary<string, (int Failures, long LockedUntil)> _failures = [];
+    readonly LoginLockout _lockout = new();
 
     /// <summary>
     /// Custom chat channels notified on admin login and logout so channel visibility updates immediately.
@@ -103,52 +87,16 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
         if (settings.AdminPassword is not { Length: > 0 } expected) return AdminAnswer.NoPassword;
 
         string address = AddressOf(client.Connection.Remote);
-        if (IsLockedOut(address)) return AdminAnswer.LockedOut;
+        if (_lockout.IsLockedOut(address)) return AdminAnswer.LockedOut;
 
         if (JoinProof.Proves(expected, host: false, nonce, proof))
         {
-            _failures.Remove(address);
+            _lockout.Forget(address);
             return AdminAnswer.Granted;
         }
 
-        CountFailure(address);
+        _lockout.CountFailure(address);
         return AdminAnswer.Wrong;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="address"/> is locked out now; a lock that ran out is forgotten with its count.
-    /// </summary>
-    bool IsLockedOut(string address)
-    {
-        if (!_failures.TryGetValue(address, out var entry) || entry.LockedUntil == 0) return false;
-        if (Stopwatch.GetTimestamp() < entry.LockedUntil) return true;
-
-        _failures.Remove(address);
-        return false;
-    }
-
-    /// <summary>
-    /// Counts a wrong password from <paramref name="address"/>, locking it out at the <see cref="MaxFailures"/>th.
-    /// </summary>
-    void CountFailure(string address)
-    {
-        if (_failures.Count > PruneAbove) Prune();
-
-        int failures = (_failures.TryGetValue(address, out var entry) ? entry.Failures : 0) + 1;
-        long lockedUntil = failures >= MaxFailures ? Stopwatch.GetTimestamp() + (long)(LockFor.TotalSeconds * Stopwatch.Frequency) : 0;
-        _failures[address] = (failures, lockedUntil);
-    }
-
-    /// <summary>
-    /// Forgets the addresses that are not locked out now.
-    /// </summary>
-    void Prune()
-    {
-        long now = Stopwatch.GetTimestamp();
-        foreach (var (address, entry) in _failures.ToList())
-        {
-            if (entry.LockedUntil <= now) _failures.Remove(address);
-        }
     }
 
     /// <summary>

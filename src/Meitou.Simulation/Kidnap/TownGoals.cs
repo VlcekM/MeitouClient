@@ -646,33 +646,17 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// </summary>
     void PruneAll(CharacterTable table)
     {
-        Prune(table, _intruders, p => p.Id);
-        Prune(table, _guests, p => p.Id);
-        Prune(table, _corpses, p => p.Id);
-        Prune(table, _disposals, p => p.Id);
-        Prune(table, _loads, p => p.Id);
-        Prune(table, _food, p => p.Id);
-        Prune(table, _loot, p => p.Id);
-        Prune(table, _stash, p => p.Id);
-        Prune(table, _prisoners, p => p.Id);
-        Prune(table, _strangers, p => p.Id);
-        Prune(table, _raids, p => p.Id);
-    }
-
-    /// <summary>
-    /// Drops the picks in <paramref name="picks"/> whose looker no longer stands in their slot.
-    /// </summary>
-    static void Prune<T>(CharacterTable table, SortedDictionary<int, T> picks, Func<T, CharacterId> looker)
-    {
-        if (picks.Count == 0) return;
-
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-        {
-            if (!table.TryResolveNext(looker(pick), out int at) || at != slot) (stale ??= []).Add(slot);
-        }
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
+        GoalPicks.Prune(table, _intruders, static p => p.Id);
+        GoalPicks.Prune(table, _guests, static p => p.Id);
+        GoalPicks.Prune(table, _corpses, static p => p.Id);
+        GoalPicks.Prune(table, _disposals, static p => p.Id);
+        GoalPicks.Prune(table, _loads, static p => p.Id);
+        GoalPicks.Prune(table, _food, static p => p.Id);
+        GoalPicks.Prune(table, _loot, static p => p.Id);
+        GoalPicks.Prune(table, _stash, static p => p.Id);
+        GoalPicks.Prune(table, _prisoners, static p => p.Id);
+        GoalPicks.Prune(table, _strangers, static p => p.Id);
+        GoalPicks.Prune(table, _raids, static p => p.Id);
     }
 
     /// <summary>

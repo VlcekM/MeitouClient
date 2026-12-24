@@ -1071,7 +1071,7 @@ public sealed partial class PopulationSystem
             if (world.Squads.Find(id) is not { } squad) continue;
             if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
             var stored = new StoredSquad { Name = squad.Name, Shop = squad.Shop, HomeFilled = squad.HomeFilled,
-                Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi, Memory = Memory?.Take(squad.Id) };
+                Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.OfSquad(squad), Memory = Memory?.Take(squad.Id) };
 
             // An occupier takes up its town by itself (AiSystem.Attach).
             var stay = Occupying(squad) ? null : Ai.TownStay.Of(squad);

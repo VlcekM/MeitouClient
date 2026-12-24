@@ -192,7 +192,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
             _mouthfuls = null;
         }
 
-        foreach (var picks in _picks) Prune(table, picks);
+        foreach (var picks in _picks) GoalPicks.Prune(table, picks, static p => p.Id);
     }
 
     /// <summary>
@@ -324,20 +324,6 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
 
         _picks[k].Remove(s);
         return false;
-    }
-
-    /// <summary>
-    /// Drops the picks of slots that no longer hold the character that looked.
-    /// </summary>
-    static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
-    {
-        if (picks.Count == 0) return;
-
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
     }
 
     /// <summary>

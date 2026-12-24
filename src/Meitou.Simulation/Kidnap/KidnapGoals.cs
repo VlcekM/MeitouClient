@@ -83,7 +83,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
             _round.Run(world, this);
         }
 
-        Prune(table);
+        GoalPicks.Prune(table, _picks, static p => p.Id);
     }
 
     /// <summary>
@@ -186,18 +186,6 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
         if (TownDutySystem.OtherMissionTown(world, cold.SquadId, here)) return 0;
 
         return kidnap.HasCage(world, slot, at, cold) ? 1 : 0;
-    }
-
-    /// <summary>
-    /// Drops the picks of slots that no longer hold the character that looked.
-    /// </summary>
-    void Prune(CharacterTable table)
-    {
-        List<int>? stale = null;
-        foreach (var (slot, pick) in _picks)
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-
-        if (stale is not null) foreach (int slot in stale) _picks.Remove(slot);
     }
 
     /// <summary>

@@ -116,9 +116,9 @@ sealed class ProductionEcho
             changed = true;
         }
 
-        changed |= SettleMap(_crafts, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
-        changed |= SettleMap(_furnaces, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
-        changed |= SettleMap(_jobs, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
+        changed |= EchoMap.Settle(_crafts, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
+        changed |= EchoMap.Settle(_furnaces, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
+        changed |= EchoMap.Settle(_jobs, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
         return changed;
     }
 
@@ -131,28 +131,6 @@ sealed class ProductionEcho
         _crafts.Clear();
         _furnaces.Clear();
         _jobs.Clear();
-    }
-
-    /// <summary>
-    /// Removes entries from <paramref name="map"/> matching <paramref name="settled"/>.
-    /// </summary>
-    static bool SettleMap<TKey, TVal>(Dictionary<TKey, TVal> map, Func<TVal, bool> settled) where TKey : notnull
-    {
-        if (map.Count == 0) return false;
-
-        List<TKey>? done = null;
-        foreach (var (key, val) in map)
-        {
-            if (!settled(val)) continue;
-
-            done ??= [];
-            done.Add(key);
-        }
-
-        if (done is null) return false;
-
-        foreach (var key in done) map.Remove(key);
-        return true;
     }
 
     #endregion

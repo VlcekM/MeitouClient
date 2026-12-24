@@ -517,73 +517,8 @@ internal sealed class MeitouBuildWindow
             }
         }
 
-        // Interactive text field area with full caret placement, mouse drag selection, double-click word select, and keyboard shortcuts.
         var fieldR = new UiRect(r.X + 26f * s, r.Y, r.Width - 30f * s - (hasText ? clearSize + 6f * s : 0f), r.Height);
-        float px = 12.5f * s;
-        float lh = canvas.Renderer.LineHeight(px);
-        float textX = fieldR.X + 2f * s;
-        float textY = r.Y + (r.Height - lh) * 0.5f;
-
-        var (hov, _, _, dbl, _) = canvas.Input.Interact(IdSearchBox, fieldR, null, focusable: true, silent: true);
-        if (editing)
-        {
-            canvas.Input.SetEditRect(fieldR);
-            if (dbl)
-            {
-                canvas.Input.SelectEditWord(canvas.Renderer.HitCharIndex(query, px, canvas.Input.Pointer.X - textX));
-            }
-            else if (canvas.Input.LeftJustPressed && fieldR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
-            {
-                int idx = canvas.Renderer.HitCharIndex(query, px, canvas.Input.Pointer.X - textX);
-                canvas.Input.PlaceEditCaret(idx, canvas.Input.ShiftHeld, startDrag: true);
-            }
-            else if (canvas.Input.EditDragging && canvas.Input.LeftDown)
-            {
-                int idx = canvas.Renderer.HitCharIndex(query, px, canvas.Input.Pointer.X - textX);
-                canvas.Input.PlaceEditCaret(idx, extend: true);
-            }
-        }
-        else if (canvas.Input.LeftJustPressed && !canvas.Input.BlockedByWindow && fieldR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
-        {
-            string initial = player.Build.Search.Filter.Query;
-            canvas.Input.BeginEdit(IdSearchBox, initial, fieldR);
-            int idx = canvas.Renderer.HitCharIndex(initial, px, canvas.Input.Pointer.X - textX);
-            if (dbl) canvas.Input.SelectEditWord(idx);
-            else canvas.Input.PlaceEditCaret(idx, extend: false, startDrag: true);
-            editing = true;
-            query = canvas.Input.EditBuffer;
-        }
-
-        if (hov && !editing) canvas.Renderer.Rect(fieldR, t.Main with { W = 0.05f }, 4f * s);
-
-        canvas.Renderer.PushClip(fieldR);
-        if (editing)
-        {
-            if (canvas.Input.EditSelectionLength > 0)
-            {
-                float s0 = canvas.Renderer.MeasureText(query[..canvas.Input.EditSelectionStart], px);
-                float s1 = canvas.Renderer.MeasureText(query[..(canvas.Input.EditSelectionStart + canvas.Input.EditSelectionLength)], px);
-                canvas.Renderer.Rect(new UiRect(textX + s0, textY, MathF.Max(1f, s1 - s0), lh), t.Brass with { W = 0.58f }, 2f * s);
-            }
-
-            canvas.Renderer.DrawText(query, textX, textY, px, t.PaperLight);
-            if (((int)(canvas.Motion.Time * 2f) & 1) == 0)
-            {
-                float caretX = textX + canvas.Renderer.MeasureText(query[..canvas.Input.EditCaret], px);
-                canvas.Renderer.Rect(new UiRect(caretX, textY, 1.5f * s, lh), t.PaperLight);
-            }
-        }
-        else if (hasText)
-        {
-            string fitted = canvas.Renderer.FitText(query, fieldR.Width - 4f * s, px);
-            canvas.Renderer.DrawText(fitted, textX, textY, px, t.PaperLight);
-        }
-        else
-        {
-            string hint = canvas.Renderer.FitText(Loc.Tr("Search buildings"), fieldR.Width - 4f * s, px);
-            canvas.Renderer.DrawText(hint, textX, textY, px, t.GreyedBright);
-        }
-        canvas.Renderer.PopClip();
+        MeitouPanelHelpers.DrawSearchText(canvas, IdSearchBox, fieldR, player.Build.Search.Filter.Query, Loc.Tr("Search buildings"), s, hoverRadius: 4f);
     }
 
     /// <summary>
