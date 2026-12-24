@@ -1839,12 +1839,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// One tick of a body's errand: a lift (<see cref="StepLift"/>), else the carried body's walk (to a bed, a cage, a disposal, or out); over once
-    /// the body is gone or caged, or the member no longer carries it (fought off, pushed away).
+    /// the body is gone or caged (a corpse lift takes its body out of a cage, <see cref="StartLift"/>), or the member no longer carries it (fought
+    /// off, pushed away).
     /// </summary>
     bool StepBody(World world, TownDuty d, int g, CharacterCold gc)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(d.Body, out int b) || table.Cold(b) is not { Medical: not null } body || body.IsImprisoned)
+        if (!table.TryResolveNext(d.Body, out int b) || table.Cold(b) is not { Medical: not null } body
+            || body.IsImprisoned && d.Kind != TownDutyKind.CorpseLift)
         {
             carry.LetGo(world, g);
             return End(world, d);
