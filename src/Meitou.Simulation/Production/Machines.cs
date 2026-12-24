@@ -1156,12 +1156,12 @@ public sealed class MachineRegistry
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed
     /// (<see cref="MachineViewCache"/>), and the list and <see cref="Version"/> only when a view or the set of machines changed. Only the machines
     /// of <paramref name="shown"/> (sites) get their storage's items, stolen marked for their owner by <paramref name="holders"/> (null: no marks).
-    /// A server looks at an idle machine only at one publish in <see cref="ServerViewTurns"/>.
+    /// A server looks at an idle machine only at one publish in <see cref="ServerViewTurns"/>, and at all of them when a tick is published again (<see cref="World.RepeatedPublish"/>).
     /// </summary>
     internal IReadOnlyList<MachineSnapshot> Published(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
         MachineSnapshot[]? fresh = null;
-        _viewTurns = world.Settings.Server is null ? 1 : ServerViewTurns;
+        _viewTurns = world.Settings.Server is null || world.RepeatedPublish ? 1 : ServerViewTurns;
         _viewTurn = (_viewTurn + 1) % _viewTurns;
         MakeViews(world, items, shown, holders);
 

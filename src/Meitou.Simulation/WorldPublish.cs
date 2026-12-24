@@ -223,6 +223,12 @@ public sealed partial class World
     internal CharacterSnapshot?[] ShownSlots => _shownBuffer?.Slots ?? [];
 
     /// <summary>
+    /// Whether the last publish was of a tick already published: a paused game's, after a command. What a server keeps between publishes is made
+    /// again then, as no later tick brings it up to date.
+    /// </summary>
+    internal bool RepeatedPublish { get; private set; }
+
+    /// <summary>
     /// Ensures <see cref="Snapshot"/> reflects the current <see cref="Tick"/> when publishing was deferred on a dedicated server.
     /// </summary>
     internal void EnsurePublished(TickProfile? prof = null)
@@ -241,6 +247,7 @@ public sealed partial class World
     /// snapshot's (<see cref="MotionOf"/>).</param>
     internal void Publish(TickProfile? prof = null, bool farShared = false, bool views = true)
     {
+        RepeatedPublish = _lastPublishedTick == Tick;
         var table = Characters;
         var state = table.Previous;
         var viewer = Player;
@@ -2322,7 +2329,7 @@ public sealed partial class World
         GameConstants? constants, bool inBuilding, bool inside, Data.GameDatabase? db = null)
     {
         if (Settings.Server is null) return MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
-        if (cold.KeptHud is { } kept && Tick - kept.Tick < ServerHudTicks)
+        if (!RepeatedPublish && cold.KeptHud is { } kept && Tick - kept.Tick < ServerHudTicks)
             return kept.View with { Blood = med.Blood, Bleeding = med.Bleeding, Fed = med.Fed };
 
         var view = MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);

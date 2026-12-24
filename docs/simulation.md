@@ -162,6 +162,7 @@ Each squad's board, new minds and held seats are looked at every fourth tick (`A
 A worker standing at its machine is taken to be there for 16 ticks (`ServerAtSiteTicks`). The walk over every building for the plots held in others' outposts
 takes 15 publishes (`PlotOutposts`). Sleepers are put back on their bed every fourth tick (`ServerBedTurns`), and who has to leave a shut building is
 looked at over the 30 ticks of a round (`LeaveSweep`). A selected character's stat lines and tooltips are made again every 10 ticks, its blood and food each publish (`World.HudOf`).
+A tick published again, after a command in a paused game, remakes both (`World.RepeatedPublish`).
 
 **Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
 First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
