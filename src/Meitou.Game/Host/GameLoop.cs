@@ -643,7 +643,7 @@ sealed class GameLoop(GameHost host)
             var (atlas, sampled) = portraits.PortraitAtlas;
             host.Player.SetUiTexture(PortraitBar.PortraitTexture, atlas, sampled);
         }
-        host.DebugMenu.DebugToolsOn = true;
+        host.DebugMenu.DrawsCharacterOverlays = true;
         host.DebugMenu.Profiler = _overlay is null ? null : new FrameProfiler(_display.Context, () => _display.Context.GpuFrameMs);
     }
 
@@ -945,12 +945,7 @@ sealed class GameLoop(GameHost host)
             || actions.Held(InputAction.MoveRight) || actions.Pressed(InputAction.ToggleFreeCamera)) host.Player.Follow = null;
         if (actions.Pressed(InputAction.ToggleSettings) && _panel is not null) _panel.Toggle();
         if (actions.Pressed(InputAction.Screenshot)) host.ScreenshotRequested = true;
-        // the foliage triangles are read from its GPU cull while shown
-        if (actions.Pressed(InputAction.ToggleStats))
-        {
-            host.DebugMenu.StatsVisible = !host.DebugMenu.StatsVisible;
-            FoliageGpuCull.CountTriangles = host.DebugMenu.StatsVisible;
-        }
+        if (actions.Pressed(InputAction.ToggleStats)) host.DebugMenu.ToggleStats();
         if (actions.Pressed(InputAction.ToggleFps)) host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
         host.Input.TakeGameActions(actions);
         if (actions.Pressed(InputAction.CycleProfiler) && host.DebugMenu.Profiler is not null)
