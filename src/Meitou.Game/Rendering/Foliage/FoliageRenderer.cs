@@ -872,8 +872,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _updates++;
         var watch = Stopwatch.StartNew();
 
-        // Uploads get 2 ms a frame (texture decodes are never waited for) except while settling for a screenshot.
-        double budget = settling ? 1e9 : Covered ? CoveredBudgetMs : 2.0;
+        // Live frames cap total FoliageRenderer.Update work (uploads, grass completions, trim, impostors) so p99 stays <= 2.0 ms.
+        bool live = !settling && !Covered;
+        double budget = settling ? 1e9 : Covered ? CoveredBudgetMs : LiveUpdateBudgetMs;
         int layouts = Covered ? Math.Max(_workers, 4 * BackgroundWork.Threads) : _workers;
 
         // Two tiers (docs/render-foliage.md): within the near reach (the MEDIUM layers and the grass) a zone is laid out whole; beyond it, out
@@ -902,20 +903,35 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         StartLayouts(layouts, eye);
         NearestMissingMesh = float.PositiveInfinity;
 
-        UpdateGrassPages(eye, settling, keptPoints);
+        UpdateGrassPages(eye, settling, keptPoints, watch, live);
         PumpMeshes();
         PumpLods();
         Prune();
-        TrimResident(eye, force: settling);
-        _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
-        RunUploadSteps(watch, budget);
+        if (!live || watch.Elapsed.TotalMilliseconds < 1.0) TrimResident(eye, force: settling);
+        if (!live || watch.Elapsed.TotalMilliseconds < 1.3) _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
+        RunUploadSteps(watch, budget, live);
         FlushMessages();
-        UpdateImpostors(eye, settling);
+        if (!live || watch.Elapsed.TotalMilliseconds < 1.55) UpdateImpostors(eye, settling);
         PollTimers(wait: false);
         if (!settling && watch.Elapsed.TotalMilliseconds > 8)
             SpikeLog.Note("slow foliage update", ms: watch.Elapsed.TotalMilliseconds);
         LastUpdateMs = watch.Elapsed.TotalMilliseconds;
     }
+
+    /// <summary>
+    /// Maximum total <see cref="Update(Vector3, bool)"/> duration (ms) during live gameplay before upload/impostor steps defer to the next frame.
+    /// </summary>
+    const double LiveUpdateBudgetMs = 1.6;
+
+    /// <summary>
+    /// Elapsed budget (ms) and completion cap for queueing finished grass pages during live gameplay.
+    /// </summary>
+    const double LiveGrassPageBudgetMs = 0.85;
+
+    /// <summary>
+    /// See <see cref="LiveGrassPageBudgetMs"/>.
+    /// </summary>
+    const int MaxGrassCompletionsPerFrame = 3;
 
     /// <summary>
     /// Maximum finished foliage zone layouts accepted per frame during live gameplay (<see cref="AcceptLayouts"/>).
@@ -1412,35 +1428,37 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <see cref="UpdateGrass"/> with its pages' writes in one command buffer (<see cref="IGpuUploads.Scope"/>): a batch each for the pages
     /// freed and written on a zone change used up Metal's 64 and held the render thread for 16 to 41 ms.
     /// </summary>
-    void UpdateGrassPages(Vector3 eye, bool settling, IReadOnlyList<Vector3> keptPoints)
+    void UpdateGrassPages(Vector3 eye, bool settling, IReadOnlyList<Vector3> keptPoints, Stopwatch watch, bool live)
     {
         using var scope = Gpu.Uploads.Scope();
-        UpdateGrass(eye, _guard?.Pressure == true ? [] : keptPoints, settling);
+        UpdateGrass(eye, _guard?.Pressure == true ? [] : keptPoints, settling, watch, live);
     }
 
     /// <summary>
     /// <see cref="RunUploads"/> with the steps' writes in one command buffer, as <see cref="UpdateGrassPages"/>.
     /// </summary>
-    void RunUploadSteps(Stopwatch watch, double budget)
+    void RunUploadSteps(Stopwatch watch, double budget, bool live)
     {
         using var scope = Gpu.Uploads.Scope();
-        RunUploads(watch, budget);
+        RunUploads(watch, budget, live);
     }
 
     /// <summary>
-    /// The queued upload steps within the frame's budget. The budget counts from here: the work before can take it all on a slower machine, and the
-    /// uploads would then never run.
+    /// The queued upload steps within the frame's budget. During live gameplay the budget counts from the start of <see cref="Update(Vector3, bool)"/>
+    /// so uploads never stack on top of grass-page queueing, trim, or impostor work.
     /// </summary>
-    void RunUploads(Stopwatch watch, double budget)
+    void RunUploads(Stopwatch watch, double budget, bool live)
     {
         int ranSteps = 0;
         double uploadStart = watch.Elapsed.TotalMilliseconds;
-        while (_uploads.Count > 0 && (ranSteps == 0 || watch.Elapsed.TotalMilliseconds - uploadStart < budget))
+        bool hasImpostorWork = ImpostorPending > 0 || _impostorRefining.Count > 0;
+        double uploadBudget = live && hasImpostorWork ? Math.Min(budget, 1.25) : budget;
+        while (_uploads.Count > 0)
         {
-            // The first step always runs; a later one waits for the next frame when steps of its kind have cost more than what is left plus
-            // StepCosts.Slack.
-            if (ranSteps > 0 && !_stepCosts.Fits(_uploads.Peek().Method, watch.Elapsed.TotalMilliseconds - uploadStart, budget))
-                break;
+            double elapsed = live ? watch.Elapsed.TotalMilliseconds : watch.Elapsed.TotalMilliseconds - uploadStart;
+            bool allowFirst = ranSteps == 0 && (!live || elapsed < 1.35);
+            if (!allowFirst && elapsed >= uploadBudget) break;
+            if (ranSteps > 0 && !_stepCosts.Fits(_uploads.Peek().Method, elapsed, uploadBudget)) break;
 
             var step = _uploads.Dequeue();
             var one = Stopwatch.StartNew();
@@ -1868,6 +1886,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         public bool Completed;
 
         /// <summary>
+        /// Completed page jobs queued into the store during this walk.
+        /// </summary>
+        public int CompletedQueued;
+
+        /// <summary>
         /// The kept page to free for a waiting eye page, its zone and key.
         /// </summary>
         public FoliageGrassPage? Victim;
@@ -1893,7 +1916,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// and they give way to the eye's: while an eye page waits for room in the full store, the kept page farthest from its point is freed (one a
     /// frame). A full store holds the pages nearest the eye (<see cref="MakeRoomForNearest"/>).
     /// </summary>
-    void UpdateGrass(Vector3 eye, IReadOnlyList<Vector3> kept, bool settling)
+    void UpdateGrass(Vector3 eye, IReadOnlyList<Vector3> kept, bool settling, Stopwatch watch, bool live)
     {
         _grass.Grow(GrassRangeSetting, _areas, _guard, _zones);
 
@@ -1911,7 +1934,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         var walk = new GrassWalkTally { VictimDistance = float.NegativeInfinity };
         foreach (var state in _zones.Values) walk.InFlight += state.GrassRunning;
-        foreach (var state in _zones.Values) WalkZonePages(state, eye, kept, ref walk);
+        foreach (var state in _zones.Values) WalkZonePages(state, eye, kept, ref walk, watch, live);
 
         _grassEyeWaited = walk.EyeWaiting;
         _grassSettled = !walk.Unsettled && !walk.EyeWaiting && _grassWanted.Count == 0 && walk.InFlight == 0;
@@ -1936,7 +1959,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// One zone's pages in the walk: wanted, freed, finished or queued again (a zone without grass, or with no page and none in reach, is skipped).
     /// </summary>
-    void WalkZonePages(FoliageZoneState state, Vector3 eye, IReadOnlyList<Vector3> kept, ref GrassWalkTally walk)
+    void WalkZonePages(FoliageZoneState state, Vector3 eye, IReadOnlyList<Vector3> kept, ref GrassWalkTally walk, Stopwatch watch, bool live)
     {
         if (!state.Ready || state.Ground is null || state.Patches.Count == 0) return;
 
@@ -1948,14 +1971,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         for (int pz = 0; pz < PagesPerZone; pz++)
             for (int px = 0; px < PagesPerZone; px++)
-                WalkPage(state, pz * PagesPerZone + px, (range, near, keptZone), eye, kept, ref walk);
+                WalkPage(state, pz * PagesPerZone + px, (range, near, keptZone), eye, kept, ref walk, watch, live);
     }
 
     /// <summary>
     /// One page of the walk at <paramref name="key"/> (<paramref name="zone"/>: the zone's grass range, its near part and the nearest kept point).
     /// </summary>
     void WalkPage(FoliageZoneState state, int key, (float Range, float Near, float Kept) zone, Vector3 eye, IReadOnlyList<Vector3> kept,
-        ref GrassWalkTally walk)
+        ref GrassWalkTally walk, Stopwatch watch, bool live)
     {
         var (range, near, keptZone) = zone;
         int px = key % PagesPerZone, pz = key / PagesPerZone;
@@ -2002,9 +2025,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         else if (page.Job is { IsCompleted: false } && d < near) _grassNear++;
         else if (page.Job is { IsCompleted: true } job)
         {
+            if (live && walk.CompletedQueued >= MaxGrassCompletionsPerFrame && watch.Elapsed.TotalMilliseconds >= LiveGrassPageBudgetMs)
+            {
+                walk.Unsettled = true;
+                return;
+            }
             state.GrassRunning--;
             walk.InFlight--;   // its slot is free for this frame's picks
             walk.Completed = true;
+            walk.CompletedQueued++;
             page.Job = null;
             var result = job.Result;
 
@@ -5195,10 +5224,62 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly FoliageRayScene _rays;
 
     /// <summary>
-    /// Per grass type of the zone being scanned by <see cref="RayGrass"/>: this frame's bindless sprite, binary-coverage sprite and range, resolved
-    /// once per zone instead of per page.
+    /// Resolved grass-type parameters per patch slot in a snapshotted zone for <see cref="RunRayGrass"/>.
     /// </summary>
-    readonly List<(uint Sprite, uint Coverage, float Range)> _rayGrassTypes = [];
+    internal readonly record struct RayGrassTypeInfo(uint Sprite, uint Coverage, float Range, Vector4 Size, float Sway, bool Cross,
+        float QuadMaxHeight);
+
+    /// <summary>
+    /// Reusable render-thread snapshot of ready grass pages and resolved zone patch types for lock-free background gathering in
+    /// <see cref="RunRayGrass"/>.
+    /// </summary>
+    internal sealed class RayGrassSnapshot
+    {
+        /// <summary>
+        /// Snapshotted zones in range: world corner and slices into <see cref="Types"/> and <see cref="Pages"/>.
+        /// </summary>
+        public readonly List<(float X0, float Z0, int TypeStart, int TypeCount, int PageStart, int PageCount)> Zones = [];
+
+        /// <summary>
+        /// Resolved patch-type descriptors across snapshotted zones.
+        /// </summary>
+        public readonly List<RayGrassTypeInfo> Types = [];
+
+        /// <summary>
+        /// Ready grass pages across snapshotted zones.
+        /// </summary>
+        public readonly List<(int Key, FoliageGrassBuffer[] Buffers, float MinY, float MaxY, long Born)> Pages = [];
+
+        /// <summary>
+        /// Snapshotted eye, range, density, and fade parameters.
+        /// </summary>
+        public Vector3 Eye;
+
+        /// <summary>
+        /// See <see cref="Eye"/>.
+        /// </summary>
+        public float Range, RangePad, Density, AppearFade;
+
+        /// <summary>
+        /// See <see cref="Eye"/>.
+        /// </summary>
+        public long Now;
+
+        /// <summary>
+        /// Clears all lists while retaining their backing capacity.
+        /// </summary>
+        public void Clear()
+        {
+            Zones.Clear();
+            Types.Clear();
+            Pages.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Scratch snapshot for synchronous <see cref="RayGrass"/> calls.
+    /// </summary>
+    readonly RayGrassSnapshot _rayGrassSnapshot = new();
 
     /// <summary>
     /// Sorts <see cref="RayGrass"/>'s patches by distance.
@@ -5361,67 +5442,115 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     }
 
     /// <summary>
-    /// The drawn grass patches of the pages within <paramref name="range"/> plus <paramref name="rangePad"/> of <paramref name="eye"/> across the
-    /// ground, nearest first. Render thread.
+    /// Snapshots ready grass pages and resolved patch-type metadata within <paramref name="range"/> plus <paramref name="rangePad"/> of
+    /// <paramref name="eye"/> into <paramref name="snapshot"/> on the render thread so <see cref="RunRayGrass"/> can filter and sort on a worker.
     /// </summary>
-    internal void RayGrass(Vector3 eye, float range, List<RayGrassPatch> into, float rangePad = 0f)
+    internal void PrepareRayGrass(Vector3 eye, float range, float rangePad, RayGrassSnapshot snapshot)
     {
-        into.Clear();
+        snapshot.Clear();
+        snapshot.Eye = eye;
+        snapshot.Range = range;
+        snapshot.RangePad = rangePad;
+        snapshot.Density = Math.Min(GrassDensitySetting, MaxGrassDensity) / MaxGrassDensity;
+        snapshot.AppearFade = AppearFade;
+        snapshot.Now = Environment.TickCount64;
+
         float reach = range + rangePad;
         foreach (var state in _zones.Values)
         {
             if (state.Pages.Count == 0 || state.Patches.Count == 0) continue;
             if (BoxDistance(state.X0, state.Z0, WorldLayout.ZoneSize, eye) >= reach) continue;
 
-            ResolveRayGrassTypes(state);
+            int typeStart = snapshot.Types.Count;
+            for (int i = 0; i < state.Patches.Count; i++)
+            {
+                var patch = state.Patches[i];
+                var sprite = GrassSprite(patch.Grass.Sprite);
+                uint spriteIndex = sprite is { Key: not 0 } ? _rays.Texture(sprite) : 0;
+                uint coverage = spriteIndex != 0 ? GrassCoverage(patch.Grass.Sprite) : 0;
+                var g = patch.Grass;
+                var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
+                float sway = patch.Layer.Wind ? g.SwayLength : 0f;
+                snapshot.Types.Add(new RayGrassTypeInfo(spriteIndex, coverage, GrassRange(patch), size, sway, g.CrossQuads, g.QuadMaxHeight));
+            }
+            int typeCount = snapshot.Types.Count - typeStart;
+
+            int pageStart = snapshot.Pages.Count;
             foreach (var (key, page) in state.Pages)
             {
-                float x0 = state.X0 + key % PagesPerZone * PageSize, z0 = state.Z0 + key / PagesPerZone * PageSize;
-                float d = BoxDistance(x0, z0, PageSize, eye);
-                if (page.Buffers is not null && d < reach) AddRayGrassPage(state, page, new Vector3(x0, page.MinY, z0), d, rangePad, into);
+                if (page.Buffers is not null) snapshot.Pages.Add((key, page.Buffers, page.MinY, page.MaxY, page.Born));
+            }
+            int pageCount = snapshot.Pages.Count - pageStart;
+            if (pageCount > 0) snapshot.Zones.Add((state.X0, state.Z0, typeStart, typeCount, pageStart, pageCount));
+            else snapshot.Types.RemoveRange(typeStart, typeCount);
+        }
+    }
+
+    /// <summary>
+    /// Filters and sorts <paramref name="snapshot"/>'s grass patches nearest first into <paramref name="into"/> using
+    /// <paramref name="sortScratch"/> (safe to run on a background worker).
+    /// </summary>
+    internal static void RunRayGrass(RayGrassSnapshot snapshot, List<RayGrassPatch> into, Gi.KeySort<float, RayGrassPatch> sortScratch)
+    {
+        into.Clear();
+        float reach = snapshot.Range + snapshot.RangePad;
+        var zones = CollectionsMarshal.AsSpan(snapshot.Zones);
+        var types = CollectionsMarshal.AsSpan(snapshot.Types);
+        var pages = CollectionsMarshal.AsSpan(snapshot.Pages);
+        for (int zi = 0; zi < zones.Length; zi++)
+        {
+            ref readonly var z = ref zones[zi];
+            for (int pi = 0; pi < z.PageCount; pi++)
+            {
+                ref readonly var page = ref pages[z.PageStart + pi];
+                float x0 = z.X0 + page.Key % PagesPerZone * PageSize, z0 = z.Z0 + page.Key / PagesPerZone * PageSize;
+                float d = BoxDistance(x0, z0, PageSize, snapshot.Eye);
+                if (d >= reach) continue;
+
+                var corner = new Vector3(x0, page.MinY, z0);
+                float ySpan = page.MaxY - page.MinY;
+                var buffers = page.Buffers;
+                int count = Math.Min(buffers.Length, z.TypeCount);
+                for (int i = 0; i < count; i++)
+                {
+                    ref readonly var t = ref types[z.TypeStart + i];
+                    if (t.Sprite == 0 || d >= t.Range + snapshot.RangePad) continue;
+
+                    var b = buffers[i];
+                    int shown = b.Count == 0 ? 0 : FoliageGrassField.PrefixCount(b.Prefixes, snapshot.Density);
+                    if (shown == 0) continue;
+
+                    float sunk = AppearSunkAt(page.Born, snapshot.Now, snapshot.AppearFade, t.QuadMaxHeight);
+                    into.Add(new RayGrassPatch(b, b.FirstBlade, shown, corner, ySpan, t.Size, t.Cross, t.Sprite, d, t.Sway, sunk,
+                        t.Coverage, page.Born));
+                }
             }
         }
 
-        _rayGrassSort.Sort(into, static patch => patch.Distance);
+        sortScratch.Sort(into, static patch => patch.Distance);
     }
 
     /// <summary>
-    /// Resolves the bindless sprite, coverage sprite and range of each grass type in <paramref name="state"/> once for the zone's pages.
+    /// Computes how far below ground a rising page's blades sit at <paramref name="now"/>.
     /// </summary>
-    void ResolveRayGrassTypes(FoliageZoneState state)
+    static float AppearSunkAt(long born, long now, float fade, float maxHeight)
     {
-        _rayGrassTypes.Clear();
-        for (int i = 0; i < state.Patches.Count; i++)
-        {
-            var patch = state.Patches[i];
-            var sprite = GrassSprite(patch.Grass.Sprite);
-            uint spriteIndex = sprite is { Key: not 0 } ? _rays.Texture(sprite) : 0;
-            uint coverage = spriteIndex != 0 ? GrassCoverage(patch.Grass.Sprite) : 0;
-            _rayGrassTypes.Add((spriteIndex, coverage, GrassRange(patch)));
-        }
+        if (fade <= 0f) return 0f;
+        float x = (now - born) / (fade * 1000f);
+        if (x >= 1f) return 0f;
+        x = Math.Max(x, 0f);
+        float gain = x * x * (3f - 2f * x);
+        return (1f - gain) * maxHeight;
     }
 
     /// <summary>
-    /// One page's drawn patches for <see cref="RayGrass"/>: those with blades shown, within their grass range plus <paramref name="rangePad"/>
-    /// and with a sprite.
+    /// The drawn grass patches of the pages within <paramref name="range"/> plus <paramref name="rangePad"/> of <paramref name="eye"/> across the
+    /// ground, nearest first. Render thread.
     /// </summary>
-    void AddRayGrassPage(FoliageZoneState state, FoliageGrassPage page, Vector3 corner, float distance, float rangePad, List<RayGrassPatch> into)
+    internal void RayGrass(Vector3 eye, float range, List<RayGrassPatch> into, float rangePad = 0f)
     {
-        for (int i = 0; i < page.Buffers!.Length && i < state.Patches.Count; i++)
-        {
-            var (spriteIndex, coverage, patchRange) = _rayGrassTypes[i];
-            if (spriteIndex == 0 || distance >= patchRange + rangePad) continue;
-
-            var patch = state.Patches[i];
-            var b = Patch(page.Buffers[i], patch);
-            if (b.Shown == 0) continue;
-
-            var g = patch.Grass;
-            var size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight);
-            float sway = patch.Layer.Wind ? g.SwayLength : 0f;
-            into.Add(new RayGrassPatch(b, b.FirstBlade, b.Shown, corner, page.MaxY - page.MinY, size, g.CrossQuads, spriteIndex, distance,
-                sway, GrassSunk(page, g.QuadMaxHeight), coverage, page.Born));
-        }
+        PrepareRayGrass(eye, range, rangePad, _rayGrassSnapshot);
+        RunRayGrass(_rayGrassSnapshot, into, _rayGrassSort);
     }
 
     #endregion

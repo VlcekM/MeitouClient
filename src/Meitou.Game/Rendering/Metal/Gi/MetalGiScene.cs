@@ -42,6 +42,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     const int MaxBuildsPerFrame = 32, KeepFrames = 600;
 
     /// <summary>
+    /// Shared per-frame GPU BLAS build cost budget (weighted triangle-equivalents across terrain, objects, foliage, grass, and characters).
+    /// </summary>
+    const int FrameBlasCostBudget = 130_000;
+
+    /// <summary>
     /// The foliage the probes see: at least this radius, within this range.
     /// </summary>
     const float FoliageMinSize = 150, FoliageRange = 4000;
@@ -159,6 +164,16 @@ internal sealed unsafe class MetalGiScene : IDisposable
     long _frame;
 
     /// <summary>
+    /// Remaining weighted BLAS build cost for the current frame, prior frame's character BLAS cost, and whether any BLAS built this frame.
+    /// </summary>
+    int _blasCostRemaining, _lastCharacterBlasCost;
+
+    /// <summary>
+    /// See <see cref="_blasCostRemaining"/>.
+    /// </summary>
+    bool _blasBuiltAny;
+
+    /// <summary>
     /// Whether <see cref="Origin"/> was placed.
     /// </summary>
     bool _originSet;
@@ -228,6 +243,9 @@ internal sealed unsafe class MetalGiScene : IDisposable
         Characters.CharacterRenderer? characters, Vector3? focus = null)
     {
         _frame++;
+        _blasBuiltAny = false;
+        _blasCostRemaining = _frame <= 2 ? int.MaxValue / 4
+            : Math.Max(TerrainTiles.TileBuildCost, FrameBlasCostBudget - _lastCharacterBlasCost);
         FoliageLodParams = (foliage?.RayLodParams ?? default) with { Z = Terrain.RockSmoothing.RayDeviation };
         _builds.Begin();
         MoveOrigin(eye);
@@ -276,7 +294,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
         foreach (var grid in _terrain)
         {
             grid.Update(_builds, eye, heights);
-            if (grid.Built) _movedFrame = _frame;
+            if (grid.Built)
+            {
+                _movedFrame = _frame;
+                _blasBuiltAny = true;
+                _blasCostRemaining = Math.Max(0, _blasCostRemaining - TerrainTiles.TileBuildCost);
+            }
             if (grid.Bottom is not { } bottom) continue;
 
             var mask = grid.Mask;
@@ -388,16 +411,19 @@ internal sealed unsafe class MetalGiScene : IDisposable
         var records = new List<GeometryRecord>();
         var parts = new List<int>();
         var resident = new List<nint>();
+        int triangles = 0;
 
         for (int p = 0; p < source.Parts.Count; p++)
         {
             var part = source.Parts[p];
             if (part.Count.Length <= level || part.Count[level] < 3) continue;
 
+            int partTris = part.Count[level] / 3;
+            triangles += partTris;
             var vertices = _ctx.BufferAt(part.Vertices.Handle);
             var indices = _ctx.BufferAt(part.Indices.Handle);
             ulong offset = (ulong)part.Offset[level] * 4;
-            geometries.Add(Geometry(vertices, (ulong)part.Stride, indices, offset, part.Count[level] / 3, opaque: true));
+            geometries.Add(Geometry(vertices, (ulong)part.Stride, indices, offset, partTris, opaque: true));
             records.Add(new GeometryRecord
             {
                 Vertices = vertices.GpuAddress, Indices = indices.GpuAddress + offset, Stride = (uint)part.Stride, Kind = GeometryRecord.Object,
@@ -407,8 +433,20 @@ internal sealed unsafe class MetalGiScene : IDisposable
             resident.Add(indices.NativePtr);
         }
 
+        int cost = triangles + geometries.Count * 1_500;
+        if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining)
+        {
+            foreach (var g in geometries) g.Dispose();
+            return null;
+        }
         var sources = source.Parts.Select(p => (object)p.Vertices).Prepend(source).ToArray();
-        return Keep(gpu, "metal gi object", geometries, records, parts, resident, sources);
+        var built = Keep(gpu, "metal gi object", geometries, records, parts, resident, sources);
+        if (built is not null)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - cost);
+        }
+        return built;
     }
 
     /// <summary>
@@ -693,16 +731,19 @@ internal sealed unsafe class MetalGiScene : IDisposable
         var records = new List<GeometryRecord>();
         var parts = new List<int>();
         var resident = new List<nint>();
+        int triangles = 0;
 
         for (int p = 0; p < mesh.Parts.Length; p++)
         {
             var part = mesh.Parts[p];
             if (part.IndexCount < 3) continue;
 
+            int partTris = part.IndexCount / 3;
+            triangles += partTris;
             var vertices = _ctx.BufferAt(part.Vertices.Handle);
             var indices = _ctx.BufferAt(part.Indices.Handle);
             ulong first = (ulong)part.FirstIndex * 4;
-            geometries.Add(Geometry(vertices, GpuVertex.ObjectSize, indices, first, part.IndexCount / 3, part.AlphaThreshold <= 0));
+            geometries.Add(Geometry(vertices, GpuVertex.ObjectSize, indices, first, partTris, part.AlphaThreshold <= 0));
             records.Add(new GeometryRecord
             {
                 Vertices = vertices.GpuAddress, Indices = indices.GpuAddress + first, Stride = GpuVertex.ObjectSize, AlphaThreshold = part.AlphaThreshold,
@@ -713,7 +754,19 @@ internal sealed unsafe class MetalGiScene : IDisposable
             resident.Add(indices.NativePtr);
         }
 
-        return Keep(mesh.Key, "metal gi foliage", geometries, records, parts, resident, [mesh.Key]);
+        int cost = triangles + geometries.Count * 1_500;
+        if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining)
+        {
+            foreach (var g in geometries) g.Dispose();
+            return null;
+        }
+        var built = Keep(mesh.Key, "metal gi foliage", geometries, records, parts, resident, [mesh.Key]);
+        if (built is not null)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - cost);
+        }
+        return built;
     }
 
     #endregion
@@ -775,7 +828,16 @@ internal sealed unsafe class MetalGiScene : IDisposable
         }
 
         _grass ??= new MetalTracedGrass(_ctx);
-        _grass.Update(_builds, foliage, eye, InteriorCuts, GrassReach);
+        int grassCostBudget = _frame <= 2 ? TracedGrass.MaxBuildTriangles : _blasCostRemaining;
+        int grassCountBudget = _frame <= 2 ? TracedGrass.MaxBuilds
+            : Math.Clamp(_blasCostRemaining / 6000 + (!_blasBuiltAny ? 1 : 0), 0, TracedGrass.MaxBuilds);
+        int spent = _grass.Update(_builds, foliage, eye, InteriorCuts, GrassReach, grassCountBudget, grassCostBudget,
+            allowUrgentOne: !_blasBuiltAny);
+        if (spent > 0)
+        {
+            _blasBuiltAny = true;
+            _blasCostRemaining = Math.Max(0, _blasCostRemaining - spent);
+        }
         _grass.Emit((level, world, mask, options) => Add(level, world, mask, options), _records, Origin, MaxInstances, MaxRecords,
             () => _instances.Count, NoCulling | NotOpaque);
     }
@@ -813,11 +875,15 @@ internal sealed unsafe class MetalGiScene : IDisposable
         if (!(Casters || Characters) || characters is null)
         {
             _people?.Release();
+            _lastCharacterBlasCost = 0;
             return;
         }
 
         _people ??= new MetalTracedCharacters(_ctx);
         _people.Update(_builds, characters, eye, Range, CasterAngle);
+        _lastCharacterBlasCost = _people.Shown > 0
+            ? Math.Min(_people.Shown * 1_500 + (_people.Moved ? 8_000 : 0), 45_000)
+            : 0;
         _people.Emit((level, world, mask, options) => Add(level, world, mask, options), _records, Origin, MaxInstances, MaxRecords,
             () => _instances.Count);
     }

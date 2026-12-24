@@ -441,7 +441,7 @@ sealed class FoliageGrassStore
         float z0 = state.Z0 + key / FoliageRenderer.PagesPerZone * FoliageRenderer.PageSize;
         SpanHeights(state, page, blades, floats);
         float pageMinY = page.MinY, pageMaxY = page.MaxY;
-        int slabBlades = FoliageRenderer.SlabBytes / FoliageGrassGpu.BladeBytes;
+        int slabBlades = (FoliageRenderer.SlabBytes / 4) / FoliageGrassGpu.BladeBytes;
         for (int i = 0; i < buffers.Length; i++)
         {
             var b = buffers[i];

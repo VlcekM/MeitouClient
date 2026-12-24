@@ -27,7 +27,32 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// <summary>
     /// This frame's patches near the eye, nearest first.
     /// </summary>
-    readonly List<FoliageRenderer.RayGrassPatch> _patches = [];
+    List<FoliageRenderer.RayGrassPatch> _patches = [];
+
+    /// <summary>
+    /// Worker output buffer swapped into <see cref="_patches"/> on completion of <see cref="_gatherJob"/>.
+    /// </summary>
+    List<FoliageRenderer.RayGrassPatch> _gatherInto = [];
+
+    /// <summary>
+    /// Reusable render-thread grass snapshot for background <see cref="FoliageRenderer.RunRayGrass"/> tasks.
+    /// </summary>
+    readonly FoliageRenderer.RayGrassSnapshot _gatherSnapshot = new();
+
+    /// <summary>
+    /// Reusable distance sorter for background <see cref="FoliageRenderer.RunRayGrass"/> tasks.
+    /// </summary>
+    readonly KeySort<float, FoliageRenderer.RayGrassPatch> _gatherSort = new();
+
+    /// <summary>
+    /// Background patch gather/sort job in flight (null when idle).
+    /// </summary>
+    Task<(int CellX, int CellZ, float Range, int Stamp, long Serial)>? _gatherJob;
+
+    /// <summary>
+    /// Monotonic generation incremented on <see cref="Release"/> to discard any in-flight gather from before reset.
+    /// </summary>
+    long _gatherSerial;
 
     /// <summary>
     /// The patches in this frame's scene, with their sprites and how far they still stand below the ground.
@@ -212,11 +237,14 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
 
     /// <summary>
     /// The patches near the eye shown: built when due and in budget (a built one whose blades or masks changed built again), the near ones' cards
-    /// swayed and their structures refitted; the kernel first, then <paramref name="builds"/>.
+    /// swayed and their structures refitted; the kernel first, then <paramref name="builds"/>. Returns the weighted BLAS build cost spent.
     /// </summary>
-    public void Update(MetalBuilds builds, FoliageRenderer foliage, Vector3 eye, IReadOnlyList<InteriorMaskCut> cuts, float reach)
+    public int Update(MetalBuilds builds, FoliageRenderer foliage, Vector3 eye, IReadOnlyList<InteriorMaskCut> cuts, float reach,
+        int maxBuilds = TracedGrass.MaxBuilds, int maxBuildCost = TracedGrass.MaxBuildTriangles, bool allowUrgentOne = true)
     {
         _frame++;
+        maxBuilds = Math.Clamp(maxBuilds, 0, TracedGrass.MaxBuilds);
+        maxBuildCost = Math.Max(maxBuildCost, 0);
         _range = Math.Max(reach, TracedGrass.MinRange);
         _eye = eye;
         _yielder ??= new(() => _bytes);
@@ -229,18 +257,33 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         _jobs.Clear();
         _tallest = 0;
 
-        ShowPatches(foliage, cuts);
+        int buildCost = ShowPatches(foliage, cuts, maxBuilds, maxBuildCost, allowUrgentOne);
         Moved = _jobs.Count > 0;
         if (Moved) ExpandAndFit(builds, foliage);
         Evict();
+        return buildCost;
     }
 
     /// <summary>
-    /// Refreshes <see cref="_patches"/> on <see cref="TracedGrass.GridSnap"/> cells (padded by <see cref="TracedGrass.GridPad"/>) whenever the
-    /// cell, range, or grass stamp changes (throttled on <c>stamp</c>-only changes inside the same cell).
+    /// Refreshes <see cref="_patches"/> on <see cref="TracedGrass.GridSnap"/> cells (padded by <see cref="TracedGrass.GridPad"/>) via a background
+    /// snapshot/sort task whenever the cell, range, or grass stamp changes (throttled on <c>stamp</c>-only changes inside the same cell).
     /// </summary>
     void GatherPatches(FoliageRenderer foliage, Vector3 eye)
     {
+        if (_gatherJob is { IsCompleted: true })
+        {
+            var done = _gatherJob.Result;
+            _gatherJob = null;
+            if (done.Serial == _gatherSerial)
+            {
+                (_patches, _gatherInto) = (_gatherInto, _patches);
+                (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) =
+                    (done.CellX, done.CellZ, done.Range, done.Stamp, true);
+                _patchStampFrame = _frame;
+            }
+        }
+        if (_gatherJob is not null) return;
+
         int cellX = (int)MathF.Floor(eye.X / TracedGrass.GridSnap), cellZ = (int)MathF.Floor(eye.Z / TracedGrass.GridSnap);
         bool sameCellAndRange = _patchesValid && cellX == _patchCellX && cellZ == _patchCellZ && _range == _patchRange;
         if (sameCellAndRange && _frame - _patchStampFrame < TracedGrass.StampCooldownFrames)
@@ -252,27 +295,44 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         if (sameCellAndRange && stamp == _patchStamp)
             return;
 
-        foliage.RayGrass(snappedEye, _range, _patches, TracedGrass.GridPad);
-        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) = (cellX, cellZ, _range, stamp, true);
+        foliage.PrepareRayGrass(snappedEye, _range, TracedGrass.GridPad, _gatherSnapshot);
+        var snapshot = _gatherSnapshot;
+        var into = _gatherInto;
+        var sort = _gatherSort;
+        float range = _range;
+        long serial = _gatherSerial;
+        _gatherJob = Task.Run(() =>
+        {
+            FoliageRenderer.RunRayGrass(snapshot, into, sort);
+            return (cellX, cellZ, range, stamp, serial);
+        });
+        if (_patchesValid) return;
+
+        var first = _gatherJob.Result;
+        _gatherJob = null;
+        (_patches, _gatherInto) = (_gatherInto, _patches);
+        (_patchCellX, _patchCellZ, _patchRange, _patchStamp, _patchesValid) =
+            (first.CellX, first.CellZ, first.Range, first.Stamp, true);
     }
 
     /// <summary>
     /// Each patch of the frame shown, a job for each built or swayed.
     /// </summary>
-    void ShowPatches(FoliageRenderer foliage, IReadOnlyList<InteriorMaskCut> cuts)
+    int ShowPatches(FoliageRenderer foliage, IReadOnlyList<InteriorMaskCut> cuts, int maxBuilds, int maxBuildCost, bool allowUrgentOne)
     {
-        int builds = 0, triangles = 0, swayTriangles = 0;
+        int builds = 0, buildCost = 0, swayTriangles = 0;
         _untraced = float.MaxValue;
         float phase = foliage.RayGrassPhase;
         foreach (var patch in _patches)
         {
+            if (patch.Key is FoliageGrassBuffer { Dropped: true }) continue;
             if (_shown.Count >= TracedGrass.MaxInstances)
             {
                 _untraced = MathF.Min(_untraced, patch.Distance);
                 break;
             }
 
-            var entry = Current(patch, cuts, phase, ref builds, ref triangles);
+            var entry = Current(patch, cuts, phase, maxBuilds, maxBuildCost, allowUrgentOne, ref builds, ref buildCost);
             if (entry is null)
             {
                 _untraced = MathF.Min(_untraced, patch.Distance);
@@ -283,21 +343,24 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             _tallest = MathF.Max(_tallest, patch.Size.W);
 
             int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
+            int swayLimit = Math.Max(200_000, TracedGrass.MaxSwayTriangles - buildCost * 2);
             bool swayable = TracedGrass.Sways(patch, _eye) && entry.Updatable && entry.Built != _frame
                 && entry.Blades == Math.Min(patch.Blades, TracedGrass.MaxBlades);
-            if (!swayable || swayTriangles + swayCost > TracedGrass.MaxSwayTriangles) continue;
+            if (!swayable || swayTriangles + swayCost > swayLimit) continue;
 
             swayTriangles += swayCost;
             var sway = new Vector4(patch.Sway, phase, FoliageRenderer.RayGrassFrequency, 0);
             _jobs.Add((patch, entry, entry.Blades, cards, sway, false, _pageCuts.Count == 0 ? [] : [.. _pageCuts]));
         }
+        return buildCost;
     }
 
     /// <summary>
     /// The patch's entry: its own when its blades and masks are those it was built over, else a new one queued to be built when the frame's budget
     /// allows (the old one, or none, until then).
     /// </summary>
-    Entry? Current(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, float phase, ref int builds, ref int triangles)
+    Entry? Current(in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts, float phase, int maxBuilds, int maxBuildCost,
+        bool allowUrgentOne, ref int builds, ref int buildCost)
     {
         int blades = Math.Min(patch.Blades, TracedGrass.MaxBlades);
         int hash = TracedGrass.CollectCuts(patch, cuts, _pageCuts);
@@ -311,11 +374,12 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             return entry;
 
         int cards = patch.Cross ? 2 : 1, newTriangles = blades * cards * 2;
-        if (builds >= TracedGrass.MaxBuilds || triangles + newTriangles > TracedGrass.MaxBuildTriangles) return entry;
+        int cost = TracedGrass.BuildCostFor(newTriangles, TracedGrass.Sways(in patch, _eye));
+        if (builds >= maxBuilds || (buildCost + cost > maxBuildCost && !(allowUrgentOne && builds == 0))) return entry;
         if (_bytes >= _budget && !MakeRoom(patch.Distance)) return entry;
 
         builds++;
-        triangles += newTriangles;
+        buildCost += cost;
         if (have) Drop(patch.Key, entry!);
 
         var made = NewEntry(patch, blades, cards, hash);
@@ -500,6 +564,12 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
     /// </summary>
     public void Release()
     {
+        _gatherSerial++;
+        if (_gatherJob is not null)
+        {
+            _gatherJob.Wait();
+            _gatherJob = null;
+        }
         _patchesValid = false;
         _patches.Clear();
         _shown.Clear();

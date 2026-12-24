@@ -26,6 +26,11 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     public const int TileCells = 128;
 
     /// <summary>
+    /// Weighted BLAS build cost per tile (triangles plus compaction/barrier overhead) for the scene's shared per-frame budget.
+    /// </summary>
+    public const int TileBuildCost = TileCells * TileCells * 2 + 4_000;
+
+    /// <summary>
     /// A finished sampling waits for the scene's commit at most this many updates (a camera that stopped).
     /// </summary>
     const int MaxWait = 8;
