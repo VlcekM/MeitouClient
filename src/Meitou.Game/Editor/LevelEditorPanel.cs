@@ -79,6 +79,10 @@ public sealed class LevelEditorServices
     /// </summary>
     internal LevelEditorTowns? Towns { get; init; }
     /// <summary>
+    /// The building layouts; null on a server's client.
+    /// </summary>
+    internal LevelEditorLayouts? Layouts { get; init; }
+    /// <summary>
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
     public required string ModName { get; init; }
@@ -117,7 +121,7 @@ public sealed class LevelEditorServices
 /// The level editor (docs/game/level-editor.md): the original's top bar (<c>Kenshi_LevelEditor</c>) and its BUILDINGS tool, which is build mode's
 /// window in an editor mode: every BUILDING of the game data under its category (categories in ordinal order), no placement checks, CONFIRM places
 /// level buildings, a right click clears the building under the cursor. With no tool on, a click on a building opens its Transform window
-/// (<see cref="LevelTransformWindow"/>). The other top-bar tools are not done yet and say so.
+/// (<see cref="LevelTransformWindow"/>), one with an interior its Layout window too (<see cref="LevelLayoutWindow"/>). The other top-bar tools are not done yet and say so.
 /// </summary>
 sealed class LevelEditorPanel(PlayerInterface player)
 {
@@ -173,6 +177,16 @@ sealed class LevelEditorPanel(PlayerInterface player)
     internal LevelFogWindow Fog => _fog ??= new(player, this);
 
     /// <summary>
+    /// The Layout window, made on first use.
+    /// </summary>
+    LevelLayoutWindow? _layout;
+
+    /// <summary>
+    /// The Layout window: the layouts of the building clicked, and interior edit mode.
+    /// </summary>
+    internal LevelLayoutWindow Layout => _layout ??= new(player, this);
+
+    /// <summary>
     /// The width the open tool's window takes at the left of the screen, in layout pixels; 0 with none open.
     /// </summary>
     internal float ToolWidth => Records.Tool is not null ? LevelRecordWindow.WindowSize.X : Fog.Shown ? LevelFogWindow.WindowSize.X : 0;
@@ -194,14 +208,16 @@ sealed class LevelEditorPanel(PlayerInterface player)
         Fog.Choose(null);
         Records.Close();
         Transform.Close();
+        Layout.Close();
     }
 
     /// <summary>
-    /// The editor's marks over the picture: the chosen fog block's edges and the Transform window's gizmo.
+    /// The editor's marks over the picture: the chosen fog block's edges, the edited building's objects and the Transform window's gizmo.
     /// </summary>
     internal void Draw(DebugOverlay o, Vector2 pointer)
     {
         Fog.Draw(o);
+        Layout.Draw(o);
         Transform.Draw(o, pointer);
     }
 
@@ -245,6 +261,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
         LevelEditor = false;
         player.FaithfulScreens.Close("leveleditor");
         Transform.Close();
+        Layout.Close();
         CloseTools();
     }
 
@@ -258,6 +275,10 @@ sealed class LevelEditorPanel(PlayerInterface player)
         if (!LevelEditor) return;
 
         Fog.Update();
+        Records.Update();
+
+        // The Transform window asks it which object of the edited building a click was on.
+        Layout.Update();
         Transform.Update();
     }
 
@@ -272,7 +293,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// </summary>
     internal bool WorldPress(Vector2 p, bool ctrl, bool shift)
     {
-        if (Transform.Press(p, copy: ctrl) || Records.Press(keep: ctrl, shift)) return true;
+        if (Transform.Press(p, copy: ctrl) || Records.Press(keep: ctrl, shift) || Layout.Press(p)) return true;
         if (LevelBuild || Services?.PickFeature is not { } pick || player.Ray(p) is not { } ray) return false;
         if (player.Picking.Pick(p) is not null) return false;
 
@@ -290,12 +311,16 @@ sealed class LevelEditorPanel(PlayerInterface player)
     const float FeatureReach = 6000;
 
     /// <summary>
-    /// Delete with a placed town held, or with the Transform window on a map feature, deletes it; true when it did.
+    /// Delete with a placed town held, or with the Transform window on a map feature or a layout's object, deletes it; true when it did.
     /// </summary>
     internal bool DeleteSelected()
     {
         if (LevelEditor && Records.DeleteHeld()) return true;
-        if (!LevelEditor || Transform.Feature is not { } key || Services?.DeleteFeature?.Invoke(key) != true) return false;
+        if (!LevelEditor) return false;
+
+        bool deleted = Transform.Piece is { } piece ? Layout.Delete(piece)
+            : Transform.Feature is { } feature && Services?.DeleteFeature?.Invoke(feature) == true;
+        if (!deleted) return false;
 
         player.InterfaceSounds.Sound("Building_Undo");
         Transform.Close();
@@ -459,6 +484,9 @@ sealed class LevelEditorPanel(PlayerInterface player)
             case LevelRecordWindow.TownsTool:
                 ToggleRecords(e.Widget, Loc.Mark("Town Placement"), FcsRecordType.Town);
                 break;
+            case LevelRecordWindow.ItemsTool:
+                ToggleRecords(e.Widget, Loc.Mark("Items"), FcsRecordType.ItemPlacementGroup);
+                break;
             case "features":
                 ToggleRecords(e.Widget, Loc.Mark("Terrain Features"), FcsRecordType.MapFeatures);
                 break;
@@ -582,7 +610,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// <summary>
     /// A right click with the editor's BUILDINGS tool open: cancels an active gizmo drag, else drops the queued ghost under the cursor, else clears
     /// the nearest building the ray meets before the ground (one placed in this session or a level-data one), and a right click on nothing drops the
-    /// placement choice. True: the click is the editor's.
+    /// placement choice. In interior edit mode it clears an object of the edited building. True: the click is the editor's.
     /// </summary>
     internal bool LevelClearAt(Vector2 p)
     {
@@ -604,6 +632,9 @@ sealed class LevelEditorPanel(PlayerInterface player)
             player.Build.BuildQueue.RemoveAt(queued);
             return true;
         }
+
+        if (Layout.ClearAt(p)) return true;
+
         string? best = PickAddedLevelBuilding(ray, ground, terrain)?.Placement.Key;
         // Furniture selects itself; the editor clears the house it stands in (or a player/town-built site directly). A wall's short piece,
         // connector or wedge is cleared by itself, as the gizmo selects it.

@@ -72,7 +72,11 @@ internal sealed partial class ZoneGeometryGatherer
             hash = Combine(hash, (uint)BitConverter.SingleToInt32Bits(b.Rotation.Z));
             hash = Combine(hash, destroyed ? 1u : 0u);
             if (StateOf(b) is { } state)
+            {
                 hash = Combine(hash, (uint)Stable(b.LayoutName(state, exterior: true) + "|" + b.LayoutName(state, exterior: false)));
+                hash = CombineLayoutEdits(hash, b, state);
+            }
+
             if (b.WithoutInterior) hash = Combine(hash, 0x1e7e1u);   // only then, so the other zones' keys stay as they were
             if (b.PlayerOwned) hash = Combine(hash, 0x9a7e2u);   // its wall top is seeded (AddLinkedWallSeeds)
         }
@@ -80,6 +84,23 @@ internal sealed partial class ZoneGeometryGatherer
         hash = CombineTerrain(hash, zone, margin);
         hash = CombineClear(hash, zone);
         return IncludeFoliage ? CombineMaps(CombineTowns(hash, zone), zone) : hash;
+    }
+
+    /// <summary>
+    /// <paramref name="hash"/> with what the level editor made of a building's layouts (<see cref="BuildingLayouts.EditStamp"/>); unchanged for the
+    /// files' own, so the other zones' keys stay as they were.
+    /// </summary>
+    uint CombineLayoutEdits(uint hash, BuildingPlacement b, GameRecord state)
+    {
+        if (_db.Find(b.BuildingId) is not { } record) return hash;
+
+        foreach (bool exterior in (ReadOnlySpan<bool>)[true, false])
+        {
+            uint stamp = _layouts.EditStamp(record, b.LayoutName(state, exterior), exterior);
+            if (stamp != 0) hash = Combine(hash, stamp);
+        }
+
+        return hash;
     }
 
     /// <summary>

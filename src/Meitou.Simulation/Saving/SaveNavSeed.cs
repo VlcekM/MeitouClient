@@ -223,7 +223,8 @@ public static class SaveNavSeed
             if (b.Resolved is null || b.LevelState is null) continue;
 
             if (states.GetValueOrDefault(b.Key) is { } saved && saved.Strings.TryGetValue(ResidentRuins.InteriorKey, out string? interior))
-                RecordRelay(relaid, b, interior, saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, ""));
+                RecordRelay(relaid, b, EditedLayouts.Kept(b.LayoutName(exterior: false), interior),
+                    EditedLayouts.Kept(b.LayoutName(exterior: true), saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, "")));
             else if (savedZones.Contains(b.Zone) && !IsPlayerSaved(data, b, states, playerIndex)
                 && FixtureRegistry.TryResidentLayout(resident, b, out var fallback) && b.InteriorLayouts.Contains(fallback.Interior))
                 RecordRelay(relaid, b, fallback.Interior, fallback.Exterior);

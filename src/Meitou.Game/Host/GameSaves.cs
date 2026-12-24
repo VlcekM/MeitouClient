@@ -689,7 +689,7 @@ sealed class GameSaves(GameHost host)
         }
         ReadingFolder = folder;
         var settings = host.Player.AdvancedOptions.NewGameOptions;
-        var data = host.LevelEditorHost.Towns.ForNextWorld(host.PopData!, files: null);
+        var data = host.LevelEditorHost.ForNextWorld(host.PopData!, save: null);
         Task<SaveGame>? read = null;
         PreparedSystems? prepared = null;
         NavRollback? rollback = null;
@@ -787,7 +787,7 @@ sealed class GameSaves(GameHost host)
             throw new SceneTransitions.SceneLoadFailed($"Load failed: {read.Exception?.GetBaseException().Message ?? "cancelled"}");
         }
         var nextDifficulty = NewGameSettings.Read(read.Result.Camera);
-        var nextData = nextDifficulty.Apply(host.LevelEditorHost.Towns.ForNextWorld(host.PopData!, read.Result.LevelEditorFiles), Gameplay.Dismemberment);
+        var nextData = nextDifficulty.Apply(host.LevelEditorHost.ForNextWorld(host.PopData!, read.Result), Gameplay.Dismemberment);
         try
         {
             return new(BuildSystems(interactive, nextData, nextDifficulty), nextData, nextDifficulty);

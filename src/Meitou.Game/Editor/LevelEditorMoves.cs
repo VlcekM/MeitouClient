@@ -91,7 +91,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     /// <summary>
     /// The building of <paramref name="key"/>: placed in this session, else the level data's as it stands now.
     /// </summary>
-    BuildingPlacement? Find(WorldObjects objects, string key)
+    internal BuildingPlacement? Find(WorldObjects objects, string key)
     {
         editor.LevelEditsFollowWorld();
         return editor.LevelEdits.Added.FirstOrDefault(p => p.Key == key)
@@ -101,7 +101,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     /// <summary>
     /// A placement's world position: its X and Z, and its absolute height (its stored height on the ground under it when none is known).
     /// </summary>
-    Vector3 WorldPosition(BuildingPlacement p) =>
+    internal Vector3 WorldPosition(BuildingPlacement p) =>
         new(p.Position.X, p.WorldY ?? p.Position.Y + host.ActiveGround(p.Position.X, p.Position.Z), p.Position.Z);
 
     /// <summary>
@@ -240,23 +240,25 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     /// <summary>
     /// The lights and the town simulation of a building at its new transform: its lamps and effects made again there, and the building taken out of
     /// its town and put back (sleepers leave its beds, caged ones are let out, its containers keep their contents, the goods lying in its item slots
-    /// go and the slots fill afresh; the user's choice over moving its fixtures in place).
+    /// go and the slots fill afresh; the user's choice over moving its fixtures in place). Its layouts can have changed too
+    /// (<paramref name="pieces"/>, <see cref="DebugPlaceBuilding.Pieces"/>).
     /// </summary>
-    void Relocated(WorldObjects objects, BuildingPlacement now)
+    internal void Relocated(WorldObjects objects, BuildingPlacement now, IReadOnlyDictionary<string, string>? pieces = null,
+        TownBuildingBuilder? builder = null)
     {
         // The world's effects of a level building are named by its key (and its layout objects'), the editor's by its instance id.
         host.ActiveEffects?.RemovePlacementEffects(now.Key);
         editor.LightPlaced(objects, now);
-        TownMoved(objects, now, now.Key);
+        TownMoved(now, now.Key, builder ?? editor.MakeTownBuilder(objects), pieces);
     }
 
     /// <summary>
     /// The town simulation of a moved building: the building of <paramref name="movedFrom"/> replaced by <paramref name="now"/>, its containers'
     /// contents carried over; only taken out when no town takes it now.
     /// </summary>
-    void TownMoved(WorldObjects objects, BuildingPlacement now, string movedFrom)
+    void TownMoved(BuildingPlacement now, string movedFrom, TownBuildingBuilder? builder, IReadOnlyDictionary<string, string>? pieces = null)
     {
-        if (editor.TownPlaced(editor.MakeTownBuilder(objects), now, movedFrom)) return;
+        if (editor.TownPlaced(builder, now, movedFrom, pieces)) return;
 
         host.Session.Enqueue(new DebugClearBuilding(movedFrom) { Tick = host.Session.CommandTick, TakeSlotItems = true });
     }
@@ -274,7 +276,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
             interior, exterior, editor.BuildingIdTaken);
         int pathMode = host.BuildingSync.BuildData().TryGetValue(placement.BuildingId, out var data) ? data.PathMode : 2;
         editor.ApplyPlaced(objects, placement, pathMode, townBuilder: null);
-        TownMoved(objects, placement, before.Key);
+        TownMoved(placement, before.Key, editor.MakeTownBuilder(objects));
 
         string name = host.Scene.Database?.Find(before.BuildingId)?.Name ?? before.BuildingId;
         host.Player.Notice($"Moved building {name} [{before.InstanceId}] to a zone {placement.Zone}");
@@ -355,7 +357,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     /// A moved building's lamps and effects back where the world read them at load: the editor's (named by its instance id) go, the world's lamps
     /// of it shine again, and its effects (named by its key, read once at startup and dropped by the move) are made again there.
     /// </summary>
-    void WorldLightsBack(WorldObjects objects, BuildingPlacement before)
+    internal void WorldLightsBack(WorldObjects objects, BuildingPlacement before)
     {
         host.ActiveLamps?.RemoveRuntime(before.InstanceId);
         host.ActiveEffects?.RemoveBuildingEffects(before.InstanceId);

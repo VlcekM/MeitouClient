@@ -12837,7 +12837,6 @@ msgstr "Визуальный стиль"
 msgid "Town Placement"
 msgstr "Размещение городов"
 
-
 msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
 msgstr "Оригинальный вид Kenshi: показывает только базовые настройки игры и профили оригинала"
 
@@ -12846,3 +12845,24 @@ msgstr "Улучшенный вид Meitou: показывает все наст
 
 msgid "Preset"
 msgstr "Профиль"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "В группе предметов «{1}» нет подходящих предметов."
+
+msgid "Save Layout"
+msgstr "Сохранение обстановки"
+
+msgid "Interior editor"
+msgstr "Редактор интерьеров"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Этот интерьер будет убран из всех зданий этого типа, где он используется.\nУдалить его?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Этот экстерьер будет убран из всех зданий этого типа, где он используется.\nУдалить его?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "Внимание: включена автоматическая замена зданий. При изменении существующих интерьеров этого города данные могут быть потеряны"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "При сохранении пропущено повторов: зданий {1}, узлов {2}"

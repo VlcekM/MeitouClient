@@ -1187,11 +1187,6 @@ sealed class GameLoop(GameHost host)
             if (ModalKeyOf(k) is { } inspectorKey) host.DebugMenu.InspectorMenuKey(inspectorKey);
             return true;
         }
-        if (host.InteriorEditorHost.InteriorEditorOpen)
-        {
-            if (ModalKeyOf(k) is { } editorKey) host.InteriorEditorHost.InteriorEditorKey(editorKey);
-            return true;
-        }
         return false;
     }
 
@@ -2325,7 +2320,6 @@ sealed class GameLoop(GameHost host)
         if (host.Player.WorldMap.MapPick is not null && host.Player.WorldMap.MapTabShown) host.DebugMenu.DrawMapPickHint(overlay, size.X, size.Y);
         if (host.DebugMenu.ExplodeClickOn) host.DebugMenu.DrawExplodeClickHint(overlay, size.X, size.Y);
         if (host.DebugMenu.InspectorMenuOpen) host.DebugMenu.DrawInspectorMenu(overlay, size.X, size.Y, panelsBottom);
-        if (host.InteriorEditorHost.InteriorEditorOpen) host.InteriorEditorHost.DrawInteriorEditor(overlay, size.X, size.Y, panelsBottom);
         if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DrawConsole(overlay, size.X, size.Y);
         host.DebugMenu.Profiler?.Draw(overlay, size.X, size.Y);
         host.DebugMenu.Profiler?.DrawVram(overlay, size.X, size.Y);

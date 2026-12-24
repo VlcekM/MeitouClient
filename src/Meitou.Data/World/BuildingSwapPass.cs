@@ -20,6 +20,7 @@ public static class BuildingSwapPass
     /// </summary>
     public static int ApplyBuildingSwaps(this WorldLevelData levels, GameDatabase db, BuildingLayouts? layouts = null)
     {
+        layouts?.UseSwaps(levels);   // it follows the level editor's edits, swaps or not
         var swaps = BuildingSwaps.From(db);
         if (!swaps.Any) return 0;
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -575,6 +575,13 @@ public static class TownBuildings
     }
 
     /// <summary>
+    /// <paramref name="b"/> laid out again with the layouts it has, whose objects the level editor changed. A building without a level state or
+    /// placement stays as it is.
+    /// </summary>
+    public static TownBuilding LayAgain(GameDatabase db, BuildingLayouts layouts, TownBuilding b) =>
+        b.Resolved is { } resolved && b.LevelState is not null ? LayOut(db, layouts, b, resolved, b.InteriorLayout) : b;
+
+    /// <summary>
     /// <paramref name="b"/>, laid out as a ruin, laid out standing with the layout names it has now (docs/game/factions-squads-towns.md "Town
     /// residents"): housing stands a ruin up again and furnishes it from them. Its level <see cref="TownBuilding.Destroyed"/> stays. A building
     /// laid out standing, or without a level state or placement, stays as it is.

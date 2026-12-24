@@ -13636,7 +13636,6 @@ msgstr "视觉风格"
 msgid "Town Placement"
 msgstr "城镇放置"
 
-
 msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
 msgstr "原版 Kenshi 画面：仅显示原版游戏设置和原版预设"
 
@@ -13645,3 +13644,24 @@ msgstr "增强版 Meitou 画面：显示所有设置、特效和 Meitou 预设"
 
 msgid "Preset"
 msgstr "预设"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "物品放置组“{1}”没有有效物品。"
+
+msgid "Save Layout"
+msgstr "保存布局"
+
+msgid "Interior editor"
+msgstr "室内编辑器"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "这会从使用此室内布局的所有同类建筑中移除它。\n确定要删除吗？"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "这会从使用此外部布局的所有同类建筑中移除它。\n确定要删除吗？"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "警告：建筑自动替换已启用。编辑此城镇的现有室内可能会丢失数据"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "保存此布局时跳过了 {1} 个重复建筑和 {2} 个重复节点"

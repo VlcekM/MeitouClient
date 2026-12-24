@@ -352,6 +352,17 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// A building of <see cref="Ruins"/> the level editor laid out afresh or moved: the list has the new one, standing or ruined as before.
+    /// </summary>
+    internal void RelistRuin(TownBuilding b)
+    {
+        if (!_ruins.TryGetValue(b.Key, out var listed)) return;
+
+        _ruins[b.Key] = new RuinedBuilding(b, listed.Destroyed);
+        RuinsRevision++;
+    }
+
+    /// <summary>
     /// A building leaves the ruins list when the player takes it over: its construction site shows and keeps its state from then on (a condition
     /// code mods' damage left goes too).
     /// </summary>

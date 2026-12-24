@@ -155,7 +155,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// </summary>
     void SelectLevel(BuildingSelection.SelectedBuilding selected)
     {
-        string key = BuildingSelection.HouseKeyOf(selected.Instance);
+        string key = panel.Layout.PieceOf(selected.Instance) ?? BuildingSelection.HouseKeyOf(selected.Instance);
         if (panel.Services?.Inspect?.Invoke(key) is not { } shown) return;
 
         (_key, _siteId, _pendingSite, _shown, _caption) = (key, null, null, shown, selected.Name);
@@ -177,6 +177,21 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// The map feature the window shows, by key; null when it is closed or on a building.
     /// </summary>
     internal string? Feature => Shown && _key is { } key && LevelEditorFeatures.IsFeature(key) ? key : null;
+
+    /// <summary>
+    /// The window shows the thing of <paramref name="key"/>.
+    /// </summary>
+    internal bool Shows(string key) => Shown && _key == key;
+
+    /// <summary>
+    /// The window shows an object of a building's layout.
+    /// </summary>
+    internal bool ShowsPiece => Piece is not null;
+
+    /// <summary>
+    /// The layout object the window shows, by key; null when it is closed or on something else.
+    /// </summary>
+    internal string? Piece => Shown && _key is { } key && LevelEditorLayouts.IsPiece(key) ? key : null;
 
     /// <summary>
     /// The window shows a fog volume's handle.
@@ -699,6 +714,13 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
 
             var scale = Matrix4x4.CreateScale(panel.Services.FeatureScale?.Invoke(feature) ?? Vector3.One);
             draws.Add(new(parts(record), scale * BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
+            return;
+        }
+
+        // An item group's ghost is its first item.
+        if (ShowsPiece && panel.Services?.Layouts?.ItemParts(record) is { } items)
+        {
+            draws.Add(new(items, BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
             return;
         }
 

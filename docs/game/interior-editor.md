@@ -1,51 +1,51 @@
 # Interior editor
 
-The original's dev tool for building layouts (furniture inside, signs and NPCs outside) and Meitou's
-version. Layout data: [zones](../formats/zones.md) (`interiors.level`, `serialised interior`),
-`BuildingLayouts` (`Meitou.Data.World`).
+The level editor's Layout window: building layouts (furniture inside, signs and NPCs outside). Layout data: [zones](../formats/zones.md)
+(`interiors.level`, `serialised interior`), `BuildingLayouts` (`Meitou.Data.World`). The rest of the editor: [level editor](level-editor.md).
 
 ## Original
 
-- **Part of the level editor.** **Observed** (disassembly, 2026-10-22): the `InteriorModeButtonWindow`
-  (`FUN_14077a1f0`, layout `Kenshi_InteriorMode.layout`) is built by the level editor's setup
-  (`FUN_14077be90`, which also reads the `editor` mod from [settings.cfg](../formats/settings.md)). The
-  level editor toggles with `editor_toggle`, Shift+F12 ([keys](ui-input.md)).
-- **Window** (`Kenshi_InteriorMode.layout`, window caption "Layout"; **Verified** by reading the file):
-  - `intlistwin`, "[INTERIOR] (furniture)": `intlistbox` (layouts), `intnamebox` (name), `intsave`,
-    `intdel`, `titlelabel` (the building; the code sets "None selected"), `centerbutton` "->".
-  - `extlistwin`, "[EXTERIOR] (signs and NPCs)": `extlistbox`, `extnamebox`, `extsave`, `extdel`.
-  - `interior` panel: `interiorMode` "INTERIOR EDIT MODE", `showhide` (the code sets "Show Interior"),
-    `clear` "CLEAR", `clearnodes` "Clear Nodes".
-- **Editing** (**Observed**, from exe strings, flow not traced): with interior edit mode on, objects
-  placed in the building go into its interior layout. A sign placed with the mode off warns that it
-  will not be added to the exterior layout. Some other action refuses with "Nope - You are in
-  interior edit mode".
-- **Delete** asks "This will remove this interior (exterior) for all buildings of this type that
-  reference it. Are you sure you want to delete it?": a layout belongs to the building type, not to
-  one building (**Verified**: `INSTANCE_COLLECTION` records keyed by `associated building`, used by name
-  through a state's `interior layout name` / `exterior layout name`, `BuildingLayouts`).
-- **Save Layout** reports "Skipped N duplicated buildings and M duplicated nodes saving this layout"
-  (`FUN_14055ee00` area). "Interiors that need re-saving:" is a check report. **Observed**.
-- **Town warning**: "Automatic building replacements are active. You may lose data editing existing
-  interiors in this town", when the town record's `buildings replacements` is not empty (`FUN_1407779c0`).
-  **Observed**.
-- **Where it saves**: the level editor's Save Mod writes into the mod named by `editor`
-  ([settings](../formats/settings.md); [level editor](level-editor.md)). Mods ship layouts as `<mod folder>/leveldata/interiors.level`
-  (**Observed**: Unofficial Patches, CATO V4), read after the base game's `data/newland/leveldata/interiors.level` and the core files'
-  (**Verified**, [zones](../formats/zones.md#mods)).
+**Verified** by decompile of 1.0.68 (`InteriorModeButtonWindow`, `FUN_14077a1f0`), except where noted.
+
+- **Window** (`Kenshi_InteriorMode.layout`, caption "Layout"), at 0.7, 0.1 of the screen, 0.125 x 0.625 of it. It opens beside the
+  [Transform window](level-editor.md#moving) for a clicked building that can have an interior; a click on furniture takes its house. A list, a name
+  box, Save and Del for each side ("[INTERIOR] (furniture)", "[EXTERIOR] (signs and NPCs)"), the building's name ("None selected") with "->" (centres
+  the camera on it), and Interior edit mode, Show Interior, CLEAR and Clear Nodes. A layout belongs to the building type, not to one building.
+- **Lists**: a click puts the name in the box and gives the building that layout at once; with Shift only the name. Colours: a later mod changes it
+  `#ff8000`, made by the active mod `#20ff20`, changed by it `#2020ff`.
+- **Buttons**: Save needs a building, edit mode, a name and a mod; Del a building, a name and a mod. CLEAR sets both layouts to none and destroys the
+  nodes, Clear Nodes the nodes alone.
+- **Interior edit mode** opens the interior: what the BUILDINGS and Items tools place goes into it, and its objects are moved and deleted like
+  buildings. A record that is no furniture is refused ("Nope - You are in interior edit mode"). In a town whose record has `buildings replacements` the
+  box "Interior editor" warns: "Automatic building replacements are active. You may lose data editing existing interiors in this town".
+- **Save** writes at once into the mod's `leveldata/interiors.level`, without Save Mod. The interior takes every object but the signs, the exterior the
+  signs. An object within a squared distance of 0.01 of an earlier building, or 10 of an earlier node, is left out (box "Save Layout": "Skipped N
+  duplicated buildings and M duplicated nodes saving this layout").
+  - Record ids are `<building>-<name>` and `EXT-<building>-<name>`. An object the layout had keeps its id, another gets `<n>-<mod>-INGAME`; its state is
+    `<id>-S23` (an item group's, type 83, `<id>-S53`).
+  - Only what differs from the earlier layers is written; an object that is gone becomes an entry without a target.
+- **Del** asks "This will remove this interior (exterior) for all buildings of this type that reference it. Are you sure you want to delete it?" and
+  writes the record with `REMOVED`.
+- **Items tool**: a picked ITEM_PLACEMENT_GROUP follows the pointer in the open interior, on the viewed floor. The `<` `>` keys turn it at 80 degrees/s;
+  a group with `random yaw` gets a random one when placed. The tool stays on until a right click. A group without items: "Item placement group '{1}'
+  has no valid items."
+- **Signs** are always outside: one whose state has `flags` 0 is written with bit 0 set by the next save (**Verified**, harness, zone 43.11, three signs).
 
 ## Meitou
 
-F10 → Tools → "Interior editor..." (`InteriorEditorHost`). Read only.
+`LevelLayoutWindow` (window, markers), `LevelEditorLayouts` (the edits in the running world), `Building/LevelLayoutEdits.cs` (the layouts and the mod's
+file), `LevelRecordWindow` (Items tool). The windows, texts, colours, ids and the file are the original's.
 
-- Shows the selected level building (left click; the panel follows a new selection; a player's site
-  has no layouts), its type's interior or exterior layouts (Tab) including those of `shares interiors with`,
-  the one its state uses (`*`), part counts, `is bar` / `is shop`.
-- Enter lists a layout's parts: instance id, record name, floor (`floornum`), position relative to the
-  building, yaw. Parts are marked on screen (picked one red with its name). C centres the camera on the
-  picked part (the original's "->"). Esc goes back, then closes.
-- Not done: interior edit mode, placing/moving/deleting parts, save, delete, clear, clear nodes.
-  Saving, when added, must write to Meitou's own folder or a separate mod, never into `data/` or
-  an installed mod.
-- The layouts listed are the merged `interiors.level` of every level layer, the loaded mods' among them
-  ([zones](../formats/zones.md#mods)).
+- **Working layouts**: the first edit gives the building a layout of its own, `~<building key>~<name>`, laid over the level data
+  (`WorldLevelData.LayoutEdits`, an `EditedLayouts`); the game's records stay as they are. A game save keeps it in
+  `meitou-level-edits/interiors.level` and names the layout it came from in the building's state, so the original finds the layout the building had.
+- **Saving** turns the working layout into the saved one, and every other building that uses it is laid out again at once; Del leaves the chosen
+  building's furniture standing as a working layout. A saved or deleted layout holds for the rest of the run, whatever world is loaded; after a restart
+  it comes from the mod's file, when the mod is active. Each side saves its own layout.
+- **Laying out again** (`TownBuildings.LayAgain`): the renderer, navmesh, fixtures and item slots follow; a container keeps its contents by its object's
+  id.
+- **Markers** (engine choice) stand on the objects in edit mode, since a node has no mesh: orange furniture, blue nodes, green item groups. A click on
+  one opens the Transform window, a right click with BUILDINGS on deletes the object.
+- **Observed** (headless, Sho-Battai, a Watchtower with the layout "Thieves"): a chest moved, an item group and a table placed, saved, there after a
+  restart with the mod, whose file held the one moved object; the containers' contents the same before and after; Clear Nodes, CLEAR and a load bringing
+  the furniture back; the layout deleted (`REMOVED`) and saved again (103 new objects, 104 entries without a target).

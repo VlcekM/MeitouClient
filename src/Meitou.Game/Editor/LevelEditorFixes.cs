@@ -10,7 +10,7 @@ namespace Meitou.Game.Editor;
 /// <summary>
 /// The level editor's "Fix stuff" (docs/game/level-editor.md "Fix stuff"): in the loaded zones, lights and turrets beside a mount node take its
 /// place, buildings standing twice in one place lose one, and the state of a building in or on another gets the floor it stands on and whether it is
-/// outside. The rules are <see cref="LevelFixes"/>'; a repair is an edit like any other (the world, the game save, Save Mod).
+/// outside, and so does the furniture of their layouts. The rules are <see cref="LevelFixes"/>'; a repair is an edit like any other (the world, the game save, Save Mod).
 /// </summary>
 sealed class LevelEditorFixes(GameHost host, LevelEditorHost editor)
 {
@@ -26,7 +26,7 @@ sealed class LevelEditorFixes(GameHost host, LevelEditorHost editor)
         editor.LevelEditsFollowWorld();
         int snapped = SnapMounted(objects);
         int deleted = DeleteDuplicates(objects);
-        int states = FixStates(objects);
+        int states = FixStates(objects) + Loaded(objects).Sum(b => editor.Layouts.FixStates(b.Key));
         Console.WriteLine($"level     fix stuff: {snapped} snapped, {deleted} duplicates deleted, {states} states fixed");
         return LevelFixes.Report(snapped, deleted, states);
     }
@@ -175,14 +175,40 @@ sealed class LevelEditorFixes(GameHost host, LevelEditorHost editor)
         if (TownBuildingBuilder.NamesBuilding(state, "mounted")) return before with { Flags = before.Flags | OutsideFlag };
         if (b.ContainerId is not { } container || host.ObjectSpace?.InteriorFor(container, ruins: true) is not { KnowsCover: true } room) return null;
 
-        return InRoom(room, WorldPosition(b), before.Flags);
+        return InRoom(room, WorldPosition(b), host.Scene.Database?.Find(b.BuildingId), before);
     }
 
     /// <summary>
-    /// The floor and flags of furniture at <paramref name="at"/> in <paramref name="room"/>.
+    /// The floor and flags of furniture at <paramref name="at"/> in <paramref name="room"/>, in place of the ones in <paramref name="before"/>: the
+    /// floor a ray from 10 above it meets, from 10 below it for a piece that hangs from the ceiling, its own when the ray meets none. A sign has a
+    /// rule of its own (<see cref="OfSign"/>).
     /// </summary>
-    static StateRepair InRoom(InteriorVolume room, Vector3 at, int flags) =>
-        new(room.FloorAt(at), room.Covered(at) ? flags & ~OutsideFlag : flags | OutsideFlag);
+    internal static StateRepair InRoom(InteriorVolume room, Vector3 at, GameRecord? record, StateRepair before)
+    {
+        if (record?.GetBool("is sign") == true) return OfSign(room, at, before);
+
+        bool hangs = record?.GetBool("ceiling placement") == true;
+        var foot = hangs ? at - new Vector3(0, 2 * FloorSurfaces.RayStart, 0) : at;   // the ray starts RayStart over the foot
+
+        int floor = room.SurfaceUnder(foot)?.Floor ?? before.Floor;
+        return new(floor, room.MeetsAbove(at) ? before.Flags & ~OutsideFlag : before.Flags | OutsideFlag);
+    }
+
+    /// <summary>
+    /// The floor and flags of a sign: it hangs on a wall, so the ray goes down the house's own axis from the sign's height, and a floor over the
+    /// first counts one more. It is always outside.
+    /// </summary>
+    static StateRepair OfSign(InteriorVolume room, Vector3 at, StateRepair before)
+    {
+        var house = room.Node.Translation;
+        var up = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, room.Node));
+        var start = house + up * Vector3.Dot(at - house, up);
+
+        int floor = before.Floor;
+        if (room.SurfaceUnder(start - new Vector3(0, FloorSurfaces.RayStart, 0)) is { } under) floor = under.Floor > 0 ? under.Floor + 1 : under.Floor;
+
+        return new(floor, before.Flags | OutsideFlag);
+    }
 
     /// <summary>
     /// Puts furniture that names no house into the one it stands in: its height counts from that house from now on. False when it stands in none
@@ -195,7 +221,7 @@ sealed class LevelEditorFixes(GameHost host, LevelEditorHost editor)
         if (editor.LevelBuildingsByKey(objects).GetValueOrDefault(room.PlacementId) is not { } house || house.Zone != b.Zone) return false;
         if (house.StateIn(objects.Levels) is not { } houseState || !houseState.Ints.ContainsKey("handleI")) return false;
 
-        var now = InRoom(room, at, before.Flags) with { House = HandleOf(houseState) };
+        var now = InRoom(room, at, host.Scene.Database?.Find(b.BuildingId), before) with { House = HandleOf(houseState) };
         Repair(objects, new FixedState(b.Key, b.Zone, stateId, before with { House = Hand.Null }, now), house.Key);
 
         float houseY = WorldPosition(house).Y;

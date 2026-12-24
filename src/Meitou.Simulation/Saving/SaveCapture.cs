@@ -2758,8 +2758,8 @@ public static partial class SaveCapture
         // as the level edits write the same placement
         var stateZone = placement.StateZone ?? placement.Zone;
         var levelState = placement.StateId is not null ? levels?.Zones.GetValueOrDefault(stateZone)?.Find(placement.StateId) : null;
-        string interior = placement.LayoutName(levelState, exterior: false);
-        string exterior = placement.LayoutName(levelState, exterior: true);
+        string interior = EditedLayouts.BaseName(placement.LayoutName(levelState, exterior: false));
+        string exterior = EditedLayouts.BaseName(placement.LayoutName(levelState, exterior: true));
         if (interior.Length > 0) state.Strings["interior layout name"] = interior;
         if (exterior.Length > 0) state.Strings["exterior layout name"] = exterior;
         file.Records.Add(state);

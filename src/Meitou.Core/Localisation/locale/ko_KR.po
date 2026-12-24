@@ -12829,7 +12829,6 @@ msgstr "비주얼 스타일"
 msgid "Town Placement"
 msgstr "마을 배치"
 
-
 msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
 msgstr "원본 Kenshi 그래픽: 기본 게임 설정과 원본 프리셋만 표시합니다"
 
@@ -12838,3 +12837,24 @@ msgstr "향상된 Meitou 그래픽: 모든 설정, 효과 및 Meitou 프리셋�
 
 msgid "Preset"
 msgstr "프리셋"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "아이템 배치 그룹 '{1}'에 유효한 아이템이 없습니다."
+
+msgid "Save Layout"
+msgstr "배치 저장"
+
+msgid "Interior editor"
+msgstr "실내 편집기"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "이 실내를 사용하는 같은 종류의 모든 건물에서 제거됩니다.\n정말 삭제하시겠습니까?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "이 외부를 사용하는 같은 종류의 모든 건물에서 제거됩니다.\n정말 삭제하시겠습니까?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "경고: 건물 자동 교체가 켜져 있습니다. 이 마을의 기존 실내를 편집하면 데이터가 사라질 수 있습니다"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "이 배치를 저장하면서 중복된 건물 {1}개와 노드 {2}개를 건너뛰었습니다"

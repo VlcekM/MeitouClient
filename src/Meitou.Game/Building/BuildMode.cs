@@ -883,7 +883,15 @@ sealed class BuildMode(PlayerInterface player)
     public bool BuildKey(Key key, bool shift)
     {
         player.UiInput++;
-        if (!Active || BuildAction(key) is not { } action) return false;
+        if (BuildAction(key) is not { } action) return false;
+        if (!Active)
+        {
+            // The level editor's Items tool turns what it holds with the same keys.
+            if (!player.LevelEditorPanel.Records.Turns || action is not (InputAction.BuildRotateLeft or InputAction.BuildRotateRight)) return false;
+
+            _buildHeld.Add(key);
+            return true;
+        }
 
         if (action == InputAction.BuildUndo) BuildUndo();
         else if (action == InputAction.BuildApply) QueueGhost();
@@ -910,7 +918,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// Whether a key bound to <paramref name="action"/> is held (checking modifiers for chord bindings).
     /// </summary>
-    bool BuildHeld(InputAction action)
+    internal bool BuildHeld(InputAction action)
     {
         var held = player.HeldModifiers;
         return _buildHeld.Any(k => player.Session.Bindings.Matches(action, k, held));

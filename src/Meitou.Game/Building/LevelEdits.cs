@@ -43,6 +43,11 @@ public sealed class LevelEdits
     /// </summary>
     readonly Dictionary<string, FixedState> _states = new(StringComparer.Ordinal);
     /// <summary>
+    /// The level buildings the editor gave other layouts, by placement key (docs/game/interior-editor.md); one placed here has them in its
+    /// placement.
+    /// </summary>
+    readonly Dictionary<string, LaidLayouts> _laid = new(StringComparer.Ordinal);
+    /// <summary>
     /// Per zone, the number the next placed building's instance id takes (above the zone's highest <c>nextId</c>).
     /// </summary>
     readonly Dictionary<ZoneCoordinate, int> _nextId = [];
@@ -76,9 +81,9 @@ public sealed class LevelEdits
     /// </summary>
     public bool IsMoved(string key) => _moved.ContainsKey(key);
     /// <summary>
-    /// Whether nothing was placed, cleared or moved.
+    /// Whether nothing was placed, cleared, moved, repaired or given other layouts.
     /// </summary>
-    public bool IsEmpty => _added.Count == 0 && _cleared.Count == 0 && _moved.Count == 0 && _states.Count == 0;
+    public bool IsEmpty => _added.Count == 0 && _cleared.Count == 0 && _moved.Count == 0 && _states.Count == 0 && _laid.Count == 0;
     /// <summary>
     /// The repaired states.
     /// </summary>
@@ -163,6 +168,81 @@ public sealed class LevelEdits
     public FixedState? RepairOf(string key) => _states.GetValueOrDefault(key);
 
     /// <summary>
+    /// Notes the layouts a building has now (what it had before stays the first edit's).
+    /// </summary>
+    internal void Lay(LaidLayouts laid)
+    {
+        if (_added.TryGetValue(laid.Key, out var placed))
+        {
+            _added[laid.Key] = placed with { InteriorLayout = laid.Interior, ExteriorLayout = laid.Exterior };
+            return;
+        }
+
+        if (_laid.TryGetValue(laid.Key, out var earlier)) laid = laid with { InteriorBefore = earlier.InteriorBefore, ExteriorBefore = earlier.ExteriorBefore };
+        _laid[laid.Key] = laid;
+    }
+
+    /// <summary>
+    /// The level buildings with other layouts.
+    /// </summary>
+    internal IReadOnlyDictionary<string, LaidLayouts> Laid => _laid;
+
+    /// <summary>
+    /// Another world came: its buildings with other layouts take the old one's place (<see cref="Forget"/> leaves them alone).
+    /// </summary>
+    internal void ReplaceLaid(IEnumerable<LaidLayouts> laid)
+    {
+        _laid.Clear();
+        foreach (var l in laid) _laid[l.Key] = l;
+    }
+
+    /// <summary>
+    /// The zone file that gives a building's state other layouts; its other fields stay.
+    /// </summary>
+    internal static FcsFile LayoutFile(string stateId, string interior, string exterior)
+    {
+        var data = new FcsFile { FileType = FcsFileType.V15 };
+        var state = new FcsRecord { Type = (int)FcsRecordType.GamestateBuilding, Name = "0", StringId = stateId };
+        PutLayouts(state, interior, exterior);
+        data.Records.Add(state);
+        return data;
+    }
+
+    /// <summary>
+    /// Puts layout names into a state record.
+    /// </summary>
+    static void PutLayouts(FcsRecord state, string interior, string exterior)
+    {
+        state.Strings[ResidentRuins.InteriorKey] = interior;
+        state.Strings[ResidentRuins.ExteriorKey] = exterior;
+    }
+
+    /// <summary>
+    /// The states a zone file of a game save gives other layouts, by state id: its state records that are no whole building's and name them.
+    /// </summary>
+    internal static List<(string StateId, string Interior, string Exterior)> ReadLaid(byte[] bytes) =>
+    [
+        .. PatchedStates(bytes)
+            .Where(r => r.Strings.ContainsKey(ResidentRuins.InteriorKey))
+            .Select(r => (r.StringId, r.Strings[ResidentRuins.InteriorKey], r.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, ""))),
+    ];
+
+    /// <summary>
+    /// The state records of a zone file of a game save that patch a level building's state; none when the file does not read.
+    /// </summary>
+    static List<FcsRecord> PatchedStates(byte[] bytes)
+    {
+        try
+        {
+            return [.. LevelFile.Read(bytes).Data.Records.Where(r => r.Type == (int)FcsRecordType.GamestateBuilding && !IsWhole(r))];
+        }
+        catch (Exception e) when (e is FcsFormatException or EndOfStreamException or InvalidDataException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
     /// The zone file that gives a building's state <paramref name="now"/>'s floor, outside flag and house; its other fields stay (a later layer's
     /// record merges field by field).
     /// </summary>
@@ -197,7 +277,7 @@ public sealed class LevelEdits
     }
 
     /// <summary>
-    /// Drops every edit (a new world or level data).
+    /// Drops every edit (a new world or level data) but the layouts, which <see cref="ReplaceLaid"/> replaces.
     /// </summary>
     public void Forget()
     {
@@ -287,7 +367,7 @@ public sealed class LevelEdits
         {
             string path = Path.Combine(folder, zone.FileName);
             var data = File.Exists(path) ? LevelFile.ReadFile(path).Data : new FcsFile { FileType = FcsFileType.V15 };
-            File.WriteAllBytes(path, ZoneBytes(zone, data, levels, recordName, db));
+            File.WriteAllBytes(path, ZoneBytes(zone, data, levels, recordName, db, EditedLayouts.BaseName));
         }
         return zones;
     }
@@ -307,7 +387,9 @@ public sealed class LevelEdits
     {
         var order = Comparer<ZoneCoordinate>.Create((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
         var files = new SortedDictionary<ZoneCoordinate, byte[]>(order);
-        foreach (var zone in EditedZones()) files[zone] = ZoneBytes(zone, new FcsFile { FileType = FcsFileType.V15 }, levels, recordName, db);
+        foreach (var zone in EditedZones())
+            files[zone] = ZoneBytes(zone, new FcsFile { FileType = FcsFileType.V15 }, levels, recordName, db, layoutName: name => name);
+
         return files;
     }
 
@@ -315,13 +397,22 @@ public sealed class LevelEdits
     /// The zones with an edit, by row, then column.
     /// </summary>
     List<ZoneCoordinate> EditedZones() =>
-        [.. _added.Values.Concat(_cleared.Values).Concat(Moved).Select(p => p.Zone).Concat(_states.Values.Select(s => s.Zone)).Distinct().OrderBy(z => z.Y).ThenBy(z => z.X)];
+    [
+        .. _added.Values.Concat(_cleared.Values).Concat(Moved).Select(p => p.Zone)
+            .Concat(_states.Values.Select(s => s.Zone))
+            .Concat(_laid.Values.Select(l => l.Zone))
+            .Distinct()
+            .OrderBy(z => z.Y)
+            .ThenBy(z => z.X),
+    ];
 
     /// <summary>
     /// A zone's file: <paramref name="data"/> with the zone's cleared entries and placed buildings (with their states) put in, the building list
-    /// last, the next id raised past the edits', and the zone's slot list as the trailer.
+    /// last, the next id raised past the edits', and the zone's slot list as the trailer. <paramref name="layoutName"/> gives the name a building's
+    /// layout has in the file.
     /// </summary>
-    byte[] ZoneBytes(ZoneCoordinate zone, FcsFile data, WorldLevelData levels, Func<string, string> recordName, GameDatabase? db)
+    byte[] ZoneBytes(ZoneCoordinate zone, FcsFile data, WorldLevelData levels, Func<string, string> recordName, GameDatabase? db,
+        Func<string, string> layoutName)
     {
         var list = data.Records.FirstOrDefault(r => r.StringId == WorldLevelData.BuildingListId);
         if (list is null)
@@ -346,9 +437,13 @@ public sealed class LevelEdits
             instance.States.Add(p.StateId!);
             Put(list, instance);
             data.Records.RemoveAll(r => r.StringId == p.StateId);
-            data.Records.Insert(data.Records.IndexOf(list), State(p, recordName(p.BuildingId), db));
+            var named = p with { InteriorLayout = NameIn(p.InteriorLayout), ExteriorLayout = NameIn(p.ExteriorLayout) };
+            data.Records.Insert(data.Records.IndexOf(list), State(named, recordName(p.BuildingId), db));
         }
+
         foreach (var fixedState in _states.Values.Where(s => s.Zone == zone)) PutState(data, fixedState);
+        foreach (var laid in _laid.Values.Where(l => l.Zone == zone && !_cleared.ContainsKey(l.Key)))
+            PutLayouts(StateIn(data, laid.StateId), layoutName(laid.Interior), layoutName(laid.Exterior));
 
         // The building list stays the last record, as in the game's files.
         data.Records.Remove(list);
@@ -364,21 +459,25 @@ public sealed class LevelEdits
         foreach (int slot in slots) w.Write(slot);
         w.Flush();
         return stream.ToArray();
+
+        string? NameIn(string? name) => name is null ? null : layoutName(name);
     }
 
     /// <summary>
-    /// Puts a repaired state into a zone's file: into the record the file has of it (a building placed here, an earlier save), else as a record of
-    /// its two fields.
+    /// Puts a repaired state into a zone's file.
     /// </summary>
-    static void PutState(FcsFile data, FixedState state)
-    {
-        if (data.Records.FirstOrDefault(r => r.StringId == state.StateId) is { } known)
-        {
-            Patch(known, state.Now);
-            return;
-        }
+    static void PutState(FcsFile data, FixedState state) => Patch(StateIn(data, state.StateId), state.Now);
 
-        data.Records.Insert(0, StatePatch(state.StateId, state.Now));
+    /// <summary>
+    /// The state record a zone's file has (a building placed here, an earlier save), else a new one at its start for the fields that change.
+    /// </summary>
+    static FcsRecord StateIn(FcsFile data, string stateId)
+    {
+        if (data.Records.FirstOrDefault(r => r.StringId == stateId) is { } known) return known;
+
+        var state = new FcsRecord { Type = (int)FcsRecordType.GamestateBuilding, Name = "0", StringId = stateId };
+        data.Records.Insert(0, state);
+        return state;
     }
 
     /// <summary>
@@ -387,7 +486,7 @@ public sealed class LevelEdits
     static bool IsWhole(FcsRecord state) => state.Bools.TryGetValue("is complete", out _);
 
     /// <summary>
-    /// The states a zone file of a game save repairs: its state records that are no whole building's (<see cref="StatePatch"/> writes no
+    /// The states a zone file of a game save repairs: its state records with flags that are no whole building's (<see cref="StatePatch"/> writes no
     /// <c>is complete</c>), and a placed building's that names a house, by state id.
     /// </summary>
     public static List<(string StateId, StateRepair Repair)> ReadFixedStates(byte[] bytes)
@@ -397,7 +496,7 @@ public sealed class LevelEdits
             return
             [
                 .. LevelFile.Read(bytes).Data.Records
-                    .Where(r => r.Type == (int)FcsRecordType.GamestateBuilding && (!IsWhole(r) || HouseOf(r) is not null))
+                    .Where(r => r.Type == (int)FcsRecordType.GamestateBuilding && (!IsWhole(r) && r.Ints.ContainsKey("flags") || HouseOf(r) is not null))
                     .Select(r => (r.StringId, new StateRepair(r.Ints.GetValueOrDefault("floornum"), r.Ints.GetValueOrDefault("flags"), HouseOf(r)))),
             ];
         }
@@ -518,6 +617,12 @@ public sealed class LevelEdits
         return state;
     }
 }
+
+/// <summary>
+/// The layouts the level editor gave a level building, and those its state named before.
+/// </summary>
+internal sealed record LaidLayouts(string Key, ZoneCoordinate Zone, string StateId, string InteriorBefore, string ExteriorBefore, string Interior,
+    string Exterior);
 
 /// <summary>
 /// What "Fix stuff" sets in a building's state: the floor it stands on, its <c>flags</c> and, for furniture that named no building, the handle of the

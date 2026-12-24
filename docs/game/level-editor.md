@@ -24,11 +24,15 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
   2. Duplicates (`FUN_140772150`): of two buildings of one record in one zone, less than 0.1 apart across the ground and 1 in height, the later one
      goes, or the one inside a building when the other is not.
   3. States (`FUN_1407727b0`, `FUN_140771da0`): a building with a `mounted` handle gets the outside flag; interior furniture that names no building
-     gets the one it stands in (`FUN_1409b2ba0`); one inside a building gets the floor under it, and the outside flag when nothing is over it.
+     gets the one it stands in (`FUN_1409b2ba0`). One inside a building, layout furniture too, gets the floor a ray down from 10 above it meets (10
+     below it with `ceiling placement`), its own when the ray meets none, and the outside flag when a ray up from it meets nothing. A ray meets floor
+     and unwalkable roof parts, not from behind. A sign (`is sign`, slot 0x338) is cast from its height on the house's axis, gets one floor more than a
+     floor over 0, and is always outside.
 
   It then says "Snapped N buildings.", "Deleted N duplicated buildings." and "Fixed N building states.", or "Nothing needed fixing. Yay!".
   **Observed** (harness, Sho-Battai): "Snapped 3 buildings." and "Fixed 19 building states.", on a second press nothing. The lights and turrets of
-  the zone files there stand on their nodes within float rounding, and none of their states needs a repair (**Verified**, zone 43.11).
+  the zone files there stand on their nodes within float rounding, and none of their states needs a repair (**Verified**, zone 43.11): the 19 are
+  layout furniture, 12 signs with another floor and 7 pieces with another outside flag (**Verified**, the saves before and after).
 - **Reset Population** (`FUN_14076c370`, `FUN_1409fdb00`) asks nothing. **Observed** (harness, saves before and after): every squad of every faction
   is gone, the player's too (538 platoons to 2, then 14 wild ones); the money stays; the towns keep `started` and their pools, and nobody comes back to
   them, also after the camera has been away.
@@ -72,8 +76,8 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN
-  FOG, SAVE MOD and EXIT work; the other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
+- The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, ITEMS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN
+  FOG, SAVE MOD and EXIT work; NAVMESH TOOLS says "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
   The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
@@ -81,7 +85,8 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   cursor, else clears the building the ray meets first: one placed in this session is removed, a level-data one is cleared.
 - **FIX STUFF** (`LevelEditorFixes`, rules in `LevelFixes`) follows the original's three steps, on the zone files' buildings; a light or turret within
   0.05 of its node counts as on it. A repair is an edit: the game save and SAVE MOD hold it as a state record of the repaired fields (`FixedState`),
-  the furniture's new house with its height counted from it. **Observed** (`--no-gpu`, Sho-Battai, a generator placed in a house and an outhouse placed
+  the furniture's new house with its height counted from it. A repair of layout furniture goes into the building's
+  [working layout](interior-editor.md#meitou). **Verified** (Sho-Battai): the original's 19 pieces, with the same floors and flags. **Observed** (`--no-gpu`, Sho-Battai, a generator placed in a house and an outhouse placed
   twice): one duplicate deleted and one state fixed, nothing on a second press nor after a save and load.
 - **RESET POPULATION** (`DebugResetPopulation`, `PopulationSystem.ResetPopulation`) asks first (Meitou's choice), then does what the original does; in a
   paused game once it runs again. On a server it takes the debug access, like the other debug commands. **Observed** (`--no-gpu`, Sho-Battai): 290

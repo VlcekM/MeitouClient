@@ -866,6 +866,33 @@ public sealed class PopulationData
     }
 
     /// <summary>
+    /// This data with town lists of its own, as the boot laid the buildings out, and <paramref name="layouts"/>: the next world's, whose buildings
+    /// the level editor lays out before it starts (<see cref="LayOut"/>).
+    /// </summary>
+    internal PopulationData WithLayouts(BuildingLayouts? layouts)
+    {
+        var sites = Sites.Select(s => s.Separate()).ToList();
+        foreach (var site in sites) site.ClearRelays();
+
+        var copy = WithSites(sites);
+        copy._ownSites = true;
+        copy._buildingIndex = null;
+        copy.Layouts = layouts;
+        return copy;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="laid"/> in the place of the building of its key in every town, as if the boot had laid it out so.
+    /// </summary>
+    internal void LayOut(IReadOnlyDictionary<string, TownBuilding> laid)
+    {
+        foreach (var site in Sites)
+            if (site.Buildings.Any(b => laid.ContainsKey(b.Key))) site.SetBuildings([.. site.Buildings.Select(b => laid.GetValueOrDefault(b.Key, b))]);
+
+        Interlocked.Increment(ref _buildingsRevision);
+    }
+
+    /// <summary>
     /// Places a town of the level editor, or stands the one of its instance id elsewhere (docs/game/level-editor.md "Town placement"): its index, a
     /// new town's after all others; -1 when the data has no such TOWN. Its buildings stay as they are listed.
     /// </summary>

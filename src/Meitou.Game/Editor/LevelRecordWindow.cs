@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Ui;
@@ -5,6 +6,8 @@ using Meitou.Game.Building;
 using Meitou.Game.DevTools;
 using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Ui;
+using Meitou.Localisation;
+using InputAction = Meitou.Game.Host.Input.InputAction;
 
 namespace Meitou.Game.Editor;
 
@@ -12,7 +15,7 @@ namespace Meitou.Game.Editor;
 /// The level editor's list window (the original's <c>GamedataSelectionList</c>, docs/game/level-editor.md "List windows"): every record of a tool's
 /// type by name with a filter under it. A record picked hangs on the pointer as a ghost; a left click in the world places it there and lets go of it
 /// (Ctrl held: keeps it for the next click), a right click lets go of it. Town Placement moves a town that stands already, Delete takes it away, and
-/// a right click on its line goes there. One tool's window closes the others'.
+/// a right click on its line goes there. Items places an item group in the open interior under the pointer and keeps it. One tool's window closes the others'.
 /// </summary>
 sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
 {
@@ -115,6 +118,16 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     internal const string TownsTool = "towns";
 
     /// <summary>
+    /// The top bar button of the Items tool.
+    /// </summary>
+    internal const string ItemsTool = "items";
+
+    /// <summary>
+    /// The building layouts, while Items is the tool.
+    /// </summary>
+    LevelEditorLayouts? Items => _tool == ItemsTool ? panel.Services?.Layouts : null;
+
+    /// <summary>
     /// The towns, while Town Placement is the tool.
     /// </summary>
     LevelEditorTowns? Towns => _tool == TownsTool ? panel.Services?.Towns : null;
@@ -201,8 +214,75 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
 
                 _held = e.Text;
                 Towns?.Take(e.Text);
+                if (Items is { } items && items.ItemParts(e.Text) is not { Count: > 0 }) RefuseEmpty(e.Text);
                 break;
         }
+    }
+
+    #endregion
+
+    #region Items
+
+    /// <summary>
+    /// How far the held item group is turned about the vertical, radians.
+    /// </summary>
+    float _yaw;
+
+    /// <summary>
+    /// The timestamp of the last frame the group was turned in; 0 to start the frame time afresh.
+    /// </summary>
+    long _turnClock;
+
+    /// <summary>
+    /// The longest frame the turning counts, seconds: a hitch does not spin the group.
+    /// </summary>
+    const double LongestFrame = 0.1;
+
+    /// <summary>
+    /// An item group hangs on the pointer: the build window's rotate keys turn it.
+    /// </summary>
+    internal bool Turns => Holding && _tool == ItemsTool;
+
+    /// <summary>
+    /// Once a frame: the held rotate keys turn the item group, as fast as a building.
+    /// </summary>
+    internal void Update()
+    {
+        if (!Turns)
+        {
+            _turnClock = 0;
+            return;
+        }
+
+        long now = Stopwatch.GetTimestamp();
+        float dt = _turnClock == 0 ? 0 : (float)Math.Min(Stopwatch.GetElapsedTime(_turnClock, now).TotalSeconds, LongestFrame);
+        _turnClock = now;
+
+        int keys = (player.Build.BuildHeld(InputAction.BuildRotateRight) ? 1 : 0) - (player.Build.BuildHeld(InputAction.BuildRotateLeft) ? 1 : 0);
+        _yaw += keys * BuildMode.RotateDegreesPerSecond * MathF.PI / 180 * dt;
+    }
+
+    /// <summary>
+    /// A group whose lists give nothing cannot be placed.
+    /// </summary>
+    void RefuseEmpty(string record)
+    {
+        player.Notice(Loc.Tr("Item placement group '{1}' has no valid items.", player.GameDb?.Invoke()?.Find(record)?.Name ?? record), true);
+        LetGo();
+    }
+
+    /// <summary>
+    /// Places the held group in the open interior under the pointer, and keeps it held.
+    /// </summary>
+    void PlaceItems(LevelEditorLayouts layouts)
+    {
+        if (player.Ray(player.Mouse) is not { } ray || layouts.RoomUnder(ray) is not var (building, at) || !layouts.AddItems(building, _held!, at, _yaw))
+        {
+            player.Notice("Oi, You can't place that there.", true);
+            return;
+        }
+
+        player.InterfaceSounds.Sound("Building_Confirm");
     }
 
     #endregion
@@ -221,6 +301,12 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     internal bool Press(bool keep, bool shift)
     {
         if (!Holding || panel.Services?.PlaceRecord is not { } place) return false;
+        if (Items is { } items)
+        {
+            PlaceItems(items);
+            return true;
+        }
+
         if (PointerGround() is not { } at) return true;
         if (Towns is { } towns)
         {
@@ -300,7 +386,18 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     /// </summary>
     internal void AppendGhost(List<WorldObjectRenderer.GhostDraw> draws)
     {
-        if (!Holding || panel.Services?.RecordParts is not { } parts || PointerGround() is not { } at) return;
+        if (!Holding) return;
+        if (Items is { } items)
+        {
+            bool over = !player.OverHud(player.Mouse) && player.Ray(player.Mouse) is not null;
+            if (!over || items.ItemParts(_held!) is not { } group || items.RoomUnder(player.Ray(player.Mouse)!.Value) is not var (_, floor)) return;
+
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, _yaw);
+            draws.Add(new(group, BuildMode.World(floor, turn), WorldObjectRenderer.GhostState.Valid));
+            return;
+        }
+
+        if (panel.Services?.RecordParts is not { } parts || PointerGround() is not { } at) return;
 
         var ghost = Towns is { } towns ? towns.Marker(_held!) : parts(_held!);
         draws.Add(new(ghost, BuildMode.World(at, Quaternion.Identity), WorldObjectRenderer.GhostState.Valid));

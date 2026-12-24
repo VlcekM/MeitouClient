@@ -31,7 +31,12 @@ public sealed partial class FixtureRegistry
             foreach (var b in site.Buildings.ToList())
             {
                 if (Saved.GetValueOrDefault(b.Key) is { } saved && saved.Strings.TryGetValue(ResidentRuins.InteriorKey, out string? interior))
-                    Relay(world, data, site.Index, b, interior, saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, ""));
+                {
+                    // The level editor's own copy of the saved layout stays: the save names it by the layout it was made from.
+                    string exterior = saved.Strings.GetValueOrDefault(ResidentRuins.ExteriorKey, "");
+                    Relay(world, data, site.Index, b, EditedLayouts.Kept(b.LayoutName(exterior: false), interior),
+                        EditedLayouts.Kept(b.LayoutName(exterior: true), exterior));
+                }
                 else if (resident is not null && world.SavedZones.Contains(b.Zone) && !HumanOwned(data, site.Index, b, world)
                     && TryResidentLayout(resident, b, out var fallback) && b.InteriorLayouts.Contains(fallback.Interior))
                     Relay(world, data, site.Index, b, fallback.Interior, fallback.Exterior);
@@ -140,12 +145,13 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Writes a building's layout names into its saved record when it was laid out afresh and has an interior: the original's state save writes
-    /// them from the interior object, ruin or not, and a building without one has none (<c>FUN_1405547f0</c>).
+    /// them from the interior object, ruin or not, and a building without one has none (<c>FUN_1405547f0</c>). A layout edited in the level editor
+    /// and not saved goes by the name of the one it was made from, which the original finds too.
     /// </summary>
     static void WriteLayouts(TownBuilding b, Data.Fcs.FcsRecord state)
     {
         if (!b.HasInterior || b.Resolved?.Placement is not { InteriorLayout: { } interior } placement) return;
-        state.Strings[ResidentRuins.InteriorKey] = interior;
-        state.Strings[ResidentRuins.ExteriorKey] = placement.ExteriorLayout ?? "";
+        state.Strings[ResidentRuins.InteriorKey] = EditedLayouts.BaseName(interior);
+        state.Strings[ResidentRuins.ExteriorKey] = EditedLayouts.BaseName(placement.ExteriorLayout ?? "");
     }
 }

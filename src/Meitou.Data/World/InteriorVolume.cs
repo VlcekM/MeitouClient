@@ -301,6 +301,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         _floors?.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
 
     /// <summary>
+    /// Whether a ray straight up from <paramref name="p"/> meets the building: a face turned down, as the game's rays go through a face from behind.
+    /// </summary>
+    public bool MeetsAbove(Vector3 p) => _floors?.Value.UndersideAbove(p.X, p.Z, p.Y) is not null;
+
+    /// <summary>
     /// Whether <see cref="Covered"/> can tell: the building's floor collision is known.
     /// </summary>
     public bool KnowsCover => _floors is not null;

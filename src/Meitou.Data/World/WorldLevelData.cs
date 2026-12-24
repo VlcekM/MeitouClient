@@ -139,6 +139,25 @@ public sealed class WorldLevelData
     }
 
     /// <summary>
+    /// The level editor's edits of the building layouts (<see cref="Interiors"/> stays as the files have it); every <see cref="BuildingLayouts"/> of
+    /// these levels shows them. Replaced as a whole, so a reader on another thread meets either the old or the new.
+    /// </summary>
+    public EditedLayouts LayoutEdits
+    {
+        get => Volatile.Read(ref _layoutEdits);
+        set
+        {
+            Volatile.Write(ref _layoutEdits, value);
+            EditRevision++;
+        }
+    }
+
+    /// <summary>
+    /// The value behind <see cref="LayoutEdits"/>.
+    /// </summary>
+    EditedLayouts _layoutEdits = EditedLayouts.None;
+
+    /// <summary>
     /// The height the original stands each outdoor level building at, by <see cref="BuildingKey"/> (docs/formats/zones.md "Placement height"); filled
     /// by <see cref="PlaceOnGround"/>. A building without one keeps its state's <c>world Y pos</c>.
     /// </summary>

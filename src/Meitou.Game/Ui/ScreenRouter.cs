@@ -61,6 +61,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == Editor.LevelTransformWindow.Screen) player.LevelEditorPanel.Transform.Action(e);
         else if (e.Screen == Editor.LevelRecordWindow.Screen) player.LevelEditorPanel.Records.Action(e);
         else if (e.Screen == Editor.LevelFogWindow.Screen) player.LevelEditorPanel.Fog.Action(e);
+        else if (e.Screen == Editor.LevelLayoutWindow.Screen) player.LevelEditorPanel.Layout.Action(e);
         else if (e.Screen == "dialogue") player.DialogueWindow.DialogueAction(e);
         else if (e.Screen == TradeWindows.CharacterTradeScreen) player.TradeWindows.CharacterTradeAction(e);
         else if (e.Screen == ExchangeWindow.ScreenId) player.Exchange.ScreenAction(e);
@@ -304,6 +305,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (id == Editor.LevelTransformWindow.Screen) player.LevelEditorPanel.Transform.Bind(b);
         else if (id == Editor.LevelRecordWindow.Screen) player.LevelEditorPanel.Records.Bind(b);
         else if (id == Editor.LevelFogWindow.Screen) player.LevelEditorPanel.Fog.Bind(b);
+        else if (id == Editor.LevelLayoutWindow.Screen) player.LevelEditorPanel.Layout.Bind(b);
         else if (ProductionWindows.IsMachineScreen(screen)) player.Production.BindMachineScreen(screen, b);
         else if (TradeWindows.IsLootScreen(id)) player.TradeWindows.BindLootScreen(id, b);
         else if (id is "inventory" or "stats" or "bag" or "limbs") BindCharacterWindow(id, b, layout, lead, pinned);

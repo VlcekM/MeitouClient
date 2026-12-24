@@ -2211,19 +2211,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The pick and collision inspector's menu and the interior editor (both opened from the debug menu's Tools rows) take every key while open,
-    /// before the game interface, whose Esc would open the game menu instead (true: taken).
+    /// The pick and collision inspector's menu (opened from the debug menu's Tools rows) takes every key while open, before the game interface,
+    /// whose Esc would open the game menu instead (true: taken).
     /// </summary>
     bool ToolMenuKey(SilkKey key)
     {
-        if (host.DebugMenu.InspectorMenuOpen)
-        {
-            if (ModalKeyOf(key) is { } inspectorKey) host.DebugMenu.InspectorMenuKey(inspectorKey);
-            return true;
-        }
+        if (!host.DebugMenu.InspectorMenuOpen) return false;
 
-        if (!host.InteriorEditorHost.InteriorEditorOpen) return false;
-        if (ModalKeyOf(key) is { } editorKey) host.InteriorEditorHost.InteriorEditorKey(editorKey);
+        if (ModalKeyOf(key) is { } inspectorKey) host.DebugMenu.InspectorMenuKey(inspectorKey);
         return true;
     }
 
@@ -3743,18 +3738,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The hints of the teleport-on-map and explode-click modes, the pick and collision inspector's menu, the interior editor and the dev console,
+    /// The hints of the teleport-on-map and explode-click modes, the pick and collision inspector's menu and the dev console,
     /// as on the Vulkan host's debug panels: not with the interface hidden (true: something was written).
     /// </summary>
     bool DrawToolPanels(DebugOverlay overlay, DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, float top, float scale)
     {
         if (_hud is null || host.AgentChannel.InterfaceHidden) return false;
         var menu = host.DebugMenu;
-        var editor = host.InteriorEditorHost;
         if (_hud.WorldMap.MapPick is not null && _hud.WorldMap.MapTabShown) menu.DrawMapPickHint(overlay, size.X, size.Y, scale, overlayPass);
         if (menu.ExplodeClickOn) menu.DrawExplodeClickHint(overlay, size.X, size.Y, scale, overlayPass);
         if (menu.InspectorMenuOpen) menu.DrawInspectorMenu(overlay, size.X, size.Y, top, scale, overlayPass);
-        if (editor.InteriorEditorOpen) editor.DrawInteriorEditor(overlay, size.X, size.Y, top, scale, overlayPass);
         if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DrawConsole(overlay, size.X, size.Y, scale, overlayPass);
         return true;
     }

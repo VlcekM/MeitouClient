@@ -91,7 +91,7 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
             var zones = SaveLevel(folder, objects.Levels);
             if (editor.Features.Edited) SaveLandscape(folder, LevelEditorFeatures.FileName, editor.Features.Whole());
             if (editor.Fog.Edited) SaveLandscape(folder, LevelEditorFog.FileName, editor.Fog.Snapshot());
-            if (editor.Towns.Edited) SaveTowns(folder);
+            if (editor.Towns.Edited) SaveLevelFile(folder, LevelEditorTowns.FileName, editor.Towns.Write);
 
             var edits = editor.LevelEdits;
             Console.WriteLine($"level     saved {edits.Added.Count} placed, {edits.Cleared.Count} cleared and {edits.MovedEntries.Count} moved buildings in "
@@ -113,14 +113,33 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
             id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database);
 
     /// <summary>
-    /// The mod's level file with the edited towns over its own.
+    /// Writes a level file of the mod: what <paramref name="content"/> makes of the one it has (null: none).
     /// </summary>
-    void SaveTowns(string folder)
+    static void SaveLevelFile(string folder, string file, Func<FcsFile?, byte[]> content)
     {
-        string directory = Path.Combine(folder, WorldLevelData.ModDirectory), path = Path.Combine(directory, LevelEditorTowns.FileName);
+        string directory = Path.Combine(folder, WorldLevelData.ModDirectory), path = Path.Combine(directory, file);
         Directory.CreateDirectory(directory);
         var earlier = File.Exists(path) ? LevelFile.ReadFile(path).Data : null;
-        File.WriteAllBytes(path, editor.Towns.Write(earlier));
+        File.WriteAllBytes(path, content(earlier));
+    }
+
+    /// <summary>
+    /// Writes the building layouts of the chosen mod at once, as the original's Layout window does; the refusal, null when they are written.
+    /// </summary>
+    internal string? SaveLayouts(Func<FcsFile?, byte[]> content)
+    {
+        string name = Name, folder = Folders[name];
+        try
+        {
+            if (name == LevelEdits.ModName && MakeOwnMod(folder) is { } refused) return refused;
+
+            SaveLevelFile(folder, WorldLevelData.InteriorsFileName, content);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FcsFormatException or InvalidDataException)
+        {
+            return $"Level editor: saving failed: {e.Message}";
+        }
     }
 
     /// <summary>

@@ -13249,7 +13249,6 @@ msgstr "Estilo visual"
 msgid "Town Placement"
 msgstr "Posicionamento de cidades"
 
-
 msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
 msgstr "Visual original de Kenshi: mostra apenas configurações do jogo base e predefinições Fiéis"
 
@@ -13258,3 +13257,24 @@ msgstr "Visual aprimorado Meitou: mostra todas as configurações, efeitos e pre
 
 msgid "Preset"
 msgstr "Predefinição"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "O grupo de itens \"{1}\" não tem itens válidos."
+
+msgid "Save Layout"
+msgstr "Salvar layout"
+
+msgid "Interior editor"
+msgstr "Editor de interiores"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Isto removerá este interior de todos os edifícios deste tipo que o usam.\nTem certeza de que deseja excluí-lo?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Isto removerá este exterior de todos os edifícios deste tipo que o usam.\nTem certeza de que deseja excluí-lo?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "Aviso: a substituição automática de edifícios está ativa. Você pode perder dados ao editar interiores existentes nesta cidade"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "{1} edifícios duplicados e {2} nós duplicados foram ignorados ao salvar este layout"
