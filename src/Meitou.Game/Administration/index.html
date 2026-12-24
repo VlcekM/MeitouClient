@@ -5,42 +5,48 @@
 <title>Meitou · Server</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#100d0b;color:#d9ceb8;font:15px/1.5 system-ui,sans-serif}
-main{max-width:1920px;margin:auto;padding:min(4vw,48px) clamp(18px,2.5vw,48px)}
-header,form,article,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header,article{justify-content:space-between}
-header{margin-bottom:20px}
+[hidden]{display:none!important}
+/* Meitou Rust plate, paper, brass and selection colours from UiTokens. */
+:root{color-scheme:dark;--panel:#191412;--rim:#c4ae8c40;--muted:#afa68b;--ink:#f3f1ee;--brass:#baa87f;--olive:#a8b774}
+body{margin:0;background:#0b0908;color:#d9ceb8;font:14px/1.45 "Segoe UI",sans-serif;accent-color:var(--brass)}
+main{max-width:1712px;margin:auto;padding:0 clamp(12px,2vw,36px) 18px}
+header,form,article,nav,.sectionHead,h1,#online{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+article,.sectionHead{justify-content:space-between}
+header{position:sticky;top:0;z-index:4;background:#0b0908;padding:10px 0;gap:3vw;border-bottom:1px solid #6e6559;margin-bottom:14px}
 h1,h2,p{margin:0}
-h1{font-size:25px;letter-spacing:-.8px}
-h2{font-size:17px;margin-bottom:12px}
-small,header span{color:#afa68b}
-section{padding:20px;background:#191412;border:1px solid #493e32;border-radius:6px;margin-bottom:16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 16px}
-article,p{padding:10px 0;border-top:1px solid #332b24;overflow-wrap:anywhere}
+h1{font:normal 21px Georgia,serif;letter-spacing:1px;color:#cfc4ae}
+#online{margin-left:auto;color:var(--olive);font-variant-numeric:tabular-nums}
+#online[data-state=away]{color:#ffab94}
+h2,#live h3{font:600 13px/1.5 "Segoe UI",sans-serif;letter-spacing:1px;text-transform:uppercase;color:#cfc4ae;margin:0 0 10px}
+small,label{color:var(--muted);font-size:13px}
+section,dialog,#liveStats>div,#load figure{background:var(--panel);border:1px solid var(--rim);padding:14px;min-width:0}
+.grid,#liveStats{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:10px}
+.sectionHead{margin-bottom:10px}
+.sectionHead h2{margin:0}
+article,p{padding:8px 0;border-top:1px solid #34302b;overflow-wrap:anywhere}
 article div{flex:1;min-width:120px}
-input,button{font:inherit;padding:9px 13px;border:1px solid #514539;border-radius:7px;background:#191412;color:inherit}
+input,button,select{font:inherit;font-size:14px;padding:6px 11px;border:1px solid #4b433b;background:#26221e;color:inherit}
+input,pre,select{background:#12110f}
 input{flex:1;min-width:100px}
-button{cursor:pointer;font-weight:550;font-size:14px}
-button:hover{background:#494542}
-button[type=submit]{background:#59231a;color:white;border-color:transparent}
-button:disabled{opacity:.55}
-.danger{color:#ed8873}
-.feed{height:clamp(280px,38vw,410px);overflow:auto;margin-top:16px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#0b0908;border-radius:7px;padding:12px}
+button{cursor:pointer;font-weight:550}
+button:hover{background:#40372e;color:var(--ink)}
+button[type=submit]{background:#492620;color:var(--ink);border-color:#855744}
+button[type=submit]:hover{background:#633529}
+button:disabled{opacity:.5;cursor:default}
+.danger{color:#ff9883}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;padding:16px;color:#c7dec2}
 nav{margin-bottom:12px}
-
-dialog{border:1px solid #514539;border-radius:6px;width:min(420px,95vw);padding:24px;color:inherit}
+dialog{width:min(420px,95vw);padding:24px;color:inherit}
 dialog::backdrop{background:#080605bb}
 dialog input{width:100%;flex:auto}
-html{color-scheme:dark}
-input,pre{background:#0b0908}
-input:focus,button:focus-visible{outline:2px solid #baa87f}
-button[type=submit]{border-color:#9b4936}
-button[type=submit]:hover{background:#873a29}
-header span{color:#a8b774}
-h2{color:#cfc4ae}
-section{box-shadow:0 6px 16px #08060555}
-dialog{background:#191412}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+#tabs{margin:0;gap:2px}
+#tabs button{padding:7px clamp(8px,1.3vw,24px);color:var(--muted);background:none;border-color:transparent;font-weight:400}
+#tabs button:hover{color:var(--ink);background:#201c18}
+#tabs [aria-selected=true],#ranges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
+#unread{margin-left:5px;font-weight:bold;color:#edb68d}
+#feedback{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90vw;max-height:30vh;overflow:auto;z-index:6;
+    border:1px solid #795b42;background:#29211b;color:var(--ink);box-shadow:0 4px 24px #0008;padding:12px 20px;overflow-wrap:anywhere}
 .mapHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .mapHead h2,.mapHead nav{margin:0}
 .mapHead button{padding:4px 11px}
@@ -59,11 +65,49 @@ dialog{background:#191412}
 #layers{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
 #layers label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
 #layers input{flex:none;min-width:0;padding:0;accent-color:#a8b774}
-#property{max-height:260px;overflow:auto;margin-top:8px}
+#property{overflow:auto;margin-top:8px}
 #property article{display:block;padding:8px 0}
 #property button{padding:0;border:none;background:transparent;color:#f3f1ee;text-align:left}
 #property button:hover{text-decoration:underline}
-@media(min-width:940px){.grid{grid-template-columns:1.35fr 1fr}.feed{height:min(45vw,580px)}}
+#layers{margin-bottom:26px}
+#layers label:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--olive);order:1}
+#layers label:has([data-layer=outposts]):before{background:#c98a4b}
+#layers label:has([data-layer=houses]):before{background:#7fa3c9}
+#places{align-self:start}
+#property{max-height:60vh}
+#world:has(.large) #property{max-height:260px}
+#mapPanel.large+#places{grid-column:1/-1}
+#operations{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start}
+#saves label{display:block;margin:18px 0 5px}
+#messages{grid-template-columns:minmax(0,2.4fr) minmax(275px,1fr)}
+#people,#channel{height:clamp(440px,calc(100dvh - 99px),1000px);display:flex;flex-direction:column}
+#findOnline{width:100%;flex:none}
+#connected,#chat,#players,#historyList{overflow:auto;scrollbar-color:#51483e transparent;scrollbar-width:thin}
+#connected,#players{margin-top:14px}
+#players{max-height:calc(100dvh - 205px);min-height:260px}
+#connected button{display:flex;align-items:center;justify-content:space-between;gap:12px;background:none;border:0;border-bottom:1px solid var(--rim);
+    width:100%;padding:7px 6px;text-align:left}
+#connected button:hover{background:#302820}
+#connected span{min-width:0;overflow-wrap:anywhere}
+#connected small{display:block;font-weight:400}
+#connected button>small{white-space:nowrap;font-size:12px;color:var(--olive);font-variant-numeric:tabular-nums}
+#chat{flex:1;overflow-x:hidden;overflow-anchor:none;background:#100e0c;border:1px solid #37312b;padding:4px 16px}
+#chat>small{display:block;margin-top:12px}
+#chat p{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;border:0;padding:4px 0}
+#chat strong:after{content:": ";font-weight:400}
+#chat time{font:12px/22px ui-monospace,Consolas,monospace}
+#chat .tag{font-size:12px;font-weight:650;margin-right:8px}
+#chat strong{font-weight:650}
+#chat .body{white-space:pre-wrap}
+#chat .shout{font-weight:750;font-size:18px}
+#announce{margin-top:9px}
+#jump{position:relative;text-align:center}
+#jump button{position:absolute;bottom:10px;transform:translateX(-50%);background:#38271b;border-color:#846144;color:#ffca91;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+    #chat .incoming{animation:arrive .36s cubic-bezier(.15,.74,.28,1) var(--delay,0ms) backwards}
+    @keyframes arrive{from{transform:translate(28px,14px);opacity:0}to{transform:none;opacity:1}}
+}
+
 #mapPanel.large{grid-column:1/-1}
 #mapPanel.large #viewport{max-height:80vh}
 #saveMenu{max-width:100%;flex:1;min-width:160px}
@@ -76,14 +120,13 @@ dialog{background:#191412}
 #importOptions input{flex:none;width:auto;min-width:0;padding:0;accent-color:#a8b774}
 .pin span{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#100d0bee;padding:1px 5px;
     color:#f3f1ee;font-size:12px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
-.feed time{color:#afa68b;font-variant-numeric:tabular-nums}
 .pin:hover,.pin:focus{z-index:2}
 .pin:hover span,.pin:focus span{background:#59231a}
 #legend{display:block;margin-top:8px}
-select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px solid #514539;border-radius:7px}
+select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px solid #514539}
 #history h2{margin-bottom:4px}
 #history form{margin:14px 0}
-#historyList{max-height:430px;overflow:auto}
+#historyList{max-height:60vh;overflow:auto}
 #historyList article{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:12px}
 #historyList small{display:block}
 #historyList button{padding:0;border:none;color:#d9ceb8;text-align:left;background:transparent;overflow-wrap:anywhere}
@@ -91,36 +134,46 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #historyTools{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 #historyTools small{margin-right:auto}
 @media(max-width:650px){#historyList article{grid-template-columns:1fr 1fr}#historyList time{grid-column:span 2}}
-#load .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:18px 28px}
-#load figure{margin:0;min-width:0}
-#load figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:4px}
-#load figcaption b{font-size:20px;color:#f3f1ee}
+#load,#live{background:none;border:0;padding:0}
+#ranges{display:flex;gap:2px}
+#ranges button{font-size:13px;padding:3px 11px;font-weight:400}
+#ranges button:hover{color:var(--ink)}
+#load .charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#423a33;border:1px solid var(--rim)}
+#load figure{margin:0;--series:#d5c293;border:none;padding:10px 14px}
+#load figure:nth-child(2){--series:var(--olive)}
+#load figure:nth-child(3){--series:#a4b7c9}
+#load figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#d9ceb8}
+#load figcaption b{font:18px/1.5 Consolas,monospace;color:var(--ink);white-space:nowrap}
 #load .plot{min-height:150px}
 #load svg{display:block}
-#load text{font-size:11px;fill:#afa68b;font-variant-numeric:tabular-nums}
-#load text.note{paint-order:stroke;stroke:#191412;stroke-width:4px;stroke-linejoin:round}
-#load .shift,#live .shift dd{color:#efb76f}
-#load>small{display:block;margin-top:10px}
-#tip{position:fixed;display:none;pointer-events:none;z-index:3;background:#0b0908;border:1px solid #514539;border-radius:6px;padding:6px 10px;
+#load text{font-size:11px;fill:#b8ad9e;font-variant-numeric:tabular-nums}
+#load text.note{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+#live .shift dd{color:var(--brass)}
+.key{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;margin:8px 0 14px;color:var(--muted);font-size:12px}
+.key span+span:before{display:inline-block;content:"";width:17px;border-bottom:2px dashed #d0b680;margin:0 7px 3px 0}
+.key span:last-child:before{height:10px;width:10px;margin-bottom:0;border:1px solid #efad5577;background:#efad5533}
+#tip{position:fixed;display:none;pointer-events:none;z-index:3;background:#0b0908;border:1px solid #514539;padding:6px 10px;
     font-size:13px;line-height:1.45;white-space:nowrap;box-shadow:0 6px 16px #08060588}
 #tip b{color:#f3f1ee}
-#live summary{cursor:pointer;font-size:17px;font-weight:bold;color:#cfc4ae;border-radius:3px}
-#live summary:focus-visible{outline:2px solid #baa87f;outline-offset:4px}
-#live h3{margin:20px 0 8px;font-size:13px;font-weight:600;color:#afa68b;text-transform:uppercase;letter-spacing:.6px}
-#live dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px 18px;margin:0}
-#live dt{font-size:13px;color:#afa68b}
-#live dd{margin:0;font-size:19px;color:#f3f1ee;font-variant-numeric:tabular-nums}
+#liveStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+#liveStats>div:nth-child(-n+2){grid-column:1/-1}
+#live dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:14px;margin:0}
+#live dt{font-size:13px;color:var(--muted)}
+#live dd{margin:0;font-size:17px;color:#f3f1ee;font-variant-numeric:tabular-nums}
 #live dd small{font-size:13px}
 #live .wide{grid-column:span 2}
-#live .lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:6px 28px;margin-top:14px}
+#live .lists:empty{display:none}
+#live .lists{border-top:1px solid var(--rim);padding-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));
+    gap:6px 28px;margin-top:14px}
 #live h4{margin:0 0 4px;font-size:13px;font-weight:normal;color:#afa68b}
 #live .bar{display:grid;grid-template-columns:minmax(96px,1fr) 2fr 68px;align-items:center;gap:10px;font-size:14px;line-height:1.7}
 #live .bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#live .bar i{height:6px;border-radius:3px;background:#2c2622}
-#live .bar b{display:block;height:100%;min-width:2px;border-radius:3px;background:#3987e5}
+#live .bar i{height:5px;background:#332c26}
+#live .bar b{display:block;height:100%;min-width:2px;background:var(--brass)}
+#live .lists>div+div .bar b{background:var(--olive)}
 #live .bar span:last-child{text-align:right;color:#f3f1ee;font-variant-numeric:tabular-nums}
-#live details>small{display:block;margin-top:14px}
-#players article{cursor:pointer;padding-left:8px;padding-right:8px;border-radius:4px}
+#live>small{display:block;margin-top:14px}
+#players article{cursor:pointer;padding-left:8px;padding-right:8px}
 #players article:hover{background:#211b18}
 #players article.selected{background:#332a23;box-shadow:inset 0 0 0 1px #6e6559}
 #players article.selected strong{color:#f3f1ee}
@@ -129,14 +182,63 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #moderation>div+div{border-top:1px solid #493e32;padding-top:16px}
 #bans,#warnings{flex:1;overflow:auto;max-height:340px}
 #warnings .unseen{color:#ed8873}
+@media(max-width:980px){
+    #load .charts,#liveStats,.grid,#operations{grid-template-columns:minmax(0,1fr)}
+    header{gap:6px}
+    #tabs{width:100%;order:1}
+    #tabs button{padding:5px;flex:1}
+    #people,#channel{height:calc(100dvh - 135px)}
+    #messages{grid-template-columns:minmax(0,1fr) 240px}
+    #mapPanel:not(.large) #viewport{max-width:68vh;margin:auto}
+}
+@media(max-width:740px){
+    #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+    #tabs button{font-size:13px;padding:5px 0}
+    header{padding:6px 0;margin-bottom:8px}
+    #messages{grid-template-columns:minmax(0,1fr)}
+    #people{height:auto;max-height:400px}
+    #channel{height:calc(100dvh - 150px);min-height:360px}
+    #chat{padding:4px 10px}
+    #chat p{grid-template-columns:1fr;gap:0;position:relative}
+    #chat time{position:absolute;right:0;top:4px;font-size:11px}
+    #chat .tag{display:block;margin-right:70px}
+    #load .sectionHead{gap:6px}
+    #ranges button{padding:4px 8px}
+    section,#liveStats>div,#load figure{padding:14px}
+    #live .wide{grid-column:1/-1}
+    #live .bar{grid-template-columns:minmax(78px,1fr) 1fr 66px;gap:6px;font-size:13px}
+    #live .lists{row-gap:20px}
+    #players article>div{flex-basis:100%}
+    #players button{padding:6px 10px}
+    #players article{justify-content:start}
+    .mapHead{flex-wrap:wrap;gap:8px}
+}
 </style>
 <main>
-<header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
+<header>
+    <h1><img src="/meitou.png" alt="" width="34" height="34">Meitou</h1>
+    <nav id="tabs" aria-label="Server" role="tablist">
+        <button role="tab" id="tab-overview" aria-controls="overview">Overview</button>
+        <button role="tab" id="tab-world" aria-controls="world">Map</button>
+        <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread" hidden></span></button>
+        <button role="tab" id="tab-players" aria-controls="roster">Players</button>
+        <button role="tab" id="tab-history" aria-controls="events">History</button>
+        <button role="tab" id="tab-server" aria-controls="operations">Server</button>
+    </nav>
+    <span id="online" role="status">Connecting…</span>
+</header>
+<div id="overview" role="tabpanel" aria-labelledby="tab-overview">
 <section id="load">
-    <h2>Server load</h2>
+    <div class="sectionHead">
+        <h2>Server load</h2>
+        <div id="ranges" role="group" aria-label="Chart history">
+            <button data-hours="0.25">15m</button><button data-hours="1">1h</button>
+            <button data-hours="6">6h</button><button data-hours="24" aria-pressed="true">24h</button>
+        </div>
+    </div>
     <div class="charts">
         <figure>
-            <figcaption><span>World tick time</span><b id="tickNow"></b></figcaption>
+            <figcaption><span>Tick time</span><b id="tickNow"></b></figcaption>
             <div class="plot" id="tickChart"></div>
         </figure>
         <figure>
@@ -144,22 +246,18 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
             <div class="plot" id="speedChart"></div>
         </figure>
         <figure>
-            <figcaption><span>Updates to players a second</span><b id="sendsNow"></b></figcaption>
+            <figcaption><span>Player updates / s</span><b id="sendsNow"></b></figcaption>
             <div class="plot" id="sendsChart"></div>
         </figure>
     </div>
-    <small>Each point covers about 10 seconds, up to 24 hours. <span class="shift">Amber shading</span> marks windows with slowshift.
-        The gold line shows the tick budget at 1x, averaged across ticks when the rate changes. Gaps mean no ticks ran.</small>
+    <div class="key"><span>10 s samples</span><span>Reference at 1x or send target</span><span>Slowshift</span></div>
 </section>
 <section id="live">
-    <details>
-        <summary>Live server stats</summary>
-        <div id="liveStats"><small>Collecting the first sample</small></div>
-        <small>Clock settings refresh every second. Tick measurements and bars use the same completed window as the charts.
-            Process rates cover the last five seconds.</small>
-    </details>
+    <div id="liveStats"><small>Collecting live stats…</small></div>
+    <small>Clock settings refresh every second. Tick figures use the same interval as the charts. Process rates cover five seconds.</small>
 </section>
-<div class="grid">
+</div>
+<div class="grid" id="world" role="tabpanel" aria-labelledby="tab-world" hidden>
 <section id="mapPanel">
     <div class="mapHead">
         <h2>World map</h2>
@@ -168,36 +266,59 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <div id="viewport">
         <div id="atlas"><img draggable="false" src="/api/map.png" alt="World map"><div id="markers"></div></div>
     </div>
-    <small id="legend">Click to center, drag to pan, scroll to zoom. Green = selected character / Brass = camera / Orange = player town /
-        Blue = owned city buildings</small>
+    <small id="legend">Click to centre, drag to pan, scroll to zoom. Brass markers show cameras.</small>
+</section>
+<section id="places">
+    <h2>Map layers</h2>
     <div id="layers">
         <label><input type="checkbox" data-layer="players"> Players</label>
         <label><input type="checkbox" data-layer="outposts"> Player towns</label>
         <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
     </div>
+    <h2>Player property</h2>
     <div id="property"></div>
 </section>
-<section>
-    <h2>Chat</h2>
-    <form id="announce">
-        <input aria-label="Announcement" placeholder="Announce to everyone" maxlength="300" required>
-        <button type="submit">Send</button>
-    </form>
-    <div class="feed" id="chat"></div>
-</section>
-    <section><h2>Players</h2><div id="players"></div></section>
+</div>
+<div class="grid" id="messages" role="tabpanel" aria-labelledby="tab-chat" hidden>
+    <section id="channel">
+        <div class="sectionHead"><h2>Server chat</h2><small>Last 100 messages</small></div>
+        <div class="feed" id="chat" role="log" aria-label="Server chat" aria-live="polite"></div>
+        <div id="jump"><button hidden>New messages ↓</button></div>
+        <form id="announce">
+            <input aria-label="Announcement" placeholder="Announce to everyone" maxlength="300" required>
+            <button type="submit">Send</button>
+        </form>
+    </section>
+    <section id="people">
+        <div class="sectionHead"><h2>Online now</h2><small id="onlineCount"></small></div>
+        <input id="findOnline" type="search" aria-label="Filter online players" placeholder="Find a player or faction">
+        <div id="connected"></div>
+    </section>
+</div>
+<div class="grid" id="roster" role="tabpanel" aria-labelledby="tab-players" hidden>
+    <section id="directory">
+        <div class="sectionHead"><h2>Players</h2><small id="playerCount"></small></div>
+        <form id="playerFilters" role="search">
+            <input id="findPlayer" type="search" aria-label="Filter players" placeholder="Search players and factions">
+            <select id="presence" aria-label="Connection status"><option>All players</option><option>Online</option><option>Away</option></select>
+        </form>
+        <div id="players"></div>
+    </section>
     <section id="moderation">
         <div><h2>Bans</h2><div id="bans"></div></div>
         <div><h2 id="warningsTitle">Warnings</h2><div id="warnings"></div></div>
     </section>
 </div>
 <div id="tip"></div>
+<div class="grid" id="operations" role="tabpanel" aria-labelledby="tab-server" hidden>
 <section id="saves">
     <h2>Server saves</h2>
+    <label for="saveName">Save current world</label>
     <form id="saveTools">
         <input id="saveName" aria-label="Save name" placeholder="Save name" value="quicksave" required>
         <button type="submit">Save</button>
     </form>
+    <label for="saveMenu">Load or import a saved world</label>
     <form id="loadTools">
         <select id="saveMenu" aria-label="Saved worlds" required></select>
         <button type="button" id="reloadSaves">Refresh</button>
@@ -206,6 +327,17 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     </form>
     <small id="saveStatus" role="status"></small>
 </section>
+<section id="terminal">
+    <h2>Console</h2>
+    <nav><button>status</button><button>saves</button><button>help</button></nav>
+    <form id="console">
+        <input aria-label="Command" placeholder="Enter a server command" autocomplete="off" required>
+        <button type="submit">Run</button>
+    </form>
+    <pre id="result" role="status">Run help to list commands.</pre>
+</section>
+</div>
+<div id="events" role="tabpanel" aria-labelledby="tab-history" hidden>
 <section id="history">
     <h2>Character history</h2>
     <small>Player characters across server sessions. Select a name to follow that character.</small>
@@ -226,15 +358,8 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <button id="older" disabled>Older</button>
     </div>
 </section>
-<section>
-    <h2>Console</h2>
-    <nav><button>status</button><button>saves</button><button>help</button></nav>
-    <form id="console">
-        <input aria-label="Command" placeholder="Enter a server command" autocomplete="off" required>
-        <button type="submit">Run</button>
-    </form>
-    <pre id="result" role="status">Run help to list commands.</pre>
-</section>
+</div>
+<div id="feedback" role="status" hidden></div>
 </main>
 <dialog>
     <h2 id="title"></h2>
@@ -275,6 +400,16 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 const find = selector => document.querySelector(selector);
 const dialog = find("dialog");
 const result = find("#result");
+const active = panel => !find("#" + panel).hidden;
+let feedbackTimer;
+
+function feedback(text) {
+    const box = find("#feedback");
+    clearTimeout(feedbackTimer);
+    box.textContent = text;
+    box.hidden = !text;
+    feedbackTimer = setTimeout(() => box.hidden = true, 4500);
+}
 
 async function request(path, options) {
     const response = await fetch(path, options);
@@ -405,12 +540,14 @@ async function run(line) {
         return;
     }
 
+    const showReply = !active("operations");
     result.textContent = "Working...";
     try {
         result.textContent = await rcon(line);
     } catch (error) {
         result.textContent = error.message;
     }
+    if (showReply) feedback(result.textContent);
 }
 
 function bind(selector, prefix) {
@@ -424,7 +561,7 @@ function bind(selector, prefix) {
 
 bind("#announce", "say ");
 bind("#console", "");
-for (const button of document.querySelectorAll("nav:not(.zoom) button")) {
+for (const button of document.querySelectorAll("#terminal nav button")) {
     button.onclick = () => run(button.textContent);
 }
 
@@ -507,7 +644,8 @@ function showSelection() {
 }
 
 document.addEventListener("click", event => {
-    if (!selected || event.target.closest("#players article, dialog") || String(getSelection()).length) return;
+    if (!selected || !active("roster") || String(getSelection()).length) return;
+    if (event.target.closest("#players article, dialog, #connected, #tabs")) return;
 
     selected = null;
     showSelection();
@@ -540,14 +678,99 @@ function banRow(ban) {
 // hh:mm:ss on the 24-hour clock, in the browser's time zone.
 const clock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
 
+function coloured(tag, text, ink) {
+    const node = element(tag, text);
+    node.style.color = ink;
+    return node;
+}
+
 function message(line) {
     const p = document.createElement("p");
-    const when = element("time", clock.format(new Date(line.time)));
+    p.dataset.id = line.id;
+    const when = coloured("time", clock.format(new Date(line.time)), line.timeInk);
     when.dateTime = line.time;
     when.title = new Date(line.time).toLocaleString();
-    const label = line.channel + (line.isAdmin ? " · Admin" : "");
-    p.append(when, " ", element("small", label), " ", element("strong", line.sender), document.createElement("br"), line.text);
+
+    const content = document.createElement("div");
+    const label = coloured("span", "[" + line.channel + "]", line.tagInk);
+    label.className = "tag";
+    const name = coloured("strong", line.name, line.nameInk);
+    name.title = line.tooltip || "";
+    const body = coloured("span", "", line.textInk);
+    body.className = line.isShout ? "body shout" : "body";
+
+    let start = 0;
+    for (const mark of line.marks) {
+        if (mark.start < start) continue;
+        const end = mark.start + mark.length;
+        body.append(line.body.slice(start, mark.start), coloured("span", line.body.slice(mark.start, end), mark.ink));
+        start = end;
+    }
+    body.append(line.body.slice(start));
+    content.append(label, name, body);
+    p.append(when, content);
     return p;
+}
+
+const feed = find("#chat");
+const jump = find("#jump button");
+let newest = "", unread = 0, following = true, hasTranscript = false;
+
+function showUnread(count) {
+    unread = Math.min(count, 100);
+    const badge = find("#unread");
+    badge.hidden = !unread;
+    badge.textContent = unread;
+    jump.hidden = !unread;
+}
+
+function follow() {
+    following = true;
+    feed.scrollTop = feed.scrollHeight;
+    showUnread(0);
+}
+
+jump.onclick = follow;
+feed.onscroll = () => {
+    if (!active("messages")) return;
+
+    following = feed.scrollHeight - feed.clientHeight - feed.scrollTop < 24;
+    if (following) showUnread(0);
+};
+
+// The API gives a bounded snapshot, newest first. Keep the existing rows, including identical messages with distinct IDs.
+function transcript(lines) {
+    const overlap = newest ? lines.findIndex(line => line.id === newest) : -1;
+    const reset = !hasTranscript || (newest && overlap < 0);
+    const fresh = lines.slice(0, overlap < 0 ? lines.length : overlap).reverse();
+    const visible = active("messages") && !document.hidden;
+    const animate = visible && following && !reset && matchMedia("(prefers-reduced-motion: no-preference)").matches;
+    if (reset || !newest) feed.replaceChildren();
+
+    const height = feed.scrollHeight;
+    const top = feed.scrollTop;
+    while (feed.children.length + fresh.length > lines.length && feed.firstChild) feed.firstChild.remove();
+    const offset = top - (height - feed.scrollHeight);
+
+    const fragment = document.createDocumentFragment();
+    fresh.forEach((line, i) => {
+        const node = message(line);
+        if (animate) {
+            node.classList.add("incoming");
+            node.style.setProperty("--delay", Math.min(i, 6) * 55 + "ms");
+            node.onanimationcancel = node.onanimationend = () => node.classList.remove("incoming");
+        }
+        fragment.append(node);
+    });
+    feed.append(fragment);
+    if (visible && !following) feed.scrollTop = offset;
+    if (!lines.length) feed.replaceChildren(element("small", "No messages yet"));
+
+    newest = lines[0]?.id || "";
+    hasTranscript = true;
+    if (reset) following = true;
+    if (visible && following) follow();
+    else showUnread(reset ? 0 : unread + fresh.length);
 }
 
 const previous = new Map();
@@ -716,6 +939,7 @@ const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
 // Each nameplate goes to the free spot nearest its pin (spots on a fine grid around it, nearest first, above before below), never over another
 // nameplate or pin, so a crowd's names pack around it. Every position is read before any is written, so the page lays out once.
 function layoutLabels() {
+    if (!active("world")) return;
     const size = atlas.clientWidth;
     const pins = [...find("#markers").children].map(node => {
         const label = node.firstElementChild;
@@ -838,23 +1062,66 @@ find("#older").onclick = () => {
     find("#historyList").scrollTop = 0;
     historyPage(nextPage);
 };
-historyPage();
 setInterval(() => {
-    if (!before && !document.hidden && !search && !character && !kind && !find("#historyList").scrollTop) historyPage();
+    if (!active("events") || before || document.hidden || search || character || kind) return;
+    if (!find("#historyList").scrollTop) historyPage();
 }, 5000);
 
+let roster = [];
+const filterPlayers = (players, input) => {
+    const query = find(input).value.trim().toLowerCase();
+    return players.filter(p => (p.name + " " + p.faction).toLowerCase().includes(query));
+};
+
+function onlineRow(player) {
+    const button = action("", () => {
+        find("#findPlayer").value = player.name;
+        find("#presence").selectedIndex = 0;
+        openTab(find("#tab-players"));
+        select(player);
+    });
+    const text = element("span", player.name);
+    text.append(element("small", player.faction));
+    button.append(text, element("small", player.ping >= 0 ? player.ping + " ms" : "—"));
+    return button;
+}
+
+function showPlayers() {
+    if (active("messages")) {
+        const online = roster.filter(p => p.connected);
+        find("#onlineCount").textContent = online.length;
+        render("#connected", filterPlayers(online, "#findOnline"), onlineRow, "No players found");
+    }
+    if (!active("roster")) return;
+
+    const presence = find("#presence").selectedIndex;
+    const players = filterPlayers(roster, "#findPlayer").filter(p => !presence || p.connected === (presence === 1));
+    find("#playerCount").textContent = players.length + " of " + roster.length;
+    render("#players", players, playerRow, "No players found");
+    showSelection();
+}
+
+find("#playerFilters").onsubmit = event => event.preventDefault();
+find("#findPlayer").oninput = find("#findOnline").oninput = find("#presence").onchange = showPlayers;
+
 async function refresh() {
+    const online = find("#online");
     try {
-        const responses = await Promise.all([rcon("players --json"), rcon("bans --json"), rcon("warnings --json"), request("/api/chat")]);
-        const [players, bans, warned, chat] = responses.map(text => JSON.parse(text));
-        find("#online").textContent = players.filter(p => p.connected).length + " online";
-        render("#players", players, playerRow, "No players have joined");
-        render("#bans", bans, banRow, "No active bans");
-        warnings = warned;
-        renderWarnings();
-        render("#chat", chat, message, "No messages yet");
+        const tasks = [rcon("players --json"), request("/api/chat" + (newest ? "?latest=" + newest : ""))];
+        if (active("roster")) tasks.push(rcon("bans --json"), rcon("warnings --json"));
+        const [players, chat, bans, warned] = await Promise.all(tasks);
+        roster = JSON.parse(players);
+        online.textContent = roster.filter(p => p.connected).length + " online";
+        online.dataset.state = "connected";
+        if (bans) {
+            render("#bans", JSON.parse(bans), banRow, "No active bans");
+            warnings = JSON.parse(warned);
+        }
+        showPlayers();
+        if (chat && (newest || !hasTranscript || chat !== "[]")) transcript(JSON.parse(chat));
     } catch {
-        find("#online").textContent = "Disconnected · retrying";
+        online.textContent = "Disconnected · retrying";
+        online.dataset.state = "away";
     }
     setTimeout(refresh, 1000);
 }
@@ -864,6 +1131,7 @@ refresh();
 // drawn again only when they changed (a zoom or resize only lays the nameplates out again).
 let tracked = "";
 async function track() {
+    if (!active("world")) return setTimeout(track, 500);
     try {
         const text = await request("/api/locations");
         if (text !== tracked) {
@@ -882,6 +1150,7 @@ track();
 
 let surveyed = "";
 async function survey() {
+    if (!active("world")) return setTimeout(survey, 1000);
     try {
         const text = await request("/api/property");
         if (text !== surveyed) {
@@ -898,7 +1167,7 @@ survey();
 
 // Server load: the samples the server keeps (one every ten seconds since it started), asked for whole once and after that only the new ones.
 // A sample is [end time, tick ms or null, sends a second, players, mean budget at 1x, effective speed].
-const load = {samples: [], started: 0, budget: 0, target: 0, points: null, pointers: []};
+const load = {hours: 24, samples: [], started: 0, budget: 0, target: 0, points: null, pointers: []};
 const tip = find("#tip");
 
 function shape(tag, attributes, parent) {
@@ -970,8 +1239,8 @@ function plot(host, points, note, label) {
     }
     const paths = chartLines(points, x, y, top, height - bottom);
     shape("path", {d: paths.shade, fill: "#efad55", opacity: 0.16}, svg);
-    shape("path", {d: paths.budget, fill: "none", stroke: "#d0b680", "stroke-width": 1.5}, svg);
-    shape("path", {d: paths.line, fill: "none", stroke: "#3987e5", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+    shape("path", {d: paths.budget, fill: "none", stroke: "#d0b680", "stroke-dasharray": "4 3", "stroke-width": 1.3}, svg);
+    shape("path", {d: paths.line, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
     shape("text", {x: left + 4, y: y(points[0].reference) - 5, class: "note"}, svg).textContent = note;
 
     trackChart(svg, points, x, y, {left, top, width: width - left - right, height: height - bottom, from, to});
@@ -980,7 +1249,7 @@ function plot(host, points, note, label) {
 function trackChart(svg, points, x, y, bounds) {
     const {left, top, width, height, from, to} = bounds;
     const cross = shape("line", {y1: top, y2: height, stroke: "#afa68b", visibility: "hidden"}, svg);
-    const dot = shape("circle", {r: 4, fill: "#3987e5", stroke: "#191412", "stroke-width": 2, visibility: "hidden"}, svg);
+    const dot = shape("circle", {r: 4, fill: "var(--series)", stroke: "#191412", "stroke-width": 2, visibility: "hidden"}, svg);
     load.pointers.push(point => {
         cross.setAttribute("visibility", point ? "visible" : "hidden");
         if (!point) {
@@ -1025,10 +1294,21 @@ function pointAt(point, event) {
     tip.style.top = Math.max(6, event.clientY - tip.offsetHeight - 12) + "px";
 }
 
+for (const button of document.querySelectorAll("#ranges button")) {
+    button.onclick = () => {
+        load.hours = Number(button.dataset.hours);
+        for (const other of button.parentNode.children) other.setAttribute("aria-pressed", other === button);
+        drawLoad();
+    };
+}
+
 function drawLoad() {
+    if (!active("overview")) return;
     load.pointers = [];
-    const series = (column, reference) => load.samples.map((row, i) => ({
-        at: row[0], start: i ? load.samples[i - 1][0] : row[0] - load.every,
+    const cutoff = (load.samples.at(-1)?.[0] ?? 0) - load.hours * 3600;
+    const samples = load.samples.filter(row => row[0] > cutoff);
+    const series = (column, reference) => samples.map((row, i) => ({
+        at: row[0], start: i ? samples[i - 1][0] : row[0] - load.every,
         players: row[3], value: row[column], reference: reference ?? row[4], shift: row[4] > load.budget,
     }));
     load.points = {ticks: series(1), sends: series(2, load.target), speed: series(5, 1)};
@@ -1036,7 +1316,7 @@ function drawLoad() {
     find("#tickNow").textContent = last && last[1] !== null ? last[1].toFixed(2) + " ms" : "";
     find("#speedNow").textContent = last ? last[5].toFixed(2) + "x" : "";
     find("#sendsNow").textContent = last ? last[2].toFixed(1) : "";
-    plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "World tick time in milliseconds");
+    plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "Tick time in milliseconds");
     plot(find("#speedChart"), load.points.speed, "1x", "Game seconds advanced per real second");
     plot(find("#sendsChart"), load.points.sends, load.target + " a second", "Updates sent to the players a second");
 }
@@ -1073,7 +1353,7 @@ sample();
 new ResizeObserver(() => { if (load.points) drawLoad(); }).observe(find("#load .charts"));
 
 // Live stats: the server's figures now, asked for every second while the panel is open; the server samples them only while asked.
-const live = {panel: find("#live details"), host: find("#liveStats"), nodes: new Map(), timer: 0, turn: 0};
+const live = {host: find("#liveStats"), nodes: new Map(), timer: 0, turn: 0};
 
 // A node made once and kept by key: a figure that changes is rewritten in place, so a tooltip over it stays.
 function kept(key, make) {
@@ -1260,10 +1540,10 @@ function drawLive(s) {
     ] : [];
 
     fill(live.host, [
-        group("Characters", characterTiles(s.characters)),
-        group("World", worldTiles(w)),
         group("Clock now", tick),
         group("Tick profile", measured, lists),
+        group("Characters", characterTiles(s.characters)),
+        group("World", worldTiles(w)),
         group("Network", networkTiles(s.network)),
         group("Process", processTiles(s.process)),
     ]);
@@ -1272,7 +1552,7 @@ function drawLive(s) {
 async function watch() {
     const turn = ++live.turn;
     clearTimeout(live.timer);
-    if (!live.panel.open) return;
+    if (!active("overview")) return;
 
     let wait = 1000;
     try {
@@ -1285,8 +1565,53 @@ async function watch() {
     } catch {
         // The header says when the server is away; the figures keep what they have.
     }
-    if (turn === live.turn && live.panel.open) live.timer = setTimeout(watch, wait);
+    if (turn === live.turn && active("overview")) live.timer = setTimeout(watch, wait);
 }
-live.panel.addEventListener("toggle", watch);
+const tabs = [...document.querySelectorAll("#tabs button")];
+function openTab(tab, push = true) {
+    for (const item of tabs) {
+        const selected = item === tab;
+        item.setAttribute("aria-selected", selected);
+        item.tabIndex = selected ? 0 : -1;
+        document.getElementById(item.getAttribute("aria-controls")).hidden = !selected;
+    }
+
+    const address = tabAddress(tab);
+    if (push && location.hash !== address) history.pushState(null, "", address);
+    window.scrollTo(0, 0);
+    tip.style.display = "none";
+    showPlayers();
+    if (active("messages") && following) follow();
+    if (active("overview")) drawLoad();
+    if (active("world")) relayout();
+    if (active("events") && !historyRequest) historyPage();
+    watch();
+}
+
+function tabAddress(tab) {
+    return "#view=" + tab.id.slice(4);
+}
+
+function restoreTab() {
+    openTab(tabs.find(tab => tabAddress(tab) === location.hash) || tabs[0], false);
+}
+
+tabs.forEach((tab, index) => {
+    tab.onclick = () => openTab(tab);
+    tab.onkeydown = event => {
+        const keys = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1};
+        if (!Object.hasOwn(keys, event.key)) return;
+
+        event.preventDefault();
+        const next = tabs[(keys[event.key] + tabs.length) % tabs.length];
+        openTab(next);
+        next.focus({preventScroll: true});
+    };
+});
+addEventListener("popstate", restoreTab);
+document.addEventListener("visibilitychange", () => {
+    if (active("messages") && following && !document.hidden) follow();
+});
+restoreTab();
 </script>
 </html>
