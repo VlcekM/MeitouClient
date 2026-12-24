@@ -2089,7 +2089,8 @@ public sealed class CharacterCold
     /// <summary>
     /// The last character whose melee blow left this one knocked out or dead (Character <c>+0x2c0</c>, written only by the melee take-hit
     /// <c>FUN_1404394f0</c>, <b>Verified</b>; the bolt hit <c>FUN_140439c90</c> has no write to it). Read by a slave's escape as its savior
-    /// (<see cref="Kidnap.SlaveEscape"/>). Not saved; hashed while set.
+    /// (<see cref="Kidnap.SlaveEscape"/>) and by a death no blow dealt as its killer (<see cref="Combat.CombatSystem.Died"/>).
+    /// Not saved; hashed while set.
     /// </summary>
     public CharacterId DefeatedBy { get; set; } = CharacterId.None;
 

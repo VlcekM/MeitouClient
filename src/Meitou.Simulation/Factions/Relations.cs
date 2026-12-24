@@ -265,6 +265,17 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
     }
 
     /// <summary>
+    /// <paramref name="victim"/> died with no striker charged after <paramref name="defeater"/> had beaten it down (the death function <c>FUN_1407a6200</c>, which
+    /// credits the character of the dead one's handle <c>+0x2c0</c> whatever it died of, <b>Verified</b>): <see cref="RelationEventKind.Killed"/> and
+    /// the killing's memory tag.
+    /// </summary>
+    public void Died(World world, int defeater, int victim)
+    {
+        Remember(world, defeater, victim);
+        Apply(world, defeater, victim, RelationEventKind.Killed, Weight(world, victim));
+    }
+
+    /// <summary>
     /// <paramref name="captor"/> put <paramref name="captive"/> in a cage (<c>Task_PutInSomething</c> made for the cage, <c>FUN_140358670</c>, whose
     /// kind is 12; the bed put-in's 9 has no row): <see cref="RelationEventKind.Caged"/>.
     /// </summary>
