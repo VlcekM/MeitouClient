@@ -13629,3 +13629,6 @@ msgstr "相对于当前风格调整过的视觉设置。更改已自动保存到
 
 msgid "Visual style"
 msgstr "视觉风格"
+
+msgid "Town Placement"
+msgstr "城镇放置"

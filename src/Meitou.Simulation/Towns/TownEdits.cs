@@ -7,7 +7,8 @@ namespace Meitou.Simulation.Towns;
 /// Town buildings added and taken away while the world runs (the level editor, docs/game/level-editor.md "Simulation side"), on the simulation thread
 /// at a tick boundary (<see cref="DebugPlaceBuilding"/>, <see cref="DebugClearBuilding"/>). The town's list in <see cref="PopulationData"/> is
 /// replaced by a changed copy; a town the registries already hold (<see cref="Locks.FixtureRegistry.IsRegistered"/>) gets the building registered or
-/// removed at once, any other when it is first registered, from the list.
+/// removed at once, any other when it is first registered, from the list. So are whole towns (<see cref="DebugPutTown"/>,
+/// <see cref="DebugRemoveTown"/>).
 /// </summary>
 static class TownEdits
 {
@@ -39,5 +40,26 @@ static class TownEdits
         world.Fixtures.RemoveBuilding(world, key);
         if (takeSlotItems) world.ItemSlots.EmptyBuilding(world, taken);
         else world.ItemSlots.RemoveBuilding(taken);
+    }
+
+    /// <summary>
+    /// Places <paramref name="town"/>, or stands the one of its instance id elsewhere, with nobody made for it: as in the original, only a zone
+    /// loading makes a town's residents.
+    /// </summary>
+    public static void PutTown(World world, PopulationData data, TownPlacement town, IReadOnlyList<ZoneCoordinate> zones)
+    {
+        int count = data.Sites.Count;
+        if (data.PutTown(town, zones) is not (>= 0 and var site)) return;
+
+        world.SystemOf<PopulationSystem>()?.TownPut(world, site);
+        if (site == count) world.SystemOf<Trading.TradeSystem>()?.TownAdded(world);
+    }
+
+    /// <summary>
+    /// Takes the town with placement id <paramref name="town"/> off the map; its people stay where they are.
+    /// </summary>
+    public static void RemoveTown(World world, PopulationData data, string town)
+    {
+        if (data.RemoveTown(town) is >= 0 and var site) world.SystemOf<PopulationSystem>()?.TownsMoved(site);
     }
 }

@@ -48,7 +48,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Each site's resident state, by site index.
     /// </summary>
-    readonly SiteState[] _states;
+    SiteState[] _states;
 
     /// <summary>
     /// The zones the towns are centred in (a town is made when its zone is active).

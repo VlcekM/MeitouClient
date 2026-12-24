@@ -81,7 +81,7 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
         if (host.Scene.Objects is not { } objects) return "Level editor: no level data loaded";
 
         editor.LevelEditsFollowWorld();
-        if (editor.LevelEdits.IsEmpty && !editor.Features.Edited && !editor.Fog.Edited) return "Level editor: nothing to save";
+        if (editor.LevelEdits.IsEmpty && !editor.Features.Edited && !editor.Fog.Edited && !editor.Towns.Edited) return "Level editor: nothing to save";
 
         string name = Name, folder = Folders[name];
         try
@@ -91,11 +91,12 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
             var zones = SaveLevel(folder, objects.Levels);
             if (editor.Features.Edited) SaveLandscape(folder, LevelEditorFeatures.FileName, editor.Features.Whole());
             if (editor.Fog.Edited) SaveLandscape(folder, LevelEditorFog.FileName, editor.Fog.Snapshot());
+            if (editor.Towns.Edited) SaveTowns(folder);
 
             var edits = editor.LevelEdits;
             Console.WriteLine($"level     saved {edits.Added.Count} placed, {edits.Cleared.Count} cleared and {edits.MovedEntries.Count} moved buildings in "
                 + $"{zones.Count} zones"
-                + $"{(editor.Features.Edited ? " and the map features" : "")}{(editor.Fog.Edited ? " and the fog" : "")} to {folder}");
+                + $"{(editor.Features.Edited ? " and the map features" : "")}{(editor.Fog.Edited ? " and the fog" : "")}{(editor.Towns.Edited ? " and the towns" : "")} to {folder}");
             return $"Saved mod {name}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -110,6 +111,17 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
     IReadOnlyList<ZoneCoordinate> SaveLevel(string folder, WorldLevelData levels) =>
         editor.LevelEdits.IsEmpty ? [] : editor.LevelEdits.Save(Path.Combine(folder, WorldLevelData.ModDirectory), levels,
             id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database);
+
+    /// <summary>
+    /// The mod's level file with the edited towns over its own.
+    /// </summary>
+    void SaveTowns(string folder)
+    {
+        string directory = Path.Combine(folder, WorldLevelData.ModDirectory), path = Path.Combine(directory, LevelEditorTowns.FileName);
+        Directory.CreateDirectory(directory);
+        var earlier = File.Exists(path) ? LevelFile.ReadFile(path).Data : null;
+        File.WriteAllBytes(path, editor.Towns.Write(earlier));
+    }
 
     /// <summary>
     /// A whole-map file of the mod: the game reads one such file, the last mod's, not layers.

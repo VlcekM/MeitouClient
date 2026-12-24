@@ -12822,3 +12822,6 @@ msgstr "このスタイルから調整されたビジュアル設定です。変
 
 msgid "Visual style"
 msgstr "ビジュアルスタイル"
+
+msgid "Town Placement"
+msgstr "街の配置"

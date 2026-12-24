@@ -12826,3 +12826,6 @@ msgstr "Grafikeinstellungen weichen von diesem Stil ab. Änderungen sind bereits
 
 msgid "Visual style"
 msgstr "Grafikstil"
+
+msgid "Town Placement"
+msgstr "Stadtplatzierung"

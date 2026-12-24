@@ -12826,3 +12826,6 @@ msgstr "Paramètres visuels modifiés par rapport à ce style. Les changements s
 
 msgid "Visual style"
 msgstr "Style visuel"
+
+msgid "Town Placement"
+msgstr "Placement des villes"

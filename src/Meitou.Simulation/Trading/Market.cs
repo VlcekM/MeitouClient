@@ -63,13 +63,17 @@ public sealed class Market
     /// </summary>
     readonly ConcurrentDictionary<(string Record, float Quality, string Company), int> _baseValues = new();
     /// <summary>
-    /// The trade culture of each placed town and of each faction (null: none).
+    /// The trade culture of each placed town (null: none).
     /// </summary>
-    readonly TradeCulture?[] _siteCultures, _factionCultures;
+    TradeCulture?[] _siteCultures;
+    /// <summary>
+    /// The trade culture of each faction (null: none).
+    /// </summary>
+    readonly TradeCulture?[] _factionCultures;
     /// <summary>
     /// The towns' market factors, rolled on first use.
     /// </summary>
-    readonly Lazy<MarketFactors> _factors;
+    Lazy<MarketFactors> _factors;
 
     /// <summary>
     /// The CONSTANTS the prices read.
@@ -87,10 +91,29 @@ public sealed class Market
     {
         this._data = data;
         Constants = PriceConstants.FromDatabase(data.Db);
-        _siteCultures = [.. data.Sites.Select(s => TradeCulture.From(data.Db, s.Town.TradeCulture))];
+        _siteCultures = SiteCultures();
         _factionCultures = [.. data.Factions.Select(f => TradeCulture.From(data.Db, f.TradeCulture))];
-        _factors = new(() => MarketFactors.Roll(data, Constants.TradeProfitMargins, seed));
+        _factors = Factors(seed);
     }
+
+    /// <summary>
+    /// The level editor placed a town: it gets its culture and its factors, the towns before it keep theirs (the roll goes in site order).
+    /// </summary>
+    internal void TownAdded(ulong seed)
+    {
+        _siteCultures = SiteCultures();
+        _factors = Factors(seed);
+    }
+
+    /// <summary>
+    /// The towns' cultures, by site index.
+    /// </summary>
+    TradeCulture?[] SiteCultures() => [.. _data.Sites.Select(s => TradeCulture.From(_data.Db, s.Town.TradeCulture))];
+
+    /// <summary>
+    /// The market factors of <paramref name="seed"/>, rolled on first use.
+    /// </summary>
+    Lazy<MarketFactors> Factors(ulong seed) => new(() => MarketFactors.Roll(_data, Constants.TradeProfitMargins, seed));
 
     /// <summary>
     /// The culture of a town (null: none, or no such town).

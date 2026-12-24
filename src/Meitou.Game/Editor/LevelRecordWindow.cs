@@ -11,7 +11,8 @@ namespace Meitou.Game.Editor;
 /// <summary>
 /// The level editor's list window (the original's <c>GamedataSelectionList</c>, docs/game/level-editor.md "List windows"): every record of a tool's
 /// type by name with a filter under it. A record picked hangs on the pointer as a ghost; a left click in the world places it there and lets go of it
-/// (Ctrl held: keeps it for the next click), a right click lets go of it. One tool's window closes the others'.
+/// (Ctrl held: keeps it for the next click), a right click lets go of it. Town Placement moves a town that stands already, Delete takes it away, and
+/// a right click on its line goes there. One tool's window closes the others'.
 /// </summary>
 sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
 {
@@ -57,6 +58,7 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     void LetGo()
     {
         _held = null;
+        panel.Services?.Towns?.Drop();
         player.FaithfulScreens.ClearSelection(Screen, List);
     }
 
@@ -81,16 +83,11 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     {
         bool same = Tool == tool;
         panel.CloseTools();
-        if (same || player.GameDb?.Invoke() is not { } db) return;
+        if (same || player.GameDb?.Invoke() is null) return;
 
         if (panel.LevelBuild) player.Build.SetBuildMode(false);
-        (_tool, _caption) = (tool, caption);
-        _all = [.. db.OfType(type)
-            .Where(r => r.Name.Length > 0)
-            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.StringId, StringComparer.Ordinal)
-            .Select(r => new UiListItem(r.StringId, r.Name))];
-        _shown = _all;
+        (_tool, _caption, _type, _filter) = (tool, caption, type, "");
+        ReadLines();
 
         if (!player.FaithfulScreens.IsRegistered(Screen)) player.FaithfulScreens.RegisterPanel(Screen, Layout());
         player.FaithfulScreens.Open(Screen);
@@ -103,11 +100,50 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     string _caption = "";
 
     /// <summary>
+    /// The type of the tool's records.
+    /// </summary>
+    FcsRecordType _type;
+
+    /// <summary>
+    /// The text typed in the filter box.
+    /// </summary>
+    string _filter = "";
+
+    /// <summary>
+    /// The top bar button of Town Placement.
+    /// </summary>
+    internal const string TownsTool = "towns";
+
+    /// <summary>
+    /// The towns, while Town Placement is the tool.
+    /// </summary>
+    LevelEditorTowns? Towns => _tool == TownsTool ? panel.Services?.Towns : null;
+
+    /// <summary>
+    /// Reads the tool's lines and filters them.
+    /// </summary>
+    void ReadLines()
+    {
+        _all = Towns?.Lines() ?? [.. player.GameDb!()!.OfType(_type)
+            .Where(r => r.Name.Length > 0)
+            .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.StringId, StringComparer.Ordinal)
+            .Select(r => new UiListItem(r.StringId, r.Name))];
+        _shown = _filter.Length == 0 ? _all : [.. _all.Where(r => WithoutColour(r.Caption).Contains(_filter, StringComparison.OrdinalIgnoreCase))];
+    }
+
+    /// <summary>
+    /// A line's text without the colour tag a town that stands nowhere has.
+    /// </summary>
+    static string WithoutColour(string caption) => caption.StartsWith('#') ? caption["#rrggbb".Length..] : caption;
+
+    /// <summary>
     /// Closes the window and lets go of the record held.
     /// </summary>
     internal void Close()
     {
         _held = null;
+        panel.Services?.Towns?.Drop();
         if (Tool is not null) player.FaithfulScreens.Close(Screen);
         _tool = null;
     }
@@ -153,11 +189,18 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
         switch (e.Widget, e.Action)
         {
             case (Filter, "text"):
-                _shown = e.Text.Length == 0 ? _all : [.. _all.Where(r => r.Caption.Contains(e.Text, StringComparison.OrdinalIgnoreCase))];
+                _filter = e.Text;
+                ReadLines();
                 break;
             case (List, "select"):
-                if (_held == e.Text) LetGo();
-                else _held = e.Text;
+                if (_held == e.Text)
+                {
+                    LetGo();
+                    break;
+                }
+
+                _held = e.Text;
+                Towns?.Take(e.Text);
                 break;
         }
     }
@@ -175,10 +218,15 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     /// <summary>
     /// A left press in the world with a record held: places it there. True: the press is the window's.
     /// </summary>
-    internal bool Press(bool keep)
+    internal bool Press(bool keep, bool shift)
     {
         if (!Holding || panel.Services?.PlaceRecord is not { } place) return false;
         if (PointerGround() is not { } at) return true;
+        if (Towns is { } towns)
+        {
+            PlaceTown(towns, at, shift);
+            return true;
+        }
 
         string record = _held!;
         if (place(_tool!, record, at) is not { } key)
@@ -190,6 +238,49 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
         player.InterfaceSounds.Sound("Building_Confirm");
         if (!keep) LetGo();
         panel.Transform.Show(key);
+        return true;
+    }
+
+    /// <summary>
+    /// Stands the held town at <paramref name="at"/> and lets go of it, whatever keys are held, as the original does; with
+    /// <paramref name="keepBuildings"/> no building changes towns.
+    /// </summary>
+    void PlaceTown(LevelEditorTowns towns, Vector3 at, bool keepBuildings)
+    {
+        if (!towns.Place(_held!, at, keepBuildings))
+        {
+            player.Notice("Oi, You can't place that there.", true);
+            return;
+        }
+
+        player.InterfaceSounds.Sound("Building_Confirm");
+        LetGo();
+        ReadLines();
+    }
+
+    /// <summary>
+    /// Delete with a town held that stands on the map takes it away; true when it did.
+    /// </summary>
+    internal bool DeleteHeld()
+    {
+        if (!Holding || Towns?.Delete() is not { } name) return false;
+
+        player.InterfaceSounds.Sound("Building_Undo");
+        player.Notice($"DELETED! - {name}");
+        LetGo();
+        ReadLines();
+        return true;
+    }
+
+    /// <summary>
+    /// A right press on a line of Town Placement: the camera goes to the town, when it stands somewhere. True: the press was on a line.
+    /// </summary>
+    internal bool GoTo(Vector2 pointer)
+    {
+        if (Tool != TownsTool || player.FaithfulScreens.HitTest(pointer) is not { Screen: Screen, Control: var control }) return false;
+        if (!control.Action.StartsWith("mygui:list:" + List, StringComparison.Ordinal)) return false;
+
+        if (Towns?.PlaceOf(control.Argument) is { } place) player.FocusPosition(place);
         return true;
     }
 
@@ -211,7 +302,8 @@ sealed class LevelRecordWindow(PlayerInterface player, LevelEditorPanel panel)
     {
         if (!Holding || panel.Services?.RecordParts is not { } parts || PointerGround() is not { } at) return;
 
-        draws.Add(new(parts(_held!), BuildMode.World(at, Quaternion.Identity), WorldObjectRenderer.GhostState.Valid));
+        var ghost = Towns is { } towns ? towns.Marker(_held!) : parts(_held!);
+        draws.Add(new(ghost, BuildMode.World(at, Quaternion.Identity), WorldObjectRenderer.GhostState.Valid));
     }
 
     #endregion

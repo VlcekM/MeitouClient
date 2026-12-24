@@ -473,4 +473,37 @@ public sealed partial class PopulationSystem
     }
 
     #endregion
+
+    #region Town Placement
+
+    /// <summary>
+    /// The level editor placed town <paramref name="site"/> or stood it elsewhere (<see cref="TownEdits.PutTown"/>). One that comes into a loaded zone
+    /// stands there with nobody made for it until that zone loads again, as in the original, where only the zone populate makes residents.
+    /// </summary>
+    internal void TownPut(World world, int site)
+    {
+        while (_states.Length < _data.Sites.Count) _states = [.. _states, new SiteState()];
+        if (_townPools.Length > 0) Array.Resize(ref _townPools, _data.Sites.Count);
+        while (_townArtifacts?.Length < _data.Sites.Count) _townArtifacts = [.. _townArtifacts, []];
+        TownsMoved(site);
+
+        var state = _states[site];
+        if (state.Status != SiteStatus.Unloaded || !_active.Contains(_data.Sites[site].Zone)) return;
+
+        state.Status = SiteStatus.Loaded;
+        world.Fixtures.RegisterSite(world, _data, site);
+        world.ItemSlots.RegisterSite(world, _data, site);
+    }
+
+    /// <summary>
+    /// The towns' places changed, <paramref name="site"/>'s among them: what is kept of them follows.
+    /// </summary>
+    internal void TownsMoved(int site)
+    {
+        _centres.Clear();
+        _centres.UnionWith(_data.Sites.Select(s => s.Zone));
+        _overrides.Changed(site);
+    }
+
+    #endregion
 }

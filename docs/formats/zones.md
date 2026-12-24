@@ -174,7 +174,8 @@ zone file ([player outposts](save.md#player-outposts)); the buildings' `town` ha
 `0-townlist` GAMESTATE_TOWN_INSTANCE_LIST: target TOWN, absolute XYZ, unused zero quaternion,
 GAMESTATE_TOWN state `-S5e`. **Verified**304 targets resolve;224 town states listing zones contain
 their town,80 list none. Keys `zones_count`, `zone_x_<i>`, `zone_y_<i>`, handle `hand*`, string
-`instance`=list entry ID. ROAD keys: `hidden`, `width`46..200, `length`, `weight`, `start`, `end`
+`instance`=list entry ID. The file's trailer lists the container numbers in use, every town's `handC` among them (**Verified**, the three core
+files), so a new town takes a number that is not in it and adds it. ROAD keys: `hidden`, `width`46..200, `length`, `weight`, `start`, `end`
 (junction numbers, [roads](../game/factions-squads-towns.md#off-screen-world)); instances target `-`, absolute positions, rotation w1/y0/z0,
 x0..1. A road's points are its instances by number: the id is the point's number in lowercase hex without padding (`0`..`f`, `10`..), and the
 loader (`FUN_14045e760`, id made by `FUN_1400ac750`) asks for 0, 1, 2.. until an id is missing or the point read has rotation x >= 1, the mark of

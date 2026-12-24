@@ -89,6 +89,16 @@ sealed class LevelEditorHost(GameHost host)
     internal LevelEditorFog Fog => _fog ??= new(host, this);
 
     /// <summary>
+    /// The level editor's Town Placement (made on first use).
+    /// </summary>
+    LevelEditorTowns? _towns;
+
+    /// <summary>
+    /// The level editor's Town Placement.
+    /// </summary>
+    internal LevelEditorTowns Towns => _towns ??= new(host, this);
+
+    /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu. On a server replica, only admins
     /// (<see cref="Host.ClientSession.MayCheat"/>) may open it.
     /// </summary>
@@ -157,6 +167,7 @@ sealed class LevelEditorHost(GameHost host)
         DeleteFeature = Features.Delete,
         FeatureScale = Features.ScaleOf,
         Fog = host.Replica is null ? Fog : null,
+        Towns = host.Replica is null ? Towns : null,
         Revert = key => host.Replica is null ? Moves.Revert(key) : null,
         Ground = (x, z) => host.ActiveGround(x, z),
     };
@@ -194,6 +205,9 @@ sealed class LevelEditorHost(GameHost host)
         if (_levelEditsWorld == host.Session.Epoch) return;
         _levelEditsWorld = host.Session.Epoch;
         host.Player.LevelEditorPanel.WorldReplaced();
+
+        // First of all: the buildings put back below go to the towns the new world has.
+        Towns.FollowWorld(PendingEditorFiles?.GetValueOrDefault(LevelEditorTowns.FileName));
 
         // The level data (and the town lists of the shared population data) outlive the world: take the edits back out of them.
         if (host.Scene.Objects is { } objects)
@@ -287,6 +301,7 @@ sealed class LevelEditorHost(GameHost host)
 
         if (Features.Edited) game.LevelEditorFiles[LevelEditorFeatures.FileName] = Features.Snapshot();
         if (Fog.Edited) game.LevelEditorFiles[LevelEditorFog.FileName] = Fog.Snapshot();
+        if (Towns.Edited) game.LevelEditorFiles[LevelEditorTowns.FileName] = Towns.Write();
         if (LevelEdits.IsEmpty) return;
 
         foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id, host.Scene.Database))

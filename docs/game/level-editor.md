@@ -35,6 +35,13 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 - **List windows** (`GamedataSelectionList` `FUN_1407797f0`, **Verified** by decompile): Town Placement, Items and Terrain Features each list the records
   of their type (13, 83, 69) with a filter box; a record picked goes to build mode (`FUN_1404e1440`) as a placement object that follows the pointer.
   Opening one tool's window closes the others'.
+- <a id="town-placement"></a>**Town Placement** (`TownPlacement`: `FUN_1404db5f0`, `FUN_1404e3720`, `FUN_1404d1140`; **Verified** by decompile). The list
+  (`FUN_140771a20`) leaves out nests, null towns and every TOWN with a `world state`; one that stands nowhere is red (`#ff6060`), one of type 2 shows its
+  name, any other `Name  [count]`. The marker is `athene.mesh`, 80 over the ground. A town of type 2 stands once, so a click moves it; of the others
+  one within 10000 of the camera and in the picture (with a fifth of it to spare on each side) is moved, else a new one is made. A click ends the
+  tool, a right click drops the town, Delete deletes it (`FUN_14092b3c0`), a right button on its line sends the camera there (`FUN_14076c4b0`).
+  After a click each building of the loaded zones round it goes to the nearest town that holds it, with its faction, unless Shift is held
+  (`FUN_140793040`); nobody is made for the town until a zone loads.
 - **Terrain Features** (`FUN_1404e3910`, `FUN_1404d5940`, **Verified** by decompile): a click places the feature on the ground, unturned and at unit
   scale, and selects it; with a modifier key held the tool stays on, and a drag begun with it leaves a copy. Outside the map: "Oi, You can't place that
   there."; dragged into another zone: "Feature changed zones: A -> B". Delete deletes the selected one. The changed list is written to the game's own
@@ -65,8 +72,8 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN FOG, SAVE MOD
-  and EXIT work; the other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
+- The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN
+  FOG, SAVE MOD and EXIT work; the other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
   The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
@@ -79,6 +86,14 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
 - **RESET POPULATION** (`DebugResetPopulation`, `PopulationSystem.ResetPopulation`) asks first (Meitou's choice), then does what the original does; in a
   paused game once it runs again. On a server it takes the debug access, like the other debug commands. **Observed** (`--no-gpu`, Sho-Battai): 290
   characters to 66, all of wild squads; the town stays empty after a save and load.
+- **TOWN PLACEMENT** (`LevelRecordWindow`, `LevelEditorTowns`, `LevelTownEdits`) is the original's. The town changes in the level data and by command in
+  the running world (`DebugPutTown`, `DebugRemoveTown`): `PopulationData.Sites` is swapped for a changed copy, in which a new town comes last and a
+  deleted one stays as a null town, so no other town's number changes; then the buildings round the old and the new place whose town is another now
+  follow (`DebugPlaceBuilding`). The town's state gets the zones its buildings stand in, 6 at most. The edits are kept in the game save
+  (`meitou-level-edits/leveldata.level`), whose towns the next world's data has before its systems are built (`LevelEditorTowns.ForNextWorld`), and
+  SAVE MOD writes them over the mod's own `leveldata/leveldata.level`. Buildings already drawn keep their town's material, and trees stay as they
+  grew, until the game is started again. **Observed** (headless, Sho-Battai): a Barrier Tower placed, moved, saved, loaded, and there after a restart
+  with the mod; 83 of the town's 169 buildings went to it; Admag moved there from its own place; Sho-Battai deleted by a save.
 - **TERRAIN FEATURES** (`LevelRecordWindow`, `LevelEditorFeatures`): the list, the filter and the clicks are the original's; Ctrl is the modifier. A
   right click, Esc or a click on the picked row lets go of the record. A click on a feature (by its collision, unless a building is nearer) opens the
   [Transform window](#moving) on it, Delete removes it. The edits stand in the running game's one copy of the file (`MapFeatureFile.Shared`): the zone is

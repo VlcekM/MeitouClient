@@ -371,6 +371,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     public Market Market(World world) => _market ??= new Market(_data, world.Seed);
 
+    /// <summary>
+    /// The level editor placed a town: the market made already takes it in.
+    /// </summary>
+    internal void TownAdded(World world) => _market?.TownAdded(world.Seed);
+
     #region Commands and the open trades
 
     /// <summary>

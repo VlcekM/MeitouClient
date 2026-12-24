@@ -75,6 +75,10 @@ public sealed class LevelEditorServices
     /// </summary>
     internal LevelEditorFog? Fog { get; init; }
     /// <summary>
+    /// The placed towns; null on a server's client.
+    /// </summary>
+    internal LevelEditorTowns? Towns { get; init; }
+    /// <summary>
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
     public required string ModName { get; init; }
@@ -188,6 +192,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     internal void WorldReplaced()
     {
         Fog.Choose(null);
+        Records.Close();
         Transform.Close();
     }
 
@@ -265,9 +270,9 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// A left press in the world with the bar open: the gizmo's handle, a held record's place, or the map feature under the pointer, which opens the
     /// Transform window (a building in front of it is the selection's). True: the press is the editor's.
     /// </summary>
-    internal bool WorldPress(Vector2 p, bool ctrl)
+    internal bool WorldPress(Vector2 p, bool ctrl, bool shift)
     {
-        if (Transform.Press(p, copy: ctrl) || Records.Press(keep: ctrl)) return true;
+        if (Transform.Press(p, copy: ctrl) || Records.Press(keep: ctrl, shift)) return true;
         if (LevelBuild || Services?.PickFeature is not { } pick || player.Ray(p) is not { } ray) return false;
         if (player.Picking.Pick(p) is not null) return false;
 
@@ -285,10 +290,11 @@ sealed class LevelEditorPanel(PlayerInterface player)
     const float FeatureReach = 6000;
 
     /// <summary>
-    /// Delete with the Transform window on a map feature deletes it; true when it did.
+    /// Delete with a placed town held, or with the Transform window on a map feature, deletes it; true when it did.
     /// </summary>
     internal bool DeleteSelected()
     {
+        if (LevelEditor && Records.DeleteHeld()) return true;
         if (!LevelEditor || Transform.Feature is not { } key || Services?.DeleteFeature?.Invoke(key) != true) return false;
 
         player.InterfaceSounds.Sound("Building_Undo");
@@ -449,6 +455,9 @@ sealed class LevelEditorPanel(PlayerInterface player)
             case "snaps":
                 if (Services?.Fix is { } fix) player.PlainMessageBox(Loc.Mark("Level editor"), fix());
                 else player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                break;
+            case LevelRecordWindow.TownsTool:
+                ToggleRecords(e.Widget, Loc.Mark("Town Placement"), FcsRecordType.Town);
                 break;
             case "features":
                 ToggleRecords(e.Widget, Loc.Mark("Terrain Features"), FcsRecordType.MapFeatures);

@@ -63,9 +63,18 @@ public sealed class TownBuildingBuilder
     /// </summary>
     public TownBuildingBuilder(GameDatabase db, WorldLevelData levels, BuildingLayouts? layouts, Func<double, double, float> terrainHeight,
         bool contents = true)
+        : this(db, levels, layouts, terrainHeight, contents, levels.Towns())
+    {
+    }
+
+    /// <summary>
+    /// A builder that gives the buildings to the towns of <paramref name="towns"/>, not the level data's.
+    /// </summary>
+    public TownBuildingBuilder(GameDatabase db, WorldLevelData levels, BuildingLayouts? layouts, Func<double, double, float> terrainHeight,
+        bool contents, IEnumerable<TownPlacement> towns)
     {
         (this._db, this._levels, this._layouts, this._terrainHeight, this._contents) = (db, levels, layouts, terrainHeight, contents);
-        foreach (var t in levels.Towns())
+        foreach (var t in towns)
             if (db.Find(t.TownId) is { Type: FcsRecordType.Town } record) _towns.Add((t, Gameplay.TownData.From(record)));
 
         // The instance of each building state's own handle, so a turret's mounted handle names the building it stands on, and an isInsideBuilding
@@ -75,6 +84,17 @@ public sealed class TownBuildingBuilder
             if (b.StateId is null || !levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zone)) continue;
             if (zone.Find(b.StateId) is { } state && IsBuildingHandle(state)) _instances[(state.GetInt("handleC"), state.GetInt("handleI"))] = b.Key;
         }
+    }
+
+    /// <summary>
+    /// The placement id of the town a level building belongs to (<see cref="MemberOf"/>), as <see cref="Build"/> gives it; null for none.
+    /// </summary>
+    public string? TownOf(BuildingPlacement b)
+    {
+        if (_db.Find(b.BuildingId) is not { Type: FcsRecordType.Building } record) return null;
+        if (record.GetBool("is node") || record.GetBool("is foliage")) return null;
+
+        return MemberOf(_towns, b.Position, record)?.InstanceId;
     }
 
     /// <summary>

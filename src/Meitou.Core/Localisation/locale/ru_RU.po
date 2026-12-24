@@ -12830,3 +12830,6 @@ msgstr "Визуальные настройки изменены относит�
 
 msgid "Visual style"
 msgstr "Визуальный стиль"
+
+msgid "Town Placement"
+msgstr "Размещение городов"

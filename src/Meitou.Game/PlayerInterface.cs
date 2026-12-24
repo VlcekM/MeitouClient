@@ -1688,10 +1688,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && InventoryWindows.CancelInventoryDrag()) return true;
         if (button == MouseButton.Right && ItemsWindow.CancelDrag()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.WallCancel()) return true;
+        if (button == MouseButton.Right && LevelEditorPanel.Records.GoTo(p)) return true;
         if (button == MouseButton.Right && !OverHud(p) && (LevelEditorPanel.Records.Drop() || LevelEditorPanel.LevelClearAt(p))) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
-        if (button == MouseButton.Left) return LeftDown(p, alt, ctrl);
+        if (button == MouseButton.Left) return LeftDown(p, alt, ctrl, shift);
         if (!overPopup && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
         if (button == MouseButton.Right && ContextMenuWindow.CloseContextMenu()) return true;
         if (overPopup) return true;
@@ -1720,7 +1721,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A left press past the HUD's own handlers: the interface, the debug world click, a ground item's label, the build mode, else the start of
     /// a selection drag; always taken.
     /// </summary>
-    bool LeftDown(Vector2 p, bool alt, bool ctrl)
+    bool LeftDown(Vector2 p, bool alt, bool ctrl, bool shift)
     {
         // An open menu takes no press: its rows act on the release, a press beside it does nothing (FUN_1407a7f10).
         if (ContextMenuWindow.OpenMenu is not null) return true;
@@ -1739,7 +1740,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             GroundItemPicks.LabelPress = label;
             return true;
         }
-        if (LevelEditorPanel.LevelEditor && LevelEditorPanel.WorldPress(p, ctrl)) return true;
+        if (LevelEditorPanel.LevelEditor && LevelEditorPanel.WorldPress(p, ctrl, shift)) return true;
         if (Build.BuildClick()) return true;
 
         // Alt + Left-click drag in the 3D world opens the radial tactical ping menu in multiplayer.

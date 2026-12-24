@@ -12819,3 +12819,6 @@ msgstr "Візуальні налаштування змінено віднос�
 
 msgid "Visual style"
 msgstr "Візуальний стиль"
+
+msgid "Town Placement"
+msgstr "Розміщення міст"

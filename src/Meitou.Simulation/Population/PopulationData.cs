@@ -379,6 +379,11 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     public string InstanceId { get; init; } = "";
 
     /// <summary>
+    /// The placement's state in the level data (<see cref="TownPlacement.StateId"/>); null for none.
+    /// </summary>
+    internal string? StateId { get; init; }
+
+    /// <summary>
     /// The town's placed buildings with their beds and nodes (<see cref="TownBuildings"/>), the AI's homes; empty when the host gave none. A building
     /// laid out afresh (<see cref="PopulationData.Relay"/>) takes its old one's place.
     /// </summary>
@@ -392,7 +397,17 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     /// <summary>
     /// The buildings as the boot laid them out, by key, of those laid out afresh since.
     /// </summary>
-    readonly Dictionary<string, TownBuilding> _booted = [];
+    Dictionary<string, TownBuilding> _booted = [];
+
+    /// <summary>
+    /// The town with lists of its own: its buildings can change without this one's changing.
+    /// </summary>
+    internal TownSite Separate()
+    {
+        var copy = this with { };
+        copy._booted = new(_booted);
+        return copy;
+    }
 
     /// <summary>
     /// Swaps the list for another (copy on write: readers on other threads hold the list they took, never one being changed); only
@@ -538,9 +553,21 @@ public sealed class PopulationData
     }
 
     /// <summary>
-    /// The placed towns, by site index.
+    /// The placed towns, by site index. The level editor's town edits swap the list whole (<see cref="PutTown"/>), never shorter and with every
+    /// other town at its index.
     /// </summary>
-    public required IReadOnlyList<TownSite> Sites { get; init; }
+    public required IReadOnlyList<TownSite> Sites { get => Volatile.Read(ref _sites); init => _sites = value; }
+
+    /// <summary>
+    /// The placed towns as placements, those the level editor deleted left out.
+    /// </summary>
+    internal IEnumerable<TownPlacement> Placements =>
+        Sites.Where(s => s.InstanceId.Length > 0).Select(s => new TownPlacement(s.InstanceId, s.Record.Id, s.Position, s.StateId));
+
+    /// <summary>
+    /// The list behind <see cref="Sites"/>.
+    /// </summary>
+    IReadOnlyList<TownSite> _sites = [];
 
     /// <summary>
     /// The factions, by faction index.
@@ -729,7 +756,7 @@ public sealed class PopulationData
     {
         var s = Sites[site];
         s.Replace(replacement);
-        if (site < _siteFactions.Length) _siteFactions[site] = s.Town.Faction is { } fid ? FactionIndex(fid) : -1;
+        if (site < _siteFactions.Length) _siteFactions[site] = FactionOfTown(s);
         _siteFactionsVersion++;
     }
 
@@ -815,6 +842,105 @@ public sealed class PopulationData
         lock (_turrets) _turrets.Remove(site);
         Interlocked.Increment(ref _buildingsRevision);
     }
+
+    #region Towns placed while the world runs
+
+    /// <summary>
+    /// The list of <see cref="Sites"/> holds copies of its own (<see cref="TownSite.Separate"/>), not the boot's towns.
+    /// </summary>
+    bool _ownSites;
+
+    /// <summary>
+    /// This data with the towns of <paramref name="sites"/> (the boot's), for the next world: a shallow copy sharing every other member, so the
+    /// running world keeps its towns whatever the level editor does to the copy's (<see cref="PutTown"/>, <see cref="RemoveTown"/>).
+    /// </summary>
+    internal PopulationData WithSites(IReadOnlyList<TownSite> sites)
+    {
+        var copy = (PopulationData)MemberwiseClone();
+        copy._ownSites = false;
+        copy._sites = sites;
+        copy._siteFactions = [.. sites.Select(FactionOfTown)];
+        copy._turrets = [];
+        copy.TownsChanged();
+        return copy;
+    }
+
+    /// <summary>
+    /// Places a town of the level editor, or stands the one of its instance id elsewhere (docs/game/level-editor.md "Town placement"): its index, a
+    /// new town's after all others; -1 when the data has no such TOWN. Its buildings stay as they are listed.
+    /// </summary>
+    internal int PutTown(TownPlacement town, IReadOnlyList<ZoneCoordinate> zones)
+    {
+        if (Db.Find(town.TownId) is not { Type: FcsRecordType.Town } record) return -1;
+
+        int index = SiteNamed(town.InstanceId);
+        var placed = SiteOf(index >= 0 ? index : Sites.Count, TownData.From(record), town, zones);
+        SetSite(index < 0 ? placed : Sites[index] with { Position = placed.Position, Zone = placed.Zone, Coverage = placed.Coverage });
+        return placed.Index;
+    }
+
+    /// <summary>
+    /// Takes a town of the level editor off the map: its place in the list stays, as a town without a name, a faction, a radius or residents, which
+    /// everything that looks for towns passes over (<see cref="TownType.Null"/>). Its index, -1 when no town has the instance id.
+    /// </summary>
+    internal int RemoveTown(string instance)
+    {
+        int index = SiteNamed(instance);
+        if (index < 0) return -1;
+
+        var gone = Sites[index];
+        var nothing = new TownData { Id = gone.Record.Id, Name = "", Type = TownType.Null };
+        SetSite(new TownSite(index, nothing, gone.Position, gone.Zone) { Buildings = gone.Buildings });
+        return index;
+    }
+
+    /// <summary>
+    /// The index of the town with placement id <paramref name="instance"/>; -1 for none.
+    /// </summary>
+    int SiteNamed(string instance) =>
+        instance.Length == 0 ? -1 : Sites.FirstOrDefault(s => s.InstanceId == instance)?.Index ?? -1;
+
+    /// <summary>
+    /// Puts <paramref name="site"/> at its index, or after the last town.
+    /// </summary>
+    void SetSite(TownSite site)
+    {
+        var sites = _ownSites ? Sites.ToList() : [.. Sites.Select(s => s.Separate())];
+        var factions = _siteFactions.ToList();
+
+        if (site.Index == sites.Count)
+        {
+            sites.Add(site);
+            factions.Add(FactionOfTown(site));
+        }
+        else
+        {
+            sites[site.Index] = site;
+            factions[site.Index] = FactionOfTown(site);
+        }
+
+        _ownSites = true;
+        _siteFactions = [.. factions];
+        Volatile.Write(ref _sites, sites);
+        TownsChanged();
+    }
+
+    /// <summary>
+    /// The faction index of a town as it is now; -1 for none.
+    /// </summary>
+    int FactionOfTown(TownSite site) => site.Town.Faction is { } id ? FactionIndex(id) : -1;
+
+    /// <summary>
+    /// Whatever was worked out from the list of towns is worked out again.
+    /// </summary>
+    void TownsChanged()
+    {
+        lock (_turrets) _turrets.Clear();
+        _siteFactionsVersion++;
+        Interlocked.Increment(ref _buildingsRevision);
+    }
+
+    #endregion
 
     /// <summary>
     /// Every building back to the boot's layouts (with <see cref="ClearReplacements"/>, a new game or a save starting).
@@ -914,7 +1040,7 @@ public sealed class PopulationData
     /// <summary>
     /// The turret buildings of each site, cached by <see cref="Turrets"/> (locked: the AI asks from worker threads).
     /// </summary>
-    readonly Dictionary<int, IReadOnlyList<TownBuilding>> _turrets = [];
+    Dictionary<int, IReadOnlyList<TownBuilding>> _turrets = [];
 
     /// <summary>
     /// The turret buildings of the site (<see cref="TownBuilding.Turret"/>), in placement order; empty for no site, no building data or none. Cached:
@@ -1250,15 +1376,9 @@ public sealed class PopulationData
         {
             if (db.Find(p.TownId) is not { Type: FcsRecordType.Town } record) continue;
 
-            var zone = WorldLayout.ZoneOf(p.Position.X, p.Position.Z);
-            var town = TownData.From(record);
-            sites.Add(new TownSite(sites.Count, town, p.Position, zone)
+            sites.Add(SiteOf(sites.Count, TownData.From(record), p, townZones?.GetValueOrDefault(p.InstanceId) ?? []) with
             {
-                Buildings = buildings is not null && buildings.TryGetValue(p.InstanceId, out var list) ? list : [],
-                InstanceId = p.InstanceId,
-                Coverage = town.Type != TownType.Nest && townZones is not null && townZones.TryGetValue(p.InstanceId, out var listed)
-                    ? CoverageOf(zone, listed)
-                    : [],
+                Buildings = buildings?.GetValueOrDefault(p.InstanceId) ?? [],
             });
         }
 
@@ -1284,6 +1404,20 @@ public sealed class PopulationData
     }
 
     /// <summary>
+    /// The town of <paramref name="placement"/> at <paramref name="index"/>, with the zones its level state lists and no buildings.
+    /// </summary>
+    static TownSite SiteOf(int index, TownData town, TownPlacement placement, IReadOnlyList<ZoneCoordinate> zones)
+    {
+        var zone = WorldLayout.ZoneOf(placement.Position.X, placement.Position.Z);
+        return new TownSite(index, town, placement.Position, zone)
+        {
+            InstanceId = placement.InstanceId,
+            StateId = placement.StateId,
+            Coverage = town.Type != TownType.Nest ? CoverageOf(zone, zones) : [],
+        };
+    }
+
+    /// <summary>
     /// The factions the player's GAMESTATE_FACTION of the level data knows (<see cref="KnownAtNewGame"/>), null when the level data names none.
     /// </summary>
     static IReadOnlyList<int>? LevelKnownOf(GameDatabase? level, IReadOnlyList<FactionData> factions, int player, Dictionary<string, int> byId)
@@ -1300,7 +1434,7 @@ public sealed class PopulationData
     /// <summary>
     /// The listed zones a town keeps: the first 6 inside the grid, none when one is more than 2 zones from its own (docs/game/ui-screens.md "Map").
     /// </summary>
-    static IReadOnlyList<ZoneCoordinate> CoverageOf(ZoneCoordinate own, List<ZoneCoordinate> listed)
+    static IReadOnlyList<ZoneCoordinate> CoverageOf(ZoneCoordinate own, IReadOnlyList<ZoneCoordinate> listed)
     {
         var kept = new List<ZoneCoordinate>();
         foreach (var z in listed)
