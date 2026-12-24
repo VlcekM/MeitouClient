@@ -361,11 +361,15 @@ ragdolled or carried entry as it scans (**Verified**). Readers: the collector `F
 all appended) and the target choice `FUN_140666ee0`. Meitou: the alert's entries are `AlertedAttackers` (melee only: a shooter is on the list while it targets the character,
 as the fighters whose target it is stand for it), stamped with the owner's `ListEpoch`, taken off by a blow the owner lands or that is blocked, by going down, and by turning from the owner when it fought the owner as pushed (`LeftList`), counted in the cap
 (`MayJoin`) and read after the fighters by `BestAttackerOf` and `ChooseTarget`. `Engaged` is a flag on the attacker, so a fight's end raises the leaver's `CombatSlot.ListEpoch` (`EndFight`), a fighter stores the target's epoch when it joins (`JoinedEpoch`), and `CombatSystem.Listed` counts it only while they match; the attacker drops `Engaged` in its own Act and asks again in the same step when it is free to decide.
-- **Slots** (Meitou's Faithful setting passes null, so the loaded `max num attack slots` is used: `UserConfig.AttackSlotsOption`, `CombatSystem.UseAttackSlots`; `FUN_1406661d0`, **Verified**) (+0x8, `FUN_140666310`): count = clamp(`max num attack slots` + RACE `extra attack slots`, 1, 5),
-  `FUN_1406661d0`. It is 1 while the target is attacking (state 0) or stumbling (its AnimationClass +0x448 has a current stumble clip +0x228; **Verified**).
-  The CombatClass constructor also clamps the CONSTANTS value to 1..5.
-- A slot is granted by `FUN_140666a30` and kept until the swing's last blow (`FUN_14060a590` → `FUN_140665910`).
-  Hitting someone removes them from your own slots.
+- **Slots** (**Verified**, `FUN_1406661d0`): clamp(`max num attack slots` + RACE `extra attack slots`, 1, 5).
+  The CombatClass constructor also clamps the CONSTANTS value to 1..5. While the target attacks (state 0) or stumbles
+  (its AnimationClass +0x448 has a current stumble clip +0x228), the limit is 1.
+- **Reservation** (**Verified**, Steam 1.0.65 disassembly): after the early answers below, `whoAttacksYouOrMe` calls
+  `addToSlotH` **before** the initiative roll. This accepts an existing holder or stores the asker in a free slot.
+  The swing's last blow releases it (`FUN_14060a590` → `FUN_140665910`). Hitting someone removes them from your own slots.
+  **Observed** with KenshiHarness at stock 1×, day 1 10:02 in the Border Zone, camera on a Samurai among 11 Dust Bandits:
+  the same hand held the only slot through circling (5) and startup (3) for about 1.24 s before attacking (0).
+  A Dust Boss who began a swing before the Samurai entered melee held no slot. Its blow and the slot holder's were both incoming.
 - **Slot timers** (`AttackSlotManager::periodicUpdate` `FUN_140668000`, **Verified**; dt from the AI update, seconds, game or real **Observed** only): each held slot's timer
   grows; past 5 s the holder keeps it only while it resolves and `isAttacking` the owner, past 20 s never. Quirk: the release always empties slot 0's hand and never resets slot i's
   timer, so a stale holder in slot 1-4 keeps its slot and evicts slot 0's holder each update. Meitou (`HasSlot`) holds a slot for a swing and stops counting a holder 20 s (`SlotHoldSeconds`) after its swing began, as the 20 s rule; the 5 s rule never acts (a swing is shorter).
@@ -483,12 +487,16 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
 
 Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 
-- **Slots**: the holders are the fighters whose swing at the target has a blow to come. On the same tick, fighters
-  with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
+- **Attackers per target** (**Verified** in singleplayer, `UserConfig.AttackSlotsOption`, `CombatSystem.UseAttackSlots`):
+  1 (Faithful) passes null and uses the merged CONSTANTS value (1 in `gamedata.base`). Values 2–5 override it before the race adjustment.
+  With only `max num attack slots` changed, loading 3 then 1 gave 1 at Faithful and 3 at slider 3. Reversing the files gave 3 at Faithful.
+- **Slots**: only a swing with a blow to come can hold a slot. **Observed** in the same encounter at 1×:
+  after a fighter passed `HasSlot` and lost `HasInitiative`, another passed `HasSlot` the next tick while the first still yielded.
+  On the same tick, fighters with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
   lower asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within reach of the aim point,
   engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
-  never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+  do not lock higher-slot fighters out. **Verified** by `DuelTests` (5 attackers, target fighting back, 1–3 simultaneous pending swings).
 - **Target out of a melee fight** (`CombatSystem.InMeleeFight`: no fight task, or shooting): a fighter that walked in (a failed ask, out of
   reach included, leaves it circling in, `CombatSlot.CircleState`) still needs a free slot for its first swing, as in the original. Once in reach
   and deciding again after a swing, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
