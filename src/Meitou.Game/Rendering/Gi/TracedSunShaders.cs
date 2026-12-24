@@ -76,16 +76,15 @@ static class TracedSunShaders
     public const string Enclosed = """
         bool enclosed(vec3 o)
         {
+            rayQueryEXT q;
             // The top of a wall the view cuts has the hidden wall standing on it: no room's, though its level rays start inside that wall and meet it.
-            rayQueryEXT up;
-            rayQueryInitializeEXT(up, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 2u, o, 0.02, vec3(0.0, 1.0, 0.0), 8.0);
-            while (rayQueryProceedEXT(up)) { }
-            if (rayQueryGetIntersectionTypeEXT(up, true) != gl_RayQueryCommittedIntersectionNoneEXT) return false;
+            rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 2u, o, 0.02, vec3(0.0, 1.0, 0.0), 8.0);
+            while (rayQueryProceedEXT(q)) { }
+            if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) return false;
             int met = 0;
             for (int k = 0; k < 8; k++)
             {
                 float a = 0.3927 + 0.7853982 * float(k);
-                rayQueryEXT q;
                 rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 2u, o + vec3(0.0, 2.0, 0.0), 0.5, vec3(cos(a), 0.0, sin(a)), 300.0);
                 while (rayQueryProceedEXT(q)) { }
                 if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT) met++;
@@ -432,19 +431,18 @@ static class TracedSunShaders
                 rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, inside, dir, p.sun.w);
                 while (rayQueryProceedEXT(q)) if (CANDIDATE_BLOCKS(q)) rayQueryConfirmIntersectionEXT(q);
             }
+            float hitT = HIT_T(q);
             if (!open || !BLOCKED(q)
-                || !RECORD_HIDDEN(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true))) return HIT_T(q);
+                || !RECORD_HIDDEN(rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) + rayQueryGetIntersectionGeometryIndexEXT(q, true))) return hitT;
 
-            rayQueryEXT under;
-            rayQueryInitializeEXT(under, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, 0.0, dir, 12.0);
-            while (rayQueryProceedEXT(under)) if (RECORD_HIDDEN(CANDIDATE_RECORD(under)) && CANDIDATE_KEPT(under)) rayQueryConfirmIntersectionEXT(under);
-            if (!BLOCKED(under)) return HIT_T(q);
+            rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, 0.0, dir, 12.0);
+            while (rayQueryProceedEXT(q)) if (RECORD_HIDDEN(CANDIDATE_RECORD(q)) && CANDIDATE_KEPT(q)) rayQueryConfirmIntersectionEXT(q);
+            if (!BLOCKED(q)) return hitT;
 
             leavesAnew();
-            rayQueryEXT shown;
-            rayQueryInitializeEXT(shown, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, tMin, dir, p.sun.w);
-            while (rayQueryProceedEXT(shown)) if (!RECORD_HIDDEN(CANDIDATE_RECORD(shown)) && CANDIDATE_BLOCKS(shown)) rayQueryConfirmIntersectionEXT(shown);
-            return HIT_T(shown);
+            rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Solids}}, o, tMin, dir, p.sun.w);
+            while (rayQueryProceedEXT(q)) if (!RECORD_HIDDEN(CANDIDATE_RECORD(q)) && CANDIDATE_BLOCKS(q)) rayQueryConfirmIntersectionEXT(q);
+            return HIT_T(q);
         }
 
         // From under a character's facet that is turned from the sun: the ray crosses the body and leaves it by the back of its far side, which must not block (a dark
@@ -452,10 +450,13 @@ static class TracedSunShaders
         // looked for from there on (a strand of hair, a hat, a wall).
         float bodyBlocks(vec3 o, vec3 dir)
         {
-            rayQueryEXT q;
-            rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsCullFrontFacingTrianglesEXT, {{(int)Solids}}, o, 0.0, dir, {{F(BodyChord)}});
-            while (rayQueryProceedEXT(q)) { }
-            float leaves = HIT_T(q);
+            float leaves;
+            {
+                rayQueryEXT q;
+                rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsCullFrontFacingTrianglesEXT, {{(int)Solids}}, o, 0.0, dir, {{F(BodyChord)}});
+                while (rayQueryProceedEXT(q)) { }
+                leaves = HIT_T(q);
+            }
             return solidBlocks(o, dir, leaves > 0.0 ? leaves + 0.002 : 0.0, false, false, 0.0);
         }
 

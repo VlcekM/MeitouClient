@@ -1900,7 +1900,7 @@ internal sealed unsafe class GiScene : IDisposable
             IsFoliage = isFoliage,
         };
 
-        _compaction.Enqueue(key, entry, name);
+        _compaction.Enqueue(key, entry.Blas, name);
         _meshes[key] = entry;
         return entry;
     }
@@ -1914,17 +1914,13 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void CompactMeshes()
     {
-        foreach (var (key, entry, name, size) in _compaction.Read())
+        foreach (var (key, blas, name, size) in _compaction.Read())
         {
-            if (size == 0 || size >= entry.Blas.Bytes) continue;
-            if (!_meshes.TryGetValue(key, out var held) || !ReferenceEquals(held, entry)) continue;
+            if (!_meshes.TryGetValue(key, out var entry) || entry.Blas != blas) continue;
 
-            var cmd = Open();
-            var previous = entry.Blas;
-            entry.Blas = previous.Compact(cmd, size, name);
-            MeshBytes -= (long)(previous.Bytes - entry.Blas.Bytes);
-            previous.Dispose();
-            if (entry.IsFoliage) _foliageCompactionVersion++;
+            long saved = StaticBlasQueries.Compact(ref entry.Blas, Open, size, name);
+            MeshBytes -= saved;
+            if (saved > 0 && entry.IsFoliage) _foliageCompactionVersion++;
         }
     }
 

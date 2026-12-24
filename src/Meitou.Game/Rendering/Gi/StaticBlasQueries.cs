@@ -7,13 +7,8 @@ namespace Meitou.Game.Rendering.Gi;
 /// <summary>
 /// Batches compacted-size queries for the static mesh builds of each frame slot.
 /// </summary>
-internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
+internal sealed class StaticBlasQueries(GpuContext ctx, int capacity = 16) : IDisposable
 {
-    /// <summary>
-    /// The maximum number of static builds queried and compacted per frame.
-    /// </summary>
-    const int Capacity = 16;
-
     /// <summary>
     /// The queries, stored in consecutive ranges by frame slot.
     /// </summary>
@@ -22,13 +17,13 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
     /// <summary>
     /// The mesh builds corresponding to each slot's queries.
     /// </summary>
-    readonly List<(object Key, GiScene.MeshEntry Entry, string Name)>[] _pending =
-        Enumerable.Range(0, ctx.Device.Frames.Count).Select(_ => new List<(object, GiScene.MeshEntry, string)>()).ToArray();
+    readonly List<(object Key, AccelerationStructure Blas, string Name)>[] _pending =
+        Enumerable.Range(0, ctx.Device.Frames.Count).Select(_ => new List<(object, AccelerationStructure, string)>()).ToArray();
 
     /// <summary>
     /// Static mesh builds queued during the current frame until <see cref="Flush"/> records their queries in one batch.
     /// </summary>
-    readonly List<(object Key, GiScene.MeshEntry Entry, string Name)> _queued = [];
+    readonly List<(object Key, AccelerationStructure Blas, string Name)> _queued = [];
 
     /// <summary>
     /// The frame that recorded each slot's pending queries.
@@ -38,21 +33,21 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
     /// <summary>
     /// Whether this frame has space for another query.
     /// </summary>
-    public bool HasRoom => _pending[ctx.Frame.Slot].Count == 0 && _queued.Count < Capacity;
+    public bool HasRoom => _pending[ctx.Frame.Slot].Count == 0 && _queued.Count < capacity;
 
     /// <summary>
     /// Queues a static mesh built in the current frame so its compacted size is queried in one batch by <see cref="Flush"/>.
     /// </summary>
-    public void Enqueue(object key, GiScene.MeshEntry entry, string name)
+    public void Enqueue(object key, AccelerationStructure blas, string name)
     {
         if (!HasRoom) return;
-        _queued.Add((key, entry, name));
+        _queued.Add((key, blas, name));
     }
 
     /// <summary>
     /// Records one barrier, one query-pool reset and one batched compacted-size write for all static builds queued this frame.
     /// </summary>
-    public unsafe void Flush(Func<CommandList> open)
+    public unsafe void Flush(Func<IGpuCommandList> open)
     {
         int count = _queued.Count;
         if (count == 0) return;
@@ -67,11 +62,11 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
 
         if (_pool.Handle == 0) CreatePool();
 
-        var cmd = open();
+        var cmd = (CommandList)open();
         var device = ctx.Device;
-        uint firstQuery = (uint)(slot * Capacity);
+        uint firstQuery = (uint)(slot * capacity);
         var handles = stackalloc AccelerationStructureKHR[count];
-        for (int i = 0; i < count; i++) handles[i] = _queued[i].Entry.Blas.Handle;
+        for (int i = 0; i < count; i++) handles[i] = _queued[i].Blas.Handle;
 
         device.Vk.CmdResetQueryPool(cmd.Handle, _pool, firstQuery, (uint)count);
         cmd.Barrier(AccelerationStructure.BuildToTrace);
@@ -86,7 +81,7 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
     /// <summary>
     /// Reads the previous builds of the current frame slot, whose fence was waited before recording began.
     /// </summary>
-    public IEnumerable<(object Key, GiScene.MeshEntry Entry, string Name, ulong Size)> Read()
+    public IEnumerable<(object Key, AccelerationStructure Blas, string Name, ulong Size)> Read()
     {
         int slot = ctx.Frame.Slot;
         var list = _pending[slot];
@@ -95,11 +90,25 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
         var sizes = ReadSizes(slot, list.Count);
         for (int i = 0; i < sizes.Length; i++)
         {
-            var (key, entry, name) = list[i];
-            yield return (key, entry, name, sizes[i]);
+            var (key, blas, name) = list[i];
+            yield return (key, blas, name, sizes[i]);
         }
 
         list.Clear();
+    }
+
+    /// <summary>
+    /// Installs a smaller copy, retires the old storage after its GPU users finish and returns the bytes saved.
+    /// </summary>
+    public static long Compact(ref AccelerationStructure blas, Func<IGpuCommandList> open, ulong size, string name)
+    {
+        if (size == 0 || size >= blas.Bytes) return 0;
+
+        var previous = blas;
+        blas = previous.Compact((CommandList)open(), size, name);
+        previous.Dispose();
+
+        return (long)(previous.Bytes - blas.Bytes);
     }
 
     /// <summary>
@@ -125,7 +134,7 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
         {
             SType = StructureType.QueryPoolCreateInfo,
             QueryType = QueryType.AccelerationStructureCompactedSizeKhr,
-            QueryCount = (uint)(_pending.Length * Capacity),
+            QueryCount = (uint)(_pending.Length * capacity),
         };
 
         VulkanException.Check(device.Vk.CreateQueryPool(device.Device, &info, null, out _pool), "vkCreateQueryPool(BLAS sizes)");
@@ -141,7 +150,7 @@ internal sealed class StaticBlasQueries(GpuContext ctx) : IDisposable
 
         fixed (ulong* output = sizes)
         {
-            var result = device.Vk.GetQueryPoolResults(device.Device, _pool, (uint)(slot * Capacity), (uint)count,
+            var result = device.Vk.GetQueryPoolResults(device.Device, _pool, (uint)(slot * capacity), (uint)count,
                 (nuint)(count * sizeof(ulong)), output, sizeof(ulong), QueryResultFlags.Result64Bit);
             if (result == Result.NotReady) return [];
             device.Check(result, "vkGetQueryPoolResults(BLAS sizes)");

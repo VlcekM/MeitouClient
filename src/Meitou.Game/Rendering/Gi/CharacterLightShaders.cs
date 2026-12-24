@@ -480,7 +480,7 @@ static class CharacterLightShaders
         {
             if (d <= 1.5) return 1.0;
             rayQueryEXT shadow;
-            rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsNoOpaqueEXT, {{TracedSunShaders.Characters}}, world - origin.xyz + n * 0.05, {{TracedSunShaders.BodyContactText}}, toLamp / d, d - 1.0);
+            rayQueryInitializeEXT(shadow, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{TracedSunShaders.Characters}}, world - origin.xyz + n * 0.05, {{TracedSunShaders.BodyContactText}}, toLamp / d, d - 1.0);
             while (rayQueryProceedEXT(shadow))
             {
                 if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(shadow, false) + rayQueryGetIntersectionGeometryIndexEXT(shadow, false),
@@ -530,10 +530,134 @@ static class CharacterLightShaders
     /// ambient their points take unoccluded (rgb, at most <see cref="MaxRatio"/>) and the share known (<see cref="CoverShare"/>,
     /// <see cref="MinSeenRays"/>): the apply multiplies each pixel's own ambient by it.
     /// </summary>
-    public static readonly string Gather = GiShaders.Relocating($$"""
+    public static readonly string Gather = BuildGather(subgroup32: false);
+
+    /// <summary>
+    /// Returns the surfel gather kernel for the device: a 32-wide subgroup with zero shared memory when <paramref name="subgroup32"/> is set.
+    /// </summary>
+    internal static string GatherFor(bool subgroup32) => subgroup32 ? BuildGather(subgroup32: true) : Gather;
+
+    /// <summary>
+    /// Builds the surfel gather kernel (<see cref="Gather"/>); when <paramref name="subgroup32"/> is set, uses ballot, shuffle and subgroup
+    /// reductions in place of shared memory and barriers.
+    /// </summary>
+    static string BuildGather(bool subgroup32)
+    {
+        string subgroupExtensions = subgroup32 ? """
+            #extension GL_KHR_shader_subgroup_basic : require
+            #extension GL_KHR_shader_subgroup_ballot : require
+            #extension GL_KHR_shader_subgroup_arithmetic : require
+            #extension GL_KHR_shader_subgroup_shuffle : require
+            """ + "\n" : "";
+        int localSize = Rays;
+        string sharedAndHelpers = subgroup32 ? """
+            uint nthBit(uint mask, uint rank)
+            {
+                uint idx = 0u;
+                uint lo = bitCount(mask & 0x0000FFFFu);
+                if (rank >= lo) { rank -= lo; mask >>= 16u; idx += 16u; }
+                lo = bitCount(mask & 0x000000FFu);
+                if (rank >= lo) { rank -= lo; mask >>= 8u; idx += 8u; }
+                lo = bitCount(mask & 0x0000000Fu);
+                if (rank >= lo) { rank -= lo; mask >>= 4u; idx += 4u; }
+                lo = bitCount(mask & 0x00000003u);
+                if (rank >= lo) { rank -= lo; mask >>= 2u; idx += 2u; }
+                lo = mask & 1u;
+                if (rank >= lo) idx += 1u;
+                return idx;
+            }
+            """ : $$"""
+            // Per ray: the light weighed by its contact weight and whether it covers; the light of a ray that left the surfel and 1; its ratio basis
+            // weighed by its contact weight and the weight; its ratio basis if it left the surfel.
+            shared vec4 sums[{{Rays}}];
+            shared vec4 seen[{{Rays}}];
+            shared vec4 kept[{{Rays}}];
+            shared vec3 opened[{{Rays}}];
+
+            // The surfel's members (vertices), packed to the front, and how many.
+            shared uint members[{{Rays}}];
+            shared uint memberCount;
+            """;
+        string packHelper = subgroup32 ? "" : $$"""
+            // The members' slots packed to the front (a slot holds its vertex + 1, 0 when empty); returns how many.
+            uint packMembers()
+            {
+                uint n = 0u;
+                for (uint k = 0u; k < {{Rays}}u; k++)
+                {
+                    if (members[k] != 0u)
+                    {
+                        members[n] = members[k] - 1u;
+                        n++;
+                    }
+                }
+                return n;
+            }
+            """;
+        string surfelId = subgroup32 ? $$"""
+            uint surfel = gl_WorkGroupID.y * {{GroupsX}}u + gl_WorkGroupID.x;
+            uint i = gl_SubgroupInvocationID;
+            """ : $$"""
+            uint surfel = gl_WorkGroupID.y * {{GroupsX}}u + gl_WorkGroupID.x;
+            uint i = gl_LocalInvocationID.x;
+            """;
+        string pickMember = subgroup32 ? $$"""
+            uint member = Word(offsetBy(job.members, (s * {{Rays}}u + i) * 4u)).v;
+            uint memberMask = subgroupBallot(member != 0u).x;
+            uint memberCount = bitCount(memberMask);
+            uint target = memberCount > 0u ? nthBit(memberMask, i % memberCount) : 0u;
+            uint picked = subgroupShuffle(member, target);
+            uint from = memberCount > 0u ? picked - 1u : vertex;
+            """ : $$"""
+            members[i] = Word(offsetBy(job.members, (s * {{Rays}}u + i) * 4u)).v;
+            barrier();
+            if (i == 0u) memberCount = packMembers();
+            barrier();
+            uint from = memberCount > 0u ? members[i % memberCount] : vertex;
+            """;
+        string reduceAndStore = subgroup32 ? """
+            weight *= sees;
+            vec4 sumSums = subgroupAdd(vec4(brought * weight, covering));
+            vec4 sumSeen = subgroupAdd(vec4(brought * sees, sees));
+            vec4 sumKept = subgroupAdd(vec4(open * weight, weight));
+            vec3 sumOpened = subgroupAdd(open * sees);
+            if (i == 0u)
+            {
+                uvec2 addr = offsetBy(job.light, s * 8u);
+                uvec2 packedPrev = SurfelLight(addr).v;
+                vec4 prev = vec4(unpackHalf2x16(packedPrev.x), unpackHalf2x16(packedPrev.y));
+                SurfelLight(addr).v = surfelLight(sumSums, sumSeen, sumKept, sumOpened, prev, job.blend);
+            }
+            """ : $$"""
+            weight *= sees;
+            sums[i] = vec4(brought * weight, covering);
+            seen[i] = vec4(brought * sees, sees);
+            kept[i] = vec4(open * weight, weight);
+            opened[i] = open * sees;
+            barrier();
+            for (uint width = {{Rays / 2}}u; width > 0u; width >>= 1u)
+            {
+                if (i < width)
+                {
+                    sums[i] += sums[i + width];
+                    seen[i] += seen[i + width];
+                    kept[i] += kept[i + width];
+                    opened[i] += opened[i + width];
+                }
+                barrier();
+            }
+            if (i == 0u)
+            {
+                uvec2 addr = offsetBy(job.light, s * 8u);
+                uvec2 packedPrev = SurfelLight(addr).v;
+                vec4 prev = vec4(unpackHalf2x16(packedPrev.x), unpackHalf2x16(packedPrev.y));
+                SurfelLight(addr).v = surfelLight(sums[0], seen[0], kept[0], opened[0], prev, job.blend);
+            }
+            """;
+        return GiShaders.Relocating($$"""
         #version 460
         {{GiShaders.TraceExtensions}}
-        layout(local_size_x = {{Rays}}) in;
+        {{subgroupExtensions}}layout(local_size_x = {{localSize}}) in;
         {{GiShaders.TraceScene}}
         {{GiShaders.TraceParams}}
         {{HitHooks}}
@@ -548,16 +672,7 @@ static class CharacterLightShaders
         {{TracedCharacters.SkinVertex}}
         {{LightAt}}
 
-        // Per ray: the light weighed by its contact weight and whether it covers; the light of a ray that left the surfel and 1; its ratio basis
-        // weighed by its contact weight and the weight; its ratio basis if it left the surfel.
-        shared vec4 sums[{{Rays}}];
-        shared vec4 seen[{{Rays}}];
-        shared vec4 kept[{{Rays}}];
-        shared vec3 opened[{{Rays}}];
-
-        // The surfel's members (vertices), packed to the front, and how many.
-        shared uint members[{{Rays}}];
-        shared uint memberCount;
+        {{sharedAndHelpers}}
 
         // The surfel's light over its smooth sky ratio basis, premultiplied by its share known and temporally blended with the surfel's previous value:
         // smooth transitions across the buried (seen.a), contact-filtered (kept.a) and covered (sums.a) bands prevent 32-ray patches from popping
@@ -589,20 +704,7 @@ static class CharacterLightShaders
             return uvec2(packHalf2x16(light.rg * share), packHalf2x16(vec2(light.b * share, share)));
         }
 
-        // The members' slots packed to the front (a slot holds its vertex + 1, 0 when empty); returns how many.
-        uint packMembers()
-        {
-            uint n = 0u;
-            for (uint k = 0u; k < {{Rays}}u; k++)
-            {
-                if (members[k] != 0u)
-                {
-                    members[n] = members[k] - 1u;
-                    n++;
-                }
-            }
-            return n;
-        }
+        {{packHelper}}
 
         // Smooth, wall-independent ratio basis shared with CharacterOcclusionPass.Apply: the encoded sky irradiance plus BasisFloor. Using the
         // probes here (with a 28.8-unit bias along normal) pushed q through nearby walls into closed rooms, collapsing the denominator to ~0 and
@@ -611,7 +713,7 @@ static class CharacterLightShaders
 
         void main()
         {
-            uint surfel = gl_WorkGroupID.y * {{GroupsX}}u + gl_WorkGroupID.x;
+            {{surfelId}}
             if (surfel >= pc.total) return;
             uint lo = 0u, hi = pc.jobCount - 1u;
             while (lo < hi)
@@ -627,7 +729,7 @@ static class CharacterLightShaders
             gatherIndoors = job.anchor.w > 0.5;
             if (gatherIndoors && pc.fill < 0.0)
             {
-                if (gl_LocalInvocationID.x == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = uvec2(0u);
+                if (i == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = uvec2(0u);
                 return;
             }
             gatherFillShare = pc.fill;
@@ -642,19 +744,14 @@ static class CharacterLightShaders
             vec3 normal = turn * sourceNormal(job.vertices, job.morphBase, vertex);
             if (hidden || !(dot(normal, normal) > 1e-12))
             {
-                if (gl_LocalInvocationID.x == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = uvec2(0u);
+                if (i == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = uvec2(0u);
                 return;
             }
             normal = normalize(normal);
 
             // The ray leaves from one of the surfel's members in turn, so the surfel's light is its patch's mean: from the surfel alone, the one point
             // it stands on (a fold's bottom, a ridge) lit the whole patch, in blotches. The surfel itself where the member is hidden.
-            uint i = gl_LocalInvocationID.x;
-            members[i] = Word(offsetBy(job.members, (s * {{Rays}}u + i) * 4u)).v;
-            barrier();
-            if (i == 0u) memberCount = packMembers();
-            barrier();
-            uint from = memberCount > 0u ? members[i % memberCount] : vertex;
+            {{pickMember}}
             if (from != vertex)
             {
                 bool memberHidden;
@@ -708,11 +805,12 @@ static class CharacterLightShaders
                 else
                 {
                     moverDraw = fract(float(i) * 0.7548776662 + 0.11);
+                    vec2 hitBary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
         {{GiShaders.HitShadeAt("3.0", bounce: true)}}
                     lamps *= gatherMoverLamps(hit, n);
                     if (g.kind == {{GeometryRecord.Character}}u)
                     {
-                        vec4 there = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
+                        vec4 there = characterLightAt(g, tri, hitBary);
                         if (there.a > {{GiShaders.F(KnownShare)}})
                         {
                             vec3 hitSky = skyIrradiance(n) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env;
@@ -724,32 +822,10 @@ static class CharacterLightShaders
                 }
             }
 
-            weight *= sees;
-            sums[i] = vec4(brought * weight, covering);
-            seen[i] = vec4(brought * sees, sees);
-            kept[i] = vec4(open * weight, weight);
-            opened[i] = open * sees;
-            barrier();
-            for (uint width = {{Rays / 2}}u; width > 0u; width >>= 1u)
-            {
-                if (i < width)
-                {
-                    sums[i] += sums[i + width];
-                    seen[i] += seen[i + width];
-                    kept[i] += kept[i + width];
-                    opened[i] += opened[i + width];
-                }
-                barrier();
-            }
-            if (i == 0u)
-            {
-                uvec2 addr = offsetBy(job.light, s * 8u);
-                uvec2 packedPrev = SurfelLight(addr).v;
-                vec4 prev = vec4(unpackHalf2x16(packedPrev.x), unpackHalf2x16(packedPrev.y));
-                SurfelLight(addr).v = surfelLight(sums[0], seen[0], kept[0], opened[0], prev, job.blend);
-            }
+            {{reduceAndStore}}
         }
         """);
+    }
 
     /// <summary>
     /// The surfels' light spread over a part's traced vertices (Vulkan's unique ones, Metal's corners by the vertex each stands for): each takes its

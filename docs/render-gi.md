@@ -31,9 +31,14 @@ and 0.2-0.3 ms of render thread a frame.
 **Observed** in Vulkan `AccelerationStructure.CreateTop`: storage and scratch cover both build preferences with and without updates.
 [Vulkan size guarantees](https://docs.vulkan.org/refpages/latest/refpages/source/vkGetAccelerationStructureBuildSizesKHR.html) require matching flags.
 Builds and refits share one aligned scratch buffer ordered on the graphics queue. It grows on demand and is released after 60
-seconds without a build. Static meshes request compacted sizes in their build frame, then copy into smaller storage after that frame's slot fence.
+seconds without a build. Static meshes and non-swaying grass patches request compacted sizes in their build frame, then copy into smaller storage
+after that frame's slot fence. Grass checks that the queried structure still belongs to the patch and refreshes cached instance addresses on a copy.
 The next top level uses the new addresses and the old structures retire after their last consumers. Per-slot mapped uploads start at 8192 instances
 and 32768 geometry records and double as needed. Traced grass structures use up to 8% of the device budget (2 GB maximum), given back first under memory pressure ([engine](engine.md) "Yielders").
+
+**Observed** (RX 9070 XT, RADV, 2560×1440, 240-frame viewer flights over Heng and Blister Hill with traced sun, hybrid GI, SSR and lamp shadows):
+terrain builds peaked at 49 and 59 ms, top-level builds below 0.4 ms. RADV uses `PreferFastBuild` for terrain tiles and static grass.
+Terrain peaks fell to 17 and 34 ms. Compaction saved 102 and 250 MiB of resident grass structures at the end of the flights.
 
 Terrain rays cull back faces; objects/foliage are double-sided. **Verified** RayQueryTests winding.
 Structure geometry records and hit-fetch addresses must refresh when mesh buffers are replaced;
