@@ -57,7 +57,7 @@ sealed class ChatPings
 
         if (!rang) return;
 
-        sounds.Sound("Notifications", "Notifications", "Thing_Complete");
+        sounds.Chime();
         _rangAt = Stopwatch.GetTimestamp();
     }
 

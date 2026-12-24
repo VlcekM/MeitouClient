@@ -222,7 +222,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
         {
             if (index >= MaxShown) break;
 
-            if (_announced.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring))) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announced.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring))) player.InterfaceSounds.Chime();
 
             var (title, detail) = Describe(snapshot, offer);
             var (action, canDecline) = Actions(snapshot, offer);
@@ -249,7 +249,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
             active.Add(key);
             if (index >= MaxShown) continue;
 
-            if (_announcedCarried.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            if (_announcedCarried.Add(key)) player.InterfaceSounds.Chime();
 
             var (title, detail) = DescribeCarried(carried, carrier, carrierFaction);
             var id = carried.Id;

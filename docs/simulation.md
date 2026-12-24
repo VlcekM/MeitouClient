@@ -1585,7 +1585,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 **Engine** (`Trading.Exchange`, protocol 29). In free clans an owner or leader right-clicks another faction's character and picks Trade.
 Whenever a barter deal is active, both factions see a top-center HUD trade notification widget showing the partner faction, colorful live
 deal state (offered, negotiating, waiting for partner, partner accepted), and an Open/Hide button (`HudBanners` in the Meitou UI,
-`ExchangeWindow` in the faithful UI). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
+`ExchangeWindow` in the faithful UI). A deal the other faction opens chimes once ([audio](audio.md#interface)). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
 in the Meitou UI, `ExchangeWindow` / `ExchangePanel` in the faithful UI), keeping the Clan tab free. Closing the window hides it locally
 without cancelling the deal so the notification widget can reopen it. The left
 column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
