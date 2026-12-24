@@ -2278,11 +2278,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var table = world.Characters;
         var squad = NewSquad(world, built, site, radius, platoonId, pinned, wild);
-        if (built.Home is { } residence0)
-        {
-            world.Fixtures.NoteMade(residence0.Key, built.Plan.Template);
-            world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
-        }
+
+        // A squad made or remade is only assigned to its home (FUN_140553210): the designation was the housing's (Spawn), so a bar's patrons made
+        // again leave it a bar.
+        if (built.Home is { } residence0) world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
 
         var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;

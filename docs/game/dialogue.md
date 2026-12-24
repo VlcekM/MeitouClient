@@ -387,7 +387,8 @@ NPC answers an event's lines like any other; the rule is also in [Arrival banter
 - Dropped unless the player character is within 9216 units of the camera node (inferred as the camera).
 - Plays Wwise `Initiate_Conversation` and says the opening line. For a Talk the line is picked before it is called (`FUN_140684990` walks the
   event's roots with `FUN_14067a0c0`, which descends into a passing root's children, and hands it the line); a pending interrupt root is handed
-  whole and its children are picked inside (**Verified**).
+  whole and its children are picked inside (**Verified**): the root's own lock, conditions, chance and repetition limit are never read, so a talk
+  asked for hours ago still opens when the root's condition has stopped holding (Meitou: `DialogueSystem.Start`).
 - **The target during the start** (**Verified**, `FUN_140684320`): it sets the talker as the target, picks a pending interrupt's line, says the
   line (tokens, effects, then the replies, `FUN_1406839a0`), checks the replies (`FUN_140679b00`), asks for the window, and **writes the talker
   back as the target at its end**. So a [retargeting](#retargeting) search during a Talk's pick changes nothing; one while the opening line's

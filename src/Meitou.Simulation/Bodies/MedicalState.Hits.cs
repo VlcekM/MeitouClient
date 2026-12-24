@@ -54,6 +54,7 @@ public sealed partial class MedicalState
 
         Dead = false;
         DeathUnreported = false;
+        DeathCharged = false;
         Decapitated = false;
         Cause = DeathCause.None;
         Heal(ctx);

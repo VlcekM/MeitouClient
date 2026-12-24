@@ -409,6 +409,7 @@ public sealed partial class CombatSystem
     void BlowConsequences(World world, int a, int d, CharacterCold ac, CharacterCold dc, MedicalState medical, bool death, bool defenderWasDown)
     {
         var table = world.Characters;
+        if (death) medical.DeathCharged = true;
         if (world.Players.Sparring.Opponent(a) == d) return;
 
         Crimes?.Hit(world, a, d, defenderWasDown);
@@ -437,6 +438,23 @@ public sealed partial class CombatSystem
 
         // A unique killed: dead in the registry, with the player flag when the killer is the player's (the body pass would mark it dead without).
         if (death && world.Uniques.RecordOf(world.Characters.IdOf(d)) is { } unique) world.Uniques.Died(unique, ac.IsPlayer, dc.Faction);
+    }
+
+    /// <summary>
+    /// A death no striker was charged with (bleeding out, hunger, a wound worsening, a death item taken, an execution, a bolt whose shooter is gone)
+    /// is charged to the character that beat the dead one down last (<see cref="CharacterCold.DefeatedBy"/>), as the death function reads it
+    /// (<c>FUN_1407a6200</c>, <b>Verified</b>): the relation event and memory of <see cref="FactionDeeds.Died"/>, and a unique's player flag when
+    /// that character is the player's. A striker's own kill is <see cref="FactionDeeds.Blow"/>'s (<see cref="MedicalState.DeathCharged"/>).
+    /// </summary>
+    public void Died(World world, in CharacterDeath death)
+    {
+        var table = world.Characters;
+        if (Deeds is not { } deeds || death.OffScreen || !table.TryResolveNext(death.Victim, out int d)) return;
+        if (table.Cold(d) is not { Medical.DeathCharged: false } dc) return;
+        if (!table.TryResolveNext(dc.DefeatedBy, out int a) || a == d || table.Cold(a) is not { } ac) return;
+
+        deeds.Died(world, a, d);
+        if (ac.IsPlayer && world.Uniques.RecordOf(death.Victim) is { } unique) world.Uniques.Died(unique, true, dc.Faction);
     }
 
     /// <summary>
