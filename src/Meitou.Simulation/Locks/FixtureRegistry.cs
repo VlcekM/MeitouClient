@@ -1895,20 +1895,25 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Binds held characters to the fixtures their <see cref="CharacterCold.InWhat"/> names (a loaded prisoner whose cage registers later).
-    /// Bed sleepers are admitted in a first pass before positioning so multi-user beds see all loaded occupants when seeding held nodes.
+    /// Bed sleepers are admitted in a first pass before positioning so multi-user beds see all loaded occupants when seeding held nodes. A
+    /// prisoner suspended with its offline player (<see cref="CharacterTable.Suspend"/>) takes its cage too, as it keeps one it was already bound to
+    /// (<see cref="Holds"/>); a suspended sleeper takes its bed when its player is back (<see cref="BindReturned"/>, <paramref name="returned"/>), if
+    /// it is still free: whoever lay down in it meanwhile stays.
     /// </summary>
-    internal void Bind(World world)
+    internal void Bind(World world, bool returned = false)
     {
         var table = world.Characters;
         var next = table.Next;
         List<(int Slot, Fixture Bed)>? boundBeds = null;
         foreach (int s in table.AnyBitSlots(ColdColumn.Held, 0xFF))
         {
-            if (!next[s].Alive || table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c)
+            if (table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c
+                || !(next[s].Alive || c.InSomething == HeldState.Imprisoned && table.IsKept(s)))
                 continue;
 
             var id = table.IdOf(s);
-            if (HeldFixture(c, what) is not { } f || Holds(table, f, id) || !Claims(world, f, id, c)) continue;
+            if (HeldFixture(c, what) is not { } f || Holds(table, f, id)
+                || (returned ? !IsFree(table, f) : !Claims(world, f, id, c))) continue;
             Admit(table, f, id);
             c.InWhat = f.Id;
 
@@ -1952,6 +1957,23 @@ public sealed partial class FixtureRegistry
 
             if (c.Animation is { } shown) shown.Count = 0;
         }
+    }
+
+    /// <summary>
+    /// The <see cref="OfflineProtection.Changes"/> at the last <see cref="BindReturned"/>.
+    /// </summary>
+    long _boundOfflineChanges;
+
+    /// <summary>
+    /// Binds the held characters again once a player left or came back: a town that registered while the player was away found its sleeper
+    /// suspended, and nothing bound it later.
+    /// </summary>
+    void BindReturned(World world)
+    {
+        if (_boundOfflineChanges == world.Offline.Changes) return;
+
+        _boundOfflineChanges = world.Offline.Changes;
+        Bind(world, returned: true);
     }
 
     /// <summary>
@@ -3068,6 +3090,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public void HoldCaged(World world)
     {
+        BindReturned(world);
         var table = world.Characters;
         foreach (var f in Cages)
         {

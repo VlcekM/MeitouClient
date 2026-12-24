@@ -401,6 +401,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         public int Seat { get; init; }
 
         /// <summary>
+        /// The human faction the conversation is meant for while <see cref="Player"/> names nobody of one: a campaign's target faction for its
+        /// announcement; null: not known, any player's.
+        /// </summary>
+        public PlayerFaction? Side { get; init; }
+
+        /// <summary>
         /// The desk and talker whose bail list opens in this window after action 43 ends the conversation.
         /// </summary>
         public (CharacterId Npc, CharacterId Player)? BailAfter;

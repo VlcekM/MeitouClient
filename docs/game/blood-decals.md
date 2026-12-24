@@ -58,22 +58,27 @@ time, but a new one each time it stands more than √10 units from the last.
 
 **Verified** (`FUN_1408dd860`, `FUN_1408de890`, `FUN_1408dec40`, `Terrain::createBloodPatches`,
 `TerrainBlood` material): every update life −= the scaled frame time (0 paused); a decal at life ≤ 0
-is removed unless its cell is on a texture now. The cells within `Decal Range` of the camera get up
+is removed unless its cell is on a texture now. The cells of the terrain patches in the camera's view get up
 to 8 `Kenshi_Decal_Texture_n` render targets of `Decal Resolution`² (Ogre format 0x1c, **Observed**
 to be `PF_R8G8B8A8` from Ogre's enum). A target is cleared to 0 when it gets a new cell; decals are
 drawn as quads (centre `lx·2/1000 − 1`, half sizes / 10240 in clip space, rotated by angle − π/2)
 with `texture × colour` (the unit quad runs −0.5..0.5, so its full width is the half size / 10240 of clip space, 2 clip = 288 units: the
 same 288/4096 per texel and size as the placing above, **Verified** by the two agreeing; our store keeps the half sizes ×10 as the game does), colour alpha = min(alpha, life), alpha-blended colour and additive alpha.
 The terrain draws the cell's nodes again with `TerrainBlood`: depth equal, the texture's colour
-alpha-blended over the G-buffer albedo, gloss kept. The game ranks the candidate cells by decal
-count and distance (**Observed**; we take the nearest). Consequence (**Observed**, vanilla battle
-footage): a big battle's blood ends at a straight cell edge, and the cells past the eighth age out
-unseen.
+alpha-blended over the G-buffer albedo, gloss kept. The `Decal Range` setting does nothing:
+`Terrain::getBloodPatches` (Plugin_Terrain_x64.dll 1800157b0, 180003a20) lists every leaf patch in
+the view with its distance and never reads the range it is given; the candidates made from the list
+carry the cell's decal count, its id and the patch's size (one, two or four cells a side), not the
+distance (we take the nearest). Consequence (**Observed**, vanilla battle footage): a big battle's
+blood ends at a straight cell edge, and the cells past the eighth age out unseen.
 
 ## Meitou
 
-The `blood` switch (Meitou, default) draws the cells within `Decal Range` in groups of eight layers, up to 32: those in the camera's view first, then
-those nearest the camera target (off: the eight nearest the eye, as the game). Ranked by the eye alone, cells behind the camera took the layers of
+The `blood` switch (Meitou, default) draws the cells within 1000 units of the eye in groups of eight layers, up to 32: those in the
+camera's view first, then those nearest the camera target (off: the eight nearest the eye). Engine choice: the distance
+(`TerrainDecalRenderer.DefaultRange`, the default of the game's `Decal Range`) bounds the cells the ground's shader looks through. A larger
+`Decal Range` in `settings.cfg` widens it; a smaller one is ignored, as the game ignores it: at 0 only the cell under the eye would be drawn,
+its blood cut at the cell's edge and coming and going with the camera. Ranked by the eye alone, cells behind the camera took the layers of
 cells in front of it, and a big battle's blood ended at a cell edge in view.
 The layer budget is 64 MiB through 6 GiB, 128 MiB through 8 GiB and 256 MiB above, with eight layers as the minimum.
 Faithful and pressure limit the array to eight layers. A cell that gets a layer draws its decals at alpha min(alpha, life), as the game; Meitou's own redraws of a

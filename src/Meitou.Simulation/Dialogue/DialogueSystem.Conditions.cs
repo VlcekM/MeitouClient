@@ -437,29 +437,60 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// The subject a condition about a missing target takes (<c>FUN_140676950</c>): the character the player has selected that is nearest to
     /// <paramref name="me"/> (<c>FUN_1407f4ba0</c>: squared distance, no cap, the first of equals), else the first member of the player's active
-    /// squad (<c>FUN_1407f5710</c>, <see cref="ActiveSquad(World, PlayerSeat)"/>); none when the player has neither. The player is the seat of the
-    /// conversation's player-side character's faction, seat 0 when it has none.
+    /// squad (<c>FUN_1407f5710</c>, <see cref="ActiveSquad(World, PlayerSeat)"/>); none when the player has neither. With several players, the
+    /// player is any that is there (<see cref="ClanMembership.IsPlayed"/>) of the conversation's faction (its player-side character's, else
+    /// <see cref="Conversation.Side"/>, else every faction's), the nearest character of theirs deciding: a dedicated server's seat 0 is nobody's, and
+    /// a raid on a clan's town asked about that seat's squad (#3519).
     /// </summary>
     CharacterId? SubjectFallback(World world, Conversation c, CharacterId me)
     {
+        if (Position(world, me) is not { } at) return null;
+
         var table = world.Characters;
-        var seat = world.Players.SeatOrFirst(PlayerSide(world, c));
-        if (Position(world, me) is { } at)
+        var side = world.Players.OfCharacter(Cold(world, c.Player)) ?? c.Side;
+        CharacterId? best = null;
+        float bestD = float.MaxValue;
+        bool any = false;
+        foreach (var seat in world.Players.Seats)
         {
-            CharacterId? best = null;
-            float bestD = float.MaxValue;
-            foreach (var id in seat.Selection)
-            {
-                if (!table.TryResolveNext(id, out int s) || !table.Next[s].Alive) continue;
-                float d = Vector3.DistanceSquared(table.Next[s].Position, at);
-                if (d < bestD) (best, bestD) = (id, d);
-            }
-            if (best is not null) return best;
+            if (!Asked(seat)) continue;
+
+            any = true;
+            foreach (var id in seat.Selection) Consider(id);
         }
-        if (ActiveSquad(world, seat) is { } squad)
-            foreach (var id in squad.Members)
-                if (table.TryResolveNext(id, out int s) && table.Next[s].Alive) return id;
-        return null;
+
+        if (best is not null) return best;
+        if (!any)
+        {
+            ConsiderSquad(world.Players.SeatOrFirst(PlayerSide(world, c)));
+            return best;
+        }
+
+        foreach (var seat in world.Players.Seats)
+        {
+            if (Asked(seat)) ConsiderSquad(seat);
+        }
+
+        return best;
+
+        bool Asked(PlayerSeat seat) => ClanMembership.IsPlayed(world, seat) && (side is null || seat.Faction == side);
+
+        bool Consider(CharacterId id)
+        {
+            if (!table.TryResolveNext(id, out int s) || !table.Next[s].Alive) return false;
+
+            float d = Vector3.DistanceSquared(table.Next[s].Position, at);
+            if (d < bestD) (best, bestD) = (id, d);
+            return true;
+        }
+
+        void ConsiderSquad(PlayerSeat seat)
+        {
+            foreach (var id in ActiveSquad(world, seat)?.Members ?? [])
+            {
+                if (Consider(id)) return;
+            }
+        }
     }
 
     /// <summary>
@@ -615,9 +646,10 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// The human faction "the player" means for the conversation <paramref name="c"/>'s conditions and effects: the one of its player-side
-    /// character, the first's when that is no player's (an NPC's bubble, no one at all).
+    /// character, else the one it is meant for (<see cref="Conversation.Side"/>), else the first (an NPC's bubble, no one at all).
     /// </summary>
-    static PlayerFaction PlayerSide(World world, Conversation c) => world.Players.OfOrFirst(Cold(world, c.Player));
+    static PlayerFaction PlayerSide(World world, Conversation c) =>
+        world.Players.OfCharacter(Cold(world, c.Player)) ?? c.Side ?? world.Players.Factions[0];
 
     /// <summary>
     /// DC_PLAYERS_BEST_TOWN_LEVEL (<c>FUN_140676950</c>): the highest level over the player faction's towns, placed towns and outposts (Town +0x388,
