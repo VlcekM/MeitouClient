@@ -743,6 +743,32 @@ internal sealed unsafe partial class CharacterRenderer
         return earlyDepth ? fragment.Insert(fragment.IndexOf('\n') + 1, "layout(early_fragment_tests) in;\n") : fragment;
     }
 
+    #region Imprint warmup
+
+    /// <summary>
+    /// Whether the trail-imprint pipeline (<see cref="_portraitProg"/> on <c>Rgba8</c>/<c>DepthComponent32F</c>) has been warmed.
+    /// </summary>
+    bool _imprintPipelineWarmed;
+
+    /// <summary>
+    /// Compiles the trail-imprint pipeline (<see cref="RenderImprints"/>) ahead of the first walking character imprint.
+    /// </summary>
+    public void PrepareImprintPipeline()
+    {
+        if (_imprintPipelineWarmed) return;
+
+        _imprintPipelineWarmed = true;
+        var prog = _portraitProg ??= MakeColour(LightingMode.Full, Gpu.Shaders.DiscardNeedsLateDepth, feedback: false, worldOnly: false);
+        Span<LegacyProgram.Attribute?> attributes = stackalloc LegacyProgram.Attribute?[16];
+        GpuVertex.CharacterFormats().AsSpan().CopyTo(attributes);
+        AddInstanceAttributes(attributes);
+        var formats = new AttachmentFormats(InternalFormat.Rgba8, InternalFormat.DepthComponent32F, 1);
+        var state = DrawState.Scene(formats) with { Cull = CullMode.None, ColourMask = DrawState.Rgba };
+        Gpu.Pipelines.Get(state.Pipeline(prog.P, prog.Layout(attributes), PrimitiveType.Triangles, formats, "characters"));
+    }
+
+    #endregion
+
     #region Depth prepass
 
     /// <summary>

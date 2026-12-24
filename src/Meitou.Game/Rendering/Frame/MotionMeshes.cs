@@ -151,7 +151,8 @@ internal sealed class MotionMeshes : IDisposable
     /// </summary>
     internal void Warm(AttachmentFormats formats)
     {
-        var state = _gpu.CurrentState() with { Cull = CullMode.None, DepthTest = false, DepthWrite = false, Blend = BlendState.Off };
+        var state = DrawState.For(formats, false, cull: CullMode.None, depthTest: false, depthWrite: false, blend: BlendState.Off,
+            mask: ColorMask.R | ColorMask.G);
         _gpu.Pipelines.Get(state.Pipeline(_program.P, _layout, PrimitiveType.Triangles, formats, "mesh motion"));
     }
 

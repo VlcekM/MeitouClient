@@ -257,7 +257,25 @@ static partial class WorldFrame
         FinishScene(ref f);   // laps the GI resolve, the shafts and the fog volumes
         DrawParticles(ref f);   // laps particles when there are any
         FinishPicture(ref f);
+        WarmPipelines(ref f);
         StageClock.Lap(10);
+    }
+
+    /// <summary>
+    /// Idempotent one-shot warmup for travel-only pipelines (mesh motion, character trail imprints, rock impostor bake) under the loading cover.
+    /// </summary>
+    static void WarmPipelines(ref FrameState f)
+    {
+        var gpu = f.Gpu;
+        if (f.Post.Temporal)
+        {
+            var motionFormats = new AttachmentFormats(InternalFormat.Rgba16F, InternalFormat.None);
+            gpu.Debris?.WarmMotion(motionFormats);
+            gpu.Objects?.WarmMotion(motionFormats);
+        }
+
+        gpu.Characters?.PrepareImprintPipeline();
+        if (gpu.Foliage is not null) gpu.Terrain.WarmRockBake(new AttachmentFormats(InternalFormat.Rgba8, InternalFormat.DepthComponent24, 1));
     }
 
     /// <summary>

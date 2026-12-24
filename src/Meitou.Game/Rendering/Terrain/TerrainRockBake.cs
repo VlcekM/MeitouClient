@@ -47,6 +47,11 @@ sealed unsafe class TerrainRockBake : IDisposable
     TerrainProgram? _rockBake;
 
     /// <summary>
+    /// Attachment formats for which the rock bake pipeline has already been warmed.
+    /// </summary>
+    AttachmentFormats? _warmedFormats;
+
+    /// <summary>
     /// The bake for <paramref name="terrain"/>'s material; the program is made on first use.
     /// </summary>
     public TerrainRockBake(TerrainRenderer terrain, IGpuContext gpu, NativeFrame nativeFrame, GpuSetLayout constantsLayout, ulong uniformAlign)
@@ -67,6 +72,24 @@ sealed unsafe class TerrainRockBake : IDisposable
         GpuSetLayout[] sets = [_nativeFrame.SetLayout, GpuSetLayout.Bindless, _constantsLayout];
         return _rockBake = new TerrainProgram(_gpu, sets, TerrainShaders.RockBakeVertexNative(), TerrainShaders.RockBakeFragmentNative(),
             "terrain rock bake");
+    }
+
+    /// <summary>
+    /// Compiles the rock bake pipeline for <paramref name="formats"/> ahead of the first TERRAIN-mode rock impostor bake.
+    /// </summary>
+    public void Warm(AttachmentFormats formats)
+    {
+        if (_warmedFormats == formats) return;
+
+        _warmedFormats = formats;
+        var p = RockBakeProgram();
+        var attributes = new LegacyProgram.Attribute?[TerrainShaders.MeshInstanceLocation + 4];
+        GpuVertex.ObjectFormats().AsSpan().CopyTo(attributes);
+        for (int a = 0; a < 4; a++)
+            attributes[TerrainShaders.MeshInstanceLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, 64, true);
+        var state = new DrawState(CullMode.Back, FrontFaceDirection.Ccw, true, true, DepthFunction.Less, false, 0, 0, BlendState.Off,
+            DrawState.Rgba, PolygonKind.Fill, false, false);
+        _gpu.Pipelines.Get(state.Pipeline(p.P, p.VertexLayout(attributes), PrimitiveType.Triangles, formats, "impostor rock bake"));
     }
 
     /// <summary>

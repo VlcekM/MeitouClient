@@ -842,13 +842,29 @@ public sealed unsafe class DebrisRenderer : IDisposable
     }
 
     /// <summary>
+    /// Compiles the mesh motion pipeline for <paramref name="formats"/> ahead of the first moving piece.
+    /// </summary>
+    internal void WarmMotion(AttachmentFormats formats)
+    {
+        if (_motionMeshes is not null) return;
+
+        _motionMeshes = new MotionMeshes(_gpu, _frame, GpuVertex.ObjectSize);
+        _motionMeshes.Warm(formats);
+    }
+
+    /// <summary>
     /// Draws the moving pieces of this frame into the motion target (red and green; the object-motion pass of the post chain): each with its
     /// transform now and last frame, the camera of the two frames as the characters' motion has it (<paramref name="camera"/>), written where the
     /// piece is what the scene depth shows.
     /// </summary>
     internal void DrawMotion(MotionTargets targets, MotionCamera camera)
     {
-        if (!Motion || _motionDraws.Count == 0) return;
+        if (!Motion) return;
+        if (_motionDraws.Count == 0)
+        {
+            WarmMotion(_gpu.CurrentTargets().Formats);
+            return;
+        }
 
         var m = _motionMeshes ??= new MotionMeshes(_gpu, _frame, GpuVertex.ObjectSize);
         m.Begin(targets, camera);

@@ -262,6 +262,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _stageProg?.Dispose();
         _depthProg.Dispose();
         _blendedProg.Dispose();
+        _motionMeshes?.Dispose();
         _glassScene.Dispose();
         _nativeFrame.Dispose();
         _streamer.Dispose();
@@ -4136,6 +4137,17 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Compiles the mesh motion pipeline for <paramref name="formats"/> ahead of the first moving instance.
+    /// </summary>
+    internal void WarmMotion(AttachmentFormats formats)
+    {
+        if (_motionMeshes is not null) return;
+
+        _motionMeshes = new MotionMeshes(Gpu, _nativeFrame, GpuVertex.ObjectSize);
+        _motionMeshes.Warm(formats);
+    }
+
+    /// <summary>
     /// Draws the noted instances into the motion target (the post chain's object-motion pass).
     /// </summary>
     internal void DrawMotion(Post.MotionTargets targets, MotionCamera camera)
@@ -4143,11 +4155,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         if (!Motion) return;
         if (_motionDraws.Count == 0)
         {
-            if (_motionMeshes is null)
-            {
-                _motionMeshes = new MotionMeshes(Gpu, _nativeFrame, GpuVertex.ObjectSize);
-                _motionMeshes.Warm(Gpu.CurrentTargets().Formats);
-            }
+            WarmMotion(Gpu.CurrentTargets().Formats);
             return;
         }
 

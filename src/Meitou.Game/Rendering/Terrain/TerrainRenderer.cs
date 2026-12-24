@@ -2811,6 +2811,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly TerrainRockBake _rockBake;
 
     /// <summary>
+    /// Compiles the TERRAIN-mode rock impostor bake pipeline for <paramref name="formats"/> ahead of the first bake (<see cref="TerrainRockBake.Warm"/>).
+    /// </summary>
+    internal void WarmRockBake(AttachmentFormats formats) => _rockBake.Warm(formats);
+
+    /// <summary>
     /// The vertex layout and buffers of a rock's mesh part for the bake program (<see cref="TerrainRockBake.Vertices"/>).
     /// </summary>
     internal (VertexLayout Layout, GpuBufferBinding[] Bindings) RockBakeVertices(DeviceBuffer vertices) => _rockBake.Vertices(vertices);
