@@ -105,6 +105,7 @@ grows through a bar's floorboards. `InteriorMaskRenderer`; consumers: terrain, f
   floors no navmesh reaches under a character walking unseen ground (#1023; the game was not run). Up to four nearest held-ground hulls
   (and `interior terrain` buildings without a mask mesh, 32 edges in all, in `ViewConstants.cutRanges`/`cutPlanes`) mark terrain inside them as
   `giInterior` (`TerrainShaders`), so it takes the indoor GI fill and room exposure instead of falling black under the ruin's roof (#1886).
-- Only the main view; not shadows or the water reflection.
+- Only the main view; not the sun's shadows or the water reflection. The lamps' tiles have the same rule for the lamps in a room
+  ([lamp tiles](render-lights.md#lamp-tiles), "Rooms").
 - Engine limits: "inside" is decided by the hull, not per ray; foliage impostors and the grass motion pass (TAA velocity)
   are not cut.

@@ -656,7 +656,7 @@ internal sealed class WorldLamps : IDisposable
         CollectNear(eye, x0, z0, objects, daylight);
         if (_near.Count == 0) return;
 
-        FillLampRows();
+        FillLampRows(objects);
         if (!BinIntoCells(x0, z0))
         {
             _grid = default;
@@ -797,7 +797,7 @@ internal sealed class WorldLamps : IDisposable
     /// The footprint uploaded for <paramref name="room"/>: its own when it has at most <see cref="MaxRoomEdges"/> edges, else a cached enclosing
     /// convex polygon simplified to <see cref="MaxRoomEdges"/> edges.
     /// </summary>
-    Vector2[] RoomFootprint(InteriorVolume room) => room.Footprint.Length <= MaxRoomEdges
+    internal Vector2[] RoomFootprint(InteriorVolume room) => room.Footprint.Length <= MaxRoomEdges
         ? room.Footprint
         : _simplifiedRooms.GetValue(room, static r => SimplifyEnclosingHull(r.Footprint, MaxRoomEdges));
 
@@ -953,7 +953,7 @@ internal sealed class WorldLamps : IDisposable
     /// <summary>
     /// Writes the rows of the lamps in <see cref="_near"/>: position and radius; radiance and type; spot direction and cones; an interior lamp's room.
     /// </summary>
-    void FillLampRows()
+    void FillLampRows(WorldObjectRenderer? objects)
     {
         // The lamps' rows: position and radius; radiance (the game's power, its effect now) and type; spot direction, cos of the half cones, falloff.
         float t = (float)((EffectSeconds ?? _clock.Elapsed.TotalSeconds) * 60);
@@ -978,8 +978,8 @@ internal sealed class WorldLamps : IDisposable
             var tile = Tiles is not { } shadows
                 ? default
                 : lamp < _lamps!.Length
-                    ? shadows.Place(l, TileReach)
-                    : shadows.PlaceMoving(l);
+                    ? shadows.Place(l, TileReach, room, objects)
+                    : shadows.PlaceMoving(l, objects);
             _dataValues[row + 4] = new Vector4(room is null ? 0 : room.YMin - RoomMargin, room is null ? 0 : room.YMax + RoomMargin, tile.X, tile.Y);
 
             // A run of lamps sharing the exact same room can reuse one footprint check per surface point.
@@ -996,11 +996,20 @@ internal sealed class WorldLamps : IDisposable
     {
         for (int e = 0; e < footprint.Length; e++)
         {
-            var at = footprint[e];
-            var edge = footprint[(e + 1) % footprint.Length] - at;
-            var inward = Vector2.Normalize(new Vector2(-edge.Y, edge.X));
-            _dataValues[row + 6 + e] = new Vector4(inward, -Vector2.Dot(inward, at) + RoomMargin, 0);
+            var edge = RoomEdge(footprint, e, Vector2.Zero);
+            _dataValues[row + 6 + e] = new Vector4(edge.X, edge.Y, RoomMargin - edge.Z, 0);
         }
+    }
+
+    /// <summary>
+    /// Edge <paramref name="e"/> of a room's footprint (counter-clockwise, so inside is on its left): its inward normal, and that normal's product
+    /// with a point on it measured from <paramref name="origin"/>. Zero for an edge without length.
+    /// </summary>
+    internal static Vector3 RoomEdge(Vector2[] footprint, int e, Vector2 origin)
+    {
+        var along = footprint[(e + 1) % footprint.Length] - footprint[e];
+        var inward = along.LengthSquared() > 1e-8f ? Vector2.Normalize(new Vector2(-along.Y, along.X)) : Vector2.Zero;
+        return new Vector3(inward, Vector2.Dot(inward, footprint[e] - origin));
     }
 
     /// <summary>

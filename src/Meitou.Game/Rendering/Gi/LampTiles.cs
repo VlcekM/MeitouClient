@@ -344,9 +344,9 @@ sealed unsafe class LampTiles : IDisposable
     readonly (int X, int Y)[] _movingTiles = new (int, int)[MovingSlots];
 
     /// <summary>
-    /// This frame's carried lamps with a tile, and their slots.
+    /// This frame's carried lamps with a tile, their slots and the rooms they are in.
     /// </summary>
-    readonly List<(WorldLight Light, int Slot)> _movingNow = [];
+    readonly List<(WorldLight Light, int Slot, InteriorVolume? Room)> _movingNow = [];
 
     /// <summary>
     /// This frame's number.
@@ -386,9 +386,10 @@ sealed unsafe class LampTiles : IDisposable
 
     /// <summary>
     /// A placed lamp's tile for this frame's lamp data: x its place (in units of <see cref="MinTile"/>, x + 128 y), y its side, negative for a
-    /// sphere (0: no tile yet).
+    /// sphere (0: no tile yet). <paramref name="room"/> is the room it belongs to, when known: what the room's mask cuts out of the picture there
+    /// does not shadow the lamp (<see cref="WorldObjectRenderer.CutRoomAt"/>).
     /// </summary>
-    public Vector2 Place(WorldLight l, float visibleRange)
+    public Vector2 Place(WorldLight l, float visibleRange, InteriorVolume? room, WorldObjectRenderer? objects)
     {
         if (!_entries.TryGetValue(l, out var e)) _entries[l] = e = new Entry { Light = l, Oct = Sphere(l) };
 
@@ -399,7 +400,8 @@ sealed unsafe class LampTiles : IDisposable
         {
             e.Version = s.CasterVersion;
             ulong signature = s.CastersAround(l.Position, l.Radius);
-            if (signature != e.Signature) (e.Signature, e.Dirty) = (signature, true);
+            var cut = objects?.CutRoomAt(l.Position, room);
+            if (signature != e.Signature || !ReferenceEquals(cut, e.Room)) (e.Signature, e.Room, e.Dirty) = (signature, cut, true);
         }
 
         // A tile that holds something waits its turn before being traced again, shorter near the eye.
@@ -415,12 +417,12 @@ sealed unsafe class LampTiles : IDisposable
     /// <summary>
     /// A carried lamp's tile: one of the slots traced whole this frame, first come (none past <see cref="MovingRange"/> or the slots).
     /// </summary>
-    public Vector2 PlaceMoving(WorldLight l)
+    public Vector2 PlaceMoving(WorldLight l, WorldObjectRenderer? objects)
     {
         if (_movingNow.Count == MovingSlots || Vector3.Distance(_eye, l.Position) - l.Radius > MovingRange) return default;
 
         var (x, y) = _movingTiles[_movingNow.Count];
-        _movingNow.Add((l, _movingNow.Count));
+        _movingNow.Add((l, _movingNow.Count, objects?.CutRoomAt(l.Position, null)));
 
         return new Vector2(Packed(x, y), Sphere(l) ? -MovingSide : MovingSide);
     }
@@ -501,6 +503,11 @@ sealed unsafe class LampTiles : IDisposable
         public ulong Signature;
 
         /// <summary>
+        /// The room the lamp hangs in, whose mask cuts rocks, plants and ground out of the picture (null: none).
+        /// </summary>
+        public InteriorVolume? Room;
+
+        /// <summary>
         /// The scene's caster version the signature was taken at.
         /// </summary>
         public long Version = -1;
@@ -539,6 +546,12 @@ sealed unsafe class LampTiles : IDisposable
     /// Most tiles a frame's fill traces: the kernel's job array.
     /// </summary>
     const int JobLimit = 80;
+
+    /// <summary>
+    /// Most footprint edges of the rooms of a frame's jobs, a room shared by its lamps counted once (engine choice: with the jobs under the 16 KB
+    /// every device takes as a uniform block).
+    /// </summary>
+    const int PlaneLimit = 512;
 
     /// <summary>
     /// Rays spent on tiles in a frame (at least one tile is filled): what a town costs to come in, spread over a few frames.
@@ -596,9 +609,29 @@ sealed unsafe class LampTiles : IDisposable
     readonly Job[] _jobs = new Job[JobLimit];
 
     /// <summary>
-    /// The kernel's constants: a header and the jobs.
+    /// The kernel's constants: a header, the jobs and their rooms' edges.
     /// </summary>
-    readonly byte[] _block = new byte[16 + JobLimit * 4 * 16];
+    readonly byte[] _block = new byte[16 + JobLimit * JobVectors * 16 + PlaneLimit * 16];
+
+    /// <summary>
+    /// A job's vectors in the constants.
+    /// </summary>
+    const int JobVectors = 5;
+
+    /// <summary>
+    /// The edges of this frame's rooms (<see cref="_rooms"/>): the inward normal in X/Z and its offset, relative to the scene's origin.
+    /// </summary>
+    readonly Vector4[] _planes = new Vector4[PlaneLimit];
+
+    /// <summary>
+    /// The edges in <see cref="_planes"/>.
+    /// </summary>
+    int _planeCount;
+
+    /// <summary>
+    /// The rooms of this frame's jobs and what a job holds of each (<see cref="Job.Room"/>).
+    /// </summary>
+    readonly List<(InteriorVolume Room, Vector4 Value)> _rooms = [];
 
     /// <summary>
     /// Tiles traced last frame.
@@ -654,10 +687,13 @@ sealed unsafe class LampTiles : IDisposable
     {
         int count = 0;
         rays = 0;
-        foreach (var (l, slot) in _movingNow)
+        _rooms.Clear();
+        _planeCount = 0;
+        foreach (var (l, slot, room) in _movingNow)
         {
             var (x, y) = _movingTiles[slot];
-            _jobs[count++] = JobFor(scene, l, x, y, MovingSide, Sphere(l), lamps.Emitter(l.PlacementId), ref groups);
+            var cut = RoomValue(scene, lamps, room, PlaneLimit - WorldLamps.MaxRoomEdges) ?? default;
+            _jobs[count++] = JobFor(scene, l, x, y, MovingSide, Sphere(l), lamps.Emitter(l.PlacementId), cut, ref groups);
         }
 
         foreach (var e in _queue)
@@ -667,16 +703,40 @@ sealed unsafe class LampTiles : IDisposable
             long cost = (long)e.Wanted * e.Wanted;
             if (done.Count > 0 && rays + cost > RaysPerFrame) break;
 
+            // No place left for its room's edges: it waits for the next frame.
+            if (RoomValue(scene, lamps, e.Room, PlaneLimit) is not { } cut) break;
+
             int x, y, size = e.Wanted;
             if (size == e.Size) (x, y) = (e.X, e.Y);
             else if (!Reserve(size, e, out x, out y)) continue;
 
-            _jobs[count++] = JobFor(scene, e.Light, x, y, size, e.Oct, lamps.Emitter(e.Light.PlacementId), ref groups);
+            _jobs[count++] = JobFor(scene, e.Light, x, y, size, e.Oct, lamps.Emitter(e.Light.PlacementId), cut, ref groups);
             done.Add((e, x, y, size));
             rays += cost;
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// What a job holds of <paramref name="room"/> (<see cref="Job.Room"/>), its edges added to <see cref="_planes"/> the first time a frame asks;
+    /// zero for no room, null when the edges do not fit under <paramref name="limit"/> (the carried lamps leave room for one waiting tile's).
+    /// </summary>
+    Vector4? RoomValue(GiScene scene, WorldLamps lamps, InteriorVolume? room, int limit)
+    {
+        if (room is null) return Vector4.Zero;
+        foreach (var (known, held) in _rooms)
+            if (ReferenceEquals(known, room)) return held;
+
+        var footprint = lamps.RoomFootprint(room);
+        if (_planeCount + footprint.Length > limit) return null;
+
+        var value = new Vector4(_planeCount, footprint.Length, room.CutHeights.Min - scene.Origin.Y, room.CutHeights.Max - scene.Origin.Y);
+        var origin = new Vector2(scene.Origin.X, scene.Origin.Z);
+        for (int i = 0; i < footprint.Length; i++) _planes[_planeCount++] = new Vector4(WorldLamps.RoomEdge(footprint, i, origin), 0);
+
+        _rooms.Add((room, value));
+        return value;
     }
 
     /// <summary>
@@ -687,6 +747,7 @@ sealed unsafe class LampTiles : IDisposable
         var header = new Vector4(count, 0, 0, 0);
         MemoryMarshal.Write(_block, in header);
         MemoryMarshal.AsBytes(_jobs.AsSpan(0, count)).CopyTo(_block.AsSpan(16));
+        MemoryMarshal.AsBytes(_planes.AsSpan(0, _planeCount)).CopyTo(_block.AsSpan(16 + JobLimit * JobVectors * 16));
         var constants = _ctx.Frame.Constants.Write<byte>(_block, 256);
 
         var cmd = (CommandList)_ctx.BeginNative("lamp tiles");
@@ -704,7 +765,7 @@ sealed unsafe class LampTiles : IDisposable
     /// <summary>
     /// A lamp's job, its first workgroup <paramref name="groups"/>, which then counts its workgroups.
     /// </summary>
-    static Job JobFor(GiScene scene, WorldLight l, int x, int y, int side, bool sphere, uint emitter, ref uint groups)
+    static Job JobFor(GiScene scene, WorldLight l, int x, int y, int side, bool sphere, uint emitter, Vector4 room, ref uint groups)
     {
         float outer = MathF.Max(l.InnerAngle, l.OuterAngle);
         var job = new Job
@@ -713,6 +774,7 @@ sealed unsafe class LampTiles : IDisposable
             Axis = new Vector4(l.Direction, MathF.Cos(outer * 0.5f)),
             Tile = new Vector4(x, y, side, sphere ? 1 : 0),
             More = new Vector4(emitter, groups, side / 8, SkipOf(l, emitter)),
+            Room = room,
         };
         groups += (uint)(side / 8 * (side / 8));
 
@@ -837,6 +899,12 @@ sealed unsafe class LampTiles : IDisposable
         /// The lamp's emitter, the first workgroup, the workgroups per row and what a ray leaves out at its start.
         /// </summary>
         public Vector4 More;
+
+        /// <summary>
+        /// The room whose mask cuts rocks, plants and ground out of the picture round the lamp: its first edge in the planes, its edges (0: no
+        /// room), and its height range relative to the scene's origin.
+        /// </summary>
+        public Vector4 Room;
     }
 
     #endregion
