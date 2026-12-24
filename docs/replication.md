@@ -1597,7 +1597,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   ([daily restock](simulation.md#daily-restock-meitou-only)); server only: clients get the time left in the trade view (protocol 30).
 - `perPlayerVendorCats` (`--per-player-vendor-cats`) gives each player faction its own share of a trader's purse; off, all share one, as in the game
   ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)); server only: the trade view carries the seat's amount.
-- `bossRespawn` (`--boss-respawn <hours>`, 0-2400, default 0 = never) makes a unique character again once it has been dead or imprisoned that
+- `bossRespawn` (`--boss-respawn <hours>`, 0-2400, default 0 = never) makes a unique character again once it has been dead, imprisoned or unconscious that
   many game hours ([boss respawn](simulation.md#boss-respawn-meitou-only)); server only, not in `WorldRules`: clients see the new character.
 - `bossLeash` (`--boss-leash <metres>`, 0-500, default 500) limits [boss and guard pursuit](simulation.md#boss-pursuit-meitou-only).
   The server alone decides pursuit and replicates the resulting movement.

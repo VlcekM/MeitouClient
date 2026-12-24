@@ -7,6 +7,7 @@ using Meitou.Data.World;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Rendering.Sky;
 
 namespace Meitou.Game.Title;
@@ -154,6 +155,11 @@ sealed class TitleComposition
     public BodyBuild? SavedBuild { get; init; }
 
     /// <summary>
+    /// Ashlands clearing to the right of the foreground ridge, above the bottom of the frame.
+    /// </summary>
+    internal Vector3? ChristmasClearing { get; }
+
+    /// <summary>
     /// The road's three fight centres, projected onto the actual valley floor.
     /// </summary>
     public IReadOnlyList<Vector3> Fights { get; }
@@ -202,11 +208,14 @@ sealed class TitleComposition
     /// Stage the scene with the world's visual floor surfaces available for the bar.
     /// </summary>
     internal TitleComposition(GameInstall install, GameDatabase database, Func<float, float, float> ground, string character,
-        CharacterAppearance? savedCharacter, WorldObjects? objects)
+        CharacterAppearance? savedCharacter, WorldObjects? objects, bool christmasMenu = false)
     {
         var view = new WorldCamera();
         Place(view);
         (Staged, Wanderer) = IsInteriorSpot ? ([], BarPosition(view, objects)) : Ridge(install, database, view, ground);
+
+        if (christmasMenu && TitleSpots.Find(Spot)?.Region == "Ashlands")
+            ChristmasClearing = GroundUnder(view, new(.82f, .81f), ground);
 
         Fights =
         [GroundUnder(view, new(0.70f, 0.85f), ground), GroundUnder(view, new(0.755f, 0.89f), ground), GroundUnder(view, new(0.81f, 0.93f), ground),];
@@ -242,6 +251,8 @@ sealed class TitleComposition
             };
             Appearance.Shape = shape with { Muscle = 0.6f, Sliders = sliders };
         }
+
+        if (ChristmasClearing.HasValue) Appearance = KenshmasOutfits.SantaHat(Appearance);
     }
 
     /// <summary>

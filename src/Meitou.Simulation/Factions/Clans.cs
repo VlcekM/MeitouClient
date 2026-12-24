@@ -52,17 +52,19 @@ static class Clans
 
     /// <summary>
     /// Moves <paramref name="movers"/> (living characters of the founding seat's faction, <see cref="Movable"/>) into a new squad of
-    /// <paramref name="clan"/> named after the first one (<see cref="NameAfterLeaders"/>), at their place; they leave every seat's selection.
-    /// The squad.
+    /// <paramref name="clan"/> named after the first one (<see cref="NameAfterLeaders"/>), at their place; they leave every seat's selection, and
+    /// the squads they leave empty are removed (<see cref="SquadManagement.DiscardVacated"/>); at the clan's squad limit an empty squad of its own
+    /// makes way for theirs (<see cref="SquadManagement.MakeWay"/>). The squad.
     /// </summary>
     internal static Squad Join(World world, PopulationData data, PlayerFaction clan, List<CharacterId> movers)
     {
         var table = world.Characters;
         var at = table.Next[movers[0].Slot].Position;
         var squad = SquadManagement.NewSquad(world, clan, data.Db, at, ClanMembership.FactionLabel(data, clan));
+        var left = new List<Squad>();
         foreach (var id in movers)
         {
-            Leave(world, id);
+            if (Leave(world, id) is { } old && !left.Contains(old)) left.Add(old);
             squad.Members.Add(id);
             SquadManagement.Join(table, id, squad);
             var cold = table.Cold(id.Slot)!;
@@ -73,6 +75,11 @@ static class Clans
         SquadManagement.ResetRoles(table, squad, 0, squad.Members.Count - 1);
         SquadManagement.Relead(table, squad);
         NameAfterLeaders(world, [squad]);
+        SquadManagement.MakeWay(world, data, clan);
+        foreach (var old in left)
+        {
+            if (world.Players.Of(old.Faction) is { } from) SquadManagement.DiscardVacated(world, from, old);
+        }
 
         return squad;
     }
@@ -142,12 +149,14 @@ static class Clans
         table.TryResolveNext(id, out int slot) && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 } cold && seat.Faction.Includes(cold);
 
     /// <summary>
-    /// Takes <paramref name="id"/> out of its squad (a new leader leads it) and out of every seat's selection.
+    /// Takes <paramref name="id"/> out of its squad (a new leader leads it) and out of every seat's selection. The squad it left, null when it was
+    /// in none.
     /// </summary>
-    static void Leave(World world, CharacterId id)
+    static Squad? Leave(World world, CharacterId id)
     {
         var table = world.Characters;
-        if (world.Squads.Find(table.Cold(id.Slot)!.SquadId) is { } old)
+        var old = world.Squads.Find(table.Cold(id.Slot)!.SquadId);
+        if (old is not null)
         {
             old.Members.Remove(id);
             SquadManagement.Relead(table, old);
@@ -156,5 +165,7 @@ static class Clans
         {
             seat.Selection.Remove(id);
         }
+
+        return old;
     }
 }

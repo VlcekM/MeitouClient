@@ -1338,10 +1338,20 @@ sealed class UserConfig
     public bool DisableChristmas { get; set; }
 
     /// <summary>
+    /// Individually disabled decorations and effects. Map-wide weather is opt-in.
+    /// </summary>
+    public int DisabledChristmasEffects { get; set; } = DefaultDisabledChristmasEffects;
+
+    /// <summary>
+    /// Snowfall and overcast skies start off.
+    /// </summary>
+    internal const int DefaultDisabledChristmasEffects = Simulation.ChristmasState.Snow | Simulation.ChristmasState.Cloudy;
+
+    /// <summary>
     /// Local time from midnight on 23 December up to, but excluding, New Year's Day.
     /// </summary>
     internal int ChristmasMask => !DisableChristmas && DateTime.Now is { Month: 12, Day: >= 23 }
-        ? Simulation.ChristmasState.Part("all")
+        ? Simulation.ChristmasState.Part("all") & ~DisabledChristmasEffects
         : 0;
 
     /// <summary>

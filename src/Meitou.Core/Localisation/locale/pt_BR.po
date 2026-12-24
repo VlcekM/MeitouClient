@@ -11577,8 +11577,8 @@ msgstr "Número máximo de combatentes que podem atacar um chefe corpo a corpo a
 msgid "Boss respawn"
 msgstr "Reaparecimento de chefes"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Um personagem único morto ou preso há este número de horas de jogo é criado de novo (0: nunca)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Um personagem único morto, preso ou inconsciente há este número de horas de jogo é criado de novo (0: nunca)."
 
 msgid "Boss pursuit radius"
 msgstr "Raio de perseguição dos chefes"
@@ -12409,3 +12409,63 @@ msgstr "Barba"
 
 msgid "EXTRAS"
 msgstr "EXTRAS"
+
+msgid "Santa gi"
+msgstr "Quimono de Natal"
+
+msgid "Santa trousers"
+msgstr "Calças de Natal"
+
+msgid "Snow everywhere"
+msgstr "Neve em todo o mapa"
+
+msgid "Overcast skies"
+msgstr "Céu nublado"
+
+msgid "Christmas tree"
+msgstr "Árvore de Natal"
+
+msgid "Snowman"
+msgstr "Boneco de neve"
+
+msgid "Christmas lights"
+msgstr "Luzes de Natal"
+
+msgid "Ashlands Christmas menu"
+msgstr "Menu de Natal nas Terras Cinzentas"
+
+msgid "Menu and HUD lights"
+msgstr "Luzes do menu e do HUD"
+
+msgid "Wrap dropped items"
+msgstr "Embrulhar itens no chão"
+
+msgid "Santa hats"
+msgstr "Gorros de Papai Noel"
+
+msgid "White beards"
+msgstr "Barbas brancas"
+
+msgid "Santa's sleigh"
+msgstr "Trenó do Papai Noel"
+
+msgid "Sleigh trails"
+msgstr "Rastros do trenó"
+
+msgid "Sleigh bells"
+msgstr "Sinos do trenó"
+
+msgid "Garru team"
+msgstr "Parelha de garrus"
+
+msgid "Embark"
+msgstr "Embarcar"
+
+msgid "Disembark"
+msgstr "Desembarcar"
+
+msgid "Load passenger"
+msgstr "Embarcar passageiro"
+
+msgid "Unload passenger"
+msgstr "Desembarcar passageiro"

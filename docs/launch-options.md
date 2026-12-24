@@ -68,7 +68,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--per-player-vendor-cats` | | off | With `--server`: each player faction trades with its own share of a trader's purse; without it all share one, as in the game ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)). |
 | `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
 | `--boss-attack-slots <n>` | 1-5 | `1` | With `--server`, maximum simultaneous melee attackers per NPC boss. Replaces the normal count including race bonuses. A swinging or staggered boss still has one slot. |
-| `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead or imprisoned for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |
+| `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead, imprisoned or unconscious for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |
 | `--boss-leash <metres>` | 0-500 | `500` | With `--server`, [bosses and guards](simulation.md#boss-pursuit-meitou-only) chase within this radius of home. 0 disables the limit. |
 | `--boss-guards <factor>` | 1-10 | `1` | With `--server`: the guard squads of a living unique character at home are brought to this many times their template's most members ([boss guards](simulation.md#boss-guards-meitou-only)). |
 | `--boss-guard-respawn <hours>` | 0-2400 | `0` (never) | With `--server` and `--boss-guards` above 1: boss guards under that size for that many game hours are made again up to it. |
@@ -453,7 +453,7 @@ The launcher accepts no command-line options of its own. When launching the game
 Environment variables managed by the launcher:
 
 - Sets `KENSHI_PATH`.
-- On Windows, Linux and macOS, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
+- On Windows, Linux and macOS, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`. On Linux, also adds the Steam overlay renderer to `LD_PRELOAD` ([launcher](launcher.md#steam-overlay-and-play-time)).
 - On macOS, clears any inherited `MEITOU_METAL_GPU_BUDGET_MB`, then sets it (when using Metal with a non-Auto budget) or the Vulkan loader path (`DYLD_LIBRARY_PATH`, `MacSupport.cs`). The Benchmark page clears every inherited `MEITOU_METAL_*` variable (the result must not depend on them).
 
 ## Development executables

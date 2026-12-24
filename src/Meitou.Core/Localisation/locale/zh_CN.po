@@ -11967,8 +11967,8 @@ msgstr "可同时近战攻击同一首领的最大人数。"
 msgid "Boss respawn"
 msgstr "首领重生"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "独特角色死亡或被囚禁达到这么多游戏小时后会重新生成（0：从不）。"
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "独特角色死亡、被囚禁或昏迷达到这么多游戏小时后会重新生成（0：从不）。"
 
 msgid "Boss pursuit radius"
 msgstr "首领追击半径"
@@ -12799,3 +12799,63 @@ msgstr "胡须"
 
 msgid "EXTRAS"
 msgstr "额外内容"
+
+msgid "Santa gi"
+msgstr "圣诞道服"
+
+msgid "Santa trousers"
+msgstr "圣诞长裤"
+
+msgid "Snow everywhere"
+msgstr "全地图降雪"
+
+msgid "Overcast skies"
+msgstr "阴天"
+
+msgid "Christmas tree"
+msgstr "圣诞树"
+
+msgid "Snowman"
+msgstr "雪人"
+
+msgid "Christmas lights"
+msgstr "圣诞彩灯"
+
+msgid "Ashlands Christmas menu"
+msgstr "灰烬之地圣诞主菜单"
+
+msgid "Menu and HUD lights"
+msgstr "菜单和 HUD 彩灯"
+
+msgid "Wrap dropped items"
+msgstr "包装掉落物品"
+
+msgid "Santa hats"
+msgstr "圣诞帽"
+
+msgid "White beards"
+msgstr "白胡子"
+
+msgid "Santa's sleigh"
+msgstr "圣诞雪橇"
+
+msgid "Sleigh trails"
+msgstr "雪橇拖尾"
+
+msgid "Sleigh bells"
+msgstr "雪橇铃声"
+
+msgid "Garru team"
+msgstr "驮兽拉车队"
+
+msgid "Embark"
+msgstr "上车"
+
+msgid "Disembark"
+msgstr "下车"
+
+msgid "Load passenger"
+msgstr "让乘客上车"
+
+msgid "Unload passenger"
+msgstr "让乘客下车"

@@ -1,9 +1,6 @@
-"""Bake the Blender workshop directly into Meitou's static overlay vertex layout."""
+"""Export static Christmas props from the Blender workshop."""
 
-from collections import defaultdict
-import gzip
 from pathlib import Path
-import struct
 
 import bpy
 import numpy as np
@@ -38,116 +35,79 @@ def weathering():
     wood = rings * .55 + noise(8, 95) * .72 + grit * .15
     weave = np.cos(np.pi * x / 2) * np.cos(np.pi * y / 2) + noise(80, 5) * .32 + grit * .24
     rgba = np.stack([.5 + dust * .31, chips, .5 + wood * .35, .5 + weave * .38], axis=-1)
-    return np.rint(np.clip(rgba, 0, 1) * 255).astype('uint8').tobytes()
+    return np.rint(np.clip(rgba, 0, 1) * 255).astype('uint8')
 
 
-def coachwork():
-    """Painted side planks in RGB, unpainted floorboard luminance in alpha. Each board is 32 texels wide."""
-    x, y, noise = tile(512)
-    grit = noise(512, 512)
-    clouds = noise(9, 9) * .52 + noise(27, 24) * .32 + noise(88, 90) * .26
-    fibres = noise(10, 260)
-    knot = np.sin(y * np.pi / 4 + 3 * noise(6, 32) + fibres)
-    grain = .12 * fibres + .11 * knot + .055 * grit
-    board = y // 32
-    distance = y % 32 + .3 * noise(18, 30)
-    seam = np.minimum(distance, 32 - distance)
-    bevel = 1 - .73 * np.exp(-seam**2 / 2) + .25 * np.exp(-(distance - 2.2)**2)
-    tone = .96 + .09 * np.sin(17 * board) + grain + .18 * clouds
-    bare = np.clip(tone * bevel, 0, 1.65)
+def prop(collection, graph):
+    """Combine the visible pieces at their attachment pivot, keeping split normals and material groups."""
+    root = collection.objects[collection.name]
+    materials = []
+    positions, normals, faces, slots = [], [], [], []
+    for obj in sorted(collection.all_objects, key=lambda o: o.name):
+        if obj.type not in {"MESH", "CURVE"} or obj.hide_render:
+            continue
+        evaluated = obj.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        try:
+            matrix = root.matrix_world.inverted() @ evaluated.matrix_world
+            transform = matrix.to_3x3().inverted().transposed()
+            mirrored = matrix.to_3x3().determinant() < 0
+            start = len(positions)
+            for vertex in mesh.vertices:
+                v = matrix @ vertex.co
+                if collection.name == "Reins":
+                    # Move the tow fittings from 9.6 to 3.2 forward without moving the harness on the lead pair.
+                    v.y += 6.4 * (41 + v.y) / (41 - 9.6)
+                positions.append(v)
 
-    # Break the lacquer along exposed edges and in long scratches following the fibres.
-    abrasion = clouds + .42 * fibres + .2 * grit + .86 * np.exp(-seam**2 / 10)
-    wear = np.clip((abrasion - .73) * 2.6, 0, 1)
-    paint = np.array([.59, .132, .104]) * ((tone - grain * .45) * bevel)[..., None]
-    timber = bare[..., None] * np.array([.66, .425, .234])
-    colour = paint + (timber - paint) * wear[..., None]
+            mesh.calc_loop_triangles()
+            for triangle in mesh.loop_triangles:
+                material = mesh.materials[triangle.material_index]
+                if material not in materials:
+                    materials.append(material)
+                slots.append(materials.index(material))
+                loops = list(triangle.loops)
+                if mirrored:
+                    loops.reverse()
+                faces.append(tuple(start + mesh.loops[i].vertex_index for i in loops))
+                normals.extend((transform @ mesh.corner_normals[i].vector).normalized() for i in loops)
+        finally:
+            evaluated.to_mesh_clear()
 
-    # Recessed brass pins, offset on alternate boards, with a dark rim and a sunlit lip.
-    dx = (x + board * 64 + 64) % 128 - 64
-    dy = y % 32 - 16
-    radius = np.hypot(dx, dy)
-    colour *= (1 - .64 * np.exp(-radius**2 / 32))[..., None]
-    brass = np.clip(.82 + .12 * (dy - dx) + grain, .35, 1.42)
-    colour[radius < 3.6] = np.array([.79, .58, .29]) * brass[radius < 3.6, None]
-    rgba = np.dstack((colour, bare * .62))
-    return np.rint(np.clip(rgba, 0, 1) * 255).astype('uint8').tobytes()
-
-
-def finish(material, prop, obj):
-    """Match the finish numbers in ChristmasMaterial."""
-    if prop == 'Sleigh':
-        if material == 'Cranberry' and not obj.startswith(('Parcel', 'Lid')):
-            return 5
-        if material == 'Walnut':
-            return 6
-        if material == 'Brass':
-            return 7
-    if material in {'Cherry', 'Candle', 'Mint', 'Blue', 'Rose'}:
-        return 4
-    if material in {'Brass', 'Pewter'}:
-        return 1
-    if material == 'Walnut':
-        return 2
-    if prop in {'Hat', 'Sleeve', 'Cuff', 'Jacket', 'Present'}:
-        return 3
-    return 0
-
-
-def vertex_bytes(vertex, normal):
-    """Blender Z-up, facing -Y, to game Y-up, facing +Z."""
-    return struct.pack("<6f", vertex.x, vertex.z, -vertex.y, normal.x, normal.z, -normal.y)
-
-
-def collect(root, obj, graph, groups):
-    """Freeze modifiers, curves, transforms and split normals relative to the prop origin."""
-    evaluated = obj.evaluated_get(graph)
-    mesh = evaluated.to_mesh()
-    try:
-        matrix = root.matrix_world.inverted() @ evaluated.matrix_world
-        normals = matrix.to_3x3().inverted().transposed()
-        vertices = [matrix @ v.co for v in mesh.vertices]
-        corners = [(normals @ n.vector).normalized() for n in mesh.corner_normals]
-        mirrored = matrix.to_3x3().determinant() < 0
-
-        mesh.calc_loop_triangles()
-        for triangle in mesh.loop_triangles:
-            colour = mesh.materials[triangle.material_index].diffuse_color
-            key = bytes(round(min(1, max(0, c)) ** (1 / 2.2) * 255) for c in colour[:3])
-            kind = finish(mesh.materials[triangle.material_index].name, root.name, obj.name)
-            target = groups[key + bytes([kind])]
-            loops = reversed(triangle.loops) if mirrored else triangle.loops
-            for index in loops:
-                target.extend(vertex_bytes(vertices[mesh.loops[index].vertex_index], corners[index]))
-    finally:
-        evaluated.to_mesh_clear()
+    result = bpy.data.meshes.new(collection.name)
+    result.from_pydata(positions, [], faces)
+    for material in materials:
+        shader = next(n for n in material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        shader.inputs['Base Color'].default_value = material.diffuse_color
+        result.materials.append(material)
+    for face, slot in zip(result.polygons, slots):
+        face.material_index = slot
+        face.use_smooth = True
+    result.normals_split_custom_set(normals)
+    return result
 
 
 def bake():
-    """Each top-level collection has a same-named empty marking the attachment pivot."""
+    """Export just the workshop props. The sleigh, tree and skinned clothes ship separately."""
+    folder = Path(__file__).parent
     graph = bpy.context.evaluated_depsgraph_get()
-    data = bytearray(b"MTX3")
-    data.extend(weathering())
-    data.extend(coachwork())
-    for collection in sorted(bpy.context.scene.collection.children, key=lambda c: c.name):
-        # Keep the original workshop beard for reference. Players wear a skinned base game attachment.
-        if collection.name == "Beard":
+    bpy.ops.object.select_all(action="DESELECT")
+    for collection in list(bpy.context.scene.collection.children):
+        if collection.name in {"Beard", "Hat", "Jacket", "Sleeve", "Cuff", "Tree", "Sleigh"}:
             continue
-        root = collection.objects[collection.name]
-        groups = defaultdict(bytearray)
-        for obj in sorted(collection.all_objects, key=lambda o: o.name):
-            if obj.type in {"MESH", "CURVE"} and not obj.hide_render:
-                collect(root, obj, graph, groups)
+        mesh = prop(collection, graph)
+        collection.objects[collection.name].name += " pivot"
+        obj = bpy.data.objects.new(collection.name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.select_set(True)
 
-        name = collection.name.encode("ascii")
-        if not groups:
-            raise ValueError(f"No surfaces in {collection.name}")
-        data.extend(bytes([len(name)]) + name + bytes([len(groups)]))
-        for colour, vertices in sorted(groups.items()):
-            data.extend(colour + struct.pack("<I", len(vertices) // 24) + vertices)
-        print(collection.name, sum(map(len, groups.values())) // 72, "triangles")
-
-    Path(__file__).with_name("Christmas.mtx.gz").write_bytes(gzip.compress(data, compresslevel=6, mtime=0))
+    bpy.ops.export_scene.gltf(filepath=str(folder / "Workshop.glb"), use_selection=True, export_texcoords=False)
+    image = bpy.data.images.new("Weathering", width=256, height=256, alpha=True, is_data=True)
+    image.alpha_mode = 'CHANNEL_PACKED'
+    image.pixels.foreach_set(np.flipud(weathering()).astype(np.float32).ravel() / 255)
+    image.filepath_raw = str(folder / "Weathering.png")
+    image.file_format = "PNG"
+    image.save()
 
 
 bake()

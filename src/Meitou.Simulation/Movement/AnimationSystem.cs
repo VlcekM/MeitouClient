@@ -219,6 +219,17 @@ public sealed class CharacterAnimation
     public bool HasDrawYaw;
 
     /// <summary>
+    /// Discard pre-boarding movement and keep the carrier's velocity out of the rider's gait.
+    /// </summary>
+    internal float SeatedSpeed()
+    {
+        SpeedCount = 0;
+        (Strafing, StrafeTimer, StrafeSpeed, StrafeShare) = (false, 0, 0, 0);
+
+        return 0;
+    }
+
+    /// <summary>
     /// The speed the animations see (docs/animation.md "Movement", <b>Verified</b>): of the last 8 samples, sorted, the 3 lowest and 3 highest
     /// dropped and the middle two averaged (fewer samples at the start: the trimmed middle of those there are). Kenshi samples every frame; here
     /// every tick, so the window is <paramref name="window"/> ticks (<see cref="WindowFor"/>: as many seconds as 8 frames at 60 fps) with the trim
@@ -690,7 +701,7 @@ public sealed class AnimationSystem(
             else
                 (a.Strafing, a.StrafeTimer, a.StrafeSpeed, a.StrafeShare) = (false, 0, 0, 0);
 
-            speed = a.SmoothSpeed(speed, CharacterAnimation.WindowFor(dt));
+            speed = cold.ModHold is { Seated: true } ? a.SeatedSpeed() : a.SmoothSpeed(speed, CharacterAnimation.WindowFor(dt));
             var id = table.IdOf(i);
             var ragdoll = Ragdolls is { } r ? new RagdollView(r.HasRagdoll(cold), r.WasWhole(id)) : default;
             var view = ViewOf(world, id, cold, dt);
@@ -1202,8 +1213,7 @@ public sealed class AnimationSystem(
         // Carrying picks the "carrying left" clips and a carried body the "being carried" ones (the ANIMATION booleans, docs/animation.md).
         bool carried = !cold.CarriedBy.IsNone;
         var stance = StanceOf(cold) with { Combat = cold.InCombat && !approaching };
-        bool down = cold.Medical is { Incapacitated: true };
-        bool crawling = !carried && cold.Medical is { Prone: true };
+        var (down, crawling) = GroundPosture(cold, carried);
         bool inBed = cold.InSomething == Locks.HeldState.Bed, inCage = cold.InSomething == Locks.HeldState.Imprisoned;
 
         // One held in a bed, a cage or on a pole is posed by the fixture's clip, not by a ragdoll: the fixture refuses the whole-body ragdoll
@@ -1606,6 +1616,14 @@ public sealed class AnimationSystem(
     static void ApplyRemoteHeld(CharacterAnimation a, AnimationIntent remote) =>
         (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (remote.HeldClip, remote.HeldRate,
             remote.Has(AnimationIntentFlags.HeldFlat), remote.HeldTime);
+
+    /// <summary>
+    /// A supported passenger plays the seat clip on both the full and proxy animation paths.
+    /// </summary>
+    static (bool Down, bool Crawling) GroundPosture(CharacterCold cold, bool carried) =>
+        cold.ModHold is { Seated: true }
+            ? (false, false)
+            : (cold.Medical is { Incapacitated: true }, !carried && cold.Medical is { Prone: true });
 
     /// <summary>
     /// The clip index of the character's current <see cref="Carriers.ModClip"/> (-1: none, not current, or not in the animation library).
@@ -2615,8 +2633,7 @@ public sealed class AnimationSystem(
         if (a.Rate == 0) a.Rate = cold.Appearance is { } look ? 2 - CharacterShape.MovementScaleOf(look) : 1;
 
         bool carried = !cold.CarriedBy.IsNone;
-        bool down = cold.Medical is { Incapacitated: true };
-        bool crawling = !carried && cold.Medical is { Prone: true };
+        var (down, crawling) = GroundPosture(cold, carried);
         bool inBed = cold.InSomething == Locks.HeldState.Bed, inCage = cold.InSomething == Locks.HeldState.Imprisoned;
         bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, task);
         bool swims = cold.Race?.Swims ?? false;
@@ -2971,7 +2988,7 @@ public sealed class AnimationSystem(
         if (cold.Medical is not { } body) return 0;
 
         byte state = 0;
-        if (body.Prone) state |= AnimationIntent.LegProne;
+        if (body.Prone && cold.ModHold is not { Seated: true }) state |= AnimationIntent.LegProne;
         if (body.Crawling) state |= AnimationIntent.LegCrawling;
         if (body.StayingLow) state |= AnimationIntent.LegStayingLow;
 

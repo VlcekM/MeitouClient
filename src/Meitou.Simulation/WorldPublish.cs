@@ -1794,7 +1794,6 @@ public sealed partial class World
     /// </summary>
     Carriers.ModClipPose? DrawnModPose(CharacterCold? cold)
     {
-        if (cold?.ModHold is not null && Sleigh.Holds(cold)) return Sleigh.Pose;
         if (cold?.ModClip is not { Drawn: { } pose } mod) return null;
 
         long publishedTick = Tick > 0 ? Tick - 1 : 0;

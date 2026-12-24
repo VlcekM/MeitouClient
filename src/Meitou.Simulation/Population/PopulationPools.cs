@@ -704,13 +704,14 @@ public sealed partial class PopulationSystem
     /// One new member of the town squad <paramref name="squad"/> (the server's vendor respawn): a character of CHARACTER record
     /// <paramref name="recordId"/> in squad role <paramref name="role"/>, made as a resident of its home is (<see cref="SpawnMember"/>: a look
     /// rolled for its faction and template, body, kit, name) at a node of its home building, else round the squad's spot, leading the squad when it
-    /// has no leader. A unique record must be claimed by the caller. Returns its id. Serial.
+    /// has no leader. With <paramref name="atHome"/>, fall back to the town instead of the squad's spot. A unique record must be claimed
+    /// by the caller. Returns its id. Serial.
     /// </summary>
-    internal CharacterId SpawnResident(World world, Squad squad, string recordId, SquadRole role)
+    internal CharacterId SpawnResident(World world, Squad squad, string recordId, SquadRole role, bool atHome = false)
     {
         var site = squad.Town >= 0 && squad.Town < _data.Sites.Count ? _data.Sites[squad.Town] : null;
         using var setup = world.BeginCharacterSetup();
-        var built = ResidentMember(world, squad, recordId, role);
+        var built = ResidentMember(world, squad, recordId, role, atHome ? site : null);
         bool hasLeader = !squad.Leader.IsNone;
         var id = SpawnMember(world, built, squad, built.Members[0], hasLeader, player: false, idle: false, yaw: 0, site);
         squad.Members.Add(id);
@@ -911,9 +912,9 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The built squad <see cref="SpawnResident"/> makes its member from: the one member, the new character's slot as its member index (its own spot
     /// and name rolls), its look rolled as a town squad's (<see cref="BuildOne"/>), at a spot of the squad's home building (<see cref="SpotIn"/>),
-    /// else at the squad's own spot.
+    /// else in the supplied town for a returning boss or at the squad's own spot for other residents.
     /// </summary>
-    BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role)
+    BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role, TownSite? town)
     {
         var template = TemplateOf(squad);
         var next = world.Characters.PeekNextId();
@@ -927,6 +928,8 @@ public sealed partial class PopulationSystem
             isPlayer: false, isAnimal, options: null, customizers, world.Tick, out _);
         var plan = new SquadPlan(template, [member], [], []);
         var members = new List<BuiltMember> { new(member, look) };
+
+        if (town is not null) return TownUniqueBuilt(world, town, squad.Faction, plan, members, squad.HomeBuilding, key);
 
         if (squad.HomeBuilding is not { } home)
             return new BuiltSquad(plan, new Vector2(squad.Position.X, squad.Position.Z), squad.Faction, members, Grounded: true);

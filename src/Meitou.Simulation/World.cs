@@ -83,6 +83,11 @@ public sealed record WorldSettings
     public int ChristmasParts { get; init; }
 
     /// <summary>
+    /// Horizontal Local chat reach published to listeners even when voice chat is disabled.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
     /// Optional host calendar, read on the input thread so a running session crosses both midnight boundaries.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -787,8 +792,8 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool PerPlayerVendorCats => Settings.Server?.PerPlayerVendorCats == true;
     /// <summary>
-    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead or
-    /// imprisoned for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
+    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead, imprisoned or
+    /// unconscious for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
     /// </summary>
     public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
     /// <summary>
@@ -2018,7 +2023,7 @@ public sealed partial class World : IDisposable
             prof?.Lap(TickProfile.Inputs, k);
         }
 
-        if (Christmas.Rider.HasValue) Sleigh.Advance(this);
+        if (Christmas.Rider.HasValue || Christmas.Passengers.Count > 0) Sleigh.Advance(this);
     }
 
     /// <summary>

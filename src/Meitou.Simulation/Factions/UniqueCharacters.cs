@@ -49,8 +49,8 @@ public sealed class UniqueEntry
     /// </summary>
     public Hand SavedHandle { get; set; } = Hand.Null;
     /// <summary>
-    /// The game hour the server's boss respawn first found it not alive (<see cref="Population.BossRespawn"/>; Meitou, saved as
-    /// <see cref="UniqueCharacters.AwayKey"/>); -1: alive, or not looked at since. Hashed only while set.
+    /// The game hour the server's boss respawn started timing it (<see cref="Population.BossRespawn"/>; Meitou, saved as
+    /// <see cref="UniqueCharacters.AwayKey"/>); -1 while untimed. Hashed only while set.
     /// </summary>
     public double AwaySince { get; set; } = -1;
     /// <summary>

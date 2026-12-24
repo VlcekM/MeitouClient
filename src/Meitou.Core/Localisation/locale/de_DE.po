@@ -11161,8 +11161,8 @@ msgstr "Wie viele Nahkämpfer einen Boss gleichzeitig angreifen können."
 msgid "Boss respawn"
 msgstr "Bosse kehren zurück"
 
-msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
-msgstr "Ein einzigartiger Charakter, der so viele Spielstunden tot oder gefangen ist, wird neu erschaffen (0: nie)."
+msgid "A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never)."
+msgstr "Ein einzigartiger Charakter, der so viele Spielstunden tot, gefangen oder bewusstlos ist, wird neu erschaffen (0: nie)."
 
 msgid "Boss pursuit radius"
 msgstr "Verfolgungsradius für Bosse"
@@ -11993,3 +11993,63 @@ msgstr "Bart"
 
 msgid "EXTRAS"
 msgstr "EXTRAS"
+
+msgid "Santa gi"
+msgstr "Weihnachts-Gi"
+
+msgid "Santa trousers"
+msgstr "Weihnachtshose"
+
+msgid "Snow everywhere"
+msgstr "Überall Schnee"
+
+msgid "Overcast skies"
+msgstr "Bedeckter Himmel"
+
+msgid "Christmas tree"
+msgstr "Weihnachtsbaum"
+
+msgid "Snowman"
+msgstr "Schneemann"
+
+msgid "Christmas lights"
+msgstr "Weihnachtsbeleuchtung"
+
+msgid "Ashlands Christmas menu"
+msgstr "Weihnachtsmenü in den Aschlanden"
+
+msgid "Menu and HUD lights"
+msgstr "Lichter für Menü und HUD"
+
+msgid "Wrap dropped items"
+msgstr "Abgelegte Gegenstände verpacken"
+
+msgid "Santa hats"
+msgstr "Weihnachtsmützen"
+
+msgid "White beards"
+msgstr "Weiße Bärte"
+
+msgid "Santa's sleigh"
+msgstr "Weihnachtsschlitten"
+
+msgid "Sleigh trails"
+msgstr "Schlittenspuren"
+
+msgid "Sleigh bells"
+msgstr "Schlittenglocken"
+
+msgid "Garru team"
+msgstr "Garru-Gespann"
+
+msgid "Embark"
+msgstr "Einsteigen"
+
+msgid "Disembark"
+msgstr "Aussteigen"
+
+msgid "Load passenger"
+msgstr "Passagier einladen"
+
+msgid "Unload passenger"
+msgstr "Passagier ausladen"

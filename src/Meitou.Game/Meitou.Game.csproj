@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
+    <PackageReference Include="SharpGLTF.Core" Version="1.0.7" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
@@ -81,12 +82,16 @@
     <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="16777216" />
     <!-- The window icon: the two moons, 256 x 256 raw RGBA (assets/branding). -->
     <EmbeddedResource Include="../../assets/branding/meitou-256.rgba" LogicalName="meitou-256.rgba" Link="Assets/meitou-256.rgba" />
+    <EmbeddedResource Include="../../assets/christmas/MenuLights.png" LogicalName="Christmas.MenuLights.png" />
     <EmbeddedResource Include="../../assets/branding/meitou-128.png" LogicalName="meitou-128.png" Link="Assets/meitou-128.png" />
     <!-- The Meitou title's wordmark (TitleLogo). -->
     <EmbeddedResource Include="../../assets/branding/kenshi-logo.png" LogicalName="kenshi-logo.png" Link="Assets/kenshi-logo.png" />
     <EmbeddedResource Include="../../assets/christmas/Sleigh*.wav" LogicalName="Christmas.%(Filename)%(Extension)" />
-    <!-- Blender bake, consumed by ChristmasModels on both graphics backends. -->
-    <EmbeddedResource Include="../../assets/christmas/Christmas.mtx.gz" LogicalName="Christmas.mtx.gz" Link="Assets/Christmas.mtx.gz" />
+    <Content Include="../../assets/christmas/kenshmas/*" Link="Assets/Kenshmas/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../assets/christmas/Sleigh.glb;../../assets/christmas/Tree.glb;
+                      ../../assets/christmas/Workshop.glb;../../assets/christmas/Weathering.png"
+             Link="Assets/Christmas/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- The picture under the luckyren Mode setting (SettingsMenuArt). -->
     <EmbeddedResource Include="../../assets/luckyren-mode.png" LogicalName="luckyren-mode.png" Link="Assets/luckyren-mode.png" />
     <!-- Clans mode onboarding slide screenshots (ClansGuideSlides). -->

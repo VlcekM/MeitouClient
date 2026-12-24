@@ -156,6 +156,7 @@ Used as packages (not copied into this repository); each is distributed under it
 | --- | --- | --- |
 | AndanteSoft.CoreMathSharp 1.0.0 (a managed port of CORE-MATH, with parts of musl) | `Meitou.Data`, `Meitou.Simulation` (correctly rounded float math) | MIT. Copyright (c) 2026 Andante, (c) 2023–2025 Alexei Sibidanov, (c) 2005–2020 Rich Felker, et al. |
 | StbImageSharp 2.30.16 | `Meitou.Data` (PNG/TGA/JPG/BMP textures) | Unlicense OR MIT |
+| SharpGLTF.Core 1.0.7 | `Meitou.Game` (static GLB models) | MIT. Copyright (c) 2026 Vicente Penades |
 | Silk.NET.Windowing, .Input 2.23.0 (and their Silk.NET dependencies: Core, Maths, GLFW, Input/Windowing Common and Glfw) | `src/Meitou.Game/Rendering/Display`, `src/Meitou.Game`, `tools/Meitou.ModelViewer` | MIT |
 | Ultz.Native.GLFW 3.4.0 (ships `glfw3.dll`) | `tools/Meitou.ModelViewer`, via Silk.NET | Zlib |
 | Silk.NET.Vulkan, .Vulkan.Extensions.KHR, .Vulkan.Extensions.EXT 2.23.0 | `src/Meitou.Game/Rendering` | MIT |

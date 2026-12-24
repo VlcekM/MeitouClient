@@ -2380,6 +2380,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.BoxSelectInspects = Config.BoxSelectInspects = true;
         Player.AttackMove = Config.AttackMove = true;
         Config.DisableChristmas = false;
+        Config.DisabledChristmasEffects = UserConfig.DefaultDisabledChristmasEffects;
         Config.LuckyrenMode = false;
         Rendering.Characters.BigHeadMode.Enabled = Config.BigHeadMode = false;
         Rendering.Characters.BigHeadMode.Wobble = Config.BobbleheadWobble = false;

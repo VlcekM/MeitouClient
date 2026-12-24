@@ -19,7 +19,7 @@ sealed class ChristmasWardrobe
     /// <summary>
     /// Parts in display order.
     /// </summary>
-    static readonly int[] Parts = [ChristmasState.Belly, ChristmasState.Hats, ChristmasState.Beards];
+    static readonly int[] Parts = [ChristmasState.Belly, ChristmasState.Hats, ChristmasState.Beards, ChristmasState.Jacket, ChristmasState.Trousers];
 
     /// <summary>
     /// Button beside the pin and side panel anchored to the window.
@@ -31,8 +31,7 @@ sealed class ChristmasWardrobe
     /// </summary>
     static Layout? Arrange(PlayerInterface ui, string screen, UiRect window, IReadOnlyList<UiControl> controls, float scale)
     {
-        if (InventoryWindows.ScreenKind(screen) != "inventory" || ui.Session.ChristmasEnabled?.Invoke() == false) return null;
-        if (ui.Session.CurrentSnapshot.Rules.Christmas.Parts == 0) return null;
+        if (InventoryWindows.ScreenKind(screen) != "inventory" || (ui.Session.ChristmasParts & ChristmasState.Wardrobe) == 0) return null;
         if (ui.InventoryWindows.WindowCharacter(screen) is not { IsPlayer: true, Animal: false } c) return null;
         if (c.Faction != ui.Session.CurrentSnapshot.Viewer.Faction) return null;
 
@@ -44,7 +43,9 @@ sealed class ChristmasWardrobe
         var button = new UiRect(r.X - width - 5 * scale, r.Y, width, r.Height);
         float x = window.X + window.Width + 5 * scale;
         if (x + 184 * scale > ui.Width) x = Math.Max(0, window.X - 189 * scale);
-        var panel = new UiRect(x, Math.Clamp(window.Y, 0, Math.Max(0, ui.Height - 144 * scale)), 184 * scale, 144 * scale);
+        int count = BitOperations.PopCount((uint)(ui.Session.ChristmasParts & ChristmasState.Wardrobe));
+        float height = (51 + count * 31) * scale;
+        var panel = new UiRect(x, Math.Clamp(window.Y, 0, Math.Max(0, ui.Height - height)), 184 * scale, height);
 
         return new Layout(c.Id, button, panel, scale);
     }
@@ -60,13 +61,26 @@ sealed class ChristmasWardrobe
     }
 
     /// <summary>
+    /// Extras controls which per-character options are available in both inventory styles.
+    /// </summary>
+    static IEnumerable<int> VisibleRows(PlayerInterface ui)
+    {
+        int enabled = ui.Session.ChristmasParts;
+        for (int i = 0; i < Parts.Length; i++)
+            if ((enabled & Parts[i]) != 0) yield return i;
+    }
+
+    /// <summary>
     /// Checkbox captions.
     /// </summary>
-    static string Label(int index) => index switch
+    static string Label(int index) => Parts[index] switch
     {
-        0 => Loc.Tr("Belly"),
-        1 => Loc.Tr("Hat"),
-        _ => Loc.Tr("Beard"),
+        ChristmasState.Belly => Loc.Tr("Belly"),
+        ChristmasState.Hats => Loc.Tr("Hat"),
+        ChristmasState.Beards => Loc.Tr("Beard"),
+        ChristmasState.Jacket => Loc.Tr("Santa gi"),
+        ChristmasState.Trousers => Loc.Tr("Santa trousers"),
+        _ => throw new ArgumentOutOfRangeException(nameof(index)),
     };
 
     /// <summary>
@@ -124,9 +138,10 @@ sealed class ChristmasWardrobe
         canvas.DrawCenteredText(Loc.Tr("Christmas"), r with { Height = 36 * s }, 13 * s, canvas.Tokens.BrassLight, .5f * s, uppercase: true);
         canvas.Rule(r.X + 12 * s, r.Y + 36 * s, r.Width - 24 * s);
 
-        for (int i = 0; i < Parts.Length; i++)
+        int row = 0;
+        foreach (int i in VisibleRows(ui))
         {
-            float y = r.Y + (46 + i * 31) * s;
+            float y = r.Y + (46 + row++ * 31) * s;
             bool on = ui.Session.CurrentSnapshot.Rules.Christmas.Wears(layout.Id, Parts[i]);
             var box = new UiRect(r.X + 16 * s, y, 20 * s, 20 * s);
             var label = new UiRect(r.X + 43 * s, y, r.Width - 52 * s, 20 * s);
@@ -166,7 +181,8 @@ sealed class ChristmasWardrobe
             if (_open != layout.Id || !layout.Panel.Contains(p.X, p.Y)) continue;
 
             int row = (int)MathF.Floor((p.Y - layout.Panel.Y - 40) / 31);
-            if (left && row >= 0 && row < Parts.Length) Toggle(ui, layout.Id, Parts[row]);
+            int index = row < 0 ? -1 : VisibleRows(ui).Skip(row).FirstOrDefault(-1);
+            if (left && index >= 0) Toggle(ui, layout.Id, Parts[index]);
             return true;
         }
 
@@ -197,10 +213,11 @@ sealed class ChristmasWardrobe
             var r = layout.Panel;
             o.Rect(r.X, r.Y, r.X + r.Width, r.Y + r.Height, fill);
             o.Text(Loc.Tr("Christmas"), r.X + 14, r.Y + 10, Vector4.One);
-            for (int i = 0; i < Parts.Length; i++)
+            int row = 0;
+            foreach (int i in VisibleRows(ui))
             {
                 bool on = ui.Session.CurrentSnapshot.Rules.Christmas.Wears(layout.Id, Parts[i]);
-                float y = r.Y + 46 + i * 31;
+                float y = r.Y + 46 + row++ * 31;
                 o.Text(on ? "[x]" : "[ ]", r.X + 14, y, Vector4.One);
                 o.Text(Label(i), r.X + 54, y, Vector4.One);
             }

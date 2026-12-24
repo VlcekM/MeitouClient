@@ -180,6 +180,18 @@ first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride a
 Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
 the usual screen point, with the patrons behind and no outdoor ridge.
 
+**Observed** in `TitleSpots`, `PlayerInterface.MeitouMainMenu` and `TitleScreen`. Ashlands Christmas menu defaults on during the
+Christmas event and overrides both main menu style and location at startup, on return and when switched on. Turning it off
+restores the regular preferences. The tree, three snowmen and Thrall caps respect their individual switches.
+
+**Observed** in `TitleComposition` and `KenshmasOutfits`. The Ashlands Christmas scene puts a Santa hat on the wanderer and
+Santa jackets and white beards on the hunters. These costumes leave saved gear alone.
+
+**Verified** in a Vulkan title preview and its renderer counts (121 characters including the wanderer). `AshlandsSwarm` stages
+20 groups of five Thralls attacking one randomly equipped Tech Hunter each in the title's separate combat world, with five attack
+slots. Caps attach to the Thralls' necks. The snowmen's Fleece uses cool shadows and fine grain in `ChristmasMaterial`.
+Metal shares the staging and shader (runtime untested).
+
 Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) uses
 `LastTitleRegion` on return to the menu and at startup. Leaving singleplayer or multiplayer records the region of the
 viewer's nearest living character within 30000 units of the camera pivot, else the first living character. It is kept under its

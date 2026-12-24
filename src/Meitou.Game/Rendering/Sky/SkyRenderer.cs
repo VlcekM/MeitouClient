@@ -992,7 +992,12 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// The cloud density in use, 0..1.
     /// </summary>
-    public float CloudDensity => Math.Clamp(CloudCoverage ?? CloudDensityInput ?? Weather.CloudDensity, 0, 1);
+    public float CloudDensity => ChristmasOvercast ? .84f : Math.Clamp(CloudCoverage ?? CloudDensityInput ?? Weather.CloudDensity, 0, 1);
+
+    /// <summary>
+    /// Visual seasonal override, leaving region weather, gameplay hazards and developer settings intact.
+    /// </summary>
+    internal bool ChristmasOvercast { get; set; }
 
     /// <summary>
     /// The sky colour multiplier in use.

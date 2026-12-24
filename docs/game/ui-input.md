@@ -883,14 +883,29 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
 owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
-- Open Christmas next to the inventory pin to toggle hat, beard and belly per character. The pilot wears an open jacket
-  and defaults to a temporary spine-relative [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
+- Extras remembers each switch independently. Snow everywhere and Overcast skies default off. They affect
+  outdoor views across regions without changing simulation weather or hazards. Snow follows game time.
+- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera.
+- Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
+  The pilot defaults to both garments and the spine-relative
+  [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
 - F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
-  Right-click flies, Shift queues destinations and Stop hovers. Speed ranges from 0 to 500 km/h. Height ranges from
+  Admins select characters they control and right-click the hull for Embark or Disembark. The original-width bench
+  seats two side by side. A solo pilot sits in the middle. The top panel also disembarks selected riders.
+  An independently boarded passenger takes over if the pilot leaves. With no pilot the sleigh parks for reboarding.
+  Riders use the [chair animation](ai-tasks.md). Both local and multiplayer animations ignore sleigh speed.
+- **Observed** in `SleighFlight`. Select a carrier and right-click the sleigh for Load passenger. The passenger
+  seat accepts a carried living humanoid, including an unconscious NPC or another player's character. The pilot
+  seat stays reserved. A transferred passenger never takes over. Right-click for Unload passenger without needing
+  control of that character. A failed transfer leaves the carry intact.
+  With the pilot selected, right-click ground to fly, Shift to queue destinations and Stop to hover. Speed ranges from 0 to 500 km/h. Height ranges from
   0 to 500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
-  Ho ho ho! plays a random Santa call. Bells and a spark trail accompany travel. Airborne saves resume on the ground.
-- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
-  walkable surface, sampling ahead at each of three rows of two Garru. The team and reins pitch with the
+  Ho ho ho! plays a random Santa call. Bells and twin trails accompany travel. Airborne saves resume on the ground.
+- **Observed** in `SleighSounds`. Bells and calls fade from a quarter of their range to a cutoff at twice the server's
+  Local chat radius (4,500 world units by default), measured horizontally from the audio listener.
+- **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers). In flight it checks
+  terrain and walkable surfaces under the runners and both columns of Garru, looking up to half a second ahead.
+  The climb accelerates as time to clear a rise shrinks. The team and reins pitch with the
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
   travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Players can dress humanoids in squads they control.

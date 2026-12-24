@@ -158,7 +158,7 @@ static class ServerRules
         Number("--boss-attack-slots", ServerRuleScope.Both, 1, Simulation.Combat.CombatSystem.MaxAttackSlots, "1", Loc.Mark("Attackers per boss"),
             Loc.Mark("Maximum number of melee attackers who can attack a boss at once.")) with { Whole = true },
         Hours("--boss-respawn", ServerRuleScope.Both, ServerScaling.MaxBossRespawnHours, "0", Loc.Mark("Boss respawn"),
-            Loc.Mark("A unique character dead or imprisoned for this many game hours is made again (0: never).")),
+            Loc.Mark("A unique character dead, imprisoned or unconscious for this many game hours is made again (0: never).")),
         Number("--boss-leash", ServerRuleScope.Both, 0, ServerScaling.MaxBossLeash, "500", Loc.Mark("Boss pursuit radius"),
             Loc.Mark("How far bosses and their guards chase enemies from home in metres (0 for unlimited).")),
         Number("--boss-guards", ServerRuleScope.Both, 1, ServerScaling.MaxBossGuardFactor, "1", Loc.Mark("Boss guards"),

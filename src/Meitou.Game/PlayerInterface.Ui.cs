@@ -142,8 +142,14 @@ sealed partial class PlayerInterface
     /// The interface is drawn and takes input (F7 and the cinema's clean picture hide it).
     /// </summary>
     public bool UiVisible { get; set; } = true;
-    /// <summary>The title screen is Meitou's (its menu over the staged world) rather than the original's picture; a switch of its own, not <see cref="UiMode"/>.</summary>
-    public bool MeitouMainMenu { get; set; } = true;
+    /// <summary>
+    /// The seasonal scene temporarily overrides the regular main menu style, independently of <see cref="UiMode"/>.
+    /// </summary>
+    public bool MeitouMainMenu
+    {
+        get => field || Title.TitleSpots.ChristmasMenu(Session.ChristmasMask?.Invoke() ?? 0);
+        set;
+    } = true;
 
     /// <summary>
     /// The share of the screen under fully opaque controls in the last drawn UI frame (<see cref="UiPainter.OpaqueCoverage"/>); 0 without a painter.
@@ -839,6 +845,16 @@ sealed partial class PlayerInterface
     /// Whether any interface extension changes overhead character name tags.
     /// </summary>
     internal bool HasModNameTags => _uiHost.HasNameTagOverrides;
+
+    /// <summary>
+    /// Whether any interface extension filters which characters open interiors.
+    /// </summary>
+    internal bool HasModInteriorOpeners => _uiHost.HasInteriorOpenerFilters;
+
+    /// <summary>
+    /// Whether a character opens the building it stands in after the interface extensions' filters (<see cref="UiHost.OpensInterior"/>).
+    /// </summary>
+    internal bool ModOpensInterior(in UiInteriorOpenerContext context) => _uiHost.OpensInterior(in context);
 
     /// <summary>
     /// Hands a world map input to the interface extensions (<see cref="UiHost.MapInput"/>); false without such an extension.

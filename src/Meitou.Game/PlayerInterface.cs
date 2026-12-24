@@ -1666,6 +1666,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     bool WorldRightDown(Vector2 p, bool shift, bool ctrl, bool alt)
     {
+        if (!alt && !ctrl && SleighPanel.Menu(this, p)) return true;
+
         // Alt + right click on a downed or dead character, not a living one of the player's (TakesAll): the nearest selected loots it (take all).
         // Ctrl + right click: picks it up, or puts it down when a selected character carries it. A plain right click on one of your own downed
         // characters that needs no first aid picks it up too (the original's quick right click). A ground item's name label (shown while Alt is
