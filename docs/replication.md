@@ -1427,6 +1427,20 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
 - **Visual clock** (`ReplicaVisualClock`, `ClientSession.ShownGameSeconds` / `ShownTotalHours` / `ShownTickPosition`): advances smoothly every display frame by `realDt x speed` (0 while paused) and slews gently (±25 % cap, snapping past 5 game s or on epoch change) towards the interpolated server snapshot pair, decoupling water (WaveWorks wind waves, shore breakers, underwater waves, ripples, laid foam, floating buoyancy, UV scroll), particles, wet surfaces, gear sway, character IK, head turning, heat haze, stars, sun/weather, lamp flicker, mod glows and debris from the server's send rate and network jitter. Camera leash anchors (`CameraSync.LeashAnchors`) and follow pivots read the interpolated drawn character position (`TrackedPosition` / `DrawnPosition`) after the replica timeline advances, and `StrategyCamera.Leash` keeps smoothed height following instead of snapping `_pivotY`. `GameHost.SyncReplicaEpoch` bumps `WorldEpoch` on server world reloads so character draw keys, buoyancy springs and traced caches reset.
 - **Debug**: Shift+F9's counter shows `FPS: <n>` and, on a replica, `Ping: <ms> ms` (the round trip) on a second line; F11's first line is the server's tick time (`ClockMode.TickMs`) beside the 33.3 ms a tick has at 1x; the control channel's `latency net` replies the round trip, the jitter and the buffer.
 
+### Automatic stall reports
+
+**Verified** on a local UDP server with `--send-rate 1` and a no-GPU replica. Match `netlag` in both logs by UTC, seat, wire epoch and tick.
+Gaps of at least 500 ms between successful server enqueues, decoded frames or play frames log the current second and ten prior seconds
+(oldest first, empty seconds omitted). A `stall` gets a `resumed` line on recovery. A `gap` was over when sampled. Detailed reports are limited
+to one per connection every ten seconds. A paused snapshot or new world clears history. Deliberately low send rates can cross the same threshold.
+
+- Client peaks in ms include `arrivalMs` between complete frame messages entering the queue, `queueMs` waiting to decode, `decodeMs` through publication,
+  `gapMs` between decoded frames or age of the latest, `frameMs` between play frames and `udpAgeMs` since any UDP packet including control traffic.
+  `missed` counts frames overwritten locally before sampling. `gcMs` sums GC pauses. Compare `shown` and `leftTicks` with `targetMs` (desired delay)
+  and `serverMs` (smoothed tick cost / budget at 1x).
+- Server rows count successful and withheld or refused enqueues and peak queue bytes, stride and ping. The regular `hub` line samples each seat
+  even during client-only stalls. `loss` counts cumulative outbound UDP packet loss on that side. Unavailable transport counters read -1.
+
 ### Testing under latency
 
 `--net-delay <ms>`, `--net-jitter <ms>` and `--net-loss <percent>` ([launch options](launch-options.md)) wrap the replica's connection in a `DelayedConnection` (`IConnection` unchanged): each message sent or received is held

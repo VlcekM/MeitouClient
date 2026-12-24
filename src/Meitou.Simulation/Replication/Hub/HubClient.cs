@@ -247,6 +247,11 @@ sealed class HubClient(IConnection connection)
     public List<WorldEventSend> HeldEvents { get; } = [];
 
     /// <summary>
+    /// Per-seat send diagnostics, owned by the fan-out worker serving this connection.
+    /// </summary>
+    public SendLag Lag { get; } = new();
+
+    /// <summary>
     /// How often the client is sent a frame (fan-out thread).
     /// </summary>
     public SendPacer Pacer { get; } = new();

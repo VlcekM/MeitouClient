@@ -23,6 +23,11 @@ public sealed record ReplicaFrame(WorldSnapshot Previous, WorldSnapshot Current,
     public long Tick => Current.Tick;
 
     /// <summary>
+    /// Wire epoch and receive queue and decode timestamps, all from the receive thread.
+    /// </summary>
+    internal (int Epoch, long Queued, long Started) Timing { get; init; }
+
+    /// <summary>
     /// Which frame of the connection this is: 1 for the first applied, one more for each next (0 for a pair made elsewhere).
     /// </summary>
     public long Sequence { get; init; }
@@ -384,7 +389,11 @@ public sealed class ReplicaConnection : IDisposable
         _tick = tick;
 
         var previous = newWorld ? snapshot : _latest!.Current;
-        var frame = new ReplicaFrame(previous, snapshot, _epoch.Local, now, _interval) { Sequence = ++_sequence };
+        var frame = new ReplicaFrame(previous, snapshot, _epoch.Local, now, _interval)
+        {
+            Sequence = ++_sequence,
+            Timing = (epoch, _link.FrameQueuedAt, _link.FrameStartedAt),
+        };
         Volatile.Write(ref _recent, newWorld ? [frame] : [.. _recent.TakeLast(RecentFrames - 1), frame]);
         Volatile.Write(ref _latest, frame);
     }

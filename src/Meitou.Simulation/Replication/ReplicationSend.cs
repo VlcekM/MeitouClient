@@ -28,6 +28,11 @@ public sealed class ReplicationSend
     const int TrustedPublishGap = 2;
 
     /// <summary>
+    /// Whether the clock was stopped at capture, for send gap diagnostics.
+    /// </summary>
+    internal bool Paused { get; private init; }
+
+    /// <summary>
     /// The tick of the publish.
     /// </summary>
     public long Tick { get; }
@@ -360,7 +365,7 @@ public sealed class ReplicationSend
 
         int epoch = previous is null ? 1 : previous.Epoch + (continues ? 0 : 1);
         return new ReplicationSend(parts.Tick, epoch, before?.Sequence ?? 0, worldRef, tables, zones, global, counts, factions, seatStates, spatial,
-            parts.PublishSerial, ownZones);
+            parts.PublishSerial, ownZones) { Paused = capture.Paused };
     }
 
     /// <summary>

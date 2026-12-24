@@ -288,6 +288,21 @@ public sealed class ReplicaLink : IDisposable
     public bool ClosedByPeer => _connection.ClosedByPeer;
 
     /// <summary>
+    /// Connection supplying local diagnostics, including peer loss counters where available.
+    /// </summary>
+    internal IConnection Transport => _connection;
+
+    /// <summary>
+    /// Stopwatch time the current frame entered the inbound queue.
+    /// </summary>
+    internal long FrameQueuedAt { get; private set; }
+
+    /// <summary>
+    /// Stopwatch time decoding began, including frames that fail to apply.
+    /// </summary>
+    internal long FrameStartedAt { get; private set; }
+
+    /// <summary>
     /// Message bytes received.
     /// </summary>
     public long BytesReceived => _connection.BytesReceived;
@@ -345,6 +360,8 @@ public sealed class ReplicaLink : IDisposable
                     State = LinkState.Rejected;
                     return false;
                 case ServerMessage.Frame:
+                    FrameQueuedAt = message.QueuedAt;
+                    FrameStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                     return ApplyFrame(message.Memory[1..]);
                 case ServerMessage.Reply:
                     Reply();
@@ -432,7 +449,6 @@ public sealed class ReplicaLink : IDisposable
         bool restart = frame.Length > 2 && (frame.Span[2] & (byte)FrameFlags.Reset) != 0;
         if (_awaitingReset && !restart) return false;
 
-        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             Assembler.Apply(frame.Span);
@@ -443,7 +459,7 @@ public sealed class ReplicaLink : IDisposable
             return false;
         }
 
-        ApplyMs += System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        ApplyMs += System.Diagnostics.Stopwatch.GetElapsedTime(FrameStartedAt).TotalMilliseconds;
         (_failedFrames, _awaitingReset) = (0, false);
         FramesApplied++;
         TellApplied(Assembler);

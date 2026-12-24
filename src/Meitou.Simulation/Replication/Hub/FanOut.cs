@@ -172,6 +172,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
 
         if (!MayServe(client, catchUp))
         {
+            client.Lag.Observe(client, send, seat.Id, sent: false);
             Hold(client, events);
             return;
         }
@@ -190,7 +191,8 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
         WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
         WriteEvents(client, seat.Id, worker);
 
-        Queue(client, send, frame.Message, whole);
+        bool sent = Queue(client, send, frame.Message, whole);
+        client.Lag.Observe(client, send, seat.Id, sent);
     }
 
     /// <summary>
@@ -231,14 +233,14 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
     /// Queues the frame built for <paramref name="client"/>: the send becomes its baseline. A frame the connection refuses leaves the client's
     /// baselines unknown, so it resyncs.
     /// </summary>
-    void Queue(HubClient client, ReplicationSend send, ReadOnlySpan<byte> message, bool whole)
+    bool Queue(HubClient client, ReplicationSend send, ReadOnlySpan<byte> message, bool whole)
     {
         client.HeldEvents.Clear();
 
         if (!client.Connection.TrySend(message))
         {
             ForceResync(client);
-            return;
+            return false;
         }
 
         stats.CountFrameSent(message.Length);
@@ -246,6 +248,7 @@ sealed class FanOut(HubSettings settings, HubStats stats, ThreadScheduler thread
 
         client.Base = send;
         client.Pacer.Sent();
+        return true;
     }
 
     /// <summary>
