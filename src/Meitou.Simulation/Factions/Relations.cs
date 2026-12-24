@@ -221,8 +221,7 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
         float w = 0.025f;
         if (data is not null && Ai.AiSystem.HeldStatusTown(data, world, victim) is { IsNone: false } town)
         {
-            if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { } squad
-                && (squad.Town >= 0 ? CampaignTown.OfSite(squad.Town) : Ai.SquadTown.Home(world, squad, squad.Ai)) == town) w = 1;
+            if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { } squad && Ai.SquadTown.Home(world, squad, squad.Ai) == town) w = 1;
             else if (town.Owner(world, data) is >= 0 and var owner && Relations.Knows(owner)
                 && Relations.Knows(v.Faction)
                 && Relations.IsAlly(owner, v.Faction)) w = 0.6f;
