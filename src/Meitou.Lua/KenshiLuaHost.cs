@@ -227,15 +227,16 @@ public sealed class KenshiLuaHost : IDisposable
     ulong _seed = 7001;
 
     /// <summary>
-    /// Starts all discovered enabled Lua mods in load order.
+    /// Starts all discovered enabled Lua mods in load order. One that does not start is left out with a log line; the others run.
     /// </summary>
     public IReadOnlyList<string> StartAll()
     {
         List<string> started = [];
         foreach (ModRuntime m in _loadOrder)
         {
-            (bool ok, _) = Start(m.Info.ModId);
+            (bool ok, string message) = Start(m.Info.ModId);
             if (ok) started.Add(m.Info.ModId);
+            else _log($"[Meitou.Lua:{m.Info.ModId}] not started: {message}");
         }
 
         return started;
@@ -250,9 +251,7 @@ public sealed class KenshiLuaHost : IDisposable
         if (m.Running) return (true, $"Lua mod '{m.Info.ModId}' is already running");
 
         LuaSandbox sandbox = ResetForStart(m);
-        InstallApis(m, sandbox);
-
-        string? failure = RunInitScripts(m, sandbox, modId);
+        string? failure = TryInstallApis(m, sandbox) ?? RunInitScripts(m, sandbox, modId);
         if (failure is not null) return (false, failure);
 
         m.Running = true;
@@ -385,6 +384,25 @@ public sealed class KenshiLuaHost : IDisposable
         m.RequireCache.Clear();
 
         return sandbox;
+    }
+
+    /// <summary>
+    /// <see cref="InstallApis"/>, but a failure stops only this mod and is returned. A code mod that patches into the install
+    /// (<c>TownBuilder</c>, written for the globals of an older version, #3603) otherwise ends the game while it starts.
+    /// </summary>
+    string? TryInstallApis(ModRuntime m, LuaSandbox sandbox)
+    {
+        try
+        {
+            InstallApis(m, sandbox);
+            return null;
+        }
+        catch (Exception e)
+        {
+            m.Error = e.Message;
+            Halt(m);
+            return $"Lua mod '{m.Info.ModId}': its API was not installed: {e}";
+        }
     }
 
     /// <summary>
