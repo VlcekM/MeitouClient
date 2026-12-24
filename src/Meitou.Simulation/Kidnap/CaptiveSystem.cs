@@ -1585,14 +1585,15 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// The finder of 232 (<c>FUN_1408cb810</c>, docs/game/ai-tasks.md "Eating crops"): in the town the eater stands in, whose faction its own does
-    /// not coexist with (<see cref="EatsCropsOf"/>), a farm with food (<see cref="Production.ProductionSystem.HasFood"/>) drawn uniformly at random.
+    /// The finder of 232 (<c>FUN_1408cb810</c>, docs/game/ai-tasks.md "Eating crops"): in the blackboard's target town
+    /// (<see cref="SquadTown.Target"/>), else the eater's status town, whose faction its own does not coexist with (<see cref="EatsCropsOf"/>), a farm
+    /// with food (<see cref="Production.ProductionSystem.HasFood"/>) drawn uniformly at random.
     /// Only a player town's are looked at: the towns' farms are machines too (<c>ProductionSystem.TownMachines</c>), but their eaters are <b>not
     /// modelled</b>. Null: none.
     /// </summary>
     internal string? CropsToEat(World world, int slot, CharacterCold cold, Blackboard board)
     {
-        var town = AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
+        var town = SquadTown.Target(world, board) is { IsNone: false } target ? target : AiSystem.HeldStatusTown(data, world, slot);
         if (town.PlayerTown <= 0) return null;
 
         int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;

@@ -266,14 +266,15 @@ sealed class InventoryWindows(PlayerInterface player)
     /// Once a frame: the inventory window's pin (its caption's "O") moves it to a pinned window of its own that stays on its character, and the
     /// inventory opens again beside it for the next character selected, so several inventories show at once (docs/game/ui-screens.md section 6).
     /// Unpinning a pinned window gives it back to the selection when the inventory is closed, else closes it. A pinned window whose character is gone
-    /// closes. A bag open when the window is pinned stays open as the pinned window's own bag; pinned windows have no limbs window.
+    /// closes. While a trade or loot window holds the inventory (<see cref="TradeWindows.HoldsInventory"/>) it keeps its place and only its pin shows
+    /// pressed. A bag open when the window is pinned stays open as the pinned window's own bag; pinned windows have no limbs window.
     /// </summary>
     internal void SyncPinnedInventories()
     {
         if (player.FaithfulScreens is null || player.TradeWindows.CharacterInventoryLayout is null) return;
 
         var lead = InventoryOwner();
-        if (player.FaithfulScreens.IsPinned("inventory") && lead is not null) PinInventory(lead);
+        if (player.FaithfulScreens.IsPinned("inventory") && lead is not null && !player.TradeWindows.HoldsInventory) PinInventory(lead);
 
         var snapshot = player.Session.CurrentSnapshot;
         foreach (var (slot, character) in PinnedInventories.ToArray())

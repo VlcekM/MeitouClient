@@ -948,10 +948,9 @@ public sealed class PopulationData
     /// <summary>
     /// The trader's next town (the town chooser <c>FUN_14092c5e0</c> as <c>Package_WanderingTrader</c> calls it, docs/game/ai.md "Package classes",
     /// Verified by code): towns other than <paramref name="exclude"/> of type town, village, slave camp or military (mask 0x6c) or any player town
-    /// (<paramref name="outposts"/>), public or of <paramref name="faction"/>, not hostile to it and not in its <c>no-go zones</c>; the 4 nearest to
-    /// <paramref name="at"/> (X/Z), one drawn uniformly by <paramref name="roll"/>. None when there is none. Placed towns come before the outposts in
-    /// a tie (engine choice: the original's order over its two lists is <b>Unknown</b>). Unread here: the town faction's flags +0x1d0 and type +0x34
-    /// (8 only for 8) and a faction test <c>FUN_1406b26d0</c> (<b>Unknown</b>).
+    /// (<paramref name="outposts"/>), public or of <paramref name="faction"/>, whose faction takes the trader (<see cref="TakesTrader"/>) and not in its <c>no-go zones</c>; the 4
+    /// nearest to <paramref name="at"/> (X/Z), one drawn uniformly by <paramref name="roll"/>. None when there is none. Placed towns come before the
+    /// outposts in a tie (engine choice: the original's order over its two lists is <b>Unknown</b>).
     /// </summary>
     public CampaignTown TraderTown(int faction, Vector2 at, CampaignTown exclude, IReadOnlyList<Construction.PlayerTown> outposts, ulong roll)
     {
@@ -959,7 +958,7 @@ public sealed class PopulationData
         Span<(float D, CampaignTown Town)> best = stackalloc (float, CampaignTown)[4];
         int n = 0;
         bool Eligible(Vector2 centre, int theirs, bool open) =>
-            (open || theirs == faction) && !(faction >= 0 && theirs >= 0 && Relations.IsHostile(faction, theirs))
+            (open || theirs == faction) && TakesTrader(theirs, faction)
             && !(fd is { NoGoZones.Count: > 0 } && BiomeGroupAt(centre) is { } group && fd.NoGoZones.Any(z => z.Id == group));
 
         static void Offer(Span<(float D, CampaignTown Town)> best, ref int n, float d, CampaignTown town)
@@ -994,6 +993,27 @@ public sealed class PopulationData
         }
 
         return n == 0 ? CampaignTown.None : best[Rng.Int(roll, n)].Town;
+    }
+
+    /// <summary>
+    /// Whether a travelling trader of <paramref name="faction"/> may pick a town of <paramref name="owner"/> (<c>FUN_14092c5e0</c>, <b>Verified</b>):
+    /// the owner is not hostile to it, no <c>not real</c> faction, a bandit one only for a bandit trader, and one hostile by default (below -30) only
+    /// when it is the trader's ally. True where a faction is unknown.
+    /// </summary>
+    bool TakesTrader(int owner, int faction)
+    {
+        if (faction < 0 || !Relations.Knows(owner)) return true;
+        if (Relations.IsHostile(owner, faction)) return false;
+
+        var town = Relations.Record(owner);
+        if (town.NotReal) return false;
+        if (town.FundamentalType == FundamentalType.Bandit
+            && !(Relations.Knows(faction) && Relations.Record(faction).FundamentalType == FundamentalType.Bandit))
+        {
+            return false;
+        }
+
+        return !(town.DefaultRelation < FactionRelations.HostileThreshold) || Relations.IsAlly(owner, faction);
     }
 
     /// <summary>

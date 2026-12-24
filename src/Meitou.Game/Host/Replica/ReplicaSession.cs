@@ -898,6 +898,11 @@ public sealed class ReplicaSession : ClientSession
     bool _withdrawn;
 
     /// <summary>
+    /// This player asked for the pause it holds while it had no vote: taking the pause back leaves none, not one for a speed it never asked for.
+    /// </summary>
+    bool _pausedWithoutVote;
+
+    /// <summary>
     /// When the last clock vote or withdrawal (<see cref="_asked"/>, <see cref="_withdrawn"/>) was sent (<see cref="Stopwatch.GetTimestamp"/>), so
     /// the local override yields once the server's snapshot reflects it or the round-trip window passes.
     /// </summary>
@@ -1051,7 +1056,7 @@ public sealed class ReplicaSession : ClientSession
     /// <inheritdoc/>
     public override void RequestSpeed(double speed)
     {
-        if (speed == 0) Ask(paused: true, OwnSpeed);
+        if (speed == 0) RequestPause();
         else if (OwnVote() is { Paused: false, Forced: false } vote && vote.Speed == speed) Withdraw();
         else Ask(paused: false, speed);
     }
@@ -1073,16 +1078,24 @@ public sealed class ReplicaSession : ClientSession
         else Ask(paused, paused ? OwnSpeed : speed, forced: true);
     }
 
-    /// <inheritdoc/>
-    public override void RequestPause() => Ask(paused: true, OwnSpeed);
+    /// <summary>
+    /// Holds the pause. Nothing from a player who is no admin in free clans: the server takes the pause out of the request (<c>CommandGate</c>), which
+    /// would leave a vote for a speed.
+    /// </summary>
+    public override void RequestPause()
+    {
+        if (CurrentSnapshot.Viewer.Mode != PlayerMode.FreeClans || MayCheat) Ask(paused: true, OwnSpeed);
+    }
 
     /// <summary>
-    /// Takes back this player's pause, or holds the pause, whatever the others ask: the world stays paused while any other player holds it.
+    /// Takes back this player's pause, or holds the pause, whatever the others ask: the world stays paused while any other player holds it. The vote
+    /// it had before the pause stands again: its speed, or none.
     /// </summary>
     public override void RequestTogglePause()
     {
-        bool holdsPause = OwnVote() is { Paused: true };
-        Ask(!holdsPause, OwnSpeed);
+        if (OwnVote() is not { Paused: true }) RequestPause();
+        else if (_pausedWithoutVote) Withdraw();
+        else Ask(paused: false, OwnSpeed);
     }
 
     /// <summary>
@@ -1153,6 +1166,8 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Ask(bool paused, double speed, bool forced = false)
     {
+        var before = OwnVote();
+        if (paused && before is not { Paused: true }) _pausedWithoutVote = before is null;
         (_asked, _withdrawn, _voteSentAt) = (new(paused, speed) { Forced = forced }, false, Stopwatch.GetTimestamp());
         Enqueue(new SetTimeScale(paused, speed) { Forced = forced, Tick = CommandTick });
     }

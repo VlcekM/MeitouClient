@@ -2005,11 +2005,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // The sighting hooks of the assault packages (passing-by assault FUN_1402903c0, occupation FUN_140286c40, the war assault FUN_14028a3f0)
         // tag each sensed enemy with squad memory 4; the tag has no expiry and the package's end does not clear it. Their "in view" gate
         // (Character +0x1a9) is treated as always true: the simulation does not depend on the camera (engine choice).
-        if (s.War.IsSet && WarEnemy(ref s, c, at))
-            fx.Emit(s.Self, slot, TagEffect, Dialogue.MemoryTag.TempEnemy);
-
-        if (s.War.IsSet && (WarEnemy(ref s, c, at) || AssaultSensed(ref s, e, c, at)))
-            fx.Emit(s.Self, slot, AssaultTargetEffect, 0);
+        if (s.War.IsSet)
+        {
+            bool enemy = WarEnemy(ref s, c, at);
+            if (enemy) fx.Emit(s.Self, slot, TagEffect, Dialogue.MemoryTag.TempEnemy);
+            if (enemy || AssaultSensed(ref s, e, c, at)) fx.Emit(s.Self, slot, AssaultTargetEffect, 0);
+        }
 
         if (s.Employer >= 0 && c.Faction == s.Employer)
             fx.Emit(s.Self, slot, TagEffect, Dialogue.MemoryTag.TempAlly);
@@ -2022,7 +2023,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool AssaultSensed(ref Scan s, in SenseEntry e, CharacterCold c, Vector3 at) =>
         (e.Tags & (SenseTag.Enemy | SenseTag.Ko)) == SenseTag.Enemy && c.Medical is { Dead: false, Incapacitated: false }
             && CharacterFacts.PostureZero(c)
-        && s.Towns is { } towns && !AiSystem.TownAt(towns, s.World, at).IsNone;
+        && s.Towns is { } towns && !AiSystem.HeldStatusTown(towns, s.World, c, at).IsNone;
 
     /// <summary>
     /// Whether the package sensing hooks run for a sensed character (<c>FUN_140859680</c>, <b>Verified</b>): when the listener or the target is in
@@ -2453,7 +2454,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// 34 ATTACK_TROUBLE_MAKERS, "Law enforcer" (finder <c>FUN_14099baa0</c>, <b>Verified</b>; docs/game/ai-tasks.md "Combat goals"): nothing while
-    /// the looker is in no town (its current town). Pass 1, the entries of its senses tagged ENEMY and not KO (seen or heard or not): one in the same
+    /// the looker is in no town (its current town, <see cref="AiSystem.HeldStatusTown(Population.PopulationData, World, CharacterCold, Vector3)"/>). Pass 1, the entries of its senses tagged ENEMY and not KO (seen or heard or not): one in the same
     /// town whose current goal intends aggression (status +0xac, <see cref="Ai.TaskAggression.OfGoal"/>) or that its squad tagged AGGRESSOR. Pass 2,
     /// the entries tagged NEUTRAL and not KO: not law enforcement, trader or diplomat; military only when its squad's town is not this one and its
     /// faction does not own it (the town's resident factions are <b>Unknown</b>: the owner stands in); in the same town; not a slaver; intending
@@ -2467,7 +2468,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         var table = world.Characters;
         var prev = table.Previous;
-        var town = AiSystem.TownAt(towns, world, prev[slot].Position);
+        var town = AiSystem.HeldStatusTown(towns, world, cold, prev[slot].Position);
         if (town.IsNone) return CharacterId.None;
 
         int owner = towns.FactionOfSite(town.Site);
@@ -2503,7 +2504,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             }
             else if (!intends && !aggressor) continue;
 
-            if (AiSystem.TownAt(towns, world, prev[t].Position) != town || PursuitSystem.PathImpossible(cold, id, world.Tick))
+            if (AiSystem.HeldStatusTown(towns, world, c, prev[t].Position) != town || PursuitSystem.PathImpossible(cold, id, world.Tick))
                 continue;
 
             float d2 = Vector3.DistanceSquared(prev[t].Position, scan.Eye);
@@ -2769,7 +2770,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (s.Towns is not { } towns) return true;
 
-        var town = AiSystem.TownAt(towns, s.World, at);
+        var town = AiSystem.HeldStatusTown(towns, s.World, c, at);
         return town.IsNone || town == war.Town;
     }
 
