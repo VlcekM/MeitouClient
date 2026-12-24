@@ -58,7 +58,7 @@ internal static class SlaveShipping
     /// </summary>
     static int Pick(PopulationData data, Vector2 at, float? height, int faction, int signal)
     {
-        int camp = Nearest(data, at, faction, TownType.SlaveCamp, float.MaxValue, false);
+        int camp = NearestTown(data, at, faction, TownType.SlaveCamp);
         if (signal != AnywhereSignal) return camp;
 
         float within = camp >= 0 ? CampDistance(data.Sites[camp].Position, at, height) * TownShare : float.MaxValue;
@@ -76,8 +76,15 @@ internal static class SlaveShipping
     }
 
     /// <summary>
-    /// The nearest town of <paramref name="type"/> (X/Z distance) whose faction is not hostile to <paramref name="faction"/>, within the squared
-    /// distance <paramref name="within"/>, and with <paramref name="pens"/> one that houses slave pens; -1: none.
+    /// The nearest town of <paramref name="type"/> (X/Z distance) whose faction is not hostile to <paramref name="faction"/> (<c>FUN_140927f10</c>
+    /// with a type and a faction to be on terms with, <b>Verified</b>); -1: none.
+    /// </summary>
+    internal static int NearestTown(PopulationData data, Vector2 at, int faction, TownType type) =>
+        Nearest(data, at, faction, type, float.MaxValue, false);
+
+    /// <summary>
+    /// <see cref="NearestTown"/> within the squared distance <paramref name="within"/>, and with <paramref name="pens"/> one that houses slave
+    /// pens; -1: none.
     /// </summary>
     static int Nearest(PopulationData data, Vector2 at, int faction, TownType type, float within, bool pens)
     {

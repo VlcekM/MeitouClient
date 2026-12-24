@@ -5954,7 +5954,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                     break;
                 case PackageClass.Bar:
                 case PackageClass.BarOutdoors:
-                    if (!AsksForTable(package)) break;
+                case PackageClass.CannibalsAtHome:
+                    if (TownPosition(_world, _squad) is { } at) board.MissionTown = SquadTown.StartBarTown(_world, _system.Data, _squad, board, at);
+                    if (kind == PackageClass.CannibalsAtHome || !AsksForTable(package)) break;
 
                     // A squad away from its town whose bar town is not loaded takes no table yet: the original's start needs the town's zone
                     // loaded and is run again by the target query until it is (docs/game/ai-tasks.md "Hang-around-bar package", Verified).
