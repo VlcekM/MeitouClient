@@ -343,7 +343,7 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             _tallest = MathF.Max(_tallest, patch.Size.W);
 
             int cards = patch.Cross ? 2 : 1, swayCost = entry.Blades * cards * 2;
-            int swayLimit = Math.Max(200_000, TracedGrass.MaxSwayTriangles - buildCost * 2);
+            int swayLimit = Math.Max(150_000, TracedGrass.MaxSwayTriangles - buildCost * 3);
             bool swayable = TracedGrass.Sways(patch, _eye) && entry.Updatable && entry.Built != _frame
                 && entry.Blades == Math.Min(patch.Blades, TracedGrass.MaxBlades);
             if (!swayable || swayTriangles + swayCost > swayLimit) continue;

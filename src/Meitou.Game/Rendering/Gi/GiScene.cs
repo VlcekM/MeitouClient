@@ -263,7 +263,13 @@ internal sealed unsafe class GiScene : IDisposable
     /// Shared per-frame GPU BLAS build cost budget (weighted triangle-equivalents across terrain, objects, foliage, grass, and characters)
     /// keeping <c>gpu_gi_scene</c> within 4.5 ms.
     /// </summary>
-    const int FrameBlasCostBudget = 130_000;
+    const int FrameBlasCostBudget = 65_000;
+
+    /// <summary>
+    /// Alignment granularity for padding dynamic moving TLAS instance counts with inactive zero-reference slots so +/-1 character churn stays
+    /// refittable.
+    /// </summary>
+    const int TopCountGranularity = 32;
 
     /// <summary>
     /// The most instances that may differ from the top level's last build for it to be refitted over them rather than built again: a walking
@@ -889,7 +895,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddTerrain(Vector3 eye, HeightSnapshot heights, bool commit)
     {
-        int tileCap = _frame <= 2 ? TerrainBuildBudget : Math.Min(2, Math.Max(1, _blasCostRemaining / TerrainTiles.TileBuildCost));
+        int tileCap = _frame <= 2 ? TerrainBuildBudget : Math.Min(1, _blasCostRemaining / TerrainTiles.TileBuildCost);
         int budget = tileCap;
         foreach (var grid in _terrain)
         {
@@ -1352,15 +1358,27 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void BuildTop(FrameSlot slot, FrameSlot topSlot, AccelerationStructure top)
     {
+        int activeCount = _instances.Count;
+        bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 });
+        if (moving && activeCount > 0 && activeCount < MaxInstances)
+        {
+            int paddedCount = Math.Min(MaxInstances, (activeCount + TopCountGranularity - 1) & ~(TopCountGranularity - 1));
+            for (int i = activeCount; i < paddedCount; i++) _instances.Add(default);
+        }
+
         var bytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances));
         bool equal = false, close = false;
         if (ReuseTop && topSlot.BuiltTrace == TopFastTrace && topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
             (equal, close) = CompareInstances(bytes, built.AsSpan(0, bytes.Length), TopRefitChanges);
-        bool moving = (_people?.Shown ?? 0) > 0 || (Casters && _grass is { SwayedTriangles: > 0 }), same = equal && !moving;
+        bool same = equal && !moving;
         bool refitTop = close && moving && topSlot.BuiltUpdatable && topSlot.Refits < TopRefits;
-        NoteTop(topSlot, bytes, same, refitTop, close, moving);
+        NoteTop(topSlot, bytes, activeCount, same, refitTop, close, moving);
         TopReused = same;
-        if (same) return;
+        if (same)
+        {
+            if (_instances.Count > activeCount) CollectionsMarshal.SetCount(_instances, activeCount);
+            return;
+        }
 
         var cmd = _seg ?? OpenForTop();
         EndStepSpan();
@@ -1390,17 +1408,18 @@ internal sealed unsafe class GiScene : IDisposable
         topSlot.Refits = refitTop ? topSlot.Refits + 1 : 0;
         topSlot.BuiltUpdatable = moving;
         if (!equal) RememberTop(topSlot, bytes);
+        if (_instances.Count > activeCount) CollectionsMarshal.SetCount(_instances, activeCount);
     }
 
     /// <summary>
     /// The GI diagnostics of the top level, before it is built: its instances and refits, those that differ from its last build, what it does
     /// (<paramref name="same"/>: reused, <paramref name="refit"/>: refitted, else built) and why it is built.
     /// </summary>
-    void NoteTop(FrameSlot topSlot, ReadOnlySpan<byte> bytes, bool same, bool refit, bool close, bool moving)
+    void NoteTop(FrameSlot topSlot, ReadOnlySpan<byte> bytes, int activeCount, bool same, bool refit, bool close, bool moving)
     {
         if (!GiDiagnostics.Recording) return;
 
-        GiDiagnostics.Set(GiDiag.TopInstances, _instances.Count);
+        GiDiagnostics.Set(GiDiag.TopInstances, activeCount);
         GiDiagnostics.Set(GiDiag.TopRefits, topSlot.Refits);
         if (topSlot.BuiltBytes is { } built && topSlot.BuiltLength == bytes.Length)
             GiDiagnostics.Set(GiDiag.TopChanged, CountChanged(bytes, built.AsSpan(0, bytes.Length)));
@@ -1594,7 +1613,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// Effective per-frame object/foliage BLAS build cap after the opening frames, preventing large town-entry mesh spikes.
     /// </summary>
-    int MeshBuildBudget => _frame <= 2 ? MaxBuildsPerFrame : Math.Min(MaxBuildsPerFrame, 8);
+    int MeshBuildBudget => _frame <= 2 ? MaxBuildsPerFrame : Math.Min(MaxBuildsPerFrame, 4);
 
     /// <summary>
     /// The mesh's structure, built now when there is budget left this frame (null: not yet, or nothing to trace).
@@ -1634,7 +1653,7 @@ internal sealed unsafe class GiScene : IDisposable
             recs.Add(new GeometryRecord { Vertices = vertices, Indices = indices, Stride = (uint)part.Stride, Kind = GeometryRecord.Object });
             partOf.Add(p);
         }
-        int cost = triangles + geometries.Count * 1_500;
+        int cost = triangles * 2 + geometries.Count * 2_500;
         if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining) return null;
         var built = Build(gpu, sources, geometries, recs, partOf, "gi object", isFoliage: false);
         if (built is not null)
@@ -1678,7 +1697,7 @@ internal sealed unsafe class GiScene : IDisposable
             });
             partOf.Add(p);
         }
-        int cost = triangles + geometries.Count * 1_500;
+        int cost = triangles * 2 + geometries.Count * 2_500;
         if (_frame > 2 && _blasBuiltAny && cost > _blasCostRemaining) return null;
         var built = Build(mesh.Key, [mesh.Key], geometries, recs, partOf, "gi foliage", isFoliage: true);
         if (built is not null)

@@ -904,14 +904,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         NearestMissingMesh = float.PositiveInfinity;
 
         UpdateGrassPages(eye, settling, keptPoints, watch, live);
-        PumpMeshes();
+        PumpMeshes(watch, live);
         PumpLods();
         Prune();
-        if (!live || watch.Elapsed.TotalMilliseconds < 1.0) TrimResident(eye, force: settling);
-        if (!live || watch.Elapsed.TotalMilliseconds < 1.3) _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
+        if (!live || watch.Elapsed.TotalMilliseconds < 0.50) TrimResident(eye, force: settling);
+        if (!live || watch.Elapsed.TotalMilliseconds < 0.90) _textures.Pump(wait: settling, max: settling ? 64 : Covered ? 8 : 1);
         RunUploadSteps(watch, budget, live);
         FlushMessages();
-        if (!live || watch.Elapsed.TotalMilliseconds < 1.55) UpdateImpostors(eye, settling);
+        if (!live || watch.Elapsed.TotalMilliseconds < 0.95) UpdateImpostors(eye, settling);
         PollTimers(wait: false);
         if (!settling && watch.Elapsed.TotalMilliseconds > 8)
             SpikeLog.Note("slow foliage update", ms: watch.Elapsed.TotalMilliseconds);
@@ -921,17 +921,17 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// Maximum total <see cref="Update(Vector3, bool)"/> duration (ms) during live gameplay before upload/impostor steps defer to the next frame.
     /// </summary>
-    const double LiveUpdateBudgetMs = 1.6;
+    const double LiveUpdateBudgetMs = 1.35;
 
     /// <summary>
     /// Elapsed budget (ms) and completion cap for queueing finished grass pages during live gameplay.
     /// </summary>
-    const double LiveGrassPageBudgetMs = 0.85;
+    const double LiveGrassPageBudgetMs = 0.70;
 
     /// <summary>
     /// See <see cref="LiveGrassPageBudgetMs"/>.
     /// </summary>
-    const int MaxGrassCompletionsPerFrame = 3;
+    const int MaxGrassCompletionsPerFrame = 2;
 
     /// <summary>
     /// Maximum finished foliage zone layouts accepted per frame during live gameplay (<see cref="AcceptLayouts"/>).
@@ -1452,11 +1452,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         int ranSteps = 0;
         double uploadStart = watch.Elapsed.TotalMilliseconds;
         bool hasImpostorWork = ImpostorPending > 0 || _impostorRefining.Count > 0;
-        double uploadBudget = live && hasImpostorWork ? Math.Min(budget, 1.25) : budget;
+        double uploadBudget = live && hasImpostorWork ? Math.Min(budget, 0.90) : budget;
         while (_uploads.Count > 0)
         {
             double elapsed = live ? watch.Elapsed.TotalMilliseconds : watch.Elapsed.TotalMilliseconds - uploadStart;
-            bool allowFirst = ranSteps == 0 && (!live || elapsed < 1.35);
+            bool allowFirst = ranSteps == 0 && (!live || elapsed < 0.90);
             if (!allowFirst && elapsed >= uploadBudget) break;
             if (ranSteps > 0 && !_stepCosts.Fits(_uploads.Peek().Method, elapsed, uploadBudget)) break;
 
@@ -2025,7 +2025,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         else if (page.Job is { IsCompleted: false } && d < near) _grassNear++;
         else if (page.Job is { IsCompleted: true } job)
         {
-            if (live && walk.CompletedQueued >= MaxGrassCompletionsPerFrame && watch.Elapsed.TotalMilliseconds >= LiveGrassPageBudgetMs)
+            if (live && (walk.CompletedQueued >= MaxGrassCompletionsPerFrame
+                || (walk.CompletedQueued >= 1 && watch.Elapsed.TotalMilliseconds >= LiveGrassPageBudgetMs)))
             {
                 walk.Unsettled = true;
                 return;
@@ -2263,12 +2264,16 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// Takes the finished decodes: sets each mesh's bounds, size class, triangle count and texel scales and queues its upload; a failed one is
     /// marked.
     /// </summary>
-    void PumpMeshes()
+    void PumpMeshes(Stopwatch watch, bool live)
     {
+        int pumped = 0;
         for (int i = 0; i < _decoding.Count; i++)
         {
+            if (live && pumped >= 1 && watch.Elapsed.TotalMilliseconds >= 0.85) break;
+
             var a = _decoding[i];
             if (!a.Job!.IsCompleted) continue;
+            pumped++;
             _decoding.RemoveAt(i--);
             (Model? main, Model? leaves) = (null, null);
             try { (main, leaves) = a.Job.Result; }
