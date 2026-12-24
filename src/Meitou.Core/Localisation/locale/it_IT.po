@@ -12829,3 +12829,13 @@ msgstr "Stile visivo"
 
 msgid "Town Placement"
 msgstr "Posizionamento città"
+
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "Aspetto originale di Kenshi: mostra solo le impostazioni del gioco base e i preset Fedeli"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "Aspetto migliorato Meitou: mostra tutte le impostazioni, gli effetti e i preset Meitou"
+
+msgid "Preset"
+msgstr "Preset"

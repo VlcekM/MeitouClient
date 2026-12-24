@@ -12825,3 +12825,13 @@ msgstr "비주얼 스타일"
 
 msgid "Town Placement"
 msgstr "마을 배치"
+
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "원본 Kenshi 그래픽: 기본 게임 설정과 원본 프리셋만 표시합니다"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "향상된 Meitou 그래픽: 모든 설정, 효과 및 Meitou 프리셋을 표시합니다"
+
+msgid "Preset"
+msgstr "프리셋"

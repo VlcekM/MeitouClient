@@ -274,11 +274,13 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
 - A section's `groups` (null in older schemas: flat rows) are the menu's features (`FeatureGrouping.FeatureGroups`): one row headed by
   a setting (`header`) or a `title` and `description`, with an arrow folding its `members` under it (closed until opened; open ones stay
   open while the launcher runs), named without the feature's name they repeat, as in the game. The Display section has two: the upscaler (render scale and its custom value, sharpness, DLSS preset, FSR version) and HDR output (white and peak brightness).
-- The page pins a single-row **Visual style** / **Quality** / **Search** bar (with a live `{1} modified` pill, direct **Revert** button when
-  tweaked, and a **Manage** menu for saving, sharing, importing and deleting custom styles) and underlined section tabs (with brass dots on
-  tabs holding modified look settings) above a recessed scrollable well of compact rounded setting cards (warmer for foldable features, with
-  colour-coded performance impact pills). Searching filters across every tab and auto-expands matching feature groups. Collapse all, Expand all
-  and two-click Reset graphics sit in the header.
+- The page pins a single-row **Faithful | Meitou** mode toggle, per-mode **Preset** picker (with a live `{1} modified` pill, direct **Revert**
+  button when tweaked, and a **Manage** menu for saving, sharing, importing and deleting custom presets), **Quality** / **Detect**, and
+  **Search settings** above underlined section tabs (with brass dots on tabs holding modified settings) and a recessed scrollable well of
+  compact rounded setting cards (warmer for foldable features, with colour-coded performance impact pills). On **Faithful**, only base-game
+  settings, allowed technique choices (capped by `looks.faithfulCaps`), and Faithful presets are shown, hiding Meitou-only effects and empty
+  tabs; on **Meitou**, all settings, tabs and Meitou presets are shown. Searching filters across every visible tab and auto-expands matching
+  feature groups. Collapse all, Expand all and two-click Reset graphics sit in the header.
 - The look's list and buttons: the look (Faithful, `looks.presets`, then the player's files, then the enabled
   mods' `presets/*.json`, marked with the mod's name and not saved over or deleted; a Faithful preset marked so, choosing it turns
   Faithful on), the changes from it

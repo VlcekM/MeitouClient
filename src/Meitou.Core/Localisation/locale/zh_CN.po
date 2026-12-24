@@ -13632,3 +13632,13 @@ msgstr "视觉风格"
 
 msgid "Town Placement"
 msgstr "城镇放置"
+
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "原版 Kenshi 画面：仅显示原版游戏设置和原版预设"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "增强版 Meitou 画面：显示所有设置、特效和 Meitou 预设"
+
+msgid "Preset"
+msgstr "预设"

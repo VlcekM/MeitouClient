@@ -92,6 +92,21 @@ public sealed partial class MainWindow
     Dictionary<string, SettingDescription> _settingByKey = [];
 
     /// <summary>
+    /// Whether the active visual style is Faithful (hiding Meitou-only effects and showing only base-game settings).
+    /// </summary>
+    bool _faithfulMode;
+
+    /// <summary>
+    /// Setting keys hidden while <see cref="_faithfulMode"/> is true (Meitou-only switches, capped-off features and their dependent sliders).
+    /// </summary>
+    readonly HashSet<string> _faithfulHidden = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Upper option cap per choice key while <see cref="_faithfulMode"/> is true (e.g. Sun shadows capped at 1 = Faithful cascades).
+    /// </summary>
+    readonly Dictionary<string, int> _faithfulCaps = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The features the player opened (by title), kept while the page is shown again.
     /// </summary>
     readonly HashSet<string> _openGroups = [];
@@ -409,7 +424,8 @@ public sealed partial class MainWindow
             foreach (var s in visible)
             {
                 var group = groups.FirstOrDefault(g => g.Header == s.Key || g.Members.Contains(s.Key));
-                if (group is null)
+                bool promoted = group is { Header: { } h } && !visible.Any(x => x.Key == h);
+                if (group is null || promoted)
                 {
                     if (!sectionMatches && !MatchesSetting(s, query)) continue;
                     matchedCards.Add(Card(new DockPanel { Children = { Gutter(null), SettingRow(s) } }, feature: false));
@@ -478,12 +494,146 @@ public sealed partial class MainWindow
     static string ShortName(string name) => name.Split(" & ")[0];
 
     /// <summary>
-    /// The settings and the looks <paramref name="schema"/> describes, which the presets and the looks write through.
+    /// The settings and the looks <paramref name="schema"/> describes, and the Faithful-mode visibility/cap tables derived from <c>looks</c>.
     /// </summary>
     void ReadSettings(SettingsSchema schema)
     {
         _settingByKey = schema.Sections.SelectMany(x => x.Settings).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First());
         _looks = schema.Looks is { Presets.Count: > 0, FaithfulKey.Length: > 0, PresetKey.Length: > 0 } l ? l : null;
+        _faithfulMode = _looks is { } look && IsFaithful(look);
+        BuildFaithfulFilters(schema);
+    }
+
+    /// <summary>
+    /// Computes which settings are Meitou-only (<see cref="_faithfulHidden"/>) and which choices are capped (<see cref="_faithfulCaps"/>) when
+    /// Faithful mode is active, derived directly from the schema's <c>looks.faithful</c>, <c>looks.faithfulCaps</c> and feature groups.
+    /// </summary>
+    void BuildFaithfulFilters(SettingsSchema schema)
+    {
+        _faithfulHidden.Clear();
+        _faithfulCaps.Clear();
+        if (_looks is not { } l) return;
+
+        // 1. Meitou visual switches (turned off by Faithful) and choices capped at their minimum (Off).
+        foreach (var s in _settingByKey.Values)
+        {
+            if (s.Kind == SettingKind.Toggle && l.Faithful.TryGetValue(s.Key, out float fv) && fv < 0.5f)
+                _faithfulHidden.Add(s.Key);
+
+            if (l.FaithfulCaps.TryGetValue(s.Key, out float cap))
+            {
+                if (cap <= s.Min) _faithfulHidden.Add(s.Key);
+                else _faithfulCaps[s.Key] = (int)MathF.Round(cap);
+            }
+        }
+
+        // 2. Group-level cascade: hide members of capped-off choices, Meitou-only feature groups and headerless Meitou-only groups.
+        foreach (var section in schema.Sections)
+        {
+            foreach (var g in section.Groups ?? [])
+            {
+                if (g.Header is { } header && l.FaithfulCaps.TryGetValue(header, out float cap) && _settingByKey.TryGetValue(header, out var hs) && cap <= hs.Min)
+                {
+                    foreach (string member in g.Members) _faithfulHidden.Add(member);
+                    continue;
+                }
+
+                if (g.Header is { } h && _faithfulHidden.Contains(h))
+                {
+                    // Mixed groups (Water, Foliage ranges, Draw distances) keep their non-look base-game members; pure Meitou feature groups hide all members.
+                    bool hasBaseMembers = g.Members.Any(m => IsBaseMemberOfHiddenHeader(m, l));
+                    foreach (string member in g.Members)
+                    {
+                        if (!hasBaseMembers || !IsBaseMemberOfHiddenHeader(member, l)) _faithfulHidden.Add(member);
+                    }
+                    continue;
+                }
+
+                if (g.Header is null)
+                {
+                    var memberToggles = g.Members
+                        .Select(m => _settingByKey.GetValueOrDefault(m))
+                        .OfType<SettingDescription>()
+                        .Where(m => m.Kind == SettingKind.Toggle)
+                        .ToList();
+                    if (memberToggles.Count > 0 && memberToggles.All(t => _faithfulHidden.Contains(t.Key)))
+                    {
+                        foreach (string member in g.Members) _faithfulHidden.Add(member);
+                    }
+                }
+            }
+        }
+
+        // 3. Individual sliders marked "(Meitou" or depending on a hidden toggle / above-cap choice.
+        foreach (var s in _settingByKey.Values)
+        {
+            if (!s.Graphics || _faithfulHidden.Contains(s.Key)) continue;
+
+            if (s.Kind == SettingKind.Slider && IsMeitouOnlySliderKey(s.Key))
+                _faithfulHidden.Add(s.Key);
+            else if (s.ShownWhen is { } when && IsImpossibleInFaithful(when))
+                _faithfulHidden.Add(s.Key);
+        }
+    }
+
+    /// <summary>
+    /// Whether member <paramref name="key"/> of a hidden Meitou header group is a base-game/performance setting (kept in Faithful as a standalone row).
+    /// </summary>
+    bool IsBaseMemberOfHiddenHeader(string key, SettingsLooks l)
+    {
+        if (_faithfulHidden.Contains(key) || l.Faithful.ContainsKey(key)) return false;
+        if (!_settingByKey.TryGetValue(key, out var s)) return false;
+        if (s.ShownWhen is { } when && IsImpossibleInFaithful(when)) return false;
+        if (s.Kind == SettingKind.Slider && IsMeitouOnlySliderKey(key)) return false;
+        // Size-split foliage ranges ("Medium foliage range", "Small foliage range") only apply when Meitou Foliage ranges is enabled.
+        if (key is "Medium foliage range" or "Small foliage range") return false;
+        // Quality slider of a pure Meitou feature (Light shafts quality, Near tree fade distance).
+        if (key.StartsWith("Light shafts", StringComparison.Ordinal) || key.StartsWith("Near tree fade", StringComparison.Ordinal)) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a slider key is explicitly a Meitou-only slider (excluding Far impostors, which is a performance switch kept in both modes).
+    /// </summary>
+    static bool IsMeitouOnlySliderKey(string key) =>
+        key.Contains("Meitou", StringComparison.Ordinal)
+        && !key.StartsWith("Impostor ", StringComparison.Ordinal)
+        && !key.StartsWith("Large impostor ", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="when"/> can never hold in Faithful mode (requires a hidden Meitou toggle to be on, or a capped choice above its cap).
+    /// </summary>
+    bool IsImpossibleInFaithful(SettingCondition when)
+    {
+        if (!when.Not && _faithfulHidden.Contains(when.Key) && when.Value >= 0.5f) return true;
+        if (_faithfulCaps.TryGetValue(when.Key, out int cap))
+        {
+            if (!when.Not && when.Value > cap) return true;
+            // SunTraced() encodes "not 0, not 1, not 2" (value == 3): if every allowed value 0..cap is excluded, it can never hold.
+            if (when.Not && AllFaithfulValuesExcluded(when, when.Key, cap)) return true;
+        }
+
+        return when.And is { } and && IsImpossibleInFaithful(and);
+    }
+
+    /// <summary>
+    /// True when a chain of <c>Not</c> conditions on <paramref name="key"/> excludes every integer value <c>0..cap</c>.
+    /// </summary>
+    static bool AllFaithfulValuesExcluded(SettingCondition root, string key, int cap)
+    {
+        var excluded = new HashSet<int>();
+        for (var c = root; c is not null; c = c.And)
+        {
+            if (c.Key == key && c.Not) excluded.Add((int)MathF.Round(c.Value));
+        }
+
+        for (int v = 0; v <= cap; v++)
+        {
+            if (!excluded.Contains(v)) return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -504,14 +654,16 @@ public sealed partial class MainWindow
         : null;
 
     /// <summary>
-    /// Whether a setting gets a row: every toggle, and a slider with a range, of the renderer the game would start with (or of both).
+    /// Whether a setting gets a row: every toggle, and a slider with a range, of the active renderer and allowed in the active visual mode
+    /// (Faithful hides Meitou-only visual effects; Meitou shows all).
     /// </summary>
     bool Shown(SettingDescription s) => (s.Kind == SettingKind.Toggle || s.Kind == SettingKind.Slider && s.Max > s.Min)
-        && (s.Renderer is not { } renderer || renderer == _graphicsRenderer);
+        && (s.Renderer is not { } renderer || renderer == _graphicsRenderer)
+        && (!_faithfulMode || !_faithfulHidden.Contains(s.Key));
 
     /// <summary>
     /// Fills the content with one tab's rows: its plain settings, then its feature groups (headers that fold their settings), with their marks and
-    /// resets.
+    /// resets. When Faithful mode hides a group's Meitou header, any remaining base-game members promote cleanly to standalone rows.
     /// </summary>
     void FillSection(StackPanel content, SettingsSection section)
     {
@@ -530,9 +682,9 @@ public sealed partial class MainWindow
         var done = new HashSet<SettingsGroup>();
         foreach (var s in section.Settings.Where(Shown))
         {
-            // A feature shows where its first setting is: its header, then its members folded under it. Every row of every tab keeps the arrow's
-            // gutter, so the names line up from tab to tab.
-            if (groups.FirstOrDefault(g => g.Header == s.Key || g.Members.Contains(s.Key)) is not { } group)
+            var group = groups.FirstOrDefault(g => g.Header == s.Key || g.Members.Contains(s.Key));
+            bool promoted = group is { Header: { } h } && !section.Settings.Any(x => x.Key == h && Shown(x));
+            if (group is null || promoted)
                 content.Children.Add(Card(new DockPanel { Children = { Gutter(null), SettingRow(s) } }, feature: false));
             else if (done.Add(group)) content.Children.Add(GroupRows(group, section));
         }
@@ -789,21 +941,22 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Single-row visual style selector: Visual style dropdown, live modified pill + Revert button when tweaked, and a Manage menu for saving,
-    /// sharing, importing and deleting custom styles.
+    /// Single-row visual mode switcher: segmented [ Faithful | Meitou ] toggle, per-mode Preset dropdown, live modified pill + Revert button,
+    /// and a Manage menu for saving, sharing, importing and deleting presets for the active mode.
     /// </summary>
     void AddLook(DockPanel main, SettingsLooks l, bool unlocked)
     {
+        bool faithful = _faithfulMode;
         var all = AllLooks(l);
-        var active = SavedLook(l, all, IsFaithful(l));
+        var sidePresets = all.Where(x => x.Faithful == faithful).ToList();
+        var active = SavedLook(l, all, faithful);
         string folder = Path.Combine(LauncherConfig.DataDirectory, l.Folder);
 
-        int CountChanges() => l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Changed(s));
+        int CountChanges() => l.Keys.Count(key => _settingByKey.TryGetValue(key, out var s) && Shown(s) && Changed(s));
 
-        var label = BarLabel("Visual style");
-        ToolTip.SetTip(label, Tr("Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."));
-
-        var picker = LookPicker(l, all, active);
+        var modeSwitch = BuildVisualModeToggle(l, all, faithful);
+        var presetLabel = BarLabel("Preset");
+        var picker = LookPicker(l, sidePresets, active);
 
         var modifiedText = new TextBlock
         {
@@ -879,9 +1032,76 @@ public sealed partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
             IsEnabled = unlocked,
             Margin = new(0, 0, 8, 0),
-            Children = { label, picker, modifiedPill, revertBtn, manageBtn },
+            Children = { modeSwitch, presetLabel, picker, modifiedPill, revertBtn, manageBtn },
         };
         main.Children.Add(row);
+    }
+
+    /// <summary>
+    /// Segmented [ Faithful | Meitou ] mode toggle: Faithful shows only base-game settings and Faithful presets; Meitou shows all settings and
+    /// Meitou presets.
+    /// </summary>
+    Border BuildVisualModeToggle(SettingsLooks l, List<LookChoice> all, bool faithful)
+    {
+        var faithfulBtn = new ToggleButton
+        {
+            Classes = { "tab" },
+            Content = Tr("Faithful"),
+            IsChecked = faithful,
+            MinWidth = 68,
+            MinHeight = 24,
+            Height = 24,
+            Padding = new(10, 0),
+            FontSize = 12,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(faithfulBtn, Tr("Base-game Kenshi look: shows only original game settings and Faithful presets"));
+
+        var meitouBtn = new ToggleButton
+        {
+            Classes = { "tab" },
+            Content = Tr("Meitou"),
+            IsChecked = !faithful,
+            MinWidth = 66,
+            MinHeight = 24,
+            Height = 24,
+            Padding = new(10, 0),
+            FontSize = 12,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(meitouBtn, Tr("Enhanced Meitou look: shows all settings, effects and Meitou presets"));
+
+        faithfulBtn.Click += (_, _) =>
+        {
+            if (faithful)
+            {
+                faithfulBtn.IsChecked = true;
+                return;
+            }
+            ApplyLook(l, SavedLook(l, all, faithful: true));
+        };
+        meitouBtn.Click += (_, _) =>
+        {
+            if (!faithful)
+            {
+                meitouBtn.IsChecked = true;
+                return;
+            }
+            ApplyLook(l, SavedLook(l, all, faithful: false));
+        };
+
+        return new Border
+        {
+            Classes = { "tab-track" },
+            Padding = new(2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 2,
+                Children = { faithfulBtn, meitouBtn },
+            },
+        };
     }
 
     /// <summary>
@@ -988,40 +1208,34 @@ public sealed partial class MainWindow
         new() { Classes = { "desc" }, Text = Tr(text), FontSize = 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = MarkdownView.Brush("PaperLight"), VerticalAlignment = VerticalAlignment.Center, Background = Avalonia.Media.Brushes.Transparent };
 
     /// <summary>
-    /// Every look: Faithful and Meitou built in, an older game's examples, the player's own and the enabled mods' (a Faithful preset marked so);
-    /// choosing one applies it, with its side.
+    /// Preset picker for the active visual mode (Faithful or Meitou): built-in Default, plus custom and mod presets belonging to that mode.
     /// </summary>
-    ComboBox LookPicker(SettingsLooks l, List<LookChoice> all, LookChoice active)
+    ComboBox LookPicker(SettingsLooks l, List<LookChoice> sidePresets, LookChoice active)
     {
-        var names = all.Select(PickerName).ToList();
+        var names = sidePresets.Select(PickerName).ToList();
         var box = new ComboBox
         {
-            MinWidth = 140,
-            MaxWidth = 180,
+            MinWidth = 128,
+            MaxWidth = 172,
             MinHeight = 26,
             Padding = new(10, 2, 4, 2),
             FontSize = 12.5,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = names,
-            SelectedIndex = all.IndexOf(active),
+            SelectedIndex = sidePresets.IndexOf(active),
         };
         box.SelectionChanged += (_, _) =>
         {
-            if (box.SelectedIndex >= 0 && all[box.SelectedIndex] != active)
-                ApplyLook(l, all[box.SelectedIndex]);
+            if (box.SelectedIndex >= 0 && sidePresets[box.SelectedIndex] != active)
+                ApplyLook(l, sidePresets[box.SelectedIndex]);
         };
         return box;
     }
 
     /// <summary>
-    /// A look as the picker lists it: a built-in one translated, a Faithful preset with its side.
+    /// A preset's label inside the active mode's picker: "Default" for the built-in entry, else its name.
     /// </summary>
-    string PickerName(LookChoice look)
-    {
-        if (look.Source == "built in") return Tr(look.Look.Name);
-
-        return look.Faithful ? string.Join("  ·  ", look.Look.Name, Tr("Faithful")) : look.Look.Name;
-    }
+    string PickerName(LookChoice look) => look.Source == "built in" ? Tr("Default") : look.Look.Name;
 
     /// <summary>
     /// Paste: the preset code on the clipboard saved as the player's own (under a free name) and applied, with its side.
@@ -1631,16 +1845,28 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A drop-down over a setting's values (<paramref name="options"/>, the first one at <paramref name="first"/>), framed as every row is.
+    /// A drop-down over a setting's values (<paramref name="options"/>, the first one at <paramref name="first"/>), capped in Faithful mode
+    /// when <see cref="_faithfulCaps"/> restricts the choice (e.g. Sun shadows offers only Off and Faithful cascades).
     /// </summary>
     Border DropDownRow(SettingDescription s, IReadOnlyList<string> options, float first, Action<float> write)
     {
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 25, Padding = new(10, 2, 4, 2), FontSize = 12.5, ItemsSource = options.Select(text => Tr(text)).ToList() };
+        var allowed = _faithfulMode && _faithfulCaps.TryGetValue(s.Key, out int cap)
+            ? options.Take(Math.Clamp(cap - (int)MathF.Round(first) + 1, 1, options.Count)).ToList()
+            : options;
+        var box = new ComboBox
+        {
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Width = DropDownWidth,
+            MinHeight = 25,
+            Padding = new(10, 2, 4, 2),
+            FontSize = 12.5,
+            ItemsSource = allowed.Select(text => Tr(text)).ToList(),
+        };
         bool loading = false;
         void Show()
         {
             loading = true;
-            box.SelectedIndex = Math.Clamp((int)MathF.Round(CurrentValue(s) - first), 0, options.Count - 1);
+            box.SelectedIndex = Math.Clamp((int)MathF.Round(CurrentValue(s) - first), 0, allowed.Count - 1);
             loading = false;
         }
         Show();
