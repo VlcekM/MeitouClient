@@ -2587,16 +2587,22 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
+    /// Where a walk from <paramref name="from"/> to the store <paramref name="id"/> ends, on its floor: a player machine's operator spot
+    /// (<see cref="Production.ProductionSystem.MachineGoal"/>), a container's walk spot (<see cref="FixtureRegistry.WalkSpot"/>), so where
+    /// <see cref="AtStore"/> passes; null when there is no such store.
+    /// </summary>
+    internal static Vector3? StoreSpot(World world, Data.GameDatabase db, string id, Vector3 from) =>
+        world.SystemOf<Production.ProductionSystem>()?.MachineGoal(world, id, from) ?? FixtureRegistry.WalkSpot(world, db, id, from);
+
+    /// <summary>
     /// The walk to the store <paramref name="id"/> at <paramref name="spot"/>, onto its floor (<see cref="MovementSystem.GoToFloor"/>): a flat goal
-    /// would end under a store on an upper storey, out of <see cref="AtStore"/>'s height. It ends where <see cref="AtStore"/> passes: a player
-    /// machine's operator spot (<see cref="Production.ProductionSystem.MachineGoal"/>), a container's walk spot
-    /// (<see cref="FixtureRegistry.WalkSpot"/>), never the middle of either.
+    /// would end under a store on an upper storey, out of <see cref="AtStore"/>'s height. It ends at its <see cref="StoreSpot"/>, never the middle
+    /// of the store.
     /// </summary>
     void WalkToStore(World world, int slot, string id, Vector2 spot, byte mode, TaskType row)
     {
         var from = world.Characters.Next[slot].Position;
-        var at = world.SystemOf<Production.ProductionSystem>()?.MachineGoal(world, id, from) ?? FixtureRegistry.WalkSpot(world, data.Db, id, from);
-        if (at is { } floor) TaskStart.Walk(world, slot, floor, mode, row, TaskSource.Goal);
+        if (StoreSpot(world, data.Db, id, from) is { } floor) TaskStart.Walk(world, slot, floor, mode, row, TaskSource.Goal);
         else TaskStart.Walk(world, slot, spot, mode, row, TaskSource.Goal);
     }
 

@@ -1936,6 +1936,12 @@ public sealed class AiMind
     public TownBuilding? ShopAt { get; set; }
 
     /// <summary>
+    /// The shop counter in <see cref="ShopAt"/> it goes to and faces (a container's fixture id or a player's counter's site id); null in a building
+    /// without one. Drawn with the target, so not hashed.
+    /// </summary>
+    public string? ShopCounter { get; set; }
+
+    /// <summary>
     /// The world tick of its next unit at the shop (<c>Task_Shopping</c>, goal 119: a second after it arrived, then a second after each sale); 0: the
     /// task is not running. Not saved (the task is not).
     /// </summary>
