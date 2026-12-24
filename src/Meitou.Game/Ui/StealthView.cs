@@ -590,9 +590,11 @@ sealed class StealthView(PlayerInterface player)
         {
             var c = all[i];
             if (c.Bar is not { } bar || c.CarriedBy != CharacterId.None) continue;
-            if (!player.IsViewers(c) && !IsDrawn(c.Id)) continue;
+            bool own = player.IsViewers(c);
+            if (!own && !IsDrawn(c.Id)) continue;
 
             var feet = player.Where(c);
+            if (own && ShutAway(c, feet)) continue;
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;
             if (player.Project(feet) is not { } ground) continue;
 
@@ -601,6 +603,14 @@ sealed class StealthView(PlayerInterface player)
             AddTaskBar(controls, TaskBarLayout, root, root.Position with { X = x, Y = y }, bar, $"taskbar-{n++}-");
         }
     }
+
+    /// <summary>
+    /// Whether one of the viewer's own characters at <paramref name="feet"/> is hidden in a building a mod keeps it from opening
+    /// (<see cref="UiRegistration.AddInteriorOpenerFilter"/>): its bar would stand over the closed roof, and a selection box over the roof does not
+    /// take it.
+    /// </summary>
+    internal bool ShutAway(CharacterSnapshot c, Vector3 feet) =>
+        player.HasModInteriorOpeners && HiddenInWorld?.Invoke(c.Id) == true && InClosedBuilding?.Invoke(feet) == true;
 
     /// <summary>
     /// Whether another character's bar may show: it is not hidden indoors or above the viewed floor, and is drawn (within the NPC view range).

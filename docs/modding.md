@@ -1617,6 +1617,24 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
   previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong
   text or non-finite colour is logged once and dropped. Without a source nothing is asked.
+- **Interior opener filter:** `registration.AddInteriorOpenerFilter(context => opens)` decides which characters open the building they stand
+  in (roof off, upper floors hidden). Without a filter the viewer's own characters do, all of them, also a squad nobody can select
+  (`Squad.Independent`), and nobody else. The filter runs on the host thread each frame for each character inside a loaded building, so it
+  must be cheap and must not touch the world. `UiInteriorOpenerContext` gives `Character` (`CharacterSnapshot`), `Building` (its placement
+  id, as in `ModFrame.ShownFloors`), `Own` (one of the viewer's own characters), `Followed` (the camera follows it) and `Opens` (whether it
+  opens the building by default or after earlier filters). True lets the character open the building, whoever it is; false keeps it from
+  opening it; null keeps `Opens`. So a town's own guards and shopkeepers can walk in and out under closed roofs, and a followed stranger or
+  an ally can open the house it enters. One of the viewer's own characters that does not open its building is treated in there as anyone
+  else: with the `closedinteriors` switch on it is not drawn, posed, clicked or box selected while the building is closed over it, and its
+  task bar does not show; its name tag stays (`AddNameTagOverrides` hides it) and its portrait still selects it. It shows again as soon as
+  another character or build mode opens the building. A building whose last opener left, or is refused from now on, stays open for the usual
+  10 s of game time. What build mode opens for furniture is not asked about. A carried character counts where its carrier stands, and
+  `ModFrame.ShownFloors` holds the last frame's view while the filter runs. What needs the building in the view waits while it is closed:
+  `ModFrame.HideSurfaceOutside` and the camera's way down into a basement. The simulation takes a building with one of the viewer's own
+  characters in it as shown whatever the filter answers, so the lines said there and the reactions they carry (a guard's to an intruder) stay
+  the same; a building opened for someone else counts as shown too. Filters run in registration order, the last answer wins; one that throws
+  is logged once and dropped, and it goes with its mod's registration. Without a filter nothing is asked;
+  with one, a frame costs about 0.1 ms more at 60 to 100 characters on a low-end laptop. Engine API, not in the original.
 - **Map marker filter:** `UiRegistration.AddMapMarkerFilter(filter)` filters the game's own world map markers: `filter` gets a
   `UiMapMarkerAsk` for each place (towns, villages, camps, nests, ruins, the player's outposts; their New Discovered mark and label go with
   them), tracked squad, player character, another clan's character on a server host's or admin's map and the camera each frame the map is

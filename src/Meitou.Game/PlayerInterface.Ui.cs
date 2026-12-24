@@ -841,6 +841,16 @@ sealed partial class PlayerInterface
     internal bool HasModNameTags => _uiHost.HasNameTagOverrides;
 
     /// <summary>
+    /// Whether any interface extension filters which characters open interiors.
+    /// </summary>
+    internal bool HasModInteriorOpeners => _uiHost.HasInteriorOpenerFilters;
+
+    /// <summary>
+    /// Whether a character opens the building it stands in after the interface extensions' filters (<see cref="UiHost.OpensInterior"/>).
+    /// </summary>
+    internal bool ModOpensInterior(in UiInteriorOpenerContext context) => _uiHost.OpensInterior(in context);
+
+    /// <summary>
     /// Hands a world map input to the interface extensions (<see cref="UiHost.MapInput"/>); false without such an extension.
     /// </summary>
     internal bool ModMapInput(UiMapInput input) => _uiHost.HasMapInput && _uiHost.MapInput(input);
