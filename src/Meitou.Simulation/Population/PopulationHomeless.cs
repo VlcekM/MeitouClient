@@ -131,7 +131,7 @@ public sealed partial class PopulationSystem
         }
 
         PatrolLoadedSquads(world);
-        _uncountedPlatoons = null;
+        _groupSectors.Clear();
         foreach (var (id, from, to) in _refiles) Refile(world, id, from, to);
         if (_homelessPatrols.Count > _patrolSeen.Count) DropPatrols(world);
         if (_outsideSince.Count > 0)
@@ -159,9 +159,10 @@ public sealed partial class PopulationSystem
     readonly HashSet<int> _sectorSeen = [];
 
     /// <summary>
-    /// <see cref="UncountedPlatoons"/> as this patrol pass found them (null: not asked for yet); a pass moves no platoon before its last draw.
+    /// What <see cref="GroupSpot"/> draws from, by biome group, as this patrol pass found it: a pass moves no platoon and changes no zone before its
+    /// last draw.
     /// </summary>
-    Dictionary<ZoneCoordinate, int>? _uncountedPlatoons;
+    readonly Dictionary<int, GroupSectors> _groupSectors = [];
 
     /// <summary>
     /// The squads to file under another sector after this pass: the squad, the sector it leaves and the one it joins.
@@ -763,29 +764,46 @@ public sealed partial class PopulationSystem
     /// </summary>
     Vector2? GroupSpot(World world, int group, ulong key, ulong roll)
     {
-        var biomes = _data.Biomes!;
-        var towns = SideOf(world).TownZones;
-        var uncounted = _uncountedPlatoons ??= UncountedPlatoons(world);
-        var active = _active
-            .Where(zone => biomes.GroupOf(zone.X, zone.Y) == group)
-            .OrderBy(zone => zone.X)
-            .ThenBy(zone => zone.Y);
-        foreach (var zone in active)
+        if (!_groupSectors.TryGetValue(group, out var sectors)) _groupSectors[group] = sectors = SectorsOf(world, group);
+
+        foreach (var zone in sectors.Active)
         {
-            if (InView(zone) || towns.Contains(zone) || uncounted.GetValueOrDefault(zone) >= 2) continue;
             if (PatrolSpot(world, zone.X, zone.Y, key) is { } spot) return spot;
         }
 
-        var cells = new List<(int X, int Z)>();
+        if (sectors.All.Count == 0) return null;
+        var (cx, cz) = sectors.All[Rng.Int(roll, sectors.All.Count)];
+        return PatrolSpot(world, cx, cz, key);
+    }
+
+    /// <summary>
+    /// The sectors <see cref="GroupSpot"/> tries for a biome group: the active ones it may take, in sector order, and every one of the group.
+    /// </summary>
+    readonly record struct GroupSectors(List<ZoneCoordinate> Active, List<(int X, int Z)> All);
+
+    /// <summary>
+    /// The sectors of <paramref name="group"/> as they are now (<see cref="GroupSectors"/>).
+    /// </summary>
+    GroupSectors SectorsOf(World world, int group)
+    {
+        var biomes = _data.Biomes!;
+        var towns = SideOf(world).TownZones;
+        var uncounted = UncountedPlatoons(world);
+        var active = _active
+            .Where(zone => biomes.GroupOf(zone.X, zone.Y) == group)
+            .Where(zone => !InView(zone) && !towns.Contains(zone) && uncounted.GetValueOrDefault(zone) < 2)
+            .OrderBy(zone => zone.X)
+            .ThenBy(zone => zone.Y)
+            .ToList();
+
+        var all = new List<(int X, int Z)>();
         for (int x = 0; x < WeatherAreas.Cells; x++)
         {
             for (int z = 0; z < WeatherAreas.Cells; z++)
-                if (biomes.GroupOf(x, z) == group) cells.Add((x, z));
+                if (biomes.GroupOf(x, z) == group) all.Add((x, z));
         }
 
-        if (cells.Count == 0) return null;
-        var (cx, cz) = cells[Rng.Int(roll, cells.Count)];
-        return PatrolSpot(world, cx, cz, key);
+        return new GroupSectors(active, all);
     }
 
     /// <summary>
