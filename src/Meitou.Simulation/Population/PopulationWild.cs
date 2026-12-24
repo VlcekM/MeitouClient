@@ -479,7 +479,7 @@ public sealed partial class PopulationSystem
     WorldShare WorldShareOf(World world)
     {
         bool server = world.Settings.Server is not null;
-        if (server && _worldShare is { } known && known.Tick == world.Tick) return known.Share;
+        if (server && _worldShare is { } known && CountHolds(world, known.Tick)) return known.Share;
 
         var share = CountWorldShare(world);
         if (server) _worldShare = (world.Tick, share);
@@ -487,9 +487,25 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The share a server's world last counted and its tick: the sites made on one tick share it (<b>Engine</b>), as with many bases several are.
+    /// The share a server's world last counted and its tick: the sites made within <see cref="SharedCountSeconds"/> share it (<b>Engine</b>), as with
+    /// many bases one is made almost every tick.
     /// </summary>
     (long Tick, WorldShare Share)? _worldShare;
+
+    /// <summary>
+    /// What <see cref="SavedSquadsBySector"/> last counted on a server and its tick.
+    /// </summary>
+    (long Tick, Dictionary<int, int> BySector)? _savedSquads;
+
+    /// <summary>
+    /// The seconds a server uses a count of the whole population for (<see cref="WorldShareOf"/>, <see cref="SavedSquadsBySector"/>).
+    /// </summary>
+    const float SharedCountSeconds = 1;
+
+    /// <summary>
+    /// Whether a count made on <paramref name="tick"/> is still used (<see cref="SharedCountSeconds"/>).
+    /// </summary>
+    static bool CountHolds(World world, long tick) => (world.Tick - tick) * world.TickSeconds < SharedCountSeconds;
 
     /// <summary>
     /// <see cref="WorldShareOf"/>, counted.
@@ -550,8 +566,20 @@ public sealed partial class PopulationSystem
         // (FUN_140792f90): its saved members only learn of a death when it leaves.
         return sp.Members.Count == 0 || p.Stored is not null || NestSquadInWorld(world, p, sp)
             ? LivingOf(world, p)
-            : sp.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
+            : sp.Members.Count(LivesInSave);
     }
+
+    /// <summary>
+    /// Whether <see cref="HeldMembers"/> counts anyone, without counting them all.
+    /// </summary>
+    bool HoldsSomeone(World world, Platoon p, Saving.SavedPlatoon sp) =>
+        sp.Members.Count == 0 || p.Stored is not null || NestSquadInWorld(world, p, sp) ? LivingOf(world, p) > 0 : sp.Members.Any(LivesInSave);
+
+    /// <summary>
+    /// Whether a save's member counts among its platoon's living (<see cref="HeldMembers"/>).
+    /// </summary>
+    static bool LivesInSave(Saving.SavedMember m) =>
+        !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true);
 
     /// <summary>
     /// Whether a save's platoon is a nest's with its squad in the world.
@@ -1010,11 +1038,17 @@ public sealed partial class PopulationSystem
     readonly Queue<int> _wildStarts = [];
 
     /// <summary>
-    /// Limit the serial preparation of background builds during overload. A closed gate consumes no budget.
+    /// Whether the active sites' background builds are started one a tick: on a server, whose many cameras activate sites all the time.
+    /// </summary>
+    bool SpreadsWildStarts(World world) => _work is not null && (world.Settings.Server is not null || world.ReduceBackgroundWork);
+
+    /// <summary>
+    /// Starts the waiting sites' background builds, one a tick where they are spread (<see cref="SpreadsWildStarts"/>): preparing one is serial. A
+    /// closed gate consumes no budget.
     /// </summary>
     void StartWildBuilds(World world)
     {
-        int remaining = world.ReduceBackgroundWork ? 2 : int.MaxValue;
+        int remaining = SpreadsWildStarts(world) ? 1 : int.MaxValue;
         while (remaining > 0 && _wildStarts.TryDequeue(out int i))
         {
             var site = _wildSites![i];
@@ -1044,7 +1078,7 @@ public sealed partial class PopulationSystem
         {
             var state = _wildStates[i];
             if (state.Status != SiteStatus.Unloaded) state.UnloadAtTick = -1;
-            else if (world.ReduceBackgroundWork && _work is not null) _wildStarts.Enqueue(i);
+            else if (SpreadsWildStarts(world)) _wildStarts.Enqueue(i);
             else LoadWild(world, _wildSites[i], state);
         }
 
@@ -1311,17 +1345,7 @@ public sealed partial class PopulationSystem
     {
         var islandOf = IslandsOfSectors(out _);
         int island = islandOf[zone];
-        var occupied = new Dictionary<int, int>();
-        if (world.Saved is not null)
-        {
-            foreach (var p in world.Platoons.All)
-            {
-                if (p.Saved is not { Wild: not null } sp || !_wildLoaded.Contains(sp.WildSite)) continue;
-                if (_wildSites![sp.WildSite].Kind != WildKind.Sector) continue;
-                if (HeldMembers(world, p, sp) > 0) occupied[sp.WildSite] = occupied.GetValueOrDefault(sp.WildSite) + 1;
-            }
-        }
-
+        var occupied = SavedSquadsBySector(world);
         float target = 0, load = 0;
         foreach (int i in _wildLoaded)
         {
@@ -1341,16 +1365,37 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// The number of the save's homeless squads with someone alive bound to each sector, by site. A server counts them once in
+    /// <see cref="SharedCountSeconds"/> (<b>Engine</b>, as <see cref="WorldShareOf"/>).
+    /// </summary>
+    Dictionary<int, int> SavedSquadsBySector(World world)
+    {
+        bool server = world.Settings.Server is not null;
+        if (server && _savedSquads is { } known && CountHolds(world, known.Tick)) return known.BySector;
+
+        var count = new Dictionary<int, int>();
+        foreach (var p in world.Saved is null ? [] : world.Platoons.All)
+        {
+            if (p.Saved is not { Wild: not null, WildSite: >= 0 } sp || _wildSites![sp.WildSite].Kind != WildKind.Sector) continue;
+            if (!HoldsSomeone(world, p, sp)) continue;
+
+            count[sp.WildSite] = count.GetValueOrDefault(sp.WildSite) + 1;
+        }
+
+        if (server) _savedSquads = (world.Tick, count);
+        return count;
+    }
+
+    /// <summary>
     /// The living player characters' places on the ground plane.
     /// </summary>
     static Vector2[] PlayerSpots(World world)
     {
         var list = new List<Vector2>();
         var table = world.Characters;
-        for (int i = 0; i < table.Previous.Length; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
-            if (table.Previous[i].Alive && table.Cold(i) is { IsPlayer: true })
-                list.Add(new Vector2(table.Previous[i].Position.X, table.Previous[i].Position.Z));
+            if (table.Previous[i] is { Alive: true } p) list.Add(new Vector2(p.Position.X, p.Position.Z));
         }
 
         return [.. list];

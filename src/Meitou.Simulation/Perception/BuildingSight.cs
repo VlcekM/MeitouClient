@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Content;
 using Meitou.Data;
@@ -20,6 +21,15 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     /// The placed buildings' group-9 surfaces a ground ray meets (<see cref="Ground"/>; null until first asked for).
     /// </summary>
     GroundShapes? _ground;
+    /// <summary>
+    /// The rooms and lights worked out ahead (<see cref="Prepare"/>), by building key, until <see cref="Lights"/> takes them.
+    /// </summary>
+    readonly ConcurrentDictionary<string, Prepared> _prepared = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The room and lights of a building as it was laid out when they were worked out.
+    /// </summary>
+    sealed record Prepared(ResolvedBuilding Of, InteriorVolume? Room, IReadOnlyList<WorldLight> Lights);
 
     /// <summary>
     /// The placed buildings' group-9 surfaces a ground ray meets, read once each from <see cref="_collisions"/>.
@@ -27,12 +37,42 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     GroundShapes Ground => _ground ??= new GroundShapes(db, _collisions);
 
     /// <inheritdoc/>
-    public InteriorVolume? Room(TownBuilding building) =>
-        building.Resolved is { } r ? InteriorVolume.For(db, r.Record, building.Key, r.Position, r.Placement.Rotation, _collisions) : null;
+    public void Prepare(TownBuilding building)
+    {
+        if (building.Resolved is { } r) _prepared[building.Key] = new Prepared(r, RoomOf(building.Key, r), LightsOf(r));
+    }
 
     /// <inheritdoc/>
-    public IReadOnlyList<WorldLight> Lights(TownBuilding building) =>
-        building.Resolved is { } r ? WorldLights.ForBuilding(db, levels, r, layouts) : [];
+    public InteriorVolume? Room(TownBuilding building)
+    {
+        if (building.Resolved is not { } r) return null;
+
+        return _prepared.TryGetValue(building.Key, out var made) && Same(made.Of, r) ? made.Room : RoomOf(building.Key, r);
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<WorldLight> Lights(TownBuilding building)
+    {
+        if (building.Resolved is not { } r) return [];
+
+        return _prepared.TryRemove(building.Key, out var made) && Same(made.Of, r) ? made.Lights : LightsOf(r);
+    }
+
+    /// <summary>
+    /// The indoor volume of the building <paramref name="key"/> laid out as <paramref name="r"/>.
+    /// </summary>
+    InteriorVolume? RoomOf(string key, ResolvedBuilding r) => InteriorVolume.For(db, r.Record, key, r.Position, r.Placement.Rotation, _collisions);
+
+    /// <summary>
+    /// The lights of the building laid out as <paramref name="r"/>.
+    /// </summary>
+    List<WorldLight> LightsOf(ResolvedBuilding r) => WorldLights.ForBuilding(db, levels, r, layouts);
+
+    /// <summary>
+    /// Whether both are the same layout of a building: one laid out afresh meanwhile (a town override's residents) has another placement.
+    /// </summary>
+    static bool Same(ResolvedBuilding a, ResolvedBuilding b) => ReferenceEquals(a.Placement, b.Placement) && ReferenceEquals(a.Record, b.Record)
+        && a.Position == b.Position && a.Destroyed == b.Destroyed;
 
     /// <inheritdoc/>
     public bool EnforcesCeiling(TownBuilding building) => EnforcesCeiling(building.BuildingId);
@@ -56,6 +96,15 @@ sealed class BuildingSight(GameInstall install, GameDatabase db, WorldLevelData 
     public GroundHit? TopAt(string record, string id, Vector3 position, Quaternion rotation, bool destroyed, Vector2 at,
         float from = float.PositiveInfinity) =>
         db.Find(record) is { } building ? Ground.Hit(building, id, position, rotation, destroyed, at, from) : null;
+
+    /// <inheritdoc/>
+    public (Vector2 Min, Vector2 Max)? TopBox(TownBuilding building, bool destroyed) => building.Resolved is { } r
+        ? Ground.Box(r.Record, building.Key, r.Position, r.Placement.Rotation, destroyed)
+        : null;
+
+    /// <inheritdoc/>
+    public (Vector2 Min, Vector2 Max)? TopBox(string record, string id, Vector3 position, Quaternion rotation, bool destroyed) =>
+        db.Find(record) is { } building ? Ground.Box(building, id, position, rotation, destroyed) : null;
 
     /// <inheritdoc/>
     public float BoundsRadius(TownBuilding building, bool destroyed) => building.Resolved is { } r

@@ -131,6 +131,7 @@ public sealed partial class PopulationSystem
         }
 
         PatrolLoadedSquads(world);
+        _uncountedPlatoons = null;
         foreach (var (id, from, to) in _refiles) Refile(world, id, from, to);
         if (_homelessPatrols.Count > _patrolSeen.Count) DropPatrols(world);
         if (_outsideSince.Count > 0)
@@ -156,6 +157,11 @@ public sealed partial class PopulationSystem
     /// The homeless squads seen in this patrol pass (their homes of squads not seen are dropped).
     /// </summary>
     readonly HashSet<int> _sectorSeen = [];
+
+    /// <summary>
+    /// <see cref="UncountedPlatoons"/> as this patrol pass found them (null: not asked for yet); a pass moves no platoon before its last draw.
+    /// </summary>
+    Dictionary<ZoneCoordinate, int>? _uncountedPlatoons;
 
     /// <summary>
     /// The squads to file under another sector after this pass: the squad, the sector it leaves and the one it joins.
@@ -313,7 +319,7 @@ public sealed partial class PopulationSystem
             if (p.State != PlatoonState.Unloaded || !SectorCounts(p) || SectorOf(p) != sector || p.ModSpawned || OriginalKeeps(p)) continue;
 
             bool none = p.Saved is { } sp
-                ? HeldMembers(world, p, sp) == 0 || MasterRemains(world, p, sp)
+                ? !HoldsSomeone(world, p, sp) || MasterRemains(world, p, sp)
                 : LivingOf(world, p) == 0 || p.Stored is { } stored && MasterRemains(world, stored, p.Id);
             if (none) continue;
             if (++kept >= most) return false;
@@ -759,7 +765,7 @@ public sealed partial class PopulationSystem
     {
         var biomes = _data.Biomes!;
         var towns = SideOf(world).TownZones;
-        var uncounted = UncountedPlatoons(world);
+        var uncounted = _uncountedPlatoons ??= UncountedPlatoons(world);
         var active = _active
             .Where(zone => biomes.GroupOf(zone.X, zone.Y) == group)
             .OrderBy(zone => zone.X)

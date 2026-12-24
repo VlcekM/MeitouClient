@@ -6,8 +6,8 @@ using Meitou.Simulation.Perception;
 namespace Meitou.Simulation.Population;
 
 /// <summary>
-/// The buildings a town's camp may be placed over: those whose collision can reach a spot round the town's homes, listed once for all the placement
-/// rays of the camp instead of looked for in the whole world at each ray.
+/// What a town's camp may be placed over: the buildings and the other camps' pieces whose collision can reach a spot round the town's homes, listed
+/// once for all the placement rays of the camp instead of looked for in the whole world at each ray.
 /// </summary>
 sealed class CampGround
 {
@@ -23,6 +23,24 @@ sealed class CampGround
     const float ScatterReach = 1000;
 
     /// <summary>
+    /// A listed building and the X/Z box its collision lies in.
+    /// </summary>
+    readonly record struct Boxed<T>(T Building, Vector2 Min, Vector2 Max)
+    {
+        /// <summary>
+        /// <paramref name="building"/> with its <paramref name="box"/>, everywhere when it is not known.
+        /// </summary>
+        public static Boxed<T> Of(T building, (Vector2 Min, Vector2 Max)? box) => box is { } b
+            ? new(building, b.Min, b.Max)
+            : new(building, new Vector2(float.MinValue), new Vector2(float.MaxValue));
+
+        /// <summary>
+        /// Whether the building may lie over <paramref name="spot"/>.
+        /// </summary>
+        public bool Over(Vector2 spot) => spot.X >= Min.X && spot.Y >= Min.Y && spot.X <= Max.X && spot.Y <= Max.Y;
+    }
+
+    /// <summary>
     /// The town's position (X/Z).
     /// </summary>
     readonly Vector2 _centre;
@@ -33,7 +51,17 @@ sealed class CampGround
     readonly float _reach;
 
     /// <summary>
-    /// Lists the buildings round <paramref name="site"/>.
+    /// <see cref="TownBuildings"/> with their boxes (null: not asked for yet).
+    /// </summary>
+    List<Boxed<TownBuilding>>? _townBoxes;
+
+    /// <summary>
+    /// <see cref="Sites"/> with their boxes (null: not asked for yet).
+    /// </summary>
+    List<Boxed<BuildSite>>? _siteBoxes;
+
+    /// <summary>
+    /// Lists the buildings and pieces round <paramref name="site"/>.
     /// </summary>
     public CampGround(World world, PopulationData data, TownSite site)
     {
@@ -44,6 +72,8 @@ sealed class CampGround
         float listed = _reach + RayReach;
         TownBuildings = [.. AllOf(data).Where(b => Vector2.Distance(Flat(b.Position), _centre) <= listed)];
         Sites = [.. world.Buildings.All.Where(s => Vector2.Distance(Flat(s.Position), _centre) <= listed)];
+        AllPieces = [.. world.NestBuildings.PiecesBesides(NestBuildings.TownCamp(site.Index))];
+        Pieces = [.. AllPieces.Where(p => Vector2.Distance(Flat(p.Position), _centre) <= listed)];
     }
 
     /// <summary>
@@ -55,6 +85,36 @@ sealed class CampGround
     /// The players' buildings near the town, in the registry's order.
     /// </summary>
     public List<BuildSite> Sites { get; }
+
+    /// <summary>
+    /// The pieces standing in the other camps, everywhere.
+    /// </summary>
+    public List<NestPiece> AllPieces { get; }
+
+    /// <summary>
+    /// Those of <see cref="AllPieces"/> near the town.
+    /// </summary>
+    public List<NestPiece> Pieces { get; }
+
+    /// <summary>
+    /// Those of <see cref="TownBuildings"/> that may lie over <paramref name="spot"/>.
+    /// </summary>
+    public IEnumerable<TownBuilding> TownUnder(World world, ISightSource sight, Vector2 spot)
+    {
+        _townBoxes ??= [.. TownBuildings.Select(b => Boxed<TownBuilding>.Of(b, sight.TopBox(b, world.Fixtures.IsDestroyed(b))))];
+        foreach (var b in _townBoxes)
+            if (b.Over(spot)) yield return b.Building;
+    }
+
+    /// <summary>
+    /// Those of <see cref="Sites"/> that may lie over <paramref name="spot"/>.
+    /// </summary>
+    public IEnumerable<BuildSite> SitesUnder(ISightSource sight, Vector2 spot)
+    {
+        _siteBoxes ??= [.. Sites.Select(s => Boxed<BuildSite>.Of(s, sight.TopBox(s.Record, s.Id, s.Position, s.Rotation, s.Destroyed)))];
+        foreach (var s in _siteBoxes)
+            if (s.Over(spot)) yield return s.Building;
+    }
 
     /// <summary>
     /// Every placed town's buildings, in the towns' order.

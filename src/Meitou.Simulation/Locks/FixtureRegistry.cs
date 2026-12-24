@@ -928,6 +928,21 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// What works out the rooms and lights of the site's standing buildings ahead of <see cref="RegisterSite"/> (<see cref="ISightSource.Prepare"/>),
+    /// for the build thread; null when the site is registered already.
+    /// </summary>
+    internal Action? SightReader(Perception.ISightSource sight, PopulationData data, int site)
+    {
+        if (_sites.Contains(site)) return null;
+
+        var standing = data.Sites[site].Buildings
+            .Where(b => !IsDestroyed(b))
+            .Select(b => SightBuilding(b, destroyed: false))
+            .ToList();
+        return () => standing.ForEach(sight.Prepare);
+    }
+
+    /// <summary>
     /// Registers a town building and adds it to the sight's occluders. A gate the last labelling listed gets its first code back on its first door.
     /// </summary>
     void RegisterWithSight(World world, PopulationData data, int site, TownBuilding b, int townFaction)
@@ -1065,8 +1080,7 @@ public sealed partial class FixtureRegistry
         bool takenOver = data.Relations.IsHuman(owner) && SavedTakenOver(b.Key);
         RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
-        if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatSpots.Values.Any(s => s.Building == b.Key))
-            return;
+        if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatedBuildings.Contains(b.Key)) return;
 
         IndexBuilding(b.Key, list);
         _usableData ??= data;

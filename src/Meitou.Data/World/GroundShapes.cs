@@ -26,8 +26,7 @@ public sealed class GroundShapes(GameDatabase db, InteriorCollisions collisions)
     public GroundHit? Hit(GameRecord building, string id, Vector3 position, Quaternion rotation, bool destroyed, Vector2 at,
         float from = float.PositiveInfinity)
     {
-        var shape = _shapes.GetOrAdd((id, building.StringId, position, rotation, destroyed),
-            _ => Read(building, id, position, rotation, destroyed));
+        var shape = ShapeOf(building, id, position, rotation, destroyed);
         if (at.X < shape.Min.X || at.Y < shape.Min.Y || at.X > shape.Max.X || at.Y > shape.Max.Y) return null;
 
         return BuildingShape.TopOf(shape.Corners, at, from);
@@ -38,6 +37,22 @@ public sealed class GroundShapes(GameDatabase db, InteriorCollisions collisions)
     /// </summary>
     public GroundHit? Hit(GameRecord building, string id, Vector3 position, Quaternion rotation, bool destroyed, Vector2 at) =>
         Hit(building, id, position, rotation, destroyed, at, float.PositiveInfinity);
+
+    /// <summary>
+    /// The X/Z box round the placed building's group-9 surfaces: a ground ray outside it meets none of them. Its lowest corner is above its highest
+    /// for a building without any.
+    /// </summary>
+    public (Vector2 Min, Vector2 Max) Box(GameRecord building, string id, Vector3 position, Quaternion rotation, bool destroyed)
+    {
+        var shape = ShapeOf(building, id, position, rotation, destroyed);
+        return (shape.Min, shape.Max);
+    }
+
+    /// <summary>
+    /// The placed building's shape, read the first time it is asked for.
+    /// </summary>
+    Shape ShapeOf(GameRecord building, string id, Vector3 position, Quaternion rotation, bool destroyed) =>
+        _shapes.GetOrAdd((id, building.StringId, position, rotation, destroyed), _ => Read(building, id, position, rotation, destroyed));
 
     /// <summary>
     /// Reads a placed building's group-9 triangles and their X/Z box.

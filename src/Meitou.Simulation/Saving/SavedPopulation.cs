@@ -136,6 +136,15 @@ public sealed class SavedPlatoon
     /// </summary>
     internal bool SplitOff => !Separated.IsNull;
     /// <summary>
+    /// <see cref="OwnPersistent"/> as first read (null: not yet), boxed so that threads reading at once see it whole.
+    /// </summary>
+    StrongBox<bool>? _ownPersistent;
+    /// <summary>
+    /// Whether <see cref="Source"/>'s record says <c>persistent</c> without an occupation having set it (<see cref="PackageSave.OwnPersistent"/>;
+    /// read once: a save is written to a copy of the records).
+    /// </summary>
+    internal bool OwnPersistent => (_ownPersistent ??= new StrongBox<bool>(PackageSave.OwnPersistentIn(Source.Record))).Value;
+    /// <summary>
     /// The save's platoon name.
     /// </summary>
     public string Name => Source.Name;

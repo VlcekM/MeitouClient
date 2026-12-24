@@ -1419,7 +1419,7 @@ public sealed partial class PopulationSystem
             foreach (var platoon in world.Platoons.All)
             {
                 if (platoon.Saved is not { Wild: WildKind.Nest } saved || saved.WildSite != site.Index) continue;
-                if (HeldMembers(world, platoon, saved) > 0 && Intact(world, platoon)) return;
+                if (HoldsSomeone(world, platoon, saved) && Intact(world, platoon)) return;
             }
         }
 

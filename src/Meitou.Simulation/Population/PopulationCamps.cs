@@ -88,7 +88,7 @@ public sealed partial class PopulationSystem
             if (nests.Count == 0) continue;
 
             bool fresh = !world.SavedZones.Contains(home.Zone);
-            var ray = PlacementRayOf(world, site, home, layout, ground ??= new CampGround(world, _data, site));
+            var ray = PlacementRayOf(world, home, layout, ground ??= new CampGround(world, _data, site));
             foreach (var link in nests)
             {
                 var nest = NestAt(world, home.Position, link.TargetStringId, $"town{site.Index}:{home.Key}:{link.TargetStringId}:", ray);
@@ -135,15 +135,40 @@ public sealed partial class PopulationSystem
     const string NestLinks = "nest";
 
     /// <summary>
-    /// What reads the shapes the camp of <paramref name="site"/> will be placed over, for the build thread (<see cref="CampGround.ShapeReader"/>);
-    /// null when the town stands no camp of its residents' at its load, or without building shapes.
+    /// What reads the shapes the camp of <paramref name="site"/> will be placed over (<see cref="CampGround.ShapeReader"/>) and its pieces' own, for
+    /// the build thread; null when the town stands no camp of its residents' at its load, or without building shapes.
     /// </summary>
     Action? CampShapes(World world, TownSite site)
     {
         if (_data.Sight is not { } sight || world.NestBuildings.RecordOf(NestBuildings.TownCamp(site.Index)) == site.Town.Id) return null;
-        if (!site.Buildings.Any(b => _data.Db.Find(world.Fixtures.ResidentsTemplate(b))?.GetReferences(NestLinks).Count > 0)) return null;
 
-        return new CampGround(world, _data, site).ShapeReader(world, sight);
+        var nests = site.Buildings
+            .Select(world.Fixtures.ResidentsTemplate)
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(t => _data.Db.Find(t)?.GetReferences(NestLinks) ?? [])
+            .Select(n => n.TargetStringId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (nests.Count == 0) return null;
+
+        var readGround = new CampGround(world, _data, site).ShapeReader(world, sight);
+        return () =>
+        {
+            readGround();
+            foreach (string id in nests) ReadPieceShapes(sight, id);
+        };
+    }
+
+    /// <summary>
+    /// Reads the shapes of the buildings the nest <paramref name="nestId"/> may lay, so that placing them finds their files read: a piece laid is
+    /// ground for the next ones.
+    /// </summary>
+    void ReadPieceShapes(ISightSource sight, string nestId)
+    {
+        if (_data.Db.Find(nestId) is not { Type: Meitou.Data.Fcs.FcsRecordType.Town } nest) return;
+
+        foreach (var piece in TownData.From(nest).DebrisBuilding)
+            sight.TopAt(piece.Id, "", Vector3.Zero, Quaternion.Identity, destroyed: false, Vector2.Zero);
     }
 
     /// <summary>
@@ -151,12 +176,15 @@ public sealed partial class PopulationSystem
     /// buildings, the player's (<paramref name="ground"/>), the pieces laid before (this town's camp so far, <paramref name="town"/>, and the other
     /// camps standing). Null with no building shapes to cast it against.
     /// </summary>
-    PlacementRay? PlacementRayOf(World world, TownSite site, TownBuilding home, NestLayout town, CampGround ground)
+    PlacementRay? PlacementRayOf(World world, TownBuilding home, NestLayout town, CampGround ground)
     {
         if (_data.Sight is not { } sight) return null;
 
-        var others = world.NestBuildings.PiecesBesides(NestBuildings.TownCamp(site.Index)).ToList();
-        return (spot, earlier, from) => FirstHit(world, sight, home, ground, spot, town.Pieces.Concat(others).Concat(earlier), from);
+        return (spot, earlier, from) =>
+        {
+            var others = ground.Covers(spot) ? ground.Pieces : ground.AllPieces;
+            return FirstHit(world, sight, home, ground, spot, town.Pieces.Concat(others).Concat(earlier), from);
+        };
     }
 
     /// <summary>
@@ -190,7 +218,7 @@ public sealed partial class PopulationSystem
     GroundHit? TownTop(World world, ISightSource sight, TownBuilding home, CampGround ground, Vector2 spot, float from)
     {
         GroundHit? top = null;
-        foreach (var b in ground.Covers(spot) ? ground.TownBuildings : CampGround.AllOf(_data))
+        foreach (var b in ground.Covers(spot) ? ground.TownUnder(world, sight, spot) : CampGround.AllOf(_data))
         {
             if (!CampGround.Near(b.Position, spot) || b.Key == home.Key) continue;
 
@@ -208,7 +236,7 @@ public sealed partial class PopulationSystem
     GroundHit? SitesTop(World world, ISightSource sight, CampGround ground, Vector2 spot, float from)
     {
         GroundHit? top = null;
-        foreach (var s in ground.Covers(spot) ? ground.Sites : world.Buildings.All)
+        foreach (var s in ground.Covers(spot) ? ground.SitesUnder(sight, spot) : world.Buildings.All)
         {
             if (s.LevelPlacement is not null || !CampGround.Near(s.Position, spot) || !Solid(s)) continue;
 

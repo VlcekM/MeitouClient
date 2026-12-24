@@ -1116,13 +1116,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Registers the buildings of a town in which a human faction's house stands in an active zone, without waiting for the town itself
     /// (<b>Engine</b>, #3409): the town loads with its own zone, once the navmesh of all its zones is ready, and until then the house was drawn as
-    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town.
+    /// the level's ruin round the furniture its owner had placed. The town's residents still come with the town. A server registers one town a look:
+    /// all at once, those of many players held it up as they joined.
     /// </summary>
     void RegisterHumanHouses(World world)
     {
         _houseTowns ??= HouseTowns(world);
         if (_houseTowns.Count == 0) return;
 
+        bool registered = false;
         foreach (int site in _houseTowns.Keys.Order().ToList())
         {
             if (!world.Fixtures.IsRegistered(site))
@@ -1130,9 +1132,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 if (!_houseTowns[site].Overlaps(_active)) continue;
 
                 world.Fixtures.RegisterSite(world, _data, site);
+                registered = true;
             }
 
             _houseTowns.Remove(site);
+            if (registered && world.Settings.Server is not null) return;
         }
     }
 
@@ -1296,13 +1300,22 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         else
         {
             var readShapes = CampShapes(world, site);
+            var readSight = SightAhead(world, site.Index);
             _work.Add(() =>
             {
                 readShapes?.Invoke();
+                readSight?.Invoke();
                 _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick));
             });
         }
     }
+
+    /// <summary>
+    /// On a server, what works out the rooms and lights of a town's buildings on the build thread, before <see cref="RegisterAhead"/> adds them;
+    /// null elsewhere or when they are added already.
+    /// </summary>
+    Action? SightAhead(World world, int site) =>
+        world.Settings.Server is not null && _data.Sight is { } sight ? world.Fixtures.SightReader(sight, _data, site) : null;
 
     /// <summary>
     /// On a server, registers the fixtures of a built town that has none yet, which its spawn then finds made a tick later (<b>Engine</b>): with
