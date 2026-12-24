@@ -79,11 +79,26 @@ sealed class LevelTownEdits
     /// The whole edits as a <c>leveldata.level</c> over <paramref name="earlier"/>, the file a mod has already (null: none): what Save Mod and a
     /// game save write. The container numbers in use follow the records, as in the game's files.
     /// </summary>
-    internal byte[] Write(FcsFile? earlier, WorldLevelData levels)
+    internal byte[] Write(FcsFile? earlier, WorldLevelData levels) =>
+        WriteLevelData(earlier, levels, (file, containers) => PutInto(file, levels, containers));
+
+    /// <summary>
+    /// Writes every edited town into <paramref name="file"/>, adding any new town's container number to <paramref name="containers"/>.
+    /// </summary>
+    internal void PutInto(FcsFile file, WorldLevelData levels, List<int> containers)
+    {
+        foreach (var t in Towns) Put(file, t.Id, t.Now, t.Zones, levels, containers);
+    }
+
+    /// <summary>
+    /// Builds a <c>leveldata.level</c> over <paramref name="earlier"/> (null: none) by invoking <paramref name="populate"/> and appending the
+    /// container-slot trailer. Shared by towns and roads so both write into one level file without overwriting each other.
+    /// </summary>
+    internal static byte[] WriteLevelData(FcsFile? earlier, WorldLevelData levels, Action<FcsFile, List<int>> populate)
     {
         var file = earlier ?? new FcsFile { FileType = FcsFileType.V15 };
         var containers = levels.LevelInfo.Slots.ToList();
-        foreach (var t in Towns) Put(file, t.Id, t.Now, t.Zones, levels, containers);
+        populate(file, containers);
 
         foreach (var record in file.Records.Where(r => r.ByteSize == 0)) record.ByteSize = 1;   // the writer then puts the real size
         file.NextId = Math.Max(file.NextId, levels.LevelInfo.NextId);

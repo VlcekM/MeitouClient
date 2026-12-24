@@ -12855,3 +12855,51 @@ msgstr "Увага: увімкнено автоматичну заміну бу�
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "Під час збереження пропущено повторів: будівель {1}, вузлів {2}"
+
+msgid "No navmesh loaded."
+msgstr "Навігаційну сітку не завантажено."
+
+msgid "Sector rebuild already in progress."
+msgstr "Перебудова сектора вже триває."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Перебудова сектора навмешу {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Сектор {1}.{2} перебудовано ({3} мс)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Не вдалося перебудувати сектор: {1}"
+
+msgid "Projected {1} roads."
+msgstr "Спроєктовано доріг: {1}."
+
+msgid "No roads needed projecting."
+msgstr "Проєктування доріг не знадобилося."
+
+msgid "Road overlay update already running."
+msgstr "Оновлення шару доріг уже виконується."
+
+msgid "Nothing selected to render."
+msgstr "Нічого не вибрано для відмальовування."
+
+msgid "Erasing road overlay..."
+msgstr "Стирання шару доріг..."
+
+msgid "Rendering road overlay..."
+msgstr "Відмальовування шару доріг..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Шар стерто ({1} блоків)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Шар відмальовано ({1} блоків)."
+
+msgid "No overlay pixels changed."
+msgstr "Пікселі шару не змінилися."
+
+msgid "Overlay update failed: {1}"
+msgstr "Не вдалося оновити шар: {1}"
+
+msgid "Validate Roads"
+msgstr "Перевірка доріг"

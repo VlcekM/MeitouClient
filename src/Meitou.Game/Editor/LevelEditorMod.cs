@@ -81,7 +81,10 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
         if (host.Scene.Objects is not { } objects) return "Level editor: no level data loaded";
 
         editor.LevelEditsFollowWorld();
-        if (editor.LevelEdits.IsEmpty && !editor.Features.Edited && !editor.Fog.Edited && !editor.Towns.Edited) return "Level editor: nothing to save";
+        bool levelDataEdited = editor.Towns.Edited || editor.Roads.Edited;
+        bool overlayEdited = editor.Roads.OverlayEdited;
+        if (editor.LevelEdits.IsEmpty && !editor.Features.Edited && !editor.Fog.Edited && !levelDataEdited && !overlayEdited)
+            return "Level editor: nothing to save";
 
         string name = Name, folder = Folders[name];
         try
@@ -91,12 +94,15 @@ sealed class LevelEditorMod(GameHost host, LevelEditorHost editor)
             var zones = SaveLevel(folder, objects.Levels);
             if (editor.Features.Edited) SaveLandscape(folder, LevelEditorFeatures.FileName, editor.Features.Whole());
             if (editor.Fog.Edited) SaveLandscape(folder, LevelEditorFog.FileName, editor.Fog.Snapshot());
-            if (editor.Towns.Edited) SaveLevelFile(folder, LevelEditorTowns.FileName, editor.Towns.Write);
+            if (levelDataEdited) SaveLevelFile(folder, LevelEditorTowns.FileName, editor.WriteLevelData);
+            int overlayTiles = overlayEdited ? editor.Roads.SaveOverlayTiles(folder) : 0;
 
             var edits = editor.LevelEdits;
             Console.WriteLine($"level     saved {edits.Added.Count} placed, {edits.Cleared.Count} cleared and {edits.MovedEntries.Count} moved buildings in "
                 + $"{zones.Count} zones"
-                + $"{(editor.Features.Edited ? " and the map features" : "")}{(editor.Fog.Edited ? " and the fog" : "")}{(editor.Towns.Edited ? " and the towns" : "")} to {folder}");
+                + $"{(editor.Features.Edited ? " and the map features" : "")}{(editor.Fog.Edited ? " and the fog" : "")}"
+                + $"{(editor.Towns.Edited ? " and the towns" : "")}{(editor.Roads.Edited ? " and the roads" : "")}"
+                + $"{(overlayTiles > 0 ? $" and {overlayTiles} overlay tile(s)" : "")} to {folder}");
             return $"Saved mod {name}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

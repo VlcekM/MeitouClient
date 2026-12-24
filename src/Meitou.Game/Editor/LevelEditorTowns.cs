@@ -383,6 +383,14 @@ sealed class LevelEditorTowns(GameHost host, LevelEditorHost editor)
     internal byte[] Write(FcsFile? earlier = null) => _edits.Write(earlier, Levels!);
 
     /// <summary>
+    /// Writes edited towns into <paramref name="file"/>, adding any new town's container number to <paramref name="containers"/>.
+    /// </summary>
+    internal void PutInto(FcsFile file, List<int> containers)
+    {
+        if (Levels is { } levels) _edits.PutInto(file, levels, containers);
+    }
+
+    /// <summary>
     /// The population data of the next world: the game's towns with the edits of the save it is loaded from (null: none). The running world keeps
     /// its own towns, whatever becomes of the load.
     /// </summary>

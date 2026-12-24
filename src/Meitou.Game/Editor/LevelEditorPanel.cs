@@ -83,6 +83,10 @@ public sealed class LevelEditorServices
     /// </summary>
     internal LevelEditorLayouts? Layouts { get; init; }
     /// <summary>
+    /// The navmesh and road tools; null on a server's client.
+    /// </summary>
+    internal LevelEditorRoads? Roads { get; init; }
+    /// <summary>
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
     public required string ModName { get; init; }
@@ -118,10 +122,9 @@ public sealed class LevelEditorServices
 }
 
 /// <summary>
-/// The level editor (docs/game/level-editor.md): the original's top bar (<c>Kenshi_LevelEditor</c>) and its BUILDINGS tool, which is build mode's
-/// window in an editor mode: every BUILDING of the game data under its category (categories in ordinal order), no placement checks, CONFIRM places
-/// level buildings, a right click clears the building under the cursor. With no tool on, a click on a building opens its Transform window
-/// (<see cref="LevelTransformWindow"/>), one with an interior its Layout window too (<see cref="LevelLayoutWindow"/>). The other top-bar tools are not done yet and say so.
+/// The level editor (docs/game/level-editor.md): the original's top bar (<c>Kenshi_LevelEditor</c>) and its tools (Town Placement, Reset Population,
+/// Buildings, Items, Fix stuff, Navmesh Tools, Terrain Features, Terrain Fog, Save Mod and Exit). With no tool on, a click on a building opens its
+/// Transform window (<see cref="LevelTransformWindow"/>), one with an interior its Layout window too (<see cref="LevelLayoutWindow"/>).
 /// </summary>
 sealed class LevelEditorPanel(PlayerInterface player)
 {
@@ -187,6 +190,26 @@ sealed class LevelEditorPanel(PlayerInterface player)
     internal LevelLayoutWindow Layout => _layout ??= new(player, this);
 
     /// <summary>
+    /// The Navigation window, made on first use.
+    /// </summary>
+    LevelNavigationWindow? _navigation;
+
+    /// <summary>
+    /// The Navmesh Tools window (NavMesh and Roads tabs).
+    /// </summary>
+    internal LevelNavigationWindow Navigation => _navigation ??= new(player, this);
+
+    /// <summary>
+    /// The interactive road and foliage-disc tool, made on first use.
+    /// </summary>
+    LevelRoadTool? _roadTool;
+
+    /// <summary>
+    /// The interactive road and foliage-disc editing tool.
+    /// </summary>
+    internal LevelRoadTool RoadTool => _roadTool ??= new(player, this);
+
+    /// <summary>
     /// The width the open tool's window takes at the left of the screen, in layout pixels; 0 with none open.
     /// </summary>
     internal float ToolWidth => Records.Tool is not null ? LevelRecordWindow.WindowSize.X : Fog.Shown ? LevelFogWindow.WindowSize.X : 0;
@@ -198,6 +221,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     {
         Records.Close();
         Fog.Close();
+        Navigation.Close();
     }
 
     /// <summary>
@@ -209,13 +233,15 @@ sealed class LevelEditorPanel(PlayerInterface player)
         Records.Close();
         Transform.Close();
         Layout.Close();
+        Navigation.Close();
     }
 
     /// <summary>
-    /// The editor's marks over the picture: the chosen fog block's edges, the edited building's objects and the Transform window's gizmo.
+    /// The editor's marks over the picture: roads/discs, the chosen fog block's edges, the edited building's objects and the Transform window's gizmo.
     /// </summary>
     internal void Draw(DebugOverlay o, Vector2 pointer)
     {
+        RoadTool.Draw(o, pointer);
         Fog.Draw(o);
         Layout.Draw(o);
         Transform.Draw(o, pointer);
@@ -276,6 +302,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
 
         Fog.Update();
         Records.Update();
+        Navigation.Update();
 
         // The Transform window asks it which object of the edited building a click was on.
         Layout.Update();
@@ -288,11 +315,12 @@ sealed class LevelEditorPanel(PlayerInterface player)
     const float FeatureSlack = 5;
 
     /// <summary>
-    /// A left press in the world with the bar open: the gizmo's handle, a held record's place, or the map feature under the pointer, which opens the
-    /// Transform window (a building in front of it is the selection's). True: the press is the editor's.
+    /// A left press in the world with the bar open: the road/disc tool, the gizmo's handle, a held record's place, or the map feature under the
+    /// pointer, which opens the Transform window (a building in front of it is the selection's). True: the press is the editor's.
     /// </summary>
     internal bool WorldPress(Vector2 p, bool ctrl, bool shift)
     {
+        if (RoadTool.Press(p, shift)) return true;
         if (Transform.Press(p, copy: ctrl) || Records.Press(keep: ctrl, shift) || Layout.Press(p)) return true;
         if (LevelBuild || Services?.PickFeature is not { } pick || player.Ray(p) is not { } ray) return false;
         if (player.Picking.Pick(p) is not null) return false;
@@ -306,15 +334,32 @@ sealed class LevelEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// Pointer move while the editor is open: the Transform gizmo drag or the road/disc tool.
+    /// </summary>
+    internal bool WorldMove(Vector2 p, bool shift) => Transform.Drag(p) || (LevelEditor && RoadTool.Move(p, shift));
+
+    /// <summary>
+    /// Left release while the editor is open: the Transform gizmo drag or the road/disc tool.
+    /// </summary>
+    internal bool WorldRelease(Vector2 p) => Transform.Release() || (LevelEditor && RoadTool.Release(p));
+
+    /// <summary>
+    /// Right press in the world while the editor is open: cancels/stops road or disc edits.
+    /// </summary>
+    internal bool WorldRightPress(Vector2 p) => LevelEditor && RoadTool.RightPress(p);
+
+    /// <summary>
     /// How far a click reaches a map feature where the ray meets no ground (engine choice).
     /// </summary>
     const float FeatureReach = 6000;
 
     /// <summary>
-    /// Delete with a placed town held, or with the Transform window on a map feature or a layout's object, deletes it; true when it did.
+    /// Delete with selected roads/discs, a placed town held, or the Transform window on a map feature or a layout's object, deletes it; true when it
+    /// did.
     /// </summary>
     internal bool DeleteSelected()
     {
+        if (LevelEditor && RoadTool.DeleteSelected()) return true;
         if (LevelEditor && Records.DeleteHeld()) return true;
         if (!LevelEditor) return false;
 
@@ -388,7 +433,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
         """).Roots;
 
     /// <summary>
-    /// The top bar's tools in layout order: the BUILDINGS tool, Save Mod and Exit work; the rest are not done.
+    /// The top bar's buttons in layout order.
     /// </summary>
     static readonly string[] LevelEditorButtons = ["towns", "populate", "buildings", "items", "snaps", "navmesh", "features",
         "fogfeatures", "save", "exit", TownSwitch, RuinSwitch];
@@ -446,8 +491,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A top bar button: BUILDINGS toggles build mode in the editor's mode, Town/Ruin toggle placement flags, SAVE writes the mod, EXIT closes the
-    /// bar, and the tools not done yet say so.
+    /// A top bar button: opens the chosen tool, toggles Town/Ruin placement flags, saves the mod, or closes the bar.
     /// </summary>
     internal void LevelEditorAction(MyGuiEvent e)
     {
@@ -493,6 +537,10 @@ sealed class LevelEditorPanel(PlayerInterface player)
             case "fogfeatures":
                 if (Services?.Fog is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
                 else Fog.Toggle();
+                break;
+            case "navmesh":
+                if (Services?.Roads is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                else Navigation.Toggle();
                 break;
             case "populate":
                 AskResetPopulation();

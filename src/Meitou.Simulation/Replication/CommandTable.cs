@@ -334,6 +334,7 @@ public static class CommandTable
         new(293, typeof(DebugResetPopulation), CommandAccess.Debug),
         new(291, typeof(DebugPutTown), CommandAccess.Debug),
         new(292, typeof(DebugRemoveTown), CommandAccess.Debug),
+        new(294, typeof(DebugSetRoads), CommandAccess.Debug),
 
         // Alliances, outpost trade visibility, shop orders, and map pins
         new(217, typeof(Factions.OfferAllianceCommand), CommandAccess.Seat),

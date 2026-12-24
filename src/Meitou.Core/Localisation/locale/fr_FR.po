@@ -12862,3 +12862,51 @@ msgstr "Attention : le remplacement automatique des bâtiments est actif. Vous p
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "{1} bâtiments en double et {2} nœuds en double ignorés lors de l'enregistrement de cet aménagement"
+
+msgid "No navmesh loaded."
+msgstr "Aucun navmesh chargé."
+
+msgid "Sector rebuild already in progress."
+msgstr "La reconstruction du secteur est déjà en cours."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Reconstruction du secteur navmesh {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Secteur {1}.{2} reconstruit ({3} ms)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Échec de la reconstruction du secteur : {1}"
+
+msgid "Projected {1} roads."
+msgstr "{1} routes projetées."
+
+msgid "No roads needed projecting."
+msgstr "Aucune route n'avait besoin d'être projetée."
+
+msgid "Road overlay update already running."
+msgstr "Mise à jour de la couche des routes déjà en cours."
+
+msgid "Nothing selected to render."
+msgstr "Rien n'est sélectionné pour le rendu."
+
+msgid "Erasing road overlay..."
+msgstr "Effacement de la couche des routes..."
+
+msgid "Rendering road overlay..."
+msgstr "Rendu de la couche des routes..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Couche effacée ({1} blocs)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Couche rendue ({1} blocs)."
+
+msgid "No overlay pixels changed."
+msgstr "Aucun pixel de la couche n'a changé."
+
+msgid "Overlay update failed: {1}"
+msgstr "Échec de la mise à jour de la couche : {1}"
+
+msgid "Validate Roads"
+msgstr "Valider les routes"

@@ -13278,3 +13278,51 @@ msgstr "Aviso: a substituição automática de edifícios está ativa. Você pod
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "{1} edifícios duplicados e {2} nós duplicados foram ignorados ao salvar este layout"
+
+msgid "No navmesh loaded."
+msgstr "Nenhuma navmesh carregada."
+
+msgid "Sector rebuild already in progress."
+msgstr "A reconstrução do setor já está em andamento."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Reconstruindo o setor de navmesh {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Setor {1}.{2} reconstruído ({3} ms)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Falha ao reconstruir o setor: {1}"
+
+msgid "Projected {1} roads."
+msgstr "{1} estradas projetadas."
+
+msgid "No roads needed projecting."
+msgstr "Nenhuma estrada precisou ser projetada."
+
+msgid "Road overlay update already running."
+msgstr "A atualização da camada de estradas já está em execução."
+
+msgid "Nothing selected to render."
+msgstr "Nada selecionado para renderizar."
+
+msgid "Erasing road overlay..."
+msgstr "Apagando a camada de estradas..."
+
+msgid "Rendering road overlay..."
+msgstr "Renderizando a camada de estradas..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Camada apagada ({1} blocos)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Camada renderizada ({1} blocos)."
+
+msgid "No overlay pixels changed."
+msgstr "Nenhum pixel da camada foi alterado."
+
+msgid "Overlay update failed: {1}"
+msgstr "Falha ao atualizar a camada: {1}"
+
+msgid "Validate Roads"
+msgstr "Validar estradas"

@@ -58,7 +58,29 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
   [Transform window](#moving) moves the sphere, one end of the cylinder ("Fog Cylinder B" the start, "A" the end; "Select other end") or one face of
   the block ("Fog - Plane0".., at the mean of the face's corners; its up axis is the face's outside; "Select next face"), and the volume follows at
   once (`FUN_14010a760`, `FUN_14010c5d0`). A chosen block's edges are drawn white, without depth (material `debuglines`).
-- Road tools: "Place road marker", "Start road", "Stop road", "Validate road network", "Project roads".
+- **Navmesh Tools** (`FUN_140773480`, `FUN_140770a60`, `FUN_14076fac0`, `FUN_14076cd20`, `FUN_14076c5d0`, `FUN_14045f2d0`; **Verified** by
+  decompile, click behaviour **Observed** in the harness): opens "Navigation" (384×367 at 1920×1080, top centre) with two tabs:
+  - **NavMesh**: "Regenerate sector" rebuilds the navmesh zone under the camera (ignored while a build is running). Seed-point modes
+    (`FUN_14076f2b0`) have no button in 1.0.68 and are unreachable.
+  - **Roads**: buttons "Foliage removal" (toggle), "Render all", "Render selection", "Erase selection", "Project roads", "Validate road network",
+    tick "Hidden", slider and box "Road width" (10..200; Hidden and Road width enable only with a selection and mark selected roads changed).
+  - **Road editing**: roads draw as translucent ribbons of their width (`0x603020` locked by a later mod, `0x00cc50` owned, `0x4040ff` modified or
+    changed in this session, `0xc0c0c0` base; darker tints when hidden; `0xf0a040` selected; white hover circle of radius `width / 2`). A press
+    selects the hovered road alone ("Select road `<fraction>`", plus " Junction `<n>`" at an end); dragging on empty ground box-selects; dragging a
+    pressed road past ~3.2 px moves the nearest vertex within 60 units (or inserts one; moving an end moves all roads at that junction; right click
+    while dragging an inner point removes it, erasing roads of under 2 points or length ≤ 1); a plain click starts a new road ("Start road", width of
+    the selected road or 80, splitting an inner hit), subsequent clicks add points ("Place road marker") or join a hovered road, right click ends
+    ("Stop road", dropping the trailing point or erasing if under 3 points). Delete erases selected roads; junctions left with two distinct roads of
+    equal width and weight merge.
+  - **Foliage removal** (`5-roadfoliage`): green discs; press inside picks it, outside makes one of radius 1; holding sets radius to pointer distance
+    (Shift moves centre); right click deletes (radius 0).
+  - **Overlay rendering**: centripetal Catmull-Rom curve per segment (10 steps) through the antialiased line brush (`width / 36`, fade
+    `min(width * 0.6, 80) / 36`, value 255 or 2 for hidden roads, max mode when rendering, set 0 across `-span..+span` when erasing) and disc brush
+    (value 2 or 0). "Render all" runs across all 8×8 overlay tiles for all roads and discs; "Render selection" / "Erase selection" run on loaded tiles
+    for the selected disc (when chosen) or selected roads.
+  - **Project roads** sets road points in loaded zones to terrain height (marking changed when any height changes over 1). **Validate road network**
+    ("Validate Roads") strips consecutive duplicate points in roads of over 2 points, erases exact duplicate roads, checks connectivity from road 0
+    (moving camera to the bad section's middle) and partial 4-point duplicates (moving camera to fraction 0.1), or says "Roads are fine".
 - **Mod list and saving** (Save Mod `FUN_140777ce0`, **Observed** by disassembly over the function): asks "Are you sure you want to
   save the mod?" (with a warning that saving player-built towns into a mod can cause weird issues), writes
   `fogfeatures.dat`, `leveldata.level` and `zone.<x>.<y>.zone` files (with the zone's `0-buildinglist`; "Moved building...
@@ -76,8 +98,9 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, ITEMS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN
-  FOG, SAVE MOD and EXIT work; NAVMESH TOOLS says "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
+- The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, ITEMS, FIX STUFF, RESET POPULATION, NAVMESH TOOLS, TERRAIN
+  FEATURES, TERRAIN FOG, SAVE MOD and EXIT all work. Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the
+  town's) and `Ruin`.
   The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
@@ -110,6 +133,17 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   whole file is kept in the game save (`meitou-level-edits/fogfeatures.dat`) and SAVE MOD writes it beside the mod's `features.dat`. **Verified**: the
   base game's file written back is the same byte for byte. **Observed** (headless, Sho-Battai): a volume of each type added, changed, deleted, and
   back after a save and load. The Metal side is untested.
+- **NAVMESH TOOLS** (`LevelNavigationWindow`, `LevelRoadTool`, `LevelEditorRoads`, `LevelRoadEdits`, `RoadDraft`, `RoadBrush`) follows the original's
+  NavMesh and Roads tabs; unreachable seed-point modes are omitted. "Regenerate sector" calls `NavSystem.RebuildZoneFresh` for the zone under the
+  camera. Road edits commit live to `WorldLevelData.Level`, `NavmeshWalkability.Roads` and the simulation (`DebugSetRoads`), are stored with town
+  edits in `meitou-level-edits/leveldata.level` for saves and written over `<mod>/leveldata/leveldata.level` by SAVE MOD (ids `<n>-<mod>`,
+  `4-roadlist` with empty target for deleted roads, `5-roadfoliage` discs with radius in `Rotation.W`). Render all / Render selection / Erase
+  selection rasterise on a background task into 256×256 `MapKind.Paint` patches (`level-editor/road/<bx>.<bz>` via `SetMapPatch`), so terrain,
+  foliage, navmesh, footsteps and `meitou-maps.dat` follow live on both backends; SAVE MOD composites touched tiles into
+  `<mod>/newland/land/overlaymaps/new_overlay.<x>.<z>.png` without touching `data/`. **Observed** (headless and `--no-gpu`, Sho-Battai): sector
+  43.11 rebuilt in 917 ms, a 3-point road drawn, projected, validated, rendered to overlay patches and a foliage disc placed, preserved across
+  quicksave/quickload, written by SAVE MOD into `leveldata/leveldata.level` (preserving town records) and `newland/land/overlaymaps/new_overlay.5.1.png`,
+  and loaded back cleanly on restart. The Metal side is untested.
 - **Dropping the placement choice** (the user's rule for Meitou): a right click on nothing (no queued ghost, building or item under the cursor) drops the
   chosen row: no ghost follows the cursor and the list shows no choice; queued ghosts stay. Meitou also drops it with Esc (a further Esc
   closes the window as above, then the bar) and with a click on the chosen row; any row or category click chooses again.
@@ -165,8 +199,8 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   delete button and a right-click clear a piece by itself too; a wall still goes with the pieces attached to it. After a move the wall links round
   it are made again by the rule a load uses (`ConstructionSystem.Rejoin`, engine choice), so a piece moved away no longer takes its old wall's
   work, orders or removal.
-- Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM,
-  floors, residents for a building placed in a running town (see Simulation side).
+- Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: undo after CONFIRM, floors, residents
+  for a building placed in a running town (see Simulation side).
 
 ## Moving
 

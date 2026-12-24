@@ -12862,3 +12862,51 @@ msgstr "Attenzione: la sostituzione automatica degli edifici è attiva. Modifica
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "Saltati {1} edifici duplicati e {2} nodi duplicati durante il salvataggio di questo arredamento"
+
+msgid "No navmesh loaded."
+msgstr "Nessuna navmesh caricata."
+
+msgid "Sector rebuild already in progress."
+msgstr "Ricostruzione del settore già in corso."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Ricostruzione del settore navmesh {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Settore {1}.{2} ricostruito ({3} ms)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Ricostruzione del settore non riuscita: {1}"
+
+msgid "Projected {1} roads."
+msgstr "Proiettate {1} strade."
+
+msgid "No roads needed projecting."
+msgstr "Nessuna strada richiedeva proiezione."
+
+msgid "Road overlay update already running."
+msgstr "Aggiornamento del livello strade già in corso."
+
+msgid "Nothing selected to render."
+msgstr "Nulla di selezionato per il rendering."
+
+msgid "Erasing road overlay..."
+msgstr "Cancellazione del livello strade..."
+
+msgid "Rendering road overlay..."
+msgstr "Rendering del livello strade..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Livello cancellato ({1} blocchi)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Livello renderizzato ({1} blocchi)."
+
+msgid "No overlay pixels changed."
+msgstr "Nessun pixel del livello modificato."
+
+msgid "Overlay update failed: {1}"
+msgstr "Aggiornamento del livello non riuscito: {1}"
+
+msgid "Validate Roads"
+msgstr "Convalida strade"

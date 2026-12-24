@@ -1689,7 +1689,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && ItemsWindow.CancelDrag()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.WallCancel()) return true;
         if (button == MouseButton.Right && LevelEditorPanel.Records.GoTo(p)) return true;
-        if (button == MouseButton.Right && !OverHud(p) && (LevelEditorPanel.Records.Drop() || LevelEditorPanel.LevelClearAt(p))) return true;
+        if (button == MouseButton.Right && !OverHud(p) && (LevelEditorPanel.WorldRightPress(p) || LevelEditorPanel.Records.Drop() || LevelEditorPanel.LevelClearAt(p))) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
         if (button == MouseButton.Left) return LeftDown(p, alt, ctrl, shift);
@@ -2046,7 +2046,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return;
         }
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
-        if (LevelEditorPanel.Transform.Drag(p)) return;
+        if (LevelEditorPanel.WorldMove(p, SlowModifier || (HeldModifiers & Host.Input.KeyModifiers.Shift) != 0)) return;
         Production.QueuePointerMove(p);
         if (CharacterEditor.EditorPointerMove(p)) return;
         if (ScrollBars.ScrollThumbMove(p)) return;
@@ -2086,7 +2086,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             if (GroundItemPicks.LabelAt(p) == labelled) GroundItemPicks.LabelPickUp(labelled);
             return;
         }
-        if (button == MouseButton.Left && LevelEditorPanel.Transform.Release()) return;
+        if (button == MouseButton.Left && LevelEditorPanel.WorldRelease(p)) return;
         if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {

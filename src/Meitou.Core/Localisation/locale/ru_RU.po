@@ -12866,3 +12866,51 @@ msgstr "Внимание: включена автоматическая заме
 
 msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
 msgstr "При сохранении пропущено повторов: зданий {1}, узлов {2}"
+
+msgid "No navmesh loaded."
+msgstr "Навигационная сетка не загружена."
+
+msgid "Sector rebuild already in progress."
+msgstr "Пересборка сектора уже выполняется."
+
+msgid "Rebuilding navmesh sector {1}.{2}..."
+msgstr "Пересборка сектора навмеша {1}.{2}..."
+
+msgid "Rebuilt sector {1}.{2} ({3} ms)."
+msgstr "Сектор {1}.{2} пересобран ({3} мс)."
+
+msgid "Sector rebuild failed: {1}"
+msgstr "Не удалось пересобрать сектор: {1}"
+
+msgid "Projected {1} roads."
+msgstr "Спроецировано дорог: {1}."
+
+msgid "No roads needed projecting."
+msgstr "Проецирование дорог не потребовалось."
+
+msgid "Road overlay update already running."
+msgstr "Обновление слоя дорог уже выполняется."
+
+msgid "Nothing selected to render."
+msgstr "Нечего отрисовывать."
+
+msgid "Erasing road overlay..."
+msgstr "Стирание слоя дорог..."
+
+msgid "Rendering road overlay..."
+msgstr "Отрисовка слоя дорог..."
+
+msgid "Erased overlay ({1} blocks)."
+msgstr "Слой стёрт ({1} блоков)."
+
+msgid "Rendered overlay ({1} blocks)."
+msgstr "Слой отрисован ({1} блоков)."
+
+msgid "No overlay pixels changed."
+msgstr "Пиксели слоя не изменились."
+
+msgid "Overlay update failed: {1}"
+msgstr "Не удалось обновить слой: {1}"
+
+msgid "Validate Roads"
+msgstr "Проверка дорог"
