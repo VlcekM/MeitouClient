@@ -384,6 +384,11 @@ public sealed partial class ProductionSystem
     public int GridOf(World world, BuildSite site) => PowerTown(world, site);
 
     /// <summary>
+    /// Shared empty pseudo-draw list to avoid allocating empty arrays on player-only grids.
+    /// </summary>
+    static readonly List<PseudoDraw> s_emptyDraws = [];
+
+    /// <summary>
     /// The power step: every machine's indoor, active, wind and rain state, each town's grid sharing its power (<see cref="ShareOneTown"/>), the
     /// generators' fuel burnt, then each machine's health, research multiplier and efficiency.
     /// </summary>
@@ -1470,13 +1475,19 @@ public sealed partial class ProductionSystem
     {
         bool mode = _batteryMode.GetValueOrDefault(town);
         float supply = 0, batteries = 0, demandTotal = 0;
+        int batteryCount = 0;
         var consumers = _shareConsumers;
         consumers.Clear();
         foreach (var m in grid)
         {
             m.Granted = 0;
             if (m.Data.IsGenerator) supply += m.Demand = Output(world, m, Site(world, m));
-            else if (m.Data.IsBattery) { m.Demand = m.PowerOn && m.Charge > 0 ? m.Health * Rated(world, m) : 0; batteries += m.Demand; }
+            else if (m.Data.IsBattery)
+            {
+                batteryCount++;
+                m.Demand = m.PowerOn && m.Charge > 0 ? m.Health * Rated(world, m) : 0;
+                batteries += m.Demand;
+            }
             else
             {
                 // A farm wants its whole draw whoever works it and whether or not it is switched on (FarmBuilding slot 163, FUN_1400df330:
@@ -1490,7 +1501,7 @@ public sealed partial class ProductionSystem
         supply += _npcSupply.GetValueOrDefault(town);
         float generated = supply;
         _townSupply[town] = (generated > 0, batteries > 0);
-        var npc = _npcDraws.GetValueOrDefault(town) ?? [];
+        var npc = _npcDraws.GetValueOrDefault(town) ?? s_emptyDraws;
         var order = ConsumerOrder(consumers, npc);
         int @short = ShareOut(order, ref supply);
         for (int i = 0; i < npc.Count; i++) demandTotal += npc[i].Demand;
@@ -1510,7 +1521,7 @@ public sealed partial class ProductionSystem
         else
         {
             _batteryMode[town] = false;
-            charged = ChargeFromSurplus(world, grid, supply, batteries: grid.Count(b => b.Data.IsBattery));
+            charged = ChargeFromSurplus(world, grid, supply, batteries: batteryCount);
         }
 
         foreach (var m in grid)

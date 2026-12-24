@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
@@ -128,6 +130,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     bool _sweep;
 
     /// <summary>
+    /// Whether <see cref="WarmForPlay"/> has already pre-populated building, town-index and power caches behind the loading screen.
+    /// </summary>
+    bool _warmedForPlay;
+
+    /// <summary>
     /// A production system on the game data (the resource nodes, when given, for the mines).
     /// </summary>
     public ProductionSystem(GameDatabase db, GameConstants constants, BodyOptions options, ItemFactory items, BiomeMap? biomes,
@@ -189,6 +196,36 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     public MachineData? Data(string record) =>
         _machineData.GetOrAdd(record, static (id, db) => db.Find(id) is { Type: FcsRecordType.Building } r ? MachineData.From(db, r) : null, _db);
+
+    /// <summary>
+    /// Pre-warms read-only <see cref="MachineData"/>, town index, level power parts, wind rotors and townless-grid caches behind the loading
+    /// screen so live travel town registrations never incur first-use database scans.
+    /// </summary>
+    internal void WarmForPlay(World world)
+    {
+        if (_warmedForPlay) return;
+        _warmedForPlay = true;
+
+        foreach (var r in _db.OfType(FcsRecordType.Building)) Data(r.StringId);
+        if (_towns is not { } data) return;
+
+        TownBuildingIndex();
+        var parts = LevelParts;
+        foreach (var site in data.Sites)
+        {
+            _ = parts.Draws(site);
+            foreach (var (b, own, pieces) in parts.Generators(site))
+            {
+                if (own && Data(b.BuildingId) is { IsWind: true }) Rotor(b.Key, b.BuildingId, b.Position);
+                foreach (var piece in pieces)
+                    if (Data(piece.RecordId) is { IsWind: true }) Rotor(piece.Id, piece.RecordId, piece.Position);
+            }
+        }
+
+        _townLayout = TownLayout(world);
+        TownlessByGrid(world);
+        if (data.Sites.Count > 0) _ = _resources.Yield(1, data.Sites[0].Position);
+    }
 
     #endregion
 
@@ -1608,11 +1645,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
+    /// Enables simulation sub-span diagnostics when <c>MEITOU_SIM_DIAG=1</c>.
+    /// </summary>
+    static readonly bool s_simDiag = Environment.GetEnvironmentVariable("MEITOU_SIM_DIAG") == "1";
+
+    /// <summary>
     /// The serial step: prospecting, the sync and the errands, the operator counts and the research bench, the town workers and obedient slaves; then
     /// the farms, the machines' own work and every operator's step, the power, and the work count (<see cref="MachineRegistry.Worked"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
+        if (world.LoadingScreen && !_warmedForPlay) WarmForPlay(world);
+
+        long t0 = s_simDiag ? Stopwatch.GetTimestamp() : 0;
         ProspectStep(world);
         Sync(world);
         Errands(world);
@@ -1622,20 +1667,43 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         ResetOperators(world);
+        long tPreTm = s_simDiag ? Stopwatch.GetTimestamp() : 0;
         TownMachines(world);
+        long tTm = s_simDiag ? Stopwatch.GetTimestamp() : 0;
         TownWorkers(world, world.TickSeconds);
         HomePretenders(world, world.TickSeconds);
         RaiseBenchLevels(world);
+        long tPreMach = s_simDiag ? Stopwatch.GetTimestamp() : 0;
 
-        if (world.Machines.Count == 0) return;
+        if (world.Machines.Count == 0)
+        {
+            if (s_simDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPreMach, tPreMach, tPreMach);
+            return;
+        }
 
         float dt = world.TickSeconds;
         FrontUnheld(world);
         StepMachines(world, dt);
         OperatorsStep(world, dt);
+        long tPrePower = s_simDiag ? Stopwatch.GetTimestamp() : 0;
         PowerTick(world, dt);
+        long tPower = s_simDiag ? Stopwatch.GetTimestamp() : 0;
         TouchWorkedResearch(world);
         world.Machines.Work();
+        if (s_simDiag) LogSlowWorld(world, t0, tPreTm, tTm, tPreMach, tPrePower, tPower, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Logs a sub-span breakdown of <see cref="SlowWorld"/> when <see cref="s_simDiag"/> is set and elapsed time &gt;= 0.5 ms.
+    /// </summary>
+    static void LogSlowWorld(World world, long t0, long tPreTm, long tTm, long tPreMach, long tPrePower, long tPower, long tEnd)
+    {
+        double toMs = 1000.0 / Stopwatch.Frequency;
+        double totalMs = (tEnd - t0) * toMs;
+        if (totalMs < 0.5) return;
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"simdiag   prod.slow tick={world.Tick} machines={world.Machines.Count} total={totalMs:F2}ms pre={(tPreTm - t0) * toMs:F2} tm={(tTm - tPreTm) * toMs:F2} tw={(tPreMach - tTm) * toMs:F2} mach={(tPrePower - tPreMach) * toMs:F2} pwr={(tPower - tPrePower) * toMs:F2} work={(tEnd - tPower) * toMs:F2}"));
     }
 
     /// <summary>
