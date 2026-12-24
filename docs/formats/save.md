@@ -743,6 +743,9 @@ without one nothing of the town is saved (`started`, discovery, its residents' `
 a reporter's save made under a mod that placed the towns under other instance ids, then loaded without it): 94 placed towns had no state, and a Waystation
 had four sets of residents, one per load.
 
+A platoon whose `squad template` the data lacks (a debug spawn's made-up `sandbox <record>`, a removed mod's) is made from the SQUAD_TEMPLATE `blank squad` with its saved
+characters (**Verified**, `FUN_1407f85f0`; **Observed** in the original through the harness: two such squads were there after the load). Meitou: `SaveLoader.TemplateRecordOf`.
+
 Every saved NPC platoon with a `basetown` naming a placed town is restored (a characterless town-bound one is skipped). Its town is the one its `hometown` handle
 names when that town is the `basetown` (or was replaced by it), else the placed town of that TOWN nearest the platoon (engine choice): several placements share
 one TOWN (the four Waystations of `44854-rebirth.mod`; #630 and #2047, where a first-match rule homed another Waystation's residents far away). A `basetown` that is a TOWN

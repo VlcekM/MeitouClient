@@ -829,11 +829,12 @@ public static class SaveLoader
         bool campaign = campaignHome is not null;
         string baseTown = platoon.Record.Strings.GetValueOrDefault("basetown", "");
         int origin = OriginOf(platoon, data, context, baseTown, campaignHome);
+        var templateRecord = TemplateRecordOf(platoon, data);
 
-        if (origin < 0 && platoon.SquadTemplate.Length > 0 && LoadWildPlatoon(world, platoon, data, loaded, context))
+        if (origin < 0 && templateRecord is not null && LoadWildPlatoon(world, platoon, templateRecord, data, loaded, context))
             return;
 
-        if (origin < 0 || platoon.SquadTemplate.Length == 0)
+        if (origin < 0 || templateRecord is null)
         {
             loaded.Notes.Add($"{platoon.Name}: no placed town for its base town '{baseTown}' or no squad template; "
                 + "its platoon stays in the save only.");
@@ -847,8 +848,7 @@ public static class SaveLoader
         // job.
         // a string: the AI_PACKAGE id (docs/formats/save.md)
         string? saved = platoon.Record.Strings.TryGetValue("currentPackage", out var current) && current.Length > 0 ? current : null;
-        var (package, job) = data.Db.Find(platoon.SquadTemplate) is { } templateRecord && SquadFactory.IsTemplate(templateRecord)
-            ? Ai.PlatoonJobs.For(data.Ai, SquadTemplate.From(templateRecord), platoon.FactionId, true, saved) : (null, Ai.PlatoonJob.None);
+        var (package, job) = Ai.PlatoonJobs.For(data.Ai, SquadTemplate.From(templateRecord), platoon.FactionId, true, saved);
 
         // Town-bound platoons are the town's own: its residents, bar squads, slaves and farm animals. They stay home, and the town makes none of its
         // own.
@@ -874,7 +874,7 @@ public static class SaveLoader
         {
             Id = unmade ? world.Platoons.NextReservedId() : world.Platoons.NextId(),
             Origin = origin,
-            TemplateId = platoon.SquadTemplate,
+            TemplateId = templateRecord.StringId,
             Faction = faction >= 0 ? faction : siteFaction,
             Key = key,
             Size = size,
@@ -891,6 +891,18 @@ public static class SaveLoader
         };
         ReadSavedState(p, platoon);
         Register(world, platoon, loaded, context, p, sp, unmade, travels);
+    }
+
+    /// <summary>
+    /// The squad template a saved NPC platoon is made from: the one it names, or "blank squad" when the data holds no such template
+    /// (<c>FUN_1407f85f0</c>, <b>Verified</b>): a debug spawn's made-up one, a removed mod's. A platoon with no characters gets no substitute (null
+    /// without a template of its own): the blank squad would make nobody.
+    /// </summary>
+    static GameRecord? TemplateRecordOf(SavePlatoon platoon, PopulationData data)
+    {
+        if (data.Db.Find(platoon.SquadTemplate) is { } named && SquadFactory.IsTemplate(named)) return named;
+
+        return platoon.IsLoaded && platoon.Characters.Count > 0 ? SquadManagement.BlankSquad(data.Db) : null;
     }
 
     /// <summary>
@@ -1138,7 +1150,8 @@ public static class SaveLoader
     /// home town and no placed <c>basetown</c> is homeless. Either becomes a stand-in at its saved place that never travels; the population binds it
     /// to its nest or its sector, which make that much less of their own. False when it is neither (the caller notes it).
     /// </summary>
-    static bool LoadWildPlatoon(World world, SavePlatoon platoon, PopulationData data, LoadedSave loaded, SavedPopulation context)
+    static bool LoadWildPlatoon(World world, SavePlatoon platoon, GameRecord templateRecord, PopulationData data, LoadedSave loaded,
+        SavedPopulation context)
     {
         var home = Hand.Read(platoon.Record, "hometown");
         SavedNest? nest = null;
@@ -1156,8 +1169,6 @@ public static class SaveLoader
         }
 
         if (nest is null && !home.IsNull) return false;
-        if (data.Db.Find(platoon.SquadTemplate) is not { } templateRecord || !SquadFactory.IsTemplate(templateRecord))
-            return false;
 
         bool hasCharacters = platoon.IsLoaded && platoon.Characters.Count > 0;
         bool unmade = !hasCharacters && UnmadeWild(platoon);
@@ -1176,7 +1187,7 @@ public static class SaveLoader
         {
             Id = unmade ? world.Platoons.NextReservedId() : world.Platoons.NextId(),
             Origin = -1,
-            TemplateId = platoon.SquadTemplate,
+            TemplateId = templateRecord.StringId,
             Faction = faction,
             Key = KeyOf(platoon),
             Size = Math.Max(platoon.CharCount, platoon.Characters.Count),
