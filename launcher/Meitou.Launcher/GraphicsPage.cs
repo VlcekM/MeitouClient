@@ -24,12 +24,12 @@ public sealed partial class MainWindow
     /// <summary>
     /// The width of a row's gutter (the feature chevron's column), in pixels.
     /// </summary>
-    const double GutterWidth = 22;
+    const double GutterWidth = 18;
 
     /// <summary>
     /// The width of a row's control column, and of a drop-down in it, in pixels.
     /// </summary>
-    const double ControlWidth = 290, DropDownWidth = 200;
+    const double ControlWidth = 264, DropDownWidth = 190;
 
     /// <summary>
     /// The game's settings file as last loaded (<see cref="ShowGraphics"/> loads it again).
@@ -267,7 +267,7 @@ public sealed partial class MainWindow
         {
             Classes = { "warm-well" },
             BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#66c4a062")),
-            Padding = new(10, 6),
+            Padding = new(8, 4),
             Child = stack,
         });
     }
@@ -770,9 +770,9 @@ public sealed partial class MainWindow
         else main.Children.Add(new Panel());
 
         if (_detected is { } line)
-            panel.Children.Add(new TextBlock { Classes = { "desc" }, Text = line, Margin = new(0, 5, 0, 0) });
+            panel.Children.Add(new TextBlock { Classes = { "desc" }, Text = line, Margin = new(0, 3, 0, 0) });
 
-        return new Border { Classes = { "warm-well" }, Padding = new(10, 7), Child = panel };
+        return new Border { Classes = { "warm-well" }, Padding = new(8, 5), Child = panel };
     }
 
     /// <summary>
@@ -782,9 +782,10 @@ public sealed partial class MainWindow
     {
         var box = new TextBox
         {
-            Width = 188,
-            MinHeight = 28,
-            Padding = new(9, 4),
+            Width = 184,
+            MinHeight = 26,
+            Padding = new(8, 2),
+            FontSize = 12.5,
             Text = _graphicsSearch,
             PlaceholderText = Tr("Search settings"),
         };
@@ -817,8 +818,9 @@ public sealed partial class MainWindow
         {
             Content = Tr("Presets"),
             IsChecked = _managingLooks,
-            MinHeight = 28,
-            Padding = new(10, 4),
+            MinHeight = 26,
+            Padding = new(9, 2),
+            FontSize = 12.5,
         };
         if (changes > 0) manage.BorderBrush = MarkdownView.Brush("BrassLight");
         manage.Click += (_, _) =>
@@ -830,13 +832,13 @@ public sealed partial class MainWindow
         ToolTip.SetTip(label, Tr(l.Description));
         var lookRow = PickerRow(label, LookPicker(l, all, active), manage);
         lookRow.IsEnabled = unlocked;
-        lookRow.Margin = new(0, 0, 10, 0);
+        lookRow.Margin = new(0, 0, 8, 0);
         main.Children.Add(lookRow);
 
         if (_managingLooks || changes > 0)
         {
-            panel.Children.Add(new Border { Classes = { "rule-soft" }, Margin = new(0, 6, 0, 6) });
-            var controls = new WrapPanel { ItemSpacing = 5, LineSpacing = 5, IsEnabled = unlocked };
+            panel.Children.Add(new Border { Classes = { "rule-soft" }, Margin = new(0, 4, 0, 4) });
+            var controls = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, IsEnabled = unlocked };
             controls.Children.Add(LookStatus(changes, active));
             AddLookActions(controls, new LookRowState(l, all, active, changes, folder));
             panel.Children.Add(controls);
@@ -873,9 +875,11 @@ public sealed partial class MainWindow
         var names = all.Select(PickerName).ToList();
         var box = new ComboBox
         {
-            MinWidth = 140,
-            MaxWidth = 185,
-            MinHeight = 28,
+            MinWidth = 136,
+            MaxWidth = 180,
+            MinHeight = 26,
+            Padding = new(10, 2, 4, 2),
+            FontSize = 12.5,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = names,
             SelectedIndex = all.IndexOf(active),
@@ -928,7 +932,7 @@ public sealed partial class MainWindow
         var (l, all, active, changes, folder) = look;
         Button Action(string text, Action run)
         {
-            var button = new Button { Content = Tr(text), MinHeight = 26, Padding = new(10, 3) };
+            var button = new Button { Content = Tr(text), MinHeight = 24, Padding = new(9, 2), FontSize = 12 };
             button.Click += (_, _) => run();
             controls.Children.Add(button);
             return button;
@@ -1271,7 +1275,15 @@ public sealed partial class MainWindow
     StackPanel QualityPicker(SettingsPresets p)
     {
         var names = p.Names.Select(name => Tr(name)).ToList();
-        var box = new ComboBox { Width = 122, MinHeight = 28, ItemsSource = names, SelectedIndex = p.Names.IndexOf(CurrentPreset(p)) };
+        var box = new ComboBox
+        {
+            Width = 118,
+            MinHeight = 26,
+            Padding = new(10, 2, 4, 2),
+            FontSize = 12.5,
+            ItemsSource = names,
+            SelectedIndex = p.Names.IndexOf(CurrentPreset(p)),
+        };
         box.SelectionChanged += (_, _) =>
         {
             if (box.Tag is not null || box.SelectedIndex < 0) return;
@@ -1286,8 +1298,9 @@ public sealed partial class MainWindow
             Content = _detecting ? "Detecting" : "Detect",
             IsEnabled = !_detecting,
             IsVisible = p.Detect is { Length: > 0 },
-            MinHeight = 28,
-            Padding = new(10, 4),
+            MinHeight = 26,
+            Padding = new(9, 2),
+            FontSize = 12.5,
         };
         ToolTip.SetTip(detect, "Choose the preset for this computer's graphics card, memory and processor.");
         detect.Click += async (_, _) => await DetectPresetAsync();
@@ -1602,13 +1615,13 @@ public sealed partial class MainWindow
             BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(rim)),
             BorderThickness = new(1),
             CornerRadius = new(3),
-            Padding = new(6, 2),
-            Margin = new(10, 0, 10, 0),
+            Padding = new(5, 1),
+            Margin = new(8, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
                 Text = Tr(impact),
-                FontSize = 11,
+                FontSize = 10.5,
                 FontWeight = Avalonia.Media.FontWeight.SemiBold,
                 Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(fg)),
             },
@@ -1630,7 +1643,7 @@ public sealed partial class MainWindow
     /// </summary>
     Border DropDownRow(SettingDescription s, IReadOnlyList<string> options, float first, Action<float> write)
     {
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 28, ItemsSource = options.Select(text => Tr(text)).ToList() };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 25, Padding = new(10, 2, 4, 2), FontSize = 12.5, ItemsSource = options.Select(text => Tr(text)).ToList() };
         bool loading = false;
         void Show()
         {
@@ -1666,7 +1679,7 @@ public sealed partial class MainWindow
             new ToggleButton { Content = Tr(left), Classes = { "half" } },
             new ToggleButton { Content = Tr(right), Classes = { "half" } },
         };
-        foreach (var half in halves) half.MinWidth = effect && offSide ? 120 : 90;
+        foreach (var half in halves) half.MinWidth = effect && offSide ? 106 : 82;
         if (effect)
         {
             ToolTip.SetTip(halves[0], Tr(off));
@@ -1730,7 +1743,7 @@ public sealed partial class MainWindow
     {
         var modes = s.Modes!;
         List<string> Names() => [.. modes.Select(m => Tr(m.NameFor(ValueOf))), Tr("Custom")];
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 28, ItemsSource = Names() };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Right, Width = DropDownWidth, MinHeight = 25, Padding = new(10, 2, 4, 2), FontSize = 12.5, ItemsSource = Names() };
         var custom = SliderRow(s with { Name = "Custom value", Description = "", Impact = null });
         custom.Margin = new(GutterWidth, 0, 0, 0);
         bool loading = false, customChosen = false;
@@ -1780,7 +1793,7 @@ public sealed partial class MainWindow
         {
             Minimum = scale.Log ? MathF.Log(s.Min) : s.Min, Maximum = scale.Log ? MathF.Log(s.Max) : s.Max, Margin = new(0, 0, 10, 0),
         };
-        var text = new TextBox { Width = 84, MinHeight = 28, Padding = new(8, 3), VerticalAlignment = VerticalAlignment.Center, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
+        var text = new TextBox { Width = 78, MinHeight = 25, Padding = new(7, 2), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = Avalonia.Media.TextWrapping.NoWrap };
         bool loading = false;
         void Show()
         {

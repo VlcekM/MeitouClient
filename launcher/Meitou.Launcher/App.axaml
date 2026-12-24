@@ -609,13 +609,13 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
 
-    <!-- Graphics settings: rounded cards inside the recessed Graphics well, warmer umber-brass tint for foldable features -->
+    <!-- Graphics settings: compact rounded cards inside the recessed Graphics well, warmer umber-brass tint for foldable features -->
     <Style Selector="Border.setting-card">
       <Setter Property="Background" Value="#9915110e" />
       <Setter Property="BorderBrush" Value="#1fafa68b" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Padding" Value="6,6,12,6" />
+      <Setter Property="Padding" Value="4,3.5,10,3.5" />
     </Style>
     <Style Selector="Border.setting-card:pointerover">
       <Setter Property="Background" Value="#b31b1612" />
@@ -634,18 +634,18 @@
       <Setter Property="Padding" Value="0" />
     </Style>
     <Style Selector="Border.setting-card Border.features">
-      <Setter Property="Margin" Value="18,6,0,2" />
-      <Setter Property="Padding" Value="10,4,10,4" />
+      <Setter Property="Margin" Value="16,4,0,1" />
+      <Setter Property="Padding" Value="8,2,8,2" />
       <Setter Property="CornerRadius" Value="4" />
     </Style>
     <Style Selector="Border.setting-card Border.features Border.row">
-      <Setter Property="Padding" Value="0,4" />
+      <Setter Property="Padding" Value="0,2.5" />
     </Style>
     <Style Selector="Border.setting-card TextBlock.name">
-      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="Border.setting-card TextBlock.desc">
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="11" />
     </Style>
 
     <!-- Graphics section tabs: compact underlined strip pinned above the settings well -->
@@ -655,9 +655,9 @@
     </Style>
     <Style Selector="ToggleButton.underline-tab">
       <Setter Property="Foreground" Value="{StaticResource Quiet}" />
-      <Setter Property="FontSize" Value="12.5" />
-      <Setter Property="Padding" Value="10,5,10,6" />
-      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="8,3,8,4" />
+      <Setter Property="MinHeight" Value="24" />
       <Setter Property="Template">
         <ControlTemplate>
           <Border x:Name="PART_Line" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" CornerRadius="4,4,0,0">
@@ -1227,9 +1227,9 @@
 
     <!-- On/off segmented toggle halves (Faithful | Meitou, Off | On): authentic forged plates, sunken with crisp rim when active -->
     <Style Selector="ToggleButton.half">
-      <Setter Property="MinHeight" Value="26" />
-      <Setter Property="Padding" Value="10,2" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="8,1" />
+      <Setter Property="FontSize" Value="12" />
       <Setter Property="CornerRadius" Value="2" />
     </Style>
     <Style Selector="ToggleButton.half:not(:checked)">

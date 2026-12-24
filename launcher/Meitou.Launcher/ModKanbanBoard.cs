@@ -257,7 +257,6 @@ sealed class ModKanbanBoard : Panel
         AddHandler(PointerMovedEvent, Board_PointerMoved, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, Board_PointerReleased, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (_, _) => CancelDrag(), Avalonia.Interactivity.RoutingStrategies.Bubble | Avalonia.Interactivity.RoutingStrategies.Direct, handledEventsToo: true);
-        AddHandler(PointerWheelChangedEvent, Board_Wheel, Avalonia.Interactivity.RoutingStrategies.Bubble);
     }
 
     /// <summary>
@@ -892,18 +891,6 @@ sealed class ModKanbanBoard : Panel
     #endregion
 
     #region Drag-and-drop and scrolling
-
-    /// <summary>
-    /// Shift+wheel scrolls the Kanban board horizontally.
-    /// </summary>
-    void Board_Wheel(object? sender, PointerWheelEventArgs e)
-    {
-        if (e.KeyModifiers != KeyModifiers.Shift || e.Delta.Y == 0) return;
-
-        double max = Math.Max(0, _boardScroll.Extent.Width - _boardScroll.Viewport.Width);
-        _boardScroll.Offset = _boardScroll.Offset.WithX(Math.Clamp(_boardScroll.Offset.X - e.Delta.Y * 110, 0, max));
-        e.Handled = true;
-    }
 
     /// <summary>
     /// Promotes a pending card press into an active drag, moves the floating ghost and updates the drop indicator.

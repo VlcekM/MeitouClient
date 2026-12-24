@@ -151,7 +151,7 @@ public sealed partial class MainWindow : Window
         _updater = new LauncherUpdater(_releases, config.IncludePrereleases);
         InitializeComponent();
         _modDrag = new ModListDrag(ModListBox, _mods, ModListDropOverlay, RunModBatch);
-        _ = new SmoothWheelScroll(ModListBox);
+        _ = SmoothWheelScroll.Attach(this);
         RestoreWindowSize(config);
         _grips = new WindowResizeGrips(this);
         LauncherText.Use(StartLanguage(found), found);
