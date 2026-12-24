@@ -3139,13 +3139,27 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     GameRecord? ClothingSpec(CharacterAppearance c, CharacterPart part, GameRecord item)
     {
-        var refs = item.GetReferences(c.Female && item.GetReferences("material female").Count > 0 ? "material female" : "material");
-        var spec = refs.OrderByDescending(r => r.Values.Value0).Select(r => _db.Find(r.TargetStringId))
-            .FirstOrDefault(s => s is { Type: FcsRecordType.MaterialSpecsClothing or FcsRecordType.MaterialSpec or FcsRecordType.MaterialSpecsWeapon });
+        var femaleRefs = c.Female ? item.GetReferences("material female") : null;
+        bool hasFemale = femaleRefs is { Count: > 0 };
+        var refs = hasFemale ? femaleRefs! : item.GetReferences("material");
+        GameRecord? spec = null;
+        int bestWeight = int.MinValue;
+        for (int i = 0; i < refs.Count; i++)
+        {
+            var r = refs[i];
+            if (spec is not null && r.Values.Value0 <= bestWeight) continue;
+
+            if (_db.Find(r.TargetStringId) is { Type: FcsRecordType.MaterialSpecsClothing or FcsRecordType.MaterialSpec or FcsRecordType.MaterialSpecsWeapon } candidate)
+            {
+                spec = candidate;
+                bestWeight = r.Values.Value0;
+            }
+        }
 
         // A generated loadout chose the clothing material (from "material"; "material female" still wins for women).
-        if (part.Material is { Type: FcsRecordType.MaterialSpecsClothing } chosen && !(c.Female && item.GetReferences("material female").Count > 0))
+        if (part.Material is { Type: FcsRecordType.MaterialSpecsClothing } chosen && !hasFemale)
             spec = chosen;
+
         return spec;
     }
 

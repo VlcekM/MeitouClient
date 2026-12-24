@@ -199,7 +199,12 @@ public static class FoliageLodBuilder
     static MeasureScratch? s_measureScratch;
 
     /// <summary>
-    /// Reusable lists and sets for <see cref="Measure"/> so LOD deviation checks avoid LOH churn.
+    /// Maximum triangle buffer capacity retained per thread in <see cref="MeasureScratch"/>.
+    /// </summary>
+    const int MaxRetainedMeasureTris = 262_144;
+
+    /// <summary>
+    /// Reusable lists and scratch arrays for <see cref="Measure"/> so LOD deviation checks avoid LOH churn.
     /// </summary>
     sealed class MeasureScratch
     {
@@ -209,9 +214,9 @@ public static class FoliageLodBuilder
         public readonly List<(Vector3 P, Vector3 N)> FromOriginal = [];
 
         /// <summary>
-        /// Sampled reduced-level points and normals.
+        /// Sampled reduced-level points and normals (used directly when total sample points fit within <see cref="MaxSamples"/>).
         /// </summary>
-        public readonly List<(Vector3 P, Vector3 N)> FromLevel = [];
+        public readonly List<(Vector3 P, Vector3 N)> FromLevel = new(MaxSamples);
 
         /// <summary>
         /// Evenly subsampled points passed to <see cref="Farthest"/>.
@@ -219,14 +224,43 @@ public static class FoliageLodBuilder
         public readonly List<(Vector3 P, Vector3 N)> Subsample = new(MaxSamples);
 
         /// <summary>
-        /// Deduplicated vertex indices from the original index buffer.
+        /// Deduplication flags indexed by vertex index for the original index buffer.
         /// </summary>
-        public readonly HashSet<uint> Used = [];
+        public bool[] Used = [];
+
+        /// <summary>
+        /// Reusable triangle array for the original LOD level.
+        /// </summary>
+        public Tri[] OrigTris = [];
+
+        /// <summary>
+        /// Reusable triangle array for the simplified LOD level.
+        /// </summary>
+        public Tri[] LvlTris = [];
 
         /// <summary>
         /// Normal deviation angles collected across both surfaces.
         /// </summary>
-        public readonly List<float> Angles = [];
+        public readonly List<float> Angles = new(MaxSamples * 2);
+
+        /// <summary>
+        /// Prepares reusable buffers sized for at least <paramref name="origCount"/> original triangles, <paramref name="lvlCount"/> level
+        /// triangles, and <paramref name="vertexCount"/> vertex flags.
+        /// </summary>
+        public (Tri[] Orig, Tri[] Lvl, bool[] Used) Prepare(int origCount, int lvlCount, int vertexCount)
+        {
+            var orig = OrigTris.Length >= origCount ? OrigTris : new Tri[origCount];
+            if (orig.Length <= MaxRetainedMeasureTris) OrigTris = orig;
+
+            var lvl = LvlTris.Length >= lvlCount ? LvlTris : new Tri[lvlCount];
+            if (lvl.Length <= MaxRetainedMeasureTris) LvlTris = lvl;
+
+            var used = Used.Length >= vertexCount ? Used : new bool[vertexCount];
+            if (used.Length <= MaxRetainedMeasureTris) Used = used;
+            Array.Clear(used, 0, vertexCount);
+
+            return (orig, lvl, used);
+        }
 
         /// <summary>
         /// Clears all scratch collections while retaining backing capacity.
@@ -236,7 +270,6 @@ public static class FoliageLodBuilder
             FromOriginal.Clear();
             FromLevel.Clear();
             Subsample.Clear();
-            Used.Clear();
             Angles.Clear();
         }
     }
@@ -254,10 +287,9 @@ public static class FoliageLodBuilder
         int origCount = original.Length / 3, lvlCount = level.Length / 3;
         if (lvlCount == 0) return (float.MaxValue, MathF.PI);
 
-        var origTris = ArrayPool<Tri>.Shared.Rent(origCount);
-        var lvlTris = ArrayPool<Tri>.Shared.Rent(lvlCount);
         var scratch = s_measureScratch ??= new MeasureScratch();
         scratch.Clear();
+        var (origTris, lvlTris, used) = scratch.Prepare(origCount, lvlCount, vertices.Length);
         try
         {
             FillTriangles(vertices, original, origTris.AsSpan(0, origCount));
@@ -266,22 +298,54 @@ public static class FoliageLodBuilder
             var levelSpan = lvlTris.AsSpan(0, lvlCount);
 
             var fromOriginal = scratch.FromOriginal;
-            var used = scratch.Used;
-            foreach (uint i in original) if (used.Add(i)) fromOriginal.Add((vertices[i].Position, Vector3.Zero));
-            foreach (ref readonly var t in originalSpan) fromOriginal.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
-
-            var fromLevel = scratch.FromLevel;
-            foreach (ref readonly var t in levelSpan)
+            fromOriginal.EnsureCapacity(Math.Min(vertices.Length, original.Length) + origCount);
+            foreach (uint i in original)
             {
-                fromLevel.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
-                fromLevel.Add(((t.A + t.B) / 2, Vector3.Zero));
-                fromLevel.Add(((t.B + t.C) / 2, Vector3.Zero));
-                fromLevel.Add(((t.C + t.A) / 2, Vector3.Zero));
+                if (!used[i])
+                {
+                    used[i] = true;
+                    fromOriginal.Add((vertices[i].Position, Vector3.Zero));
+                }
             }
+            foreach (ref readonly var t in originalSpan) fromOriginal.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
 
             var angles = scratch.Angles;
             float a = Farthest(Subsample(fromOriginal, scratch.Subsample), levelSpan, angles, twoSided);
-            float b = Farthest(Subsample(fromLevel, scratch.Subsample), originalSpan, angles, twoSided);
+
+            int totalLevel = lvlCount * 4;
+            List<(Vector3, Vector3)> levelPoints;
+            if (totalLevel <= MaxSamples)
+            {
+                var fromLevel = scratch.FromLevel;
+                foreach (ref readonly var t in levelSpan)
+                {
+                    fromLevel.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
+                    fromLevel.Add(((t.A + t.B) / 2, Vector3.Zero));
+                    fromLevel.Add(((t.B + t.C) / 2, Vector3.Zero));
+                    fromLevel.Add(((t.C + t.A) / 2, Vector3.Zero));
+                }
+                levelPoints = fromLevel;
+            }
+            else
+            {
+                var sub = scratch.Subsample;
+                sub.Clear();
+                for (int i = 0; i < MaxSamples; i++)
+                {
+                    int idx = (int)((long)i * totalLevel / MaxSamples);
+                    ref readonly var t = ref levelSpan[idx >> 2];
+                    sub.Add((idx & 3) switch
+                    {
+                        0 => ((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)),
+                        1 => ((t.A + t.B) / 2, Vector3.Zero),
+                        2 => ((t.B + t.C) / 2, Vector3.Zero),
+                        _ => ((t.C + t.A) / 2, Vector3.Zero),
+                    });
+                }
+                levelPoints = sub;
+            }
+
+            float b = Farthest(levelPoints, originalSpan, angles, twoSided);
             angles.Sort();
             float angle = angles.Count == 0 ? 0 : angles[Math.Min(angles.Count - 1, (int)(angles.Count * 0.97))];
             return (Math.Max(a, b), angle);
@@ -289,8 +353,6 @@ public static class FoliageLodBuilder
         finally
         {
             scratch.Clear();
-            ArrayPool<Tri>.Shared.Return(origTris);
-            ArrayPool<Tri>.Shared.Return(lvlTris);
         }
     }
 

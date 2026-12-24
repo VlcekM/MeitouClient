@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace Meitou.Data.Ogre;
@@ -35,37 +36,58 @@ public sealed class HeadSurface
     #region Construction and queries
 
     /// <summary>
+    /// Thread-local scratch lists reused by <see cref="FromBody"/>.
+    /// </summary>
+    [ThreadStatic]
+    static (List<Vector3> Tris, List<Vector3> Norms, List<uint> SharedIdx)? s_surfaceScratch;
+
+    /// <summary>
     /// Extracts the head and upper-neck triangles of <paramref name="body"/> in <paramref name="headOrigin"/>-local space, applying any matching
     /// <paramref name="poseWeights"/> morph deltas. Returns null when no head triangles are found.
     /// </summary>
     public static HeadSurface? FromBody(OgreMesh body, Vector3 headOrigin, Func<ushort, bool>? isHeadBone,
         IReadOnlyDictionary<string, float>? poseWeights = null, Vector3? skullCenterHint = null)
     {
-        var tris = new List<Vector3>();
-        var norms = new List<Vector3>();
-        var min = new Vector3(float.MaxValue);
-        var max = new Vector3(float.MinValue);
-        var centerHint = skullCenterHint ?? new Vector3(0f, 0.90f, 0.10f);
+        var scratch = s_surfaceScratch ??= ([], [], []);
+        var tris = scratch.Tris;
+        var norms = scratch.Norms;
+        var sharedIdx = scratch.SharedIdx;
+        tris.Clear();
+        norms.Clear();
+        sharedIdx.Clear();
 
-        if (body.SharedVertexData is { VertexCount: > 0 } shared && body.SubMeshes.Any(s => s.UseSharedVertices))
+        try
         {
-            var sharedIdx = new List<uint>();
-            foreach (var sub in body.SubMeshes)
-                if (sub.UseSharedVertices) sharedIdx.AddRange(OgreMeshArmourFit.Triangulate(sub));
-            AddHeadTriangles(shared, sharedIdx, body.BoneAssignments, body.Poses, target: 0, headOrigin, isHeadBone, poseWeights, centerHint,
-                tris, norms, ref min, ref max);
-        }
+            var min = new Vector3(float.MaxValue);
+            var max = new Vector3(float.MinValue);
+            var centerHint = skullCenterHint ?? new Vector3(0f, 0.90f, 0.10f);
 
-        for (int s = 0; s < body.SubMeshes.Count; s++)
+            if (body.SharedVertexData is { VertexCount: > 0 } shared && body.SubMeshes.Any(s => s.UseSharedVertices))
+            {
+                foreach (var sub in body.SubMeshes)
+                    if (sub.UseSharedVertices) sharedIdx.AddRange(OgreMeshArmourFit.Triangulate(sub));
+
+                AddHeadTriangles(shared, sharedIdx, body.BoneAssignments, body.Poses, target: 0, headOrigin, isHeadBone, poseWeights, centerHint,
+                    tris, norms, ref min, ref max);
+            }
+
+            for (int s = 0; s < body.SubMeshes.Count; s++)
+            {
+                var sub = body.SubMeshes[s];
+                if (sub.UseSharedVertices || sub.VertexData is not { VertexCount: > 0 } own) continue;
+                AddHeadTriangles(own, OgreMeshArmourFit.Triangulate(sub), sub.BoneAssignments, body.Poses, target: s + 1, headOrigin, isHeadBone,
+                    poseWeights, centerHint, tris, norms, ref min, ref max);
+            }
+
+            if (tris.Count < 3) return null;
+            return new HeadSurface(new TriangleGrid([.. tris], min, max), [.. norms]);
+        }
+        finally
         {
-            var sub = body.SubMeshes[s];
-            if (sub.UseSharedVertices || sub.VertexData is not { VertexCount: > 0 } own) continue;
-            AddHeadTriangles(own, OgreMeshArmourFit.Triangulate(sub), sub.BoneAssignments, body.Poses, target: s + 1, headOrigin, isHeadBone,
-                poseWeights, centerHint, tris, norms, ref min, ref max);
+            tris.Clear();
+            norms.Clear();
+            sharedIdx.Clear();
         }
-
-        if (tris.Count < 3) return null;
-        return new HeadSurface(new TriangleGrid([.. tris], min, max), [.. norms]);
     }
 
     /// <summary>
@@ -100,88 +122,119 @@ public sealed class HeadSurface
         int target, Vector3 headOrigin, Func<ushort, bool>? isHeadBone, IReadOnlyDictionary<string, float>? poseWeights, Vector3 centerHint,
         List<Vector3> tris, List<Vector3> norms, ref Vector3 min, ref Vector3 max)
     {
-        if (indices.Count < 3 || data.ReadPositions() is not { } positions) return;
+        int count = (int)data.VertexCount;
+        if (indices.Count < 3 || count <= 0 || data.Find(OgreVertexSemantic.Position) is null) return;
 
-        HeadBounds.ApplyPoses(positions, poses, target, poseWeights);
-        var vertNormals = ReadVertexNormals(data, positions.Length);
-        var isHead = MarkHeadVertices(positions, weights, headOrigin, isHeadBone);
-
-        for (int i = 0; i + 2 < indices.Count; i += 3)
+        var posBuf = ArrayPool<Vector3>.Shared.Rent(count);
+        var normBuf = ArrayPool<Vector3>.Shared.Rent(count);
+        var isHeadBuf = ArrayPool<bool>.Shared.Rent(count);
+        try
         {
-            uint ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
-            if (ia >= positions.Length || ib >= positions.Length || ic >= positions.Length) continue;
-            if (!(isHead[ia] || isHead[ib] || isHead[ic])) continue;
+            var positions = posBuf.AsSpan(0, count);
+            if (!data.ReadPositions(positions)) return;
 
-            var a = positions[ia] - headOrigin;
-            var b = positions[ib] - headOrigin;
-            var c = positions[ic] - headOrigin;
-            var face = Vector3.Cross(b - a, c - a);
-            float faceLenSq = face.LengthSquared();
-            if (!(faceLenSq > 1e-12f)) continue;
+            HeadBounds.ApplyPoses(positions, poses, target, poseWeights);
+            bool hasNormals = ReadVertexNormals(data, normBuf.AsSpan(0, count));
+            MarkHeadVertices(positions, weights, headOrigin, isHeadBone, isHeadBuf.AsSpan(0, count));
 
-            var faceN = face / MathF.Sqrt(faceLenSq);
-            var mid = (a + b + c) * (1f / 3f);
-            if (Vector3.Dot(faceN, mid - centerHint) < 0f) faceN = -faceN;
+            for (int i = 0; i + 2 < indices.Count; i += 3)
+            {
+                uint ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                if (ia >= (uint)count || ib >= (uint)count || ic >= (uint)count) continue;
+                if (!(isHeadBuf[(int)ia] || isHeadBuf[(int)ib] || isHeadBuf[(int)ic])) continue;
 
-            var na = vertNormals is not null ? AlignNormal(vertNormals[ia], faceN) : faceN;
-            var nb = vertNormals is not null ? AlignNormal(vertNormals[ib], faceN) : faceN;
-            var nc = vertNormals is not null ? AlignNormal(vertNormals[ic], faceN) : faceN;
+                var a = positions[(int)ia] - headOrigin;
+                var b = positions[(int)ib] - headOrigin;
+                var c = positions[(int)ic] - headOrigin;
+                var face = Vector3.Cross(b - a, c - a);
+                float faceLenSq = face.LengthSquared();
+                if (!(faceLenSq > 1e-12f)) continue;
 
-            tris.Add(a);
-            tris.Add(b);
-            tris.Add(c);
-            norms.Add(na);
-            norms.Add(nb);
-            norms.Add(nc);
-            min = Vector3.Min(min, Vector3.Min(a, Vector3.Min(b, c)));
-            max = Vector3.Max(max, Vector3.Max(a, Vector3.Max(b, c)));
+                var faceN = face / MathF.Sqrt(faceLenSq);
+                var mid = (a + b + c) * (1f / 3f);
+                if (Vector3.Dot(faceN, mid - centerHint) < 0f) faceN = -faceN;
+
+                var na = hasNormals ? AlignNormal(normBuf[(int)ia], faceN) : faceN;
+                var nb = hasNormals ? AlignNormal(normBuf[(int)ib], faceN) : faceN;
+                var nc = hasNormals ? AlignNormal(normBuf[(int)ic], faceN) : faceN;
+
+                tris.Add(a);
+                tris.Add(b);
+                tris.Add(c);
+                norms.Add(na);
+                norms.Add(nb);
+                norms.Add(nc);
+                min = Vector3.Min(min, Vector3.Min(a, Vector3.Min(b, c)));
+                max = Vector3.Max(max, Vector3.Max(a, Vector3.Max(b, c)));
+            }
+        }
+        finally
+        {
+            ArrayPool<Vector3>.Shared.Return(posBuf);
+            ArrayPool<Vector3>.Shared.Return(normBuf);
+            ArrayPool<bool>.Shared.Return(isHeadBuf);
         }
     }
 
     /// <summary>
     /// Marks vertices belonging to the head or upper-neck band (head bones, or within 1.0 unit below <paramref name="headOrigin"/>).
     /// </summary>
-    static bool[] MarkHeadVertices(Vector3[] positions, List<OgreBoneAssignment> weights, Vector3 headOrigin, Func<ushort, bool>? isHeadBone)
+    static void MarkHeadVertices(ReadOnlySpan<Vector3> positions, List<OgreBoneAssignment> weights, Vector3 headOrigin,
+        Func<ushort, bool>? isHeadBone, Span<bool> mark)
     {
-        var mark = new bool[positions.Length];
         if (isHeadBone is not null && weights.Count > 0)
         {
-            var strongest = OgreMeshArmourFit.StrongestBones(positions.Length, weights);
-            for (int i = 0; i < positions.Length; i++)
-                mark[i] = (strongest[i].Weight > 0f && isHeadBone(strongest[i].Bone)) || positions[i].Y >= headOrigin.Y - 0.8f;
-            return mark;
+            var strongest = ArrayPool<(ushort Bone, float Weight)>.Shared.Rent(positions.Length);
+            try
+            {
+                OgreMeshArmourFit.FillStrongestBones(strongest.AsSpan(0, positions.Length), weights);
+                for (int i = 0; i < positions.Length; i++)
+                    mark[i] = (strongest[i].Weight > 0f && isHeadBone(strongest[i].Bone)) || positions[i].Y >= headOrigin.Y - 0.8f;
+            }
+            finally
+            {
+                ArrayPool<(ushort Bone, float Weight)>.Shared.Return(strongest);
+            }
+            return;
         }
 
         for (int i = 0; i < positions.Length; i++) mark[i] = positions[i].Y >= headOrigin.Y - 1.0f;
-        return mark;
     }
 
     /// <summary>
-    /// Reads unit vertex normals from <paramref name="data"/>, or null when no normal element exists.
+    /// Reads unit vertex normals from <paramref name="data"/> into <paramref name="result"/>; false when no normal element exists.
     /// </summary>
-    static Vector3[]? ReadVertexNormals(OgreVertexData data, int count)
+    static bool ReadVertexNormals(OgreVertexData data, Span<Vector3> result)
     {
+        int count = result.Length;
         var el = data.Find(OgreVertexSemantic.Normal);
-        if (el is null) return null;
+        if (el is null) return false;
 
         int nc = el.Type.ComponentCount();
-        if (nc < 3 || !CanReadFloats(el.Type)) return null;
-        if (!data.Buffers.TryGetValue(el.Source, out var vb)) return null;
-        if (vb.VertexSize == 0 || el.Offset + el.Type.Size() > vb.VertexSize) return null;
-        if ((uint)count > data.VertexCount || vb.Data.Length < (long)data.VertexCount * vb.VertexSize) return null;
+        if (nc < 3 || !CanReadFloats(el.Type)) return false;
+        if (!data.Buffers.TryGetValue(el.Source, out var vb)) return false;
+        if (vb.VertexSize == 0 || el.Offset + el.Type.Size() > vb.VertexSize) return false;
+        if ((uint)count > data.VertexCount || vb.Data.Length < (long)data.VertexCount * vb.VertexSize) return false;
 
-        var raw = data.ReadFloats(el);
-        if (raw.Length < count * nc) return null;
-
-        var result = new Vector3[count];
-        for (int i = 0; i < count; i++)
+        int rawLen = (int)data.VertexCount * nc;
+        var raw = ArrayPool<float>.Shared.Rent(rawLen);
+        try
         {
-            var n = new Vector3(raw[i * nc], raw[i * nc + 1], raw[i * nc + 2]);
-            float lenSq = n.LengthSquared();
-            result[i] = lenSq > 1e-8f ? n / MathF.Sqrt(lenSq) : Vector3.Zero;
-        }
+            var rawSpan = raw.AsSpan(0, rawLen);
+            data.ReadFloats(el, rawSpan);
+            for (int i = 0; i < count; i++)
+            {
+                var n = new Vector3(rawSpan[i * nc], rawSpan[i * nc + 1], rawSpan[i * nc + 2]);
+                float lenSq = n.LengthSquared();
+                result[i] = lenSq > 1e-8f ? n / MathF.Sqrt(lenSq) : Vector3.Zero;
+            }
 
-        return result;
+            return true;
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(raw);
+        }
     }
 
     /// <summary>

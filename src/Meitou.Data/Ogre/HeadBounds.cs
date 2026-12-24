@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using Meitou.Data.Characters;
 
@@ -32,33 +33,56 @@ public readonly record struct HeadBounds(Vector3 Origin, Vector3 SkullCenter, Ve
         IReadOnlyDictionary<string, float>? poseWeights = null)
     {
         var pts = CollectHeadVertices(body, headOrigin, isHeadBone, poseWeights);
-        if (pts.Count < 8) return Default(headOrigin);
+        try
+        {
+            if (pts.Count < 8) return Default(headOrigin);
 
-        var xs = new float[pts.Count];
-        var ys = new float[pts.Count];
-        var zs = new float[pts.Count];
-        for (int i = 0; i < pts.Count; i++) (xs[i], ys[i], zs[i]) = (pts[i].X, pts[i].Y, pts[i].Z);
+            int n = pts.Count;
+            var xs = ArrayPool<float>.Shared.Rent(n);
+            var ys = ArrayPool<float>.Shared.Rent(n);
+            var zs = ArrayPool<float>.Shared.Rent(n);
+            try
+            {
+                for (int i = 0; i < n; i++) (xs[i], ys[i], zs[i]) = (pts[i].X, pts[i].Y, pts[i].Z);
 
-        Array.Sort(xs);
-        Array.Sort(ys);
-        Array.Sort(zs);
+                Array.Sort(xs, 0, n);
+                Array.Sort(ys, 0, n);
+                Array.Sort(zs, 0, n);
 
-        // Trim the extreme 4% tails so neck-seam skirts or tall horns do not inflate the cranium ellipsoid.
-        float loX = Percentile(xs, 0.04f), hiX = Percentile(xs, 0.96f);
-        float loY = Percentile(ys, 0.04f), hiY = Percentile(ys, 0.96f);
-        float loZ = Percentile(zs, 0.04f), hiZ = Percentile(zs, 0.96f);
-        var center = new Vector3((loX + hiX) * 0.5f, (loY + hiY) * 0.5f, (loZ + hiZ) * 0.5f);
-        var radii = new Vector3(
-            Math.Clamp((hiX - loX) * 0.48f + 0.02f, 0.45f, 1.6f),
-            Math.Clamp((hiY - loY) * 0.48f + 0.02f, 0.55f, 1.8f),
-            Math.Clamp((hiZ - loZ) * 0.48f + 0.02f, 0.45f, 1.7f));
-        return new HeadBounds(headOrigin, center, radii, loY, hiY);
+                // Trim the extreme 4% tails so neck-seam skirts or tall horns do not inflate the cranium ellipsoid.
+                float loX = Percentile(xs.AsSpan(0, n), 0.04f), hiX = Percentile(xs.AsSpan(0, n), 0.96f);
+                float loY = Percentile(ys.AsSpan(0, n), 0.04f), hiY = Percentile(ys.AsSpan(0, n), 0.96f);
+                float loZ = Percentile(zs.AsSpan(0, n), 0.04f), hiZ = Percentile(zs.AsSpan(0, n), 0.96f);
+                var center = new Vector3((loX + hiX) * 0.5f, (loY + hiY) * 0.5f, (loZ + hiZ) * 0.5f);
+                var radii = new Vector3(
+                    Math.Clamp((hiX - loX) * 0.48f + 0.02f, 0.45f, 1.6f),
+                    Math.Clamp((hiY - loY) * 0.48f + 0.02f, 0.55f, 1.8f),
+                    Math.Clamp((hiZ - loZ) * 0.48f + 0.02f, 0.45f, 1.7f));
+                return new HeadBounds(headOrigin, center, radii, loY, hiY);
+            }
+            finally
+            {
+                ArrayPool<float>.Shared.Return(xs);
+                ArrayPool<float>.Shared.Return(ys);
+                ArrayPool<float>.Shared.Return(zs);
+            }
+        }
+        finally
+        {
+            pts.Clear();
+        }
     }
+
+    /// <summary>
+    /// Thread-local point list reused by <see cref="CollectHeadVertices"/>.
+    /// </summary>
+    [ThreadStatic]
+    static List<Vector3>? s_headPoints;
 
     /// <summary>
     /// Adds weighted Ogre pose deltas targeting <paramref name="target"/> into <paramref name="positions"/>.
     /// </summary>
-    internal static void ApplyPoses(Vector3[] positions, List<OgrePose> poses, int target, IReadOnlyDictionary<string, float>? poseWeights)
+    internal static void ApplyPoses(Span<Vector3> positions, List<OgrePose> poses, int target, IReadOnlyDictionary<string, float>? poseWeights)
     {
         if (poseWeights is null || poseWeights.Count == 0 || poses.Count == 0) return;
 
@@ -69,7 +93,7 @@ public readonly record struct HeadBounds(Vector3 Origin, Vector3 SkullCenter, Ve
             if (CharacterShape.BakeWeight(pose.Name, stored, cutHorns: false) is not { } weight) continue;
 
             foreach (var v in pose.Vertices)
-                if (v.Index < positions.Length) positions[v.Index] += v.Offset * weight;
+                if (v.Index < positions.Length) positions[(int)v.Index] += v.Offset * weight;
         }
     }
 
@@ -80,19 +104,47 @@ public readonly record struct HeadBounds(Vector3 Origin, Vector3 SkullCenter, Ve
     static List<Vector3> CollectHeadVertices(OgreMesh body, Vector3 headOrigin, Func<ushort, bool>? isHeadBone,
         IReadOnlyDictionary<string, float>? poseWeights)
     {
-        var pts = new List<Vector3>();
-        if (body.SharedVertexData?.ReadPositions() is { } shared && body.SubMeshes.Any(s => s.UseSharedVertices))
+        var pts = s_headPoints ??= [];
+        pts.Clear();
+        if (body.SharedVertexData is { VertexCount: > 0 } sharedData && body.SubMeshes.Any(s => s.UseSharedVertices))
         {
-            ApplyPoses(shared, body.Poses, target: 0, poseWeights);
-            AddHeadPoints(pts, shared, body.BoneAssignments, headOrigin, isHeadBone);
+            int count = (int)sharedData.VertexCount;
+            var shared = ArrayPool<Vector3>.Shared.Rent(count);
+            try
+            {
+                var span = shared.AsSpan(0, count);
+                if (sharedData.ReadPositions(span))
+                {
+                    ApplyPoses(span, body.Poses, target: 0, poseWeights);
+                    AddHeadPoints(pts, span, body.BoneAssignments, headOrigin, isHeadBone);
+                }
+            }
+            finally
+            {
+                ArrayPool<Vector3>.Shared.Return(shared);
+            }
         }
 
         for (int s = 0; s < body.SubMeshes.Count; s++)
         {
             var sub = body.SubMeshes[s];
-            if (sub.UseSharedVertices || sub.VertexData?.ReadPositions() is not { } own) continue;
-            ApplyPoses(own, body.Poses, target: s + 1, poseWeights);
-            AddHeadPoints(pts, own, sub.BoneAssignments, headOrigin, isHeadBone);
+            if (sub.UseSharedVertices || sub.VertexData is not { VertexCount: > 0 } ownData) continue;
+
+            int count = (int)ownData.VertexCount;
+            var own = ArrayPool<Vector3>.Shared.Rent(count);
+            try
+            {
+                var span = own.AsSpan(0, count);
+                if (ownData.ReadPositions(span))
+                {
+                    ApplyPoses(span, body.Poses, target: s + 1, poseWeights);
+                    AddHeadPoints(pts, span, sub.BoneAssignments, headOrigin, isHeadBone);
+                }
+            }
+            finally
+            {
+                ArrayPool<Vector3>.Shared.Return(own);
+            }
         }
 
         return pts;
@@ -102,7 +154,7 @@ public readonly record struct HeadBounds(Vector3 Origin, Vector3 SkullCenter, Ve
     /// Filters <paramref name="positions"/> to vertices whose strongest bone satisfies <paramref name="isHeadBone"/> (or vertices near/above the
     /// head origin when unweighted) and translates them into <paramref name="headOrigin"/>-local space.
     /// </summary>
-    static void AddHeadPoints(List<Vector3> into, Vector3[] positions, List<OgreBoneAssignment> weights, Vector3 headOrigin,
+    static void AddHeadPoints(List<Vector3> into, ReadOnlySpan<Vector3> positions, List<OgreBoneAssignment> weights, Vector3 headOrigin,
         Func<ushort, bool>? isHeadBone)
     {
         if (isHeadBone is null || weights.Count == 0)
@@ -112,15 +164,23 @@ public readonly record struct HeadBounds(Vector3 Origin, Vector3 SkullCenter, Ve
             return;
         }
 
-        var strongest = OgreMeshArmourFit.StrongestBones(positions.Length, weights);
-        for (int i = 0; i < positions.Length; i++)
-            if (strongest[i].Weight > 0f && isHeadBone(strongest[i].Bone)) into.Add(positions[i] - headOrigin);
+        var strongest = ArrayPool<(ushort Bone, float Weight)>.Shared.Rent(positions.Length);
+        try
+        {
+            OgreMeshArmourFit.FillStrongestBones(strongest.AsSpan(0, positions.Length), weights);
+            for (int i = 0; i < positions.Length; i++)
+                if (strongest[i].Weight > 0f && isHeadBone(strongest[i].Bone)) into.Add(positions[i] - headOrigin);
+        }
+        finally
+        {
+            ArrayPool<(ushort Bone, float Weight)>.Shared.Return(strongest);
+        }
     }
 
     /// <summary>
     /// Linearly interpolated percentile of sorted <paramref name="sorted"/> in [0, 1].
     /// </summary>
-    static float Percentile(float[] sorted, float p)
+    static float Percentile(ReadOnlySpan<float> sorted, float p)
     {
         float f = Math.Clamp(p, 0f, 1f) * (sorted.Length - 1);
         int i = (int)f;

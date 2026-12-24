@@ -841,14 +841,23 @@ public static class OgreMeshArmourFit
     internal static (ushort Bone, float Weight)[] StrongestBones(int vertexCount, List<OgreBoneAssignment> weights)
     {
         var strongest = new (ushort Bone, float Weight)[vertexCount];
-        Array.Fill(strongest, (ushort.MaxValue, -1f));
-        foreach (var a in weights)
-        {
-            if (a.VertexIndex < vertexCount && a.Weight > strongest[a.VertexIndex].Weight)
-                strongest[a.VertexIndex] = (a.BoneIndex, a.Weight);
-        }
-
+        FillStrongestBones(strongest, weights);
         return strongest;
+    }
+
+    /// <summary>
+    /// Fills <paramref name="strongest"/> with each vertex's strongest bone handle and weight from <paramref name="weights"/>; unweighted vertices have
+    /// <c>Weight == -1</c>.
+    /// </summary>
+    internal static void FillStrongestBones(Span<(ushort Bone, float Weight)> strongest, List<OgreBoneAssignment> weights)
+    {
+        strongest.Fill((ushort.MaxValue, -1f));
+        for (int i = 0; i < weights.Count; i++)
+        {
+            var a = weights[i];
+            if (a.VertexIndex < (uint)strongest.Length && a.Weight > strongest[(int)a.VertexIndex].Weight)
+                strongest[(int)a.VertexIndex] = (a.BoneIndex, a.Weight);
+        }
     }
 
     /// <summary>
@@ -856,9 +865,17 @@ public static class OgreMeshArmourFit
     /// </summary>
     static void AddOffBones(List<Vector3> pts, Vector3[] positions, List<OgreBoneAssignment> weights, Func<ushort, bool> skip)
     {
-        var strongest = StrongestBones(positions.Length, weights);
-        for (int i = 0; i < positions.Length; i++)
-            if (strongest[i].Weight < 0 || !skip(strongest[i].Bone)) pts.Add(positions[i]);
+        var strongest = ArrayPool<(ushort Bone, float Weight)>.Shared.Rent(positions.Length);
+        try
+        {
+            FillStrongestBones(strongest.AsSpan(0, positions.Length), weights);
+            for (int i = 0; i < positions.Length; i++)
+                if (strongest[i].Weight < 0 || !skip(strongest[i].Bone)) pts.Add(positions[i]);
+        }
+        finally
+        {
+            ArrayPool<(ushort Bone, float Weight)>.Shared.Return(strongest);
+        }
     }
 
     /// <summary>
@@ -958,10 +975,81 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
-    /// Thread-local scratch map, unique vertex list, and adjacency set pool reused by <see cref="Weld"/>.
+    /// Thread-local scratch state reused by <see cref="Weld"/> to avoid per-vertex <see cref="HashSet{T}"/> heap allocations.
     /// </summary>
     [ThreadStatic]
-    static (Dictionary<(int, int, int), int> Map, List<Vector3> Unique, Stack<HashSet<int>> Sets)? s_weldScratch;
+    static WeldGraphScratch? s_weldScratch;
+
+    /// <summary>
+    /// Reusable deduplication map and linked-list adjacency workspace for <see cref="Weld"/>.
+    /// </summary>
+    sealed class WeldGraphScratch
+    {
+        /// <summary>
+        /// Quantized-coordinate to welded-vertex-index lookup.
+        /// </summary>
+        public readonly Dictionary<(int, int, int), int> Map = [];
+
+        /// <summary>
+        /// Unique welded vertex positions.
+        /// </summary>
+        public readonly List<Vector3> Unique = [];
+
+        /// <summary>
+        /// Linked-list head edge index per welded vertex (-1 when empty).
+        /// </summary>
+        public int[] Head = [];
+
+        /// <summary>
+        /// Unique neighbor count per welded vertex.
+        /// </summary>
+        public int[] Deg = [];
+
+        /// <summary>
+        /// Neighbor vertex index for each directed edge entry.
+        /// </summary>
+        public int[] EdgeTo = new int[1024];
+
+        /// <summary>
+        /// Next edge index in the per-vertex chain (-1 at tail).
+        /// </summary>
+        public int[] EdgeNext = new int[1024];
+
+        /// <summary>
+        /// Prepares <see cref="Head"/> and <see cref="Deg"/> for <paramref name="nw"/> welded vertices.
+        /// </summary>
+        public void PrepareVertices(int nw)
+        {
+            if (Head.Length < nw)
+            {
+                Head = new int[nw];
+                Deg = new int[nw];
+            }
+            Array.Fill(Head, -1, 0, nw);
+            Array.Clear(Deg, 0, nw);
+        }
+
+        /// <summary>
+        /// Adds undirected-deduplicated directed edge (<paramref name="u"/>, <paramref name="v"/>) if not already recorded.
+        /// </summary>
+        public void AddDirectedEdge(int u, int v, ref int edgeCount)
+        {
+            for (int e = Head[u]; e >= 0; e = EdgeNext[e])
+                if (EdgeTo[e] == v) return;
+
+            if (edgeCount == EdgeTo.Length)
+            {
+                int nextCap = Math.Max(EdgeTo.Length * 2, 1024);
+                Array.Resize(ref EdgeTo, nextCap);
+                Array.Resize(ref EdgeNext, nextCap);
+            }
+
+            EdgeTo[edgeCount] = v;
+            EdgeNext[edgeCount] = Head[u];
+            Head[u] = edgeCount++;
+            Deg[u]++;
+        }
+    }
 
     /// <summary>
     /// Welds coincident positions at <see cref="WeldScale"/> and builds the deduplicated vertex adjacency graph from <paramref name="tris"/>.
@@ -969,10 +1057,9 @@ public static class OgreMeshArmourFit
     internal static WeldedMesh Weld(Vector3[] positions, uint[] tris)
     {
         int n = positions.Length;
-        var scratch = s_weldScratch ??= ([], [], new Stack<HashSet<int>>());
+        var scratch = s_weldScratch ??= new WeldGraphScratch();
         var map = scratch.Map;
         var unique = scratch.Unique;
-        var setPool = scratch.Sets;
         map.Clear();
         unique.Clear();
         map.EnsureCapacity(n);
@@ -995,62 +1082,52 @@ public static class OgreMeshArmourFit
         map.Clear();
 
         int nw = unique.Count;
-        var sets = ArrayPool<HashSet<int>>.Shared.Rent(nw);
-        for (int i = 0; i < nw; i++) sets[i] = setPool.Count > 0 ? setPool.Pop() : [];
+        var uniqueArr = unique.ToArray();
+        unique.Clear();
 
-        try
+        scratch.PrepareVertices(nw);
+        int edgeCount = 0;
+        for (int t = 0; t + 2 < tris.Length; t += 3)
         {
-            for (int t = 0; t + 2 < tris.Length; t += 3)
+            uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
+            if (ia >= (uint)n || ib >= (uint)n || ic >= (uint)n) continue;
+            int a = inv[(int)ia], b = inv[(int)ib], c = inv[(int)ic];
+            if (a != b)
             {
-                uint ia = tris[t], ib = tris[t + 1], ic = tris[t + 2];
-                if (ia >= n || ib >= n || ic >= n) continue;
-                int a = inv[ia], b = inv[ib], c = inv[ic];
-                if (a != b)
-                {
-                    sets[a].Add(b);
-                    sets[b].Add(a);
-                }
-
-                if (b != c)
-                {
-                    sets[b].Add(c);
-                    sets[c].Add(b);
-                }
-
-                if (c != a)
-                {
-                    sets[c].Add(a);
-                    sets[a].Add(c);
-                }
+                scratch.AddDirectedEdge(a, b, ref edgeCount);
+                scratch.AddDirectedEdge(b, a, ref edgeCount);
             }
 
-            var adj = new int[nw][];
-            for (int i = 0; i < nw; i++)
+            if (b != c)
             {
-                var s = sets[i];
-                if (s.Count == 0)
-                {
-                    adj[i] = [];
-                    continue;
-                }
-                var arr = new int[s.Count];
-                s.CopyTo(arr);
-                adj[i] = arr;
+                scratch.AddDirectedEdge(b, c, ref edgeCount);
+                scratch.AddDirectedEdge(c, b, ref edgeCount);
             }
 
-            return new WeldedMesh(unique.ToArray(), inv, adj);
+            if (c != a)
+            {
+                scratch.AddDirectedEdge(c, a, ref edgeCount);
+                scratch.AddDirectedEdge(a, c, ref edgeCount);
+            }
         }
-        finally
+
+        var adj = new int[nw][];
+        for (int i = 0; i < nw; i++)
         {
-            unique.Clear();
-            for (int i = 0; i < nw; i++)
+            int d = scratch.Deg[i];
+            if (d == 0)
             {
-                sets[i].Clear();
-                if (setPool.Count < 8192) setPool.Push(sets[i]);
-                sets[i] = null!;
+                adj[i] = [];
+                continue;
             }
-            ArrayPool<HashSet<int>>.Shared.Return(sets);
+
+            var arr = new int[d];
+            int k = 0;
+            for (int e = scratch.Head[i]; e >= 0; e = scratch.EdgeNext[e]) arr[k++] = scratch.EdgeTo[e];
+            adj[i] = arr;
         }
+
+        return new WeldedMesh(uniqueArr, inv, adj);
     }
 
     /// <summary>

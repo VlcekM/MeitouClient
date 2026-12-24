@@ -68,17 +68,52 @@ public sealed class OgreMesh
     /// </summary>
     public Vector3[] TriangleCorners()
     {
-        var corners = new List<Vector3>();
-        foreach (var sub in SubMeshes)
+        int total = 0;
+        int maxVertices = 0;
+        for (int s = 0; s < SubMeshes.Count; s++)
         {
-            if (sub.Operation != OgreOperationType.TriangleList
-                || (sub.UseSharedVertices ? SharedVertexData : sub.VertexData)?.ReadPositions() is not { } positions)
-                continue;
+            var sub = SubMeshes[s];
+            if (sub.Operation != OgreOperationType.TriangleList) continue;
+            var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
+            if (data is null || data.VertexCount == 0 || data.Find(OgreVertexSemantic.Position) is null) continue;
 
-            var indices = sub.Indices.Indices;
-            for (int i = 0; i + 2 < indices.Length; i += 3)
-                if (indices[i] < positions.Length && indices[i + 1] < positions.Length && indices[i + 2] < positions.Length)
-                    corners.AddRange([positions[indices[i]], positions[indices[i + 1]], positions[indices[i + 2]]]);
+            total += (sub.Indices.Indices.Length / 3) * 3;
+            maxVertices = Math.Max(maxVertices, (int)data.VertexCount);
+        }
+
+        if (total == 0) return [];
+
+        var corners = new List<Vector3>(total);
+        var pos = System.Buffers.ArrayPool<Vector3>.Shared.Rent(maxVertices);
+        try
+        {
+            for (int s = 0; s < SubMeshes.Count; s++)
+            {
+                var sub = SubMeshes[s];
+                if (sub.Operation != OgreOperationType.TriangleList) continue;
+                var data = sub.UseSharedVertices ? SharedVertexData : sub.VertexData;
+                if (data is null || data.VertexCount == 0) continue;
+
+                int vertexCount = (int)data.VertexCount;
+                var span = pos.AsSpan(0, vertexCount);
+                if (!data.ReadPositions(span)) continue;
+
+                var indices = sub.Indices.Indices;
+                for (int i = 0; i + 2 < indices.Length; i += 3)
+                {
+                    uint ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+                    if (ia < (uint)vertexCount && ib < (uint)vertexCount && ic < (uint)vertexCount)
+                    {
+                        corners.Add(span[(int)ia]);
+                        corners.Add(span[(int)ib]);
+                        corners.Add(span[(int)ic]);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<Vector3>.Shared.Return(pos);
         }
 
         return [.. corners];

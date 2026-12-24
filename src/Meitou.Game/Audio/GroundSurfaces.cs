@@ -265,7 +265,7 @@ public sealed class GroundSurfaces
     /// </summary>
     byte[]? ReadTile(int tx, int tz)
     {
-        var image = TextureLoader.LoadImage(File.ReadAllBytes(TerrainMaps.OverlayTile(_install, "new_overlay", tx, tz)));
+        var image = TextureLoader.LoadImageFile(TerrainMaps.OverlayTile(_install, "new_overlay", tx, tz));
         return image.Width == FoliageOverlay.TilePixels && image.Height == FoliageOverlay.TilePixels ? image.Pixels : null;
     }
 
