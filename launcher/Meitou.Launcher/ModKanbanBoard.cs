@@ -76,7 +76,7 @@ sealed class ModKanbanBoard : Panel
     /// <summary>
     /// Column width in pixels.
     /// </summary>
-    const double ColumnWidth = 286;
+    const double ColumnWidth = 264;
 
     /// <summary>
     /// Pointer movement in pixels before a card press begins dragging.
@@ -331,7 +331,7 @@ sealed class ModKanbanBoard : Panel
         var header = BuildColumnHeader(category, title, colorHex, enabledRows.Count, rows.Count, index, totalCategories);
         DockPanel.SetDock(header, Dock.Top);
 
-        var cardsStack = new StackPanel { Spacing = 5, Margin = new(7, 7, 11, 10) };
+        var cardsStack = new StackPanel { Spacing = 4, Margin = new(6, 6, 10, 8) };
         var enabledCards = new List<(ModRow, Border)>(enabledRows.Count);
         var disabledCards = new List<(ModRow, Border)>(disabledRows.Count);
 
@@ -488,7 +488,7 @@ sealed class ModKanbanBoard : Panel
             Background = category is null ? new SolidColorBrush(Color.Parse("#80161210")) : ModCategoryPalette.Tint(colorHex, 30),
             BorderBrush = MarkdownView.Brush("PlateRimSoft"),
             BorderThickness = new(0, 0, 0, 1),
-            Padding = new(10, 7, 6, 7),
+            Padding = new(9, 6, 5, 6),
             Child = dock,
         };
     }
@@ -657,7 +657,7 @@ sealed class ModKanbanBoard : Panel
         {
             CornerRadius = new(4),
             BorderThickness = new(1),
-            Padding = new(8, 6),
+            Padding = new(7, 5),
             Opacity = row.Enabled ? 1.0 : 0.62,
             Cursor = new Cursor(StandardCursorType.Hand),
             Child = body,

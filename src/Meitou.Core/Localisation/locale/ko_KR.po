@@ -12535,3 +12535,21 @@ msgstr "무기 및 방어구"
 
 msgid "World & Overhauls"
 msgstr "월드 및 오버홀"
+
+msgid "Enter a name for the preset:"
+msgstr "프리셋 이름을 입력하세요:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "표시할 모드와 새 모드의 동작을 필터링합니다"
+
+msgid "Filters ({1})"
+msgstr "필터 ({1})"
+
+msgid "New preset"
+msgstr "새 프리셋"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "현재 모드 목록과 로드 순서를 새 프리셋으로 저장합니다"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "선택한 프리셋을 현재 모드 목록으로 업데이트합니다"

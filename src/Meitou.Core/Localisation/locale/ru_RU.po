@@ -12543,3 +12543,21 @@ msgstr "Оружие и броня"
 
 msgid "World & Overhauls"
 msgstr "Мир и переработки"
+
+msgid "Enter a name for the preset:"
+msgstr "Введите название профиля:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "Настроить отображение модов и поведение новых модов"
+
+msgid "Filters ({1})"
+msgstr "Фильтры ({1})"
+
+msgid "New preset"
+msgstr "Новый профиль"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "Сохранить текущий список модов и порядок загрузки как новый профиль"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "Обновить выбранный профиль текущим списком модов"

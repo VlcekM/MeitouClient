@@ -12539,3 +12539,21 @@ msgstr "Waffen & Rüstung"
 
 msgid "World & Overhauls"
 msgstr "Welt & Überarbeitungen"
+
+msgid "Enter a name for the preset:"
+msgstr "Gib einen Namen für die Voreinstellung ein:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "Filtern, welche Mods angezeigt werden und wie sich neue Mods verhalten"
+
+msgid "Filters ({1})"
+msgstr "Filter ({1})"
+
+msgid "New preset"
+msgstr "Neue Voreinstellung"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "Aktuelle Modliste und Ladereihenfolge als neue Voreinstellung speichern"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "Ausgewählte Voreinstellung mit der aktuellen Modliste aktualisieren"

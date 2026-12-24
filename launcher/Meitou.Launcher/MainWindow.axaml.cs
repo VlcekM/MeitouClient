@@ -246,6 +246,7 @@ public sealed partial class MainWindow : Window
 
         HideDisabledMods.IsChecked = config.HideDisabledMods;
         LeaveNewModsDisabled.IsChecked = config.LeaveNewModsDisabled;
+        UpdateModFiltersBadge();
         SetLauncherScale(config.LauncherScale);
         AddHandler(KeyDownEvent, ResetScale, RoutingStrategies.Tunnel);
     }
@@ -459,6 +460,7 @@ public sealed partial class MainWindow : Window
         if (_modsReady) ShowPortPairs();
         ShowModDetails();
         ShowModsSummary();
+        UpdateModFiltersBadge();
         RebuildKanban();
         ShowReleases();
         BenchmarkPage.LanguageChanged();
@@ -1442,7 +1444,25 @@ public sealed partial class MainWindow : Window
     {
         _config.HideDisabledMods = HideDisabledMods.IsChecked == true;
         _config.Save();
+        UpdateModFiltersBadge();
         ApplyModFilters();
+    }
+
+    /// <summary>
+    /// Ensures the Filters flyout's checkboxes are translated in the active language each time it opens.
+    /// </summary>
+    void ModFiltersFlyout_Opening(object? sender, EventArgs e) => LauncherText.TranslateTree(ModFiltersPanel, _originalUiText);
+
+    /// <summary>
+    /// Updates the Filters button label and highlight to reflect how many filter toggles are active.
+    /// </summary>
+    void UpdateModFiltersBadge()
+    {
+        int active = (HideDisabledMods.IsChecked == true ? 1 : 0)
+            + (HideIncompatiblePlugins.IsChecked == true ? 1 : 0)
+            + (LeaveNewModsDisabled.IsChecked == true ? 1 : 0);
+        ModFiltersText.Inlines = [new Run(active == 0 ? Tr("Filters") : Tr("Filters ({1})", active))];
+        ModFiltersButton.Classes.Set("update", active > 0);
     }
 
     /// <summary>
@@ -1453,6 +1473,7 @@ public sealed partial class MainWindow : Window
     {
         _config.LeaveNewModsDisabled = LeaveNewModsDisabled.IsChecked == true;
         _config.Save();
+        UpdateModFiltersBadge();
         if (!_modsReady || _newMods.Count == 0) return;
 
         _checksSuspended = true;
@@ -2249,7 +2270,6 @@ public sealed partial class MainWindow : Window
         ModListWell.IsVisible = !kanban;
         ModKanbanHost.IsVisible = kanban;
         ModMoveGroup.IsVisible = !kanban;
-        ModSortLabel.IsVisible = !kanban;
         ModSortBox.IsVisible = !kanban;
         ShowModMoves();
         if (kanban) RebuildKanban();
@@ -3129,22 +3149,28 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Saves the current mod list as a preset under the typed name (replacing one of that name).
+    /// Prompts for a preset name and saves the current mod list and load order under that name (replacing one of the same name).
     /// </summary>
-    void SavePreset_Click(object? sender, RoutedEventArgs e)
+    async void NewPreset_Click(object? sender, RoutedEventArgs e)
     {
-        var name = PresetName.Text?.Trim();
+        if (SetupHost.IsVisible || !ModsReady()) return;
+
+        var box = new TextBox { PlaceholderText = Tr("New preset name") };
+        bool ok = await ChooseAsync(Tr("New preset"), [Wrapped(Tr("Enter a name for the preset:")), box],
+            [(Tr("Cancel"), false), (Tr("Save"), true)], cancel: false);
+        if (!ok) return;
+
+        var name = box.Text?.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            Status("Type a name for the preset.");
+            Status(Tr("Type a name for the preset."));
             return;
         }
-        if (!ModsReady()) return;
+
         _config.Presets.RemoveAll(p => p.Name == name);
         var preset = new ModPreset { Name = name };
         _config.Presets.Add(preset);
         SavePreset(preset);
-        PresetName.Text = "";
         RefreshPresets(name);
     }
 

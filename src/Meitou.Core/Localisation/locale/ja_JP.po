@@ -12535,3 +12535,21 @@ msgstr "武器・防具"
 
 msgid "World & Overhauls"
 msgstr "世界・オーバーホール"
+
+msgid "Enter a name for the preset:"
+msgstr "プリセットの名前を入力してください:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "表示するMODと新しいMODの動作を絞り込みます"
+
+msgid "Filters ({1})"
+msgstr "フィルター ({1})"
+
+msgid "New preset"
+msgstr "新規プリセット"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "現在のMOD一覧とロード順を新しいプリセットとして保存します"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "選択中のプリセットを現在のMOD一覧で更新します"

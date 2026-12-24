@@ -13345,3 +13345,21 @@ msgstr "武器与护甲"
 
 msgid "World & Overhauls"
 msgstr "世界与大型重制"
+
+msgid "Enter a name for the preset:"
+msgstr "输入预设名称："
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "筛选显示的模组并设置新模组的默认行为"
+
+msgid "Filters ({1})"
+msgstr "筛选 ({1})"
+
+msgid "New preset"
+msgstr "新建预设"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "将当前模组列表和加载顺序保存为新预设"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "使用当前模组列表更新所选预设"

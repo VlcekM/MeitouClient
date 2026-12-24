@@ -12955,3 +12955,21 @@ msgstr "Armas e armaduras"
 
 msgid "World & Overhauls"
 msgstr "Mundo e reformas"
+
+msgid "Enter a name for the preset:"
+msgstr "Digite um nome para a predefinição:"
+
+msgid "Filter which mods are shown and how new mods behave"
+msgstr "Filtrar quais mods são exibidos e como novos mods se comportam"
+
+msgid "Filters ({1})"
+msgstr "Filtros ({1})"
+
+msgid "New preset"
+msgstr "Nova predefinição"
+
+msgid "Save the current mod list and load order as a new preset"
+msgstr "Salvar a lista de mods e a ordem de carregamento atuais como uma nova predefinição"
+
+msgid "Update the selected preset with the current mod list"
+msgstr "Atualizar a predefinição selecionada com a lista de mods atual"
