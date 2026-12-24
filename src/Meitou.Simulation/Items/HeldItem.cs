@@ -202,7 +202,8 @@ public sealed record LiftItem(CharacterId Actor, ItemOwner From, InventoryItemTo
 public sealed record PlaceHeld(ItemOwner Into, string Section, int X, int Y) : HeldCommand;
 
 /// <summary>
-/// Gives the held item to <see cref="Target"/>, a character in the world (<c>FUN_1407136a0</c>): added where it fits in its inventory.
+/// Gives the held item to <see cref="Target"/>, the squad member whose portrait it was let go over (<c>FUN_1407136a0</c>): added where it fits in
+/// its inventory. An item made on the mouse (<see cref="ItemOwner.Nowhere"/>) goes to any character in the world.
 /// </summary>
 public sealed record GiveHeld(CharacterId Target) : HeldCommand;
 

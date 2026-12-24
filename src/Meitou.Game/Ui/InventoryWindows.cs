@@ -1052,8 +1052,8 @@ sealed class InventoryWindows(PlayerInterface player)
 
     /// <summary>
     /// The held item let go (a release after a drag, or a press while holding it): over a window's section it is placed (a sale onto the stock of a
-    /// stolen item a shop may catch first asks, as the right click's); over a window elsewhere it goes back; over the world it is given to the
-    /// character under the pointer, else dropped on the ground (<c>FUN_1407136a0</c>).
+    /// stolen item a shop may catch first asks, as the right click's); over a window elsewhere it goes back; over a squad portrait it is given to
+    /// that member, else dropped on the ground, whoever stands or lies under the pointer (<c>FUN_1407136a0</c>).
     /// </summary>
     void PlaceHeldAt(Vector2 p)
     {
@@ -1062,7 +1062,7 @@ sealed class InventoryWindows(PlayerInterface player)
         player.ArrangeUi();
         var spot = DropAt(p);
 
-        // Meitou: let go over a squad portrait (bar or Meitou HUD dock), it is given to that character as one in the world would be.
+        // Let go over a squad portrait, it is given to that member (FUN_1407136a0 asks MainBarGUI::getPortrait); Meitou: the HUD dock's too.
         if (spot.Kind == DropKind.World && player.PortraitBar.PortraitMemberAt(p) is { } member)
         {
             if (h.From == ItemOwner.Of(member)) ReturnHeldItem();
@@ -1131,8 +1131,9 @@ sealed class InventoryWindows(PlayerInterface player)
                 ReturnHeldItem();
                 return;
             default:
-                // Given to a character: no sound; dropped on the ground: Character_Drop_Ground (FUN_1407136a0).
-                if (player.Picking.PickWhere(p, _ => true) is { } who && h.From != ItemOwner.Of(who))
+                // Meitou: an item made on the mouse (the debug menu's Items window) is given to the character under the pointer. Any other falls to
+                // the ground, over a character too, with Character_Drop_Ground (FUN_1407136a0): a body never takes it unseen.
+                if (h.From.Holder == ItemHolder.Nowhere && player.Picking.PickWhere(p, _ => true) is { } who)
                     SayHeld(new GiveHeld(who) { Tick = player.Session.CommandTick });
                 else
                 {
