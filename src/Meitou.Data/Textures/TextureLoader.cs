@@ -48,6 +48,41 @@ public static class TextureLoader
     }
 
     /// <summary>
+    /// Decodes a PNG / TGA / JPEG / BMP file at <paramref name="resolvedPath"/> using a pooled file buffer instead of <c>File.ReadAllBytes</c>.
+    /// </summary>
+    public static RgbaImage LoadImageFile(string resolvedPath)
+    {
+        using var handle = File.OpenHandle(resolvedPath, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+        int length = checked((int)RandomAccess.GetLength(handle));
+        byte[] buffer = BoundedBytePool.Streaming.Rent(length);
+        try
+        {
+            int read = 0;
+            while (read < length)
+            {
+                int n = RandomAccess.Read(handle, buffer.AsSpan(read, length - read), read);
+                if (n == 0) break;
+                read += n;
+            }
+            StbImage.stbi_set_flip_vertically_on_load(0);
+            try
+            {
+                using var stream = new MemoryStream(buffer, 0, read, writable: false);
+                var image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+                return new RgbaImage(image.Width, image.Height, image.Data);
+            }
+            catch (InvalidOperationException e)
+            {
+                throw new InvalidDataException(e.Message, e);
+            }
+        }
+        finally
+        {
+            BoundedBytePool.Streaming.Return(buffer);
+        }
+    }
+
+    /// <summary>
     /// Decodes a PNG / TGA / JPEG / BMP image to RGBA8, rows top to bottom.
     /// </summary>
     public static RgbaImage LoadImage(byte[] bytes)

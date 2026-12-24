@@ -1041,8 +1041,7 @@ internal sealed class CharacterContent : IDisposable
         foreach (var made in ready.Parts)
         {
             var part = made.Part;
-            var packed = GpuVertex.PackCharacter(part.Vertices);
-            int vertexBytes = packed.Length, indexBytes = made.All.Length * 4;
+            int vertexBytes = part.Vertices.Length * GpuVertex.CharacterSize, indexBytes = made.All.Length * 4;
 
             // Read by address where the device traces rays: the traced scene skins them (Gi.TracedCharacters).
             var rays = _gpu.HasRayQuery ? BufferUse.RayInput : 0;
@@ -1051,7 +1050,16 @@ internal sealed class CharacterContent : IDisposable
             // spike from its bind pose (VlcekM/MeitouClient#168). Storage usage lets the GPU bulge kernel read source vertices on Vulkan and Metal.
             var vertices = DeviceBuffer.Create(_gpu, (ulong)(vertexBytes + Vertex.Size), BufferUse.Vertex | BufferUse.Storage | rays, AllocationName);
             var indices = DeviceBuffer.Create(_gpu, (ulong)indexBytes, BufferUse.Index | rays, AllocationName);
-            uploads.Write(vertices, 0, packed);
+            byte[] packed = Data.BoundedBytePool.Streaming.Rent(vertexBytes);
+            try
+            {
+                GpuVertex.PackCharacter(part.Vertices, packed.AsSpan(0, vertexBytes));
+                uploads.Write(vertices, 0, packed.AsSpan(0, vertexBytes));
+            }
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(packed);
+            }
             uploads.Write(indices, 0, MemoryMarshal.AsBytes(made.All.AsSpan()));
             Vector3 bindMin = new(float.MaxValue), bindMax = new(float.MinValue);
             foreach (ref readonly var v in part.Vertices.AsSpan())
@@ -1569,6 +1577,11 @@ internal sealed class CharacterContent : IDisposable
     internal sealed record LimbHide(int[] LimbOfBone, float ArmBelow, float LegBelow, int[] PartOfBone, int[] HandOfBone);
 
     /// <summary>
+    /// Cached limb-hide maps keyed by race id, sex and skeleton rig.
+    /// </summary>
+    readonly ConcurrentDictionary<(string RaceId, bool Female, SkeletonRig Rig), LimbHide?> _limbHideCache = [];
+
+    /// <summary>
     /// The limb map of a person's body (<c>read_part_map</c> <c>FUN_140075600</c>, docs/characters.md "Hidden body parts"): each LOCATIONAL_DAMAGE of
     /// the race's <c>combat anatomy</c> claims its <c>bone name</c>, <c>bone name 2</c>, <c>bone name 3</c>; a bone no part names takes its nearest
     /// named ancestor's; an arm part is limb 0 or 1 and a leg 2 or 3 by whether its <c>collapse part</c> has a bit of 0x12 (the right side). Arms
@@ -1577,6 +1590,14 @@ internal sealed class CharacterContent : IDisposable
     LimbHide? LimbHideOf(CharacterAppearance c, SkeletonRig rig)
     {
         if (c.Animal is not null) return null;
+        return _limbHideCache.GetOrAdd((c.Race.StringId, c.Female, rig), _ => BuildLimbHide(c, rig));
+    }
+
+    /// <summary>
+    /// Builds the limb-hide and hand bone lookup tables for <paramref name="c"/> on <paramref name="rig"/>.
+    /// </summary>
+    LimbHide BuildLimbHide(CharacterAppearance c, SkeletonRig rig)
+    {
         var claimed = new Dictionary<string, int>(StringComparer.Ordinal);
 
         // The same bones to the part's index in the health parts' order (MedicalState: BodyPartTemplate.PartOrder, stable).
@@ -1596,13 +1617,17 @@ internal sealed class CharacterContent : IDisposable
             var part = anatomy[partIndex];
             bool right = (part.GetInt("collapse part") & 0x12) != 0;
             int limb = part.GetInt("body part type") switch { 2 => right ? 1 : 0, 1 => right ? 3 : 2, 3 => HeadLimb, _ => -1 };
-            foreach (var key in new[] { "bone name", "bone name 2", "bone name 3" })
+            ClaimBone(part.GetString("bone name"), limb, rank[partIndex]);
+            ClaimBone(part.GetString("bone name 2"), limb, rank[partIndex]);
+            ClaimBone(part.GetString("bone name 3"), limb, rank[partIndex]);
+        }
+
+        void ClaimBone(string? bone, int limb, int partRank)
+        {
+            if (bone is { Length: > 0 })
             {
-                if (part.GetString(key) is { Length: > 0 } bone)
-                {
-                    claimed.TryAdd(bone, limb);
-                    claimedPart.TryAdd(bone, rank[partIndex]);
-                }
+                claimed.TryAdd(bone, limb);
+                claimedPart.TryAdd(bone, partRank);
             }
         }
 
@@ -1906,36 +1931,52 @@ internal sealed class CharacterContent : IDisposable
         try
         {
             if (!File.Exists(file)) return false;
-            var bytes = File.ReadAllBytes(file);
-            var span = bytes.AsSpan();
-            if (span.Length < 12 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(span) != CurvatureMagic
-                || System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(span[4..]) != CurvatureVersion
-                || System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(span[8..]) != model.Parts.Count)
-                return false;
-            int at = 12;
-            foreach (var part in model.Parts)
+            using var handle = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+            int length = checked((int)RandomAccess.GetLength(handle));
+            byte[] bytes = Data.BoundedBytePool.Streaming.Rent(length);
+            try
             {
-                if (span.Length < at + 4) return false;
-                if (System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(span[at..]) != part.Vertices.Length) return false;
-                at += 4;
-                if (span.Length < at + part.Vertices.Length * 8) return false;
-                at += part.Vertices.Length * 8;
-            }
-            if (at != span.Length) return false;
-
-            // Verified whole before anything is written.
-            at = 12;
-            foreach (var part in model.Parts)
-            {
-                at += 4;
-                var v = part.Vertices;
-                for (int i = 0; i < v.Length; i++, at += 8)
+                int read = 0;
+                while (read < length)
                 {
-                    v[i].Colour.Z = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(span[at..]);
-                    v[i].Colour.W = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(span[(at + 4)..]);
+                    int n = RandomAccess.Read(handle, bytes.AsSpan(read, length - read), read);
+                    if (n == 0) break;
+                    read += n;
                 }
+                var span = bytes.AsSpan(0, read);
+                if (span.Length < 12 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(span) != CurvatureMagic
+                    || System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(span[4..]) != CurvatureVersion
+                    || System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(span[8..]) != model.Parts.Count)
+                    return false;
+                int at = 12;
+                foreach (var part in model.Parts)
+                {
+                    if (span.Length < at + 4) return false;
+                    if (System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(span[at..]) != part.Vertices.Length) return false;
+                    at += 4;
+                    if (span.Length < at + part.Vertices.Length * 8) return false;
+                    at += part.Vertices.Length * 8;
+                }
+                if (at != span.Length) return false;
+
+                // Verified whole before anything is written.
+                at = 12;
+                foreach (var part in model.Parts)
+                {
+                    at += 4;
+                    var v = part.Vertices;
+                    for (int i = 0; i < v.Length; i++, at += 8)
+                    {
+                        v[i].Colour.Z = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(span[at..]);
+                        v[i].Colour.W = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(span[(at + 4)..]);
+                    }
+                }
+                return true;
             }
-            return true;
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(bytes);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

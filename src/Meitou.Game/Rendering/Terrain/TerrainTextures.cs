@@ -2448,14 +2448,21 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             // A DDS that is taken as stored is read from the level the layer starts at (the levels above are three quarters or more
             // of the file).
-            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredShift(w, size, levelCount)), out _);
-            if (AsStored(dds, size, levelCount, diffuse) is { } stored) return stored;
-            if (UpscaleStored(dds, size, levelCount, diffuse) is { } upscaled) return upscaled;
-            int level = 0;
-            while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
-            image = DdsDecoder.Decode(dds, 0, level);
+            var dds = DdsReader.ReadKept(file, w => DropMips(w, StoredShift(w, size, levelCount)), out _, Data.BoundedBytePool.Streaming);
+            try
+            {
+                if (AsStored(dds, size, levelCount, diffuse) is { } stored) return stored;
+                if (UpscaleStored(dds, size, levelCount, diffuse) is { } upscaled) return upscaled;
+                int level = 0;
+                while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
+                image = DdsDecoder.Decode(dds, 0, level);
+            }
+            finally
+            {
+                Data.BoundedBytePool.Streaming.Return(dds.Data);
+            }
         }
-        else image = TextureLoader.LoadImage(File.ReadAllBytes(path));
+        else image = TextureLoader.LoadImageFile(path);
         return null;
     }
 
@@ -3136,12 +3143,19 @@ public sealed unsafe class TerrainTextures : IDisposable
                     int drop = 0;
                     while (drop + 1 < w.MipCount && Math.Max(w.Width >> (drop + 1), 1) >= size) drop++;
                     return DropMips(w, drop);
-                }, out _);
-                int level = 0;
-                while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
-                return DecodeDdsSurface(dds, level);
+                }, out _, Data.BoundedBytePool.Streaming);
+                try
+                {
+                    int level = 0;
+                    while (level + 1 < dds.MipCount && Math.Max(dds.Width >> (level + 1), 1) >= size) level++;
+                    return DecodeDdsSurface(dds, level);
+                }
+                finally
+                {
+                    Data.BoundedBytePool.Streaming.Return(dds.Data);
+                }
             }
-            return TextureLoader.LoadImage(File.ReadAllBytes(path));
+            return TextureLoader.LoadImageFile(path);
         }
         catch (Exception e) when (e is DdsFormatException or InvalidOperationException or IOException or ArgumentException)
         {
@@ -4683,7 +4697,7 @@ sealed class MapWindows
                     return hit.Image;
                 }
             var path = TerrainMaps.OverlayTile(install, kind, tx, tz);
-            var img = File.Exists(path) ? TextureLoader.LoadImage(File.ReadAllBytes(path)) : null;
+            var img = File.Exists(path) ? TextureLoader.LoadImageFile(path) : null;
             lock (_tiles) _tiles[(tx, tz)] = (img, ++_clock);
             return img;
         }

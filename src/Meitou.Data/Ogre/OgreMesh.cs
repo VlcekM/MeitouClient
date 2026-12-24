@@ -194,9 +194,19 @@ public sealed class OgreVertexData
     /// </summary>
     public float[] ReadFloats(OgreVertexElement element)
     {
-        var buffer = Buffers[element.Source];
         int components = element.Type.ComponentCount();
         var result = new float[VertexCount * components];
+        ReadFloats(element, result);
+        return result;
+    }
+
+    /// <summary>
+    /// Reads one element as floats per vertex into <paramref name="result"/> (at least <c>VertexCount * element.Type.ComponentCount()</c> floats).
+    /// </summary>
+    public void ReadFloats(OgreVertexElement element, Span<float> result)
+    {
+        var buffer = Buffers[element.Source];
+        int components = element.Type.ComponentCount();
         var data = buffer.Data.AsSpan();
         for (int v = 0; v < VertexCount; v++)
         {
@@ -212,7 +222,6 @@ public sealed class OgreVertexData
                     _ => throw new NotSupportedException($"Reading {element.Type} as floats is not supported."),
                 };
         }
-        return result;
     }
 
     /// <summary>
@@ -221,12 +230,40 @@ public sealed class OgreVertexData
     public Vector3[]? ReadPositions()
     {
         if (Find(OgreVertexSemantic.Position) is not { } e) return null;
-        var f = ReadFloats(e);
-        int n = e.Type.ComponentCount();
         var result = new Vector3[VertexCount];
-        for (int i = 0; i < result.Length; i++)
-            result[i] = new Vector3(f[i * n], n > 1 ? f[i * n + 1] : 0, n > 2 ? f[i * n + 2] : 0);
+        ReadPositions(e, result);
         return result;
+    }
+
+    /// <summary>
+    /// Reads vertex positions into <paramref name="result"/> (at least <see cref="VertexCount"/> entries); returns false when there is no position
+    /// element.
+    /// </summary>
+    public bool ReadPositions(Span<Vector3> result)
+    {
+        if (Find(OgreVertexSemantic.Position) is not { } e) return false;
+        ReadPositions(e, result);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads position element <paramref name="element"/> into <paramref name="result"/> using a pooled float scratch buffer.
+    /// </summary>
+    void ReadPositions(OgreVertexElement element, Span<Vector3> result)
+    {
+        int n = element.Type.ComponentCount();
+        int count = (int)VertexCount * n;
+        var scratch = System.Buffers.ArrayPool<float>.Shared.Rent(count);
+        try
+        {
+            ReadFloats(element, scratch.AsSpan(0, count));
+            for (int i = 0; i < VertexCount; i++)
+                result[i] = new Vector3(scratch[i * n], n > 1 ? scratch[i * n + 1] : 0, n > 2 ? scratch[i * n + 2] : 0);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<float>.Shared.Return(scratch);
+        }
     }
 }
 

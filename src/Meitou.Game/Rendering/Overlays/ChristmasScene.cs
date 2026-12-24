@@ -53,7 +53,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         if ((host.Session.ChristmasParts & Gifts) == 0 || host.Gpu?.MarkersHidden == true) return;
 
         foreach (var item in snapshot.GroundItems)
-            if (Wrapped(item, host.Session)) host.GroundItemSync.HiddenGroundKeys.Add(GroundItemSync.GroundId(item.Id));
+            if (Wrapped(item, host.Session)) host.GroundItemSync.HideGroundKey(item.Id);
     }
 
     /// <summary>

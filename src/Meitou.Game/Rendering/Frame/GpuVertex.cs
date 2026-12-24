@@ -149,7 +149,16 @@ public static class GpuVertex
     public static byte[] PackObject(ReadOnlySpan<Vertex> vertices)
     {
         var bytes = new byte[vertices.Length * ObjectSize];
-        var packed = MemoryMarshal.Cast<byte, ObjectVertex>(bytes.AsSpan());
+        PackObject(vertices, bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Packs <paramref name="vertices"/> in the object layout into <paramref name="destination"/> (at least <c>vertices.Length * ObjectSize</c> bytes).
+    /// </summary>
+    public static void PackObject(ReadOnlySpan<Vertex> vertices, Span<byte> destination)
+    {
+        var packed = MemoryMarshal.Cast<byte, ObjectVertex>(destination[..(vertices.Length * ObjectSize)]);
         for (int i = 0; i < vertices.Length; i++)
         {
             ref readonly var v = ref vertices[i];
@@ -162,7 +171,6 @@ public static class GpuVertex
                 Colour = new(v.Colour),
             };
         }
-        return bytes;
     }
 
     /// <summary>
@@ -171,7 +179,17 @@ public static class GpuVertex
     public static byte[] PackCharacter(ReadOnlySpan<Vertex> vertices)
     {
         var bytes = new byte[vertices.Length * CharacterSize];
-        var packed = MemoryMarshal.Cast<byte, CharacterVertex>(bytes.AsSpan());
+        PackCharacter(vertices, bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Packs <paramref name="vertices"/> in the character layout into <paramref name="destination"/> (at least <c>vertices.Length * CharacterSize</c>
+    /// bytes).
+    /// </summary>
+    public static void PackCharacter(ReadOnlySpan<Vertex> vertices, Span<byte> destination)
+    {
+        var packed = MemoryMarshal.Cast<byte, CharacterVertex>(destination[..(vertices.Length * CharacterSize)]);
         for (int i = 0; i < vertices.Length; i++)
         {
             ref readonly var v = ref vertices[i];
@@ -186,7 +204,6 @@ public static class GpuVertex
                 Weights = new(v.Weights),
             };
         }
-        return bytes;
     }
 
     /// <summary>
