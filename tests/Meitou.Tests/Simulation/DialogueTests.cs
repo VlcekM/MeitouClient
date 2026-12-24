@@ -175,6 +175,67 @@ public class DialogueTests
     }
 
     /// <summary>
+    /// A lone villager whose ordinary Talk needs a pair. A sight line directs the next Talk to that same dialogue (#3551).
+    /// </summary>
+    static PopulationData InterruptedTalk() => PopulationData.Create(Db([
+        Rec("204-gamedata.base", FcsRecordType.Faction, r => r.Name = "Nameless"),
+        Rec("f-d", FcsRecordType.Faction, r => r.Name = "Villagers"),
+        Rec("npc-d", FcsRecordType.Character, r => r.References["dialogue"] = [Ref("talk-d")]),
+        Rec("size-d", FcsRecordType.DialogAction, r => r.Ints["condition name"] = 35),
+        Rec("lock-d", FcsRecordType.DialogAction, r => r.Ints["action name"] = DialogueActions.LockThisDialog),
+        Rec("sight-d", FcsRecordType.Dialogue, r => r.References["lines"] = [Ref("call-l")]),
+        Rec("call-l", FcsRecordType.DialogueLine, r =>
+        {
+            r.Strings["text0"] = "Wait!";
+            r.References["interrupt"] = [Ref("talk-d")];
+        }),
+        Rec("talk-d", FcsRecordType.Dialogue, r =>
+        {
+            r.References["conditions"] = [Ref("size-d", 2)];
+            r.References["lines"] = [Ref("pair-l"), Ref("alone-l")];
+        }),
+        Rec("pair-l", FcsRecordType.DialogueLine, r =>
+        {
+            r.References["conditions"] = [Ref("size-d", 2)];
+            r.Strings["text0"] = "Help us.";
+        }),
+        Rec("alone-l", FcsRecordType.DialogueLine, r =>
+        {
+            r.Strings["text0"] = "Help me.";
+            r.References["effects"] = [Ref("lock-d")];
+            r.References["lines"] = [Ref("reply-l")];
+        }),
+        Rec("reply-l", FcsRecordType.DialogueLine, r =>
+        {
+            r.Ints["speaker"] = (int)Talker.Target;
+            r.Strings["text0"] = "How?";
+        }),
+    ]), []);
+
+    /// <summary>
+    /// An interrupt selects the root once. Its opening lines still have to pass and their effects still act on that root.
+    /// </summary>
+    [Fact]
+    public void A_pending_interrupt_skips_the_root_check_but_checks_the_opening_lines()
+    {
+        using var v = new Village(data: InterruptedTalk());
+        Assert.False(v.World.CanTalk(v.Villager, v.Hero));
+
+        v.Say(new DialogueEvent(v.Villager, v.Hero, 3, "sight-d") { Tick = 0 });
+        v.World.RunTicks(1);
+        Assert.True(v.World.WantsToTalk(v.Villager));
+
+        v.Say(new TalkOrder(v.Hero, v.Villager) { Tick = 0 });
+        v.World.RunTicks(2);
+
+        Assert.NotNull(v.Talk);
+        Assert.Equal("Help me.", v.Talk.Text);
+        Assert.Equal(["How?"], v.Talk.Choices);
+        Assert.False(v.World.WantsToTalk(v.Villager));
+        Assert.True(v.World.Characters.Cold(v.Villager.Slot)!.DialogueLocks!["talk-d"]);
+    }
+
+    /// <summary>
     /// DC 46 refuses a carried body the buyer regards as friendly (slot 126, docs/game/dialogue.md "Conditions"), even when its NPC class is
     /// eligible. A neutral or enemy body is offered; a temporary ally tag changes that without changing either faction or the customer's
     /// relationship.

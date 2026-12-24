@@ -786,46 +786,23 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         var table = world.Characters;
         if (!table.TryResolveNext(npc, out int n) || table.Cold(n) is not { } nc) return;
+
         string pair = $"{EventLog.Who(world, npc)} with {EventLog.Who(world, player)}, {DialogueLog.Event(ev)}";
         int owner = seat >= 0 ? seat : NearestCameraSeat(world, player);
-        if (owner == NoSeat)
-        {
-            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, no player plays the talker's faction");
-            return;
-        }
-        if (ev == DialogueEvents.PlayerTalkToMe && TooFarFromCamera(table, owner, player))
-        {
-            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, the talker is too far from the camera");
-            return;
-        }
-        if (SleepsThrough(table, n, ev))
-        {
-            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, asleep");
-            return;
-        }
-        if (StarterRefuses(world, npc, ev))
-        {
-            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, the starter of its last conversation still talks");
-            return;
-        }
-        if (TalkerInCampaign(world, npc, player, ev))
-        {
-            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, the talker is in a campaign");
-            return;
-        }
-
-        if (OpenWithNpc(npc) is { } busy && busy.Seat != owner && !(ev == DialogueEvents.PlayerTalkToMe && Trades(world, n)))
-        {
-            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, it talks to seat {busy.Seat}");
-            return;
-        }
-
         var c = new Conversation { Npc = npc, Player = player, Event = ev, PlayerStarted = playerStarted, Seat = owner };
+        if (StartRefusal(world, c, n) is { } reason)
+        {
+            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, {reason}");
+            return;
+        }
+
+        // An interrupt already selected the root. FUN_140684320 checks only its children. Keep the root for line effects and cooldowns (#3551).
         var interrupt = _interrupts.Remove(npc, out var pending) && _dialogue.Node(pending) is { IsRoot: true } root ? root : null;
-        IReadOnlyList<DialogueNode> roots = interrupt is not null ? [interrupt] : SetOf(world, n).For(ev);
-        string from = pending is null ? $"{roots.Count} root(s) of the event" : $"pending interrupt {pending}";
-        var picked = Pick(world, c, roots);
-        if (picked is not { } p)
+        c.Root = interrupt;
+        var openings = interrupt?.Children ?? SetOf(world, n).For(ev);
+        string from = interrupt is null ? $"{openings.Count} root(s) of the event" : $"pending interrupt {pending}";
+
+        if (Pick(world, c, openings) is not { } p)
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: nothing to say (from {from})");
             if (!quiet) world.PostAbout(Cold(world, player), $"{world.ShownName(nc, ShownPlace.Notice)} has nothing to say.");
@@ -853,6 +830,25 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         // those checks only; the window, the replies and Trade stay with the talker. A search in a line reached by a reply keeps its move.
         if (c.Ended) End(world, c);
         else c.Player = player;
+    }
+
+    /// <summary>
+    /// Why the conversation cannot start, before consuming an interrupt or picking a line. Null allows the start.
+    /// </summary>
+    string? StartRefusal(World world, Conversation c, int slot)
+    {
+        if (c.Seat == NoSeat) return "no player plays the talker's faction";
+        if (c.Event == DialogueEvents.PlayerTalkToMe && TooFarFromCamera(world.Characters, c.Seat, c.Player))
+            return "the talker is too far from the camera";
+
+        if (SleepsThrough(world.Characters, slot, c.Event)) return "asleep";
+        if (StarterRefuses(world, c.Npc, c.Event)) return "the starter of its last conversation still talks";
+        if (TalkerInCampaign(world, c.Npc, c.Player, c.Event)) return "the talker is in a campaign";
+
+        if (OpenWithNpc(c.Npc) is { } busy && busy.Seat != c.Seat && !(c.Event == DialogueEvents.PlayerTalkToMe && Trades(world, slot)))
+            return $"it talks to seat {busy.Seat}";
+
+        return null;
     }
 
     /// <summary>
