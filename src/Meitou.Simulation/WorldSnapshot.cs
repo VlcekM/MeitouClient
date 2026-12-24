@@ -699,6 +699,11 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public int SquadId { get; internal set; } = -1;
     /// <summary>
+    /// Whether the character leads a squad of more than one member (its squad's acting leader, or designated leader while nobody else stands).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool IsSquadLeader { get; internal set; }
+    /// <summary>
     /// One of the player's characters, and whether it is selected.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]

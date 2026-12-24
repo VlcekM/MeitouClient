@@ -88,6 +88,11 @@ sealed class PointerView(PlayerInterface player)
     internal static readonly Vector4 WhiteOutline = new(0.95f, 0.93f, 0.85f, 0.85f);
 
     /// <summary>
+    /// The hover outline of another faction's multi-member squad leader when an attack or knockout pointer applies (orange/amber, #2944).
+    /// </summary>
+    internal static readonly Vector4 LeaderOutline = new(1f, 0.58f, 0.08f, 1);
+
+    /// <summary>
     /// Where the enhanced Hardware mouse puts the middle of the action pointer's left edge, from the mouse at 1080: just clear of the Windows arrow
     /// (engine choice).
     /// </summary>
@@ -116,20 +121,20 @@ sealed class PointerView(PlayerInterface player)
 
     /// <summary>
     /// The character under the cursor (within <see cref="OutlineReach"/> of the eye) for the hover outline and its colour: the one a right click
-    /// would act on, in the colour of that order (attack red, treat green, talk gold, carry or loot blue), else any character under the cursor in
-    /// white; null over the interface or nobody.
+    /// would act on, in the colour of that order (attack red, or orange/amber for another faction's multi-member squad leader; treat green, talk gold,
+    /// carry or loot blue), else any character under the cursor in white; null over the interface or nobody.
     /// </summary>
     public (CharacterId Id, Vector4 Colour)? HoverTarget =>
-        Point() is { Target: { } id } p && WithinOutlineReach(id) ? (id, PointerColour(p.Name)) : null;
+        Point() is { Target: { } id } p && CharacterWithinOutlineReach(id) is { } c ? (id, CharacterOutline(c, p.Name)) : null;
 
     /// <summary>
-    /// Whether character <paramref name="id"/> is within <see cref="OutlineReach"/> of the eye.
+    /// Character <paramref name="id"/> when it is within <see cref="OutlineReach"/> of the eye; null otherwise.
     /// </summary>
-    bool WithinOutlineReach(CharacterId id)
+    CharacterSnapshot? CharacterWithinOutlineReach(CharacterId id)
     {
-        if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return false;
+        if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return null;
 
-        return Vector3.DistanceSquared(player.Eye, player.Where(c)) <= OutlineReach * OutlineReach;
+        return Vector3.DistanceSquared(player.Eye, player.Where(c)) <= OutlineReach * OutlineReach ? c : null;
     }
 
     /// <summary>
@@ -148,6 +153,13 @@ sealed class PointerView(PlayerInterface player)
             return selection.HoverOutlines(b.Building, colour) ? (b.Building.Instance, selection.OutlineFloor(b.Building), colour) : null;
         }
     }
+
+    /// <summary>
+    /// The outline colour for character <paramref name="c"/> under <paramref name="pointer"/>: orange/amber for another faction's multi-member squad
+    /// leader under an attack or knockout pointer, else <see cref="PointerColour"/>.
+    /// </summary>
+    Vector4 CharacterOutline(CharacterSnapshot c, string pointer) =>
+        pointer is "attk" or "knockout" && !player.IsViewers(c) && c.IsSquadLeader ? LeaderOutline : PointerColour(pointer);
 
     /// <summary>
     /// The outline colour for the order a pointer shows: attack red, treat green, talk gold, carry or loot blue, else white.
@@ -339,7 +351,7 @@ sealed class PointerView(PlayerInterface player)
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
             if (c.Id != hover?.Id && Vector3.DistanceSquared(c.Position, centre) <= radius * radius)
-                list.Add((c.Id, PointerColour(player.QuickOrderFor(c, selection)?.Pointer ?? "arrow")));
+                list.Add((c.Id, CharacterOutline(c, player.QuickOrderFor(c, selection)?.Pointer ?? "arrow")));
         }
 
         return list;

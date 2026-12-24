@@ -849,8 +849,9 @@ public static class HubProtocol
     /// <see cref="CharacterSnapshot.HiddenRegions"/> and <see cref="CharacterSnapshot.ShownRegions"/>, the code mods' live layers.
     /// Version 107 adds the level editor's Reset Population (<see cref="DebugResetPopulation"/>).
     /// Version 108 adds starting towns to the seat view and the chosen index to FinishCreation.
+    /// Version 109 adds the multi-member squad leader flag (<see cref="CharacterSnapshot.IsSquadLeader"/>).
     /// </summary>
-    public const int Version = 108;
+    public const int Version = 109;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
