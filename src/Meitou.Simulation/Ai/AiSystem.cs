@@ -39,8 +39,8 @@ public sealed class AiSettings
     public float Continuity { get; init; } = 1.25f;
 
     /// <summary>
-    /// The original's <c>attacks</c> (settings.cfg "Town attacks frequency": 0 Bombardment, 1 High, 2 Normal, 3 Fewer, 4 Rare, 5 Never; default 2): a
-    /// faction's wait between passing-by assaults on the player's towns (docs/game/ai.md "Package classes"); Never stops them.
+    /// The original's <c>attacks</c> (settings.cfg "Town attacks frequency": 0 Bombardment, 1 High, 2 Normal, 3 Fewer, 4 Rare, 5 Never; default 2): how
+    /// long a squad waits after its faction's last passing-by assault on the player's towns (docs/game/ai.md "Package classes"); Never stops them.
     /// </summary>
     public int TownAttacks { get; set; } = 2;
 }
