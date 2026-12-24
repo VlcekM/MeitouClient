@@ -468,7 +468,7 @@ internal sealed class OverviewSquadsTab
             bool allowed = squad.ControlledBy(member.Seat, false);
             var tickR = new UiRect(x, y + (rowH - tickSz) * 0.5f, tickSz, tickSz);
             string tip = Loc.Tr("Let {1} control this squad.", member.Name);
-            if (canvas.TickBox(KitMotion.Id(0x7590u, squad.Id * 256 + member.Seat), tickR, allowed, tip))
+            if (canvas.TickBox(KitMotion.Id(0x7590u, squad.Id, member.Seat), tickR, allowed, tip))
                 player.Say(new SquadControlCommand(squad.Id, member.Seat, !allowed) { Tick = player.Session.CommandTick });
 
             string name = canvas.Renderer.FitText(member.Name, ControlSlotW * s - tickSz - 14f * s, px);
