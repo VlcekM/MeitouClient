@@ -822,8 +822,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
         var c = new Conversation { Npc = npc, Player = player, Event = ev, PlayerStarted = playerStarted, Seat = owner };
         var interrupt = _interrupts.Remove(npc, out var pending) && _dialogue.Node(pending) is { IsRoot: true } root ? root : null;
-        IReadOnlyList<DialogueNode> roots = interrupt is not null ? [interrupt] : SetOf(world, n).For(ev);
+        IReadOnlyList<DialogueNode> roots = interrupt is not null ? interrupt.Children : SetOf(world, n).For(ev);
         string from = pending is null ? $"{roots.Count} root(s) of the event" : $"pending interrupt {pending}";
+
+        // A pending interrupt's root is taken as it is: only its lines are checked, never its own lock, conditions or chances (FUN_140684990 hands
+        // the root to FUN_140684320, which picks among its children, Verified). A line picked under it names it as its root through c.Root.
+        c.Root = interrupt;
         var picked = Pick(world, c, roots);
         if (picked is not { } p)
         {
