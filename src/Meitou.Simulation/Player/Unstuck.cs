@@ -51,9 +51,9 @@ public sealed class CharacterUnstuck
     public const float CooldownSeconds = 300f;
 
     /// <summary>
-    /// The most finished wind-ups relocated in one tick; the others follow in the next ticks, so a large selection does not hold the server up.
+    /// The most finished wind-ups a server relocates in one tick; the others follow in the next ticks, so a large selection does not hold it up.
     /// </summary>
-    const int MovesPerTick = 3;
+    const int ServerMovesPerTick = 3;
 
     /// <summary>
     /// Minimum horizontal nudge (world units) when the character already stands on walkable ground, so unstuck moves off a stuck corner.
@@ -174,6 +174,7 @@ public sealed class CharacterUnstuck
 
         var combat = world.SystemOf<CombatSystem>();
         CharacterId[] active = [.. _pending.Keys.OrderBy(id => id.Slot)];
+        int most = world.Settings.Server is null ? int.MaxValue : ServerMovesPerTick;
         int moves = 0;
         foreach (var id in active)
         {
@@ -188,7 +189,7 @@ public sealed class CharacterUnstuck
                 continue;
             }
 
-            if (world.Tick < entry.EndTick || moves == MovesPerTick) continue;
+            if (world.Tick < entry.EndTick || moves == most) continue;
 
             moves++;
             _pending.Remove(id);
