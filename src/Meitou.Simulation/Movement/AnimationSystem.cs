@@ -411,9 +411,13 @@ public sealed class AnimationSystem(
     /// </summary>
     int TreatingClip { get; } = library.IndexOf("medic");
     /// <summary>
-    /// The sitting clip of a character resting with no chair clip (<c>sitting idle</c>); -1 when the data has none.
+    /// The clip a character rests on the ground with.
     /// </summary>
-    int RestingClip { get; } = library.IndexOf("sitting idle");
+    public const string RestingClipName = "sitting idle";
+    /// <summary>
+    /// The sitting clip of a character resting with no chair clip (<see cref="RestingClipName"/>); -1 when the data has none.
+    /// </summary>
+    int RestingClip { get; } = library.IndexOf(RestingClipName);
 
     /// <summary>
     /// The chairs' sitting clips by record name (looked up on every worker).

@@ -607,6 +607,10 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public List<string> Messages { get; } = [];
     /// <summary>
+    /// The races already named in <see cref="Messages"/> for having no body texture, by string id.
+    /// </summary>
+    readonly HashSet<string> _untexturedRaces = new(StringComparer.Ordinal);
+    /// <summary>
     /// The game data the content was made from.
     /// </summary>
     public GameDatabase Database => _db;
@@ -2816,6 +2820,8 @@ internal sealed class CharacterContent : IDisposable
             Tints = c.Tints,
         };
 
+        if (c.BodyTexture is null) WarnUntextured(c);
+
         // Animal meshes put the mirrored half of the body at u 1..2 (goat, bull, beak thing: Observed, the meshes' texture coordinates), so their
         // textures repeat; a person's body texture has the transparent border (the head sits beside it at v -1..0). That Kenshi repeats them is an
         // engine reading (the animal material was not read).
@@ -2845,6 +2851,19 @@ internal sealed class CharacterContent : IDisposable
 
         BodyBlood(m, c);
         return m;
+    }
+
+    /// <summary>
+    /// Says once per race that it names no body texture, so its bodies are drawn plain white, and which mods define or change it: a mod that
+    /// repeats another's race with the field empty takes the texture away.
+    /// </summary>
+    void WarnUntextured(CharacterAppearance c)
+    {
+        if (!_untexturedRaces.Add(c.Race.StringId)) return;
+
+        string mods = string.Join(", ", _db.ModsOf(c.Race));
+        string from = mods.Length > 0 ? $" (from, in load order: {mods})" : "";
+        WarningLines.Add(Messages, $"race '{c.Race.Name}' {c.Race.StringId} has no body texture{from}: drawn white");
     }
 
     /// <summary>

@@ -2227,8 +2227,11 @@ static partial class TerrainShaders
         }
 
         #ifdef TERRAIN_SIMPLE
-        // The simple material (TerrainSimpleShading): biome b's surface for weak GPUs: the base layer and the strongest of grass, slope and dirt,
-        // the road, the cliff's stronger projection; no normal maps.
+        // The simple material (TerrainSimpleShading): biome b's surface for weak GPUs: the base layer and the strongest of grass, slope and dirt
+        // (with those close to it), the road, the cliff's stronger projection (both where they are close); no normal maps.
+        // Engine choice: how far below the strongest a layer (or a cliff projection) still shows; a wider margin nears
+        // the full material and its cost.
+        const float SIMPLE_MARGIN = 0.25;
         Surface biomeSimple(int b, vec3 n, float slope, vec4 map, vec4 colour, float distance, ReliefOut relief)
         {
             vec4 layersA = P(b, 0), layersB = P(b, 1), nearA = P(b, 13), nearB = P(b, 14);
@@ -2243,21 +2246,25 @@ static partial class TerrainShaders
             base.p += relief.ground * sB.xy;
             s.albedo = layerDiffuse(base, nearA.x, layersA.x) * colour;
 
-            // The strongest of the three overlay-or-slope layers, at its own weight.
-            float wg = map.r, ws = w.x, wd = map.b;
-            if (far < 1.0 && max(wg, max(ws, wd)) > 0.0)
+            // The strongest of the three overlay-or-slope layers, at its own weight, and those close to it, each fading out over SIMPLE_MARGIN:
+            // with the strongest alone the ground jumped to another layer along a hard line where two of them are equally strong.
+            float strongest = max(map.r, max(w.x, map.b));
+            if (far < 1.0 && strongest > 0.0)
             {
-                if (wg >= ws && wg >= wd)
+                float wg = map.r * clamp((map.r - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
+                float ws = w.x * clamp((w.x - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
+                float wd = map.b * clamp((map.b - strongest) / SIMPLE_MARGIN + 1.0, 0.0, 1.0);
+                if (wg > 0.0)
                 {
                     GradCoord c = groundCoord(sB.zw); c.p += relief.ground * sB.zw;
                     s.albedo = mix(s.albedo, layerDiffuse(c, nearA.w, layersA.w) * mix(white, colour, omult.y), wg);
                 }
-                else if (ws >= wd)
+                if (ws > 0.0)
                 {
                     GradCoord c = groundCoord(sA.xy); c.p += relief.ground * sA.xy;
                     s.albedo = mix(s.albedo, layerDiffuse(c, nearA.y, layersA.y) * colour, ws);
                 }
-                else
+                if (wd > 0.0)
                 {
                     GradCoord c = groundCoord(sC.xy); c.p += relief.ground * sC.xy;
                     s.albedo = mix(s.albedo, layerDiffuse(c, nearB.x, layersB.x) * mix(white, colour, omult.z), wd);
@@ -2273,10 +2280,13 @@ static partial class TerrainShaders
             {
                 vec2 vd;
                 float vert = cliffVert(b, vd);
+                // The stronger projection, crossing over to the other within SIMPLE_MARGIN of equal shares (cb sums to 1).
                 vec2 cb = cliffBlend(n);
-                GradCoord cliff = cb.x >= cb.y ? cliffCoordX(vert, vd, sA.zw) : cliffCoordZ(vert, vd, sA.zw);
-                vec4 cliffAlbedo = layerDiffuse(cliff, nearA.z, layersA.z) * mix(vec4(1.0), colour, omult.x);
-                s.albedo = mix(s.albedo, cliffAlbedo, w.y);
+                float shareX = clamp((cb.x - cb.y) / (2.0 * SIMPLE_MARGIN) + 0.5, 0.0, 1.0);
+                vec4 cliffAlbedo = vec4(0.0);
+                if (shareX > 0.0) cliffAlbedo += layerDiffuse(cliffCoordX(vert, vd, sA.zw), nearA.z, layersA.z) * shareX;
+                if (shareX < 1.0) cliffAlbedo += layerDiffuse(cliffCoordZ(vert, vd, sA.zw), nearA.z, layersA.z) * (1.0 - shareX);
+                s.albedo = mix(s.albedo, cliffAlbedo * mix(white, colour, omult.x), w.y);
             }
             s.albedo.rgb *= layersB.z;
             s.shade = relief.shade;

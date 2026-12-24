@@ -99,7 +99,10 @@ resident or known missing, as the game's part never shows untextured. Engine cho
 or textures is held whole, with its layout's furniture, the items and contained buildings in its hull, the characters standing in it (not the
 player's, `InteriorView.HideInArriving`) and its interior mask (`MaskUsed`, which cut the ground to an untextured hole). Meitou's streaming
 orders meshes by distance and loads textures apart, so without this a town's small pieces and NPCs stood for seconds in the dark over bare,
-cut-away ground before the walls. **Observed** (new game, Stack's bar, tp from Spring, interior view held): before, NPCs, mugs, furniture and a
+cut-away ground before the walls. A building once shown is not held again while a shell of it (a part with no draw distance of its own) is
+drawable (`LoadingBuildings.Stands`): its small parts lose their meshes past their draw distance (after 60 s, 2 s when video memory is short) and
+load again on the way back, and each comes in by itself. Held whole for them, a house already on screen went and faded in again each time the
+camera came closer. **Observed** (new game, Stack's bar, tp from Spring, interior view held): before, NPCs, mugs, furniture and a
 grey hole for ~3 s; after, nothing of the bar until it appears whole.
 
 ## Fade in
@@ -151,8 +154,11 @@ one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings i
   pack), no measurable GPU cost, pictures unchanged (mean difference ≤ 0.004/255). Metal has the same path, untested.
 
 Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256
-(`WorldTextureCache.LeanSize`), while the use stays under 94.5% of the budget (`AllowsLean`). It is refined once the pressure ends. Before this, a
-6 GB laptop (3.5 GB budget, never back under 80%) drew characters with no texture at all (**Observed**, issue #135 log).
+(`WorldTextureCache.LeanSize`), when it fits into the free slots our blocks have for images of that size, or while the driver's figure less the
+room in those slots stays under 94.5% of the budget (`AllowsLean`; the room in the blocks of buffers and render targets does not count, no
+streamed texture goes there). It is refined once the pressure ends. Without it a building's part never counts as loaded, so the whole
+building stays out of the picture ([Arriving buildings](#arriving-buildings)), and gear is drawn white. Before lean loading, a 6 GB laptop
+(3.5 GB budget, never back under 80%) drew characters with no texture at all (**Observed**, issue #135 log).
 Zones within 3000 of the camera (`VramGuard.NearReach`) are still laid out and their object meshes decoded under pressure, also while the held use (less
 the room free in our blocks) stays under 94.5% and the driver's figure under the budget (`StreamsNear`, [foliage](render-foliage.md), #1440); farther ones wait for the pressure to end. Before this, a 4 GB laptop (3.4 GB budget, never back under 80%) never loaded the town the
 start put it in (**Observed**, issue #336 log).

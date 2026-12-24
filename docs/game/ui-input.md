@@ -887,7 +887,8 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   Enable snow + overcast or Disable all. Answering saves the choice locally. Settings > Extras remembers each switch
   independently. Snow everywhere and Overcast skies default off. They affect outdoor views across regions without
   changing simulation weather or hazards. Snow follows game time.
-- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera.
+- Roof lights draw on loaded buildings within 1,600 horizontal world units of the camera. They hang along the rim of
+  the drawn roof beside the interior's footprint (`RoofLine`), and a ruin has none.
 - Open Christmas beside the inventory pin. Toggle the hat, beard, gi, trousers and belly independently.
   The pilot defaults to both garments and the spine-relative
   [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.

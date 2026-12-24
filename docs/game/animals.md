@@ -44,6 +44,10 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
   `CharacterGenerator.ChooseAnimalRace` rolls an animal's race per spawn seed (ignoring squad-template `race override`), `CharacterAppearance.AnimalRaceId`
   gives the default race when no seed is present, `GeneratedAppearances` shares one look per animal record, rolled race and worn bag, and
   `SaveCapture` / `SavedCharacters` save and restore the chosen race. A failed look is logged once (`warning   no appearance for ...`).
+- A mod that holds a full copy of another mod's race with `body texture male` empty takes the texture away when it loads later: an empty value
+  overwrites as any other does. The original's `AppearanceManager::setupData` (`FUN_14007d480`) then sets no texture on the clone of the
+  `Creature` material, whose diffuse unit names none itself, so the shader reads an empty slot (read, not run). Meitou draws such a body plain white
+  and logs the race once with the mods that define or change it (`warning   race '...' has no body texture (from, in load order: ...)`).
 - **Observed** with `meitou-tools record Garru` and the Vulkan sleigh. Animal `42201-rebirth.mod` uses race
   `3998-gamedata.base` and `data/animal/meshes/pack_beast.mesh`. The rig plays `idle1` and `run` directly.
 - The `race` is an ordinary RACE record (Beak Thing, Bonedog, Garru, Bull, Goat, Leviathan, Spider, Crab...), with

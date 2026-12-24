@@ -698,7 +698,10 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
         return new BuildingDetail(instance, [], bed.Owner == viewerFaction)
         {
-            Bed = new(record.ShownName(), town, Cost(world, bed, viewerFaction), healing),
+            Bed = new(record.ShownName(), town, Cost(world, bed, viewerFaction), healing)
+            {
+                Users = FixtureRegistry.HeldCount(world.Characters, bed),
+            },
             CustomName = world.Fixtures.CustomNameOf(instance),
         };
     }
