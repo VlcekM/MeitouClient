@@ -626,7 +626,11 @@ sealed class OverviewExchangePanel
             Send(player, view, declineRow);
 
         var acceptR = new UiRect(r.X + btnW + gap, r.Y + 2f * s, r.Width - btnW - gap, r.Height - 4f * s);
-        string acceptLabel = view.Ready ? Loc.Tr("Accepted") : Loc.Tr("Accept");
+        string acceptLabel = acceptRow < 0
+            ? Loc.Tr("Leaders only")
+            : view.Ready
+                ? Loc.Tr("Accepted")
+                : Loc.Tr("Accept");
         string tip = Loc.Tr("Both factions must accept to complete the trade. Any change resets approval.");
         bool acceptClicked = view.Ready
             ? canvas.ForgedButton(KitMotion.Id(BaseId + 4u), acceptR, acceptLabel, selected: true, disabled: acceptRow < 0, fontSize: 12f,

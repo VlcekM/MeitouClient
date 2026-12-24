@@ -87,6 +87,8 @@ sealed class PropertyGifts(PlayerInterface player)
             return;
         }
 
+        if (!ClanSection.LeadsFaction(snapshot)) return;
+
         stats.Add(new(label, Loc.Tr("Give"), PlayerInterface.MainColour, PlayerInterface.MainColour, PreviewText(listing.Preview),
             "meitou:" + GiveAction, ButtonWidth: 0.4f));
     }
@@ -135,9 +137,13 @@ sealed class PropertyGifts(PlayerInterface player)
             return;
         }
 
-        string sellTip = Loc.Tr("List this house on the global market so any player faction can buy it.") + "\n\n" + PreviewText(listing.Preview);
-        stats.Add(new(Loc.Tr("Market:"), Loc.Tr("Sell"), PlayerInterface.MainColour, PlayerInterface.GoodColour, sellTip,
-            "meitou:" + SellAction, ButtonWidth: 0.4f));
+        if (ClanSection.LeadsFaction(snapshot))
+        {
+            string sellTip = Loc.Tr("List this house on the global market so any player faction can buy it.") + "\n\n" + PreviewText(listing.Preview);
+            stats.Add(new(Loc.Tr("Market:"), Loc.Tr("Sell"), PlayerInterface.MainColour, PlayerInterface.GoodColour, sellTip,
+                "meitou:" + SellAction, ButtonWidth: 0.4f));
+        }
+
         if (!snapshot.Rules.Landlords) return;
 
         string rentTip = Loc.Tr("List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to "

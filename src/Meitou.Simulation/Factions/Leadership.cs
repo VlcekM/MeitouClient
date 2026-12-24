@@ -194,8 +194,8 @@ static class Leadership
     #region War and alliances
 
     /// <summary>
-    /// Whether <paramref name="seat"/>'s player may declare war, make, answer or end alliances and run the shop counters for its faction: a leader, the
-    /// owner, or the host's seat 0.
+    /// Whether <paramref name="seat"/> leads its faction for war, alliances, shop counters and outgoing property transfers. This includes the
+    /// owner, promoted leaders and the host's seat 0.
     /// </summary>
     internal static bool Leads(PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Leads(seat.MemberKey);
 

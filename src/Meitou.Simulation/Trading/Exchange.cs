@@ -339,7 +339,8 @@ internal sealed class Exchange
         _open.Remove(seat);
         if (command.Row < 0 || command.Row >= panel.Actions.Count) return;
 
-        panel.Actions[command.Row](command);
+        if (panel.Deal is { } barter) Respond(world, data, seat, barter, panel, command);
+        else panel.Actions[command.Row](command);
     }
 
     /// <summary>
@@ -353,7 +354,7 @@ internal sealed class Exchange
         var item = held.Item;
         var ownerId = held.From.Holder == ItemHolder.Character ? held.From.Character : CharacterId.None;
         bool eligible = held.From.Holder == ItemHolder.Character
-            && Clans.Movable(world.Characters, seat, ownerId)
+            && Offer.CanTradeFrom(world, seat, ownerId)
             && !item.LockedOn
             && !item.Death
             && !InventoryCommands.IsLimbSection(held.Section)
@@ -399,7 +400,7 @@ internal sealed class Exchange
 
         var own = seat.Faction;
         var target = world.Players.Factions.FirstOrDefault(f => f.Index == other && f.Exists);
-        if (target is null || target == own || !own.Roles.Leads(seat.MemberKey)) return;
+        if (target is null || target == own) return;
         if (_open.TryGetValue(seat, out var panel) && panel.Deal is null) _open.Remove(seat);
 
         if (!_deals.TryGetValue(own, out var deal))
@@ -426,13 +427,12 @@ internal sealed class Exchange
     }
 
     /// <summary>
-    /// Publish only to eligible leaders.
+    /// Publishes the faction's shared offer with the actions this member may take.
     /// </summary>
     void ShowSeat(World world, PopulationData data, Deal deal, PlayerSeat seat)
     {
         var faction = seat.Faction;
         if (faction != deal.Left.Owner && faction != deal.Right.Owner) return;
-        if (!faction.Roles.Leads(seat.MemberKey)) return;
         if (_deals.TryGetValue(faction, out var busy) && busy != deal) return;
         if (faction != deal.A && _open.TryGetValue(seat, out var existing) && existing.Deal != deal && existing.Valid(seat)) return;
 
@@ -449,37 +449,51 @@ internal sealed class Exchange
 
         Add(ExchangeRowKind.Decline, "", Loc.Tr("Decline"), _ => End(deal));
         Add(ExchangeRowKind.SetMoney, "c.", Loc.Tr("Offer"), c => mine.Money = c.Price);
-        Add(ExchangeRowKind.Accept, mine.Ready ? "✓" : "", Loc.Tr("Accept"), _ => mine.Ready = !mine.Ready);
+
+        if (mine.CanSign(seat))
+            Add(ExchangeRowKind.Accept, mine.Ready ? "✓" : "", Loc.Tr("Accept"), _ => mine.Ready = !mine.Ready);
+
         mine.Options(world, data, seat, other.Owner, Add);
 
         string title = ClanMembership.FactionLabel(data, other.Owner);
         var view = new ExchangeView(++_revision, title, rows, [.. other.Terms(world, data)], false, false, mine.Ready, other.Ready, mine.Money,
             other.Money);
-        bool Valid(PlayerSeat s) => world.Players.Mode == PlayerMode.FreeClans && s.Faction == faction && faction.Roles.Leads(s.MemberKey);
-        _open[seat] = new(deal, view, Valid, actions.Select((a, i) => Wrap(a, i)).ToList());
 
-        Action<ExchangeCommand> Wrap(Action<ExchangeCommand> act, int index) => c =>
+        // A role change invalidates this seat's buttons, including an unclicked property offer.
+        bool leads = Leadership.Leads(seat);
+        bool Valid(PlayerSeat s) => world.Players.Mode == PlayerMode.FreeClans && s.Faction == faction && Leadership.Leads(s) == leads;
+        _open[seat] = new(deal, view, Valid, actions);
+    }
+
+    /// <summary>
+    /// Applies a barter action. Only acceptance signs the terms, and editing either side clears both approvals.
+    /// </summary>
+    void Respond(World world, PopulationData data, PlayerSeat seat, Deal deal, Panel panel, ExchangeCommand command)
+    {
+        if (!ReferenceEquals(_deals.GetValueOrDefault(deal.A), deal)) return;
+        if (_deals.TryGetValue(deal.B, out var active) && active != deal)
         {
-            if (!ReferenceEquals(_deals.GetValueOrDefault(deal.A), deal)) return;
-            if (_deals.TryGetValue(deal.B, out var active) && active != deal)
-            {
-                End(deal);
-                return;
-            }
+            End(deal);
+            return;
+        }
 
-            _deals[faction] = deal;
-            if (index == 2) mine.Signer = seat;
-            if (index != 2) mine.Ready = other.Ready = false;
-            act(c);
-            if (index == 0) return;
+        var mine = deal.Side(seat.Faction);
+        var other = deal.Other(mine);
+        var kind = panel.View.Rows[command.Row].Kind;
+        _deals[seat.Faction] = deal;
 
-            if (mine.Ready && other.Ready)
-            {
-                deal.Settle(world, data);
-                End(deal);
-            }
-            else Show(world, data, deal);
-        };
+        if (kind == ExchangeRowKind.Accept) mine.Signer = seat;
+        else mine.Ready = other.Ready = false;
+
+        panel.Actions[command.Row](command);
+        if (kind == ExchangeRowKind.Decline) return;
+
+        if (mine.Ready && other.Ready)
+        {
+            deal.Settle(world, data);
+            End(deal);
+        }
+        else Show(world, data, deal);
     }
 
     /// <summary>
@@ -676,6 +690,11 @@ sealed class Offer(PlayerFaction owner)
     internal PlayerSeat? Signer { get; set; }
 
     /// <summary>
+    /// Only a leader or owner can sign away faction property. Any member can sign for incoming property.
+    /// </summary>
+    internal bool CanSign(PlayerSeat seat) => _property.Count == 0 || Leadership.Leads(seat);
+
+    /// <summary>
     /// Whether character <paramref name="id"/> is already offered on this side of the deal.
     /// </summary>
     internal bool HasMember(CharacterId id) => _members.ContainsKey(id);
@@ -761,11 +780,25 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Select assets from all characters in the active squad (and any selected characters) and remove previously offered ones; items are shown
-    /// only for characters within trading range of <paramref name="otherFaction"/>.
+    /// Adds one barter row and the server action for its button to a seat's panel.
     /// </summary>
-    internal void Options(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction,
-        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, string, InventoryItemView?> add)
+    internal delegate void AddRow(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail, string record,
+        int stock, string info, InventoryItemView? item);
+
+    /// <summary>
+    /// Shows the shared offer to all members. Only leaders and owners can add property.
+    /// </summary>
+    internal void Options(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction, AddRow add)
+    {
+        RemovalOptions(world, data, add);
+        CharacterOptions(world, data, seat, otherFaction, add);
+        if (Leadership.Leads(seat)) PropertyOptions(world, data, add);
+    }
+
+    /// <summary>
+    /// The faction's contributions and their removal buttons.
+    /// </summary>
+    void RemovalOptions(World world, PopulationData data, AddRow add)
     {
         foreach (var (id, name) in _members)
         {
@@ -795,7 +828,13 @@ sealed class Offer(PlayerFaction owner)
             var (detail, info) = DescribeProperty(world, data, key, owner.Index);
             add(ExchangeRowKind.RemoveProperty, value.Name, Loc.Tr("Remove"), _ => _property.Remove(key), detail, "", 0, info, null);
         }
+    }
 
+    /// <summary>
+    /// Offerable characters in the active squad or selection, and their items within range of the other faction.
+    /// </summary>
+    void CharacterOptions(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction, AddRow add)
+    {
         bool canOfferMoreMembers = SquadManagement.FactionHeads(world, owner) > _members.Count + 1;
         foreach (var id in OfferCandidates(world, seat))
         {
@@ -808,7 +847,7 @@ sealed class Offer(PlayerFaction owner)
                 add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => AddMember(id, cold.Name), brief, "", 0, info, null);
             }
 
-            if (cold.Inventory is not { } bag || !InTradeRange(world, id, otherFaction)) continue;
+            if (cold.Inventory is not { } bag || !CanTradeFrom(world, seat, id) || !InTradeRange(world, id, otherFaction)) continue;
 
             foreach (var (sample, where, remaining, sources) in GroupOfferableItems(bag))
             {
@@ -818,7 +857,13 @@ sealed class Offer(PlayerFaction owner)
                     0, "", view);
             }
         }
+    }
 
+    /// <summary>
+    /// Unlocked houses, outposts and plots this faction can offer.
+    /// </summary>
+    void PropertyOptions(World world, PopulationData data, AddRow add)
+    {
         var houses = world.Fixtures.OwnedProperties(owner.Index).Select(PropertyRef.House);
         var towns = world.Buildings.Towns.Where(t => t.Owner == owner.Index).Select(t => PropertyRef.Outpost(t.Number));
         foreach (var key in towns.Concat(houses).Concat(Plots(world)))
@@ -852,6 +897,12 @@ sealed class Offer(PlayerFaction owner)
             if (seen.Add(id) && Clans.Movable(world.Characters, seat, id)) yield return id;
         }
     }
+
+    /// <summary>
+    /// A shared offer may include items from a squad the signer cannot control.
+    /// </summary>
+    internal static bool CanTradeFrom(World world, PlayerSeat seat, CharacterId id) =>
+        Clans.Movable(world.Characters, seat, id) && seat.MayOrder(world.Characters, id);
 
     /// <summary>
     /// All tradeable items carried by a character: main inventory, worn backpack contents, and equipped gear (excluding prosthetics, locked or
@@ -1186,7 +1237,7 @@ sealed class Offer(PlayerFaction owner)
     internal bool Check(World world, PopulationData data, Offer receiving)
     {
         var target = receiving.Owner;
-        if (Signer is not { } seat || seat.Away || seat.Faction != owner || !owner.Roles.Leads(seat.MemberKey)) return false;
+        if (Signer is not { } seat || seat.Away || seat.Faction != owner || !CanSign(seat)) return false;
         if (!owner.Exists || owner.Money < Money || target.Money > long.MaxValue - Money) return false;
         if (_members.Keys.Any(id => !Clans.CanTake(world.Characters, seat, id))) return false;
         if (_members.Count > 0 && SquadManagement.FactionHeads(world, owner) <= _members.Count) return false;
@@ -1197,7 +1248,7 @@ sealed class Offer(PlayerFaction owner)
 
         foreach (var (item, (id, count)) in _items)
         {
-            if (count <= 0 || item.Quantity < count || !Clans.Movable(world.Characters, seat, id) || _members.ContainsKey(id)) return false;
+            if (count <= 0 || item.Quantity < count || !CanTradeFrom(world, seat, id) || _members.ContainsKey(id)) return false;
             if (!InTradeRange(world, id, target)) return false;
             if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag || !OfferableItems(bag).Any(g => ReferenceEquals(g.Item, item)))
                 return false;

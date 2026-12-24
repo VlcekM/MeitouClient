@@ -501,9 +501,9 @@ Both HUDs use the pick-up banner with a sparring flag. Acceptance starts two foc
 Normal wounds and XP apply. The pair bypasses mutual war without changing treaties or alerting allies.
 
 **Property commands** (`PropertyOfferCommand` 124, `PropertyAcceptCommand` 125, `PropertyDeclineCommand` 126, `PropertyCancelCommand` 127, `PropertyClaimCommand` 214 (protocol 26), all `Seat`; applied by `PropertyTransfers`
-in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"): the guard refuses a building key over 256 characters. Who may do what is the handler's, scoped by the giving seat's faction and
-answered with a message: only the owning faction offers or withdraws, only the recipient faction accepts or declines, acceptance rechecks the property, and a
-claim needs a dissolved clan's property and a character of the claiming faction near it.
+in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"). The guard refuses a building key over 256 characters.
+The faction owner or a leader can offer property and any member can withdraw the offer. Only the recipient faction accepts or declines.
+Acceptance rechecks the property and the giver's authority. A claim needs a dissolved clan's property and a character of the claiming faction near it.
 
 **Eminent domain commands** (`HouseReclaimCommand` 229, `HouseReclaimCancelCommand` 230, both `Seat`, protocol 35; applied by `HouseReclaims` in the
 population's inputs, docs/simulation.md "Eminent domain"): the guard refuses a building key over 256 characters and a negative compensation;

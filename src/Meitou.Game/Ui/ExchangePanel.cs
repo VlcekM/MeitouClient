@@ -89,6 +89,8 @@ sealed class ExchangePanel(PlayerInterface player)
         if (acceptRow >= 0)
             lines.Add(Button(view.Ready ? Loc.Tr("Accepted") + " ✓" : Loc.Tr("Not ready"),
                 view.Ready ? Loc.Tr("Accepted") : Loc.Tr("Accept"), view.Revision + ":" + acceptRow));
+        else lines.Add(new(Loc.Tr("Accept"), Loc.Tr("Leaders only"), PlayerInterface.GreyColour));
+
         if (declineRow >= 0) lines.Add(Button(Loc.Tr("Trade"), Loc.Tr("Decline"), view.Revision + ":" + declineRow));
 
         lines.Add(new("---" + Loc.Tr("Cats") + "---", "", PlayerInterface.GreyColour));
