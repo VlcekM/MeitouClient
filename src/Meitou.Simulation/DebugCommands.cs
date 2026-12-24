@@ -86,8 +86,8 @@ public sealed record DebugSetStatValues(IReadOnlyList<CharacterId> Characters, I
     IReadOnlyDictionary<string, float> ModSkills) : DebugCommand;
 
 /// <summary>
-/// Recruits the character into the player's faction and active squad (the debug menu's Recruit row): refused when it has no dialogue line that makes
-/// it join (DA 3 / 18) or the active squad is full (<see cref="DialogueSystem.RecruitRefusal"/>).
+/// Recruits the character into the player's faction and active squad (the debug menu's Recruit row): refused when it is already a player
+/// character, dead, or the active squad is missing or full (<see cref="DialogueSystem.RecruitRefusal"/>).
 /// </summary>
 public sealed record DebugRecruit(CharacterId Character) : DebugCommand;
 

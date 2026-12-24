@@ -34,7 +34,7 @@ namespace Meitou.Game.DevTools;
 /// Characters closes the menu and opens a window of its own (<see cref="DebugCharactersWindow"/>), whose characters are picked in its list, not
 /// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
 /// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
-/// first selected: it adds it to the player's faction and active squad when it has a dialogue line that makes it join and the squad has room, then
+/// first selected: it adds it to the player's faction and active squad when the active squad has room, then
 /// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the
 /// eight debug switches (Gigachad mode, Auto heal, Move instantly, One-punch man mode, No stumbling, 1s build, Free building, 1s craft; they apply
 /// to player characters, the hits they land or take, player-issued moves, their build and craft work, or their sites' materials) and Guard

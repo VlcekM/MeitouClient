@@ -1,6 +1,5 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
-using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
@@ -111,8 +110,8 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Why the debug menu's Recruit row cannot recruit the character (null when it can): it is already a player character, has no dialogue line
-    /// that makes it join (DA 3 / 18), or the host's active squad is full.
+    /// Why the debug menu's Recruit row cannot recruit the character (null when it can): it is already a player character, is dead, or the host's
+    /// active squad is missing or full.
     /// </summary>
     public static string? RecruitRefusal(World world, PopulationData data, CharacterId id) => RecruitRefusal(world, data, id, world.Player.Seat);
 
@@ -125,24 +124,9 @@ public sealed partial class DialogueSystem
         if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) return "that character cannot be recruited";
         if (cold.IsPlayer) return $"{cold.Name} is already in your squad";
         if (!table.IsAlive(id)) return $"{cold.Name} is dead";
-        if (!Recruitable(world, data, slot)) return $"{cold.Name} has no dialogue that makes them join";
         if (ActiveSquad(world, seat) is not { } squad) return "you have no squad";
         if (squad.Members.Count >= SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize)) return "your squad is full";
         return null;
-    }
-
-    /// <summary>
-    /// Whether the character's dialogue set (its own dialogue, its packages, and the leader dialogue of the squad it leads) has a line that makes it
-    /// join the player's squad (DA 3 / 18).
-    /// </summary>
-    static bool Recruitable(World world, PopulationData data, int slot)
-    {
-        var table = world.Characters;
-        if (table.Cold(slot) is not { } cold) return false;
-        var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
-        bool leader = squad is not null && squad.Leader == table.IdOf(slot);
-        var set = data.Dialogue.SetFor(cold.RecordId, squad?.TemplateId, leader, player: false, animal: SquadRegistry.IsAnimal(cold));
-        return set.HasEffect(DialogueActions.JoinSquadWithEdit) || set.HasEffect(DialogueActions.JoinSquadFast);
     }
 
     /// <summary>
