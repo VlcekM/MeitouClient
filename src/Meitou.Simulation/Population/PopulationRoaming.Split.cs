@@ -91,21 +91,25 @@ public sealed partial class PopulationSystem
     /// loses its zone by its own test), with the captured NPC package (the slave-only one for a slave); persistent when the old platoon is or the
     /// member is unique. A persistent platoon left with just that member keeps it (reused). With <paramref name="unloading"/> false (at caging, and
     /// before a platoon out of the zones is thinned or kept in view), read the current positions, skip slaves with a loaded master and leave downed
-    /// members alone unless they are also captives. Serial.
+    /// members alone unless they are also captives. Those left knocked out by a squad with no home town go together into one squad that goes on as
+    /// theirs did (<see cref="SplitDowned"/>). Serial.
     /// </summary>
     void SplitCaptives(World world, Squad squad, SplitFrom from, bool unloading = true)
     {
         var table = world.Characters;
+        Squad? downed = null;
         foreach (var id in squad.Members.ToArray())
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (!unloading && cold.SlaveState == 1 && Kidnap.ObedientSlave.OwnerOf(world, cold) is not null) continue;
 
             var at = unloading ? table.Previous[slot].Position : table.Next[slot].Position;
-            if (!IsCaptive(world, cold) && !(unloading && LeftDown(cold, at))) continue;
+            bool captive = IsCaptive(world, cold);
+            if (!captive && !(unloading && LeftDown(cold, at))) continue;
             if (squad.Members.Count == 1 && from.Persistent) break;
 
-            SplitOff(world, squad, from, id, cold, at);
+            if (captive || squad.Town >= 0 || cold.SlaveState == 1) SplitOff(world, squad, from, id, cold, at);
+            else downed = SplitDowned(world, squad, from, id, cold, at, downed);
         }
     }
 
@@ -155,10 +159,58 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Moves member <paramref name="id"/> out of <paramref name="squad"/> into a new loaded squad and platoon at <paramref name="at"/> running the
-    /// captured NPC package (the slave-only one for a slave).
+    /// Splits off a member left knocked out by a squad with no home town (<see cref="LeftDown"/>): into a squad of its own, or into
+    /// <paramref name="downed"/>, the one its mates left behind with it are in already. That squad runs its template's packages, as the one it left
+    /// did (engine choice, as the switch is Meitou's own): nobody holds these, and a homeless squad that is not kept leaves them no squad to go back
+    /// to, so with the captured NPC package they stood where they woke for ever (#3652). Returns the squad they are in.
     /// </summary>
-    void SplitOff(World world, Squad squad, SplitFrom from, CharacterId id, CharacterCold cold, Vector3 at)
+    Squad SplitDowned(World world, Squad squad, SplitFrom from, CharacterId id, CharacterCold cold, Vector3 at, Squad? downed)
+    {
+        if (downed is null) return SplitOff(world, squad, from, id, cold, at, captured: false);
+
+        Leave(world, squad, id, cold);
+        cold.SquadId = downed.Id;
+        cold.Role = (int)SquadRole.Squad1;
+        cold.Ai = null;
+        downed.Members.Add(id);
+        downed.SpawnSize++;
+        if (world.Platoons.Find(downed.PlatoonId) is { } p)
+        {
+            p.Size++;
+            p.Persistent |= UniqueCharacters.IsUnique(_data.Db.Find(cold.RecordId));
+        }
+
+        return downed;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> is a squad <see cref="SplitDowned"/> made this session, no captive's: a homeless squad as those of its sector
+    /// are, so the sector's limit counts it (<see cref="SectorKeepsAnother"/>), as it does once a save has been loaded.
+    /// </summary>
+    bool LeftBehind(Platoon p) =>
+        p is { Saved: null, Origin: < 0, SlaveCreated: false, Captive: false, Campaign: null } && SplitOff(p)
+            && p.Package != SlaveOnlyPackage && !RunsCaptured(p);
+
+    /// <summary>
+    /// Whether <paramref name="p"/> runs the captured NPC package, by its name as a split gives it or by its id as an unload notes it.
+    /// </summary>
+    bool RunsCaptured(Platoon p) => p.Package is { } package && (package == CapturedPackage || package == PackageNamed(CapturedPackage));
+
+    /// <summary>
+    /// Takes member <paramref name="id"/> off the squad it is split from, which gets a new leader when it was the leader.
+    /// </summary>
+    static void Leave(World world, Squad squad, CharacterId id, CharacterCold cold)
+    {
+        squad.Members.Remove(id);
+        if (squad.Leader == id) squad.Leader = SquadRegistry.Successor(squad.Members, world.Characters);
+        world.Saved?.Leave(cold);
+    }
+
+    /// <summary>
+    /// Moves member <paramref name="id"/> out of <paramref name="squad"/> into a new loaded squad and platoon at <paramref name="at"/> running the
+    /// captured NPC package (the slave-only one for a slave), or without <paramref name="captured"/> its template's. Returns the new squad.
+    /// </summary>
+    Squad SplitOff(World world, Squad squad, SplitFrom from, CharacterId id, CharacterCold cold, Vector3 at, bool captured = true)
     {
         var np = new Platoon
         {
@@ -174,7 +226,7 @@ public sealed partial class PopulationSystem
             Persistent = from.Persistent || UniqueCharacters.IsUnique(_data.Db.Find(cold.RecordId)),
         };
         NoteSeparated(np, squad, world.Platoons.Find(squad.PlatoonId));
-        string package = cold.SlaveState == 1 ? SlaveOnlyPackage : CapturedPackage;
+        string? package = !captured ? squad.Ai?.Current?.Id : cold.SlaveState == 1 ? SlaveOnlyPackage : CapturedPackage;
         var made = new Squad
         {
             Id = world.Squads.NextId(),
@@ -187,12 +239,10 @@ public sealed partial class PopulationSystem
             HomeCentre = new Vector2(at.X, at.Z),
             HomeRadius = squad.HomeRadius,
             SpawnSize = 1,
-            SavedAi = PackageNamed(package) is { } found ? new Saving.AiSave(null, 0, found) : null,
+            SavedAi = captured && PackageNamed(package!) is { } found ? new Saving.AiSave(null, 0, found) : null,
         };
 
-        squad.Members.Remove(id);
-        if (squad.Leader == id) squad.Leader = SquadRegistry.Successor(squad.Members, world.Characters);
-        world.Saved?.Leave(cold);
+        Leave(world, squad, id, cold);
 
         cold.SquadId = made.Id;
         cold.Role = (int)SquadRole.Leader;
@@ -203,6 +253,23 @@ public sealed partial class PopulationSystem
         np.Package = package;
         world.Squads.Add(made);
         world.Platoons.Add(np);
+        return made;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/>, leaving the world, is a split-off captive's that nobody holds any more and that has no squad to go back to:
+    /// it runs the captured NPC package, the platoon it was split from is gone, and its members are free (<see cref="Free"/>). It would stand where
+    /// it is for ever, and the original despawns it as it leaves (it keeps no such platoon), so the Meitou switches do not keep it either (#3652:
+    /// saves hold members of homeless squads that were left behind knocked out). A persistent platoon and one a code mod holds stay.
+    /// </summary>
+    bool Stranded(World world, Platoon p, Squad squad)
+    {
+        if (!RunsCaptured(p) || p.ModSpawned || OriginalKeeps(p) || DespawnVetoed(world, p)) return false;
+        if (p.SeparatedFromSquad >= 0 && world.Squads.Find(p.SeparatedFromSquad) is not null) return false;
+        if (world.Platoons.Find(SeparatedPlatoon(world, p)) is not null) return false;
+
+        var table = world.Characters;
+        return squad.Members.TrueForAll(m => !table.TryResolveNext(m, out int slot) || table.Cold(slot) is not { } cold || Free(cold));
     }
 
     /// <summary>

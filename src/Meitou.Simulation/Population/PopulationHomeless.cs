@@ -295,7 +295,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether an unloaded sector keeps one more squad: only up to the number one of its group makes (<see cref="HomelessCount"/>), so sectors round
     /// where the player goes, and towns that traders stop at, do not pile them up (engine choice: the original keeps none). The one limit of
-    /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>) and a save's homeless platoons in it together. Those kept
+    /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>), a save's homeless platoons in it and the squads of members
+    /// left behind knocked out (<see cref="LeftBehind"/>, which <see cref="KeepRoamers"/> keeps) together. Those kept
     /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, and slaves while their master remains, so a
     /// master and his slaves are one squad whichever of them left first. One a code mod's veto keeps past the limit takes a place in it.
     /// </summary>
@@ -311,12 +312,14 @@ public sealed partial class PopulationSystem
             if (++kept >= most) return false;
         }
 
-        if (world.Saved is null) return true;
-
         foreach (var p in world.Platoons.All)
         {
-            if (p is not { State: PlatoonState.Unloaded, Saved: { Wild: WildKind.Sector } sp } || SectorOf(p) != sector) continue;
-            if (p.ModSpawned || OriginalKeeps(p) || HeldMembers(world, p, sp) == 0 || MasterRemains(world, p, sp)) continue;
+            if (p.State != PlatoonState.Unloaded || !SectorCounts(p) || SectorOf(p) != sector || p.ModSpawned || OriginalKeeps(p)) continue;
+
+            bool none = p.Saved is { } sp
+                ? HeldMembers(world, p, sp) == 0 || MasterRemains(world, p, sp)
+                : LivingOf(world, p) == 0 || p.Stored is { } stored && MasterRemains(world, stored, p.Id);
+            if (none) continue;
             if (++kept >= most) return false;
         }
 
@@ -324,7 +327,12 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The sector a save's homeless platoon counts against while out of the world: the one it stands in, else the nearest by zone (-1 in a world
+    /// Whether a platoon is one a sector's limit counts (<see cref="SectorKeepsAnother"/>): a save's homeless one, or members left behind.
+    /// </summary>
+    bool SectorCounts(Platoon p) => p.Saved is { Wild: WildKind.Sector } || LeftBehind(p);
+
+    /// <summary>
+    /// The sector a homeless platoon counts against while out of the world: the one it stands in, else the nearest by zone (-1 in a world
     /// with none). Some zones with towns that squads stop at have no sector, their biome group making no homeless squads; a squad the population
     /// made still counts against the sector it came from there, which a save does not tell (engine choice).
     /// </summary>
@@ -353,13 +361,13 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="p"/>, a save's homeless platoon leaving the world with <paramref name="squad"/>, finds its sector full
-    /// (<see cref="SectorKeepsAnother"/>): one only <see cref="KeepWild"/> would keep, that no code mod holds, and no slaves whose master is in the
-    /// world or kept.
+    /// Whether <paramref name="p"/>, a homeless platoon (<see cref="SectorCounts"/>) leaving the world with <paramref name="squad"/>, finds its
+    /// sector full (<see cref="SectorKeepsAnother"/>): one only a Meitou switch would keep, that no code mod holds, and no slaves whose master is in
+    /// the world or kept.
     /// </summary>
     bool SectorFull(World world, Platoon p, Squad squad)
     {
-        if (_wildSites is null || p is not { Saved.Wild: WildKind.Sector, ModSpawned: false } || OriginalKeeps(p)) return false;
+        if (_wildSites is null || p.ModSpawned || !SectorCounts(p) || OriginalKeeps(p)) return false;
         if (SectorOf(p) is not (>= 0 and var sector) || SectorKeepsAnother(world, sector)) return false;
 
         return !MasterRemains(world, squad) && !world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned);

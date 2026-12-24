@@ -654,7 +654,7 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        p.GoingHome = p.Target != p.Origin;   // having reached another town, the way home is next
+        p.GoingHome = p.Origin >= 0 && p.Target != p.Origin;   // having reached another town, the way home is next
     }
 
     /// <summary>
@@ -712,11 +712,12 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// A walkable point within <see cref="Ai.PlatoonJobs.PatrolRange"/> of the home town (seeded; 8 tries, else the town's centre).
+    /// A walkable point within <see cref="Ai.PlatoonJobs.PatrolRange"/> of the home town, or of where it stands for a platoon with none (seeded;
+    /// 8 tries, else the middle).
     /// </summary>
     Vector2 PatrolPoint(World world, Platoon p)
     {
-        var home = SiteCentre(p.Origin);
+        var home = p.Origin >= 0 ? SiteCentre(p.Origin) : p.Position;
         for (int k = 0; k < 8; k++)
         {
             ulong roll = Rng.Hash(world.Seed, (ulong)p.Id, RngPurpose.Wander, (ulong)world.Tick ^ SeedSalts.PlatoonPatrol ^ (ulong)k << 32);
@@ -1001,8 +1002,8 @@ public sealed partial class PopulationSystem
         else if (p.Package is { } shipping && IsShipping(shipping) && squad.Ai is { MissionTown: >= 0 and var camp }) p.Target = camp;
 
         // Faithful: a platoon the original does not keep (not a town's own, not in a campaign, not occupying) is despawned as it leaves; a save's
-        // wild one by the wild switch, which keeps a homeless one only while its sector has room.
-        bool full = !p.Pinned && Kept(p) && SectorFull(world, p, squad);
+        // wild one by the wild switch, which keeps a homeless one only while its sector has room. Neither switch keeps a stranded one.
+        bool full = !p.Pinned && Kept(p) && (SectorFull(world, p, squad) || Stranded(world, p, squad));
         if (full || !p.Pinned && !Kept(world, p))
         {
             PayRoamerDespawn(world, p, squad);
