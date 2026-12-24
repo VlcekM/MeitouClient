@@ -43,7 +43,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     const int IconAssetsPerFrame = 8;
     /// <summary>
-    /// Frames an icon waits for its textures before it is shown with what it has.
+    /// Frames an icon waits for full quality before it can use a coarser picture.
     /// </summary>
     const int IconGiveUpFrames = 300;
 
@@ -89,7 +89,7 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public volatile bool Drawn;
         /// <summary>
-        /// Frames spent waiting for textures (past <see cref="IconGiveUpFrames"/> it is shown with what it has).
+        /// Frames spent waiting for full quality.
         /// </summary>
         public int Frames;
         /// <summary>
@@ -268,16 +268,14 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Waiting icons must not block later ones (#3532). Under sustained memory pressure draw the available mips once after the timeout,
-    /// then wait for full quality before drawing again.
+    /// Waiting icons must not block later ones (#3532). After the timeout draw once as soon as the cut-out is usable, then again at full quality.
     /// </summary>
     static bool ReadyToDraw(IconEntry entry, CharacterAsset asset)
     {
         entry.TexturesReady = IconTexturesReady(asset);
-        if (entry.TexturesReady) return true;
-        if (entry.Drawn) return false;
+        if (!entry.TexturesReady && (entry.Drawn || ++entry.Frames <= IconGiveUpFrames)) return false;
 
-        return ++entry.Frames > IconGiveUpFrames;
+        return !AlphaPending(asset.Parts[0].Material);
     }
 
     /// <summary>
@@ -424,11 +422,9 @@ internal sealed unsafe partial class CharacterRenderer
             var entry = _iconByAsset[_live[i].Asset];
             bool isLive = ReferenceEquals(entry, _liveIcon);
 
-            // The final drawing (everything resident) is also read back for its file.
-            // An enhanced icon that gave up is drawn plainly from then on (see DrawIcon), so it is not saved among the supersampled ones.
-            bool givenUp = entry.Frames > IconGiveUpFrames;
-            DrawIcon(entry, i,
-                save: !isLive && entry.TexturesReady && IconSaveDirectory is not null && entry.MaterialId.Length > 0 && !(EnhancedIcons && givenUp));
+            // A fallback uses the plain target. The final inventory picture uses the chosen mode even after the timeout.
+            bool large = EnhancedIcons && (isLive ? entry.Frames <= IconGiveUpFrames : entry.TexturesReady);
+            DrawIcon(entry, i, large, save: !isLive && entry.TexturesReady && IconSaveDirectory is not null && entry.MaterialId.Length > 0);
 
             // Shown once its textures were all resident (before that it would show stand-ins), or after a while if they never are (the video memory
             // guard keeps them out).
@@ -455,10 +451,10 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Draws the live entry <paramref name="index"/>'s icon into its picture (enhanced: supersampled, then resolved), making its targets on first
-    /// use; <paramref name="save"/>: also copies the picture into a read-back buffer for saving.
+    /// Draws the icon at <paramref name="index"/>, making its targets on first use. <paramref name="large"/> selects supersampling and resolve.
+    /// <paramref name="save"/> also copies the picture into a read-back buffer.
     /// </summary>
-    void DrawIcon(IconEntry entry, int index, bool save)
+    void DrawIcon(IconEntry entry, int index, bool large, bool save)
     {
         var (w, h) = entry.Style.TextureSize;
         if (entry.Colour is null)
@@ -470,8 +466,7 @@ internal sealed unsafe partial class CharacterRenderer
         }
 
         // Enhanced: drawn into a shared half-float scratch target IconSupersample times larger, then resolved into the icon (coverage-weighted, so
-        // the edges blend into the transparent background). One that gave up waiting for its textures is drawn plainly.
-        bool large = EnhancedIcons && entry.Frames <= IconGiveUpFrames;
+        // the edges blend into the transparent background).
         if (large) EnsureSharedIconTargets(w, h);
         if (!large && entry.Depth is null)
         {

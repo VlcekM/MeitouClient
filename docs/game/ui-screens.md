@@ -1888,8 +1888,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     the full mesh into a UNORM texture shown with `ImageFlipV`. Workers read the meshes (`CharacterContent.IconMeshReady`). Up to 8 upload per frame.
     **Observed** (#3532, Windows Vulkan): GPU feedback for a distant wearer can keep shared textures coarse. While waiting, icons request the finest
     mips allowed by texture quality and the memory guard independently of the world view. Only draws count against the 16 slots per frame
-    (4 supersampled). After 300 waiting frames an icon draws once with available mips, then again at full quality. Only the final image in the chosen
-    mode is read back asynchronously and saved as a PNG (`CharacterRenderer.IconSaveDirectory`).
+    (4 supersampled). After 300 waiting frames a clipped item still needs a resident normal mip or a confirmed missing file. The icon draws once
+    with available mips, then again at full quality. Only the final image in the chosen mode is read back asynchronously and saved as a PNG
+    (`CharacterRenderer.IconSaveDirectory`).
     The game writes its pictures into the install; Meitou leaves the install alone.
     The `icons` switch (Item icons): Faithful as above; Meitou (default) draws each icon 4 x 4 supersampled into a half-float picture and averages it by coverage into the icon
     (`CharacterRenderer.EnhancedIcons`, the portraits' `PreviewResolve` with no tone curve or grade), shows none of the game's saved pictures and saves its own in `icons\supersampled`.

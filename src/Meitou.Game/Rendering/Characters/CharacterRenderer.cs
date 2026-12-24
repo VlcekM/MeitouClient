@@ -2720,20 +2720,21 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         // Solid until the opacity map is resident.
         if (m.SeeThrough && has[CharacterShaders.SlotOpacity]) flags |= CharacterShaders.SeeThrough;
 
-        // Textures assigned but not resident yet: a hair's diffuse (its cut-out), a clipped item's normal map, the head's maps. A normal map whose
-        // file is missing never arrives: the game keeps the template's flat.dds, which cuts nothing (docs/characters.md, the clip).
-        var normal = m.Tex[CharacterShaders.SlotNormal];
-        bool normalPending = m.ClipOnNormalAlpha && normal is not null && normal.State != WorldTexture.Residency.Missing
-            && !has[CharacterShaders.SlotNormal];
-        if (m.Shading == CharacterShaders.ShadeHair && m.Tex[CharacterShaders.SlotDiffuse] is not null && !has[CharacterShaders.SlotDiffuse]
-            || normalPending)
-            flags |= CharacterShaders.AlphaPending;
+        if (AlphaPending(m)) flags |= CharacterShaders.AlphaPending;
         if (m.Tex[CharacterShaders.SlotHeadDiffuse] is not null && !has[CharacterShaders.SlotHeadDiffuse])
             flags |= CharacterShaders.HeadPending;
         if (m.Tex[CharacterShaders.SlotHeadNormal] is not null && !has[CharacterShaders.SlotHeadNormal])
             flags |= CharacterShaders.HeadNormalPending;
         return flags;
     }
+
+    /// <summary>
+    /// The shader discards the whole part until its cut-out is resident. A missing normal file leaves the template's flat.dds, which cuts
+    /// nothing (docs/characters.md, the clip). Hair still needs its assigned diffuse.
+    /// </summary>
+    static bool AlphaPending(PartMaterial m) =>
+        m.Shading == CharacterShaders.ShadeHair && m.Tex[CharacterShaders.SlotDiffuse] is { Native: null }
+        || m.ClipOnNormalAlpha && m.Tex[CharacterShaders.SlotNormal] is { Native: null, State: not WorldTexture.Residency.Missing };
 
     /// <summary>
     /// Waits for everything wanted to be built and loaded (stills): every appearance of the list, every texture.
