@@ -971,6 +971,8 @@ static class CharacterShaders
             if ((surfaceParts & 32u) != 0u && m.shading != 2u) wetBeads(n, albedo, gloss, dryGloss, surfaceOn ? metal : 0.0, bodyBare, vSoak);
             if ((surfaceParts & 1u) != 0u && m.shading == 2u) hairSurface(n, v, albedo, gloss, flag(f, {{Strands}}u));
             surfaceNormal = n; surfaceView = v;
+            hairShare = m.shading == 2u ? 1.0 : max(hairCover, beardCover);
+            surfaceAlbedo = clamp(albedo, 0.0, 1.0);
             float wetAmt = view.fogDistance > 0.0 && uWeatherWet.w <= vWorld.y ? max(vInterior == 0u ? uWeatherWet.x : 0.0, vSoak) : 0.0;
             // Bare skin's own lobe stays at measured skin roughness (~0.50) while wet skin adds a thin water-film clearcoat in skinLight,
             // keeping envSpecular's gloss low so wet limbs do not look like glossy plastic.

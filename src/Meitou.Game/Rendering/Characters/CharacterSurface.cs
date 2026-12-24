@@ -18,6 +18,9 @@ static class CharacterSurface
         vec3 surfaceSun(vec3 sun, float sunScale, vec3 diffuseAlbedo, float share);
         vec3 surfaceSunTraced(vec3 sun, vec3 diffuseAlbedo);
         vec3 surfaceSpecular(vec3 l);
+        vec3 surfaceLampSpecular(vec3 l, vec3 glint);
+        float hairShare = 0.0;                    // how much of the fragment is hair, beard or fur, painted ones too, whatever parts are on
+        vec3 surfaceAlbedo = vec3(0.0);           // the fragment's albedo as it is lit (surfaceLampSpecular)
         vec3 surfaceAmbient(vec3 sky);
         float surfaceSkin();
 
@@ -47,7 +50,7 @@ static class CharacterSurface
     /// <summary>
     /// What the surface adds to a lamp's specular, after <see cref="LampAnchor"/>.
     /// </summary>
-    const string LampHook = "if (surfaceOn) specular += radiance * (surfaceSpecular(l) - surfaceSkin() * glint);";
+    const string LampHook = "if (surfaceOn || hairShare > 0.0) specular += radiance * surfaceLampSpecular(l, glint);";
 
     /// <summary>
     /// The atmosphere text with the two hooks only the character fragment has, so no other program's text changes.
@@ -252,6 +255,26 @@ static class CharacterSurface
 
         // What a light adds besides the game's lobes, per unit of its light (the sun's after its shadow, a lamp's radiance).
         vec3 surfaceSpecular(vec3 l) { return hairLight(l) + sheenLight(l) + eyeLight(l) + skinLight(l) + metalLight(l); }
+        // What a lamp adds beside the game's glint. The hair's lobes, the cloth's sheen and the glint on hair are sized against the albedo as the
+        // sun's encoded sum takes it. Linear lighting's lamps light the decoded one, a tenth of it on dark hair, and beside that they laid a grey
+        // film over the hair's own colour (#3624): so what they add there is the decoded sum less the decoded diffuse, as one lamp's encoded light
+        // would show them. radiance has the response's N.L already (LampShaders.lampLight): the sum has it too, so it is taken back.
+        vec3 surfaceLampSpecular(vec3 l, vec3 glint)
+        {
+            vec3 lobes = vec3(0.0), kept = vec3(0.0);
+            if (surfaceOn) { lobes = hairLight(l) + sheenLight(l); kept = eyeLight(l) + skinLight(l) + metalLight(l) - surfaceSkin() * glint; }
+            if (lampModel.y <= 0.5) return lobes + kept;
+            vec3 taken = glint * hairShare * (1.0 - surfaceSkin());
+            lobes += taken;
+            if (max(lobes.r, max(lobes.g, lobes.b)) > 0.0)
+            {
+                float nl = max(abs(dot(surfaceNormal, l)), 1e-3);
+                vec3 diffuse = surfaceAlbedo * nl;
+                lobes = ATMO_PI * (lightDecode(diffuse + lobes / ATMO_PI) - lightDecode(diffuse));
+                if (lampModel.z > 0.0) lobes *= pow(nl, 1.0 - lampModel.z);
+            }
+            return lobes - taken + kept;
+        }
 
         // What the sky adds besides the game's ambient: its sheen along the hair, the edge of skin and cloth, its reflection on the eye.
         vec3 surfaceAmbient(vec3 sky)
