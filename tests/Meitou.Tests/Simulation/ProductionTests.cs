@@ -1,11 +1,13 @@
 using System.Numerics;
 using System.Text.Json;
+using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.Ogre;
 using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
@@ -14,11 +16,13 @@ using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Towns;
 using Meitou.Tests.Combat;
+using Meitou.Tests.Navigation;
 using static Meitou.Tests.Bodies.BodyFixtures;
 using SimWorld = Meitou.Simulation.World;
 
@@ -266,11 +270,11 @@ public class ProductionTests
         /// Creates machines on town 1 so power fixtures use a shared grid; town 0 models furniture without a player outpost.
         /// </summary>
         public Rig(GameDatabase db, GameConstants constants, string[] records, int threads = 1, bool snapshots = false, int town = 1,
-            PopulationData? population = null, float spacing = 30, ITickSystem[]? extra = null)
+            PopulationData? population = null, float spacing = 30, ITickSystem[]? extra = null, IWalkability? walk = null, IResourceNodes? nodes = null)
         {
             Items = new ItemFactory(db, constants);
-            var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-            Production = new ProductionSystem(db, constants, BodyOptions.Default, Items, null);
+            walk ??= new OpenGroundWalkability(SyntheticTown.Ground);
+            Production = new ProductionSystem(db, constants, BodyOptions.Default, Items, null, nodes: nodes);
             List<ITickSystem> systems = [new PlayerSystem(), new MovementSystem(new PathService(walk, true)), Production];
             if (population is not null) systems.Add(new PopulationSystem(population));
             systems.AddRange(extra ?? []);
@@ -299,13 +303,21 @@ public class ProductionTests
         /// </summary>
         public CharacterId Add(int site, Vector3 offset, StatsEnumerated stat, float level, params (string Item, int Count)[] carried)
         {
+            var p = World.Buildings.Find(Sites[site])!.Position + new Vector3(0, 0, 10) + offset;
+            return AddAt(p, "worker" + site, stat, level, carried);
+        }
+
+        /// <summary>
+        /// A player worker at a world position, including one away from any constructed site.
+        /// </summary>
+        public CharacterId AddAt(Vector3 p, string name, StatsEnumerated stat, float level, params (string Item, int Count)[] carried)
+        {
             var inventory = new Inventory();
             foreach (var (item, count) in carried) inventory.Add(Items.Create(item, count)!);
             var stats = new CharacterStats();
             stats[stat] = level;
-            var cold = new CharacterCold { Name = "worker" + site, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
+            var cold = new CharacterCold { Name = name, Race = Human, Stats = stats, Medical = MedicalState.Create(Human, 50),
                     Inventory = inventory, IsPlayer = true, Faction = PlayerFaction };
-            var p = World.Buildings.Find(Sites[site])!.Position + new Vector3(0, 0, 10) + offset;
 
             // A character with no squad runs no chooser, so it would take no job or order (OrderStep.Runs).
             var squad = PlayerSquad();
@@ -639,6 +651,55 @@ public class ProductionTests
     #endregion
 
     // ------------------------------------------------------------------ the installed game
+
+    /// <summary>
+    /// #3525: the original's four connected tiles lead from Stack to the copper. A manual walk to its east edge works even when terrain inside
+    /// the adjacent CinderBall boulder catches the automatic goal on an isolated patch of ground.
+    /// </summary>
+    [Fact, Slow]
+    public async Task A_mining_job_reaches_the_copper_inside_Stack()
+    {
+        var install = GameInstall.Locate();
+        Assert.SkipWhen(install is null, "Kenshi install not found");
+
+        var db = InstallData.BaseGame!;
+        var levels = InstallData.LevelsWithInteriors!;
+        using var rocks = new FoliageResourceNodes(new FoliageWorld(install!, db, levels), db, new AssetLocator(install!).Find);
+        var rock = Assert.Single(rocks.Near(ResourceField.CopperResource, -55364, -15143, 10));
+        string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
+
+        var cache = Directory.CreateTempSubdirectory("meitou-stack-");
+        try
+        {
+            using var map = TerrainHeightmap.Open(install!);
+            float Height(float x, float z) => (float)map.HeightAt(x, z);
+            using var nav = new NavSystem(install!, db, levels, Height, InstallNavmesh.Settings, new NavMeshCache(cache.FullName));
+            await nav.LoadZone(new(19, 28));
+            await nav.LoadZone(new(20, 28));
+            await nav.LoadZone(new(19, 29));
+            await nav.LoadZone(new(20, 29));
+
+            var walk = new NavAdapter(nav.Walkability);
+            var start = new Vector3(-55849, Height(-55849, -14790), -14790);
+            var edge = new Vector3(-55304, Height(-55304, -15143), -15143);
+            Assert.True(walk.FindPath(start, edge).Found);
+
+            using var rig = new Rig(db, GameConstants.FromDatabase(db), [], walk: walk, nodes: rocks);
+            var worker = rig.AddAt(start, "miner", StatsEnumerated.Labouring, 50);
+            rig.World.Commands.Enqueue(new AddJob([worker], Meitou.Data.Gameplay.Ai.TaskType.OperateMachinery, site) { Tick = rig.World.Tick });
+            rig.World.RunTicks(30000);
+
+            Assert.True(rig.World.Characters.Cold(worker.Slot)!.Operating);
+            Assert.True(rig.World.Machines.Find(site)!.Output!.Count > 0);
+
+            // The old snap inside CinderBall01, absent from Kenshi's tile19.28.hkt.
+            Assert.False(walk.IsWalkable(-55426, -15104));
+        }
+        finally
+        {
+            cache.Delete(recursive: true);
+        }
+    }
 
     /// <summary>
     /// The installed Weapon Smith (2033) and Leather Armour Crafting Bench (2262) offer the documented crafts (docs/game/buildings-production.md

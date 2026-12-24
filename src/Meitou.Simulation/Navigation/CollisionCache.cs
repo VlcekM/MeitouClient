@@ -31,6 +31,11 @@ internal sealed class PreparedShape(CollisionShapeKind kind, Vector3[] vertices,
     /// True for boxes, capsule prisms and convex hulls (a closed convex solid: the navmesh can cut a prism around it).
     /// </summary>
     public bool IsConvex { get; } = isConvex;
+
+    /// <summary>
+    /// A triangle mesh with a reverse for every edge, as established when turning its faces outward.
+    /// </summary>
+    public bool IsClosedMesh { get; init; }
 }
 
 /// <summary>
@@ -135,9 +140,9 @@ internal sealed class CollisionCache(GameInstall install)
             var world = v.Select(CollisionTriangulator.ToWorldAxes).ToArray();
             var indices = i.ToArray();
             bool convex = s.Kind is CollisionShapeKind.Box or CollisionShapeKind.Capsule or CollisionShapeKind.Convex;
-            if (s.Kind == CollisionShapeKind.TriangleMesh) FixClosedWinding(world, indices);
+            bool closedMesh = s.Kind == CollisionShapeKind.TriangleMesh && FixClosedWinding(world, indices) != Winding.Open;
 
-            shapes.Add(new PreparedShape(s.Kind, world, indices, convex));
+            shapes.Add(new PreparedShape(s.Kind, world, indices, convex) { IsClosedMesh = closedMesh });
         }
 
         return new PreparedCollision([.. shapes], Data.World.DoorFrame.Of(file));
