@@ -142,7 +142,7 @@ public static class InventoryCommands
     /// Whether <paramref name="wearer"/> may wear <paramref name="item"/> (null: no check): its race limits, an animal only what lists its race
     /// (<see cref="ItemInstance.WearableBy"/>).
     /// </summary>
-    static bool WearableBy(ItemInstance item, CharacterCold? wearer, string section)
+    internal static bool WearableBy(ItemInstance item, CharacterCold? wearer, string section)
             => item.WearableBy(WearAsks.Of(wearer, item.Record, section));
 
     /// <summary>

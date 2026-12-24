@@ -476,12 +476,12 @@ internal sealed class MeitouCharacterEditor
     static Vector2 ArcPoint(Vector2 centre, float radius, float angle) => centre + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
 
     /// <summary>
-    /// Draws the dark-iron Race, Subrace, and Gender card with optional creation-mode cycle arrows and Race/Subrace Grid Picker triggers.
+    /// Draws the dark-iron Race, Subrace, and Gender card with optional cycle arrows and Race/Subrace Grid Picker triggers when the session permits.
     /// </summary>
     void DrawRaceCard(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
         CharacterDraft draft, GameDatabase db, UiRect cardR, float s)
     {
-        bool creation = session.Kind == EditKind.Creation;
+        bool canChangeRaceAndSex = session.CanChangeRaceAndSex;
         var groups = panel.EditorRaces(db);
         var (g, _) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
 
@@ -493,7 +493,7 @@ internal sealed class MeitouCharacterEditor
         float rowH = (cardR.Height - p * 2f) / 3f;
         float y = cardR.Y + p;
 
-        bool canPickRace = creation && groups.Count > 1;
+        bool canPickRace = canChangeRaceAndSex && groups.Count > 1;
         var (raceStep, raceGridToggle) = DrawCyclePickerRow(canvas, 0x7E20u, new UiRect(cardR.X + p, y, cardR.Width - p * 2f, rowH),
             CharacterEditorPanel.EditorCaption("lbRace"), raceName, canPickRace, _gridPickerKind == GridPickerKind.Race, s);
         if (raceStep != 0 && groups.Count > 1)
@@ -508,7 +508,7 @@ internal sealed class MeitouCharacterEditor
         canvas.Rule(cardR.X + p, y + rowH, cardR.Width - p * 2f, soft: true);
         y += rowH;
 
-        bool canPickSubrace = creation && g >= 0 && groups[g].Races.Count > 1;
+        bool canPickSubrace = canChangeRaceAndSex && g >= 0 && groups[g].Races.Count > 1;
         var (subStep, subGridToggle) = DrawCyclePickerRow(canvas, 0x7E28u, new UiRect(cardR.X + p, y, cardR.Width - p * 2f, rowH),
             CharacterEditorPanel.EditorCaption("lbSubRace"), subraceName, canPickSubrace, _gridPickerKind == GridPickerKind.Subrace, s);
         if (subStep != 0 && g >= 0 && groups[g].Races.Count > 1)
@@ -524,7 +524,7 @@ internal sealed class MeitouCharacterEditor
         y += rowH;
 
         int genderStep = DrawCycleRow(canvas, 0x7E24u, new UiRect(cardR.X + p, y, cardR.Width - p * 2f, rowH),
-            CharacterEditorPanel.EditorCaption("lbGender"), genderName, creation && !draft.Race.GetBool("single gender"), s);
+            CharacterEditorPanel.EditorCaption("lbGender"), genderName, canChangeRaceAndSex && !draft.Race.GetBool("single gender"), s);
         if (genderStep != 0)
             draft.SetFemale(!draft.Female, session.Seed++);
     }
@@ -1215,7 +1215,7 @@ internal sealed class MeitouCharacterEditor
             return true;
         }
 
-        if (session.Kind != EditKind.Creation || panel.EditorData is not { } data) return false;
+        if (!session.CanChangeRaceAndSex || panel.EditorData is not { } data) return false;
         var groups = panel.EditorRaces(data.Db);
         var (g, r) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
 

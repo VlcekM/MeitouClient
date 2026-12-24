@@ -167,7 +167,7 @@ sealed class EditorBodyFiles(PlayerInterface player, CharacterEditorPanel panel)
             return;
         }
         bool female = appearance.Bools.TryGetValue("sex female", out var f) && f;
-        bool allowed = CharacterDraft.RaceOf(data.Db, appearance) is { } race && (s.Kind == EditKind.Creation
+        bool allowed = CharacterDraft.RaceOf(data.Db, appearance) is { } race && (s.CanChangeRaceAndSex
             ? CharacterEditorPanel.IndexOf(panel.EditorRaces(data.Db), race) >= 0
             : race.StringId == draft.Race.StringId && (female == draft.Female || race.GetBool("single gender")));
         if (!allowed || !draft.Import(appearance))
