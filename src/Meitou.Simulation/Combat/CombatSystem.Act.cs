@@ -2014,7 +2014,7 @@ public sealed partial class CombatSystem
     /// The swing at <paramref name="i"/> that is furthest on (the original's followed attacker +0x1a8, <c>FUN_140665e00</c>: the largest progress),
     /// from those swinging at it within ReactionScanRadius whose blow has not landed. An exact tie keeps <paramref name="keep"/>, else the lower slot
     /// (the original's <c>&lt;=</c> keeps one stable; Meitou's grid order is not, so the slot breaks it). <paramref name="landing"/>: a blow landing
-    /// now counts (the hold); the defence start and update pick only among 0 &lt; v &lt; 1. Attacker -1: nobody.
+    /// now counts (the hold, and the update, which waits for it); a defence starts only among 0 &lt; v &lt; 1. Attacker -1: nobody.
     /// </summary>
     IncomingBlow MostAdvanced(World world, int i, int now, int keep, bool landing)
     {
@@ -2097,12 +2097,15 @@ public sealed partial class CombatSystem
     /// <summary>
     /// The defence update (<c>FUN_140609c70</c>): a defence follows the swing furthest on (a dodge too, so it turns to it); for a block, when that
     /// swing or its blow changes, or every 1 s, it starts a new defence if the blow's side (worked out now, so an attacker that walked round counts)
-    /// differs from the block's. A block of the same side carries on; a dodge is never re-picked.
+    /// differs from the block's. A block of the same side carries on; a dodge is never re-picked. While a blow lands nothing changes: the original
+    /// stores a swing's progress and resolves its blow in one update (<c>FUN_14060d6a0</c>), so a defence never turns to the next swing before the
+    /// blow it met is resolved.
     /// </summary>
     void Reconsider(World world, int i, ref CombatSlot s, CharacterCold cold, ulong key, int now, float dt, EffectBuffer effects)
     {
-        var swing = MostAdvanced(world, i, now, s.ReactedSlot, landing: false);
-        if (swing.Attacker < 0) return;
+        // Strikes apply after every Act, so a blow landing now has still to meet the block as it stands.
+        var swing = MostAdvanced(world, i, now, s.ReactedSlot, landing: true);
+        if (swing.Attacker < 0 || now >= swing.Lands) return;
         bool changed = swing.Attacker != s.ReactedSlot || swing.Seq != s.ReactedSeq || swing.Blow != s.ReactedBlow;
         s.ReactedSlot = swing.Attacker;
         s.ReactedSeq = swing.Seq;
