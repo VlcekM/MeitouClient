@@ -161,6 +161,11 @@ public sealed unsafe class VulkanDevice : IDisposable
     internal bool IsNvidiaDriver { get; private set; }
 
     /// <summary>
+    /// Whether Mesa's RADV driver builds the ray tracing structures.
+    /// </summary>
+    internal bool IsRadv { get; private set; }
+
+    /// <summary>
     /// Whether the device is made with FSR 4's features where supported: only AMD's GPUs, and only with the player's FSR 4 library there at
     /// start (<see cref="Upscalers.FfxApi.Fsr4LibraryThere"/>), so every other device is made with what the renderer alone asks for.
     /// </summary>
@@ -1416,6 +1421,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         var properties = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &driver };
         Vk.GetPhysicalDeviceProperties2(d, &properties);
 
+        IsRadv = driver.DriverID == Silk.NET.Vulkan.DriverId.MesaRadv;
         IsNvidiaDriver = driver.DriverID == Silk.NET.Vulkan.DriverId.NvidiaProprietary;
         DriverName = $"{Name(driver.DriverName)} {Name(driver.DriverInfo)}".Trim();
     }

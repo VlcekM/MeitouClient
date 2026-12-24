@@ -117,6 +117,11 @@ sealed unsafe class TracedGrass : IDisposable
     readonly AccelerationStructureScratch? _scratch;
 
     /// <summary>
+    /// Compacted-size queries for static patches.
+    /// </summary>
+    readonly StaticBlasQueries _compaction;
+
+    /// <summary>
     /// The expansion kernel's program.
     /// </summary>
     readonly GpuProgram _program;
@@ -832,6 +837,7 @@ sealed unsafe class TracedGrass : IDisposable
     {
         this._ctx = ctx;
         _scratch = scratch;
+        _compaction = new(ctx, MaxBuilds);
         _program = ctx.Shaders.Compute(Expand, "traced grass",
             [(0, DescriptorType.StorageBuffer), (1, DescriptorType.StorageBuffer), (2, DescriptorType.UniformBuffer)]);
         _pipeline = ctx.Pipelines.Get(new ComputePipelineDesc(_program, "traced grass"));
@@ -893,6 +899,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     public void Update(Func<IGpuCommandList> open, FoliageRenderer foliage, Vector3 eye, long frame, IReadOnlyList<InteriorMaskCut> cuts, float reach)
     {
+        CompactPatches(open);
         _range = Math.Max(reach, MinRange);
         _eye = eye;
         _yielder ??= new(() => _bytes);
@@ -941,6 +948,7 @@ sealed unsafe class TracedGrass : IDisposable
             foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
         }
 
+        _compaction.Flush(open);
         UpdateMap(open);
         // Emit grass instances in stable world-space order so neither orbiting nor rebuilding one swaying BLAS reshuffles the tail and defeats TLAS reuse/refit.
         _shownSort.Sort(_shown, ShownKey);
@@ -1170,6 +1178,7 @@ sealed unsafe class TracedGrass : IDisposable
         }
 
         _entries.Clear();
+        _compaction.Dispose();
         _yielder?.Dispose();
         _indices.Dispose();
         _map?.Dispose();
@@ -1475,7 +1484,7 @@ sealed unsafe class TracedGrass : IDisposable
         ulong vertexAddress = _ctx.Device.Address(vertices.Handle), indexAddress = _ctx.Device.Address(_indices.Handle);
         var geometry = new TriangleGeometry(vertexAddress, 12, (uint)(quads * VerticesPerQuad), indexAddress, (uint)(quads * 2), false);
         var blas = AccelerationStructure.BuildBottom(_ctx.Device, cmd, new ReadOnlySpan<TriangleGeometry>(in geometry), "traced grass", _scratch,
-            updatable);
+            updatable, fastBuild: !updatable && _ctx.Device.IsRadv, compactable: !updatable);
         if (!updatable) blas.ReleaseScratch();
 
         _bytes += (long)(blas.Bytes + vertices.Size);
@@ -1501,8 +1510,27 @@ sealed unsafe class TracedGrass : IDisposable
             },
         };
         _entries[patch.Key] = entry;
+        if (!updatable) _compaction.Enqueue(patch.Key, blas, "traced grass");
 
         return entry;
+    }
+
+    /// <summary>
+    /// Replaces static patches whose queries completed and invalidates cached instance addresses.
+    /// </summary>
+    void CompactPatches(Func<IGpuCommandList> open)
+    {
+        foreach (var (key, blas, name, size) in _compaction.Read())
+        {
+            if (!_entries.TryGetValue(key, out var entry) || entry.Blas != blas) continue;
+
+            long saved = StaticBlasQueries.Compact(ref entry.Blas, open, size, name);
+            if (saved == 0) continue;
+
+            _bytes -= saved;
+            _cachedEmitValid = false;
+            _steadyValid = false;
+        }
     }
 
     /// <summary>

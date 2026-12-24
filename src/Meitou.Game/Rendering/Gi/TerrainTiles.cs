@@ -336,7 +336,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     void Build(CommandList cmd, Tile tile)
     {
         var geometry = new TriangleGeometry(tile.Record.Vertices, 12, (uint)Vertices, tile.Record.Indices, TileCells * TileCells * 2);
-        var blas = AccelerationStructure.BuildBottom(ctx.Device, cmd, [geometry], name, scratch, compactable: true);
+        var blas = AccelerationStructure.BuildBottom(ctx.Device, cmd, [geometry], name, scratch, fastBuild: ctx.Device.IsRadv, compactable: true);
         tile.Entry = new GiScene.MeshEntry { Blas = blas, CasterIdentity = blas.Address, Records = [], Parts = [], Sources = [] };
     }
 
@@ -398,18 +398,14 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
     /// </summary>
     void CompactTiles(Func<CommandList> open)
     {
-        foreach (var (key, entry, label, size) in _compaction.Read())
+        foreach (var (key, blas, label, size) in _compaction.Read())
         {
             var tile = (Tile)key;
-            if (tile.Disposed || !ReferenceEquals(tile.Entry, entry)) continue;
+            if (tile.Disposed || tile.Entry is not { } entry || entry.Blas != blas) continue;
 
             tile.Queued = false;
             tile.Compacted = true;
-            if (size == 0 || size >= entry.Blas.Bytes) continue;
-
-            var previous = entry.Blas;
-            entry.Blas = previous.Compact(open(), size, label);
-            previous.Dispose();
+            StaticBlasQueries.Compact(ref entry.Blas, open, size, label);
         }
     }
 
@@ -423,7 +419,7 @@ internal sealed class TerrainTiles(GpuContext ctx, AccelerationStructureScratch 
             if (!_compaction.HasRoom) return;
             if (tile.Compacted || tile.Queued || tile.Entry is null) continue;
 
-            _compaction.Enqueue(tile, tile.Entry, name);
+            _compaction.Enqueue(tile, tile.Entry.Blas, name);
             tile.Queued = true;
         }
     }
