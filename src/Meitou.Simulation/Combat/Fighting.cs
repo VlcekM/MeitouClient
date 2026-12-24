@@ -407,8 +407,8 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     }
 
     /// <summary>
-    /// The steering band of the fighter's state round <paramref name="t"/>: plain block (CombatClassAI slot 12; dodges do not steer), engaged
-    /// (attack start, state 5), else waiting (state 6).
+    /// The steering band of the fighter's state round <paramref name="t"/>: plain block (CombatClassAI slot 12; dodges do not steer), walking
+    /// in to swing (<c>FUN_1402b4af0</c>, half the engaged band), engaged (attack start, state 5), else waiting (state 6).
     /// </summary>
     void SetBand(World world, CharacterCold cold, SteerState steer, in CombatSlot st, int t, int band)
     {
@@ -419,6 +419,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var held = WaitBand(world, t);
 
         var (near, far, through, limit) = st.ReactTech >= 0 ? (r + 7.5f, r + 19, st.Picked, st.Picked ? 18f : 16f)
+            : st.Approaching ? (0.5f * m, 0.5f * (reach + m), true, 200f)
             : st.Engaged && !waiting ? (m, reach + m, !st.CircleState, 200f)
             : (held.Near, held.Far, false, 200f);
         (steer.Min, steer.Max) = CombatSteering.Band(near, far, r * (cold.Medical?.ScaleK ?? 1));
@@ -451,7 +452,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         if (st.ReactTech >= 0)
             return combat.DefenceFaces(st.ReactTech) && (uint)st.ReactedSlot < (uint)world.Characters.Previous.Length ? st.ReactedSlot : last;
 
-        if (st.AttackTech >= 0 || st.Engaged && !waiting) return t;
+        if (st.Attacking || st.Engaged && !waiting) return t;
 
         return last;
     }

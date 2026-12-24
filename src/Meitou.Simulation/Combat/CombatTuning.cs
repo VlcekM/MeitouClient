@@ -172,6 +172,25 @@ public static class CombatTuning
     internal static float SwingDistance(float reach, CharacterCold? me, CharacterCold? target) => reach + Radii(me, target);
 
     /// <summary>
+    /// Whether a fighter at <paramref name="from"/> is near enough to a target at <paramref name="at"/> to ask it for an attack (<b>Verified</b>,
+    /// <c>FUN_14060c670</c>): the horizontal distance less the target's radius (footprint x size) at most its longest technique's reach
+    /// (<see cref="CombatSlot.Reach"/>) and (1.5 r + L) k, r its footprint, L its weapon's length, k its size. That is about a weapon's length
+    /// farther out than a technique starts at, so the winner of an ask often still has to walk in (<see cref="CombatSlot.Approaching"/>).
+    /// </summary>
+    internal static bool InAskRange(Vector3 from, Vector3 at, float reach, CharacterCold me, CharacterCold target)
+    {
+        float distance = new Vector2(at.X - from.X, at.Z - from.Z).Length() - Footprint(target) * (target.Medical?.ScaleK ?? 1);
+        float room = (1.5f * Footprint(me) + (me.Fighter?.WeaponLength ?? 0)) * (me.Medical?.ScaleK ?? 1);
+        return distance <= reach + room;
+    }
+
+    /// <summary>
+    /// How far a blow at a fighter walking in to swing must be for it to give the approach up and defend (<b>Verified</b>, <c>FUN_1402b4af0</c>
+    /// calling <c>FUN_1406083d0</c> with 0.05); an animal never does.
+    /// </summary>
+    public const float ApproachDefendProgress = 0.05f;
+
+    /// <summary>
     /// The gap beyond the two radii a fighter walks in to (<b>Verified</b>, <c>FUN_14060cd20</c> after <c>FUN_1402ae320</c> subtracts
     /// <c>1.5 r k</c>): its longest reach (<see cref="CombatSlot.Reach"/>) less a quarter of its weapon's length, at least 6 (the steering keeps
     /// the far end 5 beyond its near end of 1), +<see cref="RunningGap"/> while it runs (<c>FUN_1402aebf0</c> in <c>CircleStateAI</c>);

@@ -111,6 +111,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// The entries the alerts put on the engaged lists (<see cref="PushAlerted"/>).
     /// </summary>
     readonly AlertedAttackers _alerted = new();
+    /// <summary>
+    /// Who holds each character's attack slots.
+    /// </summary>
+    readonly AttackSlotTable _attackSlots = new();
 
     #region Configuration
 
@@ -448,6 +452,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
         hasher.Add(_log.Count);
         _alerted.Hash(ref hasher);
+        _attackSlots.Hash(ref hasher);
         _projectiles.Hash(ref hasher);
         _turretManning.Hash(ref hasher);
         _modMoves?.Hash(ref hasher);
@@ -474,6 +479,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
             _read[i] = CombatSlot.Fresh(generation);
             _zones.Clear(i);
+            _attackSlots.Forget(i);
             changed = true;
         }
 
@@ -921,7 +927,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         bool picked = request.Row is TaskType.FocusedMeleeAttack or TaskType.UnprovokedFocusedMeleeAttack;
         bool between = _scheduledTick == world.Tick && _swappedTick != world.Tick;
         ref var s = ref (between ? ref _write[a] : ref _read[a]);
+        bool kept = cold.InCombat && (!s.Picked && !picked || s.Picked && picked && s.TaskSlot == t && s.TaskGeneration == target.Generation);
         StartSlot(world, cold, ref s, t, target.Generation, picked, now);
+        if (!kept) _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), CharacterId.None);   // the start empties its slots (FUN_1406659b0 mode 0)
         if (between) _read[a] = s;
         _indexedTick = -1;
 
@@ -951,6 +959,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.NextBlow = 0;
             s.ReactTech = -1;
             s.Engaged = false;
+            s.Approaching = false;
             s.LastTech = -1;
             s.PauseUntil = Math.Max(s.PauseUntil, now + dead);
             s.ReadyTick = Math.Max(s.ReadyTick, s.PauseUntil);
@@ -972,6 +981,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         if (s.TargetSlot != t || s.TargetGeneration != generation)
         {
             s.Engaged = false;
+            s.Approaching = false;
             s.LastTech = -1;
         }
 
@@ -1056,6 +1066,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.NextBlow = 0;
             s.ReactTech = -1;
             s.Engaged = false;
+            s.Approaching = false;
             s.Picked = false;
             s.DeadTicks = dead;
         }
@@ -1161,6 +1172,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         }
 
         StandFromThreat(world);
+        ExpireSlots(world);
     }
 
     /// <summary>

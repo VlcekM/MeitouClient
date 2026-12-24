@@ -3240,7 +3240,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // not restarted when a path ends.
         if (cold.InCombat && s.FollowStepLimit == 0)
         {
-            cold.SteerSpeed = MathF.Min(cold.SteerSpeed + Acceleration * s.Dt, MathF.Max(n.MaxSpeed, s.Desired));
+            CombatSteering.RampSpeed(cold, MathF.Max(n.MaxSpeed, s.Desired), s.Dt);
             s.Speed = cold.AgentSpeed = MathF.Min(s.Desired, cold.SteerSpeed);
         }
         else if (n.Task == (byte)CharacterTask.Follow && ((MoveFlags)n.Flags & MoveFlags.AnyPath) == 0 && s.Desired == 0)

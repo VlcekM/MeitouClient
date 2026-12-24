@@ -369,8 +369,12 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   blow of the owner resolved at the holder, blocked and dodged ones too (`FUN_14060a2f0`), by the Block timer below, by the slot timers and by the
   start of the owner's next fight (`FUN_1406659b0` mode 0). A swing given up to defend does not give it back (no other caller).
 - **Slot timers** (`AttackSlotManager::periodicUpdate` `FUN_140668000`, **Verified**; dt from the AI update, seconds, game or real **Observed** only): each held slot's timer
-  grows; past 5 s the holder keeps it only while it resolves and `isAttacking` the owner, past 20 s never. Quirk: the release always empties slot 0's hand and never resets slot i's
-  timer, so a stale holder in slot 1-4 keeps its slot and evicts slot 0's holder each update. Meitou (`HoldsSlot`): 5 s (`SlotWaitSeconds`) for a holder that is not swinging, 20 s (`SlotHoldSeconds`) for one that is; the quirk is not modelled.
+  grows; past 5 s the holder keeps it only while it resolves and `isAttacking` the owner, past 20 s never.
+- **Extra slots are never given back** (**Verified**, decompile: the timer loop `FUN_140668000`, the release `FUN_140665910`, the clear `FUN_1406658c0` and the fight's start `FUN_1406659b0` mode 0 all run
+  to `max num attack slots`, only the grant `FUN_140666310` to the sum with `extra attack slots`). With the base value 1, slot 0 goes round and every further one belongs to the first fighter granted it, dead or
+  gone too, for as long as the owner's combat class lives. Base races with extra slots (**Verified**, the mods' RACE records): 1 Garru, both Bulls, Swamp Turtle, Crab, Spider, River Raptor, Swamp Raptor, Skimmer;
+  2 Beak Thing, Gorillo, Black Gorillo, Cage Beast, Crimper, Boneyard Wolf, Robot Spider Worker, Robot Guard Spider; 3 Leviathan, Big-Bones.
+  With a constant above 1 (a mod) the timer's release always empties slot 0's hand instead of slot i's; Meitou frees slot i.
 - **The answer to an ask** (`FUN_140666a30`, CombatClass vtable +0x28). `FUN_14060c670` calls it on the *target's* CombatClass with the asker, the
   asker's fighting stat (`FUN_140885e40`) and its +0x14c timer; the return value is the asker's planned next state (+0x1f4): 0 attack, 1 defend,
   5 circle. **Observed**, in order: target's fight task not running (+0x130) → 0; target attacking (state 0, or deciding with plan 0) while
@@ -465,6 +469,12 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   horizontally and 20 in height; `range` = the 3D centre distance, `isEnemy` = the looker's slot 125 (vfunc 1000) on the other character with the disguise flag
   set (**Verified**, decompile of `FUN_14085a070`; Meitou: `CombatSystem.NearestFriend`).
   If the ask fails: being attacked → defend; engaged → state 5; else state 6.
+- **Walking in to swing** (**Verified**, `FUN_14060d0b0` → `FUN_1402b4af0`, state 3 with plan 0): the ask's range is about a weapon's length farther out than any technique starts at (both from the longest
+  reach +0x150; the ask adds L·k), so its winner often has no technique in reach yet. It walks in on half the engaged band with `powerThrough` and swings on the first tick one reaches. Meanwhile it asks no more,
+  picks no other target and its wait does not run. It gives up when a blow at it is at 0.05 or more (`FUN_1406083d0`; an animal never does), when its line is blocked (state 10), or when someone wins an ask at it, which
+  writes its plan to 1 (defend). To other askers it counts as attacking, but with its full number of slots. The winner of a contest it did not ask for (`FUN_140666a30` writes its plan 0) starts the same way,
+  with no place, slot, room or range test. Meitou: `CombatSlot.Approaching`, `CombatSystem.StartAttack` / `Asks` / `LosesApproach`, `CombatTuning.InAskRange`; the original's one update order is replaced by the
+  last tick's state, so the loser of an approach sees it a tick later (`WonAskTick`).
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
   (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
   tick. Once the ask passes and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
@@ -485,14 +495,13 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
 
 Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 
-- **Slots**: a fighter keeps the slot it was granted on itself (`CombatSlot.HeldSlot`, `HoldsSlot`), one at a time: a holder that turns on someone
-  else no longer counts at the old target (engine choice; the original's keeps that slot up to 5 s). When the count drops, the ones granted first
-  keep theirs. Before, only a swing held a slot, so after a lost contest the other fighters round the target asked too, each with a roll of its own, and
+- **Slots**: `AttackSlotTable` keeps each owner's five holders as the original does (granted and given back in the serial commit, `ExpireSlots` before the tick's asks), the extra ones for good. A server
+  boss's own limit is all timed. Before #3406 only a swing held a slot, so after a lost contest the other fighters round the target asked too, each with a roll of its own, and
   a skilled fighter alone in a mob gave most swings up to defend (**Observed**, eight Hungry Bandits on a fighter with attack 48, healed for 60 s,
   eight starts: 16.5 swings thrown a minute before, 20.6 after). On the same tick, fighters
   with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
   lower asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
-  the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within reach of the aim point,
+  the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within the asking range,
   engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
   never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
 - **Target out of a melee fight** (`CombatSystem.InMeleeFight`: no fight task, or shooting): a fighter that walked in (a failed ask, out of
@@ -507,7 +516,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   roll does not turn on the asker while that target stands (engine choice; without it a losing old foe re-yields every exchange and the
   order never sticks). The original lets the swap happen and returns to the focused target at the next pick (above).
 - **Engaged list**: a landed or blocked blow takes a defender fighting the attacker off its list (`CombatSlot.Engaged`): it asks again.
-- **Approach**: the [fight steering](#fight-steering) band of its state (max' = max(6, reach − L/4) when engaged).
+- **Approach**: the [fight steering](#fight-steering) band of its state (max' = max(6, reach − L/4) when engaged, half the band while walking in to swing).
 - **First path**: a fight's pursuit path is asked for at once, and again at once on a new target (`CombatSystem.Engage`, the re-pick). The repath wait
   in `TaskTime` (`PursuitSystem`) is not the idle or wander wait (3 to 10 s) a character was in, nor the 2 s wait after a failed path to the old target; left in it a
   fighter stood still for that long before its first step (**Observed**, Meitou: 25 to 79 ticks at 30 per second at the start of a fight, 3 ticks after the change).
@@ -732,7 +741,7 @@ Each frame it builds a velocity from forces, not a path:
   ([animation](../animation.md#speed-the-animations-see-and-the-drawn-facing)); the heading is what the attack zone reads. Path movement (mode 0) takes the nav agent's facing, also at once.
 - **Side steps** ([animation](../animation.md#side-steps)): in the facing's frame (x = facing × −Y), not strafing the side part is ×0.105,
   strafing the forward part is (STRAFE_STATE_DAMPING +0xec = 0.105): movement snaps to forward/back or sideways.
-- **Speed**: cap = min(limit, or 55 at a forced point; own max speed); the ramp +0x12c (from 20) rises 15/s up to it; facing-forward
+- **Speed**: cap = min(limit, or 55 at a forced point; own max speed); the ramp +0x12c (from 20, the constructor's) rises 15/s up to it on every steered frame, footwork and standing included, and never restarts (`CombatSteering.RampSpeed`), so a fighter whose foe breaks away sets off at pace; facing-forward
   (dot > 0.5) the ramp, backing (dot < −0.5) 16, sideways 18; not running at most 18. Over the cap the velocity is cut to it.
 - **Smoothing**: x and z each through a `MotionFilter` (10 samples, newest first, weights 0.8^k, normalised; per frame).
 - The caller then ×speed mult (×0.75 / 0.5 / 0.4 in movement levels 1–3), caps at the animation's max speed and hands it to the nav agent.

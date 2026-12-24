@@ -45,7 +45,7 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Applies one combat effect: a shot, a finished reload, mass-combat XP, or a blow (<see cref="ApplyBlow"/>).
+    /// Applies one combat effect: a shot, a finished reload, mass-combat XP, an attack slot granted or given back, or a blow (<see cref="ApplyBlow"/>).
     /// </summary>
     public void Apply(World world, in Effect e)
     {
@@ -53,6 +53,8 @@ public sealed partial class CombatSystem
         else if (e.Kind == ReloadEffect) ApplyReload(world, e);
         else if (e.Kind == MassCombatEffect) ApplyMassCombat(world, e);
         else if (e.Kind == DodgeXpEffect) ApplyDodgeXp(world, e);
+        else if (e.Kind == SlotGrantEffect) ApplySlotGrant(world, e);
+        else if (e.Kind == SlotReleaseEffect) ApplySlotRelease(world, e);
         else if (e.Kind == BlowEffect) ApplyBlow(world, e);
     }
 
@@ -125,7 +127,7 @@ public sealed partial class CombatSystem
         else if (aSlot.AttackSeq == seq) Pause(world, ref aSlot, outcome, now);
 
         // Any blow at a character ends its attack slot at the attacker, whatever the outcome (FUN_14060a2f0).
-        if (dSlot.HeldSlot == a && dSlot.HeldGeneration == prev[a].Generation) dSlot.HeldSlot = -1;
+        _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), table.IdOf(d));
 
         // A blow that lands or is blocked takes the defender off the attacker's list of fighters it lets close in (attackImpactCheck →
         // CombatClass::removeAttackerH on the attacker's own list, docs/game/combat.md "Attack slots and circling"): a defender fighting the attacker
