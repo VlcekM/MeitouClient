@@ -565,7 +565,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// <summary>
     /// What a lean load is counted as before its file is read (a 256² RGBA8 image with its levels).
     /// </summary>
-    const long LeanBytes = 512 << 10;
+    internal const long LeanBytes = 512 << 10;
 
     #endregion
 

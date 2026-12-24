@@ -567,6 +567,34 @@ public sealed unsafe class GpuAllocator : IDisposable
     }
 
     /// <summary>
+    /// The room free in the video memory's slot pools of streamed textures (<see cref="PoolKey.Slot"/>) with slots of at most
+    /// <paramref name="maxSlot"/> bytes: the part of <see cref="Slack"/> a streamed texture up to that size can take. The rest is in blocks it
+    /// never goes into (buffers, render targets, larger textures). <c>Least</c> is the room of the slot size that has the least: a texture
+    /// within it fits whichever of the sizes it needs, so it takes nothing from the driver (0 without such a pool; a size without a block left
+    /// does not count: its next texture makes one block of <see cref="SlotBlockBytes"/>).
+    /// </summary>
+    public (ulong Room, ulong Least) SlotRoom(ulong maxSlot)
+    {
+        ulong room = 0, least = ulong.MaxValue;
+
+        lock (_gate)
+        {
+            foreach (var ((type, _, slot), blocks) in _pools)
+            {
+                if (slot == 0 || slot > maxSlot || blocks.Count == 0 || !IsVideoMemory(type)) continue;
+
+                ulong free = 0;
+                foreach (var b in blocks) if (!b.Dedicated) free += b.Size - b.Used;
+
+                room += free;
+                least = Math.Min(least, free);
+            }
+        }
+
+        return (room, least == ulong.MaxValue ? 0 : least);
+    }
+
+    /// <summary>
     /// Gives every empty block and every spare back to the driver (the VRAM guard under pressure: the room kept to grow into is the first
     /// thing to shed, before anything drawn is evicted). The bytes given back.
     /// </summary>
