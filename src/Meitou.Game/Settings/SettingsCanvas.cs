@@ -311,9 +311,9 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A flat horizontal underline tab (used for Graphics sub-tabs to avoid rows of heavy boxed buttons).
+    /// A flat horizontal underline tab (used for Graphics sub-tabs to avoid rows of heavy boxed buttons), with an optional brass dot when modified.
     /// </summary>
-    internal void UnderlineTab(string label, UiRect at, Action action, bool selected)
+    internal void UnderlineTab(string label, UiRect at, Action action, bool selected, bool marked = false)
     {
         bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y);
         float hover = menu.Motion.Hover("tab:" + label, hovered);
@@ -321,6 +321,15 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         var ink = selected ? LightInk : Vector4.Lerp(MutedInk, MainInk, hover);
         Text(label, at, 13, ink, "Center");
+
+        if (marked)
+        {
+            float textW = TextWidth(Loc.Tr(label), 13) * menu.Scale;
+            float dot = MathF.Max(4, MathF.Round(4.5f * menu.Scale));
+            float dotX = MathF.Min(at.X + at.Width - dot - 3 * menu.Scale, at.X + (at.Width + textW) / 2 + 4 * menu.Scale);
+            float dotY = at.Y + (at.Height - dot) / 2;
+            Rect(new(dotX, dotY, dot, dot), Brass);
+        }
 
         if (selected)
         {

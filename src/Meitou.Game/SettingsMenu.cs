@@ -1249,6 +1249,26 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     static readonly int[] FaithfulGraphicsTabs = [0, 1, 2, 3, 4, 5, 6];
 
     /// <summary>
+    /// Indices into <see cref="GraphicsPages"/> shown when the Meitou look is active.
+    /// </summary>
+    static readonly int[] AllGraphicsTabs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+    /// <summary>
+    /// Graphics tab indices visible for the active visual style (<paramref name="faithful"/> omits Meitou-only tabs).
+    /// </summary>
+    internal static int[] VisibleGraphicsTabs(bool faithful) => faithful ? FaithfulGraphicsTabs : AllGraphicsTabs;
+
+    /// <summary>
+    /// Whether graphics switch <paramref name="label"/> is shown in Faithful mode (base-game settings only).
+    /// </summary>
+    internal static bool IsFaithfulToggle(string label) => QualityTiers.InBothLooks(label);
+
+    /// <summary>
+    /// Whether graphics slider <paramref name="label"/> is shown in Faithful mode (base-game settings only).
+    /// </summary>
+    internal static bool IsFaithfulSlider(string label) => FaithfulGraphicsSliders.Contains(label);
+
+    /// <summary>
     /// The sun shadows' master switch, the head of the Shadows feature: Off | On in Faithful look, or Off | Faithful | Meitou in Meitou look.
     /// </summary>
     Entry SunShadowsRow(Slider choice)
@@ -1376,11 +1396,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool faithfulLook = LookPresets.FaithfulLook;
         var switches = Values.Toggles
             .Where(toggle => ToggleSection(toggle.Label) == section && ShownSwitch(toggle.Label)
-                && (!faithfulLook || QualityTiers.InBothLooks(toggle.Label)))
+                && (!faithfulLook || IsFaithfulToggle(toggle.Label)))
             .OrderBy(toggle => LauncherSchema.Order(SwitchKey(toggle.Label)))
             .Select(toggle => LookSwitchRow(toggle, changes));
         var sliders = Values.Sliders
-            .Where(s => GraphicsSliderShown(s, section) && (!faithfulLook || FaithfulGraphicsSliders.Contains(s.Label)))
+            .Where(s => GraphicsSliderShown(s, section) && (!faithfulLook || IsFaithfulSlider(s.Label)))
             .OrderBy(s => LauncherSchema.Order(s.Label))
             .Select(s => LookSliderRow(s, changes));
         var result = switches
@@ -2695,6 +2715,23 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
+    /// Graphics section names that currently have at least one modified look setting (for the brass tab indicator dot).
+    /// </summary>
+    HashSet<string> ChangedGraphicsSections()
+    {
+        var sections = new HashSet<string>();
+        foreach (string key in LookPresets.LookChanges())
+        {
+            string section = key.StartsWith(SwitchKeyPrefix, StringComparison.Ordinal)
+                ? ToggleSection(key[SwitchKeyPrefix.Length..])
+                : Section(key);
+            if (GraphicsPages.Contains(section)) sections.Add(section);
+        }
+
+        return sections;
+    }
+
+    /// <summary>
     /// Short display labels for the Graphics underline tab strip (matching <see cref="GraphicsPages"/>).
     /// </summary>
     static readonly string[] GraphicsTabLabels =
@@ -2717,12 +2754,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (Page == GraphicsPageIndex && !Search.Active)
         {
             bool faithfulLook = LookPresets.FaithfulLook;
-            if (faithfulLook && !FaithfulGraphicsTabs.Contains(GraphicsPage)) GraphicsPage = 0;
+            int[] visibleTabs = VisibleGraphicsTabs(faithfulLook);
+            if (!visibleTabs.Contains(GraphicsPage)) GraphicsPage = visibleTabs[0];
 
+            var changedSections = ChangedGraphicsSections();
             float afterLook = LookBar.DrawLookBar();
             float tabY = afterLook + 5;
             const float tabHeight = 22;
-            int[] visibleTabs = faithfulLook ? FaithfulGraphicsTabs : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
             bool twoRows = cw < 680 && visibleTabs.Length > 5;
             int rows = twoRows ? 2 : 1;
             int firstRowCount = twoRows ? (visibleTabs.Length + 1) / 2 : visibleTabs.Length;
@@ -2744,7 +2782,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                         ScrollOffset = ScrollTarget = 0;
                         Motion.ContentProgress = 0;
                         Focus = -1;
-                    }, GraphicsPage == tabIndex);
+                    }, GraphicsPage == tabIndex, changedSections.Contains(GraphicsPages[tabIndex]));
                 }
             }
 

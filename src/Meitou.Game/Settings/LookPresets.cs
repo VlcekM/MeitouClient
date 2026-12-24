@@ -78,6 +78,11 @@ sealed class LookPresets(SettingsMenu menu)
     internal LookPreset? ChosenLook;
 
     /// <summary>
+    /// The last preset chosen on each visual style side this session, so toggling Faithful / Meitou returns to each side's own preset.
+    /// </summary>
+    LookPreset? _lastFaithful, _lastMeitou;
+
+    /// <summary>
     /// The look and quality choices, made on first use.
     /// </summary>
     SettingsMenu.Choice? _lookChoice, _qualityChoice;
@@ -92,32 +97,34 @@ sealed class LookPresets(SettingsMenu menu)
     internal static string MeitouVersion => BuildVersion.Tag.TrimStart('v');
 
     /// <summary>
-    /// The look choice: the looks by name (with their source but the built-in ones, a Faithful preset marked so); choosing one applies it, with
-    /// its look.
+    /// The presets belonging to the active visual style side (Faithful or Meitou): its built-in default, then the player's and mods' presets for it.
+    /// </summary>
+    internal List<LookPreset> ModeLooks() => Looks().Where(l => l.Faithful == FaithfulLook).ToList();
+
+    /// <summary>
+    /// The preset choice for the active visual style side; choosing one applies it.
     /// </summary>
     internal SettingsMenu.Choice LookChoice => _lookChoice ??= new(
-        () => Looks().Select(ChoiceName).ToList(),
-        () => Looks().IndexOf(ActiveLook),
+        () => ModeLooks().Select(ChoiceName).ToList(),
+        () => ModeLooks().IndexOf(ActiveLook),
         i =>
         {
-            var look = Looks()[i];
+            var list = ModeLooks();
+            if (i < 0 || i >= list.Count) return;
+
+            var look = list[i];
             ApplyLook(look);
             menu.Notice = $"{look.Name} loaded.";
         });
 
     /// <summary>
-    /// A look as the look choice lists it.
+    /// A preset as the per-mode Preset drop-down lists it: <c>Default</c> for the active side's built-in entry, the preset name for the player's own,
+    /// or <c>Name · Mod</c> for a mod-provided preset.
     /// </summary>
-    static string ChoiceName(LookPreset look)
-    {
-        if (look.Source == "built in") return look.Name;
-
-        // A Faithful preset says so in place of "mine", which leaves the name room in the list.
-        string[] parts = !look.Faithful ? [look.Name, look.Source]
-            : look.Source == "mine" ? [look.Name, Loc.Tr("Faithful")]
-            : [look.Name, look.Source, Loc.Tr("Faithful")];
-        return string.Join("  ·  ", parts);
-    }
+    internal static string ChoiceName(LookPreset look) =>
+        look.Source == "built in" ? "Default"
+        : look.Source == "mine" ? look.Name
+        : look.Name + "  ·  " + look.Source;
 
     /// <summary>
     /// The quality choice (<see cref="QualityTiers.PresetEntry"/>'s).
@@ -542,14 +549,19 @@ sealed class LookPresets(SettingsMenu menu)
     /// </summary>
     internal HashSet<string> LookChanges()
     {
+        bool faithful = FaithfulLook;
         var changed = new HashSet<string>();
         foreach (var (key, toggle, meitou) in LookToggles())
         {
+            if (faithful && !SettingsMenu.IsFaithfulToggle(toggle.Label)) continue;
+
             if (toggle.Get() != BaseToggle(key, meitou) && !(CutAtLow(toggle.Label) && !toggle.Get())) changed.Add(key);
         }
 
         foreach (var (key, slider, meitou) in LookSliders())
         {
+            if (faithful && !SettingsMenu.IsFaithfulSlider(slider.Label)) continue;
+
             if (MathF.Abs(slider.Get() - BaseSlider(key, slider, meitou)) > 0.002f * (slider.Max - slider.Min))
                 changed.Add(key);
         }
@@ -592,6 +604,9 @@ sealed class LookPresets(SettingsMenu menu)
     {
         menu.Config.FaithfulLook = look.Faithful;
         ChosenLook = look;
+        if (look.Faithful) _lastFaithful = look;
+        else _lastMeitou = look;
+
         if (!ReferenceEquals(look, FaithfulOwn))
             menu.Config.LookPreset = ReferenceEquals(look, MeitouLook) ? null : look.Name;
         else if (Looks().Any(l => l.Faithful && l.Name == menu.Config.LookPreset))
@@ -653,6 +668,20 @@ sealed class LookPresets(SettingsMenu menu)
     /// Switches the look to plain Faithful, or to Meitou with the saved Meitou preset, keeping the quality tier (<see cref="SwitchLook"/>).
     /// </summary>
     internal void SetFaithful(bool faithful) => SwitchLook(faithful ? FaithfulOwn : SavedLook(false));
+
+    /// <summary>
+    /// Switches between the Faithful and Meitou visual styles, restoring that side's last chosen or saved preset while keeping the quality tier.
+    /// </summary>
+    internal void SwitchMode(bool faithful)
+    {
+        if (faithful == FaithfulLook) return;
+
+        var list = Looks();
+        var target = faithful
+            ? (_lastFaithful is { } lf && list.Contains(lf) ? lf : SavedLook(true))
+            : (_lastMeitou is { } lm && list.Contains(lm) ? lm : SavedLook(false));
+        SwitchLook(target);
+    }
 
     /// <summary>
     /// Turns <paramref name="look"/>'s look on (Faithful or Meitou) with it, keeping the quality tier: its sliders are set again for the new look.
@@ -823,6 +852,8 @@ sealed class LookPresets(SettingsMenu menu)
             }
         }
 
+        if (ReferenceEquals(_lastFaithful, look)) _lastFaithful = null;
+        if (ReferenceEquals(_lastMeitou, look)) _lastMeitou = null;
         Looks().Remove(look);
         ApplyLook(BuiltIn(look.Faithful));
     }
