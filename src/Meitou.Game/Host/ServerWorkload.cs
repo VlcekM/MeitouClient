@@ -4,8 +4,9 @@ using Meitou.Simulation.Session;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// Dedicated server pressure at normal speed. Counts work on the loop thread including capture, excluding the frame limiter.
-/// A sustained overrun limits catch-up batches and either shifts the world to 15 Hz or slows only background NPC work.
+/// Dedicated server pressure at the clock's speed. Counts work on the loop thread including capture, excluding the frame limiter.
+/// At 2x twice the steps fall due, so a step has half the time: a server that holds 1x at 30 Hz may only hold 2x at 15. A sustained overrun
+/// limits catch-up batches and either shifts the world to 15 Hz or slows only background NPC work.
 /// </summary>
 sealed class ServerWorkload(bool slowshift = true)
 {
@@ -30,7 +31,7 @@ sealed class ServerWorkload(bool slowshift = true)
     (long Epoch, long Tick) _last;
 
     /// <summary>
-    /// Smoothed seconds of work per completed tick.
+    /// Smoothed seconds of work per completed tick, times the clock's speed (1x and under count as 1x).
     /// </summary>
     double _seconds;
 
@@ -91,7 +92,7 @@ sealed class ServerWorkload(bool slowshift = true)
     /// </summary>
     void Track(World world, SimulationClock clock, double cost, double elapsed)
     {
-        _seconds += (cost - _seconds) * 0.1;
+        _seconds += (cost * Pace(clock) - _seconds) * 0.1;
         bool busy = world.ReduceBackgroundWork || clock.Slowshift;
         if (busy ? _seconds >= _release : _seconds <= Budget)
         {
@@ -117,6 +118,11 @@ sealed class ServerWorkload(bool slowshift = true)
     }
 
     /// <summary>
+    /// How many times faster than at 1x the steps of <paramref name="clock"/> fall due.
+    /// </summary>
+    static double Pace(SimulationClock clock) => Math.Max(1, clock.Speed);
+
+    /// <summary>
     /// At 1x, give the hub a chance to process commands and send after each tick instead of alternating one and two ticks per loop. The second tick
     /// waits for the next frame (<see cref="Backlog"/>), which then starts without a sleep.
     /// </summary>
@@ -126,7 +132,7 @@ sealed class ServerWorkload(bool slowshift = true)
         if (clock.Slowshift != shift)
         {
             clock.Slowshift = shift;
-            Console.WriteLine($"slowshift target {1 / clock.TickSeconds:0} ticks per game second, work {_seconds * 1000:0.00} ms per tick");
+            Console.WriteLine($"slowshift target {1 / clock.TickSeconds:0} ticks per game second, work {_seconds / Pace(clock) * 1000:0.00} ms per tick");
         }
 
         // Halving both the world rate and the background turn rate would leave routine AI at a quarter of its normal cadence.
