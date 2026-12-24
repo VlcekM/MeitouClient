@@ -78,7 +78,8 @@ enum PartTraits : uint
     /// </summary>
     Body = 256,
     /// <summary>
-    /// The character's own hair or beard (hair shading, not worn), which a hidden head hides too (docs/characters.md "Hidden body regions").
+    /// The character's own hair or beard (a part in the hair or beard slot; other attachments share their shading), which a hidden head hides too
+    /// (docs/characters.md "Hidden body regions").
     /// </summary>
     HeadHair = 512,
 }
@@ -181,7 +182,7 @@ struct PartRow
         if (material.GearBlood) traits |= PartTraits.GearBlood;
         if (material.SurfaceHook != 0) traits |= PartTraits.Hooked;
         if (part.IsBody) traits |= PartTraits.Body;
-        if (material.Shading == CharacterShaders.ShadeHair && !material.Worn && !part.IsBody) traits |= PartTraits.HeadHair;
+        if (part.Slot is AttachSlot.Hair or AttachSlot.Beard && !part.IsBody) traits |= PartTraits.HeadHair;
         if (IsSevered(part, asset.Appearance)) traits |= PartTraits.Severed;
         return traits;
     }
