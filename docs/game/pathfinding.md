@@ -1098,6 +1098,17 @@ such ramps (the Hub's above, two more in 43.11) and slivers beside kept ground (
 21.19: 21 pieces, 738, the largest two on Gravel-Pile features where the original's tile has no face). Lines within 0.5 or 1 instead took ground
 the original lacks through bent rows of short edges (ours-only 21.19 8,098 → 8,437 at 0.5; at 1 also 18.39 2,878 → 3,201 and 54.58 12,442 →
 12,525).
+**Portal rows on building floors** (engine choice, `NavPortalRun.RowWidth`): an opening whose corners stand on or beside a
+building's floor (collision groups 9 and 10, within the climb) passes from 8 wide, a radius-4 walker's width, and a bent row of portals counts as one
+opening, as wide as its two ends lie apart. The rule above stands in for terrain triangles that touch at a corner; a building's triangles share their
+edges, and a flight of stairs at an angle to the cells meets its landing over a bent row of short edges. These openings are found once, when the zone is built
+(`ZoneNavMesh.FloorRows`, cached), and pass every spread: the zone's own pruning, the growth across borders and that round joined interiors.
+**Observed** (four zones built anew, closed with their neighbours with and without the openings in the later spreads): 18.51, 21.32, 23.22 and 47.16
+keep 76 polygons more, 10,674 square units the original's tiles have and 330 they lack. **Observed** (#3524, `navmesh` with Forgotten
+Buildings' Defensive Wall III Tower `4999860-` placed as in the report, turned 215 degrees): the third flight's foot met its landing over 4.5, 5.7 and
+2.8, so the seeds on the top floor kept the upper two flights and the lower two were pruned; now the walkway's path climbs all four, and at
+0, 30, 100, 145, 200, 250 and 300 degrees too. The same row rule on any ground took what the original lacks on terrain and map features (ours-only
+18.39 2,890 -> 3,220, 21.19 8,104 -> 8,505), and floors at any width took 278 more in 20.32. Over the 17 zones of "Narrow portals": kept 81,504 -> 81,859, original-only 11,545 -> 11,263, ours-only 112,499 -> 112,551.
 **Observed** (the original-only ground the rule cuts; `--probe`, `--near`, scratch measure of the necks): the tile joins it over a whole
 terrain-triangle edge where ours, cut by an obstacle, keeps a neck of 2..4 units; both polygons of every neck inspected share the same edge (no
 edge-matching gap). 21.31 (original-only 0.81 → 1.36 %): a 76,000 sq unit hillside at -48900,-950 whose one shared terrain edge to the kept ground

@@ -174,6 +174,7 @@ public sealed class NavMeshCache
         var gateSides = ReadGateSides(r);
         var codePoints = ReadCodePoints(r);
         var portalWidths = ReadPortalWidths(r);
+        var floorRows = ReadFloorRows(r);
         if (r.ReadInt32() != count)
             return null; // trailer: truncated writes fail here
 
@@ -196,6 +197,7 @@ public sealed class NavMeshCache
             BuildingOf = buildingOf,
             CodePoints = codePoints,
             PortalWidths = portalWidths,
+            FloorRows = floorRows,
             Surfaces = corners.Length > 0 ? new NavSurfaces(corners) : null,
             Heights = heights,
             InteriorStart = interiorStart,
@@ -292,6 +294,18 @@ public sealed class NavMeshCache
     }
 
     /// <summary>
+    /// The openings on building floors (null when the mesh has none).
+    /// </summary>
+    static HashSet<(int Polygon, int Edge)>? ReadFloorRows(BinaryReader r)
+    {
+        int count = r.ReadInt32();
+        var rows = new HashSet<(int Polygon, int Edge)>(count);
+        for (int i = 0; i < count; i++) rows.Add((r.ReadInt32(), r.ReadInt32()));
+
+        return count > 0 ? rows : null;
+    }
+
+    /// <summary>
     /// Reads three floats.
     /// </summary>
     static Vector3 ReadVector(BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
@@ -352,6 +366,7 @@ public sealed class NavMeshCache
             WriteGateSides(w, m.GateSides);
             WriteCodePoints(w, m.CodePoints);
             WritePortalWidths(w, m.PortalWidths);
+            WriteFloorRows(w, m.FloorRows);
             w.Write(m.PolygonCount);
         }
 
@@ -421,6 +436,19 @@ public sealed class NavMeshCache
             w.Write(e.B.X);
             w.Write(e.B.Y);
             w.Write(e.Width);
+        }
+    }
+
+    /// <summary>
+    /// Writes the openings on building floors (a count first), in order, so equal meshes make equal files.
+    /// </summary>
+    static void WriteFloorRows(BinaryWriter w, HashSet<(int Polygon, int Edge)>? rows)
+    {
+        w.Write(rows?.Count ?? 0);
+        foreach (var (polygon, edge) in (rows ?? []).Order())
+        {
+            w.Write(polygon);
+            w.Write(edge);
         }
     }
 
