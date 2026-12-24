@@ -707,14 +707,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             if (reassessed is null)
             {
-                TownRefit.Reassess(world, town, this);
+                TownRefit.Reassess(world, town, town.Owner, this);
                 if (placed.Count == 1) break;
 
                 reassessed = [town.Number];
             }
             else if (reassessed.Add(town.Number))
             {
-                TownRefit.Reassess(world, town, this);
+                TownRefit.Reassess(world, town, town.Owner, this);
             }
         }
     }
@@ -1586,7 +1586,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// Reassesses a player town the placement or dismantle touched (<c>FUN_14054d080</c>, <b>Observed</b>, <see cref="TownRefit"/>): refits it, then
     /// refits every other player-faction town (removing an empty one), then merges the first overlapping town into the larger one.
     /// </summary>
-    public static void ReassessTown(World world, PlayerTown town) => TownRefit.Reassess(world, town, world.SystemOf<ConstructionSystem>());
+    public static void ReassessTown(World world, PlayerTown town) => TownRefit.Reassess(world, town, town.Owner, world.SystemOf<ConstructionSystem>());
 
     /// <summary>
     /// The building function key of a BUILDING record as the original's constructors give it (<b>Verified</b>, <c>FUN_14055ca90</c>,
@@ -1642,7 +1642,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (IsWall(site))
             foreach (var child in reg.All.Where(s => s.WallParent == site.Id).ToList()) reg.Remove(child);
         reg.Remove(site);
-        if (!site.TownBuilt) TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, site), this);
+        if (!site.TownBuilt) TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, site), site.Owner, this);
         _sweep = true;
     }
 

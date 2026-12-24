@@ -812,6 +812,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     bool _anyShownHome;
 
     /// <summary>
+    /// How often a server marks the shown homes (<see cref="MarkShownHomes"/>), in ticks: the pass reads every squad.
+    /// </summary>
+    const int ServerShownHomesEvery = 5;
+
+    /// <summary>
     /// The template of <paramref name="id"/> when it is a squad template with a shop, cached; null otherwise.
     /// </summary>
     SquadTemplate? TemplateOf(string id)
@@ -925,10 +930,12 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// every frame over the player's characters, <c>PlayerInterface</c> <c>+0x2b0</c>) builds the interior parts of each building such a character's
     /// location (slot 59) names (<c>FUN_140562540</c>, <c>FUN_140561d10</c>) and resets its keep-open timer (<c>BuildingInterior +0x28</c>) to 10 s;
     /// once none is there, <c>FUN_14054a790</c> counts it down by game time and <c>FUN_14054b690</c> frees the parts (<c>FUN_14054b130</c>) below 0.
-    /// Every tick, as the original's every frame; a squad only once a stock pass has looked at it (<see cref="Squad.StockChecked"/>).
+    /// Every tick, as the original's every frame (a server: every <see cref="ServerShownHomesEvery"/>, the keep-open time being seconds); a squad only once a stock pass has looked at it (<see cref="Squad.StockChecked"/>).
     /// </summary>
     void MarkShownHomes(World world)
     {
+        if (world.Settings.Server is not null && !world.Beat(ServerShownHomesEvery, TickPhases.TradeCheck)) return;
+
         PlayerBuildings(world);
         if (_playerBuildings.Count == 0 && !_anyShownHome) return;
 

@@ -76,6 +76,7 @@ public sealed partial class PopulationSystem
         var furniture = new Dictionary<string, List<HomeSpot>>(StringComparer.Ordinal);
         var housed = new HashSet<string>(StringComparer.Ordinal);
         var players = _data.PlayerFactionsOf(world).Any(f => f >= 0) ? _data.PlayerOwnedIn(world, site.Index) : [];
+        CampGround? ground = null;
         foreach (var home in site.Buildings)
         {
             string templateId = world.Fixtures.ResidentsTemplate(home);
@@ -83,9 +84,12 @@ public sealed partial class PopulationSystem
             housed.Add(home.ResidentsTemplate);
             if (players.Contains(home.Key) || _data.Db.Find(templateId) is not { } template) continue;
 
+            var nests = template.GetReferences(NestLinks);
+            if (nests.Count == 0) continue;
+
             bool fresh = !world.SavedZones.Contains(home.Zone);
-            var ray = PlacementRayOf(world, site, home, layout);
-            foreach (var link in template.GetReferences("nest"))
+            var ray = PlacementRayOf(world, site, home, layout, ground ??= new CampGround(world, _data, site));
+            foreach (var link in nests)
             {
                 var nest = NestAt(world, home.Position, link.TargetStringId, $"town{site.Index}:{home.Key}:{link.TargetStringId}:", ray);
                 if (nest is not null) Merge(layout, nest, fresh, home, HomeFurniture(furniture, home.Key));
@@ -126,22 +130,33 @@ public sealed partial class PopulationSystem
     #region Placement ray
 
     /// <summary>
-    /// How far from its placement a building's collision can reach (2003 in the base game, Large Dock Wreck02; docs/formats/camera.md): buildings
-    /// placed further from a spot cannot lie over it.
+    /// The reference list of a SQUAD_TEMPLATE naming the nests laid round its home.
     /// </summary>
-    const float RayReach = 2100;
+    const string NestLinks = "nest";
+
+    /// <summary>
+    /// What reads the shapes the camp of <paramref name="site"/> will be placed over, for the build thread (<see cref="CampGround.ShapeReader"/>);
+    /// null when the town stands no camp of its residents' at its load, or without building shapes.
+    /// </summary>
+    Action? CampShapes(World world, TownSite site)
+    {
+        if (_data.Sight is not { } sight || world.NestBuildings.RecordOf(NestBuildings.TownCamp(site.Index)) == site.Town.Id) return null;
+        if (!site.Buildings.Any(b => _data.Db.Find(world.Fixtures.ResidentsTemplate(b))?.GetReferences(NestLinks).Count > 0)) return null;
+
+        return new CampGround(world, _data, site).ShapeReader(world, sight);
+    }
 
     /// <summary>
     /// The placement ray of the pieces of <paramref name="home"/>'s nest (<see cref="PlacementRay"/>): besides the home it may meet the town's other
-    /// buildings, the player's, the pieces laid before (this town's camp so far, <paramref name="town"/>, and the other camps standing). Null with
-    /// no building shapes to cast it against.
+    /// buildings, the player's (<paramref name="ground"/>), the pieces laid before (this town's camp so far, <paramref name="town"/>, and the other
+    /// camps standing). Null with no building shapes to cast it against.
     /// </summary>
-    PlacementRay? PlacementRayOf(World world, TownSite site, TownBuilding home, NestLayout town)
+    PlacementRay? PlacementRayOf(World world, TownSite site, TownBuilding home, NestLayout town, CampGround ground)
     {
         if (_data.Sight is not { } sight) return null;
 
         var others = world.NestBuildings.PiecesBesides(NestBuildings.TownCamp(site.Index)).ToList();
-        return (spot, earlier, from) => FirstHit(world, sight, home, spot, town.Pieces.Concat(others).Concat(earlier), from);
+        return (spot, earlier, from) => FirstHit(world, sight, home, ground, spot, town.Pieces.Concat(others).Concat(earlier), from);
     }
 
     /// <summary>
@@ -150,11 +165,12 @@ public sealed partial class PopulationSystem
     /// <paramref name="spot"/> of <paramref name="home"/> (as a ruin or standing as it is now), the town's other buildings, the player's and the
     /// <paramref name="pieces"/>, marked when it is the home's (the home's wins a tie); null when the terrain is higher than all of them.
     /// </summary>
-    PlacementHit? FirstHit(World world, ISightSource sight, TownBuilding home, Vector2 spot, IEnumerable<NestPiece> pieces, float from)
+    PlacementHit? FirstHit(World world, ISightSource sight, TownBuilding home, CampGround ground, Vector2 spot, IEnumerable<NestPiece> pieces,
+        float from)
     {
         bool destroyed = world.Fixtures.IsDestroyed(home);
         var own = sight.TopAt(home, destroyed, spot, from);
-        var buildings = Higher(TownTop(world, sight, home, spot, from), SitesTop(world, sight, spot, from));
+        var buildings = Higher(TownTop(world, sight, home, ground, spot, from), SitesTop(world, sight, ground, spot, from));
         var other = Higher(buildings, PiecesTop(sight, spot, pieces, from));
         var first = Higher(own, other);
         if (first is not { } hit || hit.Y < world.Walkability.TerrainHeight(spot.X, spot.Y)) return null;
@@ -171,17 +187,14 @@ public sealed partial class PopulationSystem
     /// The highest group-9 surface under <paramref name="from"/> over <paramref name="spot"/> of a town building other than <paramref name="home"/>
     /// (any town's).
     /// </summary>
-    GroundHit? TownTop(World world, ISightSource sight, TownBuilding home, Vector2 spot, float from)
+    GroundHit? TownTop(World world, ISightSource sight, TownBuilding home, CampGround ground, Vector2 spot, float from)
     {
         GroundHit? top = null;
-        foreach (var site in _data.Sites)
+        foreach (var b in ground.Covers(spot) ? ground.TownBuildings : CampGround.AllOf(_data))
         {
-            foreach (var b in site.Buildings)
-            {
-                if (b.Key == home.Key || !Near(b.Position, spot)) continue;
+            if (!CampGround.Near(b.Position, spot) || b.Key == home.Key) continue;
 
-                top = Higher(top, sight.TopAt(b, world.Fixtures.IsDestroyed(b), spot, from));
-            }
+            top = Higher(top, sight.TopAt(b, world.Fixtures.IsDestroyed(b), spot, from));
         }
 
         return top;
@@ -192,12 +205,12 @@ public sealed partial class PopulationSystem
     /// rebuild): one under construction joins group 9 once its progress reaches its target times its visual threshold (<c>FUN_14055f6e0</c> adds 14
     /// to the group below it; clamp(<c>build threshold</c> / 100, 0, 0.95), docs/game/buildings-production.md).
     /// </summary>
-    GroundHit? SitesTop(World world, ISightSource sight, Vector2 spot, float from)
+    GroundHit? SitesTop(World world, ISightSource sight, CampGround ground, Vector2 spot, float from)
     {
         GroundHit? top = null;
-        foreach (var s in world.Buildings.All)
+        foreach (var s in ground.Covers(spot) ? ground.Sites : world.Buildings.All)
         {
-            if (s.LevelPlacement is not null || !Near(s.Position, spot) || !Solid(s)) continue;
+            if (s.LevelPlacement is not null || !CampGround.Near(s.Position, spot) || !Solid(s)) continue;
 
             top = Higher(top, sight.TopAt(s.Record, s.Id, s.Position, s.Rotation, s.Destroyed, spot, from));
         }
@@ -225,18 +238,13 @@ public sealed partial class PopulationSystem
         GroundHit? top = null;
         foreach (var p in pieces)
         {
-            if (!Near(p.Position, spot)) continue;
+            if (!CampGround.Near(p.Position, spot)) continue;
 
             top = Higher(top, sight.TopAt(p.Record, p.Id, p.Position, p.Rotation, false, spot, from));
         }
 
         return top;
     }
-
-    /// <summary>
-    /// Whether a building placed at <paramref name="position"/> may lie over <paramref name="spot"/> (within <see cref="RayReach"/>, X/Z).
-    /// </summary>
-    static bool Near(Vector3 position, Vector2 spot) => Vector2.DistanceSquared(new Vector2(position.X, position.Z), spot) < RayReach * RayReach;
 
     #endregion
 
@@ -254,7 +262,7 @@ public sealed partial class PopulationSystem
             .Where(r => !housed.Contains(r.Id))
             .Select(r => _data.Db.Find(r.Id))
             .OfType<Data.GameRecord>()
-            .SelectMany(t => t.GetReferences("nest"))
+            .SelectMany(t => t.GetReferences(NestLinks))
             .Select(n => n.TargetStringId)
             .Distinct(StringComparer.Ordinal);
         foreach (string id in nests) drops.AddRange(NestAt(world, site.Position, id, $"town{site.Index}:{id}:")?.Drops ?? []);

@@ -1295,7 +1295,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
         else
         {
-            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick)));
+            var readShapes = CampShapes(world, site);
+            _work.Add(() =>
+            {
+                readShapes?.Invoke();
+                _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick));
+            });
         }
     }
 
