@@ -20,9 +20,9 @@ namespace Meitou.Simulation.Kidnap;
 /// <item><b>Capture</b> (167 "Capturing slave", finder <c>FUN_1408cdd00</c>, <b>Observed</b>): the nearest downed (<see cref="Down"/>: a crawler out
 /// of combat mode too), uncarried, uncaged character on its sensed list (seen, so in its building or in the open; <see cref="NearestDown"/>) that is
 /// no animal, not of the capturer's faction or an ally (<b>engine reading</b> of the sensed-class masks), no slave already (slave state 1), of NPC
-/// class other than law enforcement, trader and diplomat, not maimed, and not in shackles (engine guard). The capturer walks to it, strips its
-/// weapons (the <c>hip</c> and <c>back</c> sections go to the capturer, after 0.8 s of <c>medic</c>,
-/// <c>Task_StripWeapons</c>), cuffs it
+/// class other than law enforcement, trader and diplomat, and not maimed; shackles are not tested, so an escaped slave (state 2) still in them is
+/// cuffed again (#3576). The capturer walks to it, strips its weapons (the <c>hip</c> and <c>back</c> sections go to the capturer, after 0.8 s of
+/// <c>medic</c>, <c>Task_StripWeapons</c>), cuffs it
 /// (<c>Task_CuffTarget</c>: a "Restraining" bar, <c>medic</c>, event 37 to the captive when it is full).
 /// <see cref="CharacterAssembly.Chain"/> fits the shackles and the cuff makes it a slave of the capturer's faction (<c>setChainedMode</c>, see <see cref="Hand"/>).</item>
 /// <item><b>Carry</b> (168 "Carrying slaves", finder <c>FUN_1408cdf50</c>): a downed slave owned by the carrier's faction is treated when it needs
@@ -134,7 +134,7 @@ public sealed partial class CaptiveSystem
     /// The nearest character the capturer takes (see the class remarks) among those on its sensed list (the finders walk it with no range limit,
     /// <b>Verified</b>; so only one it saw, which needs the same building or the open unless either stands on top, docs/game/perception.md "Sight"):
     /// <see cref="Down"/>, uncarried and uncaged, no animal, not already a job's; for a capture not of its own side, no slave of state 1,
-    /// not law enforcement, trader or diplomat, not <see cref="Maimed"/>, not shackled (an engine guard so it is never cuffed twice); for a carry a
+    /// not law enforcement, trader or diplomat, not <see cref="Maimed"/> (an escaped slave still in its shackles is taken, #3576); for a carry a
     /// slave of its faction that is not just staying low (the carry finder refuses posture 1). The entries its mask keeps
     /// (<see cref="ConsiderSensed"/>) come first, then whoever within its sight the capped block lacks (<see cref="CharacterFacts.Perceives"/>);
     /// nearest by 3D distance to where it stands now.
@@ -209,7 +209,7 @@ public sealed partial class CaptiveSystem
             return c.SlaveState == 1 && c.SlaveOwner == me.Faction && Carriable(c);
 
         if (c.SlaveState == 1 || c.NpcClass is FundamentalType.LawEnforcement or FundamentalType.Trader or FundamentalType.Diplomat
-                || Maimed(c.Medical!) || LockSystem.WornShackles(c) is not null)
+                || Maimed(c.Medical!))
             return false;
 
         return c.Faction != me.Faction && !Allied(me.Faction, c.Faction);

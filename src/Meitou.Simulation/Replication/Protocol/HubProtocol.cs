@@ -94,6 +94,13 @@ public enum ClientMessage : byte
     ChatChannelAction = 15,
 
     /// <summary>
+    /// The first message, in the hello's place, of somebody who only wants to know the server's mods (no fields): the hub answers with its
+    /// <see cref="ServerMessage.ModManifest"/> and closes. It carries no version, so a launcher of any build reads the mods of a server of any build:
+    /// this key, that one's and the manifest message's layout stay as they are (#3627).
+    /// </summary>
+    ModList = 16,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -837,8 +844,14 @@ public static class HubProtocol
     /// <see cref="ServerMessage.ChatChannels"/>, <see cref="ServerMessage.ChatChannelNotice"/>).
     /// Version 104 adds <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenHair"/> and
     /// <see cref="Meitou.Data.Characters.CharacterAppearance.HiddenHairPart"/> for dynamic hair fitting.
+    /// Version 105 adds <see cref="ClientMessage.ModList"/>.
     /// </summary>
-    public const int Version = 104;
+    public const int Version = 105;
+
+    /// <summary>
+    /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
+    /// </summary>
+    public const int ModListVersion = 105;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

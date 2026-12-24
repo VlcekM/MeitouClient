@@ -3492,7 +3492,7 @@ public sealed partial class FixtureRegistry
     /// <paramref name="master"/>: the squad it obeys (<see cref="CharacterCold.SlaveMaster"/>), -1 to keep the one it has.
     public static void Enslave(World world, CharacterCold c, int owner, int master = -1)
     {
-        bool handed = master >= 0 && c.SlaveState == 1 && c.SlaveMaster != master;
+        bool handed = master >= 0 && c.SlaveState != 0 && c.SlaveMaster != master;
         if (master >= 0) c.SlaveMaster = master;
         SetSlave(world, c, 1, owner);
 
@@ -3500,8 +3500,8 @@ public sealed partial class FixtureRegistry
         // a split obeys again.
         if (master >= 0) c.ObedienceLost = false;
 
-        // Handed to another master (engine choice: the original resets and re-adds job 187 where it chains or processes, FUN_14032e590,
-        // FUN_14035aa20): its job names the new one.
+        // Handed to another master, or caught by another after an escape (engine choice: the original resets and re-adds job 187 where it chains or
+        // processes, FUN_14032e590, FUN_14035aa20): its job names the new one.
         if (handed)
         {
             c.SlaveOwnerCharacter = CharacterId.None;

@@ -211,17 +211,19 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
     /// <summary>
     /// The amount of a deed against <paramref name="victim"/> (<c>FUN_140796020</c>, <b>Observed</b>): its CHARACTER <c>faction importance</c> times
     /// 1 inside its own squad's town, 0.6 inside a town whose faction is allied with (or is) the victim's, else 0.025 (outside every town too). The
-    /// town is the one the victim stands in (the status object's <c>+0x88</c>, <see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, int)"/>); its own town is its
-    /// squad's (the game's ownership object's <c>+0x30</c>, <b>Unknown</b> beyond that).
+    /// town is the one the victim stands in (the status object's <c>+0x88</c>, <see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, int)"/>), a
+    /// nest or a player outpost as well as a placed town; its own town is its squad's (the game's ownership object's <c>+0x30</c>, a nest squad's
+    /// nest).
     /// </summary>
     public float Weight(World world, int victim)
     {
         if (world.Characters.Cold(victim) is not { } v || v.FactionImportance == 0) return 0;
         float w = 0.025f;
-        if (data is not null && Ai.AiSystem.HeldStatusTown(data, world, victim).Site is >= 0 and var town)
+        if (data is not null && Ai.AiSystem.HeldStatusTown(data, world, victim) is { IsNone: false } town)
         {
-            if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { Town: var home } && home == town) w = 1;
-            else if (data.FactionOfSite(town) is >= 0 and var owner && Relations.Knows(owner)
+            if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { } squad
+                && (squad.Town >= 0 ? CampaignTown.OfSite(squad.Town) : Ai.SquadTown.Home(world, squad, squad.Ai)) == town) w = 1;
+            else if (town.Owner(world, data) is >= 0 and var owner && Relations.Knows(owner)
                 && Relations.Knows(v.Faction)
                 && Relations.IsAlly(owner, v.Faction)) w = 0.6f;
         }

@@ -534,7 +534,8 @@ public sealed class Blackboard
     public double PatrolStart { get; set; }
 
     /// <summary>
-    /// The town (site index) a retreat or slave shipping package goes to, set when it starts; -1: none.
+    /// The town (site index) a retreat or slave shipping package goes to, or the one a homeless squad's bar package started with
+    /// (<see cref="SquadTown.StartBarTown"/>), set when it starts; -1: none.
     /// </summary>
     public int MissionTown { get; set; } = -1;
 

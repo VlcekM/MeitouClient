@@ -55,7 +55,7 @@ public sealed record HubSettings
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// A connection that has not said hello, or has no seat yet, after this long is dropped.
+    /// A connection that has not proven its key this long after it was made, or has no seat this long after that, is dropped.
     /// </summary>
     public TimeSpan JoinTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
