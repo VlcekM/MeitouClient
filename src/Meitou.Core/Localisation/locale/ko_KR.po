@@ -12906,3 +12906,9 @@ msgstr "오버레이 업데이트 실패: {1}"
 
 msgid "Validate Roads"
 msgstr "도로 검사"
+
+msgid "Release outside locked jails"
+msgstr "잠긴 감옥 밖에서 석방"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "감옥이 잠겨 있을 때 간수가 풀어 주거나 누군가 보석금을 내면 무단 침입으로 고발당하지 않도록 감옥 문 밖으로 나옵니다."

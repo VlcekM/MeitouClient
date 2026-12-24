@@ -13326,3 +13326,9 @@ msgstr "Falha ao atualizar a camada: {1}"
 
 msgid "Validate Roads"
 msgstr "Validar estradas"
+
+msgid "Release outside locked jails"
+msgstr "Soltura fora de prisões trancadas"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Se a prisão estiver trancada, você sai do lado de fora quando os guardas libertam você ou alguém paga sua fiança. Assim, você evita uma acusação de invasão."

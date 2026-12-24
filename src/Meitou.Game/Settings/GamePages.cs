@@ -1037,6 +1037,10 @@ sealed class GamePages(SettingsMenu menu)
             + "The game has him take the fight up again wherever the character is, so he can run straight to someone hiding out of sight.",
             Toggle: new("Guards give up lost suspects", () => menu.Config.FixArrestChases, v => menu.Config.FixArrestChases = v, Remaster: true,
                 OnOff: true)));
+        result.Add(new("Release outside locked jails",
+            "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge.",
+            Toggle: new("Release outside locked jails", () => menu.Config.FixJailExit, v => menu.Config.FixJailExit = v, Remaster: true,
+                OnOff: true)));
         result.Add(new("Door break sound",
             "Doors and gates make their breaking sound when they are bashed or broken open. "
             + "The game never picks which breaking sound to play, so it plays none.",

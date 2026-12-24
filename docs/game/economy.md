@@ -606,6 +606,12 @@ arrested, attacking them is still no crime, and the turn-in line is still offere
   (non-`+0x40` player faction), the prisoner says `EV_UNLOCK_MY_CAGE_OR_SHACKLES`. In those two cases the prisoner gets 133
   `GET_OUT_OF_CAGE_LEGIT` (queue cleared; **Verified**, disassembly of the call), which finds the hold cleared by the release that follows and does nothing ([locks](locks.md#cages-and-beds); so the release writes
   no escaped flag, **Verified**). Meitou `LockSystem.FreeBy` does the mark and both events for the Set Free walk and the goal-211 rounds alike (the mark is set for every prisoner, a kidnapped one included, **Verified** `FUN_1403570a0`: byte `+0xea` set with no test; the status update clears it outside towns). Always: the restraint is freed; "{1} has been released from prison." for a player-faction prisoner of status type 0 (not a slave, `FUN_1405c8aa0`; **Verified**). Only this task posts it: bail, trade, recruiting and liberators do not (Meitou `FixtureRegistry.Release` with `jailer`).
+  **Verified** (1.0.68, `FUN_1403570a0`, `FUN_140859680`, `FUN_140852350`): release grants no access pass. The trespass rules in 11.2
+  still apply to a freed character inside a locked home. **Observed** on a Meitou server in Heng after midnight: the same officer gave event 46
+  and then event 17 to the released player 29 ticks later.
+  Meitou **Release outside locked jails** (`FixJailExit`, on by default, read at load): on release by the jail's booking faction or bail,
+  a non-slave player character steps outside the first door of an NPC jail if the residents consider it locked or all doors block paths.
+  The ordinary cage exit applies if the door has no geometry or no landing is found. Locks and access rules are unchanged.
 - **Bail** (dialogue action 43 `CHOOSE_PRISONER_BAIL` opens `CharacterTrading_PrisonerBailout` `FUN_1406ab890`, "Pay Bounty", **Observed**): the list
   is the living occupants of `BF_CAGE` furniture in the speaker's home town's buildings that are player-faction, or not hostile to
   the speaker under further tests (`FUN_1405995d0`, `FUN_140599590`, `FUN_14059a920 < 36`; Meitou `ArrestSystem.BailOffers` matches the cage building's town site, no radius: Rebirth's police station is ~1300 from the town centre, #1966). Price `2 * bounty` with a zero faction,

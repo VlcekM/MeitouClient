@@ -12910,3 +12910,9 @@ msgstr "Overlay-Aktualisierung fehlgeschlagen: {1}"
 
 msgid "Validate Roads"
 msgstr "Straßen prüfen"
+
+msgid "Release outside locked jails"
+msgstr "Freilassung vor verschlossenen Gefängnissen"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Wenn die Wachen dich freilassen oder jemand deine Kaution zahlt, stehst du vor der Tür des verschlossenen Gefängnisses. So vermeidest du eine Anzeige wegen Hausfriedensbruchs."

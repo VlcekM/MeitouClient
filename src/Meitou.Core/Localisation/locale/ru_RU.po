@@ -12914,3 +12914,9 @@ msgstr "Не удалось обновить слой: {1}"
 
 msgid "Validate Roads"
 msgstr "Проверка дорог"
+
+msgid "Release outside locked jails"
+msgstr "Освобождение за дверью запертой тюрьмы"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Если тюрьма заперта, после освобождения стражей или уплаты залога вы окажетесь снаружи, чтобы вас не обвинили в незаконном проникновении."

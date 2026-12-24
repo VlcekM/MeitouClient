@@ -13713,3 +13713,9 @@ msgstr "图层更新失败：{1}"
 
 msgid "Validate Roads"
 msgstr "验证道路"
+
+msgid "Release outside locked jails"
+msgstr "在上锁的监狱外获释"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "如果监狱已上锁，守卫释放你或有人替你缴纳保释金后，你会出现在监狱门外，避免被指控非法入侵。"

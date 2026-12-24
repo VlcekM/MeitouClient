@@ -12910,3 +12910,9 @@ msgstr "Error al actualizar la capa: {1}"
 
 msgid "Validate Roads"
 msgstr "Validar caminos"
+
+msgid "Release outside locked jails"
+msgstr "Liberación fuera de cárceles cerradas"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Si la cárcel está cerrada, apareces fuera cuando los guardias te liberan o alguien paga tu fianza. Así evitas que te acusen de allanamiento."

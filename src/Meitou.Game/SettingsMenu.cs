@@ -2372,6 +2372,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.FixRaidClocks = true;
         Config.FixArrestLifts = true;
         Config.FixArrestChases = true;
+        Config.FixJailExit = true;
         Config.FixGround = true;
         OffscreenChanged?.Invoke();
         Config.Audio = new();

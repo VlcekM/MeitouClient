@@ -12910,3 +12910,9 @@ msgstr "Aggiornamento del livello non riuscito: {1}"
 
 msgid "Validate Roads"
 msgstr "Convalida strade"
+
+msgid "Release outside locked jails"
+msgstr "Rilascio fuori dalle prigioni chiuse"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Se la prigione è chiusa a chiave, quando le guardie ti liberano o qualcuno paga la cauzione ti ritrovi fuori dalla porta. Così eviti un’accusa di violazione di domicilio."

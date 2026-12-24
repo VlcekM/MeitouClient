@@ -12903,3 +12903,9 @@ msgstr "Не вдалося оновити шар: {1}"
 
 msgid "Validate Roads"
 msgstr "Перевірка доріг"
+
+msgid "Release outside locked jails"
+msgstr "Звільнення за дверима замкненої в’язниці"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Якщо в’язницю замкнено, після звільнення вартою або сплати застави ви опинитеся зовні, щоб вас не звинуватили в незаконному проникненні."

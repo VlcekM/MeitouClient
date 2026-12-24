@@ -12910,3 +12910,9 @@ msgstr "Échec de la mise à jour de la couche : {1}"
 
 msgid "Validate Roads"
 msgstr "Valider les routes"
+
+msgid "Release outside locked jails"
+msgstr "Libération devant les prisons verrouillées"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "Si la prison est verrouillée, les gardes vous libèrent devant la porte, même en cas de libération sous caution. Vous évitez ainsi une accusation d’intrusion."

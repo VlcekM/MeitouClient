@@ -12906,3 +12906,9 @@ msgstr "オーバーレイの更新に失敗しました: {1}"
 
 msgid "Validate Roads"
 msgstr "道路を検証"
+
+msgid "Release outside locked jails"
+msgstr "施錠中の監獄では門の外で釈放"
+
+msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
+msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"
