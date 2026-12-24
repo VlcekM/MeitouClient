@@ -1357,7 +1357,9 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   absolute overrides per owner (settling on `HeldSerial`, fast-tracked ping tick + 1, or timeout). Swaps and stack-limit remainders update
   `InventoryWindows.Held` immediately via `ClientSession.EchoedHeldItem`; non-echoed placements fall back to `InventoryWindows.Placed`
   (`placed-item`). `ReplicaSession` sends `ShownMachines`/`AllSelectedGrids` interest changes immediately and fills cached pinned grids
-  and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. `HeldItems.Find` falls back from token index to
+  and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. The pinned characters (`ShowInventoryCommand`)
+  are sent when they change and again when the seat's faction or the world does, which the server's seat forgets them at
+  (`InventoryWindows.SyncPinnedInventories`). `HeldItems.Find` falls back from token index to
   cell/record identity so back-to-back moves do not drop on index shift. The wait for a held-item answer is `ClientSession.HeldWaitSeconds`: 1 s for
   a world, `max(1, clamp(3 x round trip + 4 x send interval + 0.5, 0.75, 5))` for a replica.
 - **Production and management echo** (`ProductionEcho`, `ManagementEcho`): research (`QueueResearch`, `CancelResearch`, `MoveResearch`, updating

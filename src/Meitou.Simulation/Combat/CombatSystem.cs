@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
@@ -166,6 +167,11 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// <c>FUN_1406661d0</c>, <b>Verified</b>), clamped to 1..<see cref="MaxAttackSlots"/> as the original's <c>CombatClass</c> constructor does.
     /// </summary>
     public void UseAttackSlots(int? slots) => AttackSlots = Math.Clamp(slots ?? _combat.MaxNumAttackSlots, 1, MaxAttackSlots);
+
+    /// <summary>
+    /// What <see cref="UseAttackSlots"/> takes for null under the game data <paramref name="db"/>: its CONSTANTS <c>max num attack slots</c>, clamped.
+    /// </summary>
+    public static int LoadedAttackSlots(GameDatabase db) => Math.Clamp(CombatConstants.FromDatabase(db).MaxNumAttackSlots, 1, MaxAttackSlots);
 
     /// <summary>
     /// Stuck bolts kept in the world per bolt mesh (the settings' <c>harpoonLimit</c>, <see cref="CombatOptions.StuckLimit"/>): past it the one that

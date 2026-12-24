@@ -90,6 +90,13 @@ sealed class InventoryWindows(PlayerInterface player)
     CharacterId[] _pinnedSent = [];
 
     /// <summary>
+    /// The world and the player's faction <see cref="_pinnedSent"/> was told to. The simulation forgets the pinned characters when the seat moves
+    /// to another faction (<see cref="Simulation.Player.PlayerSeat.Rehome"/>) and in a newly loaded world, so they are told again there: a
+    /// multiplayer client would keep showing the last grid it got, on which no move or arrange shows.
+    /// </summary>
+    (long Epoch, int Faction) _pinnedSentTo;
+
+    /// <summary>
     /// The lead at pin time. Meitou tracks subsequent selections too so closing the second window lasts until selection changes.
     /// </summary>
     CharacterId _pinnedFrom = CharacterId.None;
@@ -285,8 +292,12 @@ sealed class InventoryWindows(PlayerInterface player)
         SyncSelection(lead);
 
         var shown = PinnedInventories.Values.ToArray();
-        if (!shown.SequenceEqual(_pinnedSent))
+        var to = (player.Session.Epoch, snapshot.Viewer.Faction);
+        if (!shown.SequenceEqual(_pinnedSent) || shown.Length > 0 && to != _pinnedSentTo)
+        {
+            _pinnedSentTo = to;
             player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.CommandTick });
+        }
     }
 
     /// <summary>

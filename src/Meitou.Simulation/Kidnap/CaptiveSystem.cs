@@ -1585,18 +1585,18 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// The finder of 232 (<c>FUN_1408cb810</c>, docs/game/ai-tasks.md "Eating crops"): in the town the eater stands in, whose faction it does not get
-    /// along with (engine reading of the coexist test: an enemy by the relations), a farm with food
-    /// (<see cref="Production.ProductionSystem.HasFood"/>) drawn uniformly at random. Only a player town's are looked at: the towns' farms are
-    /// machines too (<c>ProductionSystem.TownMachines</c>), but their eaters are <b>not modelled</b>. Null: none.
+    /// The finder of 232 (<c>FUN_1408cb810</c>, docs/game/ai-tasks.md "Eating crops"): in the town the eater stands in, whose faction its own does
+    /// not coexist with (<see cref="EatsCropsOf"/>), a farm with food (<see cref="Production.ProductionSystem.HasFood"/>) drawn uniformly at random.
+    /// Only a player town's are looked at: the towns' farms are machines too (<c>ProductionSystem.TownMachines</c>), but their eaters are <b>not
+    /// modelled</b>. Null: none.
     /// </summary>
     internal string? CropsToEat(World world, int slot, CharacterCold cold, Blackboard board)
     {
         var town = AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
-        if (town.PlayerTown <= 0 || !data.Relations.Knows(cold.Faction)) return null;
+        if (town.PlayerTown <= 0) return null;
 
         int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
-        if (owner < 0 || !AggroSystem.IsEnemy(data.Relations, cold.Faction, owner)) return null;
+        if (!EatsCropsOf(data.Relations, cold.Faction, owner)) return null;
 
         List<string>? farms = null;
         foreach (var m in world.Machines.All)
@@ -1610,6 +1610,19 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (farms is null) return null;
         return farms[Rng.Int(Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, CropSalt),
                 farms.Count)];
+    }
+
+    /// <summary>
+    /// Whether an eater of faction <paramref name="eater"/> raids the farms of faction <paramref name="owner"/>: its own faction does not coexist
+    /// with it (<c>FUN_1408cb810</c> over <c>FUN_1406b23c0</c>, <b>Verified</b>: no relation is read, so neutral raptors eat too). Engine choice for
+    /// two human factions, which the original lacks: a player's animal eats only the crops of a hostile one.
+    /// </summary>
+    internal static bool EatsCropsOf(FactionRelations relations, int eater, int owner)
+    {
+        if (!relations.Knows(eater) || !relations.Knows(owner)) return false;
+        if (relations.IsHuman(eater) && relations.IsHuman(owner)) return AggroSystem.IsEnemy(relations, eater, owner);
+
+        return !relations.Coexists(eater, owner);
     }
 
     /// <summary>

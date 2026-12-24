@@ -806,8 +806,10 @@ waits silently until it is up; one with a provider is a step the act-out carries
   so does `TaskEnd.Stopped` of a running front (a stop that keeps the queue sets the front back first, `PlayerOrders.Interrupt`); a start from another source replacing the running front pops it (a follow order's fight before its row runs does not). A move whose walk finds no path or is given
   up blocked leaves the queue alone and the next order is tried at the decision step (`PlayerOrders.WalkFailed`: the mover has no path, so state 1 holds).
 - A body order's stand in place (65, 52, 116, [ragdolls](game/ragdolls.md)) ends at the character's look once its hold is over, before the pops (`BodyOrders.UpdateEnds`,
-  `TaskEnd.Done`), as `Task_GetUp` ends itself: left running, its order provenance would outlast the order, and a player-faction mind's goal (an obedient slave's Follow
-  slavemaster 171) could not start over it.
+  `TaskEnd.Done`), as `Task_GetUp` ends itself. Any other stand in place (`Idle`) for an order ends as its order leaves the queue with its act-out done
+  (`PlayerOrders.StandsOver`): a get-up given when the hold is already over (one that woke on a shoulder, at the put-down), an item taken at the character's feet, work at a lock
+  or a container. Left running, its order provenance would outlast the order: a player-faction mind's goal (an obedient slave's Follow slavemaster 171) could not start over
+  it, and the chooser would not be asked again (`DecisionSystem.TurnAsks`), so a job that could not start at that moment waited for a replan (an attack, an order).
 - After `Give` the decision step ([below](#decision-step)) asks the front again as its source 1: a blocked one falls through to goals and jobs there.
 - A done front leaves before it is asked (`PlayerOrders.PopDone`, `ListTests.OrderDone`: its row's list A, effect test and finished test, the original's
   order step, [finished tests](game/ai-tasks.md#finished-tests)), and so does one whose desire is 0 or less (`OrderDesire`: a first aid or splint order with no kit, a lift
@@ -1149,7 +1151,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   the limit like any other squad. A nest's squads are bounded by its pool.
   A kept squad holds the town it is in and the hour it came in (`TownStay`, saved as `currenttown` / `towntime`), so a trader's stay of
   5 to 8 hours runs on while it is away, as in the original, whose platoon keeps its blackboard across the unload (`FUN_1407ee2d0`,
-  `FUN_1407ef4b0`, `FUN_1407ebdf0`, **Verified**).
+  `FUN_1407ef4b0`, `FUN_1407ebdf0`, **Verified**). So does a travelling platoon that is kept (`KeepRoamers`, a campaign's, a persistent one), until
+  its stand-in is out of that town (`PopulationSystem.LeftTown`, engine choice: the original does not keep a roaming one): a raid squad left in an
+  outpost goes on patrol 8 hours after it came in, however often the outpost unloads (#3450).
 - **Towns keep their schedule** (`ResidentSchedule`). Meitou: a town squad that comes back after at least an hour unloaded (`ScheduleAfterHours`) is
   marked `Squad.Resume`; each member's first think picks where its plan's walk ends (its bed at night, the counter, its node, seat or gun; a ring of 4 by member index, walkable only), the serial step moves it there (Movement would overwrite a move from the parallel think) and
   the act-out goes on from there, so the town looks as if it had lived through the time; nothing runs while it is unloaded. Faithful (the
@@ -2119,8 +2123,8 @@ sides agree; a target that would not swing back (stumbling, defending, not fight
 Block) is simply attacked; one that lost the roll to a fighter becomes its target.
 A defence starts on the tick it is chosen and can miss the block or dodge window even after a successful roll.
 The attack technique, attack slots, the 5-fighter engaged list and circling follow combat.md "Attack technique choice" /
-"Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful 1, the
-CONSTANTS value and the default; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
+"Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful, the default, the
+loaded CONSTANTS value, 1 unless a mod raises it; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
 Close in, fighters move by the original's force-based fight steering (combat.md "Fight steering"), not paths; from afar or without a clear line they walk paths to their technique reach (`CombatTuning.StandGap`). A landed or
 blocked blow takes a defender fighting the attacker off the attacker's engaged list (`FUN_14060a2f0`), so it asks again.
 Target choice (`CombatSystem.ChooseTarget`, combat.md "Target selection"): a fighter whose task target goes down ends its fight at once; one whose other target goes down
@@ -3027,8 +3031,9 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 - **Food on the ground** (259, a player-faction animal's own goal, [eating](game/character-stats.md#eating)): AI slot 25's desire, the nearest free food within 100, then 277's
   pick-up of it, marked fetched to eat (`CharacterCold.FetchingFood`), done once it ends. Meitou also offers a player animal a severed limb when no food lies near
   (`World.AnimalsEatLimbs`, [eating](game/character-stats.md#eating)).
-- **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction is its enemy (engine reading of the coexist test), a random farm with food; at it, `eat`, crime
-  14 each tick, one plant per game second (`ProductionSystem.EatCrop`). NPC towns' farms are not machines in Meitou, so only the player's are eaten.
+- **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction its own does not coexist with (no relation is read, so the raptors, neutral at 0,
+  eat too; `CaptiveSystem.EatsCropsOf`; between two human factions only a hostile one's, engine choice), a random farm with food; at it, `eat`, crime
+  14 each tick, one plant per game second (`ProductionSystem.EatCrop`). Only player towns' farms are eaten.
 - **Escapes** (`EscapeGoals`, [engine goals](#engine-goals), facts: [ai-tasks](game/ai-tasks.md)): 256 Get out of cage (`[256]`, only while its cage's lock is
   not effectively locked), 207 Escape cage (`[207]`) and 202 Escaping (tier 3), chosen by the chooser, in a cage too ([caged](#engine-goals)). 202's plan
   is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, destroyed as the

@@ -139,8 +139,8 @@ public sealed class Platoon
     /// </summary>
     public Saving.CurrentTownSave? SavedTown { get; set; }
     /// <summary>
-    /// The stay in a town a wild platoon kept by <see cref="PopulationSystem.KeepWild"/> alone left the world with, until the AI gives its next
-    /// squad a blackboard and applies it (then null); hashed while held.
+    /// The stay in a town a platoon that is not a town's own left the world with, until the AI gives its next squad a blackboard and applies it, or
+    /// its stand-in walks out of that town (then null); hashed while held.
     /// </summary>
     internal Ai.TownStay? Stay { get; set; }
     /// <summary>
