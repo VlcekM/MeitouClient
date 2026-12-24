@@ -862,8 +862,9 @@ public static class HubProtocol
     /// <see cref="DebugResetPopulation"/> apart from <see cref="Items.SetHeadgearHair"/>.
     /// Version 115 streams player buildings separately from the global snapshot and sends each seat its building coverage.
     /// Version 116 adds <see cref="DebugSetRoads"/> for the level editor's Navmesh Tools.
+    /// Version 117 adds sparse byte changes for zone and faction machine lists.
     /// </summary>
-    public const int Version = 116;
+    public const int Version = 117;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

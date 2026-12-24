@@ -84,6 +84,16 @@ public sealed class WireReader
     public int Remaining => _end - _position;
 
     /// <summary>
+    /// Copies the bytes consumed since <paramref name="remaining"/> was sampled, independently of the frame buffer.
+    /// </summary>
+    internal byte[] CopyConsumed(int remaining) => _buffer.AsSpan(_end - remaining, remaining - Remaining).ToArray();
+
+    /// <summary>
+    /// A reader for a reconstructed record, sharing this reader's string pool.
+    /// </summary>
+    internal WireReader RecordReader => field ??= new WireReader(_pool);
+
+    /// <summary>
     /// The bits not read yet: the whole bytes left and the bits of the byte being read.
     /// </summary>
     public long BitsLeft => (long)Remaining * 8 + _bitCount;

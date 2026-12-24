@@ -35,6 +35,11 @@ internal abstract class ElementShape
     public abstract bool IdentifiesElements { get; }
 
     /// <summary>
+    /// Machine lists retain the wire bytes of each element for sparse changes.
+    /// </summary>
+    public bool IsMachineList => this is ListShape<Production.MachineSnapshot>;
+
+    /// <summary>
     /// The elements of <paramref name="collection"/> in order (none for null).
     /// </summary>
     public abstract IReadOnlyList<object> Split(object? collection);

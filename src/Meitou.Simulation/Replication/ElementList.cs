@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Replication;
 /// the same object as the previous send's keeps its bytes without being encoded, and a delta carries only the places whose bytes changed, and for a
 /// place whose bytes the previous list holds somewhere else (the list shifted) just where. The payload is the list's length (varint), the number of
 /// places that follow (varint) and for each place its index (varint), a source (varint: 0 the element's bytes follow, n the bytes of place n - 1 of
-/// the list before) and the element.
+/// the list before) and the element. A machine source one past the previous count carries a patch against that same place.
 /// </summary>
 internal sealed class ElementList
 {
@@ -167,7 +167,7 @@ internal sealed class ElementList
             FillMovedSources(previous, changed, moved);
         }
 
-        return Write(changed, moved);
+        return Write(previous, changed, moved);
     }
 
     /// <summary>
@@ -235,7 +235,7 @@ internal sealed class ElementList
     /// Writes the length and the places in <paramref name="places"/>, the bytes of a place that <paramref name="moved"/> found in the list before as a
     /// reference to it.
     /// </summary>
-    byte[] Write(List<int> places, List<int>? moved)
+    byte[] Write(ElementList previous, List<int> places, List<int>? moved)
     {
         var w = s_write ??= new WireWriter(1024);
         w.Reset();
@@ -245,9 +245,16 @@ internal sealed class ElementList
         for (int k = 0; k < places.Count; k++)
         {
             int from = moved is null ? -1 : moved[k];
-            w.WriteVarUInt((ulong)places[k]);
+            int index = places[k];
+            w.WriteVarUInt((ulong)index);
+
+            if (from < 0 && _sources[index] is Production.MachineSnapshot && index < previous.Items.Length)
+            {
+                if (MachineDelta.TryWrite(w, previous.Items, index, Items[index])) continue;
+            }
+
             w.WriteVarUInt((ulong)(from + 1));
-            if (from < 0) w.WriteBytes(Items[places[k]]);
+            if (from < 0) w.WriteBytes(Items[index]);
         }
 
         return w.ToArray();
@@ -274,34 +281,48 @@ internal sealed class ElementList
         var list = new object?[length];
         for (int i = 0; held is not null && i < Math.Min(length, held.Count); i++) list[i] = held[i];
 
-        for (int k = 0; k < places; k++) ApplyPlace(r, shape, held, list);
+        var machines = shape.IsMachineList ? new MachineBaseline(list!, held as MachineBaseline) : null;
+        for (int k = 0; k < places; k++) ApplyPlace(r, shape, held, list, machines);
 
         if (Array.IndexOf(list, null) >= 0) throw new WireException("A list has a place no element was sent for.");
 
-        return list!;
+        return machines is null ? list! : machines;
     }
 
     /// <summary>
     /// Reads one place: its index, where its element comes from, and the element when it is sent.
     /// </summary>
-    static void ApplyPlace(WireReader r, ElementShape shape, IReadOnlyList<object>? held, object?[] list)
+    static void ApplyPlace(WireReader r, ElementShape shape, IReadOnlyList<object>? held, object?[] list, MachineBaseline? machines)
     {
-        int index = (int)r.ReadVarUInt();
-        if ((uint)index >= (uint)list.Length) throw new WireException("An element is placed at " + index + " of " + list.Length + ".");
+        ulong place = r.ReadVarUInt();
+        if (place >= (ulong)list.Length) throw new WireException("An element is placed at " + place + " of " + list.Length + ".");
 
-        int source = (int)r.ReadVarUInt();
-
-        if (source > 0)
+        int index = (int)place;
+        ulong source = r.ReadVarUInt();
+        if (machines is not null && held is MachineBaseline before && source == (ulong)before.Count + 1)
         {
-            if (held is null || source > held.Count) throw new WireException("An element is copied from place " + (source - 1) + ", which is not held.");
-
-            list[index] = held[source - 1];
+            list[index] = machines.Patch(r, shape, before, index);
             return;
         }
 
+        if (source > 0)
+        {
+            if (held is null || source > (ulong)held.Count)
+            {
+                throw new WireException("An element is copied from place " + (source - 1) + ", which is not held.");
+            }
+
+            int from = (int)source - 1;
+            list[index] = held[from];
+            machines?.Move((MachineBaseline)held, from, index);
+            return;
+        }
+
+        int remaining = r.Remaining;
         r.ClearStrings();
         list[index] = shape.Read(r);
         r.AlignToByte();
+        machines?.Remember(r, remaining, index);
     }
 
     #endregion
