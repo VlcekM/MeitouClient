@@ -561,6 +561,8 @@ public sealed partial class ProductionSystem
             m.Active = rack.RackBusy;
             m.Operators = rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0;
         }
+        else if (m.Data.Function == TownBuildings.SkeletonBedFunction) m.Operators = Users(world, m);   // the set Workers counts (FUN_1403075b0)
+
         if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)
             m.Rain = !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
