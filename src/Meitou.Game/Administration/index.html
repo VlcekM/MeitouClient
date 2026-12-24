@@ -8,16 +8,19 @@
 [hidden]{display:none!important}
 /* Meitou Rust plate, paper, brass and selection colours from UiTokens. */
 :root{color-scheme:dark;--panel:#191412;--rim:#c4ae8c40;--muted:#afa68b;--ink:#f3f1ee;--brass:#baa87f;--olive:#a8b774}
-body{margin:0;background:#0b0908;color:#d9ceb8;font:14px/1.45 "Segoe UI",sans-serif;accent-color:var(--brass)}
+body{margin:0;background:#0b0908;color:#d9ceb8;font:14px/1.45 system-ui;accent-color:var(--brass)}
+pre,code,kbd,samp{font-family:inherit}
+section,dialog,#liveStats>div,#load .charts{border-radius:7px}
+input,button,select,pre,#chat,#viewport,#feedback,#tip,#players article{border-radius:4px}
 main{max-width:1712px;margin:auto;padding:0 clamp(12px,2vw,36px) 18px}
 header,form,article,nav,.sectionHead,h1,#online{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 article,.sectionHead{justify-content:space-between}
 header{position:sticky;top:0;z-index:4;background:#0b0908;padding:10px 0;gap:3vw;border-bottom:1px solid #6e6559;margin-bottom:14px}
 h1,h2,p{margin:0}
-h1{font:normal 21px Georgia,serif;letter-spacing:1px;color:#cfc4ae}
+h1{font-size:21px;font-weight:600;color:#cfc4ae}
 #online{margin-left:auto;color:var(--olive);font-variant-numeric:tabular-nums}
 #online[data-state=away]{color:#ffab94}
-h2,#live h3{font:600 13px/1.5 "Segoe UI",sans-serif;letter-spacing:1px;text-transform:uppercase;color:#cfc4ae;margin:0 0 10px}
+h2,#live h3{font-weight:600;font-size:13px;line-height:1.5;letter-spacing:1px;text-transform:uppercase;color:#cfc4ae;margin:0 0 10px}
 small,label{color:var(--muted);font-size:13px}
 section,dialog,#liveStats>div,#load figure{background:var(--panel);border:1px solid var(--rim);padding:14px;min-width:0}
 .grid,#liveStats{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:10px}
@@ -95,7 +98,7 @@ dialog input{width:100%;flex:auto}
 #chat>small{display:block;margin-top:12px}
 #chat p{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;border:0;padding:4px 0}
 #chat strong:after{content:": ";font-weight:400}
-#chat time{font:12px/22px ui-monospace,Consolas,monospace}
+#chat time{font-size:12px;line-height:22px;font-variant-numeric:tabular-nums}
 #chat .tag{font-size:12px;font-weight:650;margin-right:8px}
 #chat strong{font-weight:650}
 #chat .body{white-space:pre-wrap}
@@ -138,12 +141,12 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #ranges{display:flex;gap:2px}
 #ranges button{font-size:13px;padding:3px 11px;font-weight:400}
 #ranges button:hover{color:var(--ink)}
-#load .charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#423a33;border:1px solid var(--rim)}
+#load .charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#423a33;border:1px solid var(--rim);overflow:hidden}
 #load figure{margin:0;--series:#d5c293;border:none;padding:10px 14px}
 #load figure:nth-child(2){--series:var(--olive)}
 #load figure:nth-child(3){--series:#a4b7c9}
 #load figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#d9ceb8}
-#load figcaption b{font:18px/1.5 Consolas,monospace;color:var(--ink);white-space:nowrap}
+#load figcaption b{font-size:18px;font-weight:500;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 #load .plot{min-height:150px}
 #load svg{display:block}
 #load text{font-size:11px;fill:#b8ad9e;font-variant-numeric:tabular-nums}
