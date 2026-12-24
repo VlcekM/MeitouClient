@@ -12276,5 +12276,5 @@ msgstr "Villes de départ supplémentaires"
 msgid "Separate town names or IDs with commas. Leave blank for the original start only."
 msgstr "Séparez les noms ou identifiants des villes par des virgules. Laissez ce champ vide pour conserver uniquement le départ initial."
 
-msgid "Start in {1}  >"
-msgstr "Commencer à {1}  >"
+msgid "Start in {1}"
+msgstr "Commencer à {1}"

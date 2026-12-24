@@ -34,6 +34,11 @@ internal sealed class MeitouCharacterEditor
     float _openProgress;
 
     /// <summary>
+    /// The editor is drawn after the HUD popup pass, so it draws its own dropdown above its panels.
+    /// </summary>
+    readonly KitDropdown _townMenu = new();
+
+    /// <summary>
     /// What kind of Grid Picker dialog is currently open.
     /// </summary>
     enum GridPickerKind
@@ -155,7 +160,7 @@ internal sealed class MeitouCharacterEditor
         canvas.Scale = s;
         bool modalAbove = player.FaithfulScreens.IsOpen("message") || player.FaithfulScreens.IsOpen("menu")
             || player.FaithfulScreens.IsOpen("file");
-        canvas.Input.BlockedByWindow = modalAbove;
+        canvas.Input.BlockedByWindow = modalAbove || _townMenu.IsOpen;
 
         bool isAnimal = session.Animals.Contains(session.Current);
         var draft = isAnimal ? null : panel.Draft(session.Current);
@@ -171,7 +176,7 @@ internal sealed class MeitouCharacterEditor
         canvas.Input.RegisterOverlayHitArea(leftR);
 
         canvas.Renderer.PushOpacity(ease);
-        DrawLeftPanel(canvas, player, panel, session, draft, isAnimal, leftR, s);
+        DrawLeftPanel(canvas, player, panel, session, draft, isAnimal, leftR, s, modalAbove);
         canvas.Renderer.PopOpacity();
 
         // Right panel (Body / Face / Hair) slides in from right edge for non-animal characters.
@@ -195,6 +200,8 @@ internal sealed class MeitouCharacterEditor
                 portraitAtlas, portraitAtlasW, portraitAtlasH, s);
         }
 
+        canvas.Input.BlockedByWindow = modalAbove;
+        _townMenu.FlushPopup(canvas, viewportW, viewportH);
         canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
         return true;
@@ -209,7 +216,7 @@ internal sealed class MeitouCharacterEditor
     /// Clothes/Import/Export, and Confirm).
     /// </summary>
     void DrawLeftPanel(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
-        CharacterDraft? draft, bool isAnimal, UiRect winR, float s)
+        CharacterDraft? draft, bool isAnimal, UiRect winR, float s, bool modalAbove)
     {
         float pad = Pad * s;
         float innerW = winR.Width - pad * 2f;
@@ -242,11 +249,14 @@ internal sealed class MeitouCharacterEditor
         float gap = 6f * s;
         float bottomReserved = confirmH + 8f * s + toolsH + (showShapesToggle && !isAnimal ? toolsH + gap : 0f) + 10f * s + pad;
         float bottomY = winR.Y + winR.Height - bottomReserved;
-        if (panel.SpawnCaption is { } spawn)
+        if (session.SpawnTowns is { } towns)
         {
             bottomY -= toolsH + gap;
             var town = new UiRect(x, bottomY + 10f * s, innerW, toolsH);
-            if (canvas.ForgedButton(KitMotion.Id(0x7E15u), town, spawn, fontSize: 12f)) panel.NextSpawnTown();
+            bool blocked = canvas.Input.BlockedByWindow;
+            canvas.Input.BlockedByWindow = modalAbove;
+            _townMenu.Draw(canvas, KitMotion.Id(0x7E15u), town, towns.Labels, towns.Selected, towns.Select, fontSize: 12f);
+            canvas.Input.BlockedByWindow = blocked;
         }
 
         if (!isAnimal && draft is not null && panel.EditorData is { } data)

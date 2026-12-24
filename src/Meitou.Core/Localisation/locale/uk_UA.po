@@ -12269,5 +12269,5 @@ msgstr "Додаткові стартові міста"
 msgid "Separate town names or IDs with commas. Leave blank for the original start only."
 msgstr "Укажіть назви або ідентифікатори міст через кому. Залиште поле порожнім, щоб зберегти лише початкове місце старту."
 
-msgid "Start in {1}  >"
-msgstr "Місце старту - {1}  >"
+msgid "Start in {1}"
+msgstr "Місце старту - {1}"

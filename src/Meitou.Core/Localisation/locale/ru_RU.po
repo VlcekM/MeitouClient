@@ -12280,5 +12280,5 @@ msgstr "Дополнительные стартовые города"
 msgid "Separate town names or IDs with commas. Leave blank for the original start only."
 msgstr "Укажите названия или идентификаторы городов через запятую. Оставьте поле пустым, чтобы сохранить только исходную точку старта."
 
-msgid "Start in {1}  >"
-msgstr "Место старта - {1}  >"
+msgid "Start in {1}"
+msgstr "Место старта - {1}"

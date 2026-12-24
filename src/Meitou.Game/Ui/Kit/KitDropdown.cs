@@ -87,13 +87,14 @@ internal sealed class KitDropdown
         float s = pop.Scale;
         float pad = 4f * s;
         float rowH = 22f * s;
-        float px = 11.5f * s;
         float maxText = 0f;
         for (int i = 0; i < pop.Options.Length; i++)
-            maxText = MathF.Max(maxText, canvas.Renderer.MeasureText(pop.Options[i], px));
+            maxText = MathF.Max(maxText, canvas.Renderer.MeasureText(pop.Options[i], 11.5f * s));
 
         float menuW = MathF.Max(pop.Anchor.Width, maxText + 22f * s);
-        float menuH = pop.Options.Length * rowH + pad * 2f;
+        float room = MathF.Max(pop.Anchor.Y, viewportH - pop.Anchor.Y - pop.Anchor.Height) - 9f * s;
+        float menuH = MathF.Min(pop.Options.Length * rowH + pad * 2f, MathF.Max(rowH + pad * 2f, room));
+        if (menuH < pop.Options.Length * rowH + pad * 2f) menuW += 12f * s;
         float x = Math.Clamp(pop.Anchor.X, 6f * s, MathF.Max(6f * s, viewportW - menuW - 6f * s));
         float belowY = pop.Anchor.Y + pop.Anchor.Height + 3f * s;
         float aboveY = pop.Anchor.Y - menuH - 3f * s;
@@ -104,10 +105,42 @@ internal sealed class KitDropdown
         canvas.Plate(menuR, 4f, dropShadow: true);
         canvas.Renderer.Rect(menuR, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.55f }, 1f);
 
+        var list = new UiRect(menuR.X + pad, menuR.Y + pad, menuR.Width - pad * 2f, menuR.Height - pad * 2f);
+        bool picked = DrawRows(canvas, pop, list, rowH);
+
+        if (!picked && (canvas.Input.LeftJustPressed || canvas.Input.RightJustPressed))
+        {
+            var ptr = canvas.Input.Pointer;
+            if (!menuR.Contains(ptr.X, ptr.Y) && !pop.Anchor.Contains(ptr.X, ptr.Y)) _openId = 0;
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Private Steps
+
+    /// <summary>
+    /// Keeps long menus inside the viewport and scrolls the rows under the pointer.
+    /// </summary>
+    bool DrawRows(KitCanvas canvas, PendingPopup pop, UiRect list, float rowH)
+    {
+        float s = pop.Scale;
+        float px = 11.5f * s;
+        float content = pop.Options.Length * rowH;
+        bool scroll = content > list.Height + 1f;
+        float width = scroll ? list.Width - 12f * s : list.Width;
+        float offset = scroll ? canvas.Input.Scroll(pop.Id, list, content, stepPx: rowH, barPadY: 2f * s, barHitW: 12f * s) : 0f;
+
+        canvas.Renderer.PushClip(list);
         bool picked = false;
         for (int i = 0; i < pop.Options.Length; i++)
         {
-            var rowR = new UiRect(menuR.X + pad, menuR.Y + pad + i * rowH, menuR.Width - pad * 2f, rowH);
+            float y = list.Y + i * rowH - offset;
+            if (y + rowH <= list.Y || y >= list.Y + list.Height) continue;
+
+            var rowR = new UiRect(list.X, y, width, rowH);
             bool isSel = i == pop.Selected;
             var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x9D00u, i), rowR);
 
@@ -129,19 +162,11 @@ internal sealed class KitDropdown
                 pop.OnSelect(i);
             }
         }
+        canvas.Renderer.PopClip();
+        if (scroll) canvas.Scrollbar(pop.Id, list, content, list.Height, insetRight: 1f, padY: 2f);
 
-        if (!picked && (canvas.Input.LeftJustPressed || canvas.Input.RightJustPressed))
-        {
-            var ptr = canvas.Input.Pointer;
-            if (!menuR.Contains(ptr.X, ptr.Y) && !pop.Anchor.Contains(ptr.X, ptr.Y)) _openId = 0;
-        }
-
-        return true;
+        return picked;
     }
-
-    #endregion
-
-    #region Private Steps
 
     /// <summary>
     /// Draws a small downward (or upward when open) chevron arrow centred at (<paramref name="cx"/>, <paramref name="cy"/>).

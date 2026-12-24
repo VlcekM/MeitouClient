@@ -35,7 +35,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// <summary>
         /// The starting town selected for the whole squad.
         /// </summary>
-        public int SpawnTown;
+        public SpawnTownPicker? SpawnTowns { get; init; }
 
         /// <summary>
         /// The debug menu's Edit characters window opened it: the edits apply to any character (<see cref="EditCharacter.AnyCharacter"/>).
@@ -240,7 +240,12 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         // Opened in play (the original's mode 1), the editor grows back the listed humans' shaven hair (FUN_1405f4dd0).
         if (kind != EditKind.Creation) player.Say(new InPlayEditorOpened(listed) { Tick = player.Session.CommandTick });
-        Editor = new EditorSession(kind, listed, animals, surgeon, paid) { AnyCharacter = anyCharacter };
+        Editor = new EditorSession(kind, listed, animals, surgeon, paid)
+        {
+            AnyCharacter = anyCharacter,
+            SpawnTowns = kind == EditKind.Creation && player.Viewer.SpawnTowns is { Count: > 1 } towns ? new SpawnTownPicker(towns) : null,
+        };
+        player.FaithfulScreens.ClearSelection("editor", "SpawnTown");
         Previews.Clear();
         player.FaithfulScreens.Open("editor");
         ShowEditorCharacter();
@@ -307,36 +312,6 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         Editor = null;
         Previews.Clear();
         player.UpdateMenuPause();
-    }
-
-    #endregion
-
-    #region Starting town
-
-    /// <summary>
-    /// The same cycling button in both editors, only for a server offering multiple starting towns.
-    /// </summary>
-    internal string? SpawnCaption
-    {
-        get
-        {
-            if (Editor is not { Kind: EditKind.Creation } session) return null;
-
-            var towns = player.Viewer.SpawnTowns;
-            if (towns.Count < 2 || session.SpawnTown >= towns.Count) return null;
-
-            return Loc.Tr("Start in {1}  >", towns[session.SpawnTown]);
-        }
-    }
-
-    /// <summary>
-    /// Advances the squad's selection, wrapping to its original start.
-    /// </summary>
-    internal void NextSpawnTown()
-    {
-        if (Editor is not { } session || player.Viewer.SpawnTowns.Count < 2) return;
-
-        session.SpawnTown = (session.SpawnTown + 1) % player.Viewer.SpawnTowns.Count;
     }
 
     #endregion
@@ -516,7 +491,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     {
         if (e.Widget == "SpawnTown")
         {
-            NextSpawnTown();
+            if (e.Action == "select") Editor?.SpawnTowns?.Select((int)e.Value);
             return;
         }
 
@@ -761,8 +736,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         if (s.Kind != EditKind.Creation || singleStarter) return;
 
-        player.Say(new FinishCreation { Tick = tick, SpawnTown = s.SpawnTown });
-        if (s.SpawnTown > 0) player.Follow = player.Viewer.Starter;
+        int town = s.SpawnTowns?.ServerIndex ?? 0;
+        player.Say(new FinishCreation { Tick = tick, SpawnTown = town });
+        if (town > 0) player.Follow = player.Viewer.Starter;
     }
 
     /// <summary>
@@ -860,8 +836,8 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             return w with { Children = [.. w.Children.Select(Add)] };
         }
 
-        var empty = new Dictionary<string, string>();
-        var spawn = new MyGuiWidget("Button", "SpawnTown", "Kenshi_Button1", "", "", new(.37f, .02f, .26f, .05f), true, empty, empty, []);
+        var spawn = new MyGuiWidget("ComboBox", "SpawnTown", "Kenshi_ComboBox", "", "", new(.37f, .02f, .26f, .04f), true,
+            new Dictionary<string, string> { ["ReadOnly"] = "true", ["MaxListLength"] = "320" }, new Dictionary<string, string>(), []);
         return layout with { Roots = [.. layout.Roots.Select(Add), spawn] };
     }
 
@@ -894,11 +870,11 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal void BindEditor(UiBindings b)
     {
-        if (SpawnCaption is { } caption)
+        if (Editor?.SpawnTowns is { } towns)
         {
             b.Disabled.Remove("SpawnTown");
-            b.Actions["SpawnTown"] = "SpawnTown";
-            b.Text["SpawnTown"] = caption;
+            b.Lists["SpawnTown"] = towns.Items;
+            b.SelectedItems["SpawnTown"] = towns.Selected;
         }
         else b.Hidden.Add("SpawnTown");
 

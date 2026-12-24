@@ -12276,5 +12276,5 @@ msgstr "Weitere Startorte"
 msgid "Separate town names or IDs with commas. Leave blank for the original start only."
 msgstr "Stadtnamen oder IDs durch Kommas trennen. Leer lassen, um nur den ursprünglichen Startort anzubieten."
 
-msgid "Start in {1}  >"
-msgstr "Start in {1}  >"
+msgid "Start in {1}"
+msgstr "Start in {1}"
