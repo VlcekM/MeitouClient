@@ -361,6 +361,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             moderation.NoteConnection(client, identity);
             client.PlayerId = identity;
             client.Phase = ClientPhase.Joining;
+
+            // A slow handshake must not use up the time its seat needs: the seat would be made for a client already refused.
+            client.JoiningSince = Stopwatch.GetTimestamp();
         }
     }
 
