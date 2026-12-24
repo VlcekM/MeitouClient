@@ -10480,6 +10480,12 @@ msgstr "{1} · voix coupée"
 msgid "voice muted"
 msgstr "voix coupée"
 
+msgid "{1} · mic muted"
+msgstr "{1} · micro coupé"
+
+msgid "mic muted"
+msgstr "micro coupé"
+
 msgid "Voice volume"
 msgstr "Volume vocal"
 

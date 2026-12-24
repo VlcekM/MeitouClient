@@ -478,7 +478,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             || seat.Pointed != message.Pointed
             || seat.HighlightCentre != highlight
             || seat.HighlightReach != message.HighlightReach
-            || seat.AllSelectedGrids != message.AllSelectedGrids;
+            || seat.AllSelectedGrids != message.AllSelectedGrids
+            || seat.VoiceMuted != message.VoiceMuted;
 
         seat.Pointed = message.Pointed;
         seat.HighlightCentre = highlight;
@@ -490,6 +491,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.Reach = message.Near > 0 ? new Player.PlayerSeat.ViewReach(message.Near, message.Gigantic > 0 ? message.Gigantic : message.Near) : null;
         seat.FormationDrag = message.FormationDrag;
         seat.SquadFormations = message.SquadFormations;
+        seat.VoiceMuted = message.VoiceMuted;
         client.WantedStreams = message.Wanted;
         if (publishedChanged) world.MarkSeatInterestChanged();
     }

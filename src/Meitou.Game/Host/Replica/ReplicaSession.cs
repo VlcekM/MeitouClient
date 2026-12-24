@@ -1306,6 +1306,7 @@ public sealed class ReplicaSession : ClientSession
             near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted)
         {
             HighlightReach = HighlightReach,
+            VoiceMuted = VoiceMuted,
         };
     }
 

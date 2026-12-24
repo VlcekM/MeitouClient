@@ -311,7 +311,9 @@ sealed class PlayersWindow(PlayerInterface player)
     UiListItem PublicRow(HostPlayer p)
     {
         string name = PublicName(p);
-        string faction = IsVoiceMuted(p) ? Loc.Tr("{1} · voice muted", p.Faction) : p.Faction;
+        string faction = IsVoiceMuted(p)
+            ? Loc.Tr("{1} · voice muted", p.Faction)
+            : IsRemoteVoiceMuted(p) ? Loc.Tr("{1} · mic muted", p.Faction) : p.Faction;
 
         return new(p.PlayerId, name, [name, faction], null, RowColour(p));
     }
@@ -356,7 +358,9 @@ sealed class PlayersWindow(PlayerInterface player)
     UiListItem PlayerRow(HostPlayer p)
     {
         string name = ShownName(p);
-        string chat = p.Muted ? Loc.Tr("muted") : IsVoiceMuted(p) ? Loc.Tr("voice muted") : "";
+        string chat = p.Muted
+            ? Loc.Tr("muted")
+            : IsVoiceMuted(p) ? Loc.Tr("voice muted") : IsRemoteVoiceMuted(p) ? Loc.Tr("mic muted") : "";
         return new(p.PlayerId, name, [name, p.Faction, PingText(p), chat], null, RowColour(p));
     }
 
@@ -651,6 +655,19 @@ sealed class PlayersWindow(PlayerInterface player)
     internal bool IsVoiceMuted(HostPlayer p) => player.Voice.IsSeatMuted(p.Seat);
 
     /// <summary>
+    /// Whether <paramref name="p"/> has muted their own microphone or disabled proximity voice chat.
+    /// </summary>
+    internal bool IsRemoteVoiceMuted(HostPlayer p)
+    {
+        foreach (var seat in player.Session.CurrentSnapshot.Players)
+        {
+            if (seat.Seat == p.Seat) return seat.VoiceMuted;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether proximity voice chat is enabled on the current server.
     /// </summary>
     internal bool VoiceServerEnabled => player.Voice.ServerEnabled;
@@ -660,9 +677,19 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     internal void ToggleVoiceMuteSelected()
     {
-        if (SelectedPlayer is not { } p || IsOwnSeat(p)) return;
+        if (SelectedPlayer is not { } p) return;
 
-        player.Voice.ToggleSeatMute(p.Seat);
+        ToggleVoiceMute(p);
+    }
+
+    /// <summary>
+    /// Locally mutes or unmutes remote player <paramref name="p"/> in proximity voice chat.
+    /// </summary>
+    internal void ToggleVoiceMute(HostPlayer p)
+    {
+        if (IsOwnSeat(p)) return;
+
+        player.Voice.ToggleSeatMute(p.Seat, p.Name);
     }
 
     /// <summary>

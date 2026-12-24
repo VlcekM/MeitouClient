@@ -514,5 +514,10 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// <inheritdoc/>
     public abstract bool SquadFormations { get; set; }
 
+    /// <summary>
+    /// Whether this player has muted their microphone or disabled proximity voice chat (replicated to other players' overhead name tags).
+    /// </summary>
+    public virtual bool VoiceMuted { get; set; }
+
     #endregion
 }

@@ -382,7 +382,7 @@ public sealed class PlayerSeat
     IReadOnlySet<string>? _shownInteriors;
 
     /// <summary>
-    /// <see cref="FormationDrag"/> and <see cref="SquadFormations"/> as bits, read and written atomically.
+    /// <see cref="FormationDrag"/>, <see cref="SquadFormations"/> and <see cref="VoiceMuted"/> as bits, read and written atomically.
     /// </summary>
     int _formationBits;
 
@@ -422,6 +422,16 @@ public sealed class PlayerSeat
     {
         get => (Volatile.Read(ref _formationBits) & 2) != 0;
         set => SetFormationBit(2, value);
+    }
+
+    /// <summary>
+    /// Whether this seat's player has muted their microphone or disabled proximity voice chat. Sent by a remote client; display only: not hashed
+    /// and not saved.
+    /// </summary>
+    public bool VoiceMuted
+    {
+        get => (Volatile.Read(ref _formationBits) & 4) != 0;
+        set => SetFormationBit(4, value);
     }
 
     /// <summary>

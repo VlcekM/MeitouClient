@@ -65,9 +65,19 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     const float MinZoomGain = 0.25f;
 
     /// <summary>
-    /// Seats locally muted by this player for the current server session.
+    /// Seats locally muted by this player on the current server.
     /// </summary>
     readonly HashSet<int> _mutedSeats = [];
+
+    /// <summary>
+    /// Remote seats already checked against persisted per-server voice mutes for the current connection.
+    /// </summary>
+    readonly HashSet<int> _seenSeats = [];
+
+    /// <summary>
+    /// Remote address of the server whose mutes are currently loaded in <see cref="_mutedSeats"/>; null when disconnected.
+    /// </summary>
+    string? _remote;
 
     /// <summary>
     /// Scratch list of active remote speakers populated by <see cref="VoiceMixer.Update"/> each frame.
@@ -176,6 +186,16 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     public Action<bool>? EnabledChanged { get; set; }
 
     /// <summary>
+    /// Reads locally persisted voice-muted player names for a server address.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>>? RememberedVoiceMutes { get; set; }
+
+    /// <summary>
+    /// Updates a locally persisted voice mute entry for a server address and player name.
+    /// </summary>
+    public Action<string, string, bool>? SetRememberedVoiceMute { get; set; }
+
+    /// <summary>
     /// Whether proximity voice chat is active (on a voice-enabled server, audio available and enabled in settings).
     /// </summary>
     public bool Active => _attached is not null;
@@ -222,6 +242,7 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
         if (Enabled == enabled) return;
 
         Enabled = enabled;
+        player.Session.VoiceMuted = ServerEnabled && (!enabled || _selfMuted);
         EnabledChanged?.Invoke(enabled);
         if (!enabled) Stop();
     }
@@ -234,7 +255,11 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     /// <summary>
     /// Toggles local microphone mute on or off.
     /// </summary>
-    public void ToggleSelfMute() => _selfMuted = !_selfMuted;
+    public void ToggleSelfMute()
+    {
+        _selfMuted = !_selfMuted;
+        player.Session.VoiceMuted = ServerEnabled && (!Enabled || _selfMuted);
+    }
 
     /// <summary>
     /// Whether remote <paramref name="seat"/> is locally muted by this player.
@@ -242,11 +267,19 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     public bool IsSeatMuted(int seat) => _mutedSeats.Contains(seat);
 
     /// <summary>
-    /// Toggles local mute for remote <paramref name="seat"/>.
+    /// Toggles local mute for remote <paramref name="seat"/> and persists the choice by player name for this server.
     /// </summary>
-    public void ToggleSeatMute(int seat)
+    public void ToggleSeatMute(int seat) => ToggleSeatMute(seat, SeatPlayerName(player.Session.CurrentSnapshot, seat));
+
+    /// <summary>
+    /// Toggles local mute for remote <paramref name="seat"/> and persists <paramref name="name"/> for the current server when provided.
+    /// </summary>
+    public void ToggleSeatMute(int seat, string? name)
     {
-        if (!_mutedSeats.Add(seat)) _mutedSeats.Remove(seat);
+        bool muted = _mutedSeats.Add(seat);
+        if (!muted) _mutedSeats.Remove(seat);
+        if (_remote is { Length: > 0 } remote && !string.IsNullOrWhiteSpace(name))
+            SetRememberedVoiceMute?.Invoke(remote, name, muted);
     }
 
     /// <summary>
@@ -286,6 +319,57 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     }
 
     /// <summary>
+    /// Whether <paramref name="c"/>'s overhead name tag should show a muted voice icon. Sets <paramref name="locallyMuted"/> true when this player
+    /// muted them locally, or false when the player muted themselves or disabled voice chat.
+    /// </summary>
+    public bool IsCharacterVoiceMuted(CharacterSnapshot c, bool own, out bool locallyMuted)
+    {
+        locallyMuted = false;
+        if (!ServerEnabled || !c.IsPlayer || c.Id.IsNone || IsCharacterSpeaking(c.Id)) return false;
+
+        if (own)
+        {
+            if (Enabled && !_selfMuted) return false;
+
+            return c.Id == _localSpeaker || (_localSpeaker.IsNone && c.Selected);
+        }
+
+        int connected = 0;
+        bool allSelfMuted = true;
+        foreach (var seat in player.Session.CurrentSnapshot.Players)
+        {
+            if (seat.Seat == 0 || seat.Away || seat.Faction != c.Faction) continue;
+
+            connected++;
+            if (_mutedSeats.Contains(seat.Seat))
+            {
+                locallyMuted = true;
+                return true;
+            }
+
+            if (!seat.VoiceMuted) allSelfMuted = false;
+        }
+
+        return connected > 0 && allSelfMuted;
+    }
+
+    /// <summary>
+    /// Updates server enablement, persisted mutes and outbound muted state when no audio output device is active.
+    /// </summary>
+    internal void SyncWithoutAudio(UserConfig config)
+    {
+        var connection = player.HostMenu.Connection;
+        var snapshot = player.Session.CurrentSnapshot;
+        var rules = snapshot.Rules;
+        ServerEnabled = connection is not null && rules.VoiceChat && rules.VoiceRadius > 0f;
+        Enabled = config.VoiceChatEnabled;
+        SyncConnection(connection, snapshot);
+        player.Session.VoiceMuted = ServerEnabled;
+        Stop();
+        if (ServerEnabled) UpdateLocalSpeaker(snapshot);
+    }
+
+    /// <summary>
     /// Runs once per frame from <see cref="GameSound.UpdateAudio"/>: syncs server/config enablement, capture state and 3D proximity spatialisation.
     /// </summary>
     public void Update(AudioSystem audio, Vector3 ears, Vector3 front, Vector3 up, Vector3 cameraTarget, Vector3 eye, UserConfig config,
@@ -296,11 +380,13 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
         var rules = snapshot.Rules;
         ServerEnabled = connection is not null && rules.VoiceChat && rules.VoiceRadius > 0f;
         Enabled = config.VoiceChatEnabled;
+        SyncConnection(connection, snapshot);
+        player.Session.VoiceMuted = ServerEnabled && (!Enabled || _selfMuted);
 
         if (connection is null || !ServerEnabled || !config.VoiceChatEnabled)
         {
-            if (connection is null) _mutedSeats.Clear();
             Stop();
+            if (ServerEnabled) UpdateLocalSpeaker(snapshot);
             return;
         }
 
@@ -318,6 +404,65 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
             ResolveCharacterFeet, IsMuted, _rawSpeakers);
 
         RebuildSpeakerViews(snapshot);
+    }
+
+    /// <summary>
+    /// Resets local mute sets when switching servers or disconnecting, and seeds persisted mutes on first sight of each remote seat.
+    /// </summary>
+    void SyncConnection(ReplicaConnection? connection, WorldSnapshot snapshot)
+    {
+        if (connection is null)
+        {
+            if (_remote is not null || _mutedSeats.Count > 0 || _seenSeats.Count > 0)
+            {
+                _remote = null;
+                _mutedSeats.Clear();
+                _seenSeats.Clear();
+            }
+            return;
+        }
+
+        if (_remote != connection.Remote)
+        {
+            _remote = connection.Remote;
+            _mutedSeats.Clear();
+            _seenSeats.Clear();
+        }
+
+        int ownSeat = connection.Welcome?.Seat ?? -1;
+        var saved = RememberedVoiceMutes?.Invoke(connection.Remote);
+        foreach (var seat in snapshot.Players)
+        {
+            if (seat.Seat == 0 || seat.Seat == ownSeat || !_seenSeats.Add(seat.Seat)) continue;
+            if (saved is { Count: > 0 } && seat.PlayerName is { Length: > 0 } playerName && ContainsName(saved, playerName))
+                _mutedSeats.Add(seat.Seat);
+        }
+    }
+
+    /// <summary>
+    /// Case-insensitive membership check against a persisted mute list.
+    /// </summary>
+    static bool ContainsName(IReadOnlyList<string> list, string name)
+    {
+        foreach (string item in list)
+        {
+            if (string.Equals(item, name, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the raw player name of <paramref name="seat"/> from <paramref name="snapshot"/>, or null when missing or unnamed.
+    /// </summary>
+    static string? SeatPlayerName(WorldSnapshot snapshot, int seat)
+    {
+        foreach (var listing in snapshot.Players)
+        {
+            if (listing.Seat == seat) return listing.PlayerName;
+        }
+
+        return null;
     }
 
     /// <summary>

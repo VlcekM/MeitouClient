@@ -10439,6 +10439,12 @@ msgstr "{1} · голос вимкнено"
 msgid "voice muted"
 msgstr "голос вимкнено"
 
+msgid "{1} · mic muted"
+msgstr "{1} · мікрофон вимкнено"
+
+msgid "mic muted"
+msgstr "мікрофон вимкнено"
+
 msgid "Voice volume"
 msgstr "Гучність голосу"
 

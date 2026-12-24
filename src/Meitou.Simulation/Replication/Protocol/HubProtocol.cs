@@ -850,8 +850,10 @@ public static class HubProtocol
     /// Version 107 adds the level editor's Reset Population (<see cref="DebugResetPopulation"/>).
     /// Version 108 adds starting towns to the seat view and the chosen index to FinishCreation.
     /// Version 109 adds the multi-member squad leader flag (<see cref="CharacterSnapshot.IsSquadLeader"/>).
+    /// Version 110 adds <see cref="SeatInterestMessage.VoiceMuted"/> and <see cref="Factions.SeatListing.VoiceMuted"/> so muted players show an
+    /// overhead muted speaker icon next to their name.
     /// </summary>
-    public const int Version = 109;
+    public const int Version = 110;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

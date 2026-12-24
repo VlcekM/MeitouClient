@@ -153,12 +153,14 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
-    /// Connects proximity voice chat enablement to the user config so the chat-bar mute checkbox persists immediately.
+    /// Connects proximity voice chat enablement and persisted per-server voice mutes to <c>meitou.user.json</c>.
     /// </summary>
     void ConnectVoice(PlayerInterface ui)
     {
         ui.Voice.SetInitialEnabled(host.Config.VoiceChatEnabled);
         ui.Voice.EnabledChanged = KeepVoiceChatEnabled;
+        ui.Voice.RememberedVoiceMutes = remote => GetServerList(host.Config.Multiplayer?.VoiceMutes, remote);
+        ui.Voice.SetRememberedVoiceMute = (remote, name, muted) => SetServerList(host.Config.Multiplayer?.VoiceMutes, remote, name, muted);
     }
 
     /// <summary>
@@ -175,39 +177,49 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     void ConnectChatChannels(PlayerInterface ui)
     {
-        ui.Chat.RememberedOptOuts = remote =>
+        ui.Chat.RememberedOptOuts = remote => GetServerList(host.Config.Multiplayer?.ChannelOptOuts, remote);
+        ui.Chat.SetRememberedOptOut = (remote, channel, optedOut) => SetServerList(host.Config.Multiplayer?.ChannelOptOuts, remote, channel, optedOut);
+    }
+
+    /// <summary>
+    /// Reads a per-server string list from <paramref name="map"/> (case-insensitive server address key).
+    /// </summary>
+    static IReadOnlyList<string> GetServerList(Dictionary<string, List<string>>? map, string remote)
+    {
+        if (map is null) return [];
+
+        string key = remote.Trim().ToLowerInvariant();
+        foreach (var (k, list) in map)
         {
-            if (host.Config.Multiplayer is not { } mp) return [];
+            if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase) && list is not null) return list;
+        }
 
-            string key = remote.Trim().ToLowerInvariant();
-            foreach (var (k, list) in mp.ChannelOptOuts)
-            {
-                if (string.Equals(k, key, StringComparison.OrdinalIgnoreCase) && list is not null) return list;
-            }
+        return [];
+    }
 
-            return [];
-        };
-        ui.Chat.SetRememberedOptOut = (remote, channel, optedOut) =>
+    /// <summary>
+    /// Adds or removes <paramref name="value"/> (case-insensitive) in a per-server string list and persists <see cref="GameHost.Config"/>.
+    /// </summary>
+    void SetServerList(Dictionary<string, List<string>>? map, string remote, string value, bool include)
+    {
+        if (map is null) return;
+
+        string key = remote.Trim().ToLowerInvariant();
+        string? existingKey = map.Keys.FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+        List<string>? list = existingKey is not null ? map[existingKey] : null;
+        if (list is null)
         {
-            if (host.Config.Multiplayer is not { } mp) return;
+            if (!include) return;
 
-            string key = remote.Trim().ToLowerInvariant();
-            var map = mp.ChannelOptOuts;
-            string? existingKey = map.Keys.FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
-            List<string>? list = existingKey is not null ? map[existingKey] : null;
-            if (list is null)
-            {
-                if (!optedOut) return;
-                list = [];
-                map[existingKey ?? key] = list;
-            }
+            list = [];
+            map[existingKey ?? key] = list;
+        }
 
-            list.RemoveAll(n => n.Equals(channel, StringComparison.OrdinalIgnoreCase));
-            if (optedOut) list.Add(channel);
-            else if (list.Count == 0) map.Remove(existingKey ?? key);
+        list.RemoveAll(n => n.Equals(value, StringComparison.OrdinalIgnoreCase));
+        if (include) list.Add(value);
+        else if (list.Count == 0) map.Remove(existingKey ?? key);
 
-            host.Config.Save();
-        };
+        host.Config.Save();
     }
 
     /// <summary>

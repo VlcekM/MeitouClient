@@ -10476,6 +10476,12 @@ msgstr "{1} · 음성 음소거됨"
 msgid "voice muted"
 msgstr "음성 음소거됨"
 
+msgid "{1} · mic muted"
+msgstr "{1} · 마이크 음소거됨"
+
+msgid "mic muted"
+msgstr "마이크 음소거됨"
+
 msgid "Voice volume"
 msgstr "음성 볼륨"
 

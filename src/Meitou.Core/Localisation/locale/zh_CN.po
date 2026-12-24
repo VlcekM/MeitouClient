@@ -11286,6 +11286,12 @@ msgstr "{1} · 语音已静音"
 msgid "voice muted"
 msgstr "语音已静音"
 
+msgid "{1} · mic muted"
+msgstr "{1} · 麦克风已静音"
+
+msgid "mic muted"
+msgstr "麦克风已静音"
+
 msgid "Voice volume"
 msgstr "语音音量"
 

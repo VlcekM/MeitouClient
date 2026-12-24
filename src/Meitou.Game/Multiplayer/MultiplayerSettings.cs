@@ -192,6 +192,11 @@ public sealed class MultiplayerSettings
     public Dictionary<string, List<string>> ChannelOptOuts { get; set; } = [];
 
     /// <summary>
+    /// Per-server player names (keyed by lower-cased server address) locally muted in proximity voice chat.
+    /// </summary>
+    public Dictionary<string, List<string>> VoiceMutes { get; set; } = [];
+
+    /// <summary>
     /// Records a validated name from the prompt or the multiplayer window.
     /// </summary>
     internal void ChooseName(string name)

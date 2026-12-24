@@ -379,6 +379,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The seat's <see cref="PlayerSeat.VoiceMuted"/>.
+    /// </summary>
+    public bool VoiceMuted
+    {
+        get => Seat.VoiceMuted;
+        set => Seat.VoiceMuted = value;
+    }
+
+    /// <summary>
     /// The seat's <see cref="PlayerSeat.ShownMachines"/>.
     /// </summary>
     public IReadOnlyList<string> ShownMachines
