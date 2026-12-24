@@ -2127,11 +2127,33 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Thread-local staging list reused by <see cref="ItemsOf"/> so publishing avoids LINQ and resize allocations.
+    /// </summary>
+    [ThreadStatic]
+    static List<InventoryItemView>? s_itemViews;
+
+    /// <summary>
     /// The inventory panel's items shown in a grid, with <paramref name="steal"/>'s stealing chance of each (null: none).
     /// </summary>
     IReadOnlyList<InventoryItemView> ItemsOf(Items.Inventory grid, int faction, PopulationData? population,
-        Func<Items.ItemInstance, float?>? steal = null) =>
-        Array.AsReadOnly(grid.Shown().Select(shown => ItemViewOf(shown.Index, shown.Item, faction, population, steal)).ToArray());
+        Func<Items.ItemInstance, float?>? steal = null)
+    {
+        if (grid.Items.Count == 0) return Array.Empty<InventoryItemView>();
+
+        var views = s_itemViews ??= [];
+        views.Clear();
+        try
+        {
+            foreach (var shown in grid.Shown())
+                views.Add(ItemViewOf(shown.Index, shown.Item, faction, population, steal));
+
+            return views.Count == 0 ? Array.Empty<InventoryItemView>() : views.ToArray();
+        }
+        finally
+        {
+            views.Clear();
+        }
+    }
 
     /// <summary>
     /// One item of <see cref="ItemsOf"/>, with its stolen mark for its holder's <paramref name="faction"/> (<see cref="WithStolenMark"/>).

@@ -16,9 +16,14 @@ public static class BackgroundWork
     sealed class Scheduler : TaskScheduler
     {
         /// <summary>
+        /// Synchronizes access to the pending task queues.
+        /// </summary>
+        readonly object _gate = new();
+
+        /// <summary>
         /// The jobs waiting for a thread: the ordinary ones and the urgent ones (<see cref="RunUrgent"/>).
         /// </summary>
-        readonly BlockingCollection<Task> _queue = [], _urgent = [];
+        readonly Queue<Task> _queue = [], _urgent = [];
 
         /// <summary>
         /// The jobs running on a thread now.
@@ -28,26 +33,40 @@ public static class BackgroundWork
         /// <summary>
         /// Jobs waiting for a thread (urgent, other) and running on one now.
         /// </summary>
-        public (int Urgent, int Queued, int Running) Load => (_urgent.Count, _queue.Count, Volatile.Read(ref _running));
+        public (int Urgent, int Queued, int Running) Load
+        {
+            get
+            {
+                lock (_gate)
+                    return (_urgent.Count, _queue.Count, Volatile.Read(ref _running));
+            }
+        }
 
         /// <summary>
         /// Starts <paramref name="threads"/> background threads that run the queued jobs until the process ends.
         /// </summary>
         public Scheduler(int threads)
         {
-            // A free thread takes the oldest urgent job first (TakeFromAny tries the collections in order), then the oldest other one.
-            var both = new[] { _urgent, _queue };
+            // A free thread takes the oldest urgent job first, then the oldest ordinary one.
             for (int i = 0; i < threads; i++)
             {
                 new Thread(() =>
                 {
                     while (true)
                     {
-                        BlockingCollection<Task>.TakeFromAny(both, out var task);
+                        Task task;
+                        lock (_gate)
+                        {
+                            while (_urgent.Count == 0 && _queue.Count == 0)
+                                Monitor.Wait(_gate);
+
+                            task = _urgent.Count > 0 ? _urgent.Dequeue() : _queue.Dequeue();
+                        }
+
                         Interlocked.Increment(ref _running);
                         try
                         {
-                            TryExecuteTask(task!);
+                            TryExecuteTask(task);
                         }
                         finally
                         {
@@ -59,9 +78,22 @@ public static class BackgroundWork
             }
         }
 
-        protected override void QueueTask(Task task) => (task.AsyncState is UrgentMark ? _urgent : _queue).Add(task);
+        protected override void QueueTask(Task task)
+        {
+            lock (_gate)
+            {
+                (task.AsyncState is UrgentMark ? _urgent : _queue).Enqueue(task);
+                Monitor.Pulse(_gate);
+            }
+        }
+
         protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
-        protected override IEnumerable<Task> GetScheduledTasks() => [.. _urgent.ToArray(), .. _queue.ToArray()];
+
+        protected override IEnumerable<Task> GetScheduledTasks()
+        {
+            lock (_gate)
+                return [.. _urgent, .. _queue];
+        }
 
         /// <inheritdoc/>
         public override int MaximumConcurrencyLevel => Math.Max(2, Environment.ProcessorCount - 3);
