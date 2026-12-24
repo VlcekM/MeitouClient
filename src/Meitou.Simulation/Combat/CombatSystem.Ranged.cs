@@ -1122,12 +1122,13 @@ public sealed partial class CombatSystem : IProjectileSource
 
     /// <summary>
     /// What a character's crossbow is doing for its animation (the last finished tick): reloading (the progress of the reload), aiming (the steady
-    /// time held), or just shot (for <see cref="ShotSeconds"/> after a shot); null when it is not fighting with the crossbow.
+    /// time held), or just shot (for <see cref="ShotSeconds"/> after a shot); null when it is not fighting with the crossbow, is down, or is
+    /// stumbling (so a hit reaction is not cut short by the ranged pose).
     /// </summary>
     public (RangedPose Pose, float Progress)? RangedPoseOf(CharacterId id, long tick, float tickSeconds)
     {
         var s = StateOf(id);
-        if (!s.Ranged) return null;
+        if (!s.Ranged || s.Down || tick < s.StunUntil) return null;
 
         if (s.RangedState == (byte)RangedStates.Reloading && s.ReloadTime > 0)
             return (RangedPose.Reload, Math.Clamp(1 - s.ReloadLeft / s.ReloadTime, 0, 1));
