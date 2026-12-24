@@ -510,6 +510,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A layer of hidden body regions for this mod (docs/modding.md "Hidden body regions"): its systems hide regions of each character with
+    /// <see cref="Simulation.ModBodyHide.Set"/>, drawn from the next frame without rebuilding the look, together with every other mod's layer. A
+    /// mod may add several.
+    /// </summary>
+    public Simulation.ModBodyHide AddBodyHide()
+    {
+        CheckOpen();
+        var layer = new Simulation.ModBodyHide(Id);
+        Pending.BodyHides.Add(layer);
+        return layer;
+    }
+
+    /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
     /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and
     /// train each character's level through it, and saves keep the levels. An id another skill has refuses it; a column of more lines than it

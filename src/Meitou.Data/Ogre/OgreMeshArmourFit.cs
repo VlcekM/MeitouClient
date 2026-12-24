@@ -53,7 +53,15 @@ public static class OgreMeshArmourFit
     /// hidden (<paramref name="hiddenAt"/> of its texture coordinate) stays: skin a worn item hides is not drawn, so nothing need clear it.
     /// </summary>
     public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<Vector2, bool> hiddenAt) =>
-        PushOutFromSurface(mesh, ReadSurface(body, hiddenAt), 0.05f, 1.0f, 0.06f, 0.90f, 2, 3);
+        PushOutFromBody(mesh, body, (BodyVertex v) => v.Uv is { } uv && hiddenAt(uv));
+
+    /// <summary>
+    /// <see cref="PushOutFromBody(OgreMesh, OgreMesh, float, float, float, float, int, int)"/>, except that a vertex whose nearest body vertex is
+    /// hidden (<paramref name="hidden"/> of its texture coordinate, bind position and strongest bone) stays: skin a worn item hides is not drawn,
+    /// so nothing need clear it.
+    /// </summary>
+    public static int PushOutFromBody(OgreMesh mesh, OgreMesh body, Func<BodyVertex, bool> hidden) =>
+        PushOutFromSurface(mesh, ReadSurface(body, hidden), 0.05f, 1.0f, 0.06f, 0.90f, 2, 3);
 
     /// <summary>
     /// Adapts <paramref name="legs"/> to sit under <paramref name="coat"/> without poking through it or clipping into <paramref name="body"/>:
@@ -542,6 +550,12 @@ public static class OgreMeshArmourFit
     readonly record struct BodySurface(Vector3[] Positions, Vector3[] Normals, bool[]? Hidden = null);
 
     /// <summary>
+    /// A body vertex as <see cref="PushOutFromBody(OgreMesh, OgreMesh, Func{BodyVertex, bool})"/> asks whether it is hidden: its texture
+    /// coordinate (null without one), its bind position and the bone handle with its strongest weight (-1: none).
+    /// </summary>
+    public readonly record struct BodyVertex(Vector2? Uv, Vector3 Position, int Bone);
+
+    /// <summary>
     /// Welded unique positions, per-original-vertex weld index and welded triangle adjacency.
     /// </summary>
     internal readonly record struct WeldedMesh(Vector3[] Positions, int[] Inverse, int[][] Adjacency);
@@ -861,10 +875,19 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
-    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes, with the vertices for which
-    /// <paramref name="hiddenAt"/> (their texture coordinate) is true marked hidden.
+    /// The bone weights of <paramref name="data"/>, one of <paramref name="mesh"/>'s geometry blocks: the mesh's own for its shared vertices, else
+    /// the submesh's that owns it.
     /// </summary>
-    static BodySurface ReadSurface(OgreMesh mesh, Func<Vector2, bool>? hiddenAt = null)
+    static List<OgreBoneAssignment> WeightsOf(OgreMesh mesh, OgreVertexData data) =>
+        ReferenceEquals(data, mesh.SharedVertexData)
+            ? mesh.BoneAssignments
+            : mesh.SubMeshes.FirstOrDefault(s => ReferenceEquals(s.VertexData, data))?.BoneAssignments ?? [];
+
+    /// <summary>
+    /// Reads all vertex positions and unit normals across <paramref name="mesh"/>'s drawable submeshes, with the vertices for which
+    /// <paramref name="hiddenAt"/> (their texture coordinate, position and strongest bone) is true marked hidden.
+    /// </summary>
+    static BodySurface ReadSurface(OgreMesh mesh, Func<BodyVertex, bool>? hiddenAt = null)
     {
         var pts = new List<Vector3>();
         var nrms = new List<Vector3>();
@@ -879,11 +902,13 @@ public static class OgreMeshArmourFit
             var uvEl = hiddenAt is null ? null : data.Find(OgreVertexSemantic.TextureCoordinates);
             float[]? uv = uvEl is null ? null : data.ReadFloats(uvEl);
             int uc = uvEl?.Type.ComponentCount() ?? 0;
+            var bones = hiddenAt is null ? null : StrongestBones(p.Length, WeightsOf(mesh, data));
 
             for (int i = 0; i < p.Length; i++)
             {
                 pts.Add(p[i]);
-                hidden.Add(uv is not null && uc >= 2 && hiddenAt!(new Vector2(uv[i * uc], uv[i * uc + 1])));
+                Vector2? at = uv is not null && uc >= 2 ? new Vector2(uv[i * uc], uv[i * uc + 1]) : null;
+                hidden.Add(hiddenAt is not null && hiddenAt(new BodyVertex(at, p[i], bones![i].Weight < 0 ? -1 : bones[i].Bone)));
                 if (nf is not null && nc >= 3)
                 {
                     var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);

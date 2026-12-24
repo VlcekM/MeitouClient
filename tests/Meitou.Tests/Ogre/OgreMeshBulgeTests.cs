@@ -6,6 +6,7 @@ using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
+using Meitou.Tests.Modding;
 
 namespace Meitou.Tests.Ogre;
 
@@ -13,6 +14,7 @@ namespace Meitou.Tests.Ogre;
 /// Look bulges: the push keeps worn layers outside the body, moves only the front within reach, turns normals with the surface, and the drawn look
 /// carries the bulges.
 /// </summary>
+[Collection(ModLooksRegistryCollection.Name)]
 public sealed class OgreMeshBulgeTests
 {
     /// <summary>

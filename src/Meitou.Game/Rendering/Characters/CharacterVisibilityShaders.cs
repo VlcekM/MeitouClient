@@ -124,8 +124,9 @@ static partial class CharacterVisibilityShaders
         + "#extension GL_EXT_scalar_block_layout : require\n";
 
     /// <summary>
-    /// <see cref="FetchCorner"/>, with <paramref name="previous"/> also last frame's matrix rows (the row's words 5 to 8): the motion's, and the
-    /// resolve's with a code mod's surface hook installed, whose value their w carry.
+    /// <see cref="FetchCorner"/>, with <paramref name="previous"/> also last frame's matrix's first three rows (the row's words 5 to 7; the fourth,
+    /// word 8, whose w carries the body's hidden regions, is always fetched): the motion's, and the resolve's with a code mod's surface hook
+    /// installed, whose value their w carry.
     /// </summary>
     static string Fetch(bool previous) => FetchCorner.Replace("//PREVIOUS_FETCH", previous ? PreviousFetch : "", StringComparison.Ordinal);
 
@@ -136,7 +137,6 @@ static partial class CharacterVisibilityShaders
         aPrev0 = uintBitsToFloat(visibleRows.words[base + 5u]);
             aPrev1 = uintBitsToFloat(visibleRows.words[base + 6u]);
             aPrev2 = uintBitsToFloat(visibleRows.words[base + 7u]);
-            aPrev3 = uintBitsToFloat(visibleRows.words[base + 8u]);
         """;
 
     /// <summary>
@@ -379,6 +379,7 @@ static partial class CharacterVisibilityShaders
             aInstance2 = uintBitsToFloat(visibleRows.words[base + 2u]);
             aInstance3 = uintBitsToFloat(visibleRows.words[base + 3u]);
             aInstanceData = visibleRows.words[base + 4u];
+            aPrev3 = uintBitsToFloat(visibleRows.words[base + 8u]);
             //PREVIOUS_FETCH
         }
 

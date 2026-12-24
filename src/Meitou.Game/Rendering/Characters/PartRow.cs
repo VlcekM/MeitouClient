@@ -73,6 +73,15 @@ enum PartTraits : uint
     /// vertices, by the shader).
     /// </summary>
     Severed = 128,
+    /// <summary>
+    /// The body mesh (<see cref="AssetPart.IsBody"/>): its draw row carries the hidden body regions (<see cref="PartRow.HiddenRegions"/>).
+    /// </summary>
+    Body = 256,
+    /// <summary>
+    /// The character's own hair or beard (a part in the hair or beard slot; other attachments share their shading), which a hidden head hides too
+    /// (docs/characters.md "Hidden body regions").
+    /// </summary>
+    HeadHair = 512,
 }
 
 /// <summary>
@@ -120,6 +129,10 @@ struct PartRow
     /// </summary>
     public uint Hidden;
     /// <summary>
+    /// The body regions the look hides (<see cref="CharacterAppearance.HiddenRegions"/>), on the body's row only; 0 elsewhere.
+    /// </summary>
+    public uint HiddenRegions;
+    /// <summary>
     /// What the part is.
     /// </summary>
     public PartTraits Traits;
@@ -139,6 +152,7 @@ struct PartRow
         (Centre, Radius) = (part.BoundsCentre, part.BoundsRadius);
         Attach = part.Shared ? -1 : part.AttachIndex;
         Hidden = HiddenFlags(part, asset.Appearance);
+        HiddenRegions = part.IsBody && asset.Appearance is { } look ? (uint)look.HiddenRegions : 0;
         Traits = TraitsOf(part, asset);
         Showing = part.Showing;
     }
@@ -167,6 +181,8 @@ struct PartRow
         if (part.IsBody || material.Bloody) traits |= PartTraits.BodyBlood;
         if (material.GearBlood) traits |= PartTraits.GearBlood;
         if (material.SurfaceHook != 0) traits |= PartTraits.Hooked;
+        if (part.IsBody) traits |= PartTraits.Body;
+        if (part.Slot is AttachSlot.Hair or AttachSlot.Beard && !part.IsBody) traits |= PartTraits.HeadHair;
         if (IsSevered(part, asset.Appearance)) traits |= PartTraits.Severed;
         return traits;
     }
@@ -178,7 +194,8 @@ struct PartRow
         && (look.Headless && part.OnHead || look.HeadOnly && !part.OnHead);
 
     /// <summary>
-    /// The instance flags of what the look hides on a part: the body's hidden limbs and parts, the part's hidden side, headless or head only.
+    /// The instance flags of what the look hides on a part: the body's hidden limbs and parts, the part's hidden side, headless or head only. The
+    /// body's hidden regions travel apart (<see cref="HiddenRegions"/>).
     /// </summary>
     static uint HiddenFlags(AssetPart part, CharacterAppearance? look)
     {
@@ -194,10 +211,6 @@ struct PartRow
 
         if (!part.IsBody) return flags;
 
-        flags |= (uint)look.HiddenLimbs << 12 | (uint)(look.HiddenParts & 0x3FF) << 18;
-
-        // The body has no collapsed side: bits 16-17 are its hidden hands (CharacterContent.BodyMark).
-        flags |= (uint)(look.HiddenHands & 3) << 16;
-        return flags;
+        return flags | (uint)look.HiddenLimbs << 12 | (uint)(look.HiddenParts & 0x3FF) << 18;
     }
 }

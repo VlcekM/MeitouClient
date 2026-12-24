@@ -205,7 +205,8 @@ static class CharacterSurfaceHooks
 
     /// <summary>
     /// The vertex program's output of the value, the colour program's input of it and the vertex step (the instance's last-frame matrix rows
-    /// carry it in their w, which the motion vectors do not read); all empty without a hook.
+    /// carry it in their w, which the motion vectors do not read; the body's fourth carries its hidden regions, so its vertices read 0 there); all empty
+    /// without a hook.
     /// </summary>
     internal static string VertexOut() => s_hooks.Length == 0 ? "" : "flat out vec4 vSurfaceValue;";
 
@@ -213,7 +214,7 @@ static class CharacterSurfaceHooks
     internal static string FragmentIn() => s_hooks.Length == 0 ? "" : "flat in vec4 vSurfaceValue;";
 
     /// <inheritdoc cref="VertexOut"/>
-    internal static string VertexStep() => s_hooks.Length == 0 ? "" : "vSurfaceValue = vec4(aPrev0.w, aPrev1.w, aPrev2.w, aPrev3.w);";
+    internal static string VertexStep() => s_hooks.Length == 0 ? "" : "vSurfaceValue = vec4(aPrev0.w, aPrev1.w, aPrev2.w, bodyVertex ? 0.0 : aPrev3.w);";
 
     /// <summary>
     /// The colour program's call of the hooks: the part's hook by its material's number; empty without a hook.

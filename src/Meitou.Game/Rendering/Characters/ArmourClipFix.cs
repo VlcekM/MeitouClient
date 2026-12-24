@@ -36,13 +36,14 @@ public static class ArmourClipFix
 
     /// <summary>
     /// One procedural fit to run on an armour mesh: <see cref="PushOut"/> pushes a female-worn male mesh clear of <see cref="BodyPath"/>, but
-    /// not of its skin in the <see cref="HiddenParts"/> of the race's <see cref="PartMap"/>; <see cref="CoatPath"/> tucks leg armour under the outer
+    /// not of its skin in the <see cref="HiddenParts"/> of the race's <see cref="PartMap"/> or in the look's <see cref="HiddenRegions"/>
+    /// (the worn items' and the look extras'; a code mod's live layer moves no mesh); <see cref="CoatPath"/> tucks leg armour under the outer
     /// coat while keeping clearance from <see cref="BodyPath"/>, reading the coat without its vertices on the <see cref="ArmBones"/> (bit n:
     /// handle n of the body's skeleton); <see cref="TrousersPath"/> moves a leg prosthetic's parts the worn trousers cover inside the flesh leg it
     /// replaces.
     /// </summary>
     internal sealed record Spec(string BodyPath, bool PushOut, string? CoatPath, string? PartMap = null, int HiddenParts = 0, ulong ArmBones = 0,
-        string? TrousersPath = null);
+        string? TrousersPath = null, BodyRegions HiddenRegions = BodyRegions.None);
 
     /// <summary>
     /// Returns the procedural fit to apply to <paramref name="part"/> on <paramref name="c"/>, or null when <see cref="Enabled"/> is off, the
@@ -91,11 +92,13 @@ public static class ArmourClipFix
 
         // The skin the worn items hide is not drawn: nothing need clear it (a heel's tiptoe foot sat inside the hidden flat foot, #1777).
         bool hides = pushOut && c.HiddenParts != 0 && partMap is not null;
+        var regions = pushOut ? c.HiddenRegions : BodyRegions.None;
 
         // A body-slot item counts as a coat by its torso alone: Assassin's Rags reaches the hips only with the arm guards hanging at the hands
         // (lowest vertex y 8.3, 10.0 without them), and tucking trousers under that profile collapsed their belts.
         ulong arms = coatPath is null ? 0 : armBonesOf(bodyPath);
-        return new Spec(bodyPath.ToLowerInvariant(), pushOut, coatPath, hides ? partMap!.ToLowerInvariant() : null, hides ? c.HiddenParts : 0, arms);
+        return new Spec(bodyPath.ToLowerInvariant(), pushOut, coatPath, hides ? partMap!.ToLowerInvariant() : null, hides ? c.HiddenParts : 0, arms,
+            HiddenRegions: regions);
     }
 
     /// <summary>
@@ -117,14 +120,15 @@ public static class ArmourClipFix
     }
 
     /// <summary>
-    /// Applies <paramref name="spec"/> to <paramref name="mesh"/> in place before welding and GPU upload.
+    /// Applies <paramref name="spec"/> to <paramref name="mesh"/> in place before welding and GPU upload; <paramref name="regions"/> tells the
+    /// body's vertices' regions (the wearer's, <see cref="CharacterContent.LimbHide.Regions"/>; null: none is hidden by region).
     /// </summary>
-    internal static void Apply(OgreMesh mesh, Spec spec)
+    internal static void Apply(OgreMesh mesh, Spec spec, BodyRegionMap? regions = null)
     {
         var body = ReferenceMesh(spec.BodyPath);
         if (body is null) return;
 
-        if (spec.PushOut) PushOut(mesh, body, spec);
+        if (spec.PushOut) PushOut(mesh, body, spec, regions);
 
         if (spec.CoatPath is not null && ReferenceMesh(spec.CoatPath) is { } coat)
             OgreMeshArmourFit.TuckUnderCoat(mesh, coat, body, bone => bone < 64 && (spec.ArmBones & (1UL << bone)) != 0);
@@ -139,18 +143,33 @@ public static class ArmourClipFix
 
     /// <summary>
     /// Pushes <paramref name="mesh"/> clear of <paramref name="body"/>, but not where the nearest body vertex's part-map bit
-    /// (<see cref="CharacterContent.PartBitAt"/>) is among <paramref name="spec"/>'s hidden parts.
+    /// (<see cref="CharacterContent.PartBitAt"/>) is among <paramref name="spec"/>'s hidden parts or its region (<paramref name="regions"/>) among
+    /// its hidden regions.
     /// </summary>
-    static void PushOut(OgreMesh mesh, OgreMesh body, Spec spec)
+    static void PushOut(OgreMesh mesh, OgreMesh body, Spec spec, BodyRegionMap? regions)
     {
-        if (spec.PartMap is null || PartMapOf(spec.PartMap) is not { } map)
+        var map = spec.PartMap is null ? null : PartMapOf(spec.PartMap);
+        if (regions is null || spec.HiddenRegions == BodyRegions.None) regions = null;
+        if (map is null && regions is null)
         {
             OgreMeshArmourFit.PushOutFromBody(mesh, body);
             return;
         }
 
-        OgreMeshArmourFit.PushOutFromBody(mesh, body, uv => (CharacterContent.PartBitAt(map, uv) & spec.HiddenParts) != 0);
+        OgreMeshArmourFit.PushOutFromBody(mesh, body, v => HiddenPart(map, v, spec) || HiddenRegion(regions, v, spec));
     }
+
+    /// <summary>
+    /// Whether body vertex <paramref name="v"/>'s part-map part (<paramref name="map"/>'s bit under its texture coordinate) is hidden.
+    /// </summary>
+    static bool HiddenPart(RgbaImage? map, OgreMeshArmourFit.BodyVertex v, Spec spec) =>
+        map is not null && v.Uv is { } uv && (CharacterContent.PartBitAt(map, uv) & spec.HiddenParts) != 0;
+
+    /// <summary>
+    /// Whether body vertex <paramref name="v"/>'s region (<see cref="BodyRegionMap.At"/>, as the body's vertices are marked) is hidden.
+    /// </summary>
+    static bool HiddenRegion(BodyRegionMap? regions, OgreMeshArmourFit.BodyVertex v, Spec spec) =>
+        regions?.At(v.Bone, v.Position) is { } region && (spec.HiddenRegions & (BodyRegions)(1u << (int)region)) != 0;
 
     /// <summary>
     /// Reads and caches a race part map; null if unreadable or refused (a DXT file, as the original refuses it).

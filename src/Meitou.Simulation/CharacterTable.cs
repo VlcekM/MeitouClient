@@ -1429,6 +1429,98 @@ public sealed class CharacterCold
     CharacterBulges? _bulges;
 
     /// <summary>
+    /// What each mod's layer of hidden body regions hides on this character, by layer (<see cref="ModBodyHide"/>); null while none does.
+    /// </summary>
+    BodyRegions[]? _hiddenRegions;
+
+    /// <summary>
+    /// What each mod's layer of hidden body regions shows on this character whatever hides it, by layer (<see cref="ModBodyHide.Show"/>); null
+    /// while none does.
+    /// </summary>
+    BodyRegions[]? _shownRegions;
+
+    /// <summary>
+    /// What layer <paramref name="layer"/> hides; none when unset.
+    /// </summary>
+    internal BodyRegions HiddenRegionsOf(int layer) => RegionsOf(_hiddenRegions, layer);
+
+    /// <summary>
+    /// What layer <paramref name="layer"/> shows; none when unset.
+    /// </summary>
+    internal BodyRegions ShownRegionsOf(int layer) => RegionsOf(_shownRegions, layer);
+
+    /// <summary>
+    /// Sets what layer <paramref name="layer"/> hides (<see cref="ModBodyHide.Set"/>), keeping the array only while some layer hides something.
+    /// </summary>
+    internal void SetHiddenRegions(int layer, BodyRegions regions) => SetRegions(ref _hiddenRegions, layer, regions);
+
+    /// <summary>
+    /// Sets what layer <paramref name="layer"/> shows (<see cref="ModBodyHide.Show"/>), keeping the array only while some layer shows something.
+    /// </summary>
+    internal void SetShownRegions(int layer, BodyRegions regions) => SetRegions(ref _shownRegions, layer, regions);
+
+    /// <summary>
+    /// What every mod's layer hides on this character together (docs/modding.md "Hidden body regions"), leaving out the layers of mods that have
+    /// faulted. None without a layer.
+    /// </summary>
+    public BodyRegions DrawnHiddenRegions() => DrawnHiddenRegions(null);
+
+    /// <summary>
+    /// <see cref="DrawnHiddenRegions()"/> leaving out the layers of mods that have faulted in <paramref name="faults"/> (the world's).
+    /// </summary>
+    internal BodyRegions DrawnHiddenRegions(ModSystemFaults? faults) => Together(_hiddenRegions, faults);
+
+    /// <summary>
+    /// What every mod's layer shows on this character together, whatever the look, the worn items or another layer hide (docs/modding.md "Hidden
+    /// body regions"), leaving out the layers of mods that have faulted. None without a layer.
+    /// </summary>
+    public BodyRegions DrawnShownRegions() => DrawnShownRegions(null);
+
+    /// <summary>
+    /// <see cref="DrawnShownRegions()"/> leaving out the layers of mods that have faulted in <paramref name="faults"/> (the world's).
+    /// </summary>
+    internal BodyRegions DrawnShownRegions(ModSystemFaults? faults) => Together(_shownRegions, faults);
+
+    /// <summary>
+    /// Layer <paramref name="layer"/> of <paramref name="layers"/>; none when unset.
+    /// </summary>
+    static BodyRegions RegionsOf(BodyRegions[]? layers, int layer) =>
+        layers is not null && (uint)layer < (uint)layers.Length ? layers[layer] : BodyRegions.None;
+
+    /// <summary>
+    /// Sets layer <paramref name="layer"/> of <paramref name="layers"/>, keeping the array only while some layer has a region.
+    /// </summary>
+    static void SetRegions(ref BodyRegions[]? layers, int layer, BodyRegions regions)
+    {
+        if (regions == BodyRegions.None && layers is null) return;
+        if (layers is null || layers.Length <= layer) Array.Resize(ref layers, layer + 1);
+
+        layers[layer] = regions;
+        if (Array.TrueForAll(layers, r => r == BodyRegions.None)) layers = null;
+    }
+
+    /// <summary>
+    /// The OR of <paramref name="layers"/>, leaving out the layers of mods that have faulted in <paramref name="faults"/> (no owner is looked up
+    /// while none has).
+    /// </summary>
+    static BodyRegions Together(BodyRegions[]? layers, ModSystemFaults? faults)
+    {
+        if (layers is null) return BodyRegions.None;
+        if (faults is { Count: 0 }) faults = null;
+
+        var regions = BodyRegions.None;
+        for (int layer = 0; layer < layers.Length; layer++)
+        {
+            if (layers[layer] == BodyRegions.None) continue;
+            if (faults is not null && faults.HasFaulted(ModBodyHide.ModAt(layer))) continue;
+
+            regions |= layers[layer];
+        }
+
+        return regions;
+    }
+
+    /// <summary>
     /// The bulges of layer <paramref name="layer"/>; empty for none.
     /// </summary>
     internal IReadOnlyList<LookBulge> BulgesOf(int layer) => _bulges?.Get(layer) ?? [];

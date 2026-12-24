@@ -181,10 +181,10 @@ public static class HairFit
 
     /// <summary>
     /// Whether <paramref name="c"/> is a non-animal, headed character wearing a hat with hair (visible or hat-hidden), regardless of
-    /// <see cref="Enabled"/>.
+    /// <see cref="Enabled"/>; a head the look hides (<see cref="CharacterAppearance.HidesHead"/>) has no hair to fit.
     /// </summary>
     internal static bool IsCandidate(CharacterAppearance c) =>
-        c.Animal is null && !c.Headless && (c.Hair is not null || c.HiddenHair is not null) && FindHatPart(c) is not null;
+        c.Animal is null && !c.Headless && !c.HidesHead && (c.Hair is not null || c.HiddenHair is not null) && FindHatPart(c) is not null;
 
     /// <summary>
     /// Whether dynamic hair fitting applies to <paramref name="c"/> right now.

@@ -595,6 +595,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public ulong Blood;
         /// <summary>
+        /// The body regions the code mods' live layers hide (<see cref="CharacterInstance.HiddenRegions"/>).
+        /// </summary>
+        public BodyRegions HiddenRegions;
+        /// <summary>
+        /// The body regions the code mods' live layers show whatever hides them (<see cref="CharacterInstance.ShownRegions"/>).
+        /// </summary>
+        public BodyRegions ShownRegions;
+        /// <summary>
         /// The blood its worn items show, a byte per part as <see cref="Blood"/>: the wound's, or the stain the items kept if more (<see cref="GearBlood"/>).
         /// </summary>
         public ulong WornBlood;
@@ -1863,6 +1871,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         (l.BoneBase, l.PartBase, l.AttachBase) = (entry.BoneBase, entry.PartBase, entry.AttachBase);
         l.Bones = inst.Bones;
         l.Blood = l.WornBlood = inst.Blood;
+        (l.HiddenRegions, l.ShownRegions) = (inst.HiddenRegions, inst.ShownRegions);
         (l.GearColour, l.GearAmounts) = (0, 0);
         (l.Poses, l.Placed, l.Dressed) = (inst.Poses, false, false);
 

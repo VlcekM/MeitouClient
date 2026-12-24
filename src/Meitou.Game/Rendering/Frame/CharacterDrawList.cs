@@ -155,6 +155,18 @@ public readonly record struct CharacterInstance(long Key, CharacterAppearance Ap
     public ulong Blood { get; init; }
 
     /// <summary>
+    /// The body regions the code mods' live layers hide (<c>CharacterSnapshot.HiddenRegions</c>), on top of the look's own; read each frame, so a
+    /// change rebuilds nothing.
+    /// </summary>
+    public BodyRegions HiddenRegions { get; init; }
+
+    /// <summary>
+    /// The body regions the code mods' live layers show whatever hides them (<c>CharacterSnapshot.ShownRegions</c>), taken off the look's and
+    /// <see cref="HiddenRegions"/>; read each frame.
+    /// </summary>
+    public BodyRegions ShownRegions { get; init; }
+
+    /// <summary>
     /// The whole placement, in place of <see cref="Position"/>, <see cref="Yaw"/> and <see cref="Rotation"/> (a falling head's); <see
     /// cref="Position"/> still places it for culling.
     /// </summary>
