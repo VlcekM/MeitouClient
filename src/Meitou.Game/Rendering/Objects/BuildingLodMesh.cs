@@ -744,13 +744,14 @@ sealed unsafe class ObjectMeshCache(IGpuContext gpuContext, AssetLocator assets,
         OgreMesh mesh;
         try
         {
-            mesh = OgreMeshReader.ReadFile(path);
+            mesh = OgreMeshReader.ReadFile(path, pool: true);
         }
         catch (Exception e) when (e is OgreFormatException or EndOfStreamException or IOException or InvalidDataException)
         {
             lock (Messages) Messages.Add($"mesh {name}: {e.Message}");
             return null;
         }
+        using var ownedMesh = mesh;
         bool weld = MeshWeld.Enabled;
         if (weld) OgreMeshWeld.Apply(mesh);
         var model = Model.Build(mesh, null);

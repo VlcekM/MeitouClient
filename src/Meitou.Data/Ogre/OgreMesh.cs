@@ -5,8 +5,46 @@ namespace Meitou.Data.Ogre;
 /// <summary>
 /// An Ogre <c>.mesh</c> file (Ogre's "v1" mesh format, as used by Ogre 2.0). Layout: docs/formats/ogre-mesh.md.
 /// </summary>
-public sealed class OgreMesh
+public sealed class OgreMesh : IDisposable
 {
+    /// <summary>
+    /// Pooled vertex byte buffers rented from <see cref="BoundedBytePool.Streaming"/> while reading with <c>pool: true</c>; null when unpooled.
+    /// </summary>
+    List<byte[]>? _pooledBuffers;
+
+    /// <summary>
+    /// Enables vertex-buffer pooling via <see cref="BoundedBytePool.Streaming"/> for transient mesh loads.
+    /// </summary>
+    internal void EnablePooling() => _pooledBuffers ??= [];
+
+    /// <summary>
+    /// Allocates a vertex buffer of at least <paramref name="byteCount"/> bytes, renting from <see cref="BoundedBytePool.Streaming"/> when pooled.
+    /// </summary>
+    internal byte[] RentVertexBuffer(int byteCount)
+    {
+        if (_pooledBuffers is null) return new byte[byteCount];
+        var buf = BoundedBytePool.Streaming.Rent(byteCount);
+        _pooledBuffers.Add(buf);
+        return buf;
+    }
+
+    /// <summary>
+    /// Returns a replaced vertex buffer <paramref name="buf"/> back to <see cref="BoundedBytePool.Streaming"/> immediately when pooled.
+    /// </summary>
+    internal void ReturnVertexBuffer(byte[] buf)
+    {
+        if (_pooledBuffers is not null && _pooledBuffers.Remove(buf)) BoundedBytePool.Streaming.Return(buf);
+    }
+
+    /// <summary>
+    /// Returns any pooled vertex buffers rented for this mesh back to <see cref="BoundedBytePool.Streaming"/>.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_pooledBuffers is null) return;
+        for (int i = 0; i < _pooledBuffers.Count; i++) BoundedBytePool.Streaming.Return(_pooledBuffers[i]);
+        _pooledBuffers.Clear();
+    }
     /// <summary>
     /// Serializer version from the file header, e.g. <c>[MeshSerializer_v1.100]</c>.
     /// </summary>

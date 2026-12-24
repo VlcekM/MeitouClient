@@ -30,7 +30,13 @@ public static class OgreMeshReader
     /// <summary>
     /// <see cref="Read"/> of the file at <paramref name="path"/>, its case resolved as on disk.
     /// </summary>
-    public static OgreMesh ReadFile(string path)
+    public static OgreMesh ReadFile(string path) => ReadFile(path, pool: false);
+
+    /// <summary>
+    /// <see cref="Read"/> of the file at <paramref name="path"/>, its case resolved as on disk. When <paramref name="pool"/> is true, vertex
+    /// buffers are rented from <see cref="BoundedBytePool.Streaming"/> and returned when the caller disposes the mesh.
+    /// </summary>
+    public static OgreMesh ReadFile(string path, bool pool)
     {
         using var file = File.OpenHandle(Content.GameFiles.Resolve(path), FileMode.Open, FileAccess.Read, FileShare.Read,
             FileOptions.SequentialScan);
@@ -45,7 +51,7 @@ public static class OgreMeshReader
                 if (n == 0) break;
                 read += n;
             }
-            return Read(new OgreStream(buffer, read));
+            return Read(new OgreStream(buffer, read), pool);
         }
         finally
         {
@@ -110,16 +116,23 @@ public static class OgreMeshReader
     /// <summary>
     /// Reads a whole mesh file; <see cref="OgreFormatException"/> for an unsupported version, an unexpected chunk or a file cut short.
     /// </summary>
-    public static OgreMesh Read(byte[] data) => Read(new OgreStream(data, data.Length));
+    public static OgreMesh Read(byte[] data) => Read(new OgreStream(data, data.Length), pool: false);
+
+    /// <summary>
+    /// Reads a whole mesh file, optionally renting vertex buffers from <see cref="BoundedBytePool.Streaming"/> until disposed.
+    /// </summary>
+    public static OgreMesh Read(byte[] data, bool pool) => Read(new OgreStream(data, data.Length), pool);
 
     /// <summary>
     /// Reads a whole mesh from <paramref name="s"/>.
     /// </summary>
-    static OgreMesh Read(OgreStream s)
+    static OgreMesh Read(OgreStream s, bool pool = false)
     {
+        var mesh = new OgreMesh();
+        if (pool) mesh.EnablePooling();
         try
         {
-            var mesh = new OgreMesh { Version = s.ReadHeader() };
+            mesh.Version = s.ReadHeader();
             if (mesh.Version is not (Version1100 or Version18 or Version141 or Version140))
                 throw new OgreFormatException($"Unsupported mesh version {mesh.Version}.", 0);
 
@@ -134,11 +147,18 @@ public static class OgreMeshReader
         }
         catch (IndexOutOfRangeException e)
         {
+            mesh.Dispose();
             throw new OgreFormatException("Unexpected end of file.", s.Position, e);
         }
         catch (ArgumentException e)
         {
+            mesh.Dispose();
             throw new OgreFormatException("Unexpected end of file.", s.Position, e);
+        }
+        catch
+        {
+            mesh.Dispose();
+            throw;
         }
     }
 
@@ -155,10 +175,10 @@ public static class OgreMeshReader
             switch (chunk)
             {
                 case Geometry:
-                    mesh.SharedVertexData = ReadGeometry(s);
+                    mesh.SharedVertexData = ReadGeometry(s, mesh);
                     break;
                 case SubMesh:
-                    mesh.SubMeshes.Add(ReadSubMesh(s));
+                    mesh.SubMeshes.Add(ReadSubMesh(s, mesh));
                     break;
                 case MeshSkeletonLink:
                     mesh.SkeletonName = s.ReadString();
@@ -228,7 +248,7 @@ public static class OgreMeshReader
     /// Reads a submesh: material, shared-vertices flag, indices, its own geometry when it has some, then its operation, bone weights and
     /// texture aliases.
     /// </summary>
-    static OgreSubMesh ReadSubMesh(OgreStream s)
+    static OgreSubMesh ReadSubMesh(OgreStream s, OgreMesh mesh)
     {
         var sub = new OgreSubMesh
         {
@@ -244,7 +264,7 @@ public static class OgreMeshReader
             var (id, _) = s.ReadChunk();
             if (id != (ushort)Geometry)
                 throw new OgreFormatException("Submesh without its own geometry.", s.Position - 6);
-            sub.VertexData = ReadGeometry(s);
+            sub.VertexData = ReadGeometry(s, mesh);
         }
 
         while (s.TryReadChunk([SubMeshBoneAssignment, SubMeshOperation, SubMeshTextureAlias], out var chunk, out _))
@@ -271,7 +291,7 @@ public static class OgreMeshReader
     /// <summary>
     /// Reads a vertex set: the vertex count, the declaration and each buffer, whose vertex size must match its declared elements.
     /// </summary>
-    static OgreVertexData ReadGeometry(OgreStream s)
+    static OgreVertexData ReadGeometry(OgreStream s, OgreMesh mesh)
     {
         var data = new OgreVertexData { VertexCount = s.ReadUInt32() };
         while (s.TryReadChunk([GeometryVertexDeclaration, GeometryVertexBuffer], out var chunk, out _))
@@ -295,7 +315,10 @@ public static class OgreMeshReader
             int declared = data.Elements.Where(e => e.Source == bindIndex).Sum(e => e.Type.Size());
             if (declared != vertexSize)
                 throw new OgreFormatException($"Vertex buffer {bindIndex} is {vertexSize} bytes per vertex, its declaration {declared}.", s.Position);
-            data.Buffers[bindIndex] = new OgreVertexBuffer(vertexSize, s.ReadBytes(checked((int)(data.VertexCount * vertexSize))));
+            int byteCount = checked((int)(data.VertexCount * vertexSize));
+            var buf = mesh.RentVertexBuffer(byteCount);
+            s.ReadBytes(buf.AsSpan(0, byteCount));
+            data.Buffers[bindIndex] = new OgreVertexBuffer(vertexSize, buf);
         }
         return data;
     }
@@ -559,6 +582,16 @@ sealed class OgreStream(byte[] data, int length)
         var result = data.AsSpan(Position, count).ToArray();
         Position += count;
         return result;
+    }
+
+    /// <summary>
+    /// Copies <paramref name="destination"/>'s length in bytes from the stream; <see cref="IndexOutOfRangeException"/> past the end.
+    /// </summary>
+    public void ReadBytes(Span<byte> destination)
+    {
+        if (destination.Length > length - Position) throw new IndexOutOfRangeException();
+        data.AsSpan(Position, destination.Length).CopyTo(destination);
+        Position += destination.Length;
     }
 
     /// <summary>

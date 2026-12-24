@@ -579,6 +579,28 @@ internal sealed class CharacterContent : IDisposable
     #region Content and lifetime
 
     /// <summary>
+    /// Cached body part labels keyed by mesh path so <see cref="AddBody"/> avoids per-character filename concatenation.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, string> BodyLabelCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Cached race body descriptions keyed by race string id so <see cref="BodyMaterial"/> avoids per-character formatting.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, string> BodyDescCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Orders morph weight entries ordinally by pose name without allocating closures.
+    /// </summary>
+    static readonly Comparer<KeyValuePair<string, float>> MorphWeightComparer = Comparer<KeyValuePair<string, float>>.Create(
+        static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+
+    /// <summary>
+    /// Thread-local sorting list and key builder reused by <see cref="AddMorph"/>.
+    /// </summary>
+    [ThreadStatic]
+    static (List<KeyValuePair<string, float>> Weights, StringBuilder Key)? s_morphScratch;
+
+    /// <summary>
     /// The device the meshes are uploaded to.
     /// </summary>
     readonly IGpuContext _gpu;
@@ -1022,7 +1044,7 @@ internal sealed class CharacterContent : IDisposable
         var messages = new List<string>();
         try
         {
-            var mesh = OgreMeshReader.ReadFile(path);
+            using var mesh = OgreMeshReader.ReadFile(path, pool: true);
             if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             HairDeformResult? hairResult = hairFit is not null ? HairFit.Apply(mesh, hairFit) : null;
@@ -2428,12 +2450,31 @@ internal sealed class CharacterContent : IDisposable
         asset.Morph = new MorphSource(bodyMorphs, c.PoseWeights, c.Shaved && bodyMorphs.HasCuttableHorns);
         if (bodyMorphs.Deltas(c.PoseWeights, asset.Morph.CutHorns) is not { } deltas) return;
 
-        var weights = c.PoseWeights
-            .OrderBy(p => p.Key, StringComparer.Ordinal)
-            .Select(p => FormattableString.Invariant($"{p.Key}={p.Value}"));
-        var key = string.Join(';', weights) + "@" + bodyPath + c.Shaved;
-        asset.MorphBase = Morphs.Add(key, deltas);
-        asset.MorphMaxDelta = MaxDeltaLength(deltas);
+        var scratch = s_morphScratch ??= ([], new StringBuilder(256));
+        var weights = scratch.Weights;
+        var sb = scratch.Key;
+        weights.Clear();
+        sb.Clear();
+        try
+        {
+            foreach (var entry in c.PoseWeights) weights.Add(entry);
+            if (weights.Count > 1) weights.Sort(MorphWeightComparer);
+
+            for (int i = 0; i < weights.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append(weights[i].Key).Append('=').Append(weights[i].Value.ToString(CultureInfo.InvariantCulture));
+            }
+            sb.Append('@').Append(bodyPath).Append(c.Shaved ? "True" : "False");
+            string key = sb.ToString();
+            asset.MorphBase = Morphs.Add(key, deltas);
+            asset.MorphMaxDelta = MaxDeltaLength(deltas);
+        }
+        finally
+        {
+            weights.Clear();
+            sb.Clear();
+        }
     }
 
     /// <summary>
@@ -2457,9 +2498,12 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     void AddBody(CharacterAsset asset, CharacterAppearance c, LoadedMesh body, string bodyPath, GameRecord? effectiveHair)
     {
+        string label = BodyLabelCache.TryGetValue(bodyPath, out var cachedLabel)
+            ? cachedLabel
+            : BodyLabelCache.GetOrAdd(bodyPath, static p => "body " + Path.GetFileName(p));
         asset.Parts.Add(new AssetPart
         {
-            Label = $"body {Path.GetFileName(bodyPath)}",
+            Label = label,
             Mesh = body.Gpu,
             Shared = true,
             Material = BodyMaterial(c, effectiveHair),
@@ -2902,24 +2946,35 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     PartMaterial BodyMaterial(CharacterAppearance c, GameRecord? effectiveHair)
     {
-        string f = c.Female ? " female" : "";
-
         // Shirt colour for vest colour masks: the first dyed vest's colour, as its meshes would be (the shader has one; the original's vest
         // colour source is Unknown).
-        var colour = c.BodyLayers.Take(3)
-            .Where(l => l.ForceDye || !ItemColours.HasDontColorise(l.Record))
-            .Select(l => l.Colour)
-            .FirstOrDefault(x => x is not null);
-        var allColour = c.BodyLayers.Take(3).Select(l => l.Colour).FirstOrDefault(x => x is not null);
+        GameRecord? colour = null;
+        GameRecord? allColour = null;
+        for (int i = 0; i < c.BodyLayers.Count && i < 3; i++)
+        {
+            var layer = c.BodyLayers[i];
+            if (layer.Colour is null) continue;
+            allColour ??= layer.Colour;
+            if (colour is null && (layer.ForceDye || !ItemColours.HasDontColorise(layer.Record))) colour = layer.Colour;
+        }
+
+        string desc = BodyDescCache.TryGetValue(c.Race.StringId, out var cachedDesc)
+            ? cachedDesc
+            : BodyDescCache.GetOrAdd(c.Race.StringId, _ => $"RACE '{c.Race.Name}' body");
+
+        string headAlphaField = c.Female ? "head alpha channel female" : "head alpha channel";
+        string headChannelField = c.Female ? "head channel female" : "head channel";
+        string headTextureField = c.Female ? "head texture female" : "head texture";
+
         var m = new PartMaterial
         {
             Shading = CharacterShaders.ShadeBody,
-            Description = $"RACE '{c.Race.Name}' body",
+            Description = desc,
             SkinTone = c.SkinToneParameter,
             HairColour = c.HairColour,
-            HairAlpha = Channel(effectiveHair?.GetInt("head alpha channel" + f, 1) ?? 1),
-            HairMult = Channel(effectiveHair?.GetInt("head channel" + f) ?? 0),
-            BeardAlpha = Channel(c.Beard?.GetInt("head alpha channel" + f, 1) ?? 1),
+            HairAlpha = Channel(effectiveHair?.GetInt(headAlphaField, 1) ?? 1),
+            HairMult = Channel(effectiveHair?.GetInt(headChannelField) ?? 0),
+            BeardAlpha = Channel(c.Beard?.GetInt(headAlphaField, 1) ?? 1),
             ShirtColour = colour is null ? Vector3.One : CharacterAppearance.Rgb(colour.GetInt("color 1")),
             AllShirtColour = allColour is null ? Vector3.One : CharacterAppearance.Rgb(allColour.GetInt("color 1")),
             HasShirtColour = colour is not null,
@@ -2940,8 +2995,8 @@ internal sealed class CharacterContent : IDisposable
         m.Tex[CharacterShaders.SlotHeadDiffuse] = Texture(Tex(c.Head, "texture map"), true);
         m.Tex[CharacterShaders.SlotHeadNormal] = Texture(Tex(c.Head, "normal map"), true);
         m.Tex[CharacterShaders.SlotHeadMask] = Texture(Tex(c.Head, "mask map"), true);
-        m.Tex[CharacterShaders.SlotHairOverlay] = Texture(Tex(effectiveHair, "head texture" + f), true);
-        m.Tex[CharacterShaders.SlotBeardOverlay] = Texture(Tex(c.Beard, "head texture" + f), true);
+        m.Tex[CharacterShaders.SlotHairOverlay] = Texture(Tex(effectiveHair, headTextureField), true);
+        m.Tex[CharacterShaders.SlotBeardOverlay] = Texture(Tex(c.Beard, headTextureField), true);
         for (int i = 0; i < c.BodyLayers.Count && i < 3; i++)
         {
             var layer = c.BodyLayers[i];

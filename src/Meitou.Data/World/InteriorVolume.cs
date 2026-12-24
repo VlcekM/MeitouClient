@@ -899,10 +899,39 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
-    /// Thread-local corner scratch lists reused by <see cref="AddMesh"/> and <see cref="AddVisualTriangles"/>.
+    /// Bounded shared pool of triangle corner scratch lists reused by <see cref="AddMesh"/> and <see cref="AddVisualTriangles"/>.
     /// </summary>
-    [ThreadStatic]
-    static (List<Vector3> Kept, List<Vector3> Under)? s_floorScratch;
+    static readonly (List<Vector3> Kept, List<Vector3> Under)?[] FloorScratchPool =
+        new (List<Vector3> Kept, List<Vector3> Under)?[Math.Max(Environment.ProcessorCount * 2, 16)];
+
+    /// <summary>
+    /// Rents a reusable corner scratch pair from <see cref="FloorScratchPool"/>.
+    /// </summary>
+    static (List<Vector3> Kept, List<Vector3> Under) RentFloorScratch()
+    {
+        var slots = FloorScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is not null && Interlocked.Exchange(ref slots[idx], null) is { } pair) return pair;
+        }
+        return ([], []);
+    }
+
+    /// <summary>
+    /// Returns a corner scratch pair to <see cref="FloorScratchPool"/> if a free slot is available.
+    /// </summary>
+    static void ReturnFloorScratch((List<Vector3> Kept, List<Vector3> Under) pair)
+    {
+        var slots = FloorScratchPool;
+        int start = Environment.CurrentManagedThreadId % slots.Length;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int idx = (start + i) % slots.Length;
+            if (slots[idx] is null && Interlocked.CompareExchange(ref slots[idx], pair, null) is null) return;
+        }
+    }
 
     /// <summary>
     /// Adds a collision mesh placed with <paramref name="node"/> as one part on <paramref name="floor"/>: its floor (or unwalkable roof) triangles
@@ -912,35 +941,42 @@ public sealed partial class FloorSurfaces
     {
         // A solid's flat underside (outward and facing down: a slab's or steps' bottom) is no floor; a wall hit dropped onto it put the goal
         // under the building.
-        var scratch = s_floorScratch ??= ([], []);
+        var scratch = RentFloorScratch();
         var kept = scratch.Kept;
         var under = scratch.Under;
         kept.Clear();
         under.Clear();
-        kept.EnsureCapacity(mesh.Indices.Length);
-        bool mirrored = node.GetDeterminant() < 0;
-        for (int t = 0; t + 2 < mesh.Indices.Length; t += 3)
+        try
         {
-            var a = Vector3.Transform(mesh.Vertices[mesh.Indices[t]], node);
-            var b = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 1]], node);
-            var c = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 2]], node);
+            kept.EnsureCapacity(Math.Min(mesh.Indices.Length, 4096));
+            bool mirrored = node.GetDeterminant() < 0;
+            for (int t = 0; t + 2 < mesh.Indices.Length; t += 3)
+            {
+                var a = Vector3.Transform(mesh.Vertices[mesh.Indices[t]], node);
+                var b = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 1]], node);
+                var c = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 2]], node);
 
-            // Mirroring turns the winding round: put back, the front stays the outside (engine choice: the original's handling was not read; one
-            // map feature of the base game is mirrored).
-            if (mirrored) (b, c) = (c, b);
+                // Mirroring turns the winding round: put back, the front stays the outside (engine choice: the original's handling was not read; one
+                // map feature of the base game is mirrored).
+                if (mirrored) (b, c) = (c, b);
 
-            var normal = Vector3.Cross(b - a, c - a);
-            bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * NormalYLimit(stairs);
-            var list = underside ? under : kept;
-            list.Add(a);
-            list.Add(b);
-            list.Add(c);
+                var normal = Vector3.Cross(b - a, c - a);
+                bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * NormalYLimit(stairs);
+                var list = underside ? under : kept;
+                list.Add(a);
+                list.Add(b);
+                list.Add(c);
+            }
+
+            if (Of(floor, stairs, kept) is { } surface) (roof ? _roofs : _surfaces).Add(surface);
+            if (Of(floor, false, under) is { } bottom) _undersides.Add(bottom);
         }
-
-        if (Of(floor, stairs, kept) is { } surface) (roof ? _roofs : _surfaces).Add(surface);
-        if (Of(floor, false, under) is { } bottom) _undersides.Add(bottom);
-        kept.Clear();
-        under.Clear();
+        finally
+        {
+            kept.Clear();
+            under.Clear();
+            ReturnFloorScratch(scratch);
+        }
     }
 
     /// <summary>
@@ -950,28 +986,34 @@ public sealed partial class FloorSurfaces
     {
         float minNy = NormalYLimit(stairs);
         bool mirrored = transform.GetDeterminant() < 0;
-        var scratch = s_floorScratch ??= ([], []);
+        var scratch = RentFloorScratch();
         var kept = scratch.Kept;
         kept.Clear();
-
-        for (int t = 0; t + 2 < tris.Length; t += 3)
+        try
         {
-            var a = Vector3.Transform(tris[t], transform);
-            var b = Vector3.Transform(tris[t + 1], transform);
-            var c = Vector3.Transform(tris[t + 2], transform);
-            if (mirrored) (b, c) = (c, b);
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                var a = Vector3.Transform(tris[t], transform);
+                var b = Vector3.Transform(tris[t + 1], transform);
+                var c = Vector3.Transform(tris[t + 2], transform);
+                if (mirrored) (b, c) = (c, b);
 
-            var normal = Vector3.Cross(b - a, c - a);
-            float len = normal.Length();
-            if (len <= 1e-6f || normal.Y < len * minNy) continue;
+                var normal = Vector3.Cross(b - a, c - a);
+                float len = normal.Length();
+                if (len <= 1e-6f || normal.Y < len * minNy) continue;
 
-            kept.Add(a);
-            kept.Add(b);
-            kept.Add(c);
+                kept.Add(a);
+                kept.Add(b);
+                kept.Add(c);
+            }
+
+            if (Of(floor, stairs, kept) is { } surface) _surfaces.Add(surface);
         }
-
-        if (Of(floor, stairs, kept) is { } surface) _surfaces.Add(surface);
-        kept.Clear();
+        finally
+        {
+            kept.Clear();
+            ReturnFloorScratch(scratch);
+        }
     }
 
     /// <summary>
@@ -1117,7 +1159,8 @@ public sealed class InteriorCollisions(GameInstall install)
 
         try
         {
-            return Ogre.OgreMeshReader.ReadFile(path).TriangleCorners();
+            using var mesh = Ogre.OgreMeshReader.ReadFile(path, pool: true);
+            return mesh.TriangleCorners();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Ogre.OgreFormatException)
         {
