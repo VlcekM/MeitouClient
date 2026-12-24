@@ -12249,3 +12249,15 @@ msgstr "Разрешить выход из глобального чата"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "Разрешает игрокам скрыть глобальный чат; объявления сервера по-прежнему получают все."
+
+msgid "Hub spin"
+msgstr "Облёт Хаба"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "Быстрое вращение при максимальном отдалении камеры"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "Быстрый облёт Хаба при максимальном отдалении камеры"
+
+msgid "Fast orbit"
+msgstr "Быстрое вращение"

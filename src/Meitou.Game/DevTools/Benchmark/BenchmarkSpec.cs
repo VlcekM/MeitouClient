@@ -175,9 +175,15 @@ static class BenchmarkSpec
         WithAll(SharkFlyby.Timeline, [("flight", [.. SharkFlyby.Timeline.Select(s => s.Name).Where(n => n != SettleSegment)])]));
 
     /// <summary>
+    /// A new game's stationary and spinning views of The Hub at maximum camera distance.
+    /// </summary>
+    static readonly BenchmarkScenario HubSpinScenario = new(HubSpin.Id, HubSpin.Start, null, null, HubSpin.Timeline,
+        WithAll(HubSpin.Timeline, [(HubSpin.Idle, [HubSpin.Idle]), (HubSpin.Spin, [HubSpin.Spin])]));
+
+    /// <summary>
     /// The scenarios, the default first.
     /// </summary>
-    public static IReadOnlyList<BenchmarkScenario> Scenarios { get; } = [Bases, SharkFlybyScenario, StressBase];
+    public static IReadOnlyList<BenchmarkScenario> Scenarios { get; } = [Bases, SharkFlybyScenario, StressBase, HubSpinScenario];
 
     /// <summary>
     /// The scenario <paramref name="id"/>; null for an unknown one.

@@ -10,12 +10,13 @@
   const TIERS = ["low", "medium", "high", "ultra", "extreme", "baseline"];
 
   /** Scenarios in their order and names; the old kit's two (version 0) have names of their own. Others sort after, by id. */
-  const SCENARIOS = { bases: "Bases", "shark-flyby": "Shark flyby", "stress-base": "Stress base" };
+  const SCENARIOS = { bases: "Bases", "shark-flyby": "Shark flyby", "stress-base": "Stress base", "hub-spin": "Hub spin" };
   const LEGACY_SCENARIOS = { play: "Play benchmark", bases: "Base switch" };
 
   /** Groups of a scenario's segments as result.json names them (they differ per scenario); "all" sorts first, others by id. */
   const GROUPS = {
-    all: "All segments", camera: "Camera", streaming: "Streaming", simulation: "Simulation", ui: "UI", views: "Views", flight: "Flight"
+    all: "All segments", camera: "Camera", streaming: "Streaming", simulation: "Simulation", ui: "UI", views: "Views", flight: "Flight",
+    idle: "Idle", spin: "Fast orbit"
   };
 
   /** Human-readable descriptions for each segment group, shown under the controls and as button tooltips. */
@@ -31,6 +32,10 @@
 
   /** Descriptions of groups whose segments differ in a scenario, by scenario. */
   const SCENARIO_GROUP_DESC = {
+    "hub-spin": {
+      idle: "Stationary camera at maximum zoom out over The Hub.",
+      spin: "Twenty turns in 30 seconds over The Hub at maximum zoom out."
+    },
     "stress-base": {
       camera: "Basic camera movement around a large player base: stationary idle, 360\u00B0 orbit, zooming out and in, and steady panning.",
       simulation: "The base's crowd under load: pathfinding bursts and combat at normal speed, then 2x and 5x speed while the fight goes on."

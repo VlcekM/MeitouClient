@@ -13051,3 +13051,15 @@ msgstr "允许退出全局聊天"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "允许玩家退出全局聊天；服务器公告仍会发送给所有人。"
+
+msgid "Hub spin"
+msgstr "枢纽城环绕视角"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "将镜头拉到最远并快速旋转"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "在枢纽城将镜头拉到最远并快速旋转"
+
+msgid "Fast orbit"
+msgstr "快速环绕"

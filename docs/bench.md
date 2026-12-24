@@ -312,6 +312,7 @@ is the launcher's benchmark: the play bench machinery with a fixed workload, com
     (`--load` required; a base of 163 player characters), in this order: settle, idle, orbit, zoom, pan, paths, fight, fight-on, speed-x2,
     speed-x5 (the fight goes on at x2 and x5). Groups: camera (idle, orbit, zoom, pan), simulation (paths to speed-x5).
     **Observed** (2026-11-29, Linux Debug build, `--headless`, Low, one run): exit 0, 114 s measured, the spawned fight engaged.
+  - [`hub-spin`](#hub-spin) compares a fixed view with fast rotation at maximum zoom out in The Hub. Groups `idle` and `spin`.
   - Every scenario has `all` (every segment but settle); settle is never counted.
   - **Observed** (2026-11-23, RTX 4070, Linux, `--headless`, Medium and High): `bases` with all 62 player characters' flights measured
     about 1005 s (flights 744 s), hence the cap; `shark-flyby` measures 75 s, 108 s with loading, 198 s on a cold navmesh cache
@@ -343,6 +344,23 @@ A fingerprint that changed without the workload is retired in the service's `Ben
 replacement: version 1 builds up to 0.23.1 hashed every setting, so each release that added one had its own (**Verified**: all six recomputed from
 the 0.23.1 text minus the added keys). `applied` is SHA-256 of the settings panel's sliders and
 switches after the tier (`key=value\n`, sorted), which differs by device (ray queries, DLSS).
+
+### Hub spin
+
+```sh
+MeitouClient --headless --benchmark extreme --benchmark-scenario hub-spin --benchmark-out /tmp/hub-spin
+```
+
+A new Wanderer game (seed 0) with the camera centred on The Hub at maximum distance (2000) and the starting pitch (30°).
+After 15 s of unmeasured settle, `idle` holds yaw 0 for 10 s and `spin` turns 20 times in 30 s. The pivot, pitch and distance stay fixed.
+
+In `summary.md`, compare the F12 GI row's p50, p99 and peak between segments on the render thread and GPU (GPU stages on Vulkan only).
+The row sums `gi` and `lamp-shadows` per frame. Each stage also has its own peak. The table includes the peak frame's interval and
+the next one because `frame_ms` includes the previous frame's tail. Estimate yaw in degrees from `frames.csv` as
+`240 × (t − first spin t) mod 360`.
+
+**Observed** (2026-12-24, Linux Release, Vulkan, RX 9070 XT, Extreme, headless 1920×1080, two runs): 39 of 40 turns had their
+largest `gpu_gi` sample near yaw 213° (211–215°). Frame p99 rose from 9.2–9.6 ms stationary to 26.5–26.6 ms turning.
 
 Detailed logs/screenshots belong outside the repository. Evidence for original-game claims
 belongs with the corresponding research and its Verified/Observed/Unknown label.

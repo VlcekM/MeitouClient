@@ -12241,3 +12241,15 @@ msgstr "全体チャットからの退出を許可"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "プレイヤーが全体チャットを非表示にできるようにします。サーバーのお知らせは全員に届きます。"
+
+msgid "Hub spin"
+msgstr "ハブでのカメラ回転"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "最大までズームアウトして高速回転"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "ハブで最大までズームアウトしてカメラを高速回転"
+
+msgid "Fast orbit"
+msgstr "高速回転"

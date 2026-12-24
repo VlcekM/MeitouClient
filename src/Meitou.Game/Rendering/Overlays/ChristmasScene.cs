@@ -97,7 +97,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         int parts = host.Session.ChristmasParts;
         if (parts == 0) return;
 
-        if ((parts & (Tree | Snowman)) != 0 && host.PopData?.Sites.FirstOrDefault(t => t.Record.Id == "18919-Newwworld.mod") is { } hub
+        if ((parts & (Tree | Snowman)) != 0 && host.HubSite is { } hub
             && Vector3.DistanceSquared(camera.Eye, hub.Position) < 4000 * 4000)
         {
             // Keep the Wanderer start at the town centre clear.

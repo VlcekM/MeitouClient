@@ -12241,3 +12241,15 @@ msgstr "전체 채팅 나가기 허용"
 
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "플레이어가 전체 채팅에서 나갈 수 있게 합니다. 서버 공지는 계속 모든 플레이어에게 표시됩니다."
+
+msgid "Hub spin"
+msgstr "허브에서 시점 회전"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "최대로 축소한 상태에서 빠르게 회전"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "허브에서 카메라를 최대로 멀리 두고 빠르게 회전"
+
+msgid "Fast orbit"
+msgstr "빠른 회전"
