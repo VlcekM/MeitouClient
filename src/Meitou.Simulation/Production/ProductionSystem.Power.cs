@@ -76,14 +76,9 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly List<HeldOutpostViews> _heldOutposts = [];
     /// <summary>
-    /// Shared per-faction plot outposts built once per <see cref="World.ViewBatch"/> (or on demand outside a batch) when any faction's
-    /// <see cref="HeldOutpostViews"/> is due to look.
+    /// The outposts every faction holds a plot in, for the <see cref="HeldOutpostViews"/> that are due to look.
     /// </summary>
-    readonly Dictionary<int, HashSet<int>> _plotOutposts = [];
-    /// <summary>
-    /// Batch number <see cref="_plotOutposts"/> was collected for (0 outside a batch).
-    /// </summary>
-    long _plotOutpostsBatch;
+    readonly PlotOutposts _plotOutposts = new();
     /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
@@ -246,13 +241,8 @@ public sealed partial class ProductionSystem
         HashSet<int>? plotTowns = null;
         if (held.NeedsLook(world))
         {
-            if (!world.ViewBatch.Holds(_plotOutpostsBatch))
-            {
-                _plotOutpostsBatch = world.ViewBatch.Current;
-                TownLookup.CollectPlotOutposts(world, _plotOutposts);
-            }
-
-            _plotOutposts.TryGetValue(faction.Index, out plotTowns);
+            _plotOutposts.Refresh(world);
+            plotTowns = _plotOutposts.Of(faction.Index);
         }
 
         IReadOnlyList<OutpostSnapshot> outposts = held.Any(world, faction.Index, plotTowns) ? OutpostView(world) : [];

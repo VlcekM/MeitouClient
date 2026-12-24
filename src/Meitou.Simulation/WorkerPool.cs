@@ -344,11 +344,12 @@ public sealed class WorkerPool : IDisposable
     }
 
     /// <summary>
-    /// Spins up to <see cref="CallerSpinTicks"/> for <paramref name="job"/>'s numbers to be done; whether they are.
+    /// Spins up to <see cref="CallerSpinTicks"/>, in a warm pool <see cref="WarmSpinTicks"/>, for <paramref name="job"/>'s numbers to be done;
+    /// whether they are.
     /// </summary>
-    static bool SpinForDone(Job job)
+    bool SpinForDone(Job job)
     {
-        long end = Stopwatch.GetTimestamp() + CallerSpinTicks;
+        long end = Stopwatch.GetTimestamp() + (_warm ? WarmSpinTicks : CallerSpinTicks);
         int spins = 0;
         while (Volatile.Read(ref job.Done) < job.Count)
         {

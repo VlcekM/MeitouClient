@@ -831,41 +831,23 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// The indexes of the human factions whose own squads (<see cref="Mine"/>) hold a member to bury (<see cref="ToBury"/>); null for none, as on
-    /// most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction, and one faction's burial
-    /// makes nobody in another's squads one to bury (it only moves its own dead into its squad of the dead).
+    /// The indexes of the human factions whose own squads (<see cref="Mine"/>) hold a member to bury (<see cref="ToBury"/>), from one pass over the
+    /// dead; null for none, as on most ticks. <see cref="BuryDead(World, GameDatabase?, PlayerFaction, bool)"/> does nothing for any other faction,
+    /// and one faction's burial makes nobody in another's squads one to bury (it only moves its own dead into its squad of the dead).
     /// </summary>
     static HashSet<int>? FactionsWithDead(World world)
     {
         HashSet<int>? marked = null;
         var table = world.Characters;
-        foreach (var faction in world.Players.Factions)
+        foreach (int slot in table.AnyBitSlots(ColdColumn.Died, 1))
         {
-            if (!faction.Exists) continue;
+            if (table.Cold(slot) is not { } cold || world.Squads.Find(cold.SquadId) is not { } squad || !OwnKind(squad)) continue;
+            if (marked?.Contains(squad.Faction) == true || world.Players.Of(squad.Faction) is null) continue;
 
-            foreach (var squad in world.Squads.OfFaction(faction.Index))
-            {
-                if (!OwnKind(squad) || !HoldsDead(table, squad)) continue;
-
-                (marked ??= []).Add(faction.Index);
-                break;
-            }
+            if (ToBury(table, table.IdOf(slot), squad.Faction, out _) is not null) (marked ??= []).Add(squad.Faction);
         }
 
         return marked;
-    }
-
-    /// <summary>
-    /// Whether a member of <paramref name="squad"/> is one to bury (<see cref="ToBury"/>, for the squad's faction).
-    /// </summary>
-    static bool HoldsDead(CharacterTable table, Squad squad)
-    {
-        foreach (var id in squad.Members)
-        {
-            if (ToBury(table, id, squad.Faction, out _) is not null) return true;
-        }
-
-        return false;
     }
 
     /// <summary>

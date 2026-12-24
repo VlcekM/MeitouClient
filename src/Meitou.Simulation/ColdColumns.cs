@@ -138,6 +138,10 @@ enum ColdColumn
     /// </summary>
     Posture,
     /// <summary>
+    /// Has died: <see cref="CharacterCold.DiedTick"/> is set, 1 or 0.
+    /// </summary>
+    Died,
+    /// <summary>
     /// <see cref="CharacterCold.InSomething"/> cast to byte (0 = None).
     /// </summary>
     Held,
@@ -344,6 +348,7 @@ sealed class ColdColumns
         ColdColumn.CarriedLight => Bit(cold.Appearance is { Lights.Count: > 0 }),
         ColdColumn.BuildSite => Bit(cold.BuildSite is not null),
         ColdColumn.Posture => PostureOf(cold.Medical),
+        ColdColumn.Died => cold.DiedTick >= 0 ? (byte)1 : (byte)0,
         ColdColumn.Held => (byte)cold.InSomething,
         ColdColumn.CageWork => Bit(!cold.Freeing.IsNone || cold.EnteringCage is not null),
         ColdColumn.Sitting => Bit(cold.Ai is { SitClip: not null }),

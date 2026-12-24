@@ -1116,8 +1116,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool UsesCover(MachineData data) => data.IsLight || data.Farm is not null || data.Function == MachineData.RainCollectorFunction;
 
     /// <summary>
+    /// The ticks an operator that stands at its machine and does not move is taken to be there without another look on a server.
+    /// </summary>
+    const int ServerAtSiteTicks = 16;
+
+    /// <summary>
     /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
-    /// site have not changed since <see cref="Schedule"/> checked it.
+    /// site have not changed since <see cref="Schedule"/> checked it; on a server a yes stands for <see cref="ServerAtSiteTicks"/>.
     /// </summary>
     bool AtSiteCached(World world, int slot, in CharacterHot n, BuildSite site, Machine m)
     {
@@ -1125,8 +1130,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (slot < _atSiteCache.Length)
         {
             ref readonly var cached = ref _atSiteCache[slot];
-            if (cached.Tick == world.Tick && cached.Position == n.Position && cached.MoveFlag == moveFlag && ReferenceEquals(cached.Site, site.Id))
+            bool stands = cached.Result && world.Settings.Server is not null && !site.Hibernated && world.Tick - cached.Tick < ServerAtSiteTicks;
+            if ((stands || cached.Tick == world.Tick) && cached.Position == n.Position && cached.MoveFlag == moveFlag
+                && ReferenceEquals(cached.Site, site.Id))
+            {
                 return cached.Result;
+            }
         }
 
         bool at = AtSite(world, n, site, m);
@@ -3007,12 +3016,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             held |= _heldOutposts[i].HoldsAny;
         }
 
-        if (look && !world.ViewBatch.Holds(_plotOutpostsBatch))
-        {
-            _plotOutpostsBatch = world.ViewBatch.Current;
-            TownLookup.CollectPlotOutposts(world, _plotOutposts);
-        }
-
+        _plotOutposts.Step(world);
+        if (look) _plotOutposts.Refresh(world);
         if (look || held) _ = OutpostView(world);
     }
 

@@ -949,7 +949,26 @@ public sealed class CharacterCold
     /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
     /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
-    public long DiedTick { get; set; } = -1;
+    public long DiedTick
+    {
+        get => _diedTick;
+        set
+        {
+            _diedTick = value;
+            Mark(ColdColumn.Died);
+        }
+    }
+
+    /// <summary>
+    /// The value of <see cref="DiedTick"/>.
+    /// </summary>
+    long _diedTick = -1;
+
+    /// <summary>
+    /// The HUD a server last made of it (<see cref="World.HudOf"/>); null before the first. Replaced whole, so the publish's workers may race.
+    /// Derived, not hashed or saved.
+    /// </summary>
+    internal Publishing.KeptHud? KeptHud { get; set; }
 
     /// <summary>
     /// The ticks it had already lain dead at <see cref="DiedTick"/>: a corpse read from a save's <c>decay</c> (<see cref="Saving.CorpseSave"/>), dead

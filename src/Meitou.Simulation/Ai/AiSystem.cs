@@ -395,8 +395,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         (_flee ??= world.SystemOf<Aggro.FleeSystem>())?.PrepareFlightMailbox(partitions);
         (_captives ??= world.SystemOf<Kidnap.CaptiveSystem>())?.PrepareCommitEndedMailbox(partitions);
 
+        int turns = world.Settings.Server is null ? 1 : ServerSquadTurns;
+        int turn = (int)(world.Tick % turns);
         foreach (var squad in world.Squads.All)
         {
+            if ((squad.Id & int.MaxValue) % turns != turn) continue;
             if (squad.Requests is { Count: > 0 } requests) requests.Lapse(world.Tick);
             RelaxWithLeader.Stamp(world, squad);
         }
@@ -406,6 +409,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         long squadVersion = world.Characters.SquadVersion;
         foreach (var squad in world.Squads.All)
         {
+            if ((squad.Id & int.MaxValue) % turns != turn) continue;
+
             bool isPlayers = IsPlayers(world, squad);
             var stamp = (squadVersion, squad.Members.Count, squad.Ai is not null, isPlayers);
             if (squad.MindAttachStamp == stamp) continue;
@@ -417,13 +422,29 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them.
+    /// The ticks over which a server's schedule looks at every squad once (its board, minds and held seats): each squad on its own tick.
+    /// </summary>
+    const int ServerSquadTurns = 4;
+
+    /// <summary>
+    /// After all systems' serial schedules, checks the AI's held seats before the chooser or movement can use them; on a server a squad's on one
+    /// tick in <see cref="ServerSquadTurns"/>.
     /// </summary>
     internal void RevalidateSeats(World world)
     {
+        if (world.Settings.Server is null) RevalidateSeats(world, 1, 0);
+        else RevalidateSeats(world, ServerSquadTurns, (int)(world.Tick % ServerSquadTurns));
+    }
+
+    /// <summary>
+    /// Checks the held seats of the squads whose turn of <paramref name="turns"/> is <paramref name="turn"/>
+    /// (<see cref="TownPlaceClaims.RevalidateSeats"/>).
+    /// </summary>
+    void RevalidateSeats(World world, int turns, int turn)
+    {
         world.IdleSeats.StampOperators(world);
         StampJobWork(world);
-        _claims.RevalidateSeats(world);
+        _claims.RevalidateSeats(world, turns, turn);
         if (world.Furniture.HasSharedSeats) world.Furniture.RefreshSeatClocks(world);
     }
 
@@ -4640,11 +4661,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         SendRequests(world);
         world.Profile.Part("ai requests");
         var cadence = new PackageCadence(world, Settings.PackageEveryTicks);
-        if (cadence.Reserves || cadence.Spread) RevalidateSeats(world);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
-        if (cadence.Reserves) ReserveClaims(world, cadence);
-        else if (cadence.Spread) RefreshPlaces(world, cadence);
+        if (cadence.Reserves)
+        {
+            RevalidateSeats(world, 1, 0);
+            ReserveClaims(world, cadence);
+        }
+        else if (cadence.Spread)
+        {
+            RevalidateSeats(world, cadence.Period, cadence.Slice);   // the squads due below
+            RefreshPlaces(world, cadence);
+        }
 
         foreach (var squad in world.Squads.All)
         {

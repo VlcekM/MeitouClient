@@ -158,6 +158,9 @@ at the last attempt. A stable return or a new world resets the threshold.
 **Work spread over ticks** (engine choice, server only). Each machine steps every fourth tick with the time of four, a quarter of them a tick
 (`ProductionSystem.ServerMachineTicks`), and the grids, their towns' output and the power states are worked out every four and sixteen ticks. Who sits
 at a machine or in a cage is still counted every tick. An idle machine's published view is compared every fourth publish (`MachineRegistry.ServerViewTurns`).
+Each squad's board, new minds and held seats are looked at every fourth tick (`AiSystem.ServerSquadTurns`), an NPC gunner's post too (`TurretManning.KeepsGun`).
+A worker standing at its machine is taken to be there for 16 ticks (`ServerAtSiteTicks`). The walk over every building for the plots held in others' outposts
+takes 15 publishes (`PlotOutposts`), and a selected character's stat lines and tooltips are made again every 10 ticks, its blood and food each publish (`World.HudOf`).
 
 **Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
 First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.

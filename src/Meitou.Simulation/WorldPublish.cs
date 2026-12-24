@@ -2321,6 +2321,27 @@ public sealed partial class World
         Combat.CombatSystem? combat,
         GameConstants? constants, bool inBuilding, bool inside, Data.GameDatabase? db = null)
     {
+        if (Settings.Server is null) return MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
+        if (cold.KeptHud is { } kept && Tick - kept.Tick < ServerHudTicks)
+            return kept.View with { Blood = med.Blood, Bleeding = med.Bleeding, Fed = med.Fed };
+
+        var view = MakeHud(id, cold, med, race, stats, in hot, combat, constants, inBuilding, inside, db);
+        cold.KeptHud = new Publishing.KeptHud(Tick, view);
+        return view;
+    }
+
+    /// <summary>
+    /// The ticks a server keeps a character's stat lines and tooltips for: they are long lists of texts, and every player's selection asks for them at
+    /// each update. Its blood and food are always the tick's.
+    /// </summary>
+    const int ServerHudTicks = 10;
+
+    /// <summary>
+    /// The HUD <see cref="HudOf"/> gives, made from the character's state now.
+    /// </summary>
+    HudView MakeHud(CharacterId id, CharacterCold cold, MedicalState med, RaceData race, CharacterStats stats, in CharacterHot hot,
+        Combat.CombatSystem? combat, GameConstants? constants, bool inBuilding, bool inside, Data.GameDatabase? db)
+    {
         // Movement +0x24 currentlyMoving: the current speed (+0xb8, the Athletics line's too) above 0.1 (CharMovement::update).
         bool moving = hot.Velocity.X * hot.Velocity.X + hot.Velocity.Z * hot.Velocity.Z > 0.1f * 0.1f;
         int mode = combat?.StatsDisplayMode(id, cold, moving) ?? (cold.Fighter is { Unarmed: false } ? 0 : 1);
