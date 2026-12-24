@@ -112,13 +112,13 @@ static class Program
         // A play bench reads the saved settings but never writes them: what it changes for the run is not the player's.
         var config = game.Benchmark is null ? UserConfig.Load(readOnly: game.PlayBench is not null) : UserConfig.ForBenchmark();
         if (PrepareJoin(game, world, config) is { } joinExit) return joinExit;
-        if (CheckSteamTransport(game) is { } steamExit) return steamExit;
+        Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
+        if (CheckSteamTransport(game, world) is { } steamExit) return steamExit;
 
         PlaceDefaultView(game, world);
         Data.World.HeightmapRepair.Configure(install, config.FixGround);
         Rendering.Characters.ArmourClipFix.Enabled = config.FixArmourClipping;
         Data.Gameplay.ItemColours.ApplyMode(config.LocalGearDyeMode());
-        Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
         Title.TitleSpots.PlaceTitle(game, world, install, config);
@@ -164,20 +164,23 @@ static class Program
 
     /// <summary>
     /// What a Steam transport or a lobby join needs from Steam (docs/replication.md "## Steam"): a lobby is turned into its host's address, and the Steam
-    /// transport needs the connection to the Steam client. The exit code (3) when it is not there or the lobby cannot be joined, else null.
+    /// transport needs the connection to the Steam client. The exit code when it is not there or the lobby cannot be joined (3, or as
+    /// <see cref="Multiplayer.GameRelaunch.ReturnToTitle"/> does), else null.
     /// </summary>
-    static int? CheckSteamTransport(GameOptions game)
+    static int? CheckSteamTransport(GameOptions game, WorldOptions world)
     {
         if (Replica.ReplicaStart.ResolveLobby(game) is { } lobbyProblem)
         {
             Console.Error.WriteLine(lobbyProblem);
-            return 3;
+            return Multiplayer.GameRelaunch.ReturnToTitle(game, world, 3, lobbyProblem);
         }
 
         if (!SteamTransports.Wanted(game) || SteamSession.Current?.Online is not null) return null;
 
-        Console.Error.WriteLine($"--transport steam needs the Steam client: {SteamSession.Current?.OnlineProblem ?? "Steam did not start (see Steamworks lines above)"}");
-        return 3;
+        string cause = SteamSession.Current?.OnlineProblem ?? "Steam did not start (see Steamworks lines above)";
+        string steamProblem = $"--transport steam needs the Steam client: {cause}";
+        Console.Error.WriteLine(steamProblem);
+        return Multiplayer.GameRelaunch.ReturnToTitle(game, world, 3, steamProblem);
     }
 
     /// <summary>
@@ -393,7 +396,7 @@ static class Program
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
         Replica.ReplicaConnection? replica = null;
         if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit)
-            return Multiplayer.GameRelaunch.ReturnToTitle(connectExit, Replica.ReplicaStart.Failure);
+            return Multiplayer.GameRelaunch.ReturnToTitle(game, world, connectExit, Replica.ReplicaStart.Failure);
 
         // Interactive: the host reads the world behind its loading screen (docs/engine.md "Loading"); a picture reads it first.
         if (world.Screenshot is null)
@@ -430,7 +433,9 @@ static class Program
             return ExplainNoGpu(host, e);
         }
 
-        return host.ReplicaEndReason is { } reason ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(3, reason) : exitCode;
+        return host.ReplicaEndReason is { } reason
+            ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(host.GameOptions, host.WorldOptions, 3, reason)
+            : exitCode;
     }
 
     /// <summary>
