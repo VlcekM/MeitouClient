@@ -182,7 +182,7 @@ public sealed record ChristmasState
 }
 
 /// <summary>
-/// Per-character switches survive changes of equipment and pilot within this session.
+/// Saved per-character switches survive changes of equipment and pilot.
 /// </summary>
 public readonly record struct ChristmasOutfit(CharacterId Character, int Specified, int Enabled);
 
@@ -213,7 +213,10 @@ public sealed record ChristmasCostume(bool On) : SimCommand
         if (!world.Characters.TryResolveNext(id, out int slot)) return;
         if (world.Characters.Cold(slot) is not { IsPlayer: true, Animal: null } || !seat.MayOrder(world.Characters, id)) return;
 
-        var outfits = state.Outfits.Where(o => o.Character != id && world.Characters.TryResolveNext(o.Character, out _)).ToList();
+        // Offline players keep their suspended characters while another player changes clothes.
+        var outfits = state.Outfits
+            .Where(o => o.Character != id && world.Characters.TryResolveKept(o.Character, out _))
+            .ToList();
         var previous = state.Outfits.FirstOrDefault(o => o.Character == id);
         int enabled = (previous.Enabled & ~Part) | (On ? Part : 0);
         outfits.Add(new ChristmasOutfit(id, previous.Specified | Part, enabled));

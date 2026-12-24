@@ -696,6 +696,10 @@ A removed prosthetic in an inventory keeps its `dam`, `wear`, `stun` floats (`Sa
 
 ### Player platoons (Meitou mapping)
 
+**Observed** in `ChristmasOutfitSave`. Player and clan GAMESTATE_CHARACTER records store two Meitou integer masks.
+`meitou christmas specified` selects explicit wardrobe choices and `meitou christmas enabled` selects those switched on.
+Other parts follow role defaults. Loading binds the choices to the character's new id even outside the event.
+
 One PLATOON per player squad, `squad index` its place in the squad order (**Observed**: 0 on the samples' one player platoon). Its `platoon stringID`
 (also the record's string id and the file's name) stays the faction's name and counter (`Nameless_0`); a rename writes the record's name (the squad box
 copies its text into the platoon's record name, `FUN_14048df00`, **Observed**; 962 PLATOON records of two saves all have name = `platoon stringID`, none

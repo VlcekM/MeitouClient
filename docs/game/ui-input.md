@@ -911,7 +911,7 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
   travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Players can dress humanoids in squads they control.
-  Sleigh commands require admin access. Rides and outfit choices clear with the world.
+  Sleigh commands require admin access. Rides end with the session. [Wardrobe choices](../formats/save.md#player-platoons-meitou-mapping) persist.
 - **Verified** against the base ATTACHMENT records and Ogre mesh bounds. The Santa beard uses `ark_beard09`
   (`59450-Ark Haircuts.mod`, 3.93 units tall). The shared mesh gets a separate white tint regardless of race or sex.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.
