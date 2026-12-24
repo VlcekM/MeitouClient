@@ -205,8 +205,7 @@ internal static class CharSetCodec
     }
 
     /// <summary>
-    /// Writes the units of <paramref name="mask"/> of a character that is in both sets: a unit of a collection as the elements that changed, the others
-    /// whole.
+    /// Writes each changed unit against its previous bytes when it has a delta codec, otherwise whole.
     /// </summary>
     static void WriteChanges(WireWriter w, CharSet previous, int p, ReadOnlySpan<int> beforeStarts, ReadOnlySpan<int> beforeLengths,
         CharSet current, int c, ReadOnlySpan<int> afterStarts, ReadOnlySpan<int> afterLengths, ulong mask)

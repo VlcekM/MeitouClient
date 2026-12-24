@@ -69,7 +69,7 @@ public static class SegmentPacking
     {
         if (bytes.Length < minimum) return new PackedSegment(bytes, false);
 
-        int maxLength = VarUIntLength(bytes.Length) + Compressor.GetCompressBound(bytes.Length);
+        int maxLength = WireWriter.VarUIntLength((ulong)bytes.Length) + Compressor.GetCompressBound(bytes.Length);
         var scratch = ArrayPool<byte>.Shared.Rent(maxLength);
         try
         {
@@ -112,17 +112,6 @@ public static class SegmentPacking
         }
 
         return bytes;
-    }
-
-    /// <summary>
-    /// How many bytes <paramref name="value"/> takes as a varint.
-    /// </summary>
-    static int VarUIntLength(int value)
-    {
-        int length = 1;
-        for (uint rest = (uint)value >> 7; rest != 0; rest >>= 7) length++;
-
-        return length;
     }
 
     /// <summary>

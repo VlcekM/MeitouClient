@@ -66,7 +66,14 @@ internal static class MemberEncoder
         {
             made.Bytes[i] = Element;
             var before = previous?.Collections[i];
-            made.Collections[i] = Unchanged(i, member, value, gate, previous) ? before : ElementList.Encode(shape, value, before);
+
+            if (Unchanged(i, member, value, gate, previous)) made.Collections[i] = before;
+            else if (member.Name == nameof(WorldSnapshot.TheftContainers) && value is IReadOnlySet<string> ids)
+            {
+                made.Collections[i] = ElementList.EncodeStableSet(shape, ids, before);
+            }
+            else made.Collections[i] = ElementList.Encode(shape, value, before);
+
             return;
         }
 

@@ -863,8 +863,9 @@ public static class HubProtocol
     /// Version 115 streams player buildings separately from the global snapshot and sends each seat its building coverage.
     /// Version 116 adds <see cref="DebugSetRoads"/> for the level editor's Navmesh Tools.
     /// Version 117 adds sparse byte changes for zone and faction machine lists.
+    /// Version 118 sends compact clock, character, panel and variable-length record changes and shares duplicate appearance data.
     /// </summary>
-    public const int Version = 117;
+    public const int Version = 118;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

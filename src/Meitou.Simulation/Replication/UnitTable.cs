@@ -70,9 +70,8 @@ internal sealed class UnitTable
     }
 
     /// <summary>
-    /// Reads the units of <paramref name="mask"/> into <paramref name="c"/>, each from a byte boundary with a string table of its own. A unit of a
-    /// collection is a change to what <paramref name="c"/> holds unless the record <paramref name="enters"/> the character
-    /// (<see cref="CharacterUnit.Delta"/>).
+    /// Reads each masked unit on its own byte boundary and string table. Enter records always carry full units.
+    /// Later updates may refer to the current snapshot through <see cref="CharacterUnit.Delta"/>.
     /// </summary>
     public void ReadUnits(WireReader r, ulong mask, CharacterSnapshot c, WireTables tables, bool enters)
     {

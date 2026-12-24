@@ -98,6 +98,34 @@ internal sealed class ElementList
     }
 
     /// <summary>
+    /// Encodes an unordered set of fixture ids, retaining the slots of survivors in range. Additions and survivors beyond the new length
+    /// fill the remaining slots, so a change sends only the affected places.
+    /// </summary>
+    public static ElementList EncodeStableSet(ElementShape shape, IReadOnlySet<string> ids, ElementList? previous)
+    {
+        if (previous is null || previous.IsEmpty || ids.Count == 0) return Encode(shape, ids, previous);
+
+        var remaining = new HashSet<string>(ids, StringComparer.Ordinal);
+        var elements = new object[remaining.Count];
+        int shared = Math.Min(elements.Length, previous._sources.Length);
+
+        for (int i = 0; i < shared; i++)
+        {
+            var id = (string)previous._sources[i]!;
+            if (remaining.Remove(id)) elements[i] = id;
+        }
+
+        int next = 0;
+        foreach (var id in remaining)
+        {
+            while (elements[next] is not null) next++;
+            elements[next++] = id;
+        }
+
+        return Encode(shape, elements, ids, previous);
+    }
+
+    /// <summary>
     /// The previous send's bytes of element <paramref name="i"/> when it is the same object (null: encode it).
     /// </summary>
     static byte[]? Reused(ElementShape shape, ElementList? previous, int i, object element)

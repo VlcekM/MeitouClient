@@ -46,8 +46,7 @@ internal static class PublicUnits
     /// </summary>
     static CharacterUnit[] Build() =>
     [
-        Hot("Position", static (w, c, _) => w.WritePosition(c.Position), static (r, c, _) => c.Position = r.ReadPosition(),
-            static (from, to) => to.Position = from.Position),
+        PositionUnit.Definition,
         Hot("Yaw", static (w, c, _) => w.WriteYaw(c.Yaw), static (r, c, _) => c.Yaw = r.ReadYaw(), static (from, to) => to.Yaw = from.Yaw),
         Hot("DrawYaw", WriteDrawYaw, ReadDrawYaw, static (from, to) => to.DrawYaw = from.DrawYaw),
         Hot("Animations", WriteAnimations, ReadAnimations, static (from, to) => to.Animations = from.Animations),
@@ -187,27 +186,25 @@ internal static class PublicUnits
     internal static CharacterUnit AppearanceUnit(string name, Func<CharacterSnapshot, CharacterAppearance?> get,
         Action<CharacterSnapshot, CharacterAppearance?> set)
     {
-        var codec = WireCodecs.For<CharacterAppearance>();
-
         return new CharacterUnit
         {
             Name = name,
             Members = [name],
             Write = (_, _, _) => throw new InvalidOperationException("The appearance's bytes are shared, not written."),
-            Read = (r, c, _) => set(c, r.ReadBit() ? codec.Read(r) : null),
+            Read = (r, c, _) => set(c, r.ReadBit() ? AppearanceWire.Read(r) : null),
             Copy = (from, to) => set(to, get(from)),
             Shared = c => get(c) is { } look ? Appearances.GetValue(look, EncodeAppearance) : NoAppearance,
         };
     }
 
     /// <summary>
-    /// The bytes of an appearance: a presence bit and the generic codec's record.
+    /// The bytes of an appearance: a presence bit and the appearance unit's record.
     /// </summary>
     static byte[] EncodeAppearance(CharacterAppearance look)
     {
         using var w = new WireWriter(4096);
         w.WriteBit(true);
-        WireCodecs.For<CharacterAppearance>().Write(w, look);
+        AppearanceWire.Write(w, look);
         return w.ToArray();
     }
 
@@ -244,8 +241,8 @@ internal static class PublicUnits
         CharacterUnit.Value("CrossbowShots", static c => c.CrossbowShots, static (c, v) => c.CrossbowShots = v, static c => c.CrossbowShots == 0),
         CharacterUnit.Value("StuckBolts", static c => c.StuckBolts, static (c, v) => c.StuckBolts = v, static c => c.StuckBolts.Count == 0),
         CharacterUnit.Value("Jobs", static c => c.Jobs, static (c, v) => c.Jobs = v, static c => c.Jobs.Count == 0),
-        CharacterUnit.Value("Body", static c => c.Body, static (c, v) => c.Body = v, static c => c.Body is null),
-        CharacterUnit.Value("Build", static c => c.Build, static (c, v) => c.Build = v, static c => c.Build is null),
+        RecordDeltaUnits.Of("Body", static c => c.Body, static (c, v) => c.Body = v),
+        RecordDeltaUnits.Of("Build", static c => c.Build, static (c, v) => c.Build = v),
         CharacterUnit.Value("Slave", static c => c.Slave, static (c, v) => c.Slave = v, static c => c.Slave is null),
         CharacterUnit.Value("LimbBits", static c => c.LimbBits, static (c, v) => c.LimbBits = v, static c => c.LimbBits == 0),
         CharacterUnit.Value("HiddenRegions", static c => c.HiddenRegions, static (c, v) => c.HiddenRegions = v,
@@ -284,7 +281,7 @@ internal static class PublicUnits
         CharacterUnit.Value("Bar", static c => c.Bar, static (c, v) => c.Bar = v, static c => c.Bar is null),
         CharacterUnit.Value("LockpickSkill", static c => c.LockpickSkill, static (c, v) => c.LockpickSkill = v,
             static c => IsPositiveZero(c.LockpickSkill)),
-        CharacterUnit.Value("Prison", static c => c.Prison, static (c, v) => c.Prison = v, static c => c.Prison is null),
+        RecordDeltaUnits.Of("Prison", static c => c.Prison, static (c, v) => c.Prison = v),
         CharacterUnit.Reference("Turret", static c => c.Turret, static (c, v) => c.Turret = v),
         CharacterUnit.Value("Watchers", static c => c.Watchers, static (c, v) => c.Watchers = v, static c => c.Watchers.Count == 0),
         CharacterUnit.Reference("Ragdoll", static c => c.Ragdoll, static (c, v) => c.Ragdoll = v),
