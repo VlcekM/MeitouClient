@@ -1478,6 +1478,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var (boneTotal, partTotal) = GatherLive(eye);
         GatherIcons(eye, ref _attachCount);
         if (_attach.Length < _attachCount) _attach = new Matrix4x4[Math.Max(_attachCount, _attach.Length * 2)];
+        FlushMessages();
         StageClock.Part(StageClock.PartGather);
         double gatherMs = watch.Elapsed.TotalMilliseconds;
 
@@ -1525,8 +1526,18 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var watch = Stopwatch.StartNew();
         Settle(eye);
         Console.WriteLine($"characters built and loaded: {Describe()} ({watch.ElapsedMilliseconds} ms)");
-        foreach (var m in Messages.Distinct().Take(20)) Console.WriteLine($"warning   {m}");
-        Messages.Clear();
+        FlushMessages();
+    }
+
+    /// <summary>
+    /// The content's and the character textures' messages to the console (20 at most), then cleared. Decode workers add to the lists meanwhile,
+    /// so each is drained under its own lock.
+    /// </summary>
+    void FlushMessages()
+    {
+        string[] content = WarningLines.Drain(Messages), textures = WarningLines.Drain(_content.Textures.Messages);
+        if (content.Length + textures.Length == 0) return;
+        foreach (var m in content.Concat(textures).Distinct().Take(20)) Console.WriteLine($"warning   {m}");
     }
 
     /// <summary>
