@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
@@ -198,8 +200,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         _machineData.GetOrAdd(record, static (id, db) => db.Find(id) is { Type: FcsRecordType.Building } r ? MachineData.From(db, r) : null, _db);
 
     /// <summary>
-    /// Pre-warms read-only <see cref="MachineData"/>, town index, level power parts, wind rotors and townless-grid caches behind the loading
-    /// screen so live travel town registrations never incur first-use database scans.
+    /// Private power-tick methods pre-compiled during <see cref="WarmForPlay"/> so first town grid activation avoids Tier-0 JIT spikes.
+    /// </summary>
+    static readonly HashSet<string> s_warmPowerMethods = new(StringComparer.Ordinal)
+    {
+        "PowerTick", "JoinGrids", "JoinGridStatePass", "JoinGridState", "ShareOneTown", "NpcGeneration", "Share", "ConsumerOrder",
+        "ShareOut", "TopUpFromBatteries", "RecordPseudoGrants", "ChargeFromSurplus", "ChargeBatteries", "BurnGenerators", "PowerStatePass",
+        "PowerState", "GridFlows", "PanelPower", "Wanted", "Users", "Satisfaction", "Efficiency", "TownHasPower", "HasPower", "Output",
+        "Capacity", "Rated", "NpcOutput", "FillNpcDraws", "LayoutOutput", "AddTownlessDraws",
+    };
+
+    /// <summary>
+    /// Pre-warms read-only <see cref="MachineData"/>, town index, level power parts, wind rotors, townless-grid caches and power-sharing JIT paths
+    /// behind the loading screen so live travel town registrations never incur first-use database scans or cold JIT spikes.
     /// </summary>
     internal void WarmForPlay(World world)
     {
@@ -207,24 +220,59 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         _warmedForPlay = true;
 
         foreach (var r in _db.OfType(FcsRecordType.Building)) Data(r.StringId);
-        if (_towns is not { } data) return;
-
-        TownBuildingIndex();
-        var parts = LevelParts;
-        foreach (var site in data.Sites)
+        if (_towns is { } data)
         {
-            _ = parts.Draws(site);
-            foreach (var (b, own, pieces) in parts.Generators(site))
+            TownBuildingIndex();
+            var parts = LevelParts;
+            foreach (var site in data.Sites)
             {
-                if (own && Data(b.BuildingId) is { IsWind: true }) Rotor(b.Key, b.BuildingId, b.Position);
-                foreach (var piece in pieces)
-                    if (Data(piece.RecordId) is { IsWind: true }) Rotor(piece.Id, piece.RecordId, piece.Position);
+                _ = parts.Draws(site);
+                foreach (var (b, own, pieces) in parts.Generators(site))
+                {
+                    if (own && Data(b.BuildingId) is { IsWind: true }) Rotor(b.Key, b.BuildingId, b.Position);
+                    foreach (var piece in pieces)
+                        if (Data(piece.RecordId) is { IsWind: true }) Rotor(piece.Id, piece.RecordId, piece.Position);
+                }
             }
+
+            _townLayout = TownLayout(world);
+            TownlessByGrid(world);
+            if (data.Sites.Count > 0) _ = _resources.Yield(1, data.Sites[0].Position);
         }
 
-        _townLayout = TownLayout(world);
-        TownlessByGrid(world);
-        if (data.Sites.Count > 0) _ = _resources.Yield(1, data.Sites[0].Position);
+        WarmPowerPaths();
+    }
+
+    /// <summary>
+    /// Pre-compiles power-frame methods and exercises scratch-list sorting and grant dictionaries without leaving persistent state.
+    /// </summary>
+    void WarmPowerPaths()
+    {
+        foreach (var method in typeof(ProductionSystem).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic))
+        {
+            if (!method.IsGenericMethodDefinition && s_warmPowerMethods.Contains(method.Name))
+                RuntimeHelpers.PrepareMethod(method.MethodHandle);
+        }
+
+        _npcDrawScratch.Add(new PseudoDraw("", 1, true));
+        _npcDrawScratch.Add(new PseudoDraw("", 2, false));
+        var order = ConsumerOrder(_shareConsumers, _npcDrawScratch);
+        float supply = 1;
+        int @short = ShareOut(order, ref supply);
+        float bat = 1;
+        TopUpFromBatteries(order, ref bat, @short);
+        RecordPseudoGrants(0, _npcDrawScratch);
+        _npcDrawScratch.Clear();
+        _npcSort.Clear();
+        _shareOrder.Clear();
+        _pseudoGrants.Clear();
+        _pseudoByDemand.Clear();
+        _townPower[0] = default;
+        _townPower.Remove(0);
+        _townSupply[0] = default;
+        _townSupply.Remove(0);
+        _batteryMode[0] = false;
+        _batteryMode.Remove(0);
     }
 
     #endregion

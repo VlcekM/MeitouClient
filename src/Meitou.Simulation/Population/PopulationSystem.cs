@@ -72,11 +72,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// Maximum town buildings registered per tick outside the loading screen (<see cref="CommitTownStep"/>).
     /// </summary>
-    const int RegisterBuildingsPerTick = 10;
+    const int RegisterBuildingsPerTick = 5;
     /// <summary>
     /// Maximum town squads spawned per tick outside the loading screen (<see cref="CommitTownStep"/>).
     /// </summary>
-    const int SpawnSquadsPerTick = 5;
+    const int SpawnSquadsPerTick = 4;
     /// <summary>
     /// The build thread's work queue (null: built on the tick's thread, <see cref="PopulationSettings.Background"/> off).
     /// </summary>
@@ -510,10 +510,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Advances at most one in-progress or queued town commit step for the current play tick.
+    /// Advances at most one in-progress or queued town commit step for the current play tick, skipping ticks that run periodic
+    /// <see cref="TickPhases.PopulationCheck"/> work so town commits do not stack onto roaming/zone checks.
     /// </summary>
     int StepPendingCommits(World world)
     {
+        if (_settings.CheckEveryTicks > 1 && world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck)) return 0;
+
         if (_committingSites.Count > 0)
         {
             int site = _committingSites[0];
