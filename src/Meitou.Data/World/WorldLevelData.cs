@@ -50,12 +50,12 @@ public sealed class WorldLevelData
     public (Gameplay.BuildingSwaps Swaps, IReadOnlyDictionary<string, string> Owners)? FurnitureSwaps { get; internal set; }
 
     /// <summary>
-    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> ruined (their level files have them standing).
+    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> ruined by their residents.
     /// </summary>
     public HashSet<string> ResidentRuined { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> stood up (their level files have them destroyed).
+    /// The keys of the buildings <see cref="ResidentRuins.Apply"/> left standing though their level files have them destroyed.
     /// </summary>
     public HashSet<string> ResidentRestored { get; } = new(StringComparer.Ordinal);
 
@@ -66,7 +66,7 @@ public sealed class WorldLevelData
 
     /// <summary>
     /// The name and squad template the buildings <see cref="ResidentRuins.Apply"/> named otherwise had before housing, by building key: the level
-    /// files', the name already their record's for a building the player's faction does not own (<c>ResidentRuins.NameByRecords</c>).
+    /// files', the name already their record's for a building the player's faction does not own (<c>ResidentRuins.ReadAsNotThePlayers</c>).
     /// </summary>
     public Dictionary<string, BuildingNaming> LevelNames { get; } = new(StringComparer.Ordinal);
 

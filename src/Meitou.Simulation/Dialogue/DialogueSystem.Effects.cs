@@ -368,8 +368,9 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// <c>DA_CLEAR_BOUNTY</c>: the target's entries of the speaker's faction and of the town it stands in go (each reported as cleared,
-    /// <see cref="Crime.CrimeEventKind.Cleared"/>), and its recognition. Engine choice, no counterpart known in the original: each cleared booking
+    /// <c>DA_CLEAR_BOUNTY</c> (<c>FUN_1408539f0</c>, <b>Verified</b>): the target's entries under the speaker's booking faction and under its local key
+    /// (<see cref="Crime.CrimeSystem.LocalKey(World, int)"/>: the cage's owner while it sits in one, else its status town's) go (each reported as
+    /// cleared, <see cref="Crime.CrimeEventKind.Cleared"/>), and its recognition. Engine choice, no counterpart known in the original: each cleared booking
     /// faction (and any faction sharing its legal system) and the speaker then forgive the target (<see cref="ForgiveBookingFaction"/>,
     /// <see cref="Forgive"/>), and the target's squad drops TEMP_ENEMY on them, so tags left by an arrest attempt do not start a fight after the fine
     /// is paid.
@@ -385,10 +386,9 @@ public sealed partial class DialogueSystem
             ForgiveBookingFaction(world, entry.Faction, target);
         }
 
-        if (Position(world, target) is { } at && TownAt(at) is >= 0 and var town && town < _data.SiteFactions.Count
-            && ledger.BookedFor(_data.Relations, _data.FactionOfSite(town)) is { } local)
+        if (ledger.Of(Crime.CrimeSystem.LocalKey(world, wanted)) is { } local)
         {
-            Crime.CrimeSystem.ClearBounty(world, wanted, tc, ledger, local, reason, Population.CampaignTown.OfSite(town));
+            Crime.CrimeSystem.ClearBounty(world, wanted, tc, ledger, local, reason, Crime.CrimeSystem.StandingTown(world, wanted));
             if (local.Faction != clearedSpeaker) ForgiveBookingFaction(world, local.Faction, target);
         }
 

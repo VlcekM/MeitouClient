@@ -103,11 +103,42 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// The bounty <paramref name="faction"/> has on the character (0: none), paid out already or not: the plain amount
-    /// (<c>FUN_140854080</c>, <see cref="BountyLedger.BookedAmount"/>), as the spotting (<c>FUN_140856f00</c>) and the Assault booking
-    /// (<c>FUN_140334070</c>) read it. The claim is read by the two payments alone (<b>Verified</b>, disassembly: the only callers of its test
+    /// (<see cref="BountyLedger.BookedAmount"/>), for one that is not imprisoned: a rule asks <see cref="BountyWith"/>, which knows the cage's
+    /// owner. The claim is read by the two payments alone (<b>Verified</b>, disassembly: the only callers of its test
     /// <c>FUN_140854270</c>).
     /// </summary>
     public int BountyOf(CharacterCold c, int faction) => c.Bounties?.BookedAmount(Factions.Relations, faction) ?? 0;
+
+    /// <summary>
+    /// The bounty a faction has on the character in <paramref name="slot"/> (0: none), as the game's <c>getActualBounty</c>
+    /// (<c>FUN_140854080</c>, <b>Verified</b>) answers it: the entry under <see cref="KeyOf"/>, so the booking faction of
+    /// <paramref name="faction"/>, or of the cage's owner while the character sits in one, whoever asks; 0 for an asker of no known faction
+    /// (the original's always have one; the bounty where it stands is <see cref="LocalBounty"/>). The one way for a rule to ask it; never
+    /// read <see cref="BountyLedger.AmountFor"/> with a character's own faction, which misses the bounties its legal system books.
+    /// </summary>
+    internal static int BountyWith(World world, int slot, int faction, CrimeFactions? factions = null) =>
+        faction >= 0 && world.Characters.Cold(slot)?.Bounties is { } ledger
+            ? ledger.AmountFor(KeyOf(world, slot, faction, world.Characters.Next[slot].Position, factions))
+            : 0;
+
+    /// <summary>
+    /// The local bounty on the character in <paramref name="slot"/> (0: none): <see cref="BountyWith"/> asked with no faction, under
+    /// <see cref="LocalKey(World, int)"/>.
+    /// </summary>
+    internal static int LocalBounty(World world, int slot) =>
+        world.Characters.Cold(slot)?.Bounties is { } ledger ? ledger.AmountFor(LocalKey(world, slot)) : 0;
+
+    /// <summary>
+    /// <see cref="BountyWith"/>, but 0 under the null key: the amount of the game's <c>getPercievedBounty</c> (<c>FUN_140853fd0</c>,
+    /// <b>Verified</b>), before the caller's recently-wanted or down test.
+    /// </summary>
+    internal static int PerceivedBountyWith(World world, int slot, int faction, CrimeFactions? factions = null)
+    {
+        if (faction < 0 || world.Characters.Cold(slot)?.Bounties is not { } ledger) return 0;
+
+        int key = KeyOf(world, slot, faction, world.Characters.Next[slot].Position, factions);
+        return key == BountyLedger.NoFaction ? 0 : ledger.AmountFor(key);
+    }
 
     /// <summary>
     /// The character has a bounty of <paramref name="faction"/> (<see cref="BountyOf"/>).
@@ -192,7 +223,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         if (table.Cold(attacker) is not { } a || a.Fighter?.IsAnimal == true || table.Cold(victim) is not { } v || a.IsPlayer && v.IsPlayer) return;
-        if (IsWantedBy(v, a.Faction) || v.NpcClass == FundamentalType.Bandit || v.Pending is not null || victimFighting || v.Ordered) return;
+        if (BountyWith(world, victim, a.Faction, Factions) > 0 || v.NpcClass == FundamentalType.Bandit || v.Pending is not null || victimFighting || v.Ordered) return;
         a.Ordered = true;
         if (AggroSystem.IsEnemy(Relations, v.Faction, a.Faction)) return;
         SetPending(world, attacker, CrimeCode.Assault, v.Faction, table.IdOf(victim), MinTimer);
@@ -579,7 +610,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (Bodies.CharacterFacts.RegardsEnemy(world, memory, Relations, w, wc, b, body, disguise: true)) return false;
         if (Friendly(wf, body.Faction)) return true;
 
-        return !carrier.StatusTown.IsNone && !Factions.NotReal(body.Faction) && !(body.Bounties?.AmountFor(wf) > 0);
+        return !carrier.StatusTown.IsNone && !Factions.NotReal(body.Faction) && BountyWith(world, b, wf, Factions) <= 0;
     }
 
     /// <summary>
@@ -1500,9 +1531,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// booking key (<see cref="CrimeFactions.BookingOf"/>) of its cage's owner while imprisoned in a cage that resolves, else of
     /// <paramref name="faction"/> when one is given (0 or more), else of the owner of the town it stands in at <paramref name="at"/>
     /// (<see cref="StandingTown(World, int, Vector3)"/>); the null key (<see cref="BountyLedger.NoFaction"/>) outside towns, in worlds without
-    /// towns or when that faction books no bounties. Never pick the cage, the faction or the town by hand. Pure: safe in parallel phases.
+    /// towns or when that faction books no bounties. Never pick the cage, the faction or the town by hand. A caller that holds
+    /// the crime factions passes them as <paramref name="factions"/>. Pure: safe in parallel phases.
     /// </summary>
-    internal static int KeyOf(World world, int slot, int faction, Vector3 at)
+    internal static int KeyOf(World world, int slot, int faction, Vector3 at, CrimeFactions? factions = null)
     {
         if (world.Characters.Cold(slot) is not { } c) return BountyLedger.NoFaction;
 
@@ -1512,7 +1544,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             : data is not null ? StandingTown(world, slot, at).Owner(world, data) : -1;
         if (owner < 0) return BountyLedger.NoFaction;
 
-        int key = world.SystemOf<CrimeSystem>() is { } crimes ? crimes.Factions.BookingOf(owner)
+        int key = (factions ?? world.SystemOf<CrimeSystem>()?.Factions) is { } known ? known.BookingOf(owner)
             : data is not null ? CrimeFactions.BookingKey(data.Relations, owner) : -1;
         return key >= 0 ? key : BountyLedger.NoFaction;
     }

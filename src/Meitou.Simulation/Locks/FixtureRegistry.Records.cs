@@ -77,6 +77,15 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// A saved squad's home at its load (<c>FUN_140792570</c>, Verified): its template's designation taken while the building has none.
+    /// </summary>
+    public void NoteHoused(string building, SquadTemplate t)
+    {
+        var r = RecordFor(building);
+        if (r.Designation == 0) r.Designation = t.BuildingDesignation;
+    }
+
+    /// <summary>
     /// The building's stored public day byte, null when no setup wrote it.
     /// </summary>
     public bool? PublicDayOf(string building) => _records.TryGetValue(building, out var r) ? r.PublicDay : null;

@@ -249,11 +249,11 @@ sealed class DebugMenu(GameHost host)
 
         var tools = new List<int>();
         var overlays = new List<int>();
-        if (DebugToolsOn && !OnServer)
+        if (!OnServer)
         {
             for (int t = 0; t < DebugTools.Length; t++)
             {
-                if (DebugTools[t].LoggedInOnly) continue;
+                if (DebugTools[t].LoggedInOnly || DebugTools[t].Offered?.Invoke() == false) continue;
 
                 int row = host.Modding.DebugRowCount + t;
                 switch (DebugTools[t].Section)
@@ -527,6 +527,15 @@ sealed class DebugMenu(GameHost host)
     internal bool StatsVisible;
 
     /// <summary>
+    /// Shows or hides the frame statistics; the foliage's triangles are read from its GPU cull while they are shown by a loop that lists them.
+    /// </summary>
+    internal void ToggleStats()
+    {
+        StatsVisible = !StatsVisible;
+        FoliageGpuCull.CountTriangles = StatsVisible && DrawsCharacterOverlays;
+    }
+
+    /// <summary>
     /// The fps counter (Shift+F9), an overlay the menu's tool rows switch, also on its own key; shown from the start in a play bench run
     /// (<c>--play-bench</c>, also the launcher's <c>--benchmark</c>).
     /// </summary>
@@ -538,9 +547,10 @@ sealed class DebugMenu(GameHost host)
     internal FrameProfiler? Profiler;
 
     /// <summary>
-    /// Whether the Tools section is shown: the Vulkan game loop has these tools, the Metal one does not.
+    /// Whether the game loop draws the overlays over the characters and counts the foliage's triangles for its statistics: the Vulkan one does, the
+    /// Metal one does not yet, so its menu leaves the overlays' rows out (#3473).
     /// </summary>
-    internal bool DebugToolsOn;
+    internal bool DrawsCharacterOverlays;
 
     /// <summary>
     /// A tool row: its section, label, key hint ("" for none), its state for the value column ("on", "off", a mode, "" for none) and what Enter does.
@@ -567,6 +577,11 @@ sealed class DebugMenu(GameHost host)
         /// host's connection, which is an admin's without a login.
         /// </summary>
         public bool LoggedInOnly { get; init; }
+
+        /// <summary>
+        /// Whether the row is offered now; null: always. A game loop without what the row drives leaves it out.
+        /// </summary>
+        public Func<bool>? Offered { get; init; }
     }
 
     /// <summary>
@@ -611,7 +626,8 @@ sealed class DebugMenu(GameHost host)
     [
         new("Christmas", Loc.Tr("Spawn sleigh"), "", () => "", () => SetSleigh(true)),
         new("Christmas", Loc.Tr("Despawn sleigh"), "", () => "", () => SetSleigh(false)),
-        new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { }) { Step = DebugStepTime },
+        new("World", "Time of day (Left/Right: -/+ 1 h)", "", DebugTimeText, () => { })
+        { Step = DebugStepTime, Offered = () => DebugTimeSlider is not null },
         new("Tools", "Pick & collision inspector...", "", () => "", () => { DebugMenuOpen = false; InspectorMenuOpen = true; }),
         new("Tools", "Interior editor...", "", () => "", host.InteriorEditorHost.OpenInteriorEditor),
         new("Tools", "Level editor...", "Shift+F12", () => "", host.LevelEditorHost.OpenLevelEditor) { ServerAdmin = true },
@@ -622,14 +638,17 @@ sealed class DebugMenu(GameHost host)
         new("Overlays", "Navmesh view", "Shift+F11", () => host.DebugOverlays.NavViewMode.ToString().ToLowerInvariant(),
             host.DebugOverlays.ToggleNavOverlay),
         new("Overlays", "Frame statistics", "F11", () => OnOff(StatsVisible),
-        () => { StatsVisible = !StatsVisible; FoliageGpuCull.CountTriangles = StatsVisible; }) { IsSwitch = true },
+            ToggleStats) { IsSwitch = true },
         new("Overlays", "  Character boxes", "", () => OnOff(host.DebugOverlays.CharacterBoxes),
-            () => host.DebugOverlays.CharacterBoxes = !host.DebugOverlays.CharacterBoxes) { IsSwitch = true },
+            () => host.DebugOverlays.CharacterBoxes = !host.DebugOverlays.CharacterBoxes)
+        { IsSwitch = true, Offered = () => DrawsCharacterOverlays },
         new("Overlays", "  Walk paths", "", () => OnOff(host.DebugOverlays.WalkPaths),
-        () => host.DebugOverlays.WalkPaths = !host.DebugOverlays.WalkPaths) { IsSwitch = true },
+            () => host.DebugOverlays.WalkPaths = !host.DebugOverlays.WalkPaths)
+        { IsSwitch = true, Offered = () => DrawsCharacterOverlays },
         new("Overlays", "Fps counter", "Shift+F9", () => OnOff(FpsVisible), () => FpsVisible = !FpsVisible) { IsSwitch = true },
         new("Overlays", "VRAM pie", "Ctrl+F12", () => OnOff(Profiler?.ShowVram == true),
-            () => { if (Profiler is not null) Profiler.ShowVram = !Profiler.ShowVram; }) { IsSwitch = true },
+            () => { if (Profiler is not null) Profiler.ShowVram = !Profiler.ShowVram; })
+        { IsSwitch = true, Offered = () => Profiler?.HasVram == true },
         new("Overlays", "Profiler", "F12", () => (Profiler?.Showing ?? FrameProfiler.Mode.Off).ToString().ToLowerInvariant(),
             () => { if (Profiler is not null) Profiler.Showing = (FrameProfiler.Mode)(((int)Profiler.Showing + 1) % 3); }),
     ];

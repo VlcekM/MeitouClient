@@ -533,7 +533,8 @@ internal sealed unsafe class TransientImagePool : IDisposable
     /// </summary>
     (TransientBlock Block, ulong Offset) Place(in MemoryRequirements req, TransientSlot slot, Image image)
     {
-        var types = _allocator.SelectMemoryTypes(req.MemoryTypeBits, MemoryKind.DeviceLocal, req.Size);
+        ulong blockSize = Math.Max(MinBlockBytes, AlignUp(req.Size, OversizeGranule));
+        var types = _allocator.SelectMemoryTypes(req.MemoryTypeBits, MemoryKind.DeviceLocal, blockSize);
         if (types.Count == 0)
         {
             _vk.DestroyImage(_dev.Device, image, null);
@@ -571,7 +572,6 @@ internal sealed unsafe class TransientImagePool : IDisposable
             }
         }
 
-        ulong blockSize = Math.Max(MinBlockBytes, AlignUp(req.Size, OversizeGranule));
         TransientBlock? fresh = null;
         VulkanException? last = null;
 

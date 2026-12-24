@@ -117,10 +117,9 @@ internal static class SeedPruner
     }
 
     /// <summary>
-    /// Also marks in <paramref name="keep"/> the regions that <paramref name="seeds"/> reach within <see cref="NavBuildSettings.SeedDistance"/> in
-    /// plan and in height, as the original's region pruning takes its built neighbours' border midpoints (minDistanceToSeedPoints 0.4 Havok), without
-    /// the authored seeds' height slack: neither a border edge nor a standing walker claims a balustrade or parapet beside or above it (#1871, #1891).
-    /// True when a polygon was added.
+    /// Also marks in <paramref name="keep"/> the regions that <paramref name="seeds"/> (where walkers stand) reach within
+    /// <see cref="NavBuildSettings.SeedDistance"/> in plan and in height (the original's minDistanceToSeedPoints 0.4 Havok), without the authored seeds'
+    /// height slack: a standing walker claims no balustrade or parapet beside or above it (#1891). True when a polygon was added.
     /// </summary>
     public static bool ExtendAcross(ZoneNavMesh mesh, bool[] keep, IReadOnlyList<Vector3> seeds, NavBuildSettings s)
     {
@@ -130,6 +129,15 @@ internal static class SeedPruner
         var ix = mesh.Index;
         foreach (var seed in seeds)
             MatchWithin(mesh, ix, seed, s.SeedDistance, s.SeedDistance, s.SeedDistance, keep, queue);
+
+        return SpreadKept(mesh, keep, queue);
+    }
+
+    /// <summary>
+    /// Keeps what the polygons just marked in <paramref name="keep"/> and queued reach, as a published zone's kept set grows; false when none was.
+    /// </summary>
+    internal static bool SpreadKept(ZoneNavMesh mesh, bool[] keep, Queue<int> queue)
+    {
         if (queue.Count == 0) return false;
 
         Spread(mesh, keep, queue, mesh.InteriorStart);
@@ -164,10 +172,7 @@ internal static class SeedPruner
             queue.Enqueue(p);
         }
 
-        if (queue.Count == 0) return false;
-
-        Spread(mesh, keep, queue, mesh.InteriorStart);
-        return true;
+        return SpreadKept(mesh, keep, queue);
     }
 
     /// <summary>

@@ -211,14 +211,14 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
     /// <summary>
     /// The amount of a deed against <paramref name="victim"/> (<c>FUN_140796020</c>, <b>Observed</b>): its CHARACTER <c>faction importance</c> times
     /// 1 inside its own squad's town, 0.6 inside a town whose faction is allied with (or is) the victim's, else 0.025 (outside every town too). The
-    /// town is the one the victim stands in (the status object's <c>+0x88</c>, read here as <see cref="PopulationData.TownAt"/>); its own town is its
+    /// town is the one the victim stands in (the status object's <c>+0x88</c>, <see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, int)"/>); its own town is its
     /// squad's (the game's ownership object's <c>+0x30</c>, <b>Unknown</b> beyond that).
     /// </summary>
     public float Weight(World world, int victim)
     {
         if (world.Characters.Cold(victim) is not { } v || v.FactionImportance == 0) return 0;
         float w = 0.025f;
-        if (data is not null && data.TownAt(world.Characters.Next[victim].Position) is >= 0 and var town)
+        if (data is not null && Ai.AiSystem.HeldStatusTown(data, world, victim).Site is >= 0 and var town)
         {
             if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { Town: var home } && home == town) w = 1;
             else if (data.FactionOfSite(town) is >= 0 and var owner && Relations.Knows(owner)
@@ -262,6 +262,17 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
         bool minor = bolt ? rating <= 0.1f || !aimed : rating <= 0.15f;
         Apply(world, striker, victim, minor ? RelationEventKind.KnockoutMinor : RelationEventKind.Knockout, x);
         if (dead) Apply(world, striker, victim, RelationEventKind.KillingBlow, x);
+    }
+
+    /// <summary>
+    /// <paramref name="victim"/> died with no striker charged after <paramref name="defeater"/> had beaten it down (the death function <c>FUN_1407a6200</c>, which
+    /// credits the character of the dead one's handle <c>+0x2c0</c> whatever it died of, <b>Verified</b>): <see cref="RelationEventKind.Killed"/> and
+    /// the killing's memory tag.
+    /// </summary>
+    public void Died(World world, int defeater, int victim)
+    {
+        Remember(world, defeater, victim);
+        Apply(world, defeater, victim, RelationEventKind.Killed, Weight(world, victim));
     }
 
     /// <summary>

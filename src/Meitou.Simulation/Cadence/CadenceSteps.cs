@@ -56,6 +56,11 @@ sealed class CadenceSteps
     public int Ticks(int slot) => slot < _ticks.Length ? _ticks[slot] : 1;
 
     /// <summary>
+    /// Whether a slot is a sleeping squad's member that gets no turn at all (<see cref="Asleep"/>), not only skipped this tick.
+    /// </summary>
+    public bool StandsStill(int slot) => Ticks(slot) == 0 && _kinds[slot] != Dead && (_kinds[slot] & Asleep) != 0;
+
+    /// <summary>
     /// Whether a slot is on the full clock, including players' interaction partners.
     /// </summary>
     public bool FullRate(int slot) => (uint)slot < (uint)_kinds.Length && _kinds[slot] == (byte)CadenceTier.Near;

@@ -10,9 +10,10 @@ namespace Meitou.Game.Rendering.Objects;
 
 /// <summary>
 /// The game's point and spot lights on the world (docs/render-lights.md): the lamps of every placed building (<see cref="WorldLights"/>, loaded on a
-/// worker), binned each frame into a grid of <see cref="Cells"/>² cells of <see cref="CellSize"/> around the eye and uploaded as three textures,
-/// which <c>kenshiLight</c> (<see cref="LampShaders"/>) and the probe trace read. Interior lamps are clipped to their building's mask; the probe
-/// trace also shadows their bounce contribution. Buildings placed during play add theirs with <see cref="SetRuntime"/>. Render thread only.
+/// worker), binned each frame into a grid of <see cref="Cells"/>² cells of <see cref="CellSize"/> around the eye (crowded fires as one,
+/// <see cref="MergedFires"/>) and uploaded as three textures, which <c>kenshiLight</c> (<see cref="LampShaders"/>) and the probe trace read.
+/// Interior lamps are clipped to their building's mask; the probe trace also shadows their bounce contribution. Buildings placed during play add
+/// theirs with <see cref="SetRuntime"/>. Render thread only.
 /// </summary>
 internal sealed class WorldLamps : IDisposable
 {
@@ -138,6 +139,11 @@ internal sealed class WorldLamps : IDisposable
     /// This frame's candidates before the caps (<see cref="CollectNear"/>): lamp, room, how far the eye is outside its reach, grid cells it covers.
     /// </summary>
     readonly List<(int Lamp, InteriorVolume? Room, float Distance, int CellCount)> _candidates = [];
+
+    /// <summary>
+    /// This frame's crowded fires, drawn as one lamp each.
+    /// </summary>
+    readonly MergedFires _fires = new();
 
     /// <summary>
     /// Structure-of-arrays X/Z bounds of <see cref="_lamps"/> grouped into SIMD-padded bucket slices (<see cref="float.NaN"/> in tail lanes), for
@@ -420,6 +426,7 @@ internal sealed class WorldLamps : IDisposable
     /// </summary>
     float PowerFactor(int i)
     {
+        if (i < 0) return _fires[~i].Factor;
         if (i < _worldCount || i >= _lamps!.Length) return 1;
 
         var (lamps, fires) = _runtimePower.GetValueOrDefault(_lamps[i].PlacementId, (1, 1));
@@ -483,9 +490,10 @@ internal sealed class WorldLamps : IDisposable
     #region Lamp list
 
     /// <summary>
-    /// Lamp <paramref name="i"/> of this frame: the world's and placed buildings', then <see cref="Moving"/>.
+    /// Lamp <paramref name="i"/> of this frame: the world's and placed buildings', then <see cref="Moving"/>; below 0, the merged fires
+    /// (<see cref="MergedFires"/>, by the complement).
     /// </summary>
-    WorldLight Lamp(int i) => i < _lamps!.Length ? _lamps[i] : Moving[i - _lamps.Length];
+    WorldLight Lamp(int i) => i < 0 ? _fires[~i].Light : i < _lamps!.Length ? _lamps[i] : Moving[i - _lamps.Length];
 
     /// <summary>
     /// This frame's moving lamps (lanterns carried by characters), filled by the frame before <see cref="Update"/>.
@@ -661,13 +669,31 @@ internal sealed class WorldLamps : IDisposable
     }
 
     /// <summary>
-    /// The lamps that reach the grid around <paramref name="eye"/> (from <paramref name="x0"/>, <paramref name="z0"/>) and are lit now, the
-    /// nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room gets an emitter id.
+    /// The lamps that reach the grid around <paramref name="eye"/> (from <paramref name="x0"/>, <paramref name="z0"/>) and are lit now, crowded
+    /// fires as one, the nearest first, as many as <see cref="MaxLamps"/> and the index allow; each kept lamp with a room gets an emitter id.
     /// </summary>
     void CollectNear(Vector3 eye, float x0, float z0, WorldObjectRenderer? objects, float daylight)
     {
         GatherCandidates(eye, x0, z0, objects, daylight);
+        MergeCrowdedFires(eye, x0, z0);
         KeepNearest();
+    }
+
+    /// <summary>
+    /// Replaces the candidates that are crowded fires with their merged lamps (<see cref="MergedFires"/>).
+    /// </summary>
+    void MergeCrowdedFires(Vector3 eye, float x0, float z0)
+    {
+        _fires.Clear();
+        foreach (var (lamp, room, _, _) in _candidates) _fires.Note(Lamp(lamp), room is null, PowerFactor(lamp));
+        if (!_fires.Merge()) return;
+
+        int kept = 0;
+        for (int c = 0; c < _candidates.Count; c++)
+            if (!_fires.Absorbed(c)) _candidates[kept++] = _candidates[c];
+
+        _candidates.RemoveRange(kept, _candidates.Count - kept);
+        for (int m = 0; m < _fires.Count; m++) AddCandidate(~m, _fires[m].Light, null, eye, x0, z0);
     }
 
     /// <summary>
@@ -847,6 +873,14 @@ internal sealed class WorldLamps : IDisposable
         // A light goes with its building's meshes and flame: no pool of light from a torch the view does not show.
         if (objects is not null && objects.LightHidden(l)) return;
 
+        AddCandidate(i, l, room, eye, x0, z0);
+    }
+
+    /// <summary>
+    /// Adds lamp <paramref name="i"/> to <see cref="_candidates"/> with how far the eye is outside its reach (X/Z) and the grid cells it covers.
+    /// </summary>
+    void AddCandidate(int i, WorldLight l, InteriorVolume? room, Vector3 eye, float x0, float z0)
+    {
         float dx = l.Position.X - eye.X, dz = l.Position.Z - eye.Z;
         float outside = MathF.Max(MathF.Sqrt(dx * dx + dz * dz) - l.Radius, 0);
         _candidates.Add((i, room, outside, CellCount(l, x0, z0)));
@@ -929,10 +963,12 @@ internal sealed class WorldLamps : IDisposable
             var (lamp, room) = _near[k];
             var l = Lamp(lamp);
             float power = l.Intensity * WorldLights.EffectFactor(l.Effect, t) * PowerFactor(lamp);
+            int fires = lamp < 0 ? _fires[~lamp].Fires : 1;
             float inner = MathF.Min(l.InnerAngle, l.OuterAngle), outer = MathF.Max(l.InnerAngle, l.OuterAngle);
             int row = k * DataWidth;
             _dataValues[row] = new Vector4(l.Position, l.Radius);
-            _dataValues[row + 1] = new Vector4(LampWarmth.Of(l.Colour) * power,l.Type == WorldLightType.Spot ? 1 : 0);
+            // w: 1 a spot; else 1 - the number of identical fires the lamp stands for (0 for a lamp of its own), by which the shader takes its light.
+            _dataValues[row + 1] = new Vector4(LampWarmth.Of(l.Colour) * power, l.Type == WorldLightType.Spot ? 1 : 1 - fires);
             _dataValues[row + 2] = new Vector4(l.Direction, MathF.Cos(outer * 0.5f));
             float falloff = l.Falloff > 0 ? l.Falloff : 1;
             var footprint = room is null ? null : RoomFootprint(room);
@@ -1037,7 +1073,13 @@ internal sealed class WorldLamps : IDisposable
     /// <summary>
     /// A line for the log: the lamps and those around the eye.
     /// </summary>
-    public string Describe() => _lamps is null ? "loading" : $"{_lamps.Length} lamps, {InGrid} around the eye" + (Enabled ? "" : ", off");
+    public string Describe()
+    {
+        if (_lamps is null) return "loading";
+
+        string merged = _fires.Count > 0 ? $", {_fires.Fires} fires merged into {_fires.Count}" : "";
+        return $"{_lamps.Length} lamps, {InGrid} around the eye{merged}" + (Enabled ? "" : ", off");
+    }
 
     /// <summary>
     /// Frees the per-frame textures.

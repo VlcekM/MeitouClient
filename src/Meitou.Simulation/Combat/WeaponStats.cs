@@ -71,6 +71,21 @@ public sealed class WeaponInstance(WeaponData data, WeaponStats stats)
     public WeaponStats Stats { get; } = stats;
 
     /// <summary>
+    /// The cut and pierce multipliers' share of all three, which scales the dexterity XP of a blow (CharStats +0x19c cut, +0x1a0 blunt, +0x1a8 the
+    /// record's pierce, <c>FUN_1408c6980</c>, <b>Verified</b>): 1 with no blunt, 0 for a purely blunt weapon, 1 when all are 0.
+    /// </summary>
+    public float CuttingShare { get; } = CutShare(stats.CutMultiplier, stats.BluntMultiplier, data.PierceDamageMultiplier);
+
+    /// <summary>
+    /// <see cref="CuttingShare"/> of the three multipliers.
+    /// </summary>
+    static float CutShare(float cut, float blunt, float pierce)
+    {
+        float sum = cut + blunt + pierce;
+        return sum > 0 ? (cut + pierce) / sum : 1;
+    }
+
+    /// <summary>
     /// The skill the weapon's category uses (<c>FUN_140897f30</c>, <b>Observed</b>): katanas, sabres, hackers, heavy weapons, blunt, polearms;
     /// martial arts for fists and creature attacks. A weapon whose <see cref="WeaponData.ModSkill"/> names a code mod's skill uses that skill's
     /// number (<see cref="ModSkill.Stat"/>) instead; one naming no added skill keeps its category's.

@@ -2778,8 +2778,8 @@ msgstr "各档位默认都是 MetalFX 时域；空间重建的条目是显式备
 msgid "Minutes of unpaused play between autosaves (the game: 10)."
 msgstr "两次自动保存之间不暂停的游戏分钟数（游戏：10）。"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "低画质下关闭。选择 Meitou 可在低画质下保持开启。"
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "“老爷机”和低画质下关闭。选择 Meitou 可保持开启。"
 
 msgid "Saves the game on its own every few minutes of unpaused play, into three slots in turn (autosave0 to autosave2)."
 msgstr "每隔几分钟不暂停的游戏时间就自动保存一次，轮流写入三个存档位（autosave0 到 autosave2）。"
@@ -2958,11 +2958,11 @@ msgstr "有医疗工作的角色会救治任何倒下的人，包括敌人"
 msgid "Shows a generated frame between each two rendered ones: nearly twice the frames shown, with a little more input delay. FSR 3 (AMD's, any GPU) needs the FidelityFX library; DLSS (NVIDIA's, Windows, RTX 40 or later) needs Streamline's frame generation DLLs and turns Reflex on. Both work with TAA, FSR and DLSS upscaling. A change takes effect after a restart. Now: {1}"
 msgstr "在每两帧渲染画面之间生成一帧：显示帧数接近翻倍，输入延迟略增。FSR 3（AMD 的方案，任何显卡）需要 FidelityFX 库；DLSS（NVIDIA 的方案，Windows，RTX 40 系列或更新）需要 Streamline 的帧生成 DLL，并会开启 Reflex。两者都支持 TAA、FSR 与 DLSS 放大。更改需重启后生效。当前：{1}"
 
-msgid "Low holds off: {1}."
-msgstr "低画质下会关闭：{1}。"
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1}画质下会关闭 Meitou 的：{2}。"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "已应用低画质：{1} 会关闭，直到你手动打开。"
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "已应用{1}画质：Meitou 的 {2} 会关闭，直到你手动打开。"
 
 msgid "{1} quality applied."
 msgstr "已应用{1}画质。"
@@ -3317,6 +3317,9 @@ msgstr "日语"
 
 msgid "Korean"
 msgstr "韩语"
+
+msgid "Ukrainian"
+msgstr "乌克兰语"
 
 msgid "Vulkan loader found. Select Vulkan to use it."
 msgstr "已找到 Vulkan 加载器。选择 Vulkan 即可使用。"
@@ -4826,10 +4829,13 @@ msgid "There are no problems to copy."
 msgstr "没有可复制的问题。"
 
 msgid "Extreme"
-msgstr "极高"
+msgstr "极致"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。低与 --low-end 相同。"
+msgid "Potato"
+msgstr "老爷机"
+
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。“老爷机”与 --low-end 相同。"
 
 msgid "The most blood marks on walls and objects and bloody footprints drawn in a frame, the ones that look largest first."
 msgstr "一帧中绘制的墙壁和物体上的血迹及血脚印的最大数量，看起来最大的优先。"
@@ -6099,6 +6105,12 @@ msgstr "简易地形着色"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "为性能较弱的显卡加快地面渲染：每个像素只用一个生物群系和两层纹理，没有凹凸细节。生物群系之间的过渡边缘会更硬。"
 
+msgid "Simple shadow filter"
+msgstr "简易阴影过滤"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "为性能较弱的显卡加快阴影渲染：每个像素采样 4 次而不是 12 次。阴影边缘平滑，不再有颗粒感。"
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "正在加载目标版本..."
@@ -6826,8 +6838,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• 窗口化 1920×1080，Vulkan，关闭垂直同步与帧率上限，关闭 HDR"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 所选画质档位（Meitou 风格），TAA 100% 缩放（低档：83% 无抗锯齿），不使用超分"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 所选画质档位（Meitou 风格），TAA 100% 缩放（低档：FXAA，老爷机：75% 无抗锯齿），不使用超分"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -11019,6 +11031,21 @@ msgstr "取消关联"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "请先取消储物箱与床铺的关联，再单独设置租金。"
 
+msgid "Dynamic hair fitting"
+msgstr "动态头发贴合"
+
+msgid "Vanilla Hair Culling"
+msgstr "原版隐藏头发"
+
+msgid "Dynamic Hair Fitting"
+msgstr "动态头发贴合"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "原版游戏会在佩戴几乎所有帽子时隐藏整个头发网格；Meitou 使用缓存的 3D 有符号距离场将头发贴合在敞口帽、头冠与兜帽内侧，而全封闭头盔仍保持隐藏 (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "在敞口帽、头冠和兜帽下程序化贴合头发，而非完全隐藏；全封闭头盔仍会隐藏头发。"
+
 msgid "[online]"
 msgstr "[在线]"
 
@@ -11117,6 +11144,9 @@ msgstr "你方也宣战后战争才会开始。"
 
 msgid "Age"
 msgstr "年龄"
+
+msgid "This player is an admin of this server"
+msgstr "该玩家是此服务器的管理员"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "该玩家随身携带了一件 Meitou 武器"
@@ -12844,3 +12874,192 @@ msgstr "让乘客上车"
 
 msgid "Unload passenger"
 msgstr "让乘客下车"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "你可以在“设置 > 额外内容”中关闭圣诞特效。"
+
+msgid "Enable snow + overcast"
+msgstr "开启降雪和阴天"
+
+msgid "Disable all"
+msgstr "全部关闭"
+
+msgid "Joined channel [{1}]."
+msgstr "已加入频道 [{1}]。"
+
+msgid "Created channel [{1}]."
+msgstr "已创建频道 [{1}]。"
+
+msgid "Left channel [{1}]."
+msgstr "已离开频道 [{1}]。"
+
+msgid "Channel [{1}] was deleted."
+msgstr "频道 [{1}] 已被删除。"
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} 邀请你加入频道 [{2}]。输入 /join \"{2}\" 加入。"
+
+msgid "Invited {1} to [{2}]."
+msgstr "已邀请 {1} 加入 [{2}]。"
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "你已被 {2} 移出频道 [{1}]。"
+
+msgid "Kicked {1} from [{2}]."
+msgstr "已将 {1} 移出 [{2}]。"
+
+msgid "Updated settings for channel [{1}]."
+msgstr "已更新频道 [{1}] 的设置。"
+
+msgid "Channel [{1}] does not exist."
+msgstr "频道 [{1}] 不存在。"
+
+msgid "Channel [{1}] already exists."
+msgstr "频道 [{1}] 已存在。"
+
+msgid "Invalid channel name: {1}."
+msgstr "无效的频道名称：{1}。"
+
+msgid "Wrong password for channel [{1}]."
+msgstr "频道 [{1}] 的密码错误。"
+
+msgid "Channel [{1}] is invite-only."
+msgstr "频道 [{1}] 仅限受邀加入。"
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "你已被移出 [{1}]，需要重新受邀才能加入。"
+
+msgid "You cannot leave channel [{1}]."
+msgstr "你无法离开频道 [{1}]。"
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "你没有权限管理 [{1}]。"
+
+msgid "Player-created channels are disabled on this server."
+msgstr "此服务器已禁用玩家创建频道。"
+
+msgid "Channel limit reached."
+msgstr "已达到频道数量上限。"
+
+msgid "Player '{1}' is not online."
+msgstr "玩家 '{1}' 不在线。"
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "你无法将 {1} 移出 [{2}]。"
+
+msgid "You are not in channel [{1}]."
+msgstr "你不在频道 [{1}] 中。"
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "此服务器不允许退出全局聊天。"
+
+msgid "The server could not save channel changes."
+msgstr "服务器无法保存频道更改。"
+
+msgid "You are already in channel [{1}]."
+msgstr "你已在频道 [{1}] 中。"
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} 已在频道 [{2}] 中。"
+
+msgid "That channel password is too long."
+msgstr "该频道密码过长。"
+
+msgid "Channel action failed."
+msgstr "频道操作失败。"
+
+msgid "default"
+msgstr "默认"
+
+msgid "invite"
+msgstr "邀请"
+
+msgid "password"
+msgstr "密码"
+
+msgid "Usage: /join name [password]"
+msgstr "用法：/join 名称 [密码]"
+
+msgid "Usage: /leave name"
+msgstr "用法：/leave 名称"
+
+msgid "Usage: /delete name"
+msgstr "用法：/delete 名称"
+
+msgid "Usage: /invite name player"
+msgstr "用法：/invite 名称 玩家"
+
+msgid "Usage: /kick name player"
+msgstr "用法：/kick 名称 玩家"
+
+msgid "Usage: /password name [password]"
+msgstr "用法：/password 名称 [密码]"
+
+msgid "Global (joined)"
+msgstr "全局（已加入）"
+
+msgid "Global (hidden)"
+msgstr "全局（已隐藏）"
+
+msgid "No custom channels are available."
+msgstr "没有可用的自定义频道。"
+
+msgid "joined"
+msgstr "已加入"
+
+msgid "not joined"
+msgstr "未加入"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}，{3} 人在线)"
+
+msgid "Usage: /create name [password]"
+msgstr "用法：/create 名称 [密码]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "用法：/channel <invite|default|optout> 名称 <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels 打开频道列表；/channels list 在聊天中列出频道。"
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join 名称 [密码] 加入（或创建）频道；/leave 名称 离开或隐藏频道。"
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create 名称 [密码] 创建自定义频道；/delete 名称 删除你管理的频道。"
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite 名称 玩家 与 /kick 名称 玩家 用于管理频道成员。"
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password 名称 [密码] 设置或清除频道密码。"
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite 名称 on|off 切换仅限邀请模式。"
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default 名称 on|off 与 /channel optout 名称 on|off 配置管理员频道。"
+
+msgid "You are not in that channel."
+msgstr "你不在该频道中。"
+
+msgid "Channels"
+msgstr "频道"
+
+msgid "Prev"
+msgstr "上一页"
+
+msgid "Required"
+msgstr "必需"
+
+msgid "Player-created chat channels"
+msgstr "玩家创建聊天频道"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "允许非管理员玩家创建、邀请、踢出、设置密码和删除自己的自定义聊天频道。"
+
+msgid "Allow leaving Global chat"
+msgstr "允许退出全局聊天"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "允许玩家退出全局聊天；服务器公告仍会发送给所有人。"

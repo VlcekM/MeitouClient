@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Host;
 using Meitou.Game.Host.Steamworks;
 using Meitou.Simulation;
@@ -36,6 +37,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("bans", "bans [search] [--json]", "list active bans, optionally filtered by text"),
         ("warnings", "warnings [player|identity] [--json]", "list every warning, newest first, or one player's"),
         ("say", "say <text...>", "announce text to every player in chat and on screen"),
+        ("channels", "channels [--json | add | set | delete | allow-players | global-opt-out | reload]",
+            "manage persistent custom chat channels and Global chat opt-out"),
         ("kick", "kick <player|identity>", "disconnect a player and refuse joins for 10 minutes"),
         ("ban", "ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]",
             "ban a player by identity and IP for N minutes (0: permanent)"),
@@ -97,7 +100,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
 
         string cmd = FirstWord(trimmed).ToLowerInvariant();
         string rest = trimmed.Length > cmd.Length ? trimmed[cmd.Length..].TrimStart() : "";
-        if (log) Console.WriteLine($"rcon      cmd: {trimmed}");
+        if (log) Console.WriteLine($"rcon      cmd: {RedactForLog(cmd, trimmed)}");
 
         switch (cmd)
         {
@@ -106,6 +109,9 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
                 return;
             case "say":
                 reply(Say(rest));
+                return;
+            case "channels":
+                reply(Channels(rest));
                 return;
             case "save":
                 BeginSave(Unquote(rest), reply, stopAfter: false);
@@ -261,20 +267,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         WriteJson(w =>
         {
             w.WriteStartArray();
-            foreach (var p in players)
-            {
-                w.WriteStartObject();
-                w.WriteNumber("seat", p.Seat);
-                w.WriteString("identity", p.PlayerId);
-                w.WriteString("name", p.Name);
-                w.WriteString("faction", p.Faction);
-                w.WriteNumber("ping", p.PingMs);
-                w.WriteBoolean("host", p.IsHost);
-                w.WriteBoolean("connected", p.Connected);
-                w.WriteBoolean("muted", p.Muted);
-                w.WriteEndObject();
-            }
-
+            foreach (var p in players) AgentModeration.WritePlayer(w, p);
             w.WriteEndArray();
         });
 
@@ -312,19 +305,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         WriteJson(w =>
         {
             w.WriteStartArray();
-            foreach (var ban in bans)
-            {
-                w.WriteStartObject();
-                w.WriteString("identity", ban.PlayerId);
-                w.WriteString("name", ban.Name);
-                if (ban.Ip is { Length: > 0 }) w.WriteString("ip", ban.Ip);
-                w.WriteString("reason", ban.Reason);
-                w.WriteString("by", ban.ByName);
-                w.WriteString("at", new DateTime(ban.AtUtcTicks, DateTimeKind.Utc));
-                if (ban.UntilUtcTicks > 0) w.WriteString("until", new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc));
-                w.WriteEndObject();
-            }
-
+            foreach (var ban in bans) AgentModeration.WriteBan(w, ban);
             w.WriteEndArray();
         });
 
@@ -400,6 +381,16 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
 
         var result = hub.Announce(text);
         return result == HostResult.Ok ? "announced" : $"error: {result}";
+    }
+
+    /// <summary>
+    /// The <c>channels</c> command: lists or edits persistent custom chat channels and Global opt-out.
+    /// </summary>
+    string Channels(string args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+
+        return hub.ChatChannelsRcon(args);
     }
 
     /// <summary>
@@ -904,6 +895,29 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     {
         int space = text.IndexOf(' ');
         return space < 0 ? text : text[..space];
+    }
+
+    /// <summary>
+    /// Redacts plaintext channel passwords from logged <c>channels</c> RCON commands while keeping <c>--password off</c> readable.
+    /// </summary>
+    internal static string RedactForLog(string cmd, string trimmed)
+    {
+        if (cmd != "channels") return trimmed;
+
+        var tokens = Tokenize(trimmed);
+        bool redacted = false;
+        for (int i = 0; i < tokens.Count - 1; i++)
+        {
+            if (!tokens[i].Equals("--password", StringComparison.OrdinalIgnoreCase)) continue;
+            if (tokens[i + 1].Equals("off", StringComparison.OrdinalIgnoreCase)) continue;
+
+            tokens[i + 1] = "***";
+            redacted = true;
+            i++;
+        }
+
+        if (!redacted) return trimmed;
+        return string.Join(' ', tokens.Select(t => t.Contains(' ') ? $"\"{t}\"" : t));
     }
 
     /// <summary>

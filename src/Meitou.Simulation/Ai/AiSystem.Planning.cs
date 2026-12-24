@@ -283,14 +283,15 @@ public sealed partial class AiSystem
         /// <summary>
         /// Plans a goal; true (and the plan in <see cref="AiMind.Plan"/>) when it has one whose first step the engine carries out; a failed plan leaves
         /// the mind's plan as it was. A goal without a TaskData row is its own plan; one whose list A already holds is left out when its class's
-        /// finished test agrees (the scorer's done test), but for the <paramref name="current"/> goal, which the scorer does not test.
+        /// finished test agrees (the scorer's done test), but for the <paramref name="current"/> goal, which the scorer does not test. With
+        /// <paramref name="keepBody"/> a plan that begins by putting the carried body down (69) fails (<see cref="TierRungs.KeepsLeader"/>).
         /// </summary>
-        public bool TryPlan(AiGoal goal, float desire, bool current = false)
+        public bool TryPlan(AiGoal goal, float desire, bool current = false, bool keepBody = false)
         {
             // An engine-acted goal's plan asks its system about its rows (Desire, Find, BodyOrTownHolds); the bound goal's is put back after.
             var (duty, dutyGoal) = (_duty, _dutyGoal);
             (_duty, _dutyGoal) = (_system._duties?.EntryOf(goal.Task.Type), goal);
-            bool planned = Plan(goal, desire, current);
+            bool planned = Plan(goal, desire, current, keepBody);
             (_duty, _dutyGoal) = (duty, dutyGoal);
             return planned;
         }
@@ -317,7 +318,7 @@ public sealed partial class AiSystem
         /// <summary>
         /// <see cref="TryPlan"/>'s plan.
         /// </summary>
-        bool Plan(AiGoal goal, float desire, bool current)
+        bool Plan(AiGoal goal, float desire, bool current, bool keepBody)
         {
             var type = goal.Task.Type;
             if (OwnPlan(goal) && !InRepertoire(type)) return false;
@@ -370,6 +371,8 @@ public sealed partial class AiSystem
             if (TaskPlanner.Local.Plan(row, desire, target, this, _mind.Plan, _scratch) <= 0) return false;
             if (_scratch[0].Type != type && !Carried(_scratch[0].Type) && _duty?.Acts(_scratch[0].Type) != true) return false;
             if (_duty is not null && GivesNothing(row)) return false;
+            if (keepBody && _scratch[0].Type == TaskType.PutDownObject) return false;
+
             _mind.Plan.Clear();
             _mind.Plan.AddRange(_scratch);
             return true;

@@ -608,6 +608,9 @@ public sealed unsafe class SkyRenderer : IDisposable
             #endif
             // The game's fog pass (and the volumetric medium's horizon/sun halo when on) over the sky.
             col = atmoSkyVolume(col, dir);
+            // The game's dome ends below the horizon: behind a hole an interior mask cuts in a hillside there is the weather's fog alone, not the
+            // horizon's light. The black under the fog is an engine choice (docs/formats/sky.md "The dome's lower edge").
+            if (dir.y < {{F(SkyAtmosphere.DomeBottom)}}) col = atmoSkyFog(vec3(0.0));
             fragColour = vec4(col, 1.0);
         }
         """;

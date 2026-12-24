@@ -15,11 +15,11 @@ public enum XpEvent
     /// </summary>
     HitDealt = 0,
     /// <summary>
-    /// 1: the same with smaller gains (apparently a blocked or glancing blow).
+    /// 1: a blow the defender blocked: the same with smaller gains.
     /// </summary>
     GlancingHit = 1,
     /// <summary>
-    /// 2: the attack was defended.
+    /// 2: the defender's, for a blow it blocked.
     /// </summary>
     Defended = 2,
     /// <summary>
@@ -27,9 +27,47 @@ public enum XpEvent
     /// </summary>
     HitTaken = 4,
     /// <summary>
-    /// 6: the attacker-side gains of event 2 without the defence gain (meaning <b>Unknown</b>).
+    /// 6: a blow the defender dodged (<c>FUN_14060a2f0</c>, <b>Verified</b>): the attacker's smallest gains, none of dexterity.
     /// </summary>
     Event6 = 6,
+}
+
+/// <summary>
+/// One combat XP event of a character (<see cref="XpService.Combat(CharacterStats, RaceData, in CombatXp)"/>).
+/// </summary>
+/// <param name="Event">What happened.</param>
+/// <param name="Unarmed">The character fights with its fists (stat-set kind 5): it trains martial arts in place of melee attack.</param>
+/// <param name="WeaponStat">The current weapon's skill, none to train none.</param>
+/// <param name="OpponentSkill">The opponent's defence rating for the attacker's events, its attack rating for the defender's.</param>
+/// <param name="StrengthFactor"><see cref="XpService.WeaponWeightStrengthFactor"/>, or for unarmed 1 - the encumbrance factor.</param>
+public readonly record struct CombatXp(XpEvent Event, bool Unarmed, StatsEnumerated WeaponStat, float OpponentSkill, float StrengthFactor)
+{
+    /// <summary>
+    /// The incoming packet's cut + blunt + pierce + stun (<see cref="XpEvent.HitTaken"/> only).
+    /// </summary>
+    public float DamageTaken { get; init; }
+
+    /// <summary>
+    /// The character's effective rating (<c>FUN_140884ee0</c> attack for the attacker's events, <c>FUN_140886290(x, 0)</c> defence for the
+    /// defender's), with encumbrance, gear, indoors, dust and stat scale; null: the stored stat.
+    /// </summary>
+    public float? OwnSkill { get; init; }
+
+    /// <summary>
+    /// The opponent's defence rating, which the weapon skill is measured against in every event (<b>Verified</b>, <c>FUN_1408c6980</c>); null:
+    /// <see cref="OpponentSkill"/>.
+    /// </summary>
+    public float? OpponentDefence { get; init; }
+
+    /// <summary>
+    /// The share of a hit's or a blocked blow's dexterity gain the weapon gives (<see cref="Combat.WeaponInstance.CuttingShare"/>; 1 unarmed).
+    /// </summary>
+    public float DexterityShare { get; init; } = 1;
+
+    /// <summary>
+    /// How many fight the character (<see cref="Combat.CombatSystem.FightersAt"/>).
+    /// </summary>
+    public int Opponents { get; init; } = 1;
 }
 
 /// <summary>
@@ -58,15 +96,31 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
     public float EventUnit => constants.ExpGainMultiplier * 0.1f;
 
     /// <summary>
-    /// The skill-difference factor (<c>FUN_1408c5fa0</c>): 1 + (other - own) x 0.01 x (100 / K), K = <c>skill diff xp 2x bonus</c> (10) when the
-    /// other is better, <c>skill diff xp 0x penalty</c> (25) when worse. So +10 gives 2 and -25 gives 0. The editor text names a 0.1 floor and a 6x
-    /// cap that this function does not apply (callers may); a negative factor makes the amount negative, which the core curve ignores.
+    /// The ends the skill-difference factor is held to before the crowd bonus (<c>DAT_14167fad0</c>, <c>DAT_141693f2c</c>) and after it.
     /// </summary>
-    public float SkillDifferenceFactor(float own, float other)
+    const float SkillFactorMin = 0.1f, SkillFactorMax = 6, CrowdFactorMin = 0.01f, CrowdFactorMax = 10;
+
+    /// <summary>
+    /// <see cref="SkillDifferenceFactor(float, float, int)"/> against one opponent.
+    /// </summary>
+    public float SkillDifferenceFactor(float own, float other) => SkillDifferenceFactor(own, other, 1);
+
+    /// <summary>
+    /// The skill-difference factor (<c>FUN_1408c5fa0</c>, <b>Verified</b>, disassembly): 1 + (other - own) x 0.01 x (100 / K), K = <c>skill diff xp
+    /// 2x bonus</c> (10) when the other is better, <c>skill diff xp 0x penalty</c> (25) when worse, held to 0.1..6. So +10 gives 2 and -25 or less
+    /// the floor. Then x (1 + 0.1 for each of the <paramref name="opponents"/> fighting the character past the first), held to 0.01..10.
+    /// </summary>
+    public float SkillDifferenceFactor(float own, float other, int opponents)
     {
         float diff = other - own;
         float k = diff >= 0 ? constants.SkillDiffXp2XBonus : constants.SkillDiffXp0XPenalty;
-        return 1 + diff * 0.01f * (100 / k);
+        float factor = 1 + diff * 0.01f * (100 / k);
+
+        // written so a NaN (a mod's K of 0 at equal skill) takes the floor, as in the original
+        factor = factor > SkillFactorMin ? MathF.Min(factor, SkillFactorMax) : SkillFactorMin;
+        if (opponents > 1) factor *= 1 + (opponents - 1) / 10f;
+
+        return Math.Clamp(factor, CrowdFactorMin, CrowdFactorMax);
     }
 
     /// <summary>
@@ -117,111 +171,160 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
             + Math.Clamp((weaponWeight - strength * strengthInjuryMultiplier) / constants.WeightStrengthDiff1X, 0, constants.WeightStrengthDiffMax);
 
     /// <summary>
-    /// A combat event for one character (<c>FUN_1408c6980</c>). <paramref name="opponentSkill"/> is the opponent's defence for the attacker's events
-    /// (<see cref="XpEvent.HitDealt"/>, <see cref="XpEvent.GlancingHit"/>, <see cref="XpEvent.Event6"/>) and the opponent's attack for
-    /// <see cref="XpEvent.Defended"/> and <see cref="XpEvent.HitTaken"/>. <paramref name="weaponStat"/> is the current weapon's skill (none when
-    /// unarmed); <paramref name="strengthFactor"/> is <see cref="WeaponWeightStrengthFactor"/>, or for unarmed (1 - the encumbrance factor).
-    /// <paramref name="damageTaken"/> is the incoming packet's cut + blunt + pierce + stun (<see cref="XpEvent.HitTaken"/> only). The gains are
-    /// scaled by the Global damage multiplier option. <b>Verified</b> coefficients (decompile, docs/game/character-stats.md "Levelling"): per event,
-    /// which stats gain and by how much.
+    /// <see cref="Combat(CharacterStats, RaceData, in CombatXp)"/> from the stored skills, against one opponent.
     /// </summary>
     public void Combat(CharacterStats stats, RaceData race, XpEvent ev, bool unarmed, StatsEnumerated weaponStat, float opponentSkill,
         float strengthFactor, float damageTaken = 0) =>
         Combat(stats, race, ev, unarmed, weaponStat, opponentSkill, strengthFactor, damageTaken, ownSkill: null);
 
     /// <summary>
-    /// <see cref="Combat(CharacterStats, RaceData, XpEvent, bool, StatsEnumerated, float, float, float)"/> using the character's effective combat
-    /// rating (<paramref name="ownSkill"/>: <c>FUN_140884ee0</c> attack rating for attacker events, <c>FUN_140886290(x, 0)</c> defence rating for
-    /// defender events, including encumbrance, gear, indoors, dust, and stat scale) when supplied, else the stored stat.
+    /// <see cref="Combat(CharacterStats, RaceData, in CombatXp)"/> against one opponent, with the character's effective rating
+    /// (<see cref="CombatXp.OwnSkill"/>).
     /// </summary>
     public void Combat(CharacterStats stats, RaceData race, XpEvent ev, bool unarmed, StatsEnumerated weaponStat, float opponentSkill,
-        float strengthFactor, float damageTaken, float? ownSkill)
+        float strengthFactor, float damageTaken, float? ownSkill) =>
+        Combat(stats, race, new CombatXp(ev, unarmed, weaponStat, opponentSkill, strengthFactor)
+        {
+            DamageTaken = damageTaken,
+            OwnSkill = ownSkill,
+        });
+
+    /// <summary>
+    /// A combat event for one character (<c>FUN_1408c6980</c>, <b>Verified</b> coefficients by decompile, docs/game/character-stats.md "Levelling"):
+    /// per event, which stats gain and by how much. The gains are scaled by the Global damage multiplier option.
+    /// </summary>
+    public void Combat(CharacterStats stats, RaceData race, in CombatXp xp)
     {
-        var attackStat = unarmed ? StatsEnumerated.MartialArts : StatsEnumerated.MeleeAttack;
-        float g = options.GlobalDamageMultiplier;
-        float attackCoef = 0, weaponCoef = 0, defenceCoef = 0, dexterityCoef = 0, strengthScale = 1;
-        switch (ev)
+        switch (xp.Event)
         {
             case XpEvent.HitDealt:
-                attackCoef = 1;
-                weaponCoef = 1;
-                dexterityCoef = 1;
+                AttackXp(stats, race, xp, attack: 1, dexterity: 1);
+                WeaponXp(stats, race, xp, 1);
+                StrengthXp(stats, race, xp, 1);
                 break;
             case XpEvent.GlancingHit:
-                attackCoef = 0.5f;
-                weaponCoef = 0.4f;
-                dexterityCoef = 0.5f;
-                break;
-            case XpEvent.Defended:
-                weaponCoef = 0.1f;
-                defenceCoef = 0.25f;
-                strengthScale = 0.4f;
-                break;
-            case XpEvent.HitTaken:
-                // Unarmed (stat-set kind 5) it trains dodge instead (FUN_1408c6360; the caller's Dodge).
-                defenceCoef = unarmed ? 0 : 2;
-                strengthScale = 0.1f;
+                AttackXp(stats, race, xp, attack: 0.5f, dexterity: 0.5f);
+                WeaponXp(stats, race, xp, 0.4f);
+                StrengthXp(stats, race, xp, 1);
                 break;
             case XpEvent.Event6:
-                attackCoef = 0.25f;
-                weaponCoef = 0.1f;
+                DodgedAttackXp(stats, race, xp);
+                WeaponXp(stats, race, xp, 0.1f);
+                StrengthXp(stats, race, xp, 1);
                 break;
-            default: return;
-        }
-
-        // Verified (FUN_1408c6980): the attack gain takes the race's melee attack entry (map[2]) even when unarmed (inside the difference for Event6,
-        // outside for HitDealt/GlancingHit); the weapon skill gain takes no race factor (the race's STAT_WEAPONS entry, map[20], scales the skill
-        // inside the difference instead); dexterity gets the attack's difference. Both attack and defence differences read the character's effective
-        // rating (FUN_140884ee0 / FUN_140886290(x, 0)), so encumbrance, gear, indoors, dust, and stat scale affect XP as in the original.
-        float attackSkill = ownSkill ?? stats.Stored(attackStat);
-        float defenceSkill = ownSkill ?? stats.Stored(StatsEnumerated.MeleeDefence);
-        if (attackCoef > 0)
-        {
-            float raceAttack = race.StatMultiplier(StatsEnumerated.MeleeAttack);
-            float attackGain = ev == XpEvent.Event6
-                ? EventUnit * g * attackCoef * SkillDifferenceFactor(attackSkill * raceAttack, opponentSkill)
-                : EventUnit * g * attackCoef * SkillDifferenceFactor(attackSkill, opponentSkill) * raceAttack;
-            CombatGain(stats, attackStat, attackGain);
-        }
-        if (weaponCoef > 0 && weaponStat != StatsEnumerated.None)
-            CombatGain(stats, weaponStat, EventUnit * g * weaponCoef
-                * SkillDifferenceFactor(stats.Stored(weaponStat) * race.StatMultiplier(StatsEnumerated.Weapons), opponentSkill));
-        if (dexterityCoef > 0)
-        {
-            PerEvent(stats, race, StatsEnumerated.Dexterity, g * dexterityCoef * SkillDifferenceFactor(attackSkill, opponentSkill),
-                ExperienceSource.Combat);
-        }
-        if (defenceCoef > 0)
-        {
-            // Event 2 puts the race entry (map[19]) into the difference, event 4 into the gain.
-            if (ev == XpEvent.Defended)
-                CombatGain(stats, StatsEnumerated.MeleeDefence, EventUnit * g * defenceCoef
-                    * SkillDifferenceFactor(defenceSkill * race.StatMultiplier(StatsEnumerated.MeleeDefence), opponentSkill));
-            else
-                PerEvent(stats, race, StatsEnumerated.MeleeDefence,
-                    g * defenceCoef * SkillDifferenceFactor(defenceSkill, opponentSkill), ExperienceSource.Combat);
-        }
-
-        // Strength tail of every event: core(0.075 x 0.55 x 2 x xp rate strength x race[1]), scaled per event and by the weight factor.
-        CombatGain(stats, StatsEnumerated.Strength,
-            0.075f * 0.55f * 2 * constants.XpRateStrength * race.StatMultiplier(StatsEnumerated.Strength) * strengthScale * strengthFactor * g);
-        if (ev == XpEvent.HitTaken)
-        {
-            // Verified (FUN_1408c6980 event 4): toughness x CharStats +0x34 (the stat scale) against the packet's four terms, x xp rate toughness.
-            CombatGain(stats, StatsEnumerated.Toughness, EventUnit * g * constants.XpRateToughness
-                * SkillDifferenceFactor(stats.Stored(StatsEnumerated.Toughness) * stats.Scale, damageTaken) * race.StatMultiplier(StatsEnumerated.Toughness));
+            case XpEvent.Defended:
+                BlockXp(stats, race, xp);
+                WeaponXp(stats, race, xp, 0.1f);
+                StrengthXp(stats, race, xp, 0.4f);
+                break;
+            case XpEvent.HitTaken:
+                HitTakenXp(stats, race, xp);
+                StrengthXp(stats, race, xp, 0.1f);
+                break;
         }
     }
 
     /// <summary>
-    /// Dodge from a defence (<c>FUN_1408c6360</c>, <b>Verified</b>): 0.075 x k x the encumbrance factor x race[dodge] x the skill difference of the
-    /// effective dodge against the attacker's rating, k = 0.4 when a dodge was picked, 0.8 for a failed defence roll, a failed stumble break-out
-    /// or an unarmed hit taken.
+    /// The attack stat and dexterity of a blow that landed or was blocked, both with the attack's skill difference. The attack gain takes the race's
+    /// melee attack entry (map[2]) even when unarmed (<b>Verified</b>, <c>FUN_1408c6980</c>).
+    /// </summary>
+    void AttackXp(CharacterStats stats, RaceData race, in CombatXp xp, float attack, float dexterity)
+    {
+        var stat = AttackStat(xp);
+        float g = options.GlobalDamageMultiplier;
+        float difference = SkillDifferenceFactor(xp.OwnSkill ?? stats.Stored(stat), xp.OpponentSkill, xp.Opponents);
+
+        CombatGain(stats, stat, EventUnit * g * attack * difference * race.StatMultiplier(StatsEnumerated.MeleeAttack));
+        PerEvent(stats, race, StatsEnumerated.Dexterity, g * dexterity * difference * xp.DexterityShare, ExperienceSource.Combat);
+    }
+
+    /// <summary>
+    /// The attack stat of a dodged blow: the race entry (map[2]) scales the skill inside the difference, not the gain.
+    /// </summary>
+    void DodgedAttackXp(CharacterStats stats, RaceData race, in CombatXp xp)
+    {
+        var stat = AttackStat(xp);
+        float own = (xp.OwnSkill ?? stats.Stored(stat)) * race.StatMultiplier(StatsEnumerated.MeleeAttack);
+        float difference = SkillDifferenceFactor(own, xp.OpponentSkill, xp.Opponents);
+
+        CombatGain(stats, stat, EventUnit * options.GlobalDamageMultiplier * 0.25f * difference);
+    }
+
+    /// <summary>
+    /// The stat an attack trains: martial arts for fists, else melee attack.
+    /// </summary>
+    static StatsEnumerated AttackStat(in CombatXp xp) => xp.Unarmed ? StatsEnumerated.MartialArts : StatsEnumerated.MeleeAttack;
+
+    /// <summary>
+    /// The current weapon's skill against the opponent's defence: the gain takes no race factor, the race's STAT_WEAPONS entry (map[20]) scales the
+    /// skill inside the difference instead.
+    /// </summary>
+    void WeaponXp(CharacterStats stats, RaceData race, in CombatXp xp, float share)
+    {
+        if (xp.WeaponStat == StatsEnumerated.None) return;
+
+        float own = stats.Stored(xp.WeaponStat) * race.StatMultiplier(StatsEnumerated.Weapons);
+        float difference = SkillDifferenceFactor(own, xp.OpponentDefence ?? xp.OpponentSkill, xp.Opponents);
+        CombatGain(stats, xp.WeaponStat, EventUnit * options.GlobalDamageMultiplier * share * difference);
+    }
+
+    /// <summary>
+    /// Melee defence for a blocked blow: the race entry (map[19]) scales the skill inside the difference.
+    /// </summary>
+    void BlockXp(CharacterStats stats, RaceData race, in CombatXp xp)
+    {
+        float own = (xp.OwnSkill ?? stats.Stored(StatsEnumerated.MeleeDefence)) * race.StatMultiplier(StatsEnumerated.MeleeDefence);
+        CombatGain(stats, StatsEnumerated.MeleeDefence,
+            EventUnit * options.GlobalDamageMultiplier * 0.25f * SkillDifferenceFactor(own, xp.OpponentSkill, xp.Opponents));
+    }
+
+    /// <summary>
+    /// Melee defence and toughness for a hit taken. An unarmed fighter trains dodge in place of defence (<c>FUN_1408c6360</c>; the caller's
+    /// <see cref="Dodge(CharacterStats, RaceData, float, float, float, bool, int)"/>). Toughness compares toughness x CharStats +0x34 (the stat
+    /// scale) with the packet's four terms.
+    /// </summary>
+    void HitTakenXp(CharacterStats stats, RaceData race, in CombatXp xp)
+    {
+        float g = options.GlobalDamageMultiplier;
+        if (!xp.Unarmed)
+        {
+            float own = xp.OwnSkill ?? stats.Stored(StatsEnumerated.MeleeDefence);
+            PerEvent(stats, race, StatsEnumerated.MeleeDefence, g * 2 * SkillDifferenceFactor(own, xp.OpponentSkill, xp.Opponents),
+                ExperienceSource.Combat);
+        }
+
+        float toughness = stats.Stored(StatsEnumerated.Toughness) * stats.Scale;
+        float difference = SkillDifferenceFactor(toughness, xp.DamageTaken, xp.Opponents);
+        CombatGain(stats, StatsEnumerated.Toughness,
+            EventUnit * g * constants.XpRateToughness * difference * race.StatMultiplier(StatsEnumerated.Toughness));
+    }
+
+    /// <summary>
+    /// The strength every event ends with: core(0.075 x 0.55 x 2 x xp rate strength x race[1]), scaled by the event's
+    /// <paramref name="share"/> and the weight factor.
+    /// </summary>
+    void StrengthXp(CharacterStats stats, RaceData race, in CombatXp xp, float share) =>
+        CombatGain(stats, StatsEnumerated.Strength, 0.075f * 0.55f * 2 * constants.XpRateStrength * race.StatMultiplier(StatsEnumerated.Strength)
+            * share * xp.StrengthFactor * options.GlobalDamageMultiplier);
+
+    /// <summary>
+    /// <see cref="Dodge(CharacterStats, RaceData, float, float, float, bool, int)"/> against one opponent.
     /// </summary>
     public float Dodge(CharacterStats stats, RaceData race, float effectiveDodge, float attackerRating, float encumbrance, bool dodged) =>
-        PerEvent(stats, race, StatsEnumerated.Dodge,
-            options.GlobalDamageMultiplier * (dodged ? 0.4f : 0.8f) * encumbrance * SkillDifferenceFactor(effectiveDodge, attackerRating),
+        Dodge(stats, race, effectiveDodge, attackerRating, encumbrance, dodged, 1);
+
+    /// <summary>
+    /// Dodge from a defence (<c>FUN_1408c6360</c>, <b>Verified</b>): 0.075 x k x the encumbrance factor x race[dodge] x the skill difference of the
+    /// effective dodge against the attacker's rating, k = 0.4 when a dodge was picked, 0.8 for a failed defence roll, a failed stumble break-out
+    /// or an unarmed hit taken. <paramref name="opponents"/>: how many fight the character.
+    /// </summary>
+    public float Dodge(CharacterStats stats, RaceData race, float effectiveDodge, float attackerRating, float encumbrance, bool dodged,
+        int opponents)
+    {
+        float difference = SkillDifferenceFactor(effectiveDodge, attackerRating, opponents);
+        return PerEvent(stats, race, StatsEnumerated.Dodge, options.GlobalDamageMultiplier * (dodged ? 0.4f : 0.8f) * encumbrance * difference,
             ExperienceSource.Combat);
+    }
 
     /// <summary>
     /// One core gain of a combat event (<see cref="ExperienceSource.Combat"/>).
@@ -371,8 +474,8 @@ public sealed class XpService(GameConstants constants, BodyOptions options)
                 float.PositiveInfinity);
 
     /// <summary>
-    /// Toughness when a hit knocks the character out (<c>FUN_1408c6720</c>, from the part damage <c>FUN_14064f300</c>, <b>Verified</b> decompile):
-    /// the core gain of 0.075 (exp gain multiplier x 0.1) x race[toughness].
+    /// Toughness for every hit that leaves a vital part under 0, conscious or not (<c>FUN_1408c6720</c>, from the part damage <c>FUN_14064f300</c>,
+    /// <b>Verified</b> decompile; not for a blood-loss or leg knock-out): the core gain of 0.075 (exp gain multiplier x 0.1) x race[toughness].
     /// </summary>
     public float ToughnessFromKnockOut(CharacterStats stats, RaceData race) =>
         stats.Gain(StatsEnumerated.Toughness, EventUnit * race.StatMultiplier(StatsEnumerated.Toughness), CharacterStats.XpCap,

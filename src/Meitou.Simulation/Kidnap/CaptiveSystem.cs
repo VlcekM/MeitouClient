@@ -210,9 +210,13 @@ public sealed class CaptiveJob
     /// </summary>
     public required int Faction { get; init; }
     /// <summary>
-    /// The town the job is in (its kill timer), -1: none.
+    /// The placed town the job is in, -1: none (<see cref="Town"/>).
     /// </summary>
-    public int Site { get; init; } = -1;
+    public int Site { get => Town.Site; init => Town = CampaignTown.OfSite(value); }
+    /// <summary>
+    /// The town the job is in (its kill timer), a nest too.
+    /// </summary>
+    public CampaignTown Town { get; init; } = CampaignTown.None;
     /// <summary>
     /// The job's phase.
     /// </summary>
@@ -283,6 +287,7 @@ public sealed class CaptiveJob
         h.Add(Rng.StableHash(Cage));
         h.Add(Faction);
         h.Add(Site);
+        if (Town.Site < 0 && !Town.IsNone) h.Add(CaptiveSystem.TimerKey(Town));   // only there, so the other worlds hash as before
         h.Add((int)Phase);
         h.Add(Time);
         h.Add(Walks);
@@ -612,9 +617,9 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             else if (wc.PickingUpItem == j.Item) wc.PickingUpItem = null;
         }
 
-        if (j.Kind is CaptiveJobKind.Kill or CaptiveJobKind.Eat && j.Site >= 0 && table.TryResolveNext(j.Captive, out int c)
+        if (j.Kind is CaptiveJobKind.Kill or CaptiveJobKind.Eat && !j.Town.IsNone && table.TryResolveNext(j.Captive, out int c)
             && table.Cold(c)?.Medical is { Dead: true })
-            _killAt[j.Site] = NextKill(world, j.Site);
+            ResetKill(world, j.Town);
 
         Note(world, CaptiveEventKind.GaveUp, j);
     }
@@ -762,7 +767,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     #region Finders
 
     /// <summary>
-    /// The kill timer of each town: the game hour from which a kill is wanted again (FUN_14034a810's map), by site.
+    /// The kill timer of each town: the game hour from which a kill is wanted again (FUN_14034a810's map), by <see cref="TimerKey"/>.
     /// </summary>
     readonly SortedDictionary<int, double> _killAt = [];
 
@@ -784,7 +789,17 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// <summary>
     /// The game hour from which the town <paramref name="site"/> wants a kill again (null: not asked yet).
     /// </summary>
-    public double? KillTimer(int site) => _killAt.TryGetValue(site, out double at) ? at : null;
+    public double? KillTimer(int site) => KillTimer(CampaignTown.OfSite(site));
+    /// <summary>
+    /// The game hour from which <paramref name="town"/>, a nest too, wants a kill again (null: not asked yet).
+    /// </summary>
+    public double? KillTimer(CampaignTown town) => _killAt.TryGetValue(TimerKey(town), out double at) ? at : null;
+
+    /// <summary>
+    /// A town's number among the kill timers: a placed town's site, a nest's and a player town's far above and below those.
+    /// </summary>
+    internal static int TimerKey(CampaignTown town) =>
+        town.Site >= 0 ? town.Site : town.Nest > 0 ? 0x4E657374 + town.Nest : -1 - town.PlayerTown;
 
     /// <summary>
     /// The town's cages (registering its fixtures when nobody has yet).
@@ -815,10 +830,10 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
 
     /// <summary>
     /// The town the kill and eat goals read: the town the worker stands in (the character status's town, `+0x88`: the kill rate's gate and its timer
-    /// key, <b>Verified</b> `FUN_14032e9b0`), else its squad's town (<b>engine reading</b>); -1: none.
+    /// key, a nest too, <b>Verified</b> `FUN_14032e9b0`), else its squad's town (<b>engine reading</b>).
     /// </summary>
-    internal int FateTown(World world, int slot, Blackboard board) => TownAt(data, world.Characters.Next[slot].Position) is >= 0 and var here ? here
-            : board.Town;
+    internal CampaignTown FateTown(World world, int slot, Blackboard board) =>
+        AiSystem.HeldStatusTown(data, world, slot) is { IsNone: false } here ? here : CampaignTown.OfSite(board.Town);
 
     /// <summary>
     /// The cage whose occupant a killer or eater takes (<c>FUN_1408d0d90</c> over the cage finder <c>FUN_1408d0770</c> in its occupied mode,
@@ -854,47 +869,64 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// The state CAGES_ARE_ALL_FULL (<c>FUN_1405a1ab0</c>, <c>FUN_1408cbea0</c> mask 0x100, <c>FUN_140a00690</c>): every cage of the character's town
-    /// and of its squad's home town that <see cref="FixtureRegistry.CanUse"/> (<c>canIUseThisBuilding</c>) passes for it holds a live character, and
-    /// there is at least one.
+    /// <see cref="CagesFull(World, PopulationData, int, CharacterCold)"/> of the towns this system runs in.
     /// </summary>
     public bool CagesFull(World world, int site, CharacterCold who) => CagesFull(world, data, site, who);
 
     /// <summary>
-    /// Whether the cages of the town are full for <paramref name="who"/> (<see cref="CagesFull(World, int, CharacterCold)"/>).
+    /// Whether the cages are full (<see cref="CagesFull(World, PopulationData, int)"/>) for <paramref name="who"/> as if it stood in the placed town
+    /// <paramref name="site"/>.
     /// </summary>
-    public static bool CagesFull(World world, PopulationData data, int site, CharacterCold who)
+    public static bool CagesFull(World world, PopulationData data, int site, CharacterCold who) =>
+        AllHeld(world, who, world.Fixtures.CagesAround(world, data, who, CampaignTown.OfSite(site)));
+
+    /// <summary>
+    /// The state CAGES_ARE_ALL_FULL of the character in <paramref name="slot"/> (<c>FUN_1405a1ab0</c>, <b>Verified</b>): every cage the building
+    /// gatherer gives it (<c>FUN_1408cbea0</c> mask 0x100, <see cref="FixtureRegistry.CagesInReach"/>: the cages <see cref="FateTarget"/> chooses
+    /// from) that <see cref="FixtureRegistry.CanUse"/> (<c>canIUseThisBuilding</c>) passes for it holds a live character, and there is at least one.
+    /// </summary>
+    internal static bool CagesFull(World world, PopulationData data, int slot)
     {
-        int home = world.Squads.Find(who.SquadId)?.Town ?? -1;
+        var who = world.Characters.Cold(slot)!;
+        return AllHeld(world, who, world.Fixtures.CagesInReach(world, data, who, world.Characters.Next[slot].Position));
+    }
+
+    /// <summary>
+    /// Whether each of <paramref name="cages"/> that <paramref name="who"/> may use holds a live character, and there is at least one.
+    /// </summary>
+    static bool AllHeld(World world, CharacterCold who, IReadOnlyList<Fixture> cages)
+    {
         bool any = false;
-        foreach (int town in home >= 0 && home != site ? new[] { site, home } : [site])
+        foreach (var f in cages)
         {
-            foreach (var f in CagesOf(world, data, town))
-            {
-                if (!world.Fixtures.CanUseGathered(world, who, f)) continue;
-                if (OccupantSlot(world, f) < 0) return false;
-                any = true;
-            }
+            if (!world.Fixtures.CanUseGathered(world, who, f)) continue;
+            if (OccupantSlot(world, f) < 0) return false;
+            any = true;
         }
 
         return any;
     }
 
     /// <summary>
-    /// The kill rate (AI slot 20, <c>FUN_14032e9b0</c>): the town's timer has run out, or all the faction's cages there are full. The first ask sets
-    /// the timer.
+    /// The kill rate (AI slot 20, <c>FUN_14032e9b0</c>) of the character in <paramref name="slot"/>: the town's timer has run out, or all the cages
+    /// it knows are full (<see cref="CagesFull(World, PopulationData, int)"/>). The first ask sets the timer.
     /// </summary>
-    internal bool KillDue(World world, int site, CharacterCold who)
+    internal bool KillDue(World world, CampaignTown town, int slot)
     {
-        if (!_killAt.TryGetValue(site, out double at)) _killAt[site] = at = NextKill(world, site);
-        return world.GameHours >= at || CagesFull(world, site, who);
+        double at = KillTimer(town) ?? ResetKill(world, town);
+        return world.GameHours >= at || CagesFull(world, data, slot);
     }
+
+    /// <summary>
+    /// Sets the town's kill timer anew and returns it.
+    /// </summary>
+    double ResetKill(World world, CampaignTown town) => _killAt[TimerKey(town)] = NextKill(world, TimerKey(town));
 
     /// <summary>
     /// now + uniform[1, 15) game hours (<c>FUN_14034a810</c>).
     /// </summary>
-    double NextKill(World world, int site) =>
-        world.GameHours + 1 + 14 * Rng.Float(Rng.Hash(world.Seed, (ulong)(uint)site, RngPurpose.Slow, TimerSalt + (ulong)_timerRolls++));
+    double NextKill(World world, int key) =>
+        world.GameHours + 1 + 14 * Rng.Float(Rng.Hash(world.Seed, (ulong)(uint)key, RngPurpose.Slow, TimerSalt + (ulong)_timerRolls++));
 
     /// <summary>
     /// A captive a slaver processes (<c>FUN_1408cc110</c> for 260, <c>FUN_1408cd630</c> for 183, through <c>BuildingFinder_SlavesToProcess</c>,
@@ -1386,7 +1418,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// </summary>
     bool Over(World world, CaptiveJob j, bool died)
     {
-        if (died && j.Site >= 0) _killAt[j.Site] = NextKill(world, j.Site);
+        if (died && !j.Town.IsNone) ResetKill(world, j.Town);
         return End(world, j, died ? j.Kind == CaptiveJobKind.Eat ? CaptiveEventKind.Eaten : CaptiveEventKind.Killed : CaptiveEventKind.GaveUp);
     }
 
@@ -1585,18 +1617,19 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
-    /// The finder of 232 (<c>FUN_1408cb810</c>, docs/game/ai-tasks.md "Eating crops"): in the town the eater stands in, whose faction it does not get
-    /// along with (engine reading of the coexist test: an enemy by the relations), a farm with food
-    /// (<see cref="Production.ProductionSystem.HasFood"/>) drawn uniformly at random. Only a player town's are looked at: the towns' farms are
-    /// machines too (<c>ProductionSystem.TownMachines</c>), but their eaters are <b>not modelled</b>. Null: none.
+    /// The finder of 232 (<c>FUN_1408cb810</c>, docs/game/ai-tasks.md "Eating crops"): in the blackboard's target town
+    /// (<see cref="SquadTown.Target"/>), else the eater's status town, whose faction its own does not coexist with (<see cref="EatsCropsOf"/>), a farm
+    /// with food (<see cref="Production.ProductionSystem.HasFood"/>) drawn uniformly at random.
+    /// Only a player town's are looked at: the towns' farms are machines too (<c>ProductionSystem.TownMachines</c>), but their eaters are <b>not
+    /// modelled</b>. Null: none.
     /// </summary>
     internal string? CropsToEat(World world, int slot, CharacterCold cold, Blackboard board)
     {
-        var town = AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
-        if (town.PlayerTown <= 0 || !data.Relations.Knows(cold.Faction)) return null;
+        var town = SquadTown.Target(world, board) is { IsNone: false } target ? target : AiSystem.HeldStatusTown(data, world, slot);
+        if (town.PlayerTown <= 0) return null;
 
         int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
-        if (owner < 0 || !AggroSystem.IsEnemy(data.Relations, cold.Faction, owner)) return null;
+        if (!EatsCropsOf(data.Relations, cold.Faction, owner)) return null;
 
         List<string>? farms = null;
         foreach (var m in world.Machines.All)
@@ -1610,6 +1643,19 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (farms is null) return null;
         return farms[Rng.Int(Rng.Hash(world.Seed, (ulong)Rng.Key(world.Characters.IdOf(slot)) ^ (ulong)world.Tick, RngPurpose.Slow, CropSalt),
                 farms.Count)];
+    }
+
+    /// <summary>
+    /// Whether an eater of faction <paramref name="eater"/> raids the farms of faction <paramref name="owner"/>: its own faction does not coexist
+    /// with it (<c>FUN_1408cb810</c> over <c>FUN_1406b23c0</c>, <b>Verified</b>: no relation is read, so neutral raptors eat too). Engine choice for
+    /// two human factions, which the original lacks: a player's animal eats only the crops of a hostile one.
+    /// </summary>
+    internal static bool EatsCropsOf(FactionRelations relations, int eater, int owner)
+    {
+        if (!relations.Knows(eater) || !relations.Knows(owner)) return false;
+        if (relations.IsHuman(eater) && relations.IsHuman(owner)) return AggroSystem.IsEnemy(relations, eater, owner);
+
+        return !relations.Coexists(eater, owner);
     }
 
     /// <summary>

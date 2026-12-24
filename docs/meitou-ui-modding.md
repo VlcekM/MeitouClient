@@ -55,7 +55,10 @@ creates the HUD, Metal after), and each HUD made later gets them again (`PlayerI
 - `AddUtilityPill(id, order, draw)`: adds compact pills above the Command Dock utility strip. The strip lies outside the dock's hit area, so
   each interactive widget a pill draws (`Button`, `StanceToggle`, `Tick`, ...) registers its own rectangle: presses on it reach it, and the
   rest of the strip stays open to the world.
-- `AddNavButton(...)`, `AddStanceToggle(...)`, `AddFieldAction(...)`: extends Command Dock columns.
+- `AddNavButton(id, label, isActive, onClick, tooltip)`, `AddStanceToggle(...)`, `AddFieldAction(...)`: a button in a column of the Command Dock:
+  below WIKI, below the stances, and in a row of its own under RESCUE, MEDIC and PROSPECT. The column's own buttons make room for up to two
+  rows (the row of field actions, three across, comes off the job queue); more scroll there with the wheel. A long label is shortened. A
+  callback that throws turns its button off with a line in the log.
 - `AddOverviewTabButton(MeitouOverviewTab, id, label, isActive, onClick, tooltip, order, isVisible)`: adds a toolbar button at the top of any Overview window tab (`Map`, `Faction`, `Research`, `Crafting`, `Squads`, `Dialogue`, `Ai`, `Clan`, `Market`); multiple mods stack left to right sorted by `order`, and the strip is omitted when no visible button targets the active tab.
 - `AddPortraitOverlay(draw)` / `AddSquadTabBadge(draw)`: draws overlays on squad portraits and tabs.
 - `AddPanel(id, MeitouPanelOptions, draw)`: registers a standalone draggable, Esc-closable floating Meitou window opened/closed via `ModContext.Interface.OpenWindow(id)` / `CloseWindow(id)` / `IsWindowOpen(id)`. With `HoldPause` the game is paused while it is open, as under the settings panel; a multiplayer client's game goes on.
@@ -82,7 +85,8 @@ Existing `UiRegistration` hooks (`AddCharacterPanelLines`, `AddCharacterStatus`,
 Between `BeginScrollWell` and `EndScrollWell` (and in a dock or panel, which is clipped to its rect) a button, slider, tick or tooltip takes the
 pointer only where it is visible, inside the clip ([kit input](meitou-ui.md#surfaces)).
 
-All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`). Any throwing callback is isolated per seam via `CodeModFaults`.
+All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`).
+A callback that throws turns off only its own piece, with a log line naming the mod and the piece.
 
 `Fill`, `Bar`, `Image`, `ImageButton`, `MeasureText`, `FitText`, `Bare`, `Measure`, `Placeholder`, the dock's rectangle, `Active` and `IsHudDockShown` raise no
 `apiVersion`: a mod using them sets `gameVersion` ([versioning](modding.md#versioning)).
@@ -122,4 +126,5 @@ end)
 meitou.ui.inspector("karma", "Karma", "+12")
 ```
 
-Bounded to 24 widgets per Lua mod (`meitou.ui.pill`, `meitou.ui.inspector`, `meitou.ui.dock`, `meitou.ui.panel`, `meitou.ui.remove`).
+At most 24 widgets of one Lua mod show at once (`meitou.ui.pill`, `meitou.ui.inspector`, `meitou.ui.dock`, `meitou.ui.panel`). Calling one
+again with the same id changes the widget in place, and `meitou.ui.remove(id)` takes it off and frees its row.

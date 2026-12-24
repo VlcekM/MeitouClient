@@ -692,7 +692,7 @@ sealed class BuildingSelection(PlayerInterface player)
         else
         {
             // Furniture with no machine of the player's (a town's) shows the UseableStuff lines all the same.
-            Useable.AddStatsLines(focus, stats);
+            Useable.AddStatsLines(focus, detail, stats);
         }
     }
 

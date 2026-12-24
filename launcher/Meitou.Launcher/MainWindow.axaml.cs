@@ -529,6 +529,7 @@ public sealed partial class MainWindow : Window
         "zh-cn" => "Chinese",
         "ja-jp" => "Japanese",
         "ko-kr" => "Korean",
+        "uk-ua" => "Ukrainian",
         _ => code,
     };
 

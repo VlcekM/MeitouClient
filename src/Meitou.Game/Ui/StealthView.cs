@@ -232,7 +232,9 @@ sealed class StealthView(PlayerInterface player)
             return defaultVisible;
         }
 
-        var ctx = new UiNameTagContext(c, defaultVisible, own, player.ShowNames, defaultVisible, null, null, null, null);
+        // The sources start from the name the tag would show, so one that adds to it keeps what the mods' text sources made of it.
+        string shown = player.ShownName(c, ShownPlace.Label);
+        var ctx = new UiNameTagContext(c, defaultVisible, own, player.ShowNames, defaultVisible, shown, null, null, null);
         over = player.ModNameTag(in ctx);
         return over?.Visible ?? defaultVisible;
     }

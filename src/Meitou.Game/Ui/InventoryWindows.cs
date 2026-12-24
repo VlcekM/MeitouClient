@@ -5,6 +5,7 @@ using Meitou.Data.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
 
@@ -88,6 +89,13 @@ sealed class InventoryWindows(PlayerInterface player)
     /// selected.
     /// </summary>
     CharacterId[] _pinnedSent = [];
+
+    /// <summary>
+    /// The world and the player's faction <see cref="_pinnedSent"/> was told to. The simulation forgets the pinned characters when the seat moves
+    /// to another faction (<see cref="Simulation.Player.PlayerSeat.Rehome"/>) and in a newly loaded world, so they are told again there: a
+    /// multiplayer client would keep showing the last grid it got, on which no move or arrange shows.
+    /// </summary>
+    (long Epoch, int Faction) _pinnedSentTo;
 
     /// <summary>
     /// The lead at pin time. Meitou tracks subsequent selections too so closing the second window lasts until selection changes.
@@ -259,14 +267,15 @@ sealed class InventoryWindows(PlayerInterface player)
     /// Once a frame: the inventory window's pin (its caption's "O") moves it to a pinned window of its own that stays on its character, and the
     /// inventory opens again beside it for the next character selected, so several inventories show at once (docs/game/ui-screens.md section 6).
     /// Unpinning a pinned window gives it back to the selection when the inventory is closed, else closes it. A pinned window whose character is gone
-    /// closes. A bag open when the window is pinned stays open as the pinned window's own bag; pinned windows have no limbs window.
+    /// closes. While a trade or loot window holds the inventory (<see cref="TradeWindows.HoldsInventory"/>) it keeps its place and only its pin shows
+    /// pressed. A bag open when the window is pinned stays open as the pinned window's own bag; pinned windows have no limbs window.
     /// </summary>
     internal void SyncPinnedInventories()
     {
         if (player.FaithfulScreens is null || player.TradeWindows.CharacterInventoryLayout is null) return;
 
         var lead = InventoryOwner();
-        if (player.FaithfulScreens.IsPinned("inventory") && lead is not null) PinInventory(lead);
+        if (player.FaithfulScreens.IsPinned("inventory") && lead is not null && !player.TradeWindows.HoldsInventory) PinInventory(lead);
 
         var snapshot = player.Session.CurrentSnapshot;
         foreach (var (slot, character) in PinnedInventories.ToArray())
@@ -285,8 +294,12 @@ sealed class InventoryWindows(PlayerInterface player)
         SyncSelection(lead);
 
         var shown = PinnedInventories.Values.ToArray();
-        if (!shown.SequenceEqual(_pinnedSent))
+        var to = (player.Session.Epoch, snapshot.Viewer.Faction);
+        if (!shown.SequenceEqual(_pinnedSent) || shown.Length > 0 && to != _pinnedSentTo)
+        {
+            _pinnedSentTo = to;
             player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.CommandTick });
+        }
     }
 
     /// <summary>
@@ -734,6 +747,18 @@ sealed class InventoryWindows(PlayerInterface player)
         var view = View(stock.Record, stock.Name, stock.Material, stock.Quantity, stock.Width, stock.Height, stock.Charge, ItemOwner.Stock,
             stock.Rotated);
         return new(code, ItemOwner.Stock, trade.Customer, stock.Token, view);
+    }
+
+    /// <summary>
+    /// The sale a right click on <paramref name="control"/> of the machine window <paramref name="screen"/> makes while a trade is open: one unit of
+    /// its item, or the whole stack with <paramref name="all"/>, straight to the trader (the original's right click <c>FUN_140714a20</c> takes any
+    /// window's item to the partner window). Null for any other control.
+    /// </summary>
+    internal SellItem? MachineSale(string screen, UiControl control, bool all)
+    {
+        if (!control.Properties.TryGetValue("MachineItem", out var raw) || MachineLift(screen, raw) is not { } lift) return null;
+
+        return new SellItem(lift.Token, all ? lift.View.Quantity : 1) { Tick = player.Session.CommandTick, Site = lift.Window.Site };
     }
 
     /// <summary>

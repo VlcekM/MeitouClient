@@ -954,8 +954,8 @@ msgstr "植生がビルボード画像に切り替わる距離。"
 msgid "Distances"
 msgstr "距離"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。低は --low-end と同じです。"
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。「ポンコツ」は --low-end と同じです。"
 
 msgid "Distant towns"
 msgstr "遠くの町"
@@ -1085,6 +1085,9 @@ msgstr "露出"
 
 msgid "Extreme"
 msgstr "エクストリーム"
+
+msgid "Potato"
+msgstr "ポンコツ"
 
 msgid "Eye catchlights"
 msgstr "瞳のキャッチライト"
@@ -1890,6 +1893,9 @@ msgstr "種類"
 msgid "Korean"
 msgstr "韓国語"
 
+msgid "Ukrainian"
+msgstr "ウクライナ語"
+
 msgid "LIMBS"
 msgstr "手足"
 
@@ -2061,8 +2067,8 @@ msgstr "カメラを見る"
 msgid "Loot into backpack"
 msgstr "略奪品をバックパックへ"
 
-msgid "Low holds off: {1}."
-msgstr "低ではオフのまま：{1}。"
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} では Meitou 版をオフのまま：{2}。"
 
 msgid "Low impact"
 msgstr "影響小"
@@ -2070,8 +2076,8 @@ msgstr "影響小"
 msgid "Low power"
 msgstr "電力不足"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "低品質を適用しました：オンに保つまで {1} はオフです。"
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "{1} の品質を適用しました：オンに保つまで Meitou 版の {2} はオフです。"
 
 msgid "Lower is cheaper and softer."
 msgstr "低いほど軽く柔らかくなります。"
@@ -2514,8 +2520,8 @@ msgstr "オブジェクト"
 msgid "Off (flat ambient)"
 msgstr "オフ（平坦な環境光）"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "低品質ではオフ。低でもオンにするには Meitou を選んでください。"
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "「ポンコツ」と「低」の品質ではオフ。オンのままにするには Meitou を選んでください。"
 
 msgid "Offline: saved posts"
 msgstr "オフライン：保存済みの投稿"
@@ -5257,6 +5263,12 @@ msgstr "簡易地形シェーディング"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "性能の低いグラフィック向けに地面を高速化します。1ピクセルあたり1つのバイオームと2つのテクスチャ層のみで、凹凸の詳細はありません。バイオームの境目がくっきりします。"
 
+msgid "Simple shadow filter"
+msgstr "簡易影フィルター"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "性能の低いグラフィック向けに影を高速化します。1ピクセルあたりのサンプル数が12から4に減ります。影の縁はざらつかず滑らかになります。"
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "対象ビルドを読み込み中..."
@@ -5996,8 +6008,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• ウィンドウ 1920×1080、Vulkan、垂直同期・FPS上限オフ、HDRオフ"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• 選択した品質ティア（Meitou ルック）、TAA 100% スケール（低: AA なし 83%）、アップスケーラーなし"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• 選択した品質ティア（Meitou ルック）、TAA 100% スケール（低: FXAA、ポンコツ: AA なし 75%）、アップスケーラーなし"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -10209,6 +10221,21 @@ msgstr "紐付け解除"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "個別の賃料を設定する前に、収納箱とベッドの紐付けを解除してください。"
 
+msgid "Dynamic hair fitting"
+msgstr "動的ヘアフィット"
+
+msgid "Vanilla Hair Culling"
+msgstr "バニラ準拠の髪非表示"
+
+msgid "Dynamic Hair Fitting"
+msgstr "動的ヘアフィット"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "元のゲームではほとんどの帽子で髪メッシュ全体が非表示になりますが、Meitouではキャッシュされた3D符号付き距離場を使って開いた帽子・冠・フードの内側に髪を収め、フルフェイス兜では引き続き髪を隠します (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "開いた帽子・冠・フードの下で髪を完全に隠さずプロシージャルに収めます。フルフェイス兜では引き続き髪を非表示にします。"
+
 msgid "[online]"
 msgstr "[オンライン]"
 
@@ -10307,6 +10334,9 @@ msgstr "こちらも宣戦布告すると戦争が始まります。"
 
 msgid "Age"
 msgstr "年齢"
+
+msgid "This player is an admin of this server"
+msgstr "このプレイヤーはこのサーバーの管理者です"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "このプレイヤーは Meitou 武器を所持しています"
@@ -12034,3 +12064,192 @@ msgstr "乗客を乗せる"
 
 msgid "Unload passenger"
 msgstr "乗客を降ろす"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "クリスマスの演出は「設定」>「おまけ」でオフにできます。"
+
+msgid "Enable snow + overcast"
+msgstr "雪と曇り空をオンにする"
+
+msgid "Disable all"
+msgstr "すべてオフにする"
+
+msgid "Joined channel [{1}]."
+msgstr "チャンネル [{1}] に参加しました。"
+
+msgid "Created channel [{1}]."
+msgstr "チャンネル [{1}] を作成しました。"
+
+msgid "Left channel [{1}]."
+msgstr "チャンネル [{1}] から退出しました。"
+
+msgid "Channel [{1}] was deleted."
+msgstr "チャンネル [{1}] は削除されました。"
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} からチャンネル [{2}] に招待されました。/join \"{2}\" で参加できます。"
+
+msgid "Invited {1} to [{2}]."
+msgstr "{1} を [{2}] に招待しました。"
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "{2} によってチャンネル [{1}] からキックされました。"
+
+msgid "Kicked {1} from [{2}]."
+msgstr "{1} を [{2}] からキックしました。"
+
+msgid "Updated settings for channel [{1}]."
+msgstr "チャンネル [{1}] の設定を更新しました。"
+
+msgid "Channel [{1}] does not exist."
+msgstr "チャンネル [{1}] は存在しません。"
+
+msgid "Channel [{1}] already exists."
+msgstr "チャンネル [{1}] はすでに存在します。"
+
+msgid "Invalid channel name: {1}."
+msgstr "無効なチャンネル名: {1}。"
+
+msgid "Wrong password for channel [{1}]."
+msgstr "チャンネル [{1}] のパスワードが違います。"
+
+msgid "Channel [{1}] is invite-only."
+msgstr "チャンネル [{1}] は招待制です。"
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "[{1}] からキックされたため、再参加には新しい招待が必要です。"
+
+msgid "You cannot leave channel [{1}]."
+msgstr "チャンネル [{1}] からは退出できません。"
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "[{1}] を管理する権限がありません。"
+
+msgid "Player-created channels are disabled on this server."
+msgstr "このサーバーではプレイヤー作成チャンネルが無効です。"
+
+msgid "Channel limit reached."
+msgstr "チャンネル数の上限に達しました。"
+
+msgid "Player '{1}' is not online."
+msgstr "プレイヤー '{1}' はオンラインではありません。"
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "{1} を [{2}] からキックすることはできません。"
+
+msgid "You are not in channel [{1}]."
+msgstr "チャンネル [{1}] に参加していません。"
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "このサーバーでは全体チャットからの退出は無効です。"
+
+msgid "The server could not save channel changes."
+msgstr "サーバーはチャンネルの変更を保存できませんでした。"
+
+msgid "You are already in channel [{1}]."
+msgstr "すでにチャンネル [{1}] に参加しています。"
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} はすでにチャンネル [{2}] に参加しています。"
+
+msgid "That channel password is too long."
+msgstr "そのチャンネルのパスワードは長すぎます。"
+
+msgid "Channel action failed."
+msgstr "チャンネル操作に失敗しました。"
+
+msgid "default"
+msgstr "デフォルト"
+
+msgid "invite"
+msgstr "招待"
+
+msgid "password"
+msgstr "パスワード"
+
+msgid "Usage: /join name [password]"
+msgstr "使い方: /join 名前 [パスワード]"
+
+msgid "Usage: /leave name"
+msgstr "使い方: /leave 名前"
+
+msgid "Usage: /delete name"
+msgstr "使い方: /delete 名前"
+
+msgid "Usage: /invite name player"
+msgstr "使い方: /invite 名前 プレイヤー"
+
+msgid "Usage: /kick name player"
+msgstr "使い方: /kick 名前 プレイヤー"
+
+msgid "Usage: /password name [password]"
+msgstr "使い方: /password 名前 [パスワード]"
+
+msgid "Global (joined)"
+msgstr "グローバル (参加中)"
+
+msgid "Global (hidden)"
+msgstr "グローバル (非表示)"
+
+msgid "No custom channels are available."
+msgstr "利用可能なカスタムチャンネルはありません。"
+
+msgid "joined"
+msgstr "参加中"
+
+msgid "not joined"
+msgstr "未参加"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}、オンライン {3})"
+
+msgid "Usage: /create name [password]"
+msgstr "使い方: /create 名前 [パスワード]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "使い方: /channel <invite|default|optout> 名前 <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels でチャンネル一覧を開き、/channels list でチャットに表示します。"
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join 名前 [パスワード] で参加または作成、/leave 名前 で退出または非表示にします。"
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create 名前 [パスワード] でカスタムチャンネルを作成し、/delete 名前 で管理中のものを削除します。"
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite 名前 プレイヤー と /kick 名前 プレイヤー でメンバーを管理します。"
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password 名前 [パスワード] でチャンネルのパスワードを設定または解除します。"
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite 名前 on|off で招待制を切り替えます。"
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default 名前 on|off と /channel optout 名前 on|off で管理者チャンネルを設定します。"
+
+msgid "You are not in that channel."
+msgstr "そのチャンネルに参加していません。"
+
+msgid "Channels"
+msgstr "チャンネル"
+
+msgid "Prev"
+msgstr "前へ"
+
+msgid "Required"
+msgstr "必須"
+
+msgid "Player-created chat channels"
+msgstr "プレイヤー作成チャットチャンネル"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "非管理者プレイヤーによるカスタムチャットチャンネルの作成、招待、キック、パスワード設定、削除を許可します。"
+
+msgid "Allow leaving Global chat"
+msgstr "全体チャットからの退出を許可"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "プレイヤーが全体チャットを非表示にできるようにします。サーバーのお知らせは全員に届きます。"

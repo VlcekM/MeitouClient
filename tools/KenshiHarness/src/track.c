@@ -2,6 +2,7 @@
 // tracker reads every tracked character and writes a line when its reading changes: the game's clock, the current goal, the
 // body's task, the order queue's front and length, the default task and its target, the manoeuvre mode, whether a stumble
 // clip plays, and how fast it moves. With --motion it also writes every frame each one's movement and nav agent (motion_line).
+// With --combat it writes a line each time a fighter's combat state, technique or blow changes, or it is hurt (combat_line).
 // `track dump` hands the lines over.
 #include "harness.h"
 #include "game.h"
@@ -29,6 +30,19 @@
 #define COMBAT_MODE_ACTIVE 0x130
 #define COMBAT_TARGET 0x298
 #define COMBAT_AI_FOCUSED 0x2C8
+// CombatClass, read by --combat (docs/game/combat.md "Pacing"): the swing's progress (1 at the impact of the blow to come), the wait
+// flag and its timer, the time without a defence, the current technique, the state (0 attack, 1 defend, 3 start the plan, 4 decide,
+// 5 circle, 6 wait, 8 stumble, 9 none, 10 and 11 chase), the planned state and the blows passed. A technique starts with its name.
+#define COMBAT_PROGRESS 0x140
+#define COMBAT_WAITING 0x144
+#define COMBAT_WAIT 0x148
+#define COMBAT_NO_DEFENCE 0x14C
+#define COMBAT_TECHNIQUE 0x150
+#define COMBAT_STATE 0x1F0
+#define COMBAT_PLAN 0x1F4
+#define COMBAT_BLOWS 0x268
+// CharMovement: the unit heading the front/rear test of a blow reads.
+#define MOVEMENT_FACING 0xD0
 #define HAND_SIZE 0x20
 // Character's AI status, what others' sense passes read of it: the intended target (a hand), the running task's intended
 // aggression and the current goal's (written by the AI's state broadcast).
@@ -79,11 +93,14 @@ typedef struct
     void* character;
     char name[64];
     char last[768];
+    char combat[160];
+    float damage;
 } Tracked;
 
 static Tracked s_tracked[MAX_TRACKED];
 static int s_count;
 static int s_motion;
+static int s_combat;
 static Text s_log;
 
 static void* (*getAI)(void* character);
@@ -269,11 +286,38 @@ static void motion_line(Tracked* t, double stamp)
              steer[0], steer[2], moved[0], moved[2], *(const int*)(agent + AGENT_STATE), *(const int*)(agent + AGENT_PUSHER));
 }
 
+// A line of a fighter's combat (--combat) when its state, plan, technique, blow or wait changes, or its damage by half a point.
+static void combat_line(Tracked* t, double stamp)
+{
+    const char* combat = getCombatClass(t->character);
+    if (!combat) return;
+
+    const GameString* technique = *(const GameString* const*)(combat + COMBAT_TECHNIQUE);
+    char name[64] = "-";
+    if (technique) snprintf(name, sizeof name, "%.*s", (int)technique->size, gs_text(technique));
+
+    char now[160];
+    snprintf(now, sizeof now, "state=%d plan=%d tech=\"%s\" blows=%d waiting=%d", *(const int*)(combat + COMBAT_STATE),
+             *(const int*)(combat + COMBAT_PLAN), name, *(const int*)(combat + COMBAT_BLOWS), combat[COMBAT_WAITING]);
+    float damage = damage_taken(character_medical(t->character));
+    float hurt = damage - t->damage;
+    if (strcmp(now, t->combat) == 0 && hurt < 0.5f && hurt > -0.5f) return;
+
+    strcpy(t->combat, now);
+    t->damage = damage;
+    V3 at = character_position(t->character);
+    const V3* facing = (const V3*)((const char*)getMovement(t->character) + MOVEMENT_FACING);
+    text_add(&s_log, "%.4f f%ld %s fight %s progress=%.3f wait=%.3f nodefence=%.3f damage=%.2f at %.1f,%.1f facing=%.2f,%.2f\n", stamp, frame_number(), t->name,
+             now, *(const float*)(combat + COMBAT_PROGRESS), *(const float*)(combat + COMBAT_WAIT),
+             *(const float*)(combat + COMBAT_NO_DEFENCE), damage, at.x, at.z, facing->x, facing->z);
+}
+
 // ---- Each frame ---------------------------------------------------------------------------------------------------------
 
 static void sample(Tracked* t, double stamp)
 {
     if (s_motion && s_log.length < MAX_LOG) motion_line(t, stamp);
+    if (s_combat && s_log.length < MAX_LOG) combat_line(t, stamp);
 
     char now[768];
     read_character(t->character, now, sizeof now);
@@ -311,12 +355,13 @@ void track_frame(void)
 
 // ---- The command --------------------------------------------------------------------------------------------------------
 
-// track <character>... [--motion] | track dump | track off: starts recording those characters (replacing the last set), with
-// --motion every frame's movement and nav agent too; hands over and clears what was recorded, or stops.
+// track <character>... [--motion] [--combat] | track dump | track off: starts recording those characters (replacing the last set),
+// with --motion every frame's movement and nav agent too, with --combat each change of a fight's state and technique; hands over
+// and clears what was recorded, or stops.
 int cmd_track(Command* c)
 {
     const char* first = arg(c, 0, NULL);
-    if (!first) return fail(c, "usage: track <character>... [--motion] | track dump | track off");
+    if (!first) return fail(c, "usage: track <character>... [--motion] [--combat] | track dump | track off");
 
     if (strcmp(first, "dump") == 0)
     {
@@ -327,10 +372,12 @@ int cmd_track(Command* c)
 
     s_count = 0;
     s_motion = 0;
+    s_combat = 0;
     text_clear(&s_log);
     if (strcmp(first, "off") == 0) return 1;
 
     s_motion = option(c, "--motion");
+    s_combat = option(c, "--combat");
 
     for (int i = 0; arg(c, i, NULL) && s_count < MAX_TRACKED; i++)
     {
@@ -342,6 +389,8 @@ int cmd_track(Command* c)
         Tracked* t = &s_tracked[s_count++];
         t->character = character;
         t->last[0] = 0;
+        t->combat[0] = 0;
+        t->damage = 0;
         snprintf(t->name, sizeof t->name, "%s", arg(c, i, ""));
     }
 

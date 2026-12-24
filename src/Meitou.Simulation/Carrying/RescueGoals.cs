@@ -113,8 +113,8 @@ internal sealed class RescueGoals : IRoundLook<RescueGoals.Proposal>
             }
         }
 
-        Prune(table, _bodies);
-        Prune(table, _leaders);
+        GoalPicks.Prune(table, _bodies, static p => p.Id);
+        GoalPicks.Prune(table, _leaders, static p => p.Id);
     }
 
     /// <summary>
@@ -242,20 +242,6 @@ internal sealed class RescueGoals : IRoundLook<RescueGoals.Proposal>
 
         _bodies[slot] = new Pick(table.IdOf(slot), table.IdOf(body), table.Next[body].Position);
         return BedRescueNote.NotChosen;
-    }
-
-    /// <summary>
-    /// Drops the picks of slots that no longer hold the character that looked.
-    /// </summary>
-    static void Prune(CharacterTable table, SortedDictionary<int, Pick> picks)
-    {
-        List<int>? stale = null;
-        foreach (var (slot, pick) in picks)
-        {
-            if (!table.TryResolveNext(pick.Id, out int at) || at != slot) (stale ??= []).Add(slot);
-        }
-
-        if (stale is not null) foreach (int slot in stale) picks.Remove(slot);
     }
 
     #endregion

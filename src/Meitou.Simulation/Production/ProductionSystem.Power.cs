@@ -190,17 +190,17 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// A generator's output now (slot 166, <c>FUN_140297760</c>, <b>Verified</b>): the construction fraction (<see cref="Machine.Health"/>) x (output
-    /// + increase) while switched on, 0 out of fuel; wind (<c>FUN_140297810</c>) x <see cref="Machine.Wind"/>, nothing below 1. A battery gives the
-    /// same health-scaled figure while it holds charge.
+    /// + increase) while switched on, 0 out of fuel for a human faction's (an empty tank stops only the player's); wind (<c>FUN_140297810</c>) x
+    /// <see cref="Machine.Wind"/>, nothing below 1. A battery gives the same health-scaled figure while it holds charge.
     /// </summary>
-    float Output(World world, Machine m) => Output(m, Rated(world, m));
+    static float Output(World world, Machine m, BuildSite? site) => Output(world, m, site, Rated(world, m, site));
 
     /// <summary>
-    /// <see cref="Output(World, Machine)"/> with the machine's rated output already worked out (<paramref name="rated"/>).
+    /// <see cref="Output(World, Machine, BuildSite)"/> with the machine's rated output already worked out (<paramref name="rated"/>).
     /// </summary>
-    static float Output(Machine m, float rated)
+    static float Output(World world, Machine m, BuildSite? site, float rated)
     {
-        if (!m.PowerOn || !Fueled(m)) return 0;
+        if (!m.PowerOn || !Fueled(m) && (site is null || world.Players.IsPlayed(site.Owner))) return 0;
         float output = m.Health * rated;
         if (m.Data.IsWind && (output *= m.Wind) < 1) return 0;
         return output;
@@ -554,14 +554,16 @@ public sealed partial class ProductionSystem
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         SetCover(world, m, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
-        if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Site) is { Rack: true } rack)
+        if (m.Data.Function == global::Meitou.Data.World.TownBuildings.CageFunction && world.Fixtures.Find(m.Place) is { Rack: true } rack)
         {
             // TortureBuilding (FUN_14029af90) stores its busy flag in the "has operators" byte (+0x3a9) while its occupant is in users, so
             // ProductionBuilding::getOutputBasedRotationSpeedMult turns ROTATION_OUTPUT parts (peeler blades) only while stripping or stretching.
             m.Active = rack.RackBusy;
             m.Operators = rack.RackBusy ? Math.Max(1, m.Data.PowerOperators) : 0;
         }
-        if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m), Rated(world, m, resolved));
+        else if (m.Data.Function == TownBuildings.SkeletonBedFunction) m.Operators = Users(world, m);   // the set Workers counts (FUN_1403075b0)
+
+        if (m.Data.IsWind) (m.Wind, m.WindRated) = (WindShare(world, m, resolved), Rated(world, m, resolved));
         if (m.Data.Function == MachineData.RainCollectorFunction)
             m.Rain = !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
 
@@ -589,11 +591,11 @@ public sealed partial class ProductionSystem
         float rated = Rated(m, upgrade);
         m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;
         m.ProductionMult = upgrade.ProductionMult;
-        if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(m, upgrade);
+        if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m, site, upgrade);
         m.Efficiency = built ? Efficiency(world, m) : 0;
         m.HasPower = built && (townWork ? TownHasPower(world, m, rated) : HasPower(m, rated, powerTown));
         m.NoTown = built && !townWork && powerTown == NoPowerTown;
-        m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(m, rated) * 0.01f : 0) : m.Efficiency;
+        m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(world, m, site, rated) * 0.01f : 0) : m.Efficiency;
         if (m.Data.IsBattery) GridFlows(world, m, site, built && !townWork, powerTown);
     }
 
@@ -614,16 +616,21 @@ public sealed partial class ProductionSystem
     /// What a generator's or battery's panel reads live, finished or not and on a frame or not (<c>UseableStuff::getGUIPower</c>
     /// <c>FUN_140307bf0</c>): the rated output, a generator's output now and a battery's capacity now.
     /// </summary>
-    void PanelPower(World world, Machine m) => PanelPower(m, UpgradeOf(world, m));
+    void PanelPower(World world, Machine m)
+    {
+        var site = Site(world, m);
+        PanelPower(world, m, site, UpgradeOf(world, m, site));
+    }
 
     /// <summary>
-    /// <see cref="PanelPower(World, Machine)"/> with the machine's research upgrade already looked up (<paramref name="upgrade"/>).
+    /// <see cref="PanelPower(World, Machine)"/> with the machine's site and research upgrade already looked up (<paramref name="site"/>,
+    /// <paramref name="upgrade"/>).
     /// </summary>
-    static void PanelPower(Machine m, BuildingUpgrade upgrade)
+    static void PanelPower(World world, Machine m, BuildSite? site, BuildingUpgrade upgrade)
     {
         float rated = Rated(m, upgrade);
         m.Rated = rated;
-        m.OutputNow = m.Data.IsGenerator ? Output(m, rated) : 0;
+        m.OutputNow = m.Data.IsGenerator ? Output(world, m, site, rated) : 0;
         if (m.Data.IsBattery) m.Store = Capacity(m, upgrade);
     }
 
@@ -1322,9 +1329,9 @@ public sealed partial class ProductionSystem
     /// original reads it from the part's render entity, so a generator without one loaded gives nothing; here every built generator has its wind
     /// (engine choice).
     /// </summary>
-    float WindShare(World world, Machine m)
+    static float WindShare(World world, Machine m, BuildSite? resolved)
     {
-        m.WindSpeed = RegisteredSite(world, m) is { } site ? WindSpeedAt(world, site.Position) ?? 0 : 0;
+        m.WindSpeed = resolved is { } site ? WindSpeedAt(world, site.Position) ?? 0 : 0;
         return m.WindRotor is { } rotor ? RotorSpec.WindShare(m.WindSpeed, rotor.Min, rotor.Max) : 0;
     }
 
@@ -1470,7 +1477,7 @@ public sealed partial class ProductionSystem
         foreach (var m in grid)
         {
             m.Granted = 0;
-            if (m.Data.IsGenerator) supply += m.Demand = Output(world, m);
+            if (m.Data.IsGenerator) supply += m.Demand = Output(world, m, Site(world, m));
             else if (m.Data.IsBattery) { m.Demand = m.PowerOn && m.Charge > 0 ? m.Health * Rated(world, m) : 0; batteries += m.Demand; }
             else
             {
@@ -1543,7 +1550,7 @@ public sealed partial class ProductionSystem
         if (m.Data.Function is not (TownBuildings.BedFunction or TownBuildings.SkeletonBedFunction)) return m.LastOperators;
 
         int held = 0;
-        foreach (var f in world.Fixtures.OfBuilding(m.Site))
+        foreach (var f in world.Fixtures.OfBuilding(m.Place))
             if (f.Kind == Locks.FixtureKind.Bed) held += Locks.FixtureRegistry.HeldCount(world.Characters, f);
 
         return held;

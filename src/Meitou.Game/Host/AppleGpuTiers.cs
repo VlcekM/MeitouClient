@@ -80,11 +80,10 @@ static partial class AppleGpuTiers
     const int AnchorScore = 89357;
 
     /// <summary>
-    /// <see cref="AnchorScore"/>'s frames per second by tier, lowest tier first.
+    /// <see cref="AnchorScore"/>'s frames per second by tier, lowest first; Low is what is left, so it has no row.
     /// </summary>
     static readonly (int Tier, double Fps)[] AnchorFps =
     [
-        (QualityTiers.LowPreset, 203.5),
         (QualityTiers.MediumPreset, 131.2),
         (QualityTiers.HighPreset, 95.6),
         (QualityTiers.UltraPreset, 48.9),

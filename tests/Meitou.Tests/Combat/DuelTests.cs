@@ -54,7 +54,7 @@ public class DuelTests(ITestOutputHelper output)
         for (int i = 0; i < ticks && !Down(world, target); i++)
         {
             world.RunTick();
-            most = Math.Max(most, attackers.Count(a => combat.StateOf(a) is { AttackTech: >= 0, NextBlow: > 0 }));
+            most = Math.Max(most, attackers.Count(a => combat.StateOf(a) is { AttackTech: >= 0, NextBlow: > 0, SlotFree: false }));
         }
         return most;
     }

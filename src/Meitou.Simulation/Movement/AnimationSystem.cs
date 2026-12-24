@@ -411,9 +411,13 @@ public sealed class AnimationSystem(
     /// </summary>
     int TreatingClip { get; } = library.IndexOf("medic");
     /// <summary>
-    /// The sitting clip of a character resting with no chair clip (<c>sitting idle</c>); -1 when the data has none.
+    /// The clip a character rests on the ground with.
     /// </summary>
-    int RestingClip { get; } = library.IndexOf("sitting idle");
+    public const string RestingClipName = "sitting idle";
+    /// <summary>
+    /// The sitting clip of a character resting with no chair clip (<see cref="RestingClipName"/>); -1 when the data has none.
+    /// </summary>
+    int RestingClip { get; } = library.IndexOf(RestingClipName);
 
     /// <summary>
     /// The chairs' sitting clips by record name (looked up on every worker).
@@ -515,8 +519,8 @@ public sealed class AnimationSystem(
     const float OperateRateSkilled = 2, OperateRateMax = 1.5f;
 
     /// <summary>
-    /// The rate of a bed's clip under a sleeper, whatever the record's <c>play speed</c> (Observed, the out-of-combat pick @ 140520500;
-    /// docs/animation.md "In a bed or a cage").
+    /// The rate of a bed's clip under a character out cold in it, whatever the record's <c>play speed</c> (Observed, the out-of-combat pick
+    /// @ 140520500). A sleeper's task plays the clip at its <c>play speed</c> (docs/animation.md "In a bed or a cage").
     /// </summary>
     const float BedRate = 0.1f;
 
@@ -1389,7 +1393,7 @@ public sealed class AnimationSystem(
             {
                 var lengths = LengthsOf(a, cold);
                 ModTiming(a, cold, lain, tick, lengths);
-                ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+                ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths, outCold: true);
             }
         }
 
@@ -1454,9 +1458,6 @@ public sealed class AnimationSystem(
             a.HeldIndex = held;
             a.HeldRate = HeldRateOf(task, cold, held, tick);
             if (held == DismantlingClip && Swinging(cold, tick)) a.HeldTime = SwingTime(cold, Library.Definitions[held].PlaySpeed);
-
-            // In a bed (the only place the sleep task holds a clip): the bed's flat rate.
-            if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
             var lengths = LengthsOf(a, cold);
             if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
             ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
@@ -2308,6 +2309,16 @@ public sealed class AnimationSystem(
         foreach (var (index, weight) in wanted) Scan(index, weight);
         for (int k = 0; k < a.Count; k++) Scan(a.Layers[k].Definition, a.Layers[k].Weight);
         bool leftFree = !leftBusy && medical.ArmWorks(left: true), rightFree = !rightBusy && medical.ArmWorks(left: false);
+        return PainRecord(medical, leftFree, rightFree);
+    }
+
+    /// <summary>
+    /// The one way to pick the hold of a hurt part (<see cref="PainHold"/>'s rule), for the drawn character and the server's stand-in alike: the parts
+    /// under their <c>pain anim</c> threshold, the lowest fraction first, and the first whose record <paramref name="leftFree"/> and <paramref
+    /// name="rightFree"/> allow. -1: none.
+    /// </summary>
+    int PainRecord(MedicalState medical, bool leftFree, bool rightFree)
+    {
         // Made only for a character with a hurt part (most have none), and no lambda over the loop's part: this runs for every character every tick.
         List<(float Fraction, string Record)>? hurt = null;
         foreach (var part in medical.PartSpan)
@@ -2714,7 +2725,7 @@ public sealed class AnimationSystem(
                 else
                 {
                     ModTiming(a, cold, lain, tick, lengths);
-                    ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+                    ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths, outCold: true);
                 }
                 return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
             }
@@ -2771,7 +2782,6 @@ public sealed class AnimationSystem(
         a.HeldRate = HeldRateOf(task, cold, held, tick);
         a.HeldFlat = false;
         a.HeldTime = held == DismantlingClip && Swinging(cold, tick) ? SwingTime(cold, Library.Definitions[held].PlaySpeed) : -1;
-        if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
         if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
         ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
 
@@ -2780,11 +2790,12 @@ public sealed class AnimationSystem(
 
     /// <summary>
     /// Shared clip timing for registered multi-user furniture (<see cref="CharacterCold.OperateClipStart"/>): sets <see cref="CharacterAnimation.HeldTime"/>
-    /// from the piece's shared start tick so coworkers, sitters and bed-sharers stay in step, at the clip's own <c>play speed</c> for operating/sitting
-    /// (not scaled by skill, which would pull a crew apart) and at <see cref="BedRate"/> for sleeping. Does not override a higher-priority held clip
-    /// (<see cref="CharacterCold.ModClip"/>, crouching, bashing, lockpicking).
+    /// from the piece's shared start tick so coworkers, sitters and bed-sharers stay in step, at the clip's own <c>play speed</c> (not scaled by
+    /// skill, which would pull a crew apart), or at the flat <see cref="BedRate"/> for one <paramref name="outCold"/> in a bed. Does not override a higher-priority held clip (<see cref="CharacterCold.ModClip"/>, crouching,
+    /// bashing, lockpicking).
     /// </summary>
-    void ApplyFurnitureTiming(CharacterAnimation a, CharacterCold cold, CharacterTask task, int held, long tick, AnimationLengths lengths)
+    void ApplyFurnitureTiming(CharacterAnimation a, CharacterCold cold, CharacterTask task, int held, long tick, AnimationLengths lengths,
+        bool outCold = false)
     {
         if (cold.OperateClipStart is not { } start) return;
         if (ModHeld(cold, tick) >= 0) return;
@@ -2794,17 +2805,11 @@ public sealed class AnimationSystem(
 
         bool hasLength = lengths.Of(Library.Definitions[held].Clip) > 0;
         if ((task == CharacterTask.Operate && cold.Operating)
-            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null))
+            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null)
+            || (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !cold.LeavingBed))
         {
-            a.HeldRate = 1;
-            a.HeldFlat = false;
-            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: 1, flat: false, lengths) : -1;
-        }
-        else if (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !cold.LeavingBed)
-        {
-            a.HeldRate = BedRate;
-            a.HeldFlat = true;
-            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: BedRate, flat: true, lengths) : -1;
+            (a.HeldRate, a.HeldFlat) = outCold ? (BedRate, true) : (1, false);
+            a.HeldTime = hasLength ? TimeFrom(held, start, tick, a.HeldRate, a.HeldFlat, lengths) : -1;
         }
     }
 
@@ -2935,30 +2940,7 @@ public sealed class AnimationSystem(
         CheckBusyArms(heldClip, ref leftBusy, ref rightBusy);
         bool leftFree = !leftBusy && medical.ArmWorks(left: true), rightFree = !rightBusy && medical.ArmWorks(left: false);
 
-        List<(float Fraction, string Record)>? hurt = null;
-        foreach (var part in medical.PartSpan)
-        {
-            if (part.Template.PainAnim is not { } record) continue;
-            if (!(part.Fraction < part.Template.PainThreshold * 0.01f)) continue;
-            if (hurt is not null && SameFraction(hurt, part.Fraction)) continue;
-
-            (hurt ??= []).Add((part.Fraction, record));
-        }
-
-        if (hurt is null) return -1;
-        hurt.Sort(static (x, y) => x.Fraction.CompareTo(y.Fraction));
-        foreach (var (_, record) in hurt)
-        {
-            int index = Library.IndexOfRecord(record);
-            if (index < 0) continue;
-
-            var d = Library.Definitions[index];
-            if (d.UsesRightArm && !rightFree) continue;
-            if (leftFree || !d.UsesLeftArm) return index;
-            if (rightFree && Library.IndexOf(d.Name + "-R") is >= 0 and var mirror) return mirror;
-        }
-
-        return -1;
+        return PainRecord(medical, leftFree, rightFree);
     }
 
     /// <summary>

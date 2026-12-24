@@ -230,9 +230,9 @@ each frame (`GameHost.UpdateEmitters`, key = the building's instance id). **Engi
   A battery bank (constant `Intensity` 100) plays while it is full or charging, not while it drains or is empty.
 - **Once-powered classes** (benches, research, farms, others): `Sound` = (0, powered), the exe's completion call: they play from the moment the machine exists, at the base `Intensity` (global when 0). **Engine choice**: the order for
   a building the player finishes is Observed only (above), the sound is given to it as for the level's.
-- **The level's buildings** and layout furniture have no machine (the simulation runs only the player's buildings), so the host decides once when it adds the emitter (`GameHost.LevelPowered`, **engine choice**; the exe runs their
-  classes): needs-power emitters of once-powered classes play as above; generators, wind generators (efficiency their wind share, each frame), battery banks (the town is assumed to produce power) and furnace-like machines needing no operators
-  play; machines that need operators or town power (wells, mines, processors, stills, looms, silos, distillers, the Electrical Workbench) stay silent, since the NPC workers and town grids are not simulated. Level furniture
+- **The level's buildings** and layout furniture: one the simulation runs as a [town machine](game/buildings-production.md#npc-town-machines) sounds by its machine, as the player's do (`BuildingSync.PlaceOf` finds its emitter), and is off once that machine is gone (its house ruined or bought). For
+  every other the host decides once when it adds the emitter (`WorldAudio.LevelPowered`, **engine choice**; the exe runs their classes): needs-power emitters of once-powered classes play as above; generators, wind generators (efficiency their wind share, each frame), battery banks (the town is assumed to produce power) and furnace-like machines needing no operators
+  play; machines that need operators or town power (wells, mines, processors, stills, looms, silos, distillers, the Electrical Workbench) stay silent. Level furniture
   that is a bench or generator follows the same rule through its own BUILDING record.
 - **Machine volume** (Meitou only). The Audio settings' Machine volume (`AudioSettings.Machine`, 0-100 %, default 100 %: the game's level) scales
   every emitter whose AMBIENT_SOUND has `needs power` or a positive `efficiency multiplier`, dry and sent (`WorldEmitters.MachineGain` through
@@ -635,6 +635,12 @@ audio thread (`AudioOutput.Devices`).
 - **Names** (Verified, OpenAL Soft 1.23.1 on Windows, `alcGetString` printed for each enum): only `ALC_ALL_DEVICES_SPECIFIER` (0x1013, the list with
   no device, the output it plays on with the open one) and `ALC_DEFAULT_ALL_DEVICES_SPECIFIER` (0x1012) carry real names (`OpenAL Soft on
   Speakers (...)`); `ALC_DEVICE_SPECIFIER` and `ALC_DEFAULT_DEVICE_SPECIFIER` give `OpenAL Soft` for every output.
+- **No HRTF** (Verified, OpenAL Soft 1.23.1: source `aluInitRenderer` and the WASAPI, PulseAudio and PipeWire backends; the bundled Windows DLL
+  queried on a device `alsoft.ini` calls headphones, and rendered on a loopback device): with no context attribute it turns HRTF on for a stereo
+  output the system reports as headphones (on Windows also a headset) and filters the finished mix as two virtual speakers: a left-only noise keeps
+  45 % of its energy on the left, 5 % crosses to the right, and the response is uneven, so it sounds muffled (issue #3513).
+  `OpenAlBackend.FinishedMixAttributes` (`ALC_HRTF_SOFT` false) goes to every context (`AudioOutput`, the launcher's `VideoAudio`) and to every
+  `alcReopenDeviceSOFT`, which without it turns HRTF on again. A stereo output then gets the mix's channels as they are (bit for bit on loopback).
 - **PulseAudio's library on Linux** (Observed, OpenAL Soft 1.23.1 and 1.25.2 on Arch with systemd 262, with `ALSOFT_LOGLEVEL=2` and the
   loader's `LD_DEBUG=files`): OpenAL Soft drops a backend whose library leaves a loader error (`dlerror`) behind, also when the load
   worked. `libpulse.so.0` brings in `libsystemd.so.0`, whose start-up code leaves one (it looks up libc functions that are missing, such as

@@ -94,9 +94,11 @@ selections, the allies' map pins and the pings; the single player's publish make
 and its friendly machines (`FinishFaction`). A worker reads the tick's state as the publish's own fills do, the
 publish's characters, the relations and the parts made before it starts (`MakeShared` makes every part made on first use that it reads), and writes its own
 faction's result alone; the results are put together on the tick thread in faction order, so a capture is the same whatever the thread count.
-**Seat parts**: each seat's facts, trade and views are made one after the other on the tick thread (the talk facts change the dialogue's dice and put
-them back; the trade and the dialogue's views come from their sources, which a mod's system may be; the shown storages and the seat view keep caches; the
-inspected building's views name things through the mods' text sources), then the fills of
+**Seat parts**: the seats' facts, trades and views are made in parallel on the world's workers (`PrepareSeats`), so what they read must be safe on any
+thread: the talk facts' dialogue dry run has dice of its own for each thread, a shown storage's view is made under its machine's lock, the map pins
+and the shops' squad templates are kept in concurrent tables, and the views of a seat that selects a building are made under one lock
+(`World.SeatViewsOf`), since the building's panel fills caches the production system keeps (a rock's yield, a town's power, the one level machine)
+and a corrupted table can stop the server. Then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own
@@ -648,7 +650,7 @@ name. Without either, an interactive launch opens the title to ask for a name be
   speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
   red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
-  toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
+  toggles its own hold and keeps its speed (a player with no vote has none again after it; in free clans only an admin's pause is sent), a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, remote seat interest, clock, the votes); `HubSender`
   sends deltas against each client's last send at most every 33 ms. It sends a stopped clock's tick even when the send interval would skip it
   (**Verified**: pause and resume from the replica reach the snapshot). **Observed** on a mid-game save with four co-op bots (`--bot-order 1`),
@@ -1018,7 +1020,8 @@ takes its seat back while its dropped connection still holds it, and two new pla
 retry. `MaxClients` (256) caps the connections before any hello. `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds
 the only seat. A new world (a load, a new game) keeps every connection and sends each client back to joining with its join timeout restarted (`HubClient.JoiningSince`; the
 timeout counts from the connection otherwise, which for a long-lived client has long passed): the identity finds the faction it is bound to in the loaded save's `meitou-factions` sidecar (the
-bound faction as it stands, its active squad's leader selected: `SquadManagement.SelectLeader`), an identity with no binding joins as a new seat as on a first join, a new `Welcome` follows (the seat numbers are
+bound faction as it stands, its active squad's leader selected: `SquadManagement.SelectLeader`; in a faction with other members, a squad holding a living character of the
+member's own first, else the first it may control), an identity with no binding joins as a new seat as on a first join, a new `Welcome` follows (the seat numbers are
 given again in the order the hellos are taken) and the epoch of the next send starts the replica over. The world a server loads is not paused (`PauseOnLoad` is a single player's setting): the
 clock is the players'. A paused server seats a joiner too: the paused interface step applies the host's session commands (`SeatJoinCommand`, `PlayerModeCommand`,
 `TreatyCommand`; `PopulationSystem.ApplySessionCommands`, none of the population's other inputs). **Verified** (2026-12, `--server --listen --player-mode clans` on the fixture mid-game save, replicas `alice`, `bob`, later `carol`, driven through their
@@ -1267,7 +1270,7 @@ or address; an IPv6 one in brackets; port 1-65535). The command line takes `+con
 `meitou://join/lobby/<id>` or `meitou://join/ip/<host>:<port>` link as an argument; the Rich Presence value is `+connect <value>`. Anything else is refused with a message and exit
 code 2: unknown kinds, non-digit or zero ids, ids that are not lobbies, ports out of range, hosts with characters beyond letters, digits, `.` and `-`, unbracketed IPv6, a second join, a join
 with `--connect`. An address join sets `--connect host:port`; a lobby join enters the lobby (20 s), reads the host's id, port and version (a different version is refused), leaves the
-lobby and connects with `--transport steam` (exit code 3 when it cannot). `--connect`, `--transport` and the join options are in [launch options](launch-options.md).
+lobby and connects with `--transport steam`. When it cannot, the title opens with the reason; a run without a window or for a picture ends with exit code 3 (`GameRelaunch.ReturnsToTitle`). `--connect`, `--transport` and the join options are in [launch options](launch-options.md).
 
 **Launcher** (`JoinLinkHandler`). Settings â†’ **Join links** registers the launcher as the handler of `meitou://` for the user, on request only: Windows under
 `HKEY_CURRENT_USER\Software\Classes\meitou`; Linux as `wiki.kenshi.meitou.join.desktop` in the user's applications folder with `MimeType=x-scheme-handler/meitou;` and `xdg-mime default`
@@ -1356,7 +1359,9 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   absolute overrides per owner (settling on `HeldSerial`, fast-tracked ping tick + 1, or timeout). Swaps and stack-limit remainders update
   `InventoryWindows.Held` immediately via `ClientSession.EchoedHeldItem`; non-echoed placements fall back to `InventoryWindows.Placed`
   (`placed-item`). `ReplicaSession` sends `ShownMachines`/`AllSelectedGrids` interest changes immediately and fills cached pinned grids
-  and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. `HeldItems.Find` falls back from token index to
+  and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. The pinned characters (`ShowInventoryCommand`)
+  are sent when they change and again when the seat's faction or the world does, which the server's seat forgets them at
+  (`InventoryWindows.SyncPinnedInventories`). `HeldItems.Find` falls back from token index to
   cell/record identity so back-to-back moves do not drop on index shift. The wait for a held-item answer is `ClientSession.HeldWaitSeconds`: 1 s for
   a world, `max(1, clamp(3 x round trip + 4 x send interval + 0.5, 0.75, 5))` for a replica.
 - **Production and management echo** (`ProductionEcho`, `ManagementEcho`): research (`QueueResearch`, `CancelResearch`, `MoveResearch`, updating
@@ -1753,8 +1758,8 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
   A message reads `[G] [hh:mm:ss] Name: text`: the first letter of its channel's name in brackets in the channel's colour (`ChatInk.Letter`; the Meitou
   UI names the channel in a tooltip on it), the time it arrived on this computer's clock on the 24-hour clock in a muted colour (`ChatEntry.Time`,
-  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's orange, an admin's blue, a Meitou carrier's yellow with a hover
-  tooltip in the Meitou UI explaining why, `ChatInk.NameOf`) and the text; a notice has no letter. Prefixing a player message with `#` shouts it
+  `ChatInk.TimePrefix`; the wire carries no time), the sender's name (the server's orange, an admin's blue, a Meitou carrier's yellow,
+  `ChatInk.NameOf`; the Meitou UI says why in a hover tooltip, `ChatInk.NameTooltip`) and the text; a notice has no letter. Prefixing a player message with `#` shouts it
   (`ChatLog.TryShout`, client-side): the `#` is stripped, the text uppercased, and in the Meitou UI drawn at 1.1x font size and bold (and the overhead
   speech bubble uses the large font, 1.2x). The
   Meitou UI draws the letter and the time in a monospace system font (`DebugOverlay.SystemMonoFont`: Consolas, DejaVu or Liberation Mono; the UI
@@ -1796,6 +1801,28 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   dot in its corner; Faithful: the caption gold and starred) until that tab or All is picked or the game leaves the server; the history window's tabs
   keep no mark. The player's own lines never ping (their mentions stay teal). Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
+- **Custom chat channels and Global opt-out** (protocol 103): admins and (when `--player-chat-channels` / `playerChatChannels` is on) players
+  create persistent channels stored in `multiplayer/channels.json` (`ChatChannelsFile`, `HubChatChannels`). The file is loaded once at startup and
+  on RCON `channels reload`; message delivery never touches disk, and mutations write atomically (refusing to overwrite an unreadable file).
+  - **Access and flags**: `ChatChannel.Custom` (4) carries a server-assigned channel id (`VarUInt`) and display name (`String`). Channels support
+    public access, optional salted SHA-256 passwords, and invite-only access; admin-created channels may set `defaultJoined` (enrolling players
+    without listing every identity) and `allowOptOut: false`. Server admins always see every channel, bypass password/invite/kick checks, and can
+    invite, kick, change settings, or delete any channel; non-admins can never kick the host or an admin.
+  - **Global opt-out**: when `--global-chat-opt-out` (`globalChatOptOut`) is enabled, players may leave and rejoin Global chat; leaving excludes
+    regular player Global lines (`ChatRefusal.NotInChannel` on send) while server announcements (`Announce`, `server-say`, RCON `say`, `/announce`)
+    still reach every seated client.
+  - **Membership, bubbles and opt-outs**: custom messages carry `ChatLine.Speaker` and are sent only to seated members, matching the existing
+    Faction and Coalition speech bubble precedent (only members see overhead bubbles). Leaving or opting out of a channel removes its lines from
+    the `All` view (in both the chat panel and Overview chat history), prunes its active overhead bubbles, and remembers the opt-out per server in
+    `meitou.user.json` (`MultiplayerSettings.ChannelOptOuts`).
+  - **UI and commands**: both `MeitouChatPanel` and `FaithfulChatPanel` pack joined tabs cleanly with a `+` button (showing overflow count and
+    unread ping mark) that opens the popup list of public, joined, invited, and opt-outable channels (password-protected and invite-only channels
+    stay hidden from non-members and non-admins until invited or joined via slash command; owners still see channels they manage) with `Join`,
+    `Leave`, and `Hide` buttons. Custom speech bubbles use the channel's tab color. When `--player-chat-channels` is enabled, a non-admin running
+    `/join` on an unknown channel creates it as a personal channel. Slash
+    commands handle `/channels [list]`, `/join` (`/j`), `/leave` (`/part`, `/hide`, `/optout`), `/create` (`/ccreate`), `/delete` (`/cdelete`),
+    `/invite` (`/cinvite`), `/kick` (`/ckick`), `/password` (`/cpass`), and `/channel <invite|default|optout> <name> <on|off>`. RCON `channels`
+    supports listing (`--json`), `add`, `set`, `delete`, `allow-players`, `global-opt-out`, and `reload`.
 - **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
   every line kept, laid out as in the panel (`ChatRows`), under a search box (keeping lines whose sender or text holds the query, any case) and the same
   channel filter buttons (`All` by default), with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
@@ -1869,7 +1896,7 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
   `GameRelaunch` starts the game's executable for the hosted server (`StartServer`: this run's options a server needs; it keeps `log.txt`, the server writing
-  `server.log`) and for the title a `--connect` game with `MEITOU_RETURN_TO_TITLE` (the restart of a mod switch from the title) opens with the reason in a message box
+  `server.log`) and for the title a `+connect` game with a window, or a `--connect` one with `MEITOU_RETURN_TO_TITLE` (the restart of a mod switch from the title), opens with the reason in a message box
   when it cannot connect or its link ends (`StartTitle`: this run's options without the ones that choose a world, a script or a join; it closes `log.txt` first so the
   new run can open it on Windows, reopening it if starting fails).
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
@@ -1964,9 +1991,9 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   goes to its carrier): nobody could select them to end it.
   Characters whose squad no present player commands then leave the world (docs/simulation.md "Logging off").
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
-  server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
-  (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with
-  exit code 3.
+  server joined from the title, or by a player's start on it (`GameRelaunch.ReturnsToTitle`: `+connect`, which the launcher's Continue and Steam give, or an invite link, each in a run with
+  a window; or `MEITOU_RETURN_TO_TITLE`), first joins again when the link was lost ("Same process", reconnect), else goes back to the title in the same process with "The connection to
+  the server ended: <reason>" in a message box; a plain `--connect` run, and a `+connect` one with `--headless`, `--no-gpu` or `--screenshot`, ends with exit code 3.
 
 **Verified** (2026-12-11, `--no-gpu --low-end --texture-quality 4` as systemd user units on a separate data folder holding a copy of the fixture mid-game save, vanilla, over
 loopback; driven through the control channel): Host on the title's Multiplayer window with the save started the server (`hub       listening on udp:27015, host token set`), the
@@ -1988,14 +2015,15 @@ notice.
   (`GameSaves.PrepareEmptyNavmesh`; a failure before the swap restores them and closes the connection), then `build` makes the `ReplicaSession` on the boot's ground and
   walkability (`GameBoot.SessionBase`) with the old session's bindings, swaps it in and disposes the world session, whose world stops publishing its ground patches. The
   interface (`PlayerInterface.UseSession`), the control tick's handlers (`ClientSession.HandTo`) and the camera's settings follow; the population, squad and save in use
-  are dropped; the camera goes to the seat's leader with the old heading, pitch and distance. From the Meitou title the sky flight climbs at once, as a new game's.
+  are dropped; the camera goes to the leader of the seat's active squad with the old heading, pitch and distance. When the first frame does
+  not hold that squad's characters yet, it goes to the first of the faction's it does hold and on to the active squad once those arrive. From the Meitou title the sky flight climbs at once, as a new game's.
 - **Leaving** (the Main menu, a lost link): the main menu's title load (`LoadTitleWorld`) with a new `WorldSession` of freshly built systems in place of the replica's,
   whose disposal closes the connection. Leaving a server this game hosts keeps the loading screen up until that server has saved and stopped (`--stop-with-host`),
   ending it after 75 s, so its port is free on the title. Exit and a closed window wait the same way once the session said goodbye
   (`ServerSessions.AwaitHostedServerAtExit`): a UDP goodbye needs the process alive to be sent. A `--connect` run's Main menu leaves the same way.
 - **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
   over at each swap.
-- **Reconnect** (a server joined from the title): a link that was lost (`ReplicaConnection.Lost`: neither refused, a kick, a ban, the mods, nor closed by the
+- **Reconnect** (a server joined from the title or by a player's start on it): a link that was lost (`ReplicaConnection.Lost`: neither refused, a kick, a ban, the mods, nor closed by the
   server, `ClosedByPeer`: its stop, a cull, another connection of the same id taking the seat, so two games of one name never evict each other in turn) is joined
   again with the same address, name and, for the server this game hosts while it still runs, host token. The world stays shown under a box with the reason, the
   attempt and Cancel; attempts start 1, 2, 4, 8 and 15 s after the loss or the last failure (five). An attempt that seats enters as a join does, the camera where

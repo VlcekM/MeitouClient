@@ -151,7 +151,9 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
 
         return Results.Json(lines.Select(static entry => new
         {
-            channel = entry.Line.Channel.ToString(),
+            channel = entry.Line.Channel == ChatChannel.Custom && entry.Line.CustomChannelName.Length > 0
+                ? entry.Line.CustomChannelName
+                : entry.Line.Channel.ToString(),
             entry.Line.Sender,
             entry.Line.Text,
             entry.Line.IsAdmin,

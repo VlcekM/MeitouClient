@@ -806,8 +806,10 @@ waits silently until it is up; one with a provider is a step the act-out carries
   so does `TaskEnd.Stopped` of a running front (a stop that keeps the queue sets the front back first, `PlayerOrders.Interrupt`); a start from another source replacing the running front pops it (a follow order's fight before its row runs does not). A move whose walk finds no path or is given
   up blocked leaves the queue alone and the next order is tried at the decision step (`PlayerOrders.WalkFailed`: the mover has no path, so state 1 holds).
 - A body order's stand in place (65, 52, 116, [ragdolls](game/ragdolls.md)) ends at the character's look once its hold is over, before the pops (`BodyOrders.UpdateEnds`,
-  `TaskEnd.Done`), as `Task_GetUp` ends itself: left running, its order provenance would outlast the order, and a player-faction mind's goal (an obedient slave's Follow
-  slavemaster 171) could not start over it.
+  `TaskEnd.Done`), as `Task_GetUp` ends itself. Any other stand in place (`Idle`) for an order ends as its order leaves the queue with its act-out done
+  (`PlayerOrders.StandsOver`): a get-up given when the hold is already over (one that woke on a shoulder, at the put-down), an item taken at the character's feet, work at a lock
+  or a container. Left running, its order provenance would outlast the order: a player-faction mind's goal (an obedient slave's Follow slavemaster 171) could not start over
+  it, and the chooser would not be asked again (`DecisionSystem.TurnAsks`), so a job that could not start at that moment waited for a replan (an attack, an order).
 - After `Give` the decision step ([below](#decision-step)) asks the front again as its source 1: a blocked one falls through to goals and jobs there.
 - A done front leaves before it is asked (`PlayerOrders.PopDone`, `ListTests.OrderDone`: its row's list A, effect test and finished test, the original's
   order step, [finished tests](game/ai-tasks.md#finished-tests)), and so does one whose desire is 0 or less (`OrderDesire`: a first aid or splint order with no kit, a lift
@@ -1149,7 +1151,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   the limit like any other squad. A nest's squads are bounded by its pool.
   A kept squad holds the town it is in and the hour it came in (`TownStay`, saved as `currenttown` / `towntime`), so a trader's stay of
   5 to 8 hours runs on while it is away, as in the original, whose platoon keeps its blackboard across the unload (`FUN_1407ee2d0`,
-  `FUN_1407ef4b0`, `FUN_1407ebdf0`, **Verified**).
+  `FUN_1407ef4b0`, `FUN_1407ebdf0`, **Verified**). So does a travelling platoon that is kept (`KeepRoamers`, a campaign's, a persistent one), until
+  its stand-in is out of that town (`PopulationSystem.LeftTown`, engine choice: the original does not keep a roaming one): a raid squad left in an
+  outpost goes on patrol 8 hours after it came in, however often the outpost unloads (#3450).
 - **Towns keep their schedule** (`ResidentSchedule`). Meitou: a town squad that comes back after at least an hour unloaded (`ScheduleAfterHours`) is
   marked `Squad.Resume`; each member's first think picks where its plan's walk ends (its bed at night, the counter, its node, seat or gun; a ring of 4 by member index, walkable only), the serial step moves it there (Movement would overwrite a move from the parallel think) and
   the act-out goes on from there, so the town looks as if it had lived through the time; nothing runs while it is unloaded. Faithful (the
@@ -1239,7 +1243,7 @@ Implemented (`PopulationRoaming.cs`):
     with `interior` references, so bandits stop outside the Hub ([patrol task](game/factions-squads-towns.md#off-screen-world)).
     A squad belongs to the sector it stands in: one that walks into an unloaded sector leaves the world (after the roaming
     10 s grace outside the active zones, ≥ 1382.4 from every player character), kept there with
-    `KeepWild` up to that sector's count (the limit of every squad the switch keeps, above), else dropped, unless a code mod's veto keeps it (`WildSquadDropped`). The area tick refills the loaded sectors, all taken as one island (engine choice): while below the sum of their shares one sector is drawn by weight and, if it makes no squad (no spot), the next in the same look, as the original. Sectors a town stands in (re-read each refill, not Ruins or points of interest) and the one under the camera focus are never refilled; a town's sector makes none at load either (#1311).
+    `KeepWild` up to that sector's count (the limit of every squad the switch keeps, above), else dropped, unless a code mod's veto keeps it (`WildSquadDropped`). The area tick refills each island of loaded sectors by itself (`IslandsOfSectors`: the loaded zones joined by their sides, so players far apart have islands of their own): while below the sum of its sectors' shares one sector is drawn by weight and, if it makes no squad (no spot), the next in the same look, as the original. Sectors a town stands in (re-read each refill, not Ruins or points of interest) and the one under the camera focus are never refilled; a town's sector makes none at load either (#1311).
     **Observed** (headless, Fog Islands, one zone loaded): a fogman squad walks a sector a few minutes; leaving, a fresh one is made.
 
 Implemented (`PopulationCampaigns.cs`; [original rules](game/factions-squads-towns.md#campaigns),
@@ -1599,8 +1603,9 @@ opens its trade menu, and holding right-click still offers `Trade`, `Inventory`,
 while the world has two or more human factions (a host alone on a
 save, or a shared co-op game, has one). The faction's owner and leaders enable it and set per-item prices and buy limits from sample
 goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
-actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts: the first selected
-character with an open inventory within 20 units of the counter that holds the item (selling) or has room for it (buying) trades. A click that
+actions. Zero stops a listing. Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
+character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
+item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
@@ -2119,8 +2124,8 @@ sides agree; a target that would not swing back (stumbling, defending, not fight
 Block) is simply attacked; one that lost the roll to a fighter becomes its target.
 A defence starts on the tick it is chosen and can miss the block or dodge window even after a successful roll.
 The attack technique, attack slots, the 5-fighter engaged list and circling follow combat.md "Attack technique choice" /
-"Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful 1, the
-CONSTANTS value and the default; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
+"Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful, the default, the
+loaded CONSTANTS value, 1 unless a mod raises it; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
 Close in, fighters move by the original's force-based fight steering (combat.md "Fight steering"), not paths; from afar or without a clear line they walk paths to their technique reach (`CombatTuning.StandGap`). A landed or
 blocked blow takes a defender fighting the attacker off the attacker's engaged list (`FUN_14060a2f0`), so it asks again.
 Target choice (`CombatSystem.ChooseTarget`, combat.md "Target selection"): a fighter whose task target goes down ends its fight at once; one whose other target goes down
@@ -3027,8 +3032,9 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 - **Food on the ground** (259, a player-faction animal's own goal, [eating](game/character-stats.md#eating)): AI slot 25's desire, the nearest free food within 100, then 277's
   pick-up of it, marked fetched to eat (`CharacterCold.FetchingFood`), done once it ends. Meitou also offers a player animal a severed limb when no food lies near
   (`World.AnimalsEatLimbs`, [eating](game/character-stats.md#eating)).
-- **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction is its enemy (engine reading of the coexist test), a random farm with food; at it, `eat`, crime
-  14 each tick, one plant per game second (`ProductionSystem.EatCrop`). NPC towns' farms are not machines in Meitou, so only the player's are eaten.
+- **Crop raiding** (232, `CaptiveJobKind.EatCrops`): in a player town whose faction its own does not coexist with (no relation is read, so the raptors, neutral at 0,
+  eat too; `CaptiveSystem.EatsCropsOf`; between two human factions only a hostile one's, engine choice), a random farm with food; at it, `eat`, crime
+  14 each tick, one plant per game second (`ProductionSystem.EatCrop`). Only player towns' farms are eaten.
 - **Escapes** (`EscapeGoals`, [engine goals](#engine-goals), facts: [ai-tasks](game/ai-tasks.md)): 256 Get out of cage (`[256]`, only while its cage's lock is
   not effectively locked), 207 Escape cage (`[207]`) and 202 Escaping (tier 3), chosen by the chooser, in a cage too ([caged](#engine-goals)). 202's plan
   is the planner's: its own shackles picked (201) or cut with a tool (185) in place (the shackle job), taken off (219, destroyed as the
@@ -3553,7 +3559,7 @@ Shop state is hashed; the open trade, the trader windows and the vendor list tab
 `inventory refresh time`, [economy](game/economy.md#building-shops-observed-decompile)) and kept by a saved platoon that leaves the world; a save without it (the original's) keeps a building shop's or bag-backed caravan's goods until that time and gives a bagless squad shop a fresh fill ([economy](game/economy.md#building-shops-observed-decompile)).
 Customer: the original buys into the character window the stock is dropped on (`FUN_140712490`, **Observed**). Meitou keeps one customer; the inventory window shows the lead
 selected character, also while trading, except that a trade opens with the customer's window, as the original's, and keeps it until the player selects one
-of their characters (`TradeView.HoldsCustomer`; a selection made before the open does not pass the trade, #1760). A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window) and the trade passes to them within
+of their characters (`TradeView.HoldsCustomer`; a selection made before the open does not pass the trade, #1760). A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window; `SellItem.Site` a machine of the player's, which trades for the customer's faction) and the trade passes to them within
 `PassRange` 1000 of the trader (`TradeWith`; the original's unflagged item limit, [trading range](game/economy.md#trading-range)); farther nothing moves and "Out of trading range."
 is posted. With no window named the trade follows the selection (`FollowSelection`). The view prices the goods of every player character within that reach for its seller (`TradeView.GoodsOf`),
 so any of their windows shows sell prices and the fencing prompt and asks before a risky sale. An open trade stays open at any distance, through fights and knock-outs, as the original's, closing with every inventory window (`World.CloseInventories`: caught stealing or fencing, smuggling, a town alarm; [closing a trade](game/economy.md#trading-range)); opening needs the talk range (`DialogueSystem.InTalkRange`, the customer stops there, [opening a trade](game/economy.md#trading-range)), reached by the Trade order's walk (order 12, [order queue](#order-queue): follows the trader, dropped by another order). The context menu's Trade sends the selected standing character nearest the trader.
@@ -3605,7 +3611,7 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   (`HoldsAwaited`, `KeptForVendor`), saved with no characters it loads as a stand-in marked to be made afresh (`SaveLoader.AwaitsVendor`; else
   such a town platoon stays in the save unmade); either is made afresh once the day is up (the wait read from the save, `KeptShop`).
 - [RCON `respawnvendor`](dedicated-server.md#rcon) advances each eligible shop's wait by a day, starting it first for an off-duty vendor.
-  With `--squads`, a missing shop uses the building's current resident template. A pending request is keyed by town, building and template,
+  With `--squads`, a missing shop uses the template the building is the home of now (`FixtureRegistry.HomeTemplate`). A pending request is keyed by town, building and template,
   rechecked after the town places its residents and discarded on a server restart.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
 
@@ -3774,7 +3780,8 @@ loose-item slots and trader shops respawn by themselves and are not touched.
 - **Homes** (`Trading/HomeRefill`, `TradeSystem.RefillHomes`, each trade check, serial): a player's window opening on a town building's
   container starts the building's clock unless one runs; the option's hours later the building is filled again and the clock ends.
   - Filled again: every stock container is emptied of all but its unique items, whatever a player left there, then the template the building
-    carries (`FixtureRegistry.ResidentsTemplate`) rolls its vendor lists and spreads them as a home's first fill does, without its special
+    is the home of (`FixtureRegistry.HomeTemplate`: the one it carries, or the home's own when it
+    [carries a housemate's](game/factions-squads-towns.md#whose-template-a-home-carries)) rolls its vendor lists and spreads them as a home's first fill does, without its special
     items, for the faction owning the containers; the used containers holding something are locked again. No squad is needed: a home whose
     residents are dead fills too.
   - It waits while a player character is in or on the building, a player has one of its containers open, or one of its containers is not
@@ -3800,15 +3807,15 @@ A dedicated server's rule, off by default (`--unique-respawn <hours>`, `uniqueRe
 and stocks a template's special items on a first fill only. Engine rules (`Trading/UniqueRespawn`, one town a trade check in turn, serial):
 
 - Should hold: the artifacts a new game gives the town (`PopulationSystem.GivenArtifacts`; none while its own list is still to be given out),
-  and the `special items` / `special map items` of the template each building carries. Holds: the unique items in the stock containers of its
-  buildings that no human faction owns (not a bought or ruined one's). Units are counted over the whole town by kind (the record; a weapon's
+  and the `special items` / `special map items` of the template each building is the home of (`FixtureRegistry.HomeTemplate`). Holds: the
+  unique items in the stock containers of its buildings that no human faction owns (not a bought or ruined one's). Units are counted over the whole town by kind (the record; a weapon's
   model and maker too), the special items first, then the artifacts from the lowest level up; so a unit moved between the town's containers
   is not missing, and a kind short of units gets its lesser ones back.
 - A town is looked at only while loaded with every stock container registered and no trade open on one of its building shops.
 - The town's clock (`SitePools.UniquesSince`) starts at the look that first finds a unit missing and ends when none is. Once the option's
   hours old, and no player character is in or on one of those buildings nor has one of their containers open, each missing unit is made and
-  put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each carries
-  now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
+  put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each is
+  the home of now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
   shuffled one first. The containers holding something are locked. A unit no container takes is not made and is found missing again.
 - A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most.
 - Saved: the clock in the town's state ([save keys](formats/save.md)).
@@ -4074,7 +4081,8 @@ Meitou only (the original's player platoon holds only its faction's `AI fallback
   inventory back: it is an own character's (`CarrySystem.CanBeOpened`), so an `OpenLootOrder` opens it beside the selection's and items move
   and are worn as between own characters, and a held item dropped on a member in the world is given to it (`HeldItems.Give`); it has
   no squad tab, is not on the squads screen or Tab, the squad commands (move, rename, reorder, remove) refuse it, and it does not count against `max squads`
-  (`SquadManagement.LedSquads`). Saved as `meitou independent`.
+  (`SquadManagement.LedSquads`). A squad that becomes independent leaves the orders it had, as by the stop key (`SquadAutonomy.DropOrders`;
+  engine choice): nobody can select its members to end one, and Rest and Bodyguard never end by themselves. Jobs stay. Saved as `meitou independent`.
 - **Owner** (`SetSquadAutonomy(..., Owner:)`, `Squad.AutonomyOwner`, saved as `meitou autonomy owner`): the manifest id of the last code mod that
   switched it on naming itself (a command naming none keeps it). After a load, before the first tick, a squad whose owner is not running (not
   installed, refused or failed to start) is switched off and loses its home, with a notice (`SquadAutonomy.DropUnowned`, from

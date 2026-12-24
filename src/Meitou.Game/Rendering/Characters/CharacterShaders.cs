@@ -51,6 +51,8 @@ static class CharacterShaders
         Skin = 1 << 18,
         // An icon whose mesh has vertex colours (the game's RTTIcons_Coloured): they multiply the albedo.
         VertexColoured = 1 << 19,
+        // Fitted hair interior shadowing AO (HairFit): shares bit 19 on ShadeHair (VertexColoured is ShadeItem icons only).
+        HairAo = VertexColoured,
         // Blood on the surface (character.hlsl "Bloodyness"): per-part blood amount from the instance, docs/game/blood-decals.md "On the body".
         Bloody = 1 << 20,
         // A headless body's neck cap (NeckCap, Meitou decapitation): the wound; with Mechanical, a robot race's metal socket.
@@ -289,8 +291,9 @@ static class CharacterShaders
             vAxisX = n[0];
             vTangent = vec4(n * localTangent, aTangent.w);
             vUv = aUv;
-            // An icon mesh's own vertex colours (a body's carry the morph slot and limb bits); elsewhere the mesh's up axis in the world, the hair's strand (CharacterSurface).
-            vColour = view.fogDistance < 0.0 && view.fogDistance > -1.5 ? aColour : vec4(n[1], 0.0);
+            // An icon mesh's own vertex colours (a body's carry the morph slot and limb bits); elsewhere xyz is the mesh's up axis in the world
+            // (the hair's strand, CharacterSurface) and w carries aColour.w (fitted hair interior AO when HairAo is set).
+            vColour = view.fogDistance < 0.0 && view.fogDistance > -1.5 ? aColour : vec4(n[1], aColour.w);
             vMeshColour = aColour;
             // character.hlsl: x = height along the mesh's Y, y = angle round it (atan2(normal.x, normal.z) / 2pi), z = the angle shifted by half a turn (the wrap), w = normal.z.
             float turn = atan(localNormal.x, localNormal.z) / 3.14159265359 * 0.5;
@@ -687,8 +690,9 @@ static class CharacterShaders
                 vec4 t = flag(f, 1u) ? HAIRTEXG(m, uv, vUvGx, vUvGy) : vec4(1.0);
                 cut = flag(f, 1u) && dot(t, m.alphaChannel) < m.alphaThreshold;
                 float brightness = dot(t, m.diffuseChannel);
-                albedo = brightness * m.hairColour.rgb;
-                gloss = brightness * m.shirtColour.w;
+                float hairAo = flag(f, {{HairAo}}u) ? clamp(vColour.w, 0.0, 1.0) : 1.0;
+                albedo = brightness * m.hairColour.rgb * hairAo;
+                gloss = brightness * m.shirtColour.w * hairAo;
                 strandGrain = brightness;
             }
             else if (m.shading == 1u)

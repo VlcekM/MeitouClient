@@ -114,7 +114,7 @@ public sealed unsafe class AudioOutput : IDisposable
                 error = "no audio output device";
                 return null;
             }
-            var context = alc.CreateContext(device, null);
+            var context = CreateContext(alc, device);
             if (context == null || !alc.MakeContextCurrent(context))
             {
                 alc.CloseDevice(device);
@@ -129,6 +129,20 @@ public sealed unsafe class AudioOutput : IDisposable
             return null;
         }
     }
+
+    /// <summary>
+    /// A context on the device with <see cref="ContextAttributes"/>; null when OpenAL cannot make one.
+    /// </summary>
+    static Context* CreateContext(ALContext alc, Device* device)
+    {
+        fixed (int* attributes = ContextAttributes(alc, device)) return alc.CreateContext(device, attributes);
+    }
+
+    /// <summary>
+    /// The attributes the device's context is made with, and reopened with: <see cref="OpenAlBackend.FinishedMixAttributes"/>.
+    /// </summary>
+    static int[]? ContextAttributes(ALContext alc, Device* device) =>
+        OpenAlBackend.FinishedMixAttributes(alc.IsExtensionPresent(device, OpenAlBackend.HrtfExtension));
 
     /// <summary>
     /// The feeding thread: queues every buffer, starts the source, then every 5 ms refills the buffers OpenAL has played (restarting the source when
@@ -404,17 +418,20 @@ public sealed unsafe class AudioOutput : IDisposable
     }
 
     /// <summary>
-    /// Reopens the device on the output <paramref name="name"/>, null for the system default (<c>alcReopenDeviceSOFT</c>); false when the extension
-    /// is missing or the reopen fails (the device then stays where it was).
+    /// Reopens the device on the output <paramref name="name"/>, null for the system default (<c>alcReopenDeviceSOFT</c>), with
+    /// <see cref="ContextAttributes"/> again: without them the reopened device takes OpenAL Soft's own. False when the extension is missing or the
+    /// reopen fails (the device then stays where it was).
     /// </summary>
     bool Reopen(string? name)
     {
         var reopen = (delegate* unmanaged[Cdecl]<Device*, byte*, int*, byte>)_alc.GetProcAddress(_device, "alcReopenDeviceSOFT");
         if (reopen == null) return false;
-        if (name is null) return reopen(_device, null, null) != 0;
 
-        var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* p = utf8) return reopen(_device, p, null) != 0;
+        // A null array pins as a null pointer: no name is the system default.
+        var utf8 = name is null ? null : Encoding.UTF8.GetBytes(name + "\0");
+        fixed (byte* p = utf8)
+        fixed (int* attributes = ContextAttributes(_alc, _device))
+            return reopen(_device, p, attributes) != 0;
     }
 
     #endregion

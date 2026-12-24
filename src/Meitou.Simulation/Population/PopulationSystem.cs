@@ -398,7 +398,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
             else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
             else if (c is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
-            else if (c is Player.AddMapPinCommand or Player.RemoveMapPinCommand or Player.UpdateMapPinCommand) world.Players.Pins.Apply(world, c);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
             else if (Construction.HouseMarket.Is(c)) world.HouseMarket.Apply(world, _data, c);
             else if (c is Construction.EndLeaseCommand endLease) world.Players.Leases.Apply(world, _data, endLease);
@@ -1511,6 +1510,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _overrides.Changed(site.Index);
         Retag(kept, TownIdOf(site));
 
+        // A place made with nobody living there (a ruin) has no one to keep: the new version makes its own residents, as in one never made.
+        if (kept.Count == 0 && PoolsOf(site.Index) is { Started: true, Residents.Desired: 0 } pools)
+            (pools.Started, pools.Ded) = (false, false);
+
         var state = _states[site.Index];
         if (state.Repopulate)
         {
@@ -1822,7 +1825,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Shop = squad.Shop,
         HomeFilled = squad.HomeFilled,
         Package = squad.Ai?.Current?.Id,
-        Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
+        Ai = Saving.AiSave.OfSquad(squad),
     };
 
     /// <summary>
@@ -2015,7 +2018,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // After residents are spawned, so loose-item slots claiming saved items see the building's resident squad.
         world.ItemSlots.RegisterSite(world, _data, town.Site);
 
-        if (town.Squads.Count > 0) MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
+        // A town whose homes' templates all made nothing (a ruin, a lost library) is made too, as the original's whose residents' platoons are
+        // empty: its homes are stocked this once, not at every load of the place.
+        if (town.Squads.Count > 0 || town.Homes.Count > 0)
+            MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
         int housed = town.Squads.Count(s => s.Home is not null);
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);   // nobody reads it in a headless world
         _townLog.Add($"{site.Town.Name}: {town.Squads.Count} squad(s), {town.Squads.Sum(s => s.Members.Count)} characters; {housed} at home in " +
@@ -2271,11 +2277,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var table = world.Characters;
         var squad = NewSquad(world, built, site, radius, platoonId, pinned, wild);
-        if (built.Home is { } residence0)
-        {
-            world.Fixtures.NoteMade(residence0.Key, built.Plan.Template);
-            world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
-        }
+
+        // A squad made or remade is only assigned to its home (FUN_140553210): the designation was the housing's (Spawn), so a bar's patrons made
+        // again leave it a bar.
+        if (built.Home is { } residence0) world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
 
         var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;

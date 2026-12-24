@@ -407,7 +407,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     void OpenNearestGate(World world, CharacterId me)
     {
-        if (Position(world, me) is not { } at || TownAt(at) is not (>= 0 and var town)) return;
+        if (Position(world, me) is not { } at || StatusTownOf(world, me).Site is not (>= 0 and var town)) return;
         Meitou.Data.World.TownBuilding? gate = null;
         float best = float.MaxValue;
         foreach (var b in _data.Sites[town].Buildings)

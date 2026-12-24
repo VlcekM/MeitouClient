@@ -51,6 +51,23 @@ public sealed record BuildingFootprint(Vector2[] Hull, float YMin, float YMax)
     }
 
     /// <summary>
+    /// How far the hull and the collision reach (X, Z) from the building's position, turned or tilted any way.
+    /// </summary>
+    public float Reach { get; } = ReachOf(Hull, YMin, YMax);
+
+    /// <summary>
+    /// The length to the farthest corner of <paramref name="hull"/> at the farther of the two heights.
+    /// </summary>
+    static float ReachOf(Vector2[] hull, float yMin, float yMax)
+    {
+        float flat = 0;
+        foreach (var p in hull) flat = MathF.Max(flat, p.LengthSquared());
+
+        float up = MathF.Max(MathF.Abs(yMin), MathF.Abs(yMax));
+        return MathF.Sqrt(flat + up * up);
+    }
+
+    /// <summary>
     /// The per-shape hulls in the world, as <see cref="Place"/> does for the merged one.
     /// </summary>
     public IEnumerable<Vector2[]> PlaceShapes(Vector3 position, Quaternion rotation) =>

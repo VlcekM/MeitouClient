@@ -1319,7 +1319,7 @@ sealed class BuildMode(PlayerInterface player)
         var level = host.Placement.PlacedAround(new Vector2(near.X, near.Z), GhostSnap.Reach + LevelWallReach, building.SnapsTo.Contains)
             .Where(b => !known.Contains(b.Key) && player.LevelEditorPanel.Services?.IsCleared(b.Key) != true);
         return BuildQueue.Select(g => BuildingTarget(host, g.Building.Id, g.Position, g.Rotation))
-            .Concat(sites.Select(s => BuildingTarget(host, s.Record, s.Position, s.Rotation)))
+            .Concat(sites.Where(s => building.SnapsTo.Contains(s.Record)).Select(s => BuildingTarget(host, s.Record, s.Position, s.Rotation)))
             .Concat(level.Select(b => BuildingTarget(host, b.Record, b.Position, b.Rotation)));
     }
 
@@ -2464,12 +2464,6 @@ sealed class BuildMode(PlayerInterface player)
     readonly Dictionary<string, (Vector3 Min, Vector3 Max)?> _ghostBoxes = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// How far (X/Z) each building record's footprint hull and collision triangles reach from its position, turned about Y in any way: the bound
-    /// of <see cref="PickSiteAt"/>'s coarse cull, by record; made once a record's footprint has loaded.
-    /// </summary>
-    readonly Dictionary<string, float> _siteReach = new(StringComparer.Ordinal);
-
-    /// <summary>
     /// The site pick of the shared pick open (<see cref="WorldPicking.BeginShared"/>): its scope, pixel and answers (the piece hit and its wall),
     /// reused by the pointer's second look (the building hover after the right-click target).
     /// </summary>
@@ -2523,16 +2517,7 @@ sealed class BuildMode(PlayerInterface player)
         var hits = new List<(BuildingSnapshot Site, float T)>();
         foreach (var site in player.Session.CurrentSnapshot.Buildings)
         {
-            // The coarse cull before the floor and ray tests (no effect on the pick): a hit on a footprint's prism or collision lies within their
-            // X/Z reach of the site. A site without a footprint (a plot, a sitting node, one still loading) takes the full tests.
-            var bounds = host.Placement.Footprint(site.Record);
-            if (bounds is { } outline)
-            {
-                float reach = SiteReach(host, site.Record, outline);
-                if (WorldPicking.Tilted(site.Rotation))
-                    reach = MathF.Max(reach, MathF.Max(MathF.Abs(outline.YMin), MathF.Abs(outline.YMax)));
-                if (!WorldPicking.RayPassesXz(ray, site.Position, reach, ground)) continue;
-            }
+            if (!player.Picking.RayNearSite(host, ray, site, ground, destroyed: false, out var bounds)) continue;
 
             // Not drawn above the viewed floor of an opened house, so not picked there, as a bed or a container (FurnitureUse).
             if (player.Furniture.SiteAboveViewedFloor(site)) continue;
@@ -2580,23 +2565,6 @@ sealed class BuildMode(PlayerInterface player)
             : host.Placement.Plot(site.Record) is { } plot
                 ? WorldPicking.PlotT(ray, plot.Place(site.Position, yaw), terrain, site.Parent is null ? null : site.Position.Y)
                 : WorldPicking.RaySegment(ray.Origin, ray.Direction, site.Position, site.Position + new Vector3(0, 16, 0), 12);
-    }
-
-    /// <summary>
-    /// <see cref="_siteReach"/> of <paramref name="record"/>, whose loaded footprint is <paramref name="footprint"/>.
-    /// </summary>
-    float SiteReach(BuildServices host, string record, Simulation.Navigation.BuildingFootprint footprint)
-    {
-        if (_siteReach.TryGetValue(record, out float known)) return known;
-
-        float reach = 0;
-        foreach (var p in footprint.Hull) reach = MathF.Max(reach, p.Length());
-        foreach (var (vertices, _) in host.Placement.CollisionMesh(record, false))
-        {
-            foreach (var v in vertices) reach = MathF.Max(reach, new Vector2(v.X, v.Z).Length());
-        }
-
-        return _siteReach[record] = reach;
     }
 
     /// <summary>

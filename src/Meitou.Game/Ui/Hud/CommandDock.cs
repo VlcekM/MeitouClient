@@ -110,9 +110,7 @@ internal sealed class CommandDock
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, RunSpeedLabelMode runSpeedLabels = RunSpeedLabelMode.IconAndText,
-        Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
-        Action<UiRect>? drawModStances = null, Action<UiRect>? drawModActions = null,
-        bool cacheAllowed = false, ulong themeHash = 0)
+        Action<UiRect>? drawModPills = null, DockButtons mods = default, bool cacheAllowed = false, ulong themeHash = 0)
     {
         if (!placement.Visible) return;
 
@@ -129,8 +127,8 @@ internal sealed class CommandDock
         _speedTag.Track(sim.Speed, sim.StepOf(sim.Speed) + 1, canvas.Motion.Time);
 
         var ptr = canvas.Input.Pointer;
-        bool canCache = cacheAllowed && !_jobDrag.Busy && !player.HasModJobButtons && drawModPills is null && drawModNav is null
-            && drawModStances is null && drawModActions is null && !bounds.Contains(ptr.X, ptr.Y);
+        bool canCache = cacheAllowed && !_jobDrag.Busy && !player.HasModJobButtons && drawModPills is null && !mods.Any
+            && !bounds.Contains(ptr.X, ptr.Y);
         bool recording = false;
         if (canCache)
         {
@@ -149,7 +147,7 @@ internal sealed class CommandDock
         var bodyR = new UiRect(bounds.X, stripR.Y + stripR.Height + StripGap * s, bounds.Width, 204f * s);
 
         DrawUtilityStrip(canvas, player, _speedTag, stripR, s, drawModPills);
-        DrawCommandBody(canvas, player, bodyR, s, runSpeedLabels, drawModNav, drawModStances, drawModActions);
+        DrawCommandBody(canvas, player, bodyR, s, runSpeedLabels, mods);
 
         if (recording) canvas.Renderer.EndDock();
 
@@ -515,7 +513,7 @@ internal sealed class CommandDock
     /// Draws the 3-column command plate: Col 1 nav buttons (58px), Col 2 stances &amp; run cycle (116px), Col 3 jobs queue &amp; field actions (flex).
     /// </summary>
     void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s, RunSpeedLabelMode runSpeedLabels,
-        Action<UiRect>? drawModNav, Action<UiRect>? drawModStances, Action<UiRect>? drawModActions)
+        in DockButtons mods)
     {
         canvas.Plate(r, tileOffset: new Vector2(180f, 140f));
         float col1W = 58f * s;
@@ -529,19 +527,21 @@ internal sealed class CommandDock
         canvas.Renderer.Rect(new UiRect(col2R.X, r.Y + 1f, 1f, r.Height - 2f), canvas.Tokens.PlateRim);
         canvas.Renderer.Rect(new UiRect(col3R.X, r.Y + 1f, 1f, r.Height - 2f), canvas.Tokens.PlateRim);
 
-        DrawNavColumn(canvas, player, col1R, s, drawModNav);
-        DrawStancesColumn(canvas, player, col2R, s, runSpeedLabels, drawModStances);
-        DrawJobsAndActionsColumn(canvas, player, col3R, s, drawModActions);
+        DrawNavColumn(canvas, player, col1R, s, mods);
+        DrawStancesColumn(canvas, player, col2R, s, runSpeedLabels, mods);
+        DrawJobsAndActionsColumn(canvas, player, col3R, s, mods);
     }
 
     /// <summary>
-    /// Draws Column 1 (<c>INV</c>, <c>STA</c>, <c>MAP</c>, <c>TEC</c>, <c>SQD</c>, <c>WIKI</c>) synced to open window states.
+    /// Draws Column 1 (<c>INV</c>, <c>STA</c>, <c>MAP</c>, <c>TEC</c>, <c>SQD</c>, <c>WIKI</c>) synced to open window states, and
+    /// the mods' buttons below them: all share the column's height.
     /// </summary>
-    static void DrawNavColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModNav)
+    static void DrawNavColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, in DockButtons mods)
     {
         float padX = 6f * s, padY = 8f * s, gap = 4f * s;
         float w = r.Width - padX * 2f;
-        float btnH = (r.Height - padY * 2f - gap * 5f) / 6f;
+        int rows = 6 + mods.Rows(DockColumn.Nav);
+        float btnH = (r.Height - padY * 2f - gap * (rows - 1)) / rows;
         float y = r.Y + padY;
 
         bool overviewOpen = player.FaithfulScreens.IsOpen("overview");
@@ -596,14 +596,16 @@ internal sealed class CommandDock
             OpenWiki();
         }
 
-        drawModNav?.Invoke(r);
+        y += btnH + gap;
+        mods.Draw(canvas, DockColumn.Nav, r.X + padX, y, w, btnH, gap);
     }
 
     /// <summary>
-    /// Draws Column 2: 7 per-character stance toggles + the 4-state run speed cycle control.
+    /// Draws Column 2: 7 per-character stance toggles, the mods' below them (the rows then share the height above the run speed control), and the
+    /// 4-state run speed cycle control.
     /// </summary>
     static void DrawStancesColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, RunSpeedLabelMode runSpeedLabels,
-        Action<UiRect>? drawModStances)
+        in DockButtons mods)
     {
         var own = player.Selected().FirstOrDefault() ?? player.Lead();
         bool hasSelected = player.Selected().Count > 0;
@@ -611,7 +613,9 @@ internal sealed class CommandDock
 
         float padX = 8f * s, padY = 8f * s, gap = 3f * s;
         float w = r.Width - padX * 2f;
-        float rowH = 20f * s;
+        float runH = 25f * s;
+        int rows = Stances.Length + mods.Rows(DockColumn.Stances);
+        float rowH = MathF.Min(20f * s, (r.Height - padY * 2f - runH) / rows - gap);
         float y = r.Y + padY;
 
         for (int i = 0; i < Stances.Length; i++)
@@ -628,11 +632,10 @@ internal sealed class CommandDock
             y += rowH + gap;
         }
 
-        float runH = 25f * s;
+        mods.Draw(canvas, DockColumn.Stances, r.X + padX, y, w, rowH, gap);
+
         var runR = new UiRect(r.X + padX, r.Y + r.Height - padY - runH, w, runH);
         DrawRunSpeedControl(canvas, player, runR, s, (int)(own?.RunSpeed ?? 0), hasSelected, runSpeedLabels);
-
-        drawModStances?.Invoke(r);
     }
 
     /// <summary>
@@ -700,14 +703,14 @@ internal sealed class CommandDock
 
     /// <summary>
     /// Draws Column 3: recessed Jobs Queue well (wheel-scrollable, drag-to-reorder, raise-priority, remove, mod job buttons)
-    /// and the bottom field actions (<c>RESCUE</c>, <c>MEDIC</c>, <c>PROSPECT</c>).
+    /// and the bottom field actions (<c>RESCUE</c>, <c>MEDIC</c>, <c>PROSPECT</c>), the mods' in a row of their own below, taken from the well.
     /// </summary>
-    void DrawJobsAndActionsColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModActions)
+    void DrawJobsAndActionsColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, in DockButtons mods)
     {
         float padX = 10f * s, padY = 8f * s, gap = 7f * s;
         float w = r.Width - padX * 2f;
         float actH = 28f * s;
-        float wellH = r.Height - padY * 2f - actH - gap;
+        float wellH = r.Height - padY * 2f - (actH + gap) * (1 + mods.Rows(DockColumn.Actions));
 
         var wellR = new UiRect(r.X + padX, r.Y + padY, w, wellH);
         canvas.Well(wellR);
@@ -772,7 +775,7 @@ internal sealed class CommandDock
             player.Prospecting.ProspectAction();
         }
 
-        drawModActions?.Invoke(new UiRect(r.X + padX, actY, w, actH));
+        mods.Draw(canvas, DockColumn.Actions, r.X + padX, actY + actH + gap, w, actH, actGap);
     }
 
     /// <summary>

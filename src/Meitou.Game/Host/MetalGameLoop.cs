@@ -1738,8 +1738,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             WorldFrame.AddFoliageSliders(sliders, _foliage);
             toggles.Add(SwitchToggle("range"));
-            toggles.Add(new Toggle(WorldFrame.NearTreeFadeSwitch, () => _foliage.NearFade.Enabled, v => _foliage.NearFade.Enabled = v));
-            toggles.Add(new Toggle(WorldFrame.GrassCoverSwitch, () => _foliage.GrassFarCover, v => _foliage.GrassFarCover = v));
+            toggles.Add(WorldFrame.NearTreeFade(_foliage));
+            toggles.Add(WorldFrame.GrassCover(_foliage));
             toggles.Add(SwitchToggle("grassbend"));
             toggles.Add(SwitchToggle("impostors"));
         }
@@ -1758,6 +1758,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         WorldFrame.AddShadowSliders(sliders, _shadow);
         toggles.Add(SwitchToggle("shadows"));
         toggles.Add(SwitchToggle("movers"));
+        toggles.Add(WorldFrame.SimpleShadows(_shadow));
         WorldFrame.AddSkySliders(sliders, _sky, host.WorldOptions);
         if (_worldGpu.ProbeGi is { } probeGi)
         {
@@ -1766,6 +1767,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             AddTracedSettings(toggles);
         }
         toggles.Add(SwitchToggle("ssr"));
+        toggles.Add(SwitchToggle("shafts"));   // without it Low, which draws shadows, could not hold the shafts off
         foreach (string id in (string[])["volhaze", "cloudshadows", "night", "planetshine", "stars", "clouds", "highclouds"]) toggles.Add(SwitchToggle(id));
     }
 
@@ -1813,10 +1815,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(SwitchToggle("chars2"));
             toggles.Add(SwitchToggle("ik"));
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
+            toggles.Add(SwitchToggle("hairfit"));
         }
         toggles.Add(SwitchToggle("trails"));
         toggles.Add(SwitchToggle("normalframe"));
-        toggles.Add(new Toggle(WorldFrame.SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v));
+        toggles.Add(WorldFrame.SimpleTerrain());
         // Ground relief (docs/render-terrain.md): the Tab panel's quality, depth, parallax distance and toggle.
         if (GroundRelief.Enabled)
         {
@@ -2519,7 +2522,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void OnTicked(ActionState actions)
     {
         if (actions.Pressed(InputAction.Screenshot)) host.ScreenshotRequested = true;
-        if (actions.Pressed(InputAction.ToggleStats)) host.DebugMenu.StatsVisible = !host.DebugMenu.StatsVisible;
+        if (actions.Pressed(InputAction.ToggleStats)) host.DebugMenu.ToggleStats();
         if (actions.Pressed(InputAction.ToggleFps)) host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
         if (actions.Pressed(InputAction.CycleProfiler) && host.DebugMenu.Profiler is { } profiler)
             profiler.Showing = (FrameProfiler.Mode)(((int)profiler.Showing + 1) % 3);
@@ -3667,6 +3670,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             panelsBottom = DrawFpsLabel(overlay, panelsBottom, textScale);
             wrote = true;
         }
+        menuTop = panelsBottom;   // the debug menu stands at the right beside the statistics, else below the panels
         if (host.DebugMenu.StatsVisible)
         {
             panelsBottom = DrawStatsPanel(overlay, size, dt, panelsBottom, textScale);
@@ -3677,7 +3681,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The debug menu is drawn last, over every other debug panel.
         if (host.DebugMenu.DebugMenuOpen && _hud is not null)
         {
-            host.DebugMenu.DrawDebugMenu(overlay, size.X, size.Y, menuTop, "Ctrl+F10", scale: textScale, pass: overlayPass);
+            host.DebugMenu.DrawDebugMenu(overlay, size.X, size.Y, menuTop, "Ctrl+F10", atRight: host.DebugMenu.StatsVisible, scale: textScale,
+                pass: overlayPass);
             wrote = true;
         }
         return wrote;

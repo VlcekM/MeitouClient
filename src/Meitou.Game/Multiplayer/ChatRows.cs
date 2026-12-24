@@ -21,10 +21,11 @@ namespace Meitou.Game.Multiplayer;
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
 /// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), after the tag, in the monospace font.</param>
 /// <param name="Channel">The channel the tag names, in a tooltip while the pointer is on it; null for a notice.</param>
-/// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (e.g. why it is yellow); null for none.</param>
+/// <param name="NameTooltip">The tooltip shown while the pointer is on the sender's name (<see cref="ChatInk.NameTooltip"/>); null for none.</param>
 /// <param name="Shout">Whether the line is shouted (1.1x font size and bold).</param>
 internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Name, Vector4 NameInk, int Entry,
-    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null, string? NameTooltip = null, bool Shout = false);
+    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatTopic? Channel = null, string? NameTooltip = null, bool Shout = false,
+    string? ChannelTooltip = null);
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
@@ -126,8 +127,8 @@ internal static class ChatRows
         float timeW = renderer.DrawMonoText(row.Time, x + tagW, y, px, Ink(ChatInk.Time));
 
         var tag = new UiRect(x, y, tagW, rowH);
-        if (row.Channel is { } channel && canvas.Input.Hovers(view) && canvas.Input.Hovers(tag))
-            canvas.Input.SetTooltip(tag, ChatLog.ChannelName(channel));
+        if (row.Channel is { } topic && canvas.Input.Hovers(view) && canvas.Input.Hovers(tag))
+            canvas.Input.SetTooltip(tag, row.ChannelTooltip is { Length: > 0 } tip ? tip : ChatLog.ChannelName(topic.Channel));
 
         return tagW + timeW;
     }
@@ -252,7 +253,7 @@ internal static class ChatRows
     static void Add(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, int index, float width, float px)
     {
         string time = ChatInk.TimePrefix(entry);
-        if (entry.Channel is not { } channel)
+        if (entry.Topic is not { } topic)
         {
             AddNotice(renderer, rows, entry, time, index, width, px);
             return;
@@ -260,17 +261,18 @@ internal static class ChatRows
 
         if (entry.IsShout)
         {
-            AddShout(renderer, rows, entry, channel, time, index, width, px);
+            AddShout(renderer, rows, entry, topic, time, index, width, px);
             return;
         }
 
-        string tag = ChatInk.Letter(channel), name = entry.Sender + ": ";
+        string tag = ChatInk.Letter(topic, entry.CustomChannelName), name = entry.Sender + ": ";
         string head = tag + time + name;
         string full = head + entry.Text;
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
         var lines = renderer.WrapText(full, width - MonoExcess(renderer, tag + time, px), px);
-        var (tagInk, nameInk) = (Ink(ChatInk.Tag(channel)), Ink(ChatInk.NameOf(entry)));
-        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+        var (tagInk, nameInk) = (Ink(ChatInk.Tag(topic)), Ink(ChatInk.NameOf(entry)));
+        string? nameTooltip = ChatInk.NameTooltip(entry);
+        string? chTooltip = topic.IsCustom && entry.CustomChannelName.Length > 0 ? entry.CustomChannelName : null;
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -278,7 +280,9 @@ internal static class ChatRows
             int cut = spans ? head.Length : 0;
             var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
             var row = new ChatRow(lines[i][cut..], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions);
-            rows.Add(spans ? row with { Tag = tag, Name = name, Time = time, Channel = channel, NameTooltip = nameTooltip } : row);
+            rows.Add(spans
+                ? row with { Tag = tag, Name = name, Time = time, Channel = topic, NameTooltip = nameTooltip, ChannelTooltip = chTooltip }
+                : row);
         }
     }
 
@@ -286,10 +290,10 @@ internal static class ChatRows
     /// Adds a shouted <paramref name="entry"/>'s wrapped lines: the channel letter, time and sender name stay at <paramref name="px"/> while the text
     /// wraps and draws at <see cref="ShoutScale"/> times <paramref name="px"/>.
     /// </summary>
-    static void AddShout(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, ChatChannel channel, string time, int index, float width,
+    static void AddShout(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, ChatTopic topic, string time, int index, float width,
         float px)
     {
-        string tag = ChatInk.Letter(channel), name = entry.Sender + ": ";
+        string tag = ChatInk.Letter(topic, entry.CustomChannelName), name = entry.Sender + ": ";
         float textPx = px * ShoutScale;
         float bold = BoldOffset(textPx);
         float headW = renderer.MeasureMonoText(tag + time, px) + renderer.MeasureText(name, px);
@@ -297,19 +301,23 @@ internal static class ChatRows
         float firstW = width - headW - bold;
 
         var (lines, headOnFirst) = WrapShout(renderer, entry.Text, firstW, restW, textPx);
-        var (tagInk, nameInk) = (Ink(ChatInk.Tag(channel)), Ink(ChatInk.NameOf(entry)));
-        string? nameTooltip = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+        var (tagInk, nameInk) = (Ink(ChatInk.Tag(topic)), Ink(ChatInk.NameOf(entry)));
+        string? nameTooltip = ChatInk.NameTooltip(entry);
+        string? chTooltip = topic.IsCustom && entry.CustomChannelName.Length > 0 ? entry.CustomChannelName : null;
         var mentions = entry.Mentions.ToList();
 
         if (!headOnFirst)
-            rows.Add(new ChatRow("", Ink(ChatInk.Text), tag, tagInk, name, nameInk, index, null, time, channel, nameTooltip));
+            rows.Add(new ChatRow("", Ink(ChatInk.Text), tag, tagInk, name, nameInk, index, null, time, topic, nameTooltip,
+                ChannelTooltip: chTooltip));
 
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
         {
             var rowMentions = Locate(entry.Text, ref cursor, lines[i], mentions, 0);
             var row = new ChatRow(lines[i], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions, Shout: true);
-            rows.Add(headOnFirst && i == 0 ? row with { Tag = tag, Name = name, Time = time, Channel = channel, NameTooltip = nameTooltip } : row);
+            rows.Add(headOnFirst && i == 0
+                ? row with { Tag = tag, Name = name, Time = time, Channel = topic, NameTooltip = nameTooltip, ChannelTooltip = chTooltip }
+                : row);
         }
     }
 

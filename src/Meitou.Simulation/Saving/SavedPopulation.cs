@@ -1133,7 +1133,7 @@ internal static class SavedCharacters
         {
             sp.SquadId = squad.Id;
             sp.Shop = squad.Shop;
-            sp.Ai = AiSave.Of(squad.Ai) ?? squad.SavedAi;
+            sp.Ai = AiSave.OfSquad(squad);
             if (world.Saved?.Memory is { } memory) (sp.Memory, sp.MemorySet) = (memory.Take(squad.Id), true);
         }
 

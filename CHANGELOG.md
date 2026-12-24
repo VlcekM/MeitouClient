@@ -5,6 +5,20 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.47.1
+
+### Christmas
+
+- A one-time banner lets you enable snow and overcast skies, keep your current settings or disable all Christmas effects.
+- Rooftop Christmas lights are visible from nearly 2.5 times as far away.
+- Each character's Christmas outfit choices now persist across saves and multiplayer reconnects.
+- Fixed sleigh riders sometimes appearing to run instead of sitting down.
+- The sleigh now looks ahead and climbs faster to clear hills at high speeds.
+
+### Multiplayer
+
+- Fixed a skipped multiplayer update when one player inspected a rock while another viewed an outpost.
+
 ## v0.47.0
 
 ### Christmas

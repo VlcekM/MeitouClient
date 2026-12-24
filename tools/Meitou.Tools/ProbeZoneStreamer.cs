@@ -124,14 +124,15 @@ sealed class ProbeZoneStreamer
     }
 
     /// <summary>
-    /// Asks for the population's zones and those the walkers' long routes lead into, printing each new one.
+    /// Asks for the zones the host does (the population's, those the walkers' long routes lead into and those the player's characters reach soon),
+    /// printing each new one.
     /// </summary>
     void AskWanted(World world)
     {
-        _nav.Favour(world);
         _nav.Walkability.GameSpeed = world.PhysicsSpeed;
+        _nav.Favour(world);
         var population = world.SystemOf<PopulationSystem>();
-        var wanted = (population?.ActiveZones ?? []).Concat(_nav.Walkability.RouteZones(RouteAge));
+        var wanted = (population?.ActiveZones ?? []).Concat(_nav.Walkability.RouteZones(RouteAge)).Concat(_nav.ReachedSoon);
         foreach (var zone in wanted)
         {
             if (!_asked.Add(zone)) continue;

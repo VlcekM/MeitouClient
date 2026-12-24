@@ -558,7 +558,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Welded unique positions, per-original-vertex weld index and welded triangle adjacency.
     /// </summary>
-    readonly record struct WeldedMesh(Vector3[] Positions, int[] Inverse, int[][] Adjacency);
+    internal readonly record struct WeldedMesh(Vector3[] Positions, int[] Inverse, int[][] Adjacency);
 
     /// <summary>
     /// Cylindrical radius profile of an outer coat mesh, binned by Y height and XZ azimuth.
@@ -755,9 +755,22 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Yields each unique <see cref="OgreVertexData"/> block in <paramref name="mesh"/> with the triangulated indices that reference it.
     /// </summary>
-    static List<(OgreVertexData Data, uint[] Tris)> GeometryBlocks(OgreMesh mesh)
+    internal static List<(OgreVertexData Data, uint[] Tris)> GeometryBlocks(OgreMesh mesh)
     {
-        var blocks = new List<(OgreVertexData, uint[])>();
+        var skinned = SkinnedGeometryBlocks(mesh);
+        var blocks = new List<(OgreVertexData, uint[])>(skinned.Count);
+        for (int i = 0; i < skinned.Count; i++) blocks.Add((skinned[i].Data, skinned[i].Tris));
+        return blocks;
+    }
+
+    /// <summary>
+    /// Yields each unique <see cref="OgreVertexData"/> block in <paramref name="mesh"/> paired with its triangulated indices and owning
+    /// <see cref="OgreBoneAssignment"/> list (<see cref="OgreMesh.BoneAssignments"/> for shared vertices, <see cref="OgreSubMesh.BoneAssignments"/>
+    /// otherwise).
+    /// </summary>
+    internal static List<(OgreVertexData Data, uint[] Tris, List<OgreBoneAssignment> BoneAssignments)> SkinnedGeometryBlocks(OgreMesh mesh)
+    {
+        var blocks = new List<(OgreVertexData, uint[], List<OgreBoneAssignment>)>();
         var sharedTris = new List<uint>();
 
         foreach (var sub in mesh.SubMeshes)
@@ -765,11 +778,11 @@ public static class OgreMeshArmourFit
             var tris = Triangulate(sub);
             if (tris.Length == 0) continue;
             if (sub.UseSharedVertices) sharedTris.AddRange(tris);
-            else if (sub.VertexData is { VertexCount: > 0 } vd) blocks.Add((vd, tris));
+            else if (sub.VertexData is { VertexCount: > 0 } vd) blocks.Add((vd, tris, sub.BoneAssignments));
         }
 
         if (mesh.SharedVertexData is { VertexCount: > 0 } shared && sharedTris.Count > 0)
-            blocks.Insert(0, (shared, sharedTris.ToArray()));
+            blocks.Insert(0, (shared, sharedTris.ToArray(), mesh.BoneAssignments));
 
         return blocks;
     }
@@ -777,7 +790,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Submesh indices as a triangle list (strips and fans converted; unsupported operations empty).
     /// </summary>
-    static uint[] Triangulate(OgreSubMesh sub)
+    internal static uint[] Triangulate(OgreSubMesh sub)
     {
         var src = sub.Indices.Indices;
         if (src.Length < 3) return [];
@@ -836,32 +849,29 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
+    /// Strongest bone handle and weight per vertex from <paramref name="weights"/>; unweighted vertices have <c>Weight == -1</c>.
+    /// </summary>
+    internal static (ushort Bone, float Weight)[] StrongestBones(int vertexCount, List<OgreBoneAssignment> weights)
+    {
+        var strongest = new (ushort Bone, float Weight)[vertexCount];
+        Array.Fill(strongest, (ushort.MaxValue, -1f));
+        foreach (var a in weights)
+        {
+            if (a.VertexIndex < vertexCount && a.Weight > strongest[a.VertexIndex].Weight)
+                strongest[a.VertexIndex] = (a.BoneIndex, a.Weight);
+        }
+
+        return strongest;
+    }
+
+    /// <summary>
     /// Adds the <paramref name="positions"/> whose strongest weight in <paramref name="weights"/> is not on a bone <paramref name="skip"/> names.
     /// </summary>
     static void AddOffBones(List<Vector3> pts, Vector3[] positions, List<OgreBoneAssignment> weights, Func<ushort, bool> skip)
     {
         var strongest = StrongestBones(positions.Length, weights);
         for (int i = 0; i < positions.Length; i++)
-            if (strongest[i] < 0 || !skip((ushort)strongest[i])) pts.Add(positions[i]);
-    }
-
-    /// <summary>
-    /// Each of <paramref name="count"/> vertices' bone handle with its strongest weight in <paramref name="weights"/>; -1 for a vertex with none.
-    /// </summary>
-    static int[] StrongestBones(int count, List<OgreBoneAssignment> weights)
-    {
-        var bones = new int[count];
-        var strongest = new float[count];
-        Array.Fill(bones, -1);
-        Array.Fill(strongest, -1f);
-        foreach (var a in weights)
-        {
-            if (a.VertexIndex >= count || a.Weight <= strongest[a.VertexIndex]) continue;
-
-            (bones[a.VertexIndex], strongest[a.VertexIndex]) = (a.BoneIndex, a.Weight);
-        }
-
-        return bones;
+            if (strongest[i].Weight < 0 || !skip(strongest[i].Bone)) pts.Add(positions[i]);
     }
 
     /// <summary>
@@ -898,7 +908,7 @@ public static class OgreMeshArmourFit
             {
                 pts.Add(p[i]);
                 Vector2? at = uv is not null && uc >= 2 ? new Vector2(uv[i * uc], uv[i * uc + 1]) : null;
-                hidden.Add(hiddenAt is not null && hiddenAt(new BodyVertex(at, p[i], bones![i])));
+                hidden.Add(hiddenAt is not null && hiddenAt(new BodyVertex(at, p[i], bones![i].Weight < 0 ? -1 : bones[i].Bone)));
                 if (nf is not null && nc >= 3)
                 {
                     var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);
@@ -918,7 +928,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Locates the Float3 POSITION buffer, vertex stride and byte offset in <paramref name="data"/>.
     /// </summary>
-    static bool TryLocatePositions(OgreVertexData data, out byte[] buffer, out int stride, out int offset)
+    internal static bool TryLocatePositions(OgreVertexData data, out byte[] buffer, out int stride, out int offset)
     {
         buffer = [];
         stride = 0;
@@ -937,7 +947,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Reads <paramref name="count"/> Float3 positions from <paramref name="buffer"/>.
     /// </summary>
-    static Vector3[] ReadVertexPositions(byte[] buffer, int stride, int offset, int count)
+    internal static Vector3[] ReadVertexPositions(byte[] buffer, int stride, int offset, int count)
     {
         var pts = new Vector3[count];
         for (int i = 0; i < count; i++)
@@ -949,7 +959,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Welds coincident positions at <see cref="WeldScale"/> and builds the deduplicated vertex adjacency graph from <paramref name="tris"/>.
     /// </summary>
-    static WeldedMesh Weld(Vector3[] positions, uint[] tris)
+    internal static WeldedMesh Weld(Vector3[] positions, uint[] tris)
     {
         int n = positions.Length;
         var map = new Dictionary<(int, int, int), int>(n);
@@ -1007,7 +1017,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Writes any moved welded vertex positions back into <paramref name="buffer"/> and returns how many vertices moved.
     /// </summary>
-    static int WriteMovedPositions(byte[] buffer, int stride, int offset, Vector3[] orig, Vector3[] weldedNew, int[] inv)
+    internal static int WriteMovedPositions(byte[] buffer, int stride, int offset, Vector3[] orig, Vector3[] weldedNew, int[] inv)
     {
         int moved = 0;
         for (int i = 0; i < orig.Length; i++)

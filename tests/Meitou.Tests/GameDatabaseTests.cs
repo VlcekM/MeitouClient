@@ -1,6 +1,7 @@
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Dialogue;
 
 namespace Meitou.Tests;
 
@@ -76,6 +77,128 @@ public class GameDatabaseTests
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    // Meitou's text form of a translation changes the records it names as the binary file with the same changes does, and names no record of its own.
+    [Fact]
+    public void A_text_translation_changes_records_as_a_binary_one_does()
+    {
+        string dir = Directory.CreateTempSubdirectory("meitou-text-translation-").FullName;
+        try
+        {
+            var renamed = Record("1-gamedata.base", Renamed, name: "Ding");
+            renamed.Strings["description"] = "Ein Ding";
+            var described = Record("2-gamedata.base", Modified);
+            described.Strings["description"] = "Noch ein Ding";
+            string binary = Path.Combine(dir, "de.translation"), text = Path.Combine(dir, "de.translation.json");
+            FcsWriter.WriteFile(File(renamed, described), binary);
+            System.IO.File.WriteAllText(text, """
+                {
+                  "1-gamedata.base": { "name": "Ding", "strings": { "description": "Ein Ding" } },
+                  "2-gamedata.base": { "strings": { "description": "Noch ein Ding" } },
+                  "9-unloaded.mod": { "name": "Nichts" }
+                }
+                """);
+
+            var fromBinary = Translated(binary);
+            var fromText = Translated(text);
+
+            foreach (string id in (string[])["1-gamedata.base", "2-gamedata.base"])
+            {
+                var expected = fromBinary.Find(id)!;
+                var actual = fromText.Find(id)!;
+                Assert.Equal(expected.Name, actual.Name);
+                Assert.Equal(expected.BaseName, actual.BaseName);
+                Assert.Equal(expected.GetString("description"), actual.GetString("description"));
+            }
+            Assert.Equal("thing", fromText.Find("1-gamedata.base")!.BaseName);
+            Assert.Null(fromText.Find("9-unloaded.mod"));
+            Assert.Equal(["de.translation.json"], fromText.Translations);
+            Assert.Empty(fromText.Issues);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // A text translation's own word swaps are made as ru_RU's .translation makes its: the female text under IS_FEMALE on the swap's who, the
+    // male text with no condition; the token finds them and, with no data file defining them, they are still kept.
+    [Fact]
+    public void A_text_translation_defines_gendered_word_swaps()
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("meitou-text-translation-").FullName, "uk.translation.json");
+        try
+        {
+            System.IO.File.WriteAllText(path, """
+                {
+                  "1-gamedata.base": { "name": "Річ" },
+                  "word swaps": {
+                    "в_ла": { "who": "me", "male": "в", "female": "ла" },
+                    "ий_а1": { "who": "target", "male": "ий", "female": "а" }
+                  }
+                }
+                """);
+
+            var db = Translated(path);
+            db.DropTranslationOnlyRecords();
+            var dialogue = new DialogueDatabase(db);
+
+            AssertSwap(dialogue.WordSwap("в_ла")!, Talker.Me, "в", "ла");
+            AssertSwap(dialogue.WordSwap("ий_а1")!, Talker.Target, "ий", "а");
+            Assert.Equal("Річ", db.Find("1-gamedata.base")!.Name);
+            Assert.Empty(db.Issues);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="swap"/> says <paramref name="female"/> when <paramref name="who"/> is female, first, and else
+    /// <paramref name="male"/>.
+    /// </summary>
+    static void AssertSwap(DialogueNode swap, Talker who, string male, string female)
+    {
+        Assert.Equal(2, swap.Children.Count);
+        var (femaleLine, maleLine) = (swap.Children[0], swap.Children[1]);
+        Assert.Equal([female], femaleLine.Texts);
+        Assert.Equal([new DialogueCondition(DialogueConditions.IsFemale, 0, (int)who, 1) { Tag = -1 }], femaleLine.Conditions);
+        Assert.Equal([male], maleLine.Texts);
+        Assert.Empty(maleLine.Conditions);
+        Assert.True(femaleLine.Score > maleLine.Score);
+    }
+
+    // A text translation that is not a JSON object of records is reported and changes nothing, as an unreadable binary one is.
+    [Fact]
+    public void An_unreadable_text_translation_is_reported_and_skipped()
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("meitou-text-translation-").FullName, "de.translation.json");
+        try
+        {
+            System.IO.File.WriteAllText(path, "[\"not records\"]");
+
+            var db = Translated(path);
+
+            Assert.Equal("thing", db.Find("1-gamedata.base")!.Name);
+            Assert.Contains(db.Issues, i => i.Kind == GameDataIssueKind.TranslationNotLoaded);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Two items from <c>gamedata.base</c> with the translation at <paramref name="path"/> applied.
+    /// </summary>
+    static GameDatabase Translated(string path)
+    {
+        var db = new GameDatabase();
+        db.Apply(File(Record("1-gamedata.base", New), Record("2-gamedata.base", New)), "gamedata.base");
+        db.LoadTranslation(path);
+        return db;
     }
 
     [Fact]

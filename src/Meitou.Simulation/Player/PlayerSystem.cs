@@ -269,8 +269,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Applies a command of the selection, the squads, the discoveries, the inspected character or building, or the inventory and container
-    /// windows; false for any other.
+    /// Applies a command of the selection, the squads, the discoveries, the map pins, the inspected character or building, or the inventory and
+    /// container windows; false for any other.
     /// </summary>
     bool ApplyViewCommand(World world, PlayerSeat seat, SimCommand command)
     {
@@ -289,6 +289,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 break;
             case SeenDiscoveriesCommand:
                 faction.SeeDiscoveries();
+                break;
+            case AddMapPinCommand or RemoveMapPinCommand or UpdateMapPinCommand:
+                world.Players.Pins.Apply(world, command);
                 break;
             case InspectCommand inspect:
                 seat.Inspected = inspect.Target;

@@ -48,6 +48,23 @@ internal static class SquadTown
     }
 
     /// <summary>
+    /// The blackboard's target town (<c>+0xf0</c>, <see cref="Blackboard.Destination"/> while a base defence runs, a contract's or a campaign's; a
+    /// contract's start sets or clears it, <c>FUN_14028a170</c>), which the finders of 131, 232 and 243 search before the character's own town: none
+    /// for the other classes, whose destination is their mission town, and for an outpost that no longer stands. The one way to read it; never test
+    /// <see cref="Blackboard.Destination"/> inline for it.
+    /// </summary>
+    public static CampaignTown Target(World world, Blackboard? board) =>
+        board is { CurrentClass: PackageClass.Contract or PackageClass.CampaignDefend } && Stands(world, board.Destination)
+            ? board.Destination
+            : CampaignTown.None;
+
+    /// <summary>
+    /// Whether <paramref name="town"/> names a placed town or a player outpost that still stands.
+    /// </summary>
+    public static bool Stands(World world, CampaignTown town) =>
+        town.Site >= 0 || town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is not null;
+
+    /// <summary>
     /// The target of the campaign the squad's platoon marches in (the war manager's answer, a town or a nest); none outside one.
     /// </summary>
     static CampaignTown CampaignTarget(World world, Squad squad)

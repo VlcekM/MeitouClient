@@ -173,9 +173,9 @@ sealed class AgentModeration(GameHost host)
     }
 
     /// <summary>
-    /// One player of the list.
+    /// One player of the list, the one writer of it (the remote console's <c>players --json</c> too).
     /// </summary>
-    static void WritePlayer(Utf8JsonWriter w, HostPlayer p)
+    internal static void WritePlayer(Utf8JsonWriter w, HostPlayer p)
     {
         w.WriteStartObject();
         w.WriteNumber("seat", p.Seat);
@@ -190,9 +190,9 @@ sealed class AgentModeration(GameHost host)
     }
 
     /// <summary>
-    /// One ban of the list, its times in UTC (no end for a ban for good).
+    /// One ban of the list, its times in UTC (no end for a ban for good), the one writer of it (the remote console's <c>bans --json</c> too).
     /// </summary>
-    static void WriteBan(Utf8JsonWriter w, HostBan ban)
+    internal static void WriteBan(Utf8JsonWriter w, HostBan ban)
     {
         w.WriteStartObject();
         w.WriteString("identity", ban.PlayerId);

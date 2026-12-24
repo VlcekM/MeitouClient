@@ -52,6 +52,16 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     UiTextBuffer? _edit;
 
     /// <summary>
+    /// The focused box's text and caret as last arranged.
+    /// </summary>
+    (string Screen, string Widget, string Text, int Caret)? _caretShown;
+
+    /// <summary>
+    /// The focused box scrolls to its caret: from a change of its text or caret until the player scrolls the box.
+    /// </summary>
+    bool _followCaret;
+
+    /// <summary>
     /// The window being dragged, where the drag began and the window's offset then.
     /// </summary>
     (string Screen, Vector2 At, Vector2 Offset)? _drag;
@@ -407,6 +417,8 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     {
         var result = new List<MyGuiScreenFrame>();
         RepeatTick();
+        (string, string, string, int)? caret = _focus is { } at && _edit is not null ? (at.Screen, at.Widget, _edit.Text, _edit.Caret) : null;
+        if (caret != _caretShown) (_caretShown, _followCaret) = (caret, caret is not null);
         foreach (string id in _open.OrderBy(i => _screens[i].Modal ? 1 : 0).ToArray())
         {
             if (SkipScreen?.Invoke(id) == true) continue;
@@ -420,6 +432,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
             ApplyCaret(id, s, b);
             PlaceRoots(s, b, width, height);
             var controls = MyGuiPresentation.Arrange(s.Layout, width, height, b, resources.Layers).ToList();
+            KeepCaretScroll(id, s, controls);
             PinChecked(s, controls);
             decorate?.Invoke(id, controls);
             BringPopupsForward(controls);
@@ -457,12 +470,32 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
             var properties = new Dictionary<string, string>(current, StringComparer.Ordinal)
             {
                 ["Focused"] = "true",
+                [MyGuiPresentation.FollowCaretProperty] = _followCaret ? "true" : "false",
                 ["CaretIndex"] = _edit.Caret.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["SelectionStart"] = _edit.SelectionStart.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["SelectionLength"] = _edit.SelectionLength.ToString(System.Globalization.CultureInfo.InvariantCulture),
             };
             if (widget.Properties.GetValueOrDefault("SkipCaption") != "true") b.Properties[widget.Name] = properties;
         }
+    }
+
+    /// <summary>
+    /// Keeps where a box that follows its caret was scrolled to, so it stays there once the player scrolls it.
+    /// </summary>
+    void KeepCaretScroll(string id, Screen s, List<UiControl> controls)
+    {
+        if (!_followCaret || _focus is not { } f || f.Screen != id) return;
+
+        var bar = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("BarKey") == f.Widget && c.Properties.ContainsKey("BarPos"));
+        if (bar is not null) s.Scroll[f.Widget] = Num(bar, "BarPos");
+    }
+
+    /// <summary>
+    /// The player scrolled <paramref name="key"/>: a focused box of that name stops following its caret.
+    /// </summary>
+    void StopFollowingCaret(string key)
+    {
+        if (_focus?.Widget == key) _followCaret = false;
     }
 
     /// <summary>

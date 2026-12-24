@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Fcs;
@@ -36,9 +37,10 @@ public sealed partial class ProductionSystem
     const float RockSnapReach = 150, RockSnapExtent = 10;
 
     /// <summary>
-    /// The rocks' sites by id, made on first use (null: the id names no rock).
+    /// The rocks' sites by id, made on first use (null: the id names no rock). Read without a lock, also by the workers that make the seats' views;
+    /// written only under <see cref="_rocksGate"/>.
     /// </summary>
-    readonly Dictionary<string, BuildSite?> _naturalSites = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, BuildSite?> _naturalSites = new(StringComparer.Ordinal);
     /// <summary>
     /// A rock site's centre and bounds radius from the host's rock source, with its mesh's footprint as the instance places it
     /// (<see cref="RockShape.Footprint"/>) when the source has the mesh: an operator at the footprint has reached the rock (<see cref="RockReach"/>).
@@ -65,7 +67,13 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The rocks' bounds by site id, from the host's rock source.
     /// </summary>
-    readonly Dictionary<string, RockBounds> _naturalBounds = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, RockBounds> _naturalBounds = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Held while a rock is resolved, restored or listed: workers may ask for the same rock at once and must all get one site, which carries its
+    /// owner and town.
+    /// </summary>
+    readonly Lock _rocksGate = new();
 
     /// <summary>
     /// Cached <see cref="CanonicalSiteId"/> lookups for natural rock ids, cleared whenever <see cref="BuildingRegistry.Revision"/> changes so
@@ -248,7 +256,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The training dummies' sites by id, made on first use.
     /// </summary>
-    readonly Dictionary<string, BuildSite> _dummySites = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, BuildSite> _dummySites = new(StringComparer.Ordinal);
 
     /// <summary>
     /// A town training dummy (<see cref="Locks.FixtureKind.Training"/>, docs/simulation.md "Production"): like a rock, no BuildSite of the registry,
@@ -262,7 +270,7 @@ public sealed partial class ProductionSystem
             || _db.Find(f.RecordId) is not { Type: FcsRecordType.Building } building)
             return null;
 
-        var site = _dummySites[id] = new BuildSite
+        var site = _dummySites.GetOrAdd(id, new BuildSite
         {
             Id = id,
             Record = f.RecordId,
@@ -272,7 +280,7 @@ public sealed partial class ProductionSystem
             Owner = f.Owner,
             Materials = [],
             Complete = true,
-        };
+        });
         SiteSourcesChanged();
         return site;
     }
@@ -285,6 +293,18 @@ public sealed partial class ProductionSystem
     {
         if (!IsNatural(id)) return null;
         if (_naturalSites.TryGetValue(id, out var known)) return known;
+
+        lock (_rocksGate)
+        {
+            return _naturalSites.TryGetValue(id, out known) ? known : ResolveRock(id);
+        }
+    }
+
+    /// <summary>
+    /// The rock of a natural id not remembered yet (<see cref="Natural"/>); the caller holds <see cref="_rocksGate"/>.
+    /// </summary>
+    BuildSite? ResolveRock(string id)
+    {
         if (ParseNatural(id) is not { } site) return RockRemembered(id, null);
 
         // No rock there is not remembered: the host's rock source may not have placed that zone yet.
@@ -294,7 +314,7 @@ public sealed partial class ProductionSystem
             _naturalBounds[id] = new RockBounds(rock.Centre ?? rock.Position, rock.Radius, rock.Shape?.Footprint(rock.Transform));
         }
 
-        if (_restoredRocks.Remove(id, out var restored)) site = restored;
+        if (_restoredRocks.TryRemove(id, out var restored)) site = restored;
         return RockRemembered(id, site);
     }
 
@@ -344,7 +364,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The sites of rocks a save restored before the host's rock source placed them, by id: <see cref="Natural"/> takes one when its rock appears.
     /// </summary>
-    readonly Dictionary<string, BuildSite> _restoredRocks = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, BuildSite> _restoredRocks = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The machine of a worked rock read from a save (docs/formats/save.md "Rock machines"): made empty with the given owner and player town, for
@@ -358,8 +378,12 @@ public sealed partial class ProductionSystem
 
         site.Owner = owner;
         site.Town = town;
-        _restoredRocks[id] = site;
-        _naturalSites.Remove(id);
+        lock (_rocksGate)
+        {
+            _restoredRocks[id] = site;
+            _naturalSites.TryRemove(id, out _);
+        }
+
         SiteSourcesChanged();
 
         world.Machines.Add(m);
@@ -374,14 +398,24 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The sites of the worked rocks that joined player town <paramref name="town"/> and <paramref name="owner"/> works, placed or restored, in id
-    /// order: what a gift of the outpost takes along (docs/simulation.md "Property transfer").
+    /// order: what a gift of the outpost takes along (docs/simulation.md "Property transfer"). A list taken under <see cref="_rocksGate"/>: the
+    /// seats' views ask for it on workers while another seat's view may resolve a rock.
     /// </summary>
-    internal IEnumerable<BuildSite> RocksOf(int town, int owner) =>
-        _naturalSites.Values
-            .OfType<BuildSite>()
-            .Concat(_restoredRocks.Values)
-            .Where(s => s.Town == town && s.Owner == owner)
-            .OrderBy(s => s.Id, StringComparer.Ordinal);
+    internal IReadOnlyList<BuildSite> RocksOf(int town, int owner)
+    {
+        lock (_rocksGate)
+        {
+            return
+            [
+                .. _naturalSites
+                    .Select(static r => r.Value)
+                    .OfType<BuildSite>()
+                    .Concat(_restoredRocks.Select(static r => r.Value))
+                    .Where(s => s.Town == town && s.Owner == owner)
+                    .OrderBy(s => s.Id, StringComparer.Ordinal),
+            ];
+        }
+    }
 
     /// <summary>
     /// Whether a rock restored from a save still waits for the rock source to place it: its machine is kept, not dropped as a gone site's.
@@ -391,7 +425,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The rocks' resource yields by building instance, read from the resource map on first use.
     /// </summary>
-    readonly Dictionary<string, float> _naturalYields = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, float> _naturalYields = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The richness line of the building <paramref name="instance"/> names (<c>ProductionBuilding::getGUIFertility</c>, function 1 or 27 with a

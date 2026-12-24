@@ -23,4 +23,9 @@ static class ServerFiles
     /// The join rules file.
     /// </summary>
     internal static string Rules => DataFolder.Folder("multiplayer", "rules.txt");
+
+    /// <summary>
+    /// The custom chat channels file.
+    /// </summary>
+    internal static string Channels => DataFolder.Folder("multiplayer", "channels.json");
 }

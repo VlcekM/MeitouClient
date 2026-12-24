@@ -102,11 +102,26 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// Whether the viewer may select <paramref name="c"/>: one of their own characters (<see cref="IsViewers"/>), or any non-player character while
-    /// the admin "Control NPCs" cheat is on.
+    /// Whether the viewer may select <paramref name="c"/>: one of their own characters (<see cref="IsViewers"/>) in a squad they may control
+    /// (<see cref="LeftToOthers"/>), or any non-player character while the admin "Control NPCs" cheat is on.
     /// </summary>
     internal bool MaySelect(Simulation.CharacterSnapshot c) =>
-        IsViewers(c) || (Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer);
+        IsViewers(c) ? !LeftToOthers(c) : Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer;
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is in a squad the viewer's faction left to other players only (<see cref="Simulation.SquadView.Controllers"/>).
+    /// The server refuses the viewer such a character's selection and orders, so a click on it shows it as another faction's.
+    /// </summary>
+    bool LeftToOthers(Simulation.CharacterSnapshot c)
+    {
+        var snapshot = Session.CurrentSnapshot;
+        foreach (var squad in snapshot.PlayerSquads)
+        {
+            if (squad.Controllers is not null && squad.Id == c.SquadId) return !ClanSection.ViewerControls(snapshot, squad);
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether a right click teleports instead of walking: the faction's debug "Move instantly" is on and this session may cheat (in coop a seat that is
@@ -278,6 +293,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// Player-to-player pick-up offer formatting, commands and Faithful HUD banner.
     /// </summary>
     internal CarryOfferBanner CarryOffers => field ??= new(this);
+
+    /// <summary>
+    /// Local Christmas preferences shared by the two HUD styles.
+    /// </summary>
+    internal ChristmasNotice? ChristmasNotice { get; set; }
     /// <summary>
     /// The shop sign picker of a shop counter's panel.
     /// </summary>

@@ -179,7 +179,7 @@ sealed class LuaMods
             : Data.World.KenshiCamera.FieldOfView * 180.0 / Math.PI;
         double aspect = width > 0 && height > 0 ? (double)width / height : (16.0 / 9.0);
 
-        return new LuaCameraSnap(eye.X, eye.Y, eye.Z, fwd.X, fwd.Y, fwd.Z, yaw, pitch, fovDeg, aspect);
+        return new LuaCameraSnap(eye.X, eye.Y, eye.Z, fwd.X, fwd.Y, fwd.Z, yaw, pitch, fovDeg, aspect) { Roll = cam.Roll };
     }
 
     /// <summary>

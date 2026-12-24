@@ -430,7 +430,7 @@ public sealed partial class FirstAidSystem
     /// of another played faction (<see cref="SquadAi.HealPlayers"/>).</item>
     /// <item><b>The squad's chained slaves</b> in sight (<see cref="SquadSlave"/>), <b>carried</b> patients of the medic's faction (only while the medic is in no town), then
     /// <b>prisoners in the cages</b> of the medic's faction in its place at a flat 0.25. Meitou-only: a player medic with
-    /// <see cref="SquadAi.SkipCarried"/> skips a carried patient of a faction that is neither its own nor allied.</item>
+    /// <see cref="SquadAi.SkipCarried"/> skips a patient its own faction carries that is neither of its faction nor allied (in pass 2 too).</item>
     /// </list>
     /// </summary>
     internal (int Slot, float Score) FindPatient(World world, int i, SquadGoals taken, bool robotics, bool ordered = false)
@@ -469,7 +469,8 @@ public sealed partial class FirstAidSystem
 
         // Pass 2: strangers, prisoners, chained slaves.
         bool ownsCages = OwnsCages(world, cold);
-        if ((heals || ownsCages || organic || robotic) && Strangers(look, taken, heals, healAll, healNeutrals, healPlayers, ref best, ref bestScore))
+        if ((heals || ownsCages || organic || robotic) && Strangers(look, taken, heals, healAll, healNeutrals, healPlayers, healCarried, ref best,
+                ref bestScore))
             return (best, bestScore);
 
         if (best >= 0) return (best, bestScore);
@@ -623,6 +624,19 @@ public sealed partial class FirstAidSystem
             && EnemyOf(look.World, look.Slot, c);
 
     /// <summary>
+    /// Whether a character is carried by one of the medic's faction.
+    /// </summary>
+    static bool CarriedByOwn(in MedicLook look, CharacterCold other) =>
+        look.World.Characters.TryResolveNext(other.CarriedBy, out int c) && look.World.Characters.Cold(c)?.Faction == look.Cold.Faction;
+
+    /// <summary>
+    /// Whether the medic's faction carries the character in <paramref name="slot"/>, of a faction neither its own nor allied: whom a player medic
+    /// without Heal Carried leaves alone in passes 2 and 4 (Meitou-only, <see cref="SquadAi.SkipCarried"/>), Heal Neutrals or not.
+    /// </summary>
+    bool CarriedStranger(in MedicLook look, int slot, CharacterCold other) =>
+        !other.CarriedBy.IsNone && other.Faction != look.Cold.Faction && CarriedByOwn(look, other) && !Allied(look.World, look.Slot, slot);
+
+    /// <summary>
     /// Pass 1, the allies; true when the running pair was found, which is then the pick.
     /// </summary>
     bool Allies(in MedicLook look, SquadGoals taken, bool healAllies, ref int best, ref float bestScore)
@@ -702,8 +716,8 @@ public sealed partial class FirstAidSystem
     /// <summary>
     /// Pass 2, the strangers, prisoners and chained slaves; true when the running pair was found, which is then the pick.
     /// </summary>
-    bool Strangers(in MedicLook look, SquadGoals taken, bool heals, bool healAll, bool healNeutrals, bool healPlayers, ref int best,
-        ref float bestScore)
+    bool Strangers(in MedicLook look, SquadGoals taken, bool heals, bool healAll, bool healNeutrals, bool healPlayers, bool healCarried,
+        ref int best, ref float bestScore)
     {
         var world = look.World;
         var table = world.Characters;
@@ -731,6 +745,7 @@ public sealed partial class FirstAidSystem
             if (Relations is { } r2 && r2.Knows(other.Faction) && r2.Record(other.Faction).NotReal) continue;
             bool down = other.Medical!.Incapacitated || !other.CarriedBy.IsNone;
             if (Allied(world, i, s) && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
+            if (!healCarried && CarriedStranger(look, s, other)) continue;
             bool ok;
 
             // Heal Neutrals / Heal All / Heal Players (Meitou-only): no faction, class or relation test; Heal Players only another player faction's
@@ -838,11 +853,9 @@ public sealed partial class FirstAidSystem
 
             if (KitNeed(cold, s, other, organic, robotic) <= 0) continue;
             if (other.Race!.IsRobot && !robotics) continue;
-            if (!table.TryResolveNext(other.CarriedBy, out int c) || table.Cold(c)?.Faction != cold.Faction)
-                continue;
-
+            if (!CarriedByOwn(look, other)) continue;
             if (!SeenOrHeard(world, i, s)) continue;   // :363-365
-            if (!healCarried && other.Faction != cold.Faction && !Allied(world, i, s)) continue;
+            if (!healCarried && CarriedStranger(look, s, other)) continue;
 
             float need = Need(world, i, s, organic, robotic);
             if (need <= 0) continue;

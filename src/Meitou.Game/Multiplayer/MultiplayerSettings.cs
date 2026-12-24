@@ -192,6 +192,11 @@ public sealed class MultiplayerSettings
     public List<RecentServer> Recent { get; set; } = [];
 
     /// <summary>
+    /// Per-server chat channel names (keyed by lower-cased server address) that the player chose to opt out of or hide.
+    /// </summary>
+    public Dictionary<string, List<string>> ChannelOptOuts { get; set; } = [];
+
+    /// <summary>
     /// Records a validated name from the prompt or the multiplayer window.
     /// </summary>
     internal void ChooseName(string name)

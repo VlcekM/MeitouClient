@@ -565,9 +565,14 @@ static class FoliageShaders
     /// <summary>
     /// The blades' colour program, with the interior cut (<see cref="InteriorMaskRenderer.WithCut"/>; the cut-out already has a <c>discard</c>).
     /// </summary>
-    public static string GrassFragmentNative() =>
-        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(InteriorMaskRenderer.WithCut(GrassFragment), NativeShaders.Map(GrassMap), GrassPushMembers),
-            inShader: true);
+    public static string GrassFragmentNative() => GrassFragmentNative(LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="GrassFragmentNative()"/> built for <paramref name="lighting"/>.
+    /// </summary>
+    internal static string GrassFragmentNative(LightingMode lighting) =>
+        Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(LeanLighting.Define(InteriorMaskRenderer.WithCut(GrassFragment), lighting),
+            NativeShaders.Map(GrassMap), GrassPushMembers), inShader: true);
     /// <summary>
     /// <see cref="GrassMotionVertex"/> in the native model.
     /// </summary>

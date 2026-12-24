@@ -954,8 +954,8 @@ msgstr "Расстояние, на котором растительность �
 msgid "Distances"
 msgstr "Расстояния"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Расстояния, тени, детализация и эффекты Meitou вместе, по классу видеокарты. «Низкие» — то же, что --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Расстояния, тени, детализация и эффекты Meitou вместе, по классу видеокарты. «Ведро» — то же, что --low-end."
 
 msgid "Distant towns"
 msgstr "Далёкие города"
@@ -1085,6 +1085,9 @@ msgstr "Экспозиция"
 
 msgid "Extreme"
 msgstr "Экстремальные"
+
+msgid "Potato"
+msgstr "Ведро"
 
 msgid "Eye catchlights"
 msgstr "Блики в глазах"
@@ -1890,6 +1893,9 @@ msgstr "Вид"
 msgid "Korean"
 msgstr "Корейский"
 
+msgid "Ukrainian"
+msgstr "Украинский"
+
 msgid "LIMBS"
 msgstr "КОНЕЧНОСТИ"
 
@@ -2061,8 +2067,8 @@ msgstr "Смотреть в камеру"
 msgid "Loot into backpack"
 msgstr "Добыча в рюкзак"
 
-msgid "Low holds off: {1}."
-msgstr "«Низкие» не трогают: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "«{1}» не включает эффекты Meitou: {2}."
 
 msgid "Low impact"
 msgstr "Слабая нагрузка"
@@ -2070,8 +2076,8 @@ msgstr "Слабая нагрузка"
 msgid "Low power"
 msgstr "Мало энергии"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Применено низкое качество: {1} выключено, пока вы их не включите."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Применено качество «{1}»: {2} от Meitou выключено, пока вы их не включите."
 
 msgid "Lower is cheaper and softer."
 msgstr "Меньше — дешевле и мягче."
@@ -2514,8 +2520,8 @@ msgstr "Объекты"
 msgid "Off (flat ambient)"
 msgstr "Выкл (плоский окружающий свет)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Выключено при низком качестве. Выберите Meitou, чтобы оставить включённым."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Выключено при качестве «Ведро» и «Низкий». Выберите Meitou, чтобы оставить включённым."
 
 msgid "Offline: saved posts"
 msgstr "Офлайн: сохранённые записи"
@@ -5261,6 +5267,12 @@ msgstr "Упрощённое затенение земли"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Более быстрая земля для слабой графики: один биом и два слоя текстур на пиксель, без рельефных деталей. Переходы между биомами выглядят резче."
 
+msgid "Simple shadow filter"
+msgstr "Упрощённый фильтр теней"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Более быстрые тени для слабой графики: 4 выборки на пиксель вместо 12. Края гладкие, а не зернистые."
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "Загрузка целевых сборок..."
@@ -6000,8 +6012,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Оконный режим 1920×1080, Vulkan, без VSync и лимита FPS, без HDR"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Выбранный уровень качества (стиль Meitou), TAA при масштабе 100% (Низкий: без сглаживания при 83%), без апскейлера"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Выбранный уровень качества (стиль Meitou), TAA при масштабе 100% (Низкий: FXAA, Ведро: без сглаживания при 75%), без апскейлера"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -10217,6 +10229,21 @@ msgstr "Отвязать"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Отвяжите сундук от кровати, прежде чем назначать ему отдельную плату."
 
+msgid "Dynamic hair fitting"
+msgstr "Динамическая подгонка волос"
+
+msgid "Vanilla Hair Culling"
+msgstr "Оригинальное скрытие волос"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Динамическая подгонка волос"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "оригинальная игра скрывает всю сетку волос почти под любым головным убором; Meitou подгоняет волосы внутри открытых шляп, венцов и капюшонов с помощью кэшированного 3D-поля знаковых расстояний, а под закрытыми шлемами оставляет их скрытыми (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Процедурно подгоняет волосы под открытыми шляпами, венцами и капюшонами вместо полного скрытия; закрытые шлемы по-прежнему скрывают волосы."
+
 msgid "[online]"
 msgstr "[в сети]"
 
@@ -10315,6 +10342,9 @@ msgstr "Война начнётся, когда вы тоже её объяви�
 
 msgid "Age"
 msgstr "Возраст"
+
+msgid "This player is an admin of this server"
+msgstr "Этот игрок - администратор этого сервера"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "У этого игрока с собой оружие Meitou"
@@ -12042,3 +12072,192 @@ msgstr "Посадить пассажира"
 
 msgid "Unload passenger"
 msgstr "Высадить пассажира"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "Эффекты Рождества можно отключить в меню «Настройки» > «Дополнения»."
+
+msgid "Enable snow + overcast"
+msgstr "Включить снег и облачность"
+
+msgid "Disable all"
+msgstr "Отключить всё"
+
+msgid "Joined channel [{1}]."
+msgstr "Вы вошли в канал [{1}]."
+
+msgid "Created channel [{1}]."
+msgstr "Канал [{1}] создан."
+
+msgid "Left channel [{1}]."
+msgstr "Вы покинули канал [{1}]."
+
+msgid "Channel [{1}] was deleted."
+msgstr "Канал [{1}] был удалён."
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} пригласил(а) вас в канал [{2}]. Введите /join \"{2}\", чтобы войти."
+
+msgid "Invited {1} to [{2}]."
+msgstr "Игрок {1} приглашён в [{2}]."
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "Вы были исключены из канала [{1}] игроком {2}."
+
+msgid "Kicked {1} from [{2}]."
+msgstr "Игрок {1} исключён из [{2}]."
+
+msgid "Updated settings for channel [{1}]."
+msgstr "Настройки канала [{1}] обновлены."
+
+msgid "Channel [{1}] does not exist."
+msgstr "Канал [{1}] не существует."
+
+msgid "Channel [{1}] already exists."
+msgstr "Канал [{1}] уже существует."
+
+msgid "Invalid channel name: {1}."
+msgstr "Недопустимое имя канала: {1}."
+
+msgid "Wrong password for channel [{1}]."
+msgstr "Неверный пароль для канала [{1}]."
+
+msgid "Channel [{1}] is invite-only."
+msgstr "Канал [{1}] доступен только по приглашению."
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "Вы исключены из [{1}] и для возврата нужно новое приглашение."
+
+msgid "You cannot leave channel [{1}]."
+msgstr "Вы не можете покинуть канал [{1}]."
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "У вас нет прав для управления [{1}]."
+
+msgid "Player-created channels are disabled on this server."
+msgstr "Каналы, создаваемые игроками, отключены на этом сервере."
+
+msgid "Channel limit reached."
+msgstr "Достигнут лимит каналов."
+
+msgid "Player '{1}' is not online."
+msgstr "Игрок '{1}' не в сети."
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "Вы не можете исключить {1} из [{2}]."
+
+msgid "You are not in channel [{1}]."
+msgstr "Вы не состоите в канале [{1}]."
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "Выход из глобального чата отключён на этом сервере."
+
+msgid "The server could not save channel changes."
+msgstr "Сервер не смог сохранить изменения канала."
+
+msgid "You are already in channel [{1}]."
+msgstr "Вы уже состоите в канале [{1}]."
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} уже состоит в канале [{2}]."
+
+msgid "That channel password is too long."
+msgstr "Пароль канала слишком длинный."
+
+msgid "Channel action failed."
+msgstr "Действие с каналом не удалось."
+
+msgid "default"
+msgstr "по умолчанию"
+
+msgid "invite"
+msgstr "приглашение"
+
+msgid "password"
+msgstr "пароль"
+
+msgid "Usage: /join name [password]"
+msgstr "Использование: /join имя [пароль]"
+
+msgid "Usage: /leave name"
+msgstr "Использование: /leave имя"
+
+msgid "Usage: /delete name"
+msgstr "Использование: /delete имя"
+
+msgid "Usage: /invite name player"
+msgstr "Использование: /invite имя игрок"
+
+msgid "Usage: /kick name player"
+msgstr "Использование: /kick имя игрок"
+
+msgid "Usage: /password name [password]"
+msgstr "Использование: /password имя [пароль]"
+
+msgid "Global (joined)"
+msgstr "Глобальный (в канале)"
+
+msgid "Global (hidden)"
+msgstr "Глобальный (скрыт)"
+
+msgid "No custom channels are available."
+msgstr "Пользовательские каналы отсутствуют."
+
+msgid "joined"
+msgstr "в канале"
+
+msgid "not joined"
+msgstr "не в канале"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}, в сети: {3})"
+
+msgid "Usage: /create name [password]"
+msgstr "Использование: /create имя [пароль]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "Использование: /channel <invite|default|optout> имя <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels открывает список каналов; /channels list выводит каналы в чат."
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join имя [пароль] входит в канал (или создаёт его); /leave имя выходит или скрывает его."
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create имя [пароль] создаёт пользовательский канал; /delete имя удаляет управляемый вами канал."
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite имя игрок и /kick имя игрок управляют участниками канала."
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password имя [пароль] задаёт или снимает пароль канала."
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite имя on|off переключает вход только по приглашению."
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default имя on|off и /channel optout имя on|off настраивают каналы администратора."
+
+msgid "You are not in that channel."
+msgstr "Вы не состоите в этом канале."
+
+msgid "Channels"
+msgstr "Каналы"
+
+msgid "Prev"
+msgstr "Назад"
+
+msgid "Required"
+msgstr "Обяз."
+
+msgid "Player-created chat channels"
+msgstr "Пользовательские каналы чата"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "Разрешает игрокам без прав администратора создавать, приглашать, исключать, защищать паролем и удалять свои каналы."
+
+msgid "Allow leaving Global chat"
+msgstr "Разрешить выход из глобального чата"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "Разрешает игрокам скрыть глобальный чат; объявления сервера по-прежнему получают все."

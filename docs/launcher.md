@@ -299,14 +299,15 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   (`WorldFrame.FaithfulChoices`: sun shadows 1, the game's cascades; ambient occlusion type 0; global illumination 0; not those a Faithful
   preset sets), keeping one already below (shadows off stay off): the game reads a saved choice over the switches it stands for, so without the cap a
   saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from
-  it; at Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
+  it; at Potato and Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
   reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look
   slider's Default writes the look's value.
 - `presets` (null in older schemas: no row) is the Quality list over the top-level `graphicsPreset`. The game saves the preset its
   settings sit at (Custom when none) and at start applies a saved one they do not sit at (not under `--low-end`, `--benchmark-baseline`, `--meitou` or `--faithful`), so a preset chosen in
   the launcher takes effect on the next start; choosing one (or Detect, or a look while a preset is set) also writes the preset's
   `values`, so the rows show them at once: `meitou` or `faithful` by the look's side, then each `when` value whose condition holds; under Meitou the
-  switches only another preset sets (Low holds effects off) go back on, and those Low holds off are no change of the look. `LauncherPresets`
+  switches only another preset sets (Potato and Low hold effects off) go back on, and those they hold off are no change of the look. A slider only the preset left behind sets
+  (Potato's render scale) goes back to its start value unless it was moved since. `LauncherPresets`
   computes them from the tier tables. **Verified** (2026-12-23, each tier started from a saved file: every listed value equal to what the game
   saved). An older schema has no `values`: its rows show the old ones until the next start. The page is read again when the game starts and when it closes, as the game saves its
   settings on exit. Changing a row the preset sets (`presets.keys`,
@@ -320,18 +321,18 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   and cores alone; off macOS the summary names the failure (`no Vulkan device: <problem>`).
   Apple silicon goes by its GPU (`AppleGpuTiers`, an engine choice): the chip's Geekbench 7 Metal score (Geekbench Browser, M1 to M6: the
   base chips 28,496 / 43,540 / 48,180 / 54,230 / 72,805 / 89,357; Pro, Max and Ultra in the class) predicts its frame rate in proportion,
-  against an M6 that ran the launcher benchmark's bases scenario at 204 fps Low, 131 Medium, 96 High and 49 Ultra (**Observed** 2026-11-26,
+  against an M6 that ran the launcher benchmark's bases scenario at 131 fps Medium, 96 High and 49 Ultra (**Observed** 2026-11-26,
   two runs each, 1920x1080 without an upscaler; GPU time about the whole frame, so GPU-bound). Extreme (35 fps: on Metal it adds the GI
   radiance cache, 64 probe rays and full-size GTAO, `QualityTiers`) is never recommended. The tier is the highest predicted at 60 fps or
-  more, Ultra only on an M3 or later (hardware ray tracing): from a score of 40.9k Medium, from 56.1k High, from 109.6k Ultra: M1 Low; M2,
+  more, Ultra only on an M3 or later (hardware ray tracing): from a score of 40.9k Medium, from 56.1k High, from 109.6k Ultra, Low below: M1 Low; M2,
   M3 and M4 Medium; M5, M6 and the M1 to M3 Pro High (M1 and M2 Max and Ultra too, without ray tracing); the M4 to M6 Pro (M6 estimated),
   the M3 to M5 Max and the M3 to M5 Ultra Ultra. A chip not in the table: a later generation counts as the
   newest, a missing variant is that variant's newest score scaled by the base chips (M6 Pro: M5 Pro x M6 / M5). Under 12 GB of memory Medium at
-  most, under 8 GB Low; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
+  most, under 8 GB Potato; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
   Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a laptop
   GPU a class lower) and a Radeon by its model (`RadeonTier`: Polaris RX 460–590 and entry RX 5300–5500 / 6400–6500 Low, mid-range RX 5600–5700 /
   6600–6650 / 7600 / 9060 Medium, 6700 XT–6950 / 7700–7800 / 9070 High, 7900 / 9070 XT Ultra); any other card by video memory (under 6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme); under
-  12 GB memory or 6 threads Medium at most. Observed: Intel Iris Xe (integrated) is Low, in 2.5 s.
+  12 GB memory or 6 threads Medium at most. An Intel integrated GPU, a card under 3 GB, under 8 GB of memory or under 4 threads is Potato, any other integrated GPU Low.
 - The launcher detects once by itself (`PresetDetected` in `launcher.json`): when the version Play starts can detect and the game has no
   graphics settings or preset saved yet, so the first start (or first install) of a fresh setup gets a preset; saved settings are kept.
   A failed detection is tried again at the next start.
@@ -635,7 +636,7 @@ folder, never in the installed versions or Kenshi's save folder:
   build's list names it in `renderers` (`--renderer metal` on the probe and every run, no Vulkan loader needed), else on Vulkan with the
   loader's environment like Play, refusing without one. The listing starts the game with neither. Every inherited `MEITOU_METAL_*`
   variable is cleared from the game's environment.
-- Choices: scenario check boxes from the build's list (`bases` ticked; before install only `bases`), tiers Low..Extreme with Medium and the
+- Choices: scenario check boxes from the build's list (`bases` ticked; before install only `bases`), tiers Potato..Extreme with Medium and the
   tier the played version's `--recommend-preset` names ticked (nothing is saved to `meitou.user.json`) and Recommended / All quick links;
   Ultra and Extreme are greyed ("Needs ray tracing") once a probe said `rayQueries: false`. The estimate is two runs per ticked scenario
   and tier, each its `seconds` plus 90 s (8 min while the list is unknown).

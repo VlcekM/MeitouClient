@@ -108,6 +108,7 @@ static class ShadowShaders
 
         // The game's CSM receiver (shadowFunctions.hlsl computeShadowMultiplier with PCF, HEX12 and jitter; docs/formats/shadows.md).
         // It works in the game's frame, the Direct3D atlas UV (v down) and 0..1 depth, and turns only the final position into GL's (v up).
+        // SHADOW_SIMPLE (LightingMode.SimpleShadows; docs/render-shadows.md "Simple filter"): four bilinear compares over the same radius, no jitter.
         float kenshiShadowFaithful(vec3 world, vec3 n)
         {
             int c = shadowCascade(world);
@@ -115,6 +116,19 @@ static class ShadowShaders
             vec3 tile = (uShadowTile[c] * vec4(world - uShadowOrigin.xyz, 1.0)).xyz;
             vec4 rect = uShadowRect[c];
             vec2 atlas = rect.xy + tile.xy * rect.zw;
+            #ifdef SHADOW_SIMPLE
+            float radius = uShadowCascade[c].y * rect.z * {{F(KenshiShadows.PcfOffsetScale)}};
+            vec3 nl = normalize(mat3(uShadowLight) * n);
+            const vec2 taps[4] = vec2[](vec2(1.7, 0.7), vec2(-0.7, 1.7), vec2(-1.7, -0.7), vec2(0.7, -1.7));
+            float lit = 0.0;
+            for (int k = 0; k < 4; k++)
+            {
+                vec2 r = taps[k] * radius;
+                vec3 d = vec3(r, 0.0) - nl * dot(nl.xy, r);
+                lit += shadowLayer(atlas + vec2(d.x, -d.y), 0, tile.z + d.z);
+            }
+            return lit * 0.25;
+            #else
             float noise = shadowNoise(vec2(atlas.x, 1.0 - atlas.y));
             float angle = noise * {{F(KenshiShadows.PcfJitterAngle)}};
             float cs = cos(angle), sn = sin(angle);
@@ -132,6 +146,7 @@ static class ShadowShaders
                 lit += shadowPointCompare(atlas + vec2(d.x, -d.y), tile.z + d.z, c);
             }
             return lit / {{F(KenshiShadows.PcfTaps)}};
+            #endif
         }
         {{MeitouShadowShaders.Functions}}
         // The receiver the lighting calls: the game's CSM, or the Meitou shadows (uShadowAtlas.w = 1; the shadows enhancement).

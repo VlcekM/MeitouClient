@@ -50,7 +50,7 @@ public sealed record WildSite(int Index, WildKind Kind, ZoneCoordinate Zone, int
 /// <item><b>Sectors</b> (6.2; patrols and the area tick's refill in <c>PopulationHomeless.cs</c>). Every zone cell is a sector of its BIOME_GROUP.
 /// When its zone activates it gets ceil(P x <c>homeless spawn amount</c>) squads: what the original's area tick reaches for a sector loaded alone (it
 /// spawns while the island's population is below P x the sum of the amounts and the sector's own count below its share; with one sector that stops at
-/// the ceiling), but no more than the island's room (<see cref="IslandRoom"/>: the sum over the loaded sectors less their squads and the save's
+/// the ceiling), but no more than the island's room (<see cref="IslandRoom"/>: the sum over its loaded sectors less their squads and the save's
 /// homeless squads in them). The counters a and b and the "town nearby" halving are not modelled (engine choice). Template weights are 6.2's
 /// homeless branch, <c>max(0, v0 - k x count)</c> with k = (sum of v0) / (P x amount) and the counts of this
 /// sector's own picks; world-state gated templates are skipped. The spot: a random point of the sector, pushed out of the nearest town to twice its
@@ -1071,7 +1071,7 @@ public sealed partial class PopulationSystem
             if (world.Squads.Find(id) is not { } squad) continue;
             if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
             var stored = new StoredSquad { Name = squad.Name, Shop = squad.Shop, HomeFilled = squad.HomeFilled,
-                Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi, Memory = Memory?.Take(squad.Id) };
+                Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.OfSquad(squad), Memory = Memory?.Take(squad.Id) };
 
             // An occupier takes up its town by itself (AiSystem.Attach).
             var stay = Occupying(squad) ? null : Ai.TownStay.Of(squad);
@@ -1242,7 +1242,7 @@ public sealed partial class PopulationSystem
             return;
         }
 
-        int room = IslandRoom(world);
+        int room = IslandRoom(world, site.Zone);
         int held = hold?.Squads ?? 0;
         int share = HomelessCount(_data.Biomes!.Groups[site.Group], _settings.PopulationMultiplier);
         state.Planned = Math.Max(0, Math.Min(share, held + room) - held);
@@ -1263,13 +1263,16 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The squads the island still has room for (6.2, the area tick <c>FUN_1408f9240</c>: it makes squads while the loaded sectors' load is below the
-    /// sum of P x <c>homeless spawn amount</c> over them, <b>Verified</b>): the sum over the loaded sectors (the one loading among them) less their
-    /// squads in the world, those asked for and not spawned yet, and the save's homeless squads standing in them. A sector's load-time fill makes no
-    /// more than that, so a save whose homeless squads already fill the island adds none.
+    /// The squads the island of the loading sector at <paramref name="zone"/> still has room for (6.2, the area tick <c>FUN_1408f9240</c>: it makes
+    /// squads while the load of an island's sectors is below the sum of P x <c>homeless spawn amount</c> over them, <b>Verified</b>): the sum over
+    /// that island's loaded sectors (<see cref="IslandsOfSectors"/>; the one loading among them) less their squads in the world, those asked for and
+    /// not spawned yet, and the save's homeless squads standing in them. A sector's load-time fill makes no more than that, so a save whose homeless
+    /// squads already fill the island adds none.
     /// </summary>
-    int IslandRoom(World world)
+    int IslandRoom(World world, ZoneCoordinate zone)
     {
+        var islandOf = IslandsOfSectors(out _);
+        int island = islandOf[zone];
         var occupied = new Dictionary<int, int>();
         if (world.Saved is not null)
         {
@@ -1285,7 +1288,7 @@ public sealed partial class PopulationSystem
         foreach (int i in _wildLoaded)
         {
             var sector = _wildSites![i];
-            if (sector.Kind != WildKind.Sector) continue;
+            if (sector.Kind != WildKind.Sector || islandOf[sector.Zone] != island) continue;
 
             var state = _wildStates[i];
             target += MathF.Max(0, _settings.PopulationMultiplier * _data.Biomes!.Groups[sector.Group].HomelessSpawnAmount);

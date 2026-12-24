@@ -620,7 +620,7 @@ internal sealed class HudComposer : IDisposable
             modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours, squadStatusIcons, squadTwoRowNormal);
 
         _command.Draw(_canvas, player, command, width, height, baseScale,
-            runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
+            runSpeedLabels, modPills, new DockButtons(ModHost, ctx), cacheAllowed, themeHash);
 
         if (inspector.Visible) ChristmasLights.DrawDock(player, _canvas, _inspector.LastBounds, baseScale * inspector.Scale);
         if (command.Visible) ChristmasLights.DrawDock(player, _canvas, _command.LastBounds, baseScale * command.Scale);
@@ -742,10 +742,11 @@ internal sealed class HudComposer : IDisposable
         }
 
         bool drewDropdown = _canvas.Dropdowns.FlushPopup(_canvas, width, height);
+        bool drewChatPopup = !EditOverlay.Active && _chat.DrawPopupOverlay(_canvas, player, width, height, baseScale);
         bool drewPings = player.TacticalPings.DrawMeitouMenu(_canvas, baseScale);
 
         if (flush && (drewSleigh || drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewRelations || drewMyGuiScreens
-            || drewMyGuiOverlays || drewPanels || drewEdit || drewDropdown || drewPings))
+            || drewMyGuiOverlays || drewPanels || drewEdit || drewDropdown || drewChatPopup || drewPings))
             _renderer.Flush(target);
     }
 
@@ -987,6 +988,12 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
     {
+        if (button == MouseButton.Left && _lastPlayer is { } lp && lp.Chat.ChannelsPopupOpen && !_chat.ContainsPopup(p))
+        {
+            lp.Chat.ChannelsPopupOpen = false;
+            _chat.ClosePopupIfOutside(p);
+        }
+
         if (button == MouseButton.Left && !EditOverlay.Active && !_frontendDialogActive && !_input.Contains(p)
             && _buildWindow.TryStartGizmoDrag(p))
             return true;

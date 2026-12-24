@@ -151,6 +151,12 @@ public static class SkyAtmosphere
     /// Mie optical depth of a vertical ray (<c>Km · 4π · scaleDepth</c>).
     /// </summary>
     public const float MieZenithDepth = Km4Pi * ScaleDepth;
+
+    /// <summary>
+    /// The height (the sine of the elevation) the skydome ends at, 13 degrees below the horizon: 95 rings, 12 of them under the horizon, each
+    /// 1/83 of a right angle (SkyX's defaults, which the game keeps). The game draws no sky below it.
+    /// </summary>
+    public static readonly float DomeBottom = -MathF.Sin(12 * MathF.PI / 2 / 83);
 }
 
 /// <summary>

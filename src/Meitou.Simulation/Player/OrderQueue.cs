@@ -662,8 +662,19 @@ public static class PlayerOrders
         var q = world.Characters.Cold(slot)!.OrderQueue;
         if (q.Front is not { Started: true } front || Runs(world, slot, front)) return;
 
+        bool stands = StandsOver(world, slot, front);
         Leave(world, slot, front);
+        if (stands) TaskStart.End(world, slot, TaskEnd.Done);
     }
+
+    /// <summary>
+    /// Whether the character still stands in place (<see cref="CharacterTask.Idle"/>) for a started order whose act-out is done: a get-up whose hold
+    /// is over, an item taken at its feet. No system takes a character off that stand, so it ends as its order leaves
+    /// (<see cref="TaskStart.End"/>): left running, its order provenance would outlive the order, and the chooser would neither be asked again
+    /// (<see cref="DecisionSystem.GoalsComeFirst"/>) nor start a goal over it (<see cref="PlayerSideHold.OwnsTask"/>). A pure read.
+    /// </summary>
+    static bool StandsOver(World world, int slot, OrderEntry order) =>
+        (CharacterTask)world.Characters.Next[slot].Task == CharacterTask.Idle && ActsOut(world, slot, order) && !Runs(world, slot, order);
 
     /// <summary>
     /// The front's task ended: a repeating order (<see cref="IOrderOwner.Repeats"/>) waits unstarted at the front for its next step; else a move
@@ -685,7 +696,7 @@ public static class PlayerOrders
 
     /// <summary>
     /// Tries the front: gone ones leave, a blocked one stays (its text shown with <paramref name="show"/> the first time), one that can run starts;
-    /// one whose start leaves nothing running leaves.
+    /// one whose start leaves nothing running leaves, a stand in place already over with it (<see cref="StandsOver"/>).
     /// </summary>
     static OrderCheck TryFront(World world, int slot, bool show)
     {
@@ -717,7 +728,9 @@ public static class PlayerOrders
                 front.MoveRoute = null;
             }
             if (q.Front != front || Runs(world, slot, front)) return check;
+            bool stands = StandsOver(world, slot, front);
             q.PopFront();
+            if (stands) TaskStart.End(world, slot, TaskEnd.Done);
         }
         return OrderCheck.Gone;
     }
@@ -988,6 +1001,7 @@ public static class PlayerOrders
         // A start that left nothing running (a get-up in a bed) is over, as such a front leaves the queue. Engine choice: it is spent whatever its
         // row, as a body order (GetUp, Aoeu, StumbleTaskForced, GetOutOfBed) whose list A still holds would win every look and start nothing.
         if (Runs(world, slot, entry)) return;
+        if (StandsOver(world, slot, entry)) TaskStart.End(world, slot, TaskEnd.Done);
         entry.Started = false;
         entry.Spent = true;
     }

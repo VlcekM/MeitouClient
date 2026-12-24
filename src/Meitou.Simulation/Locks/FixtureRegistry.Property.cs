@@ -485,6 +485,37 @@ public sealed partial class FixtureRegistry
         : Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) ?? b.ResidentsTemplate;
 
     /// <summary>
+    /// The squad template <paramref name="b"/>, of town <paramref name="site"/>, was housed for, whose goods it holds ("" none): the one it
+    /// carries (<see cref="ResidentsTemplate"/>), or, when that is only a housemate's (its guards made again after the home's own squad), the
+    /// template among its town's residents that names it in its <c>housemates</c>; of several, the one the building was last assigned or housed
+    /// with, else the first. A town override's housing and the town's default resident are homes of their own too. The one way to read what fills
+    /// a home's containers; never take <see cref="ResidentsTemplate"/> for it.
+    /// </summary>
+    public string HomeTemplate(PopulationData data, int site, TownBuilding b)
+    {
+        string carried = ResidentsTemplate(b);
+        if (carried.Length == 0) return carried;
+
+        int faction = data.FactionOfSite(site);
+        var (town, owner) = (data.Sites[site].Town, faction >= 0 ? data.FactionRecord(faction) : null);
+        var residents = ResidentHomes.Entries(town, owner);
+        if (residents.Exists(e => e.Id == carried) || b.Naming?.SquadTemplate == carried
+            || ResidentHomes.DefaultResident(town, owner)?.Id == carried) return carried;
+
+        string? assigned = RecordOf(b.Key)?.Template, first = null;
+        foreach (var entry in residents)
+        {
+            if (data.Db.Find(entry.Id) is not { } r || !ResidentHomes.IsTemplate(r)) continue;
+            if (!r.GetReferences("housemates").Any(m => m.TargetStringId == carried)) continue;
+            if (entry.Id == assigned || entry.Id == b.ResidentsTemplate) return entry.Id;
+
+            first ??= entry.Id;
+        }
+
+        return first ?? carried;
+    }
+
+    /// <summary>
     /// A squad of <paramref name="templateId"/> made from its template takes <paramref name="home"/> as its home: the building carries its template
     /// from now on, whoever's it carried (<c>FUN_140553210</c>, Verified: the squad factory calls it each time it makes a squad's members, so a
     /// housemate squad made after the home's own leaves the building with the housemate's).
@@ -1038,12 +1069,13 @@ public sealed partial class FixtureRegistry
         && saved.Strings.GetValueOrDefault("owner faction ID") == player;
 
     /// <summary>
-    /// Whether a saved <c>destroyed</c> is only the level file's, written by a save from before housing stood such homes up (docs/game/
-    /// buildings-production.md "Ruined by residents"): the building stands by its residents, the save has the same residents in it and no rebuild
-    /// site of the player's.
+    /// Whether a saved <c>destroyed</c> is only the level file's, written by a save from before such buildings stood (docs/game/
+    /// buildings-production.md "Ruined by residents"): the building stands though its level file has it destroyed, and the save has the same
+    /// residents (or nobody) in it, no rebuild site of the player's and no ruin a code mod made.
     /// </summary>
     internal static bool SavedLevelRuin(TownBuilding b, FcsRecord saved) =>
         b.RestoredByResidents && !saved.Bools.GetValueOrDefault("meitou town construction")
+        && saved.Floats.GetValueOrDefault(BuildingConditions.SaveKey, 1) > 0
         && saved.Strings.GetValueOrDefault(ResidentRuins.ResidentsTemplateKey) == b.ResidentsTemplate;
 
     /// <summary>

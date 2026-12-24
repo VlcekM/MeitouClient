@@ -420,6 +420,8 @@ public static class CombatSteering
         int t = s.Target;
         if ((uint)t >= (uint)prev.Length || !prev[t].Alive) return Vector2.Zero;
 
+        RampSpeed(cold, MathF.Min(s.Limit, maxSpeed), world.TickSeconds);
+
         // After a fleeing target it seeks the lead point instead of the target (FUN_1402ae0e0 -> FUN_1404354d0).
         bool leading = s.LeadSeconds > 0;
         var me = prev[i].Position;
@@ -447,7 +449,7 @@ public static class CombatSteering
         if (leading && vel.LengthSquared() > 1e-8f) face = Vector2.Normalize(vel);
         else vel = Snap(vel, face, strafing);
 
-        vel = Cap(vel, face, s, cold, maxSpeed, world.TickSeconds);
+        vel = Cap(vel, face, s, cold, maxSpeed);
         vel = new Vector2(Filter(s.HistX, vel.X, world.SteeringFilter), Filter(s.HistZ, vel.Y, world.SteeringFilter));
         return vel * mult;
     }
@@ -592,17 +594,31 @@ public static class CombatSteering
     }
 
     /// <summary>
-    /// The caps: facing forward the speed ramp (up to the limit and its top speed; never over the footwork's 18 unless running), backing off 16,
-    /// sideways 18. The ramp rises <see cref="MovementSystem.Acceleration"/> a second while it runs, from the speed it had
-    /// (<see cref="CharacterCold.SteerSpeed"/>, the path walk's too).
+    /// The speed a character's first fight starts the ramp at (the steering's constructor, <b>Verified</b>).
     /// </summary>
-    static Vector2 Cap(Vector2 vel, Vector2 face, SteerState s, CharacterCold cold, float maxSpeed, float dt)
+    const float FirstSpeed = 20;
+
+    /// <summary>
+    /// One step of the speed ramp (<see cref="CharacterCold.SteerSpeed"/>, <c>FUN_1402af1e0</c>, <b>Verified</b>): up by
+    /// <see cref="MovementSystem.Acceleration"/> a second, never over <paramref name="top"/>. It climbs in the footwork and while standing in it too,
+    /// so a fighter whose foe breaks away sets off at pace.
+    /// </summary>
+    internal static void RampSpeed(CharacterCold cold, float top, float dt)
+    {
+        float from = cold.SteerSpeed > 0 ? cold.SteerSpeed : FirstSpeed;
+        cold.SteerSpeed = MathF.Min(from + MovementSystem.Acceleration * dt, top);
+    }
+
+    /// <summary>
+    /// The caps: facing forward the speed ramp (up to the limit and its top speed; never over the footwork's 18 unless running), backing off 16,
+    /// sideways 18.
+    /// </summary>
+    static Vector2 Cap(Vector2 vel, Vector2 face, SteerState s, CharacterCold cold, float maxSpeed)
     {
         float speed = vel.Length();
         if (speed <= 1e-4f) return vel;
 
         float top = MathF.Min(s.Limit, maxSpeed);
-        if (cold.CombatRunning) cold.SteerSpeed = MathF.Min(cold.SteerSpeed + MovementSystem.Acceleration * dt, top);
 
         var dir = vel / speed;
         float dot = Vector2.Dot(dir, face);

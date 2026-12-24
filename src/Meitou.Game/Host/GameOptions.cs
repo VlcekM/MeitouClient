@@ -86,6 +86,18 @@ sealed class GameOptions
     public bool PlayerQuicksaves { get; set; }
 
     /// <summary>
+    /// Non-admin players may create and manage their own custom chat channels (<c>--player-chat-channels</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.PlayerChatChannels"/>).
+    /// </summary>
+    public bool PlayerChatChannels { get; set; }
+
+    /// <summary>
+    /// Players may opt out of built-in Global chat (<c>--global-chat-opt-out</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.GlobalChatOptOut"/>).
+    /// </summary>
+    public bool GlobalChatOptOut { get; set; }
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
@@ -796,6 +808,8 @@ sealed class GameOptions
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --player-quicksaves        with --listen: any player may quicksave and quickload the server's players' slot with the /quicksave and
                                      /quickload chat commands, in Clans only an admin's; each at most once a minute
+          --player-chat-channels     with --listen: allow non-admin players to create and manage custom chat channels
+          --global-chat-opt-out      with --listen: allow players to opt out of built-in Global chat (announcements still reach everyone)
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
@@ -903,7 +917,7 @@ sealed class GameOptions
           --metal-gpu-budget <MB>    Metal: the memory guard's GPU allocation ceiling for this run (over MEITOU_METAL_GPU_BUDGET_MB, the launcher's setting;
                                      default a third of the Mac's memory, 5120 to 10240)
           --benchmark <tier> --benchmark-out <dir> [--benchmark-scenario <id>] [--load <save>]
-                                     the launcher benchmark (tier low, medium, high, ultra, extreme; scenario bases, the default, on its save with --load, or
+                                     the launcher benchmark (tier potato, low, medium, high, ultra, extreme; scenario bases, the default, on its save with --load, or
                                      shark-flyby, a new game): its script at that tier from the
                                      default settings (meitou.user.json neither read nor written, no autosave), a 1920x1080 window, the Meitou look, frame limit
                                      and vsync off, on Vulkan or with --renderer metal (a window of 1920x1080 pixels, Retina or not, no upscaler); writes
@@ -1193,6 +1207,12 @@ sealed class GameOptions
                 break;
             case "--player-quicksaves":
                 g.PlayerQuicksaves = true;
+                break;
+            case "--player-chat-channels":
+                g.PlayerChatChannels = true;
+                break;
+            case "--global-chat-opt-out":
+                g.GlobalChatOptOut = true;
                 break;
             case "--mutual-war":
                 g.MutualWar = true;
@@ -1826,7 +1846,7 @@ sealed class GameOptions
                 {
                     string tier = Next();
                     g.Benchmark = DevTools.Benchmark.BenchmarkSpec.TierOf(tier)
-                        ?? throw new ArgumentException($"--benchmark {tier}: the tier must be low, medium, high, ultra or extreme");
+                        ?? throw new ArgumentException($"--benchmark {tier}: the tier must be potato, low, medium, high, ultra or extreme");
                     break;
                 }
             case "--benchmark-out":

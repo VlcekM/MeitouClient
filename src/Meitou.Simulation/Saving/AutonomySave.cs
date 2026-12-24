@@ -45,7 +45,7 @@ public static class AutonomySave
         if (squad.Autonomous)
         {
             platoon.Bools[AutonomousKey] = true;
-            AiSave.Write(platoon, AiSave.Of(squad.Ai) ?? squad.SavedAi);
+            AiSave.Write(platoon, AiSave.OfSquad(squad));
         }
         else if (platoon.Bools.Remove(AutonomousKey))
         {

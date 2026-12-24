@@ -111,9 +111,10 @@ internal sealed partial class ZoneGeometryGatherer
             g.Stats.FoliageShapes++;
             if (!shape.IsConvex) g.Stats.FoliageMeshes++;
 
-            // Walkable foliage meshes (swamp tree domes, open below) hold no ground under them in the original's tiles (docs/game/pathfinding.md,
-            // "Map features").
-            AddShape(g, shape, o.Transform, o.Walkable ? TerrainSlopeDegrees : 0, carve: CarveConvexObstacles && !o.Walkable, meshSolid: o.Walkable);
+            // Walkable domes cut the ground inside even when open below. Obstacle foliage must be closed: a boulder encloses terrain
+            // (#3525), an open canopy leaves it walkable (docs/game/pathfinding.md, "Foliage meshes").
+            AddShape(g, shape, o.Transform, o.Walkable ? TerrainSlopeDegrees : 0, carve: Carves(o.Walkable),
+                meshSolid: o.Walkable || shape.IsClosedMesh);
         }
 
         for (int k = solids; k < g.Solids.Count; k++)

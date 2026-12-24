@@ -7,7 +7,7 @@
   // #region Definitions
 
   /** Quality tiers in their order; legacy kit data uses "baseline". */
-  const TIERS = ["low", "medium", "high", "ultra", "extreme", "baseline"];
+  const TIERS = ["potato", "low", "medium", "high", "ultra", "extreme", "baseline"];
 
   /** Scenarios in their order and names; the old kit's two (version 0) have names of their own. Others sort after, by id. */
   const SCENARIOS = { bases: "Bases", "shark-flyby": "Shark flyby", "stress-base": "Stress base" };

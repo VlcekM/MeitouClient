@@ -336,7 +336,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!BeginFrameTime(dt)) return false;
 
         AdvanceWorld(dt);
-        MoveCamera();
+        MoveCamera(dt);
         host.AgentChannel.PollControl();
         if (_rconCommands is not null)
         {
@@ -452,10 +452,10 @@ sealed class HeadlessGameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The camera: the rig's, a timed control-channel move, the scenes that place it themselves (the sandbox, the editor, the title), then the
-    /// focus and the view the streaming and the simulation's far cadence read.
+    /// The camera: the rig's, a timed control-channel move, the mods' camera modifiers, the scenes that place it themselves (the sandbox, the
+    /// editor, the title), then the focus and the view the streaming and the simulation's far cadence read.
     /// </summary>
-    void MoveCamera()
+    void MoveCamera(double dt)
     {
         if (IsUnwatchedServer)
         {
@@ -465,6 +465,13 @@ sealed class HeadlessGameLoop(GameHost host)
 
         host.AgentWorld.ControlCameraMoveTick();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
+
+        // The code mods' camera modifiers (docs/modding.md "Camera modifiers"): no cinema, photo mode or camera effects without a renderer.
+        if (!host.TitleScreen.TitleVisible && host.Modding?.Mods?.CameraModifiers is { Any: true } cameraMods)
+        {
+            bool free = host.Session.Camera.IsFree;
+            cameraMods.Apply(host.Camera, dt, free, isCinemaActive: false, isPhotoModeActive: false, cinematicView: free);
+        }
         host.Session.ViewEye = null;
         host.Session.StorageLevelsApply = host.Player.UiMode == Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
 

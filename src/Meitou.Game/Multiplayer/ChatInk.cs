@@ -51,6 +51,18 @@ static class ChatInk
         : Name;
 
     /// <summary>
+    /// The tooltip of the name of <paramref name="entry"/>'s sender, which says why it is coloured (<see cref="NameOf"/>): an admin, a player
+    /// carrying a Meitou-grade weapon, both on a line each for an admin who carries one; null for a plain name.
+    /// </summary>
+    public static string? NameTooltip(ChatEntry entry)
+    {
+        string? admin = entry.IsAdmin && !entry.IsServer ? Loc.Tr("This player is an admin of this server") : null;
+        string? meitou = entry.HasMeitou ? Loc.Tr("This player is carrying a Meitou weapon") : null;
+
+        return admin is not null && meitou is not null ? admin + "\n" + meitou : admin ?? meitou;
+    }
+
+    /// <summary>
     /// A mention of this player in another's line (warm gold; the Meitou UI also draws it bold and underlined).
     /// </summary>
     public const string Mention = "1 0.84 0.45";
@@ -101,6 +113,19 @@ static class ChatInk
     const string CoalitionTag = "0.831 0.651 0.353";
 
     /// <summary>
+    /// Rotating accent colours for custom chat channels, picked deterministically from the channel id.
+    /// </summary>
+    static readonly string[] CustomTags =
+    [
+        "0.46 0.80 0.88",
+        "0.78 0.56 0.92",
+        "0.92 0.64 0.52",
+        "0.58 0.86 0.68",
+        "0.90 0.78 0.44",
+        "0.84 0.58 0.74",
+    ];
+
+    /// <summary>
     /// A player joining or leaving (orange, matching <see cref="ServerName"/>).
     /// </summary>
     const string Presence = ServerName;
@@ -110,7 +135,7 @@ static class ChatInk
     /// </summary>
     public static string Notice(ChatEntry entry) => entry.IsPresence ? Presence
         : entry.IsGuide ? Name
-        : Tag(null);
+        : Tag((ChatChannel?)null);
 
     /// <summary>
     /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, saturated green (<see cref="LocalTag"/>) for Local,
@@ -122,8 +147,16 @@ static class ChatInk
         ChatChannel.Local => LocalTag,
         ChatChannel.Faction => FactionTag,
         ChatChannel.Coalition => CoalitionTag,
+        ChatChannel.Custom => CustomTags[0],
         _ => PlayerInterface.MainColour,
     };
+
+    /// <summary>
+    /// The colour of a line or tab belonging to <paramref name="topic"/>.
+    /// </summary>
+    public static string Tag(ChatTopic? topic) => topic is not { } t ? Tag((ChatChannel?)null)
+        : t.IsCustom ? CustomTags[t.CustomId % CustomTags.Length]
+        : Tag((ChatChannel?)t.Channel);
 
     /// <summary>
     /// The text of a message.
@@ -144,7 +177,19 @@ static class ChatInk
         "[" + StringInfo.GetNextTextElement(ChatLog.ChannelName(channel)).ToUpper(CultureInfo.CurrentCulture) + "] ";
 
     /// <summary>
+    /// The tag that opens a message of <paramref name="topic"/>, showing the full name for custom channels.
+    /// </summary>
+    public static string Letter(ChatTopic topic, string customName = "") =>
+        topic.IsCustom && customName.Length > 0 ? "[" + customName + "] " : Letter(topic.Channel);
+
+    /// <summary>
     /// The tag that opens the typing line on <paramref name="channel"/>: its name in brackets.
     /// </summary>
     public static string Prefix(ChatChannel channel) => "[" + ChatLog.ChannelName(channel) + "] ";
+
+    /// <summary>
+    /// The tag that opens the typing line on <paramref name="topic"/>.
+    /// </summary>
+    public static string Prefix(ChatTopic topic, string customName = "") =>
+        topic.IsCustom && customName.Length > 0 ? "[" + customName + "] " : Prefix(topic.Channel);
 }

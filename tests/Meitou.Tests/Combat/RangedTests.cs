@@ -304,4 +304,58 @@ public class RangedTests(ITestOutputHelper output)
         Assert.Contains(combat.Log, e => e.Ranged);
         Assert.Contains(combat.Log, e => !e.Ranged);
     }
+
+    /// <summary>
+    /// While a crossbowman is stumbling (<see cref="CombatSlot.StunUntil"/>), <see cref="CombatSystem.RangedPoseOf"/> returns null so the
+    /// crossbow pose does not cut the hit-reaction animation short, and resumes once the stumble finishes (#3509).
+    /// </summary>
+    [Fact]
+    public void Ranged_pose_yields_to_stumble_while_staggered()
+    {
+        using var world = NewWorld(7, 1, out var combat, new CombatOptions { TickMedical = false });
+        combat.StumbleChooser = (_, _, _, _, _) => (7, 0.5f);
+
+        var shooterCold = Shooter(10, 10, 3, faction: 0);
+        shooterCold.Stats![StatsEnumerated.Toughness] = 1;
+        var shooter = Put(world, shooterCold, new Vector3(1000, 150, 1000));
+
+        var heavyBow = Ranger with
+        {
+            ReloadTimeMin0 = 0.5f,
+            ReloadTimeMin1 = 0.5f,
+            ReloadTimeMax0 = 0.5f,
+            ReloadTimeMax1 = 0.5f,
+            PierceDamageMin0 = 55,
+            PierceDamageMin1 = 55,
+            PierceDamageMax0 = 55,
+            PierceDamageMax1 = 55,
+        };
+        var rival = Put(world, Shooter(100, 100, 3, faction: 1, bow: heavyBow), new Vector3(1200, 150, 1000));
+        world.Commands.Enqueue(new AttackOrder([shooter], rival) { Tick = 0 });
+        world.Commands.Enqueue(new AttackOrder([rival], shooter) { Tick = 0 });
+
+        bool sawPoseBeforeStumble = false;
+        for (int t = 0; t < 300; t++)
+        {
+            world.RunTick();
+            var s = combat.StateOf(shooter);
+            if (s.Ranged && s.StumbleClip < 0 && combat.RangedPoseOf(shooter, world.Tick, world.TickSeconds) is not null)
+                sawPoseBeforeStumble = true;
+
+            if (s.Ranged && s.StumbleClip >= 0 && world.Tick < s.StunUntil && !s.Down) break;
+        }
+
+        var staggered = combat.StateOf(shooter);
+        Assert.True(sawPoseBeforeStumble, "expected shooter to enter a ranged pose before being staggered");
+        Assert.True(staggered.Ranged && staggered.StumbleClip >= 0 && world.Tick < staggered.StunUntil && !staggered.Down,
+            "expected active crossbowman to stumble from a heavy bolt");
+        Assert.Null(combat.RangedPoseOf(shooter, world.Tick, world.TickSeconds));
+        Assert.Equal(ModMoveBlock.Stumbling, combat.ModMoveBlockOf(world, shooter));
+
+        int wait = (int)Math.Max(1, staggered.StunUntil - world.Tick + 1);
+        world.RunTicks(wait);
+
+        Assert.True(combat.StateOf(shooter).Ranged);
+        Assert.NotNull(combat.RangedPoseOf(shooter, world.Tick, world.TickSeconds));
+    }
 }

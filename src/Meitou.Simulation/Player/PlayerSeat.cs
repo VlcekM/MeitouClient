@@ -204,19 +204,19 @@ public sealed class PlayerSeat
     public List<CharacterId> Selection { get; } = [];
 
     /// <summary>
-    /// The key the next Group speed order, or move order that regroups, gives its characters' new speed group
-    /// (<see cref="CharacterCold.SpeedGroup"/>). Runtime only, like the groups: not saved and not hashed.
+    /// The key the next new speed group gets (<see cref="CharacterCold.SpeedGroup"/>), counted on the first seat for every seat's groups
+    /// (<see cref="TakeSpeedGroup"/>). Runtime only, like the groups: not saved and not hashed.
     /// </summary>
     public int NextSpeedGroup { get; set; }
 
     /// <summary>
-    /// A speed group key no other seat's keys equal (a group's members all slow to its slowest, so two seats must not share a key): seat 0's are the
-    /// counter as it always was, another seat's carry its number above the counter's first 24 bits.
+    /// A speed group key no other group has, whichever seat's (a group's members all slow to its slowest, so two groups must not share a key). The
+    /// seats share one counter: a key made from the seat's number went below 0, which means no group, from seat 128 on.
     /// </summary>
     internal int TakeSpeedGroup()
     {
-        int counter = NextSpeedGroup++;
-        return Id == 0 ? counter : Id << 24 | counter;
+        var counting = Faction.Roster?.Seats[0] ?? this;
+        return counting.NextSpeedGroup++;
     }
 
     /// <summary>

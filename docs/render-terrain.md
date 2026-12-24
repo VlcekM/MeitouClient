@@ -36,7 +36,7 @@ Metal untested).
   stays in ground colour). The R8 height array and the relief texture use the same index. A biome is drawn once all its pairs are in. The
   diffuse, normal and height arrays start at 32 layers (`InitialFarSlots`) and grow GPU-to-GPU in steps of 16 (`FarGrowStep`); the height
   array is made only while ground relief (parallax or displacement) is on. **Observed** (RTX 4090, 2560×1440): 65 MB at The Hub, 49 MB at
-  Sho-Battai and Squin, 43 MB at The Hub with ground relief off. The quality tiers set the material distance (15000 Low, 20000 Medium, 30000
+  Sho-Battai and Squin, 43 MB at The Hub with ground relief off. The quality tiers set the material distance (10000 Potato, 15000 Low, 20000 Medium, 30000
   High, 45000 Ultra and Extreme; [native-ui](native-ui.md) "Settings").
 - **Near arrays**: tier 0 is made at once (16 slots: 45 MB at 1024², 179 MB at 2048²), higher tiers on first demand, and a higher tier with no
   demand for 30 s goes back to 0 slots. They grow by 8 slots (1024² and less), 4 (2048²) or 2 (4096², 8192²); the caps by budget are 32/48/64
@@ -403,11 +403,14 @@ are then shaded at the point the march gives, as after their own march, so colou
 
 ## Simple material
 
-Meitou option for weak GPUs, not in the game (`TerrainSimpleShading`; Graphics > Terrain "Simple terrain shading", on at the Low preset and with
+Meitou option for weak GPUs, not in the game (`TerrainSimpleShading`; Graphics > Terrain "Simple terrain shading", on at the Potato preset, in either look, and with
 `--low-end`, off otherwise; A/B `terrain-simple`). A blended patch pixel shades only its dominant resident biome (its share stands for every resident
 biome's, so loading ones weigh as in the full blend), and in it the base layer, the strongest of grass, slope and dirt at its own weight, the road and
-the cliff's stronger projection; no normal-map samples. Its own compiled colour and resolve programs (`TERRAIN_SIMPLE`, `TerrainPrograms` keys sets by
-it), so the full blend's programs carry none of it. Map features, the material cache's bake and the rock bake keep the full material. Without sun shadows and probe GI the colour programs are also
+the cliff's stronger projection; no normal-map samples. Engine choice: a grass, slope or dirt layer within 0.25 of the strongest (`SIMPLE_MARGIN`)
+shows too, fading out over that margin, and the cliff's two projections cross over the same way; the strongest alone drew hard-edged pale patches
+wherever two of them were equally strong (**Observed**).
+Its own compiled colour and resolve programs (`TERRAIN_SIMPLE`, `TerrainPrograms` keys sets by it), so the full blend's programs carry none of it.
+Map features, the material cache's bake and the rock bake keep the full material. Without sun shadows and probe GI the colour programs are also
 built lean ([render-objects](render-objects.md#lean-lighting)).
 - **Cost** (**Observed**, 2026-11-23, Iris Xe, 1920x1080 at scale 0.83, `--low-end`): viewer A/B at a test scene's spot, terrain 6.65 -> 5.23 ms
   with the camera 800 units off, 15.1-15.9 -> 8.9-9.8 from the viewer's default distance (two runs). Play bench against master: terrain 13.4 -> 7.4 ms

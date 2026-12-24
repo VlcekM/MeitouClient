@@ -954,8 +954,8 @@ msgstr "Distance à laquelle la végétation passe en images billboard."
 msgid "Distances"
 msgstr "Distances"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Distances, ombres, détail et effets de Meitou ensemble, par classe de carte graphique. Bas équivaut à --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Distances, ombres, détail et effets de Meitou ensemble, par classe de carte graphique. Patate équivaut à --low-end."
 
 msgid "Distant towns"
 msgstr "Villes lointaines"
@@ -1085,6 +1085,9 @@ msgstr "Exposition"
 
 msgid "Extreme"
 msgstr "Extrême"
+
+msgid "Potato"
+msgstr "Patate"
 
 msgid "Eye catchlights"
 msgstr "Reflets dans les yeux"
@@ -1890,6 +1893,9 @@ msgstr "Type"
 msgid "Korean"
 msgstr "Coréen"
 
+msgid "Ukrainian"
+msgstr "Ukrainien"
+
 msgid "LIMBS"
 msgstr "MEMBRES"
 
@@ -2061,8 +2067,8 @@ msgstr "Regarder la caméra"
 msgid "Loot into backpack"
 msgstr "Butin dans le sac à dos"
 
-msgid "Low holds off: {1}."
-msgstr "Bas laisse désactivé : {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "{1} laisse désactivé de Meitou : {2}."
 
 msgid "Low impact"
 msgstr "Faible impact"
@@ -2070,8 +2076,8 @@ msgstr "Faible impact"
 msgid "Low power"
 msgstr "Énergie faible"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Qualité Basse appliquée : {1} désactivés jusqu'à ce que vous les gardiez activés."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Qualité {1} appliquée : {2} de Meitou désactivés jusqu'à ce que vous les gardiez activés."
 
 msgid "Lower is cheaper and softer."
 msgstr "Plus bas coûte moins et adoucit."
@@ -2514,8 +2520,8 @@ msgstr "Objets"
 msgid "Off (flat ambient)"
 msgstr "Désactivé (ambiance uniforme)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Désactivé en qualité Basse. Choisissez Meitou pour le garder activé en Basse."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Désactivé en qualité Patate et Basse. Choisissez Meitou pour le garder activé."
 
 msgid "Offline: saved posts"
 msgstr "Hors ligne : publications enregistrées"
@@ -5259,6 +5265,12 @@ msgstr "Rendu du terrain simplifié"
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Sol plus rapide pour les cartes graphiques modestes : un biome et deux couches de texture par pixel, sans détail de relief. Les transitions entre biomes ont des bords plus nets."
 
+msgid "Simple shadow filter"
+msgstr "Filtre des ombres simplifié"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Des ombres plus rapides pour les petites cartes graphiques : 4 échantillons par pixel au lieu de 12. Les bords sont lisses au lieu d'être granuleux."
+
 #. machine-translated
 msgid "Loading the target builds..."
 msgstr "Chargement des versions cibles..."
@@ -5998,8 +6010,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Fenêtré 1920×1080, Vulkan, VSync et limite de FPS désactivés, HDR désactivé"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Niveau de qualité choisi (style Meitou), TAA à 100 % (Bas : sans AA à 83 %), sans upscaler"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Niveau de qualité choisi (style Meitou), TAA à 100 % (Bas : FXAA, Patate : sans AA à 75 %), sans upscaler"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -10213,6 +10225,21 @@ msgstr "Délier"
 msgid "Unlink the chest from its bed before setting its own rent."
 msgstr "Déliez le coffre de son lit avant de lui fixer son propre loyer."
 
+msgid "Dynamic hair fitting"
+msgstr "Ajustement dynamique des cheveux"
+
+msgid "Vanilla Hair Culling"
+msgstr "Masquage d'origine des cheveux"
+
+msgid "Dynamic Hair Fitting"
+msgstr "Ajustement dynamique des cheveux"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "le jeu masque l'ensemble du maillage des cheveux sous presque tous les couvre-chefs ; Meitou ajuste les cheveux à l'intérieur des chapeaux ouverts, couronnes et capuches grâce à un champ de distance signé 3D mis en cache tout en conservant le masquage sous les casques fermés (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Ajuste les cheveux de façon procédurale sous les chapeaux ouverts, couronnes et capuches au lieu de les masquer entièrement ; les casques fermés les masquent toujours."
+
 msgid "[online]"
 msgstr "[en ligne]"
 
@@ -10311,6 +10338,9 @@ msgstr "La guerre commence quand vous la déclarez à votre tour."
 
 msgid "Age"
 msgstr "Âge"
+
+msgid "This player is an admin of this server"
+msgstr "Ce joueur est un administrateur de ce serveur"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "Ce joueur porte une arme Meitou"
@@ -12038,3 +12068,192 @@ msgstr "Embarquer le passager"
 
 msgid "Unload passenger"
 msgstr "Débarquer le passager"
+
+msgid "You can turn off Christmas effects in Settings > Extras."
+msgstr "Désactivez les effets de Noël dans Paramètres > Extras."
+
+msgid "Enable snow + overcast"
+msgstr "Activer la neige et le ciel couvert"
+
+msgid "Disable all"
+msgstr "Tout désactiver"
+
+msgid "Joined channel [{1}]."
+msgstr "Canal [{1}] rejoint."
+
+msgid "Created channel [{1}]."
+msgstr "Canal [{1}] créé."
+
+msgid "Left channel [{1}]."
+msgstr "Canal [{1}] quitté."
+
+msgid "Channel [{1}] was deleted."
+msgstr "Le canal [{1}] a été supprimé."
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "{1} vous a invité dans le canal [{2}]. Tapez /join \"{2}\" pour rejoindre."
+
+msgid "Invited {1} to [{2}]."
+msgstr "{1} invité dans [{2}]."
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "Vous avez été exclu du canal [{1}] par {2}."
+
+msgid "Kicked {1} from [{2}]."
+msgstr "{1} exclu de [{2}]."
+
+msgid "Updated settings for channel [{1}]."
+msgstr "Paramètres du canal [{1}] mis à jour."
+
+msgid "Channel [{1}] does not exist."
+msgstr "Le canal [{1}] n'existe pas."
+
+msgid "Channel [{1}] already exists."
+msgstr "Le canal [{1}] existe déjà."
+
+msgid "Invalid channel name: {1}."
+msgstr "Nom de canal invalide : {1}."
+
+msgid "Wrong password for channel [{1}]."
+msgstr "Mot de passe incorrect pour le canal [{1}]."
+
+msgid "Channel [{1}] is invite-only."
+msgstr "Le canal [{1}] est sur invitation uniquement."
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "Vous avez été exclu de [{1}] et devez recevoir une nouvelle invitation."
+
+msgid "You cannot leave channel [{1}]."
+msgstr "Vous ne pouvez pas quitter le canal [{1}]."
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "Vous n'avez pas la permission de gérer [{1}]."
+
+msgid "Player-created channels are disabled on this server."
+msgstr "Les canaux créés par les joueurs sont désactivés sur ce serveur."
+
+msgid "Channel limit reached."
+msgstr "Limite de canaux atteinte."
+
+msgid "Player '{1}' is not online."
+msgstr "Le joueur '{1}' n'est pas en ligne."
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "Vous ne pouvez pas exclure {1} de [{2}]."
+
+msgid "You are not in channel [{1}]."
+msgstr "Vous n'êtes pas dans le canal [{1}]."
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "Quitter le canal global est désactivé sur ce serveur."
+
+msgid "The server could not save channel changes."
+msgstr "Le serveur n'a pas pu enregistrer les modifications du canal."
+
+msgid "You are already in channel [{1}]."
+msgstr "Vous êtes déjà dans le canal [{1}]."
+
+msgid "{1} is already in channel [{2}]."
+msgstr "{1} est déjà dans le canal [{2}]."
+
+msgid "That channel password is too long."
+msgstr "Ce mot de passe de canal est trop long."
+
+msgid "Channel action failed."
+msgstr "L'action sur le canal a échoué."
+
+msgid "default"
+msgstr "par défaut"
+
+msgid "invite"
+msgstr "invitation"
+
+msgid "password"
+msgstr "mot de passe"
+
+msgid "Usage: /join name [password]"
+msgstr "Usage : /join nom [mot de passe]"
+
+msgid "Usage: /leave name"
+msgstr "Usage : /leave nom"
+
+msgid "Usage: /delete name"
+msgstr "Usage : /delete nom"
+
+msgid "Usage: /invite name player"
+msgstr "Usage : /invite nom joueur"
+
+msgid "Usage: /kick name player"
+msgstr "Usage : /kick nom joueur"
+
+msgid "Usage: /password name [password]"
+msgstr "Usage : /password nom [mot de passe]"
+
+msgid "Global (joined)"
+msgstr "Global (rejoint)"
+
+msgid "Global (hidden)"
+msgstr "Global (masqué)"
+
+msgid "No custom channels are available."
+msgstr "Aucun canal personnalisé n'est disponible."
+
+msgid "joined"
+msgstr "rejoint"
+
+msgid "not joined"
+msgstr "non rejoint"
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}, {3} en ligne)"
+
+msgid "Usage: /create name [password]"
+msgstr "Usage : /create nom [mot de passe]"
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "Usage : /channel <invite|default|optout> nom <on|off>"
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels ouvre la liste des canaux ; /channels list affiche les canaux dans le chat."
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join nom [mot de passe] rejoint (ou crée) un canal ; /leave nom quitte ou masque un canal."
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create nom [mot de passe] crée un canal personnalisé ; /delete nom supprime un canal que vous gérez."
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite nom joueur et /kick nom joueur gèrent les membres du canal."
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password nom [mot de passe] définit ou efface le mot de passe d'un canal."
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite nom on|off active ou désactive le mode sur invitation."
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default nom on|off et /channel optout nom on|off configurent les canaux d'administrateur."
+
+msgid "You are not in that channel."
+msgstr "Vous n'êtes pas dans ce canal."
+
+msgid "Channels"
+msgstr "Canaux"
+
+msgid "Prev"
+msgstr "Préc."
+
+msgid "Required"
+msgstr "Requis"
+
+msgid "Player-created chat channels"
+msgstr "Canaux de discussion des joueurs"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "Autorise les joueurs non administrateurs à créer, inviter, exclure, protéger par mot de passe et supprimer leurs propres canaux."
+
+msgid "Allow leaving Global chat"
+msgstr "Autoriser à quitter le canal global"
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "Autorise les joueurs à quitter le canal global ; les annonces du serveur atteignent toujours tout le monde."
