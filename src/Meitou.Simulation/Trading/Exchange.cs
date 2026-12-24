@@ -228,7 +228,8 @@ public sealed record ExchangeView(int Revision, string Title, IReadOnlyList<Exch
 }
 
 /// <summary>
-/// Private menus. Each click consumes its revision and checks authority again.
+/// Private menus. Each click consumes its revision and checks authority again; one from a counter's menu just replaced finds its offer in the new
+/// menu (<see cref="Panel.Finds"/>).
 /// </summary>
 internal sealed class Exchange
 {
@@ -356,9 +357,9 @@ internal sealed class Exchange
 
         if (!_open.TryGetValue(seat, out var panel)) return;
         if (!panel.View.Shop && world.Players.Factions.Count < 2) return;
-        if (panel.View.Revision != command.Revision || !panel.Valid(seat))
+        if (!panel.Finds(command, out int row) || !panel.Valid(seat))
         {
-            // A counter's button pressed on a menu that changed or closed since (another trade rebuilt it, the shop went): nothing trades.
+            // A counter's button whose offer changed or closed since (a new price, the last unit gone, the shop gone): nothing trades.
             if (panel.View.Shop && !command.OfferHeld) world.Post(seat.Faction, Loc.Tr("The offer is no longer open."));
             return;
         }
@@ -370,10 +371,10 @@ internal sealed class Exchange
         }
 
         _open.Remove(seat);
-        if (command.Row < 0 || command.Row >= panel.Actions.Count) return;
+        if (row < 0 || row >= panel.Actions.Count) return;
 
         if (panel.Deal is { } barter) Respond(world, data, seat, barter, panel, command);
-        else panel.Actions[command.Row](command);
+        else panel.Actions[row](command);
     }
 
     /// <summary>
@@ -422,7 +423,61 @@ internal sealed class Exchange
     /// <summary>
     /// Server-only actions corresponding to the published buttons.
     /// </summary>
-    sealed record Panel(Deal? Deal, ExchangeView View, Func<PlayerSeat, bool> Valid, List<Action<ExchangeCommand>> Actions);
+    sealed record Panel(Deal? Deal, ExchangeView View, Func<PlayerSeat, bool> Valid, List<Action<ExchangeCommand>> Actions)
+    {
+        /// <summary>
+        /// How many replaced menus are kept: as many quick clicks can be under way before the first one's answer is seen.
+        /// </summary>
+        const int EarlierKept = 8;
+
+        /// <summary>
+        /// The counter's menus this one replaced, oldest first; none for barter, whose terms each click changes.
+        /// </summary>
+        IReadOnlyList<ExchangeView> Earlier { get; init; } = [];
+
+        /// <summary>
+        /// This menu as the one that replaces <paramref name="before"/>, the seat's menu of the same counter until now (null: just opened).
+        /// </summary>
+        internal Panel After(Panel? before) =>
+            before is null ? this : this with { Earlier = [.. before.Earlier.TakeLast(EarlierKept - 1), before.View] };
+
+        /// <summary>
+        /// The row <paramref name="command"/> means in this menu. A second click on a counter made before the new menu arrived names an earlier
+        /// one (#3660): its row is looked up there, and the first row here that offers the same at the same terms stands for it. False when
+        /// nothing does.
+        /// </summary>
+        internal bool Finds(ExchangeCommand command, out int row)
+        {
+            row = command.Row;
+            if (View.Revision == command.Revision) return true;
+            if (Earlier.FirstOrDefault(v => v.Revision == command.Revision) is not { } shown || row >= shown.Rows.Count) return false;
+            if (row < 0) return true;
+
+            var offer = shown.Rows[row];
+            for (int i = 0; i < View.Rows.Count; i++)
+            {
+                if (!SameOffer(offer, View.Rows[i])) continue;
+
+                row = i;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether two rows offer the same thing at the same terms; the units left may differ.
+        /// </summary>
+        static bool SameOffer(ExchangeRow a, ExchangeRow b) => a.Kind == b.Kind && a.Record == b.Record && a.Label == b.Label
+            && a.Button == b.Button && a.QualityGrade == b.QualityGrade && Terms(a) == Terms(b);
+
+        /// <summary>
+        /// A row's terms without the units left: a sale to a buy order names them (<see cref="ExchangeRow.Stock"/>) in its detail.
+        /// </summary>
+        static string Terms(ExchangeRow row) => row.Kind == ExchangeRowKind.ShopSell
+            ? row.Detail.Replace(" x " + row.Stock, "", StringComparison.Ordinal)
+            : row.Detail;
+    }
 
     /// <summary>
     /// Opens the same negotiation from either side. An invitation alone cannot reserve the target faction.
@@ -557,14 +612,14 @@ internal sealed class Exchange
         {
             if (other != seat && other.Faction == seat.Faction && _open.TryGetValue(other, out var panel) && panel.View.Shop
                 && panel.View.Site == id && panel.Valid(other))
-                Shop(world, other, id);
+                Shop(world, other, id, panel);
         }
     }
 
     /// <summary>
-    /// Builds a counter menu for its operator or customer.
+    /// Builds a counter menu for its operator or customer, in place of <paramref name="before"/> when the seat had one of this counter open.
     /// </summary>
-    void Shop(World world, PlayerSeat seat, string id)
+    void Shop(World world, PlayerSeat seat, string id, Panel? before = null)
     {
         if (_deals.ContainsKey(seat.Faction)) return;
         if (Disabled || world.Buildings.Find(id) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) return;
@@ -588,6 +643,7 @@ internal sealed class Exchange
 
         if (!Valid(seat)) return;
 
+        Panel? panel = null;
         var rows = new List<ExchangeRow>();
         var actions = new List<Action<ExchangeCommand>>();
         void Add(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail = "", string record = "",
@@ -598,7 +654,7 @@ internal sealed class Exchange
             {
                 action(c);
                 ShopVersion++;
-                Shop(world, seat, id);
+                Shop(world, seat, id, panel);
                 if (owner == faction) RefreshLeaders(world, seat, id);
             });
         }
@@ -611,7 +667,7 @@ internal sealed class Exchange
             Site = id,
             SellToTownsfolk = counter.SellToTownsfolk,
         };
-        _open[seat] = new(null, view, Valid, actions);
+        _open[seat] = panel = new Panel(null, view, Valid, actions).After(before);
     }
 }
 

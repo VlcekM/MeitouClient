@@ -1613,7 +1613,10 @@ character with an open inventory in [trading range](game/economy.md#trading-rang
 item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
-buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
+buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu
+that an earlier click just replaced trades the same offer at the same terms in the new menu, so quick clicks each trade a unit or get the same
+refusal (`Exchange.Panel.Finds`, #3660).
+The counter holds stock and deliveries. The faction treasury pays and receives cats.
 The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
