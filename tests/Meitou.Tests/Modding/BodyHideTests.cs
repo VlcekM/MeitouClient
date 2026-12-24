@@ -1,7 +1,10 @@
+using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
+using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Characters;
+using Meitou.Game.Rendering.Gpu.Shaders;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
 
@@ -129,6 +132,94 @@ public sealed class BodyHideTests
         }
     }
 
+    /// <summary>
+    /// A costume swap shows what the pieces it took off hid, but keeps hidden what another source hides too: the look extras' feet under boots
+    /// taken off, a worn unarmed weapon's hands under gloves taken off.
+    /// </summary>
+    [Fact]
+    public void CostumeKeepsWhatOtherSourcesHide()
+    {
+        var boots = Armour("10-boots", "Plated boots", (int)AttachSlot.Boots, hideBody: "feet, left shin", mesh: "boots.mesh");
+        var gloves = Armour("11-gloves", "Gauntlets", (int)AttachSlot.Gloves, hands: true, mesh: "gloves.mesh");
+        var claws = Weapon("12-claws", "Claws", hands: true, mesh: "claws.mesh");
+        var db = Database(boots, gloves, claws);
+        try
+        {
+            ModLooks.AddExtras("mod-feet", ctx => ctx.Race.StringId == "1-race" ? new LookExtras { HiddenRegions = BodyRegions.Feet } : null);
+            var look = Dressed(db, [boots, gloves], [claws]);
+            Assert.Equal(BodyRegions.Feet | BodyRegions.LeftShin | BodyRegions.Hands, look.HiddenRegions);
+
+            var swapped = look.WithCostume([Plain(AttachSlot.Boots), Plain(AttachSlot.Gloves)], null);
+
+            Assert.Equal(BodyRegions.Feet | BodyRegions.Hands, swapped.HiddenRegions);
+            Assert.Equal(BodyRegions.Feet | BodyRegions.Hands, swapped.WithCostume([Plain(AttachSlot.Boots)], null).HiddenRegions);
+        }
+        finally
+        {
+            ModLooks.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A costume piece's name that is no region is noted once, though the swap reads the piece for its hair and for its regions.
+    /// </summary>
+    [Fact]
+    public void UnknownNamesAreNotedOnce()
+    {
+        var db = Database();
+        var look = CharacterAppearance.Build(db, "", "TestRace");
+        var cloak = new FcsRecord { StringId = "10-cloak", Name = "Winged cloak", RecordType = FcsRecordType.Armour };
+        cloak.Ints["slot"] = (int)AttachSlot.Hat;
+        cloak.Strings["hide body"] = "chest back, wings";
+        cloak.Filenames["mesh"] = "cloak.mesh";
+
+        var dressed = look.WithCostume([Piece(GameRecord.Local(cloak, ""))], null);
+
+        Assert.Single(dressed.Notes, n => n.Contains("'wings'", StringComparison.Ordinal));
+        Assert.Equal(BodyRegions.ChestBack, dressed.HiddenRegions);
+    }
+
+    /// <summary>
+    /// A hidden head keeps no hat-hidden hair, so dynamic hair fitting has none to bring back: a worn hat that hides the head and the hair, and
+    /// a costume piece that hides the head with or without the hair. A hat that hides only the hair still keeps it.
+    /// </summary>
+    [Fact]
+    public void HiddenHeadLeavesNoHairToFit()
+    {
+        var closed = Armour("10-closed", "Closed helm", (int)AttachSlot.Hat, hideBody: "head", hideHair: true, mesh: "closed.mesh");
+        var straw = Armour("11-straw", "Straw hat", (int)AttachSlot.Hat, hideHair: true, mesh: "straw.mesh");
+        var hood = Armour("12-hood", "Faceless hood", (int)AttachSlot.Hat, hideBody: "head", hideHair: false, mesh: "hood.mesh");
+        var cowl = Armour("13-cowl", "Faceless cowl", (int)AttachSlot.Hat, hideBody: "head", hideHair: true, mesh: "cowl.mesh");
+        var db = HairDatabase(closed, straw, hood, cowl);
+
+        var helmed = Wearer(db, "Closed helm");
+        Assert.True(helmed.HidesHead);
+        Assert.Null(helmed.Hair);
+        Assert.Null(helmed.HiddenHair);
+        Assert.Null(helmed.HiddenHairPart);
+        Assert.False(HairFit.IsCandidate(helmed));
+
+        var hatted = Wearer(db, "Straw hat");
+        Assert.NotNull(hatted.HiddenHair);
+        Assert.True(HairFit.IsCandidate(hatted));
+
+        var bare = Wearer(db);
+        Assert.NotNull(bare.Hair);
+        foreach (var piece in new[] { hood, cowl })
+        {
+            var hooded = bare.WithCostume([Piece(db.Find(piece.StringId)!)], null);
+            Assert.True(hooded.HidesHead);
+            Assert.Null(hooded.Hair);
+            Assert.Null(hooded.HiddenHair);
+            Assert.DoesNotContain(hooded.Parts, p => p.Slot is AttachSlot.Hair or AttachSlot.Beard);
+            Assert.False(HairFit.IsCandidate(hooded));
+        }
+
+        var strawed = bare.WithCostume([Piece(db.Find(straw.StringId)!)], null);
+        Assert.Same(bare.Hair, strawed.HiddenHair);
+        Assert.True(HairFit.IsCandidate(strawed));
+    }
+
     #endregion
 
     #region Live layers
@@ -193,6 +284,43 @@ public sealed class BodyHideTests
         sleeves.Show(cold, BodyRegions.None);
         Assert.Equal(BodyRegions.None, cold.DrawnShownRegions());
         Assert.Equal(BodyRegions.Head | BodyRegions.Neck | BodyRegions.Arms, Drawn(look, cold));
+    }
+
+    /// <summary>
+    /// A layer's owner is read without a lock while other layers are being taken: every read is the owner or nothing yet, never another mod's,
+    /// and every owner is found once taken. With no mod faulted every layer is drawn.
+    /// </summary>
+    [Fact]
+    public async Task LayerOwnersAreReadWhileLayersAreTaken()
+    {
+        var layers = Enumerable.Range(0, 200).Select(i => new ModBodyHide($"owner-{i}")).ToArray();
+        var taker = Task.Run(() =>
+        {
+            foreach (var layer in layers) layer.Take();
+        }, TestContext.Current.CancellationToken);
+
+        var wrong = new List<string>();
+        while (!taker.IsCompleted)
+        {
+            foreach (var layer in layers)
+            {
+                if (layer.Order < 0) continue;
+
+                string owner = ModBodyHide.ModAt(layer.Order);
+                if (owner != layer.Mod) wrong.Add($"{layer.Order}: {owner}");
+            }
+        }
+
+        await taker;
+        Assert.Empty(wrong);
+        Assert.All(layers, l => Assert.Equal(l.Mod, ModBodyHide.ModAt(l.Order)));
+        Assert.Equal("", ModBodyHide.ModAt(-1));
+
+        var cold = new CharacterCold();
+        layers[0].Set(cold, BodyRegions.Head);
+        layers[^1].Show(cold, BodyRegions.Feet);
+        Assert.Equal(BodyRegions.Head, cold.DrawnHiddenRegions(new ModSystemFaults()));
+        Assert.Equal(BodyRegions.Feet, cold.DrawnShownRegions(new ModSystemFaults()));
     }
 
     /// <summary>
@@ -290,9 +418,69 @@ public sealed class BodyHideTests
             for (int j = i + 1; j < fields.Length; j++) Assert.Equal(0, fields[i] & fields[j]);
 
         Assert.True(Enum.GetValues<BodyRegion>().Length < 31);
+        Assert.True((uint)BodyRegions.All < 1u << 24, "the mask travels as a whole-number float, exact below 2^24");
+        foreach (var mask in new[] { BodyRegions.All, BodyRegions.Head, BodyRegions.RightFoot, BodyRegions.Back | BodyRegions.LeftHand })
+            Assert.Equal((uint)mask, (uint)((float)(uint)mask + 0.5f));
         Assert.Equal(0, CharacterContent.PartIndex(0));
         Assert.Equal(1, CharacterContent.PartIndex(1));
         Assert.Equal(10, CharacterContent.PartIndex(1 << 9));
+    }
+
+    #endregion
+
+    #region Drawing
+
+    /// <summary>
+    /// Every character pass's vertex program reads its instance inputs only from the rows each draw binds
+    /// (<see cref="CharacterShaders.InstanceRows"/> from <see cref="CharacterShaders.InstanceLocation"/>), and the colour, depth, motion and id
+    /// programs all read the last one, whose w is the body's hidden regions.
+    /// </summary>
+    [Fact]
+    public void EveryCharacterPassReadsOnlyTheRowsItBinds()
+    {
+        var compiler = new GlslProgramCompiler(new ShaderCompileOptions { UseDiskCache = false, UseMemoryCache = false });
+        string[] programs = [CharacterShaders.Vertex(), CharacterShaders.DepthVertex(), CharacterShaders.MotionVertex(), CharacterShaders.IdVertex()];
+        int first = CharacterShaders.InstanceLocation, last = CharacterShaders.InstanceLocation + CharacterShaders.InstanceRows - 1;
+        foreach (var glsl in programs)
+        {
+            var inputs = SpirvReflection.Parse(compiler.CompileNative(glsl, fragment: false)).Inputs;
+            var locations = inputs.SelectMany(i => Enumerable.Range(i.Location, i.Slots)).ToArray();
+
+            Assert.All(locations.Where(l => l >= first), l => Assert.InRange(l, first, last));
+            Assert.Contains(CharacterShaders.PreviousLocation + 3, locations);
+        }
+    }
+
+    /// <summary>
+    /// Only a part in the hair or beard slot goes with a hidden head: a hat or another attachment shaded as hair stays, and so does the body.
+    /// </summary>
+    [Fact]
+    public void OnlyHairAndBeardSlotsGoWithTheHead()
+    {
+        var asset = Asset(new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") });
+
+        Assert.True(Row(asset, AttachSlot.Hair).Is(PartTraits.HeadHair));
+        Assert.True(Row(asset, AttachSlot.Beard).Is(PartTraits.HeadHair));
+        Assert.False(Row(asset, AttachSlot.Hat).Is(PartTraits.HeadHair));
+        Assert.False(Row(asset, AttachSlot.Neck).Is(PartTraits.HeadHair));
+        Assert.False(Row(asset, null).Is(PartTraits.HeadHair));
+        Assert.False(Row(asset, AttachSlot.Hair, body: true).Is(PartTraits.HeadHair));
+    }
+
+    /// <summary>
+    /// A portrait cell is drawn again when a live layer hides or shows other regions of its character, and kept while nothing it shows changed.
+    /// </summary>
+    [Fact]
+    public void PortraitIsDrawnAgainWhenLiveRegionsChange()
+    {
+        var asset = Asset(new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") });
+        var request = new PortraitRequest(7, 0, 3);
+        var shown = new CharacterRenderer.ShownPortrait(7, 3, 0, asset, 20, BodyRegions.LeftArm, BodyRegions.None, []);
+
+        Assert.True(shown.Shows(request, asset, 20, BodyRegions.LeftArm, BodyRegions.None));
+        Assert.False(shown.Shows(request, asset, 20, BodyRegions.LeftArm | BodyRegions.Head, BodyRegions.None));
+        Assert.False(shown.Shows(request, asset, 20, BodyRegions.None, BodyRegions.None));
+        Assert.False(shown.Shows(request, asset, 20, BodyRegions.LeftArm, BodyRegions.Head));
     }
 
     #endregion
@@ -319,15 +507,118 @@ public sealed class BodyHideTests
     }
 
     /// <summary>
-    /// An ARMOUR in <paramref name="slot"/> with a <c>hide body</c> list and <c>hide hands</c>.
+    /// A database of a race "TestRace" with one hair, a CHARACTER "Wanderer" of it, and <paramref name="records"/>.
     /// </summary>
-    static FcsRecord Armour(string id, string name, int slot, string? hideBody = null, bool hands = false)
+    static GameDatabase HairDatabase(params FcsRecord[] records)
+    {
+        var hair = new FcsRecord { StringId = "2-hair", Flags = New, Name = "Test hair", RecordType = FcsRecordType.Attachment };
+        hair.Ints["attach slot"] = (int)AttachSlot.Hair;
+        hair.Filenames["mesh"] = "hair.mesh";
+        var race = new FcsRecord { StringId = "1-race", Flags = New, Name = "TestRace", RecordType = FcsRecordType.Race };
+        race.References["hairs"] = [new FcsReference(hair.StringId, 100, 0, 0)];
+        var character = new FcsRecord { StringId = "3-wanderer", Flags = New, Name = "Wanderer", RecordType = FcsRecordType.Character };
+        character.References["race"] = [new FcsReference(race.StringId, 100, 0, 0)];
+
+        var file = new FcsFile();
+        file.Records.AddRange([hair, race, character]);
+        file.Records.AddRange(records);
+        var db = new GameDatabase();
+        db.Apply(file, "test.mod");
+        return db;
+    }
+
+    /// <summary>
+    /// The Wanderer of <see cref="HairDatabase"/> wearing the items named <paramref name="worn"/>.
+    /// </summary>
+    static CharacterAppearance Wearer(GameDatabase db, params string[] worn) =>
+        CharacterAppearance.Build(db, "", "3-wanderer", new CharacterOptions { Naked = true, Equip = [.. worn] });
+
+    /// <summary>
+    /// A TestRace character with a body (so the look extras run) wearing <paramref name="clothing"/> and carrying <paramref name="weapons"/>.
+    /// </summary>
+    static CharacterAppearance Dressed(GameDatabase db, FcsRecord[] clothing, FcsRecord[] weapons)
+    {
+        var loadout = new Loadout
+        {
+            Seed = 1,
+            Race = db.Find("1-race")!,
+            Female = false,
+            Appearance = new AppearanceFile { Record = new FcsRecord() },
+        };
+        loadout.Clothing.AddRange(clothing.Select(c => new LoadoutItem(db.Find(c.StringId)!)));
+        loadout.Weapons.AddRange(weapons.Select(w => new LoadoutWeapon(db.Find(w.StringId)!) { Section = "hip" }));
+        return CharacterAppearance.Build(db, "", "TestRace", new CharacterOptions { Loadout = loadout });
+    }
+
+    /// <summary>
+    /// A plain costume piece for <paramref name="slot"/> that hides nothing (the hat-slot one not the hair either), with its material.
+    /// </summary>
+    static (GameRecord Item, GameRecord Material) Plain(AttachSlot slot)
+    {
+        var item = new FcsRecord { StringId = $"9-plain-{slot}", Name = $"Plain {slot}", RecordType = FcsRecordType.Armour };
+        item.Ints["slot"] = (int)slot;
+        item.Bools["hide hair"] = false;
+        item.Filenames["mesh"] = $"plain_{slot}.mesh";
+        return Piece(GameRecord.Local(item, ""));
+    }
+
+    /// <summary>
+    /// <paramref name="item"/> as a costume piece, with a material.
+    /// </summary>
+    static (GameRecord Item, GameRecord Material) Piece(GameRecord item)
+    {
+        var material = new FcsRecord { StringId = item.StringId + "-material", Name = item.Name, RecordType = FcsRecordType.MaterialSpecsClothing };
+        return (item, GameRecord.Local(material, ""));
+    }
+
+    /// <summary>
+    /// An ARMOUR in <paramref name="slot"/> with a <c>hide body</c> list, <c>hide hands</c>, <c>hide hair</c> and a mesh.
+    /// </summary>
+    static FcsRecord Armour(string id, string name, int slot, string? hideBody = null, bool hands = false, bool? hideHair = null,
+        string? mesh = null)
     {
         var record = new FcsRecord { StringId = id, Flags = New, Name = name, RecordType = FcsRecordType.Armour };
         record.Ints["slot"] = slot;
         if (hideBody is not null) record.Strings["hide body"] = hideBody;
         if (hands) record.Bools["hide hands"] = true;
+        if (hideHair is { } hair) record.Bools["hide hair"] = hair;
+        if (mesh is not null) record.Filenames["mesh"] = mesh;
         return record;
+    }
+
+    /// <summary>
+    /// A worn unarmed WEAPON (no skill category: unarmed) with <c>hide hands</c> and a mesh.
+    /// </summary>
+    static FcsRecord Weapon(string id, string name, bool hands, string mesh)
+    {
+        var record = new FcsRecord { StringId = id, Flags = New, Name = name, RecordType = FcsRecordType.Weapon };
+        if (hands) record.Bools["hide hands"] = true;
+        record.Filenames["mesh"] = mesh;
+        return record;
+    }
+
+    /// <summary>
+    /// A drawing asset of <paramref name="look"/> with no parts of its own.
+    /// </summary>
+    static CharacterAsset Asset(CharacterAppearance look) => new() { Appearance = look, Rig = new SkeletonRig(new OgreSkeleton()) };
+
+    /// <summary>
+    /// The drawing row of a part in <paramref name="slot"/> shaded as hair (a body part with <paramref name="body"/>).
+    /// </summary>
+    static PartRow Row(CharacterAsset asset, AttachSlot? slot, bool body = false)
+    {
+        var part = new AssetPart
+        {
+            Label = "test",
+            Mesh = null!,
+            Material = new PartMaterial { Shading = CharacterShaders.ShadeHair },
+            BoundsCentre = Vector3.Zero,
+            BoundsRadius = 1,
+            Shared = true,
+            Slot = slot,
+            IsBody = body,
+        };
+        return new PartRow(part, asset);
     }
 
     /// <summary>

@@ -206,8 +206,10 @@ the skin through them. A live layer can also show regions whatever hides them (a
   `chest front`, `chest back`, `belly front`, `lower back`, `pelvis`, and per side (`left`/`right`) `upper arm`, `forearm`, `hand`, `thigh`, `shin`,
   `foot`. Groups: `arms`, `legs`, `hands`, `feet`, `left arm`, `right arm`, `left leg`, `right leg`, `chest` (both chest regions), `trunk` (chest,
   belly front, lower back), `front`, `back`, `all`. A name that is no region is a note on the look and hides nothing. `hide hands` true is `hands`.
-  The regions of every worn item add up (`CharacterAppearance.HiddenRegions`, `BodyRegionNames`).
-- **Head**: hiding it hides the body's head only, never a worn item, and leaves out the hair and beard.
+  The regions of every worn item add up (`CharacterAppearance.HiddenRegions`, `BodyRegionNames`). A costume swap (`WithCostume`) shows what the
+  pieces it took off hid, then hides again what every worn armour, worn unarmed weapon and the look extras hide.
+- **Head**: hiding it hides the body's head only, never a worn item, and leaves out the parts in the hair and beard slots. It keeps no hat-hidden
+  hair (`HiddenHair`), so [dynamic hair fitting](character-renderer.md) has none to bring back.
 - **Regions** (`BodyRegionMap`): a body vertex's heaviest bone decides. The race's head part's bones are the head; an arm's or leg's bones (the limb
   map above) are the hand or foot (`Hand`, `Finger`, `Foot`, `Toe` in the bone's or its nearest named ancestor's name), the forearm or shin
   (`Forearm`, `Calf`, `Shin`), else the upper arm or thigh; `Neck` the neck; `Pelvis` and the root the pelvis; the rest of the trunk (spine, clavicles,
@@ -217,10 +219,14 @@ the skin through them. A live layer can also show regions whatever hides them (a
   and right lie apart, fronts ahead of backs, the limbs' regions stacked down the hanging arms and legs. The female body's trunk is nearly all
   `Spine2`'s (the spine bones hold 62 vertices), hence the split by height and not by bone.
 - **Drawing**: each body vertex carries its region's index + 1 in bits 8-12 of its colour Y (`CharacterContent.RegionShift`); the body's draw row
-  carries the hidden regions' bits (the look's and the live layers' hides, less the layers' shows) in the w of its last-frame matrix's fourth row (`CharInstance.PreviousModel.M44`, which the motion vectors
-  do not read; a surface hook reads 0 there on body vertices), the traced characters' job in its matrix's M44; the colour, visibility and traced
-  passes hide a vertex of a hidden region like a hidden limb. A look's regions change with the look; a live layer's reach the next frame
-  without building it again.
+  carries the hidden regions' mask (the look's and the live layers' hides, less the layers' shows) as a whole number, read back with
+  `uint(w + 0.5)`, in the w of its last-frame matrix's fourth row (`CharInstance.PreviousModel.M44`, which the motion vectors do not read; a
+  surface hook reads 0 there on body vertices), the traced characters' job in its matrix's M44. Every character pass binds all nine instance rows
+  (`CharacterShaders.InstanceRows`) for it. The colour, depth, visibility and traced passes hide a vertex of a hidden region like a hidden limb;
+  a traced body is built again when its mask changes, and a portrait drawn again when the live layers' change. A look's regions change with the
+  look; a live layer's reach the next frame without building it again.
+- **Armour fit**: female-worn armour pushed clear of the body (`ArmourClipFix`) is not pushed where the nearest skin is hidden, by the look's
+  `hide parts` or its regions (not the live layers': the fitted mesh is kept with the look).
 
 ### Weapon parts and their material
 
