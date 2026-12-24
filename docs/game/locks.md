@@ -477,7 +477,9 @@ is `DoorPoints.Inner`, the outer point mirrored through the leaf (**Observed**).
 - **Own locked cage** (**Verified**, decompile and the row table; #3477): a selected prisoner in a cage of the player's gets Escape (207) whatever the lock (`FUN_1407a6bc0`), and 78 Unlocking door
   gives its `!isDoorLocked`: 78 is in the imprisoned repertoire (class 0x45), its update `FUN_14033d420` takes a character target for the cage that holds it (`+0x300`), and its `isObjectMine`
   (`FUN_1405a3c10`) holds for a cage of the prisoner's faction, but for the player's own not while the town has occupiers (Town `+0x118`). So the prisoner unlocks its own cage from inside and leaves; a pole's
-  (chained, 0x10) does not. Meitou: `CageEscape`, `LockSystem.UnlocksOwnCage`; the cage's Unlock given to its prisoner alike.
+  (chained, 0x10) does not. Its Escape still has 285 Cutting lock (desire 1.0, a tool) and 76 Lockpicking (0.1, the skill) for its `!isDoorLocked`: both are in every repertoire (0x55), and as restricted rows
+  they are open to a player's character in an order's plan (`FUN_140510920` plans the order queue's front with the search flag). So it works the lock where it stands and then leaves; with neither it stays and says "It's locked."
+  (#3631). The menu of the player's own locked cage has no Pick Lock, Use Tools or Use Strength (`FUN_1407a6bc0`). Meitou: `CageEscape` (`LockStep`), `LockSystem.UnlocksOwnCage`; the cage's Unlock given to its prisoner alike.
 - **Locked cage**: the occupant cannot leave; `Get out of cage` (133, 207) needs `!isDoorLocked`; tooltip shows the lock level
   or "The cage you are in is UNLOCKED. Nobody knows this but you" (`FUN_1405d4260`).
 - **Pose while held** (**Observed**, the original against Meitou): the fixture's own clips play, nothing else. A caged prisoner out cold or dead lies on its side in

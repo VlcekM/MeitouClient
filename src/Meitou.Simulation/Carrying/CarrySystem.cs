@@ -1397,8 +1397,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || !bc.CarriedBy.IsNone) return;
 
         world.Fixtures.ReleaseHeld(world, table.IdOf(body));
-        if (bc.Medical is { Incapacitated: false } && RegardsBody(world, carrier, body)) bc.CarriedAwake = true;
-        Link(table, carrier, body);
+        Link(world, carrier, body);
     }
 
     /// <summary>
@@ -1470,13 +1469,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             if (table.TryResolveNext(body.CarriedBy, out int holder)) Unlink(world, holder, b, drop: true);
             if (cold.AdminLift && table.TryResolveNext(body.Carrying, out int carried)) Unlink(world, b, carried, drop: true);
             if (cold.ConsentedLift) body.CarriedByConsent = true;
-            if (body.Medical is { Incapacitated: false })
-            {
-                // An awake body (a crawler, a squad mate or friend, a consented player, or a prisoner out of a cage): it leaves its fight and task cleanly.
-                TaskStart.End(world, b, TaskEnd.Stopped);
-                if (RegardsBody(world, i, b) || cold.ConsentedLift) body.CarriedAwake = true;
-            }
-            Link(table, i, b);
+            Link(world, i, b);
         }
         else if (!attached && before > CarrySettings.AttachAt * LiftSeconds)
         {
@@ -1535,12 +1528,21 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// Links a carrier and a body (serial). The body stops whatever it did and takes the carrier's place.
+    /// Links a carrier and a body (serial). The body stops whatever it did and takes the carrier's place; an awake one (a crawler, a squad mate or
+    /// friend, a consented player, a prisoner out of a cage, or an enemy taken up again after a load, <see cref="Relink"/>) leaves its fight and task
+    /// through their handlers, or it goes on swinging at its carrier (#3588).
     /// </summary>
-    static void Link(CharacterTable table, int carrier, int body)
+    void Link(World world, int carrier, int body)
     {
+        var table = world.Characters;
         var c = table.Cold(carrier)!;
         var b = table.Cold(body)!;
+        if (b.Medical is { Incapacitated: false })
+        {
+            TaskStart.End(world, body, TaskEnd.Stopped);
+            if (RegardsBody(world, carrier, body) || c.ConsentedLift) b.CarriedAwake = true;
+        }
+
         c.Carrying = table.IdOf(body);
         b.CarriedBy = table.IdOf(carrier);
         TaskStart.Stand(table, body);
@@ -1709,7 +1711,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int cashed = CashMoney(world, cold, victim.Inventory!);
         var (taken, left) = TakeAll(bag, victim.Inventory!,
             Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null,
-            item => Trading.BlueprintReading.Pinned(world, item));
+            item => Trading.BlueprintReading.Pinned(world, item), InventoryCommands.MainClosed(cold));
         taken += cashed;
         Butcher(world, i, t, death);
         bool seen = Looted(world, table, i, t, taken, left, crime: true);
@@ -2067,7 +2069,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// A right click on one of the looter's items (or the shown character's, <see cref="LootPartner"/>): units into the open loot
     /// (<see cref="InventoryCommands.MoveInto"/>), money into the purse instead when the loot is a character of a played faction (one of the
-    /// player's own standing, <see cref="PlayerSystem.CashTaken"/>); a worn bag with contents stays.
+    /// player's own standing, <see cref="PlayerSystem.CashTaken"/>); a worn bag with contents stays. With no room in the loot the player is told, as
+    /// by <see cref="TakeLoot"/> (the original's result 2 of <c>FUN_140713d20</c>).
     /// </summary>
     void PutLoot(World world, PlayerSeat seat, PutLootItem put)
     {
@@ -2083,10 +2086,13 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
         if (owner is not null && PlayerSystem.CashTaken(world, Data, body, owner, item)) return;
-        if (owner is null
-            || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
+        if (owner is null) return;
+        if (InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
+        {
+            world.Post(seat.Faction, $"{world.ShownName(body, ShownPlace.Notice)} has no room for {item.ShownName()}.");
             return;
+        }
         Population.NpcRedress.Given(world, body);
         if (worn) Assembly?.RefreshEquipment(looter);
         if (wear) Assembly?.RefreshEquipment(body);
@@ -2122,7 +2128,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <see cref="TakeAll(Inventory, Inventory, StolenMark?)"/> leaving out what <paramref name="stays"/> keeps in place (a blueprint read in place,
     /// <see cref="Trading.BlueprintReading.Pinned"/>), which counts as left.
     /// </summary>
-    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays)
+    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays) =>
+        TakeAll(into, from, stolen, stays, mainShut: false);
+
+    /// <summary>
+    /// The take-all into a taker whose own grid may be shut (<paramref name="mainShut"/>: a live animal's, only its worn bag takes anything,
+    /// <see cref="InventoryCommands.MainClosed"/>).
+    /// </summary>
+    static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays, bool mainShut)
     {
         var items = new List<ItemInstance>();
         foreach (var item in from.Items)
@@ -2143,7 +2156,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             bool death = item.Death;
             if (stolen is { } s && mark == StolenMark.None) item.Mark = s;
             item.Death = false;
-            if (into.Add(item))
+            if (into.Add(item, mainShut))
             {
                 from.Remove(item);
                 taken++;

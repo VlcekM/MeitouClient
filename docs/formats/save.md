@@ -1089,7 +1089,8 @@ put-down unlink `FUN_1405ce1e0`, so the partner is let go where it is while the 
 partner is free (**Verified**). Meitou (`SaveCapture`, `CarrySystem.RestoreLinks`): the same keys (writing `carrying` false when the partner is not in the save);
 the link is matched on the full handle (`C`, `CS`, `I`, `S`) and made without a lift, from either side, checked every 20 ticks; it skips a carrier that is carried
 or carries and a carried body, tests no incapacitation (the carry step drops an incapacitated carrier's body afterwards, **Verified** `FUN_1405cff90`), and lets
-the body go from a bed or cage. Because neither a player squad nor a squad carrying a player character unloads (`FUN_1404febd0`, **Verified**), a link involving
+the body go from a bed or cage. A body that is awake leaves its fight and task first, as at a lift: the body's side of the link (`FUN_1405ced90`, `FUN_1405ce9c0`, `FUN_1405074a0`,
+**Observed**) clears its orders and plan with no test of consciousness. Without it an enemy linked again in the middle of a fight went on hitting its carrier (#3588). Because neither a player squad nor a squad carrying a player character unloads (`FUN_1404febd0`, **Verified**), a link involving
 a player-faction character must be mutual; a one-sided one is dropped (#1300). Both stored squads and unloaded saved platoons let their carries go on unload and
 keep their detached cold state and unload links (`CarrySystem.DropForUnload`, `CharacterCold.CarryRelink`, `SavedMember.Cold`), written as these keys instead of
 the loaded save's stale records and made again once both are in the world.

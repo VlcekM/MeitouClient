@@ -237,7 +237,8 @@ so a defender sees the list an attacker built last tick (the original reads it i
 turns to attack the asker (`FUN_140665650` sets its opponent +0x290/+0x298 to the asker) only on the path taken without a current opponent, in
 the wait after its swing (+0x144), or in a state other than attacking (0) or defending (1); while it swings at or defends against its opponent
 the asker gets the plain answer (defending: the asker may swing; attacking: the initiative roll, a lost one refuses the asker) and the target
-keeps its opponent. So a fighter in a crowd finishes its combo on the one it started it on. Meitou: `CombatSystem.TurnOnYielder` (before, a
+keeps its opponent. One whose fight task does not run (+0x130) is not turned at all. So a fighter in a crowd finishes its combo on the one it started
+it on. Meitou: `CombatSystem.TurnOnYielder` (without the +0x130 test a body lifted out of its fight swung at its carrier, #3588; before, a
 fighter mobbed by a squad switched target between the blows of a combo, 46 times in 30 s on the save of #1248, and the later blows went to
 the new target's place with the heading still on the old one: 4 of 16 blows found nobody; after, every blow at a standing target landed).
 

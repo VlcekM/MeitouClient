@@ -98,6 +98,10 @@ The `linear` switch (Meitou, default; Faithful: off) adds the lamps to the rest 
   water copies the scene, the GI resolve, the [traced lamp shadows](#traced-lamp-shadows) and the characters' gathered light run, then
   `LinearLightPass.Merge` turns each pixel back into its light before the haze (`(scene − add) / mul`, the haze's coefficients at its point),
   decodes it, adds the lamps, encodes and hazes it again (RGB; a pixel the haze hides wholly keeps its colour); its scene blit copy aliases `TransientImagePool` in `TransientPhase.CharacterOcclusion`.
+- The highlights on hair, beards and fur, painted ones too (the game's and Meitou's, [character-renderer](character-renderer.md) "Hair, cloth, skin
+  and eyes"), and the cloth sheen are sized against the encoded albedo, so a lamp adds what their encoded sum with the diffuse decodes to beyond the diffuse alone
+  (`CharacterSurface.surfaceLampSpecular`). **Observed** (#3624, the character editor's bar): added as they were beside the decoded albedo, they
+  laid a grey shine over dark hair, whose own colour showed again with the switch off.
 - The probes' GI swaps the sky's ambient within the game's composition, so it is added before the lamps, not as light.
 - The traced lamp shadows take a lamp's blocked share `b` off the lamps' own light as `1 − (1 − b)^p` of it, times the decoded albedo, unhazed.
 - Without a GI resolve nothing reads the lamps' light before the merge: the target is not made (`LinearLightPass.Light`), no merge runs and the

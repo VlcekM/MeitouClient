@@ -428,15 +428,16 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// <see cref="Placed(Inventory, ItemInstance)"/> for a right click's take out of a machine: with <paramref name="bagFirst"/> (the bag window
     /// open) the units go into the worn bag first, as the original's move into a character does (<c>FUN_14070dcd0</c>; a container holding items
-    /// never, <see cref="InventoryCommands.FitsInBag"/>), what is left as <see cref="Inventory.Add"/> places it (#1481).
+    /// never, <see cref="InventoryCommands.FitsInBag"/>), what is left as <see cref="Inventory.Add"/> places it (#1481);
+    /// <paramref name="mainShut"/> for a live animal, whose own grid takes nothing (<see cref="InventoryCommands.MainClosed"/>, #3633).
     /// </summary>
-    internal static int Placed(Inventory into, ItemInstance item, bool bagFirst)
+    internal static int Placed(Inventory into, ItemInstance item, bool bagFirst, bool mainShut)
     {
         int before = item.Quantity;
         var bag = bagFirst && InventoryCommands.FitsInBag(item) ? into.Backpack?.Contents : null;
         if (bag is not null && bag.AddTo("backpack_content", item)) return before;
 
-        return before - item.Quantity + Placed(into, item);
+        return into.Add(item, mainShut) ? before : before - item.Quantity;
     }
 
     /// <summary>
@@ -494,7 +495,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether <paramref name="i"/> is a loose stack of a character's main grid or backpack: not locked on and no container.
     /// </summary>
-    static bool IsLoose(ItemInstance i) => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null;
+    internal static bool IsLoose(ItemInstance i) => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null;
 
     /// <summary>
     /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).

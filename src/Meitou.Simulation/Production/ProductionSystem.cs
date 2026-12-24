@@ -3724,7 +3724,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
-        if (!PutInGrid(owner, item, storage, put, Player.HeldItemTheft.PutMark(item, container.Owner), section)) return;
+        if (!PutInGrid(world, owner, item, storage, put, Player.HeldItemTheft.PutMark(item, container.Owner), section)) return;
 
         world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
@@ -3744,17 +3744,25 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Moves an item from <paramref name="owner"/> into a storage grid: with X below 0 where it first fits (<see cref="PutInMachine.Count"/>
-    /// units), else at the free cell asked for. False when nothing moved. The units put in take the stolen mark <paramref name="arriving"/>
-    /// (<see cref="Player.HeldItemTheft.PutMark"/>, <see cref="Player.HeldItemTheft.StoreMark"/>) before they stack; what stays keeps its mark.
+    /// units; <see cref="NoRoomThere"/> when none does), else at the free cell asked for. False when nothing moved. The units put in take the stolen
+    /// mark <paramref name="arriving"/> (<see cref="Player.HeldItemTheft.PutMark"/>, <see cref="Player.HeldItemTheft.StoreMark"/>) before they stack;
+    /// what stays keeps its mark.
     /// </summary>
-    static bool PutInGrid(Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, StolenMark arriving, string section = "main")
+    static bool PutInGrid(World world, Inventory owner, ItemInstance item, Inventory storage, PutInMachine put, StolenMark arriving,
+        string section = "main")
     {
         var mark = item.Mark;
         item.Mark = arriving;
         bool moved = MoveIntoGrid(owner, item, storage, put, section);
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stayed keeps its mark
+        if (!moved && put.X < 0) world.Post(put, NoRoomThere);
         return moved;
     }
+
+    /// <summary>
+    /// What the player reads when a right click finds no room in a building or a container (the original's text for it).
+    /// </summary>
+    const string NoRoomThere = "No room for that item.";
 
     /// <summary>
     /// The move of <see cref="PutInGrid"/>.
@@ -3776,8 +3784,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Take an item (<see cref="TakeFromMachine.Count"/> units) out of a container into the character's inventory
-    /// (<see cref="InventoryCommands.MoveInto"/>); what does not fit stays in the container, and money a player's character takes becomes cats
-    /// (<see cref="PlayerSystem.CashTaken"/>). Taken from another faction's container it is stolen from
+    /// (<see cref="InventoryCommands.MoveInto"/>); what does not fit stays in the container (<see cref="PostNoRoom"/> when nothing fits), and money a
+    /// player's character takes becomes cats (<see cref="PlayerSystem.CashTaken"/>). Taken from another faction's container it is stolen from
     /// its resident (<see cref="Crime.CrimeSystem.GoodsMark"/>; unmarked with nobody living there): a Theft and the steal roll
     /// (<see cref="Crime.CrimeSystem.Steal"/>), caught, nothing moves.
     /// </summary>
@@ -3802,6 +3810,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (Caught(world, container, take.Character, room))
         {
             item.Mark = mark;
+            if (!room) PostNoRoom(world, cold, item);
             Crime.GoodsTakenObservers.Report(world, take.Character, container.Owner, CharacterId.None, take.Site, item.Record, wanted, caught: true);
             return;
         }
@@ -3812,7 +3821,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (storage.Items.Contains(item)) item.Mark = mark;   // what stayed keeps its mark
         if (worn) Assembly?.RefreshEquipment(cold);
         if (moved > 0) world.Machines.Touch();
+        else PostNoRoom(world, cold, item);
     }
+
+    /// <summary>
+    /// Tells the player that the character <paramref name="cold"/> has no room for the item a right click would have moved to it (the original's
+    /// "No room for that item.", result 2 of <c>FUN_140713d20</c>, whatever window the item comes out of).
+    /// </summary>
+    static void PostNoRoom(World world, CharacterCold cold, ItemInstance item) =>
+        world.PostAbout(cold, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
 
     /// <summary>
     /// The crime side of a take out of <paramref name="container"/>: the Theft and the steal roll (<see cref="Crime.CrimeSystem.Steal"/>), or the
@@ -3872,7 +3889,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         // A worn item re-dresses the character, so a weapon put away leaves its hand (#761).
         bool worn = InventoryCommands.IsEquipmentSection(item.Section);
-        bool moved = put.Slot >= 0 ? PutInInput(m, owner, item, put) : PutInStorage(world, m, owner, item, put);
+        bool moved = put.Slot >= 0 ? PutInInput(world, m, owner, item, put) : PutInStorage(world, m, owner, item, put);
         if (!moved) return;
 
         world.Machines.Touch();
@@ -3880,14 +3897,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Puts units of an item into the machine's input slot of its record, as many as it has room for. False when nothing moved.
+    /// Puts units of an item into the machine's input slot of its record, as many as it has room for (<see cref="NoRoomThere"/> when it
+    /// is full). False when nothing moved.
     /// </summary>
-    static bool PutInInput(Machine m, Inventory owner, ItemInstance item, PutInMachine put)
+    static bool PutInInput(World world, Machine m, Inventory owner, ItemInstance item, PutInMachine put)
     {
         if (put.Slot >= m.Inputs.Length || m.Inputs[put.Slot] is not { } input || !input.Takes(item.Record)) return false;
         int room = input.Recipe.Capacity - input.Count;
         int n = Math.Min(room, put.Count > 0 ? Math.Min(put.Count, item.Quantity) : item.Quantity);
-        if (n <= 0) return false;
+        if (n <= 0)
+        {
+            world.Post(put, NoRoomThere);
+            return false;
+        }
 
         input.Count += n;
         item.Quantity -= n;
@@ -3909,7 +3931,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return false;
         }
 
-        return PutInGrid(owner, item, storage, put, Player.HeldItemTheft.StoreMark(world, put.Site, item));
+        return PutInGrid(world, owner, item, storage, put, Player.HeldItemTheft.StoreMark(world, put.Site, item));
     }
 
     /// <summary>
@@ -3932,8 +3954,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var goods = TownGoods(take.Site);
         int owner = goods?.Owner ?? site.Owner;
         var (record, wanted) = world.GoodsTakenObservers.Active && owner >= 0 ? Wanted(m, take) : ("", 0);
-        if (CaughtTaking(world, goods, take.Character, cold, with => RoomFor(world, m, cold, take, with), out var mark))
+        bool room = true;
+        if (CaughtTaking(world, goods, take.Character, cold, with => room = RoomFor(world, m, cold, take, with), out var mark))
         {
+            var refused = room ? null : take.Slot == -1 ? m.Storage!.Items[take.Index] : _items.Create(Wanted(m, take).Record, 1);
+            if (refused is not null) PostNoRoom(world, cold, refused);
             if (wanted > 0)
                 Crime.GoodsTakenObservers.Report(world, take.Character, owner, CharacterId.None, take.Site, record, wanted, true);
             return;
@@ -4003,7 +4028,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (take.Slot == -2 && m.Craft is { } craft)
         {
-            TakeCrafted(world, craft, root, take, mark, BagFirst(world, cold, take));
+            TakeCrafted(world, craft, cold, take, mark, BagFirst(world, cold, take));
             return;
         }
 
@@ -4013,8 +4038,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (take.Count > 0) held.Count = Math.Min(held.Count, take.Count);
         if (held.Count <= 0 || _items.Create(held.Item, held.Count) is not { } made) return;
         made.Mark = mark;
-        int moved = Placed(root, made, BagFirst(world, cold, take));
-        if (moved <= 0) return;
+        int moved = Placed(root, made, BagFirst(world, cold, take), InventoryCommands.MainClosed(cold));
+        if (moved <= 0)
+        {
+            PostNoRoom(world, cold, made);
+            return;
+        }
         if (take.Slot == -2) m.Output!.Count -= moved;
         else if (m.Inputs[take.Slot].Strays.Count > 0) m.Inputs[take.Slot].TakeStray(held.Item, moved);
         else m.Inputs[take.Slot].Count -= moved;
@@ -4054,12 +4083,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_items.Create(record, 1) is not { } unit) return true;
 
         unit.Mark = mark;
-        return cold.Inventory!.HasRoomFor(unit);
+        return cold.Inventory!.HasRoomFor(unit, InventoryCommands.MainClosed(cold));
     }
 
     /// <summary>
-    /// Takes an item out of a machine's storage grid into the character's inventory (what does not fit stays in the storage, money a player's
-    /// character takes becomes cats); the units taken get <paramref name="mark"/> when it is a theft (<see cref="CaughtTaking"/>).
+    /// Takes an item out of a machine's storage grid into the character's inventory (what does not fit stays in the storage,
+    /// <see cref="PostNoRoom"/> when nothing fits; money a player's character takes becomes cats); the units taken get <paramref name="mark"/> when
+    /// it is a theft (<see cref="CaughtTaking"/>).
     /// </summary>
     void TakeStored(World world, Machine m, CharacterCold cold, TakeFromMachine take, StolenMark mark)
     {
@@ -4073,6 +4103,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         int moved = TakeInto(world, storage, item, InventoryCommands.ClickCount(item, take.Count), cold, BagFirst(world, cold, take), out bool worn);
         if (storage.Items.Contains(item)) item.Mark = kept;   // what stayed keeps its mark
         if (moved > 0) world.Machines.Touch();
+        else PostNoRoom(world, cold, item);
         if (worn) Assembly?.RefreshEquipment(cold);
     }
 
