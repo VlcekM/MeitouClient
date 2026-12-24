@@ -694,6 +694,9 @@ me, 5 captor, 6 friendly, 7 defeated my squad, 8 I beat his squad, 9 killed my f
 
 ## Conditions
 
+Meitou with several players (`DialogueSystem.SubjectFallback`, engine choice): "the player" of a missing target is every played seat of the
+conversation's faction (its player character's, else a campaign's target for its announcement, else any), the nearest selected character deciding.
+
 `FUN_140676950`. `who` 0 = the speaker, **any other value = the target** (`FUN_140678f30`). `B` = value > 0. DC 13 and DC 76 are answered
 first from what was passed. With no target (`who` ≠ 0) every other DC, 11 and 12 included, first takes **the player's selected object
 nearest the speaker** (`FUN_1407f4ba0`: squared distance, no radius cap, the limit constant reads FLT_MAX; the first of equals; the list is
