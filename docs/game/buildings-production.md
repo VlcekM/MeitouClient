@@ -626,9 +626,10 @@ and pick-up `FUN_1404d4240`, `FUN_1404d5130`, `FUN_1404e1f70`, `FUN_1404e27e0`);
 
 ### Snap sockets
 
-Meitou only (the original joins only `links together` walls and `snaps to` pieces): a building whose record lists snap sockets joins the edges of others
-that take them, in build mode and under the gizmo's ground handle (`SocketSnap`, [modding](../modding.md#snap-sockets)). Distances and tolerances are
-engine choices. A ghost joined this way is judged for level ground by its own lean and its margins at the joint's height, with no settling step.
+Meitou only (the original joins only `links together` walls and `snaps to` pieces): a building whose record lists snap sockets joins the edges of
+others that take them, in build mode and under the gizmo's ground handle (`SocketSnap`, [modding](../modding.md#snap-sockets)). Distances and
+tolerances are engine choices. A ghost joined this way is judged for level ground by its own lean and its margins at the joint's height, with no
+settling step.
 
 It runs once a frame while the held building has sockets, and not at all for any other. Measured on a Core i3-1115G4 in an outpost of 17 sites:
 0.035 ms a frame with nothing in reach, 0.19 ms while joined; 0.38 ms with nothing in reach among 1,989 sites.

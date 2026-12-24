@@ -884,7 +884,8 @@ public static class PlacementCheck
             bool steep = b.MaxSlope > 0 && q.On?.Normal is { } floorNormal && AngleFromUp(floorNormal) > b.MaxSlope;
             return steep || LeansOffObject(q) ? PlacementFailure.NotLevel : PlacementFailure.None;
         }
-        // A ghost joined to a snap socket must fit at the joint's exact height, and leans with the joint, not the ground (engine extension).
+        // A ghost joined to a snap socket must fit at the joint's exact height and leans with the joint (skipping SteepestNormalY like a wall piece
+        // or snapped ghost, so bridges and walkways can span steep ground while their vertical margins pass; engine extension).
         if (q.Joined)
         {
             bool leans = b.MaxSlope > 0 && AngleFromUp(Vector3.Transform(Vector3.UnitY, Normalised(q.Rotation))) > b.MaxSlope;

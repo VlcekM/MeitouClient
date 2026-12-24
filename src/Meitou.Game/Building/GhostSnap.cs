@@ -142,7 +142,7 @@ public static class GhostSnap
     }
 
     /// <summary>
-    /// How far <paramref name="point"/> is from the line of a view ray, and how far along the ray its nearest point lies (negative behind the origin).
+    /// How far <paramref name="point"/> is from the line of a view ray, and how far along the ray its nearest point lies (negative behind origin).
     /// </summary>
     internal static (float Distance, float Along) FromRay((Vector3 Origin, Vector3 Direction) ray, Vector3 point)
     {
