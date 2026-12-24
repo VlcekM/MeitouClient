@@ -86,14 +86,26 @@ public sealed partial class FixtureRegistry
     /// </summary>
     readonly Dictionary<string, string> _customNames = new(StringComparer.Ordinal);
     /// <summary>
-    /// The cache of <see cref="OwnedProperties"/>, by faction (cleared: made again).
+    /// The properties each faction owns, by faction (null: made again, for every faction in one pass over the properties). Never changed once made, so
+    /// workers may ask for it.
     /// </summary>
-    readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
+    volatile Dictionary<int, OwnedKeys>? _ownedProperties;
     /// <summary>
-    /// The keys of every faction's properties for <see cref="OwnedPropertyKeys"/>, grouped in one pass (null: made again). Never changed once made,
-    /// so workers may ask for it.
+    /// Held while <see cref="_ownedProperties"/> is made, so workers asking at once make it once.
     /// </summary>
-    volatile Dictionary<int, string[]>? _ownedPropertyKeys;
+    readonly Lock _ownedPropertiesLock = new();
+
+    /// <summary>
+    /// The building keys of one faction's properties: in registration order, and as a set.
+    /// </summary>
+    sealed record OwnedKeys(string[] Keys, IReadOnlySet<string> Set)
+    {
+        /// <summary>
+        /// A faction's without a property.
+        /// </summary>
+        public static readonly OwnedKeys None = new([], new HashSet<string>(StringComparer.Ordinal));
+    }
+
     /// <summary>
     /// The cache of <see cref="PlayedProperties"/> and the <see cref="PlayerRoster.Version"/> it was made for (null: made again).
     /// </summary>
@@ -422,19 +434,38 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal string[] OwnedPropertyKeys(int faction)
     {
-        if (faction < 0) return [];
-
-        var owned = _ownedPropertyKeys ??= _properties
-            .GroupBy(p => p.Value.Owner, p => p.Key)
-            .ToDictionary(g => g.Key, g => g.ToArray());
-        return owned.GetValueOrDefault(faction) ?? [];
+        return OwnedBy(faction).Keys;
     }
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns (cached).
     /// </summary>
-    public IReadOnlySet<string> OwnedProperties(int faction) =>
-        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = OwnedPropertyKeys(faction).ToHashSet(StringComparer.Ordinal);
+    public IReadOnlySet<string> OwnedProperties(int faction) => OwnedBy(faction).Set;
+
+    /// <summary>
+    /// The properties <paramref name="faction"/> owns, from <see cref="_ownedProperties"/>.
+    /// </summary>
+    OwnedKeys OwnedBy(int faction)
+    {
+        if (faction < 0) return OwnedKeys.None;
+
+        return (_ownedProperties ?? IndexOwnedProperties()).GetValueOrDefault(faction, OwnedKeys.None);
+    }
+
+    /// <summary>
+    /// Makes <see cref="_ownedProperties"/> unless another thread just did.
+    /// </summary>
+    Dictionary<int, OwnedKeys> IndexOwnedProperties()
+    {
+        lock (_ownedPropertiesLock)
+        {
+            if (_ownedProperties is { } made) return made;
+
+            return _ownedProperties = _properties
+                .GroupBy(p => p.Value.Owner, p => p.Key)
+                .ToDictionary(g => g.Key, g => new OwnedKeys([.. g], g.ToHashSet(StringComparer.Ordinal)));
+        }
+    }
 
     /// <summary>
     /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
@@ -458,8 +489,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void DropOwnedLists()
     {
-        _ownedProperties.Clear();
-        _ownedPropertyKeys = null;
+        _ownedProperties = null;
         _playedProperties = null;
     }
 

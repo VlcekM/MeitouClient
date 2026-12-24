@@ -122,6 +122,18 @@ public sealed partial class World
     /// Population and occupation figures for world map tooltips (<see cref="WorldSnapshot.MapPlacePopulations"/>).
     /// </summary>
     readonly Population.MapPlacePopulations _mapPlacePopulations = new();
+    /// <summary>
+    /// <see cref="_mapPlacePopulations"/> as a server publishes it.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Population.MapPlacePopulation>> _slowMapPlaces = new(phase: 0);
+    /// <summary>
+    /// <see cref="ShopListings"/> as a server publishes them.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Trading.PlayerShopListing>> _slowShopListings = new(phase: 2);
+    /// <summary>
+    /// <see cref="ShopSignList"/> as a server publishes it.
+    /// </summary>
+    readonly SlowView<IReadOnlyList<Trading.ShopSignPlacement>> _slowShopSigns = new(phase: 4);
 
     /// <summary>
     /// The containers a take by the player's faction would steal from (<see cref="WorldSnapshot.TheftContainers"/>), kept between publishes.
@@ -494,8 +506,8 @@ public sealed partial class World
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
             HouseListings = HouseMarket.Published(this, population),
-            PlayerShops = ShopListings.Published(this, population),
-            ShopSigns = ShopSignList.Published(this, population),
+            PlayerShops = _slowShopListings.Of(this, () => ShopListings.Published(this, population)),
+            ShopSigns = _slowShopSigns.Of(this, () => ShopSignList.Published(this, population)),
             HouseListingsRevision = HouseMarket.Revision,
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,
@@ -542,7 +554,7 @@ public sealed partial class World
             Outposts = _production?.OutpostView(this) ?? [],
             WorkSites = _production?.WorkSitesView(this) ?? [],
             MapSquads = _mapSquads.Published(this),
-            MapPlacePopulations = _mapPlacePopulations.Published(this),
+            MapPlacePopulations = _slowMapPlaces.Of(this, () => _mapPlacePopulations.Published(this)),
             Smiths = _production?.SmithsView(this) ?? Snapshot.Smiths,
         };
     }

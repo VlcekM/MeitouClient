@@ -151,8 +151,7 @@ public sealed partial class PopulationSystem
     public const float StandInSpeedCap = 70;
 
     /// <summary>
-    /// The roaming step: the travelling stand-ins move on in parallel, then the registry changes in id order: arrivals, loading and unloading, the
-    /// pools filled.
+    /// The roaming step: the travelling stand-ins move on in parallel, then the registry changes in id order: arrivals, loading and unloading.
     /// </summary>
     void StepRoaming(World world)
     {
@@ -204,22 +203,26 @@ public sealed partial class PopulationSystem
                     break;
             }
         }
+    }
 
-        if (world.Beat(_settings.RoamCheckTicks, TickPhases.RoamCheck))
-        {
-            EnsurePools(world);
-            GrowPools(world);
-            _nestRespawn.Step(world);
-            _barRecruits.Step(world);
-            _redress.Step(world);
-            CheckTownWipes(world);
-            FillPools(world);
-            StepHomeless(world);
-            _vendors.Step(world);
-            _campLoot.Step(world);
-            RemoveReplaced(world);
-            if (OffscreenFights) Fights(world);
-        }
+    /// <summary>
+    /// The roaming check, on every <see cref="PopulationSettings.RoamCheckTicks"/>: the pools grown and filled, the respawns, the homeless squads and
+    /// the off-screen fights.
+    /// </summary>
+    void CheckRoaming(World world)
+    {
+        EnsurePools(world);
+        GrowPools(world);
+        _nestRespawn.Step(world);
+        _barRecruits.Step(world);
+        _redress.Step(world);
+        CheckTownWipes(world);
+        FillPools(world);
+        StepHomeless(world);
+        _vendors.Step(world);
+        _campLoot.Step(world);
+        RemoveReplaced(world);
+        if (OffscreenFights) Fights(world);
     }
 
     /// <summary>

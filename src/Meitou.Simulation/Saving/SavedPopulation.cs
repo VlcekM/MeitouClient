@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
@@ -123,20 +124,17 @@ public sealed class SavedPlatoon
     /// </summary>
     public required SavePlatoon Source { get; init; }
     /// <summary>
-    /// Cached result of checking <see cref="Source"/>'s <c>separated</c> hand (0: unknown, 1: false, 2: true).
+    /// <see cref="Separated"/> as first read, boxed so that threads reading at once see it whole.
     /// </summary>
-    byte _splitOff;
+    StrongBox<Hand>? _separated;
     /// <summary>
-    /// Whether <see cref="Source"/>'s record holds a non-null <c>separated</c> hand (cached on first read).
+    /// The <c>separated</c> hand of <see cref="Source"/>'s record: the platoon it was split from (read once).
     /// </summary>
-    internal bool SplitOff
-    {
-        get
-        {
-            if (_splitOff == 0) _splitOff = Meitou.Data.Save.Hand.Read(Source.Record, "separated").IsNull ? (byte)1 : (byte)2;
-            return _splitOff == 2;
-        }
-    }
+    internal Hand Separated => (_separated ??= new StrongBox<Hand>(Hand.Read(Source.Record, "separated"))).Value;
+    /// <summary>
+    /// Whether <see cref="Source"/>'s record holds a non-null <c>separated</c> hand.
+    /// </summary>
+    internal bool SplitOff => !Separated.IsNull;
     /// <summary>
     /// The save's platoon name.
     /// </summary>

@@ -194,6 +194,18 @@ public sealed class BuildSite
     /// Invalidate the registry's owner groups even when a mod writes the public property directly.
     /// </summary>
     internal event Action? OwnerChanged;
+
+    /// <summary>
+    /// The doors last found of the building with the fixtures' <see cref="Locks.FixtureRegistry.IdsRevision"/> they were found at
+    /// (<see cref="Locks.FixtureRegistry.DoorsOf"/>'s memory: every engineer looks at every building of its faction).
+    /// </summary>
+    internal KnownDoors? Doors { get; set; }
+
+    /// <summary>
+    /// The doors of a building at one <see cref="Locks.FixtureRegistry.IdsRevision"/>.
+    /// </summary>
+    internal sealed record KnownDoors(long Revision, Locks.Fixture[] Fixtures);
+
     /// <summary>
     /// The material entries.
     /// </summary>

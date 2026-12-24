@@ -47,6 +47,12 @@ public sealed partial class ProductionSystem
     readonly HashSet<(TaskType Row, string Seat, SeatAnswer Answer)> _seatRefusalsLogged = [];
 
     /// <summary>
+    /// The placed buildings a player-built chair can face by their record (<see cref="IsFacedBySeats"/>), in registry order, with the registry and
+    /// the <see cref="BuildingRegistry.Revision"/> they were listed at.
+    /// </summary>
+    (BuildingRegistry? Registry, long Revision, List<BuildSite> Sites) _facedSites = (null, -1, []);
+
+    /// <summary>
     /// The facing a sitter takes on a seat site. Town-layout seats already carry their effective facing. A player-built chair must resolve its
     /// current house/outpost's furniture at use time.
     /// </summary>
@@ -65,17 +71,31 @@ public sealed partial class ProductionSystem
             if (site.Parent is { } parent)
                 foreach (var at in world.Fixtures.TablesOfBuilding(parent)) yield return at;
 
-            foreach (var other in world.Buildings.All)
+            foreach (var other in FacedSites(world))
             {
-                if (other.Complete && !other.Destroyed && other.Parent == site.Parent && (site.Parent is not null || other.Town == site.Town)
-                    && Data(other.Record)?.Function is TownBuildings.TableFunction or TownBuildings.CorpseDisposalFunction
-                        or TownBuildings.RefineryFunction)
-                {
+                if (other.Complete && !other.Destroyed && other.Parent == site.Parent && (site.Parent is not null || other.Town == site.Town))
                     yield return other.Position;
-                }
             }
         }
     }
+
+    /// <summary>
+    /// <see cref="_facedSites"/>, listed again once the buildings changed: every sitter asks each tick, of a world of thousands of buildings.
+    /// </summary>
+    List<BuildSite> FacedSites(World world)
+    {
+        var reg = world.Buildings;
+        if (_facedSites.Registry == reg && _facedSites.Revision == reg.Revision) return _facedSites.Sites;
+
+        _facedSites = (reg, reg.Revision, [.. reg.All.Where(s => IsFacedBySeats(s.Record))]);
+        return _facedSites.Sites;
+    }
+
+    /// <summary>
+    /// Whether a chair faces a building of <paramref name="record"/>: a table, a corpse disposal or a refinery.
+    /// </summary>
+    bool IsFacedBySeats(string record) =>
+        Data(record)?.Function is TownBuildings.TableFunction or TownBuildings.CorpseDisposalFunction or TownBuildings.RefineryFunction;
 
     /// <summary>
     /// Whether a character sits resting on the seat site's place: one the AI seated, but not one that gives its seat way to the player's characters

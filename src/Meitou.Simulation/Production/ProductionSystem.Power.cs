@@ -123,6 +123,16 @@ public sealed partial class ProductionSystem
     Action<int>? _joinGridJob;
 
     /// <summary>
+    /// What the workers found of each machine of the registry, by its place there, for <see cref="JoinGrids"/> to register. A scratch array.
+    /// </summary>
+    GridRow[] _gridRows = [];
+
+    /// <summary>
+    /// Cached delegate for parallel <see cref="FindGridRows"/> execution.
+    /// </summary>
+    Action<int>? _gridRowsJob;
+
+    /// <summary>
     /// Cached delegate for parallel <see cref="PowerStateBlock"/> execution.
     /// </summary>
     Action<int>? _powerStateJob;
@@ -310,6 +320,12 @@ public sealed partial class ProductionSystem
     readonly record struct PowerEntry(Machine Machine, BuildSite? Site, int Town, byte PowerMode);
 
     /// <summary>
+    /// What a worker found of one machine: whether it is all known (else <see cref="JoinGrids"/> looks it up itself, as it may note what it finds),
+    /// whether its base is suspended, and the entry it joins <see cref="_powerPass"/> with.
+    /// </summary>
+    readonly record struct GridRow(bool Known, bool Frozen, PowerEntry Entry);
+
+    /// <summary>
     /// The grids with machines this tick in ascending key (<see cref="ShareOneTown"/>). A scratch list.
     /// </summary>
     readonly List<int> _framedTowns = [];
@@ -344,6 +360,20 @@ public sealed partial class ProductionSystem
     /// </summary>
     int PowerTown(World world, BuildSite site)
     {
+        if (KnownPowerTown(world, site) is { } known) return known;
+
+        int found = TownLookup.NearestKey(world, site.Position);
+
+        _powerTowns[site.Id] = (found, _townLayout);
+        return found;
+    }
+
+    /// <summary>
+    /// <see cref="PowerTown"/> where the site's handles name it or it was found before; null when the nearest town has to be looked for. Changes
+    /// nothing, so workers may ask while none looks.
+    /// </summary>
+    int? KnownPowerTown(World world, BuildSite site)
+    {
         if (site.Carried is not null) return NoPowerTown;   // Meitou: a carried building is on no town's frame (docs/modding.md "Carriers")
         if (site.Town != 0) return site.Town;
 
@@ -354,12 +384,8 @@ public sealed partial class ProductionSystem
         // it joins, though Meitou keeps it out of the player outposts as NO_TOWN.
         if (root is { TownBuilt: true, TownSiteIndex: >= 0 }) return -(root.TownSiteIndex + 1);
         if (site.InNoTown || root.InNoTown) return NoPowerTown;
-        if (_powerTowns.TryGetValue(site.Id, out var known) && known.Layout == _townLayout) return known.Town;
 
-        int found = TownLookup.NearestKey(world, site.Position);
-
-        _powerTowns[site.Id] = (found, _townLayout);
-        return found;
+        return _powerTowns.TryGetValue(site.Id, out var known) && known.Layout == _townLayout ? known.Town : null;
     }
 
     /// <summary>
@@ -451,8 +477,20 @@ public sealed partial class ProductionSystem
     void JoinGrids(World world)
     {
         _powerPass.Clear();
-        foreach (var m in world.Machines.All)
+        var machines = world.Machines.All;
+        bool found = FindGridRows(world, machines.Count);
+        for (int i = 0; i < machines.Count; i++)
         {
+            if (found && _gridRows[i] is { Known: true } row)
+            {
+                if (row.Frozen) continue;
+
+                if (row.Entry.PowerMode == 0) GridAt(row.Entry.Town).Add(row.Entry.Machine);
+                _powerPass.Add(row.Entry);
+                continue;
+            }
+
+            var m = machines[i];
             var site = Site(world, m);
             if (world.Offline.FrozenSite(world, m.Site, RegisteredSite(world, m))) continue;
 
@@ -465,6 +503,75 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Fills <see cref="_gridRows"/> for the registry's <paramref name="count"/> machines on the workers; false when they are too few to hand out.
+    /// </summary>
+    bool FindGridRows(World world, int count)
+    {
+        if (count < PowerStateBlockSize * 2 || world.Settings.Threads <= 1) return false;
+
+        if (_gridRows.Length < count) _gridRows = new GridRow[count + count / 4];
+        _powerStateWorld = world;
+        try
+        {
+            world.ParallelFor((count + PowerStateBlockSize - 1) / PowerStateBlockSize, _gridRowsJob ??= FindGridRows);
+        }
+        finally
+        {
+            _powerStateWorld = null;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Fills <see cref="_gridRows"/> for one block of the registry's machines.
+    /// </summary>
+    void FindGridRows(int job)
+    {
+        var world = _powerStateWorld!;
+        var machines = world.Machines.All;
+        long stamp = SiteStamp(world);
+        int end = Math.Min((job + 1) * PowerStateBlockSize, machines.Count);
+        for (int i = job * PowerStateBlockSize; i < end; i++) _gridRows[i] = GridRowOf(world, machines[i], stamp);
+    }
+
+    /// <summary>
+    /// The grid row of <paramref name="m"/>, read only: not known when its site was not resolved at <paramref name="stamp"/> or its power town was
+    /// not found yet, nor for a battery (a town layout's bank joins its house's town).
+    /// </summary>
+    GridRow GridRowOf(World world, Machine m, long stamp)
+    {
+        if (m.Data.IsBattery || m.Resolved is not { } resolved || resolved.Stamp != stamp) return default;
+
+        var site = resolved.Site;
+        if (world.Offline.FrozenSite(world, m.Site, resolved.Registered ? site : null)) return new GridRow(true, true, default);
+        if (!site.Complete || IsTownWork(m.Site)) return new GridRow(true, false, new PowerEntry(m, site, NoPowerTown, 1));
+        if (KnownPowerTown(world, site) is not { } town) return default;
+
+        return new GridRow(true, false, new PowerEntry(m, site, town, PowerModeOf(m, town)));
+    }
+
+    /// <summary>
+    /// The power mode of a machine at a complete site of power town <paramref name="town"/> (<see cref="PowerEntry"/>).
+    /// </summary>
+    static byte PowerModeOf(Machine m, int town)
+    {
+        if (!m.Data.IsConsumer && !m.Data.IsGenerator && !m.Data.IsBattery) return 1;
+
+        return town == NoPowerTown ? (byte)2 : (byte)0;
+    }
+
+    /// <summary>
+    /// The machines on the grid of <paramref name="town"/>, made when it has none.
+    /// </summary>
+    List<Machine> GridAt(int town)
+    {
+        if (!_grids.TryGetValue(town, out var grid)) _grids[town] = grid = [];
+
+        return grid;
+    }
+
+    /// <summary>
     /// Registers <paramref name="m"/> in its town's grid in machine order and returns its non-grid power mode (0: registered in a grid, 1: fixed
     /// power 1, 2: no-town power from <see cref="Rated"/>).
     /// </summary>
@@ -473,19 +580,16 @@ public sealed partial class ProductionSystem
         // A town layout's battery bank joins the frame of the town its house is in (FUN_1402973f0 registers it with FUN_140296940's town).
         if (TownBatteryGrid(m) is { } npcTown)
         {
-            if (!_grids.TryGetValue(npcTown, out var npcGrid)) _grids[npcTown] = npcGrid = [];
-            npcGrid.Add(m);
+            GridAt(npcTown).Add(m);
             return 0;
         }
 
-        if (!m.Data.IsConsumer && !m.Data.IsGenerator && !m.Data.IsBattery || IsTownWork(m.Site) || resolved is not { Complete: true })
-            return 1;
+        if (IsTownWork(m.Site) || resolved is not { Complete: true }) return 1;
 
-        if (town == NoPowerTown) return 2;
+        byte mode = PowerModeOf(m, town);
+        if (mode == 0) GridAt(town).Add(m);
 
-        if (!_grids.TryGetValue(town, out var grid)) _grids[town] = grid = [];
-        grid.Add(m);
-        return 0;
+        return mode;
     }
 
     /// <summary>

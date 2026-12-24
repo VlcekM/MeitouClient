@@ -27,7 +27,8 @@ sealed class OutpostViews
     static readonly (int Level, int Site, TownLevelCounts Counts) NoLevel = (0, -1, default);
 
     /// <summary>
-    /// The building version, player faction, placed town level version and town count <see cref="_levels"/> was built for.
+    /// The building version, player faction, placed town level version and town count <see cref="_levels"/> was built for
+    /// (<see cref="BuildingsStamp"/>).
     /// </summary>
     (long BuildingsVersion, int PlayerFaction, int TownLevelVersion, int TownCount) _levelsKey = (-1, int.MinValue, -1, -1);
 
@@ -70,11 +71,23 @@ sealed class OutpostViews
     }
 
     /// <summary>
+    /// The ticks between two looks at the buildings for the levels on a server (engine choice), where the version moves nearly every tick.
+    /// </summary>
+    const int ServerLookTicks = 15;
+
+    /// <summary>
+    /// What <see cref="_levelsKey"/> compares of the buildings: their version, which every site's progress moves; on a server their revision (a
+    /// building placed, finished or gone) and the look's turn.
+    /// </summary>
+    static long BuildingsStamp(World world) =>
+        world.Settings.Server is null ? world.Buildings.Version : world.Buildings.Revision + (world.Tick / ServerLookTicks << 32);
+
+    /// <summary>
     /// Works out <see cref="_levels"/> again only when buildings, player faction, placed town levels or the town count changed.
     /// </summary>
     void UpdateLevels(World world, IReadOnlyList<PlayerTown> towns, PopulationSystem? population)
     {
-        var key = (world.Buildings.Version, world.Player.Faction, population?.TownLevelVersion ?? 0, towns.Count);
+        var key = (BuildingsStamp(world), world.Player.Faction, population?.TownLevelVersion ?? 0, towns.Count);
         if (_levelsKey == key) return;
 
         _levelsKey = key;

@@ -329,7 +329,17 @@ public sealed class Machine : IPowerDraw
     /// <summary>
     /// Moves it with the carrier carrying its building (serial phases).
     /// </summary>
-    public void MoveTo(System.Numerics.Vector3 position) => _position = position;
+    public void MoveTo(System.Numerics.Vector3 position)
+    {
+        _position = position;
+        Registry?.NoteMove();
+    }
+
+    /// <summary>
+    /// The registry the machine was added to, which counts its moves (<see cref="MachineRegistry.Moves"/>); null before.
+    /// </summary>
+    internal MachineRegistry? Registry { get; set; }
+
     /// <summary>
     /// The items the machine held as saved once its saved inventory was read (null: none read); a save that finds them unchanged leaves that
     /// record as it was (<c>Saving/MachineSave</c>).
@@ -920,6 +930,16 @@ public sealed class MachineRegistry
     internal long Revision { get; private set; }
 
     /// <summary>
+    /// Bumped whenever a machine moves (<see cref="Machine.MoveTo"/>): what a cache of the machines' places compares with <see cref="Revision"/>.
+    /// </summary>
+    internal long Moves { get; private set; }
+
+    /// <summary>
+    /// Counts a machine's move.
+    /// </summary>
+    internal void NoteMove() => Moves++;
+
+    /// <summary>
     /// Notes a change the host shows: bumps <see cref="Version"/>. The machines' views need no touch (each publish compares them value by value);
     /// the views made from other state too read the version.
     /// </summary>
@@ -965,6 +985,7 @@ public sealed class MachineRegistry
     internal void Add(Machine machine)
     {
         machine.ListIndex = _all.Count;
+        machine.Registry = this;
         _all.Add(machine);
         _bySite[machine.Site] = machine;
         AddToKinds(machine);
@@ -980,6 +1001,7 @@ public sealed class MachineRegistry
     internal void Replace(Machine machine)
     {
         int at = _bySite.TryGetValue(machine.Site, out var existing) ? existing.ListIndex : -1;
+        machine.Registry = this;
         if (at < 0)
         {
             machine.ListIndex = _all.Count;

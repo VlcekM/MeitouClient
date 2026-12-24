@@ -78,4 +78,20 @@ static class TickPhases
     /// no 30 or 20-tick job shares it.
     /// </summary>
     public const int RoamCheck = PopulationCheck;
+
+    /// <summary>
+    /// A server's step of the squads (every 15), apart from its <see cref="PopulationCheck"/>: with many bases the whole check in one tick is a
+    /// heavy one. The roaming check follows on <see cref="ServerRoamCheck"/>, the rest of the check on <see cref="ServerPopulationRest"/>.
+    /// </summary>
+    public const int ServerSquads = 10;
+
+    /// <summary>
+    /// A server's roaming check (every 60).
+    /// </summary>
+    public const int ServerRoamCheck = 11;
+
+    /// <summary>
+    /// The rest of a server's population check (every 15): the separated squads, the campaigns, the item slots and the ground items' unload.
+    /// </summary>
+    public const int ServerPopulationRest = 14;
 }

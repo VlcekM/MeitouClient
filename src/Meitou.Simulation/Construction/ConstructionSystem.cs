@@ -3312,13 +3312,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 WeighSite(world, slot, cold, site, ref sources, ref search);
             }
 
-            WeighDoors(world, cold, site.Id, ref search);
+            WeighDoors(world, cold, world.Fixtures.DoorsOf(site), ref search);
         }
 
         // The town houses the faction owns are its buildings too; one that is a site was weighed above.
         foreach (var house in world.Fixtures.OwnedPropertyKeys(owner))
         {
-            if (reg.Find(house) is null) WeighDoors(world, cold, house, ref search);
+            if (reg.Find(house) is null) WeighDoors(world, cold, world.Fixtures.OfBuilding(house), ref search);
         }
 
         // In multiplayer, tactical allies (permanent treaty allies and coalition mates) may also repair each other's gates, doors and damaged
@@ -3337,12 +3337,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                         || TownLookup.MemberTown(world, site) is { } allyTown && world.Players.MayBuildInTown(world, allyTown, owner);
                     if (canBuildSite && site.NeedsWork && EngineerCandidate(world, cold, site))
                         WeighSite(world, slot, cold, site, ref sources, ref search);
-                    WeighDoors(world, cold, site.Id, ref search);
+                    WeighDoors(world, cold, world.Fixtures.DoorsOf(site), ref search);
                 }
 
                 foreach (var house in world.Fixtures.OwnedPropertyKeys(other.Index))
                 {
-                    if (reg.Find(house) is null) WeighDoors(world, cold, house, ref search);
+                    if (reg.Find(house) is null) WeighDoors(world, cold, world.Fixtures.OfBuilding(house), ref search);
                 }
             }
         }
@@ -3374,15 +3374,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Weighs a building's doors that need work (<see cref="DoorNeedsWork"/>) and are not ignored as unreachable, each at its leaf. A door is a
+    /// Weighs the doors among a building's <paramref name="fixtures"/> that need work (<see cref="DoorNeedsWork"/>) and are not ignored as unreachable, each at its leaf. A door is a
     /// candidate of its own, whatever its building's state (complete or not, paused, being dismantled): the factory puts every door in its zone's
     /// building map, which the finder walks, and the door's owner, pause and dismantle state are its own (docs/game/buildings-production.md
     /// "Builders and dismantle").
     /// </summary>
-    static void WeighDoors(World world, CharacterCold cold, string building, ref EngineerSearch search)
+    static void WeighDoors(World world, CharacterCold cold, IReadOnlyList<Locks.Fixture> fixtures, ref EngineerSearch search)
     {
-        foreach (var door in world.Fixtures.OfBuilding(building))
+        for (int i = 0; i < fixtures.Count; i++)
         {
+            var door = fixtures[i];
             if (door.Kind != Locks.FixtureKind.Door || !DoorNeedsWork(door) || IsUnreachable(world, cold, door.Id)) continue;
 
             var at = world.Fixtures.DoorSpotOf(door)?.Centre ?? door.Position;

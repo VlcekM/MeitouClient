@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Data.Fcs;
 using Meitou.Data.World;
 
@@ -199,7 +200,20 @@ public sealed class SaveCharacter(SavePlatoon platoon, FcsInstance instance)
     /// <summary>
     /// The GAMESTATE_CHARACTER: name, faction, handle and squad role.
     /// </summary>
-    public FcsRecord? GameState { get; set; }
+    public FcsRecord? GameState
+    {
+        get;
+        set
+        {
+            field = value;
+            _handle = null;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Handle"/> as last read, boxed so that threads reading at once see it whole; null until read and after a change of it.
+    /// </summary>
+    StrongBox<Hand>? _handle;
 
     /// <summary>
     /// The GAMESTATE_AI record.
@@ -252,9 +266,18 @@ public sealed class SaveCharacter(SavePlatoon platoon, FcsInstance instance)
     public string OwnerFactionId => GameState?.Strings.GetValueOrDefault("owner faction ID", "") ?? "";
 
     /// <summary>
-    /// The state's <c>handle</c>; the null handle without a state (setting one needs the state).
+    /// The state's <c>handle</c>; the null handle without a state (setting one needs the state). Remembered once read (the restore passes ask every
+    /// character's), so it is changed through this property only.
     /// </summary>
-    public Hand Handle { get => GameState is null ? Hand.Null : Hand.Read(GameState, "handle"); set => value.Write(GameState!, "handle"); }
+    public Hand Handle
+    {
+        get => (_handle ??= new StrongBox<Hand>(GameState is null ? Hand.Null : Hand.Read(GameState, "handle"))).Value;
+        set
+        {
+            value.Write(GameState!, "handle");
+            _handle = null;
+        }
+    }
 
     /// <summary>
     /// The slot of the state's <c>handle</c> (<c>Handle.I</c>); 0 without a state.

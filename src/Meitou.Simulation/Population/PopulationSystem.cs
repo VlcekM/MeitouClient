@@ -513,7 +513,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// The population's slow-world step: a closed build mode's level recalculated, factions met, nests topped up, the world states refreshed and
     /// towns discovered every tick; on every <see cref="PopulationSettings.CheckEveryTicks"/> the zones, towns (with their overrides off screen),
-    /// squads and campaigns.
+    /// squads and campaigns, in one tick or, on a server, each on its own (<see cref="TickPhases.ServerSquads"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -530,14 +530,28 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // changed), not at the look.
         RefreshStates(world);
         TickDiscover(world);
-        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck))
-        {
-            StartWildBuilds(world);
-            if (_wars is not null) StepWarManager(world);
+        bool spread = world.Settings.Server is not null;
+        int every = _settings.CheckEveryTicks;
+        bool check = world.Beat(every, TickPhases.PopulationCheck);
 
-            return;
-        }
+        if (check) CheckTowns(world);
+        else StartWildBuilds(world);
 
+        if (spread ? world.Beat(every, TickPhases.ServerSquads) : check) StepRoaming(world);
+
+        bool roamCheck = spread ? world.Beat(_settings.RoamCheckTicks, TickPhases.ServerRoamCheck)
+            : check && world.Beat(_settings.RoamCheckTicks, TickPhases.RoamCheck);
+        if (roamCheck) CheckRoaming(world);
+
+        if (spread ? world.Beat(every, TickPhases.ServerPopulationRest) : check) FinishCheck(world);
+        else if (_wars is not null) StepWarManager(world);
+    }
+
+    /// <summary>
+    /// The check's first part: the uniques and bosses, who sleeps offline, then the zones and the towns in them with their overrides.
+    /// </summary>
+    void CheckTowns(World world)
+    {
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
@@ -552,7 +566,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         RefreshZones(world);
         StepOverrides(world);
-        StepRoaming(world);
+    }
+
+    /// <summary>
+    /// The check's last part: the separated squads, the campaigns and wars, the item slots and the ground items' unload.
+    /// </summary>
+    void FinishCheck(World world)
+    {
         RejoinSeparated(world);
         StepCampaigns(world);
         StepWarManager(world);
