@@ -362,6 +362,7 @@ sealed class PlayBench(GameHost host)
         {
             if (_benchSegment + 1 >= _benchScript.Length)
             {
+                _benchGc?.EndTravelTrace();
                 Completed = true;
                 return false;
             }
@@ -391,10 +392,16 @@ sealed class PlayBench(GameHost host)
     /// </summary>
     void StartBenchSegment(int index)
     {
+        if (_benchSegment >= 0 && _benchScript![_benchSegment].Name == Benchmark.HubToBadTeeth.Travel)
+            _benchGc?.EndTravelTrace();
+
         _benchSegment = index;
         _benchSegmentStart = _benchClock;
         Console.WriteLine($"bench     {_benchScript![index].Name} ({_benchScript[index].Seconds:0} s)");
         _benchScript[index].Begin?.Invoke();
+
+        if (_benchScript[index].Name == Benchmark.HubToBadTeeth.Travel)
+            _benchGc?.BeginTravelTrace();
     }
 
     /// <summary>
@@ -585,6 +592,8 @@ sealed class PlayBench(GameHost host)
             sb.Append(ci, $"| `{type}` | {bytes / 1048576.0:0} | {100.0 * bytes / Math.Max(total, 1):0.0}% |\n");
         sb.Append("\nGC reasons: 0 small allocation, 1 induced, 2 low memory, 3 empty, 4 large allocation, 5 out of space (small), "
             + "6 out of space (large), 7 induced not forced, 10 induced compacting.\n");
+        _benchGc.EndTravelTrace();
+        sb.Append(_benchGc.FormatTravelTrace());
         return sb.ToString();
     }
 

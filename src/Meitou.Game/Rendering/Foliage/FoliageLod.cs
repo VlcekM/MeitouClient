@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -192,6 +193,55 @@ public static class FoliageLodBuilder
     internal static float Deviation(Vertex[] vertices, uint[] original, uint[] level) => Measure(vertices, original, level).Distance;
 
     /// <summary>
+    /// Thread-local scratch collections reused by <see cref="Measure"/>.
+    /// </summary>
+    [ThreadStatic]
+    static MeasureScratch? s_measureScratch;
+
+    /// <summary>
+    /// Reusable lists and sets for <see cref="Measure"/> so LOD deviation checks avoid LOH churn.
+    /// </summary>
+    sealed class MeasureScratch
+    {
+        /// <summary>
+        /// Sampled original-surface points and normals.
+        /// </summary>
+        public readonly List<(Vector3 P, Vector3 N)> FromOriginal = [];
+
+        /// <summary>
+        /// Sampled reduced-level points and normals.
+        /// </summary>
+        public readonly List<(Vector3 P, Vector3 N)> FromLevel = [];
+
+        /// <summary>
+        /// Evenly subsampled points passed to <see cref="Farthest"/>.
+        /// </summary>
+        public readonly List<(Vector3 P, Vector3 N)> Subsample = new(MaxSamples);
+
+        /// <summary>
+        /// Deduplicated vertex indices from the original index buffer.
+        /// </summary>
+        public readonly HashSet<uint> Used = [];
+
+        /// <summary>
+        /// Normal deviation angles collected across both surfaces.
+        /// </summary>
+        public readonly List<float> Angles = [];
+
+        /// <summary>
+        /// Clears all scratch collections while retaining backing capacity.
+        /// </summary>
+        public void Clear()
+        {
+            FromOriginal.Clear();
+            FromLevel.Clear();
+            Subsample.Clear();
+            Used.Clear();
+            Angles.Clear();
+        }
+    }
+
+    /// <summary>
     /// How far a level is from the original, both ways: <c>Distance</c>, the largest distance between the two surfaces (from sampled points of the
     /// original, its used vertices and triangle centres, to the level's triangles, and from points of the level, centres and edge midpoints, to the
     /// original's; a thin part the level loses shows in the first, a bridge over a gap in the second), and <c>Angle</c>, the angle in radians between
@@ -201,27 +251,47 @@ public static class FoliageLodBuilder
     /// </summary>
     internal static (float Distance, float Angle) Measure(Vertex[] vertices, uint[] original, uint[] level, bool twoSided = false)
     {
-        var originalTriangles = Triangles(vertices, original);
-        var levelTriangles = Triangles(vertices, level);
-        if (levelTriangles.Length == 0) return (float.MaxValue, MathF.PI);
-        var fromOriginal = new List<(Vector3, Vector3)>();
-        var used = new HashSet<uint>();
-        foreach (uint i in original) if (used.Add(i)) fromOriginal.Add((vertices[i].Position, Vector3.Zero));
-        foreach (var t in originalTriangles) fromOriginal.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
-        var fromLevel = new List<(Vector3, Vector3)>();
-        foreach (var t in levelTriangles)
+        int origCount = original.Length / 3, lvlCount = level.Length / 3;
+        if (lvlCount == 0) return (float.MaxValue, MathF.PI);
+
+        var origTris = ArrayPool<Tri>.Shared.Rent(origCount);
+        var lvlTris = ArrayPool<Tri>.Shared.Rent(lvlCount);
+        var scratch = s_measureScratch ??= new MeasureScratch();
+        scratch.Clear();
+        try
         {
-            fromLevel.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
-            fromLevel.Add(((t.A + t.B) / 2, Vector3.Zero));
-            fromLevel.Add(((t.B + t.C) / 2, Vector3.Zero));
-            fromLevel.Add(((t.C + t.A) / 2, Vector3.Zero));
+            FillTriangles(vertices, original, origTris.AsSpan(0, origCount));
+            FillTriangles(vertices, level, lvlTris.AsSpan(0, lvlCount));
+            var originalSpan = origTris.AsSpan(0, origCount);
+            var levelSpan = lvlTris.AsSpan(0, lvlCount);
+
+            var fromOriginal = scratch.FromOriginal;
+            var used = scratch.Used;
+            foreach (uint i in original) if (used.Add(i)) fromOriginal.Add((vertices[i].Position, Vector3.Zero));
+            foreach (ref readonly var t in originalSpan) fromOriginal.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
+
+            var fromLevel = scratch.FromLevel;
+            foreach (ref readonly var t in levelSpan)
+            {
+                fromLevel.Add(((t.A + t.B + t.C) / 3, Normalized(t.Na + t.Nb + t.Nc)));
+                fromLevel.Add(((t.A + t.B) / 2, Vector3.Zero));
+                fromLevel.Add(((t.B + t.C) / 2, Vector3.Zero));
+                fromLevel.Add(((t.C + t.A) / 2, Vector3.Zero));
+            }
+
+            var angles = scratch.Angles;
+            float a = Farthest(Subsample(fromOriginal, scratch.Subsample), levelSpan, angles, twoSided);
+            float b = Farthest(Subsample(fromLevel, scratch.Subsample), originalSpan, angles, twoSided);
+            angles.Sort();
+            float angle = angles.Count == 0 ? 0 : angles[Math.Min(angles.Count - 1, (int)(angles.Count * 0.97))];
+            return (Math.Max(a, b), angle);
         }
-        var angles = new List<float>();
-        float a = Farthest(Subsample(fromOriginal), levelTriangles, angles, twoSided);
-        float b = Farthest(Subsample(fromLevel), originalTriangles, angles, twoSided);
-        angles.Sort();
-        float angle = angles.Count == 0 ? 0 : angles[Math.Min(angles.Count - 1, (int)(angles.Count * 0.97))];
-        return (Math.Max(a, b), angle);
+        finally
+        {
+            scratch.Clear();
+            ArrayPool<Tri>.Shared.Return(origTris);
+            ArrayPool<Tri>.Shared.Return(lvlTris);
+        }
     }
 
     /// <summary>
@@ -230,14 +300,14 @@ public static class FoliageLodBuilder
     static Vector3 Normalized(Vector3 v) => v.LengthSquared() > 1e-12f ? Vector3.Normalize(v) : Vector3.Zero;
 
     /// <summary>
-    /// At most <see cref="MaxSamples"/> of <paramref name="points"/>, evenly spread.
+    /// At most <see cref="MaxSamples"/> of <paramref name="points"/>, evenly spread into <paramref name="scratch"/>.
     /// </summary>
-    static List<(Vector3, Vector3)> Subsample(List<(Vector3, Vector3)> points)
+    static List<(Vector3, Vector3)> Subsample(List<(Vector3, Vector3)> points, List<(Vector3, Vector3)> scratch)
     {
         if (points.Count <= MaxSamples) return points;
-        var result = new List<(Vector3, Vector3)>(MaxSamples);
-        for (int i = 0; i < MaxSamples; i++) result.Add(points[(int)((long)i * points.Count / MaxSamples)]);
-        return result;
+        scratch.Clear();
+        for (int i = 0; i < MaxSamples; i++) scratch.Add(points[(int)((long)i * points.Count / MaxSamples)]);
+        return scratch;
     }
 
     /// <summary>
@@ -246,11 +316,10 @@ public static class FoliageLodBuilder
     readonly record struct Tri(Vector3 A, Vector3 B, Vector3 C, Vector3 Na, Vector3 Nb, Vector3 Nc, Vector3 Min, Vector3 Max);
 
     /// <summary>
-    /// The triangles of an index list with their corner normals and bounding boxes.
+    /// Fills <paramref name="result"/> with the triangles of an index list with their corner normals and bounding boxes.
     /// </summary>
-    static Tri[] Triangles(Vertex[] vertices, uint[] indices)
+    static void FillTriangles(Vertex[] vertices, uint[] indices, Span<Tri> result)
     {
-        var result = new Tri[indices.Length / 3];
         for (int t = 0; t < result.Length; t++)
         {
             ref readonly var va = ref vertices[indices[t * 3]];
@@ -259,14 +328,13 @@ public static class FoliageLodBuilder
             result[t] = new Tri(va.Position, vb.Position, vc.Position, va.Normal, vb.Normal, vc.Normal,
                 Vector3.Min(va.Position, Vector3.Min(vb.Position, vc.Position)), Vector3.Max(va.Position, Vector3.Max(vb.Position, vc.Position)));
         }
-        return result;
     }
 
     /// <summary>
     /// The largest over <paramref name="points"/> of the distance to the nearest of <paramref name="triangles"/>; for a point with a normal, the
     /// angle to the nearest triangle's normal there is added to <paramref name="angles"/>.
     /// </summary>
-    static float Farthest(List<(Vector3 P, Vector3 N)> points, Tri[] triangles, List<float> angles, bool twoSided = false)
+    static float Farthest(List<(Vector3 P, Vector3 N)> points, ReadOnlySpan<Tri> triangles, List<float> angles, bool twoSided = false)
     {
         float worst = 0;
         foreach (var (p, n) in points)
@@ -373,9 +441,38 @@ public static class FoliageLodCache
     /// <summary>
     /// The cache file of a mesh: its name made safe and cut to 40 characters, a hash of its bytes, the variant and the version.
     /// </summary>
-    public static string PathFor(string name, byte[] fileBytes, string? root = null, int version = FoliageLodBuilder.Version, string variant = "")
+    public static string PathFor(string name, byte[] fileBytes, string? root = null, int version = FoliageLodBuilder.Version, string variant = "") =>
+        PathForDigest(name, SHA256.HashData(fileBytes), root, version, variant);
+
+    /// <summary>
+    /// <see cref="PathFor"/> computed by streaming <paramref name="filePath"/> incrementally without allocating a whole-file <see cref="byte"/>
+    /// buffer.
+    /// </summary>
+    public static string PathForFile(string name, string filePath, string? root = null, int version = FoliageLodBuilder.Version,
+        string variant = "")
     {
-        var hash = Convert.ToHexString(SHA256.HashData(fileBytes))[..24].ToLowerInvariant();
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var handle = File.OpenHandle(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
+        Span<byte> buffer = stackalloc byte[4096];
+        long offset = 0;
+        while (true)
+        {
+            int n = RandomAccess.Read(handle, buffer, offset);
+            if (n == 0) break;
+            hasher.AppendData(buffer[..n]);
+            offset += n;
+        }
+        Span<byte> digest = stackalloc byte[32];
+        hasher.GetHashAndReset(digest);
+        return PathForDigest(name, digest, root, version, variant);
+    }
+
+    /// <summary>
+    /// Formats the cache path from the 256-bit <paramref name="digest"/> of the mesh key.
+    /// </summary>
+    static string PathForDigest(string name, ReadOnlySpan<byte> digest, string? root, int version, string variant)
+    {
+        var hash = Convert.ToHexString(digest)[..24].ToLowerInvariant();
         var safe = new string(Path.GetFileNameWithoutExtension(name).Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
         if (safe.Length > 40) safe = safe[..40];
         return Path.Combine(root ?? Root, $"{safe}_{hash}{variant}_v{version}.mlod");

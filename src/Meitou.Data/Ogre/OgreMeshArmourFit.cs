@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -871,29 +872,54 @@ public static class OgreMeshArmourFit
         var hidden = new List<bool>();
         foreach (var (data, _) in GeometryBlocks(mesh))
         {
-            var p = data.ReadPositions();
-            if (p is null) continue;
-            var nEl = data.Find(OgreVertexSemantic.Normal);
-            float[]? nf = nEl is null ? null : data.ReadFloats(nEl);
-            int nc = nEl?.Type.ComponentCount() ?? 0;
-            var uvEl = hiddenAt is null ? null : data.Find(OgreVertexSemantic.TextureCoordinates);
-            float[]? uv = uvEl is null ? null : data.ReadFloats(uvEl);
-            int uc = uvEl?.Type.ComponentCount() ?? 0;
-
-            for (int i = 0; i < p.Length; i++)
+            int count = (int)data.VertexCount;
+            if (count == 0) continue;
+            var p = ArrayPool<Vector3>.Shared.Rent(count);
+            float[]? nf = null, uv = null;
+            try
             {
-                pts.Add(p[i]);
-                hidden.Add(uv is not null && uc >= 2 && hiddenAt!(new Vector2(uv[i * uc], uv[i * uc + 1])));
-                if (nf is not null && nc >= 3)
+                if (!data.ReadPositions(p.AsSpan(0, count))) continue;
+                var nEl = data.Find(OgreVertexSemantic.Normal);
+                int nc = nEl?.Type.ComponentCount() ?? 0;
+                if (nEl is not null)
                 {
-                    var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);
-                    float len = n.Length();
-                    nrms.Add(len > 1e-6f ? n / len : Vector3.UnitY);
+                    nf = ArrayPool<float>.Shared.Rent(count * nc);
+                    data.ReadFloats(nEl, nf.AsSpan(0, count * nc));
                 }
-                else
+
+                var uvEl = hiddenAt is null ? null : data.Find(OgreVertexSemantic.TextureCoordinates);
+                int uc = uvEl?.Type.ComponentCount() ?? 0;
+                if (uvEl is not null)
                 {
-                    nrms.Add(Vector3.UnitY);
+                    uv = ArrayPool<float>.Shared.Rent(count * uc);
+                    data.ReadFloats(uvEl, uv.AsSpan(0, count * uc));
                 }
+
+                pts.EnsureCapacity(pts.Count + count);
+                nrms.EnsureCapacity(nrms.Count + count);
+                if (hiddenAt is not null) hidden.EnsureCapacity(hidden.Count + count);
+
+                for (int i = 0; i < count; i++)
+                {
+                    pts.Add(p[i]);
+                    if (hiddenAt is not null) hidden.Add(uv is not null && uc >= 2 && hiddenAt(new Vector2(uv[i * uc], uv[i * uc + 1])));
+                    if (nf is not null && nc >= 3)
+                    {
+                        var n = new Vector3(nf[i * nc], nf[i * nc + 1], nf[i * nc + 2]);
+                        float len = n.Length();
+                        nrms.Add(len > 1e-6f ? n / len : Vector3.UnitY);
+                    }
+                    else
+                    {
+                        nrms.Add(Vector3.UnitY);
+                    }
+                }
+            }
+            finally
+            {
+                ArrayPool<Vector3>.Shared.Return(p);
+                if (nf is not null) ArrayPool<float>.Shared.Return(nf);
+                if (uv is not null) ArrayPool<float>.Shared.Return(uv);
             }
         }
 

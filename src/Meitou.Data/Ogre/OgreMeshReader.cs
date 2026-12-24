@@ -30,7 +30,28 @@ public static class OgreMeshReader
     /// <summary>
     /// <see cref="Read"/> of the file at <paramref name="path"/>, its case resolved as on disk.
     /// </summary>
-    public static OgreMesh ReadFile(string path) => Read(File.ReadAllBytes(Content.GameFiles.Resolve(path)));
+    public static OgreMesh ReadFile(string path)
+    {
+        using var file = File.OpenHandle(Content.GameFiles.Resolve(path), FileMode.Open, FileAccess.Read, FileShare.Read,
+            FileOptions.SequentialScan);
+        int length = checked((int)RandomAccess.GetLength(file));
+        byte[] buffer = BoundedBytePool.Streaming.Rent(length);
+        try
+        {
+            int read = 0;
+            while (read < length)
+            {
+                int n = RandomAccess.Read(file, buffer.AsSpan(read, length - read), read);
+                if (n == 0) break;
+                read += n;
+            }
+            return Read(new OgreStream(buffer, read));
+        }
+        finally
+        {
+            BoundedBytePool.Streaming.Return(buffer);
+        }
+    }
 
     /// <summary>
     /// The mesh's bounds box without reading its geometry: walks the <c>M_MESH</c> sub-chunks by their length fields (seeking over the vertex and
@@ -89,9 +110,13 @@ public static class OgreMeshReader
     /// <summary>
     /// Reads a whole mesh file; <see cref="OgreFormatException"/> for an unsupported version, an unexpected chunk or a file cut short.
     /// </summary>
-    public static OgreMesh Read(byte[] data)
+    public static OgreMesh Read(byte[] data) => Read(new OgreStream(data, data.Length));
+
+    /// <summary>
+    /// Reads a whole mesh from <paramref name="s"/>.
+    /// </summary>
+    static OgreMesh Read(OgreStream s)
     {
-        var s = new OgreStream(data);
         try
         {
             var mesh = new OgreMesh { Version = s.ReadHeader() };
@@ -399,8 +424,13 @@ public static class OgreMeshReader
 /// <summary>
 /// Little-endian cursor over an Ogre serializer stream.
 /// </summary>
-sealed class OgreStream(byte[] data)
+sealed class OgreStream(byte[] data, int length)
 {
+    /// <summary>
+    /// Cursor over the entire <paramref name="data"/> array.
+    /// </summary>
+    public OgreStream(byte[] data) : this(data, data.Length) { }
+
     /// <summary>
     /// Bytes of a chunk header: a ushort id and a uint length that counts the header too.
     /// </summary>
@@ -413,7 +443,7 @@ sealed class OgreStream(byte[] data)
     /// <summary>
     /// Whether the whole file has been read.
     /// </summary>
-    public bool Eof => Position >= data.Length;
+    public bool Eof => Position >= length;
 
     /// <summary>
     /// Reads the 0x1000 header id and the version string.
@@ -437,43 +467,48 @@ sealed class OgreStream(byte[] data)
     /// Reads the next chunk header if it is one of <paramref name="allowed"/>; otherwise leaves the position unchanged (Ogre's "backpedal") so the
     /// parent can handle it.
     /// </summary>
-    public bool TryReadChunk(ReadOnlySpan<OgreMeshChunk> allowed, out OgreMeshChunk chunk, out int length)
+    public bool TryReadChunk(ReadOnlySpan<OgreMeshChunk> allowed, out OgreMeshChunk chunk, out int chunkLength)
     {
         chunk = default;
-        length = 0;
-        if (data.Length - Position < ChunkHeaderSize) return false;
+        chunkLength = 0;
+        if (length - Position < ChunkHeaderSize) return false;
         var id = (OgreMeshChunk)BitConverter.ToUInt16(data, Position);
         if (!allowed.Contains(id)) return false;
         chunk = id;
         Position += 2;
-        length = checked((int)ReadUInt32());
+        chunkLength = checked((int)ReadUInt32());
         return true;
     }
 
     /// <inheritdoc cref="TryReadChunk(ReadOnlySpan{OgreMeshChunk}, out OgreMeshChunk, out int)"/>
-    public bool TryReadChunk(ReadOnlySpan<OgreSkeletonChunk> allowed, out OgreSkeletonChunk chunk, out int length)
+    public bool TryReadChunk(ReadOnlySpan<OgreSkeletonChunk> allowed, out OgreSkeletonChunk chunk, out int chunkLength)
     {
         chunk = default;
-        length = 0;
-        if (data.Length - Position < ChunkHeaderSize) return false;
+        chunkLength = 0;
+        if (length - Position < ChunkHeaderSize) return false;
         var id = (OgreSkeletonChunk)BitConverter.ToUInt16(data, Position);
         if (!allowed.Contains(id)) return false;
         chunk = id;
         Position += 2;
-        length = checked((int)ReadUInt32());
+        chunkLength = checked((int)ReadUInt32());
         return true;
     }
 
     /// <summary>
     /// Reads a one-byte boolean.
     /// </summary>
-    public bool ReadBool() => data[Position++] != 0;
+    public bool ReadBool()
+    {
+        if (Position >= length) throw new IndexOutOfRangeException();
+        return data[Position++] != 0;
+    }
 
     /// <summary>
     /// Reads a little-endian ushort.
     /// </summary>
     public ushort ReadUInt16()
     {
+        if (length - Position < 2) throw new IndexOutOfRangeException();
         var v = BitConverter.ToUInt16(data, Position);
         Position += 2;
         return v;
@@ -484,6 +519,7 @@ sealed class OgreStream(byte[] data)
     /// </summary>
     public uint ReadUInt32()
     {
+        if (length - Position < 4) throw new IndexOutOfRangeException();
         var v = BitConverter.ToUInt32(data, Position);
         Position += 4;
         return v;
@@ -494,6 +530,7 @@ sealed class OgreStream(byte[] data)
     /// </summary>
     public float ReadFloat()
     {
+        if (length - Position < 4) throw new IndexOutOfRangeException();
         var v = BitConverter.ToSingle(data, Position);
         Position += 4;
         return v;
@@ -514,7 +551,7 @@ sealed class OgreStream(byte[] data)
     /// </summary>
     public byte[] ReadBytes(int count)
     {
-        if (count < 0 || count > data.Length - Position) throw new IndexOutOfRangeException();
+        if (count < 0 || count > length - Position) throw new IndexOutOfRangeException();
         var result = data.AsSpan(Position, count).ToArray();
         Position += count;
         return result;
@@ -525,7 +562,7 @@ sealed class OgreStream(byte[] data)
     /// </summary>
     public void Skip(int count)
     {
-        if (count < 0 || count > data.Length - Position) throw new IndexOutOfRangeException();
+        if (count < 0 || count > length - Position) throw new IndexOutOfRangeException();
         Position += count;
     }
 
@@ -534,11 +571,11 @@ sealed class OgreStream(byte[] data)
     /// </summary>
     public string ReadString()
     {
-        int end = Array.IndexOf(data, (byte)'\n', Position);
+        int end = Array.IndexOf(data, (byte)'\n', Position, length - Position);
         if (end < 0) throw new IndexOutOfRangeException();
-        int length = end - Position;
-        if (length > 0 && data[end - 1] == '\r') length--;
-        var s = System.Text.Encoding.UTF8.GetString(data, Position, length);
+        int strLength = end - Position;
+        if (strLength > 0 && data[end - 1] == '\r') strLength--;
+        var s = System.Text.Encoding.UTF8.GetString(data, Position, strLength);
         Position = end + 1;
         return s;
     }

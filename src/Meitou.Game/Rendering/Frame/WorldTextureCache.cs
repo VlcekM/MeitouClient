@@ -1215,7 +1215,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
                 bool droppable = TextureQuality.DropTopMips(whole, 1).MipCount < whole.MipCount;
                 if (CanUploadCompressed(dds))
                 {
-                    // Only the level the swizzle test looks at is decoded on the CPU.
+                    // Only the level the swizzle test looks at is decoded on the CPU into a pooled buffer.
                     int level = 0;
                     for (int s = 0; s < dds.Surfaces.Count; s++)
                     {
@@ -1225,19 +1225,43 @@ public sealed unsafe class WorldTextureCache : IDisposable
                             break;
                         }
                     }
-                    var compressed = new TextureData(new LoadedTexture([DdsDecoder.Decode(dds, 0, level)], null), dds, dropped, whole.Width,
-                        whole.Height, droppable);
+                    bool swizzled = TestSwizzled(dds, level);
+                    var compressed = new TextureData(null, dds, dropped, whole.Width, whole.Height, droppable, swizzled);
                     handedOver = true;
                     return compressed;
                 }
-                return new TextureData(TextureLoader.FromDds(dds) with { Source = null }, null, dropped, whole.Width, whole.Height, droppable);
+                var loaded = TextureLoader.FromDds(dds) with { Source = null };
+                return new TextureData(loaded, null, dropped, whole.Width, whole.Height, droppable,
+                    TextureData.ComputeSwizzled(loaded));
             }
             finally
             {
                 if (!handedOver) Data.BoundedBytePool.Streaming.Return(dds.Data);
             }
         }
-        return new TextureData(new LoadedTexture([TextureLoader.LoadImage(File.ReadAllBytes(Content.GameFiles.Resolve(path)))], null), null);
+        var rgba = new LoadedTexture([TextureLoader.LoadImageFile(Content.GameFiles.Resolve(path))], null);
+        return new TextureData(rgba, null, Swizzled: TextureData.ComputeSwizzled(rgba));
+    }
+
+    /// <summary>
+    /// Decodes mip <paramref name="level"/> of <paramref name="dds"/> into a pooled buffer to detect DXT5-swizzled normal maps without LOH churn.
+    /// </summary>
+    static bool TestSwizzled(DdsFile dds, int level)
+    {
+        var surface = dds.Surface(0, level);
+        int sliceBytes = surface.Length / Math.Max(surface.Depth, 1);
+        int pixelBytes = surface.Width * surface.Height * 4;
+        byte[] scratch = Data.BoundedBytePool.Streaming.Rent(pixelBytes);
+        try
+        {
+            DdsDecoder.Decode(dds.Format, dds.Masks, dds.SurfaceData(surface)[..sliceBytes], surface.Width, surface.Height,
+                scratch.AsSpan(0, pixelBytes));
+            return LooksSwizzled(scratch.AsSpan(0, pixelBytes));
+        }
+        finally
+        {
+            Data.BoundedBytePool.Streaming.Return(scratch);
+        }
     }
 
     /// <summary>
@@ -1277,7 +1301,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
                     Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Streamed: true);
         }
 
-        var levels = data.Rgba.Levels;
+        var levels = data.Rgba!.Levels;
         var top = levels[0];
         return new TextureDesc(InternalFormat.Rgba8, top.Width, top.Height, FullChain(top.Width, top.Height),
             Use: TextureUse.Sampled | TextureUse.TransferSrc | TextureUse.TransferDst, Name: name, Streamed: true);
@@ -1438,7 +1462,7 @@ public sealed unsafe class WorldTextureCache : IDisposable
         bool awaited = !t.Replacing || t.Refine;   // AwaitedCount
         if (awaited) _uploadsAwaited++;
         if (data.Compressed is not null) QueueCompressedUpload(t, data);
-        else QueueUpload(t, data.Rgba, data.Swizzled, data);
+        else QueueUpload(t, data.Rgba!, data.Swizzled, data);
         if (awaited) _steps.Enqueue(() => _uploadsAwaited--);
     }
 
@@ -1476,10 +1500,14 @@ public sealed unsafe class WorldTextureCache : IDisposable
     /// <summary>
     /// Whether an RGBA8 normal map looks like a "DXT5 normal" (X in alpha): red, green and blue all near the same mean, below 180.
     /// </summary>
-    internal static bool LooksSwizzled(RgbaImage image)
+    internal static bool LooksSwizzled(RgbaImage image) => LooksSwizzled(image.Pixels);
+
+    /// <summary>
+    /// Whether RGBA8 pixel bytes look like a "DXT5 normal" (X in alpha): red, green and blue all near the same mean, below 180.
+    /// </summary>
+    internal static bool LooksSwizzled(ReadOnlySpan<byte> p)
     {
         long r = 0, g = 0, b = 0;
-        var p = image.Pixels;
         for (int i = 0; i < p.Length; i += 4)
         {
             r += p[i];
@@ -1509,10 +1537,11 @@ public sealed unsafe class WorldTextureCache : IDisposable
 }
 
 /// <summary>
-/// A decoded texture file: the RGBA8 levels (all of them, or for a stored S3TC texture only the one the swizzle test needs), and the DDS when its
-/// blocks are uploaded as they are.
+/// A decoded texture file: the RGBA8 levels (null for stored S3TC textures after swizzle detection), and the DDS when its blocks are uploaded as
+/// they are.
 /// </summary>
-sealed record TextureData(LoadedTexture Rgba, DdsFile? Compressed, int Dropped = 0, int FileWidth = 0, int FileHeight = 0, bool Droppable = false)
+sealed record TextureData(LoadedTexture? Rgba, DdsFile? Compressed, int Dropped = 0, int FileWidth = 0, int FileHeight = 0, bool Droppable = false,
+    bool Swizzled = false)
 {
     /// <summary>
     /// The image the worker made for it (<see cref="IGpuContext.CreateTextureOffThread"/>), until the upload takes it; null: made on the render
@@ -1521,10 +1550,10 @@ sealed record TextureData(LoadedTexture Rgba, DdsFile? Compressed, int Dropped =
     public GpuTexture? Image { get; set; }
 
     /// <summary>
-    /// Whether it looks like a "DXT5 normal" (X in alpha), tested on the worker: the full image can be megabytes.
+    /// Whether an RGBA8 texture looks like a "DXT5 normal" (X in alpha), tested on the worker: the full image can be megabytes.
     /// </summary>
-    public bool Swizzled { get; } = WorldTextureCache.LooksSwizzled(
-        Rgba.Levels.FirstOrDefault(l => l.Width <= 256 && l.Height <= 256) ?? Rgba.Levels[0]);
+    internal static bool ComputeSwizzled(LoadedTexture rgba) =>
+        WorldTextureCache.LooksSwizzled(rgba.Levels.FirstOrDefault(l => l.Width <= 256 && l.Height <= 256) ?? rgba.Levels[0]);
 }
 
 /// <summary>

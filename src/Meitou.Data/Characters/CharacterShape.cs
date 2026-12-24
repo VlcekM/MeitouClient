@@ -433,24 +433,45 @@ public static class CharacterShape
     /// </summary>
     public static CharacterShapeInput InputFor(GameDatabase db, CharacterAppearance c)
     {
-        var sliders = new Dictionary<string, float>(StringComparer.Ordinal);
+        var sliders = new Dictionary<string, float>(c.Body is null ? 0 : Sliders.Count, StringComparer.Ordinal);
         if (c.Body is { } body)
             foreach (var name in Sliders)
                 if (body.Floats.TryGetValue(name, out var v)) sliders[name] = v;
         float muscle = 0;
-        if (c.Character?.GetReferences("stats").Select(r => db.Find(r.TargetStringId))
-                .FirstOrDefault(s => s?.Type == FcsRecordType.Stats) is { } stats)
-            muscle = MuscleFromStats(stats.GetFloat("strength"), stats.GetFloat("weapon smith"), stats.GetFloat("armour smith"));
+        if (c.Character is { } ch)
+        {
+            foreach (var r in ch.GetReferences("stats"))
+            {
+                if (db.Find(r.TargetStringId) is { Type: FcsRecordType.Stats } stats)
+                {
+                    muscle = MuscleFromStats(stats.GetFloat("strength"), stats.GetFloat("weapon smith"), stats.GetFloat("armour smith"));
+                    break;
+                }
+            }
+        }
         // hide stump: Kenshi reads it from the item worn under the name "armour"; the viewer takes the body-slot ARMOUR.
-        var bodyArmour = c.Parts.FirstOrDefault(p => p.Record.Type == FcsRecordType.Armour && p.Slot == AttachSlot.Body)?.Record;
+        GameRecord? bodyArmour = null;
+        foreach (var p in c.Parts)
+        {
+            if (p.Record.Type == FcsRecordType.Armour && p.Slot == AttachSlot.Body)
+            {
+                bodyArmour = p.Record;
+                break;
+            }
+        }
         int State(int k) => c.Loadout?.Limbs[k]?.State ?? 0;
+        HashSet<Limb>? missing = null;
+        for (int k = 0; k < 4; k++)
+        {
+            if (State(k) == 1) (missing ??= []).Add((Limb)k);
+        }
         return new CharacterShapeInput
         {
             Sliders = sliders,
             Female = c.Female,
             Muscle = muscle,
             // Limb factor 0 only for a stump (state 1, uses_hide_stump); a prosthetic keeps the bone sizes so it skins to them.
-            Missing = Enumerable.Range(0, 4).Where(k => State(k) == 1).Select(k => (Limb)k).ToHashSet(),
+            Missing = missing ?? [],
             HideStump = (HideStump)((bodyArmour?.GetInt("hide stump") ?? 0) & 3),
             LegRatio = LegRatioOf(c.Parts),
             // The thigh narrows to 0.8 when its leg is a stump (uses_hide_stump: the leg part's limb slot, FUN_140643ba0, in state 1).

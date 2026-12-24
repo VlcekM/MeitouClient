@@ -239,20 +239,23 @@ public sealed class Model
                 return src;
             case OgreOperationType.TriangleStrip:
                 {
-                    var list = new List<uint>();
-                    for (int i = 2; i < src.Length; i++)
+                    if (src.Length < 3) return [];
+                    var indices = new uint[(src.Length - 2) * 3];
+                    for (int i = 2, o = 0; i < src.Length; i++, o += 3)
                     {
-                        if (i % 2 == 0) list.AddRange([src[i - 2], src[i - 1], src[i]]);
-                        else list.AddRange([src[i - 1], src[i - 2], src[i]]);
+                        if (i % 2 == 0) (indices[o], indices[o + 1], indices[o + 2]) = (src[i - 2], src[i - 1], src[i]);
+                        else (indices[o], indices[o + 1], indices[o + 2]) = (src[i - 1], src[i - 2], src[i]);
                     }
 
-                    return [.. list];
+                    return indices;
                 }
             case OgreOperationType.TriangleFan:
                 {
-                    var list = new List<uint>();
-                    for (int i = 2; i < src.Length; i++) list.AddRange([src[0], src[i - 1], src[i]]);
-                    return [.. list];
+                    if (src.Length < 3) return [];
+                    var indices = new uint[(src.Length - 2) * 3];
+                    for (int i = 2, o = 0; i < src.Length; i++, o += 3)
+                        (indices[o], indices[o + 1], indices[o + 2]) = (src[0], src[i - 1], src[i]);
+                    return indices;
                 }
             default:
                 warnings.Add($"submesh {s}: operation {sub.Operation} not drawn");
@@ -269,39 +272,53 @@ public sealed class Model
     {
         int n = (int)vd.VertexCount;
         var verts = new Vertex[n];
-        var pos = vd.ReadPositions()!;
-        float[]? normals = Floats(vd, OgreVertexSemantic.Normal, out int nc);
-        float[]? uvs = Floats(vd, OgreVertexSemantic.TextureCoordinates, out int uc);
-        float[]? tangents = Floats(vd, OgreVertexSemantic.Tangent, out int tc);
-        float[]? binormals = Floats(vd, OgreVertexSemantic.Binormal, out _);
-        var colourElement = vd.Find(OgreVertexSemantic.Diffuse);
-        float[]? colours = colourElement is null ? null : vd.ReadFloats(colourElement);
-        for (int i = 0; i < n; i++)
+        var pos = System.Buffers.ArrayPool<Vector3>.Shared.Rent(n);
+        float[]? normals = null, uvs = null, tangents = null, binormals = null, colours = null;
+        try
         {
-            ref var v = ref verts[i];
-            v.Position = pos[i];
-            v.Normal = normals is null ? Vector3.UnitY : Vector3.Normalize(new Vector3(normals[i * nc], normals[i * nc + 1], normals[i * nc + 2]));
-            if (float.IsNaN(v.Normal.X)) v.Normal = Vector3.UnitY;
-            v.Uv = uvs is null ? Vector2.Zero : new Vector2(uvs[i * uc], uc > 1 ? uvs[i * uc + 1] : 0);
-            if (tangents is not null)
+            if (!vd.ReadPositions(pos.AsSpan(0, n))) throw new InvalidOperationException("Mesh vertex data has no positions.");
+            normals = RentFloats(vd, OgreVertexSemantic.Normal, n, out int nc);
+            uvs = RentFloats(vd, OgreVertexSemantic.TextureCoordinates, n, out int uc);
+            tangents = RentFloats(vd, OgreVertexSemantic.Tangent, n, out int tc);
+            binormals = RentFloats(vd, OgreVertexSemantic.Binormal, n, out _);
+            var colourElement = vd.Find(OgreVertexSemantic.Diffuse);
+            colours = RentFloats(vd, colourElement, n, out _);
+            for (int i = 0; i < n; i++)
             {
-                var t = new Vector3(tangents[i * tc], tangents[i * tc + 1], tangents[i * tc + 2]);
-                float w = 1;
-                if (tc == 4) w = tangents[i * tc + 3] < 0 ? -1 : 1;
-                if (binormals is not null && !tangentSign && (tc != 4 || gameBinormals))
+                ref var v = ref verts[i];
+                v.Position = pos[i];
+                v.Normal = normals is null ? Vector3.UnitY : Vector3.Normalize(new Vector3(normals[i * nc], normals[i * nc + 1], normals[i * nc + 2]));
+                if (float.IsNaN(v.Normal.X)) v.Normal = Vector3.UnitY;
+                v.Uv = uvs is null ? Vector2.Zero : new Vector2(uvs[i * uc], uc > 1 ? uvs[i * uc + 1] : 0);
+                if (tangents is not null)
                 {
-                    var b = new Vector3(binormals[i * 3], binormals[i * 3 + 1], binormals[i * 3 + 2]) * w;
-                    w = Vector3.Dot(Vector3.Cross(v.Normal, t), b) < 0 ? -1 : 1;
+                    var t = new Vector3(tangents[i * tc], tangents[i * tc + 1], tangents[i * tc + 2]);
+                    float w = 1;
+                    if (tc == 4) w = tangents[i * tc + 3] < 0 ? -1 : 1;
+                    if (binormals is not null && !tangentSign && (tc != 4 || gameBinormals))
+                    {
+                        var b = new Vector3(binormals[i * 3], binormals[i * 3 + 1], binormals[i * 3 + 2]) * w;
+                        w = Vector3.Dot(Vector3.Cross(v.Normal, t), b) < 0 ? -1 : 1;
+                    }
+                    v.Tangent = new Vector4(t, w);
                 }
-                v.Tangent = new Vector4(t, w);
+                if (colours is not null)
+                {
+                    // ARGB (and the deprecated generic colour) is stored B, G, R, A in memory; ABGR is R, G, B, A.
+                    float c0 = colours[i * 4] / 255f, c1 = colours[i * 4 + 1] / 255f, c2 = colours[i * 4 + 2] / 255f, a = colours[i * 4 + 3] / 255f;
+                    v.Colour = colourElement!.Type == OgreVertexElementType.ColourAbgr ? new Vector4(c0, c1, c2, a) : new Vector4(c2, c1, c0, a);
+                }
+                else v.Colour = Vector4.One;
             }
-            if (colours is not null)
-            {
-                // ARGB (and the deprecated generic colour) is stored B, G, R, A in memory; ABGR is R, G, B, A.
-                float c0 = colours[i * 4] / 255f, c1 = colours[i * 4 + 1] / 255f, c2 = colours[i * 4 + 2] / 255f, a = colours[i * 4 + 3] / 255f;
-                v.Colour = colourElement!.Type == OgreVertexElementType.ColourAbgr ? new Vector4(c0, c1, c2, a) : new Vector4(c2, c1, c0, a);
-            }
-            else v.Colour = Vector4.One;
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<Vector3>.Shared.Return(pos);
+            if (normals is not null) System.Buffers.ArrayPool<float>.Shared.Return(normals);
+            if (uvs is not null) System.Buffers.ArrayPool<float>.Shared.Return(uvs);
+            if (tangents is not null) System.Buffers.ArrayPool<float>.Shared.Return(tangents);
+            if (binormals is not null) System.Buffers.ArrayPool<float>.Shared.Return(binormals);
+            if (colours is not null) System.Buffers.ArrayPool<float>.Shared.Return(colours);
         }
 
         bool skinned = boneCount is not null && assignments.Count > 0;
@@ -326,32 +343,26 @@ public sealed class Model
     /// </summary>
     static void Skin(Vertex[] verts, List<OgreBoneAssignment> assignments, int? boneCount, List<string> warnings, int s)
     {
-        int n = verts.Length;
-        int dropped = 0;
-        foreach (var group in assignments.GroupBy(a => a.VertexIndex))
+        int n = verts.Length, limit = boneCount!.Value;
+        int dropped = 0, lowest = int.MaxValue;
+        for (int i = 0; i < assignments.Count; i++)
         {
-            if (group.Key >= n)
+            var a = assignments[i];
+            if (a.VertexIndex >= n)
             {
                 dropped++;
                 continue;
             }
-
-            var top = group.Where(a => a.BoneIndex < boneCount!.Value && a.BoneIndex < 256 && a.Weight > 0)
-                .OrderByDescending(a => a.Weight).Take(4).ToArray();
-            dropped += group.Count(a => a.BoneIndex >= boneCount!.Value);
-            float sum = top.Sum(a => a.Weight);
-            if (sum <= 0) continue;
-            ref var v = ref verts[group.Key];
-            uint packed = 0;
-            var w = new float[4];
-            for (int k = 0; k < top.Length; k++)
+            if (a.BoneIndex >= limit)
             {
-                packed |= (uint)top[k].BoneIndex << (8 * k);
-                w[k] = top[k].Weight / sum;
+                dropped++;
+                continue;
             }
+            if (a.BoneIndex >= 256) continue;
+            if (a.BoneIndex < lowest) lowest = a.BoneIndex;
+            if (a.Weight <= 0) continue;
 
-            v.Bones = packed;
-            v.Weights = new Vector4(w[0], w[1], w[2], w[3]);
+            InsertBoneWeight(ref verts[a.VertexIndex], a.BoneIndex, a.Weight);
         }
 
         if (dropped > 0)
@@ -359,28 +370,73 @@ public sealed class Model
 
         // A vertex without assignments follows blend index 0 fully (Ogre's Mesh::compileBoneAssignments): the lowest bone the vertex data's
         // assignments use (docs/formats/ogre-mesh.md "Bone assignments"), so a hair's unweighted cards move with its head.
-        int lowest = assignments
-            .Where(a => a.BoneIndex < boneCount!.Value && a.BoneIndex < 256)
-            .Select(a => (int)a.BoneIndex)
-            .DefaultIfEmpty(-1)
-            .Min();
-        if (lowest < 0) return;
+        int fallbackBone = lowest == int.MaxValue ? -1 : lowest;
         for (int i = 0; i < n; i++)
         {
-            if (verts[i].Weights == Vector4.Zero)
-                (verts[i].Bones, verts[i].Weights) = ((uint)lowest, new Vector4(1, 0, 0, 0));
+            ref var v = ref verts[i];
+            float sum = v.Weights.X + v.Weights.Y + v.Weights.Z + v.Weights.W;
+            if (sum > 0) v.Weights /= sum;
+            else if (fallbackBone >= 0) (v.Bones, v.Weights) = ((uint)fallbackBone, Vector4.UnitX);
         }
     }
 
     /// <summary>
-    /// The floats of <paramref name="semantic"/>'s element in <paramref name="vd"/> and its component count; null (0 components) when the data has
-    /// none.
+    /// Keeps the four heaviest bone weights for <paramref name="v"/> in descending order inside <see cref="Vertex.Bones"/> and
+    /// <see cref="Vertex.Weights"/> without heap allocations.
     /// </summary>
-    static float[]? Floats(OgreVertexData vd, OgreVertexSemantic semantic, out int components)
+    static void InsertBoneWeight(ref Vertex v, uint bone, float weight)
+    {
+        if (weight <= v.Weights.W) return;
+
+        float w0 = v.Weights.X, w1 = v.Weights.Y, w2 = v.Weights.Z;
+        uint b0 = v.Bones & 0xFFu, b1 = (v.Bones >> 8) & 0xFFu, b2 = (v.Bones >> 16) & 0xFFu;
+        if (weight > w0)
+        {
+            v.Weights = new Vector4(weight, w0, w1, w2);
+            v.Bones = bone | (b0 << 8) | (b1 << 16) | (b2 << 24);
+        }
+        else if (weight > w1)
+        {
+            v.Weights = new Vector4(w0, weight, w1, w2);
+            v.Bones = b0 | (bone << 8) | (b1 << 16) | (b2 << 24);
+        }
+        else if (weight > w2)
+        {
+            v.Weights = new Vector4(w0, w1, weight, w2);
+            v.Bones = b0 | (b1 << 8) | (bone << 16) | (b2 << 24);
+        }
+        else
+        {
+            v.Weights = new Vector4(w0, w1, w2, weight);
+            v.Bones = b0 | (b1 << 8) | (b2 << 16) | (bone << 24);
+        }
+    }
+
+    /// <summary>
+    /// Rents a pooled float buffer holding <paramref name="semantic"/>'s element in <paramref name="vd"/>; null (0 components) when absent.
+    /// </summary>
+    static float[]? RentFloats(OgreVertexData vd, OgreVertexSemantic semantic, int vertexCount, out int components) =>
+        RentFloats(vd, vd.Find(semantic), vertexCount, out components);
+
+    /// <summary>
+    /// Rents a pooled float buffer holding <paramref name="element"/> in <paramref name="vd"/>; null when <paramref name="element"/> is null.
+    /// </summary>
+    static float[]? RentFloats(OgreVertexData vd, OgreVertexElement? element, int vertexCount, out int components)
     {
         components = 0;
-        if (vd.Find(semantic) is not { } e) return null;
-        components = e.Type.ComponentCount();
-        return vd.ReadFloats(e);
+        if (element is null) return null;
+        components = element.Type.ComponentCount();
+        int count = vertexCount * components;
+        var buf = System.Buffers.ArrayPool<float>.Shared.Rent(count);
+        try
+        {
+            vd.ReadFloats(element, buf.AsSpan(0, count));
+            return buf;
+        }
+        catch
+        {
+            System.Buffers.ArrayPool<float>.Shared.Return(buf);
+            throw;
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using Meitou.Game.Rendering.Frame;
 
@@ -35,7 +36,7 @@ internal static class MeshSimplifier
             return result;
         }
 
-        var run = new Collapses(vertices, indices, uvPerWorld, minBoundaryCos);
+        using var run = new Collapses(vertices, indices, uvPerWorld, minBoundaryCos);
         run.AddPlanes();
         run.AddOpenEdges();
         run.QueueEdges();
@@ -44,11 +45,62 @@ internal static class MeshSimplifier
     }
 
     /// <summary>
+    /// Thread-local pool of cleared <see cref="List{T}"/> instances reused by <see cref="Collapses"/> for per-point vertex/triangle buckets.
+    /// </summary>
+    [ThreadStatic]
+    static Stack<List<int>>? s_listPool;
+
+    /// <summary>
+    /// Rents a cleared <see cref="List{T}"/> from the thread-local pool.
+    /// </summary>
+    static List<int> RentList() => s_listPool is { Count: > 0 } pool ? pool.Pop() : [];
+
+    /// <summary>
+    /// Clears and returns <paramref name="list"/> to the thread-local pool (up to 8192 entries per thread).
+    /// </summary>
+    static void ReturnList(List<int> list)
+    {
+        list.Clear();
+        var pool = s_listPool ??= new Stack<List<int>>();
+        if (pool.Count < 8192) pool.Push(list);
+    }
+
+    /// <summary>
     /// One run of <see cref="Chain"/>: the welded topology, the points' quadrics, the queue of candidate collapses and the collapses done.
     /// </summary>
-    sealed class Collapses
+    sealed class Collapses : IDisposable
     {
         #region Topology
+
+        /// <summary>
+        /// Thread-local reusable scratch collections shared across <see cref="Collapses"/> runs on the same thread.
+        /// </summary>
+        [ThreadStatic]
+        static Dictionary<Vector3, int>? s_points;
+
+        /// <summary>
+        /// Thread-local reusable edge use map.
+        /// </summary>
+        [ThreadStatic]
+        static Dictionary<(int, int), int>? s_edgeUse;
+
+        /// <summary>
+        /// Thread-local reusable snapshot pick cache.
+        /// </summary>
+        [ThreadStatic]
+        static Dictionary<(int Vertex, int Group), int>? s_pick;
+
+        /// <summary>
+        /// Thread-local reusable collapse priority queue.
+        /// </summary>
+        [ThreadStatic]
+        static PriorityQueue<(int From, int To, int VersionFrom, int VersionTo), double>? s_queue;
+
+        /// <summary>
+        /// Thread-local reusable list of group vertex lists.
+        /// </summary>
+        [ThreadStatic]
+        static List<List<int>>? s_groupVertices;
 
         /// <summary>
         /// The part's vertices.
@@ -68,7 +120,7 @@ internal static class MeshSimplifier
         /// <summary>
         /// Each point's vertices.
         /// </summary>
-        readonly List<List<int>> _groupVertices = [];
+        readonly List<List<int>> _groupVertices;
 
         /// <summary>
         /// The point count.
@@ -117,36 +169,78 @@ internal static class MeshSimplifier
         {
             _vertices = vertices;
             _triCount = indices.Length / 3;
-            _groupOf = new int[vertices.Length];
-            var points = new Dictionary<Vector3, int>();
+            _groupOf = ArrayPool<int>.Shared.Rent(vertices.Length);
+            _groupVertices = s_groupVertices ??= [];
+            _groupVertices.Clear();
+            var points = s_points ??= [];
+            points.Clear();
             for (int v = 0; v < vertices.Length; v++)
             {
                 if (!points.TryGetValue(vertices[v].Position, out int g))
                 {
                     points[vertices[v].Position] = g = _groupVertices.Count;
-                    _groupVertices.Add([]);
+                    _groupVertices.Add(RentList());
                 }
 
                 _groupOf[v] = g;
                 _groupVertices[g].Add(v);
             }
+            points.Clear();
 
             _groups = _groupVertices.Count;
-            _tg = new int[_triCount * 3];
-            _tv = new int[_triCount * 3];
-            _alive = new bool[_triCount];
-            _position = new Vector3[_groups];
+            _tg = ArrayPool<int>.Shared.Rent(_triCount * 3);
+            _tv = ArrayPool<int>.Shared.Rent(_triCount * 3);
+            _alive = ArrayPool<bool>.Shared.Rent(_triCount);
+            Array.Clear(_alive, 0, _triCount);
+            _position = ArrayPool<Vector3>.Shared.Rent(_groups);
             for (int g = 0; g < _groups; g++) _position[g] = vertices[_groupVertices[g][0]].Position;
-            _incident = new List<int>[_groups];
-            for (int g = 0; g < _groups; g++) _incident[g] = [];
+            _incident = ArrayPool<List<int>>.Shared.Rent(_groups);
+            for (int g = 0; g < _groups; g++) _incident[g] = RentList();
             AddTriangles(indices);
-            if (uvPerWorld > 0) _cv = (int[])_tv.Clone();
-            _q = new Quadric[_groups];
-            _version = new int[_groups];
-            _valid = new bool[_groups];
-            Array.Fill(_valid, true);
+            if (uvPerWorld > 0)
+            {
+                _cv = ArrayPool<int>.Shared.Rent(_triCount * 3);
+                _tv.AsSpan(0, _triCount * 3).CopyTo(_cv);
+            }
+            _q = ArrayPool<Quadric>.Shared.Rent(_groups);
+            Array.Clear(_q, 0, _groups);
+            _version = ArrayPool<int>.Shared.Rent(_groups);
+            Array.Clear(_version, 0, _groups);
+            _valid = ArrayPool<bool>.Shared.Rent(_groups);
+            Array.Fill(_valid, true, 0, _groups);
+            _edgeUse = s_edgeUse ??= [];
+            _edgeUse.Clear();
+            _queue = s_queue ??= new();
+            _queue.Clear();
             _normalWeight = uvPerWorld > 0 ? 1f : 0.05f;
             _minBoundaryCos = minBoundaryCos;
+        }
+
+        /// <summary>
+        /// Returns all rented arrays and thread-local lists.
+        /// </summary>
+        public void Dispose()
+        {
+            for (int g = 0; g < _groups; g++)
+            {
+                ReturnList(_groupVertices[g]);
+                if (_incident[g] is { Count: > 0 } || _valid[g]) ReturnList(_incident[g]);
+                _incident[g] = null!;
+            }
+            _groupVertices.Clear();
+            _edgeUse.Clear();
+            _queue.Clear();
+
+            ArrayPool<int>.Shared.Return(_groupOf);
+            ArrayPool<int>.Shared.Return(_tg);
+            ArrayPool<int>.Shared.Return(_tv);
+            if (_cv is not null) ArrayPool<int>.Shared.Return(_cv);
+            ArrayPool<bool>.Shared.Return(_alive);
+            ArrayPool<Vector3>.Shared.Return(_position);
+            ArrayPool<List<int>>.Shared.Return(_incident);
+            ArrayPool<Quadric>.Shared.Return(_q);
+            ArrayPool<int>.Shared.Return(_version);
+            ArrayPool<bool>.Shared.Return(_valid);
         }
 
         /// <summary>
@@ -182,7 +276,7 @@ internal static class MeshSimplifier
         /// <summary>
         /// How many surviving triangles use each edge (point pair, lower first).
         /// </summary>
-        readonly Dictionary<(int, int), int> _edgeUse = [];
+        readonly Dictionary<(int, int), int> _edgeUse;
 
         /// <summary>
         /// Quadrics: the planes of the triangles at each point, and heavy planes along open edges (silhouettes and cut-outs).
@@ -252,7 +346,7 @@ internal static class MeshSimplifier
         /// <summary>
         /// The candidate collapses by cost.
         /// </summary>
-        readonly PriorityQueue<(int From, int To, int VersionFrom, int VersionTo), double> _queue = new();
+        readonly PriorityQueue<(int From, int To, int VersionFrom, int VersionTo), double> _queue;
 
         /// <summary>
         /// The scratch set of a point's neighbours.
@@ -382,7 +476,8 @@ internal static class MeshSimplifier
                 _incident[to].Add(t);
             }
 
-            _incident[from] = [];
+            ReturnList(_incident[from]);
+            _incident[from] = null!;
             _valid[from] = false;
 
             _q[to].Add(_q[from]);
@@ -582,7 +677,8 @@ internal static class MeshSimplifier
         uint[] Snapshot()
         {
             var list = new List<uint>(_live * 3);
-            var pick = new Dictionary<(int Vertex, int Group), int>();
+            var pick = s_pick ??= [];
+            pick.Clear();
             for (int t = 0; t < _triCount; t++)
             {
                 if (!_alive[t]) continue;

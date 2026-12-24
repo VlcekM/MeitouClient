@@ -130,7 +130,7 @@ sealed class FoliageLodJobs(AssetLocator assets, List<string> messages, Func<str
         var model = decode(name, weld);
         if (model is null) return new LodResult(null, false, 0, 0);
         int parts = model.Parts.Count(p => p.Indices.Length > 0);
-        string cache = FoliageLodCache.PathFor(name, File.ReadAllBytes(path), variant: MeshWeld.CacheVariant(weld));
+        string cache = FoliageLodCache.PathForFile(name, path, variant: MeshWeld.CacheVariant(weld));
         var (hit, set) = FoliageLodCache.TryLoad(cache, parts);
         long bytes = 0;
         if (!hit)
