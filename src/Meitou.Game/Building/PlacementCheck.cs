@@ -27,6 +27,17 @@ public sealed record QueuedGhost(
     internal Vector3? GizmoOriginPosition { get; init; }
 
     /// <summary>
+    /// Whether the gizmo's Y axis was used on this ghost in the current build session; while false, horizontal drags preserve its initial height
+    /// relative to the surface underneath.
+    /// </summary>
+    internal bool GizmoYAdjusted { get; init; }
+
+    /// <summary>
+    /// Initial height above the surface underneath recorded on this ghost's first gizmo drag in the current build session.
+    /// </summary>
+    internal float? GizmoSurfaceOffset { get; init; }
+
+    /// <summary>
     /// The signature before <c>Outside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public QueuedGhost(BuildingBuildData building, Vector3 position, Quaternion rotation, int floor, Vector2[]? hull, string? parent)

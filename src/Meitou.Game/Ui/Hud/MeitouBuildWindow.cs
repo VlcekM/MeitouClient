@@ -1524,6 +1524,7 @@ internal sealed class MeitouBuildWindow
     {
         var build = player.Build;
         var gizmo = build.Gizmo;
+        gizmo.HoverDeleteRect = null;
         if (gizmo.Dragging) return;
 
         var camRight = CameraRight(player);
@@ -1539,7 +1540,7 @@ internal sealed class MeitouBuildWindow
             var q = build.BuildQueue[i];
             var anchor = gizmo.DeleteAnchor(q.Position, build.BoundsSizeOf(q.Building), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x7400u, i), anchor, btnH, removeLabel, removeTip,
-                viewportW, viewportH, s, pointerOverPlates))
+                viewportW, viewportH, s, pointerOverPlates, out _))
             {
                 gizmo.DeleteQueued(build, i);
                 return;
@@ -1551,7 +1552,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(selSite.Position, build.BoundsSizeOf(selData), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
+                viewportW, viewportH, s, pointerOverPlates, out _))
             {
                 gizmo.DeleteFurniture(build, selId);
                 return;
@@ -1562,7 +1563,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(selLevel), build.BoundsSizeOf(selLevelData), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
+                viewportW, viewportH, s, pointerOverPlates, out _))
             {
                 gizmo.DeleteLevelBuilding(selKey);
                 return;
@@ -1574,17 +1575,19 @@ internal sealed class MeitouBuildWindow
             && gizmo.FindSite(hovId) is { } hovSite && build.DataOf(hovSite.Record) is { } hovData)
         {
             var anchor = gizmo.DeleteAnchor(hovSite.Position, build.BoundsSizeOf(hovData), camRight);
-            if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
-                gizmo.DeleteFurniture(build, hovId);
+            bool clicked = DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
+                viewportW, viewportH, s, pointerOverPlates, out var deleteRect);
+            if (!pointerOverPlates) gizmo.HoverDeleteRect = deleteRect;
+            if (clicked) gizmo.DeleteFurniture(build, hovId);
         }
         else if (gizmo.HoveredLevelKey is { } hovKey && hovKey != gizmo.SelectedLevelKey
             && gizmo.FindLevelPlacement(hovKey) is { } hovLevel && build.DataOf(hovLevel.BuildingId) is { } hovLevelData)
         {
             var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(hovLevel), build.BoundsSizeOf(hovLevelData), camRight);
-            if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
-                gizmo.DeleteLevelBuilding(hovKey);
+            bool clicked = DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
+                viewportW, viewportH, s, pointerOverPlates, out var deleteRect);
+            if (!pointerOverPlates) gizmo.HoverDeleteRect = deleteRect;
+            if (clicked) gizmo.DeleteLevelBuilding(hovKey);
         }
     }
 
@@ -1592,8 +1595,9 @@ internal sealed class MeitouBuildWindow
     /// Projects one world anchor to screen space and draws an interactive floating X pill with action text and tooltip; returns true on click.
     /// </summary>
     static bool DrawDeleteButtonAt(KitCanvas canvas, PlayerInterface player, ulong id, Vector3 worldAnchor, float height,
-        string label, string tooltip, float viewportW, float viewportH, float s, bool pointerOverPlates)
+        string label, string tooltip, float viewportW, float viewportH, float s, bool pointerOverPlates, out UiRect? drawnRect)
     {
+        drawnRect = null;
         if (player.Project(worldAnchor) is not { } screen) return false;
 
         float px = 10.5f * s;
@@ -1603,6 +1607,7 @@ internal sealed class MeitouBuildWindow
         if (screen.X < -width || screen.X > viewportW + width || screen.Y < -height || screen.Y > viewportH + height) return false;
 
         var rect = new UiRect(screen.X - width * 0.5f, screen.Y - height * 0.5f, width, height);
+        drawnRect = rect;
         canvas.Input.RegisterHitArea(rect);
 
         var t = canvas.Tokens;

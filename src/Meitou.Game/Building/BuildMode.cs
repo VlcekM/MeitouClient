@@ -747,7 +747,8 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// Updates a queued ghost's transform and recomputes its footprint hull and collision boxes in place.
     /// </summary>
-    internal void ReplaceQueuedTransform(int index, Vector3 position, Quaternion rotation, GhostFloor? floor, Vector2[]? hull)
+    internal void ReplaceQueuedTransform(int index, Vector3 position, Quaternion rotation, GhostFloor? floor, Vector2[]? hull,
+        bool? yAdjusted = null, float? surfaceOffset = null)
     {
         if (index < 0 || index >= BuildQueue.Count || Services is not { } host) return;
 
@@ -762,6 +763,8 @@ sealed class BuildMode(PlayerInterface player)
         {
             Boxes = nextBoxes,
             GizmoOriginPosition = old.GizmoOriginPosition ?? old.Position,
+            GizmoYAdjusted = yAdjusted ?? old.GizmoYAdjusted,
+            GizmoSurfaceOffset = old.GizmoSurfaceOffset ?? surfaceOffset,
         };
     }
 
