@@ -93,6 +93,12 @@ public interface IPoseModifier
     bool NeedsRepose(long characterKey) => false;
 
     /// <summary>
+    /// <see cref="NeedsRepose(long)"/> with the world character drawn (null: none), for a modifier that knows characters and not draw keys. The
+    /// renderer asks this one; by default it asks the other.
+    /// </summary>
+    bool NeedsRepose(long characterKey, CharacterId? character) => NeedsRepose(characterKey);
+
+    /// <summary>
     /// Called during repose before skinning matrices and attachment transforms are computed. Return <paramref name="current"/> unchanged, or a
     /// replacement <see cref="BonePose"/> (e.g. an active ragdoll pose) so downstream attachments, gear sway, and palette modifiers follow it.
     /// Must be thread-safe.
@@ -137,7 +143,7 @@ internal sealed class ModPoseModifiers
     /// <summary>
     /// True if any non-faulted modifier requests a repose for <paramref name="characterKey"/> this frame.
     /// </summary>
-    public bool NeedsRepose(long characterKey)
+    public bool NeedsRepose(long characterKey, CharacterId? character = null)
     {
         foreach (var e in _entries)
         {
@@ -145,7 +151,7 @@ internal sealed class ModPoseModifiers
 
             try
             {
-                if (e.Hook.NeedsRepose(characterKey)) return true;
+                if (e.Hook.NeedsRepose(characterKey, character)) return true;
             }
             catch (Exception ex)
             {

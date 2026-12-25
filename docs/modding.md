@@ -506,8 +506,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and registration order, each given what the one before left. `NeedsRepose(key)` (host thread, while the renderer picks the characters to
   pose this frame) keeps an unfrozen character posing every frame, on screen or off, while any modifier answers true.
   `AdjustPose(context, pose)` changes the animated pose itself: `PosedSkeleton` reads any bone in model space (+X left, +Y up, +Z forward)
-  and `Turn`, `Move` and `LeanAtLeast` change it with its whole subtree, before the IK (which still plants the feet), the skinning, the
-  attachments and the gear sway. Display only: hits and reach follow the unchanged simulation pose. Name a condition from the context:
+  and `Turn`, `Move` and `LeanAtLeast` change it with its whole subtree, before the IK, the skinning, the attachments and the gear sway. The
+  IK only fits the legs to the ground under them and keeps what was asked, so moving the pelvis down sinks the feet: bend the legs to crouch.
+  A number that is not finite throws. A mod whose own state changes the pose answers `NeedsRepose(key, character)`, so a paused or distant
+  character is posed again. Display only: hits and reach follow the unchanged simulation pose. Name a condition from the context:
   `Animations` (each with its weight; scale by it to fade with the animation), `WeaponDrawn`, `IsRagdoll`, and `Character` for what the mod's
   systems know of the character (null for a preview). Portrait cells posed still from the idle stance are not posed through the modifiers.
   A `LeanAtLeast` costs about 0.25 µs (**Observed**, the base game's `male_skeleton`, Release). Sharing: each modifier sees what the ones before left. `Turn` and `Move` add up, so

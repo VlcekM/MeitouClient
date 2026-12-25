@@ -753,12 +753,13 @@ public sealed class PoseScratch
     /// Turns <paramref name="bone"/> only as far as needed for the line from it to <paramref name="tip"/> to lean at least
     /// <paramref name="radians"/> towards <paramref name="toward"/> (the lean: the line's angle out of the plane square to that direction). A
     /// limb that already leans that far stays, so callers asking for one direction get the largest request and not their sum.
-    /// <paramref name="weight"/> (0 to 1) is the share of the missing angle that is turned.
+    /// <paramref name="weight"/> (0 to 1) is the share of the missing angle that is turned. Nothing happens unless the tip is under the bone,
+    /// as turning the bone would not move it.
     /// </summary>
     public void LeanAtLeast(int bone, int tip, Vector3 toward, float radians, float weight = 1)
     {
         var along = DerivedPosition[tip] - DerivedPosition[bone];
-        if (along.LengthSquared() < 1e-12f || toward.LengthSquared() < 1e-12f) return;
+        if (!Under(tip, bone) || along.LengthSquared() < 1e-12f || toward.LengthSquared() < 1e-12f) return;
 
         along = Vector3.Normalize(along);
         toward = Vector3.Normalize(toward);

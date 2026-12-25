@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Characters;
 using Meitou.Data.Ogre;
 using Meitou.Modding;
+using Meitou.Simulation;
 
 namespace Meitou.Tests.Modding;
 
@@ -117,6 +118,46 @@ public class ModPoseModifierTests
 
         var along = Vector3.Normalize(pose.Position(hand) - pose.Position(upper));
         Assert.Equal(25, float.RadiansToDegrees(MathF.Asin(along.X)), 2);
+    }
+
+    [Fact]
+    public void A_number_that_is_not_finite_is_refused_and_leaves_the_pose()
+    {
+        var pose = Arms();
+        int upper = pose.Bone("L Upper")!.Value, hand = pose.Bone("L Hand")!.Value;
+        var before = pose.Position(hand);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => pose.Turn(upper, default));
+        Assert.Throws<ArgumentOutOfRangeException>(() => pose.Move(upper, new Vector3(float.NaN, 0, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => pose.LeanAtLeast(upper, hand, Vector3.UnitX, float.NaN));
+        Assert.Equal(before, pose.Position(hand));
+    }
+
+    [Fact]
+    public void LeanAtLeast_ignores_a_tip_that_is_not_under_the_bone()
+    {
+        var pose = Arms();
+        var rotation = pose.Rotation(pose.Bone("L Upper")!.Value);
+
+        pose.LeanAtLeast(pose.Bone("L Upper")!.Value, pose.Bone("R Hand")!.Value, Vector3.UnitX, 1);
+
+        Assert.Equal(rotation, pose.Rotation(pose.Bone("L Upper")!.Value));
+    }
+
+    [Fact]
+    public void NeedsRepose_tells_a_modifier_the_character()
+    {
+        var mods = new ModPoseModifiers();
+        mods.Add("mod.a", [new ByCharacter(new CharacterId(3, 1))]);
+
+        Assert.True(mods.NeedsRepose(9, new CharacterId(3, 1)));
+        Assert.False(mods.NeedsRepose(9, new CharacterId(4, 1)));
+        Assert.False(mods.NeedsRepose(9));
+    }
+
+    sealed class ByCharacter(CharacterId wanted) : IPoseModifier
+    {
+        public bool NeedsRepose(long characterKey, CharacterId? character) => character == wanted;
     }
 
     [Fact]

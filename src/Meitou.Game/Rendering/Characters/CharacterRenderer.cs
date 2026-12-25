@@ -1743,7 +1743,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var asset = f.Asset!;
         if (f.State is null && !_states.TryGetValue(inst.Key, out f.State)) _states[inst.Key] = f.State = new CharState();
 
-        bool forced = PoseModifiers is { Any: true } mods && !f.State.Frozen && mods.NeedsRepose(inst.Key);
+        bool forced = PoseModifiers is { Any: true } mods && !f.State.Frozen && mods.NeedsRepose(inst.Key, inst.Character);
         _entries[_characterCount] = new Entry(item, bones, parts, _attachCount, forced);
         bones += asset.PaletteCount;
         parts += asset.Parts.Count;

@@ -637,7 +637,7 @@ sealed class CharacterFeed(GameHost host)
         if (hatless is not null) HatLooks.ListHidden(list.Distant, in instance, hatless);
         if (heldPending is not null)
             list.Distant.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, pos, CharacterPoseBlending.DrawnYaw(c), [])
-                { Hidden = true, IsPlayer = c.IsPlayer });
+                { Hidden = true, IsPlayer = c.IsPlayer, Character = c.Id });
     }
 
     /// <summary>
@@ -850,7 +850,7 @@ sealed class CharacterFeed(GameHost host)
         if (pending is null) return;
 
         list.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), pending, instance.Position, instance.Yaw, instance.Poses)
-            { Hidden = true, IsPlayer = c.IsPlayer });
+            { Hidden = true, IsPlayer = c.IsPlayer, Character = c.Id });
     }
 
     /// <summary>
