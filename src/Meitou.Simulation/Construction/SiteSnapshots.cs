@@ -18,7 +18,7 @@ internal sealed class SiteSnapshots
         float Target, bool Complete, bool Paused, bool Dismantling, string? WallParent, bool Public, bool Outside, int Town, string? TownName,
         string? TownRecord, BuildingPlacement? LevelPlacement, bool Destroyed, string Name, string? CustomName, bool TownBuilt, bool PublicUse,
         Data.Gameplay.AccessTier EntryAccess, Data.Gameplay.AccessTier UseAccess, Data.Gameplay.AccessTier TradeAccess,
-        Carriers.CarrierId? Carrier, Vector3 CarriedAt, Quaternion CarriedTurn, bool Stowed, bool Hibernated);
+        Carriers.CarrierId? Carrier, Vector3 CarriedAt, Quaternion CarriedTurn, bool Stowed, bool Hibernated, long CampfireExpiry);
 
     /// <summary>
     /// The list last handed out.
@@ -117,7 +117,7 @@ internal sealed class SiteSnapshots
         return new Shown(s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, s.Complete, s.Paused, s.Dismantling,
             s.WallParent, s.Public, s.Outside, root.Town, registry.TownNameOf(root), root.LevelTown?.Id, s.LevelPlacement, s.Destroyed, s.Name,
             s.CustomName, s.TownBuilt, s.PublicUse, s.EntryAccess, s.UseAccess, s.TradeAccess, carried?.Carrier, carried?.Local ?? default,
-            carried?.Turn ?? Quaternion.Identity, s.Stowed, s.Hibernated);
+            carried?.Turn ?? Quaternion.Identity, s.Stowed, s.Hibernated, s.CampfireExpiry);
     }
 
     /// <summary>
@@ -147,6 +147,7 @@ internal sealed class SiteSnapshots
             CarriedTurn = s.CarriedTurn,
             Stowed = s.Stowed,
             Hibernated = s.Hibernated,
+            CampfireExpiry = s.CampfireExpiry,
         };
 
     /// <summary>

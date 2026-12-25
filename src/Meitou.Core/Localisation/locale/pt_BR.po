@@ -10107,6 +10107,9 @@ msgstr "Portão:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Desapropriada em {1,num} horas; sua facção recebe c.{2,num}. Esvazie-a antes disso."
 
+msgid "Expires in:"
+msgstr "Expira em:"
+
 msgid "Reclaimed in:"
 msgstr "Desapropriada em:"
 

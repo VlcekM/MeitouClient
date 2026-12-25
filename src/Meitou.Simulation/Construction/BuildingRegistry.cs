@@ -281,6 +281,11 @@ public sealed class BuildSite
     /// <c>meitou shop sign</c>); null for none. Engine setting, not in the original.
     /// </summary>
     public string? ShopSign { get; set; }
+
+    /// <summary>
+    /// Real-time deadline for a player campfire on a server, in Unix seconds. Zero for sites without a deadline.
+    /// </summary>
+    public long CampfireExpiry { get; internal set; }
     /// <summary>
     /// Open to the public (the original's Building+0xc8, saved as <c>is public day</c>; the stats panel's toggle). Kept in sync with
     /// <see cref="EntryAccess"/>.

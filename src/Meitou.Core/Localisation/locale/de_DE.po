@@ -9689,6 +9689,9 @@ msgstr "Tor:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Wird in {1,num} Stunden enteignet; deine Fraktion erhält c.{2,num}. Räume es bis dahin."
 
+msgid "Expires in:"
+msgstr "Läuft ab in:"
+
 msgid "Reclaimed in:"
 msgstr "Enteignet in:"
 

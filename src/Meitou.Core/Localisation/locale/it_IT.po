@@ -9689,6 +9689,9 @@ msgstr "Cancello:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Espropriato tra {1,num} ore; la tua fazione riceve c.{2,num}. Svuotalo prima."
 
+msgid "Expires in:"
+msgstr "Scade tra:"
+
 msgid "Reclaimed in:"
 msgstr "Espropriato tra:"
 

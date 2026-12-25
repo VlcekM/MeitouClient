@@ -9686,6 +9686,9 @@ msgstr "성문:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "{1,num}시간 후 수용되며 당신의 세력이 c.{2,num}을(를) 받습니다. 그 전에 비워 두십시오."
 
+msgid "Expires in:"
+msgstr "소멸까지:"
+
 msgid "Reclaimed in:"
 msgstr "수용까지:"
 

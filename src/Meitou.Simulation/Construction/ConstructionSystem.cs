@@ -72,6 +72,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     #region State and wiring
 
     /// <summary>
+    /// Last real second checked for expired campfires. Pauses and changes of simulation rate do not move their deadlines.
+    /// </summary>
+    long _campfireCheck;
+
+    /// <summary>
     /// The delivery bar fills at this much per second (<b>Verified</b>, <c>Task_AddMaterialsToBuilding</c>: 5 s).
     /// </summary>
     public const float BarRate = 0.2f;
@@ -369,8 +374,34 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
-        foreach (var command in commands)
-            Apply(world, command);
+        foreach (var command in commands) Apply(world, command);
+
+        if (world.Settings.Server is not null) CheckCampfires(world);
+    }
+
+    /// <summary>
+    /// Give new and legacy player campfires a day from first observation. Remove through the normal site path so machines and towns follow.
+    /// </summary>
+    void CheckCampfires(World world)
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (now == _campfireCheck) return;
+
+        _campfireCheck = now;
+        var sites = world.Buildings.All;
+        for (int i = sites.Count - 1; i >= 0; i--)
+        {
+            var site = sites[i];
+            if (site.Record != "16848-nodes_otto1.mod" || site.LevelPlacement is not null || site.TownBuilt) continue;
+            if (world.Players.Of(site.Owner) is null) continue;
+
+            if (site.CampfireExpiry == 0)
+            {
+                site.CampfireExpiry = now + TimeSpan.SecondsPerDay;
+                world.Buildings.Touch();
+            }
+            else if (site.CampfireExpiry <= now) Remove(world, site);
+        }
     }
 
     /// <summary>

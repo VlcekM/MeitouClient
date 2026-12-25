@@ -9689,6 +9689,9 @@ msgstr "Puerta:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Será expropiada en {1,num} horas; tu facción recibe c.{2,num}. Vacíala antes."
 
+msgid "Expires in:"
+msgstr "Caduca en:"
+
 msgid "Reclaimed in:"
 msgstr "Expropiada en:"
 

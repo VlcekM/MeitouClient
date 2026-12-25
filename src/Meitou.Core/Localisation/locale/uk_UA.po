@@ -9665,6 +9665,9 @@ msgstr "Ворота:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Примусовий викуп через {1,num} год; вашій фракції сплатять к.{2,num}. Звільніть його до того."
 
+msgid "Expires in:"
+msgstr "Зникне через:"
+
 msgid "Reclaimed in:"
 msgstr "Викуп через:"
 

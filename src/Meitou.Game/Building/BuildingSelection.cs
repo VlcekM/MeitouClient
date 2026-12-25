@@ -584,6 +584,14 @@ sealed class BuildingSelection(PlayerInterface player)
         List<PlayerInterface.HudLine> stats)
     {
         if (buildingType is { Length: > 0 } type) state.Add(new("Type:", type));
+
+        if (player.Chat.OnServer && site is { CampfireExpiry: > 0 })
+        {
+            long seconds = Math.Clamp(site.CampfireExpiry - DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 0, TimeSpan.SecondsPerDay);
+            string left = string.Create(CultureInfo.InvariantCulture, $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}");
+            stats.Add(new(Loc.Tr("Expires in:"), left, PlayerInterface.BadBrightColour));
+        }
+
         var inspected = player.Session.CurrentSnapshot.InspectedRichness is { } ir && ir.Instance == focus.Instance
             ? ir : (Simulation.Production.RichnessView?)null;
 

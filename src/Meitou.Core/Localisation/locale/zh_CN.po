@@ -10498,6 +10498,9 @@ msgstr "大门："
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "{1,num}小时后被征收；你的势力将获得c.{2,num}。请在此之前清空。"
 
+msgid "Expires in:"
+msgstr "消失倒计时："
+
 msgid "Reclaimed in:"
 msgstr "征收倒计时："
 
