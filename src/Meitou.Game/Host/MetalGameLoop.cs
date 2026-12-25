@@ -1527,6 +1527,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     HashSet<string>? _runOnly;
 
     /// <summary>
+    /// Whether this run uses a preset for this run alone (<c>--low-end</c>, <c>--benchmark-baseline</c>, <c>--benchmark</c>), so saved graphics
+    /// values and the saved preset are neither applied nor overwritten.
+    /// </summary>
+    bool SkipSavedGraphics => host.GameOptions.LowEnd || host.GameOptions.BenchmarkBaseline || host.GameOptions.Benchmark is not null;
+
+    /// <summary>
     /// The keys this run neither reads from nor writes to meitou.user.json (<see cref="RunOnlySettings.Keys"/>), made the first time they are asked.
     /// </summary>
     HashSet<string> RunOnly => _runOnly ??= RunOnlySettings.Keys(LiveSwitches);
@@ -1564,10 +1570,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             SettingsMenu.MetalUiResolutionSlider,
         };
         var args = Environment.GetCommandLineArgs();
-        bool KeepSlider(string label) =>
-            RunOnly.Contains(label) || metalDisplayKeys.Contains(label) || GameLoop.TextureQualityOverridden(label, args);
-        bool skipSaved = host.GameOptions.LowEnd || host.GameOptions.BenchmarkBaseline || host.GameOptions.Benchmark is not null;
-        if (!skipSaved)
+        bool KeepSlider(string label) => RunOnly.Contains(label) || metalDisplayKeys.Contains(label);
+        if (!SkipSavedGraphics)
         {
             foreach (var slider in settingsValues.Sliders)
                 if (!KeepSlider(slider.Label) && !WorldFrame.ChoiceSliders.Contains(slider.Label)
@@ -1908,7 +1912,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Config.UiMode = _hud.UiMode;   // --low-end's Faithful UI is for the run
         host.Config.Bindings = host.Session.Bindings.ToDictionary();
         host.Config.ModBindings = host.Session.Bindings.ModChanges(host.Config.ModBindings);
-        if (_settingsValues is not null)
+        if (_settingsValues is not null && !SkipSavedGraphics)
         {
             foreach (var slider in _settingsValues.Sliders)
             {
@@ -1922,7 +1926,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             foreach (var toggle in _settingsValues.Toggles)
                 if (!RunOnly.Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label))
                     host.Config.Graphics[SettingsMenu.SwitchKeyPrefix + toggle.Label] = toggle.Get() ? 1 : 0;
-            if (!RunOnlySettings.SetsSwitches(LiveSwitches)) _settings?.Tiers.SavePreset();   // switches set for the run would read as another preset
+
+            // Values or switches set for the run would read as another preset.
+            if (!RunOnlySettings.LeavesPresetAlone(LiveSwitches, RunOnly)) _settings?.Tiers.SavePreset();
         }
         host.Config.Save();
     }

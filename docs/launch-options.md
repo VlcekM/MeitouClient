@@ -351,10 +351,10 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--water-waves <n>` | `128` or `256` | `256` | Wave resolution of the Meitou water: the texels a side of each of its four wave maps (Graphics > Water: Water wave resolution, startup only). `--water-ocean <n>`, its old name, is still taken (`64` runs `128`). |
 | `--water-reflection <0..4>` | `0` to `4` | `4` | Water reflection detail (`0` = sky only, `4` = includes trees and rocks). |
 | `--reflection-samples <n>` | samples | `4` | Samples per texel for half-res reflections (Reflection samples: off, 2x, 4x, 8x, live). |
-| `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). |
-| `--character-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for character textures only. |
-| `--terrain-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for terrain textures only. |
-| `--object-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for building and object textures only. |
+| `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). Applies to this run only (not saved). |
+| `--character-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for character textures only. Applies to this run only (not saved). |
+| `--terrain-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for terrain textures only. Applies to this run only (not saved). |
+| `--object-texture-quality <0..4>` | `0` to `4` | `--texture-quality` | Overrides texture mip drop for building and object textures only. Applies to this run only (not saved). |
 | `--anisotropy <n>` | `1` to `16` | `16` | Maximum anisotropic texture filtering. |
 | `--shadow-quality <0\|1\|2>` | `0`, `1`, or `2` | `2` | Shadow map resolution: `1024`, `2048`, or `4096`. |
 | `--shadow-range <u>` | units (`0` = off) | `5000` (`10000` with Meitou shadows) | Shadow draw distance, clamped to `1000..9000` (or `1000..15000` with Meitou shadows). |
