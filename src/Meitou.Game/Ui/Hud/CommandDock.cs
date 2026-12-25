@@ -1003,16 +1003,7 @@ internal sealed class CommandDock
     /// <summary>
     /// Opens <see cref="WikiUrl"/> in the system browser, guarded safely on headless or sandboxed hosts.
     /// </summary>
-    static void OpenWiki()
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(WikiUrl) { UseShellExecute = true });
-        }
-        catch (Exception)
-        {
-        }
-    }
+    static void OpenWiki() => BrowserLink.Open(WikiUrl);
 
     #endregion
 }

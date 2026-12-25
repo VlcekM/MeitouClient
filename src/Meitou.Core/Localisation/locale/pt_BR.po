@@ -1490,8 +1490,8 @@ msgstr "Atacantes por alvo"
 msgid "Default settings restored."
 msgstr "Configurações padrão restauradas."
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "Obrigado pelo feedback! Agora é a issue #{1} no GitHub."
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "Obrigado pelo feedback! Agora é a issue #{1} no GitHub:\n{2}\n\nPor favor, acompanhe periodicamente caso precisemos de mais informações para reproduzir."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Essa tecla é reservada. Escolha outra tecla ou pressione Esc para cancelar."
@@ -4745,6 +4745,9 @@ msgstr "OBRIGADO"
 
 msgid "COPY LINK"
 msgstr "COPIAR LINK"
+
+msgid "OPEN LINK"
+msgstr "ABRIR LINK"
 
 msgid "Send feedback"
 msgstr "Enviar feedback"

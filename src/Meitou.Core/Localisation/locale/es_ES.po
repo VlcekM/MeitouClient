@@ -593,6 +593,9 @@ msgstr "CONTENEDOR"
 msgid "COPY LINK"
 msgstr "COPIAR ENLACE"
 
+msgid "OPEN LINK"
+msgstr "ABRIR ENLACE"
+
 msgid "CREDITS"
 msgstr "CRÉDITOS"
 
@@ -3495,8 +3498,8 @@ msgstr "Calidad de texturas 0-4 (juego)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "Resolución de las texturas; los cambios del terreno requieren reiniciar."
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "¡Gracias por tus comentarios! Ahora es la incidencia #{1} en GitHub."
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "¡Gracias por tus comentarios! Ahora es la incidencia #{1} en GitHub:\n{2}\n\nPor favor, revísala periódicamente por si necesitamos más información para reproducirla."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Esa tecla está reservada. Elige otra tecla, o Esc para cancelar."

@@ -414,7 +414,8 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The issue is open: the form closes, emptied, and a message thanks the player (its first button copies the link).
+    /// The issue is open: the form closes, emptied, and a message thanks the player, shows the link and asks them to check in on it
+    /// periodically in case more information is needed to reproduce it (buttons: open link, copy link, ok).
     /// </summary>
     public void FeedbackSent(int number, string url)
     {
@@ -423,8 +424,11 @@ sealed class FeedbackPanel(PlayerInterface player)
         (_feedbackStatus, _feedbackStatusError) = ("", false);
         _feedbackKind = null;
         player.FaithfulScreens.Close(FeedbackScreen);
-        string thanks = Loc.Tr("Thanks for the feedback! It is now issue #{1} on GitHub.", number);
-        player.Confirm("THANK YOU", thanks, () => player.ClipboardWrite?.Invoke(url), "COPY LINK", cancel: "OK");
+        string thanks = Loc.Tr(
+            "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it.",
+            number, url);
+        player.Confirm("THANK YOU", thanks, () => BrowserLink.Open(url), "OPEN LINK",
+            middle: ("COPY LINK", () => player.ClipboardWrite?.Invoke(url)), cancel: "OK");
         player.UpdateMenuPause();
     }
 

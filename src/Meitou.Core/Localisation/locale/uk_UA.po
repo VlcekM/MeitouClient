@@ -589,6 +589,9 @@ msgstr "КОНТЕЙНЕР"
 msgid "COPY LINK"
 msgstr "КОПІЮВАТИ ПОСИЛАННЯ"
 
+msgid "OPEN LINK"
+msgstr "ВІДКРИТИ ПОСИЛАННЯ"
+
 msgid "CREDITS"
 msgstr "АВТОРИ"
 
@@ -3482,8 +3485,8 @@ msgstr "Якість текстур 0-4 (гра)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "Роздільність текстур; зміни місцевості потребують перезапуску."
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "Дякуємо за відгук! Тепер це завдання #{1} на GitHub."
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "Дякуємо за відгук! Тепер це завдання #{1} на GitHub:\n{2}\n\nБудь ласка, періодично перевіряйте його на випадок, якщо нам знадобляться додаткові відомості для відтворення."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Цю клавішу зарезервовано. Виберіть іншу клавішу або Esc, щоб скасувати."

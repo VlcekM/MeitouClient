@@ -593,6 +593,9 @@ msgstr "コンテナ"
 msgid "COPY LINK"
 msgstr "リンクをコピー"
 
+msgid "OPEN LINK"
+msgstr "リンクを開く"
+
 msgid "CREDITS"
 msgstr "クレジット"
 
@@ -3495,8 +3498,8 @@ msgstr "テクスチャ品質 0-4（ゲーム）"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "テクスチャ解像度。地形の変更は再起動が必要です。"
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました。"
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました：\n{2}\n\n再現のために追加情報が必要な場合がありますので、定期的に確認してください。"
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"

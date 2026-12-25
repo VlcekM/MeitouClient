@@ -593,6 +593,9 @@ msgstr "КОНТЕЙНЕР"
 msgid "COPY LINK"
 msgstr "КОПИРОВАТЬ ССЫЛКУ"
 
+msgid "OPEN LINK"
+msgstr "ОТКРЫТЬ ССЫЛКУ"
+
 msgid "CREDITS"
 msgstr "АВТОРЫ"
 
@@ -3495,8 +3498,8 @@ msgstr "Качество текстур 0-4 (игра)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "Разрешение текстур; изменения местности требуют перезапуска."
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "Спасибо за отзыв! Теперь это задача #{1} на GitHub."
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "Спасибо за отзыв! Теперь это задача #{1} на GitHub:\n{2}\n\nПожалуйста, периодически заглядывайте туда на случай, если нам понадобятся подробности для воспроизведения."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Эта клавиша зарезервирована. Выберите другую или нажмите Esc для отмены."
