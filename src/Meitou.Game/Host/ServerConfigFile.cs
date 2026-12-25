@@ -38,7 +38,7 @@ static class ServerConfigFile
         ("--public", false), ("--server-name", true), ("--public-port", true),
         ("--pause-when-empty", false), ("--admin-pause-key", true),
         ("--release-normal-speed", true), ("--slowshift", true), ("--adaptive-send-rate", true),
-        ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
+        ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--no-offline-war", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false), ("--dye-all-gear", true),
         ("--allow-non-latin-names", false),

@@ -4005,6 +4005,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void TakeFromContainer(World world, Locks.Fixture container, CharacterCold cold, TakeFromMachine take)
     {
         if (world.Offline.Frozen(container.Owner)) return;
+        if (world.Characters.TryResolveNext(take.Character, out int takerSlot)
+            && Factions.ClanShield.ShieldsProperty(world, cold, container.Owner, world.Characters.Next[takerSlot].Position))
+            return;
 
         var storage = container.Contents!;
         if (take.Index < 0 || take.Index >= storage.Items.Count) return;
@@ -4166,6 +4169,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         var goods = TownGoods(take.Site);
         int owner = goods?.Owner ?? site.Owner;
+        if (!world.Players.MayUse(cold, site) && world.Characters.TryResolveNext(take.Character, out int takerSlot)
+            && Factions.ClanShield.ShieldsProperty(world, cold, owner, world.Characters.Next[takerSlot].Position))
+            return;
         var (record, wanted) = world.GoodsTakenObservers.Active && owner >= 0 ? Wanted(m, take) : ("", 0);
         bool room = true;
         if (CaughtTaking(world, goods, take.Character, cold, with => room = RoomFor(world, m, cold, take, with), out var mark))

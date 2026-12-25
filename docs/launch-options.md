@@ -47,6 +47,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--rcon-bind <address>` | IP address | `127.0.0.1` | With `--rcon-port`: the IP address the Source RCON listener binds to ([RCON](dedicated-server.md#rcon)). |
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
+| `--no-offline-war` | | off | With `--server`: block war declarations and unprovoked attacks against offline human factions ([war and peace](simulation.md#war-and-peace)). |
 | `--offline-cages-open` | | off | With `--server`: an offline clan's locked cages, poles and peelers do not hold other clans' player characters ([offline cages](simulation.md#server-scaling)). |
 | `--no-camera-leash` | | off | Let clients' cameras leave their own faction; without it only admins' may ([server rules](replication.md#server-rules)). |
 | `--force-camera-leash` | | on | Keep clients' cameras but admins' near their own faction regardless of local settings; turns a `--no-camera-leash` before it off. |

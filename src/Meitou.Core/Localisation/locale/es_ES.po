@@ -13196,3 +13196,13 @@ msgstr "Ocultar respuestas de robot para orgánicos"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "Oculta las respuestas del jugador a líneas exclusivas de robots cuando quien habla no es un robot ni lleva una extremidad robótica. En el juego, un hablante orgánico cuyo escuadrón incluya un esqueleto puede decir líneas de reparación de robots."
+
+
+msgid "{1} is offline."
+msgstr "{1} está desconectado."
+
+msgid "No war on offline clans"
+msgstr "Sin guerra contra clanes desconectados"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "No se puede declarar la guerra a un clan sin jugadores conectados."

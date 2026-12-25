@@ -13999,3 +13999,13 @@ msgstr "对有机体隐藏机器人回复"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "当说话者既不是机器人也没有安装机械肢体时，隐藏针对仅限机器人台词的玩家回复。在原版游戏中，只要小队里有骷髅人，有机体说话者也能说出机器人修理台词。"
+
+
+msgid "{1} is offline."
+msgstr "{1}当前离线。"
+
+msgid "No war on offline clans"
+msgstr "禁止向离线部族宣战"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "无法向没有在线玩家的部族宣战。"

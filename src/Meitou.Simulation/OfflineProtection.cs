@@ -52,6 +52,11 @@ sealed class OfflineProtection
     bool _noRaids;
 
     /// <summary>
+    /// Whether to block war declarations against offline human factions (<see cref="ServerScaling.NoOfflineWar"/>).
+    /// </summary>
+    bool _noWar;
+
+    /// <summary>
     /// Whether an offline clan's locked cages let other clans' player characters out (<see cref="ServerScaling.OfflineCagesOpen"/>).
     /// </summary>
     bool _cagesOpen;
@@ -115,6 +120,12 @@ sealed class OfflineProtection
     public bool RaidBlocked(int owner) => _noRaids && _offline.Contains(owner);
 
     /// <summary>
+    /// Whether war declarations and unprovoked attacks must leave the offline faction at <paramref name="owner"/> alone
+    /// (<see cref="ServerScaling.NoOfflineWar"/>).
+    /// </summary>
+    public bool WarBlocked(int owner) => _noWar && _offline.Contains(owner);
+
+    /// <summary>
     /// Whether the locked cage, pole or peeler of <paramref name="owner"/> lets <paramref name="prisoner"/> out
     /// (<see cref="ServerScaling.OfflineCagesOpen"/>): the owner is an offline or dissolved human faction and the prisoner another faction's
     /// player character.
@@ -129,9 +140,10 @@ sealed class OfflineProtection
     {
         _freeze = world.Settings.Server?.FreezeOffline == true;
         _noRaids = world.Settings.Server?.NoOfflineRaids == true;
+        _noWar = world.Settings.Server?.NoOfflineWar == true;
         _cagesOpen = world.Settings.Server?.OfflineCagesOpen == true;
         FindHeld(world);
-        if (_freeze || _noRaids || _cagesOpen) FindOffline(world);
+        if (_freeze || _noRaids || _noWar || _cagesOpen) FindOffline(world);
 
         if (_held.Count > 0 || _heldCharacters.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any)
             Suspend(world.Characters, world.TickSeconds);

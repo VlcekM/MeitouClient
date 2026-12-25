@@ -20,6 +20,11 @@ public sealed record ServerScaling
     public bool NoOfflineRaids { get; init; }
 
     /// <summary>
+    /// Prevent declaring war on (or provoking war against) offline human factions (<c>--no-offline-war</c>; docs/simulation.md "War and peace").
+    /// </summary>
+    public bool NoOfflineWar { get; init; }
+
+    /// <summary>
     /// A locked cage, pole or peeler of a clan no connected player plays does not hold another clan's player character: it may escape, be set free
     /// or lifted out as from an unlocked one (<c>--offline-cages-open</c>; docs/simulation.md "Offline cages").
     /// </summary>

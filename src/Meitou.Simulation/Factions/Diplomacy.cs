@@ -165,6 +165,12 @@ static class Diplomacy
             return;
         }
 
+        if (world.Offline.WarBlocked(other.Index))
+        {
+            if (!automatic) world.Post(own, Loc.Tr("{1} is offline.", Label(data, other)));
+            return;
+        }
+
         if (world.Players.MutualWar)
         {
             OfferWar(world, data, own, other);

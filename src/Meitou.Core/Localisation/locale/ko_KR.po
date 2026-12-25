@@ -13192,3 +13192,13 @@ msgstr "유기체에게 로봇 전용 대사 숨기기"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "화자가 로봇이 아니고 로봇 사지도 장착하지 않은 경우 로봇 전용 대사에 대한 플레이어 선택지를 숨깁니다. 원작에서는 분대에 스켈레톤이 있으면 유기체 화자도 로봇 수리 대사를 말할 수 있습니다."
+
+
+msgid "{1} is offline."
+msgstr "{1}은(는) 오프라인 상태입니다."
+
+msgid "No war on offline clans"
+msgstr "오프라인 클랜 선전포고 금지"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "온라인 플레이어가 없는 클랜에는 전쟁을 선포할 수 없습니다."

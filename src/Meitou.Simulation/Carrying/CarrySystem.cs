@@ -1859,6 +1859,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void TakeLoot(World world, PlayerSeat seat, TakeLootItem take)
     {
         if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } receiver) return;
+        if (Factions.ClanShield.ShieldsNonCombat(world, i, t)) return;
         var table = world.Characters;
         var cold = table.Cold(receiver)!;
         var looter = table.Cold(i)!;

@@ -7,28 +7,34 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Factions;
 
 /// <summary>
-/// What mutual war keeps human factions from doing to each other (<see cref="PlayerRoster.MutualWar"/>; docs/simulation.md "Mutual war",
-/// <b>Engine</b>): while two human factions are not at war, neither's characters fight the other's (every fight start and target choice), and
-/// neither's orders attack, knock out, loot, kidnap or cage the other's characters, nor loot, pick, cut or bash the other's containers and doors.
-/// Picking a downed character up and healing it stay open, and a character carried by such a faction can be dropped at its own faction's word.
-/// None of it holds inside the server's PvP zone (<see cref="PvpZone"/>): between two characters both standing in it, and for a site whose harmer
-/// stands in it.
+/// What war rules keep human factions from doing to each other (<see cref="PlayerRoster.MutualWar"/>, Open War property/loot protection, and
+/// <see cref="ServerScaling.NoOfflineWar"/>; docs/simulation.md "War and peace", "Mutual war", <b>Engine</b>): while two human factions are not at
+/// war, neither's orders knock out, loot, kidnap or cage the other's characters, nor loot, pick, cut or bash the other's containers, research
+/// benches and doors, nor steal its owned loose items; under mutual war (or against an offline clan with <c>--no-offline-war</c>), combat between
+/// them is blocked as well. Picking a downed character up and healing it stay open, and a character carried under mutual war can be dropped at its
+/// own faction's word. None of it holds inside the server's PvP zone (<see cref="PvpZone"/>): between two characters both standing in it, and for a
+/// site whose harmer stands in it.
 /// </summary>
 static class ClanShield
 {
     #region Rule
 
     /// <summary>
-    /// Whether mutual war keeps <paramref name="a"/> and <paramref name="b"/> apart: it is on, both are started, undissolved human factions, not the
-    /// same one, and not at war. Any thread.
+    /// Whether <paramref name="a"/> and <paramref name="b"/> are two different started, undissolved human factions not at war. Any thread.
     /// </summary>
-    internal static bool Shields(World world, PlayerFaction? a, PlayerFaction? b)
+    static bool NonWarClans(World world, PlayerFaction? a, PlayerFaction? b)
     {
-        if (!world.Players.MutualWar || a == b) return false;
+        if (a == b) return false;
         if (a is not { Exists: true, Dissolved: false } || b is not { Exists: true, Dissolved: false }) return false;
 
         return world.SystemOf<PopulationSystem>() is { Data: var data } && data.Relations.Treaty(a.Index, b.Index) != FactionTreaty.War;
     }
+
+    /// <summary>
+    /// Whether mutual war keeps <paramref name="a"/> and <paramref name="b"/> apart: it is on, both are started, undissolved human factions, not the
+    /// same one, and not at war. Any thread.
+    /// </summary>
+    internal static bool Shields(World world, PlayerFaction? a, PlayerFaction? b) => world.Players.MutualWar && NonWarClans(world, a, b);
 
     /// <summary>
     /// Whether mutual war keeps the character <paramref name="actor"/>, standing at <paramref name="at"/>, from the site or carried body of the faction
@@ -38,21 +44,48 @@ static class ClanShield
     {
         if (!world.Players.MutualWar || world.PvpZone?.Holds(at) == true) return false;
 
-        return Shields(world, world.Players.OfCharacter(actor), world.Players.Of(owner));
+        return NonWarClans(world, world.Players.OfCharacter(actor), world.Players.Of(owner));
     }
 
     /// <summary>
-    /// Whether mutual war keeps the characters in slots <paramref name="actor"/> and <paramref name="target"/> from fighting: not when both stand in
-    /// the PvP zone. Any thread.
+    /// Whether war rules keep <paramref name="actor"/>, standing at <paramref name="at"/>, from looting, picking or bashing the property of
+    /// <paramref name="owner"/> without a war (both mutual war and Open War in free clans; lifted inside the PvP zone).
     /// </summary>
-    internal static bool Shields(World world, int actor, int target)
+    internal static bool ShieldsProperty(World world, CharacterCold actor, int owner, Vector3 at)
     {
-        if (!world.Players.MutualWar) return false;
+        if (world.Players.Mode != PlayerMode.FreeClans && !world.Players.MutualWar) return false;
+        if (world.PvpZone?.Holds(at) == true) return false;
+
+        return NonWarClans(world, world.Players.OfCharacter(actor), world.Players.Of(owner));
+    }
+
+    /// <summary>
+    /// Whether war rules keep <paramref name="actor"/> from looting or harming <paramref name="target"/> outside combat without a war (both mutual
+    /// war and Open War in free clans; lifted when both stand in the PvP zone).
+    /// </summary>
+    internal static bool ShieldsNonCombat(World world, int actor, int target)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans && !world.Players.MutualWar) return false;
 
         var table = world.Characters;
         if (table.Cold(actor) is not { } a || table.Cold(target) is not { } t) return false;
 
-        return Shields(world, world.Players.OfCharacter(a), world.Players.OfCharacter(t)) && !PvpZone.HoldsBoth(world, actor, target);
+        return NonWarClans(world, world.Players.OfCharacter(a), world.Players.OfCharacter(t)) && !PvpZone.HoldsBoth(world, actor, target);
+    }
+
+    /// <summary>
+    /// Whether mutual war (or <c>--no-offline-war</c> against an offline clan) keeps the characters in slots <paramref name="actor"/> and
+    /// <paramref name="target"/> from fighting: not when both stand in the PvP zone. Any thread.
+    /// </summary>
+    internal static bool Shields(World world, int actor, int target)
+    {
+        var table = world.Characters;
+        if (table.Cold(actor) is not { } a || table.Cold(target) is not { } t) return false;
+
+        var targetFaction = world.Players.OfCharacter(t);
+        if (!world.Players.MutualWar && (targetFaction is null || !world.Offline.WarBlocked(targetFaction.Index))) return false;
+
+        return NonWarClans(world, world.Players.OfCharacter(a), targetFaction) && !PvpZone.HoldsBoth(world, actor, target);
     }
 
     #endregion
@@ -60,42 +93,60 @@ static class ClanShield
     #region Orders
 
     /// <summary>
-    /// The refusal of the order of the character in <paramref name="slot"/> when it would harm a faction mutual war keeps it from; null otherwise.
+    /// The refusal of the order of the character in <paramref name="slot"/> when it would harm a human faction not at war without permission
+    /// (non-combat hostile acts in Open War and mutual war; combat under mutual war or against an offline clan with <c>--no-offline-war</c>); null
+    /// otherwise.
     /// </summary>
     internal static OrderCheck? Refusal(World world, int slot, OrderEntry order)
     {
-        if (!world.Players.MutualWar) return null;
+        if (world.Players.Mode != PlayerMode.FreeClans && !world.Players.MutualWar) return null;
 
         var actor = world.Characters.Cold(slot)!;
-        int victim = VictimOf(world, actor, order, out int body);
-        if (victim < 0 || !Shields(world, world.Players.OfCharacter(actor), world.Players.Of(victim))) return null;
+        int victim = VictimOf(world, actor, order, out int body, out bool combat);
+        if (victim < 0 || !NonWarClans(world, world.Players.OfCharacter(actor), world.Players.Of(victim))) return null;
         if (order.Row == TaskType.FocusedMeleeAttack && body >= 0 && world.Players.Sparring.Opponent(slot) == body) return null;
         if (PvpZone.Holds(world, slot) && (body < 0 || PvpZone.Holds(world, body))) return null;
 
         if (world.SystemOf<PopulationSystem>() is not { Data: var data } || world.Players.Of(victim) is not { } faction) return null;
 
+        if (combat)
+        {
+            if (world.Players.MutualWar)
+                return OrderCheck.Blocked(Loc.Tr("You are not at war with {1}.", ClanMembership.FactionLabel(data, faction)), posted: true);
+            if (world.Offline.WarBlocked(victim))
+                return OrderCheck.Blocked(Loc.Tr("{1} is offline.", ClanMembership.FactionLabel(data, faction)), posted: true);
+
+            return null;
+        }
+
         return OrderCheck.Blocked(Loc.Tr("You are not at war with {1}.", ClanMembership.FactionLabel(data, faction)), posted: true);
     }
 
     /// <summary>
-    /// The faction an order would harm: the owner of the container or door a theft or lock order names, the faction of the body a caging or a
-    /// corpse disposal carries, or of the character an attack, knock-out, loot or kidnap names; -1 for an order that harms no one.
-    /// <paramref name="body"/>: the slot of the character it names, which the PvP zone must hold too; -1 for a site or a carried body.
+    /// The faction an order would harm: the owner of the container or door a theft or lock order names, the owner of a loose ground item being
+    /// stolen, the faction of the body a caging or a corpse disposal carries, or of the character an attack, knock-out, loot or kidnap names; -1
+    /// for an order that harms no one. <paramref name="body"/>: the slot of the character it names, which the PvP zone must hold too; -1 for a site,
+    /// loose item or carried body. <paramref name="combat"/>: true for direct combat orders, false for looting, locks, kidnapping and caging.
     /// </summary>
-    static int VictimOf(World world, CharacterCold actor, OrderEntry order, out int body)
+    static int VictimOf(World world, CharacterCold actor, OrderEntry order, out int body, out bool combat)
     {
         body = -1;
+        combat = false;
         if (order.Site is { } site && SiteHarm(world, actor, site, order.Row)) return SiteOwner(world, site);
+        if (order.Row == TaskType.Pickup && order.Detail is Items.GroundPick pick) return world.GroundItems.Find(pick.Id)?.OwnedBy ?? -1;
         if (order.Row is TaskType.PutInCage or TaskType.FindCageAndPutIn or TaskType.FeedCorpseIntoMachine) return FactionOf(world, actor.Carrying);
-        if (order.Site is not null || !CharacterHarm(order.Row)) return -1;
+        if (order.Site is not null) return -1;
+
+        combat = CombatHarm(order.Row);
+        if (!combat && !NonCombatCharacterHarm(order.Row)) return -1;
 
         if (!world.Characters.TryResolveNext(order.Target, out body)) body = -1;
         return FactionOf(world, order.Target);
     }
 
     /// <summary>
-    /// The rows that harm the owner of the site they name: a container's loot (unless its <see cref="Construction.BuildSite.UseAccess"/> permits
-    /// <paramref name="actor"/>'s faction), a door bashed, or a lock picked, cut or broken other than a torture rack (peeler).
+    /// The rows that harm the owner of the site they name: a container's or bench's loot (unless its <see cref="Construction.BuildSite.UseAccess"/>
+    /// permits <paramref name="actor"/>'s faction), a door bashed, or a lock picked, cut or broken other than a torture rack (peeler).
     /// </summary>
     static bool SiteHarm(World world, CharacterCold actor, string site, TaskType row) => row switch
     {
@@ -106,12 +157,18 @@ static class ClanShield
     };
 
     /// <summary>
-    /// The rows that harm the character they name: the attacks, the knock-out, the loot and the kidnaps (a plain pick-up does not).
+    /// The direct combat rows against the character they name.
     /// </summary>
-    static bool CharacterHarm(TaskType row) =>
+    static bool CombatHarm(TaskType row) =>
         row is TaskType.FocusedMeleeAttack or TaskType.UnprovokedFocusedMeleeAttack or TaskType.MeleeAttack or TaskType.AttackEnemies
-            or TaskType.ShootAtTarget or TaskType.StealthKnockout or TaskType.LootTarget or TaskType.KidnapOrder
-            or TaskType.LiftPersonSnatchingAllowed or TaskType.LiftPersonSnatchingAllowedInTownOnly or TaskType.EatTargetAlive;
+            or TaskType.ShootAtTarget;
+
+    /// <summary>
+    /// The non-combat rows that harm the character they name: knock-out, loot and kidnaps (a plain pick-up does not).
+    /// </summary>
+    static bool NonCombatCharacterHarm(TaskType row) =>
+        row is TaskType.StealthKnockout or TaskType.LootTarget or TaskType.KidnapOrder or TaskType.LiftPersonSnatchingAllowed
+            or TaskType.LiftPersonSnatchingAllowedInTownOnly or TaskType.EatTargetAlive;
 
     /// <summary>
     /// The owner of a fixture (a container, a door: a bought house's are its buyer's) or a building site (an inn-rented bed or chest counts as its

@@ -13189,3 +13189,13 @@ msgstr "Приховувати репліки роботів для органі
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "Приховує варіанти відповіді гравця на репліки лише для роботів, якщо співрозмовник не є роботом і не має роботизованої кінцівки. В оригінальній грі органічний персонаж, у загоні якого є скелет, може вимовляти репліки про ремонт роботів."
+
+
+msgid "{1} is offline."
+msgstr "{1} не в мережі."
+
+msgid "No war on offline clans"
+msgstr "Заборона війн проти кланів не в мережі"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "Не можна оголосити війну клану, у якого немає гравців у мережі."

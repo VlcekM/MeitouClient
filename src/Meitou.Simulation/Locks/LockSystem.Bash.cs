@@ -485,7 +485,7 @@ public sealed partial class LockSystem
     DoorWayKind WayIn(World world, CharacterCold c, string building, Vector3 at, Fixture? door, bool order)
     {
         if (IsMine(world, c, building)) return DoorWayKind.Unlock;
-        if (Factions.ClanShield.Shields(world, c, world.Fixtures.OwnerOf(building), at)) return DoorWayKind.None;
+        if (Factions.ClanShield.ShieldsProperty(world, c, world.Fixtures.OwnerOf(building), at)) return DoorWayKind.None;
         if (Bashes(world, c, building, at)) return DoorWayKind.Bash;
         if (!Restricted(c, order) || door is not { IsGate: false, Lock: { } l }) return DoorWayKind.None;
 

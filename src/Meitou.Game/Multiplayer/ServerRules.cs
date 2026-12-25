@@ -221,6 +221,8 @@ static class ServerRules
             Loc.Mark("A clan with no player online is suspended, its characters and buildings protected.")),
         Switch("--no-offline-raids", ServerRuleScope.Clans, Loc.Mark("No raids on offline clans"),
             Loc.Mark("Hostile raids do not target a clan with no player online.")),
+        Switch("--no-offline-war", ServerRuleScope.Clans, Loc.Mark("No war on offline clans"),
+            Loc.Mark("Wars cannot be declared on a clan with no player online.")),
         Switch("--offline-cages-open", ServerRuleScope.Clans, Loc.Mark("Offline cages open"),
             Loc.Mark("An offline clan's locked cages do not hold other players' characters.")),
         Switch("--mutual-war", ServerRuleScope.Clans, Loc.Mark("Mutual war"),

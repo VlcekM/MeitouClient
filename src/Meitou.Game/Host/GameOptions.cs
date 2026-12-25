@@ -24,6 +24,12 @@ sealed class GameOptions
     public bool NoOfflineRaids { get; set; }
 
     /// <summary>
+    /// Prevent declaring war on offline human factions (<c>--no-offline-war</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NoOfflineWar"/>).
+    /// </summary>
+    public bool NoOfflineWar { get; set; }
+
+    /// <summary>
     /// An offline clan's locked cages, poles and peelers do not hold other clans' player characters (<c>--offline-cages-open</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.OfflineCagesOpen"/>).
     /// </summary>
@@ -921,6 +927,7 @@ sealed class GameOptions
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks below 15 ticks per second (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --no-offline-war           with --server: prevent declaring war on offline human factions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
@@ -1326,6 +1333,9 @@ sealed class GameOptions
                 break;
             case "--no-offline-raids":
                 g.NoOfflineRaids = true;
+                break;
+            case "--no-offline-war":
+                g.NoOfflineWar = true;
                 break;
             case "--offline-cages-open":
                 g.OfflineCagesOpen = true;
@@ -1818,6 +1828,7 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
+            NoOfflineWar = NoOfflineWar,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             AdminPauseKey = AdminPauseKey ?? StopWithHost,

@@ -394,12 +394,19 @@ public sealed class WarRegistry
             return;
         }
 
+        if (world.Offline.WarBlocked(target.Index))
+        {
+            if (!automatic) world.Post(own, Loc.Tr("{1} is offline.", Label(data, target)));
+            return;
+        }
+
         List<int> sideA;
         List<int> sideB;
         if (includeAllies)
         {
             var active = ActiveFactions(world);
             (sideA, sideB) = ComputeDefaultBelligerents(own.Index, target.Index, active, data.Relations.IsTacticalAlly);
+            sideB.RemoveAll(f => f != target.Index && world.Offline.WarBlocked(f));
         }
         else
         {
