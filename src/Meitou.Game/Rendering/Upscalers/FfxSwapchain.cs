@@ -6,12 +6,12 @@ using Semaphore = Silk.NET.Vulkan.Semaphore;
 namespace Meitou.Game.Rendering.Upscalers;
 
 /// <summary>
-/// The swapchain of AMD's FSR 3 frame-interpolation layer (<c>ffxProvider_FrameGenerationSwapChain_VK</c> of <c>amd_fidelityfx_vk.dll</c>, FidelityFX
-/// SDK 1.1.x, MIT; <c>ffx_api_vk.h</c> and <c>ffx_provider_framegenerationswapchain_vk.cpp</c> give the struct layouts and the call order), standing
+/// AMD's frame-interpolation swapchain (FidelityFX SDK 1.1.4 and SDK 2.4 on Windows for ML; the Vulkan API headers and
+/// <c>ffx_provider_framegenerationswapchain_vk.cpp</c> give the struct layouts and the call order), standing
 /// in for the plain <c>vkCreateSwapchainKHR</c> / acquire / present of <see cref="Gpu.VulkanPresenter"/>. Frames are generated on top of it by
 /// <see cref="FrameGeneration"/>; without that context the layer presents every rendered frame as it is. The first <see cref="Create"/> makes the FFX
 /// context (it makes the swapchain); later ones (a resize, a vsync change) destroy the old swapchain and create the next through the context's own
-/// replacements, as the header says. Four queues are handed over (game, async compute, present, image acquire), the first of the device's graphics
+/// replacements, with SDK 2.4 recreating the proxy in place. Four queues are handed over (game, async compute, present, image acquire), the first of the device's graphics
 /// queue, the rest its <see cref="VulkanDevice.ExtraQueues"/>; their <c>submitFunc</c>s lock (the game queue on the device's
 /// <see cref="VulkanDevice.QueueLock"/>, the others on locks of their own, since only the layer submits on them). Windows, Proton and Linux
 /// (<c>libamd_fidelityfx_vk.so</c>, tools/scripts/build-ffx-linux.sh).
@@ -25,6 +25,21 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// query.
     /// </summary>
     const ulong CreateSwapchainType = 0x40001, RegisterUiType = 0x40002, QueryFunctionsType = 0x40005;
+
+    /// <summary>
+    /// The wait for queued presents, and SDK 2.4's API version descriptor of the swapchain context.
+    /// </summary>
+    const ulong WaitForPresentsType = 0x40007, SwapchainVersionType = 0x4000a;
+
+    /// <summary>
+    /// Our own configure type of the patched Linux library (tools/patches/fidelityfx-sdk-1.1.4-external-fg.patch): generation by another provider.
+    /// </summary>
+    const ulong ExternalGenerationType = 0x400ff;
+
+    /// <summary>
+    /// SDK 2.4.0's swapchain API version (<c>FFX_FRAMEGENERATION_SWAPCHAIN_VK_VERSION</c>, 4.0.0).
+    /// </summary>
+    const uint SwapchainApiVersion = 4 << 22;
 
     /// <summary>
     /// <c>VkQueueInfoFFXAPI</c>: one queue handed to the layer, its family and its submit function.
@@ -281,6 +296,21 @@ public sealed unsafe class FfxSwapchain : IDisposable
     readonly delegate* unmanaged<nint*, void*, uint> _configure;
 
     /// <summary>
+    /// <c>ffxDispatch</c> for waiting for queued presentations.
+    /// </summary>
+    readonly delegate* unmanaged<nint*, void*, uint> _dispatch;
+
+    /// <summary>
+    /// SDK 2.4 swapchain version descriptor, retained for the context lifetime.
+    /// </summary>
+    readonly FrameGeneration.VersionDesc* _version;
+
+    /// <summary>
+    /// The swapchain's real presentation count function.
+    /// </summary>
+    delegate* unmanaged<SwapchainKHR, ulong> _getLastPresentCount;
+
+    /// <summary>
     /// The create descriptor: it and the swapchain handle it points to stay valid as long as the context (ffx_api.h).
     /// </summary>
     readonly CreateDesc* _desc;
@@ -371,16 +401,20 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// </summary>
     public static bool LibraryLoads(out nint library, out string? reason)
     {
-        if (!FfxApi.TryLoad(FfxApi.Sdk1LibraryName, out library, out var path, out reason)) return false;
+        if (!FfxApi.TryLoad(FfxApi.Sdk1LibraryName, out library, out _, out reason)) return false;
 
-        if (!NativeLibrary.TryGetExport(library, "ffxCreateContext", out _) || !NativeLibrary.TryGetExport(library, "ffxQuery", out _))
-        {
-            reason = $"{path} lacks ffxCreateContext / ffxQuery";
-            return false;
-        }
-
-        return true;
+        return FfxApi.HasFrameGenerationExports(library, out reason);
     }
+
+    /// <summary>
+    /// Whether this layer hosts an SDK 2.4 ML generation context.
+    /// </summary>
+    internal bool MachineLearning { get; }
+
+    /// <summary>
+    /// SDK 2.4's swapchain is available through the Windows loader.
+    /// </summary>
+    bool Sdk2 => MachineLearning && OperatingSystem.IsWindows();
 
     /// <summary>
     /// The layer for <paramref name="device"/>, its queues the device's extra ones from <paramref name="firstQueue"/> on (those before are
@@ -388,7 +422,29 @@ public sealed unsafe class FfxSwapchain : IDisposable
     /// </summary>
     public static FfxSwapchain? TryCreate(VulkanDevice device, int firstQueue, out string? reason)
     {
-        if (!LibraryLoads(out var library, out reason)) return null;
+        return TryCreate(device, firstQueue, false, out reason);
+    }
+
+    /// <summary>
+    /// Selects the replacement swapchain library and reserves its queues.
+    /// </summary>
+    internal static FfxSwapchain? TryCreate(VulkanDevice device, int firstQueue, bool ml, out string? reason)
+    {
+        nint library;
+        if (ml && OperatingSystem.IsWindows())
+        {
+            if (!FfxApi.TryLoad(FfxApi.Fsr4LibraryName, out library, out _, out reason) || !FfxApi.HasFrameGenerationExports(library, out reason))
+                return null;
+        }
+        else
+        {
+            if (!LibraryLoads(out library, out reason)) return null;
+            if (ml && !NativeLibrary.TryGetExport(library, "meitouSupportsExternalFrameGeneration", out _))
+            {
+                reason = "the Linux FFX swapchain library needs the external frame-generation patch";
+                return null;
+            }
+        }
 
         var offered = OfferedQueues(device, firstQueue);
         if (offered.Count < MinimumExtraQueues)
@@ -418,7 +474,7 @@ public sealed unsafe class FfxSwapchain : IDisposable
         s_presentQueue = present;
         s_acquireQueue = offered[0];
         s_computeQueue = offered.Count > 1 ? offered[1] : default;
-        return new FfxSwapchain(device, library);
+        return new FfxSwapchain(device, library, ml);
     }
 
     /// <summary>
@@ -442,76 +498,123 @@ public sealed unsafe class FfxSwapchain : IDisposable
     }
 
     /// <summary>
-    /// Makes the swapchain described by <paramref name="info"/> (its <c>OldSwapchain</c> is ignored: the old one is <paramref name="old"/>, destroyed
-    /// here). The first call makes the FFX context; a later one destroys <paramref name="old"/> through the replacement and creates the next. False
-    /// with <paramref name="why"/> on any failure; the layer is then unusable (call <see cref="Dispose"/>).
+    /// Configures the Linux replacement swapchain for generation by an external provider.
+    /// </summary>
+    internal bool ConfigureExternal(FrameGeneration.ConfigureDesc desc, bool enabled)
+    {
+        if (_context == 0) return false;
+
+        desc.Header.Type = ExternalGenerationType;
+        desc.FrameGenerationEnabled = (byte)(enabled ? 1 : 0);
+        desc.Flags = 0;
+        nint c = _context;
+        return _configure(&c, &desc) == 0;
+    }
+
+    /// <summary>
+    /// Makes the swapchain described by <paramref name="info"/>. The first call makes the FFX context, subsequent calls recreate through the
+    /// SDK's replacement entry point. False with <paramref name="why"/> on failure, after which the layer must be disposed.
     /// </summary>
     public bool Create(SwapchainCreateInfoKHR info, SwapchainKHR old, out SwapchainKHR swapchain, out string? why)
     {
-        swapchain = default;
         info.OldSwapchain = default;
         SurfaceFormat = info.ImageFormat == Format.R8G8B8A8Unorm ? FfxApi.FormatR8G8B8A8Unorm : FfxApi.FormatB8G8R8A8Unorm;
-        if (_context == 0)
+        bool ok = _context == 0 ? CreateInitial(info, old, out why) : Recreate(info, old, out why);
+        swapchain = ok ? Swapchain : default;
+        return ok;
+    }
+
+    /// <summary>
+    /// Creates the layer's context and the first replacement swapchain, then binds its replacement entry points.
+    /// </summary>
+    bool CreateInitial(SwapchainCreateInfoKHR info, SwapchainKHR old, out string? why)
+    {
+        *_swapchainSlot = old;
+        *_desc = new CreateDesc
         {
-            *_swapchainSlot = old;
-            *_desc = new CreateDesc
-            {
-                Header = new FfxApi.Header { Type = CreateSwapchainType },
-                PhysicalDevice = _device.PhysicalDevice.Handle,
-                Device = _device.Device.Handle,
-                Swapchain = (nint)_swapchainSlot,
-                CreateInfo = info,
-                GameQueue = Info(s_gameQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitGame),
-                AsyncComputeQueue = Info(s_computeQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitCompute),
-                PresentQueue = Info(s_presentQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitPresent),
-                ImageAcquireQueue = Info(s_acquireQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitAcquire),
-            };
-            nint created = 0;
-            uint rc = _createContext(&created, _desc, null);
-            if (rc != 0)
-            {
-                why = $"ffxCreateContext (swapchain) returned {rc}";
-                return false;
-            }
-
-            _context = created;
-            var q = new FunctionsQuery { Header = new FfxApi.Header { Type = QueryFunctionsType } };
-            nint c = _context;
-            rc = _query(&c, &q);
-            if (rc != 0 || q.Create == 0 || q.Destroy == 0 || q.GetImages == 0 || q.Acquire == 0 || q.Present == 0)
-            {
-                why = $"ffxQuery (replacement functions) returned {rc}";
-                return false;
-            }
-
-            _replaceCreate = (delegate* unmanaged<Device, SwapchainCreateInfoKHR*, AllocationCallbacks*, SwapchainKHR*, nint, Result>)q.Create;
-            _replaceDestroy = (delegate* unmanaged<Device, SwapchainKHR, AllocationCallbacks*, nint, void>)q.Destroy;
-            _getImages = (delegate* unmanaged<Device, SwapchainKHR, uint*, Image*, Result>)q.GetImages;
-            _acquire = (delegate* unmanaged<Device, SwapchainKHR, ulong, Semaphore, Fence, uint*, Result>)q.Acquire;
-            _present = (delegate* unmanaged<Queue, PresentInfoKHR*, Result>)q.Present;
-            swapchain = Swapchain = *_swapchainSlot;
-            why = null;
-            return swapchain.Handle != 0 || Fail(out why, "the context made no swapchain");
-        }
-
-        if (old.Handle != 0) _replaceDestroy(_device.Device, old, null, _context);
-        var created2 = default(SwapchainKHR);
-        var r = _replaceCreate(_device.Device, &info, null, &created2, _context);
-        if (r != Result.Success)
+            Header = new FfxApi.Header { Type = CreateSwapchainType },
+            PhysicalDevice = _device.PhysicalDevice.Handle,
+            Device = _device.Device.Handle,
+            Swapchain = (nint)_swapchainSlot,
+            CreateInfo = info,
+            GameQueue = Info(s_gameQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitGame),
+            AsyncComputeQueue = Info(s_computeQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitCompute),
+            PresentQueue = Info(s_presentQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitPresent),
+            ImageAcquireQueue = Info(s_acquireQueue, (nint)(delegate* unmanaged<uint, SubmitInfo*, Fence, Result>)&SubmitAcquire),
+        };
+        *_version = new FrameGeneration.VersionDesc
         {
-            why = $"the replacement vkCreateSwapchainKHR returned {r}";
+            Header = new FfxApi.Header { Type = SwapchainVersionType },
+            Version = SwapchainApiVersion,
+        };
+        if (Sdk2) _desc->Header.Next = (nint)_version;
+
+        nint created = 0;
+        uint rc = _createContext(&created, _desc, null);
+        if (rc != 0)
+        {
+            why = $"ffxCreateContext (swapchain) returned {rc}";
             return false;
         }
 
-        swapchain = Swapchain = created2;
+        _context = created;
+        Swapchain = *_swapchainSlot;
+        if (!QueryReplacementFunctions(out why)) return false;
+        if (Swapchain.Handle != 0) return true;
+
+        why = "the context made no swapchain";
+        return false;
+    }
+
+    /// <summary>
+    /// Queries all swapchain entry points from the chosen SDK's context.
+    /// </summary>
+    bool QueryReplacementFunctions(out string? why)
+    {
+        var q = new FunctionsQuery { Header = new FfxApi.Header { Type = QueryFunctionsType } };
+        nint c = _context;
+        uint rc = _query(&c, &q);
+        _replaceDestroy = (delegate* unmanaged<Device, SwapchainKHR, AllocationCallbacks*, nint, void>)q.Destroy;
+        if (rc != 0 || q.Create == 0 || q.Destroy == 0 || q.GetImages == 0 || q.Acquire == 0 || q.Present == 0)
+        {
+            why = $"ffxQuery (replacement functions) returned {rc}";
+            return false;
+        }
+
+        _replaceCreate = (delegate* unmanaged<Device, SwapchainCreateInfoKHR*, AllocationCallbacks*, SwapchainKHR*, nint, Result>)q.Create;
+        _getImages = (delegate* unmanaged<Device, SwapchainKHR, uint*, Image*, Result>)q.GetImages;
+        _acquire = (delegate* unmanaged<Device, SwapchainKHR, ulong, Semaphore, Fence, uint*, Result>)q.Acquire;
+        _present = (delegate* unmanaged<Queue, PresentInfoKHR*, Result>)q.Present;
+        _getLastPresentCount = (delegate* unmanaged<SwapchainKHR, ulong>)q.GetLastPresentCount;
+        if (Sdk2)
+        {
+            var version = new FfxApi.ProviderVersionDesc { Header = new FfxApi.Header { Type = FfxApi.ProviderVersionType } };
+            if (_query(&c, &version) == 0 && version.VersionName != null)
+                Console.WriteLine($"frame generation  SDK 2.4 swapchain provider {Marshal.PtrToStringUTF8((nint)version.VersionName)}");
+        }
+
         why = null;
         return true;
+    }
 
-        static bool Fail(out string? why, string text)
+    /// <summary>
+    /// SDK 1.1.4 recreates through its context; SDK 2.4 recreates the proxy in place, using the swapchain handle as pContext.
+    /// </summary>
+    bool Recreate(SwapchainCreateInfoKHR info, SwapchainKHR old, out string? why)
+    {
+        if (!Sdk2 && old.Handle != 0) _replaceDestroy(_device.Device, old, null, _context);
+
+        var created = default(SwapchainKHR);
+        var rc = _replaceCreate(_device.Device, &info, null, &created, Sdk2 ? (nint)old.Handle : _context);
+        if (rc != Result.Success)
         {
-            why = text;
+            why = $"the replacement vkCreateSwapchainKHR returned {rc}";
             return false;
         }
+
+        Swapchain = created;
+        why = null;
+        return true;
     }
 
     /// <summary>
@@ -531,7 +634,24 @@ public sealed unsafe class FfxSwapchain : IDisposable
     public Result Present(Queue queue, PresentInfoKHR* info) => _present(queue, info);
 
     /// <summary>
-    /// Destroys the context, which destroys the swapchain it made. Not before the device is idle.
+    /// The total number of real and interpolated images presented by the layer.
+    /// </summary>
+    internal ulong? PresentedCount => _getLastPresentCount != null && Swapchain.Handle != 0 ? _getLastPresentCount(Swapchain) : null;
+
+    /// <summary>
+    /// Drains the layer's outstanding presentation work before destroying a generator.
+    /// </summary>
+    internal void WaitForPresents()
+    {
+        if (_context == 0 || Swapchain.Handle == 0) return;
+
+        var desc = new FfxApi.Header { Type = WaitForPresentsType };
+        nint context = _context;
+        _dispatch(&context, &desc);
+    }
+
+    /// <summary>
+    /// Destroys the context after the device is idle. SDK 2.4 also destroys the proxy through its replacement destroy function.
     /// </summary>
     public void Dispose()
     {
@@ -544,6 +664,8 @@ public sealed unsafe class FfxSwapchain : IDisposable
         {
             nint c = _context;
             _destroyContext(&c, null);
+            if (Sdk2 && Swapchain.Handle != 0 && _replaceDestroy != null)
+                _replaceDestroy(_device.Device, Swapchain, null, (nint)Swapchain.Handle);
             _context = 0;
         }
 
@@ -554,18 +676,22 @@ public sealed unsafe class FfxSwapchain : IDisposable
 
         NativeMemory.Free(_desc);
         NativeMemory.Free(_swapchainSlot);
+        NativeMemory.Free(_version);
     }
 
     /// <summary>
     /// Binds the library's functions and allocates the descriptor and the swapchain slot that live with the context.
     /// </summary>
-    FfxSwapchain(VulkanDevice device, nint library)
+    FfxSwapchain(VulkanDevice device, nint library, bool ml)
     {
+        MachineLearning = ml;
         this._device = device;
         _createContext = (delegate* unmanaged<nint*, void*, void*, uint>)NativeLibrary.GetExport(library, "ffxCreateContext");
         _destroyContext = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxDestroyContext");
         _query = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxQuery");
         _configure = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxConfigure");
+        _dispatch = (delegate* unmanaged<nint*, void*, uint>)NativeLibrary.GetExport(library, "ffxDispatch");
+        _version = (FrameGeneration.VersionDesc*)NativeMemory.AllocZeroed((nuint)sizeof(FrameGeneration.VersionDesc));
         _desc = (CreateDesc*)NativeMemory.AllocZeroed((nuint)sizeof(CreateDesc));
         _swapchainSlot = (SwapchainKHR*)NativeMemory.AllocZeroed((nuint)sizeof(SwapchainKHR));
     }

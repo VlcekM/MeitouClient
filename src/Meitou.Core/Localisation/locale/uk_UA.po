@@ -1094,8 +1094,11 @@ msgstr "ПРЕДМЕТ ДЛЯ ЗБУТУ"
 msgid "FSR 3"
 msgstr "FSR 3"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3: будь-який GPU, потрібна бібліотека FidelityFX. DLSS: Windows із RTX 40 або новішою, потрібні DLL генерації кадрів Streamline."
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3: будь-який GPU, потрібна бібліотека FidelityFX. DLSS: Windows із RTX 40 або новішою, потрібні DLL генерації кадрів Streamline. FSR 4: RX 9000 або новіша, потрібна додаткова бібліотека генерації кадрів із машинним навчанням."
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "Послаблювати тіні хмар у тумані, щоб у туманних місцях лишалося світло."
@@ -12949,6 +12952,17 @@ msgstr "Звільнення за дверима замкненої в’язн�
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Якщо в’язницю замкнено, після звільнення вартою або сплати застави ви опинитеся зовні, щоб вас не звинуватили в незаконному проникненні."
 
+msgid "active: {1}"
+msgstr "активно: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} недоступно (див. журнал), використовується {2}"
+
+msgid "FPS: {1} rendered / {2} presented"
+msgstr "FPS: {1} відмальовано / {2} показано"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
 msgid "Voice"
 msgstr "Голос"
 

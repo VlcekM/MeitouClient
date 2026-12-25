@@ -3463,6 +3463,9 @@ msgstr "indisponível (veja o log), swapchain simples em uso"
 msgid "FSR 3"
 msgstr "FSR 3"
 
+msgid "FSR 4"
+msgstr "FSR 4"
+
 msgid "Upscaling"
 msgstr "Upscaling"
 
@@ -4012,8 +4015,8 @@ msgstr "Meitou: ligado"
 msgid "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay."
 msgstr "Adiciona um quadro gerado entre os renderizados: quase o dobro da taxa de quadros, um pouco mais de atraso nos comandos."
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3: qualquer GPU, requer a biblioteca FidelityFX. DLSS: Windows com uma RTX 40 ou posterior, requer as DLLs de geração de quadros do Streamline."
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3: qualquer GPU, requer a biblioteca FidelityFX. DLSS: Windows com uma RTX 40 ou posterior, requer as DLLs de geração de quadros do Streamline. FSR 4: RX 9000 ou posterior, requer a biblioteca opcional de geração de quadros por ML."
 
 msgid "MetalFX temporal"
 msgstr "MetalFX temporal"
@@ -13372,6 +13375,17 @@ msgstr "Soltura fora de prisões trancadas"
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Se a prisão estiver trancada, você sai do lado de fora quando os guardas libertam você ou alguém paga sua fiança. Assim, você evita uma acusação de invasão."
 
+msgid "active: {1}"
+msgstr "ativo: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} indisponível (veja o log), usando {2}"
+
+msgid "FPS: {1} rendered / {2} presented"
+msgstr "FPS: {1} renderizados / {2} apresentados"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
 msgid "Voice"
 msgstr "Voz"
 

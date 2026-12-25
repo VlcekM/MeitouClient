@@ -369,7 +369,7 @@ static class LauncherSchema
     }
 
     /// <summary>
-    /// Frame generation: the switch, and whose (FSR 3 or DLSS) as a two-step slider of its own key.
+    /// Frame generation: the switch, and the provider (FSR 3, DLSS or FSR 4) as a slider of its own key.
     /// </summary>
     static SettingDescription[] FrameGenerationSettings(UserConfig defaults) =>
     [
@@ -377,15 +377,16 @@ static class LauncherSchema
         {
             Key = Key(nameof(UserConfig.FrameGeneration)), Kind = SettingKind.Toggle, Name = "Frame generation",
             Description = "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay.",
-            Default = defaults.FrameGeneration ? 1 : 0, On = "On", Off = "Off",
+            Default = defaults.FrameGeneration ? 1 : 0, On = "On", Off = "Off", Renderer = VulkanRenderer,
         },
         new()
         {
             Key = Key(nameof(UserConfig.FrameGenerationVendor)), Kind = SettingKind.Slider, Name = "Frame generation by",
             Description = "FSR 3: any GPU, needs the FidelityFX library. "
-                + "DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs.",
-            Default = (int)defaults.FrameGenerationVendor, Shown = (int)defaults.FrameGenerationVendor, Min = 0, Max = 1, Step = 1,
-            Labels = ["FSR 3", "DLSS"],
+                + "DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. "
+                + "FSR 4: RX 9000 or later, needs the optional ML frame generation library.",
+            Default = (int)defaults.FrameGenerationVendor, Shown = (int)defaults.FrameGenerationVendor, Min = 0, Max = 2, Step = 1,
+            Labels = ["FSR 3", "DLSS", "FSR 4"], Renderer = VulkanRenderer,
         },
     ];
 

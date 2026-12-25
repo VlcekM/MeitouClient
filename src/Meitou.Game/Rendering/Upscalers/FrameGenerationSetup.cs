@@ -1,5 +1,6 @@
 using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Post;
+using Meitou.Localisation;
 using Silk.NET.GLFW;
 using Silk.NET.Input;
 using Silk.NET.Windowing;
@@ -31,29 +32,28 @@ static class FrameGenerationSetup
     }
 
     /// <summary>
-    /// Whether <paramref name="method"/>'s frame generation is what the display is set up for now (<see cref="VulkanDisplay.ApplyFrameGeneration"/>).
+    /// The active provider and version, or that the requested one is unavailable (the log says why).
     /// </summary>
-    internal static bool Available(VulkanDisplay display, FrameGenerationMethod method) => method switch
+    internal static string FrameGenerationState(VulkanDisplay display, IFrameGenerator? generator, FrameGenerationMethod now, bool hdr)
     {
-        FrameGenerationMethod.Dlss => display.DlssFrameGeneration,
-        FrameGenerationMethod.Fsr => display.FrameGeneration,
-        _ => false,
-    };
+        if (now == FrameGenerationMethod.Off) return Loc.Tr("off");
+        if (hdr) return Loc.Tr("off while the HDR output is on");
 
-    /// <summary>
-    /// The settings' line on frame generation: the setting is followed at once, any way round, so the line says whether the one asked for
-    /// runs (<paramref name="loaded"/>: what the display is set up for), cannot be had here, or is kept off by the HDR output.
-    /// </summary>
-    internal static string FrameGenerationState(VulkanDisplay display, FrameGenerationMethod loaded, FrameGenerationMethod now, bool hdr)
-    {
-        if (now == FrameGenerationMethod.Off) return "off";
-        if (hdr) return "off while the HDR output is on";
+        var actual = display.ActiveFrameGeneration;
+        string provider = Loc.Tr(FrameGenerationName(actual));
+        if (generator is FrameGeneration { ProviderName.Length: > 0 } fg)
+            provider = Loc.Tr("{1} ({2})", provider, fg.ProviderName);
 
-        return now == loaded && Available(display, loaded) ? "active" : "unavailable (see the log), plain swapchain in use";
+        if (now == actual) return Loc.Tr("active: {1}", provider);
+
+        string wanted = Loc.Tr(FrameGenerationName(now));
+        return actual == FrameGenerationMethod.Off
+            ? Loc.Tr("unavailable (see the log), plain swapchain in use")
+            : Loc.Tr("{1} unavailable (see the log), using {2}", wanted, provider);
     }
 
     /// <summary>
-    /// Frames shown per rendered one: what DLSS reports it presented, two for FSR 3, one without frame generation.
+    /// Frames shown per rendered one when a cumulative count is unavailable: DLSS's reported count, two for FSR, or one.
     /// </summary>
     static uint FramesShownPerRendered(IFrameGenerator? generator) => generator switch
     {
@@ -67,28 +67,62 @@ static class FrameGenerationSetup
     #region Text
 
     /// <summary>
-    /// The stats panel's note on the frames shown per rendered one.
+    /// The fps counter's first line (Shift+F9), the separate rendered and presented rates.
     /// </summary>
-    internal static string FrameGenerationShown(IFrameGenerator? generator) =>
-        generator is { Enabled: true } ? $" rendered, x{FramesShownPerRendered(generator)} shown" : "";
+    internal static string FpsCounterText(int frames, uint presented, double seconds, IFrameGenerator? generator)
+    {
+        double rendered = frames / seconds, shown = presented / seconds;
+        if (generator is not { Enabled: true }) return Host.FpsCounter.FpsLine(rendered);
+
+        return Loc.Tr("FPS: {1} rendered / {2} presented", rendered.ToString("0"), shown.ToString("0"));
+    }
 
     /// <summary>
-    /// The fps counter's first line (Shift+F9): the frames shown per second, the generated ones among them.
-    /// </summary>
-    internal static string FpsCounterText(int frames, double seconds, IFrameGenerator? generator) =>
-        Host.FpsCounter.FpsLine(frames / seconds * FramesShownPerRendered(generator));
-
-    /// <summary>
-    /// The method's name as the settings and the log show it: "FSR 3", "DLSS" or "off".
+    /// The method's name as the settings and the log show it: "FSR 3", "FSR 4", "DLSS" or "off".
     /// </summary>
     internal static string FrameGenerationName(FrameGenerationMethod method) => method switch
     {
         FrameGenerationMethod.Fsr => "FSR 3",
+        FrameGenerationMethod.Fsr4 => "FSR 4",
         FrameGenerationMethod.Dlss => "DLSS",
         _ => "off",
     };
 
     #endregion
+
+    /// <summary>
+    /// Counts actual presentations from the AMD replacement swapchain; DLSS reports its presented frames per render.
+    /// </summary>
+    internal sealed class PresentCounter
+    {
+        /// <summary>
+        /// The layer and cumulative count last sampled.
+        /// </summary>
+        FfxSwapchain? _layer;
+
+        /// <summary>
+        /// The last sampled cumulative count.
+        /// </summary>
+        ulong _count;
+
+        /// <summary>
+        /// The number of images presented since the previous sample.
+        /// </summary>
+        public uint Sample(FfxSwapchain? layer, IFrameGenerator? generator)
+        {
+            if (layer?.PresentedCount is not { } count)
+            {
+                _layer = null;
+                _count = 0;
+                return FramesShownPerRendered(generator);
+            }
+
+            ulong previous = layer == _layer && count >= _count ? _count : 0;
+            _layer = layer;
+            _count = count;
+            return (uint)Math.Min(count - previous, uint.MaxValue);
+        }
+    }
 
     /// <summary>
     /// The game's pointer as the window's cursor (a custom cursor image of the pointer at its drawn size, its hot spot on the mouse), set again only

@@ -178,8 +178,19 @@ internal static unsafe class FfxApi
     internal static readonly string Fsr4LibraryName = OperatingSystem.IsWindows() ? "amd_fidelityfx_loader_vk.dll" : "libamd_fidelityfx_upscaler_vk.so";
 
     /// <summary>
-    /// Whether the player's FSR 4 library was there when the game started (the first of <see cref="Candidates"/> that exists): only then is
-    /// the device made with FSR 4's features (<c>VulkanDevice.HasFsr4Fp8Features</c>), so a library added later runs after a restart.
+    /// The SDK 2.4 loader on Windows or the independent FSR 4 frame-generation provider on Linux.
+    /// </summary>
+    internal static readonly string Fsr4FrameGenerationLibraryName = OperatingSystem.IsWindows()
+        ? Fsr4LibraryName : "amd_fidelityfx_framegeneration_vk.so";
+
+    /// <summary>
+    /// Whether the ML frame-generation provider was installed at device creation.
+    /// </summary>
+    internal static bool Fsr4FrameGenerationLibraryThere { get; } = Candidates(Fsr4FrameGenerationLibraryName).Any(File.Exists);
+
+    /// <summary>
+    /// Whether the FSR 4 upscaler library was present when the game started. Its device features, shared with ML generation where applicable,
+    /// must be enabled at device creation.
     /// </summary>
     internal static bool Fsr4LibraryThere { get; } = Candidates(Fsr4LibraryName).Any(File.Exists);
 
@@ -202,17 +213,23 @@ internal static unsafe class FfxApi
 
     /// <summary>
     /// The library named <paramref name="name"/> under a <c>MEITOU_FFX_PATH</c> of <paramref name="env"/>: a folder holds it under its name; a
-    /// file is the library its name says, FSR 4's when named <see cref="Fsr4LibraryName"/>, else FSR 3.1's (as before FSR 4, whatever its name),
-    /// and the other library is looked for beside it. So neither library is ever loaded as the other.
+    /// file identifies the SDK 2.4 loader or one of the Linux providers by name; other filenames designate SDK 1.1.4.
+    /// The remaining libraries are looked for beside that file.
     /// </summary>
-    static string UnderFfxPath(string env, string name)
+    internal static string UnderFfxPath(string env, string name)
     {
         if (Directory.Exists(env)) return Path.Combine(env, name);
 
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        bool fileIsFsr4 = string.Equals(Path.GetFileName(env), Fsr4LibraryName, comparison);
-        bool nameIsFsr4 = string.Equals(name, Fsr4LibraryName, comparison);
-        if (fileIsFsr4 == nameIsFsr4) return env;
+        string fileName = Path.GetFileName(env);
+        if (OperatingSystem.IsWindows() && (string.Equals(fileName, "amd_fidelityfx_framegeneration_vk.dll", comparison)
+            || string.Equals(fileName, "amd_fidelityfx_upscaler_vk.dll", comparison)))
+            return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(env)) ?? "", name);
+
+        string libraryName = string.Equals(fileName, Fsr4LibraryName, comparison) ? Fsr4LibraryName
+            : string.Equals(fileName, Fsr4FrameGenerationLibraryName, comparison) ? Fsr4FrameGenerationLibraryName
+            : Sdk1LibraryName;
+        if (string.Equals(name, libraryName, comparison)) return env;
 
         return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(env)) ?? "", name);
     }
@@ -236,6 +253,23 @@ internal static unsafe class FfxApi
 
         reason = $"{name} not found (set MEITOU_FFX_PATH or put it next to the executable)";
         return false;
+    }
+
+    /// <summary>
+    /// Checks the complete API required by the replacement swapchain and frame generators.
+    /// </summary>
+    internal static bool HasFrameGenerationExports(nint library, out string? reason)
+    {
+        foreach (string name in new[] { "ffxCreateContext", "ffxDestroyContext", "ffxConfigure", "ffxQuery", "ffxDispatch" })
+        {
+            if (NativeLibrary.TryGetExport(library, name, out _)) continue;
+
+            reason = $"the FFX library lacks {name}";
+            return false;
+        }
+
+        reason = null;
+        return true;
     }
 
     /// <summary>
@@ -640,6 +674,54 @@ internal static unsafe class FfxApi
         /// The provider's version name (null: the query was invalid).
         /// </summary>
         public byte* VersionName;
+    }
+
+    /// <summary>
+    /// The providers the library lists for <paramref name="device"/> (GET_VERSIONS: the count, then the ids and names); empty when it
+    /// lists none or the query fails.
+    /// </summary>
+    internal static (ulong Id, string Name)[] Versions(delegate* unmanaged<nint*, void*, uint> query, VulkanDevice device, ulong createType)
+    {
+        var deviceContext = DeviceContextOf(device);
+        ulong count = 0;
+        var desc = new GetVersionsDesc
+        {
+            Header = new Header { Type = GetVersionsType },
+            CreateDescType = createType,
+            Device = &deviceContext,
+            OutputCount = &count,
+        };
+        if (query(null, &desc) != 0 || count == 0) return [];
+
+        count = Math.Min(count, 16UL);
+        ulong capacity = count;
+        var ids = stackalloc ulong[(int)capacity];
+        var names = stackalloc byte*[(int)capacity];
+        desc.VersionIds = ids;
+        desc.VersionNames = names;
+        if (query(null, &desc) != 0) return [];
+
+        var versions = new (ulong, string)[(int)Math.Min(count, capacity)];
+        for (int k = 0; k < versions.Length; k++) versions[k] = (ids[k], Marshal.PtrToStringUTF8((nint)names[k]) ?? "");
+        return versions;
+    }
+
+    /// <summary>
+    /// The newest provider whose version name starts with <c>4.</c> (by the version at the start of the name), or null.
+    /// </summary>
+    internal static (ulong Id, string Name)? Newest4((ulong Id, string Name)[] versions)
+    {
+        (ulong Id, string Name)? newest = null;
+        Version? newestVersion = null;
+        foreach (var v in versions)
+        {
+            if (!v.Name.StartsWith("4.", StringComparison.Ordinal) || !Version.TryParse(v.Name.Split(' ')[0], out var number)) continue;
+            if (newestVersion is not null && number <= newestVersion) continue;
+
+            (newest, newestVersion) = (v, number);
+        }
+
+        return newest;
     }
 
     /// <summary>

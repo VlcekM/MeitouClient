@@ -108,7 +108,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
         _layerWhy = layerWhy;
         (Ngx, Streamline) = LoadDlss(dlss, dlss && ready && OperatingSystem.IsWindows(), deviceOptions);
         _layerFirstQueue = deviceOptions.ExtraGraphicsQueues;
-        if (_layerLoads)
+        if (_layerLoads || ready && OperatingSystem.IsWindows() && FfxApi.Fsr4FrameGenerationLibraryThere)
         {
             deviceOptions.ExtraGraphicsQueues += FfxSwapchain.WantedExtraQueues;
             deviceOptions.ExtraComputeQueues += FfxSwapchain.WantedExtraQueues;
@@ -159,20 +159,16 @@ public sealed unsafe class VulkanDisplay : IDisposable
     {
         if (_presenter is null) return method == FrameGenerationMethod.Off;
 
-        bool wantLayer = method == FrameGenerationMethod.Fsr, wantDlss = method == FrameGenerationMethod.Dlss;
+        bool wantMl = method == FrameGenerationMethod.Fsr4;
+        bool wantLayer = method == FrameGenerationMethod.Fsr || wantMl, wantDlss = method == FrameGenerationMethod.Dlss;
         var sl = Streamline is { FrameGenerationSupported: true } ? Streamline : null;
         bool hasLayer = _presenter.FrameGeneration is not null, hasDlss = sl is { FrameGenerationOn: true };
-        if (wantLayer != hasLayer || (sl is not null && wantDlss != hasDlss))
+        bool layerChanges = wantLayer != hasLayer || (hasLayer && _presenter.FrameGeneration!.MachineLearning != wantMl);
+        if (layerChanges || (sl is not null && wantDlss != hasDlss))
         {
             _presenter.DropSwapchain();
             sl?.SetFrameGenerationLoaded(wantDlss);
-            if (wantLayer)
-            {
-                string? why = _layerWhy;
-                var layer = _layerLoads ? FfxSwapchain.TryCreate(Device, _layerFirstQueue, out why) : null;
-                if (layer is null) Console.WriteLine($"frame generation  FSR 3 unavailable: {why}");
-                else _presenter.FrameGeneration = layer;
-            }
+            if (wantLayer) _presenter.FrameGeneration = CreateFrameGenerationLayer(wantMl);
         }
 
         if (wantDlss && sl is null)
@@ -180,12 +176,35 @@ public sealed unsafe class VulkanDisplay : IDisposable
             Console.WriteLine("frame generation  DLSS unavailable: "
                 + (OperatingSystem.IsWindows() ? "see the frame generation and upscaler lines above" : "it needs Streamline, which is Windows only"));
         }
+
         return method switch
         {
-            FrameGenerationMethod.Fsr => _presenter.FrameGeneration is not null,
+            FrameGenerationMethod.Fsr or FrameGenerationMethod.Fsr4 => _presenter.FrameGeneration is not null,
             FrameGenerationMethod.Dlss => sl is { FrameGenerationOn: true },
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// Selects the ML layer where available and falls back to the SDK 1.1.4 layer otherwise.
+    /// </summary>
+    FfxSwapchain? CreateFrameGenerationLayer(bool ml)
+    {
+        string? why = _layerWhy;
+        if (ml)
+        {
+            if (Upscalers.FrameGeneration.TryLoadMl(Device, out _, out _, out why)
+                && FfxSwapchain.TryCreate(Device, _layerFirstQueue, true, out why) is { } mlLayer)
+                return mlLayer;
+
+            Console.WriteLine($"frame generation  FSR 4 unavailable, trying FSR 3: {why}");
+        }
+
+        why = _layerWhy;
+        var layer = _layerLoads ? FfxSwapchain.TryCreate(Device, _layerFirstQueue, out why) : null;
+        if (layer is null) Console.WriteLine($"frame generation  FSR 3 unavailable: {why}");
+
+        return layer;
     }
 
     /// <summary>
@@ -486,6 +505,13 @@ public sealed unsafe class VulkanDisplay : IDisposable
     /// fallback).
     /// </summary>
     public bool FrameGeneration => _presenter?.FrameGeneration is not null;
+
+    /// <summary>
+    /// The actual method the replacement swapchain was configured for, including fallback.
+    /// </summary>
+    internal FrameGenerationMethod ActiveFrameGeneration => DlssFrameGeneration ? FrameGenerationMethod.Dlss
+        : _presenter?.FrameGeneration is { MachineLearning: true } ? FrameGenerationMethod.Fsr4
+        : FrameGeneration ? FrameGenerationMethod.Fsr : FrameGenerationMethod.Off;
 
     /// <summary>
     /// The frame-interpolation layer itself (null for the plain swapchain); frame generation is configured on top of it.

@@ -166,10 +166,26 @@ public sealed unsafe class VulkanDevice : IDisposable
     internal bool IsRadv { get; private set; }
 
     /// <summary>
-    /// Whether the device is made with FSR 4's features where supported: only AMD's GPUs, and only with the player's FSR 4 library there at
-    /// start (<see cref="Upscalers.FfxApi.Fsr4LibraryThere"/>), so every other device is made with what the renderer alone asks for.
+    /// Whether an FSR 4 library was there at startup on an AMD GPU, so the features its networks need are looked for.
     /// </summary>
-    bool AsksFsr4Features => IsAmd && Upscalers.FfxApi.Fsr4LibraryThere;
+    bool AsksFsr4Features => IsAmd && (Upscalers.FfxApi.Fsr4LibraryThere || AsksFsr4FrameGenerationFeatures);
+
+    /// <summary>
+    /// Whether FSR 4's frame-generation library was there at startup on an AMD GPU, so the features it needs are looked for.
+    /// </summary>
+    bool AsksFsr4FrameGenerationFeatures => IsAmd && Upscalers.FfxApi.Fsr4FrameGenerationLibraryThere;
+
+    /// <summary>
+    /// Whether the device enables the Vulkan features required by FSR frame generation 4.0.2.
+    /// </summary>
+    public bool HasFsr4FrameGenerationFeatures { get; private set; }
+
+    /// <summary>
+    /// Whether FSR 4's features are enabled on the device: only where one of its networks can run. Releases bundle the libraries, so every other
+    /// GPU, an AMD one too, is made with what the renderer alone asks for.
+    /// </summary>
+    bool EnablesFsr4Features => HasFsr4Fp8Features || HasFsr4Int8Features || HasFsr4FrameGenerationFeatures;
+
     /// <summary>
     /// Whether every feature FSR 4's FP8 network needs is enabled on the device (never on a GPU that is not AMD's, <see cref="AsksFsr4Features"/>):
     /// Vulkan 1.3, cooperative matrices with FP8, 8- and 16-bit types, 16-bit storage, the memory model, variable pointers, format-less and
@@ -1612,6 +1628,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         Link(ref upscaler.CooperativeMatrix, upscaler.CooperativeMatrixExtension is not null);
         Link(ref upscaler.Float8, upscaler.Float8Extension is not null);
         Link(ref upscaler.Derivatives, upscaler.DerivativesExtension is not null);
+        Link(ref upscaler.ImageAtomicInt64, AsksFsr4FrameGenerationFeatures && upscaler.ImageAtomicInt64Extension is not null);
 
         var f2 = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = chain };
         Vk.GetPhysicalDeviceFeatures2(pd, &f2);
@@ -1622,13 +1639,15 @@ public sealed unsafe class VulkanDevice : IDisposable
         extVrs = extVrs && vrs.AttachmentFragmentShadingRate && ShadingRateAttachmentFormatOk(pd, Format.R8Uint);
         HasFsr4Fp8Features = AsksFsr4Features && Fsr4Fp8Supported(pd, in upscaler, in v13, in v12, in v11, in core);
         HasFsr4Int8Features = AsksFsr4Features && Fsr4Int8Supported(pd, in upscaler, in v13, in v12, in core);
+        HasFsr4FrameGenerationFeatures = AsksFsr4FrameGenerationFeatures
+            && Fsr4FrameGenerationSupported(pd, in upscaler, in v13, in v12, in v11, in core);
 
         // Turn off everything we did not ask for (the queried structs become the create structs).
         EnableVersionFeatures(ref v13, ref v12, ref v11);
         EnableExtensionFeatures(ref eds2, ref eds3, ref vid, ref bary, ref accel, ref rayQuery, ref vrs, extVrs);
         EnableFaultFeatures(ref fault, ref binding, extFault, extBinding);
         EnableMemoryFeatures(ref priority, ref pageable, extPriority, extPageable);
-        upscaler.Enable();
+        upscaler.Enable(EnablesFsr4Features, HasFsr4FrameGenerationFeatures);
         f2.Features = EnabledCoreFeatures(in core);
         var names = DeviceExtensionNames(have, extEds2, extEds3, extVid, extPush, extBary, extVrs, extPresentId);
         if (HasDeviceFault) names.Add("VK_EXT_device_fault");
@@ -1790,6 +1809,18 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
+    /// The independent Vulkan feature requirements of FSR Frame Generation 4.0.2.
+    /// </summary>
+    bool Fsr4FrameGenerationSupported(PhysicalDevice pd, in UpscalerFeatures upscaler, in PhysicalDeviceVulkan13Features v13,
+        in PhysicalDeviceVulkan12Features v12, in PhysicalDeviceVulkan11Features v11, in PhysicalDeviceFeatures core)
+    {
+        bool types = core.ShaderInt64 && v12.ShaderInt8 && v12.ShaderFloat16;
+        bool memory = v12.VulkanMemoryModel && v11.VariablePointers && v11.VariablePointersStorageBuffer;
+        bool images = core.ShaderStorageImageWriteWithoutFormat && upscaler.ImageAtomicInt64.ShaderImageInt64Atomics;
+        return upscaler.Fp8 && types && memory && images && v13.SubgroupSizeControl && Subgroups32(pd);
+    }
+
+    /// <summary>
     /// Whether the device supports everything each of FSR 4's INT8 networks needs (<see cref="HasFsr4Int8Features"/>); all of it is enabled where
     /// supported.
     /// </summary>
@@ -1828,7 +1859,7 @@ public sealed unsafe class VulkanDevice : IDisposable
             ShaderDemoteToHelperInvocation = HasDemoteToHelperInvocation,
             SubgroupSizeControl = v13.SubgroupSizeControl,
             ComputeFullSubgroups = v13.ComputeFullSubgroups,
-            ShaderIntegerDotProduct = AsksFsr4Features && v13.ShaderIntegerDotProduct,   // FSR 4's INT8 networks
+            ShaderIntegerDotProduct = EnablesFsr4Features && v13.ShaderIntegerDotProduct,   // FSR 4's INT8 networks
             PrivateData = v13.PrivateData,   // NVIDIA's NGX (DLSS) creates private data slots
         };
         v12 = new PhysicalDeviceVulkan12Features
@@ -1842,11 +1873,11 @@ public sealed unsafe class VulkanDevice : IDisposable
             UniformBufferStandardLayout = v12.UniformBufferStandardLayout,
             // What the vendor upscalers' compute shaders may use: AMD's FSR 3 picks its FP16 shaders and FSR 4 its network from what the GPU
             // supports, not from what is enabled (FSR 4: docs/render-post.md "FSR 4", "Device"), so everything they can probe is turned on
-            // where supported; FSR 4's only on AMD's GPUs.
+            // where supported; FSR 4's only on AMD's GPUs that can run one of its networks.
             ShaderFloat16 = v12.ShaderFloat16,
-            ShaderInt8 = AsksFsr4Features && v12.ShaderInt8,
-            VulkanMemoryModel = AsksFsr4Features && v12.VulkanMemoryModel,
-            VulkanMemoryModelDeviceScope = AsksFsr4Features && v12.VulkanMemoryModelDeviceScope,
+            ShaderInt8 = EnablesFsr4Features && v12.ShaderInt8,
+            VulkanMemoryModel = EnablesFsr4Features && v12.VulkanMemoryModel,
+            VulkanMemoryModelDeviceScope = EnablesFsr4Features && v12.VulkanMemoryModelDeviceScope,
             DescriptorIndexing = HasBindless || (v12.DescriptorIndexing && Wants12("descriptorIndexing")),
             RuntimeDescriptorArray = HasBindless,
             DescriptorBindingPartiallyBound = HasBindless,
@@ -1863,8 +1894,8 @@ public sealed unsafe class VulkanDevice : IDisposable
             PNext = v11.PNext,
             StorageBuffer16BitAccess = v11.StorageBuffer16BitAccess,
             UniformAndStorageBuffer16BitAccess = v11.UniformAndStorageBuffer16BitAccess,
-            VariablePointersStorageBuffer = AsksFsr4Features && v11.VariablePointersStorageBuffer,   // FSR 4's FP8 network
-            VariablePointers = AsksFsr4Features && v11.VariablePointers,
+            VariablePointersStorageBuffer = EnablesFsr4Features && v11.VariablePointersStorageBuffer,   // FSR 4's FP8 network
+            VariablePointers = EnablesFsr4Features && v11.VariablePointers,
             ShaderDrawParameters = ShaderDrawParameters,
         };
     }
@@ -1992,8 +2023,9 @@ public sealed unsafe class VulkanDevice : IDisposable
         ImageCubeArray = ImageCubeArray,
         ShaderStorageImageReadWithoutFormat = core.ShaderStorageImageReadWithoutFormat,
         ShaderStorageImageWriteWithoutFormat = core.ShaderStorageImageWriteWithoutFormat,
-        ShaderStorageImageExtendedFormats = (HasRayQuery || AsksFsr4Features) && core.ShaderStorageImageExtendedFormats,   // probe GI's rg16f, FSR 4
+        ShaderStorageImageExtendedFormats = (HasRayQuery || EnablesFsr4Features) && core.ShaderStorageImageExtendedFormats,   // probe GI's rg16f, FSR 4
         ShaderInt16 = core.ShaderInt16,
+        ShaderInt64 = HasFsr4FrameGenerationFeatures,
         MultiDrawIndirect = MultiDrawIndirect,
         DrawIndirectFirstInstance = DrawIndirectFirstInstance,
     };

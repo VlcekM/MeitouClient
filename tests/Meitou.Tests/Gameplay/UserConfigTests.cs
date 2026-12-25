@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Meitou.Game;
 using Meitou.Game.Host;
+using Meitou.Game.Rendering.Post;
 
 namespace Meitou.Tests.Gameplay;
 
@@ -22,6 +23,22 @@ public class UserConfigTests : IDisposable
         var config = UserConfig.Load(File);
         config.Save();
         return (config, (JsonObject)JsonNode.Parse(System.IO.File.ReadAllText(File))!, Directory.GetFiles(_dir, "meitou.user.*.bak.json"));
+    }
+
+    [Theory]
+    [InlineData(0, FrameGenerationMethod.Fsr)]
+    [InlineData(1, FrameGenerationMethod.Dlss)]
+    [InlineData(2, FrameGenerationMethod.Fsr4)]
+    public void Frame_generation_provider_values_round_trip(int vendor, FrameGenerationMethod method)
+    {
+        var (config, saved, _) = RoundTrip($$"""{"frameGeneration": true, "frameGenerationVendor": {{vendor}}}""");
+
+        Assert.Equal(method, config.FrameGenerationMethod);
+        Assert.Equal(vendor, (int)saved["frameGenerationVendor"]!);
+        config.FrameGenerationMethod = FrameGenerationMethod.Off;
+        Assert.Equal(FrameGenerationMethod.Off, config.FrameGenerationMethod);
+        config.FrameGenerationMethod = method;
+        Assert.Equal(vendor, (int)config.FrameGenerationVendor);
     }
 
     [Fact]

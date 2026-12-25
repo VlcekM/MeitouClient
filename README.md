@@ -43,6 +43,8 @@ set KENSHI_PATH, or create git-ignored meitou.local.json in the repo/working/exe
 { "kenshiPath": "<your Kenshi install directory>" }
 ```
 
+RX 9000 Vulkan frame generation, included in Windows releases: [FSR 4](docs/render-post.md#fsr-4-frame-generation).
+
 ## Build and run
 
 Building requires the [.NET 11 SDK](https://dotnet.microsoft.com/download).

@@ -1,0 +1,95 @@
+--- a/ffx-api/src/vk/ffx_provider_framegenerationswapchain_vk.cpp
++++ b/ffx-api/src/vk/ffx_provider_framegenerationswapchain_vk.cpp
+@@ -27,12 +27,16 @@
+ 
+ #include <stdlib.h>
+ 
++extern "C" __attribute__((visibility("default"))) int meitouSupportsExternalFrameGeneration() { return 1; }
++
+ struct InternalFgScContext
+ {
+     InternalContextHeader            header;
+     VkFrameInterpolationInfoFFX      frameInterpolationInfo;
+     VkSwapchainKHR                   fiSwapChain;
+     FfxSwapchainReplacementFunctions replacementFunctions;
++    FfxApiFrameGenerationDispatchFunc externalGenerate;
++    void* externalContext;
+ };
+ 
+ //////////////////////////////////////////////
+@@ -116,6 +120,8 @@
+         InternalFgScContext* internal_context = alloc.construct<InternalFgScContext>();
+         VERIFY(internal_context, FFX_API_RETURN_ERROR_MEMORY);
+         internal_context->header.provider = this;
++        internal_context->externalGenerate = nullptr;
++        internal_context->externalContext = nullptr;
+ 
+         internal_context->frameInterpolationInfo.physicalDevice    = desc->physicalDevice;
+         internal_context->frameInterpolationInfo.device            = desc->device;
+@@ -193,6 +199,56 @@
+     VERIFY(*context, FFX_API_RETURN_ERROR_PARAMETER);
+ 
+     InternalFgScContext* internal_context = reinterpret_cast<InternalFgScContext*>(*context);
++    // Meitou extension: configure the SDK 1.1.4 swapchain without creating an FSR 3 interpolation context.
++    // The payload has the public ffxConfigureDescFrameGeneration layout with an FGSC-specific type.
++    if (header->type == 0x000400ff)
++    {
++        const auto* desc = reinterpret_cast<const ffxConfigureDescFrameGeneration*>(header);
++        if (desc->presentCallback || desc->allowAsyncWorkloads || desc->HUDLessColor.resource)
++            return FFX_API_RETURN_ERROR_PARAMETER;
++
++        if (internal_context->externalGenerate != desc->frameGenerationCallback ||
++            internal_context->externalContext != desc->frameGenerationCallbackUserContext)
++        {
++            if (internal_context->externalGenerate)
++                TRY2(ffxWaitForPresents(ffxGetSwapchainVK(internal_context->fiSwapChain)));
++            internal_context->externalGenerate = desc->frameGenerationCallback;
++            internal_context->externalContext = desc->frameGenerationCallbackUserContext;
++        }
++
++        FfxFrameGenerationConfig config{};
++        config.swapChain = desc->swapChain;
++        config.frameGenerationEnabled = desc->frameGenerationEnabled;
++        config.frameID = desc->frameID;
++        config.interpolationRect.left = desc->generationRect.left;
++        config.interpolationRect.top = desc->generationRect.top;
++        config.interpolationRect.width = desc->generationRect.width;
++        config.interpolationRect.height = desc->generationRect.height;
++        config.frameGenerationCallbackContext = internal_context;
++        config.frameGenerationCallback = [](const FfxFrameGenerationDispatchDescription* input, void* ctx) -> FfxErrorCode
++        {
++            auto* state = static_cast<InternalFgScContext*>(ctx);
++            if (!state->externalGenerate) return FFX_ERROR_INVALID_ARGUMENT;
++            ffx::DispatchDescFrameGeneration output{};
++            output.commandList = input->commandList;
++            output.presentColor = Convert(input->presentColor);
++            for (int i = 0; i < 4; ++i) output.outputs[i] = Convert(input->outputs[i]);
++            output.numGeneratedFrames = input->numInterpolatedFrames;
++            output.reset = input->reset;
++            output.backbufferTransferFunction = input->backBufferTransferFunction;
++            output.minMaxLuminance[0] = input->minMaxLuminance[0];
++            output.minMaxLuminance[1] = input->minMaxLuminance[1];
++            output.generationRect.left = input->interpolationRect.left;
++            output.generationRect.top = input->interpolationRect.top;
++            output.generationRect.width = input->interpolationRect.width;
++            output.generationRect.height = input->interpolationRect.height;
++            output.frameID = input->frameID;
++            return state->externalGenerate(&output, state->externalContext) == FFX_API_RETURN_OK
++                ? FFX_OK : FFX_ERROR_BACKEND_API_ERROR;
++        };
++        TRY2(ffxSetFrameGenerationConfigToSwapchainVK(&config));
++        return FFX_API_RETURN_OK;
++    }
+     if (auto desc = ffx::DynamicCast<ffxConfigureDescFrameGenerationSwapChainRegisterUiResourceVK>(header))
+     {
+         TRY2(ffxRegisterFrameinterpolationUiResourceVK(ffxGetSwapchainVK(internal_context->fiSwapChain), Convert(desc->uiResource), desc->flags));
+--- a/linux/ffx_api.map
++++ b/linux/ffx_api.map
+@@ -5,6 +5,7 @@
+     ffxConfigure;
+     ffxQuery;
+     ffxDispatch;
++    meitouSupportsExternalFrameGeneration;
+   local:
+     *;
+ };

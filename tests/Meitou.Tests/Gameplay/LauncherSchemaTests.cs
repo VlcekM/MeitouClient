@@ -18,6 +18,20 @@ public class LauncherSchemaTests
     static IEnumerable<SettingDescription> All => Schema.Sections.SelectMany(s => s.Settings);
 
     [Fact]
+    public void Vulkan_frame_generation_provider_choices_match_the_in_game_choices()
+    {
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "The Metal launcher omits Vulkan frame generation.");
+
+        var toggle = All.Single(s => s.Key == "frameGeneration");
+        var vendor = All.Single(s => s.Key == "frameGenerationVendor");
+
+        Assert.Equal("vulkan", toggle.Renderer);
+        Assert.Equal("vulkan", vendor.Renderer);
+        Assert.Equal(SettingsMenu.FrameGenerationChoices.Skip(1), vendor.Labels!);
+        Assert.Equal(2f, vendor.Max);
+    }
+
+    [Fact]
     public void Each_top_level_key_is_a_UserConfig_setting_the_game_reads_back_as_the_launcher_writes_it()
     {
         string dir = Directory.CreateTempSubdirectory("meitou-schema").FullName;

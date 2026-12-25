@@ -1104,8 +1104,11 @@ msgstr "OBJETO PARA PERISTA"
 msgid "FSR 3"
 msgstr "FSR 3"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3: cualquier GPU, requiere la biblioteca FidelityFX. DLSS: Windows con una RTX 40 o posterior, requiere las DLL de generación de fotogramas de Streamline."
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3: cualquier GPU, requiere la biblioteca FidelityFX. DLSS: Windows con una RTX 40 o posterior, requiere las DLL de generación de fotogramas de Streamline. FSR 4: RX 9000 o posterior, necesita la biblioteca opcional de generación de fotogramas mediante ML."
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "Atenúa las sombras de nubes en la niebla, para que los lugares con niebla sigan iluminados."
@@ -12956,6 +12959,17 @@ msgstr "Liberación fuera de cárceles cerradas"
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Si la cárcel está cerrada, apareces fuera cuando los guardias te liberan o alguien paga tu fianza. Así evitas que te acusen de allanamiento."
 
+msgid "active: {1}"
+msgstr "activo: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} no disponible (consulta el registro), se usa {2}"
+
+msgid "FPS: {1} rendered / {2} presented"
+msgstr "FPS: {1} renderizados / {2} presentados"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
 msgid "Voice"
 msgstr "Voz"
 
