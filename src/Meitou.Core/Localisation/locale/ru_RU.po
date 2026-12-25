@@ -8610,6 +8610,15 @@ msgstr "---Предложения имущества---"
 msgid "The host gave this faction to {1}."
 msgstr "Хост передал эту фракцию игроку {1}."
 
+msgid "The server stops in {1}."
+msgstr "Сервер остановится через {1}."
+
+msgid "The server stops in {1}: {2}"
+msgstr "Сервер остановится через {1}: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "Остановка сервера отменена."
+
 msgid "{1} joined the game."
 msgstr "{1} присоединился к игре."
 

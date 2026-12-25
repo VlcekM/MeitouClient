@@ -186,6 +186,32 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     }
 
     /// <summary>
+    /// Gives a faction or recovers an ownership (<see cref="HostRequestKind.GiveFaction"/>, <see cref="HostRequestKind.RecoverOwnership"/>) for the
+    /// server's operator (RCON), as the host's request does but applied at once, also while paused. Any other kind is refused as bad text.
+    /// </summary>
+    public static HostResult Operate(World world, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
+    {
+        SimCommand? command = null;
+        var result = kind switch
+        {
+            HostRequestKind.GiveFaction => GiveFaction(world, clients, text, out command),
+            HostRequestKind.RecoverOwnership => RecoverOwnership(world, clients, text, out command),
+            _ => HostResult.BadText,
+        };
+        if (command is not null) world.ApplyOperatorCommands([command]);
+        return result;
+    }
+
+    /// <summary>
+    /// Enqueues the <paramref name="command"/> a request made (null: it was refused) and hands on its <paramref name="result"/>.
+    /// </summary>
+    static HostResult Enqueued(World world, HostResult result, SimCommand? command)
+    {
+        if (command is not null) world.Commands.Enqueue(command);
+        return result;
+    }
+
+    /// <summary>
     /// Carries out a request of the host (its save is answered when written, <see cref="HostSave"/>).
     /// </summary>
     HostResult Carry(World world, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text) => kind switch
@@ -195,8 +221,8 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
         HostRequestKind.Allow => Allow(world, text),
-        HostRequestKind.GiveFaction => GiveFaction(world, clients, text),
-        HostRequestKind.RecoverOwnership => RecoverOwnership(world, clients, text),
+        HostRequestKind.GiveFaction => Enqueued(world, GiveFaction(world, clients, text, out var give), give),
+        HostRequestKind.RecoverOwnership => Enqueued(world, RecoverOwnership(world, clients, text, out var recover), recover),
         _ => HostResult.BadText,
     };
 
@@ -249,11 +275,12 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     }
 
     /// <summary>
-    /// Enqueues the host's <see cref="SeatFactionCommand"/> for <paramref name="text"/> (an identity of a seat, a line break, the id of a human faction no
+    /// Makes the host's <see cref="SeatFactionCommand"/> for <paramref name="text"/> (an identity of a seat, a line break, the id of a human faction no
     /// present seat plays).
     /// </summary>
-    static HostResult GiveFaction(World world, IReadOnlyList<HubClient> clients, string text)
+    static HostResult GiveFaction(World world, IReadOnlyList<HubClient> clients, string text, out SimCommand? command)
     {
+        command = null;
         if (text.Split('\n') is not [var playerId, var factionId]) return HostResult.BadText;
 
         string member = world.Players.Logins.MemberOf(playerId);
@@ -263,25 +290,26 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         var faction = world.Snapshot.HumanFactions.FirstOrDefault(f => f.Id == factionId);
         if (faction.Id is null || world.Players.Seats.Any(s => s.Faction.Index == faction.Index && !s.Away)) return HostResult.BadText;
 
-        world.Commands.Enqueue(new SeatFactionCommand(member, factionId) { Tick = world.Tick });
+        command = new SeatFactionCommand(member, factionId) { Tick = world.Tick };
         return HostResult.Ok;
     }
 
     /// <summary>
     /// Resolves the selected connection to its saved member key and checks the faction the host confirmed.
     /// </summary>
-    static HostResult RecoverOwnership(World world, IReadOnlyList<HubClient> clients, string text)
+    static HostResult RecoverOwnership(World world, IReadOnlyList<HubClient> clients, string text, out SimCommand? command)
     {
+        command = null;
         if (text.Split('\n') is not [var login, var factionId]) return HostResult.BadText;
         if (clients.FirstOrDefault(c => c.PlayerId == login)?.Seat is not { PlayerId: { } member } seat) return HostResult.NoSuchPlayer;
 
         var faction = world.Snapshot.HumanFactions.FirstOrDefault(f => f.Id == factionId);
         if (faction.Id is null) return HostResult.BadText;
 
-        var command = new RecoverOwnershipCommand(member, faction.Index) { Tick = world.Tick };
-        if (Leadership.RecoveryTarget(world, command) != seat) return HostResult.BadText;
+        var recovery = new RecoverOwnershipCommand(member, faction.Index) { Tick = world.Tick };
+        if (Leadership.RecoveryTarget(world, recovery) != seat) return HostResult.BadText;
 
-        world.Commands.Enqueue(command);
+        command = recovery;
         return HostResult.Ok;
     }
 

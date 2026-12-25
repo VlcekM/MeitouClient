@@ -53,7 +53,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("load", "load [name]", "load a save (default: quicksave)"),
         ("import", "import [name] [--reset-positions] [--no-buildings] [--no-research] [--no-dead-npcs] [--no-relations]",
             "import a save into a fresh world (default: quicksave, keeping buildings, research, dead NPCs and relations)"),
-        ("stop", "stop", "save the world and shut the server down cleanly"),
+        ("stop", "stop [--in <minutes> [reason...]] | stop cancel",
+            "save the world and shut the server down cleanly, now or after a countdown announced to the players"),
     ];
 
     /// <summary>
@@ -68,9 +69,14 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         word => host.DevConsoleHost.ForceSimWeather(word));
 
     /// <summary>
-    /// The read-only cheat and world-edit commands, which <see cref="Audit"/> does not record.
+    /// The allowlist and the clans' members.
     /// </summary>
-    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings"];
+    readonly RconMembers _members = new(() => host.ServerHub?.Hub, () => Scope(host));
+
+    /// <summary>
+    /// The read-only commands of those groups, which <see cref="Audit"/> does not record.
+    /// </summary>
+    static readonly string[] Queries = ["characters", "npcs", "towns", "buildings", "clans", "allowlist"];
 
     /// <summary>
     /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.
@@ -121,7 +127,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
                 reply(Load(Unquote(rest)));
                 return;
             case "stop":
-                BeginStop(reply);
+                Stop(Tokenize(rest), reply);
                 return;
         }
 
@@ -154,14 +160,14 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// Runs <paramref name="cmd"/> when it is a cheat or world edit: false for any other. A cheat that throws replies with the error and leaves the
+    /// Runs <paramref name="cmd"/> when it is a cheat, a world edit or a members' command: false for any other. A cheat that throws replies with the error and leaves the
     /// server running (its operator step has put the table back between ticks).
     /// </summary>
     bool TryCheat(string cmd, List<string> args, out string reply)
     {
         try
         {
-            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply);
+            return _cheats.TryRun(cmd, args, out reply) || _edits.TryRun(cmd, args, out reply) || _members.TryRun(cmd, args, out reply);
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException
             or IndexOutOfRangeException)
@@ -182,6 +188,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     static string Help(string topic)
     {
         var entries = HelpEntries
+            .Concat(RconMembers.HelpEntries)
             .Concat(RconCheats.HelpEntries)
             .Concat(RconWorldEdits.HelpEntries)
             .ToArray();
@@ -216,8 +223,9 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         string cap = maxPlayers > 0 ? $"/{maxPlayers}" : "";
         string names = online.Length > 0 ? $" ({string.Join(", ", online)})" : "";
         string pauseText = paused ? " [PAUSED]" : "";
+        string stopText = _countdown is { } countdown ? $"\nstopping in {countdown.LeftText}" : "";
         return string.Create(CultureInfo.InvariantCulture,
-            $"version: {version}\nplayers: {online.Length}{cap}{names}\ntime: day {clock.Day} {clock.TimeText}{(clock.IsDaytime ? " day" : " night")}{pauseText}");
+            $"version: {version}\nplayers: {online.Length}{cap}{names}\ntime: day {clock.Day} {clock.TimeText}{(clock.IsDaytime ? " day" : " night")}{pauseText}{stopText}");
     }
 
     /// <summary>
@@ -575,7 +583,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// Resolves <paramref name="query"/> as an explicit identity (<c>key_...</c> / <c>steam_...</c>) or an unambiguous player name in
     /// <see cref="ReplicationHub.Players"/>.
     /// </summary>
-    static bool ResolvePlayer(ReplicationHub hub, string query, out string identity, out string error)
+    internal static bool ResolvePlayer(ReplicationHub hub, string query, out string identity, out string error)
     {
         if (IsIdentity(query))
         {
@@ -625,7 +633,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// Accepts a single matching identity or returns a clear not-found / ambiguous error listing the candidates.
     /// </summary>
-    static bool PickSingle(string query, string noun, string[] ids, out string identity, out string error)
+    internal static bool PickSingle(string query, string noun, string[] ids, out string identity, out string error)
     {
         string[] unique = [.. ids.Distinct(StringComparer.Ordinal)];
         if (unique.Length == 1)
@@ -665,6 +673,11 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// Active deferred save or stop command waiting for <see cref="GameSaves"/> to finish writing.
     /// </summary>
     PendingSave? _pendingSave;
+
+    /// <summary>
+    /// The announced stop that is running down; null: none.
+    /// </summary>
+    StopCountdown? _countdown;
 
     /// <summary>
     /// Clock timestamp when the <c>stopping</c> reply was sent and the shutdown flush timer began (0: not stopping).
@@ -713,6 +726,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             return;
         }
 
+        StepCountdown();
         if (_pendingSave is not { } pending) return;
 
         bool queued = host.Saves.QuickSaveRequested || host.Saves.SaveRequestedFolder is not null || host.Saves.HostSaveRequested is not null;
@@ -750,6 +764,81 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
+    /// The <c>stop</c> command: at once, with <c>--in</c> after a countdown (a new one replaces the one running), or <c>cancel</c> to call the
+    /// countdown off.
+    /// </summary>
+    void Stop(List<string> args, Action<string> reply)
+    {
+        const string usage = "usage: stop [--in <minutes> [reason...]] | stop cancel";
+        if (!RconTargets.TakeOption(args, "--in", out string? wait, out string error))
+        {
+            reply($"error: {error}");
+            return;
+        }
+
+        if (wait is not null)
+        {
+            bool fits = RconTargets.Number(wait, out float minutes) && minutes > 0 && minutes <= StopCountdown.MaxMinutes;
+            reply(fits ? StartCountdown(minutes, string.Join(' ', args)) : $"{usage} (up to {StopCountdown.MaxMinutes} minutes)");
+            return;
+        }
+
+        if (args is [var word] && word.Equals("cancel", StringComparison.OrdinalIgnoreCase))
+        {
+            reply(CancelCountdown());
+            return;
+        }
+
+        if (args.Count > 0)
+        {
+            reply(usage);
+            return;
+        }
+
+        BeginStop(reply);
+    }
+
+    /// <summary>
+    /// Starts the countdown of an announced stop; its first announcement goes out now.
+    /// </summary>
+    string StartCountdown(float minutes, string reason)
+    {
+        if (_stoppingSince != 0 || _pendingSave is { StopAfter: true }) return "error: already stopping";
+        if (Hub() is not { } hub) return "error: server hub is not running";
+
+        var countdown = new StopCountdown(TimeSpan.FromMinutes(minutes), reason);
+        var announced = hub.Announce(countdown.Announcement);
+        if (announced != HostResult.Ok) return $"error: {announced} (is the reason too long for a chat message?)";
+
+        _countdown = countdown;
+        return $"stopping in {countdown.LeftText} ('stop cancel' calls it off)";
+    }
+
+    /// <summary>
+    /// Calls the countdown off and tells the players.
+    /// </summary>
+    string CancelCountdown()
+    {
+        if (_countdown is null) return "error: no stop is counting down";
+
+        _countdown = null;
+        Hub()?.Announce(Loc.Tr("The server is not stopping after all."));
+        return "stop cancelled";
+    }
+
+    /// <summary>
+    /// Announces the countdown's marks and stops the server at its end, once a save already being written has finished.
+    /// </summary>
+    void StepCountdown()
+    {
+        if (_countdown is not { } countdown) return;
+        if (countdown.TakeMark()) Hub()?.Announce(countdown.Announcement);
+        if (!countdown.Over || _pendingSave is not null || host.Saves.RequestPending || host.Saves.Busy()) return;
+
+        BeginStop(reply => Console.WriteLine($"rcon      stop countdown: {reply}"));
+    }
+
+    /// <summary>
     /// Starts a graceful shutdown: saves the world first when available, then replies and signals <see cref="StopRequested"/>.
     /// </summary>
     void BeginStop(Action<string> reply)
@@ -760,6 +849,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             return;
         }
 
+        _countdown = null;
         if (!host.Saves.SavesAvailable(out _) || !host.LocalSession.World.Player.Exists)
         {
             reply("stopping (no save)");
@@ -883,7 +973,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// Serializes a JSON payload using <paramref name="write"/>.
     /// </summary>
-    static string WriteJson(Action<Utf8JsonWriter> write)
+    internal static string WriteJson(Action<Utf8JsonWriter> write)
     {
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream)) write(w);

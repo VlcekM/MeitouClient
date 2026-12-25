@@ -9422,6 +9422,15 @@ msgstr "---财产提议---"
 msgid "The host gave this faction to {1}."
 msgstr "主机已将此势力移交给{1}。"
 
+msgid "The server stops in {1}."
+msgstr "服务器将在 {1} 后停止。"
+
+msgid "The server stops in {1}: {2}"
+msgstr "服务器将在 {1} 后停止：{2}"
+
+msgid "The server is not stopping after all."
+msgstr "服务器停止已取消。"
+
 msgid "{1} joined the game."
 msgstr "{1}加入了游戏。"
 

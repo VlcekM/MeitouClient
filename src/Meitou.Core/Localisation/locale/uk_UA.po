@@ -8585,6 +8585,15 @@ msgstr "---Пропозиції власності---"
 msgid "The host gave this faction to {1}."
 msgstr "Господар дав цю фракцію {1}."
 
+msgid "The server stops in {1}."
+msgstr "Сервер зупиниться через {1}."
+
+msgid "The server stops in {1}: {2}"
+msgstr "Сервер зупиниться через {1}: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "Зупинку сервера скасовано."
+
 msgid "{1} joined the game."
 msgstr "{1} приєднується до гри."
 

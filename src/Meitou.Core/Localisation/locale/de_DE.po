@@ -8607,6 +8607,15 @@ msgstr "---Besitzangebote---"
 msgid "The host gave this faction to {1}."
 msgstr "Der Host hat diese Fraktion an {1} übergeben."
 
+msgid "The server stops in {1}."
+msgstr "Der Server stoppt in {1}."
+
+msgid "The server stops in {1}: {2}"
+msgstr "Der Server stoppt in {1}: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "Der Server stoppt nun doch nicht."
+
 msgid "{1} joined the game."
 msgstr "{1} ist dem Spiel beigetreten."
 

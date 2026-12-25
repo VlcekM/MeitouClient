@@ -8604,6 +8604,15 @@ msgstr "---所有物の申し出---"
 msgid "The host gave this faction to {1}."
 msgstr "ホストがこの勢力を{1}に渡しました。"
 
+msgid "The server stops in {1}."
+msgstr "サーバーは{1}後に停止します。"
+
+msgid "The server stops in {1}: {2}"
+msgstr "サーバーは{1}後に停止します：{2}"
+
+msgid "The server is not stopping after all."
+msgstr "サーバーの停止は取り消されました。"
+
 msgid "{1} joined the game."
 msgstr "{1}がゲームに参加しました。"
 
